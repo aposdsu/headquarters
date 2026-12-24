@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import { alertsSummary } from "@/lib/alerts";
 import { twoStepSummary } from "@/lib/two-step";
 import { getDb } from "@/server/db";
-import { getAlertSettings } from "@/server/meter-alerts";
+import { savedGroupLimit } from "@/server/messages/chats";
+import { getAlertSettings, shownMeters } from "@/server/meter-alerts";
 import { getUploadSettings } from "@/server/storage/files";
 import { requireSystemPage } from "@/server/system-page-access";
 import { getTwoStepSettings } from "@/server/two-step";
@@ -16,10 +17,12 @@ export async function systemSettingsGroups(): Promise<FrameGroup[]> {
   // Read when the page is served, not when it is built.
   await connection();
   const db = getDb();
-  const [alerts, uploads, twoStep] = await Promise.all([
+  const [alerts, meters, uploads, twoStep, mostPeople] = await Promise.all([
     getAlertSettings(db),
+    shownMeters(db),
     getUploadSettings(db),
     getTwoStepSettings(db),
+    savedGroupLimit(db),
   ]);
   return [
     {
@@ -27,7 +30,7 @@ export async function systemSettingsGroups(): Promise<FrameGroup[]> {
       label: "Alerts",
       href: "/system/settings/alerts",
       icon: "bell",
-      summary: alertsSummary(alerts),
+      summary: alertsSummary(alerts, meters),
     },
     {
       slug: "uploads",
@@ -43,6 +46,18 @@ export async function systemSettingsGroups(): Promise<FrameGroup[]> {
       icon: "key-round",
       summary: twoStepSummary(twoStep),
     },
+    // Only while Messages is on for anyone, as its meter is.
+    ...(meters.includes("messages")
+      ? [
+          {
+            slug: "messages",
+            label: "Messages",
+            href: "/system/settings/messages",
+            icon: "message-square" as const,
+            summary: `Groups up to ${mostPeople === null ? "everyone" : `${mostPeople} people`}`,
+          },
+        ]
+      : []),
   ];
 }
 

@@ -95,8 +95,9 @@ export const createRole = defineAction({
 
 /**
  * The role's permissions that no form shows, because their feature is off for
- * everyone. A form left open since before one existed doesn't send it, and
- * nobody could see that saving took it away.
+ * everyone or HQ no longer has them: going back a version needs those. A form
+ * left open since before one existed doesn't send it, and nobody could see that
+ * saving took it away.
  */
 async function keptWhileHidden(tx: Database, roleId: string) {
   const hidden: ReadonlySet<string> = await hiddenPermissions(tx);
@@ -104,10 +105,12 @@ async function keptWhileHidden(tx: Database, roleId: string) {
     .select({ permission: rolePermissions.permission })
     .from(rolePermissions)
     .where(eq(rolePermissions.roleId, roleId));
-  return held.map((h) => h.permission).filter((p) => hidden.has(p));
+  return held
+    .map((h) => h.permission)
+    .filter((p) => hidden.has(p) || !isPermission(p));
 }
 
-/** Renames a role and makes its permissions the ones listed, and any it has that are hidden. */
+/** Renames a role and makes its permissions the ones listed, and any it has that aren't shown. */
 export const updateRole = defineAction({
   name: "roles.update",
   input: z.object({ roleId: z.uuid(), ...roleFields }).strict(),

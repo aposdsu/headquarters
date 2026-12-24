@@ -10,8 +10,6 @@ import { isOn } from "@/server/features/check";
 import type { Database } from "@/server/db";
 import { listSubscribedCalendars } from "@/server/subscribed-calendars";
 import { getCalendarConnection } from "@/server/google/member-calendar";
-import { GOOGLE_ACCOUNTS } from "@/server/google/connect";
-import { loadGoogleStatus, type AccountStatus } from "@/server/google/status";
 import { FEATURES, type Feature } from "@/server/features/list";
 import { menuPageGroups } from "@/server/menu";
 import { getMenuSettings } from "@/server/menu-settings";
@@ -31,8 +29,8 @@ import { timeZoneSummary } from "@/lib/time-zones";
 import { getWaitlistSettings } from "@/server/waitlist";
 
 // Which Settings groups the signed-in member can open, with each one's
-// summary line. Groups added later go here, before Google connection, each
-// with its permission.
+// summary line. Groups added later go here, each with its
+// permission.
 
 export type SettingsGroup = {
   slug:
@@ -50,8 +48,7 @@ export type SettingsGroup = {
     | "calendars"
     | "events"
     | "positions"
-    | "blog"
-    | "google";
+    | "blog";
   /** The member's own groups (You) come before the chapter's. */
   section: "You" | "Chapter";
   label: string;
@@ -76,7 +73,7 @@ export type SettingsGroup = {
   summary: string;
   /** Notifications: the member's devices with push on. The browser knows if it's one, and then says so in place of the summary. */
   pushEndpoints?: string[];
-  /** Set when the group needs attention, as Google connection does when an account is disconnected. */
+  /** Set when the group needs attention, as Calendars does when one can't be read. */
   tone?: "danger" | "attention";
 };
 
@@ -312,17 +309,6 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
       summary: `${length} ${length === 1 ? "category" : "categories"}`,
     });
   }
-  if (can(access, "manage-hqs-google-connection")) {
-    const { sending, calendar, files } = await loadGoogleStatus(db);
-    groups.push({
-      slug: "google",
-      section: "Chapter",
-      label: "Google connection",
-      href: "/settings/chapter/google",
-      icon: "link-2",
-      ...googleSummary([sending, calendar, files]),
-    });
-  }
   return groups;
 }
 
@@ -343,47 +329,6 @@ async function calendarsSummary(
     : {
         summary: `${plural(total, "calendar")} · ${theirs.length} subscribed`,
       };
-}
-
-// "All three accounts connected", or what's wrong with one in danger. The
-// "not connected" wording is placeholder copy, not yet worded by the designer.
-function googleSummary(accounts: AccountStatus[]): {
-  summary: string;
-  tone?: "danger" | "attention";
-} {
-  const name = (a: AccountStatus) => GOOGLE_ACCOUNTS[a.account].label;
-  // Placeholder copy: the label those accounts have on the page.
-  if (accounts.some((a) => a.state === "not-working")) {
-    return { summary: "Not working", tone: "danger" };
-  }
-  const broken = accounts.filter(
-    (a) => a.state === "broken" || a.state === "unreadable",
-  );
-  const never = accounts.filter((a) => a.state === "never");
-  if (broken.length) {
-    return {
-      summary: `${new Intl.ListFormat("en").format(broken.map(name))} disconnected`,
-      tone: "danger",
-    };
-  }
-  const wrong = accounts.find((a) => a.state === "wrong-account");
-  if (wrong) {
-    return {
-      summary: `${name(wrong)} connected as the wrong account`,
-      tone: "danger",
-    };
-  }
-  const refused = accounts.find((a) => a.state === "refused");
-  if (refused) {
-    return { summary: `${name(refused)} not working`, tone: "danger" };
-  }
-  const paused = accounts.find((a) => a.state === "paused");
-  if (paused) {
-    return { summary: `${name(paused)} paused`, tone: "attention" };
-  }
-  if (never.length === accounts.length) return { summary: "Not connected" };
-  if (never.length) return { summary: `${name(never[0])} not connected` };
-  return { summary: "All three accounts connected" };
 }
 
 export async function featuresOn(

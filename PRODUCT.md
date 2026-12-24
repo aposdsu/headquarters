@@ -44,7 +44,7 @@ It's working when:
 
 ## Operating Context
 
-- **The term sets the rhythm.** Terms have start and end dates. HQ launches January 1, 2027, and spring classes start January 21. Nobody gets falling-behind notices in the first three weeks of a term. The end of term is the busiest time, as members catch up and officers chase attendance.
+- **The term sets the rhythm.** Terms have start and end dates. HQ launches January 1, 2027, and spring classes start January 21. Nobody is behind, or told they are, before the day officers choose for requirements to start. The end of term is the busiest time, as members catch up and officers chase attendance.
 - **Events happen in person and online.** Members check in on their phone by scanning a QR code that changes, or with a photo when that fails. At online events the organiser shows the code on their screen during the call. Service events are often outdoors.
 - **Closing is a queue.** Officers work through events waiting to be closed, one list of people per event, approving, rejecting or excusing each person.
 - **Notifications reach people where they are:** a bell in HQ, push to phones with the app installed, and email. Members choose which kinds they get.

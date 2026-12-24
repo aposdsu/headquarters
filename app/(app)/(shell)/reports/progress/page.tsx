@@ -12,6 +12,7 @@ import { getRequestAccess, getRequestActor } from "@/server/request";
 import { NoPermission } from "../../settings/frame";
 import { ReportsTabs } from "../tabs";
 import { reportTerm } from "../term";
+import { StartDayNote } from "../../requirements/start-day-note";
 import { ProgressView } from "./progress-view";
 
 // Member progress: every member who owes a requirement this term, against
@@ -77,6 +78,7 @@ export default async function MemberProgressPage({ searchParams }: Props) {
           builder={await isOn(db, "report-builder", access)}
         />
       }
+      note={<StartDayNote termId={term.id} className="mb-4" />}
       report={result.data}
       terms={terms}
       term={term}

@@ -1,9 +1,16 @@
-import { callPath, type CallBody } from "@/lib/messages/contract";
+import {
+  callNamed,
+  callPath,
+  readAnswer,
+  type CallBody,
+  type CallName,
+} from "@/lib/messages/contract";
 import { loadStandIn } from "@/lib/messages/load-stand-in";
 import type { ChatPerson, ChatState } from "@/lib/messages/shapes";
 import { signCall } from "@/lib/messages/sign";
 import { now } from "@/server/clock";
 import type { Changed, MessagesService, Person } from "./service";
+import { firstName } from "./words";
 
 // The screens on the stand-in service, which has made-up members and chats. It
 // only exists where the stand-in does, so never on the live site.
@@ -66,23 +73,77 @@ export function standInService(
     });
   }
 
-  /** Sends a chat's whole state, as HQ does. */
-  async function put(
-    chatId: string,
-    state: ChatState,
-    lines: CallBody<"chat">["lines"],
-  ): Promise<boolean> {
+  /** One of HQ's signed calls, or null when it's refused. */
+  async function ask<N extends CallName>(
+    name: N,
+    about: string,
+    body: CallBody<N>,
+  ) {
     const call = {
-      method: "PUT",
-      path: callPath("chat", chatId),
-      body: JSON.stringify({ state, lines } satisfies CallBody<"chat">),
+      method: callNamed(name).method,
+      path: callPath(name, about),
+      body: JSON.stringify(body),
     };
-    const answer = await standIn.fetch(ADDRESS + call.path, {
+    const response = await standIn.fetch(ADDRESS + call.path, {
       method: call.method,
       body: call.body,
       headers: await signCall(secrets, call, now().getTime()),
     });
-    return answer.ok;
+    const answer = response.ok && readAnswer(name, await response.text());
+    return answer && answer.ok ? answer.value : null;
+  }
+  const reported = new Set<string>();
+
+  /** Sends a chat's whole state, as HQ does. */
+  const put = async (
+    chatId: string,
+    state: ChatState,
+    lines: CallBody<"chat">["lines"],
+  ) => (await ask("chat", chatId, { state, lines })) !== null;
+
+  const blocks = (by: string, whom: string) =>
+    standIn.held.member(by)?.blocked.includes(whom) ?? false;
+
+  /** Blocks or unblocks someone, and closes or opens the chat with them. */
+  async function setBlocked(memberId: string, on: boolean): Promise<Changed> {
+    const mine = standIn.held.member(me.id);
+    if (!mine || blocks(me.id, memberId) === on) return { ok: true };
+    const others = mine.blocked.filter((id) => id !== memberId);
+    const told = await ask("member", me.id, {
+      ...mine,
+      version: mine.version + 1,
+      blocked: on ? [...others, memberId] : others,
+    });
+    const chatId = direct.get(memberId);
+    const chat = chatId ? standIn.held.chat(chatId) : null;
+    if (told !== null && chatId && chat) {
+      const takesMessages =
+        (standIn.held.member(memberId)?.mayUse ?? false) &&
+        !blocks(me.id, memberId) &&
+        !blocks(memberId, me.id);
+      const state = { ...chat, version: chat.version + 1, takesMessages };
+      await put(chatId, state, []);
+    }
+    return told !== null ? { ok: true } : { ok: false, words: null };
+  }
+
+  /** Why someone can't be chosen, in the words HQ uses, or null. */
+  function cannotAdd(memberIds: readonly string[], toGroup: boolean) {
+    const personOf = (id: string) => everyone.find((p) => p.id === id);
+    const mine = memberIds.find((id) => blocks(me.id, id));
+    if (mine) {
+      const said = `You blocked ${firstName(personOf(mine)?.name ?? "them")}.`;
+      return `${said} Unblock them to ${toGroup ? "add" : "message"} them.`;
+    }
+    const cannot = personOf(
+      memberIds.find(
+        (id) => !standIn.held.member(id)?.mayUse || blocks(id, me.id),
+      ) ?? "",
+    );
+    if (!cannot) return null;
+    return toGroup
+      ? `${cannot.name} can't be added to this group.`
+      : `${firstName(cannot.name)} can't get messages right now.`;
   }
 
   type Lines = CallBody<"chat">["lines"];
@@ -151,6 +212,8 @@ export function standInService(
           : groupWith(memberIds);
       if (there) return { ok: true, chatId: there, existing: true };
       const kind = memberIds.length === 1 ? "direct" : "group";
+      const words = cannotAdd(memberIds, kind === "group");
+      if (words) return { ok: false, words };
       const chatId = crypto.randomUUID();
       const from = now().getTime();
       const body: CallBody<"chat"> = {
@@ -186,15 +249,11 @@ export function standInService(
       else groups.add(chatId);
       return { ok: true, chatId, existing: false };
     },
+    block: (memberId) => setBlocked(memberId, true),
+    unblock: (memberId) => setBlocked(memberId, false),
     async addPeople(chatId, memberIds) {
-      const cannot = memberIds.find((id) => !standIn.held.member(id)?.mayUse);
-      if (cannot) {
-        const name = everyone.find((p) => p.id === cannot)?.name;
-        return {
-          ok: false,
-          words: name ? `${name} can't be added to this group.` : null,
-        };
-      }
+      const words = cannotAdd(memberIds, true);
+      if (words) return { ok: false, words };
       const here = standIn.held.chat(chatId)?.people.filter((p) => p.inChat);
       const all = new Set([
         ...(here ?? []).map((p) => p.memberId),
@@ -276,6 +335,13 @@ export function standInService(
         Object.assign(chat, { name, description });
         return lines;
       }),
+    async report({ id: reportId, chatId, messageId }) {
+      const body = { reportId, messageId, reporterId: me.id };
+      const copy = await ask("report", chatId, body);
+      if (copy?.found && messageId) reported.add(messageId);
+      return copy?.found ?? false;
+    },
+    reported: async () => [...reported],
   };
 }
 

@@ -4,6 +4,7 @@ import { outbox, signInMethods } from "../db/schema.ts";
 import type { Handler } from "../jobs/outbox.ts";
 import { CALENDAR_PROVIDER, decryptToken } from "./member-calendar.ts";
 import { googleUrl } from "./urls.ts";
+import { outsideFetch } from "../mocks/outside.ts";
 
 // Revokes a member's Google Calendar connection with Google after they
 // disconnect, then forgets the token and the Google account's id, so nothing of
@@ -41,14 +42,17 @@ export function revokeGoogleCalendar(
           .limit(1);
         if (connectedAgain) return;
       }
-      const response = await (deps.fetch ?? fetch)(googleUrl(REVOKE_URL, env), {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          token: await decryptToken(token, env),
-        }).toString(),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
+      const response = await (deps.fetch ?? outsideFetch)(
+        googleUrl(REVOKE_URL, env),
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            token: await decryptToken(token, env),
+          }).toString(),
+          signal: AbortSignal.timeout(TIMEOUT_MS),
+        },
+      );
       // 400 is Google's answer for a token that's already revoked or
       // expired: nothing is left to revoke.
       if (!response.ok && response.status !== 400) {

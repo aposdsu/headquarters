@@ -1,8 +1,10 @@
 import type { Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { expect, test } from "../support/test";
+import { keepRows } from "./chapter-settings-helpers";
+import { expectHydrated } from "./people-import-helpers";
 import { makeAccountType } from "./roster-helpers";
-import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
+import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import { asksBeforeLeaving } from "./sign-out-helpers";
 import {
   ENDED_ON_SERVER,
@@ -13,9 +15,13 @@ import {
   useOwnClientAddress,
 } from "./signed-out-helpers";
 
-// The graduation order as the member left it when their session ended. The
-// chapter has one order, so this runs one at a time after the other specs and
-// puts back what it found.
+// A save can get past page.route while the service worker has the page, so
+// the worker is blocked for the tests here that intercept saves.
+test.use({ serviceWorkers: "block" });
+
+// The graduation order and the Venmo account as the member left them when their
+// session ended. The chapter has one of each, so these run one at a time after
+// the other specs and put back what they found.
 needsDatabase();
 
 // By a built path, so type checking the app's build doesn't depend on the
@@ -30,9 +36,9 @@ async function savedOrder(): Promise<Order> {
   return getGraduationOrder(getDb());
 }
 
-/** Saves an order as the seeded system admin, without going through a screen. */
-async function setOrder(order: Order) {
-  const { setGraduationOrder } = await load("server/actions/graduation.ts");
+/** Runs an action as the seeded system admin, without going through a screen. */
+async function asAdmin(path: string, name: string, input: unknown) {
+  const action = (await load(path))[name];
   const { rows } = await getDb().$client.query(
     "select id from members where email = $1",
     [SEEDED.admin],
@@ -42,16 +48,27 @@ async function setOrder(order: Order) {
   const before = process.env.APP_SWITCHES;
   process.env.APP_SWITCHES = "on";
   try {
-    const result = await setGraduationOrder(
+    const result = await action(
       getDb(),
       { memberId: String(rows[0]!.id) },
-      order,
+      input,
     );
     expect(result.ok, JSON.stringify(result)).toBe(true);
   } finally {
     if (before === undefined) delete process.env.APP_SWITCHES;
     else process.env.APP_SWITCHES = before;
   }
+}
+
+const setOrder = (order: Order) =>
+  asAdmin("server/actions/graduation.ts", "setGraduationOrder", order);
+
+const setVenmo = (venmoAccount: string) =>
+  asAdmin("server/actions/store.ts", "setVenmoAccount", { venmoAccount });
+
+async function savedVenmo(): Promise<string | null> {
+  const { getVenmoAccount } = await load("server/store.ts");
+  return getVenmoAccount(getDb());
 }
 
 let found: Order | undefined;
@@ -179,4 +196,76 @@ test("Confirm a type added to the graduation order, saved, then removed is still
 
   await click(save);
   await expect.poll(savedOrder).toEqual(start);
+});
+
+/** Money settings with the account saved as `first`, then as `second` from the form. */
+async function savedTwice(page: Page, first: string, second: string) {
+  const field = page.getByLabel("Venmo account", { exact: true });
+  const save = page.getByRole("button", { name: "Save changes" });
+  await page.goto("/settings/chapter/money");
+  await expect(field).toHaveValue(first);
+  await expectHydrated(save);
+  await field.fill(second);
+  await click(save);
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect.poll(savedVenmo).toBe(second);
+  return { field, save };
+}
+
+test.describe("The Venmo account after a save", () => {
+  let restore: (() => Promise<void>) | undefined;
+  test.beforeEach(async ({ page }) => {
+    test.skip(isPhone(page), "the same at both widths");
+    restore = await keepRows(["venmoAccount"]);
+  });
+  test.afterEach(async () => {
+    await restore?.();
+    restore = undefined;
+  });
+
+  test("Confirm a setting saved and then put back as it was is still put back after signing in, and Save changes stores it", async ({
+    context,
+    page,
+  }) => {
+    const t = tag();
+    const [first, second] = [`@a-${t}`, `@b-${t}`];
+    await setVenmo(first);
+    const member = await makeMember("change-chapter-settings");
+
+    await startSession(context, member);
+    const { field, save } = await savedTwice(page, first, second);
+    await field.fill(first);
+    await ENDED_ON_SERVER.end(context, member);
+
+    await saveRefusedThenSignIn(page, member, save);
+    await expect(field).toHaveValue(first);
+    expect(await savedVenmo()).toBe(second);
+
+    await click(save);
+    await expect.poll(savedVenmo).toBe(first);
+  });
+
+  test("Confirm a setting saved and left alone shows someone else's newer value after signing in, not the one saved before it", async ({
+    context,
+    page,
+  }) => {
+    const t = tag();
+    const [first, second, theirs] = [`@a-${t}`, `@b-${t}`, `@c-${t}`];
+    await setVenmo(first);
+    const member = await makeMember("change-chapter-settings");
+
+    await startSession(context, member);
+    const { field, save } = await savedTwice(page, first, second);
+    await ENDED_ON_SERVER.end(context, member);
+
+    await saveRefusedThenSignIn(page, member, save, () => setVenmo(theirs));
+    // Anything kept is back in the field once the page has taken over, so what
+    // saves now is what the member sees.
+    await expectHydrated(save);
+    await expect(field).toHaveValue(theirs);
+    await click(save);
+    await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+    await expect(field).toHaveValue(theirs);
+    expect(await savedVenmo()).toBe(theirs);
+  });
 });

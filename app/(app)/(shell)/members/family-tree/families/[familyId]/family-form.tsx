@@ -47,6 +47,7 @@ function OpenFamilyForm({
   const [busy, setBusy] = useState(false);
   const leaving = useAskBeforeLeaving({
     typed: [name.trim(), [...lines].sort()],
+    showsSaved: !!family,
     saving: busy,
   });
   const members = starters

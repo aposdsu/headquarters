@@ -1,3 +1,8 @@
+import { isMadeUp } from "../mocks/on.ts";
+import { siteOf } from "../site.ts";
+
+type Env = Record<string, string | undefined>;
+
 /**
  * The variables production can't run without: the database addresses, the
  * sign-in secret and address, the Neon key and project for the hours alert,
@@ -26,16 +31,61 @@ const TEST_ONLY = [
   "LINK_TEST_ADDRESS",
   "APP_TEST_PAGES",
   "APP_SWITCHES",
+  "APP_MOCKS",
 ] as const;
+
+/** The test-only settings that are set here. Names only, never values. */
+export const testOnlySet = (env: Env) => TEST_ONLY.filter((name) => env[name]);
+
+/**
+ * Keys that reach a real outside service and so real people, each with the
+ * setting that points its calls at a mock. One with none is never allowed.
+ */
+const REACHES_PEOPLE: [key: string, mock: string | null][] = [
+  ["GOOGLE_INTERNAL_CLIENT_SECRET", "GOOGLE_TEST_URL"],
+  ["GOOGLE_SENDING_ACCOUNT", "GOOGLE_TEST_URL"],
+  ["GOOGLE_CALENDAR_ACCOUNT", "GOOGLE_TEST_URL"],
+  ["GOOGLE_FILES_ACCOUNT", "GOOGLE_TEST_URL"],
+  ["GOOGLE_MEMBERS_CLIENT_SECRET", "GOOGLE_TEST_URL"],
+  ["GOOGLE_API_KEY", "GOOGLE_TEST_URL"],
+  ["GITHUB_APP_PRIVATE_KEY", "GITHUB_TEST_URL"],
+  ["QSTASH_TOKEN", null],
+  ["VAPID_PRIVATE_KEY", null],
+];
+
+/** The dev site keeps files in a real bucket of its own; a computer with mocks has none. */
+const FILES: (typeof REACHES_PEOPLE)[number] = [
+  "R2_SECRET_ACCESS_KEY",
+  "R2_TEST_URL",
+];
+
+/**
+ * Refuses to start where mocks are on, the dev site or a computer with
+ * APP_MOCKS=1, with a key that could reach someone real.
+ */
+export function checkNoRealKeys(env: Env): void {
+  const isDevSite = siteOf(env) === "dev";
+  const place = isDevSite ? "Vercel's Preview environment" : ".env.local";
+  for (const [key, mock] of isDevSite
+    ? REACHES_PEOPLE
+    : [...REACHES_PEOPLE, FILES]) {
+    // A server can come past here twice, with the mocks' own keys by then.
+    if (!env[key] || isMadeUp(env[key])) continue;
+    if (mock && env.APP_TEST_PAGES === "1" && env[mock]) continue;
+    throw new Error(
+      `${isDevSite ? "The dev site" : "HQ with APP_MOCKS=1"} won't start with ${key}, which reaches a real service. Take it out of ${place}${mock ? `, or set APP_TEST_PAGES=1 and ${mock} so it goes to the mock` : ""}.`,
+    );
+  }
+}
 
 /**
  * Refuses to start HQ in production when a required variable is missing, or
  * with a test-only setting such as APP_SWITCHES (every switch on or off, for
- * CI). Names only, never values. Called from instrumentation.ts.
+ * CI), and the dev site with a key that reaches someone real. Names only, never
+ * values. Called from instrumentation.ts.
  */
-export function checkTestSettings(
-  env: Record<string, string | undefined>,
-): void {
+export function checkTestSettings(env: Env): void {
+  if (siteOf(env) === "dev") checkNoRealKeys(env);
   if (env.VERCEL_ENV !== "production") return;
   const missing = REQUIRED_IN_PRODUCTION.filter((name) => !env[name]);
   if (missing.length > 0) {
@@ -43,11 +93,10 @@ export function checkTestSettings(
       `HQ won't start in production without ${missing.join(", ")}. Set each one under Settings › Environment Variables for the Production environment in Vercel, then redeploy.`,
     );
   }
-  for (const name of TEST_ONLY) {
-    if (env[name]) {
-      throw new Error(
-        `${name} is a test-only setting. HQ won't start with it in production.`,
-      );
-    }
+  const [name] = testOnlySet(env);
+  if (name) {
+    throw new Error(
+      `${name} is a test-only setting. HQ won't start with it in production.`,
+    );
   }
 }

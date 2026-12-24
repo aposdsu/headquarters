@@ -1,21 +1,22 @@
-import { and, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, eq, gt, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { LIMITS } from "../../lib/messages/shapes.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { chats, outbox } from "../db/schema.ts";
+import { chats, messageSendingOff } from "../db/schema.ts";
 import { holdMembership } from "../members/lock.ts";
 import { loadNamesOrFormer } from "../members/name.ts";
 import { whoMayUse } from "../messages/access.ts";
+import { blocksBetween } from "../messages/blocks.ts";
 import {
   findChat,
   groupLimit,
   lockPeople,
   makeChat,
 } from "../messages/chats.ts";
-import { sendChat } from "../messages/jobs.ts";
-import { chatJobKey, TRY_MS } from "../messages/queue.ts";
-import { messagesService } from "../messages/service.ts";
+import { tellNow } from "../messages/jobs.ts";
+import { chatJobKey } from "../messages/queue.ts";
+import { SENDING_OFF } from "../messages/sending-off.ts";
 import { defineAction, InvalidInput, NotFound, type Action } from "./define.ts";
 
 // Starting a chat. It writes no audit entry, because that would show officers
@@ -72,10 +73,16 @@ const start = defineAction({
       job: existing ? null : chatJobKey(chat),
     });
 
-    await everyoneCanGetMessages(tx, others, kind);
     const people = [actor.memberId, ...others];
     const theirs = await findChat(tx, kind, people);
+    // Their chat with someone they blocked still opens: it says so there.
+    if (theirs && kind === "direct") {
+      const { blocked } = await blocksBetween(tx, actor.memberId, others);
+      if (blocked.size > 0) return answer(theirs, true);
+    }
+    await everyoneCanGetMessages(tx, actor.memberId, others, kind);
     if (theirs) return answer(theirs, true);
+    await refuseSendingOff(tx, actor.memberId);
 
     if (kind === "group") {
       refuseFullGroup(people.length, await groupLimit(tx));
@@ -113,6 +120,17 @@ const start = defineAction({
   audit: () => null,
 });
 
+/** Refuses a member whose sending is turned off. They can still read. */
+export async function refuseSendingOff(tx: Database, memberId: string) {
+  const [off] = await tx
+    .select({ at: messageSendingOff.turnedOffAt })
+    .from(messageSendingOff)
+    .where(eq(messageSendingOff.memberId, memberId));
+  if (off) {
+    throw refuse("sending-off", SENDING_OFF);
+  }
+}
+
 /** Refuses a group of more people than one can have. */
 export function refuseFullGroup(size: number, limit: number) {
   if (size > limit) {
@@ -123,17 +141,31 @@ export function refuseFullGroup(size: number, limit: number) {
   }
 }
 
-/** Refuses in the same words whatever the reason, so it never says why. */
+/**
+ * Refuses in the same words whatever the reason, so it never says why: someone
+ * who blocked whoever asks is like anyone else who can't get messages. Only the
+ * ones they blocked themselves are said to be blocked.
+ */
 export async function everyoneCanGetMessages(
   tx: Database,
+  asker: string,
   memberIds: string[],
   kind: "direct" | "group",
 ) {
   const can = await whoMayUse(tx, { memberIds });
-  const cannot = memberIds.find((id) => !can.has(id));
+  const { blocked, blockers } = await blocksBetween(tx, asker, memberIds);
+  const theirs = memberIds.find((id) => blocked.has(id));
+  const cannot =
+    theirs ?? memberIds.find((id) => !can.has(id) || blockers.has(id));
   if (!cannot) return;
   const member = (await loadNamesOrFormer(tx, [cannot])).get(cannot);
   if (!member) throw new NotFound("That member");
+  if (theirs) {
+    throw refuse(
+      "you-blocked-them",
+      `You blocked ${member.firstName}. Unblock them to ${kind === "direct" ? "message" : "add"} them.`,
+    );
+  }
   throw refuse(
     "cant-get-messages",
     kind === "direct"
@@ -151,22 +183,6 @@ export const startChat: Action<StartedChat> = async (db, actor, input) => {
   const result = await start(db, actor, input);
   if (!result.ok) return result;
   const { chat, job } = result.data;
-  if (job && messagesService()) await tellNow(db, job);
+  if (job) await tellNow(db, job);
   return { ok: true, data: chat };
 };
-
-async function tellNow(db: Database, job: string) {
-  const row = and(eq(outbox.key, job), sql`${outbox.doneAt} is null`);
-  const [queued] = await db
-    .select({ payload: outbox.payload })
-    .from(outbox)
-    .where(row);
-  if (!queued) return;
-  try {
-    await sendChat(db, queued.payload, { timeoutMs: TRY_MS });
-  } catch {
-    // The job is still there, and tries until it works.
-    return;
-  }
-  await db.update(outbox).set({ doneAt: now() }).where(row);
-}

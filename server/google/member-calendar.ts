@@ -5,6 +5,7 @@ import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { hiddenGoogleCalendars, members, signInMethods } from "../db/schema.ts";
 import { googleUrl } from "./urls.ts";
+import { outsideFetch } from "../mocks/outside.ts";
 
 // A member's own Google Calendar: connected
 // through the external "members" project with Better Auth, which keeps the
@@ -113,6 +114,49 @@ export function decryptToken(stored: string, env: Env = process.env) {
 /** Google revoked HQ's access to the member's calendar, or it expired. */
 export class AccessEnded extends Error {}
 
+// Far more than anyone's calendars fill, so only a Google that never stops
+// saying there's more gets this far.
+const MOST_PAGES = 20;
+
+/**
+ * Everything on a list from Google. A page can be short or empty with more
+ * after it, so only a page that names no next one is the last. Fails when the
+ * pages don't end, since part of a list would pass for all of it.
+ */
+export async function everyPage<T>(
+  /** Reads one page; `next` goes at the end of its address, after its other settings. */
+  read: (next: string) => Promise<{ items: T[]; nextPageToken?: string }>,
+): Promise<T[]> {
+  const all: T[] = [];
+  let next = "";
+  for (let page = 0; page < MOST_PAGES; page++) {
+    const { items, nextPageToken } = await read(next);
+    all.push(...items);
+    if (!nextPageToken) return all;
+    next = `&pageToken=${encodeURIComponent(nextPageToken)}`;
+  }
+  throw new Error(`Google's list went on past ${MOST_PAGES} pages.`);
+}
+
+/** One calendar the member can't read: it's gone, or no longer shared with them. */
+class Unreadable extends Error {}
+
+const Refused = z.object({
+  error: z.object({ errors: z.array(z.object({ reason: z.string() })) }),
+});
+
+/** Whether Google's answer is about that calendar, not about HQ or its pace. */
+async function isUnreadable(response: Response): Promise<boolean> {
+  if (response.status === 404 || response.status === 410) return true;
+  if (response.status !== 403) return false;
+  const refused = Refused.safeParse(
+    await response.json().catch(() => undefined),
+  );
+  return ["forbidden", "requiredAccessLevel"].includes(
+    refused.data?.error.errors[0]?.reason ?? "",
+  );
+}
+
 /**
  * The member's Google calendars and, from the ones they show, their events
  * between `from` and `to`, read from Google now. Never throws for Google's
@@ -133,7 +177,7 @@ export async function loadOwnEvents(
   }
 
   const env = deps.env ?? process.env;
-  const fetchFn = deps.fetch ?? fetch;
+  const fetchFn = deps.fetch ?? outsideFetch;
   const signal = AbortSignal.timeout(deps.timeoutMs ?? TIMEOUT_MS);
   const get = async <T>(url: string, token: string, schema: z.ZodType<T>) => {
     const response = await fetchFn(googleUrl(url, env), {
@@ -141,6 +185,7 @@ export async function loadOwnEvents(
       signal,
     });
     if (response.status === 401) throw new AccessEnded();
+    if (await isUnreadable(response)) throw new Unreadable();
     if (!response.ok) throw new Error(`Google answered ${response.status}.`);
     return schema.parse(await response.json());
   };
@@ -155,12 +200,11 @@ export async function loadOwnEvents(
           .where(eq(hiddenGoogleCalendars.memberId, memberId))
       ).map((h) => h.id),
     );
-    const list = await get(
-      `${CALENDAR_LIST_URL}?maxResults=250`,
-      token,
-      CalendarList,
+    const list = await everyPage((next) =>
+      get(`${CALENDAR_LIST_URL}?maxResults=250${next}`, token, CalendarList),
     );
-    const calendars = list.items.map((c) => ({
+    const own = list.find((c) => c.primary)?.id;
+    const calendars = list.map((c) => ({
       id: c.id,
       name: c.summaryOverride ?? c.summary ?? c.id,
       shown: !hidden.has(c.id),
@@ -177,14 +221,20 @@ export async function loadOwnEvents(
       calendars
         .filter((c) => c.shown)
         .map(async (c) => {
-          // ponytail: one page of 2,500 events a calendar, the most Google
-          // gives; follow nextPageToken if someone's calendar is ever that full.
-          const answer = await get(
-            `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(c.id)}/events?${query}`,
-            token,
-            Events,
-          );
-          return answer.items.flatMap((e) => toEvent(e, c));
+          const found = await everyPage((next) =>
+            get(
+              `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(c.id)}/events?${query}${next}`,
+              token,
+              Events,
+            ),
+          ).catch((error: unknown) => {
+            // Only this calendar is left out. After any other trouble, or when
+            // it's their own main one, the whole read fails, or the member
+            // would look free when they aren't.
+            if (error instanceof Unreadable && c.id !== own) return [];
+            throw error;
+          });
+          return found.flatMap((e) => toEvent(e, c));
         }),
     );
     const events = perCalendar
@@ -263,6 +313,7 @@ export const CalendarList = z.object({
       }),
     )
     .default([]),
+  nextPageToken: z.string().optional(),
 });
 
 const When = z.object({
@@ -292,6 +343,7 @@ const Events = z.object({
       }),
     )
     .default([]),
+  nextPageToken: z.string().optional(),
 });
 
 function toEvent(
@@ -332,17 +384,20 @@ export async function primaryCalendarUser(
   deps: MemberGoogleDeps = {},
 ) {
   const env = deps.env ?? process.env;
-  const response = await (deps.fetch ?? fetch)(
-    googleUrl(`${CALENDAR_LIST_URL}?minAccessRole=owner&maxResults=250`, env),
-    {
-      headers: { Authorization: `Bearer ${accessTokenValue}` },
-      signal: AbortSignal.timeout(deps.timeoutMs ?? TIMEOUT_MS),
-    },
-  );
-  if (!response.ok) return null;
-  const primary = CalendarList.parse(await response.json()).items.find(
-    (c) => c.primary,
-  );
+  const signal = AbortSignal.timeout(deps.timeoutMs ?? TIMEOUT_MS);
+  const calendars = await everyPage(async (next) => {
+    const response = await (deps.fetch ?? outsideFetch)(
+      googleUrl(
+        `${CALENDAR_LIST_URL}?minAccessRole=owner&maxResults=250${next}`,
+        env,
+      ),
+      { headers: { Authorization: `Bearer ${accessTokenValue}` }, signal },
+    );
+    return response.ok
+      ? CalendarList.parse(await response.json())
+      : { items: [] };
+  });
+  const primary = calendars.find((c) => c.primary);
   if (!primary) return null;
   return {
     id: primary.id,

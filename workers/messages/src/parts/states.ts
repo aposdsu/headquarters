@@ -1,15 +1,24 @@
 import type {
+  CallAnswer,
+  CallBody,
   ChatPerson,
   ChatState,
-  Line,
   MemberState,
   ServiceSettings,
+  ShownLine,
 } from "../../../../lib/messages/contract.ts";
+import { outSince } from "../../../../lib/messages/may.ts";
+import { isErased } from "../erased.ts";
+import { measureTo } from "../measure.ts";
 import { newestNumber, nextNumber, numberBefore } from "../numbers.ts";
 import type { Chapter, Part } from "../part.ts";
-import { showChat, unseenChat } from "../unseen.ts";
+import { mattersFor, mattersIn, tellDifference } from "../presence.ts";
+import { knowsOf, showChat, unseenChat } from "../unseen.ts";
+import { copiedOf, lookInCopy, restoreOf } from "../restoring.ts";
 import { lookOf, peopleIn, youOf } from "../view.ts";
 import type { Kept } from "../visible.ts";
+import { LOST } from "./access.ts";
+import { showChatPhoto } from "./files.ts";
 
 const json = (value: unknown) => (value == null ? null : JSON.stringify(value));
 const flag = (value: boolean) => (value ? 1 : 0);
@@ -86,6 +95,9 @@ function savePeople(
   people: readonly ChatPerson[],
   keep: (memberId: string) => string | null,
 ): Set<string> {
+  // Empty but while the chat is closed for a restore.
+  const copied = copiedOf(sql, chatId);
+  const cameBack = new Set(copied.back);
   const before = new Map(
     sql
       .exec<
@@ -111,6 +123,10 @@ function savePeople(
   for (const person of people) {
     const was = before.get(person.memberId);
     before.delete(person.memberId);
+    // Their place stays until all they wrote is erased, which goes by it, and
+    // no state makes a new one, not even one from before that comes late.
+    if (person.gone === "account-deleted" || isErased(sql, person.memberId))
+      continue;
     // A name to go by. They may do nothing until HQ sends their own state, which
     // wins over this whatever its version.
     if (!was)
@@ -130,9 +146,13 @@ function savePeople(
       ? null
       : sameStays
         ? was.kept
-        : was
-          ? keep(person.memberId)
-          : null;
+        : !was
+          ? null
+          : !cameBack.has(person.memberId)
+            ? keep(person.memberId)
+            : outSince(JSON.parse(was.seat.periods)) === null
+              ? lookInCopy(sql, copied, person.memberId)
+              : was.kept;
     const from = firstFrom(person.periods);
     const after =
       was && firstFrom(JSON.parse(was.seat.periods)) === from
@@ -176,7 +196,11 @@ function savePeople(
 }
 
 /** Saves a line unless its key is there, and passes it on. */
-function saveLine(chapter: Chapter, chatId: string, line: Line): void {
+export function saveLine(
+  chapter: Chapter,
+  chatId: string,
+  line: ShownLine,
+): void {
   const { sql } = chapter;
   const [saved] = sql.exec<{ n: number }>(
     `INSERT INTO messages (chat_id, n, id, kind, sent_at, line)
@@ -191,25 +215,56 @@ function saveLine(chapter: Chapter, chatId: string, line: Line): void {
   );
   if (!saved) return;
   const { n } = saved;
-  chapter.tellChat(chatId, line.at, () => ({
+  chapter.tellChat(chatId, { n, sentAt: line.at }, () => ({
     type: "message",
     item: { kind: "line", id: line.key, chatId, n, at: line.at, line },
   }));
 }
 
+/** Opens a chat that was closed for a restore, for everyone afresh. */
+function reopen(chapter: Chapter, chatId: string): void {
+  const { sql, connections, close } = chapter;
+  sql.exec("DELETE FROM restores WHERE chat_id = ?", chatId);
+  showChat(chapter, chatId, (place) => knowsOf(sql, place), {
+    withPeople: true,
+  });
+  // What they have on screen is from before, and connecting again loads it.
+  for (const one of connections.all())
+    if (connections.attached(one).chatId === chatId) close(one, LOST);
+}
+
 function chat(
   chapter: Chapter,
   chatId: string,
-  { state, lines }: { state: ChatState; lines: Line[] },
-): { version: number } {
+  { state, lines, restored }: CallBody<"chat">,
+): CallAnswer<"chat"> {
   const { sql } = chapter;
   const before = held(sql, "chats", chatId);
-  const newer = before === null || state.version > before;
+  const restore = restoreOf(sql, chatId);
+  const asked =
+    restore !== null && restore.opens_with !== null && restore.run === restored;
+  // The one a restore asked for is taken again at the version held, because the
+  // copy may have changed what HQ says. An older one never is.
+  const newer =
+    before === null ||
+    state.version > before ||
+    (asked && state.version === before);
   let were = new Set<string>();
   if (newer) {
     const keep = keeper(sql, chatId);
-    were = savePeople(sql, chatId, state.people, keep);
-    saveChat(sql, chatId, state);
+    const save = () => {
+      were = savePeople(sql, chatId, state.people, keep);
+      saveChat(sql, chatId, state);
+    };
+    if (mattersIn(sql, chatId, state))
+      // HQ sends everyone who is or was in it.
+      tellDifference(
+        chapter,
+        save,
+        new Set(state.people.map((one) => one.memberId)),
+      );
+    else save();
+    showChatPhoto(chapter, chatId, state.photo);
   }
   // Whatever its version: a line that came late still happened.
   for (const line of lines) saveLine(chapter, chatId, line);
@@ -225,39 +280,64 @@ function chat(
       { withPeople: true },
     );
   }
+  if (newer && (asked || restore?.opens_with === "newer"))
+    reopen(chapter, chatId);
+  else if (restore)
+    return { version: newer ? state.version : before, closed: true };
   return { version: newer ? state.version : before };
 }
 
+const goneDevices = (sql: SqlStorage, memberId: string) =>
+  new Set(
+    sql
+      .exec<{ gone_devices: string }>(
+        "SELECT gone_devices FROM members WHERE id = ?",
+        memberId,
+      )
+      .toArray()
+      .flatMap((row) => JSON.parse(row.gone_devices) as string[]),
+  );
+
 function member(
-  { sql, tell, end }: Chapter,
+  chapter: Chapter,
   memberId: string,
   state: MemberState,
-): { version: number } {
+): { version: number; gone?: string[] } {
+  const { sql, tell, end } = chapter;
+  if (isErased(sql, memberId)) return { version: state.version };
   const before = held(sql, "members", memberId);
   if (before !== null && state.version <= before) return { version: before };
-  sql.exec(
-    `INSERT INTO members (id, version, name, may_use, may_send, show_seen,
-       show_online, blocked, devices, push)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  // HQ hears which of its devices are gone only from this answer, so it may send
+  // them again until it has.
+  const dead = goneDevices(sql, memberId);
+  const gone = state.devices.map((d) => d.endpoint).filter((e) => dead.has(e));
+  const save = () =>
+    void sql.exec(
+      `INSERT INTO members (id, version, name, may_use, may_send, show_seen,
+       show_online, blocked, devices, push, gone_devices)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT DO UPDATE SET version = excluded.version, name = excluded.name,
        may_use = excluded.may_use, may_send = excluded.may_send,
        show_seen = excluded.show_seen, show_online = excluded.show_online,
        blocked = excluded.blocked, devices = excluded.devices,
-       push = excluded.push`,
-    memberId,
-    state.version,
-    state.name,
-    flag(state.mayUse),
-    flag(state.maySend),
-    flag(state.showSeen),
-    flag(state.showOnline),
-    JSON.stringify(state.blocked),
-    JSON.stringify(state.devices),
-    flag(state.push),
-  );
+       push = excluded.push, gone_devices = excluded.gone_devices`,
+      memberId,
+      state.version,
+      state.name,
+      flag(state.mayUse),
+      flag(state.maySend),
+      flag(state.showSeen),
+      flag(state.showOnline),
+      JSON.stringify(state.blocked),
+      JSON.stringify(state.devices.filter((d) => !dead.has(d.endpoint))),
+      flag(state.push),
+      JSON.stringify(gone),
+    );
+  if (mattersFor(sql, memberId, state)) tellDifference(chapter, save);
+  else save();
   tell(memberId, { type: "you", you: youOf(sql, memberId) });
   if (!state.mayUse) end(memberId, Date.now());
-  return { version: state.version };
+  return { version: state.version, ...(gone.length > 0 && { gone }) };
 }
 
 function settings(
@@ -271,14 +351,18 @@ function settings(
   if (before && sent.version <= before.version)
     return { version: before.version };
   sql.exec(
-    `INSERT OR REPLACE INTO settings (one, version, app_url, app_name, space_bytes, posthog)
-     VALUES (1, ?, ?, ?, ?, ?)`,
+    `INSERT INTO settings (one, version, app_url, app_name, space_bytes, posthog)
+     VALUES (1, ?, ?, ?, ?, ?)
+     ON CONFLICT DO UPDATE SET version = excluded.version,
+       app_url = excluded.app_url, app_name = excluded.app_name,
+       space_bytes = excluded.space_bytes, posthog = excluded.posthog`,
     sent.version,
     sent.appUrl ?? null,
     sent.appName ?? null,
     sent.spaceBytes ?? null,
     json(sent.posthog),
   );
+  measureTo(sent.posthog ?? null);
   return { version: sent.version };
 }
 

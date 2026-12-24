@@ -189,7 +189,7 @@
     var sub = '<div class="t-small muted" style="margin-top:4px">Sent by <b style="color:var(--fg-default)">' + esc(SENDER.name) + '</b> · Mon, Mar 15 at 4:12 PM</div>';
     var lbl = '<div class="labels" style="margin-top:8px">' + (sending ? U.lbl('attention', 'Sending') : U.lbl('success', 'Sent')) + '</div>';
     var flash = s === 'limit' ? U.flash('attention', 'Gmail isn’t taking more email from HQ for now.', 'HQ tries again at 3:15 PM, and sends the other 42 once Gmail takes them. Nobody gets a second copy.')
-      : s === 'nogmail' ? U.flash('attention', 'HQ can’t reach Gmail right now.', 'It keeps trying and sends the rest once the Google connection works again. Admins see this on the System page.')
+      : s === 'nogmail' ? U.flash('attention', 'HQ can’t reach Gmail right now.', 'It keeps trying and sends the rest once email works again. Admins see this on the System page.')
       : st.already ? U.flash('attention', 'Your first try did go out.', 'What you changed after it wasn’t sent.') : '';
     var sentFact = sending
       ? '<div class="fact">' + I('send', 16) + '<div class="fv"><div class="tnum">40 of 82 sent</div><div class="pbar thin" role="progressbar" aria-label="40 of 82 sent" aria-valuenow="40" aria-valuemin="0" aria-valuemax="82"><i style="width:49%"></i></div>' + (s === 'sending' ? '<div class="f2" style="margin-top:8px">You can leave this page. Sending carries on.</div>' : '') + '</div></div>'
@@ -441,7 +441,7 @@
           gdown: ['Google didn’t answer. Try again in a minute.', 'Try again', 'af:up:' + r],
           full: ['The chapter’s Google storage is full. Ask whoever manages the chapter’s Google Workspace to make room. You can attach a link instead.', null, null],
           busy: ['Google is getting too many files from HQ at once. Try again in a few minutes.', 'Try again', 'af:up:' + r],
-          lost: ['HQ can’t upload files right now. Ask an admin to reconnect the files account in Settings. You can attach a link instead.', null, null],
+          lost: ['HQ can’t upload files right now. Ask the system admin to fix it. The System page tells them how. You can attach a link instead.', null, null],
           nosetup: ['Uploads aren’t set up yet. Ask the system admin to choose where HQ keeps them. You can attach a link instead.', null, null]
         };
         var pr = PROB[u];
@@ -557,7 +557,7 @@
           var fd2 = FOUND[s.aff] || FOUND.doc;
           if (isF) {
             if (isLink) s.added = s.aff || 'doc'; else s.uploaded = true;
-            s.overlay = null; api.toast('Added ' + (isLink ? fd2.name : 'Spring formal flyer') + '. Members were notified.');
+            s.overlay = null; api.toast('Added ' + (isLink ? fd2.name : 'Spring formal flyer') + '. Members will be notified.');
           } else {
             if (isLink) s.links = String((+s.links || 0) + 1); else s.up = String((+s.up || 0) + 1);
             S.overlay = null; if (r === 'ev-org') api.toast('Added.');
@@ -782,7 +782,7 @@
     PV_LIST = files.filter(function (f) { return !f.gone; });
     var pvf = st.pv && allFiles.filter(function (f) { return f.id === st.pv; })[0];
     if (pvf && PV_LIST.indexOf(pvf) < 0) PV_LIST = (sF.indexOf(pvf) >= 0 ? sF : allFiles.filter(function (f) { return where(f) === where(pvf); })).filter(function (f) { return !f.gone; });
-    var toast = st.addedToast ? U.toast('Added ' + (fa ? fa.name : 'Service hours guide') + '. Members were notified.') : st.upToast ? U.toast(st.upToast === 'updated' ? 'Updated. The link stays the same.' : 'Added Spring formal flyer. Members were notified.') : st.toast;
+    var toast = st.addedToast ? U.toast('Added ' + (fa ? fa.name : 'Service hours guide') + '. Members will be notified.') : st.upToast ? U.toast(st.upToast === 'updated' ? 'Updated. The link stays the same.' : 'Added Spring formal flyer. Members will be notified.') : st.toast;
     // A link to a file that's gone from the list, or stopped opening: the list, and why the file isn't there (Previewing a file).
     var goneLink = st.goneLink ? U.flash('attention', st.goneLink === 'broken' ? 'Rush week schedule doesn’t open anymore.' : 'This file isn’t in Shared files anymore.') + '<div style="height:16px"></div>' : '';
     return { nav: nav, back: back, deskPath: deskPath, width: width, body: header + goneLink + row + chips + starred + box, overlay: overlayFor(ctx, st), toast: toast };
@@ -847,7 +847,7 @@
       gdown: ['Google didn’t answer. Try again in a minute.', 'Try again', again],
       full: ['The chapter’s Google storage is full. Ask whoever manages the chapter’s Google Workspace to make room.', null, null],
       busy: ['Google is getting too many files from HQ at once. Try again in a few minutes.', 'Try again', again],
-      lost: ['HQ can’t upload files right now. Ask an admin to reconnect the files account in Settings.', null, null],
+      lost: ['HQ can’t upload files right now. Ask the system admin to fix it. The System page tells them how.', null, null],
       nochange: ['Google won’t let HQ change this file. Ask whoever manages the chapter’s shared drive to check that HQ’s files account can edit it, or add this version as a new file.', null, null],
       nosetup: ['Uploads aren’t set up yet. Ask the system admin to choose where HQ keeps them.', null, null]
     };
@@ -865,7 +865,7 @@
         (ver ? '<p class="t-small muted" style="margin-top:16px">This replaces the file members see now. The old version stays in the file’s history in Google Drive for 30 days.</p>' : '<div style="margin-top:16px">' + U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ.', inp: { value: 'Spring formal flyer' } }) + '</div>' +
           '<p class="t-small muted" style="margin-top:16px">HQ keeps it in HQ shared files, in the chapter’s Drive, where anyone with the link can open it. Every member gets a notification.</p>');
       var addAct = ver ? 'seq:rs:files:up:adding~600~rsm:files:overlay=|up=|pct=|ver=false|uploaded=' + (st.uploaded === true ? 'true' : 'earlier') + '|newver=true|toast=Updated. The link stays the same.'
-        : 'seq:rs:files:up:adding~600~rsm:files:overlay=|up=|pct=|uploaded=true|toast=Added Spring formal flyer. Members were notified.';
+        : 'seq:rs:files:up:adding~600~rsm:files:overlay=|up=|pct=|uploaded=true|toast=Added Spring formal flyer. Members will be notified.';
       var primary = fbtn(ctx, ver ? 'Update file' : 'Add file', { v: 'primary', act: addAct, disabled: !done, loading: u === 'adding', loadingText: ver ? 'Updating…' : 'Adding…' });
       // Cancel stops the upload; HQ deletes the half-made file.
       var cancel2 = fbtn(ctx, 'Cancel', { act: close });

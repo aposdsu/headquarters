@@ -24,6 +24,7 @@ import {
   type MessagesEvent,
 } from "./contract.ts";
 import { dropExpiredTyped, dropTyped, limitTyped } from "./drafts.ts";
+import { pauseEnds } from "./reset.ts";
 
 /** This many tries in a row without getting in, then it stops. */
 const MOST_TRIES = 5;
@@ -227,12 +228,25 @@ export function createLive(me: string, browser: Browser) {
     waits++;
   }
 
-  /** Starts over, as if it had never failed. */
-  function startOver() {
+  /**
+   * Someone's back, so what went wrong before doesn't make them wait. Still
+   * over a short while: everyone can be back in the same second.
+   */
+  function soon() {
+    waits = Math.min(waits, 1);
+    notBefore = Math.min(
+      notBefore,
+      browser.now() + browser.random() * FIRST_WAIT_MS,
+    );
+    if (isDue) due();
+  }
+
+  /** Starts over, as if it had never failed, within this long. */
+  function startOver(within = 0) {
     drop();
     tries = 0;
     waits = 0;
-    notBefore = 0;
+    notBefore = within && browser.now() + browser.random() * within;
     refused = null;
     if (pausedUntil > browser.now()) return pause(pausedUntil);
     if (state.is === "stopped" || state.is === "offline")
@@ -385,7 +399,7 @@ export function createLive(me: string, browser: Browser) {
         // The event that comes first says until when, but it can be lost.
         return ended(browser.now() + LONGEST_ENDED_MS / 2);
       case CLOSED.paused:
-        return pause(nextReset(browser.now()));
+        return pause(pauseEnds(browser.now()));
       case CLOSED.signInAgain:
         pass = null;
         return lost();
@@ -461,17 +475,19 @@ export function createLive(me: string, browser: Browser) {
         stopPong();
       } else if (state.is === "open") {
         // It may have been lost while nothing was watching.
+        soon();
         ping();
       } else if (state.is === "stopped") {
         if (!refused) startOver();
-      } else if (isDue) {
-        due();
+      } else {
+        soon();
       }
     },
     online() {
       if (uses.size === 0) return;
       if (state.is === "offline" || (state.is === "stopped" && !refused))
-        startOver();
+        startOver(FIRST_WAIT_MS);
+      else soon();
     },
     offline() {
       if (uses.size === 0) return;
@@ -522,6 +538,9 @@ export function createLive(me: string, browser: Browser) {
       get state() {
         return state;
       },
+      get address() {
+        return address && new URL(address).origin;
+      },
       send(command) {
         if (!uses.has(use)) return "not-sent";
         const { type } = command;
@@ -558,9 +577,6 @@ export function createLive(me: string, browser: Browser) {
 
   return { me, connect, gone };
 }
-
-/** The day's limits start again at midnight UTC. */
-const nextReset = (now: number) => new Date(now).setUTCHours(24, 0, 0, 0);
 
 /** The browser this page is in. */
 function thisBrowser(): Browser {

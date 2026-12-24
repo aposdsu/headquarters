@@ -48,6 +48,7 @@ As a Workspace admin, in the Google Admin console:
    2. Make a token for each bucket as in step 7, with permission **Object Read & Write** on that bucket only. The live site's keys go into Vercel for Production, the previews' for Preview (section 10).
    3. Browsers may upload to a bucket only from an address it allows. In `<slug>-files`, open **Settings › CORS Policy › Add CORS policy › JSON**, replace what's there with what `node scripts/storage-cors.ts` prints, and click **Save**. It allows only the live address in `agency.json` (`production_url`). If that address changes, do this step again.
    4. Don't use that rule on `<slug>-files-dev`: it allows only the live site. To try uploads from a preview or your own computer, give that bucket a rule of its own with that address.
+10. **Private messages** have steps of their own, for when the chapter wants them: section 12.
 
 ## 3. Neon (the database)
 
@@ -103,7 +104,7 @@ Sign in at console.cloud.google.com as `services@`. Don't start the free trial o
 1. Create a project named **`<Chapter>` App internal**, ID `<slug>-internal`, with the chapter's organization selected (never "No organization": an internal project only works inside it). It holds the app's own accounts.
 2. Create **`<Chapter>` App members**, ID `<slug>-members`, in the same organization. It's for members signing in with Google and connecting their calendars, and it goes through Google's branding check.
 3. In each project, under **IAM & Admin › IAM › Grant access**, add the maintainer's own chapter account with the role **Owner**, so one account having a problem can't lock anyone out.
-4. Under **APIs & Services › Library**, enable the **Gmail API**, **Google Calendar API**, **Google Drive API** and **Google Picker API** in the internal project, and the **Google Calendar API** in the members project. Only a project owner can do this; the app's own Google accounts aren't needed until they're connected in the app.
+4. Under **APIs & Services › Library**, enable the **Gmail API**, **Google Calendar API**, **Google Drive API** and **Google Picker API** in the internal project, and the **Google Calendar API** in the members project. Only a project owner can do this; the app's own Google accounts aren't needed until they're approved (section 9).
 
 If Google won't let `services@` create projects in the organization, a Workspace admin gives it the **Project Creator** role on the organization (**IAM & Admin › IAM**, with the organization selected).
 
@@ -123,10 +124,19 @@ The app uploads shared files into the chapter's Google Drive as its own account.
 1. Give `files@app.<domain>` the app's name as its first name and "Files" as its last name. Nobody signs in to it day to day.
 2. In Google Drive, create a shared drive (or use an existing chapter shared drive) and add `files@app.<domain>` as a **Content manager**.
 3. Check that link sharing outside the chapter is allowed: in the Admin console, **Apps › Google Workspace › Drive and Docs › Sharing settings**, sharing outside `<domain>` must be on, with "anyone with the link" allowed. Shared files already need this.
-4. Once the app is running, an admin opens **Settings › Google connection**, types the addresses of the app's three accounts under **Account addresses** and saves them. Then they press **Continue with Google** beside each account, signing in to Google as that account. **Don't connect the calendar account yet:** the app doesn't ask Google for everything it needs to move events from one calendar to another.
-   - **To change the calendar account,** first try giving the calendars to the new account by hand, before changing its address in the app: in Google Calendar, as the old account, open each calendar's **Settings and sharing**, share it with the new account, then choose **Transfer ownership** beside it. The new account accepts from an email, within 60 days, and both accounts must be in the same organization ([Google's help](https://support.google.com/calendar/answer/78739)). This should keep the calendars and their links, but it hasn't been tested with the app. Without it, the app can't change the calendars it already made. Either way, a calendar someone shared privately with the old account can't be read until its owner shares it with the new one: that calendar's page in **Settings › Calendars** says so, and **Try again** there names the address to share it with.
-   - **If the chapter later stops using one of these accounts,** first save the new address there and connect it. Then sign in to Google as the old account, open myaccount.google.com/linkedapps, choose **Access to your Google Account**, then the app, then **See details**, and press **Remove access**. Leave it if that Google account still does one of the app's other two jobs: removing it stops those too. The app stops using the old account by itself, but reconnecting replaces the access it had stored without ending it at Google.
-5. Sign in as the system admin, open **Settings › Uploads**, and under "Shared file uploads" choose **Choose folder…**. Sign in to Google as `files@app.<domain>` and pick (or create) the shared files folder in that shared drive. Until then, uploading to shared files says it isn't set up; picking files from Drive still works.
+4. **Give the app its three accounts,** once it's online. Nobody does this in the app: a command on your computer asks Google, and you paste what it gives you into Vercel. About 20 minutes, in this order:
+   1. **Google Cloud, 3 minutes.** Sign in at console.cloud.google.com as `services@`, choose the internal project, and open **Google Auth Platform › Clients**, then the web client. Under **Authorized redirect URIs**, press **Add URI**, type `http://127.0.0.1:4180/approved`, and press **Save**. Google says it can take from 5 minutes to a few hours to work.
+   2. **The same page, 1 minute.** Press **Add Secret** and copy the new secret. The live site keeps using the older one. Leave the page open: it also shows the **Client ID**.
+   3. **A terminal, 1 minute.** In the app's folder, on the newest `main`, run `pnpm install`, then `pnpm google-account`. Paste the client ID, then the secret, which doesn't show.
+   4. **Each account, 2 minutes.** Type its address: `notifications@app.<domain>`, then `calendar@`, then `files@`. Google's page opens. Sign in as that account (**Use another account**), tick every box and press **Continue**. The terminal says the value is on your clipboard.
+   5. **Vercel, 1 minute for each.** Open the project's **Settings › Environment Variables › Add Environment Variable**. The name is the one the terminal shows: `GOOGLE_SENDING_ACCOUNT`, `GOOGLE_CALENDAR_ACCOUNT` or `GOOGLE_FILES_ACCOUNT`. Paste the value, choose **Secret** and only **Production**, and save. Then press Enter in the terminal, which clears the clipboard and goes on to the next account.
+   6. **Vercel, 5 minutes, mostly waiting.** Under **Deployments**, open the newest **Production** one and choose **Redeploy**.
+   7. **The app, 1 minute.** Sign in as the system admin and open **System**. Under **Google accounts**, all three say **Connected**. If one doesn't, it says what to do.
+   8. **The invitation test, 10 minutes, once.** Run `pnpm invitation-limit` with the same client ID and secret, and approve as `calendar@`. Give an email address of your own outside the chapter's domain, and how many guests to try. It sends one invitation for each, all to you, says how many Google took, and deletes its calendar.
+   9. **Google Cloud, 1 minute.** On the client's page, press **Disable** on the secret from step 2, then delete it. Not the older one: the live site uses it.
+   - **To change the calendar account,** first try giving the calendars to the new account by hand, before saving it in Vercel: in Google Calendar, as the old account, open each calendar's **Settings and sharing**, share it with the new account, then choose **Transfer ownership** beside it. The new account accepts from an email, within 60 days, and both accounts must be in the same organization ([Google's help](https://support.google.com/calendar/answer/78739)). This should keep the calendars and their links, but it hasn't been tested with the app. Without it, the app can't change the calendars it already made. Either way, a calendar someone shared privately with the old account can't be read until its owner shares it with the new one: that calendar's page in **Settings › Calendars** says so, and **Try again** there names the address to share it with.
+   - **If the chapter later stops using one of these accounts,** first give the app the new one (steps 3 to 7). Then sign in to Google as the old account, open myaccount.google.com/linkedapps, choose **Access to your Google Account**, then the app, then **See details**, and press **Remove access**. Leave it if that Google account still does one of the app's other two jobs: removing it stops those too. The app stops using the old account by itself, but its access stays good at Google until you remove it.
+5. Sign in as the system admin, open **Settings › Uploads**, and under "Shared file uploads" choose **Choose folder…**. Google only lets the app use a folder picked this way, so this one step is in the app. Sign in to Google as `files@app.<domain>` and pick (or create) the shared files folder in that shared drive. Until then, uploading to shared files says it isn't set up; picking files from Drive still works.
 
 The app only ever sees the files it uploads or that someone picks for it, never the rest of the chapter's Drive.
 
@@ -144,7 +154,7 @@ What your computer needs, and when:
 - **Background jobs:** none. Run QStash's local server (`npx @upstash/qstash-cli dev`), which prints its own `QSTASH_URL`, token and signing keys.
 - **Files:** when the uploads ticket lands, make a second R2 Account API token limited to `<slug>-files-dev` only, so a laptop can never touch the production bucket, with `R2_BUCKET=<slug>-files-dev`.
 - **PostHog:** none.
-- **HQ's Google accounts:** none. Tests use a fake Google (`tests/acceptance/fake-google.ts`).
+- **The app's Google accounts:** none. With `APP_MOCKS=1` the app gets three made-up ones that work from the first start, and tests use a fake Google. `.env.local` never needs a real one.
 
 In production the app refuses to start unless `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEON_API_KEY`, `NEON_PROJECT_ID` and the four `QSTASH_*` variables are all set, and it refuses the test-only settings, such as `APP_SWITCHES` and `APP_TEST_PAGES` (`server/features/startup.ts`). A failed start shows in the deployment's logs with the missing names.
 
@@ -152,7 +162,7 @@ Every variable is in `docs/environment-variables.md`: what each one is for, wher
 
 1. **Vercel:** every variable marked Vercel, for the environments it names.
 2. **GitHub repository secrets:** the nightly backup's six, and `VERCEL_TOKEN`, which builds previews. Until they're set, those two jobs fail and say what's missing.
-3. **GitHub environment `messages-live`:** only when you set up private messages.
+3. **GitHub environments `messages-live` and `messages-restore`:** only when you set up private messages (section 12).
 
 Add each value we make ourselves to the chapter's password manager as you go, because neither Vercel nor GitHub shows it again.
 
@@ -169,6 +179,72 @@ Opens the design file inside the app: `/design` shows every screen, and `/design
 To change the password, edit the value and redeploy. To take the design file offline, delete the variable and redeploy.
 
 To use it on your own computer, add `DESIGN_PASSWORD=` with a password of your choice to `.env.local`, then run `pnpm dev` and open `http://localhost:3000/design`.
+
+## 12. Private messages, in one sitting
+
+Only when the chapter wants private messages. They run in a service of their own at Cloudflare, on its free plan, in two copies: one for members, and one for previews and the dev site. It costs $0. Allow about 40 minutes for everything, or 25 for "Needed to go online" alone.
+
+You type every value yourself, straight into the page it belongs on. Nobody else needs to see one, and none ever goes in a chat, a ticket or a file. The links and names are APOSDSU's. What APOSDSU has done already is in `docs/accounts.md`, "Private messages": check those steps, and skip the ones that are right.
+
+**You need** three sign-ins, open in one browser: Cloudflare, with the chapter's account chosen, GitHub, as an admin of the repository, and Vercel. And the chapter's password manager.
+
+### Needed to go online
+
+**First, make two passwords (3 minutes).** In Git Bash on Windows, or Terminal on a Mac, run `openssl rand -base64 32` twice. Save the results in the password manager as `MESSAGES_SECRET (live)` and `MESSAGES_SECRET (previews)`. They have to be different.
+
+**At Cloudflare**
+
+1. **Turn on Workers (3 minutes).** Open [**Workers & Pages**](https://dash.cloudflare.com/?to=/:account/workers-and-pages). If it asks for a plan, choose **Free**. Find **Your subdomain**. If it isn't the short name you want, select **Change** beside it. It becomes part of both addresses, `https://app-messages.<name>.workers.dev` and `https://app-messages-dev.<name>.workers.dev`, and changing it later breaks them.
+   - *Check:* the page shows your name, ending in `.workers.dev`. APOSDSU's is `aposdsu`.
+2. **Make two private buckets (4 minutes).** Open [**R2 object storage**](https://dash.cloudflare.com/?to=/:account/r2/overview) and select **Create bucket**. Name it `app-messages-files`, leave the location automatic and the storage class **Standard**, and select **Create bucket**. Then again, for `app-messages-files-dev`. They need no token and no CORS rule.
+   - *Check:* both names are in the list. Open each one's **Settings**: **Public Development URL** isn't enabled, and **Custom Domains** is empty.
+3. **Make the deploy key (4 minutes).** Open [**Account API tokens**](https://dash.cloudflare.com/?to=/:account/api-tokens) and select **Create Token**.
+   1. Name it `app-messages-deploy`.
+   2. Under **Permission policies**, start from scratch, choose the scope **Entire Account**, and pick one permission: **Workers**, with **Admin**. If your screen has no such choice, it's the older **Workers Scripts**, with **Edit**. Nothing else. It has to be Admin: a weaker one can't make a new Worker.
+   3. Leave the expiration empty, so that deploys don't stop one day. Select **Review token**, then **Create token**.
+   4. It's shown once. **Leave this tab open** until step 4 is done, and step 8 if you're doing that today. Whoever has this key could read members' messages, so it goes nowhere but there.
+   - *Check:* the list has `app-messages-deploy`, with that one permission.
+
+**At GitHub**
+
+4. **Make the environment `messages-live` (6 minutes).** Open [**Settings › Environments**](https://github.com/aposdsu/headquarters/settings/environments). If `messages-live` is there already, open it. GitHub makes an empty one, open to every branch, when a workflow asks for it first. Otherwise click **New environment**, type `messages-live` and click **Configure environment**. **Do these in this order,** so that the keys are never within reach of another branch:
+   1. In the dropdown under **Deployment branches and tags**, choose **Selected branches and tags**. Click **Add deployment branch or tag rule**, keep **Branch**, type `main`, and click **Add rule**.
+   2. Leave **Required reviewers** off, or every deploy waits for a click.
+   3. Under **Environment secrets**, click **Add environment secret** three times:
+
+      | Name | Value |
+      |---|---|
+      | `CLOUDFLARE_DEPLOY_TOKEN` | The key from step 3 |
+      | `MESSAGES_SECRET` | The live password |
+      | `MESSAGES_SECRET_DEV` | The previews' password |
+
+   - *Check:* the branch list says `main` and nothing else, and the three names are listed. GitHub never shows the values. On [**Settings › Secrets and variables › Actions**](https://github.com/aposdsu/headquarters/settings/secrets/actions), `R2_ACCOUNT_ID` is among the repository secrets: it's there since the backups were set up.
+
+**At Vercel**
+
+5. **Tell HQ where the service is (5 minutes).** Open the project's [**Environment Variables**](https://vercel.com/kingsley-ramos-projects/headquarters/settings/environment-variables). Add four entries, each for **one** environment only, and click **Save** after each:
+
+   | Name | Environment | Type | Value |
+   |---|---|---|---|
+   | `MESSAGES_URL` | Production | Config | `https://app-messages.<name>.workers.dev` |
+   | `MESSAGES_SECRET` | Production | Secret | The live password |
+   | `MESSAGES_URL` | Preview | Config | `https://app-messages-dev.<name>.workers.dev` |
+   | `MESSAGES_SECRET` | Preview | Secret | The previews' password |
+
+   They reach the site with its next version. To have them sooner, open **Deployments**, find the newest **Production** one, and choose **Redeploy** from its three-dot menu. Do that before the `messages` switch goes on.
+   - *Check:* search the page for `MESSAGES`. Each name is there twice, once marked **Production** and once **Preview**, and only Preview's address has `-dev`. HQ doesn't use the wrong one, but Messages wouldn't work.
+
+**Then the first deploy:** [Put the messages service online](runbooks/messages-service.md#the-first-time). It's two clicks and a wait, and the run lists by name anything that's still missing. Until these steps are done, that run ends green and changes nothing.
+
+### Can wait
+
+Nothing above depends on these.
+
+6. **At Cloudflare: a key that only reads usage (3 minutes).** For the System page, which shows how much of the free plan messages use. On [**Account API tokens**](https://dash.cloudflare.com/?to=/:account/api-tokens), make a second token as in step 3, named `app-messages-usage`, with one permission: **Account Analytics**, with **Read**. It's shown once, so go straight on to step 7. Do it before members use messages.
+7. **At Vercel: save it (1 minute).** Add `CLOUDFLARE_ANALYTICS_TOKEN`, for **Production** only, type **Secret**.
+   - *Check:* the name is listed, marked **Production**. The day after the next version goes live, the **System** page shows numbers for messages.
+8. **At GitHub: the environment `messages-restore` (6 minutes).** For putting one damaged chat back. Make it as in step 4, with the same rule for `main` and the same three secrets. Then select **Required reviewers**, add yourself, leave **Prevent self-review** off, or you couldn't approve a run you started, and click **Save protection rules**. Easiest in the same sitting, while the key from step 3 is still on screen. Later, make a second key for it as in step 3, named `app-messages-restore`.
+   - *Check:* it lists `main`, you as reviewer, and the three names. Then, once the service is online, do "The first try" in `docs/runbooks/restore-a-chat.md`.
 
 ## When you're done
 

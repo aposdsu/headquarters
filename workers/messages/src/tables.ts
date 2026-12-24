@@ -108,5 +108,58 @@ export const tables: StepsOf = {
     BEGIN
       UPDATE chats SET written = 1 WHERE id = OLD.chat_id AND written = 0;
     END`,
+    // The people in a chat as one row, because opening it would otherwise read
+    // two for each of them. Whatever changes one of them clears it, so no code
+    // can forget to, and it's made again when it's next needed.
+    "saved-people": `ALTER TABLE chats ADD COLUMN people TEXT;
+    CREATE TRIGGER people_named AFTER UPDATE OF name ON members
+    WHEN OLD.name <> NEW.name
+    BEGIN
+      UPDATE chats SET people = NULL WHERE people IS NOT NULL
+        AND id IN (SELECT chat_id FROM seats WHERE member_id = NEW.id);
+    END;
+    CREATE TRIGGER people_erased AFTER DELETE ON members
+    BEGIN
+      UPDATE chats SET people = NULL WHERE people IS NOT NULL
+        AND id IN (SELECT chat_id FROM seats WHERE member_id = OLD.id);
+    END;
+    CREATE TRIGGER people_came AFTER INSERT ON seats
+    BEGIN
+      UPDATE chats SET people = NULL
+      WHERE id = NEW.chat_id AND people IS NOT NULL;
+    END;
+    CREATE TRIGGER people_changed AFTER UPDATE OF here, admin, gone ON seats
+    WHEN OLD.here <> NEW.here OR OLD.admin <> NEW.admin
+      OR OLD.gone IS NOT NEW.gone
+    BEGIN
+      UPDATE chats SET people = NULL
+      WHERE id = NEW.chat_id AND people IS NOT NULL;
+    END;
+    CREATE TRIGGER people_went AFTER DELETE ON seats
+    BEGIN
+      UPDATE chats SET people = NULL
+      WHERE id = OLD.chat_id AND people IS NOT NULL;
+    END`,
+    // What each person did to a chat on their own list. The times and numbers
+    // are compared when they matter, so nothing runs when a mute ends and a new
+    // message writes nothing for an archived chat.
+    arranged: `ALTER TABLE seats ADD COLUMN pinned_at INTEGER;
+    ALTER TABLE seats ADD COLUMN muted_until INTEGER;
+    ALTER TABLE seats ADD COLUMN mentions_through INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE seats ADD COLUMN archived_n INTEGER;
+    ALTER TABLE seats ADD COLUMN cleared_n INTEGER;
+    ALTER TABLE seats ADD COLUMN marked_unread INTEGER NOT NULL DEFAULT 0`,
+    // When each person was last pushed about a chat, how many times since they
+    // last read it, and up to where they've been emailed about it; before when
+    // a chat isn't looked at again for pushes; and the devices in a member's
+    // last state that no longer take any.
+    pushed: `ALTER TABLE seats ADD COLUMN pushed_at INTEGER;
+    ALTER TABLE seats ADD COLUMN push_step INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE seats ADD COLUMN emailed_n INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE chats ADD COLUMN push_after INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE members ADD COLUMN gone_devices TEXT NOT NULL DEFAULT '[]'`,
+    // When each kind of failure was last told of, so sleep doesn't start its
+    // wait again.
+    "told-failures": `ALTER TABLE settings ADD COLUMN told TEXT NOT NULL DEFAULT '{}'`,
   },
 };

@@ -1,0 +1,162 @@
+name: messages
+
+# Puts the messages service (workers/messages/) online at Cloudflare: the copy
+# previews use first, and the live one only if that works. By itself when a
+# merge changes what the service is made of, and by hand. Or takes a copy back
+# to the version before, which touches nothing that's stored:
+#
+#   gh workflow run messages.yml -f do=go-back
+#
+# Until the accounts are set up it deploys nothing, ends green, and its summary
+# names what's missing. Once the live copy has been online, a missing piece is
+# a failure. A run that a newer commit has overtaken, such as an old one that's
+# run again, deploys nothing.
+#
+# GitHub emails a failed run only to whoever started it, which for a merge is
+# the merge queue, so a failure is said in an issue.
+#
+# Only on main.
+
+on:
+  push:
+    branches: [main]
+    paths: ["workers/messages/**", "lib/messages/**", "lib/links/**"]
+  workflow_dispatch:
+    inputs:
+      do:
+        description: "Deploy what's on main, or go back to the version before"
+        type: choice
+        options: [deploy, go-back, go-back-previews]
+        default: deploy
+      version:
+        description: "For going back further: a version's ID"
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+# One at a time, in order. All of them wait, so a deploy never takes the place
+# of a go-back that hasn't started.
+concurrency:
+  group: messages
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  messages:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Only main can use it, and it holds the key that deploys to Cloudflare.
+    environment: messages-live
+    permissions:
+      contents: read
+      # To see whether the load test has passed, and whether an earlier run has
+      # put the live copy online.
+      actions: read
+    outputs:
+      live: ${{ steps.live.outcome }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      # Running an old run again would put its old code online.
+      - name: See whether a newer commit has changed the service
+        id: newest
+        if: ${{ !startsWith(inputs.do, 'go-back') }}
+        run: |
+          git fetch --no-tags --depth=1 origin main
+          newer=$(git diff --name-only HEAD FETCH_HEAD -- workers/messages lib/messages lib/links)
+          if [ -n "$newer" ]; then
+            said="Nothing was deployed: main has a newer version of the messages service than this run. To deploy that one, start a new run with deploy."
+            echo "overtaken=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::$said"
+            echo "$said" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # This job holds the key that can deploy, so nothing in it can be changed from
+      # outside: someone else's action is one exact commit, which a tag isn't, and
+      # no packages come from a cache that other runs write to.
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --dir workers/messages install --frozen-lockfile
+
+      # Before anything changes, so a missing piece doesn't leave one copy new and
+      # the other old.
+      - name: Check that everything is there
+        id: check
+        if: ${{ !startsWith(inputs.do, 'go-back') && steps.newest.outputs.overtaken != 'true' }}
+        env: &keys
+          CLOUDFLARE_DEPLOY_TOKEN: ${{ secrets.CLOUDFLARE_DEPLOY_TOKEN }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          MESSAGES_SECRET: ${{ secrets.MESSAGES_SECRET }}
+          MESSAGES_SECRET_DEV: ${{ secrets.MESSAGES_SECRET_DEV }}
+          # Set only while a secret is being replaced.
+          MESSAGES_SECRET_NEXT: ${{ secrets.MESSAGES_SECRET_NEXT }}
+          MESSAGES_SECRET_DEV_NEXT: ${{ secrets.MESSAGES_SECRET_DEV_NEXT }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: node scripts/messages-live.ts check
+
+      - name: Deploy the previews' copy
+        if: steps.check.outputs.ready == 'true'
+        env: *keys
+        run: node scripts/messages-live.ts deploy dev
+
+      # On "hold" the live site stays where it is, whatever is merged, and so does
+      # its messages service. By hand it can still be deployed.
+      - name: Say that the live copy is on hold
+        if: steps.check.outputs.ready == 'true' && github.event_name == 'push' && vars.DEV_SITE == 'hold'
+        run: |
+          said="The live copy wasn't deployed, because the repository variable DEV_SITE is on hold. Before you set it back to on, run this workflow by hand with deploy."
+          echo "::warning::$said"
+          echo "$said" >> "$GITHUB_STEP_SUMMARY"
+
+      # The check looks for this step in earlier runs, by its name.
+      - name: Deploy the live copy
+        id: live
+        if: steps.check.outputs.ready == 'true' && (github.event_name != 'push' || vars.DEV_SITE != 'hold')
+        env: *keys
+        run: node scripts/messages-live.ts deploy live
+
+      - name: Take the live copy back
+        if: inputs.do == 'go-back'
+        env: *keys
+        run: node scripts/messages-live.ts back live "$VERSION"
+
+      - name: Take the previews' copy back
+        if: inputs.do == 'go-back-previews'
+        env: *keys
+        run: node scripts/messages-live.ts back dev "$VERSION"
+
+  # It has no secret and installs no packages.
+  report:
+    needs: messages
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' &&
+      (needs.messages.result == 'failure' || needs.messages.result == 'cancelled' ||
+      needs.messages.outputs.live == 'success') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Say so in an issue, or close it
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          LIVE: ${{ needs.messages.outputs.live }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/messages-report.ts

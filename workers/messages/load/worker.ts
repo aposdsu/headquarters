@@ -1,28 +1,18 @@
 import { env as settings } from "cloudflare:workers";
-import {
-  CLOSED,
-  CONNECT_PATH,
-  readCommand,
-} from "../../../lib/messages/contract.ts";
+import { CLOSED, CONNECT_PATH } from "../../../lib/messages/contract.ts";
 import { checkCall } from "../../../lib/messages/sign.ts";
 import service, { ChapterMessages as Chapter } from "../src/index.ts";
-import type { Attached } from "../src/connections.ts";
-import type { Chapter as Parts } from "../src/part.ts";
-import { itemsFor, MESSAGE_COLUMNS, type MessageRow } from "../src/view.ts";
-import { visible } from "../src/visible.ts";
 import { keepTimeBy, setAhead } from "./clock.ts";
 import type { Failure, Usage } from "./usage.ts";
 
 export { LinkReader } from "../src/index.ts";
 
-const SEARCHED = 20_000;
-const AT_A_TIME = 5_000;
-
 // Where its clock was, when a copy that had been moved on is started again.
 setAhead(Number((settings as { CLOCK_AHEAD?: string }).CLOCK_AHEAD ?? 0));
 
-/** The real object, counting what it uses, with a search and a way to fill it. */
+/** The real object, counting what it uses, with a way to fill it. */
 export class ChapterMessages extends Chapter {
+  protected override readonly mostAMinute = Infinity;
   private readonly used: Usage = {
     started: crypto.randomUUID(),
     rowsRead: 0,
@@ -83,7 +73,7 @@ export class ChapterMessages extends Chapter {
   }
 
   /** Tells everyone the day's limit is reached, as it will when it is. */
-  pause(until: number): void {
+  pauseEveryone(until: number): void {
     for (const connection of this.ctx.getWebSockets()) {
       connection.send(JSON.stringify({ type: "paused", until }));
       connection.close(CLOSED.paused);
@@ -100,49 +90,6 @@ export class ChapterMessages extends Chapter {
   async alarm(): Promise<void> {
     this.used.alarmRuns += 1;
     await super.alarm();
-  }
-
-  async webSocketMessage(
-    connection: WebSocket,
-    sent: string | ArrayBuffer,
-  ): Promise<void> {
-    const read = readCommand(String(sent));
-    if (!read.ok || read.value.type !== "search")
-      return super.webSocketMessage(connection, sent);
-    const { requestId, chatId, text } = read.value;
-    const { memberId } = connection.deserializeAttachment() as Attached;
-    const found = await this.search(memberId, chatId, text.toLowerCase());
-    connection.send(
-      JSON.stringify({ type: "found", requestId, chatId, messages: found }),
-    );
-  }
-
-  /**
-   * Reads as the real search is planned to: the newest 20,000, in code, 5,000 at
-   * a time, letting everyone else's messages through in between.
-   */
-  private async search(memberId: string, chatId: string, words: string) {
-    const { sql } = this.ctx.storage;
-    const place = visible(sql, memberId, chatId)!;
-    const found: MessageRow[] = [];
-    let before = Number.MAX_SAFE_INTEGER;
-    for (let read = 0; read < SEARCHED; read += AT_A_TIME) {
-      const rows = sql
-        .exec<MessageRow>(
-          `SELECT ${MESSAGE_COLUMNS} FROM messages
-           WHERE ${place.where} ORDER BY n DESC LIMIT ?`,
-          ...place.values({ before }),
-          AT_A_TIME,
-        )
-        .toArray();
-      for (const row of rows)
-        if (row.text?.toLowerCase().includes(words)) found.push(row);
-      if (rows.length < AT_A_TIME) break;
-      before = rows.at(-1)!.n;
-      await scheduler.wait(0);
-    }
-    const nothingToAdd = { fill: () => {} } as unknown as Parts;
-    return itemsFor(nothingToAdd, place, found.slice(0, 50));
   }
 
   /** Puts made-up messages in a chat, for a search to go through. */
@@ -223,7 +170,7 @@ export default {
           return Response.json(await chapter.usage());
         case "pause":
           pausedUntil = ask.until;
-          await chapter.pause(ask.until);
+          await chapter.pauseEveryone(ask.until);
           return Response.json({ ok: true });
         case "clock":
           await chapter.moveOn(ask.ahead);

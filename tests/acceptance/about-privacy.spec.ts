@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test, expect } from "../support/test";
+import { switchOn } from "../support/switches";
 
 // The About page and the privacy notice.
 // The e2e server is built with CHAPTER_NAME=APO and
@@ -164,4 +165,58 @@ test("Confirm /about and /privacy are served as static pages", async ({
     expect(res.headers()["x-nextjs-cache"] ?? "HIT").not.toBe("MISS");
     expect(res.headers()["cache-control"] ?? "").not.toContain("no-store");
   }
+});
+
+test("Confirm /privacy covers private messages only while they're switched on", async ({
+  page,
+}) => {
+  await page.goto("/privacy");
+  if (!switchOn("messages")) {
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Privacy notice" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Private messages", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("cell", { name: "Cloudflare", exact: true }),
+    ).toHaveCount(0);
+    const text = await bodyText(page);
+    expect(text).not.toContain("how Messages is used");
+    expect(text).not.toContain("your private messages in every chat");
+    expect(text).not.toContain("Messages of yours that are in a report");
+    expect(text).not.toContain("Cloudflare's recovery history");
+    return;
+  }
+  await expect(
+    page.getByRole("heading", {
+      level: 2,
+      name: "Private messages",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("cell", { name: "Cloudflare", exact: true }),
+  ).toBeVisible();
+  // The text from the deletion heading up to the next section.
+  const deleted = await page
+    .getByRole("heading", { name: "When your account is deleted", exact: true })
+    .evaluate((heading) => {
+      let text = "";
+      for (
+        let el = heading.nextElementSibling;
+        el && el.tagName !== "H2";
+        el = el.nextElementSibling
+      )
+        text += `${el.textContent}\n`;
+      return text;
+    });
+  expect(deleted).toContain("your private messages in every chat");
+});
+
+test("Confirm the copies of /privacy and /help that include messages have no address of their own", async ({
+  request,
+}) => {
+  for (const url of ["/privacy/with-messages", "/help/with-messages"])
+    expect((await request.get(url)).status(), url).toBe(404);
 });

@@ -383,11 +383,22 @@ describe("Emails about passwords", () => {
     const [first] = await links();
     let { token } = first!;
     if (resent) {
+      // The first email goes out, or sending it again would change nothing.
+      const { processOutbox } = await load("@root/server/jobs/outbox.ts");
+      const { sendInvitationEmail } = await load(
+        "@root/server/email/invite.ts",
+      );
+      await processOutbox(w.db, {
+        "invite-email": sendInvitationEmail(async () => {}),
+      });
       const again = await invitations.resendInvitation(w.db, w.as, {
         invitationId: first!.invitationId,
       });
       expect(again.ok, JSON.stringify(again)).toBe(true);
-      token = (await links()).find((l) => l.token !== first!.token)!.token;
+      // A sent email's row no longer holds its token.
+      token = (await links()).find(
+        (l) => l.token && l.token !== first!.token,
+      )!.token;
     }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const member = ((await w.db.select().from(w.s.members)) as any[]).find(

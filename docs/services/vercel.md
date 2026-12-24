@@ -10,6 +10,10 @@ What HQ depends on from Vercel, on the free Hobby plan.
 ## What HQ relies on
 
 - **A push to `main` builds and goes live.** The build checks the migrations, changes the database, sets the daily schedule, then builds (`vercel.json`). If any step fails, the old version stays live. **A change already made to the database stays made.**
+- **Once the dev site is on,** a push to `main` builds that instead, and the live site is built from the branch `live`, after a check ([the decision](../adr/0022-a-dev-site-before-the-live-site.md)). Everything here about a live build is then about `live`.
+- **One build at a time.** When a newer commit arrives on the same branch, Vercel skips the ones still waiting [V8]. The newest live build took 3 minutes 54 seconds.
+- **Every address but the live domain asks for a Vercel login.** An automated check gets past it with the header `x-vercel-protection-bypass`, on every plan [V9].
+- **Vercel may reuse a build of the same commit** instead of building it for another branch [V10]. **Unknown** when it does. HQ asks for `live` with a deploy hook, which names the branch [V11]. *Find out:* the third step of [Turn on the dev site](../runbooks/turn-on-the-dev-site.md).
 - **Branches whose names are on the list in `vercel.json` aren't built,** such as `feat/` and `fix/`. Any other branch would be, so a new kind of name has to be added there. A pull request gets a preview only when someone asks for one.
 - **Settings are fixed when a version is built.** Changing one in Vercel changes nothing until the next build, and going back to an older version brings its old settings back [V4].
 - **Work after the answer.** HQ answers first and then hands jobs to QStash (`waitUntil`, `after`). If that part is lost, the work waits in the database for the next job.
@@ -18,7 +22,8 @@ What HQ depends on from Vercel, on the free Hobby plan.
 
 | Limit | Amount | At the limit | What a person notices |
 |---|---|---|---|
-| New versions | 100 a day, across the whole account [V1] | Nothing more can be built until a day has passed | Nothing. A fix has to wait |
+| New versions | 100 a day, across the whole account [V1]. With the dev site on, a landing uses two | Nothing more can be built until a day has passed | Nothing. A fix has to wait |
+| Deploy hooks | 60 calls an hour, 5 hooks for each project [V11] | **Unknown.** The run fails, and `live` is ahead of the live site until it's run again | Nothing |
 | Building | 45 minutes, one at a time [V1] | The build fails, or waits its turn | Nothing |
 | One request | 300 seconds [V2] | 504 `FUNCTION_INVOCATION_TIMEOUT` [V3] | An error page. Jobs carry on in the next call |
 | What someone sends | 4.5 MB [V2] | Refused | Nothing: files go straight to R2 or Drive |
@@ -33,9 +38,12 @@ What HQ depends on from Vercel, on the free Hobby plan.
 
 ## Going back to an older version
 
-Vercel can put the version before the current one back at once [V4]. On Hobby it's only the one before, not any older one.
+The steps, when something has gone wrong: [Put the version before back](../runbooks/go-back-a-version.md).
+
+Vercel can put the version before the current one back, usually within seconds [V4]. On Hobby it's only the one before, not any older one.
 - The database doesn't go back with it, so the older code has to work with the newer database.
 - **New versions stop going live by themselves** afterwards, until someone undoes the rollback or promotes a newer one [V4].
+- Merges still build while rolled back, and each live build changes the live database (**HQ**: `vercel.json`). With the dev site on, setting `DEV_SITE` to `hold` on GitHub and cancelling the runs of `dev site` stops that.
 
 ## How it fails
 
@@ -59,3 +67,7 @@ Read on 2026-12-23.
 | V5 | [Hobby plan](https://vercel.com/docs/plans/hobby) |
 | V6 | [Fair use](https://vercel.com/docs/limits/fair-use-guidelines) |
 | V7 | [Runtime logs](https://vercel.com/docs/logs/runtime) |
+| V8 | [Build queues](https://vercel.com/docs/builds/build-queues) |
+| V9 | [Deployment protection](https://vercel.com/docs/deployment-protection) and [getting past it](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/protection-bypass-automation) |
+| V10 | [Git, "Commits not triggering deployments"](https://vercel.com/docs/git) |
+| V11 | [Deploy hooks](https://vercel.com/docs/deploy-hooks) |

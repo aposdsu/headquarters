@@ -1,15 +1,20 @@
 import type { Browser, Page, Route } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import { symmetricEncrypt } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import { accounts } from "../../server/db/schema.ts";
+import { accounts, rateLimits, twoFactors } from "../../server/db/schema.ts";
+import { switchOn } from "../support/switches";
 import { signIn } from "../support/auth";
 import { checkAccessibility, expect, test } from "../support/test";
+import { setAccess } from "../support/google-accounts";
 import {
   connectGoogle,
   expectHome,
   throughGoogle,
 } from "./google-sign-in-helpers";
 import { asSystemAdmin } from "./system-page-helpers";
+import { connectSending } from "./sending-account-helpers";
 import { click, needsDatabase, shot } from "./shell-helpers";
 import {
   ACCOUNT,
@@ -89,6 +94,14 @@ import {
 // Auth refuses a code twice in one 30-second window, so a second sign-in in the
 // same test uses a backup code.
 needsDatabase();
+
+// A code is emailed only while HQ can send, which some tests here stop.
+test.beforeEach(async () => {
+  if (process.env.DATABASE_URL) await connectSending();
+});
+test.afterEach(async () => {
+  if (process.env.DATABASE_URL) await connectSending();
+});
 
 const SIGN_IN = "Sign in to APO App";
 const APP_STEP = "Enter the 6-digit code from your authenticator app.";
@@ -222,6 +235,8 @@ test("Confirm when two-step sign-in is required for everyone with email codes al
           /^We emailed a 6-digit code to \w•+@example\.test\. It works for 10 minutes\.$/,
         ),
       ).toBeVisible();
+      // Email works, so nothing warns that a code may not come.
+      await expect(m.getByText(/A code may not come/)).toHaveCount(0);
       await shot(m, testInfo, "email-code-step");
       await m.goto("/");
       await expect(m.getByRole("heading", { name: SIGN_IN })).toBeVisible();
@@ -246,6 +261,10 @@ test("Confirm a member who signs in with Google is still asked for the second st
   browser,
   baseURL,
 }, testInfo) => {
+  test.skip(
+    !switchOn("google-sign-in"),
+    "Google sign-in is switched off in this run.",
+  );
   const member = await makeMember({ password: true });
   await asSystemAdmin(page, async () => {
     const { page: m, context } = await memberBrowser(browser, page, baseURL!);
@@ -364,7 +383,7 @@ test("Confirm when two-step sign-in is Optional a member sets it up from Setting
       ).toBeVisible();
       await expect(
         dialog.getByText(
-          "You'll sign in with only your password or Google. Your authenticator app and backup codes stop working.",
+          `You'll sign in with only your password${switchOn("google-sign-in") ? " or Google" : ""}. Your authenticator app and backup codes stop working.`,
         ),
       ).toBeVisible();
       await dialog
@@ -1011,5 +1030,311 @@ test("Confirm asking for an emailed code after the code step has run out says to
         .or(m.getByRole("link", { name: "Back to sign in" })),
     );
     await expect(m.getByRole("heading", { name: SIGN_IN })).toBeVisible();
+  });
+});
+
+// ---- the day's codes by email, used up --------------------------------------
+
+const CODES_TODAY = "You've reached today's limit for codes by email.";
+
+async function accountIdOf(email: string) {
+  const [account] = await getDb()
+    .select({ id: accounts.id })
+    .from(accounts)
+    .where(eq(accounts.email, email));
+  return account!.id;
+}
+
+/** As if HQ had emailed this account all the codes a day allows. */
+async function useUpCodes(accountId: string) {
+  const count = { count: 20, lastRequest: Date.now() };
+  await getDb()
+    .insert(rateLimits)
+    .values({
+      id: randomUUID(),
+      key: `emailed-code-today|${accountId}`,
+      ...count,
+    })
+    .onConflictDoUpdate({ target: rateLimits.key, set: count });
+}
+
+/** As if every one of the account's backup codes had been used. */
+async function spendBackupCodes(accountId: string) {
+  await getDb()
+    .update(twoFactors)
+    .set({
+      backupCodes: await symmetricEncrypt({
+        key: process.env.BETTER_AUTH_SECRET!,
+        data: "[]",
+      }),
+    })
+    .where(eq(twoFactors.userId, accountId));
+}
+
+test("Confirm with the day's emailed codes used up, someone with an authenticator app and backup codes is told to use those, back at the app's code", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const member = await makeMember({ password: true });
+  await asSystemAdmin(page, async () => {
+    const { restore } = await configure(page, {
+      everyone: "Optional",
+      kinds: { authenticator: true, email: true },
+    });
+    try {
+      const { page: m, context } = await memberBrowser(browser, page, baseURL!);
+      await signIn(context, member.email);
+      await setUpFromAccount(m);
+      await useUpCodes(await accountIdOf(member.email));
+      await context.clearCookies();
+      await submitPassword(m, member.email);
+      await expect(stepHeading(m)).toBeVisible();
+
+      await click(askByEmail(m));
+      await expect(
+        m.getByText(
+          `${CODES_TODAY} Use your authenticator app or a backup code.`,
+        ),
+      ).toBeVisible();
+      await expect(
+        m.getByText("Enter the 6-digit code from your authenticator app."),
+      ).toBeVisible();
+      await expect(codeField(m)).toBeVisible();
+      await shot(m, testInfo, "codes-used-up-with-the-app");
+      await context.close();
+    } finally {
+      await restore();
+    }
+  });
+});
+
+test("Confirm with the day's emailed codes used up and email the only way in, the step offers setting a new password, with the email filled in", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const member = await makeMember({ password: true });
+  await asSystemAdmin(page, async () => {
+    const { restore } = await configure(page, {
+      everyone: "Required",
+      kinds: { authenticator: false, email: true },
+    });
+    try {
+      const { page: m, context } = await memberBrowser(browser, page, baseURL!);
+      await submitPassword(m, member.email);
+      await expect(setupHeading(m)).toBeVisible();
+      await enterCode(m, await emailedCode(member.email));
+      await saveBackupCodes(m);
+      await expectHome(m);
+
+      const accountId = await accountIdOf(member.email);
+      await spendBackupCodes(accountId);
+      await useUpCodes(accountId);
+      await context.clearCookies();
+      await submitPassword(m, member.email);
+      await expect(stepHeading(m)).toBeVisible();
+
+      const said = m.getByText(
+        `${CODES_TODAY} Set a new password to sign in today, or try again tomorrow.`,
+      );
+      // The code is asked for at once, or from the link.
+      await expect(said.or(askByEmail(m)).first()).toBeVisible();
+      if (!(await said.isVisible())) await click(askByEmail(m));
+      await expect(said).toBeVisible();
+      await expect(stepHeading(m)).toBeVisible();
+      await shot(m, testInfo, "codes-used-up-email-only");
+
+      await click(m.getByRole("link", { name: "Set a new password" }));
+      await expect(m).toHaveURL(/\/forgot-password/);
+      await expect(m.getByLabel("Email")).toHaveValue(member.email);
+      for (const form of [member.email, encodeURIComponent(member.email)])
+        expect(m.url()).not.toContain(form);
+      await context.close();
+    } finally {
+      await restore();
+    }
+  });
+});
+
+test("Confirm going back to the sign-in page from the code step leaves Forgot password empty", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  await atCodeStep(page, browser, baseURL!, async (m) => {
+    await m.goBack();
+    await click(m.getByRole("link", { name: "Forgot password?" }));
+    await expect(m).toHaveURL(/\/forgot-password/);
+    await expect(m.getByLabel("Email")).toHaveValue("");
+    await shot(m, testInfo, "forgot-password-after-leaving-the-code-step");
+  });
+});
+
+// ---- while HQ can't send email ----------------------------------------------
+
+/** Google ended HQ's access to the sending account, so no code can go. */
+const stopEmail = () => setAccess(getDb(), "sending", { brokenAt: new Date() });
+
+const NOT_COMING = /A code may not come/;
+const ASK_AN_OFFICER =
+  "A code may not come. Try again later, or ask an officer for help.";
+const IF_IT_COMES =
+  /^If a code comes to \w•+@example\.test, it works for 10 minutes\.$/;
+
+/** The warning that HQ can't send, with this second line, and no code claimed as sent. */
+async function expectCantSend(m: Page, second: string) {
+  const flash = m
+    .getByRole("status")
+    .filter({ hasText: "HQ can't send email right now." });
+  await expect(flash.getByText(second, { exact: true })).toBeVisible();
+  await expect(m.getByText(IF_IT_COMES)).toBeVisible();
+  await expect(m.getByText(/we emailed/i)).toHaveCount(0);
+}
+
+/** At the code step, has an emailed code asked for, if it isn't already. */
+async function askForCode(m: Page) {
+  const asked = m.getByText(IF_IT_COMES);
+  await expect(asked.or(askByEmail(m)).first()).toBeVisible();
+  if (!(await asked.isVisible())) await click(askByEmail(m));
+}
+
+test("Confirm while HQ can't send email, the code step warns that a code may not come and names only the ways in they have, only after the right password, and a code that does come still works", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const member = await makeMember({ password: true });
+  await asSystemAdmin(page, async () => {
+    const { restore } = await configure(page, {
+      everyone: "Optional",
+      kinds: { authenticator: true, email: true },
+    });
+    try {
+      const { page: m, context } = await memberBrowser(browser, page, baseURL!);
+      await signIn(context, member.email);
+      await setUpFromAccount(m);
+      await stopEmail();
+
+      await context.clearCookies();
+      await submitPassword(m, member.email, `${PASSWORD}-wrong`);
+      await expect(m.getByText("Incorrect email or password.")).toBeVisible();
+      await expect(stepHeading(m)).toHaveCount(0);
+      await expect(m.getByText(NOT_COMING)).toHaveCount(0);
+
+      await submitPassword(m, member.email);
+      await expect(stepHeading(m)).toBeVisible();
+      const before = await emailedCodeCount(member.email);
+      await askForCode(m);
+      await expectCantSend(
+        m,
+        "A code may not come. Use your authenticator app or a backup code.",
+      );
+      await checkAccessibility(m);
+      await shot(m, testInfo, "code-may-not-come");
+      await enterCode(m, await emailedCode(member.email, before));
+      await expectHome(m);
+
+      // With every backup code used, only the app is named.
+      await spendBackupCodes(member.userId);
+      await context.clearCookies();
+      await submitPassword(m, member.email);
+      await expect(stepHeading(m)).toBeVisible();
+      await askForCode(m);
+      await expectCantSend(
+        m,
+        "A code may not come. Use your authenticator app.",
+      );
+      await context.close();
+    } finally {
+      await restore();
+    }
+  });
+});
+
+test("Confirm while HQ can't send email and codes by email are the only kind, setup at sign-in says to ask an officer, and the code step names backup codes only while some are left", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const member = await makeMember({ password: true });
+  await asSystemAdmin(page, async () => {
+    const { restore } = await configure(page, {
+      everyone: "Required",
+      kinds: { authenticator: false, email: true },
+    });
+    try {
+      await stopEmail();
+      const { page: m, context } = await memberBrowser(browser, page, baseURL!);
+      await submitPassword(m, member.email);
+      await expect(setupHeading(m)).toBeVisible();
+      await expectCantSend(m, ASK_AN_OFFICER);
+      await shot(m, testInfo, "setup-code-may-not-come");
+      await enterCode(m, await emailedCode(member.email));
+      await saveBackupCodes(m);
+      await expectHome(m);
+
+      await context.clearCookies();
+      await submitPassword(m, member.email);
+      await expect(stepHeading(m)).toBeVisible();
+      await askForCode(m);
+      await expectCantSend(m, "A code may not come. Use a backup code.");
+
+      await spendBackupCodes(member.userId);
+      await context.clearCookies();
+      await submitPassword(m, member.email);
+      await expect(stepHeading(m)).toBeVisible();
+      await askForCode(m);
+      await expectCantSend(m, ASK_AN_OFFICER);
+      await shot(m, testInfo, "email-only-code-may-not-come");
+      await context.close();
+    } finally {
+      await restore();
+    }
+  });
+});
+
+test("Confirm while HQ can't send email, setting up codes by email in Settings says a code may not come and to ask an officer", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const member = await makeMember({ password: true });
+  await asSystemAdmin(page, async () => {
+    const { restore } = await configure(page, {
+      everyone: "Optional",
+      kinds: { authenticator: false, email: true },
+    });
+    try {
+      await stopEmail();
+      const { page: m, context } = await memberBrowser(browser, page, baseURL!);
+      await signIn(context, member.email);
+      await m.goto(ACCOUNT);
+      await click(
+        twoStepBox(m).getByRole("button", { name: "Set up two-step sign-in" }),
+      );
+      // A dialog may ask for the password first.
+      const password = m.getByLabel("Password", { exact: true });
+      await expect(codeField(m).or(password)).toBeVisible();
+      if (await password.isVisible()) {
+        await password.fill(PASSWORD);
+        await click(
+          m
+            .getByRole("dialog")
+            .getByRole("button", { name: /^(Continue|Set up)/ }),
+        );
+      }
+      await expect(codeField(m)).toBeVisible();
+      await expectCantSend(m, ASK_AN_OFFICER);
+      await shot(m, testInfo, "account-setup-code-may-not-come");
+      await enterCode(m, await emailedCode(member.email));
+      await saveBackupCodes(m);
+      await expect(
+        twoStepBox(m).getByText("On", { exact: true }),
+      ).toBeVisible();
+      await context.close();
+    } finally {
+      await restore();
+    }
   });
 });

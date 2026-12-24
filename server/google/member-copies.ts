@@ -22,9 +22,11 @@ import {
   CALENDAR_LIST_URL,
   CalendarList,
   connectionRow,
+  everyPage,
   type MemberGoogleDeps,
 } from "./member-calendar.ts";
 import { googleUrl } from "./urls.ts";
+import { outsideFetch } from "../mocks/outside.ts";
 
 // Members' own copies of the events they sign up for, in the Google calendar
 // they choose. HQ adds, changes and deletes each copy through the outbox, as
@@ -180,7 +182,7 @@ async function memberAccess(
   const signal = AbortSignal.timeout(deps.timeoutMs ?? TIMEOUT_MS);
   const token = await accessToken(db, connection, {
     env,
-    fetchFn: deps.fetch ?? fetch,
+    fetchFn: deps.fetch ?? outsideFetch,
     signal,
   });
   return { db, deps, token, signal };
@@ -190,7 +192,7 @@ async function memberAccess(
 class Gone extends Error {}
 /** Google refused because a copy with that id is already there. */
 class Taken extends Error {}
-/** Google won't let the member write to that calendar (it isn't theirs). */
+/** Google won't let the member use that calendar so: it isn't theirs, or not shared with them. */
 class NotWritable extends Error {}
 
 const Refusal = z.object({
@@ -224,17 +226,20 @@ async function call(
   init: { method?: string; body?: unknown } = {},
 ): Promise<unknown> {
   const env = access.deps.env ?? process.env;
-  const response = await (access.deps.fetch ?? fetch)(googleUrl(url, env), {
-    method: init.method ?? "GET",
-    headers: {
-      Authorization: `Bearer ${access.token}`,
-      ...(init.body === undefined
-        ? {}
-        : { "Content-Type": "application/json" }),
+  const response = await (access.deps.fetch ?? outsideFetch)(
+    googleUrl(url, env),
+    {
+      method: init.method ?? "GET",
+      headers: {
+        Authorization: `Bearer ${access.token}`,
+        ...(init.body === undefined
+          ? {}
+          : { "Content-Type": "application/json" }),
+      },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      signal: access.signal,
     },
-    body: init.body === undefined ? undefined : JSON.stringify(init.body),
-    signal: access.signal,
-  });
+  );
   // Revoked or expired.
   if (response.status === 401) throw new AccessEnded();
   if (response.status === 403)
@@ -252,10 +257,12 @@ async function memberCalendars(access: MemberAccess, owned = false) {
   const query = owned
     ? "?minAccessRole=owner&maxResults=250"
     : "?maxResults=250";
-  const list = CalendarList.parse(
-    await call(access, `${CALENDAR_LIST_URL}${query}`),
+  const list = await everyPage(async (next) =>
+    CalendarList.parse(
+      await call(access, `${CALENDAR_LIST_URL}${query}${next}`),
+    ),
   );
-  return list.items.map((c) => ({
+  return list.map((c) => ({
     id: c.id,
     name: c.summaryOverride ?? c.summary ?? c.id,
     primary: Boolean(c.primary),
@@ -278,6 +285,7 @@ const FoundEvents = z.object({
       }),
     )
     .default([]),
+  nextPageToken: z.string().optional(),
 });
 
 /**
@@ -308,9 +316,15 @@ async function findInGoogle(
     maxResults: "2500",
   });
   for (const calendar of await memberCalendars(access)) {
-    const { items } = FoundEvents.parse(
-      await call(access, eventsUrl(calendar.id, `?${query}`)),
-    );
+    const items = await everyPage(async (next) =>
+      FoundEvents.parse(
+        await call(access, eventsUrl(calendar.id, `?${query}${next}`)),
+      ),
+    ).catch((error: unknown) => {
+      // One calendar that's gone or can't be read doesn't hide the others.
+      if (error instanceof Gone || error instanceof NotWritable) return [];
+      throw error;
+    });
     for (const item of items) {
       if (item.status === "cancelled") continue;
       for (const { id } of rows) {

@@ -1,0 +1,13 @@
+{
+  "error": {
+    "errors": [
+      {
+        "domain": "global",
+        "reason": "notFound",
+        "message": "Requested entity was not found."
+      }
+    ],
+    "code": 404,
+    "message": "Requested entity was not found."
+  }
+}

@@ -55,6 +55,10 @@ async function readerIn(context: Parameters<typeof signIn>[0], mark: string) {
 async function openList(page: Page, mark: string, count: number) {
   await page.goto("/files");
   await searchBox(page).fill(mark);
+  // The address takes the search after a pause in typing. A file opened before
+  // then is opened from the whole list, which Back returns to, scrolled to that
+  // file's row, with the row above it half off the top of the window.
+  await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe(mark);
   await expect(entries(page, mark)).toHaveCount(count);
 }
 

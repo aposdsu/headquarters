@@ -22,6 +22,7 @@ The names, accounts and dates here are APOSDSU's. Another chapter follows the sa
 |---|---|---|---|
 | **Vercel** | The app, on the live site (**Production**) and on test copies (**Preview**) | vercel.com › project `headquarters` › **Settings › Environment Variables** | Kingsley's Vercel login, which owns the project |
 | **GitHub repository secrets** | The nightly backup, and the job that builds previews | github.com/aposdsu/headquarters › **Settings › Secrets and variables › Actions** | An admin of the repository |
+| **GitHub environment `dev`** | The job that checks each version on the dev site and then has it built for the live site. Only code on `main` can use it | The same repository › **Settings › Environments › dev** | An admin of the repository |
 | **GitHub environment `messages-live`** | The job that puts the private messages service online. Only code on `main` can use it | The same repository › **Settings › Environments › messages-live** | An admin of the repository |
 | **Cloudflare Workers** `app-messages` and `app-messages-dev` | The private messages service | Nobody types these in. The job above copies them from GitHub | The job |
 | **`.env.local`** on your own computer | The app when you run it yourself | A file in the main checkout, which git ignores | You |
@@ -50,9 +51,11 @@ Some services need the same value in two places. The table below says where, and
 | [`R2_BUCKET`](#uploaded-files-cloudflare-r2) | Which bucket holds the files | Vercel: Production, Preview | No | No, but files fail |
 | [`R2_ACCESS_KEY_ID`](#uploaded-files-cloudflare-r2) | Opens the files buckets, with the next one | Vercel: Production, Preview | Yes | No, but files fail |
 | [`R2_SECRET_ACCESS_KEY`](#uploaded-files-cloudflare-r2) | The password half of the pair | Vercel: Production, Preview | Yes | No, but files fail |
-| [`GOOGLE_INTERNAL_CLIENT_ID`](#google-the-apps-own-accounts) | Connects the app's own Google accounts | Vercel: Production | No | No, but email and calendars stop |
+| [`GOOGLE_INTERNAL_CLIENT_ID`](#google-the-apps-own-accounts) | The client the app's own Google accounts approved | Vercel: Production | No | No, but email and calendars stop |
 | [`GOOGLE_INTERNAL_CLIENT_SECRET`](#google-the-apps-own-accounts) | The password that goes with it | Vercel: Production | Yes | No, but email and calendars stop |
-| [`GOOGLE_TOKEN_ENCRYPTION_KEY`](#google-the-apps-own-accounts) | Locks the saved access to those accounts | Vercel: Production | Yes | No, but email and calendars stop |
+| [`GOOGLE_SENDING_ACCOUNT`](#google-the-apps-own-accounts) | The account that sends email, and access to it | Vercel: Production | Yes | No, but email waits |
+| [`GOOGLE_CALENDAR_ACCOUNT`](#google-the-apps-own-accounts) | The account that owns the calendars, and access to it | Vercel: Production | Yes | No, but calendar changes wait |
+| [`GOOGLE_FILES_ACCOUNT`](#google-the-apps-own-accounts) | The account that uploads shared files, and access to it | Vercel: Production | Yes | No, but uploads are off |
 | [`GOOGLE_API_KEY`](#google-the-apps-own-accounts) | Looks up Drive files anyone can open | Vercel: Production | Yes | No |
 | [`GOOGLE_MEMBERS_CLIENT_ID`](#google-members-signing-in) | Members' Google sign-in and calendars | Vercel: Production | No | No |
 | [`GOOGLE_MEMBERS_CLIENT_SECRET`](#google-members-signing-in) | The password that goes with it | Vercel: Production | Yes | No |
@@ -68,14 +71,19 @@ Some services need the same value in two places. The table below says where, and
 | [`DESIGN_PASSWORD`](#the-design-file) | Opens the design file at `/design` | Vercel: Production, Preview, Development | Yes | No |
 | [`MESSAGES_URL`](#private-messages-cloudflare-workers) | The messages service's address | Vercel: Production, Preview | No | No, but messages stop |
 | [`MESSAGES_SECRET`](#private-messages-cloudflare-workers) | Password shared by the app and the messages service | Vercel: Production, Preview. GitHub `messages-live` | Yes | No, but messages stop |
-| [`MESSAGES_SECRET_NEXT`](#private-messages-cloudflare-workers) | The new value of `MESSAGES_SECRET`, only while it's being changed | Nowhere, the rest of the time | Yes | No |
+| [`MESSAGES_SECRET_NEXT`](#private-messages-cloudflare-workers) | A second value both sides accept, only while `MESSAGES_SECRET` is being changed: first the new one, then the old one | Vercel: Production. GitHub `messages-live`. Nowhere, the rest of the time | Yes | No |
 | [`MESSAGES_SECRET_DEV`](#private-messages-cloudflare-workers) | GitHub's name for the Preview value of `MESSAGES_SECRET` | GitHub `messages-live` | Yes | No |
+| [`MESSAGES_SECRET_DEV_NEXT`](#private-messages-cloudflare-workers) | GitHub's name for the Preview value of `MESSAGES_SECRET_NEXT` | GitHub `messages-live`. Nowhere, the rest of the time | Yes | No |
 | [`CLOUDFLARE_DEPLOY_TOKEN`](#private-messages-cloudflare-workers) | Puts the messages service online, and the load test's throwaway copy | GitHub `messages-live` | Yes | No |
+| [`CLOUDFLARE_ANALYTICS_TOKEN`](#private-messages-cloudflare-workers) | Reads how much of Cloudflare's free plan messages use | Not made yet. Vercel: Production | Yes | No |
 | [`BACKUP_DATABASE_URL`](#the-nightly-backup) | The database the backup copies | GitHub repository secret | Yes | No, but backups stop |
 | [`BACKUP_PASSPHRASE`](#the-nightly-backup) | Locks and opens every backup | GitHub repository secret, password manager | Yes | No, but backups stop |
 | [`BACKUP_R2_BUCKET`](#the-nightly-backup) | Where backups are kept | GitHub repository secret | No | No, but backups stop |
 | [`BACKUP_R2_ACCESS_KEY_ID`](#the-nightly-backup) | Opens the backup bucket, with the next one | GitHub repository secret | Yes | No, but backups stop |
 | [`BACKUP_R2_SECRET_ACCESS_KEY`](#the-nightly-backup) | The password half of the pair | GitHub repository secret | Yes | No, but backups stop |
+| [`VERCEL_BYPASS_SECRET`](#the-dev-site) | Lets GitHub's check open the dev site | GitHub `dev`, made in Vercel | Yes | No, but new versions stop going live |
+| [`DEPLOY_HOOK_URL`](#the-dev-site) | Has Vercel build the live site from the branch `live` | GitHub `dev`, made in Vercel | Yes | No, but new versions stop going live |
+| [`DEV_SITE`](#the-dev-site) | `on` puts each version on the live site after the dev site's check | Not made yet. GitHub repository variable | No | No |
 | [`VERCEL_TOKEN`](#building-previews) | Lets GitHub build previews on Vercel | GitHub repository secret | Yes | No |
 
 ## How to change one
@@ -119,7 +127,6 @@ Any key a service gives out can be replaced by asking that service for another. 
 |---|---|
 | `BACKUP_PASSPHRASE` | Every backup. None can be opened without it |
 | `BETTER_AUTH_SECRET` (Production) | Everyone's two-step sign-in and connected Google Calendars, and the record that keeps deleted members from coming back in an APOonline import |
-| `GOOGLE_TOKEN_ENCRYPTION_KEY` | The app's access to its own Google accounts, so email, calendars and shared file uploads stop until there's a new key and an admin connects each account again. [How to do that](#google-the-apps-own-accounts) |
 | `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` | Push notifications for every member, until they turn them on again on each device |
 | `MESSAGES_SECRET` (Production and Preview) | Nothing for good. A new one has to go in two places at once |
 
@@ -139,7 +146,7 @@ Start with whichever of these leaked, because each can open members' data: `DATA
 
 ### Database (Neon)
 
-Neon holds the database. Organization **APOSDSU**, with two projects: `aposdsu-app` is the live one, with all members' data, and `aposdsu-app-dev` is the test one. Your own computer uses its shared database, `neondb`. Each pull request's preview has a database of its own beside that one, named `preview_` and the pull request's number, which every build wipes and fills with the made-up chapter.
+Neon holds the database. Organization **APOSDSU**, with two projects: `aposdsu-app` is the live one, with all members' data, and `aposdsu-app-dev` is the test one. Your own computer uses its shared database, `neondb`. Each pull request's preview has a database of its own beside that one, named `preview_` and the pull request's number, which every build wipes and fills with the made-up chapter. The dev site has one too, `dev_site`. Its first build makes and fills it, and later builds keep what's there.
 
 | Variable | Production | Preview |
 |---|---|---|
@@ -186,6 +193,8 @@ For the test database, do the same in `aposdsu-app-dev`, for Vercel's Preview en
    ```
 
 3. On your own computer, open a new terminal, so an address set earlier isn't used. Run `pnpm db:migrate`, then `pnpm db:seed`.
+
+**To start the dev site's database again,** for example when someone changed a made-up person the check signs in as: in Neon, open `aposdsu-app-dev`, choose its default branch, and under **Databases** delete `dev_site`. Check the project's name first. Then redeploy the newest build of `main` in Vercel, which makes and fills it again.
 
 **To replace `NEON_API_KEY`:** in Neon, open the organization's **Settings › API keys › Create new**, choose **Project-scoped**, and pick `aposdsu-app`. Only an admin of the organization can. It's shown once. Save it in Vercel, redeploy, check that the app's System page shows the database hours, then revoke the old key from its menu.
 
@@ -273,53 +282,58 @@ Changing `R2_BUCKET` doesn't move any files. Copy them to the new bucket first.
 
 ### Google, the app's own accounts
 
-The app signs in to Google as three accounts of its own: `notifications@app.aposdsu.org` sends email, `calendar@` owns the calendars, and `files@` uploads shared files. They connect through the client **App internal**, in the Google Cloud project `aposdsu-app-internal`.
+The app signs in to Google as three accounts of its own: `notifications@app.aposdsu.org` sends email, `calendar@` owns the calendars, and `files@` uploads shared files. Each has approved the client **App internal**, in the Google Cloud project `aposdsu-app-internal`. Nothing about them is set in the app.
 
 | Variable | What it is |
 |---|---|
 | `GOOGLE_INTERNAL_CLIENT_ID` | The client's ID. Stored as Secret, but not secret |
 | `GOOGLE_INTERNAL_CLIENT_SECRET` | The client's password |
-| `GOOGLE_TOKEN_ENCRYPTION_KEY` | Locks the access Google gave the app before it's saved in the database |
+| `GOOGLE_SENDING_ACCOUNT` | The sending account's address, a colon, and the access Google gave the app to it. `pnpm google-account sending` makes the whole value |
+| `GOOGLE_CALENDAR_ACCOUNT` | The same for the calendar account, from `pnpm google-account calendar` |
+| `GOOGLE_FILES_ACCOUNT` | The same for the files account, from `pnpm google-account files` |
 | `GOOGLE_API_KEY` | The key **App shared-file check**, which can only use the Google Drive API. It looks up files anyone can open: when an officer adds a shared file by link, and in the daily check for broken files |
 
-They're Production only, because previews don't send email or change calendars.
+They're Production only. The dev site and previews never get them: the dev site has made-up accounts of its own, and won't start with a real one.
 
-**How we got them:** the client and the API key were made in Google Cloud on 2026-12-10. The encryption key is a random value we made the same day.
+**How we got them:** the client and the API key were made in Google Cloud on 2026-12-10. The three accounts' values come from the command.
 
 **What the client is set to,** in case it has to be made again:
 
 - Type: **Web application**
-- **Authorized redirect URIs:** `https://app.aposdsu.org/api/google/callback`, and `http://localhost:3000/api/google/callback` for your own computer
+- **Authorized redirect URIs:** `http://127.0.0.1:4180/approved`, where the command takes Google's answer
 - **Authorized JavaScript origins:** `https://app.aposdsu.org`, and `http://localhost:3000`
 - The project has the Gmail, Google Calendar, Google Drive and Google Picker APIs turned on. Officers pick shared files with Google's picker, which signs in through this client too
+
+#### Give the app an account, or new access to one
+
+Do this at setup, when the System page says an account is **Disconnected** or **Needs a permission**, and to change which account does a job. Changing the sending account's password always ends its access. What was waiting is kept, and goes out afterwards.
+
+You need this code on a computer, with its packages installed, and the logins for Google Cloud, the account and Vercel.
+
+1. In Google Cloud, open `aposdsu-app-internal`, then **Google Auth Platform › Clients › App internal**. Check that `http://127.0.0.1:4180/approved` is under **Authorized redirect URIs**. A new one can take from 5 minutes to a few hours to work.
+2. On the same page, press **Add Secret** and copy it. The live site keeps using the older one. Google allows two at a time.
+3. In a terminal, in the code's folder, run `pnpm google-account sending` (or `calendar`, `files`, or no name for all three). Paste the client's ID and the new secret when it asks. The secret doesn't show.
+4. Type the account's address. On Google's page, sign in as that account, tick every box and press **Continue**. If your browser is signed in as someone else, choose **Use another account**.
+5. The value is now on your clipboard. In Vercel, under **Settings › Environment Variables**, add or edit the variable the terminal names, as a **Secret** for **Production** only. Paste, save, and press Enter in the terminal, which clears the clipboard.
+6. Redeploy, sign in as the system admin and open **System**. That tries each new value, and the account says **Connected**.
+7. Back in Google Cloud, press **Disable** on the secret from step 2, then delete it. The access stays. Take care not to delete the older one.
+
+The values don't need a copy in the password manager: the command makes new ones. To see how it goes without Google, add `--made-up` to the command.
+
+**To change which account does a job,** approve the new one and save it in the same variable. The system admin then picks the uploads folder again for a new files account. A new calendar account can't change the calendars the old one made: [Setting up the accounts](setup-accounts.md#9-the-files-account-and-shared-drive-shared-file-uploads) says what to try first. Then take away the old account's access, as below.
+
+**If one of the three values has leaked:** sign in to Google as that account, open myaccount.google.com/linkedapps, choose the app and remove its access. That ends the leaked value at once. Then do the steps above. Don't remove the access afterwards, because that ends the new one too.
 
 **To replace the client secret** (Google shows it only when it's made):
 
 1. Sign in at console.cloud.google.com, choose `aposdsu-app-internal`, and open **Google Auth Platform › Clients › App internal**.
 2. Press **Add Secret** and copy the new one into Vercel. Both work until you turn the old one off.
-3. Redeploy, then check with a real email: ask for a password reset for your own account and wait for it to arrive. **Settings › Google connection** can't tell you, because it says "Connected" even when the secret is wrong.
+3. Redeploy, then check with a real email: ask for a password reset for your own account and wait for it to arrive. If it doesn't, the System page says why.
 4. Back in Google, press **Disable** on the old secret, and check with another email. Then delete it.
 
-Making a new **client** instead of a new secret changes the ID as well, and all three accounts then have to be connected again. Before changing the ID, make the app notice that the old connections have ended, so it offers **Reconnect** afterwards:
+**If you make a new client** instead of a new secret, its ID changes too, and access belongs to the client that got it. Approve all three accounts with the new client's ID and secret, save all five variables, then redeploy once.
 
-1. Sign in to Google as each of the three accounts, open myaccount.google.com/linkedapps, choose the app, and remove its access. Email, calendars and shared file uploads stop.
-2. In the app, open **Settings › Google connection** and wait until each account shows **Disconnected**. That happens the next time the app tries to use it, so ask for a password reset email, upload a shared file (it will fail, as it should), and change an approved event that's on one of the chapter's calendars. The event only counts while the `google-calendars` switch is on.
-
-**If `GOOGLE_TOKEN_ENCRYPTION_KEY` was changed, lost or typed wrong,** email, calendars and shared file uploads stop, and what was waiting is kept. **Settings › Google connection** shows which it is:
-
-- **Disconnected**, with **Reconnect**: the key isn't the one the accounts were connected with.
-- **Not working**, with no button: the key is missing, or isn't 32 bytes in base64. The System page says so too.
-
-Put the old key back from the password manager and redeploy. Every account then works again, with nothing to reconnect.
-
-If there's no copy of the old key:
-
-1. Make a new one with `openssl rand -base64 32`.
-2. Save it in Vercel as `GOOGLE_TOKEN_ENCRYPTION_KEY` for Production, and in the password manager.
-3. Redeploy. Each account that was connected now shows **Disconnected**.
-4. Press **Reconnect** beside each account. Email and calendar changes that were waiting go out. Leave the calendar account until the app asks Google for what it needs to move events between calendars.
-
-**If the key has leaked,** first sign in to Google as each of the three accounts, open myaccount.google.com/linkedapps, choose the app, and remove its access. That ends the access the old key protected. Then do the four steps above. Don't remove the access after reconnecting, because that ends the new connection too.
+**`GOOGLE_TOKEN_ENCRYPTION_KEY`** isn't used anymore. It locked the access kept in the database before 2026-12-24. Leave it in Vercel until the next release, in case this one has to be taken back, then delete it.
 
 **To make `GOOGLE_API_KEY`:** in the same project, open **APIs & Services › Credentials › Create credentials › API key**. Name it, and under **API restrictions** limit it to the Google Drive API.
 
@@ -394,7 +408,7 @@ Bug reports sent from the app become GitHub issues, filed by a GitHub App that t
 
 Private messages run in their own service, a Cloudflare Worker in the account **APOSDSU**. There are two copies: `app-messages` for the live site and `app-messages-dev` for previews.
 
-The accounts and keys were set up on 2026-12-23, before the service went online. The job that puts it there, and copies each secret to its Worker, is still being built. Update this section when it lands.
+The accounts and keys were set up on 2026-12-23, before the service went online. The workflow `messages` puts it there and gives each Worker its secret.
 
 | What | Live | Previews |
 |---|---|---|
@@ -407,21 +421,25 @@ GitHub needs two names because both values sit in one environment there. Vercel 
 
 **How we got them:** the two shared passwords are random values we made. The addresses use the account's `workers.dev` name, `aposdsu`. The deploy token was made in Cloudflare.
 
+**To put the service online, go back a version, or see which copy a site uses:** [the runbook](runbooks/messages-service.md). In short, a merge that changes the service deploys it, and this takes the live copy back to the version before:
+
+```
+gh workflow run messages.yml -f do=go-back
+```
+
 **The load test:** the workflow `messages-load-test`, started by hand, uses `CLOUDFLARE_DEPLOY_TOKEN` and `R2_ACCOUNT_ID` to put a throwaway copy online and remove it again. It makes a `MESSAGES_SECRET` of its own for each run and never uses the real one.
 
-**To replace a shared password:** it must be the same in Vercel and GitHub, and different for live and previews.
-
-- **For previews, or before private messages are turned on:** make a new random value, save it in both places, run the deploy job, then redeploy the app or build a new preview.
-- **Once members are using messages:** use `MESSAGES_SECRET_NEXT`, a second value both sides accept. Set it to the new value on both sides and deploy both. Then swap the two values on both sides and deploy both again. A day later, remove `MESSAGES_SECRET_NEXT`. If the old value leaked, don't wait the day: it still works until you remove it. It isn't set anywhere the rest of the time.
+**To replace a shared password:** it must be the same in Vercel and GitHub, and different for live and previews. The order that keeps messages working, with `MESSAGES_SECRET_NEXT`, is in [the runbook](runbooks/messages-service.md#replace-the-shared-password).
 
 **To replace `CLOUDFLARE_DEPLOY_TOKEN`:** whoever has this token could read everyone's messages, so it's kept where only code on `main` can use it.
 
-1. In Cloudflare, open account **APOSDSU › Manage account › Account API tokens** and press **Create token**.
-2. Name it `app-messages-deploy`, for this account only, with one permission: **Workers: Admin** (older screens say **Workers Scripts: Edit**). No expiry.
-3. It's shown once. Save it in GitHub › **Settings › Environments › messages-live**.
-4. Run the deploy job to check, then delete the old token.
+1. Make a new one, as in `docs/setup-accounts.md`, section 12, step 3.
+2. It's shown once. Save it in GitHub › **Settings › Environments › messages-live**, and in **messages-restore** if that's there with the same key.
+3. Run the workflow `messages` with **deploy** to check, then delete the old token.
 
-**Still to come:** `CLOUDFLARE_ANALYTICS_TOKEN` in Vercel's Production, a token that can only read how much of Cloudflare's free plan is used, and a second GitHub environment, `messages-restore`, for restoring a chat. Neither exists yet.
+**Still to come, `CLOUDFLARE_ANALYTICS_TOKEN`:** a token that can only read how much of Cloudflare's free plan is used, with one permission, **Account Analytics: Read**, for account **APOSDSU**. It goes in Vercel's Production. The daily check uses it with `R2_ACCOUNT_ID`. Without it messages work the same, and the System page says it can't read Cloudflare's numbers yet.
+
+**Also still to come, the GitHub environment `messages-restore`:** it's for the workflow that puts one damaged chat back: see [the runbook](runbooks/restore-a-chat.md). It holds the same values as `messages-live` under the same names: `CLOUDFLARE_DEPLOY_TOKEN`, `MESSAGES_SECRET` and `MESSAGES_SECRET_DEV`. Only code on `main` can use it, and Kingsley approves each run. When you replace one of these in `messages-live`, replace it here too.
 
 ### The nightly backup
 
@@ -442,6 +460,29 @@ GitHub needs two names because both values sit in one environment there. Vercel 
 **To replace `BACKUP_PASSPHRASE`:** save the new one in GitHub and the password manager. **Keep the old one for 30 days,** marked with the date it ended, because the backups made before then still need it.
 
 To restore a backup, follow "Restoring a backup" in the README.
+
+### The dev site
+
+Each version runs on the dev site before it goes live. [Turn on the dev site](runbooks/turn-on-the-dev-site.md) has the steps that make all three of these.
+
+- **`VERCEL_BYPASS_SECRET`** opens every address of the project that asks for a Vercel login: the dev site and the previews, which have only made-up people. It doesn't sign anyone in to the app.
+- **`DEPLOY_HOOK_URL`** is an address that builds the branch `live` when it's called. Anyone who has it can build again what's already live, and use up the day's 100 versions.
+- **`DEV_SITE`** isn't secret. `on` moves `live` after each check, `hold` keeps it where it is, and `off` is for when `main` goes live by itself.
+
+Both secrets were made on 2026-12-24. Each is in two places:
+
+| Secret | Made in Vercel, project `headquarters` | Used from |
+|---|---|---|
+| `VERCEL_BYPASS_SECRET` | **Settings › Deployment Protection › Protection Bypass for Automation** | GitHub environment `dev` |
+| `DEPLOY_HOOK_URL` | **Settings › Git › Deploy Hooks**, the hook named `live` | GitHub environment `dev` |
+
+**If one is lost, or someone else may have seen it,** replace it. GitHub never shows a saved secret again, but Vercel makes a new one in a minute, so neither needs to be in the password manager. The live site stays up meanwhile, and only new versions wait.
+
+1. In Vercel, open the place in the table and make a new one. The hook's name and branch are both `live`.
+2. In GitHub, open **Settings › Environments › dev**, and change the secret of the same name to the new value.
+3. After the next landing has gone live, delete the old one in Vercel. If someone may have seen it, delete it at once instead.
+
+The dev site uses Vercel's **Preview** values, like every preview. It won't start with a key or an account that reaches a real person: Google's, QStash's, the push key or the GitHub App's.
 
 ### Building previews
 
@@ -465,7 +506,7 @@ Copy `.env.example` to `.env.local` in the main checkout and fill in only what y
 |---|---|
 | Anything with the database | `DATABASE_URL` and `DATABASE_URL_UNPOOLED`, from Neon's `aposdsu-app-dev` |
 | Signing in | `BETTER_AUTH_SECRET`, any random value of your own, and `BETTER_AUTH_URL=http://localhost:3000` |
-| Background jobs | The four `QSTASH_` values that `npx @upstash/qstash-cli dev` prints |
+| Email, background jobs, calendars, files and push, with no outside account | `APP_MOCKS=1`, and a database on this computer. Mocks answer for Gmail, Google sign-in, Google Calendar, Google Drive, QStash, R2 and push, with their own keys in place of any you have, and `/test/mocks` has the inbox, the files and pushes, and what each one answers. The app won't start with it beside a real GitHub key, so take that out while you use it |
 | Uploaded files | A second R2 token of your own, limited to `aposdsu-app-files-dev`, and `R2_BUCKET=aposdsu-app-files-dev` |
 | The design file | `DESIGN_PASSWORD`, anything you like |
 
@@ -477,7 +518,7 @@ You may see these in the code. Don't add them to Vercel.
 
 - **Set by the host:** `VERCEL`, `VERCEL_ENV` and the `VERCEL_GIT_` names from Vercel, the `GITHUB_` names from GitHub Actions (except the three `GITHUB_APP_` ones above), and `NODE_ENV`, `NEXT_RUNTIME` and `PORT`.
 - **Set by the app's own settings as it's built:** `APP_STAND_IN`, which keeps the made-up messages service out of the live site.
-- **Test only:** `APP_SWITCHES`, `APP_TEST_PAGES`, `GOOGLE_TEST_URL`, `GITHUB_TEST_URL`, `NEON_API_URL`, `R2_TEST_URL` and `LINK_TEST_ADDRESS`. The live site refuses to start if one of them is set. The tests also set `TEST_DATABASE_FOLDER`, `TEST_WORKER_INDEX`, `FAKE_GITHUB_PRIVATE_KEY`, `BOX_COLOR`, `MESSAGES_PORT`, `MESSAGES_STATE` and the names starting with `E2E_`.
+- **Test only:** `APP_MOCKS`, `APP_SWITCHES`, `APP_TEST_PAGES`, `GOOGLE_TEST_URL`, `GITHUB_TEST_URL`, `NEON_API_URL`, `R2_TEST_URL` and `LINK_TEST_ADDRESS`. The live site refuses to start if one of them is set. The tests also set `TEST_DATABASE_FOLDER`, `TEST_WORKER_INDEX`, `FAKE_GITHUB_PRIVATE_KEY`, `BOX_COLOR`, `MESSAGES_PORT`, `MESSAGES_STATE` and the names starting with `E2E_`.
 - **Preview only:** `PREVIEW_DATABASE` is the name of the preview's own database, and `OPEN_PULL_REQUESTS` lists the pull requests whose databases to keep. The preview job sets both for each build.
 
 ## Adding or removing a variable

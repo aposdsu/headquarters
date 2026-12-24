@@ -33,6 +33,7 @@ import { InfoButton } from "@/components/ui/info-button";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import { RICH_TEXT } from "@/components/rich-text-style";
+import { fillHeight } from "@/lib/calendar-height";
 import {
   loadedDays,
   monthDays,
@@ -51,7 +52,7 @@ import { COLOR_NAMES, SWATCH_ORDER } from "@/lib/requirement-colors";
 import { TABLET_UP } from "@/lib/use-media";
 import { useReturnFocus } from "@/components/ui/return-focus";
 import { cn, saved, within15s } from "@/lib/utils";
-import { ROOM_NOW } from "@/lib/waiting-words";
+import { PASSED_OVER, ROOM_NOW } from "@/lib/waiting-words";
 import type { ActionResult } from "@/server/actions/define";
 import type { ViewEntry, ViewName } from "@/server/calendar-period";
 import type { Show } from "@/server/calendar-view";
@@ -177,10 +178,16 @@ function useIsPhone() {
 
 /**
  * Sizes an element to the height left on screen under it, inside the page's
- * bottom padding (the tab bar's room on phones), so the page itself never
- * scrolls and the views scroll inside.
+ * bottom padding (the tab bar's room on phones) and above the room the Messages
+ * bar takes on desktop, so the page itself never scrolls and the views scroll
+ * inside. Where large text leaves the view too little, `fillHeight` says how
+ * tall it stays, and the page scrolls to the rest.
  */
-function useFillHeight(on: boolean) {
+function useFillHeight(
+  on: boolean,
+  view: RefObject<HTMLElement | null>,
+  phone: boolean,
+) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const element = ref.current;
@@ -192,10 +199,20 @@ function useFillHeight(on: boolean) {
     const fit = () => {
       const main = element.closest("main");
       const bottom = main
-        ? parseFloat(getComputedStyle(main).paddingBottom) || 0
+        ? (parseFloat(getComputedStyle(main).paddingBottom) || 0) +
+          (main.querySelector<HTMLElement>("[data-messages-bar-room]")
+            ?.offsetHeight ?? 0)
         : 0;
-      const top = element.getBoundingClientRect().top + window.scrollY;
-      element.style.height = `${Math.max(240, window.innerHeight - top - bottom)}px`;
+      const { top } = element.getBoundingClientRect();
+      const root = getComputedStyle(document.documentElement);
+      element.style.height = `${fillHeight({
+        left: window.innerHeight - (top + window.scrollY) - bottom,
+        aboveView: view.current
+          ? view.current.getBoundingClientRect().top - top
+          : 0,
+        rem: parseFloat(root.fontSize) || 16,
+        phone,
+      })}px`;
     };
     fit();
     window.addEventListener("resize", fit);
@@ -203,11 +220,13 @@ function useFillHeight(on: boolean) {
     const above = new ResizeObserver(fit);
     for (const part of element.closest("main")?.children ?? [])
       above.observe(part);
+    // The toolbar too, when its buttons take another line.
+    if (view.current) above.observe(view.current);
     return () => {
       window.removeEventListener("resize", fit);
       above.disconnect();
     };
-  }, [on]);
+  }, [on, view, phone]);
   return ref;
 }
 
@@ -499,7 +518,7 @@ export function EventsCalendar(props: Props) {
       (e) => e.key === open.id,
     );
   const fill = !phone || view !== "list";
-  const bodyRef = useFillHeight(fill && !chooseView);
+  const bodyRef = useFillHeight(fill && !chooseView, area, phone);
   const column = months && !phone && !summaryHidden;
 
   const strip = (chosen: string) => (
@@ -1264,7 +1283,11 @@ function ColorMenu({
     <Popover.Root>
       <Popover.Trigger
         aria-label={label}
-        className={buttonClass("invisible", "icon", "size-8 md:size-8")}
+        className={buttonClass(
+          "invisible",
+          "icon",
+          "size-8 md:size-8 lg:size-8",
+        )}
       >
         <Palette aria-hidden />
       </Popover.Trigger>
@@ -1596,6 +1619,7 @@ function ListView({
                   entry={entry}
                   time={n > 0 ? `Day ${n + 1} of ${of}` : entry.time}
                   full={credit !== null && isFull(entry)}
+                  own={show === "signed-up"}
                   onOpen={onOpen}
                 />
               ))}
@@ -1607,11 +1631,22 @@ function ListView({
   );
 }
 
+/** Until when a spot held for them can be accepted. */
+function AcceptBy({ entry }: { entry: ViewEntry }) {
+  if (entry.waiting?.kind !== "held") return null;
+  return (
+    <span className={cn(SMALL, "block font-semibold text-attention-fg")}>
+      Accept it by {entry.waiting.acceptBy}
+    </span>
+  );
+}
+
 function ListRow({
   entry,
   time,
   dated = false,
   full = false,
+  own = false,
   onOpen,
 }: {
   onOpen: (id: string, anchor: HTMLElement) => void;
@@ -1621,6 +1656,8 @@ function ListRow({
   dated?: boolean;
   /** Says it's full: among events to sign up for, that means its waiting list. */
   full?: boolean;
+  /** It's in Your sign-ups, where a held spot says until when. */
+  own?: boolean;
 }) {
   const where =
     entry.kind === "google"
@@ -1677,6 +1714,7 @@ function ListRow({
           </span>
           {where}
         </span>
+        {own && <AcceptBy entry={entry} />}
         {/* So nobody opens it looking for a button. */}
         {entry.opens && !entry.waiting && (
           <span className={cn(SMALL, "block text-fg-muted")}>
@@ -2831,6 +2869,7 @@ function SummaryBox({
                       <span className={cn(SMALL, "block text-fg-muted")}>
                         {e.when.split(", ").slice(0, 2).join(" · ")}
                       </span>
+                      <AcceptBy entry={e} />
                       <span className={cn(ITEM_TITLE, "block")}>{e.title}</span>
                       {e.cancelled && (
                         <span className="mt-1 flex">
@@ -2927,7 +2966,7 @@ function SubscribedPopover({
       <Dot entry={entry} size="size-2.5" />
     </span>
   );
-  const close = buttonClass("invisible", "icon", "size-8 md:size-8");
+  const close = buttonClass("invisible", "icon", "size-8 md:size-8 lg:size-8");
   if (phone) {
     return (
       <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
@@ -3081,23 +3120,25 @@ function EventPopover({
         ? "You're signed up."
         : entry.waiting?.kind === "held"
           ? `A spot is held for you until ${entry.waiting.until}.`
-          : entry.waiting
-            ? [
-                `You're ${ordinal(entry.waiting.place)} on the waiting list.`,
-                entry.action === "sign-up" ? ROOM_NOW : opens,
-              ]
-                .filter(Boolean)
-                .join(" ")
-            : entry.action === "join" && entry.waitingCount > 0
-              ? `Full. ${entry.waitingCount} ${entry.waitingCount === 1 ? "person is" : "people are"} waiting.`
-              : opens
-                ? opens
-                : entry.window === "locked"
-                  ? "Sign-ups are locked."
-                  : entry.attendanceLimit !== null
-                    ? `${spotsOf(entry.spotsTaken, entry.attendanceLimit)} taken.`
-                    : // Placeholder copy, not yet worded by the designer.
-                      `${entry.spotsTaken} signed up.`;
+          : entry.passedOver
+            ? PASSED_OVER
+            : entry.waiting
+              ? [
+                  `You're ${ordinal(entry.waiting.place)} on the waiting list.`,
+                  entry.action === "sign-up" ? ROOM_NOW : opens,
+                ]
+                  .filter(Boolean)
+                  .join(" ")
+              : entry.action === "join" && entry.waitingCount > 0
+                ? `Full. ${entry.waitingCount} ${entry.waitingCount === 1 ? "person is" : "people are"} waiting.`
+                : opens
+                  ? opens
+                  : entry.window === "locked"
+                    ? "Sign-ups are locked."
+                    : entry.attendanceLimit !== null
+                      ? `${spotsOf(entry.spotsTaken, entry.attendanceLimit)} taken.`
+                      : // Placeholder copy, not yet worded by the designer.
+                        `${entry.spotsTaken} signed up.`;
   return (
     <Popover.Root open onOpenChange={(open) => !open && onClose()}>
       <Popover.Anchor virtualRef={{ current: anchor }} />
@@ -3132,7 +3173,11 @@ function EventPopover({
             </Link>
             <Popover.Close
               aria-label="Close"
-              className={buttonClass("invisible", "icon", "size-8 md:size-8")}
+              className={buttonClass(
+                "invisible",
+                "icon",
+                "size-8 md:size-8 lg:size-8",
+              )}
             >
               <X aria-hidden />
             </Popover.Close>

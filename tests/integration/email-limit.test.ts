@@ -6,7 +6,7 @@ import {
   accounts,
   chapterSettings,
   emailSends,
-  googleConnections,
+  googleAccess,
   outbox,
   scheduledJob,
 } from "@/server/db/schema.ts";
@@ -17,7 +17,6 @@ import {
   sendPasswordResetEmail,
 } from "@/server/email/password-reset.ts";
 import { sendEmails } from "@/server/email/send.ts";
-import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { processOutbox, type Handlers } from "@/server/jobs/outbox.ts";
 import { askAgain } from "@/server/google/ask-again.ts";
 import { loadGoogleStatus } from "@/server/google/status.ts";
@@ -25,6 +24,8 @@ import { googleWarning } from "@/server/google/warning.ts";
 import { stopsOf } from "@/server/stopped.ts";
 import { createFakeGoogle, type Reply } from "../acceptance/fake-google.ts";
 import { createTestDb } from "../support/db.ts";
+import { accountSetting } from "../support/google-accounts.ts";
+import gmailTurnedOff from "../../server/mocks/answers/gmail/error-403-gmail-turned-off.json";
 
 // What HQ does with each answer Gmail's own error page lists for a send. The
 // bodies are that page's examples, except a 429's: it gives those messages but
@@ -56,7 +57,7 @@ const SPEED = "Too many requests: User-rate limit exceeded";
 const OVER = refusal(429, SENDING);
 
 const env = {
-  GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
+  ...accountSetting("sending", "notifications@example.test"),
   GOOGLE_INTERNAL_CLIENT_ID: "id",
   GOOGLE_INTERNAL_CLIENT_SECRET: "secret",
 };
@@ -75,19 +76,6 @@ beforeEach(async () => {
   sleeps = [];
   retryAfter = undefined;
   reported.mockReset();
-  await t.db
-    .insert(chapterSettings)
-    .values({ name: "sendingEmail", value: "notifications@example.test" });
-  await saveGoogleConnection(
-    t.db,
-    {
-      account: "sending",
-      email: "notifications@example.test",
-      refreshToken: "r",
-      scopes: [],
-    },
-    env,
-  );
 });
 afterEach(async () => {
   unpinClock();
@@ -252,14 +240,7 @@ describe("each answer Gmail documents", () => {
 
   // Gmail is turned off for the account, so every email would be refused.
   it("waits on a 403 domainPolicy without using a try, says who can fix it, and goes once it works", async () => {
-    google.respond(
-      SEND,
-      refusal(
-        403,
-        "The domain administrators have disabled Gmail apps.",
-        "domainPolicy",
-      ),
-    );
+    google.respond(SEND, { status: 403, json: gmailTurnedOff });
     await queue("group-email");
     expect(await deliver()).toMatchObject({ processed: 0, failed: 0 });
     expect(asked()).toBe(1);
@@ -308,8 +289,8 @@ describe("each answer Gmail documents", () => {
       expect(await deliver()).toMatchObject({ failed: 0 });
       const [connection] = await t.db
         .select()
-        .from(googleConnections)
-        .where(eq(googleConnections.account, "sending"));
+        .from(googleAccess)
+        .where(eq(googleAccess.account, "sending"));
       const isSignIn = (answer as { status: number }).status === 401;
       expect(connection!.refusedAt).toEqual(isSignIn ? null : START);
       expect(await stopsOf(t.db, ["sending"])).toEqual([
@@ -332,7 +313,7 @@ describe("each answer Gmail documents", () => {
       await deliver();
       expect(await waiting()).toEqual([]);
       expect(await stopsOf(t.db, ["sending"])).toEqual([]);
-      const [connected] = await t.db.select().from(googleConnections);
+      const [connected] = await t.db.select().from(googleAccess);
       expect(connected!.refusedAt).toEqual(isSignIn ? null : START);
     },
   );
@@ -474,7 +455,7 @@ describe("while Gmail takes no email", () => {
 
   it("keeps asking for a missing permission after a refused sign-in works again", async () => {
     const refusedAt = async () =>
-      (await t.db.select().from(googleConnections))[0]!.refusedAt;
+      (await t.db.select().from(googleAccess))[0]!.refusedAt;
     await queue("group-email");
     for (const answer of [
       refusal(403, "Insufficient Permission", "insufficientPermissions"),

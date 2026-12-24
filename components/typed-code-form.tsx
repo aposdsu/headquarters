@@ -23,10 +23,13 @@ export type TypedResult = Extract<Answer["data"], { id: string }>;
 export function TypedCodeForm({
   onResult,
   autoFocus = false,
+  inApp = false,
 }: {
   /** The event the code was for, and what happened. */
   onResult: (result: TypedResult) => void;
   autoFocus?: boolean;
+  /** In a sheet on an event, rather than on a page of its own. */
+  inApp?: boolean;
 }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -89,7 +92,12 @@ export function TypedCodeForm({
           />
         )}
       </Field>
-      <Button type="submit" variant="primary" busy={busy}>
+      <Button
+        type="submit"
+        variant="primary"
+        size={inApp ? "control" : "page"}
+        busy={busy}
+      >
         {busy ? "Checking…" : "Check in"}
       </Button>
     </form>

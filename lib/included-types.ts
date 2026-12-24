@@ -37,6 +37,26 @@ export const includedWith = (
     .filter((t) => chosen.includes(t.id) && type.chain.includes(t.id))
     .map((t) => t.plural);
 
+/**
+ * Whether these are every type of current member: all there are but `former`,
+ * each chosen or brought by one that was, and `former` neither. Never while HQ
+ * can't tell which type is former members'.
+ */
+export function everyCurrentType(
+  types: readonly OfferedType[],
+  chosen: readonly string[],
+  former: string | null,
+): boolean {
+  const live = types.filter((t) => !t.deleted);
+  const isIn = (t: OfferedType) =>
+    chosen.includes(t.id) || includedWith(types, chosen, t).length > 0;
+  return (
+    former !== null &&
+    live.some((t) => t.id !== former) &&
+    live.every((t) => isIn(t) === (t.id !== former))
+  );
+}
+
 /** "84 members", then the types it brings, up to three by name. */
 export const covering = (names: readonly string[], line: string) =>
   names.length ? `${line} · includes ${listed(names)}` : line;

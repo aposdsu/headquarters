@@ -56,6 +56,7 @@ async function world({
   attended = 0,
   missed = 0,
   waiting = 0,
+  startDay = "2027-09-01" as string | null,
 } = {}) {
   (await load("server/clock.ts")).pinClock(now);
   const { createTestDb } = await load("tests/support/db.ts");
@@ -70,6 +71,7 @@ async function world({
   const term = await insert(s.terms, {
     name: "Fall 2027",
     startsOn: "2027-09-01",
+    requirementsStartOn: startDay,
     endsOn: "2027-12-15",
     isCurrent: true,
   });
@@ -312,6 +314,26 @@ describe("A percentage requirement before any meeting is done", () => {
       expect.arrayContaining(["No events yet", "75%", "–", "On pace"]),
     );
     expect(cells.join(" ")).not.toMatch(/0 of 0|\(0\)/);
+  });
+});
+
+describe("A percentage requirement before requirements start", () => {
+  it("Confirm the row says requirements haven't started, on the member's screens and an officer's, and never Needs", async () => {
+    for (const [startDay, now] of [
+      // The day is still to come.
+      ["2027-09-01", new Date("2027-08-15T00:00:00Z")],
+      // Nobody chose it, during the term and after.
+      [null, DURING],
+      [null, AFTER],
+    ] as const) {
+      const w = await world({ startDay, now, coming: 12 });
+      for (const own of [true, false]) {
+        const row = await w.row(own);
+        expect(row.status).toBe("not-started");
+        expect(row.text).toContain("Requirements haven't started");
+        expect(`${row.text} ${row.bar ?? ""}`).not.toMatch(/needs/i);
+      }
+    }
   });
 });
 

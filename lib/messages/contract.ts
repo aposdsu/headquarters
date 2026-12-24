@@ -16,6 +16,7 @@ import {
 } from "./part.ts";
 import parts from "./parts/index.generated.ts";
 import {
+  askedMentions,
   at,
   chatItem,
   chatState,
@@ -24,7 +25,6 @@ import {
   line,
   LIMITS,
   memberState,
-  mentions,
   messageId,
   messageView,
   personView,
@@ -115,8 +115,8 @@ const send = z
     messageId: id,
     text: z.string().max(LIMITS.text),
     replyTo: messageId.optional(),
-    /** One of someone who isn't in the chat is left out. */
-    mentions: mentions.optional(),
+    /** One the service doesn't allow is left out, and stays plain words. */
+    mentions: askedMentions.optional(),
     /** Files already sent to their addresses. */
     files: z.array(id).max(LIMITS.files).optional(),
     /** The event it shares. An event's address in the text is only a link. */
@@ -181,6 +181,16 @@ const core = part({
       unread: z.int().nonnegative(),
       archived: z.int().nonnegative(),
       archivedUnread: z.int().nonnegative(),
+      /** When the first of their mutes ends, which nothing is sent about. */
+      muteEnds: at.nullable().optional(),
+      /**
+       * The chats they ever deleted for themselves, with the number of the last
+       * message each had: a tab drops what it kept up to there. Not with a later
+       * part of the list.
+       */
+      cleared: z
+        .array(z.object({ chatId: id, upTo: z.int().positive() }))
+        .optional(),
     }),
     /** Answers "open". */
     z.object({
@@ -211,7 +221,11 @@ const core = part({
      * gets "sent" and not this; the member's other tabs get this.
      */
     z.object({ type: z.literal("message"), item: chatItem }),
-    /** Messages that changed, and the chat itself when something about it did. */
+    /**
+     * Messages that changed, and the chat itself when something about it did. A
+     * reaction or an edit comes without it, also to the chat's last message, so
+     * a tab puts the new one there.
+     */
     z.object({
       type: z.literal("changed"),
       chatId: id,
@@ -230,6 +244,11 @@ const core = part({
       messageId: id,
       n: z.int().positive(),
       at,
+      /**
+       * The message as it is now, when the tab that sent it can't tell: it was
+       * sent with mentions, or this is a repeat and it has changed since.
+       */
+      message: messageView.optional(),
     }),
     /** Answers every command that has nothing more to say. */
     z.object({ type: z.literal("done"), ...asked }),
@@ -255,9 +274,18 @@ const core = part({
       key: "call",
       method: "PUT",
       path: "/v1/chats/{id}",
-      body: z.object({ state: chatState, lines: z.array(line).max(100) }),
-      /** The version it holds now, which is newer when this one was late. */
-      answer: z.object({ version }),
+      body: z.object({
+        state: chatState,
+        lines: z.array(line).max(100),
+        /** The restore that asked for it, which it opens the chat after. */
+        restored: id.optional(),
+      }),
+      answer: z.object({
+        /** The version it holds now, which is newer when this one was late. */
+        version,
+        /** The chat is still closed for a restore. */
+        closed: z.literal(true).optional(),
+      }),
     },
     {
       name: "member",
@@ -266,7 +294,11 @@ const core = part({
       method: "PUT",
       path: "/v1/members/{id}",
       body: memberState,
-      answer: z.object({ version }),
+      answer: z.object({
+        version,
+        /** Of the devices it was sent, those that no longer take pushes. */
+        gone: z.array(z.string()).optional(),
+      }),
     },
     {
       name: "settings",
@@ -536,6 +568,8 @@ export type ConnectionState =
  */
 export interface Connection {
   readonly state: ConnectionState;
+  /** The service's own address, which every file's path is on. Empty until HQ has said. */
+  readonly address: string;
   /**
    * While it isn't open, a message waits and goes in order once it is, and
    * anything else isn't sent. The first "list" and "open" wait too, while it's

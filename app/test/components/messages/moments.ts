@@ -10,6 +10,13 @@ import type { StandIn } from "@/app/(app)/(shell)/messages/stand-in-service";
 // A stand-in connection that can be slow, refuse, or lose its way on purpose,
 // for the moments the test-only page shows.
 
+/** A message is refused for one of the limits. */
+type LimitMoment = "too-fast" | "day-limit" | "chat-day-limit";
+const isLimit = (moment: Moment | null): moment is LimitMoment =>
+  moment === "too-fast" ||
+  moment === "day-limit" ||
+  moment === "chat-day-limit";
+
 export type Moment =
   | "loading"
   | "failed"
@@ -21,8 +28,14 @@ export type Moment =
   | "chat-failed"
   | "cannot-open"
   | "no-answer"
+  | "change-failed"
+  | LimitMoment
   | "older-failed"
-  | "older-slow";
+  | "older-slow"
+  | "report-fails"
+  | "search-limit"
+  | "search-failed"
+  | "search-slow";
 
 export type Staged = Connection & {
   /** Lets go of everything that was waiting for an answer. */
@@ -96,10 +109,18 @@ export function stage(
         return type === "open" ? "not-found" : null;
       case "no-answer":
         return type === "send" ? "hold" : null;
+      case "change-failed":
+        return type === "react" || type === "edit" || type === "delete"
+          ? "refuse"
+          : null;
       case "older-failed":
         return type === "older" ? "refuse" : null;
       case "older-slow":
         return type === "older" ? "hold" : null;
+      case "search-failed":
+        return type === "search" ? "refuse" : null;
+      case "search-slow":
+        return type === "search" ? "hold" : null;
       default:
         return null;
     }
@@ -109,7 +130,28 @@ export function stage(
     get state() {
       return real.state;
     },
+    address: real.address,
     send(command) {
+      if (isLimit(moment) && command.type === "send") {
+        const { requestId } = command;
+        const until = moment === "too-fast" ? undefined : nextDay();
+        setTimeout(() =>
+          tell({ type: "refused", requestId, why: moment, until }),
+        );
+        return "sent";
+      }
+      if (moment === "search-limit" && command.type === "search") {
+        const { requestId } = command;
+        setTimeout(() =>
+          tell({
+            type: "refused",
+            requestId,
+            why: "search-day-limit",
+            until: nextDay(),
+          }),
+        );
+        return "sent";
+      }
       const how = treat(command);
       if (how === "hold") {
         held.push(command);

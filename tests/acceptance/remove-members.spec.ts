@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { PoolClient } from "pg";
+import { switchOn } from "../support/switches";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { and, eq } from "drizzle-orm";
@@ -41,6 +42,10 @@ import {
   tag,
 } from "./roster-helpers";
 import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
+
+// A save can get past page.route while the service worker has the page, so
+// the worker is blocked for the tests here that intercept saves.
+test.use({ serviceWorkers: "block" });
 
 // Removing a member from the chapter and restoring them, screens: the "..."
 // menu on a member's profile, the "What changes" confirmation, the refusal for
@@ -369,7 +374,7 @@ test("Confirm an officer restores a removed member from the Removed tab after a 
   ).toBeVisible();
   await expect(
     r.getByText(
-      "They can sign in again. Their old positions, sign-ups, tasks and shared Google calendars don't come back.",
+      `They can sign in again. Their old positions, ${switchOn("calendar-sharing") ? "sign-ups, tasks and shared Google calendars" : "sign-ups and tasks"} don't come back.`,
     ),
   ).toBeVisible();
   await expect(r.getByRole("combobox", { name: /^Status/ })).toHaveCount(0);

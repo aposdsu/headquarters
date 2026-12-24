@@ -24,6 +24,22 @@ const BANNER_LABEL = {
 const postTimeText = (iso: string, timeZone: string) =>
   format(new TZDate(iso, timeZone), "EEE, MMM d, h:mm a");
 
+/** "2h · Actives, PNMs · Edited": when it posted or will, and who it's for. */
+export const whenAndWho = (
+  view: AnnouncementView,
+  now: Date,
+  timeZone: string,
+) =>
+  [
+    view.postedAt
+      ? whenText(view.postedAt, now, timeZone)
+      : `Posts ${postTimeText(view.postAt!, timeZone)}`,
+    view.audienceLine,
+    view.edited && "Edited",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
 /**
  * One announcement: the poster's avatar, their name and the labels, when and
  * who it's for, the text, its link cards and its image. On home (`brief`) the
@@ -49,12 +65,6 @@ export function AnnouncementRow({
   /** Buttons under the text. */
   below?: ReactNode;
 }) {
-  const when = view.postedAt
-    ? whenText(view.postedAt, now, timeZone)
-    : `Posts ${postTimeText(view.postAt!, timeZone)}`;
-  const line = [when, view.audienceLine, view.edited && "Edited"]
-    .filter(Boolean)
-    .join(" · ");
   return (
     <li
       id={`announcement-${view.id}`}
@@ -68,7 +78,9 @@ export function AnnouncementRow({
       <div className="flex min-w-0 flex-wrap items-start gap-x-2 lg:max-w-[720px]">
         <div className="min-w-0 flex-1">
           <p className={TYPE.itemTitle}>{view.poster.name}</p>
-          <p className={cn("text-fg-muted", TYPE.small)}>{line}</p>
+          <p className={cn("text-fg-muted", TYPE.small)}>
+            {whenAndWho(view, now, timeZone)}
+          </p>
         </div>
         {(view.priority === "important" ||
           view.execBoard ||

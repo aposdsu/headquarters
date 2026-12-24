@@ -15,14 +15,29 @@ import { queueChat, queueResend } from "./queue.ts";
 
 type Chat = typeof chats.$inferSelect;
 
-/** The most people a group members make can have, whoever starts it included. */
-export async function groupLimit(db: Database): Promise<number> {
+export const GROUP_LIMIT = "messages:group-limit";
+
+/** The most people in a group, as the system admin set it; null is everyone in the chapter. */
+export async function savedGroupLimit(db: Database): Promise<number | null> {
   const [row] = await db
     .select({ value: chapterSettings.value })
     .from(chapterSettings)
-    .where(eq(chapterSettings.name, "messages:group-limit"));
+    .where(eq(chapterSettings.name, GROUP_LIMIT));
   const set = Number(row?.value);
-  return set > 0 ? Math.min(set, LIMITS.people) : LIMITS.people;
+  return set > 0 ? Math.min(set, LIMITS.people) : null;
+}
+
+/** The most people a group members make can have, whoever starts it included. */
+export const groupLimit = async (db: Database): Promise<number> =>
+  (await savedGroupLimit(db)) ?? LIMITS.people;
+
+/**
+ * The last check on how many people a chat has, for every way into one. Each of
+ * those refuses in its own words first, or adds only who fits.
+ */
+export function refuseTooLarge(size: number) {
+  if (size > LIMITS.people)
+    throw new Error(`A chat can't have more than ${LIMITS.people} people.`);
 }
 
 /** Names a set of people, whatever order they're in. */
@@ -72,6 +87,7 @@ export async function makeChat(
     memberIds: readonly string[];
   },
 ): Promise<Chat> {
+  refuseTooLarge(chat.memberIds.length);
   const at = now();
   const [made] = await tx
     .insert(chats)
@@ -116,6 +132,7 @@ export async function saveChat(
     Omit<typeof chats.$inferInsert, "id" | "version" | "peopleKey" | "twin">
   > = {},
   lines: NewLine[] = [],
+  { tryNow }: { tryNow?: boolean } = {},
 ): Promise<Chat> {
   const [chat] = await tx
     .update(chats)
@@ -132,6 +149,7 @@ export async function saveChat(
       key: `${chat.id}:${chat.version}:${i}`,
       at,
     })) as Line[],
+    { tryNow },
   );
   return chat;
 }
@@ -147,6 +165,10 @@ export type PeopleChange = {
   };
   /** Who's doing it, or null when it's HQ itself. */
   by: string | null;
+  /** Who runs it, where HQ decides that: an event's organiser and chairs. Nobody else in it does. */
+  admins?: ReadonlySet<string>;
+  /** False when whoever does it waits for the service to have it. */
+  tryNow?: boolean;
 };
 
 /**
@@ -157,7 +179,7 @@ export type PeopleChange = {
 export async function chatPeople(
   tx: Database,
   chatId: string,
-  { add = [], remove, by }: PeopleChange,
+  { add = [], remove, by, admins, tryNow }: PeopleChange,
 ): Promise<Chat> {
   if (add.length > 0) await holdMembership(tx, by ? [...add, by] : add);
   await lockPeople(tx);
@@ -177,7 +199,13 @@ export async function chatPeople(
   const here = new Set(inIt.map((r) => r.memberId));
   const leaving = new Set(remove?.memberIds.filter((id) => here.has(id)));
   const joining = [...new Set(add)].filter((id) => !here.has(id));
-  if (leaving.size === 0 && joining.length === 0) return chat;
+  const changing = inIt.filter(
+    (r) =>
+      admins &&
+      !leaving.has(r.memberId) &&
+      r.isAdmin !== admins.has(r.memberId),
+  );
+  if (leaving.size + joining.length + changing.length === 0) return chat;
 
   const at = now();
   const lines: NewLine[] = [];
@@ -205,6 +233,7 @@ export async function chatPeople(
   }
 
   if (joining.length > 0) {
+    refuseTooLarge(inIt.length - leaving.size + joining.length);
     const before = new Set(rows.map((r) => r.memberId));
     const seesFrom = (memberId: string) => {
       // An event's chat hides nothing from the people signed up.
@@ -221,6 +250,7 @@ export async function chatPeople(
         joinedAt: at,
         seesFrom: seesFrom(memberId),
         addedByMemberId: by,
+        isAdmin: admins?.has(memberId) ?? false,
       })),
     );
     say(
@@ -229,6 +259,12 @@ export async function chatPeople(
         : { what: "added", byMemberId, memberIds: joining },
     );
   }
+
+  for (const { id, isAdmin } of changing)
+    await tx
+      .update(chatMembers)
+      .set({ isAdmin: !isAdmin })
+      .where(eq(chatMembers.id, id));
 
   const staying = inIt.filter((r) => !leaving.has(r.memberId));
   // A group always has someone who can run it: whoever has been in longest.
@@ -248,6 +284,7 @@ export async function chatPeople(
     chatId,
     { emptiedAt: people.length === 0 ? at : null },
     lines,
+    { tryNow },
   );
 }
 

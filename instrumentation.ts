@@ -10,10 +10,19 @@ import { cleanConsole } from "./server/log.ts";
 const errors = createErrorClient(process.env);
 
 // Runs once when a server starts, before it handles requests.
-export function register() {
+export async function register() {
   checkTestSettings(process.env);
+  // Imported here, because they need Node and this file is also built for the
+  // edge, which has none.
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    const { setUpMocks } = await import("./server/mocks/set-up.ts");
+    await setUpMocks();
+  }
   if (process.env.NODE_ENV === "production") cleanConsole();
   if (process.env.NEXT_RUNTIME === "nodejs" && isLive(process.env)) {
+    const { reportGoogleAccounts } =
+      await import("./server/google/report-setup.ts");
+    reportGoogleAccounts(process.env, errors);
     watchBackgroundFailures(errors);
   }
 }

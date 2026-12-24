@@ -42,7 +42,7 @@
     { page: 'Officer work', id: 'off-req-pct', title: 'How percentage requirements show', who: ['Admin', 'Member'], ref: 'Requirements, credit and tasks › Percentage targets and the “so far” view',
       intro: 'A chapter setting decides whether members see a percentage requirement over the whole term or as attended so far. The bar fills the same way in both.',
       lanes: [
-        { label: 'Over the whole term (the default)', steps: [
+        { label: 'Including events to come (the default)', steps: [
           st('req-settings', {}, 'Settings › Requirements', 'Two choices, each with an example.', 'Taps <b>Save changes</b>', 'Save changes', W({ id: 'ps' })),
           st('req-pct', {}, 'What members see', '“Needs 7 of the 8 left”, in red when behind.', null, null, M)] },
         { label: '“So far” chosen', from: 'ps', act: 'Chooses <b>So far</b>, saves', steps: [st('req-pct', { view: 'sofar' }, 'So far', '“2 of 4 so far (50%)”, with 75% required.', null, null, M)] },
@@ -256,7 +256,7 @@
           st('reset-page', { sent: true }, 'Link sent again', 'Waits 60 seconds between sends.', null, null, M)] },
         { label: 'Their email bounces', from: 'rm', act: 'Taps <b>Force password reset…</b>', steps: [st('mprofile', { id: 'jl', overlay: 'reset-bounce' }, 'The link may not arrive', 'Fix their email first.', null, null, D)] },
         { label: 'They lost their phone and backup codes', from: 'rm', act: 'Checks it’s really them, taps <b>Reset two-step sign-in…</b>', steps: [st('mprofile', { id: 'jl', overlay: 'reset2' }, 'Reset Jordan Lee’s two-step sign-in?', 'Signs them out and turns off the old codes. HQ emails them.', null, null, D)] },
-        { label: 'Signs in with Google only', steps: [st('mprofile', { id: 'jl', overlay: 'menu-google' }, 'Reset is off', '“Signs in with Google only.”', null, null, D)] }
+        { label: 'Signs in with Google only', steps: [st('mprofile', { id: 'jl', overlay: 'reset-google' }, 'Reset how Jordan Lee signs in?', 'Disconnects Google. HQ emails a link to set a password.', null, null, D)] }
       ] },
     { page: 'Officer work', id: 'off-signin-email', title: 'Changing a member’s sign-in email', who: ['Officer with “force a password reset”', 'Member'], ref: 'Members and access › Change sign-in email',
       intro: 'For when a school address stops working. Nothing changes until the member opens the link sent to the new address. The old address is told at once.',

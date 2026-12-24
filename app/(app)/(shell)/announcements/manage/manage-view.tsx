@@ -18,8 +18,9 @@ import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { cn, within15s } from "@/lib/utils";
 import type { AnnouncementView } from "@/server/announcements";
 import { Page } from "../../../_shell/page-frame";
-import { postNow, remove } from "../actions";
+import { postNow, reachOf, remove } from "../actions";
 import { AnnouncementsList } from "../announcements-list";
+import { ConfirmPosting, type Posting } from "./confirm-posting";
 
 type Tab = "posted" | "scheduled";
 
@@ -39,6 +40,10 @@ export function ManageView({
   const router = useRouter();
   const [tab, setTab] = useState<Tab>(startTab);
   const [deleting, setDeleting] = useState<AnnouncementView | null>(null);
+  /** What's about to post, with the version of it that was shown. */
+  const [posting, setPosting] = useState<(Posting & { seen: string }) | null>(
+    null,
+  );
   const [busy, setBusy] = useState<string | null>(null);
 
   const run = async (
@@ -54,6 +59,59 @@ export function ManageView({
       setDeleting(null);
     } catch {
       // Placeholder copy, not yet worded by the designer.
+      toast.error("Couldn't do that. Try again.");
+    }
+    setBusy(null);
+  };
+
+  /** Reads it as it's saved now, which may not be what this page loaded. */
+  const showBeforePosting = async (id: string) => {
+    const reach = await within15s(reachOf({ id, written: null }), {
+      read: true,
+    });
+    if (!reach.ok) throw new Error(reach.error);
+    const { view, version } = reach.data.saved!;
+    if (view.postedAt) {
+      toast.error("It has already been posted.");
+      setPosting(null);
+      router.refresh();
+      return;
+    }
+    setPosting({
+      way: "post",
+      // It posts now, not at the time it was waiting for.
+      view: { ...view, postAt: null },
+      reach: reach.data,
+      urgent: view.banner?.tone === "urgent" && view.banner.live,
+      seen: version,
+    });
+  };
+
+  /** Shows it as it will be, and who hears of it, before it posts. */
+  const askToPost = async (id: string) => {
+    if (busy) return;
+    setBusy(id);
+    try {
+      await showBeforePosting(id);
+    } catch {
+      toast.error("Couldn't do that. Try again.");
+    }
+    setBusy(null);
+  };
+
+  /** Posts what was shown, or shows it again when it has changed since. */
+  const postShown = async (id: string, seen: string) => {
+    setBusy(id);
+    try {
+      const result = await within15s(postNow({ id, seen }));
+      if (result.ok) {
+        toast.success("Posted.");
+        setPosting(null);
+      } else if (result.error === "invalid-input" && result.fieldErrors.seen) {
+        await showBeforePosting(id);
+        toast.error(result.fieldErrors.seen[0]);
+      } else throw new Error(result.error);
+    } catch {
       toast.error("Couldn't do that. Try again.");
     }
     setBusy(null);
@@ -105,7 +163,7 @@ export function ManageView({
       <Button
         size="small"
         busy={busy === v.id}
-        onClick={() => void run(v.id, () => postNow({ id: v.id }), "Posted.")}
+        onClick={() => void askToPost(v.id)}
       >
         Post now
       </Button>
@@ -165,6 +223,15 @@ export function ManageView({
           below={scheduledButtons}
         />
       )}
+      <ConfirmPosting
+        posting={posting}
+        nowIso={nowIso}
+        timeZone={timeZone}
+        busy={posting !== null && busy === posting.view.id}
+        back="Cancel"
+        onConfirm={() => void postShown(posting!.view.id, posting!.seen)}
+        onClose={() => setPosting(null)}
+      />
       <Dialog
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}

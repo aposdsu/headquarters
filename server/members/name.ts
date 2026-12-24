@@ -144,20 +144,28 @@ export async function deletedAmong(
 /**
  * An event's organiser by name, or null when it has none. "Former member" when
  * their account was deleted before the event started: they never ran it. One
- * that had started keeps the name.
+ * that had started keeps the name. `inChapter` is whether they can still be
+ * asked about it.
  */
 export async function organiserOf(
   db: Database,
   event: { organiserId: string | null; starts: Date },
-): Promise<{ name: string } | null> {
+): Promise<{ name: string; inChapter: boolean } | null> {
   if (!event.organiserId) return null;
   const [row] = await db
-    .select({ ...memberNameColumns, deletedAt: members.deletedAt })
+    .select({
+      ...memberNameColumns,
+      deletedAt: members.deletedAt,
+      removedAt: members.removedAt,
+    })
     .from(members)
     .where(eq(members.id, event.organiserId));
   if (!row) return null;
   const never = row.deletedAt !== null && row.deletedAt < event.starts;
-  return { name: never ? FORMER_MEMBER : memberName(row) };
+  return {
+    name: never ? FORMER_MEMBER : memberName(row),
+    inChapter: row.deletedAt === null && row.removedAt === null,
+  };
 }
 
 /** SQL for the shown first name, for ordering and searching. */

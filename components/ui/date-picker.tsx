@@ -11,7 +11,9 @@ import {
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useKeptControl } from "@/components/signed-out/use-kept-control";
+import { tapArea } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { wrapsValue } from "./field";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 
 // Date picker: a text-field-shaped button that opens
@@ -26,6 +28,16 @@ function parse(value: string): Date | null {
   if (!match) return null;
   return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
 }
+
+/** Whether a date is written with its year: when it isn't in the chapter's this year. */
+export const showsYear = (value: string, today: string) =>
+  value !== "" && value.slice(0, 4) !== today.slice(0, 4);
+
+/** Previous and Next month, 32px at every width. */
+const arrow = cn(
+  "relative flex size-8 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover",
+  tapArea,
+);
 
 export function DatePicker({
   id,
@@ -49,6 +61,8 @@ export function DatePicker({
 }) {
   const [open, setOpen] = useState(false);
   const chosen = parse(value);
+  const day = chosen && format(chosen, "EEE, MMM d");
+  const year = chosen && showsYear(value, today) && value.slice(0, 4);
   // A field simply called "Date" isn't announced as "Date date".
   const what = label === "Date" ? label : `${label} date`;
   const [month, setMonth] = useState(() =>
@@ -96,14 +110,17 @@ export function DatePicker({
         ref={field}
         id={id}
         aria-describedby={describedBy}
-        aria-label={chosen ? `${what}, ${format(chosen, "EEE, MMM d")}` : what}
+        aria-label={[what, day, year].filter(Boolean).join(", ")}
         className={cn(
-          "flex h-10 w-full items-center rounded-md border border-border-field bg-canvas px-3 text-left whitespace-nowrap lg:h-8",
+          "relative flex h-9 w-full items-center rounded-md border border-border-field bg-canvas px-3 text-left whitespace-nowrap md:h-10 lg:h-8",
+          tapArea,
+          // Where the year doesn't fit beside the day, it goes under it.
+          year && cn(wrapsValue, "whitespace-normal"),
           !chosen && "text-fg-muted",
           className,
         )}
       >
-        {chosen ? format(chosen, "EEE, MMM d") : "Date"}
+        {day ? [day, year].filter(Boolean).join(", ") : "Date"}
       </PopoverTrigger>
       <PopoverContent
         align="start"
@@ -115,12 +132,13 @@ export function DatePicker({
           <div aria-live="polite" className="font-semibold">
             {format(month, "MMMM yyyy")}
           </div>
-          <div className="flex">
+          {/* Far enough apart that their tap areas don't overlap. */}
+          <div className="flex gap-3">
             <button
               type="button"
               aria-label="Previous month"
               onClick={() => move(addMonths(month, -1))}
-              className="flex size-8 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover"
+              className={arrow}
             >
               <ChevronLeft aria-hidden className="size-4" />
             </button>
@@ -128,7 +146,7 @@ export function DatePicker({
               type="button"
               aria-label="Next month"
               onClick={() => move(addMonths(month, 1))}
-              className="flex size-8 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover"
+              className={arrow}
             >
               <ChevronRight aria-hidden className="size-4" />
             </button>

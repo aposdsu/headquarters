@@ -28,7 +28,11 @@
 //         fillSpot(tx, eventId) for every spot they open, in their own transaction, and
 //         only while sign-ups are open (before sign_ups_lock_at, or the event's end when
 //         it has none): the next member waiting moves onto the sign-up list at once and is
-//         told (notification kind "sign-up-confirmed"), leaving the list. With the chapter
+//         told (notification kind "sign-up-confirmed"), leaving the list. Someone waiting who
+//         may no longer sign up (who can sign up was narrowed) is passed over: they keep
+//         their place, get no hold and no notification, and the spot goes to the next
+//         person who may. Widening it again with updateEvent fills an open spot at once.
+//         A spot already held stays theirs and can still be accepted. With the chapter
 //         setting `waitlistAskFirst` on and that member having chosen ask-me-first, they
 //         get `hold_until` instead and a notification of kind "spot-opened"; the spot stays
 //         taken for everyone else.
@@ -1168,4 +1172,127 @@ describe("Changing the list as someone who can edit the event", () => {
     );
     expect(await w.waitingIds(id)).toEqual([first!.id, third!.id]);
   });
+});
+
+describe("Who can sign up is narrowed while people wait", () => {
+  /** An account type, and a way to narrow a one-spot event to those who have it. */
+  async function narrowing(w: Awaited<ReturnType<typeof world>>) {
+    const [term] = await w.db.select().from(w.s.terms);
+    const [type] = await w.db
+      .insert(w.s.accountTypes)
+      .values({ name: "Officer", pluralName: "Officers", sortOrder: 9 })
+      .returning();
+    const update = async (id: string, over: Record<string, unknown>) => {
+      const r = await w.actions.updateEvent(w.db, w.actor, {
+        id,
+        ...w.base({ attendanceLimit: 1, ...over }),
+      });
+      expect(r.ok, text(r)).toBe(true);
+    };
+    return {
+      mayStill: async (...people: { id: string }[]) => {
+        for (const p of people)
+          await w.db.insert(w.s.memberAccountTypes).values({
+            memberId: p.id,
+            termId: term.id,
+            accountTypeId: type.id,
+          });
+      },
+      narrow: (id: string) =>
+        update(id, { whoCanSignUp: { accountTypeIds: [type.id] } }),
+      widen: (id: string) =>
+        update(id, { whoCanSignUp: "everyone-who-can-see" }),
+    };
+  }
+  /** What a member has been told about a spot. */
+  const told = async (
+    w: Awaited<ReturnType<typeof world>>,
+    memberId: string,
+  ) => [
+    ...(await w.notes(memberId, "sign-up-confirmed")),
+    ...(await w.notes(memberId, "spot-opened")),
+  ];
+
+  it("Confirm someone who may no longer sign up is passed over for being moved in, keeps their place and is told nothing, and gets an open spot at once when they may again", async () => {
+    const w = await world();
+    const n = await narrowing(w);
+    const id = await w.makeEvent({ attendanceLimit: 1 });
+    const [holder] = await w.fill(id, 1);
+    const [out, may] = await w.join(id, [false, false]);
+    await n.mayStill(may!);
+    w.at(NOON.toISOString());
+    await n.narrow(id);
+
+    await w.actions.cancelEventSignUp(w.db, holder!.actor, { id });
+    expect(await w.signedUp(id)).toEqual([may!.id]);
+    expect(await w.waitingIds(id)).toEqual([out!.id]);
+
+    // With only them left in line, the spot stays open.
+    await w.actions.cancelEventSignUp(w.db, may!.actor, { id });
+    expect(await w.signedUp(id)).toEqual([]);
+    expect(await w.waitingIds(id)).toEqual([out!.id]);
+    expect(await told(w, out!.id)).toHaveLength(0);
+
+    await n.widen(id);
+    expect(await w.signedUp(id)).toEqual([out!.id]);
+    expect(await w.waitingIds(id)).toEqual([]);
+    expect(await w.notes(out!.id, "sign-up-confirmed")).toHaveLength(1);
+  });
+
+  it("Confirm someone who may no longer sign up gets no hold, and the spot is held for the next person who may", async () => {
+    const w = await world();
+    await w.setSetting("waitlistAskFirst", "true");
+    const n = await narrowing(w);
+    const id = await w.makeEvent({ attendanceLimit: 1 });
+    const [holder] = await w.fill(id, 1);
+    const [out, may] = await w.join(id, [true, true]);
+    await n.mayStill(may!);
+    w.at(NOON.toISOString());
+    await n.narrow(id);
+    await w.actions.cancelEventSignUp(w.db, holder!.actor, { id });
+
+    const line = await w.waiting(id);
+    expect(line.map((r) => r.memberId)).toEqual([out!.id, may!.id]);
+    expect(line.map((r) => r.holdUntil !== null)).toEqual([false, true]);
+    expect(await w.job(id, out!.id)).toBeUndefined();
+    expect(await told(w, out!.id)).toHaveLength(0);
+    expect(await w.notes(may!.id, "spot-opened")).toHaveLength(1);
+  });
+
+  for (const ending of ["accepted", "declined", "left to run out"] as const) {
+    it(`Confirm a spot already held when who can sign up is narrowed stays theirs, and ${ending === "accepted" ? "can still be accepted" : `when it is ${ending} goes to the next person who may sign up`}`, async () => {
+      const w = await world();
+      await w.setSetting("waitlistAskFirst", "true");
+      const n = await narrowing(w);
+      const id = await w.makeEvent({ attendanceLimit: 1 });
+      const [holder] = await w.fill(id, 1);
+      const [held, out, may] = await w.join(id, [true, false, false]);
+      await n.mayStill(may!);
+      w.at(NINE_PM);
+      await w.actions.cancelEventSignUp(w.db, holder!.actor, { id });
+      await n.narrow(id);
+      expect((await w.waiting(id))[0]!.holdUntil).not.toBeNull();
+
+      if (ending === "accepted") {
+        const r = await w.actions.acceptSpot(w.db, held!.actor, {
+          eventId: id,
+        });
+        expect(r.ok, text(r)).toBe(true);
+        expect(await w.signedUp(id)).toEqual([held!.id]);
+        expect(await w.waitingIds(id)).toEqual([out!.id, may!.id]);
+        return;
+      }
+      if (ending === "declined") {
+        const r = await w.actions.declineSpot(w.db, held!.actor, {
+          eventId: id,
+        });
+        expect(r.ok, text(r)).toBe(true);
+      } else {
+        expect(await w.runHoldJob(id, held!.id), "the hold's job").toBe(true);
+      }
+      expect(await w.signedUp(id)).toEqual([may!.id]);
+      expect(await w.waitingIds(id)).toEqual([out!.id]);
+      expect(await told(w, out!.id)).toHaveLength(0);
+    });
+  }
 });

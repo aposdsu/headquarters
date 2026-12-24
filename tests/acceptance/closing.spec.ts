@@ -739,40 +739,52 @@ async function overlappingSaves(browser: Browser, first: "saves" | "fails") {
   await expect(choice(ev.reject, "Rejected")).toBeChecked();
   release();
   await expect.poll(() => sent).toBe(2);
+  // No worker on this page, so none of its saves went unseen.
+  expect(
+    await page.evaluate(
+      async () => (await navigator.serviceWorker.getRegistrations()).length,
+    ),
+  ).toBe(0);
   const failures = page.getByText(
     "Couldn't save that. Check your connection and try again.",
   );
   return { ev, page, choice, failures };
 }
 
-test("Confirm when two overlapping saves on Close event both fail, every row goes back to what HQ last saved", async ({
-  browser,
-}, testInfo) => {
-  const { ev, page, choice, failures } = await overlappingSaves(
-    browser,
-    "fails",
-  );
-  await expect(failures).toHaveCount(2);
-  for (const who of [ev.approve, ev.reject, ev.excuse]) {
-    for (const name of ["Approved", "Rejected", "Excused"]) {
-      await expect(choice(who, name)).not.toBeChecked();
-    }
-  }
-  expect(await savedDecisions(ev.id)).toEqual({});
-  await shot(page, testInfo, "overlapping-saves-failed");
-});
+test.describe("two overlapping saves, held back", () => {
+  // A save can get past page.route while the service worker has the page, and
+  // the test then waits for a request it never hears of.
+  test.use({ serviceWorkers: "block" });
 
-test("Confirm when the first of two overlapping saves succeeds and the second fails, the person shows the first one's Approved", async ({
-  browser,
-}) => {
-  const { ev, choice, failures } = await overlappingSaves(browser, "saves");
-  await expect(failures).toHaveCount(1);
-  await expect(choice(ev.reject, "Approved")).toBeChecked();
-  await expect(choice(ev.reject, "Rejected")).not.toBeChecked();
-  await expect(choice(ev.approve, "Approved")).toBeChecked();
-  expect(await savedDecisions(ev.id)).toEqual({
-    [ev.approve.id]: "approved",
-    [ev.reject.id]: "approved",
+  test("Confirm when two overlapping saves on Close event both fail, every row goes back to what HQ last saved", async ({
+    browser,
+  }, testInfo) => {
+    const { ev, page, choice, failures } = await overlappingSaves(
+      browser,
+      "fails",
+    );
+    await expect(failures).toHaveCount(2);
+    for (const who of [ev.approve, ev.reject, ev.excuse]) {
+      for (const name of ["Approved", "Rejected", "Excused"]) {
+        await expect(choice(who, name)).not.toBeChecked();
+      }
+    }
+    expect(await savedDecisions(ev.id)).toEqual({});
+    await shot(page, testInfo, "overlapping-saves-failed");
+  });
+
+  test("Confirm when the first of two overlapping saves succeeds and the second fails, the person shows the first one's Approved", async ({
+    browser,
+  }) => {
+    const { ev, choice, failures } = await overlappingSaves(browser, "saves");
+    await expect(failures).toHaveCount(1);
+    await expect(choice(ev.reject, "Approved")).toBeChecked();
+    await expect(choice(ev.reject, "Rejected")).not.toBeChecked();
+    await expect(choice(ev.approve, "Approved")).toBeChecked();
+    expect(await savedDecisions(ev.id)).toEqual({
+      [ev.approve.id]: "approved",
+      [ev.reject.id]: "approved",
+    });
   });
 });
 
@@ -1164,14 +1176,17 @@ test("Confirm a Close event page opened before the event's credits changed saves
     await click(sheet.getByRole("button", { name: "Save credit" }));
     return sheet;
   };
+  const words =
+    "This has changed since you opened it. Reload the page to see it.";
   const reload = page
     .getByRole("region", { name: /^Notifications/ })
-    .getByText(
-      "This has changed since you opened it. Reload the page to see it.",
-    );
+    .getByText(words);
   /** The refusal shows, with nothing more saved than before it. */
-  const refused = async (stored: Record<string, string> = {}) => {
-    await expect(reload.first()).toBeVisible();
+  const refused = async (
+    stored: Record<string, string> = {},
+    shown = reload,
+  ) => {
+    await expect(shown.first()).toBeVisible();
     expect(await savedDecisions(ev.id)).toEqual(stored);
   };
   /** An error stays until it's dismissed, which also makes the next one new. */
@@ -1185,15 +1200,15 @@ test("Confirm a Close event page opened before the event's credits changed saves
   };
 
   const sheet = await changeCredit(ev.service.name, "2");
-  await refused();
-  // Cancel first: nothing outside the sheet can be pressed while it's open.
-  // Cancel rather than Escape, which may ask about what was typed, and by
-  // keyboard, since the toast can lie over it.
+  // With the sheet still open, it says so itself, and takes it along.
+  await refused({}, sheet.getByRole("alert").getByText(words));
+  await expect(reload).toHaveCount(0);
+  // Cancel rather than Escape, which may ask about what was typed.
   const cancel = sheet.getByRole("button", { name: "Cancel" });
   await expect(cancel).toBeEnabled();
   await cancel.press("Enter");
   await expect(sheet).toBeHidden();
-  await dismiss();
+  await expect(reload).toHaveCount(0);
   await expect(row()).not.toContainText("Credit changed");
 
   await click(rejected());

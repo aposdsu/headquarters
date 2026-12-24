@@ -48,6 +48,7 @@ function OpenUploadsForm({
   const [busy, setBusy] = useState(false);
   const leaving = useAskBeforeLeaving({
     typed: fields,
+    showsSaved: true,
     saving: busy,
   });
   const focusRefused = useRefusedField();

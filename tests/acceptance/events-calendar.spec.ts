@@ -82,6 +82,7 @@ import {
   signedInPage,
   MONTH,
 } from "./events-calendar-helpers";
+import { watchLoads } from "./load-helpers";
 import { clickMenu, holdPage } from "./held-navigation-helpers";
 import {
   makeAudience,
@@ -95,6 +96,10 @@ import {
   visit,
 } from "./announcements-banners-helpers";
 import { execMemberId } from "./events-helpers";
+
+// A save can get past page.route while the service worker has the page, so
+// the worker is blocked for the tests here that intercept saves.
+test.use({ serviceWorkers: "block" });
 
 // The Events page's calendar views, screens (Playwright, phone and desktop).
 // The server rules (what each view and Show returns, the remembered view,
@@ -150,6 +155,39 @@ needsDatabase();
 // shows what it waits for, so a quiet machine pays nothing for the longer limit.
 const expect = baseExpect.configure({ timeout: 15_000 });
 test.describe.configure({ timeout: 60_000 });
+
+/** The Messages bar fixed to the bottom of a computer's screen, while it's on. */
+const messagesBar = (page: Page) =>
+  page.getByRole("button", { name: /^Messages(, \d+ unread)?$/ });
+
+/** What the calendar may reach down to: the bar's top, or the screen's bottom. */
+async function bottomEdge(page: Page) {
+  const bar = messagesBar(page);
+  return (await bar.count())
+    ? { bar: true, y: (await bar.boundingBox())!.y }
+    : { bar: false, y: page.viewportSize()!.height };
+}
+
+/**
+ * `target` ends at most 40px above the Messages bar, or less than `clear` above
+ * the screen's bottom without it, and never below either.
+ */
+async function expectReachesBottom(
+  page: Page,
+  target: Locator,
+  clear: number,
+  message: string,
+) {
+  await ready(page);
+  await expect(async () => {
+    const edge = await bottomEdge(page);
+    const box = (await target.boundingBox())!;
+    const gap = edge.y - (box.y + box.height);
+    expect(gap, message).toBeGreaterThanOrEqual(0);
+    if (edge.bar) expect(gap, message).toBeLessThanOrEqual(40);
+    else expect(gap, message).toBeLessThan(clear);
+  }).toPass();
+}
 
 // Tests share one database, and a page lists every event in its month, so a
 // month shared by every test (and every repeat) grows slow and its day cells
@@ -571,16 +609,12 @@ test("Confirm a large screen has a column of Your sign-ups and Fits your free ti
       ).toBeVisible();
     for (const e of made)
       await expect(column.getByText(e.title)).toHaveCount(1);
-    const height = page.viewportSize()!.height;
-    await expect
-      .poll(
-        async () => {
-          const box = (await column.boundingBox())!;
-          return box.y + box.height;
-        },
-        { message: "the column reaches the bottom of the screen" },
-      )
-      .toBeGreaterThan(height - 48);
+    await expectReachesBottom(
+      page,
+      column,
+      48,
+      "the column reaches the bottom of the screen",
+    );
     await shot(page, testInfo, "summary-column");
     await clickUntil(
       column.getByRole("link", { name: "Show on calendar" }).first(),
@@ -722,12 +756,12 @@ test("Confirm Month fills the height left under the header on a large screen", a
     await open(page, "month");
     const grid = page.getByRole("grid");
     await expect(grid).toBeVisible();
-    await expect
-      .poll(async () => {
-        const box = (await grid.boundingBox())!;
-        return box.y + box.height;
-      })
-      .toBeGreaterThan(page.viewportSize()!.height - 40);
+    await expectReachesBottom(
+      page,
+      grid,
+      40,
+      "the month reaches the bottom of the screen",
+    );
     await expect
       .poll(
         () =>
@@ -2096,8 +2130,10 @@ test("Confirm at normal text size the hour gutter is 52px (36px on a phone), an 
     await open(page, isPhone(page) ? "day" : "week", `${testMonth()}-12`);
     const three = main(page).getByText("3 AM", { exact: true });
     await expect(three).toBeAttached();
-    const gutter = (await three.locator("..").boundingBox())!;
-    expect(gutter.width).toBe(isPhone(page) ? 36 : 52);
+    // A phone shows the wider screen's layout for a moment before its own.
+    await expect
+      .poll(async () => (await three.locator("..").boundingBox())?.width)
+      .toBe(isPhone(page) ? 36 : 52);
     const four = main(page).getByText("4 AM", { exact: true });
     expect(
       (await four.boundingBox())!.y - (await three.boundingBox())!.y,
@@ -3059,18 +3095,32 @@ test("Confirm a requirement with nothing to sign up for says so, mentions credit
   }
 });
 
-test("Confirm a requirement the member doesn't owe, or an unknown one, opens plain Events and never shows its name", async ({
+test("Confirm a requirement the member doesn't owe, or an unknown one, shows plain Events in one load and never shows its name", async ({
   browser,
 }) => {
   const theirs = await makeCalendar();
   const { context, page } = await asNewMember(browser, "NotOwed");
   try {
+    const loads = watchLoads(page, "redirects ignored");
     for (const id of [
       theirs.requirementId,
       "00000000-0000-4000-8000-000000000000",
     ]) {
-      await page.goto(`/events?credit=${id}`);
+      loads.restart();
+      const answer = await page.goto(`/events?credit=${id}`);
+      expect(answer?.status()).toBe(200);
+      expect(await loads.settled(), `page loads for ${id}`).toBe(1);
+      await expect(
+        page.getByRole("heading", { name: "Events", level: 1 }),
+      ).toBeVisible();
       await expect(filterButton(page)).toBeVisible();
+      // Not one requirement's list, which offers the way back to all events.
+      await expect(
+        main(page).getByRole("button", { name: "Show all events" }),
+      ).toHaveCount(0);
+      await expect(page.getByText(/No events to sign up for give/)).toHaveCount(
+        0,
+      );
       await expect(page.getByText(/gives credit for/i)).toHaveCount(0);
       await expect(
         page.getByRole("link", { name: /^Remove filter: gives credit/ }),
@@ -4961,7 +5011,6 @@ for (const { device, width, height } of [
           const at = await box!.evaluate((el) => ({
             scrolled: el.scrollTop,
             bottom: el.getBoundingClientRect().bottom,
-            screen: window.innerHeight,
           }));
           const seven = (await label("7 AM").boundingBox())!;
           const hour = (await label("8 AM").boundingBox())!.y - seven.y;
@@ -4972,7 +5021,7 @@ for (const { device, width, height } of [
           expect(
             at.bottom,
             `${size}: the box ends on screen`,
-          ).toBeLessThanOrEqual(at.screen + 1);
+          ).toBeLessThanOrEqual((await bottomEdge(page)).y + 1);
           expect(
             await page.evaluate(() => window.scrollY),
             `${size}: the page itself isn't scrolled`,

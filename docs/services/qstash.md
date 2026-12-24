@@ -1,6 +1,6 @@
 # QStash: background jobs
 
-What QStash does with each request the app makes, and what it sends back to us, from Upstash's own pages. A mock and its tests should be built from this page.
+What QStash does with each request the app makes, and what it sends back to us, from Upstash's own pages. The mock (`server/mocks/qstash.ts`) is built from this page: change both together.
 
 - **Kept true by:** whoever changes the code that makes these calls, in the same PR. The tech lead checks it.
 - **Last checked:** 2026-12-23, by reading each source below. Nothing was sent to QStash.
@@ -13,7 +13,7 @@ What QStash does with each request the app makes, and what it sends back to us, 
 1. **QStash repeats a job until we answer with a 2xx:** up to 3 more times, after about 12 seconds, 2½ minutes and 30 minutes [Q1]. So every job has to be safe to run twice. Ours are recorded step by step for that reason.
 2. **Every attempt counts towards the 1,000 a day,** repeats and scheduled ones too [Q2].
 3. **The same ID within 10 minutes is sent once** [Q3]. After that it's a new message.
-4. **There's an official stand-in** that runs on a computer and covers everything [Q4], so we may not need one of our own there.
+4. **There's an official stand-in** for computers [Q4], but it can't run on the dev site, so we have [a mock](#the-mock).
 
 ## The workflow, in order
 
@@ -50,7 +50,7 @@ We don't set how often to repeat, so the default of 3 applies [Q1].
 | 412 | The body is over the size limit [Q2] | The same as 400. Ours are tiny, so it can't really happen |
 | 429 | Over the daily limit for a long time, and they couldn't reach us [Q2] | The same as 400 |
 
-**Example answers** are in `examples/qstash/`, one file for each case, and `examples/README.md` says which are the service's own. 
+**Example answers** are in [`server/mocks/answers/qstash/`](../../server/mocks/answers/qstash/), one file for each case, and `examples/README.md` says which are the service's own. 
 
 **About "What a person notices":** read from the code of HQ's screens, not seen running.
 
@@ -119,26 +119,22 @@ After the last try the message goes to a list of failed ones, kept for 3 days on
 
 None directly. A message only makes us do work we'd already saved. What a repeat does to people depends on that work.
 
-## The stand-in
+## The mock
 
-`npx @upstash/qstash-cli dev` runs QStash on a computer. It also comes as a Docker image [Q4]. It hasn't been tried with HQ yet.
+`server/mocks/qstash.ts`, on the dev site and on a computer with `APP_MOCKS=1`. Its page is `/test/mocks`. It takes what HQ books, and calls HQ signed, with the same repeats and IDs as above.
 
-**It covers,** in Upstash's words, "all QStash features including Schedules, URL Groups, Workflows, and Event Logs" [Q4]. It has its own address, token and signing keys, which go in the same settings as the real ones, so HQ wouldn't change.
+**Nothing in it runs on a timer,** so nothing keeps the dev database awake:
+- A message due within a minute is waited for by the server that took it. That covers all email someone just asked for, and the first repeat.
+- A later one stays in the database. It goes when its time has come and HQ next books something, or when someone opens the mock's page.
+- The daily job never runs by itself. The page has a button.
 
-**It doesn't cover, or isn't said to:**
-- Anything after a restart: it keeps everything in memory [Q4]
-- Failing on purpose, or jumping ahead in time. Nothing on the page mentions either
+**It plays:** refused, a wrong token, too many, service down, no answer, a lost answer (the message is kept), delivered twice, out of order, and signed with the wrong key. Making, listing and deleting the daily schedule fail the same ways.
 
-It needs a process that keeps running, so it doesn't fit inside a web copy on Vercel.
+**It doesn't:** jump ahead in time (HQ leaves a job alone before its own time, so HQ's clock would have to move too), send to the list of failed messages, or read `Retry-After` and 489, which HQ never sends. A 5xx for publishing isn't on Upstash's pages, so its body is a guess.
 
-**Don't use `QSTASH_DEV=true` or `devMode`** for this. They make Upstash's library download and start a program by itself, and ignore the address, token and keys we give it [Q4].
+**Why not Upstash's own server for computers** (`npx @upstash/qstash-cli dev`, or a Docker image [Q4]): it's a program that has to keep running, which a site on Vercel hasn't got, it keeps everything in memory, and nothing says it can fail on purpose. One mock then does for both the dev site and a computer. It's still good for checking the mock against: it takes the same four settings.
 
-What a test still needs to do on purpose, with a small mock in front if the local server can't:
-- Deliver the same message twice, and deliver out of order
-- Accept a message, and lose the answer
-- Refuse with 401, 412 and 429
-- Call with a bad signature, one for another address, and one that has run out
-- Jump ahead in time, for delays of days and for the daily call
+**Don't use `QSTASH_DEV=true` or `devMode`** with it. They make Upstash's library download and start a program by itself, and ignore the address, token and keys we give it [Q4].
 
 ## Sources
 

@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 import { generateVAPIDKeys } from "web-push";
 import {
@@ -5,6 +8,7 @@ import {
   GITHUB_APP_PRIVATE_KEY,
   GITHUB_APP_REPOSITORY,
 } from "./tests/acceptance/fake-github-server";
+import { SERVER_GOOGLE_ENV } from "./tests/support/google-accounts";
 import { requireLocalDatabase } from "./tests/support/local-database";
 import {
   GITHUB_PORT,
@@ -60,6 +64,21 @@ requireLocalDatabase();
 
 const ci = Boolean(process.env.CI);
 const withMessages = process.env.E2E_MESSAGES === "1";
+// A new folder each run, removed afterwards, for what the messages service saves.
+// With an earlier run's it would take this run's new database for old news and go
+// on calling that run's address. The config is read again by each worker, which
+// keeps the first one's.
+if (withMessages && !process.env.MESSAGES_STATE) {
+  const made = mkdtempSync(path.join(tmpdir(), "messages-e2e-"));
+  process.env.MESSAGES_STATE = made;
+  process.on("exit", () => {
+    try {
+      rmSync(made, { recursive: true, force: true, maxRetries: 5 });
+    } catch {
+      // Windows can still hold a file of a server that just stopped.
+    }
+  });
+}
 const ignored = (process.env.E2E_IGNORE ?? "")
   .split(",")
   .filter(Boolean)
@@ -108,14 +127,11 @@ const SERVER_ENV = {
   R2_SECRET_ACCESS_KEY: "fake-secret-key",
   GOOGLE_MEMBERS_CLIENT_ID: "e2e-members-client",
   GOOGLE_MEMBERS_CLIENT_SECRET: "e2e-members-secret",
-  // HQ's own accounts connect through the internal project's client, separate from
-  // the members' one; the fake Google answers both clients.
-  GOOGLE_INTERNAL_CLIENT_ID: "e2e-internal-client",
-  GOOGLE_INTERNAL_CLIENT_SECRET: "e2e-internal-secret",
+  // HQ's own accounts, and the client that got their access; the fake Google
+  // answers both this client and the members' one.
+  ...SERVER_GOOGLE_ENV,
   // The internal project's API key, which reads a Drive file anyone can open.
   GOOGLE_API_KEY: "e2e-api-key",
-  // 32 bytes in base64, made up for tests: encrypts HQ's own refresh tokens.
-  GOOGLE_TOKEN_ENCRYPTION_KEY: "ZTJlLW9ubHktMzItYnl0ZXMta2V5LWZvci10ZXN0cyE=",
   // A pair made for this run, so Notification settings offers push.
   VAPID_PUBLIC_KEY: vapid.publicKey,
   VAPID_PRIVATE_KEY: vapid.privateKey,
@@ -239,7 +255,7 @@ export default defineConfig({
     ...(withMessages
       ? [
           {
-            command: `pnpm --dir workers/messages run dev --port ${MESSAGES_PORT} --inspector-port 0`,
+            command: `pnpm --dir workers/messages run dev --port ${MESSAGES_PORT} --inspector-port 0 --persist-to "${process.env.MESSAGES_STATE}" --var LINK_TEST_ADDRESS:127.0.0.1:${LINK_PORT}`,
             url: `${messagesURL}/v1/status`,
             reuseExistingServer: false,
           },
@@ -254,7 +270,10 @@ export default defineConfig({
       env: { ...E2E_ENV, ...SERVER_ENV },
       // Never one already running: there's no telling which database it's on.
       reuseExistingServer: false,
-      timeout: 240_000,
+      // Locally the command builds first, which can take longer than CI's start
+      // on a busy computer. Timing out there leaves the server running and the
+      // run never ends.
+      timeout: ci ? 240_000 : 900_000,
     },
     {
       command: `pnpm start --port ${OFF_PORT}`,
@@ -264,6 +283,8 @@ export default defineConfig({
         ...SERVER_ENV,
         BETTER_AUTH_URL: offURL,
         APP_SWITCHES: "off",
+        // As before anyone has set up the account HQ sends from.
+        GOOGLE_SENDING_ACCOUNT: "",
       },
       reuseExistingServer: false,
       timeout: 240_000,

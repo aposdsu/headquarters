@@ -6,12 +6,17 @@
 // Text being typed stays where it is when a toast comes up over it.
 // The sizes are set here, so these run once, not once per project.
 import type { Locator, Page } from "@playwright/test";
+import { switchOn } from "../support/switches";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
 import { expectSaved, makeWriter, postField, titleField } from "./blog-helpers";
 import { makeMember, tag } from "./roster-helpers";
 import { click, needsDatabase } from "./shell-helpers";
 import { expectCameUpOver, places, settle } from "./toast-still-helpers";
+
+// A save can get past page.route while the service worker has the page, so
+// the worker is blocked for the tests here that intercept saves.
+test.use({ serviceWorkers: "block" });
 
 needsDatabase();
 
@@ -142,6 +147,7 @@ test("Confirm on a phone a toast that comes up over a long post being typed leav
   context,
   page,
 }) => {
+  test.skip(!switchOn("blog"), "The blog is switched off in this run.");
   await page.setViewportSize({ width: PHONE.width, height: 540 });
   const writer = await makeWriter();
   await signIn(context, writer.email);

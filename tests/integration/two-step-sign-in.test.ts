@@ -2,7 +2,14 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createAccount } from "@/server/accounts.ts";
 import { createAuth } from "@/server/auth.ts";
-import { accounts, members, twoFactors } from "@/server/db/schema.ts";
+import {
+  accounts,
+  members,
+  outbox,
+  sessions,
+  twoFactors,
+} from "@/server/db/schema.ts";
+import { TWO_STEP_CODE_KIND } from "@/server/email/two-step-code.ts";
 import { saveTwoStepSettings } from "@/server/two-step.ts";
 import { createTestDb } from "../support/db.ts";
 
@@ -126,12 +133,18 @@ it("offers no emailed codes for a day after an officer changed the email, to som
         headers: { cookie: waiting },
       }),
     );
-    const { app, email: byEmail } = (await offered.json()) as {
+    const {
+      app,
+      backup,
+      email: byEmail,
+    } = (await offered.json()) as {
       app: boolean;
+      backup: boolean;
       email: boolean;
     };
     return {
       app,
+      backup,
       byEmail,
       send: (await post("/two-factor/send-otp", {}, waiting)).status,
       verify: (
@@ -143,6 +156,8 @@ it("offers no emailed codes for a day after an officer changed the email, to som
   await changedAgo(1);
   expect(await codeStep()).toEqual({
     app: true,
+    // Theirs are made up here, so none of them would work.
+    backup: false,
     byEmail: false,
     send: 404,
     verify: 404,
@@ -158,4 +173,62 @@ it("offers no emailed codes for a day after an officer changed the email, to som
     byEmail: true,
     send: 200,
   });
+});
+
+it("keeps a member's other devices signed in when they sign in where an ended session is left", async () => {
+  const email = "cam@example.test";
+  const password = "a-member-password";
+  const { id } = await createAccount(t.db, {
+    email,
+    password,
+    name: "Cam Ong",
+  });
+  await t.db
+    .insert(members)
+    .values({ firstName: "Cam", lastName: "Ong", accountId: id });
+  await saveTwoStepSettings(t.db, {
+    everyone: "optional",
+    admins: "optional",
+    app: true,
+    email: true,
+  });
+  const theirs = () =>
+    t.db
+      .select({ id: sessions.id })
+      .from(sessions)
+      .where(eq(sessions.userId, id));
+  // Before two-step sign-in was on, then signed out from somewhere else.
+  const leftOver = cookiesFrom(
+    await post("/sign-in/email", { email, password }),
+  );
+  await t.db.delete(sessions).where(eq(sessions.userId, id));
+  await t.db
+    .update(accounts)
+    .set({ twoFactorEnabled: true })
+    .where(eq(accounts.id, id));
+  const signIn = async (alsoHeld = "") => {
+    const waiting = cookiesFrom(
+      await post("/sign-in/email", { email, password }),
+    );
+    const held = [alsoHeld, waiting].filter(Boolean).join("; ");
+    // Only this sign-in's code is left to read.
+    await t.db.delete(outbox);
+    expect((await post("/two-factor/send-otp", {}, held)).status).toBe(200);
+    const [sent] = await t.db
+      .select()
+      .from(outbox)
+      .where(eq(outbox.kind, TWO_STEP_CODE_KIND));
+    const { code } = sent!.payload as { code: string };
+    expect((await post("/two-factor/verify-otp", { code }, held)).status).toBe(
+      200,
+    );
+  };
+
+  await signIn();
+  const [phone] = await theirs();
+  await signIn(leftOver);
+
+  const now = (await theirs()).map((s) => s.id);
+  expect(now).toHaveLength(2);
+  expect(now).toContain(phone!.id);
 });

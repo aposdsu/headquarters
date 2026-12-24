@@ -4,12 +4,12 @@ import { chapterSettings } from "@/server/db/schema.ts";
 import { readBounces } from "@/server/email/bounces.ts";
 import { sendEmails } from "@/server/email/send.ts";
 import { checkTestSettings } from "@/server/features/startup.ts";
-import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { createTestDb } from "../support/db.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 const FAKE = "http://localhost:4010";
 const env = {
-  GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
+  ...accountSetting("sending", "notifications@example.test"),
   GOOGLE_INTERNAL_CLIENT_ID: "id",
   GOOGLE_INTERNAL_CLIENT_SECRET: "secret",
   APP_TEST_PAGES: "1",
@@ -25,19 +25,6 @@ afterEach(async () => {
 it("a server running test pages sends and reads email at the fake Google, or not at all", async () => {
   t = await createTestDb();
   const { db } = t;
-  await db
-    .insert(chapterSettings)
-    .values({ name: "sendingEmail", value: "notifications@example.test" });
-  await saveGoogleConnection(
-    db,
-    {
-      account: "sending",
-      email: "notifications@example.test",
-      refreshToken: "r",
-      scopes: [],
-    },
-    env,
-  );
   const fetch = vi.fn(async (_url: string) =>
     Response.json({ access_token: "a", id: "m" }),
   );

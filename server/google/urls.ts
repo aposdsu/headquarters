@@ -2,6 +2,8 @@
 // a server running test pages (APP_TEST_PAGES=1) reads GOOGLE_TEST_URL, and
 // production refuses to start with it set (server/features/startup.ts).
 
+import { mocksAreOn } from "../mocks/on.ts";
+
 type Env = Record<string, string | undefined>;
 
 function fakeGoogle(env: Env): string | null {
@@ -24,10 +26,11 @@ export function googleUrl(url: string, env: Env = process.env): string {
 
 /**
  * Stops a server running test pages from calling Google itself: what it does
- * is made up, and has to go to the fake one.
+ * is made up, and has to go to the fake one. Where mocks are on they answer
+ * every call, and refuse what they have no mock for.
  */
 export function refuseRealGoogle(url: string, env: Env = process.env): void {
-  if (env.APP_TEST_PAGES !== "1") return;
+  if (env.APP_TEST_PAGES !== "1" || mocksAreOn(env)) return;
   const fake = fakeGoogle(env);
   if (fake && url.startsWith(`${fake}/`)) return;
   throw new Error(
@@ -35,7 +38,24 @@ export function refuseRealGoogle(url: string, env: Env = process.env): void {
   );
 }
 
-/** Where the browser goes for Google's permission screen: Google, or the fake. */
+/** Whether HQ's own mocks play Google's part, and not Google or the fake one. */
+export const mocksPlayGoogle = (env: Env = process.env) =>
+  mocksAreOn(env) && !fakeGoogle(env);
+
+/** The mock's own consent page. */
+const MOCK_CONSENT = "/test/mocks/google";
+
+/**
+ * Google's permission screen, which the browser opens: Google's, the fake's, or
+ * where mocks are on a page of HQ's own.
+ */
+export function googleConsentUrl(env: Env = process.env): string {
+  return mocksPlayGoogle(env)
+    ? new URL(MOCK_CONSENT, env.BETTER_AUTH_URL).href
+    : `${googleConsentOrigin(env)}/o/oauth2/v2/auth`;
+}
+
+/** Where that screen is, for the content security policy: Google, or the fake. */
 export function googleConsentOrigin(env: Env = process.env): string {
   return fakeGoogle(env) ?? "https://accounts.google.com";
 }

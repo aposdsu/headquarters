@@ -109,10 +109,11 @@
 // Terms (the chapter's time zone is America/Los_Angeles):
 //   current term 2027-01-19 .. 2027-05-14
 // "Today" is pinned to 2027-02-10 (20:00 UTC).
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 async function load(specifier: string): Promise<any> {
   const target = specifier.startsWith("@root/")
@@ -125,7 +126,7 @@ const PINNED = new Date("2027-02-10T20:00:00Z");
 const DAY = 24 * 60 * 60 * 1000;
 const PERMISSION = "invite-and-import-members";
 const SEND = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
-const SENDING = "notifications@example.test";
+const SENDING = "notifications@chapter.example";
 const APP_URL = "https://hq.example.test";
 const BATCH = "invite-email-batch";
 const BIG = 180_000;
@@ -133,7 +134,7 @@ const ENV_KEYS = [
   "APP_SWITCHES",
   "VERCEL_ENV",
   "BETTER_AUTH_URL",
-  "GOOGLE_TOKEN_ENCRYPTION_KEY",
+  "GOOGLE_SENDING_ACCOUNT",
   "GOOGLE_INTERNAL_CLIENT_ID",
   "GOOGLE_INTERNAL_CLIENT_SECRET",
 ] as const;
@@ -146,7 +147,6 @@ beforeEach(() => {
   delete process.env.APP_SWITCHES;
   delete process.env.VERCEL_ENV;
   process.env.BETTER_AUTH_URL = APP_URL;
-  process.env.GOOGLE_TOKEN_ENCRYPTION_KEY = randomBytes(32).toString("base64");
   process.env.GOOGLE_INTERNAL_CLIENT_ID = "internal-client-id";
   process.env.GOOGLE_INTERNAL_CLIENT_SECRET = "internal-client-secret";
 });
@@ -271,7 +271,6 @@ async function world() {
   const { createTestDb } = await load("@root/tests/support/db.ts");
   const s = await load("@root/server/db/schema.ts");
   const outbox = await load("@root/server/jobs/outbox.ts");
-  const tokens = await load("@root/server/google/tokens.ts");
   const importing = await load("@root/server/actions/import-people.ts");
   const invites = await load("@root/server/actions/invitations.ts");
   const memberActions = await load("@root/server/actions/members.ts");
@@ -336,20 +335,13 @@ async function world() {
     {
       name: "APO",
       contactEmail: "contact@example.test",
-      sendingEmail: SENDING,
       senderName: null,
     },
   );
   expect(changed.ok, JSON.stringify(changed)).toBe(true);
-  await tokens.saveGoogleConnection(
-    db,
-    {
-      account: "sending",
-      email: SENDING,
-      refreshToken: "1//0g-refresh-token",
-      scopes: ["https://www.googleapis.com/auth/gmail.send"],
-    },
+  Object.assign(
     process.env,
+    accountSetting("sending", SENDING, "1//0g-refresh-token"),
   );
   await db.delete(s.auditLog);
 
@@ -1013,15 +1005,18 @@ describe("Importing the people", () => {
     await invite("Cy", "cy@example.test");
     // The first import is a month old by the time the rest is made.
     await w.importIt(withIds([{ name: "Nia Test", email: "" }]));
+    await w.deliver();
 
     const later = new Date(PINNED.getTime() + 30 * DAY);
     w.clock.pinClock(later);
     await invite("Bo", "bo@example.test");
     await invite("Di", "di@example.test");
+    await w.deliver();
     w.clock.pinClock(new Date(later.getTime() + 60_000));
     await w.importIt(withIds([{ name: "Noa Test", email: "" }]));
     w.clock.pinClock(new Date(later.getTime() + 120_000));
     await invite("Ed", "ed@example.test");
+    await w.deliver();
     await w.markAccepted((await w.byName("Ann Test")).id, later);
     await w.markBounced((await w.byName("Bo Test")).memberId, later);
 
@@ -1384,13 +1379,13 @@ describe("Adding an email to a person who has none", () => {
       email: "nia@example.test",
     });
     expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(await w.singleRows()).toHaveLength(1);
+
+    await w.deliver();
     expect(await w.byName("Nia Nobody")).toMatchObject({
       email: "nia@example.test",
       state: "waiting",
     });
-    expect(await w.singleRows()).toHaveLength(1);
-
-    await w.deliver();
     expect(w.delivered).toEqual(["nia@example.test"]);
     const mail = w.mails()[0]!;
     expect(mail.h.subject).toBe("Join APO App");

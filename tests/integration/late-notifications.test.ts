@@ -72,6 +72,7 @@ beforeEach(async () => {
     .values({
       name: "Spring 2027",
       startsOn: "2027-01-19",
+      requirementsStartOn: "2027-01-19",
       endsOn: "2027-03-05",
       isCurrent: true,
     })
@@ -440,6 +441,28 @@ describe("an email offering a held spot", () => {
       { subject: "The spot held for you at Trivia night is gone", says: GONE },
     ]);
     expect(await inHq()).toHaveLength(2);
+  });
+
+  it("doesn't send them to a waiting list or a sign-up they may not join now", async () => {
+    const { eventId } = await offered();
+    const [others] = await t.db
+      .insert(accountTypes)
+      .values({ name: "Pledge", pluralName: "Pledges" })
+      .returning();
+    await t.db
+      .update(events)
+      .set({
+        whoCanSignUp: {
+          accountTypeIds: [others!.id],
+          groupIds: [],
+          positionIds: [],
+        },
+      })
+      .where(eq(events.id, eventId));
+    await deliverAt(at("2027-02-10T11:00"));
+    expect(await inHq()).toContain(
+      GONE.replace(/ You can join the waiting list again.*$/, ""),
+    );
   });
 
   describe("with the jobs run as they really are, oldest first", () => {

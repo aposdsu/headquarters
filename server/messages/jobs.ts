@@ -1,8 +1,14 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { LIMITS } from "../../lib/messages/shapes.ts";
+import { posthogForService } from "../../lib/posthog.ts";
 import { appName, getChapterSettings } from "../chapter-settings.ts";
+import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { chapterSettings, messagesMemberVersion } from "../db/schema.ts";
+import {
+  messagesMemberVersion,
+  outbox,
+  pushSubscriptions,
+} from "../db/schema.ts";
 import {
   stopIfOutOfTime,
   Waiting,
@@ -15,16 +21,20 @@ import {
   accessPayload,
   chatPayload,
   memberPayload,
+  reportGonePayload,
   resendPayload,
+  TRY_MS,
 } from "./queue.ts";
 import { callMessages, messagesService } from "./service.ts";
+import { GB, messagesSpace } from "./space.ts";
 import { loadChatState, loadMemberState } from "./state.ts";
 
 // The jobs that tell the messages service what changed in HQ. Any of them can
 // run late, twice or in the wrong order: each sends the newest state with a
 // number that only goes up, and the service keeps the highest.
 
-function serviceNow() {
+/** The service, for a job that can't do anything without it. */
+export function serviceNow() {
   const service = messagesService();
   // Kept for when it's back, without counting as a failure.
   if (!service) throw new Waiting("This copy of HQ has no messages service.");
@@ -58,6 +68,28 @@ export async function sendChat(
 
 export const chatJob: Handler = ({ payload, db }) => sendChat(db, payload);
 
+/**
+ * Tells the service about a new chat before whoever made it is answered, so
+ * it's there when they open it. `job` is the key of the queued job, which tries
+ * again if this fails.
+ */
+export async function tellNow(db: Database, job: string) {
+  if (!messagesService()) return;
+  const row = and(eq(outbox.key, job), sql`${outbox.doneAt} is null`);
+  const [queued] = await db
+    .select({ payload: outbox.payload })
+    .from(outbox)
+    .where(row);
+  if (!queued) return;
+  try {
+    await sendChat(db, queued.payload, { timeoutMs: TRY_MS });
+  } catch {
+    // The job is still there, and tries until it works.
+    return;
+  }
+  await db.update(outbox).set({ doneAt: now() }).where(row);
+}
+
 /** Sends a member's state as it is now, and answers with it. */
 export async function sendMember(
   db: Database,
@@ -69,7 +101,23 @@ export async function sendMember(
   const version = await nextVersion(db);
   const body = await loadMemberState(db, memberId, version);
   if (body) {
-    await callMessages(service, "member", { about: memberId, body, timeoutMs });
+    const { gone = [] } = await callMessages(service, "member", {
+      about: memberId,
+      body,
+      timeoutMs,
+    });
+    // The service heard it from the push services, through a route of HQ's that
+    // never opens the database.
+    if (gone.length > 0) {
+      await db
+        .delete(pushSubscriptions)
+        .where(
+          and(
+            eq(pushSubscriptions.memberId, memberId),
+            inArray(pushSubscriptions.endpoint, gone),
+          ),
+        );
+    }
   }
   return body;
 }
@@ -119,13 +167,18 @@ export const accessJob: Handler = ({ payload, step }) => {
   return closeConnections(memberIds, endedAt, { step });
 };
 
+export const reportGoneJob: Handler = async ({ payload }) => {
+  const { reportId } = reportGonePayload.parse(payload);
+  await callMessages(serviceNow(), "delete-report", {
+    about: reportId,
+    body: null,
+  });
+};
+
 export const resendJob: Handler = async ({ payload, step, db }) => {
   serviceNow();
   await resendChats(db, resendPayload.parse(payload), { step });
 };
-
-/** The room photos and files may take, in gigabytes, until the system admin sets it. */
-const SPACE_GB = 5;
 
 /** Sends the app's own name and address, and what photos and files may take. */
 export async function sendSettings(
@@ -134,17 +187,16 @@ export async function sendSettings(
 ) {
   const service = serviceNow();
   const version = await nextVersion(db);
-  const [space] = await db
-    .select({ value: chapterSettings.value })
-    .from(chapterSettings)
-    .where(eq(chapterSettings.name, "messages:space"));
+  const { spaceGb } = await messagesSpace(db);
+  const posthog = posthogForService(process.env);
   await callMessages(service, "settings", {
     timeoutMs,
     body: {
       version,
+      ...(posthog && { posthog }),
       appUrl: new URL(appUrl("/")).origin,
       appName: appName(await getChapterSettings(db)),
-      spaceBytes: Math.round((Number(space?.value) || SPACE_GB) * 1e9),
+      spaceBytes: Math.round(spaceGb * GB),
     },
   });
 }

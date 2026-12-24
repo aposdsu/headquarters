@@ -41,6 +41,10 @@ import {
 import { answerDiscard, expectNoDialog } from "./discard-helpers";
 import { optionTexts } from "./select-helpers";
 
+// A save can get past page.route while the service worker has the page, so
+// the worker is blocked for the tests here that intercept saves.
+test.use({ serviceWorkers: "block" });
+
 // The graduation order on Settings > Chapter > Account types, the officer
 // table's Status list, and Graduate…. The actions' rules (refusals, past
 // terms, the one transaction, the switch) are in graduation.test.ts.

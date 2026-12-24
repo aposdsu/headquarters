@@ -99,7 +99,7 @@ const NO_SETTINGS = { order: [], hidden: [], links: [] };
 // JSON drops undefined fields, as the saved lists did.
 const plain = (x: unknown) => JSON.parse(JSON.stringify(x));
 // Pages added since the lists moved are pinned by their own tests.
-const ADDED_PAGES = ["/messages"];
+const ADDED_PAGES = ["/messages", "/message-reports"];
 const asBefore = (x: unknown) =>
   JSON.parse(
     JSON.stringify(x, (_key, value) =>

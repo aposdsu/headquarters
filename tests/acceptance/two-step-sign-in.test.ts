@@ -127,10 +127,13 @@ async function world() {
     };
     const cookie = cookiesFrom(await signIn());
     let uri = "";
+    let backupCodes: string[] = [];
     if (kind === "app") {
       const res = await post("two-step/setup", { password: PASSWORD }, cookie);
       expect(res.status).toBe(200);
-      uri = (await res.json()).totpURI;
+      const set = await res.json();
+      uri = set.totpURI;
+      backupCodes = set.backupCodes;
       const done = await post(
         "two-factor/verify-totp",
         { code: await appCode(uri) },
@@ -192,7 +195,9 @@ async function world() {
       ).length;
     return {
       accountId,
+      email,
       uri,
+      backupCodes,
       atCodeStep,
       officerChangedEmail,
       changeEmail,
@@ -200,7 +205,7 @@ async function world() {
     };
   }
 
-  return { post, setUp, emailedCode };
+  return { post, setUp, emailedCode, cookiesFrom, db, client: t.client };
 }
 
 describe("Emailed codes after an officer changes a sign-in email", () => {
@@ -263,5 +268,115 @@ describe("A new sign-in email and a sign-in waiting for its code", () => {
     );
     expect(res.ok).toBe(false);
     expect(await member.sessionCount()).toBe(0);
+  });
+});
+
+describe("The day's emailed codes", () => {
+  it("Confirm a member whose day's codes someone used up sets a new password, signs in with it and gets a code, and the old password no longer works", async () => {
+    const NEXT = "another-long-made-up-password";
+    const w = await world();
+    const member = await w.setUp("email");
+    /** As if this long had passed since the first of the ten minutes' codes. */
+    const tenMinutesOn = () =>
+      w.client.query(
+        `update rate_limit set last_request = last_request - 660000 where key = 'emailed-code|${member.accountId}'`,
+      );
+
+    // Someone who knows only the password asks for code after code.
+    const theirs = await member.atCodeStep();
+    let answer: Response;
+    let sent = 0;
+    do {
+      await tenMinutesOn();
+      answer = await w.post("two-factor/send-otp", {}, theirs);
+    } while (answer.status === 200 && ++sent <= 20);
+    expect(answer.status).toBe(429);
+    expect(await answer.json()).toMatchObject({ code: "TOO_MANY_TODAY" });
+    // All but the one that set it up.
+    expect(sent).toBeGreaterThanOrEqual(19);
+    expect(sent).toBeLessThanOrEqual(20);
+    await tenMinutesOn();
+    const own = await member.atCodeStep();
+    expect((await w.post("two-factor/send-otp", {}, own)).status).toBe(429);
+
+    const asked = await w.post("request-password-reset", {
+      email: member.email,
+      redirectTo: "/reset-password",
+    });
+    expect(asked.status).toBe(200);
+    const { rows } = await w.client.query(
+      "select payload->>'url' as url from outbox where kind = 'password-reset-email'",
+    );
+    const url = new URL((rows[0] as { url: string }).url);
+    const set = await w.post("reset-password", {
+      token: url.pathname.split("/").pop(),
+      newPassword: NEXT,
+    });
+    expect(set.status).toBe(200);
+
+    const signIn = (password: string) =>
+      w.post("sign-in/email", { email: member.email, password });
+    expect((await signIn(PASSWORD)).status).toBe(401);
+    const res = await signIn(NEXT);
+    expect(res.status).toBe(200);
+    expect(await res.clone().json()).toMatchObject({ twoFactorRedirect: true });
+    const waiting = w.cookiesFrom(res);
+    expect((await w.post("two-factor/send-otp", {}, waiting)).status).toBe(200);
+    const verified = await w.post(
+      "two-factor/verify-otp",
+      { code: await w.emailedCode(member.accountId) },
+      waiting,
+    );
+    expect(verified.status).toBe(200);
+  });
+});
+
+describe("A new password after too many wrong codes", () => {
+  it("Confirm after ten wrong codes every kind of code is refused, and a new password from a link lets a backup code and the authenticator app work at once", async () => {
+    const NEXT = "another-long-made-up-password";
+    const w = await world();
+    const member = await w.setUp("app");
+    let password = PASSWORD;
+    /** Signs in with the password, then tries this code. */
+    const tryCode = async (way: string, code: string) => {
+      const res = await w.post("sign-in/email", {
+        email: member.email,
+        password,
+      });
+      expect(res.status).toBe(200);
+      return w.post(`two-factor/verify-${way}`, { code }, w.cookiesFrom(res));
+    };
+
+    for (let i = 0; i < 10; i++)
+      expect((await tryCode("totp", "000000")).status).not.toBe(429);
+    for (const [way, code] of [
+      ["totp", await appCode(member.uri, 30_000)],
+      ["backup-code", member.backupCodes[0]!],
+      ["otp", "000000"],
+    ])
+      expect((await tryCode(way!, code!)).status, way).toBe(429);
+
+    const asked = await w.post("request-password-reset", {
+      email: member.email,
+      redirectTo: "/reset-password",
+    });
+    expect(asked.status).toBe(200);
+    const { rows } = await w.client.query(
+      "select payload->>'url' as url from outbox where kind = 'password-reset-email'",
+    );
+    const url = new URL((rows[0] as { url: string }).url);
+    const set = await w.post("reset-password", {
+      token: url.pathname.split("/").pop(),
+      newPassword: NEXT,
+    });
+    expect(set.status).toBe(200);
+    password = NEXT;
+
+    expect((await tryCode("backup-code", member.backupCodes[0]!)).status).toBe(
+      200,
+    );
+    expect(
+      (await tryCode("totp", await appCode(member.uri, 30_000))).status,
+    ).toBe(200);
   });
 });

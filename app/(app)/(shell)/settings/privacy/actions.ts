@@ -1,6 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { block, unblock } from "@/server/actions/message-blocks";
 import { savePreference } from "@/server/actions/preferences";
 import { setRecordMyVisits } from "@/server/actions/privacy";
 import { getDb } from "@/server/db";
@@ -17,9 +18,21 @@ export async function recordMyVisits(input: unknown) {
   return result;
 }
 
+export async function unblockPerson(input: unknown) {
+  return unblock(getDb(), await getRequestActor(), input);
+}
+
+/** Undo for the one above. */
+export async function blockAgain(input: unknown) {
+  return block(getDb(), await getRequestActor(), input);
+}
+
 export async function saveMessagesPrivacy(value: unknown) {
-  return savePreference(getDb(), await getRequestActor(), {
+  const result = await savePreference(getDb(), await getRequestActor(), {
     name: "messages",
     value,
   });
+  // The Messages bar around this page comes or goes at once.
+  if (result.ok) refresh();
+  return result;
 }

@@ -49,7 +49,7 @@ export default function CloseEventLoading() {
               <div
                 className={cn(
                   PULSE,
-                  "h-10 w-full rounded-md lg:h-8 md:@min-[36rem]:w-[18.75rem] md:@min-[36rem]:shrink-0",
+                  "h-9 w-full rounded-md md:h-10 lg:h-8 md:@min-[36rem]:w-[18.75rem] md:@min-[36rem]:shrink-0",
                 )}
               />
             </li>

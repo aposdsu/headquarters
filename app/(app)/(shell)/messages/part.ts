@@ -10,7 +10,11 @@
 import type { LucideIcon } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import type { ChatView, MessageView, Thing } from "@/lib/messages/shapes";
+import type { Messages } from "./context";
 import type { MessagesModel, SendExtras } from "./model";
+import type { MessagesService } from "./service";
+import type { Nav } from "./use-view";
+import type { Place } from "./words";
 
 type Ordered = { order: number };
 
@@ -21,6 +25,8 @@ export type Choice = {
   note?: string;
   icon: LucideIcon;
   danger?: boolean;
+  /** It asks something in a sheet of its own, which takes this one's place. */
+  asks?: boolean;
   choose: () => void;
 };
 
@@ -32,8 +38,12 @@ export type Box = {
   setText: (text: string) => void;
   /** Puts words in at the cursor. */
   insert: (words: string) => void;
+  /** How far into the words the cursor is, or was when the field lost it. */
+  cursor: () => number;
   /** Sends a message of its own, such as a poll, leaving what's typed. */
   send: (text: string, extras?: SendExtras) => void;
+  /** Sends these words as Send does: with whatever goes with the next message, and emptying the box. */
+  sendNow: (text: string, extras?: SendExtras) => void;
   focus: () => void;
 };
 
@@ -59,6 +69,22 @@ export type TakenBox = {
   problem: string | null;
 };
 
+/** What the words before the cursor can become, listed above the box: "@Jor". */
+export type Completing = {
+  /** The list's name for a screen reader, and what it hears as the list changes. */
+  label: string;
+  says: string;
+  /** Where in the text the words begin that a choice takes the place of. */
+  from: number;
+  choices: readonly {
+    key: string;
+    /** What's put there, with a space after it. */
+    words: string;
+    shows: ReactNode;
+    chosen?: () => void;
+  }[];
+};
+
 /** A sheet from the bottom on phones, a dialog on wider screens. Back closes it, and `nav.closeSheet()`. */
 export type PartSheet =
   | {
@@ -74,6 +100,21 @@ export type PartSheet =
 export type Tools = {
   model: MessagesModel;
   showSheet: (sheet: PartSheet) => void;
+  /** Null until it has loaded. */
+  service: MessagesService | null;
+  /** Where the member is. */
+  nav: Nav;
+};
+
+/** One of a row's choices, which a swipe may show too. */
+export type RowChoice = Choice & {
+  swipe?: {
+    /** The way the finger goes. */
+    to: "left" | "right";
+    label: string;
+    /** Happens at once when the row is swiped most of the way. */
+    atOnce?: boolean;
+  };
 };
 
 type InChat = { chat: ChatView };
@@ -106,12 +147,18 @@ export type ScreenPart = {
   says?: (message: MessageView) => string | null;
   /** On the bubble's lower edge or under it: reactions, "Edited". */
   UnderMessage?: ComponentType<InMessage>;
+  /** What a finger swiping a message to the right does; null when it does nothing. */
+  swipeRight?: (
+    at: InMessage & Tools,
+  ) => Pick<Choice, "icon" | "choose"> | null;
   /** Two quick taps on a message, or two clicks. */
   onDoubleTap?: (at: InMessage & Tools) => void;
   /** Over a message's options: the reactions. */
   AboveOptions?: ComponentType<InMessage & { close: () => void }>;
   /** What can be done with a message; none when it can't be. */
   options?: (at: InMessage & Tools) => readonly (Ordered & Choice)[];
+  /** What can still be done with one that was deleted or removed: nothing else a part does reaches it. */
+  goneOptions?: (at: InMessage & Tools) => readonly (Ordered & Choice)[];
 
   // ---- The box ----
 
@@ -136,10 +183,20 @@ export type ScreenPart = {
     /** Runs with what was typed after the name; the box is empty by then. */
     run: (at: InBox & { rest: string } & Tools) => void;
   })[];
-  /** Goes with whatever is sent next: a reply, photos, a silent message. */
-  sendsWith?: (at: InChat & Tools) => SendExtras | null;
+  /** What's listed for the words at the cursor, while a message is edited too. */
+  completes?: (
+    at: InChat & { text: string; caret: number } & Tools,
+  ) => Completing | null;
+  /** The words in a draft that were chosen from that list before it was brought back. */
+  completed?: (at: InChat & Tools) => Place[];
+  /** Goes with whatever is sent next, whose words are `text`: a reply, photos, a silent message. */
+  sendsWith?: (at: InChat & { text: string } & Tools) => SendExtras | null;
+  /** Send waits, such as while a photo is still uploading. */
+  holdsSend?: (at: InChat & Tools) => boolean;
   /** A message has just been sent from the box, so what went with it can go. */
   afterSend?: (at: InChat & Tools) => void;
+  /** Send is pressed and held, with something to send in the box. */
+  onHoldSend?: (at: InBox & Tools) => void;
   /** Takes the box over, such as while a sent message is changed. */
   takesBox?: (at: InChat & Tools) => TakenBox | null;
   /** The up arrow in an empty box, on a computer. True when it did something. */
@@ -153,8 +210,14 @@ export type ScreenPart = {
 
   /** Before the header's own line: "Online". */
   headerSays?: (at: InChat & Tools) => string | null;
+  /** In the header, after how many people a group has: "2 online". */
+  besidePeople?: (at: InChat & Tools) => string | null;
+  /** In front of a whole chat while the sheet of this name is open. The chat waits under it, out of reach. */
+  covers?: { sheet: string; Show: ComponentType<InChat> };
   /** Between the header and the messages: the pinned message. */
   UnderHeader?: ComponentType<InChat>;
+  /** Over the messages, which it's a sibling of: "@ Hannah mentioned you". */
+  OverMessages?: ComponentType<InChat>;
   /** After the newest message, outside what's read out: "Seen", typing. */
   AfterMessages?: ComponentType<InChat>;
 
@@ -167,17 +230,19 @@ export type ScreenPart = {
   /** Its tabs: People, Media, Settings. Two parts that name the same one share it. */
   pageTabs?: readonly (Ordered & {
     name: string;
-    has?: (chat: ChatView) => boolean;
+    has?: (chat: ChatView, tools: Tools) => boolean;
     Show: ComponentType<InChat>;
   })[];
 
   // ---- The list ----
 
   /** In place of a chat's last message; the lowest order that isn't null shows. */
-  rowSays?: Ordered & { says: (at: InList) => RowSays | null };
+  rowSays?: Ordered & {
+    says: (at: InList & Pick<Messages, "nameOf">) => RowSays | null;
+  };
   /** What a row's "…", a long press and its swipes offer. */
-  rowActions?: (at: InList) => readonly (Ordered & Choice)[];
-  /** On a person's photo: the green dot. */
+  rowActions?: (at: InList) => readonly (Ordered & RowChoice)[];
+  /** On a person's photo, where it says whether they're there: the green dot. */
   OnPhoto?: ComponentType<{ memberId: string }>;
   /** More lines at the top of New message. */
   newMessage?: (tools: Tools) => readonly (Ordered & Choice)[];

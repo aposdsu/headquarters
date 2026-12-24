@@ -12,12 +12,7 @@ import { TYPE } from "@/components/ui/type";
 import { Flash } from "@/components/ui/flash";
 import { checkNewPassword } from "@/lib/new-password";
 import { pushDeviceHeader } from "@/lib/push-device";
-import {
-  FORGOT_EMAIL_KEY,
-  postAuth,
-  TOO_MANY_TODAY,
-  tooManyResets,
-} from "@/lib/sign-in";
+import { FORGOT_EMAIL_KEY, postAuth, TOO_MANY_TODAY } from "@/lib/sign-in";
 import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
 import { cn, saved } from "@/lib/utils";
@@ -56,10 +51,12 @@ export const ChangePasswordForm = startsAfresh(OpenChangePasswordForm);
 function OpenChangePasswordForm({
   email,
   hasPassword,
+  hasGoogle,
 }: {
   email: string;
   /** False for a member who connected Google first: they set a password, with no current one to give. */
   hasPassword: boolean;
+  hasGoogle: boolean;
 }) {
   const router = useRouter();
   const empty = { current: "", password: "", confirm: "" };
@@ -138,7 +135,7 @@ function OpenChangePasswordForm({
     setFailed(
       answer.status === 429
         ? answer.code === TOO_MANY_TODAY
-          ? tooManyResets(TOO_MANY_TODAY)
+          ? "You've reached today's limit for changing your password. Try again tomorrow."
           : "Too many tries. Try again in a few minutes."
         : // Placeholder copy, not yet worded by the designer.
           "Couldn't change your password. Try again.",
@@ -180,7 +177,7 @@ function OpenChangePasswordForm({
       <p className={cn("-mt-2 text-fg-muted", TYPE.small)}>
         {hasPassword
           ? "Changing it signs you out of HQ on your other devices."
-          : "Then you can sign in with your email and this password, as well as with Google."}
+          : `Then you can sign in with your email and this password${hasGoogle ? ", as well as with Google" : ""}.`}
       </p>
       {(failed || problems.length > 1) && (
         <Flash variant="danger" className="mt-4">

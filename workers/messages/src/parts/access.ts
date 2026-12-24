@@ -4,7 +4,9 @@ import {
   PASS_MS,
   type SignIn,
 } from "../../../../lib/messages/sign.ts";
+import { isErased } from "../erased.ts";
 import type { Chapter, Part } from "../part.ts";
+import { look } from "../presence.ts";
 import { mayUse } from "../visible.ts";
 
 const MINUTE = 60_000;
@@ -13,7 +15,7 @@ const CHECK_EVERY = 2 * MINUTE;
 const QUIET = MINUTE;
 const MOST_CONNECTIONS = 10;
 /** The tab isn't to blame, so it's none of the contract's reasons: it reconnects. */
-const LOST = 1001;
+export const LOST = 1001;
 
 /**
  * Notes the next check. Its times are fixed ones, so it's noted once however
@@ -80,8 +82,8 @@ export default {
     ) WITHOUT ROWID`,
   },
   commands: {
-    visible: ({ update }, { connection }, { visible, messages }) =>
-      update(connection, { visible, messages }),
+    visible: (chapter, { connection }, { visible, messages }) =>
+      look(chapter, connection, { visible, messages }),
   },
   calls: {
     close: ({ sql, end }, _about, { memberIds, endedAt }) => {
@@ -92,6 +94,11 @@ export default {
         Date.now() - PASS_MS - 60 * MINUTE,
       );
       for (const memberId of memberIds) {
+        // Nothing lets them in any more, so there's nothing to keep.
+        if (isErased(sql, memberId)) {
+          end(memberId, endedAt);
+          continue;
+        }
         sql.exec(
           `INSERT INTO ended (member_id, at) VALUES (?, ?)
            ON CONFLICT DO UPDATE SET at = excluded.at WHERE excluded.at > at`,
@@ -104,4 +111,9 @@ export default {
     },
   },
   due: { connections: check },
+  erased: {
+    member: ({ sql }, memberId) => {
+      sql.exec("DELETE FROM ended WHERE member_id = ?", memberId);
+    },
+  },
 } satisfies Part;

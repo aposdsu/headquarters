@@ -1,12 +1,12 @@
 # Private messages on Cloudflare Durable Objects
 
-- **Status:** Proposed. Planned in December 2026 and built behind the feature switch `messages`. Building starts before launch, as soon as there's capacity; launch work goes first. Switched off at launch.
+- **Status:** Proposed. Planned in December 2026 and built behind the feature switch `messages`. Part of the January 1 launch: the switch goes on once messages are finished and checked.
 - **Decided by:** tech lead, with the client's answers on what members see and who can do what (see "Client decisions")
 - **Date:** 2026-12-02. Rewritten 2026-12-22, after the design was finished: one object for the whole chapter in place of one for each chat and each member, chapter chats with their own permissions, event chats members join themselves, and a way to restore one chat.
 
 ## In plain English
 
-Members will be able to message each other inside HQ, one to one and in groups, much like Messenger or WhatsApp. Messages arrive at once when the other person has HQ open, and as a push notification when they don't. It runs on Cloudflare's free plan, so it costs $0. We expect a busy day to use less than a fifth of the free daily allowance.
+Members will be able to message each other inside HQ, one to one and in groups, much like Messenger or WhatsApp. Messages arrive at once when the other person has HQ open, and as a push notification when they don't. It runs on Cloudflare's free plan, so it costs $0. We expect a busy day to use about a fifth of the free daily allowance for writing, and about half of the one for reading.
 
 Messages are kept in Cloudflare, apart from HQ's main database, so reading and writing them never uses that database's small free allowance. HQ still decides who is in each chat and what they may do there.
 
@@ -66,7 +66,7 @@ flowchart LR
   T -- a token, people's names, event cards --> H
 ```
 
-**Why one object, when Cloudflare advises against it.** Its guidance shows one object for all chat rooms as a bad example, because it becomes a bottleneck and one failure reaches everyone. The same guidance names a customer's workspace as a fair unit for one object, and one chapter of 150 is that. The earlier design, one object for each chat and each member, spent most of its allowance on objects telling each other things: 52% of a busy day's rows written, so a day twice as busy would have stopped messages. One object sends to every tab for free and uses about 18%. Our busiest moments are about 10 requests a second against a soft limit of 1,000.
+**Why one object, when Cloudflare advises against it.** Its guidance shows one object for all chat rooms as a bad example, because it becomes a bottleneck and one failure reaches everyone. The same guidance names a customer's workspace as a fair unit for one object, and one chapter of 150 is that. The earlier design, one object for each chat and each member, spent most of its allowance on objects telling each other things: 52% of a busy day's rows written, so a day twice as busy would have stopped messages. One object sends to every tab for free and uses about 21%. Our busiest moments are about 10 requests a second against a soft limit of 1,000.
 
 What it costs us:
 
@@ -78,7 +78,7 @@ Look at splitting it again at 100 messages a second or 500 MB. Every table start
 
 ### The load test, and the fallback
 
-This is the first ticket once the service can send, list and catch up. It brings its own search, since the real one comes later.
+This is the first ticket once the service can send, list and catch up. It brought its own search, until the real one was built. The test uses that one now.
 
 - **The test:** 150 connections, 10 messages a second for 5 minutes, to a mix of small chats and one with everybody in it, with everyone reading.
 - **It passes if** no message is lost or doubled, 95% arrive within 300 ms, nothing hits a processor or memory limit, and the rows written match this record's count for a message.
@@ -146,9 +146,9 @@ There are four kinds. HQ is in charge of who's in each, and always sends the who
 | Chapter chat | Everyone its groups, positions and account types reach | No. Mute or archive it |
 
 - **The same people have one chat.** HQ keeps a key made from the sorted member ids, unique in the database among one-to-ones and, apart from them, among groups. So a group that shrinks to two people never takes the place of the chat between those two: "Message" on a profile always opens the one-to-one. If two people start the same chat at once, the second gets the first one's. If someone leaving gives two groups the same people, both stay, and starting that chat again opens the older one. Event chats and chapter chats don't count.
-- **Chapter chats** use the audience shape HQ already has for "Who can see it": a mix of groups, positions and account types, worked out in `server/audience.ts`. HQ's groups still don't nest: the whole chapter's chat is a mix, saved as "everyone" so an account type added later is in it too.
+- **Chapter chats** use the audience shape HQ already has for "Who can see it": a mix of groups, positions and account types, worked out in `server/audience.ts`. HQ's groups still don't nest: the whole chapter's chat is a mix, saved as "everyone" so an account type added later is in it too. **It's for current members** (2026-12-23): every account type but the last in the graduation order, which is how HQ tells alumni. With about 600 people on record, a chat for all of them wouldn't fit, and every opening of a chat reads everyone in it. Alumni who want a chat get one of their own.
   - One function brings them in step, in the transaction of every change to a position, a group, an account type or a member. It also runs when someone gets their account, when the `messages` switch goes on for anyone (it only ever adds people then), and when HQ carries positions and statuses into a new term. The daily sweep runs it again, for the days a term begins or ends by its dates alone.
-  - It holds at most 500 people. Choosing more is refused. If a change to HQ's groups would take it past 500, those already in it stay and nobody else is added until there's room; the change itself is never refused. The system admin's group limit is only for groups members make.
+  - It holds at most 500 people. Choosing more is refused, counting people who have no account yet, so a chat can't outgrow it as they accept their invitations. If a change to HQ's groups would take it past 500, those already in it stay and nobody else is added until there's room; the change itself is never refused. Current members get the room before alumni. How many didn't fit is saved on the chat for whoever manages chapter chats, and is in the audit log when it goes up. `chatPeople` checks the limit last, for every kind of chat. The system admin's group limit is only for groups members make.
   - Someone who makes one they aren't part of doesn't join it. They choose a group admin from its people.
   - A change to who it's for, or to what new people see, puts a line in the chat, so nobody's audience changes without them knowing.
   - When an HQ group is deleted, the chat stays for whoever else is in it. If that would leave nobody, the people in it stay as they were and can read it for 30 days, then it's deleted.
@@ -221,11 +221,12 @@ Six things can be allowed: write; react and vote; add photos, files, events and 
 
 ### Seen, typing and who's online
 
-- All three are worked out from the open connections and never stored, except how far each person has read.
-- **Seen** shows under your own last message, in chats of up to 20 people. A tab reports reading at most every 3 seconds.
-- **Typing** is sent at most every 8 seconds, only to people with the chat on screen.
+- All three are worked out from the open connections and never stored, except how far each person has read. The limit on lists and chats opened saves how many a member had that day, without when.
+- Chats of more than 20 people have none of the three. Two people are told of each other only when they share a smaller chat or a one-to-one.
+- **Seen** shows under your own last message. A tab reports reading at most every 3 seconds, and the others are sent only what that person read. Deleting a chat for yourself changes nothing in what others see of you: how far you had read stays as it was.
+- **Typing** is sent at most every 8 seconds for each person in a chat, however many tabs they have or open again, only to tabs that show Messages: the list says it too.
 - **Online** means HQ is open in a tab on their screen. It's sent only to tabs that show Messages, never between two people when either blocked the other. There's no history, and none of it is in logs.
-- One setting turns Seen and typing off both ways, and another does the same for the dot. The Worker leaves them out, not the browser.
+- One setting turns Seen and typing off both ways, and another does the same for the dot. The Worker leaves them out, not the browser. Nor is anything sent that would say, by when it came, that someone hidden had just read. Someone who's hidden goes offline with the same words as someone who closed HQ.
 
 ### Photos and files
 
@@ -243,7 +244,7 @@ Six things can be allowed: write; react and vote; add photos, files, events and 
 
 - The page is read once, **when the link is pasted**, so the sender sees the card before sending. The browser sends only the address, and never the title or picture. The card is kept for a few minutes so sending doesn't read the page twice.
 - `LinkReader` follows the rules HQ's own reader does (`server/links/`): `http` and `https` on their usual ports, no addresses given as numbers, none of HQ's or the Worker's own, 3 redirects with each one checked, 5 seconds, the first 1 MB of the page, and a picture of up to 2 MB that is really a JPEG, PNG or WebP. YouTube puts its title about 830 KB in, so it must read the whole 1 MB. What both readers need moves to `lib/links/`.
-- **A private Google file:** HQ asks Google on the sender's behalf, and only the sender sees the name. Everyone else gets a plain link, because a card would give the file's name to people who can't open it.
+- **A private Google file:** HQ opens it as a stranger would. When Google asks the stranger to sign in, only the sender is told, above the box, that only people given access can open it, so they can share it first. HQ never knows its name: our API key reads public files only, and we don't ask members for access to their Drive for this. Everyone gets a plain link.
 - **Privacy:** the site sees one visit from Cloudflare, with nothing that names the member or the chat, even if the link is never sent. Cloudflare adds a `CF-Worker` header naming the Worker's domain, which can't be taken off. HQ keeps no count of which sites are shared.
 
 ### Event cards and polls
@@ -253,8 +254,10 @@ Six things can be allowed: write; react and vote; add photos, files, events and 
 
 ### Search, mentions and the pinned message
 
-- **Search** looks through one chat's newest 20,000 messages in code, 5,000 at a time, for text the person can see. There's no index: rows read are the allowance with the most room, and an index would add rows written to every message.
-- **Mentions** are kept only for people in the group, 10 at most in a message. A mention skips the waits between pushes, and gets past a mute unless the person turned that off.
+- **Search** looks through one chat's newest 20,000 messages in code, 2,000 at a time, for text the person can see: messages, polls' options and files' names. There's no index: rows read are the allowance with the most room, and an index would add rows written to every message. Measured on 2026-12-24 on an engineer's computer: a search through all 20,000 read 20,035 rows in about 0.1 seconds, and nobody else waited for more than 2,000 of them. So one member's 300,000 rows are about 15 such searches a day, and 200 in smaller chats.
+- **Media** has small indexes of only the messages with a link, a photo or a file. Each costs one row for a message that has one, and none for any other.
+- **Mentions** are kept only for people in the group, 10 at most in a message. A mention skips the waits between pushes, and gets past a mute unless the person turned that off. A one-to-one has none, because nobody there could turn that off. The object keeps only one at an "@" in the text whose next words are exactly that person's name as the object has it. An edit also keeps the words that person's mention already has in the message, so an old mention survives a new name or their leaving. Whatever else is asked for stays plain words and tells nobody. The answer to a message sent with mentions has the message as it was saved, so its sender sees which names count. Naming someone in an edit marks them and tells nobody.
+- **Who mentioned someone** is worked out when their list is made, only for a chat with something unread, from an index of the messages that have mentions. It reads about 2 rows for each of those that's unread, the newest 100 at most, and none of the rest.
 - **The pinned message** is one id on the chat, and isn't sent to someone added after it was written.
 
 ### Notifications
@@ -262,6 +265,7 @@ Six things can be allowed: write; react and vote; add photos, files, events and 
 HQ's `sendNotification` isn't used for each message: it writes to the database, and messages have their own list and count.
 
 - 10 seconds after a message, the object's alarm works out who is owed a push: not looking, not read, not muted, the sender not blocked. It makes **one** signed call to HQ with every device (`POST /api/messages/push`). That route sends with `web-push` and never opens a database connection. A push says who wrote or which group, never what.
+- **A mention** has a look of its own at 10 seconds, at the 10 people it can name and not at everyone, so a big chat doesn't delay it. The chat's own look leaves that message out for them.
 - **Waits between pushes from one chat:** 5, 10, 20, 40, then 60 minutes, then 3 hours, starting over when it's opened. An iPhone may stack pushes where other devices replace them (WebKit 319860, not confirmed by Apple), so fewer is kinder.
 - **A silent message** skips every push, mentions included. It still counts as unread.
 - A failed call is tried 3 times, then dropped. The message still shows as unread. This is an exception to [0005](0005-background-jobs.md), which sends everything outside HQ through the outbox, because the outbox is in the database.
@@ -281,7 +285,7 @@ HQ's `sendNotification` isn't used for each message: it writes to the database, 
 
 - **Messages** go after 12 months with their photos, files, reactions and votes. **Reports** go 12 months after they're made.
 - **A deleted account:** a job has the Worker erase that member's messages, files, reactions, votes and earlier wording from every chat, and tries again until it's done. In HQ their rows say "Former member".
-- **The daily check,** in the 6:00 am sweep: one call compares every chat's version, and HQ's state is sent again where they differ. It also sends push devices again, removes chats that have had nobody in them for 12 months, and deletes files with no record.
+- **The daily check,** in the 6:00 am sweep: one call compares every chat's version, and HQ's state is sent again where they differ. It also sends push devices again, removes chats that have had nobody in them for 12 months, and deletes files with no record. A chat the Worker has and HQ neither has nor deleted is never erased: HQ's database may have been put back to an earlier day, and the Worker's copy may be the only one. The check then fails and says how many there are.
 - **What "erased" means:** gone from HQ and the Worker at once, but in Cloudflare's recovery history for up to 30 days. The privacy notice says so.
 
 ### Restoring one chat
@@ -300,11 +304,14 @@ The copy holds **every** chat, so it never goes on anyone's computer. The restor
    - each person's mute, pins and archive stay as they are, or come from the copy if theirs is missing. Of two cleared-up-to marks, the later wins, so nobody sees again what they deleted for themselves;
    - who's in the chat, the periods each can read, and its permissions come from HQ, never from the copy;
    - a file erased since says "This photo is no longer available."
-4. **Get HQ's state.** The Worker forgets which version of the chat it held, so it takes whatever HQ sends next. The script then asks HQ, in a call signed with the same key, to send that chat's state, and HQ writes the restore in its audit log. HQ calls the Worker directly, without the outbox, so this works on a preview too. The Worker never needs HQ's address.
+4. **Get HQ's state.** The Worker takes the version it held again, or a newer one, but only when it's sent for this run. An older one that comes late is refused. The script asks HQ, in a call signed with the same key, to send that chat's state, and HQ writes the restore in its audit log. HQ calls the Worker directly, without the outbox, so this works on a preview too. The Worker never needs HQ's address.
 5. **Open it again.** The chat opens when that state arrives, and everyone gets it fresh. If the run stops partway, or HQ can't be reached, the chat stays closed, and running it again carries on.
 
+- Restores write at most half of a day's rows, so Messages goes on for everyone else. One that needs more stops, and is run again the next day.
+- Someone who left after the chosen time sees nothing of the chat from after they went, its name and people included.
+- A chat that a restore left closed can be opened as it is.
 - Messages sent after the chosen time stay: the import adds and repairs, and removes nothing.
-- To make this safe, erasing a message's text keeps its row, and erasing an account leaves a mark with its id, each for longer than the 30 days the copies reach back.
+- To make this safe, deleting or removing a message leaves a mark with its id, and so does erasing an account, each for longer than the 30 days the copies reach back.
 - **If the export can't be used:** the object's own recovery (`getBookmarkForTime`, `onNextSessionRestoreBookmark`) takes every chat back together, for damage to everything.
 - **It's tried for real,** on the preview copy, before messages are switched on. Cloudflare's docs don't say whether the export works on the free plan, so that trial comes early in its ticket. The runbook lives with that ticket's work, in `docs/runbooks/restore-a-chat.md`.
 
@@ -317,6 +324,7 @@ The copy holds **every** chat, so it never goes on anyone's computer. The restor
 | Photos and files | 10 in a message, 30 a day, 10 MB each |
 | Links read | 100 a day |
 | Searches | 200 a day, or 300,000 rows read |
+| Lists and chats opened, who voted in a poll, and a tab hidden or shown | 2,000 a day together |
 | New chats | 20 an hour |
 | A message, a poll | 2,000 characters; a 200-character question and 10 options of 80 |
 | One thing sent over the connection | 16 KB |
@@ -327,7 +335,11 @@ The copy holds **every** chat, so it never goes on anyone's computer. The restor
 | People in a group | the system setting, 500 at most |
 | People in a chapter chat | 500 |
 
-Counts are kept in memory and on the connection, and saved at most every 25, so counting doesn't cost a row for each message. A crash can let someone have up to 25 more. These stop mistakes and ordinary abuse. They don't stop a deliberate flood by several people; the answer to that is turning off sending, or the switch.
+**Why 2,000 lists, chats and tabs.** The busy day below has about 15,000 of them: 7,500 times a tab is shown, hidden or opened, 1,500 times it goes to Messages, 3,000 lists and 3,000 chats opened. That's 150 for each of 100 members, so someone ten times as busy stays under it. The most one costs is about 250 rows read, for the list of someone in 13 chats, so one member can use at most about 10% of a day's rows with them. Past it, lists and chats are refused as too fast until 00:00 UTC. A tab can still say it's on screen, which pushes go by, but nobody is told, and it isn't told who's online.
+
+Counts are kept in memory and on the connection, and saved at most every 25, so counting doesn't cost a row for each message. They're saved too when a member's last connection closes, so connecting again doesn't start them over. A crash can let someone have up to 25 more. These stop mistakes and ordinary abuse. They don't stop a deliberate flood by several people; the answer to that is turning off sending, or the switch.
+
+Cloudflare's pages don't say what it answers past a daily limit. Two public reports have "Exceeded allowed duration in Durable Objects free tier." (seen 2026-12-23), so the service takes an error of that shape about duration, requests or rows for a daily limit, in one place, until the limits run on Cloudflare has shown the real one. Full storage isn't one: it doesn't start again each day. Whatever looks like a limit is logged in Cloudflare's own words, so the real wording can be learned. Its pages do say that past the limit for rows an object can't start at all, so the Worker in front tells tabs about the pause when the object can't.
 
 ### Staying inside the free plan
 
@@ -351,14 +363,18 @@ An estimate for a busy day, not a measurement: 100 members, 1,600 messages, 1,50
 | Pushes to send, each noted and then cleared | 3,200 |
 | Checks for lost connections every 2 minutes, each noted and then cleared | 1,400 |
 | When each person was last pushed | 800 |
+| Mentions (in 160 messages: an index entry made and later erased, a look noted and then cleared, and who was pushed) | 800 |
 | Reactions, votes and edits | 500 |
 | Files and links | 300 |
 | Who's in what, from HQ | 500 |
+| Counts for the limit on lists, chats and tabs: 600 for every 25, and at most one for each connection that closes | 2,000 |
 | Everything else | 500 |
-| **Total** | **about 18,000 (18%)** |
+| **Total** | **about 21,000 (21%)** |
 
-- **Rows read:** about 900,000 (18%), because lists are worked out and not stored. **Run time:** under 10%, and at most 85% if the object never slept.
-- **At three times a busy day:** 15% of requests, 55% of rows written, 54% of rows read.
+- **Seen, typing and who's online** (counted 2026-12-23) add 460 requests, with every tab hidden and shown again twice, and no rows written but the counts above. They read 1.7 million rows (34%) if every member were as busy as the busiest: in 12 small chats, with 10 tabs showing Messages. Most aren't, so expect less. `workers/messages/src/presence.ts` has the count for each.
+- **A poll everyone answers** (counted 2026-12-24): 70 people voting within minutes, all with HQ open, write 140 rows (0.1%) and read about 18,000 (0.4%), because each vote has the poll's votes read once, and a few rows for each person looking. They cost 4 requests and 4,900 sends, which are free. A vote that moves writes one row, and the same one again none. Rows read grow with the square of the people, so 150 of them, all online, read about 80,000 (1.6%). `workers/messages/tests/unit/polls.test.ts` counts it. When a voter's account is erased, their votes go at once and their polls are counted again five a minute, about 4,000 rows each time with 150 online.
+- **Rows read by the rest:** about 900,000 (18%), because lists are worked out and not stored. **Run time:** under 10%, and at most 85% if the object never slept.
+- **At three times a busy day:** 15% of requests, 63% of rows written, 54% of rows read. Seen, typing and who's online are on top of that: 1.4% of requests, and 102% of rows read if everyone were that busy, which would go past what's free.
 - **If the daily cut-off turns out to count every incoming message,** a busy day is about 41% of requests. Twice that still fits, and three times doesn't.
 - **Stored:** 240,000 short messages took 40 MB in a local test, so a year is well under the 1 GB to plan for. Photos and files: about 4 GB in R2 once a year's worth is kept.
 - **Watching it:** the 6:00 am sweep reads the day before's usage from Cloudflare's GraphQL Analytics API and shows it on the System page. The alert starts on, at 60% and 80%.
@@ -370,7 +386,7 @@ An estimate for a busy day, not a measurement: 100 members, 1,600 messages, 1,50
 |---|---|---|
 | The object restarts or gets new code | "Reconnecting…", if it takes more than 3 seconds | Every tab reconnects with its pass and catches up. What's due is in a table |
 | The Worker or Cloudflare is down | "Couldn't reconnect." with Try again. What was typed stays | HQ is unaffected. Its calls wait in the outbox |
-| A daily limit is reached | "Messages are paused until 5:00 PM." | Tabs wait for the reset and ask HQ for nothing. It comes back by itself |
+| A daily limit is reached | "Messages are paused until 5:00 PM." | Tabs wait for the reset and ask HQ for nothing. It comes back by itself. HQ's own calls wait too, without counting as failed, and go out when the limit starts again |
 | The object is overloaded | Slow, then "Not sent." with Try again | Same id, so nothing doubles |
 | HQ or its database is down | Chats go on for anyone connected or with a pass. New chats, event cards and reports fail with their own messages | |
 | R2 is down | "Couldn't load this photo", "1 photo didn't upload." | Text goes on |
@@ -392,7 +408,7 @@ HQ measures how Messages works, never what was said or by whom ([0015](0015-reco
 - **Local:** `wrangler dev` runs the Worker, its objects and a pretend bucket on the engineer's computer, with no Cloudflare account and nothing counted against the limits. HQ finds it through `MESSAGES_URL`.
 - **Tests:** the Worker's own run in Cloudflare's runtime with `@cloudflare/vitest-plugin`, which can run an alarm on demand and put an object to sleep. End-to-end tests run HQ against `wrangler dev` with two browsers. Both run in CI only when messages code changed, and always in the merge queue.
 - **Two copies:** `app-messages` for production and `app-messages-dev` for previews, each with its own secret, data and bucket. They share the account's daily limits. The preview copy sends no push.
-- **Deploying:** a GitHub Actions job on `main`, when `workers/messages/` or `lib/messages/` changes. The Worker goes first and accepts what the current HQ sends, so a change to what they say to each other is added first and removed in a later release. Adding or removing a class is deployed on its own, because Cloudflare can't roll back across it.
+- **Deploying:** a GitHub Actions job on `main`, when `workers/messages/`, `lib/messages/` or `lib/links/` changes. The Worker goes first and accepts what the current HQ sends, so a change to what they say to each other is added first and removed in a later release. **The other way round holds too:** nothing makes the live site wait for the Worker's deploy, so for a while a newer HQ, and the pages it serves, can meet the older Worker. New app code has to cope with that: a command, call or field the Worker doesn't know yet fails for that feature alone, with its own message, and the rest of Messages goes on. And the Worker never sends a new kind of thing inside an existing event, because a page that is already open drops the whole event without a word. It gets an event of its own, which such a page simply skips. Adding or removing a class is deployed on its own, because Cloudflare can't roll back across it.
 - **Changing tables:** each part has its own named steps, and the object keeps a record of which have run. When it wakes, inside `blockConcurrencyWhile`, it runs each step that isn't in the record. There's no shared counter: two parts built side by side would both take the next number, and whichever came second would never run. HQ's own migrations work the same way ([0020](0020-migrations-from-parallel-pull-requests.md)). Steps only add, so old code still works after a rollback.
 - **Address:** the free `workers.dev` address to start. Cloudflare recommends a domain of your own for production, and moving later changes one environment variable. Its check on browsers is always on there and refuses callers with a library's default `User-Agent`, so HQ's calls send one of their own.
 - **Built in parts:** each feature in Messages is its own files in the contract, the Worker and the screens, listed by a script as HQ's feature switches are. That lets several be built at once without changing the same lines.
@@ -406,7 +422,7 @@ HQ measures how Messages works, never what was said or by whom ([0015](0015-reco
 | A mistake in one check shows a chat to the wrong person | One place decides, and the tests try every command as an outsider |
 | The export doesn't work on the free plan, or changes: it's new | Tried early, with Cloudflare's older recovery behind it |
 | A second small app for students to maintain | It has no packages of its own when it runs, one deploy job, and runs whole on one computer |
-| `workers.dev` isn't recommended for production | The switch is off at launch. The chapter's own domain can take over by changing one variable |
+| `workers.dev` isn't recommended for production | The chapter's own domain can take over by changing one variable |
 | iPhones stack or drop pushes | Tried on a real iPhone before the switch goes on. The growing waits limit the harm |
 
 ## Consequences
@@ -449,6 +465,8 @@ HQ measures how Messages works, never what was said or by whom ([0015](0015-reco
 8. **A damaged chat** is restored: "if a chat is damanged, we want to restore it."
 9. **Removing a reported message:** the executive board and admins can.
 10. **Measuring:** how Messages works, with no tally of which sites are shared.
+
+**2026-12-24:** private messages are part of the January 1 launch, switched on once they're finished and checked.
 
 ## Sources
 

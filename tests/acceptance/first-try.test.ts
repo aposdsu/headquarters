@@ -151,6 +151,9 @@ type Case = {
 };
 
 const id = () => ({ id: randomUUID() });
+// Two account types an import can match a kind to, under ids a change can name.
+const MATCHED = randomUUID();
+const MATCHED_INSTEAD = randomUUID();
 const group = async (w: World) =>
   (await w.make("groups", "createGroup", { ...id(), name: "Service" })).id;
 const calendarId = async (w: World) =>
@@ -439,6 +442,42 @@ const CASES: Record<string, Case> = {
     }),
     change: { dueOn: "2027-03-08" },
   },
+  "events.cancel": {
+    file: "events",
+    action: "cancelEvent",
+    first: async (w) => ({
+      id: (await w.make("events", "createEvent", await eventInput(w))).id,
+      message: "Rain is coming.",
+    }),
+    change: { message: "Moved to Friday." },
+  },
+  "invitations.import": {
+    file: "import-people",
+    action: "importPeople",
+    first: async (w) => {
+      await w.insert(w.s.accountTypes, { id: MATCHED, name: "Pledge" });
+      await w.insert(w.s.accountTypes, { id: MATCHED_INSTEAD, name: "Alumni" });
+      return {
+        ...id(),
+        rows: [
+          {
+            ...id(),
+            name: "",
+            email: "",
+            apoonline: {
+              "APOonline ID": "ao-1001",
+              "First Name": "Ana",
+              "Last Name": "Import",
+              "Login Email": "ana@example.test",
+              "Account Type": "Associate",
+            },
+          },
+        ],
+        kinds: { Associate: MATCHED },
+      };
+    },
+    change: { kinds: { Associate: MATCHED_INSTEAD } },
+  },
 };
 
 /** Ones whose set-up is in another file, which checks them there. */
@@ -460,6 +499,8 @@ const NOT_NEW_FROM_THE_ID = [
   "account-types.edit",
   "announcements.update",
   "events.save-sign-up-note",
+  "events.sign-up", // the event's id: signing up again saves a note that came with it
+  "events.submit-attendance",
   "events.update",
   "ledger.edit-entry",
   "members.save-filter",
@@ -485,11 +526,9 @@ const NOT_NEW_FROM_THE_ID = [
   "announcements.post-now",
   "calendars.delete",
   "credit.delete",
-  "events.cancel",
   "events.cancel-sign-up",
   "events.delete",
   "events.remove-file",
-  "events.submit-attendance",
   "events.volunteer-to-chair",
   "google-calendar.add-event",
   "ledger.delete-entry",
@@ -511,8 +550,8 @@ const NOT_NEW_FROM_THE_ID = [
  * off this list when it gets a case.
  */
 const DOESNT_SAY_YET = [
-  "invitations.import", // a changed status or match is dropped, and the rows count as imported
-  "events.sign-up", // a changed note is dropped, and the member is told "Signed up."
+  "messages.report", // a changed reason or note is dropped, and the report there is stays
+  "chapter-chats.create", // a changed name or audience is dropped, and the first chat stands
   "messages.start-chat", // a changed group name is dropped, and the first chat opens
 ];
 

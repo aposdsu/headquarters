@@ -20,6 +20,7 @@ import {
   mayBeDone,
   type GoogleDeps,
 } from "../google/client.ts";
+import { googleAddress } from "../google/accounts.ts";
 import { readRefreshToken } from "../google/tokens.ts";
 import { googleUrl } from "../google/urls.ts";
 import { madeProgress, stopIfOutOfTime, Waiting } from "../jobs/outbox.ts";
@@ -60,6 +61,8 @@ export type Email = {
     /** Where the mail app posts its one click, when `url` is a page. */
     oneClickUrl?: string;
   };
+  /** HQ's own header, which its copy in Sent keeps: what the email was. */
+  mark?: { name: `X-HQ-${string}`; value: string };
   /** The footer line for emails a member can't turn off, such as a group email's "Priya Raman sent this…". */
   footer?: string;
 };
@@ -76,8 +79,9 @@ export class OverDailyLimit extends Waiting {
 export async function buildMessage(
   db: Database,
   email: Email,
+  env?: GoogleDeps["env"],
 ): Promise<Buffer> {
-  return compose(await getChapterSettings(db), email);
+  return compose(await getChapterSettings(db), email, env);
 }
 
 // Gmail's failure notices arrive within minutes.
@@ -161,12 +165,10 @@ export async function sendEmails(
     ) {
       throw new OverDailyLimit(limit.nextTry);
     }
-    connected ||=
-      settings.sendingEmail !== null &&
-      (await readRefreshToken(db, "sending", deps?.env)) !== null;
+    connected ||= (await readRefreshToken(db, "sending", deps?.env)) !== null;
     if (!connected) throw new GoogleConnectionBroken("sending");
     stopIfOutOfTime();
-    const message = await compose(settings, email);
+    const message = await compose(settings, email, deps?.env);
     if (paced) await waitForTurn(db, email.kind, deps?.sleep);
     // Only now that it's about to be tried: HQ takes a record to mean it may
     // have reached them.
@@ -242,7 +244,8 @@ export async function sendEmails(
           { properties: { limit: refused.kind, answer: refused.answer } },
         );
       }
-      if (reachedNobody) {
+      // One tried in an earlier delivery, without an answer, may have too.
+      if (reachedNobody && (!before || before.heldUntil)) {
         await db
           .update(emailSends)
           .set({ heldUntil: until })
@@ -301,32 +304,31 @@ export async function emailsSentToday(db: Database): Promise<number> {
 async function compose(
   settings: ChapterSettings,
   email: Email,
+  env?: GoogleDeps["env"],
 ): Promise<Buffer> {
-  if (!settings.sendingEmail) {
-    throw new Error("No sending account is set in the chapter's settings.");
-  }
+  const from = googleAddress("sending", env);
+  if (!from) throw new Error("HQ's sending account isn't set up.");
   const replyTo = email.replyTo ?? settings.contactEmail;
   const footer = footerFor(email);
   return new MailComposer({
     from: {
       name: settings.senderName ?? appName(settings),
-      address: settings.sendingEmail,
+      address: from,
     },
     to: { name: email.to.name ?? "", address: email.to.address },
     ...(replyTo ? { replyTo } : {}),
     subject: email.subject,
     text: footer ? `${email.text}\n\n--\n${footer.text}\n` : email.text,
     html: layout(email.html, footer?.html),
-    ...(email.unsubscribe
-      ? {
-          // RFC 8058 one-click unsubscribe. URL parsing drops line breaks,
-          // so the address can't add headers of its own.
-          headers: {
-            "List-Unsubscribe": `<${new URL(email.unsubscribe.oneClickUrl ?? email.unsubscribe.url).href}>`,
-            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-          },
-        }
-      : {}),
+    headers: {
+      ...(email.mark && { [email.mark.name]: email.mark.value }),
+      // RFC 8058 one-click unsubscribe. URL parsing drops line breaks, so the
+      // address can't add headers of its own.
+      ...(email.unsubscribe && {
+        "List-Unsubscribe": `<${new URL(email.unsubscribe.oneClickUrl ?? email.unsubscribe.url).href}>`,
+        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+      }),
+    },
     // Never let message content make HQ read a file or a URL.
     disableFileAccess: true,
     disableUrlAccess: true,

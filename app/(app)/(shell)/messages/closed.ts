@@ -1,9 +1,16 @@
 import type { ConnectionState, Refusal } from "@/lib/messages/contract";
 import { may } from "@/lib/messages/may";
 import { LIMITS, type ChatView } from "@/lib/messages/shapes";
+import { SENDING_OFF } from "@/server/messages/sending-off";
 import { clockTime, firstName, shortDate } from "./words";
 
 // When someone can't write in a chat, and why a message wasn't taken.
+
+/** While a chat is put back as it was, and nobody can read or write there. */
+export const RESTORING = {
+  title: "This chat is being restored.",
+  next: "Try again in a little while.",
+};
 
 /** What the box's place says when nobody can write from here, or null for the box. */
 export function closedSays(
@@ -22,8 +29,7 @@ export function closedSays(
   }
   if (!you.inChat)
     return "You're no longer in this group. You can still read it.";
-  if (!you.maySend)
-    return "Sending messages is turned off for you. Talk to the executive board if you have questions.";
+  if (!you.maySend) return SENDING_OFF;
   if (!chat.takesMessages) {
     const [other] = chat.first;
     if (other?.gone === "left-chapter")
@@ -76,6 +82,8 @@ export function problemWith(
         words: `This group has reached today's limit for messages.${more}`,
         stops: true,
       };
+    case "closed":
+      return { words: `${RESTORING.title} ${RESTORING.next}`, stops: false };
     default:
       return null;
   }

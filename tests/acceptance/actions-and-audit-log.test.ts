@@ -433,7 +433,7 @@ describe("The audit write fails", () => {
 });
 
 describe("No secrets in the entry", () => {
-  it("Confirm an entry holds only its nine fields and none of the input's passwords, tokens or personal details", async () => {
+  it("Confirm an entry holds only the fields the log keeps and none of the input's passwords, tokens or personal details", async () => {
     const w = await world();
     const { defineAction } = await load("@root/server/actions/define.ts");
     const admin = await w.admin();

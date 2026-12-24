@@ -35,8 +35,8 @@ import {
   loadOwnEvents,
   type MemberGoogleDeps,
 } from "../google/member-calendar.ts";
-import { loadTermAccess, type Access } from "../permissions/check.ts";
-import { termIncludingToday } from "../terms.ts";
+import { eventChatsFor } from "./event-chats.ts";
+import { loadAccessOfMany, type Access } from "../permissions/check.ts";
 
 // Events shared in a chat. The message holds only which event, so what a member
 // sees of it is always what's true now, and only what they may see.
@@ -74,6 +74,11 @@ export async function sharedEvents(
     db,
     rows.map((e) => e.id),
   );
+  const chats = await eventChatsFor(
+    db,
+    access,
+    rows.map((e) => e.id),
+  );
   const at = now();
   const events = rows.map((e): SharedEvent => {
     const standing = firstStanding(
@@ -100,6 +105,7 @@ export async function sharedEvents(
       spots: { taken: e.spotsTaken, limit: e.attendanceLimit },
       counts: counts.get(e.id) ?? null,
       standing: inWords(standing, timeZone),
+      chat: chats.get(e.id),
     };
   });
   const still = new Set(
@@ -197,15 +203,11 @@ export async function everyoneSees(
     .select({ id: members.id })
     .from(members)
     .where(and(inArray(members.id, [...memberIds]), isNull(members.removedAt)));
-  const term = await termIncludingToday(db);
-  const accessOf = await loadTermAccess(
+  const accessOf = await loadAccessOfMany(
     db,
-    term ? [term.id] : [],
     here.map((m) => m.id),
   );
-  return here.every((m) =>
-    canSeeEvent(accessOf(term?.id ?? "", m.id), audience),
-  );
+  return here.every((m) => canSeeEvent(accessOf(m.id), audience));
 }
 
 function inWords(

@@ -19,6 +19,7 @@ function OpenAdvisorForm({ saved }: { saved: string }) {
   const [busy, setBusy] = useState(false);
   const leaving = useAskBeforeLeaving({
     typed: email.trim(),
+    showsSaved: true,
     saving: busy,
   });
 

@@ -1,10 +1,10 @@
 // Helpers for the specs that upload to Drive as HQ's files account. Not a test file.
 //
-// The files account's connection, its address (`filesEmail`) and the upload folder
+// What Google says about the files account and the upload folder
 // (`sharedFileUploadFolderId`) are one set for the whole chapter, so a spec that
 // needs them runs apart from all others (*.alone.spec.ts) and uses this `test`: it
-// holds the Google connection lock, starts with none of the three set, and puts
-// back what was there. Everything about Google is the fake's
+// holds the Google accounts lock, starts with the account working and no folder
+// chosen, and puts back what was there. Everything about Google is the fake's
 // (fake-google-server.ts, through fake-drive-uploads.ts).
 //
 // What the tests expect on the screen (assumed where the design gives no exact
@@ -17,20 +17,17 @@
 import type { Locator, Page } from "@playwright/test";
 import { eq, inArray } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import {
-  chapterSettings,
-  googleConnections,
-  sharedFiles,
-} from "../../server/db/schema.ts";
+import { chapterSettings, sharedFiles } from "../../server/db/schema.ts";
 import { googleURL } from "../support/ports";
-import { DRIVE_FILE_SCOPE, fakeDrive } from "./fake-drive-uploads.ts";
+import { SERVER_ACCOUNTS, setAccess } from "../support/google-accounts";
+import { fakeDrive } from "./fake-drive-uploads.ts";
 import { expect, test as googleTest } from "./google-connection-helpers";
 import { click } from "./shell-helpers";
 import { slugOf } from "./shared-files-helpers";
 
 export const drive = fakeDrive(googleURL);
 
-const SETTINGS = ["filesEmail", "sharedFileUploadFolderId"];
+const SETTINGS = ["sharedFileUploadFolderId"];
 
 export const test = googleTest.extend<{ uploadSettings: void }>({
   uploadSettings: [
@@ -52,7 +49,7 @@ export const test = googleTest.extend<{ uploadSettings: void }>({
 });
 
 export async function setSetting(
-  name: "filesEmail" | "sharedFileUploadFolderId",
+  name: "sharedFileUploadFolderId",
   value: string,
 ) {
   await getDb()
@@ -69,39 +66,20 @@ export async function uploadFolderNow() {
   return row?.value ?? null;
 }
 
-/** Connects HQ's files account as `email`, which the fake Google answers for. */
-export async function connectFiles(email: string) {
-  const { saveGoogleConnection } =
-    await import("../../server/google/tokens.ts");
-  await saveGoogleConnection(
-    getDb(),
-    {
-      account: "files" as Parameters<typeof saveGoogleConnection>[1]["account"],
-      email,
-      refreshToken: `refresh-${email}`,
-      scopes: [DRIVE_FILE_SCOPE],
-    },
-    // The app servers' own key, from playwright.config.ts.
-    {
-      GOOGLE_TOKEN_ENCRYPTION_KEY:
-        "ZTJlLW9ubHktMzItYnl0ZXMta2V5LWZvci10ZXN0cyE=",
-    },
-  );
+/** HQ's files account working again. */
+export async function restoreFiles() {
+  await setAccess(getDb(), "files");
 }
 
 /** Google ended HQ's access to the files account at this moment. */
 export async function breakFiles(at: Date) {
-  await getDb()
-    .update(googleConnections)
-    .set({ brokenAt: at })
-    .where(eq(googleConnections.account, "files"));
+  await setAccess(getDb(), "files", { brokenAt: at });
 }
 
-/** Everything uploads need: the files account connected and its folder chosen. */
-export async function setUpUploads(mark: string) {
-  const email = `files-${mark}@example.test`;
-  await setSetting("filesEmail", email);
-  await connectFiles(email);
+/** Everything uploads need: the files account working and its folder chosen. */
+export async function setUpUploads() {
+  const email = SERVER_ACCOUNTS.files;
+  await restoreFiles();
   const folder = await drive.folder();
   await setSetting("sharedFileUploadFolderId", folder);
   return { email, folder };

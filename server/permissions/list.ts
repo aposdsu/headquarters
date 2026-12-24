@@ -91,7 +91,6 @@ export const PERMISSIONS = [
   p("change-chapter-settings", "Change chapter settings", "Chapter"),
   p("change-term-dates", "Change term dates", "Chapter"),
   p("change-the-menu", "Change the menu", "Chapter"),
-  p("manage-hqs-google-connection", "Manage HQ's Google connection", "Chapter"),
 ] as const satisfies readonly Entry[];
 
 function p<const N extends string>(

@@ -47,12 +47,15 @@ function OpenReviewForm({
   carryOver,
   can,
   intro,
+  startDay,
   moved,
   savedToast,
 }: {
   carryOver: CarryOver;
   can: Can;
   intro: string;
+  /** Asks for the day requirements start, until it's chosen. */
+  startDay: ReactNode;
   /** When the requirements went ahead, in place of their instructions. */
   moved: string | null;
   savedToast: string;
@@ -117,6 +120,7 @@ function OpenReviewForm({
   const unsaved = JSON.stringify(choices()) !== JSON.stringify(choices({}));
   const leaving = useAskBeforeLeaving({
     changed: unsaved && !over,
+    showsSaved: true,
     saving,
     onLeave: letGo,
   });
@@ -142,6 +146,7 @@ function OpenReviewForm({
       );
       if (result.ok) {
         toast.success(savedToast);
+        leaving.saved();
         letGo();
         router.push(LIST);
       } else if (
@@ -184,6 +189,7 @@ function OpenReviewForm({
         {`What carries over to ${term.name}`}
       </h3>
       {!over && <p className={cn("text-fg-muted", TYPE.small)}>{intro}</p>}
+      {startDay}
       {/* When it has only changed, the refusal below says who saved it. */}
       {notice !== "changed" && (
         <KeptNotice thing="term" busy={saving} className="mt-4" />

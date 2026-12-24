@@ -88,6 +88,7 @@ const PATHS = [
   "/system/feature-switches/[name]",
   "/system/settings",
   "/system/settings/alerts",
+  "/system/settings/messages",
   "/system/settings/alerts/[meter]",
   "/system/settings/two-step",
   "/system/settings/uploads",

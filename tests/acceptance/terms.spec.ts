@@ -192,6 +192,43 @@ test("Confirm an admin creates a term with a start and end date, sees it listed 
   await expect(row(page, name)).toHaveCount(0);
 });
 
+test("Confirm the term form saves the day requirements start and shows it again", async ({
+  context,
+  page,
+}) => {
+  const { $client } = getDb();
+  const year = 3000 + Math.floor(Math.random() * 6000);
+  const termId = randomUUID();
+  try {
+    await $client.query(
+      "insert into terms (id, name, starts_on, ends_on) values ($1, $2, $3, $4)",
+      [termId, `Start day term ${termId}`, `${year}-06-10`, `${year}-08-20`],
+    );
+    await signIn(context, SEEDED.admin);
+    await page.goto(`${TERMS}/${termId}`);
+    // Only the field on screen: the page just left stays in the document,
+    // hidden, still holding what was typed into it.
+    const day = page
+      .getByLabel("Requirements start on")
+      .filter({ visible: true });
+    await expect(day).toHaveValue("");
+    await day.fill(`${year}-06-24`);
+    await click(page.getByRole("button", { name: "Save changes" }));
+    await expect(page.getByText("Saved.")).toBeVisible();
+    // Saving goes back to the list. Opening the term from there catches the app
+    // showing a copy it kept from before the save.
+    await expect(page).toHaveURL(/\/settings\/chapter\/terms$/);
+    await click(row(page, `Start day term ${termId}`));
+    await expect(page).toHaveURL(new RegExp(`${TERMS}/${termId}$`));
+    await expect(day).toHaveValue(`${year}-06-24`);
+    // Loading the page afresh shows what's stored.
+    await page.reload();
+    await expect(day).toHaveValue(`${year}-06-24`);
+  } finally {
+    await $client.query("delete from terms where id = $1", [termId]);
+  }
+});
+
 test("Confirm the term form refuses a last day before the first, dates that overlap Fall 2026, and a name already taken, saying why", async ({
   context,
   page,

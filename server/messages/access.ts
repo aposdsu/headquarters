@@ -7,8 +7,10 @@ import { accounts, admins, chatMembers, members } from "../db/schema.ts";
 import { defaultState, isOnForAnyoneNow, whoHas } from "../features/check.ts";
 import { transactionThenDeliver } from "../jobs/outbox.ts";
 import { getTwoStepSettings } from "../two-step.ts";
+import { followChapterChats } from "./chapter-chats.ts";
 import {
   queueAccessEnded,
+  queueErase,
   queueMembers,
   queueResend,
   queueSettings,
@@ -64,31 +66,51 @@ export async function whoMayUse(
 /**
  * Runs work that can change who may use Messages, such as giving out a
  * position, and tells the service about everyone it did. Whoever lost it has
- * their connections closed, however they lost it.
+ * their connections closed, however they lost it. The same work decides who the
+ * chapter's chats are for, so those are brought in step too, and first: turning
+ * Messages on sends every chat as it is by then.
  */
 export async function keepingAccessInStep<T>(
   tx: Database,
   work: () => Promise<T>,
 ): Promise<T> {
-  if (!messagesService()) return work();
-  const before = await whoMayUse(tx);
+  const heard = messagesService() !== null;
+  const before = heard ? await whoMayUse(tx) : null;
+  const pushedBefore = heard ? await whoHas(tx, "push-notifications") : null;
   const result = await work();
-  await tell(tx, before, await whoMayUse(tx));
+  await followChapterChats(tx);
+  if (before) {
+    const after = await whoMayUse(tx);
+    await tell(tx, before, after);
+    const pushed = await whoHas(tx, "push-notifications");
+    await membersChanged(
+      tx,
+      [...after].filter(
+        (id) =>
+          before.has(id) &&
+          Boolean(pushedBefore?.(id)) !== Boolean(pushed?.(id)),
+      ),
+    );
+  }
   return result;
 }
 
 /**
  * A switch was changed from the command line, which leaves it to the app to
  * tell the service. Who had Messages before isn't known, so it's told about
- * everyone, unless it's off and was already. What a switch nobody had set meant
+ * everyone, unless it's off and was already. `pushes` is for the push
+ * notifications switch, which leaves who has Messages as it was. What a switch nobody had set meant
  * is this copy's to say: off on the live site, on in a preview.
  */
 export async function followSwitch(
   db: Database,
-  { was }: { was: "on" | "off" | "unset" },
+  { was, pushes }: { was: "on" | "off" | "unset"; pushes?: boolean },
 ): Promise<void> {
-  if (!messagesService()) return;
   await transactionThenDeliver(db, async (tx) => {
+    // Only whether they get pushes changed, which goes with who they are.
+    if (pushes) return membersChanged(tx, [...(await whoMayUse(tx))]);
+    await followChapterChats(tx);
+    if (!messagesService()) return;
     const on = await isOnForAnyoneNow(tx, "messages");
     const wasOn = was === "on" || (was === "unset" && defaultState() !== "off");
     if (!on && !wasOn) return;
@@ -164,17 +186,24 @@ async function tell(
 async function catchUp(tx: Database, may: ReadonlySet<string>) {
   await queueSettings(tx);
   await queueMembers(tx, [...may]);
-  const inChats = (
-    await tx
-      .selectDistinct({ id: chatMembers.memberId })
-      .from(chatMembers)
-      .orderBy(chatMembers.memberId)
-  ).map((m) => m.id);
+  const inChats = await tx
+    .selectDistinct({
+      id: chatMembers.memberId,
+      deletedAt: members.deletedAt,
+    })
+    .from(chatMembers)
+    .innerJoin(members, eq(members.id, chatMembers.memberId))
+    .orderBy(chatMembers.memberId);
   await queueMembers(
     tx,
-    inChats.filter((id) => !may.has(id)),
+    // The service has erased whoever's account is deleted.
+    inChats.flatMap((m) => (m.deletedAt || may.has(m.id) ? [] : [m.id])),
   );
-  await queueResend(tx, inChats, { every: true });
+  await queueResend(
+    tx,
+    inChats.map((m) => m.id),
+    { every: true },
+  );
 }
 
 /** Closes these members' connections, although nobody may have Messages now. */
@@ -188,14 +217,14 @@ async function accessEnds(
 }
 
 /**
- * A member's account was deleted: every chat they are or were in is sent again
- * without their name. Also while Messages is off, if they were ever in one, so
- * the service doesn't keep it.
+ * A member's account was deleted: the service erases everything they wrote and
+ * all it holds about them, and every chat they are or were in is sent again
+ * without their name. Also while Messages is off, if they were ever in one.
  */
 export async function accountDeleted(tx: Database, memberId: string) {
   const whileOff =
     (await tx.$count(chatMembers, eq(chatMembers.memberId, memberId))) > 0;
-  await queueMembers(tx, [memberId], { whileOff });
+  await queueErase(tx, memberId, { whileOff });
   await queueResend(tx, [memberId], { every: true, whileOff });
 }
 

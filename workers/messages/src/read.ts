@@ -1,6 +1,7 @@
 import type { Chapter } from "./part.ts";
+import { tellSeen } from "./presence.ts";
 import { knowsOf } from "./unseen.ts";
-import { chatFor } from "./view.ts";
+import { chatFor, isArchived } from "./view.ts";
 import type { Visible } from "./visible.ts";
 
 /**
@@ -9,9 +10,19 @@ import type { Visible } from "./visible.ts";
  */
 export function markRead(chapter: Chapter, place: Visible, n: number): void {
   const { memberId, chatId } = place;
+  // One that came back from Archived stays back, whatever is erased later.
+  const arranged = {
+    ...place.arranged,
+    markedUnread: false,
+    archivedN: isArchived(chapter.sql, place) ? place.arranged.archivedN : null,
+  };
+  // The waits between pushes start over too, in the same row.
   chapter.sql.exec(
-    "UPDATE seats SET read_n = ? WHERE member_id = ? AND chat_id = ?",
+    `UPDATE seats SET read_n = ?, marked_unread = 0, archived_n = ?,
+       push_step = 0
+     WHERE member_id = ? AND chat_id = ?`,
     n,
+    arranged.archivedN,
     memberId,
     chatId,
   );
@@ -20,7 +31,8 @@ export function markRead(chapter: Chapter, place: Visible, n: number): void {
     type: "changed",
     chatId,
     messages: [],
-    chat: chatFor(chapter, { ...place, readTo: n }),
+    chat: chatFor(chapter, { ...place, readTo: n, arranged }),
     people: null,
   });
+  if (n > place.readTo) tellSeen(chapter, { ...place, readTo: n });
 }

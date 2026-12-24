@@ -80,14 +80,20 @@ export function useView(addresses: Addresses) {
       );
     },
     sheet,
-    openSheet(name: string) {
+    /** Opens one over what's on screen, or over another view, which then takes this one's place. */
+    openSheet(name: string, over?: View) {
       const { messagesDepth = 0, messagesSheet } = step();
+      const href = over && hrefOf(over);
+      // Back from it leads to that view, also when this one is the first step.
+      if (over && !messagesDepth)
+        window.history.replaceState({ messagesDepth }, "", href);
+      const takesPlace = messagesSheet || (over && messagesDepth > 0);
       const next: Step = {
-        messagesDepth: messagesDepth + (messagesSheet ? 0 : 1),
+        messagesDepth: messagesDepth + (takesPlace ? 0 : 1),
         messagesSheet: name,
       };
-      if (messagesSheet) window.history.replaceState(next, "");
-      else window.history.pushState(next, "");
+      if (takesPlace) window.history.replaceState(next, "", href);
+      else window.history.pushState(next, "", href);
       setSheet(name);
     },
     /** Closes the sheet, or only this one, when it may have led to another. */

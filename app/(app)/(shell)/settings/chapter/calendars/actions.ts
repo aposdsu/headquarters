@@ -25,7 +25,13 @@ import { getRequestActor } from "@/server/request";
 
 async function run<T>(action: Action<T>, input: unknown) {
   const result = await action(getDb(), await getRequestActor(), input);
-  if (result.ok) refresh();
+  // Refused over who can see it, an account type or a group on the form may be
+  // gone, so the form gets the ones there are now.
+  const gone =
+    !result.ok &&
+    result.error === "invalid-input" &&
+    !!result.fieldErrors.audience;
+  if (result.ok || gone) refresh();
   return result;
 }
 

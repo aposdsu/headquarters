@@ -1,11 +1,11 @@
 # Cloudflare Workers and Durable Objects: private messages
 
-What the messages service depends on from Cloudflare, on the free plan. **Messages are off at launch.** The design is in [the decision record](../adr/0001-private-messages-on-durable-objects.md); this page is only about Cloudflare. Files are kept in R2: see `r2.md`.
+What the messages service depends on from Cloudflare, on the free plan. **Messages are part of the January 1 launch, switched on once finished and checked.** The design is in [the decision record](../adr/0001-private-messages-on-durable-objects.md); this page is only about Cloudflare. Files are kept in R2: see `r2.md`.
 
 - **Kept true by:** whoever changes what HQ relies on here, in the same PR. The tech lead checks it.
-- **Last checked:** 2026-12-23, by reading each source below.
+- **Last checked:** 2026-12-23, by reading each source below, and 2026-12-24 for "Visiting other sites".
 - **How to read it:** a fact ends with its source, such as [W1]. **HQ** marks what this app does. **Unknown** marks what no source says, with what would settle it. A line with none of these is a mistake.
-- **Where HQ does this:** `workers/messages/` (the service) and `lib/messages/` (what both sides share).
+- **Where HQ does this:** `workers/messages/` (the service), `lib/messages/` (what both sides share) and `server/messages/usage.ts` (how much is used).
 
 ## What HQ relies on
 
@@ -14,6 +14,8 @@ What the messages service depends on from Cloudflare, on the free plan. **Messag
 - **Connections do end:** when a phone loses signal, and when new code goes out [W5, W6]. Cloudflare's advice is to connect again after a growing, random wait [W5].
 - **One alarm at a time.** It runs at least once, so it can run twice. If it fails it's tried up to 6 more times, from 2 seconds on, and then not again [W7]. So the service catches its own errors and sets the next alarm itself.
 - **It can go back to any moment of the last 30 days,** all of it together [W8].
+- **A copy of the database at a time in the last 30 days** can be downloaded, without waking the object or changing it [W22]. The newest writes can be missing. It's a ZIP with `main.sqlite` and its log, and `INCOMPLETE.txt` when it isn't whole. Two at once and 10 a minute for the account. **HQ:** `scripts/messages/restore-chat.ts` uses it to restore one chat.
+- **Its classes are listed in `exports`,** and Cloudflare makes, renames or deletes them to match on each deploy [W11].
 
 ## Limits, and what happens at each
 
@@ -42,19 +44,78 @@ There's no bill on the free plan. **What a member notices at a daily limit:** by
 | Any error | The handle to the object can be broken for good | With a new one [W10] |
 | Close code 1006 | The connection ended with no goodbye. The code doesn't say why [W5] | Connect again |
 
+## Deploying and going back
+
+**HQ:** `.github/workflows/messages.yml` runs `scripts/messages-live.ts`. It starts when a merge to `main` changes the service, and by hand. How to use it is in `docs/runbooks/messages-service.md`.
+
+- **New code reaches an object that's awake within 5 minutes.** It moves over when it next sleeps, and its connections stay open. If it hasn't slept by then, it restarts and they close [W12]. **HQ:** the live copy keeps that. The previews' copy, and going back, ask for the new code at once.
+- **For a moment, the Worker can be newer than the object it calls** [W13]. So a change to what they say to each other is added first and removed in a later deploy.
+- **A deploy that fails its class check changes nothing,** and lists every problem at once [W11].
+- **Going back** makes an earlier version the running one. What's stored isn't touched [W14].
+- **It can't go back past a change to a class** (added, renamed or deleted) [W14]. **HQ:** CI fails a pull request that mixes one with other changes to the service.
+- **A version keeps its own secrets.** When one has changed since, Cloudflare asks before going back [W15], and Wrangler answers yes in a job. **HQ:** the job calls the service afterwards, and is red if the secret no longer works.
+- **A deploy keeps every secret it isn't sent** [W16]. **HQ:** the job deletes `MESSAGES_SECRET_NEXT` once GitHub no longer has it.
+- **The deploy key can't look at R2.** It has one permission, and reading buckets is another. **HQ:** the job says it couldn't check, and goes on. A deploy whose bucket is missing is refused, by others' reports [W17]; Cloudflare's own pages don't say.
+
+## The usage request
+
+**HQ:** the daily sweep asks how much of the free plan the day before used, saves the answer, and the System page and the usage alert read what was saved. Nothing is asked when a page opens.
+
+`POST https://api.cloudflare.com/client/v4/graphql` with `Authorization: Bearer <CLOUDFLARE_ANALYTICS_TOKEN>` and a JSON body of `query` and `variables` [W18]. Once a day, three requests, one for each number it asks for. We wait 10 seconds. The account is `R2_ACCOUNT_ID`, and the numbers are the whole account's, previews included, as the limits are.
+
+| Number | Data set | Field | Source |
+|---|---|---|---|
+| Requests | `durableObjectsInvocationsAdaptiveGroups` | `sum.requests` | [W19] |
+| Rows written, rows read | `durableObjectsPeriodicGroups` | `sum.rowsWritten`, `sum.rowsRead` | The data set is in [W19]. **Unknown:** the field names, and whether they're in this set |
+| Run time | Not asked for | | **Unknown:** its field, and its unit |
+| Stored | Not asked for | | `durableObjectsStorageGroups` with `max.storedBytes` is in [W19]. **Unknown:** how its rows add up to what the limit counts |
+
+**HQ:** run time and stored are treated as not read until Cloudflare's schema has been checked: the System page says it couldn't read them, and they never alert.
+
+- **What comes back:** `data.viewer.accounts[0].<data set>`, a list of rows, and `errors`, which is `null` when all is well [W18].
+- **An error can come with a 200** [W20]. An unknown field is a 400 for the whole query [W20], so each number is asked for alone: a wrong name loses only its own.
+- **Other answers:** 401 for a wrong or expired token, 403 for one that may not read this, 429 for asking too much, 5xx for trouble at Cloudflare [W20]. **HQ:** all the same. The page says the number couldn't be read, error tracking gets one report, nobody is emailed, and the sweep asks again the next day.
+- **Messages coming in count one by one here,** not 20 to 1 as on the bill: "The 20:1 ratio does not affect Durable Object metrics and analytics" [W2]. **HQ:** shows and compares the number as it comes, so it can read higher than what Cloudflare counts against the limit, never lower for that reason.
+- **A connection is counted once it closes** [W19].
+- **The numbers can come late and can be estimates** from a sample [W21].
+- **No token:** the page says the numbers can't be read yet. That isn't an error.
+
 ## When an answer is lost
 
 The sender's tab sends the same message again with the same ID, and gets the first answer back. Nothing is saved twice.
 
+## Visiting other sites
+
+A link's card means the service visits an address that a member typed. **HQ:** `LinkReader` in `workers/messages/src/link-reader.ts` does it, by the rules in `lib/links/`.
+
+- **Can a Worker reach a private address?** Not once it's deployed. Cloudflare always refuses these, whatever flags the Worker has [W23]:
+
+  | The address | What `fetch` answers |
+  |---|---|
+  | A number in place of a name | 403, with error 1003 |
+  | A name that leads to a private, loopback or link-local address: `0.0.0.0/8`, `10.0.0.0/8`, `127.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`, `192.168.0.0/16`, `255.255.255.255/32`, `::1/128`, `fc00::/7`, `fe80::/10` | 530, with error 1016 |
+  | Cloudflare's own internal addresses | 409, with error 1024 or 1001 |
+
+- **Cloudflare's pages disagree about public numbers.** One says every number is refused [W23], the other that public ones stay allowed [W24]. **HQ:** refuses every number itself, before it asks, so either is fine.
+- **A Worker can't look up where a name leads before it asks.** **HQ:** so for a name that leads inside a network, the service relies on Cloudflare's own check above. HQ's own reader, on Vercel, looks it up itself.
+- **On someone's computer none of this holds.** Tried on 2026-12-24 with `wrangler dev`: a Worker reached `127.0.0.1`, and a public name that leads there. The flag about public addresses has no effect there [W24]. **HQ:** a service started for development or tests is given `LINK_TEST_ADDRESS`, and then visits only hosts ending in `.test`, all at that one address. A deployed one never has it.
+- **Being sent on:** Cloudflare says to use `redirect: "manual"` for an address that isn't trusted [W23]. **HQ:** does, and checks each address it's sent on to like the first.
+- **Another Worker on the same zone** can't be reached this way: error 1042 [W9]. **HQ:** refuses every `workers.dev` name of its own account as well.
+- **What the site is told:** every request from a Worker has a `CF-Worker` header with the name of the zone that owns the Worker [W25]. For another zone's site, `CF-Connecting-IP` is `2a06:98c0:3600::103`, the same for every Worker [W25]. **HQ:** sends nothing else that says whose visit it is: no member, no chat, no cookie and no referring page.
+- **The `Host` header can't be set.** Tried on 2026-12-24 with `wrangler dev`: the site got its own name. **HQ:** so in tests the host goes in `x-test-host`.
+
 ## Unknown
 
+- What `CF-Worker` holds for a Worker on `workers.dev`, which has no zone of its own. Every site a member links to can read it, so it matters whether it names HQ or the chapter. *Find out:* on the previews' copy, send a link to a page that shows the headers it was asked with, before messages are on for everyone, and write the answer here.
+- The names of the fields for rows and run time, the unit of the run time, whether `durableObjectsStorageGroups` covers objects that store in SQLite, and whether its rows are one for each class, to be added up. Cloudflare's page says to ask the API for its own schema [W19]. *Find out:* ask it, with the token, once there is one. Until then the rows may read "Couldn't read", and run time and stored always do.
 - Whether the free plan's cut-off also counts 20 messages as one, or only the bill does. Cloudflare says the rule is for billing. *Find out:* the load test.
 - The exact error at a daily limit. *Find out:* the same test.
-- Whether exporting an object's data works on the free plan. *Find out:* try it on the preview copy.
+- Whether Cloudflare counts a secret as changed when a deploy sends the same value again. If so, going back only prints a question it answers itself. *Find out:* the first go-back, on the previews' copy.
+- Whether exporting an object's data works on the free plan. Cloudflare's page names no plan. *Find out:* "The first try" in `docs/runbooks/restore-a-chat.md`.
 
 ## Sources
 
-Read on 2026-12-23.
+Read on 2026-12-23, and W23 to W25 on 2026-12-24.
 
 | | Page |
 |---|---|
@@ -68,3 +129,18 @@ Read on 2026-12-23.
 | W8 | [Point in time recovery](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/) |
 | W9 | [Workers errors](https://developers.cloudflare.com/workers/observability/errors/) |
 | W10 | [Error handling](https://developers.cloudflare.com/durable-objects/best-practices/error-handling/) |
+| W11 | [Object class exports](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/) |
+| W12 | [Code updates](https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/) |
+| W13 | [Known issues](https://developers.cloudflare.com/durable-objects/platform/known-issues/) |
+| W14 | [Rollbacks](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) |
+| W15 | [Workers changelog, 2024-06-20](https://developers.cloudflare.com/workers/platform/changelog/) |
+| W16 | [Secrets](https://developers.cloudflare.com/workers/configuration/secrets/) |
+| W17 | [A deploy refused with error 10085](https://www.answeroverflow.com/m/1284416008806727755), a forum post |
+| W18 | [Asking for Workers metrics](https://developers.cloudflare.com/analytics/graphql-api/tutorials/querying-workers-metrics/) |
+| W19 | [Durable Objects metrics and analytics](https://developers.cloudflare.com/durable-objects/observability/metrics-and-analytics/) |
+| W20 | [GraphQL errors](https://developers.cloudflare.com/analytics/graphql-api/errors/) |
+| W21 | [Filtering metrics by object, 2026-06-12](https://developers.cloudflare.com/changelog/post/2026-06-12-durable-objects-metrics-filter-by-id-name/) |
+| W22 | [Export a database](https://developers.cloudflare.com/durable-objects/observability/export-database/) |
+| W23 | [Fetch: outbound IP protections](https://developers.cloudflare.com/workers/runtime-apis/fetch/#outbound-fetch-ip-protections) |
+| W24 | [Compatibility flags: global fetch strictly public](https://developers.cloudflare.com/workers/configuration/compatibility-flags/#global-fetch-strictly-public) |
+| W25 | [Cloudflare's HTTP headers](https://developers.cloudflare.com/fundamentals/reference/http-headers/) |

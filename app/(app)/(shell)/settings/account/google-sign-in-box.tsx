@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { useFormStatus } from "react-dom";
 import { toast } from "sonner";
 import { GoogleMark } from "@/components/google-mark";
 import { Button, wrapsLabel } from "@/components/ui/button";
@@ -11,8 +10,9 @@ import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { useInsideAnotherApp } from "@/lib/in-app-browser";
-import { cn, saved } from "@/lib/utils";
+import { cn, saved, within15s } from "@/lib/utils";
 import { connectGoogleSignIn, disconnectGoogle } from "./actions";
+import { PasswordDialog } from "./password-dialog";
 
 // Settings › Account › "Sign in with Google": not connected, coming back
 // from Google, connected, connected with no password, and disconnecting.
@@ -68,11 +68,7 @@ export function GoogleFlashes({
       {cameBack?.kind === "failed" && (
         <Flash
           variant="danger"
-          action={
-            <form action={connectGoogleSignIn}>
-              <ConnectButton size="small">Try again</ConnectButton>
-            </form>
-          }
+          action={<ConnectButton size="small">Try again</ConnectButton>}
         >
           Couldn&apos;t connect to Google. Try again.
         </Flash>
@@ -115,20 +111,24 @@ export function GoogleSignInBox({
           <div className="min-w-0 flex-1">
             <p className={TYPE.itemTitle}>Not connected</p>
             <p className={cn("text-fg-muted", TYPE.small)}>
-              Connect your Google account to sign in with it instead of your
-              password.
+              {hasPassword
+                ? "Connect your Google account to sign in with it instead of your password."
+                : "Set a password first. Then you can connect Google."}
             </p>
-            {insideAnApp && (
+            {!hasPassword && <SetPasswordLink />}
+            {hasPassword && insideAnApp && (
               <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
                 Google may not work inside this app. Open HQ in Safari or Chrome
                 to connect it.
               </p>
             )}
-            <form action={connectGoogleSignIn} className="mt-2">
-              <ConnectButton className={cn(wrapsLabel, "w-full lg:w-auto")}>
+            {hasPassword && (
+              <ConnectButton
+                className={cn(wrapsLabel, "mt-2 w-full lg:w-auto")}
+              >
                 Continue with Google
               </ConnectButton>
-            </form>
+            )}
           </div>
         </div>
       )}
@@ -136,16 +136,51 @@ export function GoogleSignInBox({
   );
 }
 
+/** Asks for the password, then opens Google's screen. */
 function ConnectButton({
   children,
-  ...props
-}: React.ComponentProps<typeof Button>) {
-  const { pending } = useFormStatus();
+  size,
+  className,
+}: {
+  children: string;
+  size?: "small";
+  className?: string;
+}) {
   return (
-    <Button type="submit" busy={pending} {...props}>
-      {!pending && <GoogleMark />}
-      {pending ? "Connecting…" : children}
-    </Button>
+    <PasswordDialog
+      trigger={
+        <>
+          <GoogleMark />
+          {children}
+        </>
+      }
+      triggerSize={size}
+      triggerClassName={className}
+      title="Connect Google sign-in"
+      description="Enter your password, then choose your Google account."
+      confirm="Continue"
+      busy="Connecting…"
+      run={async (password) => {
+        const answer = await within15s(connectGoogleSignIn(password)).catch(
+          () => ({ ok: false, status: 0 }) as const,
+        );
+        if (!answer.ok) return answer;
+        window.location.assign(answer.url);
+        // The button stays busy until Google's screen opens.
+        return new Promise<never>(() => {});
+      }}
+    />
+  );
+}
+
+function SetPasswordLink() {
+  return (
+    <Link
+      href="/settings/account/password"
+      className={cn("mt-1 inline-block text-link hover:underline", TYPE.small)}
+    >
+      Set a password
+    </Link>
   );
 }
 
@@ -168,17 +203,7 @@ function Connected({
           {!hasPassword &&
             ". Set a password before you disconnect it, so you can still sign in."}
         </p>
-        {!hasPassword && (
-          <Link
-            href="/settings/account/password"
-            className={cn(
-              "mt-1 inline-block text-link hover:underline",
-              TYPE.small,
-            )}
-          >
-            Set a password
-          </Link>
-        )}
+        {!hasPassword && <SetPasswordLink />}
       </div>
       {hasPassword && (
         <DisconnectButton calendarConnected={calendarConnected} />

@@ -3,6 +3,8 @@
 import { X } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import {
+  createContext,
+  use,
   useEffect,
   useId,
   useRef,
@@ -13,10 +15,12 @@ import {
   type RefObject,
 } from "react";
 import { flushSync } from "react-dom";
+import { buttonClass } from "@/components/ui/button";
 import { isDialogChanged } from "@/components/signed-out/fields";
 import { askOnBack } from "@/lib/leaving-page";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
+import { DialogError, KEEPS_ERROR } from "./dialog-error";
 import { useReturnFocus } from "./return-focus";
 
 // shadcn/ui's Dialog: a sheet from
@@ -26,6 +30,10 @@ import { useReturnFocus } from "./return-focus";
 /** On a field whose open list Escape closes before the dialog it's in. */
 export const ESCAPE_CLOSES_LIST = { "data-escape-closes-list": "" };
 const OPEN_LIST = "[data-escape-closes-list]";
+
+/** The box dialogs open inside, from its bottom edge, rather than over the page. */
+const Inside = createContext<HTMLElement | null>(null);
+export const DialogsInside = Inside.Provider;
 
 export const Dialog = DialogPrimitive.Root;
 export const DialogClose = DialogPrimitive.Close;
@@ -72,6 +80,7 @@ export function DialogContent({
   const { noteOpener, onCloseAutoFocus } = useReturnFocus(own);
   const [asking, setAsking] = useState(false);
   const id = useId();
+  const inside = use(Inside);
   const content = useRef<HTMLDivElement>(null);
   /** The control last used, to go back to after "Keep editing". */
   const lastUsed = useRef<HTMLElement>(null);
@@ -124,19 +133,25 @@ export function DialogContent({
     leaving.current = link;
   }
   return (
-    <DialogPrimitive.Portal>
+    <DialogPrimitive.Portal container={inside}>
       <DialogPrimitive.Overlay
         // A press here leaves focus where the dialog puts it.
         onMouseDown={(e) => e.preventDefault()}
-        className="fixed inset-0 z-50 bg-backdrop data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-reduce:animate-none"
+        className={cn(
+          "fixed inset-0 z-50 bg-backdrop data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-reduce:animate-none",
+          inside && "absolute",
+        )}
       />
       <DialogPrimitive.Content
         ref={content}
         {...(description || asking ? {} : { "aria-describedby": undefined })}
         className={cn(
           "fixed inset-x-0 bottom-0 z-50 flex max-h-[90dvh] flex-col rounded-t-lg border border-border-default bg-canvas text-[0.9375rem] leading-5.5 shadow-overlay duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-bottom data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom motion-reduce:animate-none",
-          "md:inset-x-auto md:top-1/2 md:bottom-auto md:left-[calc(50%+48px)] md:w-[min(480px,calc(100vw-96px-48px))] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-lg md:data-[state=closed]:slide-out-to-bottom-2 md:data-[state=open]:slide-in-from-bottom-2 lg:left-1/2 lg:w-[480px] lg:text-sm lg:leading-5",
+          !inside &&
+            "md:inset-x-auto md:top-1/2 md:bottom-auto md:left-[calc(50%+48px)] md:w-[min(480px,calc(100vw-96px-48px))] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-lg md:data-[state=closed]:slide-out-to-bottom-2 md:data-[state=open]:slide-in-from-bottom-2 lg:left-1/2 lg:w-[480px] lg:text-sm lg:leading-5",
           !asking && className,
+          inside &&
+            "absolute max-h-[90%] md:max-h-[90%] lg:text-sm lg:leading-5",
         )}
         // A sheet that was open over it hands focus back to the dialog.
         onFocus={(e) => {
@@ -190,14 +205,21 @@ export function DialogContent({
           </div>
           {!hideX && !asking && (
             <DialogPrimitive.Close
+              {...KEEPS_ERROR}
               aria-label="Close"
               onClick={onClosing}
-              className="-m-1 flex size-10 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover lg:size-8"
+              className={buttonClass(
+                "invisible",
+                "icon",
+                "-m-0.5 text-fg-muted md:-m-1",
+              )}
             >
               <X aria-hidden className="size-4" />
             </DialogPrimitive.Close>
           )}
         </div>
+        {/* Outside what's hidden while it asks: an error can come up then too. */}
+        <DialogError className="shrink-0 px-4 pb-4" />
         {/* Hidden, not taken away, while it asks: what was typed is kept. */}
         <div
           className={asking ? "hidden" : "contents"}
@@ -222,6 +244,7 @@ export function DialogContent({
           // Named by the question: a screen reader doesn't read out words that
           // change in a dialog already open, only what focus moves into.
           <DialogFooter
+            {...KEEPS_ERROR}
             role="group"
             aria-labelledby={`${id}-question`}
             aria-describedby={`${id}-loss`}

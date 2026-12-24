@@ -8,7 +8,9 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type PointerEvent,
 } from "react";
+import { flushSync } from "react-dom";
 import { TYPE } from "@/components/ui/type";
 import { may } from "@/lib/messages/may";
 import type { ChatView } from "@/lib/messages/shapes";
@@ -16,11 +18,13 @@ import { cn } from "@/lib/utils";
 import { closedSays, problemWith } from "./closed";
 import { useMessages, useModel, useParts, useTools } from "./context";
 import type { SendExtras } from "./model";
-import { inOrder, type Box } from "./part";
+import { inOrder, type Box, type Completing } from "./part";
 import { TextButton } from "./states";
-import { chatName, firstName, people } from "./words";
+import { chatName, firstName, moved, people, type Place } from "./words";
 
 // The box to write in, or why nobody can write from here.
+
+const HOLD_MS = 450;
 
 /** Whether there's something to send without any words. */
 const holdsMore = ({ files, event, poll }: SendExtras) =>
@@ -67,7 +71,7 @@ export function MessageBox({ chat, open }: { chat: ChatView; open: boolean }) {
 }
 
 function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
-  const { model, nav, timeZone } = useMessages();
+  const { model, nav, timeZone, mayTakeFocus } = useMessages();
   const parts = useParts();
   const tools = useTools();
   const { chatId } = chat;
@@ -83,8 +87,18 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
     problemWith(text, taken ? undefined : refused, timeZone) ??
     (taken?.problem ? { words: taken.problem, stops: false } : null);
 
-  const setText = (next: string) =>
-    taken ? taken.setText(next) : model.setDraft(chatId, next);
+  /**
+   * The words whose list stays closed: those a choice put there, and those
+   * Escape closed it for.
+   */
+  const [closed, setClosed] = useState<readonly Place[]>(() =>
+    parts.flatMap((part) => part.completed?.({ chat, ...tools }) ?? []),
+  );
+  const setText = (next: string) => {
+    setClosed((some) => moved(some, text, next));
+    if (taken) taken.setText(next);
+    else model.setDraft(chatId, next);
+  };
   const box: Box = {
     text,
     setText,
@@ -94,12 +108,13 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
         el?.selectionStart ?? text.length,
         el?.selectionEnd ?? text.length,
       ];
-      setText(text.slice(0, from) + words + text.slice(to));
-      requestAnimationFrame(() => {
-        el?.setSelectionRange(from + words.length, from + words.length);
-      });
+      // Drawn first, because the field moves its cursor to the end then.
+      flushSync(() => setText(text.slice(0, from) + words + text.slice(to)));
+      el?.setSelectionRange(from + words.length, from + words.length);
     },
+    cursor: () => field.current?.selectionEnd ?? text.length,
     send: (words, extras) => model.send(chatId, words, extras),
+    sendNow,
     focus: () => field.current?.focus(),
   };
 
@@ -113,7 +128,26 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
         command.name.startsWith(beginning[1]!.toLowerCase()),
       )
     : [];
-  const picked = Math.min(chosen, listed.length - 1);
+  /** Where the cursor is, while the field has it and no words are selected. */
+  const [caret, setCaret] = useState<number | null>(null);
+  const found =
+    caret === null
+      ? null
+      : parts
+          .map((part) => part.completes?.({ chat, text, caret, ...tools }))
+          .find((one) => one);
+  const isClosed = closed.some(
+    ({ from, words }) => from === found?.from && text.startsWith(words, from),
+  );
+  const completing = isClosed ? null : found;
+  const listId = useId();
+  const count = completing?.choices.length ?? listed.length;
+  const picked = Math.min(chosen, count - 1);
+  const active = completing ? `${listId}-${picked}` : undefined;
+  useEffect(() => {
+    if (active)
+      document.getElementById(active)?.scrollIntoView({ block: "nearest" });
+  }, [active]);
   const plus =
     !taken && may(chat.you, chat, "add")
       ? inOrder(parts.map((part) => part.plus))
@@ -133,8 +167,9 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
 
   useEffect(() => {
     // On a phone or tablet the keyboard would cover the chat.
-    if (open && !touch()) field.current?.focus({ preventScroll: true });
-  }, [open]);
+    if (open && !touch() && mayTakeFocus())
+      field.current?.focus({ preventScroll: true });
+  }, [open, mayTakeFocus]);
 
   function run(command: (typeof commands)[number], rest = "") {
     setText("");
@@ -142,11 +177,38 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
     field.current?.focus();
   }
 
-  const sendsWith = () =>
+  /** Puts what was chosen in place of what was typed of it. */
+  function complete(
+    { from }: Completing,
+    { words, chosen: then }: Completing["choices"][number],
+  ) {
+    const after = text.slice(caret ?? text.length);
+    const spaced = after.startsWith(" ") ? after : ` ${after}`;
+    const at = from + words.length + 1;
+    then?.();
+    // Drawn first, because the field moves its cursor to the end then.
+    flushSync(() => {
+      setText(text.slice(0, from) + words + spaced);
+      // Or it would open again for a longer name that begins with this one.
+      setClosed((some) => [...some, { from, words }]);
+      setCaret(at);
+      setChosen(0);
+    });
+    field.current?.focus();
+    field.current?.setSelectionRange(at, at);
+  }
+
+  const sendsWith = (words: string) =>
     parts.reduce<SendExtras>(
-      (all, part) => ({ ...all, ...part.sendsWith?.({ chat, ...tools }) }),
+      (all, part) => ({
+        ...all,
+        ...part.sendsWith?.({ chat, text: words, ...tools }),
+      }),
       {},
     );
+
+  const isHeld =
+    !taken && parts.some((part) => part.holdsSend?.({ chat, ...tools }));
 
   function send() {
     const words = text.trim();
@@ -157,28 +219,61 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
     const typed = /^\/(\w+)(?:\s+([\s\S]*))?$/.exec(words);
     const command =
       typed && commands.find((one) => one.name === typed[1]!.toLowerCase());
-    if (command) return run(command, typed[2] ?? "");
-    const extras = sendsWith();
-    if ((!words && !holdsMore(extras)) || problem?.stops) return;
+    if (problem?.stops || isHeld) return;
+    if (command) run(command, typed[2] ?? "");
+    else sendNow(words);
+  }
+
+  function sendNow(words: string, more?: SendExtras) {
+    const extras = { ...sendsWith(words), ...more };
+    if (isHeld || (!words && !holdsMore(extras))) return;
     model.send(chatId, words, extras);
     setText("");
     for (const part of parts) part.afterSend?.({ chat, ...tools });
     field.current?.focus();
   }
 
+  // Pressed this long, Send offers more than sending.
+  const holding = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const held = useRef(false);
+  const letGo = () => clearTimeout(holding.current);
+  useEffect(() => letGo, []);
+  function hold(e: PointerEvent) {
+    held.current = false;
+    letGo();
+    if (e.button !== 0 || taken || !ready) return;
+    holding.current = setTimeout(() => {
+      held.current = true;
+      for (const part of parts) part.onHoldSend?.({ chat, box, ...tools });
+    }, HOLD_MS);
+  }
+
   function key(e: KeyboardEvent) {
     // Enter also chooses a word in a keyboard that suggests them.
     if (e.nativeEvent.isComposing) return;
-    if (listed.length > 0) {
+    if (count > 0) {
       const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
       if (step) {
         e.preventDefault();
-        setChosen((picked + step + listed.length) % listed.length);
+        setChosen((picked + step + count) % count);
         return;
       }
-      if (e.key === "Enter" || e.key === "Tab") {
+      if (completing && e.key === "Tab" && e.shiftKey) {
+        // Gone first, or it would take the focus on its way back.
+        flushSync(() => setCaret(null));
+        return;
+      }
+      if (e.key === "Enter" || (e.key === "Tab" && !e.shiftKey)) {
         e.preventDefault();
-        run(listed[picked]!);
+        if (completing) complete(completing, completing.choices[picked]!);
+        else run(listed[picked]!);
+        return;
+      }
+      if (completing && e.key === "Escape") {
+        e.preventDefault();
+        const { from } = completing;
+        // Only its first character, so it stays closed while they type on.
+        setClosed((some) => [...some, { from, words: text[from]! }]);
         return;
       }
     }
@@ -200,7 +295,8 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
 
   const ready =
     !problem?.stops &&
-    (taken ? taken.ready : text.trim() !== "" || holdsMore(sendsWith()));
+    !isHeld &&
+    (taken ? taken.ready : text.trim() !== "" || holdsMore(sendsWith(text)));
   const name = chatName(chat);
   return (
     <div
@@ -262,6 +358,36 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
           ))}
         </ul>
       )}
+      <span aria-live="polite" className="sr-only">
+        {completing?.says}
+      </span>
+      {completing && (
+        <ul
+          id={listId}
+          role="listbox"
+          aria-label={completing.label}
+          // It scrolls, so it can be reached; the field keeps the focus.
+          tabIndex={0}
+          onMouseDown={(e) => e.preventDefault()}
+          className="max-h-[16rem] touch-pan-y touch-pinch-zoom overflow-y-auto border-t border-border-default px-2 pt-1.5 focus-inside"
+        >
+          {completing.choices.map((choice, i) => (
+            <li
+              key={choice.key}
+              id={`${listId}-${i}`}
+              role="option"
+              aria-selected={i === picked}
+              onClick={() => complete(completing, choice)}
+              className={cn(
+                "flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 text-left hover:bg-control-hover",
+                i === picked && "bg-control-hover",
+              )}
+            >
+              {choice.shows}
+            </li>
+          ))}
+        </ul>
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -289,6 +415,10 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
             aria-label={`Message ${name}`}
             aria-describedby={problem ? problemId : undefined}
             aria-invalid={problem?.stops || undefined}
+            aria-autocomplete={completing ? "list" : undefined}
+            aria-haspopup={completing ? "listbox" : undefined}
+            aria-controls={completing ? listId : undefined}
+            aria-activedescendant={active}
             placeholder={
               chat.kind === "direct"
                 ? `Message ${firstName(name)}`
@@ -296,9 +426,16 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
             }
             value={text}
             onChange={(e) => {
-              setText(e.target.value);
+              const { value, selectionStart } = e.target;
+              setText(value);
+              setCaret(selectionStart);
               setChosen(0);
             }}
+            onSelect={(e) => {
+              const { selectionStart, selectionEnd } = e.currentTarget;
+              setCaret(selectionStart === selectionEnd ? selectionStart : null);
+            }}
+            onBlur={() => setCaret(null)}
             onKeyDown={key}
             // Five lines, then it scrolls.
             className="max-h-[calc(5lh+1.375rem)] min-h-11 min-w-0 flex-1 touch-pan-y touch-pinch-zoom resize-none bg-transparent py-[0.6875rem] pr-1.5 pl-4 text-base leading-5.5 outline-none! placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap placeholder:text-fg-muted"
@@ -311,6 +448,17 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
           type="submit"
           aria-label={taken?.saves ?? "Send"}
           disabled={!ready}
+          onPointerDown={hold}
+          onPointerUp={letGo}
+          onPointerLeave={letGo}
+          onPointerCancel={letGo}
+          // A finger held on a button would bring up the phone's own menu.
+          onContextMenu={(e) => held.current && e.preventDefault()}
+          onClick={(e) => {
+            // The end of a press that already did something.
+            if (held.current) e.preventDefault();
+            held.current = false;
+          }}
           className={cn(
             "flex size-11 shrink-0 items-center justify-center rounded-full disabled:cursor-default",
             ready

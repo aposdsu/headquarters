@@ -1,4 +1,5 @@
 import type { MessagesEvent } from "../../../lib/messages/contract.ts";
+import type { Counts, Unsaved } from "./limits.ts";
 import { logFailure } from "./log.ts";
 
 /**
@@ -9,13 +10,21 @@ export interface Attached {
   memberId: string;
   /** When HQ made the token it goes back to. */
   signedInAt: number;
+  /** Where its page is, and where it reached the service: neither is ever read for a card. */
+  own: string[];
   openedAt: number;
   /** Whether the tab says it's on screen. */
   visible: boolean;
   /** Whether it's showing Messages. */
   messages: boolean;
+  /** On screen, but its member had no looks left that day, so nobody was told. */
+  untold?: boolean;
   /** The chat on screen. */
   chatId: string | null;
+  /** What its member has done today and this minute. */
+  counts?: Counts;
+  /** Rows written through it that no chat's total has yet. */
+  unsaved?: Unsaved;
 }
 
 /** With when it last said it's on screen: its first ping comes only after that. */
@@ -31,7 +40,11 @@ export class Connections {
 
   accept(
     connection: WebSocket,
-    { memberId, signedInAt }: Pick<Attached, "memberId" | "signedInAt">,
+    {
+      memberId,
+      signedInAt,
+      own,
+    }: Pick<Attached, "memberId" | "signedInAt" | "own">,
   ): void {
     const now = Date.now();
     // Two can open in the same millisecond, and one of them came first.
@@ -43,6 +56,7 @@ export class Connections {
     connection.serializeAttachment({
       memberId,
       signedInAt,
+      own,
       openedAt,
       visible: false,
       messages: false,

@@ -3,7 +3,12 @@ import { now } from "../clock.ts";
 import { createErrorClient, type ErrorClient } from "../errors.ts";
 import { believedWait, retryAfterTime } from "../retry-after.ts";
 import type { Database } from "../db/index.ts";
-import { deliverSoon, Waiting, WAS_REFUSED } from "../jobs/outbox.ts";
+import {
+  deliverSoon,
+  Waiting,
+  WAS_REFUSED,
+  wasRefusedBefore,
+} from "../jobs/outbox.ts";
 import {
   askLater,
   clearStopped,
@@ -16,13 +21,15 @@ import {
   type Service,
   type StopReason,
 } from "../stopped.ts";
+import { commandFor, GOOGLE_ACCOUNTS, type GoogleAccount } from "./accounts.ts";
 import {
   markGoogleConnectionBroken,
+  noteAnswered,
   noteGoogleRefused,
   readRefreshToken,
-  type GoogleAccount,
 } from "./tokens.ts";
 import { googleUrl, refuseRealGoogle } from "./urls.ts";
+import { outsideFetch } from "../mocks/outside.ts";
 
 // The one way HQ calls Google's APIs as its own accounts:
 // fetch with a timeout, retries with growing waits, and a zod check of every
@@ -136,6 +143,7 @@ export type GoogleLimit = "sending" | "project" | "speed";
  * limit. That can last several hours, so it isn't retried here.
  */
 export class GoogleDailyLimit extends Error implements Refusal {
+  readonly onlyWaits = true;
   readonly status: number;
   readonly kind: GoogleLimit;
   readonly retryAt: Date | null;
@@ -165,8 +173,8 @@ export class GoogleBadResponse extends Error {
 }
 
 /**
- * The account isn't connected, or Google revoked its token. Its outbox rows
- * wait, without counting attempts, until an admin connects it again.
+ * The account isn't set up, or Google ended its access. Its outbox rows wait,
+ * without counting attempts, until it's given new access.
  */
 export class GoogleConnectionBroken extends Waiting {
   readonly account: GoogleAccount;
@@ -192,8 +200,16 @@ export class GoogleStopped extends GoogleConnectionBroken {
   }
 }
 
+/** For error tracking, which emails whoever looks after HQ: what to run. */
+const needsNewAccess = (account: GoogleAccount, why: string, cause: Error) =>
+  new Error(
+    `Google ${why} HQ's ${account} account. Run \`${commandFor(account)}\` on a computer with HQ's code, save what it gives as ${GOOGLE_ACCOUNTS[account].setting} in the hosting's settings, then redeploy. What was waiting then goes out.`,
+    { cause },
+  );
+
 /** Google takes no more changes to calendars for now, and doesn't say how long. */
 export class GoogleCalendarLimit extends GoogleRequestFailed {
+  readonly onlyWaits = true;
   static readonly SAYS = "Google's limit for calendar changes is reached.";
   constructor(status: number, reason?: string) {
     super(status, reason, GoogleCalendarLimit.SAYS);
@@ -202,10 +218,10 @@ export class GoogleCalendarLimit extends GoogleRequestFailed {
 }
 
 /**
- * Google refused a call because the account was connected without a permission
- * it needs. Trying again won't change that, so its outbox rows wait, without
- * counting attempts, and the Google connection page asks an admin to connect
- * the account again. The account's other work goes on.
+ * Google refused a call because the account's access lacks a permission it
+ * needs. Trying again won't change that, so its outbox rows wait, without
+ * counting attempts, and the System page says how to give it new access. The
+ * account's other work goes on.
  */
 export class GoogleNeedsPermission extends Waiting {
   readonly account: GoogleAccount;
@@ -257,19 +273,23 @@ export async function googleAnswer(
   const env = deps.env ?? process.env;
   const errors = deps.errors ?? defaultErrors();
 
-  // A broken account makes no call at all until it's reconnected.
+  // An account whose access ended makes no call at all until it has new access.
   const connection = await readRefreshToken(db, account, env);
   if (!connection) throw new GoogleConnectionBroken(account);
 
   const stops = await stopsOf(db, ["client", account]);
   const turn = { isRead: request.isAskingAgain ?? false };
+  const refusedBefore = wasRefusedBefore();
   // The stopped services that this call is the one to ask again.
   const asking = new Set<Service>();
   for (const { service, reason } of stops) {
     if (!stopsEverything(reason) || request.evenIfStopped) continue;
+    if (service === account && connection.isNew) continue;
     // Put back since, so nobody has refused it yet.
     if (reason === "missing" && missingSettings(env).length === 0) continue;
-    if (await mayAsk(db, service, turn)) {
+    // Work that was refused itself says nothing about the rest, so it leaves
+    // the turn to them and waits until the service works.
+    if (!refusedBefore && (await mayAsk(db, service, turn))) {
       asking.add(service);
       continue;
     }
@@ -285,6 +305,7 @@ export async function googleAnswer(
     const { isNew, isBack } = await noteStopped(db, service, reason, {
       asked,
       aboutWork: failure !== undefined,
+      refusedBefore,
     });
     // Reported once, however much work is refused.
     if (isNew) {
@@ -331,7 +352,7 @@ export async function googleAnswer(
 }
 
 type Asking = {
-  connection: { refreshToken: string; stored: string };
+  connection: { refreshToken: string; stored: string; isNew: boolean };
   env: Env;
   errors: ErrorClient;
   /**
@@ -393,10 +414,18 @@ async function ask(
     deps,
     errors,
   );
+  /** Before anything else is noted about the account, which this can clear. */
+  const answered = async () => {
+    if (connection.isNew) await noteAnswered(db, account, connection.stored);
+  };
   if (isRevoked(tokenResponse)) {
+    await answered();
     await markGoogleConnectionBroken(db, account, connection.stored);
     const error = new GoogleConnectionBroken(account);
-    errors.captureException(error, { properties: { account } });
+    errors.captureException(
+      needsNewAccess(account, "ended its access to", error),
+      { properties: { account } },
+    );
     throw error;
   }
   const client = clientRefused(tokenResponse);
@@ -404,6 +433,7 @@ async function ask(
     throw await stop("client", client, new GoogleStopped(account, client));
   }
   if (refusedByWorkspace(tokenResponse)) {
+    await answered();
     throw await stop(
       account,
       "not-allowed",
@@ -428,6 +458,7 @@ async function ask(
     errors,
     { once, onServerError },
   );
+  await answered();
   const change = changeOf(request);
   // The token was made a moment ago, so a 401 is never about its age.
   const why =
@@ -452,13 +483,25 @@ async function ask(
         : undefined,
     );
   }
+  // The small read is the same each time and asks only for the account's own,
+  // so refusing it is about the account, such as when the API is turned off.
+  if (
+    request.isAskingAgain &&
+    [400, 403].includes(response.status) &&
+    !lacksPermission(response)
+  ) {
+    refuseFailed(response);
+  }
   // Any other answer is about what was asked, so the account can be used.
   await clear(account, change ? "change" : "read", stopsEverything);
   if (lacksPermission(response)) {
     const error = new GoogleNeedsPermission(account);
     // Reported once, however much work needs it.
     if (await noteGoogleRefused(db, account, connection.stored)) {
-      errors.captureException(error, { properties: { account } });
+      errors.captureException(
+        needsNewAccess(account, "refused a permission to", error),
+        { properties: { account } },
+      );
     }
     // The account can still read its mailbox, but no email goes out.
     if (account === "sending" && change) {
@@ -598,7 +641,7 @@ async function call(
   }: { once?: boolean; onServerError?: () => void } = {},
 ): Promise<Answer> {
   if (!deps.fetch) refuseRealGoogle(url, deps.env);
-  const fetchFn = deps.fetch ?? fetch;
+  const fetchFn = deps.fetch ?? outsideFetch;
   const sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   const timeoutMs = deps.timeoutMs ?? TIMEOUT_MS;
   const retries = deps.retries ?? RETRIES;

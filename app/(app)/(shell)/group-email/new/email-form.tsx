@@ -533,7 +533,7 @@ function Form({
             variant="primary"
             busy={counting === "send"}
             disabled={counting !== null}
-            className="max-lg:h-11 max-md:flex-1"
+            className="max-lg:h-11 max-md:flex-1 md:max-lg:h-11"
           >
             Send
           </Button>
@@ -541,7 +541,7 @@ function Form({
             busy={counting === "preview"}
             disabled={counting !== null}
             onClick={() => void openPreview()}
-            className="max-lg:h-11"
+            className="max-lg:h-11 md:max-lg:h-11"
           >
             <Eye aria-hidden />
             Preview
@@ -713,7 +713,14 @@ function PreviewEmail({
       <div className="mt-3 overflow-hidden rounded-md border border-border-default">
         <dl className="grid gap-x-4 gap-y-1 p-4 md:grid-cols-[120px_minmax(0,1fr)]">
           <Header label="From">
-            {data.fromName} &lt;{data.sendingEmail}&gt;
+            {data.fromName}{" "}
+            {data.sendingEmail ? (
+              <>&lt;{data.sendingEmail}&gt;</>
+            ) : (
+              <span className="text-fg-muted">
+                (its address isn&apos;t available yet)
+              </span>
+            )}
           </Header>
           <Header label="Reply to">
             {data.sender.name} &lt;{data.sender.email}&gt;

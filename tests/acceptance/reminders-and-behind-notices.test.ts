@@ -117,13 +117,13 @@
 // Not pinned: the wording of the weekly summary and of the "You're behind"
 // email beyond naming the requirements, and the category of a falling-behind
 // notice.
-import { randomBytes } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 import { createFakeQstash, qstashRequest } from "./fake-qstash.ts";
 import { acceptInvitation } from "./accept-invitation.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -286,19 +286,20 @@ async function world() {
     (await db.insert(table).values(values).returning())[0];
 
   await db.insert(s.chapterSettings).values([
-    { name: "sendingEmail", value: SENDING },
     { name: "contactEmail", value: "contact@example.test" },
     { name: "timeZone", value: ZONE },
   ]);
   const term = await insert(s.terms, {
     name: "Spring 2027",
     startsOn: "2027-01-19",
+    requirementsStartOn: "2027-01-19",
     endsOn: "2027-05-14",
     isCurrent: true,
   });
   await insert(s.terms, {
     name: "Fall 2026",
     startsOn: "2026-08-24",
+    requirementsStartOn: "2026-08-24",
     endsOn: "2026-12-11",
   });
   for (const name of [
@@ -368,22 +369,13 @@ async function world() {
 
   // Gmail is faked; so is QStash, which only signs the calls to the route.
   const env = {
-    GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
     GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
   };
-  await (
-    await load("@root/server/google/tokens.ts")
-  ).saveGoogleConnection(
-    db,
-    {
-      account: "sending",
-      email: SENDING,
-      refreshToken: "1//0g-refresh-token",
-      scopes: ["https://www.googleapis.com/auth/gmail.send"],
-    },
-    env,
-  );
+  const setting = accountSetting("sending", SENDING, "1//0g-refresh-token");
+  Object.assign(env, setting);
+  // Pages and actions read the server's own environment.
+  for (const [name, value] of Object.entries(setting)) vi.stubEnv(name, value);
   const google = createFakeGoogle();
   google.respond(SEND, { status: 200, json: { id: "m1", threadId: "t1" } });
   const deps = { fetch: google.fetch, sleep: async () => {}, env };
@@ -394,7 +386,7 @@ async function world() {
   // Cancelling an event queues its own email, which is not what is read here.
   // Moving one queues a notice for the people signed up, run for real (it makes
   // their "event-moved" notifications) with its one email left unsent: the real
-  // sender reads GOOGLE_TOKEN_ENCRYPTION_KEY from the environment, which these
+  // sender reads HQ's Google client from the environment, which these
   // tests give only to the fake Gmail's deps, and a reminder test reads the
   // reminder emails alone.
   const real = jobsModule.handlers;
@@ -2722,8 +2714,9 @@ describe("Where the new work runs", () => {
 
     // QStash schedules are made in one place, for the one daily sweep.
     const root = new URL("../../server/", import.meta.url);
-    const files = (await readdir(root, { recursive: true })).filter((f) =>
-      f.endsWith(".ts"),
+    // server/mocks/ stands in for outside services, so it is not HQ's own code.
+    const files = (await readdir(root, { recursive: true })).filter(
+      (f) => f.endsWith(".ts") && !/^mocks[\\/]/.test(f),
     );
     const naming: string[] = [];
     for (const file of files) {

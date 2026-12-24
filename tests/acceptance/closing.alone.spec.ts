@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
+import { switchOn } from "../support/switches";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
@@ -14,7 +15,6 @@ import {
 } from "../../server/db/schema.ts";
 import { changeChapterSettings } from "../../server/actions/chapter-settings.ts";
 import { saveDecisions } from "../../server/actions/closing.ts";
-import { saveGoogleConnection } from "../../server/google/tokens.ts";
 import { keepEventsSettings } from "./chapter-settings-helpers";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import {
@@ -27,6 +27,7 @@ import {
 } from "./closing-helpers";
 import { ADDRESS, FAKE, test as googleTest } from "./google-connection-helpers";
 import { makeMember } from "./roster-helpers";
+import { setAccess } from "../support/google-accounts.ts";
 
 // Closing, the chapter settings it reads: the Events settings page's "Closing needs a
 // second approval", the screens while a close waits for approval, and the "Chair" and
@@ -189,9 +190,6 @@ test("Confirm the closing list shows Chair · +1h and Drove · +1h under names",
 const busy = (page: Page) =>
   page.locator('[aria-busy="true"]').filter({ visible: true });
 
-/** The made-up key the test servers encrypt HQ's Google tokens with. */
-const TOKEN_KEY = "ZTJlLW9ubHktMzItYnl0ZXMta2V5LWZvci10ZXN0cyE=";
-
 /** How HQ's calendar account's reads from the fake Google go from now on. */
 async function calendarReads(mode: "ok" | "hang") {
   const r = await fetch(`${FAKE}/__fake/mode`, {
@@ -219,17 +217,7 @@ async function endedEventWithSlowGoogle() {
     eventId: ev.id,
     googleCalendarId: `closing-${ev.t}@group.calendar.google.com`,
   });
-  await saveGoogleConnection(
-    db,
-    {
-      account: "calendar",
-      email: ADDRESS.calendar,
-      // The fake accepts a stored token of this shape as that address's.
-      refreshToken: `refresh-${ADDRESS.calendar}`,
-      scopes: [],
-    },
-    { GOOGLE_TOKEN_ENCRYPTION_KEY: TOKEN_KEY },
-  );
+  await setAccess(db, "calendar");
   await calendarReads("hang");
   return { organiser, ev };
 }
@@ -244,6 +232,10 @@ async function googleAnswersAgain(eventId: string) {
 googleTest(
   "Confirm the closing page shows its title and an empty Attendance box while Google is slow, then the list in its place",
   async ({ context, page }, testInfo) => {
+    test.skip(
+      !switchOn("guests") || !switchOn("google-calendars"),
+      "Closing asks Google for guests' answers only with both switched on.",
+    );
     const { organiser, ev } = await endedEventWithSlowGoogle();
     try {
       await signIn(context, organiser.email);
@@ -345,6 +337,10 @@ googleTest(
 googleTest(
   "Confirm the closing loading screen shows rows, not the table, on a small desktop window and a tablet",
   async ({ context, page }, testInfo) => {
+    test.skip(
+      !switchOn("guests") || !switchOn("google-calendars"),
+      "Closing asks Google for guests' answers only with both switched on.",
+    );
     googleTest.skip(isPhone(page), "Widths past a phone's.");
     const { organiser, ev } = await endedEventWithSlowGoogle();
     try {

@@ -26,6 +26,11 @@ import {
   tablesHolding,
 } from "./people-import-helpers";
 import { makeMember as makeRosterMember } from "./roster-helpers";
+import { loseAnswer } from "./lost-answer-helpers";
+
+// A save can get past page.route while the service worker has the page, so
+// the worker is blocked for the tests here that intercept saves.
+test.use({ serviceWorkers: "block" });
 
 // Importing APOonline's member export through the same import screens: the
 // export's columns are recognised without matching by hand, each Account Type
@@ -237,6 +242,114 @@ test("Confirm an officer imports an APOonline export: its columns are recognised
   expect(await tablesHolding(campus), "campus addresses aren't kept").toEqual(
     [],
   );
+});
+
+test("Confirm importing again after the first import's answer was lost, with a match changed, says the first try went through, counts only what it will do and says whose change wasn't saved", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "An officer's import; one width shows it.");
+  const t = tag();
+  const officer = await makeInviter(`Retry${t}`);
+  const first = await makeAccountType(`Importing ${t}`);
+  const instead = await makeAccountType(`Alumni ${t}`);
+  const row = (name: string, kind: string) => ({
+    "APOonline ID": apoId(),
+    "First Name": name,
+    "Last Name": `Retry${t}`,
+    "Login Email": `${name.toLowerCase()}-${t}@example.test`,
+    "Account Type": kind,
+  });
+  const flash = main(page)
+    .getByRole("status")
+    .filter({ hasText: "Your first try did go through." });
+  const expectFlash = () =>
+    expect(flash).toContainText(
+      "Your first try did go through. It added 2 people, and importing again won't change them.",
+    );
+  const green = page.getByRole("button", { name: /^(Import|Update) / });
+  const match = async (associate: string, alumnus: string) => {
+    await chooseKind(page, "Associate", associate);
+    await chooseKind(page, "Alumnus", alumnus);
+    await next(page, "Preview import");
+    await checked(page);
+    await expectStep(page, 3, "Check the preview");
+  };
+  const back = async () => {
+    await click(page.getByRole("button", { name: "Back", exact: true }));
+    await expectStep(page, 2, "Match columns");
+  };
+
+  await signIn(context, officer.email);
+  await openImport(page);
+  await chooseFile(
+    page,
+    exportFile([
+      row("Ana", "Associate"),
+      row("Ben", "Associate"),
+      row("Cal", "Alumnus"),
+    ]),
+  );
+  await next(page, "Match columns");
+  await match(first.name, "Don't import");
+  await expect(flash).toHaveCount(0);
+
+  // HQ saves them, and the page never hears.
+  const answer = await loseAnswer(page, `Retry${t}`);
+  await next(page, "Import 2 people");
+  await expect.poll(() => answer.lost).toBe(1);
+  await expect(green).toBeEnabled();
+
+  // Only what was already made is matched differently: nothing is left to do.
+  await back();
+  await match(instead.name, "Don't import");
+  await expectFlash();
+  for (const name of ["Ana", "Ben"]) {
+    await expect(
+      previewRow(page, `${name} Retry${t}`).getByText("Already in HQ", {
+        exact: true,
+      }),
+    ).toBeVisible();
+  }
+  await expect(
+    main(page).getByRole("link", { name: "See invitations" }),
+  ).toBeVisible();
+  await expect(green).toHaveCount(0);
+  await expect(main(page).getByText(/is saved until you import/)).toHaveCount(
+    0,
+  );
+  await shot(page, testInfo, "import-again-nothing-left");
+
+  // One more person can come in now.
+  await back();
+  await match(instead.name, instead.name);
+  await expectFlash();
+  await expect(
+    main(page).getByText(
+      "Nothing else is saved until you import, and HQ doesn't keep the file.",
+    ),
+  ).toBeVisible();
+  await expect(green).toHaveText("Import 1 person");
+  await shot(page, testInfo, "import-again-preview");
+  await next(page, "Import 1 person");
+
+  await expect(
+    page.getByText(
+      "Your first try did go through. What you changed after it for 2 people wasn't saved.",
+    ),
+  ).toBeVisible({ timeout: 20_000 });
+  await expect(main(page).getByText("1 person imported")).toBeVisible();
+  for (const [name, type] of [
+    ["Ana", first],
+    ["Ben", first],
+    ["Cal", instead],
+  ] as const) {
+    const [made, again] = await memberWithName(name, `Retry${t}`);
+    expect(again, `one ${name}`).toBeUndefined();
+    expect(
+      (await accountTypesOf(made!.id)).map((r) => r.account_type_id),
+    ).toEqual([type.id]);
+  }
 });
 
 test("Confirm a plain name and email file shows no Account types step, so the APOonline mapping only appears for an APOonline export", async ({

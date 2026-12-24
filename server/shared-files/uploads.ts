@@ -15,9 +15,11 @@ import {
   GoogleTimeout,
   GoogleUnavailable,
 } from "../google/client.ts";
-import { getGoogleConnection, googleKeyWorks } from "../google/tokens.ts";
-import { googleUrl } from "../google/urls.ts";
+import { getGoogleConnection } from "../google/tokens.ts";
+import { googleUrl, mocksPlayGoogle } from "../google/urls.ts";
 import { appUrl } from "../jobs/qstash.ts";
+import { forBrowser, outsideAddress } from "../mocks/browser.ts";
+import { outsideFetch } from "../mocks/outside.ts";
 
 // Uploading to the chapter's Google Drive as HQ's own files account. HQ's
 // server starts a resumable upload with Google and hands its address to the
@@ -44,13 +46,13 @@ const ONCE = { retries: 0, timeoutMs: TIMEOUT_MS };
 
 /** Why an upload can't go on. */
 export type UploadProblem =
-  /** The files account was never connected, or no folder was ever chosen. */
+  /** The files account isn't set, or no folder was ever chosen. */
   | "not-set-up"
   /** No Google account works until the system admin fixes a setting. */
   | "not-working"
   /** Google didn't answer. */
   | "google-unavailable"
-  /** The files account has to be connected again. */
+  /** The files account needs new access. */
   | "reconnect"
   /** The chosen folder can't be used anymore. */
   | "folder-gone"
@@ -70,29 +72,19 @@ export type UploadProblem =
 export type UploadSetup =
   | { state: "ready"; folderId: string; address: string }
   | { state: "no-folder"; address: string }
-  /** No Google account can be used or connected: a setting is missing or wrong. */
-  | { state: "not-working" }
-  /** Never connected or no address set, or (`ended`) to be connected again. */
-  | { state: "not-connected"; ended: boolean }
-  | { state: "wrong-account"; address: string; connectedAs: string };
+  /** The files account isn't set, or (`ended`) Google ended its access. */
+  | { state: "not-connected"; ended: boolean };
 
 /** Whether shared files can be uploaded, and if not, what's missing. */
 export async function uploadSetup(db: Database): Promise<UploadSetup> {
-  if (!googleKeyWorks()) return { state: "not-working" };
   const [settings, connection] = await Promise.all([
     getChapterSettings(db),
     getGoogleConnection(db, "files"),
   ]);
-  const address = settings.filesEmail;
-  if (!address || connection?.status !== "connected") {
-    return {
-      state: "not-connected",
-      ended: Boolean(address && connection),
-    };
+  if (connection?.status !== "connected") {
+    return { state: "not-connected", ended: connection !== null };
   }
-  if (connection.email.toLowerCase() !== address.toLowerCase()) {
-    return { state: "wrong-account", address, connectedAs: connection.email };
-  }
+  const address = connection.email;
   const folderId = settings.sharedFileUploadFolderId;
   return folderId
     ? { state: "ready", folderId, address }
@@ -101,11 +93,9 @@ export async function uploadSetup(db: Database): Promise<UploadSetup> {
 
 /** What an officer is told when uploads aren't ready. */
 export function notReady(setup: UploadSetup): UploadProblem {
-  if (setup.state === "not-working") return "not-working";
-  const again =
-    setup.state === "wrong-account" ||
-    (setup.state === "not-connected" && setup.ended);
-  return again ? "reconnect" : "not-set-up";
+  return setup.state === "not-connected" && setup.ended
+    ? "reconnect"
+    : "not-set-up";
 }
 
 // Google's 403 has many meanings, told apart by its reason
@@ -235,7 +225,8 @@ export async function startUpload(
     return headers.get("location");
   });
   if ("ok" in asked) {
-    return asked.ok ? { sessionUrl: asked.ok } : "google-unavailable";
+    if (!asked.ok) return "google-unavailable";
+    return { sessionUrl: mocksPlayGoogle() ? forBrowser(asked.ok) : asked.ok };
   }
   // For a new file it's the folder HQ can't see or add to.
   if (asked.failed === "not-found")
@@ -355,7 +346,9 @@ export async function shareUpload(
  * back from the browser, and HQ must not be sent anywhere else by it.
  */
 export function uploadSession(address: string): URL | null {
-  const url = URL.parse(address);
+  const url = URL.parse(
+    mocksPlayGoogle() ? (outsideAddress(address) ?? "") : address,
+  );
   const google = new URL(googleUrl(UPLOAD));
   return url &&
     url.origin === google.origin &&
@@ -375,7 +368,7 @@ const Finished = z.object({ id: z.string() });
  */
 async function endSession(session: URL): Promise<string | null> {
   const send = (method: string, headers: Record<string, string> = {}) =>
-    fetch(session, {
+    outsideFetch(session, {
       method,
       headers,
       redirect: "manual",
@@ -384,13 +377,18 @@ async function endSession(session: URL): Promise<string | null> {
   const finished = async () => {
     // Asks how far it got, sending nothing.
     const asked = await send("PUT", { "Content-Range": "bytes */*" });
-    return asked.ok ? Finished.parse(await asked.json()).id : null;
+    // Google's own trouble doesn't say whether the file is there.
+    if (asked.status >= 500) return "unknown";
+    return asked.ok ? Finished.parse(await asked.json()) : null;
   };
   const before = await finished();
-  if (before) return before;
+  if (before && before !== "unknown") return before.id;
   await send("DELETE");
-  // The last of it can arrive just before the upload is given up.
-  return finished();
+  // The last of it can arrive just before the upload is given up, and trouble
+  // on Google's side is often over by the second question.
+  const after = await finished();
+  if (after === "unknown") throw new Error("Google didn't answer.");
+  return after?.id ?? null;
 }
 
 /**

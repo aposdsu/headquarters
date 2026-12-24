@@ -4,7 +4,7 @@
 //
 // The invitations are made by importing people in December, in production, and
 // sent by HQ's own jobs to a made-up Gmail.
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { importPeople } from "@/server/actions/import-people.ts";
@@ -28,15 +28,16 @@ import {
   featureSwitchAudience,
   featureSwitches,
   members,
+  outbox,
   terms,
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
-import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { listInvitations, readInvitationLink } from "@/server/invitations.ts";
 import { handlers } from "@/server/jobs/handlers.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import { createTestDb } from "../support/db.ts";
 import { createFakeGoogle } from "./fake-google.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 const DECEMBER = new Date("2026-12-22T20:00:00Z");
 const OPENS = new Date("2027-01-01T08:00:00Z");
@@ -64,7 +65,6 @@ beforeEach(async () => {
     BETTER_AUTH_URL: APP_URL,
     // Only production holds an import's invitations.
     VERCEL_ENV: "production",
-    GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
     GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
   });
@@ -85,19 +85,16 @@ beforeEach(async () => {
   await t.db
     .insert(featureSwitchAudience)
     .values({ switchName: "invitations", memberId: inviter.memberId });
-  await t.db.insert(chapterSettings).values([
-    { name: "timeZone", value: "America/Los_Angeles" },
-    { name: "sendingEmail", value: "notifications@example.test" },
-  ]);
-  await saveGoogleConnection(
-    t.db,
-    {
-      account: "sending",
-      email: "notifications@example.test",
-      refreshToken: "1//0g-refresh-token",
-      scopes: ["https://www.googleapis.com/auth/gmail.send"],
-    },
+  await t.db
+    .insert(chapterSettings)
+    .values([{ name: "timeZone", value: "America/Los_Angeles" }]);
+  Object.assign(
     process.env,
+    accountSetting(
+      "sending",
+      "notifications@chapter.example",
+      "1//0g-refresh-token",
+    ),
   );
   await t.db.insert(terms).values({
     name: "Spring 2027",
@@ -260,20 +257,38 @@ describe("Sending an invitation that's held for opening day", () => {
       changeInvitationEmail(t.db, inviter, { memberId, email: NEW }),
   };
 
-  for (const [how, send] of Object.entries(ways)) {
-    it(`Confirm ${how} before the day answers when it goes out, and nothing goes before then`, async () => {
-      const pat = await imported();
-      expect(await send(pat)).toMatchObject({
-        ok: true,
-        data: { heldUntil: HELD },
-      });
-      await deliver();
-      expect(mails()).toHaveLength(0);
+  it("Confirm changing its email on the list before the day answers when it goes out, and nothing goes before then", async () => {
+    const pat = await imported();
+    expect(await ways["changing its email on the list"](pat)).toMatchObject({
+      ok: true,
+      data: { heldUntil: HELD },
+    });
+    await deliver();
+    expect(mails()).toHaveLength(0);
 
-      await deliverAt(OPENS);
-      expect(invitationsSent()).toHaveLength(1);
+    await deliverAt(OPENS);
+    expect(invitationsSent()).toHaveLength(1);
+  });
+
+  it("Confirm sending it again before the day changes nothing and answers that it's going out", async () => {
+    await imported();
+    const before = await invitation();
+    const queued = (await t.db.select().from(outbox)).length;
+
+    expect(await ways["sending it again"]()).toMatchObject({
+      ok: true,
+      data: { goingOut: true },
     });
 
+    expect(await invitation()).toEqual(before);
+    expect(await t.db.select().from(outbox)).toHaveLength(queued);
+    await deliver();
+    expect(mails()).toHaveLength(0);
+    await deliverAt(OPENS);
+    expect(invitationsSent()).toHaveLength(1);
+  });
+
+  for (const [how, send] of Object.entries(ways)) {
     it(`Confirm ${how} once HQ has opened answers that nothing is held`, async () => {
       const pat = await imported();
       await deliverAt(OPENS);
@@ -321,8 +336,9 @@ describe("An invitation that couldn't go out", () => {
     expect(
       await resendInvitation(t.db, inviter, { invitationId: id }),
     ).toMatchObject({ ok: true });
-    expect(await state()).toBe("waiting");
+    expect(await state()).toBe("going-out");
     await deliver();
+    expect(await state()).toBe("waiting");
     expect(invitationsSent()).toHaveLength(before + 1);
     await expectWorkingLink(address);
   }
@@ -351,10 +367,27 @@ describe("An invitation that couldn't go out", () => {
     await sentByResend(OLD);
   });
 
-  it("Confirm one whose link ran out before it could go shows as not sent, and Resend sends it", async () => {
+  it("Confirm one that waited more than 7 days is still sent, with a full 7 days from then", async () => {
     await imported();
-    await deliverAt(new Date(OPENS.getTime() + 8 * DAY));
+    const late = new Date(OPENS.getTime() + 8 * DAY);
+
+    await deliverAt(late);
+
+    expect(invitationsSent()).toHaveLength(1);
+    expect(await invitation()).toMatchObject({
+      state: "waiting",
+      sentAt: late,
+      expiresAt: new Date(late.getTime() + 7 * DAY),
+    });
+    const { token } = invitationsSent()[0]!;
+    expect((await readInvitationLink(t.db, token!)).state).toBe("open");
+  });
+
+  it("Confirm one still waiting 30 days after its day shows as not sent, and Resend sends it", async () => {
+    await imported();
+    await deliverAt(new Date(OPENS.getTime() + 30 * DAY));
     expect(invitationsSent()).toHaveLength(0);
+    expect(await invitation()).toMatchObject({ notSentReason: "too-late" });
     await sentByResend(OLD);
   });
 
@@ -443,9 +476,10 @@ describe("An invitation whose sending was tried", () => {
     expect((await readInvitationLink(t.db, tried!.token!)).state).toBe(
       "expired",
     );
-    expect(await state()).toBe("waiting");
+    expect(await state()).toBe("going-out");
 
     await deliverAt(new Date(OPENS.getTime() + DAY));
+    expect(await state()).toBe("waiting");
     expect(invitationsSent()).toHaveLength(1);
     await expectWorkingLink(NEW);
     expect(noticesSent().map((m) => m.to)).toEqual([OLD]);
@@ -461,12 +495,13 @@ describe("The same address saved again after a bounce, by an officer without inv
     expect(await correct["a profile"](corrector, memberId, OLD)).toBe(true);
   };
 
-  it("Confirm one still waiting for the day stays Waiting and goes", async () => {
+  it("Confirm one still waiting for the day stays Going out and goes", async () => {
     const pat = await imported();
     await bounceAndSaveAgain(pat);
-    expect(await state()).toBe("waiting");
+    expect(await state()).toBe("going-out");
 
     await deliverAt(OPENS);
+    expect(await state()).toBe("waiting");
     expect(invitationsSent()).toHaveLength(1);
     await expectWorkingLink(OLD);
   });
@@ -484,8 +519,8 @@ describe("The same address saved again after a bounce, by an officer without inv
     expect(
       await resendInvitation(t.db, inviter, { invitationId: id }),
     ).toMatchObject({ ok: true });
-    expect(await state()).toBe("waiting");
     await deliver();
+    expect(await state()).toBe("waiting");
     expect(invitationsSent()).toHaveLength(2);
     await expectWorkingLink(OLD);
   });

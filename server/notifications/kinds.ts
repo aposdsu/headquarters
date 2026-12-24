@@ -12,6 +12,7 @@ export const SETTING_GROUPS = [
   { id: "progress", label: "Progress" },
   { id: "tasks", label: "Tasks and forms" },
   { id: "money", label: "Money" },
+  { id: "messages", label: "Messages" },
   { id: "news", label: "Chapter news" },
   { id: "officers", label: "For officers" },
 ] as const;
@@ -31,7 +32,8 @@ type Row = {
   happenings: readonly string[];
   /**
    * In "You won't get emails about … anymore." Placeholder copy except
-   * "meeting minutes", not yet worded by the designer.
+   * "meeting minutes", "new messages" and "reported messages", not yet worded
+   * by the designer.
    */
   about: string;
   /** The row shows only while this feature is on. */
@@ -43,7 +45,8 @@ type Row = {
     | "subscribed-calendars"
     | "blog"
     | "dues"
-    | "start-a-term";
+    | "start-a-term"
+    | "messages";
   /** The row shows only to someone holding this permission. */
   permission?:
     | "suggest-events"
@@ -54,7 +57,10 @@ type Row = {
     | "manage-calendars"
     | "publish-blog-posts"
     | "manage-dues-and-fees"
-    | "change-chapter-settings";
+    | "change-chapter-settings"
+    | "change-term-dates";
+  /** The row shows only to admins and the executive board: who they are, not a permission. */
+  boardOnly?: true;
 };
 
 const ROWS = [
@@ -130,7 +136,7 @@ const ROWS = [
     group: "events",
     label: "This week's events",
     detail:
-      "Every Sunday at 6:00 PM, the events you can sign up for in the coming week.",
+      "Every Sunday at 6:00 PM, your events in the coming week and others you can sign up for.",
     push: false,
     email: true,
     emailOnly: true,
@@ -274,6 +280,30 @@ const ROWS = [
     permission: "manage-shared-files",
   },
   {
+    id: "message",
+    group: "messages",
+    label: "Someone messages you",
+    detail:
+      "The email comes at most once a day, in the morning, if you haven't opened it by then.",
+    push: true,
+    email: false,
+    // Never a notification in HQ: Messages has its own list and count.
+    happenings: ["message-unread"],
+    about: "new messages",
+    feature: "messages",
+  },
+  {
+    id: "message-reported",
+    group: "officers",
+    label: "A member reports a message",
+    push: true,
+    email: true,
+    happenings: ["message-reported"],
+    about: "reported messages",
+    feature: "messages",
+    boardOnly: true,
+  },
+  {
     id: "event-to-close",
     group: "officers",
     label: "An event is waiting for you to close it",
@@ -367,6 +397,17 @@ const ROWS = [
     permission: "change-chapter-settings",
   },
   {
+    id: "requirements-start-due",
+    group: "officers",
+    label: "A term needs the day its requirements start",
+    push: true,
+    email: true,
+    happenings: ["requirements-start-due"],
+    about: "choosing the day requirements start",
+    feature: "requirements",
+    permission: "change-term-dates",
+  },
+  {
     id: "paid-more-than-owed",
     group: "officers",
     label: "A member has paid more than they owe",
@@ -381,7 +422,13 @@ const ROWS = [
 
 export type SettingKind = (typeof ROWS)[number]["id"];
 /** What happened, such as "spot-opened": a notification's `kind`. */
-export type NotificationKind = (typeof ROWS)[number]["happenings"][number];
+export type NotificationKind =
+  (typeof ROWS)[number]["happenings"][number] | (typeof IN_HQ_ONLY)[number];
+
+/** What's only ever told in HQ, never pushed or emailed, so it has no row. */
+const IN_HQ_ONLY = ["report-looked-at", "sending-changed"] as const;
+export const isInHqOnly = (kind: string) =>
+  (IN_HQ_ONLY as readonly string[]).includes(kind);
 
 export const SETTING_KINDS: readonly (Row & { id: SettingKind })[] = ROWS;
 export const SETTING_IDS = ROWS.map((r) => r.id) as [

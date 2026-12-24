@@ -99,6 +99,22 @@ const refused = async (page: Page, path = "/system") => {
   ).toHaveCount(0);
 };
 
+/**
+ * For the system admin, whose summary also lists jobs that keep failing, which
+ * other specs may leave behind: all is well, or that's the one thing listed.
+ */
+async function expectNothingElseNeedsALook(page: Page) {
+  const well = page.getByText("Everything is within its limit.");
+  const oneThing = page.getByText("1 thing needs a look");
+  await expect(well.or(oneThing)).toBeVisible();
+  if (await oneThing.isVisible())
+    await expect(
+      page.getByRole("link", {
+        name: /^(1 job keeps|\d+ jobs keep) failing$/,
+      }),
+    ).toBeVisible();
+}
+
 async function expectDatabaseWithinLimit(page: Page) {
   await expect(
     page.getByRole("heading", { level: 1, name: "System" }),
@@ -130,9 +146,7 @@ test("Confirm the system admin sees the database meters, the last backup and the
       page.getByText(/Read when you opened this page, /),
     ).toBeVisible();
     await expect(control(page, "Read again")).toBeVisible();
-    await expect(
-      page.getByText("Everything is within its limit."),
-    ).toBeVisible();
+    await expectNothingElseNeedsALook(page);
     await expect(
       page.getByText(/Last backup \w{3}, \w{3} \d{1,2}, \d{1,2}:\d\d [AP]M/),
     ).toBeVisible();
@@ -422,9 +436,9 @@ test("Confirm Neon is read when the page opens and on Read again, and never whil
 
 // Email, background jobs, file storage and Google:
 // - Each is a box (a section with that h2): "Email", "Background jobs", "File
-//   storage", "Google connection". Meters are named "Emails sent today", "Jobs
+//   storage", "Google accounts". Meters are named "Emails sent today", "Jobs
 //   run today" and "Files stored". One column on phones in the order Database,
-//   Email, Background jobs, File storage, Google connection, Backups; two
+//   Email, Background jobs, File storage, Google accounts, Backups; two
 //   columns on desktop, alternating, Database on the left.
 // - Jobs are today's (UTC) row in job_calls. Other specs add a few small
 //   stored files, so sizes here are large enough that theirs don't change the words.
@@ -439,11 +453,11 @@ const BOXES = [
   "Email",
   "Background jobs",
   "File storage",
-  "Google connection",
+  "Google accounts",
   "Backups",
 ];
 
-test("Confirm the system admin sees the email, background jobs, file storage and Google connection boxes", async ({
+test("Confirm the system admin sees the email, background jobs, file storage and Google accounts boxes", async ({
   page,
   shared,
 }, testInfo) => {
@@ -478,25 +492,17 @@ test("Confirm the system admin sees the email, background jobs, file storage and
     );
     await expect(storage.getByText("No monthly reset")).toBeVisible();
 
-    const google = box(page, "Google connection");
+    const google = box(page, "Google accounts");
     await expect(google.getByText("Sending account")).toBeVisible();
     await expect(google.getByText("Calendar account")).toBeVisible();
     await expect(google.getByText("Files account")).toBeVisible();
-    // Other specs may leave an address saved, which changes the words.
-    await expect(google.getByText(/^Not (connected|set up)$/)).toHaveCount(3);
+    await expect(google.getByText("Connected", { exact: true })).toHaveCount(3);
     await expect(google.getByText("Waiting to go out")).toBeVisible();
     await expect(google.getByText("Nothing waiting")).toBeVisible();
-    await expect(
-      google.getByText(
-        "An admin reconnects it in Settings › Google connection.",
-      ),
-    ).toBeVisible();
-    await expect(
-      google.getByRole("link", { name: "Google connection" }),
-    ).toHaveCount(0);
-    await expect(
-      page.getByText("Everything is within its limit."),
-    ).toBeVisible();
+    // Working accounts have nothing to run, and the box leads nowhere.
+    await expect(google.getByText(/pnpm google-account/)).toHaveCount(0);
+    await expect(google.getByRole("link")).toHaveCount(0);
+    await expectNothingElseNeedsALook(page);
 
     const at = [];
     for (const title of BOXES) at.push((await box(page, title).boundingBox())!);

@@ -10,13 +10,16 @@ import {
   chatMembers,
   chats,
   members,
+  messageSendingOff,
   notificationChoices,
   pushSubscriptions,
 } from "../db/schema.ts";
+import { whoHas } from "../features/check.ts";
 import { FORMER_MEMBER, loadNamesOrFormer } from "../members/name.ts";
 import { currentPushKey, usable } from "../notifications/push-refusals.ts";
 import { getPreference } from "../preferences.ts";
 import { whoMayUse } from "./access.ts";
+import { blockedBy, blocksBetween } from "./blocks.ts";
 
 // What HQ tells the messages service about one chat and one member: always
 // the whole of it, so a call that's repeated or late does no harm.
@@ -42,6 +45,15 @@ function periodsOf(rows: Row[]): ChatPerson["periods"] {
     }
   }
   return periods;
+}
+
+/** Whether a one-to-one takes messages: both can use Messages, and neither blocked the other. */
+async function takesMessages(db: Database, ids: string[]): Promise<boolean> {
+  if ((await whoMayUse(db, { memberIds: ids })).size < ids.length) return false;
+  const [one, ...others] = ids;
+  if (!one) return true;
+  const { blocked, blockers } = await blocksBetween(db, one, others);
+  return blocked.size + blockers.size === 0;
 }
 
 /** One chat's whole state, or null once the chat is deleted. */
@@ -93,7 +105,9 @@ export async function loadChatState(
       periods: periodsOf(theirs),
       lets:
         now && chat.permissions
-          ? letsFrom(chat.permissions, isAdmin, () => false)
+          ? letsFrom(chat.permissions, isAdmin, (thing) =>
+              now.reachedBy.includes(thing),
+            )
           : [],
     };
   });
@@ -108,9 +122,7 @@ export async function loadChatState(
     name: chat.name,
     description: chat.description,
     photo: chat.photoFileId,
-    takesMessages:
-      chat.kind !== "direct" ||
-      (await whoMayUse(db, { memberIds: ids })).size === ids.length,
+    takesMessages: chat.kind !== "direct" || (await takesMessages(db, ids)),
     everyone: chat.everyone,
     event,
     // The others see a new one only once someone writes in it. Whoever started
@@ -173,15 +185,22 @@ export async function loadMemberState(
         eq(notificationChoices.channel, "push"),
       ),
     );
+  const pushIsOn = Boolean(
+    (await whoHas(db, "push-notifications"))?.(memberId),
+  );
+  const [off] = await db
+    .select({ at: messageSendingOff.turnedOffAt })
+    .from(messageSendingOff)
+    .where(eq(messageSendingOff.memberId, memberId));
   return {
     version,
     name: named ? name : "",
     mayUse,
-    maySend: true,
+    maySend: !off,
     showSeen,
     showOnline,
-    blocked: [],
+    blocked: await blockedBy(db, memberId),
     devices,
-    push: choice?.enabled ?? true,
+    push: pushIsOn && (choice?.enabled ?? true),
   };
 }

@@ -3,6 +3,7 @@
 import { TZDate } from "@date-fns/tz";
 import { format, isSameDay } from "date-fns";
 import {
+  Ban,
   Bell,
   CalendarCheck,
   CalendarClock,
@@ -17,6 +18,7 @@ import {
   Clock,
   Ellipsis,
   FileText,
+  Flag,
   Folder,
   Inbox,
   ListChecks,
@@ -51,6 +53,7 @@ import {
 // One notification in the list.
 
 const ICONS: Record<NotificationIcon, LucideIcon> = {
+  ban: Ban,
   bell: Bell,
   "calendar-check": CalendarCheck,
   "calendar-clock": CalendarClock,
@@ -64,6 +67,7 @@ const ICONS: Record<NotificationIcon, LucideIcon> = {
   "clipboard-list": ClipboardList,
   clock: Clock,
   "file-text": FileText,
+  flag: Flag,
   folder: Folder,
   inbox: Inbox,
   "list-checks": ListChecks,

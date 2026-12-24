@@ -1,5 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import {
+  and,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
 import { z } from "zod";
 import { CHANGED_MEANWHILE } from "../../lib/event-changes.ts";
 import { changedPositionKey } from "../../lib/position-changes.ts";
@@ -17,6 +27,7 @@ import {
   terms,
 } from "../db/schema.ts";
 import { isPermission, PERMISSIONS } from "../permissions/list.ts";
+import { deleteEnded, giveHoldings, keepEnded } from "../position-holdings.ts";
 import { loadPositionNames } from "../position-names.ts";
 import { transitionsOn, syncTransition } from "../transitions.ts";
 import { changedSince } from "./changed-since.ts";
@@ -486,6 +497,8 @@ export const setPositionHolders = defineAction({
               positionId: z.uuid(),
               memberIds: z.array(z.uuid()).max(50),
               loaded: z.array(z.uuid()).optional(),
+              // Who, of those taken off, should never have held it.
+              addedByMistake: z.array(z.uuid()).max(50).optional(),
             })
             .strict(),
         )
@@ -542,14 +555,8 @@ export const setPositionHolders = defineAction({
       : [];
     if (known.length !== memberIds.length) throw new NotFound("That member");
 
-    await tx
-      .delete(positionHolders)
-      .where(
-        and(
-          eq(positionHolders.termId, term.id),
-          inArray(positionHolders.positionId, positionIds),
-        ),
-      );
+    const key = (h: { positionId: string; memberId: string }) =>
+      `${h.positionId} ${h.memberId}`;
     const rows = input.positions.flatMap((p) =>
       [...new Set(p.memberIds)].map((memberId) => ({
         positionId: p.positionId,
@@ -557,9 +564,33 @@ export const setPositionHolders = defineAction({
         termId: term.id,
       })),
     );
-    if (rows.length) {
-      await tx.insert(positionHolders).values(rows).onConflictDoNothing();
-    }
+    // Everyone but those chosen, who keep the day they were given it.
+    const gone = await tx
+      .delete(positionHolders)
+      .where(
+        and(
+          eq(positionHolders.termId, term.id),
+          inArray(positionHolders.positionId, positionIds),
+          ...input.positions.flatMap((p) =>
+            p.memberIds.length
+              ? or(
+                  ne(positionHolders.positionId, p.positionId),
+                  notInArray(positionHolders.memberId, p.memberIds),
+                )
+              : [],
+          ),
+        ),
+      )
+      .returning();
+    const mistakes = new Set(
+      input.positions.flatMap((p) =>
+        (p.addedByMistake ?? []).map((memberId) =>
+          key({ positionId: p.positionId, memberId }),
+        ),
+      ),
+    );
+    await keepEnded(tx, gone, (h) => mistakes.has(key(h)));
+    await giveHoldings(tx, rows);
     if (await transitionsOn(tx, actor.memberId)) {
       const called = await loadPositionNames(tx);
       for (const { id } of live) {
@@ -606,16 +637,14 @@ export const addHolders = defineAction({
       .from(members)
       .where(inArray(members.id, ids));
     if (known.length !== ids.length) throw new NotFound("That member");
-    await tx
-      .insert(positionHolders)
-      .values(
-        ids.map((memberId) => ({
-          positionId: position.id,
-          memberId,
-          termId: term.id,
-        })),
-      )
-      .onConflictDoNothing();
+    await giveHoldings(
+      tx,
+      ids.map((memberId) => ({
+        positionId: position.id,
+        memberId,
+        termId: term.id,
+      })),
+    );
     // Whether the ones added are in a transition, for the page to say so.
     const transition =
       (await transitionsOn(tx, actor.memberId)) &&
@@ -626,11 +655,20 @@ export const addHolders = defineAction({
     audit("Added holders to a position", "position", position),
 });
 
-/** Takes one person off a position for a term; past terms keep that they held it. */
+/**
+ * Takes one person off a position for a term, at once; other terms keep that
+ * they held it. When this one is running HQ keeps the dates they held it,
+ * unless they were added by mistake.
+ */
 export const removeHolder = defineAction({
   name: "groups.remove-holder",
   input: z
-    .object({ positionId: z.uuid(), termId: z.uuid(), memberId: z.uuid() })
+    .object({
+      positionId: z.uuid(),
+      termId: z.uuid(),
+      memberId: z.uuid(),
+      addedByMistake: z.boolean().optional(),
+    })
     .strict(),
   permission: PERMISSION,
   feature: FEATURE,
@@ -647,7 +685,8 @@ export const removeHolder = defineAction({
           eq(positionHolders.memberId, input.memberId),
         ),
       )
-      .returning({ memberId: positionHolders.memberId });
+      .returning();
+    if (!input.addedByMistake) await keepEnded(tx, gone);
     if (gone.length && (await transitionsOn(tx, actor.memberId))) {
       await syncTransition(tx, position, input.termId);
     }
@@ -656,6 +695,37 @@ export const removeHolder = defineAction({
   audit: (_input, position) =>
     position.removed
       ? audit("Removed a holder from a position", "position", position)
+      : null,
+});
+
+/**
+ * Takes away the record that someone held a position, for one who was added by
+ * mistake and nobody said so when taking them off. What anyone may do doesn't
+ * change.
+ */
+export const removeEndedHolding = defineAction({
+  name: "groups.remove-ended-holding",
+  input: z
+    .object({
+      positionId: z.uuid(),
+      termId: z.uuid(),
+      memberId: z.uuid(),
+      until: z.iso.date(),
+    })
+    .strict(),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }) => {
+    const position = await livePosition(tx, input.positionId);
+    return { ...position, removed: await deleteEnded(tx, input) };
+  },
+  audit: (_input, position) =>
+    position.removed
+      ? audit(
+          "Removed the record that someone held a position",
+          "position",
+          position,
+        )
       : null,
 });
 

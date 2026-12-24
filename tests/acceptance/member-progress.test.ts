@@ -81,16 +81,19 @@ async function world(over: { switchState?: string } = {}) {
   const lastYear = await insert(s.terms, {
     name: "Fall 2026",
     startsOn: "2026-08-24",
+    requirementsStartOn: "2026-08-24",
     endsOn: "2026-12-18",
   });
   const earlier = await insert(s.terms, {
     name: "Spring 2027",
     startsOn: "2027-01-19",
+    requirementsStartOn: "2027-01-19",
     endsOn: "2027-05-14",
   });
   const term = await insert(s.terms, {
     name: "Fall 2027",
     startsOn: "2027-09-01",
+    requirementsStartOn: "2027-09-01",
     endsOn: "2027-09-20",
     isCurrent: true,
   });

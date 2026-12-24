@@ -22,6 +22,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { AnnouncementAudience } from "../../lib/announcements.ts";
 import type { BlogFields, PostState, Readers } from "../../lib/blog.ts";
+import type { ReportedMessage } from "../../lib/messages/parts/reports.ts";
 import type { Repeat } from "../../lib/repeat.ts";
 import { ACTOR_KINDS } from "../audit-kinds.ts";
 import { now } from "../clock.ts";
@@ -74,7 +75,8 @@ export const members = pgTable(
     // import finds them instead of adding them again. No profile shows it.
     apoonlineId: text("apoonline_id").unique(),
     // The PNM class their APOonline record names, kept as written and shown in
-    // place of the one worked out from their terms. Null for everyone else.
+    // place of the one worked out from their terms, unless an officer corrected
+    // it (pnmClassCorrections). Null for everyone else.
     importedPnmClass: text("imported_pnm_class"),
     // The account they sign in with, once they have one.
     accountId: text("account_id")
@@ -286,6 +288,9 @@ export const terms = pgTable(
     startsOn: date("starts_on", { mode: "string" }).notNull(),
     // The term's last day, inclusive. Admins can change it.
     endsOn: date("ends_on", { mode: "string" }).notNull(),
+    // The day members start being measured against requirements. Null until
+    // officers choose it, and until then nobody is behind.
+    requirementsStartOn: date("requirements_start_on", { mode: "string" }),
     // The term screens show and edit by default. Permissions don't read
     // it: a term's dates decide whether its positions and grants count today.
     isCurrent: boolean("is_current").notNull().default(false),
@@ -413,10 +418,41 @@ export const positionHolders = pgTable(
     termId: uuid("term_id")
       .notNull()
       .references(() => terms.id),
+    // The day they were given it, which can be before the term begins. Null
+    // when that was before HQ kept it.
+    heldFrom: date("held_from"),
   },
   (t) => [
     primaryKey({ columns: [t.positionId, t.memberId, t.termId] }),
     index("position_holders_member_idx").on(t.memberId),
+  ],
+);
+
+/**
+ * Who was taken off a position while its term ran, and when: history to show,
+ * never a position they have. It's apart from `position_holders` so nothing
+ * that decides what someone may do or see can count it by accident.
+ */
+export const endedPositionHoldings = pgTable(
+  "ended_position_holdings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    positionId: uuid("position_id")
+      .notNull()
+      .references(() => positions.id),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id),
+    // Null when they were given it before HQ kept the day.
+    heldFrom: date("held_from"),
+    endedOn: date("ended_on").notNull(),
+  },
+  (t) => [
+    index("ended_position_holdings_member_idx").on(t.memberId),
+    index("ended_position_holdings_position_idx").on(t.positionId, t.termId),
   ],
 );
 
@@ -692,7 +728,13 @@ export const outbox = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'`),
+    // Decides who tries it next: a refusal raises it at once, waits can count,
+    // and a sweep that runs out of time sets it back to 0.
     attempts: integer("attempts").notNull().default(0),
+    // How often it really failed.
+    failures: integer("failures").notNull().default(0),
+    // Its last try only waited, such as for a daily limit to pass.
+    waiting: boolean("waiting").notNull().default(false),
     lastError: text("last_error"),
     // A delivery working on the row holds it until then, so two deliveries
     // at once don't both carry it out.
@@ -750,8 +792,36 @@ export const jobCalls = pgTable("job_calls", {
 // `account`.
 
 /**
- * One row per HQ Google account, made when an admin connects it. The refresh
- * token is encrypted (server/google/tokens.ts) and never leaves the server.
+ * What Google has said about the access each of HQ's own accounts has. The
+ * access itself is in the environment (server/google/accounts.ts). One row for
+ * each token since its first use, so a new one starts afresh, and a server
+ * still running with the old one can't say the new one ended.
+ */
+export const googleAccess = pgTable(
+  "google_access",
+  {
+    account: text("account").notNull(),
+    // SHA-256 of the client and the refresh token. Never the token.
+    tokenHash: text("token_hash").notNull(),
+    // Set when Google ended it. HQ makes no calls with it again, and the
+    // account's outbox rows wait for a new one.
+    brokenAt: timestamp("broken_at", { withTimezone: true }),
+    // Set when Google first refused a call for want of a permission.
+    refusedAt: timestamp("refused_at", { withTimezone: true }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.account, t.tokenHash] }),
+    check(
+      "google_access_account",
+      sql`${t.account} in ('sending', 'calendar', 'files')`,
+    ),
+  ],
+);
+
+/**
+ * Where the version before this one kept the accounts' access, encrypted.
+ * Nothing reads or writes it now. It stays until no server runs that version,
+ * and the release after this one drops it.
  */
 export const googleConnections = pgTable(
   "google_connections",
@@ -1376,7 +1446,13 @@ export const invitations = pgTable("invitations", {
   // Why the current link wasn't sent, when HQ knows. Read only while
   // expires_at is sent_at, which is what marks one as not sent.
   notSentReason: text("not_sent_reason").$type<
-    "removed" | "bouncing" | "no-email" | "expired" | "email-changed"
+    | "removed"
+    | "bouncing"
+    | "no-email"
+    | "expired"
+    | "too-late"
+    | "not-delivered"
+    | "email-changed"
   >(),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
@@ -1523,6 +1599,18 @@ export const lineFamilies = pgTable("line_families", {
   familyId: uuid("family_id")
     .notNull()
     .references(() => families.id, { onDelete: "cascade" }),
+});
+
+/**
+ * A PNM class an officer corrected, shown in place of the one imported or
+ * worked out. No row means there's no correction, so an import never undoes one.
+ */
+export const pnmClassCorrections = pgTable("pnm_class_corrections", {
+  memberId: uuid("member_id")
+    .primaryKey()
+    .references(() => members.id, { onDelete: "cascade" }),
+  // Null when the officer said they have no class.
+  termId: uuid("term_id").references(() => terms.id),
 });
 
 // The day a member's account type last changed part way through a term. No
@@ -2498,6 +2586,10 @@ export const sharedFiles = pgTable(
       .notNull()
       .defaultNow()
       .$defaultFn(now),
+    // When the adder's group of files that are told of together began, and
+    // when this one was; null for a file added before grouping.
+    noticeGroupAt: timestamp("notice_group_at", { withTimezone: true }),
+    announcedAt: timestamp("announced_at", { withTimezone: true }),
     // HQ's picture of a PDF's first page.
     thumbnailFileId: uuid("thumbnail_file_id").references(() => storedFiles.id),
     // Set while the daily check finds it no longer opens for anyone.
@@ -3291,6 +3383,24 @@ export const announcementDismissals = pgTable(
 );
 
 /**
+ * Everyone a posted announcement has ever been for, so adding people to it
+ * tells only the ones it hasn't reached. Someone taken off it stays here, and
+ * so does someone whose notification is gone.
+ */
+export const announcementReached = pgTable(
+  "announcement_reached",
+  {
+    announcementId: uuid("announcement_id")
+      .notNull()
+      .references(() => announcements.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.announcementId, t.memberId] })],
+);
+
+/**
  * An email an officer sent to a chosen group of members. Each copy's
  * sending is recorded in email_sends under the job "group-email:<id>".
  */
@@ -3834,6 +3944,7 @@ export const termStartChoices = pgTable(
 
 /** Who one of a chapter chat's settings lets do something. */
 type ChatAllows = "everyone" | "admins" | "some";
+type ChatThing = "write" | "react" | "add" | "pin" | "remove" | "edit";
 type SetBy = { memberId: string; at: string };
 
 /**
@@ -3867,16 +3978,12 @@ export const chats = pgTable(
     seriesId: uuid("series_id")
       .unique()
       .references(() => eventSeries.id, { onDelete: "set null" }),
-    // A chapter chat for the whole chapter.
+    // A chapter chat for every current member of the chapter.
     everyone: boolean("everyone").notNull().default(false),
+    // How many people a chapter chat is for who don't fit in it.
+    waiting: integer("waiting").notNull().default(0),
     // Chapter chats only.
-    permissions:
-      jsonb("permissions").$type<
-        Record<
-          "write" | "react" | "add" | "pin" | "remove" | "edit",
-          ChatAllows
-        >
-      >(),
+    permissions: jsonb("permissions").$type<Record<ChatThing, ChatAllows>>(),
     // Null: someone new sees nothing from before they joined. Otherwise when
     // that was turned on, and someone new sees messages from then on.
     earlierVisibleSince: timestamp("earlier_visible_since", {
@@ -3969,6 +4076,9 @@ export const chatMembers = pgTable(
       onDelete: "set null",
     }),
     isAdmin: boolean("is_admin").notNull().default(false),
+    // The settings of a chapter chat that are "some" and reach them, kept so a
+    // change to their groups, positions or account type can be told from none.
+    reachedBy: jsonb("reached_by").$type<ChatThing[]>().notNull().default([]),
     leftAt: timestamp("left_at", { withTimezone: true }),
     // "followed": HQ took them out of a chapter chat that stopped reaching them.
     leftHow: text("left_how", {
@@ -3988,9 +4098,178 @@ export const chatMembers = pgTable(
   ],
 );
 
+/** Who a chapter chat is for: one account type, group or position per row. */
+export const chatAudiences = pgTable(
+  "chat_audiences",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    chatId: uuid("chat_id")
+      .notNull()
+      .references(() => chats.id, { onDelete: "cascade" }),
+    accountTypeId: uuid("account_type_id").references(() => accountTypes.id),
+    groupId: uuid("group_id").references(() => groups.id),
+    positionId: uuid("position_id").references(() => positions.id),
+  },
+  (t) => [
+    check(
+      "chat_audiences_one",
+      sql`num_nonnulls(${t.accountTypeId}, ${t.groupId}, ${t.positionId}) = 1`,
+    ),
+    index("chat_audiences_chat_idx").on(t.chatId),
+  ],
+);
+
+/**
+ * Whom a chapter chat's setting lets besides its group admins, while it's
+ * "some": one account type, group or position per row. It counts only people
+ * in the chat.
+ */
+export const chatPermissionAudiences = pgTable(
+  "chat_permission_audiences",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    chatId: uuid("chat_id")
+      .notNull()
+      .references(() => chats.id, { onDelete: "cascade" }),
+    permission: text("permission", {
+      enum: ["write", "react", "add", "pin", "remove", "edit"],
+    }).notNull(),
+    accountTypeId: uuid("account_type_id").references(() => accountTypes.id),
+    groupId: uuid("group_id").references(() => groups.id),
+    positionId: uuid("position_id").references(() => positions.id),
+  },
+  (t) => [
+    check(
+      "chat_permission_audiences_permission",
+      sql`${t.permission} in ('write', 'react', 'add', 'pin', 'remove', 'edit')`,
+    ),
+    check(
+      "chat_permission_audiences_one",
+      sql`num_nonnulls(${t.accountTypeId}, ${t.groupId}, ${t.positionId}) = 1`,
+    ),
+    index("chat_permission_audiences_chat_idx").on(t.chatId),
+  ],
+);
+
+/** Who blocked whom in Messages. Only the one who did ever sees it. */
+export const messageBlocks = pgTable(
+  "message_blocks",
+  {
+    blockerMemberId: uuid("blocker_member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    blockedMemberId: uuid("blocked_member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.blockerMemberId, t.blockedMemberId] }),
+    index("message_blocks_blocked_idx").on(t.blockedMemberId),
+    check(
+      "message_blocks_someone_else",
+      sql`${t.blockerMemberId} <> ${t.blockedMemberId}`,
+    ),
+  ],
+);
+
 /**
  * Numbers what the messages service is told about members. Taken before
  * reading the member, so the service can tell an older state from a newer one
  * whatever order they arrive in.
  */
 export const messagesMemberVersion = pgSequence("messages_member_version");
+
+/** One of a group's details as it was when the group was reported. */
+export type ReportedDetail = {
+  value: string;
+  /** Who set it and when; null when HQ doesn't know. */
+  memberId: string | null;
+  at: string | null;
+};
+
+/**
+ * A message someone reported, with a copy of it and up to 10 before it, or a
+ * group's name, photo and description. The one place HQ holds what members
+ * wrote to each other. Deleted 12 months after it was made.
+ */
+export const messageReports = pgTable(
+  "message_reports",
+  {
+    // The id the browser made, so sending one twice makes one.
+    id: uuid("id").primaryKey().defaultRandom(),
+    kind: text("kind", { enum: ["message", "group"] }).notNull(),
+    chatId: uuid("chat_id").references(() => chats.id, {
+      onDelete: "set null",
+    }),
+    // Oldest first: the reported one is the last.
+    messages: jsonb("messages")
+      .$type<ReportedMessage[]>()
+      .notNull()
+      .default([]),
+    groupDetails:
+      jsonb("group_details").$type<
+        Partial<Record<"name" | "description" | "photo", ReportedDetail>>
+      >(),
+    reporterMemberId: uuid("reporter_member_id").references(() => members.id, {
+      onDelete: "set null",
+    }),
+    // Null for a group: whoever set its details is who that report is about.
+    reportedMemberId: uuid("reported_member_id").references(() => members.id, {
+      onDelete: "set null",
+    }),
+    reason: text("reason", {
+      enum: ["harassment", "unsafe", "spam", "other"],
+    }).notNull(),
+    note: text("note"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    messageRemovedAt: timestamp("message_removed_at", { withTimezone: true }),
+    messageRemovedByMemberId: uuid("message_removed_by_member_id").references(
+      () => members.id,
+      { onDelete: "set null" },
+    ),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    closedByMemberId: uuid("closed_by_member_id").references(() => members.id, {
+      onDelete: "set null",
+    }),
+    closingNote: text("closing_note"),
+  },
+  (t) => [
+    check(
+      "message_reports_kind",
+      sql`${t.kind} in ('message', 'group') and (${t.kind} = 'group') = (${t.groupDetails} is not null) and (${t.kind} = 'message') = (jsonb_array_length(${t.messages}) > 0)`,
+    ),
+    check(
+      "message_reports_reason",
+      sql`${t.reason} in ('harassment', 'unsafe', 'spam', 'other')`,
+    ),
+    check(
+      "message_reports_closed",
+      sql`${t.closedAt} is not null or (${t.closedByMemberId} is null and ${t.closingNote} is null)`,
+    ),
+  ],
+);
+
+/** Members who can't write messages, react or start chats until someone turns it back on. */
+export const messageSendingOff = pgTable("message_sending_off", {
+  memberId: uuid("member_id")
+    .primaryKey()
+    .references(() => members.id, { onDelete: "cascade" }),
+  turnedOffAt: timestamp("turned_off_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$defaultFn(now),
+  turnedOffByMemberId: uuid("turned_off_by_member_id").references(
+    () => members.id,
+    { onDelete: "set null" },
+  ),
+  reportId: uuid("report_id").references(() => messageReports.id, {
+    onDelete: "set null",
+  }),
+});

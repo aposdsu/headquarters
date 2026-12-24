@@ -1,4 +1,5 @@
 import { and, asc, count, eq, isNull, type SQL } from "drizzle-orm";
+import { heldToday } from "./audience.ts";
 import type { Database } from "./db/index.ts";
 import {
   accountTypes,
@@ -14,7 +15,8 @@ import {
   terms,
 } from "./db/schema.ts";
 import { loadMemberNames, memberName } from "./members/name.ts";
-import { PERMISSIONS } from "./permissions/list.ts";
+import { holdsOn } from "./permissions/check.ts";
+import { isPermission, PERMISSIONS } from "./permissions/list.ts";
 import { loadPositionNames } from "./position-names.ts";
 
 // Roles and grants, read for the Permissions pages. The permission check
@@ -64,7 +66,12 @@ export async function listRoles(db: Database): Promise<RoleRow[]> {
   const grantsOf = new Map(counts.map((c) => [c.roleId, c.n]));
   return rows.map((r) => ({
     ...r,
-    permissions: inListOrder((byRole.get(r.id) ?? []).map((p) => p.permission)),
+    // A name dropped from the list in code no longer means anything.
+    permissions: inListOrder(
+      (byRole.get(r.id) ?? [])
+        .map((p) => p.permission)
+        .filter((name) => isPermission(name)),
+    ),
     grantCount: grantsOf.get(r.id) ?? 0,
   }));
 }
@@ -179,12 +186,15 @@ export const holderKey = (h: { kind: HolderKind; id: string }) =>
  * Who each group, position and account type reaches in a term, keyed by
  * `holderKey`: the holders of its positions, the position's holders, and the
  * members whose type that term is the type or builds on it, as the
- * permission check counts them. A member reaches only themself.
+ * permission check counts them: in the term that includes today, a position
+ * handed over early reaches its next holders. A member reaches only themself.
  */
 export async function audiences(
   db: Database,
   termId: string,
 ): Promise<Map<string, string[]>> {
+  const [now, on] = await heldToday(db);
+  const day = now === termId ? on.day : undefined;
   const [held, typed, types] = await Promise.all([
     db
       .select({
@@ -194,8 +204,12 @@ export async function audiences(
       })
       .from(positionHolders)
       .innerJoin(positions, eq(positions.id, positionHolders.positionId))
+      .innerJoin(terms, eq(terms.id, positionHolders.termId))
       .where(
-        and(eq(positionHolders.termId, termId), isNull(positions.deletedAt)),
+        and(
+          day ? holdsOn(db, day) : eq(positionHolders.termId, termId),
+          isNull(positions.deletedAt),
+        ),
       ),
     db
       .select({

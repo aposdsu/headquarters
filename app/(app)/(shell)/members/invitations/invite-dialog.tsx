@@ -10,6 +10,7 @@ import { Select } from "@/components/ui/select";
 import { saidKeptFirst } from "@/lib/kept-first";
 import { within15s } from "@/lib/utils";
 import type { EmailOwner } from "@/server/invitations";
+import { sentOrWaits } from "../invitations-go-out";
 import { invite } from "./actions";
 import { EmailField } from "./email-form";
 
@@ -73,7 +74,13 @@ export function InviteDialog({
       const result = await within15s(invite({ id, ...fields }));
       if (result.ok) {
         if (!saidKeptFirst(result)) {
-          toast.success(`Invitation sent to ${result.data.name}.`);
+          toast.success(
+            sentOrWaits(
+              result.data,
+              result.email,
+              `Invitation sent to ${result.data.name}.`,
+            ),
+          );
         }
         onInvited(result.data.id);
         return;

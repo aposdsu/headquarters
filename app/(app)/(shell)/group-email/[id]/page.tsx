@@ -123,8 +123,8 @@ export default async function GroupEmailDetailPage({
                   HQ can&apos;t reach Gmail right now.
                 </p>
                 <p>
-                  It keeps trying and sends the rest once the Google connection
-                  works again. Admins see this on the System page.
+                  It keeps trying and sends the rest once email works again.
+                  Admins see this on the System page.
                 </p>
               </Flash>
             )}

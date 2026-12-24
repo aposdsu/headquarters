@@ -548,6 +548,32 @@ describe("Importing again", () => {
     });
     expect(await w.count("members")).toBe(1 + 2);
   });
+
+  it("Confirm the second of two rows with one APOonline ID is still a duplicate after the file was imported, and fills nothing in when it's imported again", async () => {
+    const w = await world();
+    const first = { id: randomUUID(), ...person() };
+    const twin = {
+      id: randomUUID(),
+      ...person({
+        "APOonline ID": first.apoonline["APOonline ID"]!,
+        "Phone Number": "(619) 555-0134",
+      }),
+    };
+    const rows = [first, twin];
+    expect(await w.importIt(rows)).toMatchObject({ data: { imported: 1 } });
+
+    const p = await w.preview(rows);
+    expect(p.data.rows.map((x: any) => x.result)).toEqual([
+      "existing",
+      "duplicate",
+    ]);
+    expect(p.data).toMatchObject({ ready: 0, existing: 1, fromFirstTry: 1 });
+    expect(await w.importIt(rows)).toMatchObject({
+      data: { imported: 0, updated: 0, skipped: 1 },
+    });
+    expect((await w.member(first.apoonline["APOonline ID"]!)).phone).toBeNull();
+    expect(await w.count("members")).toBe(1 + 1);
+  });
 });
 
 describe("Saving an export from an out-of-date preview", () => {
@@ -813,6 +839,25 @@ describe("PNM class", () => {
     });
     const c = await classes(w);
     expect(await c.profile(await idOf(w, first))).toBe("Fall 1987");
+  });
+
+  it("Confirm importing the export again leaves an officer's correction of a PNM class in place", async () => {
+    const w = await world();
+    const term = await w.insert(w.s.terms, fall2019);
+    const row = classOf("Fall 1987");
+    await w.importIt([row]);
+    const id = await idOf(w, row);
+    await w.insert(w.s.admins, { memberId: w.inviter.id });
+    const { correctPnmClass } = await load("@root/server/actions/pnm-class.ts");
+    const corrected = await correctPnmClass(
+      w.db,
+      { memberId: w.inviter.id },
+      { memberId: id, correction: { termId: term.id } },
+    );
+    expect(corrected.ok, JSON.stringify(corrected)).toBe(true);
+    expect(await w.importIt([row])).toMatchObject({ data: { updated: 1 } });
+    const c = await classes(w);
+    expect(await c.profile(id)).toBe("Fall 2019");
   });
 });
 

@@ -54,6 +54,7 @@ import type { DailyTask } from "../jobs/handlers.ts";
 import type { QStashClient } from "../jobs/qstash.ts";
 import {
   deliverSoon,
+  onlyWaits,
   OutOfTime,
   queuedWorkIn,
   queueSideEffect,
@@ -79,10 +80,9 @@ import {
   googleRequest,
   type GoogleDeps,
 } from "./client.ts";
-import { sameAddress } from "./connect.ts";
+import { googleAddress, sameAddress } from "./accounts.ts";
 import { getGoogleConnection } from "./tokens.ts";
 import { googleUrl } from "./urls.ts";
-import { GOOGLE_PAGE } from "./warning.ts";
 
 // Carries out the outbox rows that keep the chapter's Google calendars in
 // line with HQ (queued from server/calendars.ts), and the daily check that
@@ -174,8 +174,7 @@ async function remove(db: Database, deps: Deps, url: string) {
 const CalendarPayload = z.object({ calendarId: z.uuid() });
 
 /** The address of the calendar account HQ acts as now. */
-const connectedAddress = async (db: Database, deps: Deps) =>
-  (await getGoogleConnection(db, "calendar", deps.env))?.email ?? null;
+const connectedAddress = (deps: Deps) => googleAddress("calendar", deps.env);
 
 async function readCalendar(db: Database, id: string) {
   const [calendar] = await db
@@ -240,7 +239,7 @@ async function holding<T>(
   try {
     return await step();
   } catch (error) {
-    // The account needs reconnecting, which says nothing about this calendar.
+    // The account needs new access, which says nothing about this calendar.
     if (!(error instanceof GoogleConnectionBroken)) {
       await db
         .update(calendars)
@@ -490,10 +489,11 @@ async function leavePublic(
 
 /**
  * Which of several failures the work ends with: the one that's tried again
- * soonest. An ordinary failure is, then running out of time. The rest wait
- * until something else changes, so they never hide those.
+ * soonest. An ordinary failure is, then a limit, then running out of time. The
+ * rest wait until something else changes, so they never hide those.
  */
 const toThrow = (errors: unknown[]) =>
+  errors.find((error) => !onlyWaits(error)) ??
   errors.find((error) => !(error instanceof Waiting)) ??
   errors.find((error) => error instanceof OutOfTime) ??
   errors[0];
@@ -600,7 +600,7 @@ function createCalendar(deps: Deps): Handler {
     if (!calendar.googleCalendarId) {
       const { timeZone } = await getChapterSettings(db);
       await step("create", async () => {
-        const madeBy = await connectedAddress(db, deps);
+        const madeBy = connectedAddress(deps);
         const make = () =>
           request(db, deps, `${API}/calendars`, Made, {
             method: "POST",
@@ -665,7 +665,7 @@ function createPrivateCalendar(deps: Deps): Handler {
     if (!(await privateCalendarId(db))) {
       const settings = await getChapterSettings(db);
       await step("create", async () => {
-        const madeBy = await connectedAddress(db, deps);
+        const madeBy = connectedAddress(deps);
         const made = await makeLimited(
           db,
           deps,
@@ -861,25 +861,25 @@ const Copy = GoogleEvent.partial({ id: true }).extend({
     .optional(),
 });
 
-/** Google's copy of the event, or null when it has none there. */
-async function readCopy(
+/** Google's copy of the event, also a deleted one, or null when it never had one there. */
+async function readAnyCopy(
   db: Database,
   deps: GoogleDeps,
   googleCalendarId: string,
   googleId: string,
 ) {
   try {
-    const copy = await request(
-      db,
-      deps,
-      eventUrl(googleCalendarId, googleId),
-      Copy,
-    );
-    return copy.status === "cancelled" ? null : copy;
+    return await request(db, deps, eventUrl(googleCalendarId, googleId), Copy);
   } catch (error) {
     if (!isGone(error)) throw error;
     return null;
   }
+}
+
+/** Google's copy of the event, or null when it has none there. */
+async function readCopy(...where: Parameters<typeof readAnyCopy>) {
+  const copy = await readAnyCopy(...where);
+  return copy?.status === "cancelled" ? null : copy;
 }
 
 const answersIn = (copy: Awaited<ReturnType<typeof readCopy>>) =>
@@ -1267,9 +1267,18 @@ type SyncOptions = {
   makingCalendar?: boolean;
 };
 
-/** Google refused a write because its copy isn't the version HQ read anymore. */
+/** Google has a copy that wasn't there when HQ looked. */
+class CopyAppeared extends GoogleRequestFailed {
+  constructor() {
+    super(409, "duplicate");
+    this.name = "CopyAppeared";
+  }
+}
+
+/** What HQ read isn't what Google has anymore. */
 const isOutOfDate = (error: unknown) =>
-  error instanceof GoogleRequestFailed && error.status === 412;
+  error instanceof CopyAppeared ||
+  (error instanceof GoogleRequestFailed && error.status === 412);
 
 // A change saved while Google answers starts the event over, this many times
 // at most before the row is tried again later.
@@ -1452,13 +1461,17 @@ async function syncOnce(
   const details = googleBody(event, timeZone);
   const isCurrent = (now: EventRow) =>
     JSON.stringify(googleBody(now, timeZone)) === JSON.stringify(details);
+  const current = await settleCopies(db, deps, eventId, recorded, destination);
   /**
    * The event as Google should have it, with the answers it holds on
    * `calendar`, and whether that copy is still as HQ last sent it, so its guests
-   * have nothing new to hear.
+   * have nothing new to hear. A copy that only looks right doesn't count: someone
+   * may have typed the same into Google and told nobody.
    */
   const readyFor = async (calendar: string) => {
-    const copy = await readCopy(db, deps, calendar, googleId);
+    const found = await readAnyCopy(db, deps, calendar, googleId);
+    const isDeleted = found?.status === "cancelled";
+    const copy = isDeleted ? null : found;
     const kept = answersIn(copy);
     const attendees = (await attendeesOf(db, eventId)).map(
       ({ id, ...guest }) => ({
@@ -1475,10 +1488,15 @@ async function syncOnce(
       copy !== null &&
       last?.sentHash === sentHash(details, attendees) &&
       last.returnedHash === detailsHash(copy);
-    return { body: { ...details, attendees }, told, etag: copy?.etag };
+    return {
+      body: { ...details, attendees },
+      told,
+      etag: copy?.etag,
+      isDeleted,
+      isMissing: found === null,
+    };
   };
 
-  const current = await settleCopies(db, deps, eventId, recorded, destination);
   let told = false;
   if (current && current !== destination) {
     // Bound for a public calendar, it gets its details before anyone can read
@@ -1528,14 +1546,7 @@ async function syncOnce(
     isCurrent,
     // The guests hear of each change once.
     () =>
-      writeEvent(
-        db,
-        deps,
-        destination,
-        last.body,
-        !told && !last.told,
-        last.etag,
-      ),
+      writeEvent(db, deps, destination, last.body, !told && !last.told, last),
   );
   if (written !== "ready") {
     // Writing a cancelled event would invite its guests again. A copy moved
@@ -1578,14 +1589,14 @@ async function replaceCopy(
   googleCalendarId: string,
   body: InvitingBody,
   tellGuests: boolean,
-  etag?: string,
+  { etag, once }: { etag?: string; once?: boolean } = {},
 ): Promise<Written> {
   const answer = await request(
     db,
     deps,
     eventUrl(googleCalendarId, body.id, updatesTo(tellGuests)),
     Copy,
-    { method: "PUT", body, headers: etag ? { "If-Match": etag } : {} },
+    { method: "PUT", body, headers: etag ? { "If-Match": etag } : {}, once },
   );
   return writtenAs(body, answer);
 }
@@ -1604,14 +1615,9 @@ async function updateCopy(
 ): Promise<boolean> {
   const sending = await noteSending(db, eventId, googleCalendarId);
   try {
-    const written = await replaceCopy(
-      db,
-      deps,
-      googleCalendarId,
-      body,
-      true,
+    const written = await replaceCopy(db, deps, googleCalendarId, body, true, {
       etag,
-    );
+    });
     await rememberWrite(db, eventId, written);
   } catch (error) {
     if (hasEnded(error)) {
@@ -1697,29 +1703,44 @@ async function writeEvent(
   googleCalendarId: string,
   body: InvitingBody,
   tellGuests: boolean,
-  etag?: string,
+  {
+    etag,
+    isDeleted,
+    isMissing,
+  }: { etag?: string; isDeleted: boolean; isMissing: boolean },
 ): Promise<Written> {
-  const put = (match?: string) =>
-    replaceCopy(db, deps, googleCalendarId, body, tellGuests, match);
-  try {
-    return await put(etag);
-  } catch (error) {
-    if (!isGone(error)) throw error;
+  const put = (how: { etag?: string; once?: boolean }) =>
+    replaceCopy(db, deps, googleCalendarId, body, tellGuests, how);
+  // A deleted copy has a version too, but Google doesn't say whether it honors
+  // one there, so HQ sends none. After a 5xx, asking again could then bring the
+  // copy back twice and email the guests twice. It's asked once, and the next
+  // delivery looks at what's there first.
+  const bringBack = { once: true };
+  if (!isMissing) {
     try {
-      const answer = await request(
-        db,
-        deps,
-        calendarUrl(googleCalendarId, `/events${updatesTo(tellGuests)}`),
-        Copy,
-        { method: "POST", body },
-      );
-      return writtenAs(body, answer);
-    } catch (inner) {
-      // Google keeps a deleted event's id, so that copy is brought back.
-      if (!(inner instanceof GoogleRequestFailed && inner.status === 409))
-        throw inner;
-      return put();
+      return await put(isDeleted ? bringBack : { etag });
+    } catch (error) {
+      if (!isGone(error)) throw error;
     }
+  }
+  try {
+    const answer = await request(
+      db,
+      deps,
+      calendarUrl(googleCalendarId, `/events${updatesTo(tellGuests)}`),
+      Copy,
+      { method: "POST", body },
+    );
+    return writtenAs(body, answer);
+  } catch (error) {
+    if (!(error instanceof GoogleRequestFailed && error.status === 409))
+      throw error;
+    // It's there now: a 5xx came after Google had made it, or an earlier write
+    // landed late. The event starts over from that copy.
+    if (await isThere(db, deps, googleCalendarId, body.id))
+      throw new CopyAppeared();
+    // Google keeps a deleted event's id, so that copy is brought back.
+    return put(bringBack);
   }
 }
 
@@ -1850,7 +1871,7 @@ const provesGone = (found: Address, missing: Address, connected: Address) =>
  * when that's the account HQ acts as.
  */
 async function seesOneBy(db: Database, deps: Deps, madeBy: Address) {
-  const connected = await connectedAddress(db, deps);
+  const connected = connectedAddress(deps);
   const theirs = await db
     .select({ id: calendars.googleCalendarId, by: calendars.googleMadeBy })
     .from(calendars)
@@ -1959,34 +1980,19 @@ async function tellCalendarManagers(
     text,
     subject,
     href,
-    googleHref = href,
-  }: Record<"key" | "subject" | "href", string> & {
-    text: TextPart[];
-    /** Where it leads the ones who can also manage HQ's Google connection. */
-    googleHref?: string;
-  },
+  }: Record<"key" | "subject" | "href", string> & { text: TextPart[] },
 ) {
   const queued = await db.transaction(async (tx) => {
     const managers = [...(await holdersOf(tx, "manage-calendars"))];
-    const google = await holdersOf(tx, "manage-hqs-google-connection");
-    const notice = {
+    await sendNotificationToMembers(tx, managers, {
       key: `google-calendars-missing:${key}`,
       category: "system",
       kind: "google-calendars-missing",
       icon: "calendar-x",
       text,
       email: { subject },
-    } as const;
-    await sendNotificationToMembers(
-      tx,
-      managers.filter((id) => google.has(id)),
-      { ...notice, href: googleHref },
-    );
-    await sendNotificationToMembers(
-      tx,
-      managers.filter((id) => !google.has(id)),
-      { ...notice, href },
-    );
+      href,
+    });
     return queuedWorkIn(tx);
   });
   if (queued) await deliverSoon(deps.qstash);
@@ -2241,7 +2247,7 @@ export async function checkGoogleCalendars(
       }
     }
   }
-  const connected = await connectedAddress(db, deps);
+  const connected = connectedAddress(deps);
   // HQ's own private one is never enough by itself.
   const isReallyGone = (gone: Missing) =>
     owned.some(
@@ -2263,12 +2269,11 @@ export async function checkGoogleCalendars(
       key: `all:${first.since.toISOString()}`,
       text: [
         {
-          text: `HQ can't find ${which} in Google, so changes to ${some ? "their events" : "events"} don't show there. An admin can check that the right calendar account is connected, in Settings, under Google connection.`,
+          text: `HQ can't find ${which} in Google, so changes to ${some ? "their events" : "events"} don't show there. Ask the system admin to check that HQ uses the right calendar account.`,
         },
       ],
       subject: `HQ can't find ${some ? which : "its calendars"} in Google`,
       href: "/settings/chapter/calendars",
-      googleHref: GOOGLE_PAGE,
     });
   }
   if (connected) await keepMaker(db, owned, missing, connected);

@@ -21,6 +21,7 @@ import { auditLog, members } from "./db/schema.ts";
 import type { ActionResult, Actor } from "./actions/define.ts";
 import { familySight } from "./family-sight.ts";
 import { isOn } from "./features/check.ts";
+import { notOnReportsAbout } from "./messages/reports.ts";
 import { memberNameSql } from "./members/name.ts";
 import { can, loadAccess, type Access } from "./permissions/check.ts";
 import {
@@ -119,7 +120,7 @@ export async function listAuditLog(
   const q = query.parse(raw);
   const { timeZone } = await getChapterSettings(db);
   const kind = KINDS.find((k) => k.value === q.kind);
-  const where: SQL[] = [];
+  const where: SQL[] = [notOnReportsAbout(actor.memberId)];
   // Someone families or lines are hidden from isn't shown changes to them, nor
   // that there's anything hidden.
   const sight = await familySight(db, actor.memberId);
@@ -140,7 +141,7 @@ export async function listAuditLog(
   }
   if (q.from) where.push(gte(auditLog.at, chapterDayStart(q.from, timeZone)));
   if (q.to) where.push(lt(auditLog.at, chapterDayStart(q.to, timeZone, 1)));
-  const filter = where.length ? and(...where) : undefined;
+  const filter = and(...where);
 
   const limit = q.upTo ?? q.pageSize;
   const [entries, counted] = await Promise.all([

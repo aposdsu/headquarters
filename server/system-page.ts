@@ -17,21 +17,24 @@ import {
 } from "./database-hours.ts";
 import { newestBackupAt, OVERDUE_MS } from "./backups.ts";
 import type { Database } from "./db/index.ts";
+import { failedJobs } from "./jobs/failed-jobs.ts";
 import { countJobsWaiting } from "./jobs/stopped-jobs.ts";
 import { stopsOf } from "./stopped.ts";
 import { emailLimit } from "./email/limit.ts";
 import { emailsSentToday } from "./email/send.ts";
 import { errorsRefusedAt } from "./error-quota.ts";
+import type { GoogleAccount } from "./google/accounts.ts";
+import { tryNewAccess } from "./google/ask-again.ts";
 import {
   loadGoogleStatus,
   oldestWaiting,
   type AccountStatus,
 } from "./google/status.ts";
-import { googleKeyWorks, type GoogleAccount } from "./google/tokens.ts";
 import { cannotWork } from "./google/warning.ts";
 import { jobCallsToday } from "./jobs/routes.ts";
 import { logError } from "./log.ts";
 import { EMAILS_A_DAY, JOBS_A_DAY, STORAGE_BYTES } from "./meter-alerts.ts";
+import { messageUsage } from "./messages/usage.ts";
 import { loadPushStatus } from "./notifications/push-refusals.ts";
 import { getStorageUsed, getUnrecordedFiles } from "./storage/check.ts";
 
@@ -102,15 +105,25 @@ export { storageFigures } from "./meter-alerts.ts";
 /** What needs a look about one of HQ's Google accounts, if anything does. */
 function accountTrouble<A extends GoogleAccount>(
   account: A,
-  { state, cantSend }: Pick<AccountStatus, "state" | "cantSend">,
+  {
+    state,
+    cantSend,
+    waiting,
+  }: Pick<AccountStatus, "state" | "cantSend" | "waiting">,
 ) {
-  if (state === "broken" || state === "unreadable") {
-    return `${account}-disconnected` as const;
-  }
+  // Only once something needs it: a new chapter isn't asked to before.
+  if (state === "never")
+    return waiting > 0 && (`${account}-not-set-up` as const);
+  if (state === "broken") return `${account}-disconnected` as const;
   if (state === "refused") return `${account}-not-working` as const;
-  if (state === "wrong-account") return `${account}-wrong-account` as const;
   return cantSend === true && ("sending-cant-send" as const);
 }
+
+/**
+ * The jobs that keep failing, or null when they can't be read. Not one of the
+ * page's other readings: only the system admin may see it.
+ */
+export const readFailedJobs = (db: Database) => attempt(() => failedJobs(db));
 
 type Deps = { db: Database; fetch?: typeof fetch; env?: Env };
 
@@ -132,6 +145,7 @@ export function startSystemPage(deps: Deps) {
   const database = readDatabase(fetchImpl, env, readAt, timeZone);
 
   const google = attempt(async () => {
+    await tryNewAccess(db, { env, fetch: deps.fetch });
     const accounts = await loadGoogleStatus(db, env);
     const held = (["sending", "calendar"] as const).filter(
       (a) => accounts[a].waiting > 0,
@@ -218,6 +232,14 @@ export function startSystemPage(deps: Deps) {
     };
   }).then((r) => r ?? { read: false as const });
 
+  // Saved by the daily sweep, so nothing is asked of Cloudflare here. Null
+  // while Messages is off for everyone.
+  const messages = attempt(async () => ({
+    usage: await messageUsage(db, env),
+  })).then((r) =>
+    r ? r.usage : { read: false as const, why: "no-answer" as const },
+  );
+
   const push = attempt(async () => ({
     read: true as const,
     ...(await loadPushStatus(db, env)),
@@ -238,6 +260,7 @@ export function startSystemPage(deps: Deps) {
     unrecordedFiles,
     google,
     backups,
+    messages,
     push,
     errors,
   ]).then((readings) => {
@@ -251,6 +274,7 @@ export function startSystemPage(deps: Deps) {
       unrecordedFiles,
       google,
       backups,
+      messages,
       push,
       errors,
     ] = readings;
@@ -294,6 +318,11 @@ export function startSystemPage(deps: Deps) {
       !backups.read
         ? "backups-unreadable"
         : backups.overdue && "backup-overdue",
+      messages &&
+        (messages.read
+          ? messages.limits.some((l) => l.status !== "within-limit") &&
+            "messages-near-limit"
+          : messages.why === "no-answer" && "messages-unreadable"),
       push.read &&
         (push.keysWrong || push.refused.length > 0) &&
         "push-refused",
@@ -317,6 +346,7 @@ export function startSystemPage(deps: Deps) {
       unrecordedFiles,
       google,
       backups,
+      messages,
       push,
       errors,
       needsLook,
@@ -332,9 +362,8 @@ export function startSystemPage(deps: Deps) {
     storage,
     unrecordedFiles,
     google,
-    /** False when no Google account can be used or connected. */
-    googleKeyWorks: googleKeyWorks(env),
     backups,
+    messages,
     push,
     errors,
     all,

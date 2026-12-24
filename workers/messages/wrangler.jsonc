@@ -1,15 +1,22 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
+  // The live copy. The previews' copy is "dev" at the end, with a bucket, a
+  // secret and messages of its own.
   "name": "app-messages",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-17",
+  // Signing a file's address without waiting takes Node's own crypto.
+  "compatibility_flags": ["nodejs_compat"],
   "send_metrics": false,
+  "workers_dev": true,
   "durable_objects": {
     "bindings": [
       { "name": "CHAPTER", "class_name": "ChapterMessages" },
       { "name": "LINK_READER", "class_name": "LinkReader" },
     ],
   },
+  // For both copies. Add, rename or delete a class in a change of its own:
+  // Cloudflare can't go back to a version from before it.
   "exports": {
     "ChapterMessages": { "type": "durable-object", "storage": "sqlite" },
     "LinkReader": { "type": "durable-object", "storage": "sqlite" },
@@ -25,5 +32,21 @@
       "invocation_logs": false,
     },
     "traces": { "enabled": false },
+  },
+  "env": {
+    // Goes online as "app-messages-dev". Wrangler doesn't pass bindings and
+    // secrets on to a second copy, so they're listed again.
+    "dev": {
+      "durable_objects": {
+        "bindings": [
+          { "name": "CHAPTER", "class_name": "ChapterMessages" },
+          { "name": "LINK_READER", "class_name": "LinkReader" },
+        ],
+      },
+      "r2_buckets": [
+        { "binding": "FILES", "bucket_name": "app-messages-files-dev" },
+      ],
+      "secrets": { "required": ["MESSAGES_SECRET"] },
+    },
   },
 }

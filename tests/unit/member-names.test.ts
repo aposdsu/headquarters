@@ -59,10 +59,9 @@ const RECORD = [
   "server/term-review.ts › loadReviewRows",
   "server/term-review.ts › saves",
   "server/transitions.ts › loadTransition",
-  // Who removed someone, added an admin or connected Google may be gone since.
+  // Who removed someone, or added an admin may be gone since.
   "server/members/removal.ts › listRemoved",
   "server/roles.ts › listAdmins",
-  "server/google/status.ts › loadGoogleStatus",
 ];
 
 /** Only names people who are still in the chapter, or removed but not deleted. */
@@ -86,6 +85,7 @@ const HERE = [
   "server/dues.ts › owesRows",
   "server/dues.ts › treasurerName",
   "server/dues.ts › whoOwesReport",
+  "server/email/message-unread.ts › createEmailJob",
   "server/email/weekly-events.ts › weeklyEventsHandlers",
   "server/features/command.ts › candidates",
   "server/features/store.ts › loadAudience",
@@ -117,7 +117,7 @@ const HERE = [
 /** Who is doing it, or what an email, a notification or the audit log says as it happens. */
 const AS_IT_HAPPENS = [
   "server/actions/admins.ts › nameOf",
-  "server/actions/announcements.ts › publish",
+  "server/actions/announcements.ts › notify",
   "server/actions/blog.ts › sendBackBlogPost",
   "server/actions/blog.ts › tellPublishers",
   "server/actions/closing.ts › saveDecisions",
@@ -155,9 +155,9 @@ const AS_IT_HAPPENS = [
   "server/actions/officer-table.ts › named",
   "server/actions/onboarding.ts › acceptInvitation",
   "server/actions/onboarding.ts › advance",
+  "server/actions/pnm-class.ts › correctPnmClass",
   "server/actions/requirements.ts › adjusted",
   "server/actions/roles.ts › holderName",
-  "server/actions/shared-files.ts › putInList",
   "server/actions/tasks.ts › lockSubmission",
   "server/actions/tasks.ts › reopenSubmission",
   "server/actions/tasks.ts › sendBackSubmission",
@@ -170,10 +170,12 @@ const AS_IT_HAPPENS = [
   "server/dues-tasks.ts › tellOverpaid",
   "server/email-change.ts › recipient",
   "server/email/event-cancelled.ts › sendEventCancelledEmails",
+  "server/email/google-sign-in.ts › sendGoogleSignInEmail",
   "server/email/group-email.ts › groupEmailCopies",
   "server/email/invite.ts › emailInvitation",
   "server/email/invite.ts › inviterName",
   "server/email/password-changed.ts › sendPasswordChangedEmail",
+  "server/email/password-reset.ts › officerName",
   "server/email/two-step-reset.ts › sendTwoStepResetEmail",
   "server/event-edits.ts › whatChanged",
   "server/late-fees.ts › addLateFees",
@@ -182,8 +184,11 @@ const AS_IT_HAPPENS = [
   "server/notifications/email.ts › createNotificationEmailHandler",
   "server/notifications/event-changed.ts › sendEventChangedNotices",
   "server/permissions/givers.ts › giversOnly",
+  "server/recovery.ts › addFirstMember",
+  "server/recovery.ts › renewFirstMemberLink",
   "server/suggestions.ts › tellEditors",
   "server/term-start.ts › carryHolders",
+  "server/shared-files/notices.ts › sendFileNotice",
 ];
 
 /** Checks for a deleted account itself. */

@@ -16,7 +16,6 @@ import {
   CALENDAR_DELETE_KIND,
   PRIVATE_CALENDAR_ROW,
 } from "@/server/calendars.ts";
-import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import { plainText, type TextPart } from "@/server/notifications/model.ts";
 import { shownKinds } from "@/server/notifications/preferences.ts";
@@ -27,6 +26,7 @@ import {
 } from "../acceptance/fake-google-calendar-api.ts";
 import { createFakeQstash } from "../acceptance/fake-qstash.ts";
 import { createTestDb } from "../support/db.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 // What HQ does about a calendar Google can't find. A 404 also means that the
 // account can't see it, and Google says to ask again, so one answer never makes
@@ -36,7 +36,7 @@ const example = (name: string) =>
   readFileSync(
     path.join(
       import.meta.dirname,
-      "../support/service-answers/calendar",
+      "../../server/mocks/answers/calendar",
       `${name}.json`,
     ),
     "utf8",
@@ -45,8 +45,8 @@ const NOT_FOUND = { status: 404, body: example("error-404-not-found") };
 const DELETED = { status: 410, body: example("error-410-already-deleted") };
 const TROUBLE = { status: 500, body: example("error-500") };
 
-const env = {
-  GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
+const env: Record<string, string> = {
+  ...accountSetting("calendar", "calendar@example.test"),
   GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
   GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
 };
@@ -135,7 +135,7 @@ beforeEach(async () => {
       state: "everyone" as const,
     })),
   );
-  await connect("calendar@example.test");
+  connect("calendar@example.test");
 });
 afterEach(async () => {
   unpinClock();
@@ -147,18 +147,9 @@ afterEach(async () => {
   clearSwitchCache();
 });
 
-/** Connects the calendar account at this address in place of any before. */
+/** Has the calendar account at this address in place of any before. */
 const connect = (email: string) =>
-  saveGoogleConnection(
-    t.db,
-    {
-      account: "calendar",
-      email,
-      refreshToken: "calendar-refresh-token",
-      scopes: ["https://www.googleapis.com/auth/calendar"],
-    },
-    env,
-  );
+  void Object.assign(env, accountSetting("calendar", email));
 
 /** The daily check's hour, this many days on. */
 function day(n: number) {
@@ -296,10 +287,9 @@ it("makes none when the account can't see any of them, however long, and says on
   expect(made).toBe(2);
   expect(await googleIds()).toEqual(before);
   expect([...new Set(await told())]).toEqual([
-    "HQ can't find any of its calendars in Google, so changes to events don't show there. An admin can check that the right calendar account is connected, in Settings, under Google connection.",
+    "HQ can't find any of its calendars in Google, so changes to events don't show there. Ask the system admin to check that HQ uses the right calendar account.",
   ]);
 
-  // It leads to the Google connection page only for someone who can open it.
   const hrefs = Object.fromEntries(
     (await t.db.select().from(s.notifications)).map((n) => [
       n.memberId,
@@ -307,7 +297,7 @@ it("makes none when the account can't see any of them, however long, and says on
     ]),
   );
   expect(hrefs).toEqual({
-    [admin.memberId]: "/settings/chapter/google",
+    [admin.memberId]: "/settings/chapter/calendars",
     [officer]: "/settings/chapter/calendars",
   });
 
@@ -320,7 +310,7 @@ it("makes none when the account can't see any of them, however long, and says on
 it("isn't talked into it by a calendar another account made, even before the first check", async () => {
   await calendarsFor("Service", "Leadership");
   const before = await googleIds();
-  await connect("other@example.test");
+  connect("other@example.test");
   instead.set("Service", NOT_FOUND);
   instead.set("Leadership", NOT_FOUND);
   // One that was waiting is made there at once.
@@ -335,11 +325,11 @@ it("isn't talked into it by a calendar another account made, even before the fir
   expect(made).toBe(3);
   expect(await googleIds()).toMatchObject(before);
   expect(await told()).toEqual([
-    "HQ can't find some of its calendars in Google, so changes to their events don't show there. An admin can check that the right calendar account is connected, in Settings, under Google connection.",
+    "HQ can't find some of its calendars in Google, so changes to their events don't show there. Ask the system admin to check that HQ uses the right calendar account.",
   ]);
 
   // The first account again: Google finds those two, and not the third.
-  await connect("Calendar@example.test");
+  connect("Calendar@example.test");
   instead.clear();
   instead.set("Fellowship", NOT_FOUND);
   for (const n of [6, 7, 8, 9]) await check(n);
@@ -441,7 +431,7 @@ it("leaves them so while one deleted in HQ without a maker can't be found either
 
 it("goes by the new account once calendars are handed over to it", async () => {
   await calendarsFor("Service", "Leadership");
-  await connect("new@example.test");
+  connect("new@example.test");
   await check(1);
   expect(await makers()).toEqual({
     Service: "new@example.test",
@@ -521,7 +511,7 @@ it("stops trying to delete it once Google has said on three days that it isn't t
 
 it("goes on trying to delete it while another account is connected", async () => {
   await deletedWhileMissing();
-  await connect("other@example.test");
+  connect("other@example.test");
   for (const n of [1, 2, 3, 4, 5]) await sweep(n);
   expect(await deletesLeft()).toBe(1);
 });

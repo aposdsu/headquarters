@@ -79,6 +79,9 @@ const COLUMNS: Record<string, string> = {
   "grants.approver_member_id": "Never set: approval of grants isn't built.",
   "position_overrides.set_by_member_id": did,
   "position_holders.member_id": "Positions they held in terms that have ended.",
+  "ended_position_holdings.member_id":
+    "Positions they were taken off while the term ran, with the ones they held in terms that have ended.",
+  "pnm_class_corrections.member_id": CLEARED,
   "position_transitions.completed_by_member_id": did,
   "position_transition_steps.done_by_member_id": did,
   "term_starts.reviewed_by_member_id": did,
@@ -127,6 +130,7 @@ const COLUMNS: Record<string, string> = {
   "member_busy_sync.member_id": CLEARED,
   "member_busy_times.member_id": CLEARED,
   "announcement_dismissals.member_id": CLEARED,
+  "announcement_reached.member_id": CLEARED,
   "shared_file_stars.member_id": CLEARED,
   "link_reads.member_id": CLEARED,
   // Settings that chose people by name.
@@ -237,6 +241,22 @@ const COLUMNS: Record<string, string> = {
     "Their place in their chats, as Former member, so what they wrote can be found and erased.",
   "chat_members.added_by_member_id":
     "Who added someone to a chat, as Former member.",
+  "chat_members.reached_by": nobody,
+  "message_reports.messages":
+    "What was reported, with only ids for who wrote it. Deleted 12 months after the report was made, whoever leaves.",
+  "message_reports.group_details":
+    "A reported group's name and description, with only ids for who set them.",
+  "message_reports.reporter_member_id":
+    "Reads Former member. The report is deleted 12 months after it was made.",
+  "message_reports.reported_member_id":
+    "Reads Former member. The report is deleted 12 months after it was made.",
+  "message_reports.message_removed_by_member_id": did,
+  "message_reports.closed_by_member_id": did,
+  "message_sending_off.member_id":
+    "An id and a date. It goes when sending is turned back on.",
+  "message_sending_off.turned_off_by_member_id": did,
+  "message_blocks.blocker_member_id": CLEARED,
+  "message_blocks.blocked_member_id": CLEARED,
   "audit_log.actor_member_id": "The record of changes.",
   "email_sends.address": "Their address is replaced, so totals still count it.",
   "outbox.payload":
@@ -508,6 +528,7 @@ async function fillEverything() {
     enabled: false,
   });
   await add(s.notificationSeen, { memberId, seenAt: AT });
+  await add(s.pnmClassCorrections, { memberId, termId: ids.term });
   await add(s.pushSubscriptions, {
     memberId,
     endpoint: secret("endpoint"),
@@ -518,6 +539,14 @@ async function fillEverything() {
     memberId,
     name: "home",
     value: secret("preference"),
+  });
+  await add(s.messageBlocks, {
+    blockerMemberId: memberId,
+    blockedMemberId: maya,
+  });
+  await add(s.messageBlocks, {
+    blockerMemberId: sam,
+    blockedMemberId: memberId,
   });
   await add(s.officerTableViews, { memberId, columns: [secret("column")] });
   await add(s.savedFilters, {
@@ -600,6 +629,10 @@ async function fillEverything() {
     },
   });
   await add(s.announcementDismissals, {
+    announcementId: announcement.id,
+    memberId,
+  });
+  await add(s.announcementReached, {
     announcementId: announcement.id,
     memberId,
   });
@@ -1177,11 +1210,30 @@ describe("deleting an account", () => {
         [next.id, sam],
       ].sort(),
     );
-    const organiser = (starts: Date) =>
-      organiserOf(t.db, { organiserId: jordan, starts });
-    expect(await organiser(next.startsAt)).toEqual({ name: "Former member" });
+    const organiser = (starts: Date, organiserId = jordan) =>
+      organiserOf(t.db, { organiserId, starts });
+    expect(await organiser(next.startsAt)).toEqual({
+      name: "Former member",
+      inChapter: false,
+    });
     expect(await organiser(past[0]!.startsAt)).toEqual({
       name: "Jordan Quillfeather",
+      inChapter: false,
+    });
+
+    // Someone removed from the chapter keeps their name, and has left it too.
+    const named = { name: "Sam Ortiz" };
+    expect(await organiser(next.startsAt, sam)).toEqual({
+      ...named,
+      inChapter: true,
+    });
+    await t.db
+      .update(s.members)
+      .set({ removedAt: AT })
+      .where(eq(s.members.id, sam));
+    expect(await organiser(next.startsAt, sam)).toEqual({
+      ...named,
+      inChapter: false,
     });
   });
 

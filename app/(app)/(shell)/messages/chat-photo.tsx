@@ -1,7 +1,7 @@
 "use client";
 
 import { Users } from "lucide-react";
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import { FormerMemberAvatar, MemberAvatar } from "@/components/ui/avatar";
 import type { ChatView, PersonView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
@@ -17,8 +17,14 @@ const SIZE = {
   header: "min(2.5rem, 13vw)",
   /** On a chat's page, 104px. */
   page: "min(6.5rem, 40vw)",
+  /** Where it's changed, 64px. */
+  edit: "min(4rem, 20vw)",
+  /** On a photo listed on a chat's page, 26px. */
+  tile: "min(1.625rem, 8vw)",
   /** Beside a message, 30px. */
   message: "min(1.875rem, 9vw)",
+  /** Under a message, for who has seen it, 18px. */
+  seen: "min(1.125rem, 6vw)",
 };
 export type PhotoSize = keyof typeof SIZE;
 
@@ -37,9 +43,12 @@ const initialsOf = (name: string) =>
 export function PersonPhoto({
   memberId,
   size,
+  withDot = false,
 }: {
   memberId: string;
   size: PhotoSize;
+  /** Whether it shows that they're online: only where that's looked for. */
+  withDot?: boolean;
 }) {
   const { parts } = useMessages();
   return (
@@ -49,9 +58,11 @@ export function PersonPhoto({
       style={sized(SIZE[size])}
     >
       <Face memberId={memberId} />
-      {parts.map(
-        ({ OnPhoto }, i) => OnPhoto && <OnPhoto key={i} memberId={memberId} />,
-      )}
+      {withDot &&
+        parts.map(
+          ({ OnPhoto }, i) =>
+            OnPhoto && <OnPhoto key={i} memberId={memberId} />,
+        )}
     </span>
   );
 }
@@ -80,16 +91,22 @@ function Face({
 
 /** A chat's photo: the other person's, the one someone set, or its first two people. */
 export function ChatPhoto({ chat, size }: { chat: ChatView; size: PhotoSize }) {
-  const { me } = useMessages();
+  const { me, model } = useMessages();
+  /** One that doesn't load gives way to the first two people. */
+  const [failed, setFailed] = useState<string | null>(null);
   if (chat.kind === "direct" && chat.first[0])
-    return <PersonPhoto memberId={chat.first[0].memberId} size={size} />;
-  if (chat.photo) {
+    return (
+      <PersonPhoto memberId={chat.first[0].memberId} size={size} withDot />
+    );
+  if (chat.photo && failed !== chat.photo.address) {
+    const { address } = chat.photo;
     return (
       <span aria-hidden className="flex shrink-0" style={sized(SIZE[size])}>
         <MemberAvatar
           size={40}
           initials=""
-          photoUrl={chat.photo.address}
+          photoUrl={model.fileUrl(address)}
+          onPhotoFailed={() => setFailed(address)}
           className={CIRCLE}
         />
       </span>

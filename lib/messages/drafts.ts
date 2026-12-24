@@ -8,6 +8,7 @@
 
 import { KEPT_FOR_MS } from "../kept-forms.ts";
 import type { CommandOf } from "./contract.ts";
+import type { FileView } from "./shapes.ts";
 
 /** A message the service hasn't answered yet, with all it takes to send it again. */
 export type UnsentMessage = {
@@ -21,13 +22,19 @@ export type UnsentMessage = {
       "type" | "requestId" | "chatId" | "messageId" | "text"
     >
   >;
+  /** What the files it names are, to draw their space until it has gone. */
+  files?: FileView[];
   at: number;
   state: "sending" | "waiting" | "failed";
 };
 
+export type Picked = Readonly<Record<string, Readonly<Record<string, string>>>>;
+
 export type Typed = {
   /** What's in each chat's box, by the chat's id. */
   drafts: Readonly<Record<string, string>>;
+  /** Whom they picked for each name in a draft, by chat: two can have one name. */
+  picked?: Picked;
   /** In the order they were written. */
   unsent: readonly UnsentMessage[];
 };
@@ -49,14 +56,15 @@ let forgotten = false;
 export function keepTyped(
   store: Store,
   owner: string,
-  { drafts, unsent }: Typed,
+  { drafts, unsent, picked }: Typed,
   now = Date.now(),
 ) {
   if (forgotten) return;
   const before = read(store);
   // Typing on after being signed out doesn't start the half hour again.
   const until = before?.owner === owner ? before.until : null;
-  const typed = until !== null && now >= until ? NOTHING : { drafts, unsent };
+  const typed =
+    until !== null && now >= until ? NOTHING : { drafts, unsent, picked };
   write(store, { owner, until, ...typed });
 }
 
@@ -76,7 +84,8 @@ export function readTyped(
     return NOTHING;
   }
   if (kept.until !== null) write(store, { ...kept, until: null });
-  return { drafts: kept.drafts, unsent: kept.unsent };
+  const { drafts, unsent, picked } = kept;
+  return { drafts, unsent, ...(picked && { picked }) };
 }
 
 /** Starts the half hour, once: the member's session has ended. */

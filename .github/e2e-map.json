@@ -33,7 +33,12 @@
     "leaving-forms",
     "shell-keyboard-focus"
   ],
-  "app/(app)/(shell)/blog": ["blog", "file-picker-focus", "focus-rings"],
+  "app/(app)/(shell)/blog": [
+    "blog",
+    "file-picker-focus",
+    "focus-rings",
+    "loading-screens"
+  ],
   "app/(app)/(shell)/calendar": ["ended-session-links", "events-calendar"],
   "app/(app)/(shell)/closing-queue": [
     "closing",
@@ -51,6 +56,7 @@
     "closing",
     "ended-session-links",
     "event-actions",
+    "event-chats",
     "event-files",
     "event-minutes",
     "events",
@@ -58,6 +64,7 @@
     "file-picker-focus",
     "find-a-time",
     "focus-rings",
+    "form-uploads",
     "guests",
     "home-blocks",
     "hq-tasks",
@@ -68,6 +75,7 @@
     "shell-keyboard-focus",
     "sign-out-drafts",
     "signed-out-forms",
+    "signed-out-lists",
     "stored-files",
     "subscribed-calendars",
     "suggested-events",
@@ -91,11 +99,14 @@
     "shell-keyboard-focus"
   ],
   "app/(app)/(shell)/groups": [
+    "chapter-chats-people",
     "ended-session-links",
     "groups-and-positions",
     "loading-screens",
+    "messages-live",
     "position-overrides",
     "position-page",
+    "search",
     "transitions",
     "who-gives-permissions"
   ],
@@ -112,6 +123,8 @@
     "graduation",
     "groups-and-positions",
     "invitations",
+    "leaving-flows",
+    "leaving-forms",
     "loading-screens",
     "member-filters",
     "member-progress",
@@ -125,13 +138,17 @@
     "profile-photo",
     "remove-members",
     "roster",
+    "search",
     "shell-keyboard-focus",
     "sign-in-email-change",
     "signed-out-forms",
     "toast-position",
     "two-step-reset"
   ],
-  "app/(app)/(shell)/members/family-tree": ["family-tree"],
+  "app/(app)/(shell)/members/family-tree": [
+    "buttons-and-dialogs",
+    "family-tree"
+  ],
   "app/(app)/(shell)/members/import": [
     "apoonline-import",
     "loading-screens",
@@ -140,11 +157,28 @@
   "app/(app)/(shell)/members/invitations": ["invitations"],
   "app/(app)/(shell)/members/update": ["file-picker-focus", "member-update"],
   "app/(app)/(shell)/menu": ["shell-navigation"],
+  "app/(app)/(shell)/message-reports": [
+    "message-reports",
+    "messages-live-files"
+  ],
   "app/(app)/(shell)/messages": [
+    "chapter-chats-people",
+    "event-chats",
+    "message-blocks",
     "message-event-cards",
     "message-groups",
+    "messages-changes",
+    "messages-emoji",
+    "messages-links",
     "messages-live",
-    "messages-page"
+    "messages-live-changes",
+    "messages-live-files",
+    "messages-live-links",
+    "messages-live-permissions",
+    "messages-live-search",
+    "messages-measure",
+    "messages-page",
+    "messages-search"
   ],
   "app/(app)/(shell)/money": [
     "budgets",
@@ -167,7 +201,7 @@
     "shared-files",
     "store"
   ],
-  "app/(app)/(shell)/owe": ["dues", "dues-changes", "store"],
+  "app/(app)/(shell)/owe": ["dues", "dues-changes", "form-uploads", "store"],
   "app/(app)/(shell)/permissions": [
     "admin-role",
     "feature-switches-page",
@@ -199,6 +233,7 @@
     "ended-session-links",
     "form-review",
     "keep-unsaved-work",
+    "leaving-forms",
     "percentage-progress",
     "progress-details",
     "requirement-progress",
@@ -221,7 +256,6 @@
     "chair-credit",
     "chapter-settings",
     "failed-pages",
-    "google-connection",
     "hq-tasks",
     "notifications",
     "notifications-filter",
@@ -235,6 +269,7 @@
   "app/(app)/(shell)/settings/account": [
     "flash",
     "google-sign-in",
+    "messages-live",
     "push-notifications",
     "sign-in",
     "sign-in-email-change",
@@ -245,7 +280,8 @@
   "app/(app)/(shell)/settings/chapter/account-types": [
     "account-types",
     "graduation",
-    "keep-unsaved-work"
+    "keep-unsaved-work",
+    "who-gives-permissions"
   ],
   "app/(app)/(shell)/settings/chapter/blog": ["blog"],
   "app/(app)/(shell)/settings/chapter/calendars": [
@@ -267,11 +303,6 @@
     "chapter-settings",
     "file-picker-focus",
     "percentage-progress",
-    "workspace-domain"
-  ],
-  "app/(app)/(shell)/settings/chapter/google": [
-    "google-connection",
-    "stopped-work",
     "workspace-domain"
   ],
   "app/(app)/(shell)/settings/chapter/money": ["chapter-settings", "late-fees"],
@@ -306,6 +337,7 @@
   "app/(app)/(shell)/settings/privacy": [
     "delete-account",
     "loading-screens",
+    "message-blocks",
     "messages-page",
     "notifications",
     "posthog"
@@ -318,6 +350,7 @@
   "app/(app)/(shell)/store": [
     "file-picker-focus",
     "keep-unsaved-work",
+    "leaving-forms",
     "store"
   ],
   "app/(app)/(shell)/tasks": [
@@ -330,6 +363,8 @@
     "member-progress",
     "percentage-progress",
     "progress-details",
+    "save-again",
+    "signed-out-rows",
     "task-forms",
     "tasks",
     "transitions",
@@ -350,21 +385,36 @@
     "sign-out-drafts"
   ],
   "app/(app)/system": [
+    "early-press",
     "ended-session-links",
     "error-check",
     "failed-pages",
     "feature-switches-page",
+    "forms-without-javascript",
+    "google-accounts",
     "loading-screens",
+    "messages-live",
+    "push-notifications",
     "shared-files-upload",
-    "stored-files",
+    "sign-out-drafts",
     "stopped-work",
+    "stored-files",
     "system-admin-login",
     "system-page",
     "system-page-access",
     "system-settings",
-    "two-step-reset"
+    "two-step-reset",
+    "two-step-sign-in",
+    "workspace-domain"
   ],
-  "app/(app)/welcome": ["onboarding"],
+  "app/(app)/welcome": [
+    "announcements-popups-onboarding",
+    "early-press",
+    "ended-session-links",
+    "forms-without-javascript",
+    "onboarding",
+    "two-step-sign-in"
+  ],
   "app/.": [
     "about-privacy",
     "failed-pages",
@@ -385,7 +435,6 @@
   "app/api/email-state": ["stopped-work"],
   "app/api/error-check": ["error-check"],
   "app/api/event-minutes": ["event-minutes"],
-  "app/api/google": ["calendar-connection", "google-connection"],
   "app/api/google-sign-in": ["google-sign-in"],
   "app/api/invitations-from": ["member-update", "people-import"],
   "app/api/jobs": [],
@@ -394,9 +443,10 @@
   "app/api/notifications": ["notifications-live"],
   "app/api/search": ["search"],
   "app/api/shared-files": ["shared-files", "shared-files-preview"],
+  "app/api/version": [],
   "app/blog-public": ["blog"],
   "app/check-in": ["check-in", "signed-out-forms"],
-  "app/confirm-email": ["sign-in-email-change"],
+  "app/confirm-email": ["messages-live", "sign-in-email-change"],
   "app/design": [],
   "app/forgot-password": ["sign-in", "stopped-work"],
   "app/health": [],
@@ -406,7 +456,7 @@
   "app/notifications": ["notifications", "notifications-bell-and-opening"],
   "app/offline": ["installable-app"],
   "app/privacy": ["about-privacy"],
-  "app/reset-password": ["force-password-reset", "sign-in"],
+  "app/reset-password": ["early-press", "force-password-reset", "sign-in"],
   "app/reset-required": ["force-password-reset"],
   "app/session-ended": ["ended-session-links", "sign-in"],
   "app/sign-in": ["google-sign-in", "sign-in"],
@@ -425,10 +475,17 @@
     "waits-for-switch"
   ],
   "app/test/components/messages": [
+    "message-blocks",
     "message-event-cards",
     "message-groups",
-    "messages-page"
+    "messages-changes",
+    "messages-emoji",
+    "messages-links",
+    "messages-measure",
+    "messages-page",
+    "messages-search"
   ],
+  "app/test/components/signed-out": ["signed-out-late-list"],
   "app/two-step": ["push-notifications", "sign-out-drafts", "two-step-sign-in"],
   "app/unsubscribe": ["notifications", "notifications-unsubscribe"],
   "content/about-page.md": [

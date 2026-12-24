@@ -55,7 +55,7 @@
     // The Chapter group, for anyone who can open at least one chapter group (st.only: just those groups).
     var ch = (window.CH_GROUPS || []).filter(function (g) { return !st.only || st.only.indexOf(g[1]) >= 0; }), sums = window.CH_SUM || {};
     var chRows = ch.map(function (g, i) {
-      var sm = g[0] === 'google' && st.gbroken ? '<span class="ad-bad">Sending account disconnected</span>' : g[0] === 'positions' && st.noTreasurer ? '<span class="set-warn">No Treasurer chosen</span>' : g[0] === 'calendars' && st.calCant ? '<span class="set-warn">Gamma Omicron can’t be read</span>' : esc(sums[g[0]] || '');
+      var sm = g[0] === 'positions' && st.noTreasurer ? '<span class="set-warn">No Treasurer chosen</span>' : g[0] === 'calendars' && st.calCant ? '<span class="set-warn">Gamma Omicron can’t be read</span>' : esc(sums[g[0]] || '');
       return U.row({ lead: ic(g[2]), title: g[1], meta: st.loading ? skel(i) : sm, link: true, go: g[3] });
     }).join('');
     var showCh = SCR.canChapter(ctx) && !st.youOnly && chRows;
@@ -96,7 +96,8 @@
 
     // 2. Sign in with Google
     var gRow, gIc = '<span class="set-ic set-g">' + window.GOOGLE_G + '</span>';
-    if (g === 'none' || g === 'connecting') {
+    if (g === 'none-nopass') gRow = '<div class="row"><span class="set-ic set-ic-blank" aria-hidden="true"></span><div class="row-main"><div class="row-title">Not connected</div><div class="row-meta">Set a password first. Then you can connect Google. <a href="#" data-go="set-password:set">Set a password</a></div></div></div>';
+    else if (g === 'none' || g === 'connecting') {
       var gBtn = '<button type="button" class="btn ' + (d ? 'md' : 'lg full') + '" data-act="set-gconnect"' + (g === 'connecting' ? ' disabled aria-busy="true"' : '') + '>' + (g === 'connecting' ? I('loader-circle', 16, 'spin') : window.GOOGLE_G) + '<span class="lt">' + (g === 'connecting' ? 'Connecting…' : 'Continue with Google') + '</span></button>';
       // Not connected: the button carries Google's G, so the row keeps the icon's space empty (no second G) and its text lines up with the other rows.
       gRow = '<div class="row"><span class="set-ic set-ic-blank" aria-hidden="true"></span><div class="row-main"><div class="row-title">Not connected</div><div class="row-meta">Connect your Google account to sign in with it instead of your password.</div><div style="margin-top:8px">' + gBtn + '</div></div></div>';
@@ -118,6 +119,8 @@
       : tf === 'optional' ? '<div style="margin-top:16px">' + U.btn('Turn off two-step sign-in…', { v: 'danger-outline', size: bsz, act: 'set-tfoff' }) + '</div>' : '';
 
     var overlay = '';
+    // Connecting asks for the password first, as Change authenticator app does.
+    if (st.overlay === 'gconn') overlay = confirmIt(ctx, { title: 'Connect Google sign-in', text: 'Enter your password, then choose your Google account.', pw: st.pw || 'empty', danger: 'Continue', primary: true, act: 'set-gdoconnect', loading: st.busy, loadingText: 'Connecting…' });
     if (st.overlay === 'gdisc') overlay = confirmIt(ctx, { title: 'Disconnect Google sign-in?', text: 'You’ll sign in with your email and password. Google Calendar stays connected.', danger: 'Disconnect', act: 'set-gdodisc', loading: st.busy, loadingText: 'Disconnecting…' });
     if (st.overlay === 'tfcodes') overlay = confirmIt(ctx, { title: 'Make new backup codes?', text: 'Your ' + (tf === 'low' ? 2 : 8) + ' unused codes stop working.', pw: st.pw || 'empty', danger: 'Make new codes', act: 'set-tfdocodes', loading: st.busy, loadingText: 'Making codes…' });
     if (st.overlay === 'tfoff') overlay = confirmIt(ctx, { title: 'Turn off two-step sign-in?', text: 'You’ll sign in with only your password or Google. Your authenticator app and backup codes stop working.', pw: st.pw || 'empty', danger: 'Turn off', act: 'set-tfdooff', loading: st.busy, loadingText: 'Turning off…' });
@@ -194,7 +197,7 @@
   var KINDS = [
     ['Events', [['An event you signed up for is moved or changed', '', [1, 1]], ['An event you signed up for is cancelled', '', [1, 1]], ['An event you signed up for is deleted', '', [1, 1]], ['Your sign-up is confirmed, or a spot opens for you', '', [1, 0]], ['An event you signed up for is coming up', '', [1, 1]], // its reminder (Kingsley, 2026-12-17)
       // This week's events (decided 2026-12-06): the Sunday email, email only (null: no Push checkbox, a muted dash), on to start.
-      ['This week’s events', 'Every Sunday at 6:00 PM, the events you can sign up for in the coming week.', [null, 1]]]],
+      ['This week’s events', 'Every Sunday at 6:00 PM, your events in the coming week and others you can sign up for.', [null, 1]]]],
     ['Progress', [['Attendance or credit changes', 'Approved, rejected, added or removed', [0, 0]], ['You’re falling behind on a requirement', '', [1, 1]]]],
     ['Tasks and forms', [['A task is added for you', '', [1, 0]], ['A task is coming due or is overdue', '', [1, 1]], ['A form you sent is approved or sent back', 'Or reopened after it was approved', [1, 0]]]],
     ['Money', [['Dues are coming due, or a late fee is added', '', [1, 1]], ['A store order is marked paid', '', [0, 1]]]],

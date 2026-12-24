@@ -44,7 +44,7 @@ export type Handlers = Record<string, Handler>;
 
 /**
  * Work that can't go out until something outside the row changes, such as a
- * Google account an admin has to reconnect, or Gmail's daily limit passing.
+ * Google account that needs new access, or Gmail's daily limit passing.
  * The row stays pending without counting an attempt, so it isn't left to the
  * daily sweep and goes out, in its turn, on the first delivery after that. Only
  * one left until a time counts each wait (LeftUntil).
@@ -71,6 +71,22 @@ export class LeftUntil extends Waiting {
  * reported as a failure each time.
  */
 export class UntilSweep extends Error {}
+
+/**
+ * Work that got as far as it may in a day and carries on in the next daily
+ * sweep. Nothing refused it, so it isn't listed as failing.
+ */
+export class MoreTomorrow extends UntilSweep {
+  readonly onlyWaits = true;
+}
+
+/**
+ * Whether a try only has to wait. An error that counts as a failed try but only
+ * means a limit has to pass says so with `onlyWaits`.
+ */
+export const onlyWaits = (error: unknown): boolean =>
+  error instanceof Waiting ||
+  (error instanceof Error && "onlyWaits" in error && error.onlyWaits === true);
 
 /**
  * In the error of work that a service refused itself, while others may be let
@@ -108,12 +124,14 @@ export const DUE_EARLY_MS = 60 * 1000;
 export class OutOfTime extends Waiting {}
 
 // The delivery running now: when it stops, for work that takes many calls,
-// whether it has got anything done, whether this row ran out of time, and
-// whether work asked for another delivery that QStash didn't take.
+// whether it has got anything done, whether this row ran out of time or was
+// refused itself before, and whether work asked for another delivery that
+// QStash didn't take.
 type Delivery = {
   until?: Date;
   progress: boolean;
   ranOut?: boolean;
+  wasRefused?: boolean;
   notTaken?: true;
 };
 const running = new AsyncLocalStorage<Delivery>();
@@ -132,11 +150,18 @@ export function stopIfOutOfTime(waitMs = 0): void {
   }
 }
 
+/** Whether a service refused the work being carried out itself, in an earlier try. */
+export const wasRefusedBefore = (): boolean =>
+  running.getStore()?.wasRefused ?? false;
+
 /** Says part of a row's work is done for good, such as one of many emails. */
 export function madeProgress(): void {
   const delivery = running.getStore();
   if (delivery) delivery.progress = true;
 }
+
+/** Runs `work` as part of no delivery, though one may have started it. */
+export const outsideDelivery = <T>(work: () => T): T => running.exit(work);
 
 // Transactions that queued work, so defineAction knows to ask for a delivery
 // once they commit.
@@ -368,6 +393,9 @@ export async function processOutbox(
         // A hold still there when it ended was a delivery that died: one try,
         // so a row that stops every delivery is left to the sweep too.
         attempts: sql`${outbox.attempts} + (${outbox.claimedUntil} is not null)::int`,
+        // One that was only waiting for its time was held on purpose.
+        failures: sql`${outbox.failures} + (${outbox.claimedUntil} is not null and not ${outbox.waiting})::int`,
+        waiting: false,
       })
       .where(
         and(
@@ -413,6 +441,7 @@ export async function processOutbox(
       const handler = handlers[row.kind];
       if (!handler) throw new Error(`Nothing carries out "${row.kind}".`);
       delivery.ranOut = false;
+      delivery.wasRefused = row.lastError?.includes(WAS_REFUSED) ?? false;
       await running.run(delivery, () =>
         handler({
           payload: row.payload,
@@ -428,6 +457,9 @@ export async function processOutbox(
       processed++;
       delivery.progress = true;
     } catch (error) {
+      const outcome = onlyWaits(error)
+        ? { waiting: true }
+        : { failures: sql`${outbox.failures} + 1` };
       // Not a failure: retrying can't help until then, and an answer of
       // 500 would only spend QStash's retries.
       if (error instanceof Waiting) {
@@ -436,6 +468,7 @@ export async function processOutbox(
         await db
           .update(outbox)
           .set({
+            ...outcome,
             // Waiting beside others doesn't change that it was refused.
             lastError:
               row.lastError?.includes(WAS_REFUSED) &&
@@ -451,6 +484,7 @@ export async function processOutbox(
         await db
           .update(outbox)
           .set({
+            ...outcome,
             attempts: sql`greatest(${outbox.attempts}, ${DELIVERY_MAX_ATTEMPTS})`,
             lastError: error.message,
             claimedUntil: null,
@@ -467,6 +501,7 @@ export async function processOutbox(
       await db
         .update(outbox)
         .set({
+          ...outcome,
           attempts: sql`${outbox.attempts} + 1`,
           lastError: (error instanceof Error
             ? (error.stack ?? String(error))

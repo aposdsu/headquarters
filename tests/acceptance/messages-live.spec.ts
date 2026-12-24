@@ -7,13 +7,21 @@ import { CLOSED } from "../../lib/messages/contract.ts";
 import { getDb } from "../../server/db/index.ts";
 import {
   chatMembers,
+  chats,
   events as eventTable,
   eventSignUps,
   eventWaitlist,
+  grants,
+  groups,
+  positionHolders,
+  positions,
+  rolePermissions,
+  roles,
   sessions,
 } from "../../server/db/schema.ts";
 import { switchOn } from "../support/switches";
 import { checkAccessibility, expect, test } from "../support/test";
+import { AUDIENCE_PICKER } from "./audience-picker-helpers";
 import { makeAudienceEvent } from "./events-helpers";
 import {
   anyBox,
@@ -28,6 +36,7 @@ import {
   gate,
   liveChat,
   liveMember,
+  log,
   madeUpService,
   messagesLink,
   openChat,
@@ -43,8 +52,18 @@ import {
   watch,
   write,
 } from "./messages-live-helpers";
+import { sql } from "./message-reports-helpers";
+import { signIn } from "../support/auth";
+import { THIS_TERM } from "./roster-helpers";
 import { enlarge } from "./large-text-helpers";
-import { click, isPhone, needsDatabase, openMenu, shot } from "./shell-helpers";
+import {
+  SEEDED,
+  click,
+  isPhone,
+  needsDatabase,
+  openMenu,
+  shot,
+} from "./shell-helpers";
 import { confirmPathFor, newAddress } from "./sign-in-email-change-helpers";
 import {
   expectGone,
@@ -1240,6 +1259,10 @@ test("Confirm Message on a profile does the same thing each time it's pressed", 
   const [alice, bob] = [await liveMember(), await liveMember()];
   const { page } = await browserFor(browser, testInfo, alice);
   const profile = `/members/${bob.id}`;
+  // At 1024px and up, Message opens the small window instead of the page.
+  if (!isPhone(page)) {
+    await page.setViewportSize({ width: 1000, height: 800 });
+  }
   await page.goto(profile);
   const main = page.getByRole("main");
   const message = main
@@ -1449,4 +1472,723 @@ test("Confirm signing up from a card while in line takes them off the list, and 
   await expect(card.getByText(room)).toHaveCount(0);
   expect(await signedUp(id, alice.id)).toBe(0);
   expect(await waiting()).toBe(0);
+});
+
+/** Presses Block in whatever is open, and answers the question that follows. */
+async function confirmBlock(page: Page, name: string, from: Locator) {
+  await click(from.getByRole("button", { name: /^Block\b/ }));
+  const question = page.getByRole("dialog").last();
+  await expect(question).toContainText(`Block ${name}?`);
+  await click(question.getByRole("button", { name: "Block", exact: true }));
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+}
+
+const aboutChat = async (page: Page) => {
+  await click(page.getByRole("button", { name: /about this chat/ }));
+  const about = page.getByRole("region", {
+    name: "About this chat",
+    exact: true,
+  });
+  await expect(about.getByRole("heading", { level: 2 })).toBeVisible();
+  return about;
+};
+
+const leaveAbout = (about: Locator) =>
+  click(about.getByRole("button", { name: /^(Back|Close)$/ }));
+
+test("Confirm blocking someone closes your chat for you both without telling them, and Unblock opens it again", async ({
+  browser,
+}, testInfo) => {
+  const [alice, bob] = [await liveMember(), await liveMember()];
+  const chat = await liveChat(alice, bob);
+  const a = await browserFor(browser, testInfo, alice);
+  const b = await browserFor(browser, testInfo, bob);
+  await openChat(a.page, chat.id, bob.name);
+  // Until someone writes, only whoever started it has it.
+  await send(a.page, bob.name, "Before the block");
+  await openChat(b.page, chat.id, alice.name);
+  await send(b.page, alice.name, "An answer before it");
+  await expect(said(a.page, "An answer before it")).toBeVisible();
+
+  const about = await aboutChat(a.page);
+  const settings = about.getByRole("tab", { name: "Settings", exact: true });
+  if (await settings.count()) await click(settings);
+  await confirmBlock(a.page, bob.name, about);
+  await leaveAbout(about);
+
+  const aliceChat = a.page.getByRole("region", { name: "Chat", exact: true });
+  await expect(aliceChat.getByText(/^You blocked Pat\./)).toBeVisible();
+  await expect(anyBox(a.page)).toHaveCount(0);
+  await expect(said(a.page, "An answer before it")).toBeVisible();
+  await expect(
+    shown(b.page, /^Pat can.t get messages right now\.$/),
+  ).toBeVisible();
+  await expect(anyBox(b.page)).toHaveCount(0);
+  await expect(b.page.getByText(/blocked/i)).toHaveCount(0);
+  await shot(b.page, testInfo, "messages-live-blocked");
+
+  await a.page.goto("/messages");
+  await expect(row(a.page, bob.name)).toContainText("You blocked Pat.");
+  await expect(row(a.page, bob.name)).not.toContainText("An answer before it");
+  await a.page.goto(`/messages/${chat.id}`);
+  await expect(said(a.page, "An answer before it")).toBeVisible();
+
+  await click(aliceChat.getByRole("button", { name: "Unblock", exact: true }));
+  await expect(box(a.page, bob.name)).toBeVisible();
+  await expect(box(b.page, alice.name)).toBeVisible();
+  await send(b.page, alice.name, "Back again");
+  await expect(said(a.page, "Back again")).toBeVisible();
+});
+
+test("Confirm in a group, what someone you blocked writes is hidden from you alone and isn't counted", async ({
+  browser,
+}, testInfo) => {
+  const [alice, bob, carol] = [
+    await liveMember(),
+    await liveMember(),
+    await liveMember(),
+  ];
+  const group = await liveChat(alice, bob, carol);
+  const theirs = await liveChat(bob, alice);
+  const direct = await liveChat(carol, alice);
+  const a = await browserFor(browser, testInfo, alice);
+  await a.page.goto(`/messages/${group.id}`);
+  // Until someone writes, only whoever started it has it.
+  await anyBox(a.page).fill("Rides on Saturday");
+  await click(a.page.getByRole("button", { name: "Send", exact: true }));
+  await expect(said(a.page, "Rides on Saturday")).toBeVisible();
+  await expect(a.page.getByText("Sending…")).toHaveCount(0);
+  await a.page.goto("/");
+  await expectCount(a.page, 0);
+  const b = await browserFor(browser, testInfo, bob);
+  await openChat(b.page, theirs.id, alice.name);
+  await send(b.page, alice.name, "Unread before the block");
+  await expectCount(a.page, 1);
+
+  await a.page.goto(`/messages/${group.id}`);
+  const about = await aboutChat(a.page);
+  await click(
+    about.getByRole("button", { name: new RegExp(`\\b${bob.name}\\b`) }),
+  );
+  await confirmBlock(a.page, bob.name, a.page.getByRole("dialog").last());
+  await a.page.goto("/");
+  // Their one-to-one, still unread, no longer counts.
+  await expectCount(a.page, 0);
+
+  const c = await browserFor(browser, testInfo, carol);
+  for (const { page } of [b, c]) {
+    await page.goto(`/messages/${group.id}`);
+    await expect(anyBox(page)).toBeVisible();
+  }
+  await anyBox(b.page).fill("From the blocked one");
+  await click(b.page.getByRole("button", { name: "Send", exact: true }));
+  await expect(said(c.page, "From the blocked one")).toBeVisible();
+  // A second chat with something unread: the group would make it two.
+  await openChat(c.page, direct.id, alice.name);
+  await send(c.page, alice.name, "Only this counts");
+  await expectCount(a.page, 1);
+
+  await a.page.goto(`/messages/${group.id}`);
+  await expect(
+    a.page.getByRole("log").getByText(/^Message from someone you blocked\./),
+  ).toBeVisible();
+  await expect(a.page.getByText("From the blocked one")).toHaveCount(0);
+  await shot(a.page, testInfo, "messages-live-blocked-group");
+});
+
+test("Confirm a gray line about what someone you blocked did says neither who nor what, and the group keeps the name they gave it", async ({
+  browser,
+}, testInfo) => {
+  const [alice, bob, carol] = [
+    await liveMember(),
+    await liveMember(),
+    await liveMember(),
+  ];
+  const group = await liveChat(alice, bob, carol);
+  const name = `Unkind ${group.id.slice(0, 8)}`;
+  const usual = `${bob.name} named the group ${name}`;
+  const unsaid = "The group's name was changed";
+  const a = await browserFor(browser, testInfo, alice);
+  await a.page.goto(`/messages/${group.id}`);
+  await expect(anyBox(a.page)).toBeVisible();
+
+  // Nobody writes: a row shows a gray line only until someone has. Until then
+  // only Alice, who started the group, has it in her list, and the others can
+  // still open it by its address.
+  const b = await browserFor(browser, testInfo, bob);
+  await b.page.goto(`/messages/${group.id}`);
+  await expect(anyBox(b.page)).toBeVisible();
+  const bobs = await aboutChat(b.page);
+  await click(bobs.getByRole("tab", { name: "Settings", exact: true }));
+  await click(
+    bobs.getByRole("button", { name: "Edit name, photo and description" }),
+  );
+  const editing = b.page.getByRole("dialog");
+  await editing.getByLabel(/^Name/).fill(name);
+  await click(editing.getByRole("button", { name: "Save", exact: true }));
+  await expect(b.page.getByRole("dialog")).toHaveCount(0);
+
+  const line = (words: string) =>
+    a.page.getByRole("log").getByText(words, { exact: true });
+  const header = a.page.getByRole("button", { name: /about this chat/ });
+  /** The group's row says this under the name, which stays as it was given. */
+  const rowSays = async (words: string) => {
+    await a.page.goto("/messages");
+    await expect(
+      row(a.page, name).getByText(words, { exact: true }),
+    ).toBeVisible();
+  };
+  /** Presses this in the sheet Bob's row opens, from the group. */
+  const onBob = async (press: (sheet: Locator) => Promise<void>) => {
+    await a.page.goto(`/messages/${group.id}`);
+    const about = await aboutChat(a.page);
+    await click(
+      about.getByRole("button", { name: new RegExp(`\\b${bob.name}\\b`) }),
+    );
+    await press(a.page.getByRole("dialog").last());
+    await expect(a.page.getByRole("dialog")).toHaveCount(0);
+    await leaveAbout(about);
+  };
+
+  await expect(line(usual)).toBeVisible();
+  await expect(header).toContainText(name);
+  await rowSays(usual);
+
+  await onBob((sheet) => confirmBlock(a.page, bob.name, sheet));
+  await expect(line(unsaid)).toBeVisible();
+  const log = a.page.getByRole("log");
+  await expect(log).not.toContainText("named the group");
+  await expect(log).not.toContainText(name);
+  // Nothing is missing, so there's nothing to show.
+  await expect(log.getByRole("button", { name: "Show" })).toHaveCount(0);
+  await expect(header).toContainText(name);
+  await shot(a.page, testInfo, "messages-live-blocked-line");
+  await rowSays(unsaid);
+  await expect(row(a.page, name)).not.toContainText(bob.name);
+  await expect(row(a.page, name)).not.toContainText("named the group");
+
+  await onBob((sheet) =>
+    click(sheet.getByRole("button", { name: /^Unblock\b/ })),
+  );
+  await expect(line(usual)).toBeVisible();
+  await rowSays(usual);
+});
+
+// ---- The chapter's chats ----
+//
+// Each chat here is made through the app, for a group made for the test, so
+// none is for the whole chapter, which only one chat can be for.
+//
+// Assumed: "New chapter chat" opens a dialog of that name with a "Name" field,
+// a checkbox for each account type, group and position (or the picker, when
+// there are many), radio buttons for the group admin, and "Create chat". "Who
+// can do what" is a button under the chat page's Settings, opening a dialog
+// whose rows are buttons named by what they say, and "New people see earlier
+// messages" is a switch. "Who's in this chat" opens with what's chosen, and
+// "Save". "Chapter chats" is a button in Message settings, opening a dialog
+// with a button for each chat. A sheet opened from the chat's page closes back
+// to that page, so a test goes back to the chat before reading it.
+
+/** A live member whose role holds "Manage chapter chats". */
+async function chatManager() {
+  const member = await liveMember();
+  const [role] = await getDb()
+    .insert(roles)
+    .values({ name: `Chats ${member.lastName}` })
+    .returning();
+  await getDb()
+    .insert(rolePermissions)
+    .values({ roleId: role!.id, permission: "manage-chapter-chats" });
+  await getDb()
+    .insert(grants)
+    .values({ roleId: role!.id, termId: THIS_TERM, memberId: member.id });
+  return member;
+}
+
+/** A group whose one position these members hold this term. */
+async function heldGroup(...holders: { id: string }[]) {
+  const t = randomUUID().slice(0, 8);
+  const [group] = await getDb()
+    .insert(groups)
+    .values({ name: `Crew ${t}` })
+    .returning();
+  const [position] = await getDb()
+    .insert(positions)
+    .values({ groupId: group!.id, name: `Crew lead ${t}` })
+    .returning();
+  await getDb()
+    .insert(positionHolders)
+    .values(
+      holders.map((h) => ({
+        memberId: h.id,
+        positionId: position!.id,
+        termId: THIS_TERM,
+      })),
+    );
+  return group!.name;
+}
+
+const lastDialog = (page: Page) => page.getByRole("dialog").last();
+
+async function inBothSchemes(page: Page, testInfo: TestInfo, name: string) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await checkAccessibility(page);
+    await shot(page, testInfo, `${name}-${colorScheme}`);
+  }
+}
+
+/** Ticks a group in "Who's in it", however the choices are laid out. */
+async function chooseGroup(page: Page, name: string) {
+  const dialog = lastDialog(page);
+  const tick = dialog.getByRole("checkbox", {
+    name: new RegExp(`^${name}\\b`),
+  });
+  const picker = dialog.getByPlaceholder(AUDIENCE_PICKER);
+  await expect(tick.or(picker).first()).toBeVisible();
+  if (await tick.count()) return click(tick);
+  await click(picker);
+  await picker.fill(name);
+  await click(page.getByRole("option", { name: new RegExp(`^${name}\\b`) }));
+  // Closes the results, which would otherwise cover the buttons.
+  await picker.press("Escape");
+}
+
+/** Takes a chosen group out again. */
+async function unchooseGroup(page: Page, name: string) {
+  const dialog = lastDialog(page);
+  const tick = dialog.getByRole("checkbox", {
+    name: new RegExp(`^${name}\\b`),
+  });
+  const remove = dialog.getByRole("button", {
+    name: new RegExp(`Remove.*${name}`),
+  });
+  await expect(tick.or(remove).first()).toBeVisible();
+  await click((await tick.count()) ? tick : remove);
+}
+
+async function openNewChapterChat(page: Page) {
+  await page.goto("/messages");
+  await click(page.getByRole("button", { name: "New message", exact: true }));
+  await click(
+    lastDialog(page).getByRole("button", { name: /^New chapter chat/ }),
+  );
+  await expect(lastDialog(page).getByLabel("Name")).toBeVisible();
+}
+
+async function chatIdNamed(name: string) {
+  const [chat] = await getDb().select().from(chats).where(eq(chats.name, name));
+  return chat!.id;
+}
+
+/** Makes a chat from New message; its maker is in the first group. */
+async function makeChapterChat(page: Page, ...groupNames: string[]) {
+  const name = `Chapter ${randomUUID().slice(0, 8)}`;
+  await openNewChapterChat(page);
+  await lastDialog(page).getByLabel("Name").fill(name);
+  for (const group of groupNames) await chooseGroup(page, group);
+  await click(
+    lastDialog(page).getByRole("button", { name: "Create chat", exact: true }),
+  );
+  await expect(box(page, name)).toBeVisible();
+  return { id: await chatIdNamed(name), name };
+}
+
+async function openWhoCanDo(page: Page) {
+  const about = await aboutChat(page);
+  const settings = about.getByRole("tab", { name: "Settings", exact: true });
+  if (await settings.count()) await click(settings);
+  await click(about.getByRole("button", { name: /^Who can do what/ }));
+  const sheet = lastDialog(page);
+  await expect(
+    sheet.getByRole("button", { name: /^Who.s in this chat/ }),
+  ).toBeVisible();
+  return sheet;
+}
+
+async function deleteForEveryone(page: Page, name: string) {
+  const sheet = await openWhoCanDo(page);
+  await click(
+    sheet.getByRole("button", { name: /^Delete this chat for everyone/ }),
+  );
+  const question = lastDialog(page);
+  await expect(question).toContainText(`Delete ${name} for everyone?`);
+  await expect(question).toContainText("Nobody can write in it from now on.");
+  await expect(question).toContainText(
+    /Its \d+ people can read it for 30 more days, then it.s deleted for good\./,
+  );
+  await click(
+    question.getByRole("button", { name: "Delete chat", exact: true }),
+  );
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await backFromAbout(page);
+}
+
+/** From the chat's page to the chat. */
+const backFromAbout = (page: Page) =>
+  leaveAbout(
+    page.getByRole("region", { name: "About this chat", exact: true }),
+  );
+
+test("Confirm someone with Manage chapter chats makes a chat from New message, seeing how many people it has, and its people have it at once with no way to leave", async ({
+  browser,
+}, testInfo) => {
+  const [maker, ben] = [await chatManager(), await liveMember()];
+  const group = await heldGroup(maker, ben);
+  const a = await browserFor(browser, testInfo, maker);
+
+  await openNewChapterChat(a.page);
+  const form = lastDialog(a.page);
+  await click(form.getByRole("button", { name: "Create chat", exact: true }));
+  await expect(form.getByText("Enter a name.")).toBeVisible();
+  const name = `Chapter ${randomUUID().slice(0, 8)}`;
+  await form.getByLabel("Name").fill(name);
+  await click(form.getByRole("button", { name: "Create chat", exact: true }));
+  await expect(form.getByText("Choose at least one.")).toBeVisible();
+  await chooseGroup(a.page, group);
+  await expect(form.getByText(/\b2 people\b/).first()).toBeVisible();
+  await inBothSchemes(a.page, testInfo, "messages-live-new-chapter-chat");
+  await click(form.getByRole("button", { name: "Create chat", exact: true }));
+  await expect(box(a.page, name)).toBeVisible();
+
+  const b = await browserFor(browser, testInfo, ben);
+  await b.page.goto("/messages");
+  await click(row(b.page, name));
+  const about = await aboutChat(b.page);
+  await expect(about).toContainText(
+    "People are added and taken out as HQ's groups, positions and account types change.",
+  );
+  await expect(about).toContainText(group);
+  const settings = about.getByRole("tab", { name: "Settings", exact: true });
+  if (await settings.count()) await click(settings);
+  await expect(about.getByRole("button", { name: /^Leave/ })).toHaveCount(0);
+  await expect(
+    about.getByRole("button", { name: /^Who can do what/ }),
+  ).toHaveCount(0);
+  await inBothSchemes(b.page, testInfo, "messages-live-chapter-chat-member");
+});
+
+test("Confirm someone who makes a chat they aren't part of chooses who runs it, and it isn't in their list", async ({
+  browser,
+}, testInfo) => {
+  const [maker, ben] = [await chatManager(), await liveMember()];
+  const group = await heldGroup(ben);
+  const a = await browserFor(browser, testInfo, maker);
+  const name = `Chapter ${randomUUID().slice(0, 8)}`;
+
+  await openNewChapterChat(a.page);
+  const form = lastDialog(a.page);
+  await form.getByLabel("Name").fill(name);
+  await chooseGroup(a.page, group);
+  await expect(form).toContainText(
+    "You won't be in this chat, so choose someone in it to run it.",
+  );
+  await click(form.getByRole("button", { name: "Create chat", exact: true }));
+  await expect(form.getByText("Choose a group admin.")).toBeVisible();
+  await click(form.getByRole("radio", { name: new RegExp(ben.lastName) }));
+  await click(form.getByRole("button", { name: "Create chat", exact: true }));
+
+  await expect(
+    a.page.getByText("Chat created. Pat runs it, and you aren't in it."),
+  ).toBeVisible();
+  await expect(row(a.page, name)).toHaveCount(0);
+});
+
+test("Confirm changing who a chat is for says how many people leave before saving, and leaves a line everyone sees", async ({
+  browser,
+}, testInfo) => {
+  const [maker, ben] = [await chatManager(), await liveMember()];
+  const [cal, dee] = [await liveMember(), await liveMember()];
+  const first = await heldGroup(maker, ben);
+  const second = await heldGroup(cal, dee);
+  const a = await browserFor(browser, testInfo, maker);
+  await makeChapterChat(a.page, first);
+
+  const sheet = await openWhoCanDo(a.page);
+  await expect(sheet).toContainText("Group admins");
+  const earlier = sheet.getByRole("switch", {
+    name: /New people see earlier messages/,
+  });
+  await expect(earlier).not.toBeChecked();
+  await expect(sheet).toContainText(
+    "They see a note that earlier messages are hidden.",
+  );
+  await inBothSchemes(a.page, testInfo, "messages-live-who-can-do-what");
+  await click(earlier);
+  await expect(earlier).toBeChecked();
+  await expect(sheet).toContainText(
+    /From [A-Z][a-z]{2} \d{1,2} on\. Older ones stay hidden\./,
+  );
+
+  const whoRow = sheet.getByRole("button", { name: /^Who.s in this chat/ });
+  await expect(whoRow).toContainText("2 people");
+  await click(whoRow);
+  await chooseGroup(a.page, second);
+  await expect(lastDialog(a.page).getByText(/\b4 people\b/)).toBeVisible();
+  await click(
+    lastDialog(a.page).getByRole("button", { name: "Save", exact: true }),
+  );
+  await expect(whoRow).toContainText("4 people");
+
+  await click(whoRow);
+  await unchooseGroup(a.page, second);
+  await expect(lastDialog(a.page)).toContainText(
+    "2 people. 2 people leave this chat.",
+  );
+  await inBothSchemes(a.page, testInfo, "messages-live-who-is-in-leaving");
+  await click(
+    lastDialog(a.page).getByRole("button", { name: "Save", exact: true }),
+  );
+  await expect(whoRow).toContainText("2 people");
+  await a.page.keyboard.press("Escape");
+  await expect(a.page.getByRole("dialog")).toHaveCount(0);
+  await backFromAbout(a.page);
+
+  await expect(log(a.page)).toContainText(
+    new RegExp(`added ${second} to this chat`),
+  );
+  await expect(log(a.page)).toContainText(
+    new RegExp(`took ${second} out of this chat`),
+  );
+});
+
+test("Confirm deleting a chat for everyone asks first, can be undone, and afterwards says until when it can be read", async ({
+  browser,
+}, testInfo) => {
+  const [maker, ben] = [await chatManager(), await liveMember()];
+  const group = await heldGroup(maker, ben);
+  const a = await browserFor(browser, testInfo, maker);
+  const chat = await makeChapterChat(a.page, group);
+  await send(a.page, chat.name, "Before it went");
+  const gone = /This chat was deleted\. You can read it until [A-Z][a-z]{2} \d/;
+
+  await deleteForEveryone(a.page, chat.name);
+  await expect(shown(a.page, gone)).toBeVisible();
+  await expect(box(a.page, chat.name)).toHaveCount(0);
+  await click(a.page.getByRole("button", { name: "Undo", exact: true }));
+  await expect(box(a.page, chat.name)).toBeVisible();
+
+  await deleteForEveryone(a.page, chat.name);
+  const b = await browserFor(browser, testInfo, ben);
+  await b.page.goto(`/messages/${chat.id}`);
+  await expect(said(b.page, "Before it went")).toBeVisible();
+  await expect(shown(b.page, gone)).toBeVisible();
+  await expect(anyBox(b.page)).toHaveCount(0);
+  await inBothSchemes(b.page, testInfo, "messages-live-chapter-chat-deleted");
+});
+
+test("Confirm Chapter chats in Message settings lists every chat and opens only who can do what, for people with Manage chapter chats and nobody else", async ({
+  browser,
+}, testInfo) => {
+  const [maker, ben] = [await chatManager(), await liveMember()];
+  const manager = await chatManager();
+  const group = await heldGroup(maker, ben);
+  const a = await browserFor(browser, testInfo, maker);
+  const chat = await makeChapterChat(a.page, group);
+  await send(a.page, chat.name, "Only for the crew");
+  const deleted = await makeChapterChat(a.page, group);
+  await deleteForEveryone(a.page, deleted.name);
+
+  const c = await browserFor(browser, testInfo, manager);
+  await c.page.goto("/messages");
+  await click(
+    c.page.getByRole("button", { name: "Message settings", exact: true }),
+  );
+  await click(
+    lastDialog(c.page).getByRole("button", { name: /^Chapter chats/ }),
+  );
+  const list = lastDialog(c.page);
+  await expect(
+    list.getByRole("button", { name: /New chapter chat/ }),
+  ).toBeVisible();
+  const entry = list.getByRole("button", { name: new RegExp(chat.name) });
+  await expect(entry).toContainText("2 people");
+  await expect(entry).toContainText("Everyone can write");
+  await expect(entry).toContainText("You aren't in it");
+  await expect(list).toContainText(deleted.name);
+  await expect(list).toContainText(
+    /Deleted\. Readable until [A-Z][a-z]{2} \d{1,2}\./,
+  );
+  await expect(
+    list.getByRole("button", { name: new RegExp(deleted.name) }),
+  ).toHaveCount(0);
+  await inBothSchemes(c.page, testInfo, "messages-live-chapter-chats");
+
+  await click(entry);
+  const sheet = lastDialog(c.page);
+  await expect(sheet).toContainText(
+    "You aren't in this chat, so you can't read it. You can change who can do what.",
+  );
+  await expect(
+    sheet.getByRole("button", { name: /^Who.s in this chat/ }),
+  ).toBeVisible();
+  await expect(c.page.getByText("Only for the crew")).toHaveCount(0);
+  await expect(anyBox(c.page)).toHaveCount(0);
+
+  const b = await browserFor(browser, testInfo, ben);
+  await b.page.goto("/messages");
+  await click(
+    b.page.getByRole("button", { name: "Message settings", exact: true }),
+  );
+  await expect(lastDialog(b.page)).toBeVisible();
+  await expect(
+    lastDialog(b.page).getByRole("button", { name: /^Chapter chats/ }),
+  ).toHaveCount(0);
+});
+
+test("Confirm a chat left with nobody by deleting its group says until when its people can read it", async ({
+  browser,
+}, testInfo) => {
+  const [maker, ben] = [await chatManager(), await liveMember()];
+  const groupName = await heldGroup(ben);
+  const [role] = await getDb()
+    .insert(roles)
+    .values({ name: `Groups ${maker.lastName}` })
+    .returning();
+  await getDb()
+    .insert(rolePermissions)
+    .values({ roleId: role!.id, permission: "manage-groups-and-positions" });
+  await getDb()
+    .insert(grants)
+    .values({ roleId: role!.id, termId: THIS_TERM, memberId: maker.id });
+  const [group] = await getDb()
+    .select()
+    .from(groups)
+    .where(eq(groups.name, groupName));
+  const a = await browserFor(browser, testInfo, maker);
+  const name = `Chapter ${randomUUID().slice(0, 8)}`;
+  await openNewChapterChat(a.page);
+  await lastDialog(a.page).getByLabel("Name").fill(name);
+  await chooseGroup(a.page, groupName);
+  await click(
+    lastDialog(a.page).getByRole("radio", { name: new RegExp(ben.lastName) }),
+  );
+  await click(
+    lastDialog(a.page).getByRole("button", {
+      name: "Create chat",
+      exact: true,
+    }),
+  );
+  await expect(a.page.getByRole("dialog")).toHaveCount(0);
+  const chatId = await chatIdNamed(name);
+
+  await a.page.goto(`/groups/${group!.id}`);
+  await click(a.page.getByRole("button", { name: /^Delete group/ }).first());
+  await click(
+    lastDialog(a.page).getByRole("button", {
+      name: "Delete group",
+      exact: true,
+    }),
+  );
+  await expect(a.page.getByRole("dialog")).toHaveCount(0);
+
+  const b = await browserFor(browser, testInfo, ben);
+  await b.page.goto(`/messages/${chatId}`);
+  await expect(
+    shown(
+      b.page,
+      /This chat.s group was deleted\. You can read it until [A-Z][a-z]{2} \d/,
+    ),
+  ).toBeVisible();
+  await expect(anyBox(b.page)).toHaveCount(0);
+});
+
+/** What can be done with someone else's message: under it on a phone, beside it on a computer. */
+async function messageOptions(page: Page, words: string) {
+  const log = page.getByRole("log");
+  if (isPhone(page)) {
+    await click(said(page, words));
+    await click(log.getByRole("button", { name: "Options", exact: true }));
+    return;
+  }
+  await said(page, words).hover();
+  const theirs = /^Options for .+ message/;
+  await click(
+    log
+      .locator("div")
+      .filter({ has: page.getByText(words, { exact: true }) })
+      .filter({ has: page.getByRole("button", { name: theirs }) })
+      .last()
+      .getByRole("button", { name: theirs }),
+  );
+}
+
+test("Confirm a reported message reaches an officer with its words, and removing it shows it removed in both members' open chats", async ({
+  browser,
+  context,
+  page,
+}, testInfo) => {
+  const [alice, bob] = [await liveMember(), await liveMember()];
+  const chat = await liveChat(alice, bob);
+  const words = `Nobody wants your zindle here ${randomUUID().slice(0, 8)}`;
+  try {
+    const b = await browserFor(browser, testInfo, bob);
+    await openChat(b.page, chat.id, alice.name);
+    const a = await browserFor(browser, testInfo, alice);
+    await openChat(a.page, chat.id, bob.name);
+    await send(a.page, bob.name, words);
+
+    await expect(said(b.page, words)).toBeVisible();
+    await messageOptions(b.page, words);
+    await click(b.page.getByRole("menuitem", { name: "Report", exact: true }));
+    const report = b.page.getByRole("dialog");
+    await expect(report).toHaveAccessibleName("Report this message?");
+    await click(
+      report.getByRole("radio", {
+        name: "Harassment or bullying",
+        exact: true,
+      }),
+    );
+    await click(
+      report.getByRole("button", { name: "Send report", exact: true }),
+    );
+    await expect(report).toHaveAccessibleName("Report sent");
+    await click(report.getByRole("button", { name: "Done", exact: true }));
+    await expect(report).toHaveCount(0);
+
+    // The president is on the executive board.
+    await signIn(context, SEEDED.exec);
+    await page.goto("/message-reports");
+    await click(
+      page.getByRole("main").getByRole("link").filter({ hasText: bob.name }),
+    );
+    await expect(
+      page.getByRole("heading", {
+        name: `Report about ${alice.name}`,
+        level: 1,
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("main").getByText(words, { exact: true }),
+    ).toBeVisible();
+    await shot(page, testInfo, "messages-live-report");
+    await click(
+      page.getByRole("button", { name: "Remove the message", exact: true }),
+    );
+    const confirm = page.getByRole("dialog");
+    await click(
+      confirm.getByRole("button", { name: "Remove message", exact: true }),
+    );
+    await expect(confirm).toHaveCount(0);
+    await expect(
+      page.getByText(/You removed this message from the chat today\./),
+    ).toBeVisible();
+
+    await expect(said(b.page, "Message removed")).toBeVisible();
+    await expect(said(a.page, "This message was removed.")).toBeVisible();
+    for (const tab of [a.page, b.page]) {
+      await expect(said(tab, words)).toHaveCount(0);
+    }
+    await shot(a.page, testInfo, "messages-live-removed");
+  } finally {
+    // Every officer sees every report, so this one doesn't stay.
+    const made = await sql<{ id: string }>(
+      "delete from message_reports where chat_id = $1 returning id",
+      [chat.id],
+    );
+    await sql("delete from notifications where href = any($1::text[])", [
+      made.map((one) => `/message-reports/${one.id}`),
+    ]);
+  }
 });

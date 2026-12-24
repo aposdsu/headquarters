@@ -15,18 +15,20 @@ import {
   FileUploadField,
   type ChosenFile,
 } from "@/components/ui/file-upload-field";
+import { Flash } from "@/components/ui/flash";
 import { StepIndicator } from "@/components/ui/step-indicator";
 import { TYPE } from "@/components/ui/type";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
-import { RefusalFlash, refusalOf } from "@/components/refusal";
+import { dayLimitOf, RefusalFlash, refusalOf } from "@/components/refusal";
 import { cn, within15s } from "@/lib/utils";
 import type { Plan } from "@/server/members/update-plan";
 import { FormButtons } from "../form-buttons";
+import type { EmailState } from "@/server/email/state";
 import type { HeldUntil } from "@/server/invitations";
 import {
   heldDay,
   InvitationsGoOut,
-  invitationsWentOut,
+  updateSent,
   useInvitationsFrom,
 } from "../invitations-go-out";
 import { useSteps } from "../use-steps";
@@ -51,16 +53,61 @@ type Checked = Omit<Plan, "writes"> & {
   /** One id for this update, so a double submit or a retry updates once. */
   updateId: string;
   invitationsFrom: HeldUntil;
+  /** How many sign-in emails it changes, and how many can be changed today. */
+  signInEmails: { changes: number; left: number };
 };
 type Done = {
   updated: number;
   invitations: number;
   links: number;
   invitationsOn: string | null;
+  /** Whether what it sent goes now. */
+  email: EmailState;
 };
 
 const count = (n: number, one: string, many = `${one}s`) =>
   `${n} ${n === 1 ? one : many}`;
+
+/** The file changes more sign-in emails than can be changed today. */
+function TooManyToday({
+  changes,
+  left,
+  nothingUpdated,
+  onChooseAnother,
+}: {
+  changes: number;
+  left: number;
+  nothingUpdated: boolean;
+  onChooseAnother: () => void;
+}) {
+  const what = `This file changes ${count(changes, "sign-in email")}, and ${
+    left > 0
+      ? `you can change ${left} more today.`
+      : "today's limit for those is reached."
+  }`;
+  return (
+    <Flash
+      variant="attention"
+      className="max-w-[640px]"
+      action={<Button onClick={onChooseAnother}>Choose another file</Button>}
+    >
+      <p>
+        {nothingUpdated ? (
+          <>
+            <strong>Nothing was updated.</strong> {what}
+          </>
+        ) : (
+          <strong>{what}</strong>
+        )}
+      </p>
+      <p>
+        {left > 0
+          ? `Leave up to ${left} of them in the file, then choose it again. Do the rest tomorrow.`
+          : "Take them out of the file, then choose it again. Do those tomorrow."}
+      </p>
+    </Flash>
+  );
+}
 
 export function UpdateFlow({
   canDownload,
@@ -81,6 +128,8 @@ export function UpdateFlow({
   const [tab, setTab] = useState<"changes" | "skipped">("changes");
   const [confirming, setConfirming] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
+  /** Update was pressed, and more had been changed today since the check. */
+  const [nothingUpdated, setNothingUpdated] = useState(false);
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState<Done | null>(null);
   const [step, go] = useSteps("/members/update", (n) =>
@@ -132,6 +181,7 @@ export function UpdateFlow({
         return;
       }
       setChecked({ ...result.data, updateId: crypto.randomUUID() });
+      setNothingUpdated(false);
       setTab("changes");
       go(2);
     } catch {
@@ -149,6 +199,12 @@ export function UpdateFlow({
   const invitations = details.filter((d) => d.effect).length;
   const linked = members.filter((m) => m.details.some((d) => d.signsInWith));
   const update = `Update ${count(members.length, "member")}`;
+  const signIns = checked?.signInEmails;
+  const tooMany = signIns && signIns.changes > signIns.left ? signIns : null;
+  function chooseAnother() {
+    remove();
+    window.history.back();
+  }
   const setsOff = [
     invitations > 0 &&
       `${count(invitations, "invitation")} ${invitations === 1 ? "goes" : "go"} out${held ? ` on ${heldDay(held)}` : ""}`,
@@ -169,6 +225,15 @@ export function UpdateFlow({
         ),
       );
       if (!result) return;
+      if (dayLimitOf(result)) {
+        // How many are left now, for the flash that takes the dialog's place.
+        const again = await within15s(check(sheet), { read: true });
+        if (!again.ok) throw new Error(again.error);
+        setChecked({ ...again.data, updateId: checked.updateId });
+        setNothingUpdated(true);
+        setConfirming(false);
+        return;
+      }
       if (!result.ok) {
         const why = refusalOf(result);
         if (!why) throw new Error(result.error);
@@ -184,6 +249,7 @@ export function UpdateFlow({
               invitations,
               links: linked.length,
               invitationsOn: result.data.invitationsOn,
+              email: result.data.email,
             },
       );
       setConfirming(false);
@@ -267,10 +333,18 @@ export function UpdateFlow({
 
         {step === 2 && checked && (
           <div className="mt-4">
-            <p className="text-fg-muted">
-              Nothing is saved until you update, and HQ doesn&apos;t keep the
-              file.
-            </p>
+            {tooMany ? (
+              <TooManyToday
+                {...tooMany}
+                nothingUpdated={nothingUpdated}
+                onChooseAnother={chooseAnother}
+              />
+            ) : (
+              <p className="text-fg-muted">
+                Nothing is saved until you update, and HQ doesn&apos;t keep the
+                file.
+              </p>
+            )}
             <p className="mt-3">
               <strong>{members.length}</strong>{" "}
               {members.length === 1 ? "member changes" : "members change"}
@@ -314,14 +388,7 @@ export function UpdateFlow({
               <div className="mt-4 flex max-w-[640px] flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
                 <p className={TYPE.sectionTitle}>Nothing to change</p>
                 <p className="text-fg-muted">Every row matches what HQ has.</p>
-                <Button
-                  onClick={() => {
-                    remove();
-                    window.history.back();
-                  }}
-                >
-                  Choose another file
-                </Button>
+                <Button onClick={chooseAnother}>Choose another file</Button>
               </div>
             )}
             {members.length > 0 && (
@@ -335,6 +402,7 @@ export function UpdateFlow({
               >
                 <FormButtons
                   submit={update}
+                  disabled={tooMany !== null}
                   busy={false}
                   busyLabel="Updating…"
                   cancelLabel="Back"
@@ -374,12 +442,12 @@ export function UpdateFlow({
             </p>
             {(done.invitations > 0 || done.links > 0) && (
               <p className="text-fg-muted">
-                {done.invitations > 0 &&
-                  `${invitationsWentOut(done.invitationsOn ? held : null)} `}
-                {linked.length === 1 &&
-                  `${linked[0]!.name}'s sign-in email changes once ${linked[0]!.name.split(" ")[0]} opens the link.`}
-                {linked.length > 1 &&
-                  `${linked.length} sign-in emails change once those members open their links.`}
+                {updateSent({
+                  invitations: done.invitations,
+                  linked: linked.map((m) => m.name),
+                  held: done.invitationsOn ? held : null,
+                  email: done.email,
+                })}
               </p>
             )}
             <Link href="/members/manage" className={buttonClass("default")}>

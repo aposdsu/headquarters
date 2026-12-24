@@ -62,7 +62,7 @@ The code is in `server/jobs/`:
 
    A delivery has 200 seconds to start work in (`server/jobs/routes.ts`), and Vercel stops it at 300. `sendEmails` ends the row between two people when the time is up, and the next delivery carries on. Another handler that makes many slow calls does the same by calling `stopIfOutOfTime()` before each one, outside its `step`.
 
-5. **Let failures throw.** A handler that throws leaves the row pending with `attempts` and `last_error` set; the delivery answers 500 and QStash calls again with growing waits. After 5 failed tries, deliveries leave the row to the daily sweep, which tries it once a day. Don't catch an error just to log it. When the service refuses for good but another day may help, report it once in a step of its own and throw `UntilSweep` (`server/jobs/outbox.ts`): the row goes to the daily sweep at once, and isn't a failure each time.
+5. **Let failures throw.** A handler that throws leaves the row pending with `attempts` and `last_error` set; the delivery answers 500 and QStash calls again with growing waits. After 5 failed tries, deliveries leave the row to the daily sweep, which tries it once a day. Don't catch an error just to log it. When the service refuses for good but another day may help, report it once in a step of its own and throw `UntilSweep` (`server/jobs/outbox.ts`): the row goes to the daily sweep at once, and isn't a failure each time. When nothing refused it and the work only carries on another day, throw `MoreTomorrow` instead, so the System page doesn't list it as failing.
 
 ## Calling Google as HQ's own accounts
 
@@ -82,8 +82,8 @@ await step("email", async () => {
 ```
 
 - It times out after 10 seconds and retries 5xx and "too fast" (429, or a 403 for the rate) with growing waits, then throws `GoogleUnavailable`, which reaches error tracking. Every answer is checked against `schema`; one that doesn't match throws `GoogleBadResponse`. Let these throw: the row stays pending and is retried.
-- If Google revoked the account's token, HQ marks the connection broken, reports it once, and throws `GoogleConnectionBroken`. Rows that throw it wait without counting attempts or failing the delivery, and HQ makes no calls for that account until an admin connects it again (`saveGoogleConnection` in `server/google/tokens.ts`). The first delivery after that sends them in order.
-- Refresh tokens are encrypted with `GOOGLE_TOKEN_ENCRYPTION_KEY`. Never log a token or Google's answer.
+- If Google ended the account's access, HQ notes it, reports it once, and throws `GoogleConnectionBroken`. Rows that throw it wait without counting attempts or failing the delivery, and HQ makes no calls for that account until its environment variable has new access, which `pnpm google-account` makes (`tryNewAccess` in `server/google/ask-again.ts`). The first delivery after that sends them in order.
+- Refresh tokens are in `GOOGLE_SENDING_ACCOUNT`, `GOOGLE_CALENDAR_ACCOUNT` and `GOOGLE_FILES_ACCOUNT` (`server/google/accounts.ts`). Never store or log one, or Google's answer.
 - In tests, pass `{ fetch, sleep }` from `createFakeGoogle()` in `tests/acceptance/fake-google.ts` as the second argument.
 
 ## Sending email
@@ -154,4 +154,4 @@ Use PGlite (`createTestDb()`) and the fake QStash in `tests/acceptance/fake-qsta
 
 `QSTASH_URL`, `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY` and `BETTER_AUTH_URL` (`docs/environment-variables.md`). Where any is missing (previews, tests), nothing is sent to QStash, both routes refuse every call, and queued work waits in the outbox. Locally, run QStash's own server (`npx @upstash/qstash-cli dev`) for its values.
 
-Google calls also need `GOOGLE_INTERNAL_CLIENT_ID`, `GOOGLE_INTERNAL_CLIENT_SECRET` and `GOOGLE_TOKEN_ENCRYPTION_KEY`. Without the key, `googleRequest` throws, so its rows fail and are retried like any other failure.
+Google calls also need `GOOGLE_INTERNAL_CLIENT_ID`, `GOOGLE_INTERNAL_CLIENT_SECRET` and the account's own variable. Without them the account's work waits, and nothing is lost.

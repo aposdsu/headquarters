@@ -1,12 +1,12 @@
 # Google: signing in, and connecting accounts
 
-What Google does when someone signs in with it, and when an account is connected to the app. A mock and its tests should be built from this page.
+What Google does when someone signs in with it, and when an account is connected to the app. The mock (`server/mocks/google-sign-in.ts`) is built from this page: change both together.
 
 - **Kept true by:** whoever changes the code that makes these calls, in the same PR. The tech lead checks it.
 - **Last checked:** 2026-12-23, by reading each source below. Nobody signed in.
 - **Compared with:** Google's [description of its sign-in addresses](https://accounts.google.com/.well-known/openid-configuration), as it was on 2026-12-23. It has no revision number, and lists no errors.
 - **How to read it:** a fact ends with its source, such as [G1]. **HQ** marks what this app does. **Unknown** marks what no source says, with what would settle it. A line with none of these is a mistake.
-- **Where HQ does this:** `server/auth.ts` with the package `better-auth` (members), `server/google/sign-in.ts`, `connect.ts` and `client.ts` (HQ's own accounts), `member-calendar.ts` and `revoke.ts`.
+- **Where HQ does this:** `server/auth.ts` with the package `better-auth` and `server/google/members-code.ts` (members), `server/google/approval.ts`, `accounts.ts`, `tokens.ts` and `client.ts` (HQ's own accounts), with the commands in `scripts/google/`, `member-calendar.ts` and `revoke.ts`.
 
 ## The short version
 
@@ -21,7 +21,7 @@ What Google does when someone signs in with it, and when an account is connected
 | | Project | We ask for | Kept |
 |---|---|---|---|
 | A. Sign in with Google | Members | `openid email profile` | The connection. The person has to connect it in settings first |
-| B. Connect one of the app's accounts | Internal | `openid email` and that account's permissions | A refresh token, encrypted |
+| B. Approve one of the app's accounts, with a command on a computer | Internal | `openid email` and that account's permissions | A refresh token, in the hosting's settings |
 | C. Connect a member's own calendar (off at launch) | Members | Two calendar permissions | A refresh token, encrypted |
 | D. Pick a file from Drive | Internal | `drive.file openid email` | Nothing. See `drive.md` |
 
@@ -43,6 +43,7 @@ What Google does when someone signs in with it, and when an account is connected
 | `redirect_uri` | Where to come back. Has to match one in Google Cloud exactly, down to the last slash [G1] |
 | `scope` | What we ask for |
 | `state` | A value we check when they return, so nobody can fake it [G1] |
+| `code_challenge`, `code_challenge_method=S256` | A and C: a scrambled form of a secret we keep, so only we can use the code [G7] |
 | `access_type=offline` | B and C: also give a refresh token [G1] |
 | `prompt=consent` | B and C: show the screen every time, even if they said yes before [G1] |
 | `login_hint` | B: fills in the address we expect. A help, not a rule: they can choose another [G2] |
@@ -56,17 +57,17 @@ What Google does when someone signs in with it, and when an account is connected
 |---|---|---|
 | `disallowed_useragent` | They opened our link inside another app, and that app shows pages in its own window instead of the real browser | Google's error page. Can happen to members who open a link from a chat app. Their password still works, and so does opening the page in Safari or Chrome |
 | `redirect_uri_mismatch` | The return address isn't listed in Google Cloud | Google's error page, for everyone. It's a setup mistake |
-| `org_internal` | Someone outside the organization used the internal project | Google's error page, for a member who tried to connect one of the app's accounts |
+| `org_internal` | Someone outside the organization used the internal project | Google's error page, for someone who tried to approve one of the app's accounts as themselves |
 | `admin_policy_enforced` | Their Workspace admin doesn't allow the app | Google's error page. Could happen with a university account |
 | `invalid_client`, `deleted_client` | The client is wrong or gone. A deleted one can be brought back for 30 days | Google's error page, for everyone |
 
 ## Request 2: trade the code for tokens
 
-`POST https://oauth2.googleapis.com/token` with `grant_type=authorization_code`, `code`, `client_id`, `client_secret` and `redirect_uri` [G1].
+`POST https://oauth2.googleapis.com/token` with `grant_type=authorization_code`, `code`, `client_id`, `client_secret` and `redirect_uri` [G1]. A and C also send `code_verifier`, the secret behind request 1's `code_challenge`.
 
 **What comes back** [G1]: `access_token`, `expires_in` in seconds, `id_token`, `scope`, `token_type`, and `refresh_token` only when we asked for offline access. **`scope` is what they allowed,** and the only place that says so [G3].
 
-**The `id_token`** says who it is. Example claims: `examples/google-sign-in/id-token-claims.json`.
+**The `id_token`** says who it is. Example claims: `server/mocks/answers/google-sign-in/id-token-claims.json`.
 - `sub` never changes for a person. The email address can, so Google says never to use it to recognize someone [G1].
 - It doesn't need its signature checked when it came straight from Google in this answer [G1].
 
@@ -74,7 +75,7 @@ What Google does when someone signs in with it, and when an account is connected
 
 ## Request 3: a new access token
 
-`POST https://oauth2.googleapis.com/token` with `grant_type=refresh_token`, `refresh_token`, `client_id` and `client_secret` [G2]. The answer is like request 2's, without a new refresh token: `examples/google-sign-in/token-ok.json`.
+`POST https://oauth2.googleapis.com/token` with `grant_type=refresh_token`, `refresh_token`, `client_id` and `client_secret` [G2]. The answer is like request 2's, without a new refresh token: `server/mocks/answers/google-sign-in/token-ok.json`.
 
 **When a refresh token stops working** [G5]:
 - The person took the access away
@@ -83,7 +84,7 @@ What Google does when someone signs in with it, and when an account is connected
 - The person has more than 100 of them for this client. The oldest stops, with no warning
 - The project is External and in "Testing": 7 days, unless we only ask who the person is
 
-**HQ** marks the connection as ended only on a 400 with `invalid_grant`.
+**HQ** marks the access as ended only on a 400 with `invalid_grant`.
 
 ## Request 4: who is this?
 
@@ -127,9 +128,9 @@ Members' calendars stay off until Google has approved the permissions they need,
 
 An app the Workspace admin has marked as trusted skips the boxes, and gets everything or nothing [G2]. That's a setting of the whole Workspace, so it's not ours to change.
 
-**Unknown:** whether the boxes start ticked. *Find out:* connect any account.
+**Unknown:** whether the boxes start ticked. *Find out:* approve any account.
 
-**HQ:** B refuses the connection unless every permission is there, and names the ones that are missing. C saves it, and calls the access ended when one is missing.
+**HQ:** B keeps nothing unless every permission is there, and names the ones that are missing. C saves it, and calls the access ended when one is missing.
 
 ## What a person notices
 
@@ -138,15 +139,15 @@ An app the Workspace admin has marked as trusted skips the boxes, and gets every
 | A, they said no, or Google sent any error | "Couldn't sign in with Google. Use your email and password, or connect Google from Settings first." |
 | Connecting A with another address | "That Google account uses ..." and what to do |
 | Connecting A, already used by someone else | "That Google account is connected to another HQ account. Choose a different one." |
-| B, they said no | "Google wasn't connected. Connect it when you're ready." |
-| B, the wrong account | "You signed in as ...", and which one to use |
-| B, a box was left unticked | Which box it was, such as "The box that lets HQ upload files wasn't ticked on Google's page.", and to connect again and tick every box |
+| B, they said no | In the terminal: "It wasn't approved on Google's page." |
+| B, the wrong account | In the terminal: who approved, and who has to |
+| B, a box was left unticked | In the terminal: what HQ couldn't do, such as "upload files", and to tick every box |
 | C, a box was left unticked | "Google Calendar stopped working. Reconnect it to see your own events." |
-| Google is down | "Couldn't connect to Google. Try again.", or for A the first line above |
+| Google is down | C: "Couldn't connect to Google. Try again." A: the first line above. B: "Google's answer couldn't be used." |
 
 **About "What a person notices":** read from the code of HQ's screens, not seen running.
 
-**How long HQ waits:** 5 seconds to ask Google who someone is, and 10 for connecting and disconnecting HQ's own accounts and calendars. For signing in, `better-auth` makes the requests and decides.
+**How long HQ waits:** 5 seconds to ask Google who someone is, and 10 for trading a code and for disconnecting.
 
 ## When an answer is lost
 
@@ -159,14 +160,16 @@ An app the Workspace admin has marked as trusted skips the boxes, and gets every
 - 100 refresh tokens for each person and client [G5].
 - Google also limits how fast new people can say yes, and doesn't give a number on these pages [G4].
 
-## What a mock has to be able to do
+## The mock
 
-- Say yes, say no, leave each box unticked, choose another account, and never come back
-- Give a code that works once, and refuse it the second time
-- Give `email_verified` as `false`, as text, and missing
-- Refuse a refresh token: ended by the person, by age, by the password (sending account only)
-- End everything of a project when one token is given back, and only after a while
-- Be slow, answer 500, and take the code but lose the answer
+`server/mocks/google-sign-in.ts`, on the dev site and on a computer with `APP_MOCKS=1`. HQ sends the browser to its own consent page, `/test/mocks/google`, in place of Google's. That page looks nothing like Google's, says it's a mock, and never asks for a password.
+
+- **On it a person** chooses a made-up account or types another address on `example.test`, unticks permissions one by one where Google shows boxes, and allows or cancels. It serves both projects, so flows A, B and C.
+- **It keeps to this page:** a code works once, for ten minutes and for the address and client that asked. An access token ends after its time. A refresh token ends when the person ends access, when the access is given back, after six months without use, and when it's the oldest of more than 100. Giving one token back ends everything of that project. The `id_token` is signed, with a key each server makes up for itself.
+- **It plays:** a refused code, access ended, a wrong client secret, service down, no answer, a lost answer (the code is used up), access that ends only a minute after it's given back, `email_verified` as `false`, as text and missing, and each error Google shows on its own page. Choose one on `/test/mocks`, which also lists who gave access, with a button to end it.
+- **It doesn't play by itself:** the 7 days of "Testing", and access ending with a new password: set "Access ended". It takes any made-up account for the internal project, so set "Stopped: not in the organization" to see that page. Flow D has no mock yet, because Drive has none.
+
+**Guesses in it,** until they're settled: the boxes start ticked, unticking every box counts as saying no, a wrong secret answers 401, and the error for a token that's already given back is `invalid_token`.
 
 
 ## Sources

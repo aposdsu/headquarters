@@ -25,6 +25,12 @@ export const LIMITS = {
   pollOption: 80,
   pollOptions: 10,
   files: 10,
+  /** Photos and files a member can send in a day. */
+  filesADay: 30,
+  /** Bytes in a photo once it's made smaller, in its small copy, and in a file. */
+  photoBytes: 5 * 1024 * 1024,
+  smallPhotoBytes: 1024 * 1024,
+  fileBytes: 10 * 1024 * 1024,
   mentions: 10,
   chatName: 60,
   chatDescription: 140,
@@ -35,6 +41,8 @@ export const LIMITS = {
   pinnedChats: 5,
   /** A message can be edited for this long. */
   editMs: 5 * 60_000,
+  /** An ended poll can be opened again for this long, which is time for an undo. */
+  reopenPollMs: 5 * 60_000,
   /** The most people a group has before only its group admins pin and edit, and "Seen" stops. */
   smallGroup: 20,
   /** People in any chat. */
@@ -202,6 +210,8 @@ const hqLines = [
     ...lineBase,
     what: z.literal("event"),
     value: z.enum(["time", "place", "time-and-place", "cancelled", "back-on"]),
+    /** Which date, such as "Sat, Mar 20", in a chat for several when it's only one of them. */
+    day: words.optional(),
   }),
 ] as const;
 
@@ -264,6 +274,11 @@ export const mention = z.object({
   length: z.int().positive().max(LIMITS.text),
 });
 export const mentions = z.array(mention).max(LIMITS.mentions);
+/**
+ * The ones a message is sent or edited with. The service keeps those it allows,
+ * and the rest are only words, so having too many refuses nothing.
+ */
+export const askedMentions = z.array(mention).max(LIMITS.text);
 
 export const PHOTO_TYPES = ["image/webp", "image/jpeg"] as const;
 export const DOCUMENT_TYPES = [
@@ -273,14 +288,21 @@ export const DOCUMENT_TYPES = [
   "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 ] as const;
 export const fileType = z.enum([...PHOTO_TYPES, ...DOCUMENT_TYPES]);
+/** What the service may keep: a page's own picture, for a link's card, can be a PNG. */
+export const keptType = z.enum([...fileType.options, "image/png"]);
 export const fileName = z.string().min(1).max(255);
 const address = z.string().max(4_000);
 
-/** Signed addresses that show a file for a while. */
+/**
+ * Signed addresses that show a file for a while: paths on the service's own
+ * address, the same for everyone until they end.
+ */
 export const fileAddresses = z.object({
   full: address,
   /** A photo's small copy. */
   small: address.nullable(),
+  /** Saves it to the device in place of opening it. */
+  download: address,
   until: at,
 });
 
@@ -350,6 +372,8 @@ export const quote = z.discriminatedUnion("state", [
       file: z.string().nullable(),
       poll: z.boolean(),
       eventId: id.nullable(),
+      /** The page's title, when its words are only a link that has a card. */
+      link: z.string().max(500).optional(),
     }),
   }),
   z.object({
@@ -423,11 +447,15 @@ export const place = z.object({
   markedUnread: z.boolean(),
   /** Who mentioned them in an unread message. */
   mentionedBy: id.nullable(),
+  /** Which message that is: the first unread one that told them. */
+  mentionedIn: messageId.nullable().optional(),
   mutedUntil,
   /** Whether a mention still notifies them while it's muted. */
   mentionsThrough: z.boolean(),
   pinnedAt: at.nullable(),
   archived: z.boolean(),
+  /** They deleted it for themselves and nobody has written since: it's off their list. */
+  deleted: z.boolean().optional(),
 });
 
 /**
@@ -440,6 +468,7 @@ export const chatView = z.object({
   kind: chatKind,
   name: z.string().nullable(),
   description: z.string().nullable(),
+  /** `address` is a path on the service's own address, as a file's are. */
   photo: z.object({ fileId: id, address, until: at }).nullable(),
   everyone: z.boolean(),
   event: chatEvent.nullable(),

@@ -184,7 +184,7 @@ export default async function CalendarsPage() {
     <div>
       <p className={cn("mb-4 text-fg-muted", TYPE.small)}>
         Requirement calendars come with each requirement. Make other calendars
-        here, and add calendars other chapters share with you.
+        here{theirs && ", and add calendars other chapters share with you"}.
       </p>
       <div className="flex flex-col gap-6">
         <div>

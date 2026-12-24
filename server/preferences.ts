@@ -91,6 +91,10 @@ export const preferences = {
     { showSeen: true, showOnline: true, showBar: true, joinEventChats: false },
     { feature: "messages" },
   ),
+  // They sent their first message, and were asked whether to turn push on.
+  "messages-push-asked": preference(z.boolean(), false, {
+    feature: "messages",
+  }),
 };
 
 export type PreferenceName = keyof typeof preferences;
@@ -122,14 +126,24 @@ export async function getPreference<N extends PreferenceName>(
         eq(memberPreferences.name, name),
       ),
     );
+  return preferenceFrom(name, row?.value);
+}
+
+/** What a stored value means, for a query that reads it with something else. */
+export function preferenceFrom<N extends PreferenceName>(
+  name: N,
+  stored: unknown,
+): PreferenceValue<N> {
   const entry: {
     schema: z.ZodType;
     default: unknown;
     repair?: (stored: unknown) => unknown;
   } = preferences[name];
+  // Null is what a join gives for no row.
   const parsed =
-    row &&
-    entry.schema.safeParse(entry.repair ? entry.repair(row.value) : row.value);
+    stored === undefined || stored === null
+      ? null
+      : entry.schema.safeParse(entry.repair ? entry.repair(stored) : stored);
   // The registry ties each name to its schema's output; TypeScript can't
   // follow that through a generic name.
   return (parsed?.success ? parsed.data : entry.default) as PreferenceValue<N>;

@@ -198,6 +198,15 @@ test("Confirm an officer with Manage the roster adds a dated note that shows on 
   await expect(timeline(page).getByText("Private")).toBeVisible();
   await page.reload();
   await expect(timeline(page)).toContainText(note);
+
+  // A date from years ago is typed into the field.
+  const old = `Transferred in ${t}`;
+  await click(timeline(page).getByRole("button", { name: "Add note" }));
+  await dialog.getByLabel("Date", { exact: true }).fill("2019-03-12");
+  await box.fill(old);
+  await click(dialog.getByRole("button", { name: "Add note" }));
+  await expect(dialog).toBeHidden();
+  await expectInOrder(page, [note, old, "Mar 12"]);
   await proof(page, testInfo);
 });
 

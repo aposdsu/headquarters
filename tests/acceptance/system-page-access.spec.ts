@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import { accounts } from "../../server/db/schema.ts";
 import { expect } from "../support/test";
+import { switchOn } from "../support/switches";
 import { asSystemAdmin, signInMember, test } from "./system-page-helpers";
 
 // A chapter member with no grant who fetches a /system page's server component
@@ -15,6 +16,7 @@ const PATHS = [
   "/system/feature-switches/not-a-real-switch",
   "/system/settings",
   "/system/settings/alerts",
+  "/system/settings/messages",
   "/system/settings/alerts/database-hours",
   "/system/settings/two-step",
   "/system/settings/uploads",
@@ -80,6 +82,15 @@ test("Confirm a system admin who hasn't finished two-step setup gets not found f
       .where(eq(accounts.isSystemAdmin, true));
     try {
       for (const path of PATHS) {
+        // A switched-off feature's page is turned away before it renders.
+        if (path === "/system/settings/messages" && !switchOn("messages")) {
+          const res = await get(path);
+          expect(res.status(), path).toBe(404);
+          expect(await res.text(), path).not.toMatch(
+            /Compute hours|Data transfer|Backups|Number of people|Groups that are already bigger/,
+          );
+          continue;
+        }
         // The page's own not-found arrives inside a streamed 200, as the
         // not-found error, with none of the page's data.
         const body = await (await get(path)).text();

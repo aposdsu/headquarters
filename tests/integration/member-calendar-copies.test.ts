@@ -20,7 +20,12 @@ import {
   terms,
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
-import { addingSettings, catchUpOffer } from "@/server/google/member-copies.ts";
+import { loadOwnEvents } from "@/server/google/member-calendar.ts";
+import {
+  addingSettings,
+  catchUpOffer,
+  eventInGoogleCalendar,
+} from "@/server/google/member-copies.ts";
 import { handlers } from "@/server/jobs/handlers.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import { createFakeCalendarApi } from "../acceptance/fake-google-calendar-api.ts";
@@ -47,7 +52,6 @@ beforeEach(async () => {
   for (const [k, v] of Object.entries({
     BETTER_AUTH_SECRET: SECRET,
     BETTER_AUTH_URL: "https://hq.example.test",
-    GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
   }))
     vi.stubEnv(k, v);
   api = createFakeCalendarApi();
@@ -246,3 +250,46 @@ it("offers the signed-up events in the term today is in, whichever term is marke
   pinClock(new Date("2027-05-20T20:00:00Z"));
   expect(await offered()).toBe(1);
 });
+
+it.each([
+  [404, "notFound", true],
+  [410, "deleted", true],
+  [403, "forbidden", true],
+  [403, "requiredAccessLevel", true],
+  // About HQ's pace or Google, so the calendar may hold something.
+  [403, "rateLimitExceeded", false],
+  [403, null, false],
+  [500, "backendError", false],
+] as const)(
+  "reads the other calendars when one answers %i %s: %s",
+  async (status, reason, isLeftOut) => {
+    const m = await connected([...READ, ADDING]);
+    await setAddSignedUpEvents(t.db, m.as, {
+      on: true,
+      calendarId: m.personal,
+    });
+    const id = await signedUpEvent(m.as);
+    await processOutbox(t.db, handlers);
+    vi.stubGlobal("fetch", (async (input, init) =>
+      String(input).includes("/calendars/classes")
+        ? Response.json(
+            { error: { code: status, errors: reason ? [{ reason }] : [] } },
+            { status },
+          )
+        : api.fetch(input, init)) satisfies typeof fetch);
+
+    const range = {
+      from: new Date("2027-03-01T00:00:00Z"),
+      to: new Date("2027-03-08T00:00:00Z"),
+    };
+    const own = await loadOwnEvents(t.db, m.id, range);
+    expect(own).toMatchObject(
+      isLeftOut
+        ? { status: "ok", events: [{ calendarName: "Personal" }] }
+        : { status: "failed" },
+    );
+    expect(await eventInGoogleCalendar(t.db, m.id, id)).toEqual(
+      isLeftOut ? { calendarName: "Personal" } : null,
+    );
+  },
+);

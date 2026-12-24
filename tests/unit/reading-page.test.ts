@@ -86,3 +86,32 @@ describe("readingPage", () => {
     ).toThrow(/CHAPTER_NAME/);
   });
 });
+
+describe("the text about Messages", () => {
+  const html = (
+    file: "privacy-notice.md" | "help-page.md",
+    messages: boolean,
+  ) => readingPage(file, {}, messages).html;
+
+  it("is left out, with every link to it, unless asked for", () => {
+    for (const file of ["privacy-notice.md", "help-page.md"] as const) {
+      expect(html(file, false)).not.toMatch(
+        /private message|Cloudflare<|#messages|id="messages"/i,
+      );
+      expect(html(file, false)).not.toContain("<!--");
+    }
+  });
+
+  it("stays inside the lists and the table it adds to", () => {
+    const tags = (file: "privacy-notice.md" | "help-page.md", on: boolean) =>
+      ["<table>", "<ul>"].map((tag) => html(file, on).split(tag).length);
+    // The section brings six lists of its own, and no second table.
+    const [tables, lists] = tags("privacy-notice.md", false);
+    expect(tags("privacy-notice.md", true)).toEqual([tables, lists! + 6]);
+    expect(html("privacy-notice.md", true)).toContain(
+      "<td>Cloudflare</td><td>Delivers and stores private messages</td>",
+    );
+    expect(html("help-page.md", true)).toContain('<a href="#messages">');
+    expect(html("help-page.md", true)).toContain('<h2 id="messages">');
+  });
+});

@@ -209,7 +209,11 @@ export async function saveTerm(input: unknown) {
       const before = await getTerm(tx, termId);
       if (!before) throw new Refused({ ok: false, error: "not-found" });
       const { name = before.name } = rest;
-      const { startsOn = before.startsOn, endsOn = before.endsOn } = rest;
+      const {
+        startsOn = before.startsOn,
+        endsOn = before.endsOn,
+        requirementsStartOn = before.requirementsStartOn,
+      } = rest;
       let last: ActionResult<unknown> = { ok: true, data: null };
       if (
         name !== before.name ||
@@ -225,12 +229,17 @@ export async function saveTerm(input: unknown) {
           }),
         );
       }
-      if (startsOn !== before.startsOn || endsOn !== before.endsOn) {
+      if (
+        startsOn !== before.startsOn ||
+        endsOn !== before.endsOn ||
+        requirementsStartOn !== before.requirementsStartOn
+      ) {
         last = await step(
           changeTermDates(tx, actor, {
             termId,
             startsOn,
             endsOn,
+            requirementsStartOn,
             confirmed: rest.confirmed,
             starts: rest.starts,
           }),

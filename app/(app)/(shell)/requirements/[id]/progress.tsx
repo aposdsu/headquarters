@@ -4,7 +4,6 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
-  Search,
   SlidersHorizontal,
   X,
 } from "lucide-react";
@@ -15,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
+import { SearchField } from "@/components/ui/search-field";
 import { attendedWords } from "@/lib/attended-words";
 import { isBehind } from "@/lib/progress-status";
 import { cn } from "@/lib/utils";
@@ -36,7 +36,7 @@ export type ProgressMember = RequirementProgressRow & {
 };
 
 type SortId = "member" | "progress" | "status";
-type Pace = "" | "behind" | "on-pace" | "met" | "cant-meet";
+type Pace = "" | "behind" | "on-pace" | "met" | "cant-meet" | "not-started";
 
 const PACES: { value: Pace | "all"; label: string }[] = [
   { value: "all", label: "Everyone" },
@@ -44,6 +44,7 @@ const PACES: { value: Pace | "all"; label: string }[] = [
   { value: "on-pace", label: "On pace" },
   { value: "met", label: "Met" },
   { value: "cant-meet", label: "Can't meet" },
+  { value: "not-started", label: "Not started" },
 ];
 
 /** Whether the Pace filter keeps a status. Behind keeps everyone "6 behind" counts. */
@@ -192,20 +193,12 @@ export function ProgressTable({
         · {met} met
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <label className="relative block min-w-[min(12rem,100%)] flex-1">
-          <span className="sr-only">Search members</span>
-          <Search
-            aria-hidden
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
-          />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search members"
-            className={cn(fieldClass(), "pl-9")}
-          />
-        </label>
+        <SearchField
+          label="Search members"
+          className="min-w-[min(12rem,100%)] flex-1"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
         <div className="flex flex-wrap gap-2 max-md:hidden">{selects}</div>
         <div className="md:hidden">
           <TablePanel
@@ -392,7 +385,7 @@ export function ProgressTable({
                       )}
                     </td>
                     <td className="px-3 py-2 md:hidden">
-                      <ProgressLabel status={m.status} />
+                      <ProgressLabel status={m.status} startsOn={m.startsOn} />
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap tabular-nums lg:px-4">
                       {m.attendance
@@ -417,7 +410,9 @@ export function ProgressTable({
                       )}
                     >
                       {m.attendance
-                        ? m.status === "met" || m.attendance.total === 0
+                        ? m.status === "met" ||
+                          m.status === "not-started" ||
+                          m.attendance.total === 0
                           ? "–"
                           : neededWords(m)
                         : m.neededByNow === null || m.status === "met"
@@ -425,7 +420,7 @@ export function ProgressTable({
                           : fig(m.neededByNow)}
                     </td>
                     <td className="px-3 py-2 max-md:hidden lg:px-4">
-                      <ProgressLabel status={m.status} />
+                      <ProgressLabel status={m.status} startsOn={m.startsOn} />
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap md:hidden">
                       {m.accountType}

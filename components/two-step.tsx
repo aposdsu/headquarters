@@ -1,9 +1,11 @@
 "use client";
 
 import { ChevronDown, KeyRound } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { authLinkClass, panelClass } from "@/components/auth-screen";
 import { EarlyForm } from "@/components/early-form";
+import { CantSendFlash, readEmailState } from "@/components/email-state";
 import { BackupCodes, CodeToCopy } from "@/components/codes";
 import { QrCode } from "@/components/qr-code";
 import { Button, buttonClass } from "@/components/ui/button";
@@ -12,7 +14,7 @@ import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { forgetMember } from "@/lib/leave";
 import { pushDeviceHeader } from "@/lib/push-device";
-import { postAuth } from "@/lib/sign-in";
+import { postAuth, TOO_MANY_TODAY } from "@/lib/sign-in";
 import { cn } from "@/lib/utils";
 
 // The two-step sign-in steps the system admin's sign-in, members' sign-in and
@@ -131,10 +133,54 @@ function useWait() {
 const clock = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
-/** Why a code couldn't be emailed: a flash's message, or that the step is over. */
-export function notEmailed(status: number): { flash: string } | "expired" {
+const CODES_TODAY = "You've reached today's limit for codes by email.";
+
+/** "Use your authenticator app or a backup code.", of the ones they have. */
+function otherWays({ app, backup }: Pick<CodeMethods, "app" | "backup">) {
+  const ways = [
+    app && "your authenticator app",
+    backup && "a backup code",
+  ].filter(Boolean);
+  return ways.length > 0 ? `Use ${ways.join(" or ")}.` : null;
+}
+
+/** While HQ can't send email. With no other way in, or none set up yet. */
+export const CodeMayNotCome = (ways: Pick<CodeMethods, "app" | "backup">) => (
+  <CantSendFlash>
+    A code may not come.{" "}
+    {otherWays(ways) ?? "Try again later, or ask an officer for help."}
+  </CantSendFlash>
+);
+
+/** The day's emailed codes are used up: what else signs them in now. */
+export function codesUsedUp(methods: CodeMethods) {
+  return (
+    <>
+      {CODES_TODAY}{" "}
+      {otherWays(methods) ?? (
+        <>
+          <Link href="/forgot-password" className={authLinkClass}>
+            Set a new password
+          </Link>{" "}
+          to sign in today, or try again tomorrow.
+        </>
+      )}
+    </>
+  );
+}
+
+/**
+ * Why a code couldn't be emailed: a flash's message, or that the step is over.
+ * `usedUp` is what's said once the day's codes are used up.
+ */
+export function notEmailed(
+  status: number,
+  code?: string,
+  usedUp: React.ReactNode = `${CODES_TODAY} Try again tomorrow.`,
+): { flash: React.ReactNode } | "expired" {
   // Nobody is waiting for a code any more, or they may not have one emailed.
   if (status === 401 || status === 404) return "expired";
+  if (status === 429 && code === TOO_MANY_TODAY) return { flash: usedUp };
   if (status === 429) return { flash: TOO_MANY };
   return {
     flash:
@@ -144,19 +190,27 @@ export function notEmailed(status: number): { flash: string } | "expired" {
   };
 }
 
-/** Asks Better Auth to email a code; why it couldn't, if so. */
-async function sendCode() {
+/** Asks Better Auth to email a code: whether it went, or why it couldn't. */
+async function sendCode(
+  usedUp?: React.ReactNode,
+): Promise<
+  Exclude<ReturnType<typeof notEmailed>, string> | "expired" | "sent" | "maybe"
+> {
   const sent = await postAuth("/two-factor/send-otp", {});
-  return sent.ok ? undefined : notEmailed(sent.status);
+  if (!sent.ok) return notEmailed(sent.status, sent.code, usedUp);
+  // Asked for all the same: one that gets through is how HQ learns it can.
+  return (await readEmailState()) === "stopped" ? "maybe" : "sent";
 }
 
-/** Where an emailed code is. */
-export type Emailed = "sending" | "sent" | "failed";
+/** Where an emailed code is; "maybe" while HQ can't send email but tried. */
+export type Emailed = "sending" | "sent" | "maybe" | "failed";
 
-const notSentLine = (emailed: "sending" | "failed", to?: string) =>
-  emailed === "sending"
-    ? `Sending a code to ${to}…`
-    : `We'll email a 6-digit code to ${to}.`;
+const notSentLine = (emailed: Exclude<Emailed, "sent">, to?: string) =>
+  ({
+    sending: `Sending a code to ${to}…`,
+    maybe: `If a code comes to ${to}, it works for 10 minutes.`,
+    failed: `We'll email a 6-digit code to ${to}.`,
+  })[emailed];
 
 /** The link that sends one: `another` unless the last couldn't be sent. */
 const sendLink = (emailed: Emailed, another: string) =>
@@ -166,6 +220,8 @@ export type CodeMode = "app" | "backup" | "email";
 export type CodeMethods = {
   /** An authenticator app is set up. */
   app: boolean;
+  /** Some backup codes are left. */
+  backup: boolean;
   /** Emailed codes are allowed. */
   email: boolean;
   /** Where emailed codes go, masked. */
@@ -197,7 +253,7 @@ export function afterEmailed(now: CodeState, news: Emailed): CodeState {
   if (news === "failed" && now.from) return openCode(now.from);
   return {
     mode: now.mode,
-    from: news === "sent" ? undefined : now.from,
+    from: news === "sent" || news === "maybe" ? undefined : now.from,
     emailed: news,
   };
 }
@@ -250,7 +306,7 @@ type CodeStepProps = {
   methods: CodeMethods;
   onMode: (mode: CodeMode) => void;
   onDone: () => void;
-  onFlash: (message: string | undefined) => void;
+  onFlash: (message: React.ReactNode) => void;
   onExpired: (message: string) => void;
   /** News of an emailed code, where they're allowed. */
   onEmailed?: (news: Emailed) => void;
@@ -299,13 +355,15 @@ function WayIn({
     sending.current = true;
     onFlash(undefined);
     onEmailed?.("sending");
-    const problem = await sendCode();
+    const answer = await sendCode(codesUsedUp(methods));
     sending.current = false;
     setTried(true);
-    if (problem === "expired") return onExpired(SIGN_IN_AGAIN);
-    onFlash(problem?.flash);
-    onEmailed?.(problem ? "failed" : "sent");
-    if (problem) return;
+    if (answer === "expired") return onExpired(SIGN_IN_AGAIN);
+    if (typeof answer === "object") {
+      onFlash(answer.flash);
+      return onEmailed?.("failed");
+    }
+    onEmailed?.(answer);
     startWait();
     if (from) focusCode(input, from);
   }
@@ -360,6 +418,9 @@ function WayIn({
 
   return (
     <>
+      {mode === "email" && emailed === "maybe" && (
+        <CodeMayNotCome {...methods} />
+      )}
       <EarlyForm onSubmit={verify} noValidate className={panelClass}>
         <CodeField
           label={backup ? "Backup code" : "Code"}
@@ -369,12 +430,7 @@ function WayIn({
           error={error}
           input={input}
         />
-        <Button
-          type="submit"
-          variant="primary"
-          busy={busy}
-          className="h-10 w-full lg:h-10"
-        >
+        <Button type="submit" variant="primary" busy={busy} size="page">
           Verify
         </Button>
       </EarlyForm>
@@ -413,7 +469,14 @@ function WayIn({
  * the link that opens the app on this device, which can't scan its own
  * screen; desktop shows the QR code first.
  */
-export function AuthenticatorKey({ uri }: { uri: string }) {
+export function AuthenticatorKey({
+  uri,
+  inApp = false,
+}: {
+  uri: string;
+  /** In Settings, with the app around it, rather than at sign-in. */
+  inApp?: boolean;
+}) {
   const [showQr, setShowQr] = useState(false);
   const key = new URL(uri).searchParams.get("secret") ?? "";
   return (
@@ -428,7 +491,11 @@ export function AuthenticatorKey({ uri }: { uri: string }) {
       </p>
       <a
         href={uri}
-        className={buttonClass("default", "control", "w-full lg:hidden")}
+        className={buttonClass(
+          "default",
+          inApp ? "control" : "page",
+          "w-full lg:hidden",
+        )}
       >
         <KeyRound aria-hidden />
         Add to authenticator app
@@ -537,12 +604,7 @@ export function AuthenticatorSetup({
         <strong>2.</strong> Enter the 6-digit code the app shows.
       </p>
       {field}
-      <Button
-        type="submit"
-        variant="primary"
-        busy={busy}
-        className="h-10 w-full lg:h-10"
-      >
+      <Button type="submit" variant="primary" busy={busy} size="page">
         Verify
       </Button>
     </EarlyForm>
@@ -552,7 +614,7 @@ export function AuthenticatorSetup({
 /** "Send a new code", waiting a minute between codes, for emailed setup. */
 export function useEmailedCode(
   emailed: Emailed,
-  onFlash: (message: string | undefined) => void,
+  onFlash: (message: React.ReactNode) => void,
   onEmailed: (news: Emailed) => void,
   input: CodeInput,
 ) {
@@ -565,17 +627,19 @@ export function useEmailedCode(
     sending.current = true;
     onFlash(undefined);
     onEmailed("sending");
-    const problem = await sendCode();
+    const answer = await sendCode();
     sending.current = false;
     setTried(true);
-    // Setting up is for someone signed in, so there's no step to run out.
-    onFlash(
-      problem === "expired"
-        ? "Couldn't send the code. Try again."
-        : problem?.flash,
-    );
-    onEmailed(problem ? "failed" : "sent");
-    if (problem) return;
+    if (answer === "expired" || typeof answer === "object") {
+      // Setting up is for someone signed in, so there's no step to run out.
+      onFlash(
+        answer === "expired"
+          ? "Couldn't send the code. Try again."
+          : answer.flash,
+      );
+      return onEmailed("failed");
+    }
+    onEmailed(answer);
     startWait();
     if (from) focusCode(input, from);
   }
@@ -607,7 +671,7 @@ export function EmailedSetup({
 }: {
   emailed: Emailed;
   onVerified: () => void;
-  onFlash: (message: string | undefined) => void;
+  onFlash: (message: React.ReactNode) => void;
   onEmailed: (news: Emailed) => void;
 }) {
   const { field, input, busy, verify } = useSetupCode(
@@ -624,14 +688,10 @@ export function EmailedSetup({
   }, [send]);
   return (
     <>
+      {emailed === "maybe" && <CodeMayNotCome app={false} backup={false} />}
       <EarlyForm onSubmit={verify} noValidate className={panelClass}>
         {field}
-        <Button
-          type="submit"
-          variant="primary"
-          busy={busy}
-          className="h-10 w-full lg:h-10"
-        >
+        <Button type="submit" variant="primary" busy={busy} size="page">
           Verify
         </Button>
       </EarlyForm>
@@ -646,12 +706,15 @@ export function BackupCodesStep({
   button,
   onDone,
   className,
+  inApp = false,
 }: {
   codes: string[];
   /** "Continue" after setup, "Done" after making new codes. */
   button: string;
   onDone: () => void;
   className?: string;
+  /** In Settings, with the app around it, rather than at sign-in. */
+  inApp?: boolean;
 }) {
   const [saved, setSaved] = useState(false);
   return (
@@ -668,7 +731,8 @@ export function BackupCodesStep({
         variant="primary"
         disabled={!saved}
         onClick={onDone}
-        className="h-10 w-full lg:h-10"
+        size={inApp ? "control" : "page"}
+        className="w-full"
       >
         {button}
       </Button>

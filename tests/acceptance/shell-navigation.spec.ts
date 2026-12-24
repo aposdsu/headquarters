@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { devices, type Locator, type Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
+import { eventSignUps } from "../../server/db/schema.ts";
+import { FEATURES } from "../../server/features/list.ts";
+import type { Feature } from "../../server/features/list.ts";
 import { PHONE_STEP } from "../../server/shared-files/address.ts";
 import { signIn } from "../support/auth";
 import { switchOn } from "../support/switches";
@@ -26,6 +29,17 @@ import {
   seen,
   type Rect,
 } from "./large-text-helpers";
+import {
+  filterButton as bellFilter,
+  makeMember as makeBellMember,
+  openFilter as openBellFilter,
+  openNotifications,
+} from "./notifications-helpers";
+import { makeAudienceEvent } from "./events-helpers";
+import {
+  filterButton as eventsFilter,
+  openFilter as openEventsFilter,
+} from "./events-calendar-helpers";
 import { sidewaysScroll } from "./layout-helpers";
 import { officerWith } from "./officer-table-helpers";
 import { makeAccountType, makeMember, tag } from "./roster-helpers";
@@ -237,6 +251,125 @@ test("Confirm a member with no permissions sees no Officer or Admin group", asyn
     link("Permissions"),
     link("Audit log"),
   ]);
+});
+
+// The names a feature that waits for a switch would put on these screens, on a
+// link, button, heading or choice. Matched whole, since other tests' events and
+// calendars are listed here too.
+const NAMES: Partial<Record<Feature, string[]>> = {
+  messages: ["Messages", "Message"],
+  blog: ["Blog"],
+  "calendar-reading": [
+    "Free time",
+    "Connect Google Calendar",
+    "Your Google calendars",
+  ],
+  "google-sign-in": ["Google sign-in", "Sign in with Google"],
+  "calendar-sharing": ["Share", "Subscribe"],
+  "subscribed-calendars": ["Subscribed calendars", "Add subscribed calendar"],
+  guests: ["Guests", "Add guests"],
+  "apoonline-import": ["Import from APOonline"],
+  "start-a-term": ["Start a new term"],
+};
+
+/** Fails for a name of a switched-off feature, and returns where the links lead. */
+async function namesNothingOff(page: Page, screen: string): Promise<string[]> {
+  const off = FEATURES.filter((f) => !switchOn(f.name));
+  for (const { name: feature } of off) {
+    for (const name of NAMES[feature] ?? []) {
+      const shown = page
+        .getByText(name, { exact: true })
+        .or(page.getByRole("button", { name, exact: true }))
+        .or(page.getByRole("link", { name, exact: true }))
+        .or(page.getByRole("checkbox", { name, exact: true }));
+      await expect
+        .soft(shown.filter({ visible: true }), `${screen}: ${name}`)
+        .toHaveCount(0);
+    }
+  }
+  const links = await page
+    .locator('a[href^="/"]')
+    .evaluateAll((all) => all.map((a) => a.getAttribute("href")!));
+  for (const { paths } of off) {
+    for (const path of paths) {
+      const under = new RegExp(`^${path.replaceAll("*", "[^/?]+")}([/?#]|$)`);
+      expect
+        .soft(
+          links.filter((href) => under.test(href)),
+          `${screen}: links to ${path}`,
+        )
+        .toEqual([]);
+    }
+  }
+  return links;
+}
+
+test("Confirm with features switched off a member's Home, menu, Events and its Filter, event page and notifications name none of them and have no dead link", async ({
+  context,
+  page,
+}) => {
+  test.skip(
+    FEATURES.every((f) => switchOn(f.name)),
+    "Only for a run that leaves a switch off.",
+  );
+  test.slow();
+  const member = await makeBellMember();
+  const title = `First screens ${tag()}`;
+  const eventId = await makeAudienceEvent({ title });
+  await getDb()
+    .insert(eventSignUps)
+    .values({ eventId, memberId: member.memberId });
+  await signIn(context, member.email);
+  const links: string[] = [];
+  const check = async (screen: string) =>
+    links.push(...(await namesNothingOff(page, screen)));
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+  await check("Home");
+  await openMenu(page);
+  await check("the menu");
+
+  await page.goto("/events");
+  await expect(eventsFilter(page)).toBeVisible();
+  await check("Events");
+  await openEventsFilter(page);
+  await check("Events' Filter");
+
+  await page.goto(`/events/${eventId}`);
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await check("the event");
+
+  await openNotifications(page);
+  await expect(bellFilter(page)).toBeVisible();
+  await check("notifications");
+  await openBellFilter(page);
+  await check("the notifications' Filter");
+
+  // One of each kind of page: records of a kind differ only by their id.
+  const pages = new Map(
+    links
+      .filter((href) => !/^\/api\/|\.(ics|csv)($|\?)/.test(href))
+      .map((href) => [href.replace(/[0-9a-f-]{36}/g, ":id"), href]),
+  );
+  for (const href of pages.values()) {
+    const response = await page.goto(href);
+    expect.soft(response?.status() ?? 200, href).toBeLessThan(400);
+    // A link to one file opens its preview over the list, which hides the
+    // page's own heading from the accessibility tree while it's open.
+    const { pathname, searchParams } = new URL(href, page.url());
+    const heading =
+      pathname.startsWith("/files") && searchParams.has("file")
+        ? page.getByRole("dialog").getByRole("heading", { level: 2 })
+        : page.getByRole("heading", { level: 1 });
+    await expect.soft(heading.first(), href).toBeVisible();
+    await expect
+      .soft(
+        page.getByRole("heading", { name: "This is no longer available" }),
+        href,
+      )
+      .toHaveCount(0);
+  }
 });
 
 test("Confirm the phone's tab bar holds the top group in order, as equal tabs, with no Chapter page and no More tab", async ({

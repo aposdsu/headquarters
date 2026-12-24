@@ -1,6 +1,13 @@
 import type { Database } from "./db/index.ts";
 import { loadGoogleStatus } from "./google/status.ts";
-import { googleWarning, type GoogleWarning } from "./google/warning.ts";
+import {
+  ASK_THE_SYSTEM_ADMIN,
+  cannotWork,
+  googleWarning,
+  notSetUp,
+  type GoogleWarning,
+} from "./google/warning.ts";
+import { invitationsDue } from "./invitations.ts";
 import {
   loadPushStatus,
   type PushStatus,
@@ -16,8 +23,7 @@ type Env = Record<string, string | undefined>;
 /** While QStash refuses HQ's token. */
 const JOBS_WARNING: GoogleWarning = {
   lead: "Reminders may go out late.",
-  text: "Reminders and waiting lists wait until someone saves something in HQ, or until 6:00 AM. Ask the system admin to fix it. The System page tells them how.",
-  noLink: true,
+  text: `Reminders and waiting lists wait until someone saves something in HQ, or until 6:00 AM. ${ASK_THE_SYSTEM_ADMIN}`,
 };
 
 /** While a push service refuses HQ's key, the key can't work, or no device has it. */
@@ -36,8 +42,7 @@ export function pushWarning({
       reached > 0
         ? "Some devices don't get push notifications."
         : "Push notifications have stopped.",
-    text: "They still show in HQ. Ask the system admin to fix it. The System page tells them how.",
-    noLink: true,
+    text: `They still show in HQ. ${ASK_THE_SYSTEM_ADMIN}`,
   };
 }
 
@@ -45,7 +50,14 @@ export async function adminsWarning(
   db: Database,
   { push, env = process.env }: { push: boolean; env?: Env },
 ): Promise<GoogleWarning | null> {
-  const google = googleWarning(await loadGoogleStatus(db, env));
+  const status = await loadGoogleStatus(db, env);
+  const google = googleWarning(
+    status,
+    // Asked only when they couldn't go out as things are.
+    cannotWork(status.sending) || notSetUp(status.sending)
+      ? await invitationsDue(db)
+      : null,
+  );
   if (google) return google;
   if ((await stopsOf(db, ["jobs"])).length > 0) return JOBS_WARNING;
   return push ? pushWarning(await loadPushStatus(db, env)) : null;

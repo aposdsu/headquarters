@@ -10,6 +10,7 @@ import {
   isNull,
   ne,
   notInArray,
+  or,
   sql,
 } from "drizzle-orm";
 import { z } from "zod";
@@ -23,6 +24,7 @@ import {
   type CheckInCloses,
   type CheckInOpens,
 } from "../../lib/check-in-times.ts";
+import type { CancelledBefore } from "../../lib/cancelled-before.ts";
 import { onlineOnly } from "../../lib/locations.ts";
 import { parseDuration } from "../../lib/duration.ts";
 import { CHANGED_MEANWHILE, RELOAD_TO_SEE } from "../../lib/event-changes.ts";
@@ -74,7 +76,7 @@ import {
   type EventAudience,
 } from "../db/schema.ts";
 import { audienceKeys, outsideWhoCanSee } from "../../lib/audience.ts";
-import { canSeeCalendar, loadReach } from "../audience.ts";
+import { canSeeCalendar, heldThroughBreaks, loadReach } from "../audience.ts";
 import {
   EVENT_CANCELLED_KIND,
   eventCancelledKey,
@@ -98,7 +100,8 @@ import {
 } from "../events.ts";
 import { attachEventFiles, newEventFiles } from "../event-files.ts";
 import { timeEventReminders } from "../event-reminders.ts";
-import { isOn } from "../features/check.ts";
+import { isOn, isOnForAnyone } from "../features/check.ts";
+import { requestOf, sentSomethingElse } from "../first-try.ts";
 import { timeGuestAnswerReads } from "../guest-answers.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
 import {
@@ -114,7 +117,20 @@ import {
 } from "../event-edits.ts";
 import { sendNotification } from "../notifications/send.ts";
 import { holdMembership } from "../members/lock.ts";
-import { loadMemberNames } from "../members/name.ts";
+import {
+  eventChatsFor,
+  followEventChat,
+  followEventChats,
+  keepEventChats,
+  makeEventChats,
+  renameEventChats,
+  type ListChange,
+} from "../messages/event-chats.ts";
+import {
+  FORMER_MEMBER,
+  loadMemberNames,
+  loadNamesOrFormer,
+} from "../members/name.ts";
 import {
   can,
   canEditCalendar,
@@ -123,7 +139,7 @@ import {
 } from "../permissions/check.ts";
 import { removeStoredFileAfterCommit } from "../storage/files.ts";
 import { tellEditors } from "../suggestions.ts";
-import { termForToday, termOnDay } from "../terms.ts";
+import { termOnDay } from "../terms.ts";
 import { fillSpot, leaveForSignUpList } from "../waitlist.ts";
 import {
   defineAction,
@@ -240,6 +256,12 @@ const eventFields = z.object({
   reminder: z.enum(EVENT_REMINDERS).optional(),
 });
 type Fields = z.output<typeof eventFields>;
+
+/**
+ * Makes the event a chat: one for all its dates when it repeats, or one for
+ * each. Left out, none is made, and one it has stays.
+ */
+const chat = z.enum(["one", "each"]).optional();
 
 /** The form's own checks, each under the field it's about ("attendCredit.0.credit"). */
 function checkFields(v: Omit<Fields, "repeat">, ctx: z.RefinementCtx) {
@@ -555,7 +577,7 @@ async function audiences(
     live!.whoCanSignUp === "everyone-who-can-see"
       ? []
       : outsideWhoCanSee(
-          await loadReach(tx, (await termForToday(tx))?.id ?? null),
+          await loadReach(tx, ...(await heldThroughBreaks(tx))),
           live!.whoCanSee,
           live!.whoCanSignUp,
         );
@@ -812,7 +834,11 @@ export const createEvent = withCheckedLinks(
     name: "events.create",
     // The id is the form's idempotency key, so a double submit makes one event.
     input: eventFields
-      .extend({ id: z.uuid().optional(), files: newEventFiles.default([]) })
+      .extend({
+        id: z.uuid().optional(),
+        files: newEventFiles.default([]),
+        chat,
+      })
       .superRefine(checkFields)
       .superRefine((v, ctx) => {
         if (v.repeat === "none") return;
@@ -923,6 +949,7 @@ export const createEvent = withCheckedLinks(
         await scheduleAttendanceNotices(tx, ids);
       }
       await attachEventFiles(tx, actor, id, input.files, null);
+      if (input.chat) await makeEventChats(tx, actor.memberId, ids, input.chat);
       return {
         id,
         title: input.title,
@@ -1116,6 +1143,7 @@ const changeEvent = withCheckedLinks(
         // They picked "Everyone in the chapter" themselves, rather than
         // leaving it as it was.
         choseEveryone: z.boolean().default(false),
+        chat,
       })
       .superRefine(checkFields),
     // Whoever can edit the event, and every date it reaches; checked
@@ -1431,6 +1459,7 @@ const changeEvent = withCheckedLinks(
         }
       }
       await markMoved();
+      const movedUp: ListChange[] = [];
       // Only this choice puts an event kept off public Google calendars back
       // on one.
       const opened =
@@ -1442,13 +1471,15 @@ const changeEvent = withCheckedLinks(
         changed.time ||
         changed.signUpsLock ||
         changed.whoCanSee ||
+        changed.whoCanSignUp ||
         changed.calendar ||
         movesTo !== event.calendarId
       ) {
-        // A higher limit, a later close, or more people who can see it can
-        // open spots to the waiting list. Every date changed is locked already.
-        await fillSpot(tx, input.id);
-        if (anyChange) for (const other of others) await fillSpot(tx, other.id);
+        // A higher limit, a later close, or more people who can see it or sign
+        // up can open spots to the waiting list. Every date changed is locked already.
+        await fillSpot(tx, input.id, movedUp);
+        if (anyChange)
+          for (const other of others) await fillSpot(tx, other.id, movedUp);
       }
       if (changed.time) {
         await scheduleAttendanceNotices(tx, [
@@ -1457,6 +1488,36 @@ const changeEvent = withCheckedLinks(
         ]);
       }
       await attachEventFiles(tx, actor, input.id, input.files, null);
+      // Done last: it holds the lock on who's in chats until the save ends, and
+      // nothing should wait on another service while it does.
+      const bringChatsInStep = async () => {
+        const reached = [
+          input.id,
+          ...(anyChange ? others.map((o) => o.id) : []),
+        ];
+        // A chat for all the dates is a change to all of them, locked before
+        // the chats are.
+        const dates =
+          input.chat === "one"
+            ? await otherDates(tx, actor, event, "all")
+            : others;
+        await followEventChats(tx, [
+          ...reached.map((eventId) => ({ eventId, signedUp: [] })),
+          ...movedUp,
+        ]);
+        if (input.chat)
+          await makeEventChats(
+            tx,
+            actor.memberId,
+            [input.id, ...dates.map((d) => d.id)],
+            input.chat,
+            { editing: input.id },
+          );
+        if (changed.title)
+          await renameEventChats(tx, reached, submitted.title, {
+            justOne: input.applyTo === "this",
+          });
+      };
       // The dates of a repeating one that have passed stay declined.
       let submittedAgain: { id: string; startsAt: Date }[] = [];
       if (resubmits) {
@@ -1514,6 +1575,7 @@ const changeEvent = withCheckedLinks(
             );
           }
         }
+        await bringChatsInStep();
         // Nothing else hears of it until it's approved.
         return saved;
       }
@@ -1540,6 +1602,7 @@ const changeEvent = withCheckedLinks(
           ...(anyChange ? others.map((o) => o.id) : []),
         ]);
       }
+      await bringChatsInStep();
       return saved;
     },
     audit: (_input, event) => ({
@@ -1584,7 +1647,7 @@ async function spreadAudience(
     .from(events)
     .where(inArray(events.id, ids));
   const calendarRows = await loadCalendarAudiences(tx);
-  const reach = await loadReach(tx, (await termForToday(tx))?.id ?? null);
+  const reach = await loadReach(tx, ...(await heldThroughBreaks(tx)));
   const who = (d: Omit<(typeof dates)[number], "id">) => ({
     whoCanSee: d.whoCanSee,
     whoCanSignUp: d.whoCanSignUp,
@@ -1671,6 +1734,12 @@ export const volunteerToChair = defineAction({
     });
     await scheduleAttendanceNotices(tx, [event.id]);
     await queueMemberCopy(tx, event.id, actor.memberId);
+    // Last, since it holds the lock on who's in chats until the change is saved.
+    await followEventChat(
+      tx,
+      event.id,
+      event.signedUpIds.includes(actor.memberId) ? [] : [actor.memberId],
+    );
     return { id: event.id, title: event.title, added: true };
   },
   audit: (_input, event) =>
@@ -1735,6 +1804,42 @@ const noteFields = {
   noteForEveryone: z.boolean().optional(),
 };
 
+/** Changes the note on someone's sign-up. Answers whether it said something else. */
+async function changeNote(
+  tx: Database,
+  eventId: string,
+  memberId: string,
+  { note, noteForEveryone }: { note?: string; noteForEveryone?: boolean },
+): Promise<boolean> {
+  const to = {
+    note: note || null,
+    noteForEveryone: noteForEveryone ?? false,
+  };
+  const changed = await tx
+    .update(eventSignUps)
+    .set(to)
+    .where(
+      and(
+        eq(eventSignUps.eventId, eventId),
+        eq(eventSignUps.memberId, memberId),
+        isNull(eventSignUps.cancelledAt),
+        or(
+          sql`${eventSignUps.note} is distinct from ${to.note}`,
+          ne(eventSignUps.noteForEveryone, to.noteForEveryone),
+        ),
+      ),
+    )
+    .returning({ memberId: eventSignUps.memberId });
+  return changed.length > 0;
+}
+
+/** The event's chat, for whoever has just signed up: to join, or to open. */
+async function chatOf(tx: Database, eventId: string, actor: Actor) {
+  if (!(await isOnForAnyone(tx, "messages"))) return null;
+  const access = await loadAccess(tx, actor.memberId);
+  return (await eventChatsFor(tx, access, [eventId])).get(eventId) ?? null;
+}
+
 export const signUpForEvent = defineAction({
   name: "events.sign-up",
   input: z.object({ id: z.uuid(), ...noteFields }),
@@ -1742,9 +1847,20 @@ export const signUpForEvent = defineAction({
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
     const event = await openForSignUps(tx, input.id, actor.memberId, true);
-    // Signing up again is safe: a retry finds it done and changes nothing.
+    // Signing up again is safe: a retry finds it done. A note that came with it
+    // is the one they want now, though: the first try's answer may never have
+    // come, and they changed it since. Without one, the note there is stays.
     if (event.signedUpIds.includes(actor.memberId)) {
-      return { id: event.id, title: event.title, added: false };
+      const noteChanged =
+        input.note !== undefined &&
+        (await changeNote(tx, event.id, actor.memberId, input));
+      return {
+        id: event.id,
+        title: event.title,
+        added: false,
+        noteChanged,
+        chat: await chatOf(tx, event.id, actor),
+      };
     }
     // They can be removed from the chapter while this is on its way.
     if (!(await holdMembership(tx, [actor.memberId])).length) {
@@ -1770,12 +1886,21 @@ export const signUpForEvent = defineAction({
       });
     await leaveForSignUpList(tx, event.id, actor.memberId);
     await queueMemberCopy(tx, event.id, actor.memberId);
-    return { id: event.id, title: event.title, added: true };
+    await followEventChat(tx, event.id, [actor.memberId]);
+    return {
+      id: event.id,
+      title: event.title,
+      added: true,
+      noteChanged: false,
+      chat: await chatOf(tx, event.id, actor),
+    };
   },
   audit: (_input, event) =>
-    event.added
+    event.added || event.noteChanged
       ? {
-          summary: "Signed up for an event",
+          summary: event.added
+            ? "Signed up for an event"
+            : "Changed a sign-up note",
           recordType: "event",
           recordId: event.id,
           recordName: event.title,
@@ -1961,13 +2086,72 @@ export const saveSignUpNote = defineAction({
 // Cancelling and deleting. Both reach the dates of a series the same way a
 // change does, and both need permission on every date they reach.
 
+const cancelFields = z.object({
+  id: z.uuid(),
+  applyTo,
+  message: z.string().trim().max(1000).optional(),
+});
+
+/** What a try at cancelling sent, for telling whether a later one differs. */
+const cancelSent = ({
+  id,
+  applyTo,
+  message,
+}: z.output<typeof cancelFields>) => ({
+  id,
+  applyTo,
+  message: message || undefined,
+});
+
+/**
+ * Who had cancelled this event before this press, and which dates with it, when
+ * their people were told something else than what's written now: another officer,
+ * while the dialog was open, or this one's own first try, when this one reaches
+ * more dates. Null when there's nothing to say, or the first try did it all.
+ */
+async function cancelledBefore(
+  tx: Database,
+  actor: Actor,
+  input: z.output<typeof cancelFields>,
+  { cancelled }: EventDetail,
+  dates: { startsAt: Date; cancelledAt: Date | null }[],
+  justNow: number,
+): Promise<CancelledBefore | null> {
+  if (!cancelled) return null;
+  const isOwn = cancelled.byId === actor.memberId;
+  if (isOwn) {
+    const isChanged =
+      (cancelled.message || undefined) !== (input.message || undefined) &&
+      (await sentSomethingElse(
+        tx,
+        "events.cancel",
+        actor.memberId,
+        requestOf("events.cancel", cancelSent(input))!,
+      ));
+    if (justNow === 0 || !isChanged) return null;
+  }
+  // One press cancels all its dates at the same moment.
+  const theirs = dates.filter(
+    (d) => d.cancelledAt?.getTime() === cancelled.at.getTime(),
+  );
+  const { timeZone } = await getChapterSettings(tx);
+  const name =
+    !isOwn && cancelled.byId
+      ? (await loadNamesOrFormer(tx, [cancelled.byId])).get(cancelled.byId)
+          ?.name
+      : undefined;
+  return {
+    isOwn,
+    by: name && name !== FORMER_MEMBER ? name : null,
+    dates: theirs.length,
+    day: formatChapterTime(theirs[0]!.startsAt, timeZone, "EEE, MMM d"),
+  };
+}
+
 export const cancelEvent = defineAction({
   name: "events.cancel",
-  input: z.object({
-    id: z.uuid(),
-    applyTo,
-    message: z.string().trim().max(1000).optional(),
-  }),
+  input: cancelFields,
+  once: cancelSent,
   // Whoever can edit the event, and every date it reaches; checked
   // against each date in `run`.
   permission: "any-member",
@@ -2026,6 +2210,7 @@ export const cancelEvent = defineAction({
       id: event.id,
       title: event.title,
       cancelled: ids.length,
+      before: await cancelledBefore(tx, actor, input, event, dates, ids.length),
     };
   },
   audit: (_input, event) =>
@@ -2222,6 +2407,10 @@ export const deleteEvent = defineAction({
       tx,
       dates.map((d) => d.id),
     );
+    const keepChats = await keepEventChats(
+      tx,
+      dates.map((d) => d.id),
+    );
     // Sign-ups, credit and chairs go with the event.
     await tx.delete(events).where(
       inArray(
@@ -2229,6 +2418,7 @@ export const deleteEvent = defineAction({
         dates.map((d) => d.id),
       ),
     );
+    await keepChats();
     // The sets it was part of are smaller now, so they may be complete.
     for (const linkId of sets) await recomputeLinkedCredit(tx, linkId);
     // Each date's Google copy goes with it.

@@ -1,20 +1,19 @@
 import type { BrowserContext, Page } from "@playwright/test";
-import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import { chapterSettings, googleConnections } from "../../server/db/schema.ts";
+import { RESET_REQUIRED_EMAIL_KEY } from "../../lib/sign-in.ts";
+import { setAccess } from "../support/google-accounts";
 import { signIn } from "../support/auth";
 import { TZ, daysAhead } from "./announcements-helpers";
 import {
   ADDRESS,
   BROKEN_AT,
   FAKE,
-  SCREEN,
   expect,
   queueWaiting,
-  saveConnection,
   seedConnection,
 } from "./google-connection-helpers";
 import { makeMember, tag } from "./roster-helpers";
+import { connectSending } from "./sending-account-helpers";
 import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
 import { asSystemAdmin, signInMember, test } from "./system-page-helpers";
 
@@ -73,11 +72,9 @@ async function stopped(service: string, reason: string, at = BROKEN_AT) {
 }
 
 const main = (page: Page) => page.getByRole("main");
-const row = (page: Page, account: string) =>
-  page
-    .getByRole("region", { name: "HQ's Google accounts" })
-    .getByRole("listitem")
-    .filter({ hasText: account });
+/** The account's row on the System page. */
+const row = (page: Page, account: "sending" | "calendar") =>
+  page.locator(`#google-${account}`);
 const box = (page: Page, title: string) =>
   page.locator("section").filter({
     has: page.getByRole("heading", { level: 2, name: title, exact: true }),
@@ -109,15 +106,78 @@ async function askForLink(page: Page, email: string) {
   ).toBeVisible();
 }
 
+/**
+ * Asks for a link while email is stopped, and reads the screen after it, which
+ * is never "Check your email" first.
+ */
+async function askWhileStopped(page: Page, email: string) {
+  await openForgot(page);
+  await expect(page.getByText(CANT_SEND, { exact: true })).toBeVisible();
+  await expect(page.getByText(NO_LINK_YET, { exact: true })).toBeVisible();
+  const ask = page.getByRole("button", { name: "Email me a link" });
+  await expect(ask).toBeEnabled();
+  await page.getByLabel("Email").fill(email);
+  await page.evaluate(() => {
+    new MutationObserver(() => {
+      if (document.body.innerText.includes("Check your email"))
+        document.body.dataset.promised = "yes";
+    }).observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+  });
+  await click(ask);
+  await expect(
+    page.getByRole("heading", {
+      name: "HQ can't send email right now",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page.getByText(MAY_STILL_COME)).toBeVisible();
+  // The heading says it, so there's no flash.
+  await expect(page.getByText(CANT_SEND, { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/You can send it again in \d+s/)).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Back to sign in" }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => document.body.dataset.promised ?? null),
+  ).toBeNull();
+}
+
+/** The page after an officer's reset, asking for the link again. */
+async function askAgainWhileStopped(page: Page) {
+  await page.evaluate(
+    ([key, email]) => sessionStorage.setItem(key!, email!),
+    [RESET_REQUIRED_EMAIL_KEY, `nobody-${tag()}@example.test`],
+  );
+  await page.goto("/reset-required");
+  await expect(page.getByText(CANT_SEND, { exact: true })).toBeVisible();
+  await expect(page.getByText(NO_LINK_YET, { exact: true })).toBeVisible();
+  await expect(
+    page.getByText(
+      /^An officer reset your password, so you need a link to set a new one\. It goes to \S+@example\.test\.$/,
+    ),
+  ).toBeVisible();
+  await click(page.getByRole("button", { name: "Send the link again" }));
+  await expect(page.getByText("HQ will try to send it.")).toBeVisible();
+  await expect(page.getByText("Link sent.")).toHaveCount(0);
+}
+
 const STOPPED_LINE =
   "Google Workspace has Gmail turned off for this account. HQ has been refused since Mar 14 at 9:20 AM.";
 const STOPPED_HELP =
-  "Whoever manages the chapter's Google Workspace can turn it on. Reconnecting won't help.";
-const CANT_SEND = "HQ can't send email right now. Try again later.";
+  "Whoever manages the chapter's Google Workspace can turn it on.";
+const CANT_SEND = "HQ can't send email right now.";
+const NO_LINK_YET =
+  "Until it's working again, a link may not come. Try again later, or ask an officer for help.";
+const MAY_STILL_COME =
+  /^If \S+ has an APO App account, a link may still come\. It works for 1 hour from when you asked\. If it doesn't come, try again later, or ask an officer for help\.$/;
 const LIMITED =
   "HQ's email is limited right now. If the link isn't there in a few minutes, try again later.";
 
-test("Confirm an admin reads that the sending account stopped, since when, what's waiting and what to do, on the Google connection page, the System page and the warning, and another member sees nothing of it", async ({
+test("Confirm an admin reads that the sending account stopped, since when, what's waiting and what to do, on the System page and the warning, and another member sees nothing of it", async ({
   page,
   context,
 }, testInfo) => {
@@ -127,18 +187,20 @@ test("Confirm an admin reads that the sending account stopped, since when, what'
   await stopped("sending", "gmail-off");
   await signInMember(context, { admin: true, grant: true });
 
-  await page.goto(SCREEN);
-  const sending = row(page, "Sending account");
+  await page.goto("/system");
+  const sending = row(page, "sending");
+  await expect(
+    page.getByRole("link", { name: "Sending account not working" }),
+  ).toBeVisible();
   await expect(sending.getByText("Not working", { exact: true })).toBeVisible();
   await expect(sending).toContainText(STOPPED_LINE);
   await expect(sending).toContainText("2 emails are waiting to go out.");
   await expect(sending).toContainText(STOPPED_HELP);
   await expect(sending).not.toContainText("Connected");
-  await expect(sending.getByRole("button", { name: "Reconnect" })).toHaveCount(
-    0,
-  );
+  await expect(sending).not.toContainText("Reconnect");
   await expect(tryNow(sending)).toBeVisible();
-  await shot(page, testInfo, "stopped-google-connection");
+  await expect(page.locator("#google-waiting")).toContainText("2 emails");
+  await shot(page, testInfo, "stopped-system");
 
   await page.goto("/settings");
   await expect(said(page, "HQ can't send email.")).toBeVisible();
@@ -147,21 +209,6 @@ test("Confirm an admin reads that the sending account stopped, since when, what'
       "Google Workspace has Gmail turned off for the sending account. 2 emails are waiting. Ask whoever manages the chapter's Google Workspace to turn it on.",
     ),
   ).toBeVisible();
-  await expect(page.getByRole("link", { name: "Reconnect" })).toHaveCount(0);
-
-  await page.goto("/system");
-  await expect(
-    page.getByRole("link", { name: "Sending account not working" }),
-  ).toBeVisible();
-  const onSystem = page.locator("#google-sending");
-  await expect(onSystem).toContainText("Not working");
-  await expect(onSystem).toContainText(STOPPED_LINE);
-  await expect(onSystem).toContainText(STOPPED_HELP);
-  await expect(onSystem).not.toContainText("Connected");
-  await expect(page.locator("#google-waiting")).toContainText("2 emails");
-  // The row says what the Google connection page does, what's waiting included.
-  await expect.soft(onSystem).toContainText("2 emails are waiting to go out.");
-  await shot(page, testInfo, "stopped-system");
 
   await switchTo(context, SEEDED.exec);
   await page.goto("/settings");
@@ -170,59 +217,45 @@ test("Confirm an admin reads that the sending account stopped, since when, what'
   await expect(page.getByText(/Gmail turned off/)).toHaveCount(0);
 });
 
-test("Confirm a connected sending account without the permission to send shows Needs reconnecting as a danger, what's waiting and Reconnect, on the Google connection page, in the warning and on the System page", async ({
+test("Confirm a sending account without the permission to send shows Needs a permission as a danger and what's waiting, in the warning and on the System page", async ({
   page,
   context,
 }, testInfo) => {
   await seedConnection("sending", false);
   await seedConnection("calendar", false);
-  // One box left unticked on Google's page: it can read its mailbox only.
-  await getDb()
-    .update(googleConnections)
-    .set({ scopes: ["https://www.googleapis.com/auth/gmail.readonly"] })
-    .where(eq(googleConnections.account, "sending"));
+  // Google has refused it the permission to send.
+  await setAccess(getDb(), "sending", { refusedAt: BROKEN_AT });
+  await stopped("sending", "permission");
   await queueWaiting("sending", 2);
   await signInMember(context, { admin: true, grant: true });
-  const line = "HQ doesn't have permission to send email from this account.";
-  const waiting = "2 emails are waiting to go out.";
-  const needs = (within: ReturnType<typeof row>) =>
-    within.getByText("Needs reconnecting", { exact: true });
-
-  await page.goto(SCREEN);
-  const sending = row(page, "Sending account");
-  await expect(needs(sending)).toBeVisible();
-  await expect(sending).toContainText(line);
-  await expect(sending).toContainText(waiting);
-  await expect(sending).not.toContainText("Connected");
-  await expect(
-    sending.getByRole("button", { name: "Reconnect" }),
-  ).toBeVisible();
-  await shot(page, testInfo, "sending-without-permission");
 
   await page.goto("/settings");
   await expect(said(page, "HQ can't send email.")).toBeVisible();
   await expect(
     page.getByText(
-      "It doesn't have permission to send from the sending account. 2 emails are waiting. Reconnect it, and tick every box on Google's page.",
+      "It doesn't have permission to send from the sending account. 2 emails are waiting. Ask the system admin to fix it. The System page tells them how.",
     ),
   ).toBeVisible();
-  await expect(page.getByRole("link", { name: "Reconnect" })).toHaveAttribute(
-    "href",
-    /\/settings\/chapter\/google$/,
-  );
+  await expect(page.getByRole("link", { name: "Reconnect" })).toHaveCount(0);
 
   await page.goto("/system");
   // A link in the summary's danger flash.
   await expect(
     page
       .getByRole("alert")
-      .getByRole("link", { name: "Sending account needs reconnecting" }),
+      .getByRole("link", { name: "Sending account needs a permission" }),
   ).toBeVisible();
-  const onSystem = page.locator("#google-sending");
-  await expect(needs(onSystem)).toBeVisible();
-  await expect(onSystem).toContainText(line);
-  await expect(onSystem).toContainText(waiting);
+  const onSystem = row(page, "sending");
+  await expect(
+    onSystem.getByText("Needs a permission", { exact: true }),
+  ).toBeVisible();
+  await expect(onSystem).toContainText(
+    "HQ doesn't have permission to send email from this account.",
+  );
+  await expect(onSystem).toContainText("2 emails are waiting to go out.");
+  await expect(onSystem).toContainText("The system admin can fix it.");
   await expect(onSystem).not.toContainText("Connected");
+  await shot(page, testInfo, "sending-without-permission");
 });
 
 test("Confirm while Gmail takes no more email admins read when HQ tries again, with no warning, and the new password page adds its line only after a link is asked for", async ({
@@ -244,8 +277,8 @@ test("Confirm while Gmail takes no more email admins read when HQ tries again, w
   await plant("gmail-limit:sending", next);
   const admin = await signInMember(context, { admin: true, grant: true });
 
-  await page.goto(SCREEN);
-  const sending = row(page, "Sending account");
+  await page.goto("/system");
+  const sending = row(page, "sending");
   await expect(sending.getByText("Paused", { exact: true })).toBeVisible();
   await expect(sending).toContainText(
     `Gmail isn't taking more email from HQ for now. That can last several hours. HQ tries again at ${at}, and sends the rest once one goes through.`,
@@ -254,11 +287,9 @@ test("Confirm while Gmail takes no more email admins read when HQ tries again, w
   await expect(sending).not.toContainText("Connected");
   await expect(tryNow(sending)).toHaveCount(0);
 
-  await page.goto("/system");
   await expect(
     page.getByRole("link", { name: `Emails paused until ${at}` }),
   ).toBeVisible();
-  await expect(page.locator("#google-sending")).toContainText("Paused");
   const email = box(page, "Email");
   await expect(email.getByText("Paused", { exact: true })).toBeVisible();
   await expect(email).toContainText(`HQ tries again at ${at}`);
@@ -277,7 +308,7 @@ test("Confirm while Gmail takes no more email admins read when HQ tries again, w
   await expect(page.getByText(LIMITED)).toBeVisible();
 });
 
-test("Confirm while email is stopped the new password page says so before and after asking, the same whether or not the address has an account", async ({
+test("Confirm while email is stopped Forgot password and the page after an officer's reset say a link may not come, the same whether or not the address has an account", async ({
   page,
 }, testInfo) => {
   // Disconnected, so the link asked for here makes no call to Google. One that
@@ -287,10 +318,7 @@ test("Confirm while email is stopped the new password page says so before and af
 
   const read: string[] = [];
   for (const email of [member.email, `nobody-${tag()}@example.test`]) {
-    await openForgot(page);
-    await expect(page.getByText(CANT_SEND)).toBeVisible();
-    await askForLink(page, email);
-    await expect(page.getByText(CANT_SEND)).toBeVisible();
+    await askWhileStopped(page, email);
     // Only the masked address and the seconds left to wait may differ.
     read.push(
       (await main(page).innerText())
@@ -300,6 +328,9 @@ test("Confirm while email is stopped the new password page says so before and af
   }
   expect(read[1]).toBe(read[0]);
   await shot(page, testInfo, "stopped-new-password");
+
+  await askAgainWhileStopped(page);
+  await shot(page, testInfo, "stopped-after-reset");
 });
 
 test("Confirm while Upstash refuses HQ's token an admin is warned that reminders may go out late and the System page says why, and the new password page says nothing", async ({
@@ -331,25 +362,19 @@ test("Confirm while Upstash refuses HQ's token an admin is warned that reminders
   );
 
   await context.clearCookies();
+  // Email is another service: with its account connected, nothing is said.
+  await connectSending();
   await openForgot(page);
   await expect(page.getByText(CANT_SEND)).toHaveCount(0);
 });
 
-test("Confirm Try now works for whoever manages the Google connection and for the system admin, after which the account reads Connected and the warning goes, and another member's press does nothing", async ({
+test("Confirm Try now works for an admin who may see the System page and for the system admin, after which the account reads Connected and the warning goes, and another member's press does nothing", async ({
   page,
   context,
 }, testInfo) => {
-  // An address of its own, so nothing has ended its access at the fake Google.
-  const address = `calendar-${tag()}@example.test`;
-  await getDb()
-    .insert(chapterSettings)
-    .values({ name: "calendarEmail", value: address })
-    .onConflictDoUpdate({
-      target: chapterSettings.name,
-      set: { value: address },
-    });
-  await saveConnection("calendar", address);
-  await saveConnection("sending", ADDRESS.sending);
+  const address = ADDRESS.calendar;
+  await seedConnection("calendar", false);
+  await seedConnection("sending", false);
   await queueWaiting("calendar", 2);
   await stopped("calendar", "not-allowed");
   const admin = await signInMember(context, { admin: true, grant: true });
@@ -373,8 +398,8 @@ test("Confirm Try now works for whoever manages the Google connection and for th
     ),
   ).toBeVisible();
 
-  await page.goto(SCREEN);
-  const calendar = row(page, "Calendar account");
+  await page.goto("/system");
+  const calendar = row(page, "calendar");
   await expect(tryNow(calendar)).toBeVisible();
   // The page stays open while someone without the permission takes over.
   await switchTo(context, SEEDED.exec);
@@ -387,7 +412,7 @@ test("Confirm Try now works for whoever manages the Google connection and for th
   expect(await stops()).toBe(1);
 
   await switchTo(context, admin.email);
-  await page.goto(SCREEN);
+  await page.goto("/system");
   await click(tryNow(calendar));
   await expect(
     said(page, "Working again. HQ is making 2 waiting calendar changes now."),

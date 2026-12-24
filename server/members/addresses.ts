@@ -1,10 +1,10 @@
 import { and, eq, inArray, isNull, like, ne, or, sql } from "drizzle-orm";
 import { getChapterSettings } from "../chapter-settings.ts";
+import { GOOGLE_ACCOUNT_IDS, googleAddress } from "../google/accounts.ts";
 import type { Database } from "../db/index.ts";
 import {
   accounts,
   emailSends,
-  googleConnections,
   invitations,
   members,
   notifications,
@@ -20,6 +20,7 @@ import {
   pendingEmailOf,
   pendingEmailsBut,
 } from "../email-change.ts";
+import { GOOGLE_SIGN_IN_KIND } from "../email/google-sign-in.ts";
 import { PASSWORD_CHANGED_KIND } from "../email/password-changed.ts";
 import { TWO_STEP_RESET_KIND } from "../email/two-step-reset.ts";
 import { INVITE_EMAIL_KIND } from "../invitations.ts";
@@ -92,6 +93,7 @@ async function everyAddressOf(
           INVITATION_MOVED_KIND,
           TWO_STEP_RESET_KIND,
           PASSWORD_CHANGED_KIND,
+          GOOGLE_SIGN_IN_KIND,
         ].map((kind) => like(emailSends.jobKey, `${kind}:${member.id}:%`)),
       ),
     )) {
@@ -161,18 +163,11 @@ async function addressesStillNeeded(
     // privacy notice give.
     settings.contactEmail,
     process.env.CHAPTER_CONTACT_EMAIL,
-    settings.sendingEmail,
-    settings.calendarEmail,
-    settings.filesEmail,
+    ...GOOGLE_ACCOUNT_IDS.map((id) => googleAddress(id)),
     ...owners.me,
     ...owners.advisor,
     ...staying.flatMap((s) => [s.email, s.accountEmail, s.connected]),
     ...(await pendingEmailsBut(tx, leaving.id)),
-    ...(
-      await tx
-        .select({ email: googleConnections.email })
-        .from(googleConnections)
-    ).map((c) => c.email),
     ...(await positionAccounts(tx)).map((p) => p.email),
   ];
   return new Set(

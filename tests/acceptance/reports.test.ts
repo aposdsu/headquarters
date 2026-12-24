@@ -154,6 +154,7 @@ async function world(switchState: "everyone" | "off" = "everyone") {
   const term = await insert(s.terms, {
     name: "Spring 2027",
     startsOn: "2027-01-19",
+    requirementsStartOn: "2027-01-19",
     endsOn: "2027-05-14",
     isCurrent: true,
   });
@@ -695,6 +696,7 @@ async function progressWorld(
   const term = await insert(s.terms, {
     name: "Spring 2027",
     startsOn: "2027-01-19",
+    requirementsStartOn: "2027-01-19",
     endsOn: "2027-05-14",
     isCurrent: true,
   });
@@ -2051,7 +2053,7 @@ describe("Who may copy contacts", () => {
 //   chapterProgress(report) takes what progressReport returns and gives:
 //     requirements  one for each requirement in the report's order:
 //                   { requirementId, name, kind, total, owing, met, onPace,
-//                     behind, cantMeet, average }. `total` is the credit that
+//                     behind, cantMeet, notStarted, average }. `total` is the credit that
 //                     counts for everyone with any, in the requirement's unit
 //                     (minutes for hours); `owing` is how many owe it; `behind`
 //                     includes those who can't meet it and `cantMeet` says how
@@ -2059,7 +2061,7 @@ describe("Who may copy contacts", () => {
 //                     only, a whole percent of the events done so far that
 //                     members went to on average, null before any is done, and
 //                     null for the other kinds.
-//     members       { owing, behind, onPace, met }: everyone who owes at least
+//     members       { owing, behind, onPace, met, notStarted }: everyone who owes at least
 //                   one requirement, split as Member progress's Show choices
 //                   split them.
 
@@ -2072,6 +2074,7 @@ describe("The chapter's progress on each requirement", () => {
         behind: number;
         onPace: number;
         met: number;
+        notStarted: number;
       };
     };
   const summed = async (w: ProgressWorld) => {
@@ -2126,7 +2129,7 @@ describe("The chapter's progress on each requirement", () => {
 
     const { requirements } = await summed(w);
 
-    const none = { cantMeet: 0, average: null };
+    const none = { cantMeet: 0, average: null, notStarted: 0 };
     expect(requirements).toEqual([
       {
         requirementId: x.service.id,
@@ -2186,7 +2189,13 @@ describe("The chapter's progress on each requirement", () => {
     // Ava is behind on Service though on pace for Interviews, so she's behind;
     // Ben is on pace; Cy met everything, the count on Visits aside. Eve owes
     // nothing and Fay was removed.
-    expect(members).toEqual({ owing: 5, behind: 3, onPace: 1, met: 1 });
+    expect(members).toEqual({
+      owing: 5,
+      behind: 3,
+      onPace: 1,
+      met: 1,
+      notStarted: 0,
+    });
   });
 
   it("Confirm a requirement nobody owes keeps its total, with nobody counted on it", async () => {
@@ -2208,7 +2217,13 @@ describe("The chapter's progress on each requirement", () => {
         average: null,
       },
     ]);
-    expect(members).toEqual({ owing: 0, behind: 0, onPace: 0, met: 0 });
+    expect(members).toEqual({
+      owing: 0,
+      behind: 0,
+      onPace: 0,
+      met: 0,
+      notStarted: 0,
+    });
   });
 
   it("Confirm members who can't meet a requirement any more are counted among those behind, and said how many they are", async () => {
@@ -2249,7 +2264,13 @@ describe("The chapter's progress on each requirement", () => {
       },
       { requirementId: service.id, owing: 2, behind: 1, cantMeet: 0 },
     ]);
-    expect(members).toEqual({ owing: 2, behind: 1, onPace: 1, met: 0 });
+    expect(members).toEqual({
+      owing: 2,
+      behind: 1,
+      onPace: 1,
+      met: 0,
+      notStarted: 0,
+    });
   });
 
   it("Confirm Member progress, Who's behind and Overview's counts have a member behind on a percentage only under it over the meetings held so far", async () => {
@@ -2301,6 +2322,7 @@ describe("The chapter's progress on each requirement", () => {
       behind: 1,
       onPace: 2,
       met: 0,
+      notStarted: 0,
     });
     const behind = await w.file(reader, { filters: { show: "behind" } });
     expect(behind.names).toEqual(["Una Under"]);
@@ -2339,7 +2361,7 @@ describe("The chapter's progress on each requirement", () => {
 
     expect(await summed(w)).toEqual({
       requirements: [],
-      members: { owing: 0, behind: 0, onPace: 0, met: 0 },
+      members: { owing: 0, behind: 0, onPace: 0, met: 0, notStarted: 0 },
     });
   });
 });

@@ -6,6 +6,7 @@ import { accounts, members, signInMethods } from "../db/schema.ts";
 import { forcedSwitch, switchState } from "../features/check.ts";
 import { googleUrl } from "./urls.ts";
 import { EmailVerified } from "./verified.ts";
+import { outsideFetch } from "../mocks/outside.ts";
 
 // Signing in with Google: a member connects their own Google account from
 // Settings, and Google then signs them in. It goes through the external
@@ -47,7 +48,7 @@ export async function googleSignInUser(
   accessToken: string,
   deps: { fetch?: typeof fetch; env?: Record<string, string | undefined> } = {},
 ) {
-  const response = await (deps.fetch ?? fetch)(
+  const response = await (deps.fetch ?? outsideFetch)(
     googleUrl(USERINFO_URL, deps.env ?? process.env),
     {
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -89,6 +90,26 @@ export async function signInAvailable(db: Database): Promise<boolean> {
   const forced = forcedSwitch("google-sign-in");
   if (forced !== null) return forced;
   return (await switchState(db, "google-sign-in")) !== "off";
+}
+
+/**
+ * Deletes an account's Google sign-in connection and the tokens kept with it,
+ * and says whether there was one. A Google Calendar connection is separate.
+ */
+export async function endGoogleSignIn(
+  tx: Database,
+  accountId: string,
+): Promise<boolean> {
+  const ended = await tx
+    .delete(signInMethods)
+    .where(
+      and(
+        eq(signInMethods.userId, accountId),
+        eq(signInMethods.providerId, SIGN_IN_PROVIDER),
+      ),
+    )
+    .returning({ id: signInMethods.id });
+  return ended.length > 0;
 }
 
 export type GoogleSignIn = {

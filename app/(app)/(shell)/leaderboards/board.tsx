@@ -199,7 +199,7 @@ export function Board({
         <div className="mt-4 md:hidden">
           <DialogPrimitive.Root>
             <DialogPrimitive.Trigger
-              className={buttonClass("default", "control", "h-10 w-full")}
+              className={buttonClass("default", "control", "w-full")}
             >
               {label}
             </DialogPrimitive.Trigger>

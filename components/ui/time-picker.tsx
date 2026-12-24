@@ -5,7 +5,7 @@ import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { formatTime, parseTime } from "@/lib/times";
 import { cn } from "@/lib/utils";
 import { ESCAPE_CLOSES_LIST } from "./dialog";
-import { fieldClass } from "./field";
+import { fieldClass, fieldTap } from "./field";
 
 // Time picker: a text field that takes typing ("2pm", "14:30") or a choice
 // from a list of quarter-hours, as Google Calendar's does. Written to the
@@ -107,70 +107,75 @@ export function TimePicker({
 
   return (
     <div className={cn("relative", className)}>
-      <input
-        ref={field}
-        id={id}
-        role="combobox"
-        aria-label={label}
-        aria-expanded={open}
-        aria-controls={listId}
-        aria-autocomplete="list"
-        aria-activedescendant={
-          open && active >= 0 ? `${listId}-${active}` : undefined
-        }
-        aria-invalid={error || undefined}
-        aria-describedby={describedBy}
-        autoComplete="off"
-        placeholder="Time"
-        value={text}
-        onChange={(e) => {
-          setTyping(e.target.value);
-          if (!open) show();
-        }}
-        // Over a wrong time's message, the list would hide why it's wrong.
-        onFocus={() => !error && show()}
-        onClick={() => !open && show()}
-        onBlur={() => {
-          setOpen(false);
-          read();
-        }}
-        {...(open && ESCAPE_CLOSES_LIST)}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            setOpen(false);
-          } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-            e.preventDefault();
-            // Reopened, the list starts again from the time the field holds.
-            const from = open ? active : show();
-            const down = e.key === "ArrowDown";
-            let to = from + (down ? 1 : -1);
-            if (from < 0) {
-              // No row is the field's time, such as 2:07 PM: go to the row
-              // just after it, or just before it.
-              const before = options.filter((o) => o.minutes < (value ?? 0));
-              to = down ? before.length : before.length - 1;
-            }
-            setActive(Math.min(options.length - 1, Math.max(0, to)));
-          } else if (e.key === "Enter") {
-            e.preventDefault();
-            const typed = typing?.trim().toLowerCase();
-            const highlighted = options[active];
-            // A highlighted row wins unless another time has been typed.
-            if (
-              open &&
-              highlighted &&
-              (!typed ||
-                formatTime(highlighted.minutes).toLowerCase() === typed)
-            ) {
-              choose(highlighted);
-            } else {
-              read();
-              setOpen(false);
-            }
+      <label className={fieldTap}>
+        <input
+          ref={field}
+          id={id}
+          role="combobox"
+          aria-label={label}
+          aria-expanded={open}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={
+            open && active >= 0 ? `${listId}-${active}` : undefined
           }
-        }}
-        className={cn(fieldClass(error ? "error" : undefined), "tabular-nums")}
-      />
+          aria-invalid={error || undefined}
+          aria-describedby={describedBy}
+          autoComplete="off"
+          placeholder="Time"
+          value={text}
+          onChange={(e) => {
+            setTyping(e.target.value);
+            if (!open) show();
+          }}
+          // Over a wrong time's message, the list would hide why it's wrong.
+          onFocus={() => !error && show()}
+          onClick={() => !open && show()}
+          onBlur={() => {
+            setOpen(false);
+            read();
+          }}
+          {...(open && ESCAPE_CLOSES_LIST)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              setOpen(false);
+            } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              // Reopened, the list starts again from the time the field holds.
+              const from = open ? active : show();
+              const down = e.key === "ArrowDown";
+              let to = from + (down ? 1 : -1);
+              if (from < 0) {
+                // No row is the field's time, such as 2:07 PM: go to the row
+                // just after it, or just before it.
+                const before = options.filter((o) => o.minutes < (value ?? 0));
+                to = down ? before.length : before.length - 1;
+              }
+              setActive(Math.min(options.length - 1, Math.max(0, to)));
+            } else if (e.key === "Enter") {
+              e.preventDefault();
+              const typed = typing?.trim().toLowerCase();
+              const highlighted = options[active];
+              // A highlighted row wins unless another time has been typed.
+              if (
+                open &&
+                highlighted &&
+                (!typed ||
+                  formatTime(highlighted.minutes).toLowerCase() === typed)
+              ) {
+                choose(highlighted);
+              } else {
+                read();
+                setOpen(false);
+              }
+            }
+          }}
+          className={cn(
+            fieldClass(error ? "error" : undefined),
+            "tabular-nums",
+          )}
+        />
+      </label>
       {open && options.length > 0 && (
         <ul
           ref={list}

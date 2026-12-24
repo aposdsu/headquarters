@@ -2,6 +2,7 @@
 
 import {
   Archive,
+  Ban,
   BellOff,
   CircleAlert,
   Ellipsis,
@@ -10,7 +11,14 @@ import {
   Settings,
   SquarePen,
 } from "lucide-react";
-import { Fragment, useEffect, useRef, useState, type MouseEvent } from "react";
+import {
+  Fragment,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,9 +31,17 @@ import { TYPE } from "@/components/ui/type";
 import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { ChatPhoto, PersonPhoto } from "./chat-photo";
+import {
+  blockedOther,
+  useHiddenInLines,
+  useRowChat,
+} from "./blocking/use-blocked";
 import { useMessages, useModel, useNow, useParts, useTools } from "./context";
 import { asSent, inOrder as chatsInOrder, type Only } from "./model";
 import { inOrder, type RowSays } from "./part";
+import { SaysOnline } from "./presence/online";
+import { markAllRead } from "./arranging/model";
+import { line, Words } from "./sheets";
 import {
   CHAT_WIDTHS,
   ConnectionBand,
@@ -33,7 +49,9 @@ import {
   Nothing,
   SkeletonChats,
   StillLoading,
+  TextButton,
 } from "./states";
+import { SwipeRow } from "./swipe-row";
 import { useStartChat } from "./use-start-chat";
 import { chatName, lastSays, listTime, messageSays } from "./words";
 
@@ -43,10 +61,23 @@ import { chatName, lastSays, listTime, messageSays } from "./words";
 const iconButton =
   "flex size-11 shrink-0 items-center justify-center rounded-md text-fg-default hover:bg-control-hover lg:size-8 pointer-coarse:size-11";
 
-export function ChatList({ className }: { className?: string }) {
+export function ChatList({
+  className,
+  title,
+}: {
+  className?: string;
+  /** The small window's, in place of the page's title and buttons. */
+  title?: ReactNode;
+}) {
   const { model, nav, findInNewMessage } = useMessages();
   const { load, only, many, archived, archivedUnread } = useModel(
     (state) => state.list,
+  );
+  /** Muted ones included, which the count on the menu leaves out. */
+  const unread = useModel(({ chats }) =>
+    Object.values(chats).some(
+      ({ you }) => (you.unread > 0 || you.markedUnread) && !you.archived,
+    ),
   );
   const [typed, setTyped] = useState("");
   const search = typed.trim();
@@ -62,7 +93,7 @@ export function ChatList({ className }: { className?: string }) {
     { only: undefined, label: "All" },
     { only: "unread", label: "Unread" },
     { only: "groups", label: "Groups" },
-    ...(archived > 0
+    ...(archived > 0 || only === "archived"
       ? [
           {
             only: "archived" as const,
@@ -75,7 +106,7 @@ export function ChatList({ className }: { className?: string }) {
 
   return (
     <section
-      aria-labelledby="page-title"
+      aria-labelledby={title ? undefined : "page-title"}
       className={cn(
         "@container flex min-w-0 flex-col bg-canvas",
         // On a phone turned sideways the rows alone would have no room to
@@ -84,31 +115,33 @@ export function ChatList({ className }: { className?: string }) {
         className,
       )}
     >
-      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3 pb-2.5">
-        <h1
-          id="page-title"
-          tabIndex={-1}
-          className="flex-1 text-xl leading-7 font-semibold lg:text-2xl lg:leading-8"
-        >
-          Messages
-        </h1>
-        <button
-          type="button"
-          aria-label="Message settings"
-          onClick={() => nav.openSheet("settings")}
-          className={iconButton}
-        >
-          <Settings aria-hidden className="size-5 lg:size-4" />
-        </button>
-        <Button
-          aria-label="New message"
-          onClick={() => findInNewMessage("")}
-          className="max-md:size-11 max-md:px-0"
-        >
-          <SquarePen aria-hidden />
-          <span className="max-md:hidden">New</span>
-        </Button>
-      </div>
+      {title ?? (
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3 pb-2.5">
+          <h1
+            id="page-title"
+            tabIndex={-1}
+            className="flex-1 text-xl leading-7 font-semibold lg:text-2xl lg:leading-8"
+          >
+            Messages
+          </h1>
+          <button
+            type="button"
+            aria-label="Message settings"
+            onClick={() => nav.openSheet("settings")}
+            className={iconButton}
+          >
+            <Settings aria-hidden className="size-5 lg:size-4" />
+          </button>
+          <Button
+            aria-label="New message"
+            onClick={() => findInNewMessage("")}
+            className="max-md:size-11 max-md:px-0"
+          >
+            <SquarePen aria-hidden />
+            <span className="max-md:hidden">New</span>
+          </Button>
+        </div>
+      )}
       <div className="relative mx-4 mb-2.5 shrink-0">
         <Search
           aria-hidden
@@ -152,8 +185,15 @@ export function ChatList({ className }: { className?: string }) {
           ))}
         </div>
       )}
+      {only === "unread" && !search && unread && (
+        <div className="shrink-0 px-4 pb-1.5 text-right">
+          <TextButton onClick={() => void markAllRead({ model })}>
+            Mark all read
+          </TextButton>
+        </div>
+      )}
       <ConnectionBand over="list" />
-      <div className="min-h-0 flex-1 two-panes:overflow-y-auto two-panes:overscroll-contain [@media(max-height:499px)]:two-panes:flex-none [@media(max-height:499px)]:two-panes:overflow-visible">
+      <div className="min-h-0 flex-1 in-data-messages-window:overflow-y-auto in-data-messages-window:overscroll-contain two-panes:overflow-y-auto two-panes:overscroll-contain [@media(max-height:499px)]:two-panes:flex-none [@media(max-height:499px)]:two-panes:overflow-visible">
         {load === "loading" || load === "slow" ? (
           <>
             <SkeletonChats widths={CHAT_WIDTHS} />
@@ -188,9 +228,9 @@ function Rows({ search }: { search: string }) {
 
   // Leaving a chat takes it off the list; being removed from one doesn't.
   const order = chatsInOrder([...list.ids], chats).filter((id) => {
-    const { leftHow, archived } = chats[id]!.you;
-    if (leftHow === "left") return false;
-    return list.only === "archived" || list.search || !archived;
+    const { leftHow, archived, deleted } = chats[id]!.you;
+    if (leftHow === "left" || deleted) return false;
+    return list.search || archived === (list.only === "archived");
   });
   const shown = held ?? order;
   const answered = !list.asking && list.search === search;
@@ -230,6 +270,10 @@ function Rows({ search }: { search: string }) {
             <p className="px-7 py-11 text-center text-fg-muted">
               {"You aren't in any groups."}
             </p>
+          ) : list.only === "archived" ? (
+            <p className="px-7 py-11 text-center text-fg-muted">
+              Nothing archived.
+            </p>
           ) : (
             !list.only && (
               <Nothing title="No messages yet.">
@@ -265,7 +309,7 @@ function More({ onSeen }: { onSeen: () => void }) {
 
 /** What a row says besides its last message: an unsent one, or what's typed. */
 function useOwnWords(chat: ChatView): RowSays | null {
-  const { nav, me, says } = useMessages();
+  const { nav, me, says, nameOf } = useMessages();
   const parts = useParts();
   const tools = useTools();
   const draft = useModel((state) => state.drafts[chat.chatId]);
@@ -301,23 +345,32 @@ function useOwnWords(chat: ChatView): RowSays | null {
     (a, b) => a.order - b.order,
   );
   for (const one of all) {
-    const words = one.says({ chat, ...tools });
+    const words = one.says({ chat, nameOf, ...tools });
     if (words) return words;
   }
   return null;
 }
 
 function ChatRow({ chat }: { chat: ChatView }) {
-  const { nav, me, timeZone, nameOf, says } = useMessages();
+  const { nav, me, timeZone, nameOf, says, showSheet } = useMessages();
   const parts = useParts();
   const tools = useTools();
   const now = useNow();
   const own = useOwnWords(chat);
+  const blocked = useModel((state) => blockedOther(state, chat) !== null);
+  const hiddenInLines = useHiddenInLines();
+  const row = useRowChat(chat);
   const { you } = chat;
   const current = nav.view.chatId === chat.chatId;
   const to = { chatId: chat.chatId, about: false };
-  const isNew = you.unread > 0 || you.markedUnread;
+  const isNew = !blocked && (you.unread > 0 || you.markedUnread);
   const actions = inOrder(parts.map((p) => p.rowActions?.({ chat, ...tools })));
+
+  const openChoices = () =>
+    showSheet({
+      title: chatName(chat),
+      body: <RowChoices chatId={chat.chatId} />,
+    });
 
   function open(e: MouseEvent) {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
@@ -327,81 +380,111 @@ function ChatRow({ chat }: { chat: ChatView }) {
 
   return (
     <>
-      <a
-        href={nav.hrefOf(to)}
-        onClick={open}
-        aria-current={current ? "true" : undefined}
-        data-chat={chat.chatId}
-        className={cn(
-          "flex items-center gap-3 px-4 py-2 focus-inside",
-          current ? "bg-control-hover" : "hover:bg-canvas-subtle",
-        )}
-      >
-        <ChatPhoto chat={chat} size="row" />
-        <span className="grid min-w-0 flex-1 gap-0.5">
-          {/* With large text the name has this line to itself. */}
-          <span className="flex min-w-0 items-center gap-x-1.5 @max-[16rem]:flex-wrap">
-            <span
-              className={cn(
-                "truncate text-base leading-5.5 @max-[16rem]:basis-full",
-                isNew ? "font-semibold" : "font-medium",
-              )}
-            >
-              {chatName(chat)}
-            </span>{" "}
-            <RowIcon icon={Pin} says="Pinned" on={you.pinnedAt !== null} />
-            <RowIcon icon={BellOff} says="Muted" on={you.mutedUntil !== null} />
-            <RowIcon icon={Archive} says="Archived" on={you.archived} />{" "}
-            {chat.last && (
+      <SwipeRow actions={actions} onHold={openChoices}>
+        <a
+          href={nav.hrefOf(to)}
+          draggable={false}
+          onClick={open}
+          aria-current={current ? "true" : undefined}
+          data-chat={chat.chatId}
+          className={cn(
+            "flex items-center gap-3 px-4 py-2 focus-inside",
+            current ? "bg-control-hover" : "hover:bg-canvas-subtle",
+          )}
+        >
+          <ChatPhoto chat={chat} size="row" />
+          <span className="grid min-w-0 flex-1 gap-0.5">
+            {/* With large text the name has this line to itself. */}
+            <span className="flex min-w-0 items-center gap-x-1.5 @max-[16rem]:flex-wrap">
               <span
                 className={cn(
-                  "ml-auto shrink-0 pl-1 text-fg-muted tabular-nums @max-[16rem]:ml-0 @max-[16rem]:pl-0",
-                  TYPE.small,
+                  "truncate text-base leading-5.5 @max-[16rem]:basis-full",
+                  isNew ? "font-semibold" : "font-medium",
                 )}
               >
-                {listTime(chat.movedAt, now, timeZone)}
+                {chatName(chat)}
               </span>
-            )}
-          </span>{" "}
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span
-              className={cn(
-                "min-w-0 flex-1 truncate",
-                TYPE.body,
-                isNew ? "font-semibold text-fg-default" : "text-fg-muted",
-              )}
-            >
-              {own ? (
+              {chat.kind === "direct" && (
+                <SaysOnline memberId={chat.first[0]?.memberId} />
+              )}{" "}
+              <RowIcon icon={Pin} says="Pinned" on={you.pinnedAt !== null} />
+              <RowIcon
+                icon={BellOff}
+                says="Muted"
+                on={you.mutedUntil !== null}
+              />
+              <RowIcon icon={Ban} says="Blocked" on={blocked} />
+              <RowIcon icon={Archive} says="Archived" on={you.archived} />{" "}
+              {chat.last && (
                 <span
                   className={cn(
-                    own.tone === "danger" && "font-semibold text-danger-fg",
-                    own.tone === "strong" && "font-semibold text-fg-default",
+                    "ml-auto shrink-0 pl-1 text-fg-muted tabular-nums @max-[16rem]:ml-0 @max-[16rem]:pl-0",
+                    TYPE.small,
                   )}
                 >
-                  {own.tone === "danger" && (
-                    <CircleAlert
-                      aria-hidden
-                      className="mr-1 inline size-3.5 align-[-2px]"
-                    />
-                  )}
-                  {own.lead && (
-                    <span className="font-semibold">{own.lead} </span>
-                  )}
-                  {own.words}
+                  {listTime(chat.movedAt, now, timeZone)}
                 </span>
-              ) : (
-                lastSays(chat, me, (id) => nameOf(id, chat.chatId), says)
               )}
             </span>{" "}
-            <Unread chat={chat} />
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span
+                className={cn(
+                  "min-w-0 flex-1 truncate",
+                  TYPE.body,
+                  isNew ? "font-semibold text-fg-default" : "text-fg-muted",
+                )}
+              >
+                {own ? (
+                  <span
+                    className={cn(
+                      own.tone === "danger" && "font-semibold text-danger-fg",
+                      own.tone === "strong" && "font-semibold text-fg-default",
+                    )}
+                  >
+                    {own.tone === "danger" && (
+                      <CircleAlert
+                        aria-hidden
+                        className="mr-1 inline size-3.5 align-[-2px]"
+                      />
+                    )}
+                    {own.lead && (
+                      <span className="font-semibold">{own.lead} </span>
+                    )}
+                    {own.words}
+                  </span>
+                ) : (
+                  lastSays(
+                    row,
+                    me,
+                    (id) => nameOf(id, chat.chatId),
+                    says,
+                    hiddenInLines,
+                  )
+                )}
+              </span>{" "}
+              {!blocked && <Unread chat={chat} />}
+            </span>
           </span>
-        </span>
-      </a>
+        </a>
+      </SwipeRow>
+      {/* A finger holds the row. This is for screen readers, and for a keyboard,
+          where it shows once it has the focus. */}
+      {actions.length > 0 && (
+        <button
+          type="button"
+          aria-label={`Options for ${chatName(chat)}`}
+          aria-haspopup="dialog"
+          onClick={openChoices}
+          className="sr-only border-border-default bg-canvas focus-visible:not-sr-only focus-visible:absolute focus-visible:top-1/2 focus-visible:right-3 focus-visible:flex focus-visible:size-8 focus-visible:-translate-y-1/2 focus-visible:items-center focus-visible:justify-center focus-visible:rounded-md focus-visible:border pointer-fine:hidden"
+        >
+          <Ellipsis aria-hidden className="size-4" />
+        </button>
+      )}
       {actions.length > 0 && (
         <DropdownMenu>
           <DropdownMenuTrigger
             aria-label={`Options for ${chatName(chat)}`}
-            className="absolute top-1/2 right-3 hidden size-8 -translate-y-1/2 items-center justify-center rounded-md border border-border-default bg-canvas group-focus-within:flex group-hover:flex data-[state=open]:flex pointer-coarse:hidden"
+            className="absolute top-1/2 right-3 flex size-8 -translate-y-1/2 items-center justify-center rounded-md border border-border-default bg-canvas opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 pointer-coarse:hidden"
           >
             <Ellipsis aria-hidden className="size-4" />
           </DropdownMenuTrigger>
@@ -420,6 +503,31 @@ function ChatRow({ chat }: { chat: ChatView }) {
         </DropdownMenu>
       )}
     </>
+  );
+}
+
+/** A row's choices in a sheet, for phones and tablets. */
+function RowChoices({ chatId }: { chatId: string }) {
+  const { nav } = useMessages();
+  const parts = useParts();
+  const tools = useTools();
+  const chat = useModel((state) => state.chats[chatId]);
+  if (!chat) return null;
+  return inOrder(parts.map((p) => p.rowActions?.({ chat, ...tools }))).map(
+    ({ label, icon: Icon, danger, asks, choose }) => (
+      <button
+        key={label}
+        type="button"
+        onClick={() => {
+          choose();
+          if (!asks) nav.closeSheet();
+        }}
+        className={cn(line, danger && "text-danger-fg [&>svg]:text-current")}
+      >
+        <Icon aria-hidden />
+        <Words label={label} />
+      </button>
+    ),
   );
 }
 

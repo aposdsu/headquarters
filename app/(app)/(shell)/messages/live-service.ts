@@ -1,18 +1,23 @@
 import { z } from "zod";
 import { connectLive } from "@/lib/messages/client";
 import { keepTyped, readTyped } from "@/lib/messages/drafts";
-import type { ActionResult } from "@/server/actions/define";
-import { within15s } from "@/lib/utils";
 import {
   addToGroup,
+  askedAboutPush,
+  blockMember,
   leaveTheGroup,
   removeFromGroup,
   saveGroupDetails,
   setGroupAdmin,
   startChatWith,
+  unblockMember,
   whoRunsItNext,
 } from "./actions";
-import type { Changed, MessagesService } from "./service";
+import { answered, changed, notSaved, wordsOf } from "./answers";
+import { chapterChats } from "./chapter/hq";
+import { readReported, sendReport } from "./report-actions";
+import type { MessagesService } from "./service";
+import type { PushSetup } from "@/server/notifications/push-setup";
 
 // Messages for real: HQ's actions and routes, and the live connection.
 
@@ -25,29 +30,6 @@ const person = z.object({
 });
 const everyone = z.object({ people: z.array(person) });
 
-/**
- * What an action answers, or null when it fails or takes over 15 seconds, so
- * nothing on the page waits for good. Every call to HQ goes through this or has
- * a limit of its own.
- */
-export const answered = <T>(
-  action: Promise<ActionResult<T>>,
-): Promise<ActionResult<T> | null> => within15s(action).catch(() => null);
-
-/** Why an action said no, in its own words, or null for one with none to show. */
-export function wordsOf(result: ActionResult<unknown> | null): string | null {
-  if (!result || result.ok || result.error !== "invalid-input") return null;
-  return Object.values(result.fieldErrors)[0]?.[0] ?? null;
-}
-
-/** How a change to a group went. */
-async function changed(
-  action: Promise<ActionResult<unknown>>,
-): Promise<Changed> {
-  const result = await answered(action);
-  return result?.ok ? { ok: true } : { ok: false, words: wordsOf(result) };
-}
-
 /** This tab's storage, or null where it's turned off. */
 function storage(): Storage | null {
   try {
@@ -58,11 +40,21 @@ function storage(): Storage | null {
 }
 
 /** Messages for the member this page was made for. */
-export function liveService(me: string): MessagesService {
+export function liveService(
+  me: string,
+  /** Whether they hold "Manage chapter chats". */
+  managesChats = false,
+  /** What turning push on needs, for someone who hasn't been asked yet. */
+  pushSetup: PushSetup | null = null,
+): MessagesService {
   /** The last chat asked for whose answer never came: it may have been started. */
   let unanswered: { id: string; people: string } | null = null;
   return {
     me,
+    chapter: chapterChats(managesChats),
+    push: pushSetup
+      ? { setup: pushSetup, asked: () => void answered(askedAboutPush()) }
+      : undefined,
     connect: (told) =>
       connectLive({ me, onSignedOut: told?.signedOut, onGone: told?.gone }),
     typed: {
@@ -100,6 +92,14 @@ export function liveService(me: string): MessagesService {
       }
       return { ok: true, chatId: data.id, existing: data.existing };
     },
+    report: async (report) => (await answered(sendReport(report)))?.ok ?? false,
+    async reported() {
+      const result = await answered(readReported());
+      return result?.ok ? result.data : [];
+    },
+
+    block: (memberId) => changed(blockMember({ memberId })),
+    unblock: (memberId) => changed(unblockMember({ memberId })),
 
     async addPeople(chatId, memberIds) {
       const result = await answered(addToGroup({ chatId, memberIds }));
@@ -109,9 +109,7 @@ export function liveService(me: string): MessagesService {
         result?.error === "invalid-input"
           ? result.fieldErrors["chat-id"]?.[0]
           : undefined;
-      return existing
-        ? { ok: false, words: null, existing }
-        : { ok: false, words: wordsOf(result) };
+      return existing ? { ok: false, words: null, existing } : notSaved(result);
     },
     removePerson: (chatId, memberId) =>
       changed(removeFromGroup({ chatId, memberId })),

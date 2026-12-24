@@ -1,4 +1,5 @@
 import { and, eq, isNull } from "drizzle-orm";
+import { startDayHref } from "../lib/requirements-start.ts";
 import { listAccountTypes } from "./account-types.ts";
 import type { Database } from "./db/index.ts";
 import {
@@ -10,6 +11,7 @@ import {
   positionHolders,
   positions,
   requirementTerms,
+  terms,
 } from "./db/schema.ts";
 import { termSlug } from "./dues.ts";
 import { isOn } from "./features/check.ts";
@@ -92,6 +94,17 @@ export async function loadToDo(
         left: n ? plural(n, "member has none", "members have none") : null,
       });
     }
+  }
+  if (await may("chapter-setup", "change-term-dates")) {
+    const [chosen] = await db
+      .select({ on: terms.requirementsStartOn })
+      .from(terms)
+      .where(eq(terms.id, term.id));
+    rows.push({
+      title: "Choose when requirements start",
+      href: startDayHref(term.id),
+      left: chosen?.on ? null : `Not chosen for ${term.name}`,
+    });
   }
   if (await may("dues", "manage-dues-and-fees")) {
     const [set] = await db

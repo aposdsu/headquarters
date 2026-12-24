@@ -23,7 +23,7 @@ import {
   startEmailChange,
 } from "../email-change.ts";
 import { isOn } from "../features/check.ts";
-import { SIGN_IN_PROVIDER } from "../google/sign-in.ts";
+import { endGoogleSignIn } from "../google/sign-in.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
 import {
   apartSince,
@@ -31,19 +31,30 @@ import {
   givesPermissions,
 } from "../members/sign-in-guard.ts";
 import { can, loadAccess } from "../permissions/check.ts";
+import { isOwnPassword } from "../own-password.ts";
 import { giveTryBack, takeTry } from "../rate-limit.ts";
 import { endSessions } from "../sessions.ts";
+import { lockMembers } from "../members/lock.ts";
+import { countOfficerWork } from "../officer-limits.ts";
 import { ownPassword, takeNewEmailLink } from "../sign-in-limits.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 
 // A member changing the email they sign in with, from Settings › Account.
 // Officers change it for a member with changeMemberEmail (actions/members.ts).
 
+/**
+ * The member and their account, holding the member's row. Everything that
+ * starts, sends again, confirms or drops a change of sign-in email takes what
+ * it needs in this order, so two at once take turns: the member's row, their
+ * account, the officer's count, the member's count of links, then the waiting
+ * change.
+ */
 async function memberWithAccount(
   tx: Database,
   memberId: string,
   { lock = false } = {},
 ) {
+  await lockMembers(tx, [memberId], "no key update");
   const query = tx
     .select({
       ...memberNameColumns,
@@ -95,23 +106,7 @@ const request = defineAction({
     if (await addressTaken(tx, input.email, member.id)) {
       throw new InvalidInput("email", "Another HQ account uses that address.");
     }
-    const [credential] = await tx
-      .select({ hash: signInMethods.password })
-      .from(signInMethods)
-      .where(
-        and(
-          eq(signInMethods.userId, member.accountId),
-          eq(signInMethods.providerId, "credential"),
-        ),
-      );
-    const { password } = await createAuth(tx).$context;
-    if (
-      !credential?.hash ||
-      !(await password.verify({
-        hash: credential.hash,
-        password: input.password,
-      }))
-    ) {
+    if (!(await isOwnPassword(tx, member.accountId, input.password))) {
       throw new InvalidInput("password", "That's not your password.");
     }
     if (same) await matchRecordToSignIn(tx, member.id, member.email);
@@ -212,6 +207,11 @@ export const resendEmailChange = defineAction({
   run: async ({ tx, actor, input }) => {
     await officerSwitchOn(tx, actor.memberId, input.memberId);
     const member = await memberWithAccount(tx, input.memberId);
+    if (actor.memberId !== input.memberId) {
+      await countOfficerWork(tx, "sign-in-emails", actor.memberId);
+    }
+    const tooMany = await takeNewEmailLink(tx, input.memberId);
+    if (tooMany) throw new InvalidInput("", tooMany);
     const waiting = await getPendingEmailChange(tx, input.memberId, {
       lock: true,
     });
@@ -224,8 +224,6 @@ export const resendEmailChange = defineAction({
     if (!own && !(await stillTheirs(tx, by, input.memberId))) {
       throw new NotFound("That change");
     }
-    const tooMany = await takeNewEmailLink(tx, input.memberId);
-    if (tooMany) throw new InvalidInput("", tooMany);
     await sendAgain(tx, input.memberId, waiting, by);
     return { id: member.id, name: memberName(member), email: waiting.email };
   },
@@ -328,28 +326,14 @@ const confirm = defineAction({
       .where(
         and(
           eq(verifications.value, member.accountId),
-          or(
-            like(verifications.identifier, "reset-password:%"),
-            like(verifications.identifier, "2fa-%"),
-          ),
+          like(verifications.identifier, "reset-password:%"),
         ),
       );
     await endSessions(tx, member.accountId, {
       sessionId: input.sessionId,
       device: input.device,
     });
-    const googleDisconnected =
-      (
-        await tx
-          .delete(signInMethods)
-          .where(
-            and(
-              eq(signInMethods.userId, member.accountId),
-              eq(signInMethods.providerId, SIGN_IN_PROVIDER),
-            ),
-          )
-          .returning({ id: signInMethods.id })
-      ).length > 0;
+    const googleDisconnected = await endGoogleSignIn(tx, member.accountId);
     let setPasswordToken: string | null = null;
     if (googleDisconnected) {
       const [credential] = await tx

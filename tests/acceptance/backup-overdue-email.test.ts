@@ -23,10 +23,10 @@
 //       The outbox handlers for that work, handed to processOutbox(). They
 //       send through server/email/send.ts sendEmails(), passing `google`.
 //   server/jobs/handlers.ts wires `...backupOverdueHandlers()` into `handlers`.
-import { randomBytes } from "node:crypto";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 import { featureSource, jobWorkSource } from "./job-work-source.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -151,7 +151,6 @@ async function world(
   const { createTestDb } = await load("@root/tests/support/db.ts");
   const s = await load("@root/server/db/schema.ts");
   const outbox = await load("@root/server/jobs/outbox.ts");
-  const tokens = await load("@root/server/google/tokens.ts");
   const mod = await load("@root/server/backups.ts");
   clock.pinClock(NOW);
   const t = await createTestDb();
@@ -180,7 +179,6 @@ async function world(
   await db
     .insert(s.chapterSettings)
     .values([
-      { name: "sendingEmail", value: SENDING },
       { name: "contactEmail", value: "contact@example.test" },
       ...(opts.advisor === null
         ? []
@@ -189,20 +187,13 @@ async function world(
 
   // Deliberately no backup secrets: only Google's own are present.
   const env = {
-    GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
     GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
   };
-  await tokens.saveGoogleConnection(
-    db,
-    {
-      account: "sending",
-      email: SENDING,
-      refreshToken: "1//0g-refresh-token",
-      scopes: ["https://www.googleapis.com/auth/gmail.send"],
-    },
-    env,
-  );
+  const setting = accountSetting("sending", SENDING, "1//0g-refresh-token");
+  Object.assign(env, setting);
+  // Pages and actions read the server's own environment.
+  for (const [name, value] of Object.entries(setting)) vi.stubEnv(name, value);
 
   const google = createFakeGoogle();
   google.respond(SEND, { status: 200, json: { id: "m1", threadId: "t1" } });

@@ -1,6 +1,6 @@
 # Google Drive: shared files
 
-What Google does with each request the app makes for shared files, event files and minutes. A mock and its tests should be built from this page.
+What Google does with each request the app makes for shared files, event files and minutes. The mock of Drive is built from this page: see [The mock](#the-mock).
 
 - **Kept true by:** whoever changes the code that makes these calls, in the same PR. The tech lead checks it.
 - **Last checked:** 2026-12-23, by reading each source below. No file was touched.
@@ -66,6 +66,7 @@ All addresses start with `https://www.googleapis.com`. HQ has `drive.file`.
 ### The picker
 
 Google's own window, from two of Google's scripts [D4].
+- **A list with shared drives shows nothing else** [D9]. HQ gives the picker two lists, one of the person's own Drive and one of the shared drives. Until this was found it gave only the second, so nobody could pick a file of their own.
 - The app's number (`setAppId`) has to be the same project's, so that the picked file is given to us [D4].
 - Google's guide always sets a developer key too. HQ doesn't. **Unknown:** whether the picker needs it with a permission like ours. *Find out:* open it once with a real account.
 - With `drive.file`, small pictures of files can't be shown, and Google recommends the list view [D4].
@@ -76,7 +77,7 @@ Google's own window, from two of Google's scripts [D4].
 | Status, reason | Meaning [D1] | What to do | What HQ does | What a person notices |
 |---|---|---|---|---|
 | 400 `badRequest` | Something in the request is wrong | Fix it | Fails | "Google didn't answer. Try again in a minute." |
-| 401 `authError` | The token is invalid | A new one, or connect again | Fails. The files account has to be connected again | "HQ can't upload files right now. Ask an admin to reconnect the files account in Settings." |
+| 401 `authError` | The token is invalid | A new one, or approve again | Fails. The files account has to be approved again | "HQ can't upload files right now. Ask the system admin to fix it. The System page tells them how." |
 | 403 `appNotAuthorizedToFile` | The person never gave this file to our app | Have them pick it | Fails. What it says depends on the step | A new file: "HQ can't add files to its folder anymore. Ask the system admin to choose it again." A new version: "Google won't let HQ change this file.", with who can fix it, or to add the version as a new file. Sharing: "Google won't let HQ share this file with anyone who has the link." |
 | 403 `insufficientFilePermissions` | They can see it but not change it | Ask the owner | The same | The same. For a file someone picked from their own Drive: "It asks people to sign in." |
 | 403 `storageQuotaExceeded` | **The account's Drive is full** | Make room | Fails | "The chapter's Google storage is full. Ask whoever manages the chapter's Google Workspace to make room." |
@@ -87,10 +88,10 @@ Google's own window, from two of Google's scripts [D4].
 | 404 `notFound` | **They can't see it, or it isn't there** | Check who's asking | Not found. For a new file, it's the folder | A new file: "HQ can't add files to its folder anymore. Ask the system admin to choose it again." For a link: that it can't be opened |
 | 500, 502, 503, 504 | Google's own trouble | Wait longer each time | Fails | "Google didn't answer. Try again in a minute." |
 
-**Example answers** are in `examples/drive/`. `examples/README.md` says which are Google's own.
+**Example answers** are in `server/mocks/answers/drive/`. `examples/README.md` says which are Google's own.
 
 **Other things HQ says about uploads**
-- "Uploads aren't set up yet. Ask the system admin to choose where HQ keeps them." Only when the files account was never connected, or no folder was ever chosen. Google isn't asked.
+- "Uploads aren't set up yet. Ask the system admin to choose where HQ keeps them." Only when the files account isn't set up, or no folder was ever chosen. Google isn't asked.
 - "HQ can't upload files right now. Ask the system admin to fix it." When a setting is missing or wrong, or when the Drive API is off in our own Google project (403 `accessNotConfigured`, which isn't on Google's list of Drive errors).
 - Where a link would do, the words end with "You can attach a link instead."
 
@@ -130,15 +131,23 @@ If one stops, members see an icon instead of a picture, or "no preview". Links s
 
 We're nowhere near any of these. Shared drives need an edition that has them [D8]. **Unknown:** whether ours does. Google's page names Business Standard, Business Plus, Enterprise and Education, and doesn't name Nonprofits. *Find out:* see if Drive shows "Shared drives".
 
-## What a mock has to be able to do
+## The mock
 
-- Refuse a folder that was never picked, and files the app didn't make
-- Every error above, with Google's own body
-- Stop an upload in the middle, answer 308 with and without `Range`, lose the last answer, and let an upload run out
-- Leave `owners` out for a shared drive, and give a trashed file's details
-- Refuse without `supportsAllDrives`
-- Never call back from the picker
+`server/mocks/drive.ts`, on the dev site and on a computer with `APP_MOCKS=1`. Its page is `/test/mocks`: the files HQ made or was given, with what can happen to each in Drive (trashed, deleted, shared, no longer shared), and two links to add in HQ, one that opens for anyone and one that's private.
 
+**What's there:** everyone who signs in has the same made-up files: a private Sheet and Doc, a PDF anyone can open, someone else's Doc they may not change, a folder, and a folder in the chapter's shared drive. It keeps a file's details and never its bytes.
+
+**The browser uploads to HQ,** at `/test/mocks/outside/` followed by Google's own address, as with R2, so the content security policy is the same everywhere. It answers 404 where mocks are off. On the dev site, Vercel refuses a request over 4.5 MB, so a bigger file can be tried only on a computer.
+
+**The picker** is a script of HQ's own at `/test/mocks/picker`, in place of Google's two. Its windows say they're a mock, take only made-up addresses, and can also be closed, be blocked by the browser, or never answer.
+
+**It refuses by itself:** a file never picked for HQ or picked with another project's number, one in a shared drive without `supportsAllDrives`, a change to someone else's file, a private file asked for with the API key, a wrong key, a piece that isn't a multiple of 256 KB or doesn't follow the last one, a page at another address than HQ's, and an upload after a week.
+
+**It plays:** every error above but 429, which HQ treats as the 403, no answer, a lost answer (the change is made), an upload that stops partway, one whose last answer is lost, and one that ran out.
+
+**Guesses:** that a picked folder takes new files and one in the trash doesn't, what cancelling an upload answers (499, as Google's storage service does), that a piece from the wrong place gets 400, the words and status when Drive is off in our own project, and that a list without shared drives leaves their files out.
+
+**It doesn't:** show a file. "Open" and the preview still go to Google, which doesn't know a made-up file. It doesn't ask for a file's resource key or count toward the limits.
 
 ## To find out once
 
@@ -158,5 +167,6 @@ Read on 2026-12-23.
 | D6 | [Drive quotas](https://developers.google.com/workspace/drive/api/guides/limits) | 2026-12-12 |
 | D7 | [Shared drive limits](https://support.google.com/a/answer/7338880) | not shown |
 | D8 | [About shared drives](https://developers.google.com/workspace/drive/api/guides/about-shareddrives) | 2026-12-11 |
+| D9 | [The picker's `setEnableDrives`](https://developers.google.com/workspace/drive/picker/reference/picker.docsview.setenabledrives), read on 2026-12-24 | not shown |
 
 Google's developer pages are under CC BY 4.0 and their code samples under Apache 2.0, so the examples can be kept with a credit.

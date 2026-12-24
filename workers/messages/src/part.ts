@@ -8,9 +8,22 @@ import type {
   MessageView,
   Refusal,
 } from "../../../lib/messages/contract.ts";
+import type { FileGrant } from "../../../lib/messages/sign.ts";
 import type { Attached, Connections } from "./connections.ts";
 import type { StepsOf } from "./steps.ts";
 import type { Visible } from "./visible.ts";
+
+/** Reads something the first time it's asked for by this name, and gives it again after. */
+export type Once = <T>(name: string, read: () => T) => T;
+
+/** One for each change, and never kept longer: what it read would be old. */
+export function readOnce(): Once {
+  const known = new Map<string, unknown>();
+  return <T>(name: string, read: () => T) => {
+    if (!known.has(name)) known.set(name, read());
+    return known.get(name) as T;
+  };
+}
 
 /** What a part has to work with. */
 export interface Chapter {
@@ -25,6 +38,16 @@ export interface Chapter {
    * stays when the command then fails, so do it last.
    */
   update(connection: WebSocket, changes: Partial<Attached>): void;
+  /**
+   * Whether a member has any of the day's looks left. Past them, what working
+   * out who's online and who has read would cost isn't spent on them.
+   */
+  mayLook(memberId: string): boolean;
+  /**
+   * Counts rows a search read against its member's day, and says whether it may
+   * read more. Only for a connection that's open.
+   */
+  mayReadOn(connection: WebSocket, rows: number): boolean;
   /** Closes a connection, after everything sent to it before. */
   close(connection: WebSocket, code: number): void;
   /**
@@ -34,22 +57,48 @@ export interface Chapter {
   end(memberId: string, endedAt: number): void;
   /** Notes something for a part's `due` to do at a time. */
   later(at: number, kind: string, what: string): void;
+  /** Where photos and files are. Only what's `due` changes it: nothing else can wait for it. */
+  readonly bucket: R2Bucket;
+  /** Signs an address that shows a file or takes one in. */
+  signFile(grant: FileGrant): string;
+  /** Makes one of the signed calls HQ answers. Throws when it isn't answered well. */
+  askHq<N extends CallName>(name: N, body: CallBody<N>): Promise<CallAnswer<N>>;
+  /** Sends to one connection. */
+  send(to: WebSocket, event: MessagesEvent): void;
   /** Sends to every connection of one member. */
   tell(memberId: string, event: MessagesEvent): void;
   /**
-   * Sends to every connection of the people in a chat now who may read
-   * something from then, each their own version of it. `besides` is left out,
+   * Sends to every connection of the people in a chat now who may read this
+   * message or line of it, each their own version of it. `besides` is left out,
    * and so is everyone who doesn't know of the chat yet.
    */
   tellChat(
     chatId: string,
-    sentAt: number,
+    about: { n: number; sentAt: number },
     eventFor: (place: Visible) => MessagesEvent,
     besides?: WebSocket,
   ): void;
-  /** Lets every part add what it holds of these messages, for one person. */
-  fill(place: Visible, messages: MessageView[]): void;
+  /**
+   * Lets every part add what it holds of these messages, for one person.
+   * `once` is the same for all who are told of one change.
+   */
+  fill(place: Visible, messages: MessageView[], once?: Once): void;
+  /** Has every part erase what it keeps of a message, by its `erased.message`. */
+  eraseKept(chatId: string, messageId: string): void;
+  /** The same for a member, by `erased.member`. */
+  eraseKeptOfMember(memberId: string): void;
+  /** The same for a chat, by `erased.chat`. */
+  eraseKeptOfChat(chatId: string): void;
 }
+
+/**
+ * What a command gives when its answer has to wait for something outside. The
+ * waiting starts once all the command wrote is kept, and nobody else's messages
+ * wait for it. What it gives is run like a command, and makes the answer.
+ */
+export type Later = {
+  later: () => Promise<(chapter: Chapter) => MessagesEvent>;
+};
 
 /** Who sent a command. */
 export type From<T extends CommandType> = {
@@ -68,8 +117,8 @@ export type From<T extends CommandType> = {
 export interface Part extends StepsOf {
   /**
    * What each command does. All it writes is kept or, when it throws, none of
-   * it, and nothing is sent until it's kept. It answers with an event, or "done"
-   * for nothing. Someone who was never in the chat a command names doesn't get
+   * it, and nothing is sent until it's kept. It answers with an event, "done" for
+   * nothing, or later. Someone who was never in the chat a command names doesn't get
    * this far.
    */
   commands?: {
@@ -77,7 +126,7 @@ export interface Part extends StepsOf {
       chapter: Chapter,
       from: From<T>,
       command: CommandOf<T>,
-    ) => MessagesEvent | void;
+    ) => MessagesEvent | Later | void;
   };
   /**
    * What each of HQ's calls does, kept or not in the same way. `about` is the
@@ -100,9 +149,15 @@ export interface Part extends StepsOf {
   >;
   /**
    * Adds what this part holds to messages about to be shown to one person: its
-   * reactions, its files. They're all of one chat.
+   * reactions, its files. They're all of one chat. What's the same for everyone
+   * is read with `once`, so a change isn't read again for each person told.
    */
-  fill?: (chapter: Chapter, place: Visible, messages: MessageView[]) => void;
+  fill?: (
+    chapter: Chapter,
+    place: Visible,
+    messages: MessageView[],
+    once: Once,
+  ) => void;
   /**
    * Erases what this part keeps when a message, a member or a chat is erased.
    * Whatever erases one runs every part's.

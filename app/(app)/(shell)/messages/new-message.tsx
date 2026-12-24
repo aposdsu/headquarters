@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, CircleAlert, Search, Users, X } from "lucide-react";
+import { Check, CircleAlert, Users, X } from "lucide-react";
 import {
   useDeferredValue,
   useLayoutEffect,
@@ -13,9 +13,12 @@ import { DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { TYPE } from "@/components/ui/type";
+import { SearchField } from "@/components/ui/search-field";
 import { LIMITS, type ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { ChatPhoto, PersonPhoto } from "./chat-photo";
+import { unblockPerson, useBlocked } from "./blocking/use-blocked";
+import { ALL_CURRENT } from "./chapter/audience";
 import { useMessages, useModel, useTools } from "./context";
 import { inOrder } from "./part";
 import type { Person } from "./service";
@@ -32,7 +35,7 @@ const round =
   "flex size-[min(2.5rem,13vw)] shrink-0 items-center justify-center rounded-full bg-control-hover";
 
 export function NewMessage() {
-  const { nav, parts, people, me, newMessageSearch } = useMessages();
+  const { nav, parts, people, me, newMessageSearch, service } = useMessages();
   const tools = useTools();
   const chats = useModel((state) => state.chats);
   const { start, starting } = useStartChat();
@@ -41,16 +44,24 @@ export function NewMessage() {
   const [name, setName] = useState("");
   const [typed, setTyped] = useState(newMessageSearch);
   const [failed, setFailed] = useState<string | null>(null);
+  /** Who it was about, when it's someone this member blocked. */
+  const [blocked, setBlocked] = useState<string | null>(null);
+  const isBlocked = useBlocked();
   const search = useDeferredValue(typed.trim());
 
-  const everyone = Object.values(chats).find((chat) => chat.everyone);
+  // The main chat, for the people in it, and not one that was deleted.
+  const everyone = Object.values(chats).find(
+    (chat) => chat.everyone && chat.you.inChat && !chat.readOnly,
+  );
   const more = inOrder(parts.map((part) => part.newMessage?.(tools)));
   const twin = group ? samePeople(chats, chosen) : null;
   const picked = chosen.flatMap((id) => people?.get(id) ?? []);
 
   async function begin(ids: readonly string[], called?: string) {
     setFailed(null);
-    setFailed(await start([...ids], called));
+    const why = await start([...ids], called);
+    setFailed(why);
+    setBlocked(ids.find((id) => why && isBlocked.includes(id)) ?? null);
   }
   const toggle = (id: string) => {
     setFailed(null);
@@ -70,7 +81,24 @@ export function NewMessage() {
       onChoose={(id) => (group ? toggle(id) : void begin([id]))}
     />
   );
-  const problem = failed && <Problem>{failed}</Problem>;
+  const problem = failed && (
+    <Problem>
+      {failed}
+      {blocked && (
+        <>
+          {" "}
+          <TextButton
+            onClick={async () => {
+              const { name: whom } = people!.get(blocked)!;
+              if (await unblockPerson(service, blocked, whom)) setFailed(null);
+            }}
+          >
+            Unblock
+          </TextButton>
+        </>
+      )}
+    </Problem>
+  );
 
   return (
     <DialogContent
@@ -95,9 +123,30 @@ export function NewMessage() {
     >
       <Chosen people={picked} onRemove={toggle} />
       {!group && problem}
-      <SearchField label="Search members" value={typed} onChange={setTyped} />
+      <SearchField
+        label="Search members"
+        className="mb-2 shrink-0"
+        autoComplete="off"
+        value={typed}
+        onChange={(e) => setTyped(e.target.value)}
+      />
       {!group && !search && (
         <>
+          {everyone && (
+            <button
+              type="button"
+              className={line}
+              onClick={() => openChat(everyone)}
+            >
+              <ChatPhoto chat={everyone} size="header" />
+              <span className="min-w-0">
+                <span className="block truncate">{chatName(everyone)}</span>
+                <span className={cn("block text-fg-muted", TYPE.small)}>
+                  {ALL_CURRENT}
+                </span>
+              </span>
+            </button>
+          )}
           <button type="button" className={line} onClick={() => setGroup(true)}>
             <span className={round}>
               <Users aria-hidden className="size-5" />
@@ -119,16 +168,6 @@ export function NewMessage() {
               </span>
             </button>
           ))}
-          {everyone && (
-            <button
-              type="button"
-              className={line}
-              onClick={() => openChat(everyone)}
-            >
-              <ChatPhoto chat={everyone} size="header" />
-              Everyone in the chapter
-            </button>
-          )}
         </>
       )}
       {group ? <ScrollingMembers>{members}</ScrollingMembers> : members}
@@ -248,43 +287,15 @@ export function SameChat({ chat }: { chat?: ChatView }) {
 }
 
 /** Why it didn't work, above the list. */
-export function Problem({ children }: { children: string }) {
+export function Problem({ children }: { children: ReactNode }) {
   return (
     <p
       role="alert"
       className={cn("mb-2 flex items-start gap-1.5 text-danger-fg", TYPE.small)}
     >
       <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-      {children}
+      <span>{children}</span>
     </p>
-  );
-}
-
-export function SearchField({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  onChange: (typed: string) => void;
-}) {
-  return (
-    <div className="relative mb-2 shrink-0">
-      <Search
-        aria-hidden
-        className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
-      />
-      <input
-        type="search"
-        aria-label={label}
-        placeholder={label}
-        autoComplete="off"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={cn(fieldClass(), "pl-9")}
-      />
-    </div>
   );
 }
 
@@ -323,6 +334,7 @@ export function PeopleList({
   offSays?: (id: string) => string | null;
   onChoose: (id: string) => void;
 }) {
+  const blocked = useBlocked();
   const { people, peopleFailed, loadPeople } = useMessages();
   if (!people) {
     return peopleFailed ? (
@@ -358,7 +370,15 @@ export function PeopleList({
             person={person}
             checked={chosen?.includes(person.id) ?? null}
             busy={starting !== null}
-            off={offSays?.(person.id) ?? null}
+            off={
+              offSays?.(person.id) ??
+              (chosen && blocked.includes(person.id)
+                ? `You blocked ${firstName(person.name)}. Unblock them to add them.`
+                : null)
+            }
+            note={
+              blocked.includes(person.id) ? "You blocked them" : person.detail
+            }
             onChoose={onChoose}
           />
         </li>
@@ -372,12 +392,15 @@ function PersonLine({
   checked,
   busy,
   off,
+  note,
   onChoose,
 }: {
   person: Person;
   checked: boolean | null;
   busy: boolean;
+  /** Why they can't be chosen. */
   off: string | null;
+  note: string | null;
   onChoose: (id: string) => void;
 }) {
   return (
@@ -400,7 +423,7 @@ function PersonLine({
             TYPE.small,
           )}
         >
-          {off ?? person.detail}
+          {off ?? note}
         </span>
       </span>
       {checked !== null && (

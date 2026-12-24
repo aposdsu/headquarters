@@ -6,16 +6,13 @@ import {
   type ChapterSettingName,
   chapterSettingsSchema,
   getChapterSettings,
-  NEEDS_ADDRESS,
 } from "../chapter-settings.ts";
 import type { Database } from "../db/index.ts";
 import { chapterSettings, storedFiles } from "../db/schema.ts";
-import { ADDRESS_SETTING } from "../google/connect.ts";
 import { importSendTime, moveHeldInvitations } from "../invitations.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
 import { keepingAccessInStep } from "../messages/access.ts";
 import { queueSettings } from "../messages/queue.ts";
-import { can, loadAccess } from "../permissions/check.ts";
 import { TERM_REFUSAL } from "../permissions/givers.ts";
 import { readObjectStart } from "../storage/client.ts";
 import { removeStoredFileAfterCommit } from "../storage/files.ts";
@@ -24,7 +21,6 @@ import {
   changingTerm,
   defineAction,
   defineRead,
-  Forbidden,
   InvalidInput,
   lockLastAdminCheck,
   wouldBeRefused,
@@ -93,17 +89,6 @@ export const changeChapterSettings = defineAction({
     // their permissions. First, so what's read below holds until it's saved.
     const zone = "timeZone" in input;
     if (zone) await lockLastAdminCheck(tx);
-    // The accounts' addresses need the Google connection's permission too,
-    // however they're saved, and are never emptied.
-    const addresses = Object.values(ADDRESS_SETTING).filter(
-      (name) => name in input,
-    );
-    if (addresses.length > 0) {
-      const access = await loadAccess(tx, actor.memberId);
-      if (!can(access, "manage-hqs-google-connection")) throw new Forbidden();
-      const emptied = addresses.find((name) => input[name] === null);
-      if (emptied) throw new InvalidInput(emptied, NEEDS_ADDRESS);
-    }
     const entries = Object.entries(input) as Entries;
     const held = await importSendTime(tx);
     const { timeZone: before } = await getChapterSettings(tx);

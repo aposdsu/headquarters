@@ -22,6 +22,7 @@ it.each([
   ["/events", "/events"],
   ["/events/", "/events"],
   [`/members/${ID}/edit`, "/members/[id]/edit"],
+  [`/messages/${ID}`, "/messages/[chat]"],
   // A page of its own comes before one with an id in its place.
   ["/members/manage", "/members/manage"],
   ["/blog/new", "/blog/new"],
@@ -328,4 +329,101 @@ it("gives the recorder and every event these rules", () => {
   expect(recording?.maskCapturedNetworkRequestFn?.(request)?.name).toBe(
     `${HQ}/members/[id]`,
   );
+});
+
+/** What leaves of an event, as the browser sends it. */
+const leaves = (event: string, properties: object, hidesMessages = false) =>
+  (
+    cleaning(
+      {},
+      { origin: HQ, sends: () => true, hidesMessages: () => hidesMessages },
+    ).before_send as (event: CaptureResult) => CaptureResult | null
+  )({
+    uuid: ID,
+    event,
+    properties: { token: "phc", distinct_id: ID, ...properties },
+    $set_once: { $initial_current_url: PAGE },
+  } as CaptureResult);
+
+it("sends an event about Messages with its own values and nothing the library adds", () => {
+  const event = leaves("messages not sent", {
+    reason: "too-fast",
+    note: "Jordan Lee",
+    $current_url: PAGE,
+    $session_id: ID,
+  })!;
+  const { distinct_id, ...properties } = event.properties;
+  expect(properties).toEqual({
+    reason: "too-fast",
+    token: "phc",
+    $process_person_profile: false,
+    $geoip_disable: true,
+  });
+  expect(distinct_id).not.toBe(ID);
+  expect(Object.keys(event).sort()).toEqual(["event", "properties", "uuid"]);
+});
+
+it.each([
+  ["messages not sent", { reason: "Jordan Lee" }],
+  ["messages not sent", {}],
+  [
+    "messages visit",
+    {
+      opened_chat: true,
+      started_writing: true,
+      sent: true,
+      features: ["search", "jordan"],
+      chat_sizes: [],
+    },
+  ],
+  ["jordan", {}],
+])("drops %s with %j, which isn't on the list", (event, properties) => {
+  expect(leaves(event, properties)).toBeNull();
+});
+
+it("sends an error after Messages was opened without its message or anything that looks like it", () => {
+  const event = leaves(
+    "$exception",
+    {
+      $exception_list: [
+        {
+          type: "Jordan",
+          value: "Jordan Lee wrote hello",
+          stacktrace: {
+            type: "raw",
+            frames: [
+              { filename: `${HQ}/_next/static/chunks/12ab.js`, lineno: 3 },
+              { filename: "jordan", function: "Jordan Lee", lineno: 1 },
+            ],
+          },
+        },
+      ],
+      $exception_steps: [{ message: "Jordan Lee" }],
+      $exception_values: ["Jordan Lee wrote hello"],
+    },
+    true,
+  )!;
+  expect(event.properties).toMatchObject({
+    $exception_list: [
+      {
+        type: "Error",
+        value: "",
+        stacktrace: {
+          frames: [
+            { filename: `${HQ}/_next/static/chunks/12ab.js`, lineno: 3 },
+          ],
+        },
+      },
+    ],
+  });
+  expect(JSON.stringify(event)).not.toMatch(/jordan|hello/i);
+});
+
+it("leaves out the site of a link that was tapped after Messages was opened", () => {
+  const event = leaves(
+    "$autocapture",
+    { $external_click_url: "https://jordan.example/555" },
+    true,
+  )!;
+  expect(event.properties).not.toHaveProperty("$external_click_url");
 });

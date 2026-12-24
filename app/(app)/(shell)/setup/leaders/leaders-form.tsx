@@ -46,6 +46,7 @@ function OpenLeadersForm({
   const [saving, setSaving] = useState(false);
   const leaving = useAskBeforeLeaving({
     typed: [groupId, chosen],
+    showsSaved: true,
     saving,
   });
   // Saved and gone back to, it's ready to be saved again.

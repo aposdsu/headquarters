@@ -18,7 +18,6 @@ import {
 } from "@/server/db/schema";
 import { listAccountTypes } from "@/server/account-types";
 import { sameAudience } from "@/server/actions/events";
-import { loadReach } from "@/server/audience";
 import {
   descriptionForReading,
   requirementsById,
@@ -28,6 +27,7 @@ import { isOn } from "@/server/features/check";
 import { listGroups, pickerMembers } from "@/server/groups";
 import { getLinkedSet, linkChoices } from "@/server/linked-events";
 import { loadMemberNames } from "@/server/members/name";
+import { chatChoice } from "@/server/messages/event-chats";
 import { weekRange } from "@/server/free-time";
 import {
   calendarsToEdit,
@@ -38,7 +38,11 @@ import {
   whoCanSeeCalendar,
 } from "@/server/calendars";
 import { can, editsACalendar, type Access } from "@/server/permissions/check";
-import { canSeeCalendar } from "@/server/audience";
+import {
+  canSeeCalendar,
+  heldThroughBreaks,
+  loadReach,
+} from "@/server/audience";
 import { profileViewer } from "@/server/profile-fields";
 import { listRequirements } from "@/server/requirements";
 import { getUploadSettings } from "@/server/storage/files";
@@ -102,6 +106,7 @@ export async function loadFormData(
     term,
     checkIn,
     carpools,
+    guests,
     reading,
   ] = await Promise.all([
     getChapterSettings(db),
@@ -110,11 +115,12 @@ export async function loadFormData(
     getUploadSettings(db),
     listAccountTypes(db),
     listGroups(db, null),
-    loadReach(db, thisTerm?.id ?? null),
+    heldThroughBreaks(db).then((now) => loadReach(db, ...now)),
     loadMemberNames(db, [...datesOf.keys()]),
     thisTerm ? getTerm(db, thisTerm.id) : undefined,
     isOn(db, "check-in", access),
     isOn(db, "carpools", access),
+    isOn(db, "guests", access),
     isOn(db, "calendar-reading", access),
   ]);
   const count = (key: string) => reach.members.get(key)?.size ?? 0;
@@ -388,6 +394,9 @@ export async function loadFormData(
       : null;
 
   return {
+    chat: (await isOn(db, "messages", access))
+      ? await chatChoice(db, event)
+      : null,
     initial,
     defaultEnds,
     findTime,
@@ -422,6 +431,7 @@ export async function loadFormData(
     uploadSettings,
     checkIn,
     carpools,
+    guests,
     linked,
     // What the reminder's line is worked out from: now, and when the event
     // was made (now, for a new one).

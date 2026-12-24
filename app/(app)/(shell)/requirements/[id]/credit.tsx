@@ -1,6 +1,6 @@
 "use client";
 
-import { Ellipsis, Plus, Search } from "lucide-react";
+import { Ellipsis, Plus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -14,6 +14,7 @@ import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
+import { SearchField } from "@/components/ui/search-field";
 import { parseDuration } from "@/lib/duration";
 import { saidKeptFirst } from "@/lib/kept-first";
 import type { RequirementColor } from "@/lib/requirement-colors";
@@ -371,20 +372,12 @@ export function CreditTab({
           </p>
         ) : (
           <>
-            <div className="relative mb-4 md:w-[320px]">
-              <Search
-                aria-hidden
-                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
-              />
-              <input
-                type="search"
-                aria-label="Search members"
-                placeholder="Search members"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className={cn(fieldClass(), "pl-9")}
-              />
-            </div>
+            <SearchField
+              label="Search members"
+              className="mb-4 md:w-[320px]"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
             {shown.length === 0 ? (
               <div className="rounded-md border border-border-default px-4 py-6 text-center">
                 <p>Nothing matches these filters.</p>

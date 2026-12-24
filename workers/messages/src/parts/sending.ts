@@ -10,15 +10,27 @@ import type {
   MessagesEvent,
   MessageView,
 } from "../../../../lib/messages/contract.ts";
+import { messageFor } from "../changing.ts";
+import { cardFor } from "../link-cards.ts";
+import { mentionsToKeep } from "../mentions.ts";
 import { nextNumber } from "../numbers.ts";
-import { Refused, type Chapter, type Part } from "../part.ts";
+import { readOnce, Refused, type Chapter, type Part } from "../part.ts";
 import { markRead } from "../read.ts";
+import { mentionLater, pushLater } from "../pushes.ts";
 import { showChat, unseenChat } from "../unseen.ts";
-import { itemsFor, unreadIn, type MessageRow } from "../view.ts";
+import {
+  itemsFor,
+  MESSAGE_COLUMNS,
+  peopleIn,
+  unreadIn,
+  type KeptPoll,
+  type MessageRow,
+} from "../view.ts";
 import type { Visible } from "../visible.ts";
+import { putInMessage } from "./files.ts";
 
 /** What `may` needs to know, from HQ's last states. */
-function asked(
+export function asked(
   sql: SqlStorage,
   { memberId, chatId, seat }: Visible,
 ): { person: MayPerson; chat: MayChat } {
@@ -50,6 +62,32 @@ function asked(
   };
 }
 
+/**
+ * Their message as it is now, if it isn't what the tab that sent it has: it was
+ * changed since, or it asked for mentions or a card, which it may not have got.
+ */
+function changedSince(
+  chapter: Chapter,
+  place: Visible,
+  { messageId, mentions, files, card }: CommandOf<"send">,
+): MessageView | undefined {
+  const [row] = chapter.sql.exec<MessageRow>(
+    `SELECT ${MESSAGE_COLUMNS} FROM messages WHERE id = ? AND ${place.where}`,
+    messageId,
+    ...place.values(),
+  );
+  const [now] = row ? itemsFor(chapter, place, [row]) : [];
+  if (now?.kind !== "message") return undefined;
+  if (mentions?.length || files?.length || card) return now;
+  const same =
+    !now.gone &&
+    now.editedAt === null &&
+    !now.reactions.length &&
+    !now.poll?.voters &&
+    !now.poll?.endedAt;
+  return same ? undefined : now;
+}
+
 function send(
   chapter: Chapter,
   {
@@ -65,16 +103,22 @@ function send(
 ): MessagesEvent {
   const { sql } = chapter;
   const { requestId, chatId, messageId, text } = message;
-  const sent = (n: number, at: number): MessagesEvent => ({
+  const sent = (
+    n: number,
+    at: number,
+    changed?: MessageView,
+  ): MessagesEvent => ({
     type: "sent",
     requestId,
     chatId,
     messageId,
     n,
     at,
+    ...(changed && { message: changed }),
   });
 
   // Sent again because its answer never arrived: the same answer, saved once.
+  // The tab that sent it still has the first words, so it's given any newer ones.
   const [before] = sql.exec<{
     chat_id: string;
     sender_id: string | null;
@@ -87,20 +131,29 @@ function send(
   if (before) {
     if (before.chat_id !== chatId || before.sender_id !== memberId)
       throw new Refused("bad-request");
-    return sent(before.n, before.sent_at);
+    return sent(
+      before.n,
+      before.sent_at,
+      changedSince(chapter, place, message),
+    );
   }
 
   const { person, chat } = asked(sql, place);
   if (!mayPost(person, chat, message))
     throw new Refused(whyNot(person, chat, "write") ?? "not-allowed");
   // Refused and not left out: whoever sent it would think it was all there.
-  if (
-    message.files?.length ||
-    message.poll ||
-    message.replyTo ||
-    message.mentions?.length
-  )
-    throw new Refused("bad-request");
+  const files = message.files ?? [];
+  const holds = putInMessage(chapter, place, messageId, files);
+  // Only to one of this chat that they may read. One deleted while they wrote
+  // is still answered, and the quote says it's gone.
+  const replyTo = message.replyTo ?? null;
+  if (replyTo !== null) messageFor(sql, place, replyTo);
+
+  const mentions = mentionsToKeep(
+    { kind: chat.kind, here: () => peopleIn(sql, chatId) },
+    text,
+    message.mentions,
+  );
 
   const unseen = unseenChat(sql, chatId);
   const at = Date.now();
@@ -112,18 +165,27 @@ function send(
         kind: "event",
         eventId: message.event,
       } satisfies MessageView["card"])
+    : message.card && !message.poll
+      ? cardFor(chapter, place, messageId, text)
+      : null;
+  const poll = message.poll
+    ? JSON.stringify({ ...message.poll, endedAt: null } satisfies KeptPoll)
     : null;
   sql.exec(
-    `INSERT INTO messages (chat_id, n, id, kind, sender_id, text, sent_at, card, silent)
-     VALUES (?, ?, ?, 'message', ?, ?, ?, ?, ?)`,
+    `INSERT INTO messages (chat_id, n, id, kind, sender_id, text, sent_at, reply_to, mentions, card, poll, silent, holds)
+     VALUES (?, ?, ?, 'message', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     chatId,
     n,
     messageId,
     memberId,
     text,
     at,
+    replyTo,
+    mentions,
     card,
+    poll,
     silent ? 1 : 0,
+    holds,
   );
   const row: MessageRow = {
     id: messageId,
@@ -136,7 +198,10 @@ function send(
     deleted_at: null,
     removed_at: null,
     line: null,
+    reply_to: replyTo,
+    mentions,
     card,
+    poll,
     silent: silent ? 1 : 0,
   };
   // The first message anyone has written there. Whoever didn't know of the chat
@@ -149,12 +214,13 @@ function send(
         seat.inChat && theirs !== unseen.startedBy,
       { withPeople: false },
     );
+  const once = readOnce();
   chapter.tellChat(
     chatId,
-    at,
+    { n, sentAt: at },
     (theirs) => ({
       type: "message",
-      item: itemsFor(chapter, theirs, [row])[0],
+      item: itemsFor(chapter, theirs, [row], once)[0],
     }),
     connection,
   );
@@ -162,8 +228,22 @@ function send(
   // after waiting offline. Only when that clears something: it's one more row,
   // in place of the one this tab would write by saying it has read them.
   const onScreen = chapter.connections.attached(connection).chatId === chatId;
-  if (onScreen && unreadIn(sql, place).count > 0) markRead(chapter, place, n);
-  return sent(n, at);
+  if (
+    onScreen &&
+    (place.arranged.markedUnread || unreadIn(sql, place, 1).count > 0)
+  )
+    markRead(chapter, place, n);
+  if (!silent) {
+    pushLater(chapter, place, at);
+    mentionLater(chapter, row);
+  }
+  // The tab that sent it draws it from this answer, with only the names that
+  // count, where its files are and the card it got.
+  const [saved] =
+    message.mentions?.length || files.length > 0 || message.card
+      ? itemsFor(chapter, place, [row], once)
+      : [];
+  return sent(n, at, saved?.kind === "message" ? saved : undefined);
 }
 
 /** Sending a message, and passing it on. */
@@ -173,7 +253,7 @@ export default {
   erased: {
     message: ({ sql }, chatId, messageId) => {
       sql.exec(
-        "UPDATE messages SET card = NULL WHERE chat_id = ? AND id = ?",
+        "UPDATE messages SET card = NULL WHERE chat_id = ? AND id = ? AND card IS NOT NULL",
         chatId,
         messageId,
       );

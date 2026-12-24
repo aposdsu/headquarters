@@ -166,11 +166,15 @@ test("Confirm a card for someone in line says there's room and offers Sign up, n
   const early = madeUp(3, {
     standing: { is: "waiting", place: 4, opens },
   });
-  await answerWith(page, [withRoom, full, early]);
+  const passedOver = madeUp(4, {
+    standing: { is: "not-for-you", inLine: true },
+  });
+  await answerWith(page, [withRoom, full, early, passedOver]);
   await page.goto(PAGE);
   await share(page, withRoom);
   await share(page, full);
   await share(page, early);
+  await share(page, passedOver);
   const cardOf = (event: SharedEvent) =>
     log(page)
       .locator("[data-row]")
@@ -221,6 +225,24 @@ test("Confirm a card for someone in line says there's room and offers Sign up, n
   );
   await expect(cardOf(early).getByText(ROOM)).toHaveCount(0);
   await expect(button(cardOf(early), "Sign up")).toHaveCount(0);
+
+  // Who can sign up was narrowed while they waited.
+  const only = cardOf(passedOver).getByText("Only some people can sign up", {
+    exact: true,
+  });
+  const keep = cardOf(passedOver).getByText(
+    "You keep your place in line in case that changes.",
+    { exact: true },
+  );
+  await expect(only).toBeVisible();
+  await expect(keep).toBeVisible();
+  expect((await keep.boundingBox())!.y).toBeGreaterThan(
+    (await only.boundingBox())!.y,
+  );
+  await expect(
+    cardOf(passedOver).getByText(/You're \d+\w\w in line/),
+  ).toHaveCount(0);
+  await expect(button(cardOf(passedOver), "Sign up")).toHaveCount(0);
   await checkAccessibility(page);
   await shot(page, testInfo, "event-card-waiting-with-room");
 });

@@ -1,0 +1,50 @@
+{
+  "Unauthorized": {
+    "status": 401,
+    "message": "Credentials are missing or invalid."
+  },
+  "AccessDenied": {
+    "status": 403,
+    "message": "The token lacks permission for the operation."
+  },
+  "ExpiredRequest": {
+    "status": 403,
+    "message": "Presigned URL or request signature has expired."
+  },
+  "SignatureDoesNotMatch": {
+    "status": 403,
+    "message": "Request signature does not match calculated signature."
+  },
+  "NoSuchBucket": {
+    "status": 404,
+    "message": "The specified bucket does not exist."
+  },
+  "NoSuchKey": {
+    "status": 404,
+    "message": "The specified key does not exist."
+  },
+  "IncompleteBody": {
+    "status": 400,
+    "message": "The body ended before the declared Content-Length."
+  },
+  "MissingContentLength": {
+    "status": 411,
+    "message": "A PUT or POST request omitted the Content-Length header."
+  },
+  "InvalidRange": {
+    "status": 416,
+    "message": "R2 cannot satisfy the requested byte range."
+  },
+  "TooManyRequests": {
+    "status": 429,
+    "message": "Rate limit exceeded."
+  },
+  "InternalError": {
+    "status": 500,
+    "message": "An internal error occurred on R2's side."
+  },
+  "ServiceUnavailable": {
+    "status": 503,
+    "message": "The service is temporarily unavailable."
+  }
+}

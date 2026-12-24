@@ -23,6 +23,10 @@ import {
 } from "./notifications-helpers";
 import { tag, THIS_TERM } from "./roster-helpers";
 
+// A save can get past page.route while the service worker has the page, so
+// the worker is blocked for the tests here that intercept saves.
+test.use({ serviceWorkers: "block" });
+
 // Settings, then Notifications (/settings/notifications): one table with a
 // Push and an Email checkbox for each kind, each named "<kind>, Push" or
 // "<kind>, Email" and saved as it changes. The unsubscribe page is in
@@ -75,7 +79,17 @@ const TO_CLOSE: Kind = ["An event is waiting for you to close it", true, false];
 const FORM: Kind = ["A form is waiting for your approval", true, false];
 const SUGGESTED: Kind = ["An event is suggested", true, false];
 const NEW_TERM: Kind = ["A new term needs you", true, true];
-const GATED = [SUGGESTION, FILE_BROKEN, TO_CLOSE, FORM, SUGGESTED, NEW_TERM];
+// For admins and the executive board, whatever permissions anyone is given.
+const REPORTED: Kind = ["A member reports a message", true, true];
+const GATED = [
+  SUGGESTION,
+  FILE_BROKEN,
+  TO_CLOSE,
+  FORM,
+  SUGGESTED,
+  NEW_TERM,
+  REPORTED,
+];
 const OFFICERS = [TO_CLOSE, FORM, SUGGESTED];
 
 const GROUPS = [
@@ -163,7 +177,9 @@ test("Confirm notification settings list every kind with Push and Email starting
 
   // A new term's kind is only listed while terms are started with a review.
   const termReview = switchOn("start-a-term");
-  const gated = GATED.filter((kind) => kind !== NEW_TERM || termReview);
+  const gated = GATED.filter(
+    (kind) => kind !== REPORTED && (kind !== NEW_TERM || termReview),
+  );
   if (!termReview) await expect(box(page, NEW_TERM, "Push")).toHaveCount(0);
   for (const kind of [...EVERYONE, ...gated]) {
     const [label, push, email] = kind;
@@ -240,7 +256,7 @@ test("Confirm This week's events is the last row of Events, email only and on to
 
   await expect(
     page.getByText(
-      "Every Sunday at 6:00 PM, the events you can sign up for in the coming week.",
+      "Every Sunday at 6:00 PM, your events in the coming week and others you can sign up for.",
     ),
   ).toBeVisible();
   await expect(weeklyEmail(page)).toBeChecked();

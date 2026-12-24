@@ -3,10 +3,14 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
-import { alertSummary, METER_LABELS, METERS } from "@/lib/alerts";
+import { alertSummary, METER_LABELS } from "@/lib/alerts";
 import { cn } from "@/lib/utils";
 import { getDb } from "@/server/db";
-import { getAlertSettings, ownerAddresses } from "@/server/meter-alerts";
+import {
+  getAlertSettings,
+  ownerAddresses,
+  shownMeters,
+} from "@/server/meter-alerts";
 import { alertPeople } from "../people";
 import { AdvisorForm } from "./advisor-form";
 import { requireSystemPage } from "@/server/system-page-access";
@@ -18,8 +22,9 @@ export default async function AlertsPage() {
   // Read when the page is served, not when it is built.
   await connection();
   const db = getDb();
-  const [alerts, people, owners] = await Promise.all([
+  const [alerts, meters, people, owners] = await Promise.all([
     getAlertSettings(db),
+    shownMeters(db),
     alertPeople(db),
     ownerAddresses(db),
   ]);
@@ -37,7 +42,7 @@ export default async function AlertsPage() {
           Alerts
         </h3>
         <ul>
-          {METERS.map((meter) => {
+          {meters.map((meter) => {
             const alert = alerts[meter];
             return (
               <li

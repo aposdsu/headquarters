@@ -168,6 +168,7 @@ const STATUS_WORDS = {
   "cant-meet": "Can't meet",
   "on-pace": "On pace",
   met: "Met",
+  "not-started": "Not started",
 };
 
 /**

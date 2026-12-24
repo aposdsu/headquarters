@@ -2,8 +2,11 @@ import { POPUPS_SHOWN_KEY } from "./announcements";
 import { dropDrafts } from "./drafts";
 import { dropKept } from "./kept-forms";
 import { forgetTyped as forgetTypedMessages } from "./messages/drafts";
+import { forgetSkinTone } from "./messages/skin-tone";
+import { forgetWindow } from "./messages/window";
 import { forgetVisitor } from "./posthog";
 import { dropPushSubscription } from "./push-device";
+import { FORGOT_EMAIL_KEY, RESET_REQUIRED_EMAIL_KEY } from "./sign-in";
 
 let leaving = false;
 
@@ -27,10 +30,11 @@ const SIGNED_OUT_KEY = "hq:signed-out";
 
 /**
  * Leaves nothing of the member's in this browser: what they typed and didn't
- * send, their live connection to messages, the ID that joins their visits, and
- * its push subscription. None can fail in a way that stops the others. Call it
- * once a sign-out has worked, then load a page in full: Next keeps recent pages
- * in the document with what was typed in them, and Back would show it.
+ * send, their email kept for a page about passwords, their live connection to
+ * messages, the skin tone they chose for emoji, the ID that joins their visits,
+ * and its push subscription. None can fail in a way that stops the others. Call it once a sign-out has worked, then
+ * load a page in full: Next keeps recent pages in the document with what was
+ * typed in them, and Back would show it.
  */
 export async function forgetMember() {
   // First, in case the tab is closed while the browser lets go of push.
@@ -110,11 +114,15 @@ function forget() {
   }
   try {
     dropDrafts(localStorage);
+    forgetSkinTone(localStorage);
     dropDrafts(sessionStorage);
     dropKept(sessionStorage);
     forgetTypedMessages(sessionStorage);
+    forgetWindow(sessionStorage);
     // The next sign-in is a new visit, so the news window may open again.
     sessionStorage.removeItem(POPUPS_SHOWN_KEY);
+    sessionStorage.removeItem(FORGOT_EMAIL_KEY);
+    sessionStorage.removeItem(RESET_REQUIRED_EMAIL_KEY);
   } catch {
     // Storage is turned off, so nothing was kept.
   }

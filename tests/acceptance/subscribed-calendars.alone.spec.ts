@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import { calendars, chapterSettings } from "../../server/db/schema.ts";
-import { saveGoogleConnection } from "../../server/google/tokens.ts";
+import { calendars } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
+import { SERVER_ACCOUNTS, setAccess } from "../support/google-accounts";
 import { setGoogle, setMode } from "./calendar-helpers";
 import { back } from "./discard-helpers";
 import { test, expect } from "./google-connection-helpers";
@@ -17,38 +17,27 @@ import { queuedReads, removeSubscribed } from "./subscribed-calendar-helpers";
 const CALENDARS = "/settings/chapter/calendars";
 const SUBSCRIBE = `${CALENDARS}/subscribe`;
 // The address the chapter tells other calendar owners to share with.
-const HQ_ADDRESS = "calendar@example.test";
-// The key playwright.config.ts gives the app for HQ's own refresh tokens.
-const ENV = {
-  GOOGLE_TOKEN_ENCRYPTION_KEY: "ZTJlLW9ubHktMzItYnl0ZXMta2V5LWZvci10ZXN0cyE=",
-};
+const HQ_ADDRESS = SERVER_ACCOUNTS.calendar;
+
+// The calendar account is the servers', so its reads answer again after each test.
+test.afterEach(async () => {
+  if (process.env.DATABASE_URL) await setMode(SERVER_ACCOUNTS.calendar, "ok");
+});
 
 const days = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
 
 /** HQ's calendar account connected, seeing one calendar another chapter shares. */
 async function connected() {
   const tag = randomUUID().slice(0, 8);
-  const account = `hq-${tag}@example.com`;
+  // The fake Google answers for the account the servers are set up with.
+  const account: string = SERVER_ACCOUNTS.calendar;
   const googleId = `${tag}@group.calendar.google.com`;
   const googleName = `Gamma Omicron ${tag}`;
   const other = {
     id: `${tag}-other@group.calendar.google.com`,
     name: `Delta Pi ${tag}`,
   };
-  await saveGoogleConnection(
-    getDb(),
-    {
-      account: "calendar",
-      email: HQ_ADDRESS,
-      refreshToken: `refresh-${account}`,
-      scopes: ["https://www.googleapis.com/auth/calendar.events.readonly"],
-    },
-    ENV,
-  );
-  await getDb()
-    .update(chapterSettings)
-    .set({ value: HQ_ADDRESS })
-    .where(eq(chapterSettings.name, "calendarEmail"));
+  await setAccess(getDb(), "calendar");
   await setGoogle(account, [
     {
       id: googleId,

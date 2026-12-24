@@ -1,6 +1,6 @@
 # Google Calendar: members' own calendars
 
-What Google does with each request the app makes to show a member's own events, and to add chapter events to their calendar. **Both are off at launch** and wait for Google's approval.
+What Google does with each request the app makes to show a member's own events, and to add chapter events to their calendar. **Both are off at launch** and wait for Google's approval. The mock (`server/mocks/members-calendars.ts`) is built from this page: change both together.
 
 - **Kept true by:** whoever changes the code that makes these calls, in the same PR. The tech lead checks it.
 - **Last checked:** 2026-12-23, by reading each source below. No calendar was read.
@@ -11,10 +11,9 @@ What Google does with each request the app makes to show a member's own events, 
 
 ## Before this is turned on
 
-Two things have to be right first, because nobody would be told about either:
+One thing has to be right first, because nobody would be told about it: **when a member deletes the calendar they chose for copies, HQ has to stop and say so.** Replacing and adding then both answer 404, and trying again never helps (`syncCopy`).
 
-1. **One calendar that can't be read must not hide the others.** People have old and shared calendars in their list, and one that answers 403 or 404 should be left out while the rest still show (`loadOwnEvents`).
-2. **When a member deletes the calendar they chose for copies, HQ has to stop and say so.** Replacing and adding then both answer 404, and trying again never helps (`syncCopy`).
+**One calendar that can't be read doesn't hide the others.** People have old and shared calendars in their list. **HQ** leaves out one that answers 404, 410, or 403 with the reason `forbidden` or `requiredAccessLevel` (those two reasons are a guess), and shows the rest (`loadOwnEvents`, `findInGoogle`). After any other error the whole read fails, because the times someone is busy are saved from it, and leaving a calendar out would show them as free. For the same reason `loadOwnEvents` fails when it's their own main calendar that can't be read.
 
 Google also has to approve the permissions first. Don't test this on the members' project before that. See `google-sign-in.md`.
 
@@ -40,12 +39,12 @@ All start with `https://www.googleapis.com/calendar/v3`. "Permission" is the one
 | Remove a copy | `DELETE /calendars/{id}/events/{event}` | the same | A cancelled sign-up or event | `syncCopy` |
 
 **What comes back**
-- A list of calendars has up to 250 on a page, and `nextPageToken` when there's more [M1]. HQ reads the first page.
+- A list of calendars has up to 250 on a page, and `nextPageToken` when there's more [M1]. **HQ** reads every page.
 - `primary: true` marks the main calendar [M1]. **HQ** takes its `id` as the person's address.
 - `accessRole` says how much they may see. `freeBusyReader` is only "busy" or "free" [M1].
 - `timeMin` compares with an event's end and `timeMax` with its start, so an event that's under way is included [M1].
 - `transparency: transparent` means it doesn't make them busy. Missing means it does [M1].
-- A page of events can be short or empty and still not be the last [M1]. HQ reads one page of up to 2,500 for each calendar.
+- A page of events can be short or empty and still not be the last [M1]. **HQ** asks for up to 2,500 at a time and follows `nextPageToken` to the end. Past 20 pages the read fails, so part of a list never passes for all of it.
 
 ## Errors
 
@@ -54,13 +53,13 @@ All start with `https://www.googleapis.com/calendar/v3`. "Permission" is the one
 | 400 `invalid_grant`, when asking for a token | They took the access away, or it ran out | Access ended | Stops for this member | "Google Calendar stopped working. Reconnect it to see your own events." |
 | 401 | The token is wrong | Access ended | The same | The same |
 | 403, a permission is missing | They unticked it | HQ sees it in what they allowed, before asking Google: access ended | Stops for this member | "Google Calendar stopped working. Reconnect it to see your own events." |
-| 403 for a calendar they can only read | Can't write there | | Skips it, says nothing | Skips it |
+| 403 `forbidden` or `requiredAccessLevel`, for one calendar | They can't read it, or can't write there. **HQ's guess at Google's answer** | Leaves that calendar out, shows the rest. Their main one: failed | Skips it, says nothing | Nothing says that a calendar is left out |
 | 403 or 429, too fast | Slow down | Failed. Not tried again | Tried again later | The same words, until they reload |
-| 404 or 410 | The event or the calendar is gone | Fails | Adds it again | The same words |
+| 404 or 410 | The event or the calendar is gone | Leaves that calendar out, shows the rest. Their main one: failed | Adds it again | Nothing says that a calendar is left out |
 | 409 | That ID is taken, often by a copy they deleted | | Replaces it, which brings it back | The event is back in their calendar |
 | 5xx, or no answer | Google's own trouble | Failed | Tried again later | The same words, until they reload |
 
-**Example answers** are in `examples/calendar/`: the errors are the same as for the chapter's calendars.
+**Example answers** are in `server/mocks/answers/calendar/`: the errors are the same as for the chapter's calendars.
 
 **About "What a person notices":** read from the code of HQ's screens, not seen running.
 
@@ -72,14 +71,19 @@ Reading: ask again. Adding, changing and removing: do it again, because we choos
 
 ## Limits
 
-The same as in `chapter-calendars.md`: 600 requests a minute for each person, and 10,000 for the project [M3]. A page costs one request for the list and one for each calendar they show, and one more when the token is old.
+The same as in `chapter-calendars.md`: 600 requests a minute for each person, and 10,000 for the project [M3]. A page costs one request for the list and one for each calendar they show, one more for each further page of either, and one more when the token is old.
 
-## What a mock has to be able to do
+## The mock
 
-- One bad calendar among good ones: 403, 404 and slow
-- `freeBusyReader`, a second page of calendars, an empty page of events that isn't the last
-- The chosen calendar deleted; a copy deleted by the member
-- Access ended by the person, by age, and a permission missing
+`server/mocks/members-calendars.ts`, on the dev site and on a computer with `APP_MOCKS=1`. People connect through [the mock of signing in](google-sign-in.md#the-mock).
+
+- **Everyone has the same four calendars:** their main one and "Classes", which they own, "Family", which they can only read, and "Room bookings", where they see only busy times. Things happen on them every week, one that doesn't make them busy and one they declined among them.
+- **It keeps what HQ adds,** and refuses what this page says Google refuses: a permission that wasn't given, a calendar they can only read or don't have, an ID that's taken or malformed, and more than 600 requests a minute for a person or 10,000 for everyone.
+- **It plays:** refused, permission missing, access ended, sign-in refused, too many requests, the use limit, service down, no answer, a lost answer (the change is kept), one calendar ("Family") that can't be read, isn't found or is too slow, the second calendar ("Classes") deleted, a second page of calendars, and an empty page of events with more after it.
+- **On `/test/mocks`** the events HQ added are listed, with a button that deletes one as the person would.
+- **The chapter's own calendars** have the same address and [a mock of their own](chapter-calendars.md#the-mock). Whose access token it is tells them apart.
+
+**Guesses in it:** the answers for a missing permission, for writing to a calendar they can only read, for a deleted event that is replaced (it comes back), and for reading one they can't (403 with `forbidden` or `requiredAccessLevel`). *Find out:* with a test account, read a calendar that stopped being shared with it, and keep the answer.
 
 ## Sources
 

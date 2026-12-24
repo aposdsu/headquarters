@@ -30,7 +30,8 @@ export default async function AssignPage({ searchParams }: Props) {
     );
   }
   const db = getDb();
-  const day = chapterToday((await getChapterSettings(db)).timeZone);
+  const { timeZone, showEndedPositions } = await getChapterSettings(db);
+  const day = chapterToday(timeZone);
   const [{ term: asked }, terms, today] = await Promise.all([
     searchParams,
     listTerms(db),
@@ -68,6 +69,8 @@ export default async function AssignPage({ searchParams }: Props) {
           key={term.id}
           term={{ id: term.id, name: term.name }}
           started={term.startsOn <= day}
+          running={term.startsOn <= day && day <= term.endsOn}
+          showsEnded={showEndedPositions}
           elsewhere={elsewhere}
           carriesOn={await whoCarriesOn(db, term.id)}
           unlisted={unlisted}

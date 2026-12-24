@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keySaved, mergeRows } from "@/lib/kept-rows";
+import { baseNow, keySaved, mergeRows, savedHere } from "@/lib/kept-rows";
 
 type Row = { key: string; id?: string; name: string; price: string };
 const saved = (name: string, price = "1"): Row => ({
@@ -179,5 +179,134 @@ describe("mergeRows", () => {
     const theirs = [before[1]!, { key: "new", ...row("B", "2") }];
     const wanted = [row("B", "1"), row("B", "2")];
     expect(bare(mergeNamed(theirs, before, byName(wanted)))).toEqual(wanted);
+  });
+
+  // Rows the form added and saved itself are kept as they were sent, under the
+  // keys they had before the server gave them their own.
+  describe("after the form saved rows it added", () => {
+    const L = added("sent-1", "L", "3");
+    const now = [S, M, saved("L", "3")];
+
+    it("keeps one of them off when it's removed again", () => {
+      expect(merge([S, M], [S, M, L], now)).toEqual([S, M]);
+    });
+
+    it("puts a new name and price on the row it was saved as", () => {
+      const changed = { ...L, name: "Large", price: "4" };
+      expect(merge([S, M, changed], [S, M, L], now)).toEqual([
+        S,
+        M,
+        { ...saved("L", "3"), name: "Large", price: "4" },
+      ]);
+    });
+
+    it("tells two rows of one name apart when one is removed or changed", () => {
+      const sent = [added("a", "A", "1"), added("b", "A", "2")];
+      const [first, second] = [
+        { ...saved("A", "1"), key: "x", id: "x" },
+        { ...saved("A", "2"), key: "y", id: "y" },
+      ];
+      // Whichever order they're saved in.
+      for (const both of [
+        [first!, second!],
+        [second!, first!],
+      ]) {
+        expect(merge([sent[1]!], sent, both)).toEqual([second]);
+        expect(
+          merge([sent[0]!, { ...sent[1]!, price: "9" }], sent, both),
+        ).toEqual([first, { ...second!, price: "9" }]);
+      }
+    });
+
+    it("keeps each row's own change when two of them trade names", () => {
+      const sent = [added("a", "A", "1"), added("b", "B", "2")];
+      const both = [saved("A", "1"), saved("B", "2")];
+      const traded = [
+        { ...sent[0]!, name: "B" },
+        { ...sent[1]!, name: "A" },
+      ];
+      expect(merge(traded, sent, both)).toEqual([
+        { ...both[0]!, name: "B" },
+        { ...both[1]!, name: "A" },
+      ]);
+    });
+
+    it("doesn't take a row someone else has since given that name for one that's gone", () => {
+      const before = byName([row("S", "1")]);
+      // Renamed and saved here; then someone else removed it and added an S.
+      const sent = rename(before, "Small");
+      const theirs = byName([row("S", "7")]);
+      expect(bare(mergeNamed(sent, sent, theirs))).toEqual([row("S", "7")]);
+    });
+
+    it("finds a renamed row that's keyed by its name, and what's changed on it since", () => {
+      const before = byName([row("S", "1"), row("M", "2")]);
+      const sent = rename(before, "Small", "M");
+      const nowSaved = byName(sent);
+      expect(bare(mergeNamed([sent[1]!], sent, nowSaved))).toEqual([
+        row("M", "2"),
+      ]);
+      expect(bare(mergeNamed(rename(sent, "S", "M"), sent, nowSaved))).toEqual([
+        row("S", "1"),
+        row("M", "2"),
+      ]);
+    });
+  });
+});
+
+describe("the saved rows a list's changes are made from", () => {
+  const rowsOf = (...names: string[]) => names.map((name) => ({ key: name }));
+  const opened = rowsOf("Pledge", "Brother");
+  const added = rowsOf("Pledge", "Brother", "Grad");
+  const start = { from: opened, behind: null };
+
+  it("stays what this form saved when a row it added is taken off before the page shows the save", () => {
+    let base = baseNow(start, added, opened);
+    // Taken off while the save was on its way, so the list is as it opened.
+    base = baseNow(base, opened, opened);
+    base = baseNow(savedHere(added, opened), opened, opened);
+    expect(base.from).toEqual(added);
+    // The page shows the save, with the row in it.
+    base = baseNow(base, opened, added);
+    expect(base.from).toEqual(added);
+  });
+
+  it("stays what this form saved on a page that never shows the save, such as one gone back to", () => {
+    let base = baseNow(savedHere(added, opened), added, opened);
+    base = baseNow(base, opened, opened);
+    expect(base.from).toEqual(added);
+  });
+
+  it("moves to what's saved once the list shows just that, whoever saved it", () => {
+    // Someone else's, taken on with nothing changed here.
+    expect(baseNow(start, added, added).from).toEqual(added);
+    // Someone else's after this form's own save.
+    const other = rowsOf("Brother");
+    const base = baseNow(savedHere(added, opened), added, added);
+    expect(baseNow(base, other, other).from).toEqual(other);
+  });
+
+  it("doesn't move to someone else's save under what's changed here", () => {
+    const changed = rowsOf("Pledge");
+    expect(baseNow(start, changed, added).from).toEqual(opened);
+  });
+
+  it("moves back to the rows it opened with when that's what's saved again", () => {
+    // The page showed this form's save, then someone else undid it.
+    const shown = baseNow(savedHere(added, opened), added, added);
+    expect(baseNow(shown, opened, opened).from).toEqual(opened);
+  });
+
+  it("is settled, so working it out again changes nothing", () => {
+    for (const [base, rows, saved] of [
+      [start, opened, opened],
+      [start, added, added],
+      [savedHere(added, opened), opened, opened],
+      [savedHere(added, opened), opened, added],
+      [savedHere(added, added), opened, added],
+    ] as const) {
+      const once = baseNow(base, [...rows], [...saved]);
+      expect(baseNow(once, [...rows], [...saved])).toBe(once);
+    }
   });
 });

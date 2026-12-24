@@ -1,10 +1,10 @@
 "use client";
 
-import { CalendarDays, Lock, Search, X } from "lucide-react";
+import { CalendarDays, Lock, X } from "lucide-react";
 import { useCallback, useDeferredValue, useEffect, useState } from "react";
-import { fieldClass } from "@/components/ui/field";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { TYPE } from "@/components/ui/type";
+import { SearchField } from "@/components/ui/search-field";
 import { may } from "@/lib/messages/may";
 import type { UpcomingEvent } from "@/lib/messages/shared-event";
 import type { ChatView } from "@/lib/messages/shapes";
@@ -134,21 +134,13 @@ export function ShareEvent({
   );
   return (
     <>
-      <div className="relative mb-2">
-        <Search
-          aria-hidden
-          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
-        />
-        <input
-          type="search"
-          aria-label="Search upcoming events"
-          placeholder="Search upcoming events"
-          autoComplete="off"
-          value={typed}
-          onChange={(e) => setTyped(e.target.value)}
-          className={cn(fieldClass(), "pl-9")}
-        />
-      </div>
+      <SearchField
+        label="Search upcoming events"
+        className="mb-2"
+        autoComplete="off"
+        value={typed}
+        onChange={(e) => setTyped(e.target.value)}
+      />
       {!found ? (
         <div role="status" aria-label="Loading events…">
           <SkeletonRows />

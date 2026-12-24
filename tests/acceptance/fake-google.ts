@@ -11,7 +11,7 @@
 //     test says with grant(). Without it the answer is Google's 403.
 //   - Every call is recorded in `calls`, token calls included.
 //   - A "never answer" reply waits until the caller's AbortSignal fires.
-import { GOOGLE_ACCOUNTS } from "../../server/google/connect.ts";
+import { GOOGLE_ACCOUNTS } from "../../server/google/accounts.ts";
 import { allows, INSUFFICIENT, NEEDS } from "./fake-google-scopes.ts";
 
 export const TOKEN_URL = "https://oauth2.googleapis.com/token";

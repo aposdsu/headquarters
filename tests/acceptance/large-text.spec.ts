@@ -2787,6 +2787,10 @@ test("Confirm a tablet's subscribed calendar shows each of its details at least 
   context,
   page,
 }, testInfo) => {
+  test.skip(
+    !switchOn("subscribed-calendars"),
+    "Subscribed calendars are switched off in this run.",
+  );
   skipOnPhone(page);
   const calendar = await seedSubscribed(await memberIdOf(SEEDED.admin));
   await signIn(context, SEEDED.admin);
@@ -3123,18 +3127,20 @@ test("Confirm on a tablet at 200% New account type fits the page, Add subscribed
     .toBe(true);
   await expectOnPage(page, "new account type");
 
-  await page.goto("/settings/chapter/calendars");
-  const add = main(page)
-    .getByRole("link", { name: "Add subscribed calendar" })
-    .filter({ visible: true });
-  await expect(add).toBeVisible();
-  await enlarge(page, "page");
-  await shot(page, testInfo, "large-calendars");
-  expect.soft(await cutShort(add), "Add subscribed calendar").toEqual([]);
-  expect
-    .soft(inside(await boxOf(add), sides), "the button is on the page")
-    .toBe(true);
-  await expectOnPage(page, "calendars");
+  if (switchOn("subscribed-calendars")) {
+    await page.goto("/settings/chapter/calendars");
+    const add = main(page)
+      .getByRole("link", { name: "Add subscribed calendar" })
+      .filter({ visible: true });
+    await expect(add).toBeVisible();
+    await enlarge(page, "page");
+    await shot(page, testInfo, "large-calendars");
+    expect.soft(await cutShort(add), "Add subscribed calendar").toEqual([]);
+    expect
+      .soft(inside(await boxOf(add), sides), "the button is on the page")
+      .toBe(true);
+    await expectOnPage(page, "calendars");
+  }
 
   await page.goto("/admin/audit");
   const table = main(page).getByRole("table");
@@ -3536,6 +3542,53 @@ const stuckRow = (part: Locator) =>
     return { top, bottom };
   });
 
+/**
+ * Scrolls a table's first-column cell behind the pinned row that holds `part`,
+ * and says what's drawn over that row where the two cross.
+ */
+const drawnWhereTheyCross = async (name: Locator, part: Locator) => {
+  const held = (await part.elementHandle())!;
+  return name.evaluate((el, part) => {
+    let row = part as Element;
+    while (getComputedStyle(row).position !== "sticky") {
+      if (!row.parentElement) throw new Error("it is in no sticky row");
+      row = row.parentElement;
+    }
+    const cell = el.closest("th, td")!;
+    const middle = (box: DOMRect) => (box.top + box.bottom) / 2;
+    window.scrollBy({
+      top:
+        middle(cell.getBoundingClientRect()) -
+        middle(row.getBoundingClientRect()),
+      behavior: "instant",
+    });
+    const a = cell.getBoundingClientRect();
+    const b = row.getBoundingClientRect();
+    const left = Math.max(a.left, b.left, 0) + 2;
+    const right =
+      Math.min(a.right, b.right, document.documentElement.clientWidth) - 2;
+    const top = Math.max(a.top, b.top, 0) + 2;
+    const bottom = Math.min(a.bottom, b.bottom, window.innerHeight) - 2;
+    if (right - left < 10 || bottom - top < 10) {
+      return "no name is behind the row";
+    }
+    const over: string[] = [];
+    for (const across of [0, 0.25, 0.5, 0.75, 1]) {
+      for (const down of [0, 0.5, 1]) {
+        const x = left + (right - left) * across;
+        const y = top + (bottom - top) * down;
+        const hit = document.elementFromPoint(x, y)!;
+        if (row.contains(hit)) continue;
+        const words = hit.textContent!.trim().slice(0, 40);
+        over.push(
+          `<${hit.tagName.toLowerCase()}> "${words}" at ${Math.round(x)},${Math.round(y)}`,
+        );
+      }
+    }
+    return over.length ? over.join("; ") : "the row";
+  }, held);
+};
+
 test("Confirm on a phone at normal size and 200%, a long report's view switch and count stick one under the other below the app bar, and at 200% Shift+Tab back to a member stops below both", async ({
   context,
   page,
@@ -3581,6 +3634,21 @@ test("Confirm on a phone at normal size and 200%, a long report's view switch an
         },
       )
       .toBe("stacked");
+    // The names stay put sideways, and pass under both rows on the way up.
+    const name = main(on)
+      .getByRole("link", { name: new RegExp(listed) })
+      .nth(10);
+    for (const [row, part] of [
+      ["the count", heading],
+      ["the view switch", main(on).getByRole("radiogroup", { name: "View" })],
+    ] as const) {
+      await expect
+        .poll(() => drawnWhereTheyCross(name, part), {
+          message: `${size}: what's on top where a name is behind ${row}`,
+          timeout: 5000,
+        })
+        .toBe("the row");
+    }
   };
 
   await signIn(context, viewer.email);

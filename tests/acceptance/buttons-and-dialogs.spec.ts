@@ -42,6 +42,10 @@ import {
   seedSubscribed,
 } from "./subscribed-calendar-helpers";
 
+// A save can get past page.route while the service worker has the page, so
+// the worker is blocked for the tests here that intercept saves.
+test.use({ serviceWorkers: "block" });
+
 // The shared button, dialog and menu, checked on real screens: what a disabled
 // button looks like under the pointer, where keyboard focus goes when a dialog or
 // Search closes, what pressing a menu's button does while the menu is open or
@@ -366,6 +370,7 @@ test("Confirm a dialog opened from a row's menu puts focus back on the menu butt
   context,
   page,
 }, testInfo) => {
+  test.skip(!switchOn("guests"), "Guests are switched off in this run.");
   const { url, guest } = await makeEventWithGuest();
   await signIn(context, SEEDED.exec);
   await page.goto(url);
@@ -559,6 +564,10 @@ test("Confirm closing a subscribed calendar event's sheet puts focus back on the
   context,
   page,
 }, testInfo) => {
+  test.skip(
+    !switchOn("subscribed-calendars"),
+    "Subscribed calendars are switched off in this run.",
+  );
   test.skip(!isPhone(page), "Only phones show the event as a sheet.");
   // Seeded straight into the database, so nothing is read from Google.
   const member = await makeCalendarMember();
@@ -657,11 +666,6 @@ async function makeGroupEmail() {
     typeId: type.id,
     termId: THIS_TERM,
   });
-  // New email and its Preview show the chapter's sending address, which the
-  // e2e chapter lacks. Left in place, as the Group email specs leave it.
-  await query(
-    "insert into chapter_settings (name, value) values ('sendingEmail', 'notifications@example.test') on conflict (name) do nothing",
-  );
   return { officer, to: name };
 }
 

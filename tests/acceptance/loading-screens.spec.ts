@@ -1,22 +1,25 @@
 // Loading screens: a page that shows a skeleton while it loads still shows its
-// content, or its "needs JavaScript" note, in a browser with JavaScript off,
-// and with JavaScript on the skeleton shows first. A sample of those pages: a
-// list, a record's page, a settings group, two whose controls need JavaScript,
-// two of Money's tabs, and the System page, whose boxes load one by one. Also the pages that only
-// JavaScript can draw (Events and the two-step sign-in step), which say so.
+// content, or its note saying what it can't do, in a browser with JavaScript
+// off, and with JavaScript on the skeleton shows first. A sample of those
+// pages: a list, a record's page, a settings group, two whose controls need
+// JavaScript, two of Money's tabs, the blog editor of a post that can't be
+// changed, and the System page, whose boxes load one by one. Also the pages that
+// only JavaScript can draw (Events and the two-step sign-in step), which say so.
 // And a page that turns out to be missing or fails after its loading screen was
 // sent, which only JavaScript can act on, so it says that instead of staying
 // empty. Nothing seeded is changed.
 //
 // Assumed markup:
 // - a skeleton's box is marked aria-busy;
-// - the "needs JavaScript" notes are paragraphs inside <noscript>.
+// - notes for a browser without JavaScript are paragraphs inside <noscript>.
 import { randomUUID } from "node:crypto";
 import type { Browser, Locator, Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { groups } from "../../server/db/schema.ts";
+import { switchOn } from "../support/switches";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
+import { makeWriter, seedPost } from "./blog-helpers";
 import {
   main as calendar,
   makeCalendarEvent,
@@ -30,6 +33,8 @@ import { signInMember, test as systemTest } from "./system-page-helpers";
 needsDatabase();
 
 type Sample = {
+  /** The launch switch its page is behind. */
+  feature?: "blog";
   name: string;
   /** Makes what the page needs and returns its address. */
   path: () => Promise<string>;
@@ -39,10 +44,15 @@ type Sample = {
   noHeaderAbove?: boolean;
   /** A part with its own loading state, which must be on the page only once. */
   once?: (page: Page) => Locator;
-  /** How the page's note starts, when its controls need JavaScript. */
+  /** How the page's note for a browser without JavaScript starts. */
   note?: RegExp;
-  /** The page shows its form at once with JavaScript on, with no skeleton. */
-  noSkeleton?: boolean;
+  /** The note's link: what it says, and where it leads from the page. */
+  noteLink?: { text: string; to: (path: string) => string };
+  /**
+   * No case with JavaScript on: the page shows its form at once with no
+   * skeleton, or goes on to another page, which its feature's cases cover.
+   */
+  onlyWithoutScripts?: boolean;
   /** Without JavaScript the note is all the page has. */
   noteOnly?: boolean;
 };
@@ -87,7 +97,24 @@ const SAMPLES: Sample[] = [
     noHeaderAbove: true,
     note: /^Group email needs JavaScript\./,
     noteOnly: true,
-    noSkeleton: true,
+    onlyWithoutScripts: true,
+  },
+  {
+    name: "the editor of a post that waits for approval",
+    feature: "blog",
+    // Another member's: a publisher, as the admin is, can read it, not edit it.
+    path: async () => {
+      const writer = await makeWriter();
+      const id = await seedPost(writer, `Waiting ${tag()}`, "submitted");
+      return `/blog/${id}/edit`;
+    },
+    content: (page) =>
+      page.getByRole("heading", { level: 1, name: "Edit post" }),
+    noHeaderAbove: true,
+    note: /^You can't edit this post, but you can read it\.$/,
+    noteLink: { text: "read it", to: (path) => path.replace(/\/edit$/, "") },
+    noteOnly: true,
+    onlyWithoutScripts: true,
   },
   {
     name: "Money's Who owes what",
@@ -121,6 +148,10 @@ for (const sample of SAMPLES) {
   test(`Confirm without JavaScript ${sample.name} shows ${what} and no loading screen`, async ({
     browser,
   }, testInfo) => {
+    test.skip(
+      !!sample.feature && !switchOn(sample.feature),
+      "Its page is switched off in this run.",
+    );
     const path = await sample.path();
     // Its own context: the shared page is checked with axe, which can't run
     // where scripts are off.
@@ -165,10 +196,19 @@ for (const sample of SAMPLES) {
       }
     }
     await shot(page, testInfo, `without javascript ${sample.name}`);
+    if (sample.noteLink) {
+      // The shell also holds a note, hidden here, with a link of its own.
+      const link = page.locator("noscript p a").filter({ visible: true });
+      const to = sample.noteLink.to(path);
+      await expect(link).toHaveText(sample.noteLink.text);
+      await expect(link).toHaveAttribute("href", to);
+      await click(link);
+      await expect(page).toHaveURL((url) => url.pathname === to);
+    }
     await context.close();
   });
 
-  if (sample.noSkeleton) continue;
+  if (sample.onlyWithoutScripts) continue;
 
   test(`Confirm with JavaScript ${sample.name} shows its loading screen, then its content`, async ({
     context,
@@ -214,7 +254,7 @@ systemTest(
       "Email",
       "Background jobs",
       "File storage",
-      "Google connection",
+      "Google accounts",
       "Backups",
       "Usage elsewhere",
     ]) {

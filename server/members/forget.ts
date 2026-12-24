@@ -21,6 +21,7 @@ import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
   announcementDismissals,
+  announcementReached,
   announcements,
   budgetAudiences,
   calendarAudiences,
@@ -46,11 +47,13 @@ import {
   memberNotes,
   memberPreferences,
   members,
+  messageBlocks,
   notificationChoices,
   notifications,
   notificationSeen,
   officerTableViews,
   outbox,
+  pnmClassCorrections,
   requirementOverrides,
   savedFilters,
   savedReports,
@@ -282,6 +285,7 @@ async function forgetOwnThings(tx: Database, member: Leaving) {
     hiddenChapterCalendars,
     sharedFileStars,
     announcementDismissals,
+    announcementReached,
     linkReads,
     // Seats they took in others' cars, and lines they waited in: neither says
     // what they went to.
@@ -290,6 +294,15 @@ async function forgetOwnThings(tx: Database, member: Leaving) {
   ]) {
     await tx.delete(table).where(eq(table.memberId, member.id));
   }
+  // Whom they blocked in Messages, and who blocked them.
+  await tx
+    .delete(messageBlocks)
+    .where(
+      or(
+        eq(messageBlocks.blockerMemberId, member.id),
+        eq(messageBlocks.blockedMemberId, member.id),
+      ),
+    );
   // A filter an email was sent to stays with that email, which shows it as who
   // the email went to. Nobody else is ever shown whose filter it was.
   await tx
@@ -311,6 +324,9 @@ async function forgetOwnThings(tx: Database, member: Leaving) {
     .where(
       and(eq(savedReports.memberId, member.id), eq(savedReports.shared, false)),
     );
+  await tx
+    .delete(pnmClassCorrections)
+    .where(eq(pnmClassCorrections.memberId, member.id));
   await tx
     .update(members)
     .set({

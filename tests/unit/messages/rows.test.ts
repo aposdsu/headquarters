@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { closedSays, problemWith } from "@/app/(app)/(shell)/messages/closed";
-import { rowsOf } from "@/app/(app)/(shell)/messages/rows";
+import { readUpTo, rowsOf } from "@/app/(app)/(shell)/messages/rows";
 import { lineSays } from "@/app/(app)/(shell)/messages/words";
 import type { ChatItem, ChatView } from "@/lib/messages/shapes";
 
@@ -137,6 +137,11 @@ describe("the line above the box", () => {
       stops: true,
     });
   });
+  it("says that a chat on screen is being restored", () =>
+    expect(problemWith("Hi", { why: "closed" }, ZONE)).toEqual({
+      words: "This chat is being restored. Try again in a little while.",
+      stops: false,
+    }));
   it("says when a day's limit ends", () => {
     const until = new Date("2027-03-17T00:00:00Z").getTime();
     expect(problemWith("Hi", { why: "day-limit", until }, ZONE)?.words).toBe(
@@ -195,6 +200,37 @@ describe("gray lines", () => {
       "Hannah Park stopped new people from seeing earlier messages",
     ],
   ])("%#", (line, words) => expect(says(line)).toBe(words));
+
+  it.each([
+    [
+      { what: "named", byMemberId: "h", value: "Unkind words" },
+      "The group's name was changed",
+    ],
+    [
+      { what: "named", byMemberId: "h", value: null },
+      "The group's name was removed",
+    ],
+    [{ what: "photographed", byMemberId: "h" }, "The photo was changed"],
+    [{ what: "pinned", byMemberId: "h" }, "A message was pinned"],
+    [
+      { what: "added", byMemberId: "h", memberIds: ["a"] },
+      "Aisha Mohammed was added",
+    ],
+    // Who's in the group is still said by name.
+    [{ what: "left", byMemberId: "h", memberIds: ["h"] }, "Hannah Park left"],
+    [
+      { what: "added", byMemberId: "a", memberIds: ["h"] },
+      "Aisha Mohammed added Hannah Park",
+    ],
+  ])("says neither who nor what a blocked person did, %#", (line, words) =>
+    expect(
+      lineSays(
+        { key: "k", at: START, ...line } as never,
+        nameOf,
+        (id) => id === "h",
+      ),
+    ).toBe(words),
+  );
 });
 
 it("says what a message holds while it's still being sent", () => {
@@ -216,4 +252,20 @@ it("says what a message holds while it's still being sent", () => {
   expect(row.said.view.card).toEqual({ kind: "event", eventId: event });
   // Nothing can be done with it until the service has it.
   expect(row.said.message).toBeNull();
+});
+
+describe("marking as read", () => {
+  const chat = (unread: number, markedUnread = false) =>
+    ({ you: { unread, markedUnread }, last: { n: 90 } }) as ChatView;
+
+  it("starts after all of a chat with nothing new, and stays there", () => {
+    expect(readUpTo(chat(0), 0)).toBe(90);
+    expect(readUpTo(chat(0), 95)).toBe(95);
+  });
+
+  it("starts at the beginning of one with something new", () => {
+    expect(readUpTo(chat(2), 0)).toBe(0);
+    expect(readUpTo(chat(0, true), 0)).toBe(0);
+    expect(readUpTo(undefined, 0)).toBe(0);
+  });
 });

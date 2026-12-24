@@ -113,13 +113,14 @@
 // requirement." when there are no rows, and for a row "Choose a requirement."
 // or "Enter the credit, or 0." under attendCredit.0.requirementId or
 // attendCredit.0.credit (the same for runCredit and driverCredit).
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 import { readMessage } from "./mail-reading.ts";
 import { createFakeR2 } from "./support/fake-r2.ts";
 import { acceptInvitation } from "./accept-invitation.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -682,6 +683,31 @@ describe("Signing up and cancelling", () => {
       (s: { memberId: string }) => s.memberId === m.id,
     );
     expect(entry).toMatchObject({ note: null, cancelled: false });
+  });
+
+  it("Confirm signing up again with another note saves it, and signing up again without one leaves it", async () => {
+    const w = await world();
+    const { id } = (await w.create()).data;
+    const m = await w.member();
+    const signUp = async (note?: string) => {
+      const r = await w.actions.signUpForEvent(
+        w.db,
+        { memberId: m.id },
+        note === undefined ? { id } : { id, note },
+      );
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      return (await w.get(id)).signUps.filter(
+        (s: { memberId: string }) => s.memberId === m.id,
+      );
+    };
+
+    await signUp("Bringing two friends");
+    expect(await signUp("Bringing three friends")).toMatchObject([
+      { note: "Bringing three friends", cancelled: false },
+    ]);
+    expect(await signUp()).toMatchObject([
+      { note: "Bringing three friends", cancelled: false },
+    ]);
   });
 
   it("Confirm a member who cancels before sign-ups lock is marked cancelled and stays on the list", async () => {
@@ -2014,7 +2040,7 @@ const SENDING = "notifications@example.test";
 const SERIES_ZONE = "America/Los_Angeles";
 const MAIL_ENV = [
   "BETTER_AUTH_URL",
-  "GOOGLE_TOKEN_ENCRYPTION_KEY",
+  "GOOGLE_SENDING_ACCOUNT",
   "GOOGLE_INTERNAL_CLIENT_ID",
   "GOOGLE_INTERNAL_CLIENT_SECRET",
 ] as const;
@@ -2028,8 +2054,6 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
   beforeEach(() => {
     savedMailEnv = Object.fromEntries(MAIL_ENV.map((k) => [k, process.env[k]]));
     process.env.BETTER_AUTH_URL = "https://hq.example.test";
-    process.env.GOOGLE_TOKEN_ENCRYPTION_KEY =
-      randomBytes(32).toString("base64");
     process.env.GOOGLE_INTERNAL_CLIENT_ID = "internal-client-id";
     process.env.GOOGLE_INTERNAL_CLIENT_SECRET = "internal-client-secret";
   });
@@ -2056,7 +2080,6 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     const storage = await load("@root/server/storage/client.ts");
     storage.setStorage(createFakeR2({ now: () => clock.now() }).storage);
     const outbox = await load("@root/server/jobs/outbox.ts");
-    const tokens = await load("@root/server/google/tokens.ts");
     const real = await load("@root/server/jobs/handlers.ts");
     const { changeChapterSettings } = await load(
       "@root/server/actions/chapter-settings.ts",
@@ -2073,20 +2096,13 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
       {
         name: "APO",
         contactEmail: "contact@example.test",
-        sendingEmail: SENDING,
         senderName: null,
       },
     );
     expect(changed.ok, JSON.stringify(changed)).toBe(true);
-    await tokens.saveGoogleConnection(
-      db,
-      {
-        account: "sending",
-        email: SENDING,
-        refreshToken: "1//0g-refresh-token",
-        scopes: ["https://www.googleapis.com/auth/gmail.send"],
-      },
+    Object.assign(
       process.env,
+      accountSetting("sending", SENDING, "1//0g-refresh-token"),
     );
 
     const google = createFakeGoogle();

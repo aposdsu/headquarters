@@ -12,8 +12,11 @@ import {
   type StandIn,
 } from "@/app/(app)/(shell)/messages/stand-in-service";
 import type { Addresses } from "@/app/(app)/(shell)/messages/use-view";
+import { callPath } from "@/lib/messages/contract";
 import { now } from "@/server/clock";
 import { loadStandIn } from "@/lib/messages/load-stand-in";
+import { signCall } from "@/lib/messages/sign";
+import { StartPostHog } from "../../posthog/start";
 import { CHAT_IDS, EVERYONE, madeUpChats, PEOPLE, type ChatKey } from "./chats";
 import { stage, type Moment, type Staged } from "./moments";
 
@@ -26,15 +29,33 @@ type Happening =
       text: string;
       /** The event it shares. */
       event?: string;
+      /** The words of the message it answers. */
+      replyTo?: string;
+    }
+  /** Someone pins the message that says this, or unpins with none. */
+  | {
+      kind: "pin";
+      chat: ChatKey;
+      from: keyof typeof PEOPLE;
+      message?: string;
     }
   /** Hannah takes Alex out of a group she runs, or adds them back. */
   | { kind: "removed" | "added"; chat: ChatKey }
-  | { kind: "offline" | "online" | "reconnecting" | "answer" };
+  | { kind: "offline" | "online" | "reconnecting" | "answer" }
+  /** Someone changes a message, named by its words now. */
+  | (Change & { kind: "react"; emoji: string })
+  | (Change & { kind: "edit"; text: string })
+  | (Change & { kind: "delete" })
+  /** An officer turns this member's sending off. */
+  | { kind: "sending-off" }
+  /** Something in the page breaks, with this message. */
+  | { kind: "throw"; text: string };
+type Change = { chat: ChatKey; from: keyof typeof PEOPLE; message: string };
 
-const nameOf = (chatId: string) =>
-  Object.entries(CHAT_IDS).find(([, id]) => id === chatId)?.[0] ?? chatId;
-
-/** The page keeps its own address, with the chat in the query. */
+/**
+ * The page keeps its own address, with the chat in the query: its id, as the
+ * real page has. A test can open one by its short name.
+ */
 const ADDRESSES: Addresses = {
   read(_, search) {
     const chat = search.get("chat");
@@ -46,7 +67,7 @@ const ADDRESSES: Addresses = {
   write({ chatId, about }, search) {
     search.delete("chat");
     search.delete("about");
-    if (chatId) search.set("chat", nameOf(chatId));
+    if (chatId) search.set("chat", chatId);
     if (about) search.set("about", "1");
     const query = search.toString();
     return `/test/components/messages${query ? `?${query}` : ""}`;
@@ -97,6 +118,7 @@ async function load(
   const hannahs = serviceFor(PEOPLE.hp);
   return {
     ...service,
+    ...(moment === "report-fails" && { report: async () => false }),
     connect() {
       const staged = stage(standIn, service.connect(), {
         moment,
@@ -133,6 +155,53 @@ async function readAll(standIn: StandIn, chatIds: readonly string[]) {
   connection.close();
 }
 
+/** The id of the message in a chat that says exactly this now. */
+function saying(standIn: StandIn, chat: ChatKey, words: string): string {
+  const id = standIn.held.messageSaying(CHAT_IDS[chat], words);
+  if (!id) throw new Error(`Nothing in ${chat} says that.`);
+  return id;
+}
+
+function change(
+  standIn: StandIn,
+  it: Extract<Happening, { kind: "react" | "edit" | "delete" }>,
+) {
+  const at = {
+    chatId: CHAT_IDS[it.chat],
+    messageId: saying(standIn, it.chat, it.message),
+  };
+  const why = standIn.change(
+    PEOPLE[it.from].id,
+    it.kind === "react"
+      ? { type: "react", ...at, emoji: it.emoji }
+      : it.kind === "edit"
+        ? { type: "edit", ...at, text: it.text }
+        : { type: "delete", ...at },
+  );
+  if (why) throw new Error(`The stand-in refused it: ${why}.`);
+}
+
+/** As HQ says it, in a signed call. */
+async function turnSendingOff(standIn: StandIn) {
+  const loaded = await loadStandIn();
+  const state = standIn.held.member(PEOPLE.ak.id);
+  if (!loaded || !state) return;
+  const call = {
+    method: "PUT",
+    path: callPath("member", PEOPLE.ak.id),
+    body: JSON.stringify({
+      ...state,
+      version: state.version + 1,
+      maySend: false,
+    }),
+  };
+  await standIn.fetch(`https://messages.invalid${call.path}`, {
+    method: call.method,
+    body: call.body,
+    headers: await signCall(loaded.STAND_IN_SECRETS, call, now().getTime()),
+  });
+}
+
 function listen(standIn: StandIn, staged: Staged, hannahs: MessagesService) {
   const happen = (e: Event) => {
     const it = (e as CustomEvent<Happening>).detail;
@@ -143,7 +212,25 @@ function listen(standIn: StandIn, staged: Staged, hannahs: MessagesService) {
           from: PEOPLE[it.from].id,
           text: it.text,
           event: it.event,
+          replyTo: it.replyTo && saying(standIn, it.chat, it.replyTo),
         });
+        break;
+      case "pin": {
+        const messageId = it.message
+          ? saying(standIn, it.chat, it.message)
+          : null;
+        const chatId = CHAT_IDS[it.chat];
+        const why = standIn.pin(PEOPLE[it.from].id, { chatId, messageId });
+        if (why) throw new Error(`The stand-in refused it: ${why}.`);
+        break;
+      }
+      case "react":
+      case "edit":
+      case "delete":
+        change(standIn, it);
+        break;
+      case "sending-off":
+        void turnSendingOff(standIn);
         break;
       case "removed":
         void hannahs.removePerson(CHAT_IDS[it.chat], PEOPLE.ak.id);
@@ -163,6 +250,8 @@ function listen(standIn: StandIn, staged: Staged, hannahs: MessagesService) {
       case "answer":
         staged.answer();
         break;
+      case "throw":
+        throw new Error(it.text);
     }
   };
   window.addEventListener("messages-test", happen);
@@ -180,8 +269,16 @@ export function MessagesExample({ timeZone }: { timeZone: string }) {
       parts: search.has("commands") ? WAVE : undefined,
     };
   });
+  const posthog = search.get("posthog");
   return (
     <>
+      {posthog && (
+        <StartPostHog
+          recordVisits={posthog === "on"}
+          data-testid="posthog"
+          className="sr-only"
+        />
+      )}
       <MessagesPage
         load={loads}
         timeZone={timeZone}

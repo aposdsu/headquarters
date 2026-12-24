@@ -168,9 +168,12 @@ export function Nothing({
 export function CouldNotLoad({
   what,
   onRetry,
+  answered = false,
 }: {
   what: string;
   onRetry: () => void;
+  /** An answer came, and it was no, so it isn't the connection. */
+  answered?: boolean;
 }) {
   return (
     <Nothing
@@ -178,7 +181,7 @@ export function CouldNotLoad({
       title={`Couldn't load ${what}.`}
       action={<Button onClick={onRetry}>Try again</Button>}
     >
-      Check your connection.
+      {!answered && "Check your connection."}
     </Nothing>
   );
 }
@@ -186,13 +189,19 @@ export function CouldNotLoad({
 const bar =
   "animate-pulse rounded-full bg-control-hover motion-reduce:animate-none";
 
-/** Rows of the list, before they're here. */
-export function SkeletonChats({ widths }: { widths: readonly number[] }) {
+/** Rows of the list, or others with a photo, before they're here. */
+export function SkeletonChats({
+  widths,
+  photo = "size-[min(3.5rem,18vw)]",
+}: {
+  widths: readonly number[];
+  photo?: string;
+}) {
   return (
     <div aria-hidden>
       {widths.map((width, i) => (
         <div key={i} className="flex items-center gap-3 px-4 py-2">
-          <span className={cn("size-[min(3.5rem,18vw)] shrink-0", bar)} />
+          <span className={cn("shrink-0", photo, bar)} />
           <span className="grid flex-1 gap-2.5">
             <span className={cn("h-3", bar)} style={{ width: `${width}%` }} />
             <span

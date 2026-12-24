@@ -18,6 +18,8 @@ Ordinary Postgres, version 18, on the free plan. HQ connects through Neon's pool
 - **The pooled address keeps nothing between transactions:** no `SET`, no `LISTEN`, no advisory lock outside a transaction [N5]. HQ's locks are the kind that end with the transaction.
 - **It can go back up to 6 hours,** within 1 GB of changes [N2]. For anything older there's HQ's own nightly backup.
 
+**Two projects.** The live database is in one. The other has the shared development database, one for each open preview, and the dev site's, `dev_site`. The limits below are for each project, so testing never uses up the live one's.
+
 **Limits, and what happens at each** [N2]
 
 | Limit, for each project | Amount | At the limit | What a person notices |

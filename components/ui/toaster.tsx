@@ -10,6 +10,7 @@ import {
 } from "react";
 import { Toaster as Sonner, toast } from "sonner";
 import { appBarHeight } from "@/lib/app-bar";
+import { dismissError, raiseError } from "@/lib/dialog-errors";
 import { notePresses } from "./undo";
 
 /** The focus ring, 2px wide, and 2px to spare. */
@@ -48,6 +49,7 @@ function useBottomBars() {
         ...document.querySelectorAll<HTMLElement>("[data-bottom-bar]"),
       ]
         .filter((bar) => {
+          if (bar.closest("[data-messages-window]")) return false;
           const { position, visibility } = getComputedStyle(bar);
           // Or the box of a chat, which fills the screen without being fixed.
           const covers =
@@ -57,8 +59,16 @@ function useBottomBars() {
         .map((bar) => bar.getBoundingClientRect())
         .filter((box) => box.height > 0)
         .map((box) => window.innerHeight - box.top);
+      // Messages' bar on desktop, or its window. A toast goes over either, and
+      // scrolling leaves room for the bar only: a window is there because
+      // someone opened it, and covers one corner.
+      const corner = document.querySelector<HTMLElement>(
+        "[data-messages-corner]",
+      );
+      const cornerHeight = corner?.getBoundingClientRect().height ?? 0;
+      if (corner?.dataset.messagesCorner === "bar") tops.push(cornerHeight);
       const covered = Math.max(0, ...tops);
-      setHeight(covered);
+      setHeight(Math.max(covered, cornerHeight));
       // In place of the app bar's height that the styles start with.
       const over = appBarHeight();
       const root = document.documentElement.style;
@@ -369,7 +379,16 @@ export function Toaster() {
   );
 }
 
-// An error toast stays until it's dismissed, whoever raises it.
-const raiseError = toast.error;
+// An error toast stays until it's dismissed, whoever raises it. One raised while
+// a dialog is open shows in that instead.
+const { error: errorToast, dismiss: dismissToast } = toast;
 toast.error = (message, options) =>
-  raiseError(message, { duration: Infinity, closeButton: true, ...options });
+  raiseError(
+    message,
+    { duration: Infinity, closeButton: true, ...options },
+    errorToast,
+  );
+toast.dismiss = (id) => {
+  if (id !== undefined) dismissError(id);
+  return dismissToast(id);
+};
