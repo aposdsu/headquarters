@@ -87,6 +87,17 @@ const { joinWaitlist } = eventActions as any as {
 };
 
 const tag = () => randomUUID().replace(/-/g, "").slice(0, 8);
+
+/** Moves when the event's sign-ups open: a day from now, or already past. */
+async function setSignUpsOpen(eventId: string, when: "later" | "already") {
+  const day = 24 * 60 * 60_000;
+  await getDb()
+    .update(events)
+    .set({
+      signUpsOpenAt: new Date(Date.now() + (when === "later" ? day : -day)),
+    })
+    .where(eq(events.id, eventId));
+}
 const MAIN = (page: Page) => page.getByRole("main");
 const visible = (l: Locator) => l.filter({ visible: true }).first();
 const dialog = (page: Page, name: string | RegExp) =>
@@ -260,8 +271,30 @@ test("Confirm a member waiting for an event with room can sign up from its page,
       .insert(eventWaitlist)
       .values({ eventId: ev.id, memberId: me.member.id });
     const page = me.page;
-    await page.goto(`/events/${ev.id}`);
     const room = "There's room now, so you can sign up.";
+
+    // Before sign-ups open they keep their place and can't sign up, room or
+    // not.
+    await setSignUpsOpen(ev.id, "later");
+    await page.goto(`/events/${ev.id}`);
+    await expect(
+      visible(page.getByText(/^You're 1st (in line|on the waiting list)$/)),
+    ).toBeVisible();
+    await expect(
+      visible(
+        page.getByText(
+          /Sign-ups open \w{3}, \w{3} \d{1,2} at \d{1,2}:\d\d\s[AP]M\. You get the next spot at once\./,
+        ),
+      ),
+    ).toBeVisible();
+    await expect(visible(control(page, "Leave waiting list"))).toBeVisible();
+    await expect(page.getByText(room)).toHaveCount(0);
+    await expect(
+      control(page, "Sign up").filter({ visible: true }),
+    ).toHaveCount(0);
+
+    await setSignUpsOpen(ev.id, "already");
+    await page.goto(`/events/${ev.id}`);
     if (isPhone(page)) {
       await expect(
         visible(page.getByText(`You're 1st in line. ${room}`)),
@@ -353,32 +386,47 @@ async function holdSpot(eventId: string, memberId: string) {
     });
 }
 
-test("Confirm a member with a spot held for them is told so with the date they must answer by, and accepting signs them up", async ({
+test("Confirm a member with a spot held for them is told so with the date they must answer by and can accept it before sign-ups open, then is told who to tell if they can't come", async ({
   browser,
 }, testInfo) => {
   const ev = await makeLimitedEvent(2);
   const [other] = await people(ev.t, 1, "Other");
   await signUpAll(ev.id, [other!.id]);
   const me = await asNewMember(browser, `Held${ev.t}`);
+  const [organiser] = await people(ev.t, 1, "Organiser");
+  await getDb()
+    .update(events)
+    .set({ organiserMemberId: organiser!.id })
+    .where(eq(events.id, ev.id));
   try {
     await holdSpot(ev.id, me.member.id);
     const page = me.page;
     await page.goto(`/events/${ev.id}`);
-    if (isPhone(page)) {
-      await expect(page.getByText("A spot opened for you.")).toBeVisible();
-    }
-    await expect(
-      visible(
-        page.getByText(
-          /Accept it by .*Mar 1.*, or it goes to the next person on the waiting list\./,
+    const expectHeld = async () => {
+      if (isPhone(page)) {
+        await expect(page.getByText("A spot opened for you.")).toBeVisible();
+      }
+      await expect(
+        visible(
+          page.getByText(
+            /Accept it by .*Mar 1.*, or it goes to the next person on the waiting list\./,
+          ),
         ),
-      ),
-    ).toBeVisible();
-    await expect(
-      visible(page.getByText(/Held for you until .*Mar 1/)),
-    ).toBeVisible();
-    await expect(visible(control(page, "Accept spot"))).toBeVisible();
-    await expect(visible(control(page, "Decline"))).toBeVisible();
+      ).toBeVisible();
+      await expect(
+        visible(page.getByText(/Held for you until .*Mar 1/)),
+      ).toBeVisible();
+      await expect(visible(control(page, "Accept spot"))).toBeVisible();
+      await expect(visible(control(page, "Decline"))).toBeVisible();
+    };
+    await expectHeld();
+
+    // A held spot runs out whether or not sign-ups are open, so it looks the
+    // same before they are, and can be taken.
+    await setSignUpsOpen(ev.id, "later");
+    await page.reload();
+    await expectHeld();
+    await expect(page.getByText(/Sign-ups (aren't )?open/)).toHaveCount(0);
     await shot(page, testInfo, "spot-held");
 
     await click(visible(control(page, "Accept spot")));
@@ -390,6 +438,18 @@ test("Confirm a member with a spot held for them is told so with the date they m
       [other!.id, me.member.id].sort(),
     );
     expect(await waitingIds(ev.id)).toEqual([]);
+    await expect(
+      visible(
+        page.getByText(
+          `Sign-ups aren't open yet. If you can't come, tell Pat ${organiser!.lastName}.`,
+        ),
+      ),
+    ).toBeVisible();
+    for (const name of ["Cancel sign-up", "Edit note", "Sign up"]) {
+      await expect(control(page, name).filter({ visible: true })).toHaveCount(
+        0,
+      );
+    }
     await shot(page, testInfo, "spot-accepted");
   } finally {
     await me.context.close();
@@ -667,10 +727,14 @@ test("Confirm a waiting-list place and a held spot show once, labelled, in Home'
 
 /**
  * A member on the waiting list of an event with one spot, with its popover open
- * in Month. `held` holds the spot for them for two more hours; otherwise someone
- * has the spot and another member is ahead of them in line.
+ * in Month. "held" holds the spot for them for two more hours; "room" leaves the
+ * spot free with them still in line; "behind" gives someone else the spot and
+ * puts another member ahead of them in line.
  */
-async function openPopover(browser: Browser, held: boolean) {
+async function openPopover(
+  browser: Browser,
+  state: "held" | "behind" | "room",
+) {
   const db = getDb();
   const month = ownMonth();
   const ev = await makeCalendarEvent({
@@ -679,7 +743,10 @@ async function openPopover(browser: Browser, held: boolean) {
     attendanceLimit: 1,
   });
   const me = await makeMember({ lastName: `Popover${tag()}`, signIn: true });
-  if (held) {
+  if (state === "room") {
+    // No action leaves someone waiting while there is room.
+    await db.insert(eventWaitlist).values({ eventId: ev.id, memberId: me.id });
+  } else if (state === "held") {
     await db.insert(eventWaitlist).values({
       eventId: ev.id,
       memberId: me.id,
@@ -760,7 +827,7 @@ test("Confirm the popover for a held spot says until when and offers Accept spot
   browser,
 }, testInfo) => {
   skipPhones();
-  const s = await openPopover(browser, true);
+  const s = await openPopover(browser, "held");
   try {
     await expect(
       s.popover.getByText(/^A spot is held for you until .+\.$/),
@@ -781,7 +848,7 @@ test("Confirm the popover for a waiting-list place says which place and offers L
   browser,
 }, testInfo) => {
   skipPhones();
-  const s = await openPopover(browser, false);
+  const s = await openPopover(browser, "behind");
   try {
     await expect(
       s.popover.getByText("You're 2nd on the waiting list.", { exact: true }),
@@ -798,11 +865,59 @@ test("Confirm the popover for a waiting-list place says which place and offers L
   }
 });
 
+test("Confirm the popover for someone in line says there's room and offers Sign up, which takes them off the waiting list", async ({
+  browser,
+}, testInfo) => {
+  skipPhones();
+  const s = await openPopover(browser, "room");
+  const reopen = async () => {
+    await s.page.reload();
+    await clickUntil(s.entry, () => expect(s.popover).toBeVisible());
+  };
+  try {
+    // Before sign-ups open they keep their place and can't sign up, room or
+    // not.
+    await setSignUpsOpen(s.ev.id, "later");
+    await reopen();
+    await expect(
+      s.popover.getByText(
+        /^You're 1st on the waiting list\. Sign-ups open \w{3}, \w{3} \d{1,2}, \d{1,2}:\d\d\s[AP]M\.$/,
+      ),
+    ).toBeVisible();
+    await expect(s.button("Leave waiting list")).toBeVisible();
+    await expect(s.popover.getByText(/There's room now/)).toHaveCount(0);
+    await expect(s.button("Sign up")).toHaveCount(0);
+
+    await setSignUpsOpen(s.ev.id, "already");
+    await reopen();
+    await expect(
+      s.popover.getByText(
+        "You're 1st on the waiting list. There's room now, so you can sign up.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(
+      s.popover.getByRole("link", { name: "Open event" }),
+    ).toBeVisible();
+    await expect(s.button("Sign up")).toBeVisible();
+    await expect(s.button("Leave waiting list")).toHaveCount(0);
+    await shot(s.page, testInfo, "popover-waiting-with-room");
+
+    await click(s.button("Sign up"));
+    await expect.poll(s.mine).toEqual({ signedUp: 1, waiting: 0 });
+    await expect(
+      s.popover.getByText("You're signed up.", { exact: true }),
+    ).toBeVisible();
+  } finally {
+    await s.context.close();
+  }
+});
+
 test("Confirm Accept spot on a popover whose hold has since run out says the spot isn't held anymore and signs nobody up", async ({
   browser,
 }, testInfo) => {
   skipPhones();
-  const s = await openPopover(browser, true);
+  const s = await openPopover(browser, "held");
   try {
     await expect(s.button("Accept spot")).toBeVisible();
     await getDb()
@@ -853,7 +968,7 @@ test("Confirm Leave waiting list on a popover for a member since moved in says t
   browser,
 }, testInfo) => {
   skipPhones();
-  const s = await openPopover(browser, false);
+  const s = await openPopover(browser, "behind");
   try {
     await expect(s.button("Leave waiting list")).toBeVisible();
     const [holder] = await activeIds(s.ev.id);
@@ -1130,7 +1245,7 @@ test("Confirm from the keyboard, Accept spot in the popover leaves focus on Canc
   browser,
 }) => {
   skipPhones();
-  const s = await openPopover(browser, true);
+  const s = await openPopover(browser, "held");
   try {
     await pressEnter(s.button("Accept spot"));
     await expect.poll(s.mine).toEqual({ signedUp: 1, waiting: 0 });
@@ -1162,7 +1277,7 @@ test("Confirm from the keyboard, Leave waiting list in the popover of a still fu
   browser,
 }) => {
   skipPhones();
-  const s = await openPopover(browser, false);
+  const s = await openPopover(browser, "behind");
   try {
     await pressEnter(s.button("Leave waiting list"));
     await expect.poll(async () => (await s.mine()).waiting).toBe(0);
@@ -1176,7 +1291,7 @@ test("Confirm from the keyboard, Leave waiting list in the popover of an event t
   browser,
 }) => {
   skipPhones();
-  const s = await openPopover(browser, false);
+  const s = await openPopover(browser, "behind");
   try {
     await expect(s.button("Leave waiting list")).toBeVisible();
     // The spot is freed and nobody else is in line.

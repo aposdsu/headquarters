@@ -99,6 +99,7 @@ export const addProfileField = defineAction({
   input: fieldInput,
   permission: "change-chapter-settings",
   feature: "roster",
+  once: (input) => input,
   run: async ({ tx, input }) => {
     const values = settings(input);
     if (input.id) {

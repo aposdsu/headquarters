@@ -338,6 +338,37 @@ describe("each answer Gmail documents", () => {
   );
 });
 
+describe("a refusal after a 5xx in the same call, when the email may have gone", () => {
+  const REFUSALS: [string, Reply][] = [
+    ["400 badRequest", refusal(400, "...", "badRequest")],
+    ["403 domainPolicy", refusal(403, "...", "domainPolicy")],
+    ["the sending limit", OVER],
+  ];
+  const records = () => t.db.select().from(emailSends);
+
+  it.each(REFUSALS)(
+    "keeps the record of one that may have gone: %s",
+    async (_, answer) => {
+      google.respond(SEND, { status: 503 }, answer);
+      await queue("group-email");
+      await deliver();
+      expect(await records()).toMatchObject([
+        { sentAt: null, heldUntil: null },
+      ]);
+    },
+  );
+
+  it.each(REFUSALS)(
+    "has none, or a held one, without the 5xx: %s",
+    async (_, answer) => {
+      google.respond(SEND, answer);
+      await queue("group-email");
+      await deliver();
+      expect((await records()).every((r) => r.heldUntil !== null)).toBe(true);
+    },
+  );
+});
+
 describe("while Gmail takes no email", () => {
   it("asks again at growing intervals, one email each time, and books each", async () => {
     google.respond(SEND, OVER);

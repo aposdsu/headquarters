@@ -173,11 +173,34 @@ test("Confirm when a member's emails bounce, the reset dialog says to tell them 
   const target = await makeTarget();
   await getDb()
     .update(members)
-    .set({ emailBouncedAt: new Date() })
+    .set({ emailBouncedAt: new Date("2026-03-13T20:00:00Z") })
     .where(eq(members.id, target.id));
 
   await signIn(context, officer.email);
   await page.goto(`/members/${target.id}`);
+
+  // Change sign-in email says so too. Marking the address as working takes a
+  // permission this officer doesn't have, so neither place offers it.
+  await click(moreActions(page));
+  const changeItem = page.getByRole("menuitem", { name: CHANGE_EMAIL });
+  await expect(changeItem).toBeVisible();
+  await expect(
+    page.getByRole("menuitem", { name: /^Mark email as working/ }),
+  ).toHaveCount(0);
+  await click(changeItem);
+  const change = page.getByRole("dialog");
+  await expect(change).toContainText(
+    `Emails to ${target.email} have bounced since Mar 13.`,
+  );
+  await expect(change).toContainText(
+    "If Pat says the address works, there's no need to change it.",
+  );
+  await expect(
+    change.getByRole("button", { name: "Mark email as working" }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(change).toHaveCount(0);
+
   await openResetDialog(page);
   const dialog = await expectResetDialog(page, target.name, "Pat");
   await expect(

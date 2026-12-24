@@ -26,6 +26,7 @@ import {
   tag,
 } from "./dues-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { back } from "./discard-helpers";
 import { sidewaysScroll } from "./layout-helpers";
 import { makeAccountType } from "./roster-helpers";
 
@@ -406,6 +407,24 @@ test("Confirm a new account type can be created, shows in the list with what it 
     ).toContainText("Active");
   }
 
+  // Back finds the form empty, and saving it makes a second type.
+  if (!isPhone(page)) {
+    const second = own(testInfo, "Second");
+    await back(page);
+    await expect(page).toHaveURL(new RegExp(`${NEW}$`));
+    await expect(page.getByLabel("Name", { exact: true })).toHaveValue("");
+    await expect(page.getByLabel("Name for more than one")).toHaveValue("");
+    await fillForm(page, second, `${second}s`);
+    await click(page.getByRole("button", { name: "Create account type" }));
+    await expect(page).toHaveURL(new RegExp(`${LIST}$`), { timeout: 15_000 });
+    const saved = await getDb()
+      .select({ name: accountTypes.name })
+      .from(accountTypes)
+      .where(inArray(accountTypes.name, [name, second]));
+    expect(saved.map((t) => t.name).sort()).toEqual([second, name].sort());
+    await getDb().delete(accountTypes).where(eq(accountTypes.name, second));
+  }
+
   // Its form, from its link, holds what was saved.
   // On phones the row is one link, named by its name and its meta line.
   await main(page)
@@ -430,7 +449,10 @@ test("Confirm a new account type can be created, shows in the list with what it 
   await expect(dialog).toBeVisible();
   await click(dialog.getByRole("button", { name: "Delete account type" }));
   await expect(page).toHaveURL(new RegExp(`${LIST}$`), { timeout: 15_000 });
-  await expect(main(page).getByText(name, { exact: true })).toHaveCount(0);
+  // Pages left a moment ago stay in the document, hidden.
+  await expect(
+    main(page).getByText(name, { exact: true }).filter({ visible: true }),
+  ).toHaveCount(0);
 });
 
 test("Confirm a type another type builds on can't be deleted until that is changed, and Move up and Move down reorder the list", async ({

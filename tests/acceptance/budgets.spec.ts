@@ -231,7 +231,9 @@ test("Confirm Record spending on a budget puts money out in the ledger under tha
 
   await expect(main(page)).toContainText("$240.00 of $500.00 spent");
   await expect(main(page)).toContainText("$260.00 left");
-  await expect(main(page).getByText(note)).toBeVisible();
+  await expect(
+    main(page).getByText(note).filter({ visible: true }),
+  ).toBeVisible();
   await shot(page, testInfo, "budget with what is left");
 
   await page.goto(

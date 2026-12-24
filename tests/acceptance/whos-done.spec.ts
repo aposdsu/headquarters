@@ -345,7 +345,7 @@ test("Confirm Download CSV and Edit task sit beside the title on desktop, 40px t
   if (isPhone(page)) {
     expect(download.y).toBeGreaterThanOrEqual(title.y + title.height - 1);
     expect(Math.abs(download.y - edit.y)).toBeLessThan(8);
-    // Text buttons, not the 40px icon the other downloads use on phones.
+    // Text buttons, not the 36px icon the other downloads use on phones.
     expect(download.width).toBeGreaterThan(60);
     expect(edit.width).toBeGreaterThan(60);
   } else {

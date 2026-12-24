@@ -81,7 +81,7 @@ export function WeekRow({
   /** The eighth week ahead: HQ reads no further. */
   onLastWeek: boolean;
 }) {
-  const icon = buttonClass("invisible", "icon", "size-7 lg:size-7");
+  const icon = buttonClass("invisible", "icon", "size-7 md:size-7 lg:size-7");
   return (
     <div
       className={cn(

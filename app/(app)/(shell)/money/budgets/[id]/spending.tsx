@@ -7,6 +7,7 @@ import { money } from "@/lib/money";
 import { dayDate } from "@/lib/term-dates";
 import { cn } from "@/lib/utils";
 import { EntryDialog, type BudgetOption } from "../../entry-dialog";
+import { What } from "../../what";
 
 // The budget's Spending box: the ledger entries against it, with their total.
 // Below the desktop width, the category sits under what it was for.
@@ -55,10 +56,13 @@ export function Spending({
                 TYPE.label,
               )}
             >
+              {/* Up to a tablet's width, one column holds what it was for
+                  with the rest under it, so the amount is never cut off. */}
               <th scope="col" className="h-9 px-4 font-semibold">
-                Date
+                <span className="lg:hidden">What</span>
+                <span className="max-lg:hidden">Date</span>
               </th>
-              <th scope="col" className="px-3 font-semibold">
+              <th scope="col" className="px-3 font-semibold max-lg:hidden">
                 What
               </th>
               <th scope="col" className="px-3 font-semibold max-lg:hidden">
@@ -70,45 +74,58 @@ export function Spending({
             </tr>
           </thead>
           <tbody>
-            {entries.map((e) => (
-              <tr
-                key={e.id}
-                onClick={keeps ? () => setOpen(e) : undefined}
-                className={cn(
-                  "border-b border-border-muted",
-                  keeps && "cursor-pointer hover:bg-control-hover",
-                )}
-              >
-                <td className="px-4 py-2 whitespace-nowrap">
-                  {keeps ? (
-                    <button type="button" className="text-left">
-                      {dayDate(e.date)}
-                    </button>
-                  ) : (
-                    dayDate(e.date)
+            {entries.map((e) => {
+              const first = (
+                <>
+                  <What
+                    className="lg:hidden"
+                    opens={keeps !== null}
+                    note={e.note}
+                    about={[dayDate(e.date), e.category]}
+                  />
+                  <span className="max-lg:hidden">{dayDate(e.date)}</span>
+                </>
+              );
+              return (
+                <tr
+                  key={e.id}
+                  onClick={keeps ? () => setOpen(e) : undefined}
+                  className={cn(
+                    "border-b border-border-muted",
+                    keeps && "cursor-pointer hover:bg-control-hover",
                   )}
-                </td>
-                <td className="px-3 py-2">
-                  <span className={TYPE.itemTitle}>{e.note}</span>
-                  <span
-                    className={cn("block text-fg-muted lg:hidden", TYPE.small)}
+                >
+                  <td className="px-4 py-2 lg:whitespace-nowrap">
+                    {keeps ? (
+                      <button type="button" className="text-left">
+                        {first}
+                      </button>
+                    ) : (
+                      first
+                    )}
+                  </td>
+                  <td
+                    className={cn(
+                      "px-3 py-2 wrap-anywhere max-lg:hidden",
+                      TYPE.itemTitle,
+                    )}
                   >
-                    {e.category}
-                  </span>
-                </td>
-                <td className="px-3 py-2 max-lg:hidden">{e.category}</td>
-                <td className="px-4 py-2 text-right whitespace-nowrap tabular-nums">
-                  {money(e.amountCents)}
-                </td>
-              </tr>
-            ))}
+                    {e.note}
+                  </td>
+                  <td className="px-3 py-2 max-lg:hidden">{e.category}</td>
+                  <td className="px-4 py-2 text-right whitespace-nowrap tabular-nums">
+                    {money(e.amountCents)}
+                  </td>
+                </tr>
+              );
+            })}
             <tr className="font-semibold">
               <th scope="row" className="px-4 py-2 text-left">
                 Total
               </th>
-              <td />
               <td className="max-lg:hidden" />
-              <td className="px-4 py-2 text-right tabular-nums">
+              <td className="max-lg:hidden" />
+              <td className="px-4 py-2 text-right whitespace-nowrap tabular-nums">
                 {money(total)}
               </td>
             </tr>

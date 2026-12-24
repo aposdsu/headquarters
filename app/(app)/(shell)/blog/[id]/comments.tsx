@@ -14,7 +14,8 @@ import { fieldClass } from "@/components/ui/field";
 import { Counter } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
 import { COMMENT_MAX } from "@/lib/blog";
-import { cn, saved } from "@/lib/utils";
+import { saidKeptFirst } from "@/lib/kept-first";
+import { cn, saved, within15s } from "@/lib/utils";
 import type { Comment } from "@/server/blog/read";
 import { whenText } from "../../notifications/notification-row";
 import { comment as addComment, likeComment, removeComment } from "../actions";
@@ -230,15 +231,16 @@ function CommentForm({
   async function send() {
     key.current ??= crypto.randomUUID();
     setBusy(true);
-    const ok = await saved(
+    const result = await within15s(
       addComment({ id: key.current, postId, parentId, text }),
-    );
+    ).catch(() => null);
     setBusy(false);
-    if (!ok) {
+    if (!result?.ok) {
       // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't add your comment. Try again.");
       return;
     }
+    saidKeptFirst(result);
     key.current = undefined;
     setText("");
     onSent?.();

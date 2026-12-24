@@ -58,7 +58,7 @@ import { makeOfficer } from "./task-forms-helpers";
 //   and right in order, and one column on a phone. Positions are measured
 //   from the boxes themselves, never from their classes;
 // - the header line shows the current term and "Week N of M", with a button
-//   named "Customize" on desktop and an icon button named "Customize home" (40px)
+//   named "Customize" on desktop and an icon button named "Customize home" (36px)
 //   on a phone, on its right;
 // - Customize home is a dialog (a sheet on a phone) with the title "Customize
 //   home" and one row per block, in the order: a button "Reorder <block>"
@@ -357,9 +357,9 @@ test("Confirm the header line names the current term and its week, with the Cust
     "on the same line",
   ).toBeLessThan(24);
   if (isPhone(page)) {
-    // An icon button with no word on it, 40px square.
-    expect(target.width).toBeCloseTo(40, 0);
-    expect(target.height).toBeCloseTo(40, 0);
+    // An icon button with no word on it, 36px square.
+    expect(target.width).toBeCloseTo(36, 0);
+    expect(target.height).toBeCloseTo(36, 0);
     await expect(
       page.getByRole("button", { name: "Customize", exact: true }),
     ).toHaveCount(0);

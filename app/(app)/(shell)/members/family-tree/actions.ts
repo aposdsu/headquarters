@@ -20,9 +20,10 @@ async function call<T>(action: Action<T>, input: unknown) {
   const result = await action(getDb(), await getRequestActor(), input);
   if (!result.ok) return result;
   refresh();
-  // Only that it worked: the action's own answer names the member for the
-  // record of changes, and the tree doesn't name a deleted account.
-  return { ok: true as const };
+  // Only that it worked, and whether an earlier try is what's kept: the
+  // action's own answer names the member for the record of changes, and the
+  // tree doesn't name a deleted account.
+  return { ok: true as const, keptFirst: result.keptFirst };
 }
 
 export async function saveBigs(input: unknown) {

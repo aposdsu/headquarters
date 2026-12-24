@@ -123,6 +123,7 @@ export const createBudget = defineAction({
     }),
   permission: PERMISSION,
   feature: FEATURE,
+  once: (input) => input,
   run: async ({ tx, actor, input }) => {
     const [term] = await tx
       .select({ name: terms.name })
