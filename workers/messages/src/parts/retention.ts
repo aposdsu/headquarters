@@ -1,4 +1,5 @@
 import type { Chapter, Part } from "../part.ts";
+import { spaceUsed } from "../storage.ts";
 import { knowsOf, showChat } from "../unseen.ts";
 import type { Kept } from "../visible.ts";
 
@@ -204,6 +205,10 @@ export default {
       at INTEGER NOT NULL
     ) WITHOUT ROWID`,
   },
-  calls: { "delete-member": deleteMember, "delete-chat": deleteChat },
+  calls: {
+    "delete-member": deleteMember,
+    "delete-chat": deleteChat,
+    "files-total": ({ sql }) => ({ bytes: spaceUsed(sql) }),
+  },
   due: { [OLD]: eraseOld, [CHAT]: eraseRest },
 } satisfies Part;
