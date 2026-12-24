@@ -440,9 +440,13 @@ async function world() {
       .where(and(like(outbox.kind, "messages-%"), isNull(outbox.doneAt)))
       .orderBy(asc(outbox.createdAt));
 
+  /** Delivers until nothing is queued: some jobs queue more. */
   async function deliver() {
     await settled();
-    await processOutbox(db, handlers);
+    for (let pass = 0; pass < 5; pass++) {
+      await processOutbox(db, handlers);
+      if ((await queued()).length === 0) return;
+    }
     expect(await queued()).toEqual([]);
   }
 
@@ -579,12 +583,17 @@ async function world() {
     );
   const lines = (chatId: string) => service.held.lines(chatId);
 
-  /** The daily sweep's work for messages and chapter chats. */
-  async function sweep() {
+  /** The daily sweep's work for messages and chapter chats, nothing delivered. */
+  async function sweepTasks() {
     const tasks = (await dailyWork()).flatMap((w) => w.default.daily ?? []);
     for (const { task } of tasks.sort((a, b) => a.order - b.order)) {
       await task({ db, qstash: createFakeQstash() } as never);
     }
+  }
+
+  /** The daily sweep's work, and what it queued delivered. */
+  async function sweep() {
+    await sweepTasks();
     await deliver();
   }
 
@@ -632,6 +641,7 @@ async function world() {
     kept,
     entries,
     lines,
+    sweepTasks,
     sweep,
     switchMessages,
   };
@@ -824,7 +834,7 @@ describe("Making a chapter chat", () => {
     const input = {
       id: randomUUID(),
       name: "Service Committee",
-      ...chosen({ positionIds: [w.chair] }),
+      ...chosen({ groupIds: [w.serviceGroup] }),
       adminMemberId: ana.id,
     };
     const create = () => createChapterChat(w.db, w.officer.actor, input);
@@ -836,6 +846,16 @@ describe("Making a chapter chat", () => {
     expect(await w.done(create())).toEqual(first);
     expect(await w.kept(input.id)).toEqual(saved);
     expect(await w.queued()).toEqual(queued);
+    expect(await w.db.$count(chats)).toBe(1);
+    expect(await w.entries()).toHaveLength(1);
+
+    await w.done(
+      deleteGroup(w.db, w.officer.actor, { groupId: w.serviceGroup }),
+    );
+    const since = await w.kept(input.id);
+
+    expect(await w.done(create())).toEqual(first);
+    expect(await w.kept(input.id)).toEqual(since);
     expect(await w.db.$count(chats)).toBe(1);
     expect(await w.entries()).toHaveLength(1);
   });
@@ -1312,16 +1332,16 @@ describe("Keeping a chat in step, in the same save", () => {
 
   it("Confirm updating members from a list keeps chats in step, in the same save", async () => {
     const { w, ana, ben, cal, chatId } = await rookies();
-    expectOk(
+    expect(
       await updateMembers(w.db, w.officer.actor, {
         id: randomUUID(),
         columns: ["HQ ID", "Status"],
         rows: [
-          [cal.id, "Rookie members"],
-          [ben.id, "Regular members"],
+          [cal.id, "Rookie"],
+          [ben.id, "Regular"],
         ],
       }),
-    );
+    ).toMatchObject({ ok: true, data: { updated: 2 } });
     expect(await w.inIt(chatId)).toEqual(ids(ana, cal));
   });
 
@@ -1427,7 +1447,7 @@ describe("Keeping a chat in step, in the same save", () => {
   });
 
   it("Confirm removing a member takes them out, and restoring them puts them back, in the same save", async () => {
-    const { w, ana, ben, chatId } = await committee();
+    const { w, ana, ben, chatId } = await rookies();
     expectOk(await removeMember(w.db, w.officer.actor, { memberId: ben.id }));
     expect(await w.inIt(chatId)).toEqual(ids(ana));
     w.later();
@@ -1640,13 +1660,16 @@ describe("A new term", () => {
     );
 
     // The first morning, before HQ has carried anything: Ana holds nothing.
+    // Nothing is delivered yet, since a delivery would start the due term.
     w.goTo("2027-08-23T16:00:00Z");
-    await w.sweep();
+    await w.sweepTasks();
     expect(await w.inIt(chatId)).toEqual(ids(stays));
 
     await startDueTerms({ db: w.db, qstash: createFakeQstash() } as never);
 
+    // Nothing has run since but the start itself.
     expect(await w.inIt(chatId)).toEqual(ids(ana, stays));
+    await w.deliver();
   });
 });
 
@@ -1788,6 +1811,35 @@ describe("The whole chapter's chat", () => {
     const inIt = await w.inIt(chatId);
     expect(inIt).toEqual(expect.arrayContaining(ids(ana, ben, late)));
     expect(inIt).not.toContain(former.id);
+  });
+
+  it("Confirm between terms, the latest status decides who has graduated, also one from a later term that has ended", async () => {
+    const w = await world();
+    const ana = await w.person("Ana", { type: w.rookie });
+    const gone = await w.person("Gia", { type: w.rookie });
+    const back = await w.person("Bo", { type: w.alum });
+    await w.db.insert(memberAccountTypes).values([
+      { memberId: gone.id, termId: w.fall, accountTypeId: w.alum },
+      { memberId: back.id, termId: w.fall, accountTypeId: w.rookie },
+    ]);
+    const chatId = idOf(await w.done(create(w, ana)));
+    // Fall hasn't begun, so its statuses don't count yet.
+    expect(await w.inIt(chatId)).toEqual(expect.arrayContaining(ids(gone)));
+    expect(await w.inIt(chatId)).not.toContain(back.id);
+
+    // After Fall has ended, with Spring still the term marked current.
+    w.goTo("2027-12-20T20:00:00Z");
+    expect(
+      await w.db
+        .select({ id: terms.id })
+        .from(terms)
+        .where(eq(terms.isCurrent, true)),
+    ).toEqual([{ id: w.spring }]);
+    await w.sweep();
+
+    const inIt = await w.inIt(chatId);
+    expect(inIt).toEqual(expect.arrayContaining(ids(ana, back)));
+    expect(inIt).not.toContain(gone.id);
   });
 
   it("Confirm choosing the last account type as well makes an ordinary mix, not the whole chapter's chat", async () => {
