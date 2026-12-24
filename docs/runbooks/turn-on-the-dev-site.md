@@ -27,4 +27,9 @@ Also before step 7, under **Settings › Environment Variables**, check that non
 
 ## Holding the live site where it is
 
-Set `DEV_SITE` to `off`. `main` goes on updating the dev site, and the live site and its database stay as they are. Set it back to `on`, and the next landing goes live with everything before it.
+1. Set `DEV_SITE` to `hold`.
+2. In **Actions › dev site**, cancel every run that's waiting or running. One that has already called Vercel can't be taken back: if Vercel is building `live`, cancel that build under **Deployments**. Its database change may already be made.
+
+`main` goes on updating the dev site, and the live site and its database stay as they are. Set it back to `on`, and the next landing goes live with everything before it.
+
+Use `hold`, not `off`: with `hold`, CI still tries each database change with the version members have.

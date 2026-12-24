@@ -25,22 +25,40 @@ const PEOPLE = {
 const SIGNED_OUT = ["/", "/about", "/privacy", "/help", "/forgot-password"];
 
 /**
+ * What the site answers, as JSON. Playwright's own error for a request lists
+ * the headers it was sent with, and the run's log is public, so one that fails
+ * is said in other words.
+ */
+async function ask(
+  context: BrowserContext,
+  address: string,
+  headers: Record<string, string> = {},
+) {
+  try {
+    const answer = await context.request.get(address, {
+      headers,
+      timeout: 30_000,
+    });
+    if (answer.ok()) return await answer.json();
+  } catch {
+    // Said below, without the error's own words.
+  }
+  throw new Error(`${address.split("?")[0]} gave no usable answer.`);
+}
+
+/**
  * Opens the way past Vercel's sign-in, and makes sure this is the dev site
  * before anything is typed. The secret goes only to the dev site itself, never
  * as a header on every request, which would send it to other sites too.
  */
 async function enter(context: BrowserContext) {
   const secret = process.env.VERCEL_BYPASS_SECRET;
-  const answer = await context.request.get("/api/version", {
-    headers: secret
-      ? {
-          "x-vercel-protection-bypass": secret,
-          "x-vercel-set-bypass-cookie": "true",
-        }
-      : {},
-  });
-  expect(answer.ok(), "the dev site is up").toBe(true);
-  expect(await answer.json()).toMatchObject({ site: "dev" });
+  const headers = secret && {
+    "x-vercel-protection-bypass": secret,
+    "x-vercel-set-bypass-cookie": "true",
+  };
+  const { site } = await ask(context, "/api/version", headers || {});
+  expect(site).toBe("dev");
 }
 
 const test = base.extend({
@@ -52,8 +70,9 @@ const test = base.extend({
 
 /** Opens an address and says what's wrong with the page, or null. */
 async function problem(page: Page, address: string): Promise<string | null> {
-  const response = await page.goto(address);
-  if (!response?.ok()) return `${address} answered ${response?.status()}`;
+  const response = await page.goto(address).catch(() => null);
+  if (!response) return `${address} didn't open`;
+  if (!response.ok()) return `${address} answered ${response.status()}`;
   const heading = page.getByRole("main").getByRole("heading", { level: 1 });
   const shown = await heading
     .first()
@@ -76,9 +95,10 @@ async function problems(page: Page, addresses: string[]) {
 }
 
 test("every database change is there", async ({ context }) => {
-  const answer = await context.request.get("/api/version?database=1");
-  expect(answer.ok(), "the database answers").toBe(true);
-  const { database, migrations } = await answer.json();
+  const { database, migrations } = await ask(
+    context,
+    "/api/version?database=1",
+  );
   expect(database).toBe(DEV_DATABASE);
   const missing = readMigrations("drizzle")
     .filter(({ createdAt }) => !migrations.includes(createdAt))

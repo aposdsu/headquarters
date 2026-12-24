@@ -50,7 +50,7 @@ The old version also gets back the Vercel settings (environment variables) it wa
 
 Vercel stops putting new versions live after a rollback.
 
-- **With the dev site on:** on GitHub, open **Settings › Secrets and variables › Actions › Variables** and set `DEV_SITE` to `off`. Merges then reach only the dev site, and the live database stays as it is.
+- **With the dev site on:** on GitHub, open **Settings › Secrets and variables › Actions › Variables** and set `DEV_SITE` to `hold`. Then open **Actions › dev site** and cancel every run that's waiting or running: one that's past its check could still change the live database. Merges then reach only the dev site, and the live database stays as it is.
 - **Without it:** merges to `main` still build, and **still change the live database**, so merge only the fix.
 
 ## 5. Fix forward, then go live again

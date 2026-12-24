@@ -43,7 +43,7 @@ The steps, when something has gone wrong: [Put the version before back](../runbo
 Vercel can put the version before the current one back, usually within seconds [V4]. On Hobby it's only the one before, not any older one.
 - The database doesn't go back with it, so the older code has to work with the newer database.
 - **New versions stop going live by themselves** afterwards, until someone undoes the rollback or promotes a newer one [V4].
-- Merges still build while rolled back, and each live build changes the live database (**HQ**: `vercel.json`). With the dev site on, setting `DEV_SITE` to `off` on GitHub stops that.
+- Merges still build while rolled back, and each live build changes the live database (**HQ**: `vercel.json`). With the dev site on, setting `DEV_SITE` to `hold` on GitHub and cancelling the runs of `dev site` stops that.
 
 ## How it fails
 

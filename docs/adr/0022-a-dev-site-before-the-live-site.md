@@ -36,6 +36,7 @@ Nothing here works until the settings in [Turn on the dev site](../runbooks/turn
 |---|---|
 | The dev build or the check fails | `live` doesn't move, the live database isn't touched, and an issue says so. The next version that passes goes live and closes it |
 | The live build fails | The version before stays. The live database may have changed already, as it can today |
+| The dev database runs out of the month's hours | The dev build fails, so nothing goes live until the month ends. If that's too long, undo the switch: `main` goes live by itself again. The live database has hours of its own |
 | GitHub is down | Nothing lands and nothing moves. The live site doesn't need GitHub to run or to go back a version |
 | Only GitHub's workflows are down, and a fix can't wait | In Vercel, **Promote to Production** on the newest dev version. It's built with the live settings, without the check |
 | A made-up person was changed on the dev site | The check fails for them. Start the dev database again ([Neon](../environment-variables.md#database-neon)) |
@@ -46,6 +47,8 @@ Nothing here works until the settings in [Turn on the dev site](../runbooks/turn
 - Each landing keeps the dev database awake for about 15 minutes: about 24 of its project's 100 hours a month, if every day had 13 landings. The live project uses no more than today.
 - The dev site has every feature on, unless its switch says otherwise. Unfinished ones are tried there first.
 - CI runs the same check on each change, so a change that breaks the check is stopped before it lands.
+- CI tries a database change with the code members have (its job "live version on the changed database"). From the switch on, that's `live`, which can be several landings behind `main`.
+- The messages service is put online by its own workflow, by hand and from `main`, so it can be ahead of the live app. Until that changes, run it only when `live` is at the same commit as `main`. Its previews' copy belongs with `main` and its live copy with `live`, so it needs both versions in one run. That's a change of its own.
 - The system admin's own pages aren't in the check: that login is made by a command, not by the made-up chapter.
 
 ## Not proven yet

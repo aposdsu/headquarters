@@ -478,7 +478,7 @@ Each version runs on the dev site before it goes live. [Turn on the dev site](ru
 
 - **`VERCEL_BYPASS_SECRET`** opens every address of the project that asks for a Vercel login: the dev site and the previews, which have only made-up people. It doesn't sign anyone in to the app.
 - **`DEPLOY_HOOK_URL`** is an address that builds the branch `live` when it's called. Anyone who has it can build again what's already live, and use up the day's 100 versions.
-- **`DEV_SITE`** isn't secret. While it's anything but `on`, nothing moves `live`.
+- **`DEV_SITE`** isn't secret. `on` moves `live` after each check, `hold` keeps it where it is, and `off` is for when `main` goes live by itself.
 
 **To replace one:** make the new one in Vercel, under **Deployment Protection** or **Git › Deploy Hooks**, save it in the GitHub environment `dev-site`, and delete the old one in Vercel after the next landing has gone live.
 

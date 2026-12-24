@@ -25,7 +25,8 @@ Every version runs on a dev site before members get it (`docs/adr/0022-a-dev-sit
 - **A merge to `main` updates only the dev site.** The workflow `dev site` checks it there, moves the branch `live` to the same commit, and has Vercel build the live site, in about 12 minutes. A merged change is live when that run is green, not when it's merged.
 - **Never push to `live`, delete it or merge into it.** Only the workflow moves it.
 - **Smoke tests and QA of what landed run on the dev site,** with its made-up people. Add your own people and events for anything you change. Don't change the seven people the check signs in as (`tests/dev-site/check.spec.ts`): their password, email, position or two-step sign-in. That would stop the next version from going live.
-- **A failed check** opens the issue "A version didn't reach the live site". It comes before other work, because nothing goes live until it's fixed. If it was a passing problem, run the failed jobs again.
+- **A failed check** opens the issue "A version didn't reach the live site". It comes before other work, because nothing goes live until it's fixed. If it was a passing problem, run the failed jobs again. When Vercel's build failed, redeploy it in Vercel first: until it's ready, Vercel still says it failed.
+- **Run the workflow `messages` only when `live` is at the same commit as `main`.** It puts the messages service online from `main`, for the live app too.
 - **A change that breaks the check fails CI first,** in the screenshots job.
 
 ## Stacks and merging

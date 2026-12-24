@@ -10,7 +10,7 @@
 // permission to move `live`. It reads its keys from the environment and prints
 // none of them.
 
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { setTimeout as pause } from "node:timers/promises";
 
 export type Env = Record<string, string | undefined>;
@@ -181,7 +181,7 @@ export async function waitForDevSite(
       // Vercel skips a build that a newer commit has overtaken.
       if ((await headOf(env, "main")) !== sha) return { state: "replaced" };
       throw new Stop(
-        "Vercel couldn't build this commit. The reason is in the build's log, linked from the commit's Vercel check. If its database change failed, the live database hasn't had it.",
+        "Vercel couldn't build this commit. The reason is in the build's log, linked from the commit's Vercel check. The live site and its database haven't changed. If it was a passing problem, redeploy this build in Vercel and wait until it's ready, then run the failed jobs again: until then Vercel still says it failed.",
       );
     }
   }
@@ -228,7 +228,11 @@ export async function goLive(
   { tries = LONG.tries, pauseMs = LONG.pauseMs }: Waiting = {},
 ): Promise<void> {
   const sha = thisCommit(env);
-  const site = need(env, "LIVE_SITE_URL", "The workflow sets it.");
+  const site = need(
+    env,
+    "LIVE_SITE_URL",
+    "It's production_url in agency.json.",
+  );
   const hook = hookIn(env);
   const before = await versionOf(site);
   if (before && (await isAtLeast(env, before.commit, sha))) return;
@@ -290,7 +294,7 @@ export async function report(env: Env): Promise<void> {
     env.PASSED === "true"
       ? "passed on the dev site, but the live site doesn't run it yet. Its database may already have been changed."
       : "didn't pass on the dev site, so the live site and its database stay as they were."
-  } [See why](${env.RUN_URL}).\n\nIf it was a passing problem, run the failed jobs again. Otherwise fix it on \`main\`: the next version that passes goes live and closes this.`;
+  } [See why](${env.RUN_URL}).\n\nIf it was a passing problem, run the failed jobs again. When it was Vercel's build that failed, redeploy it there first and wait until it's ready. Otherwise fix it on \`main\`: the next version that passes goes live and closes this.`;
   await (issue
     ? github(env, `issues/${issue.number}/comments`, {
         method: "POST",
@@ -324,7 +328,8 @@ const COMMANDS: Record<string, (env: Env) => Promise<string>> = {
       hookIn(env);
       return "main still updates the live site by itself. The deploy hook is set, for when it doesn't.";
     }
-    await goLive(env);
+    const { environments } = JSON.parse(readFileSync("agency.json", "utf8"));
+    await goLive({ LIVE_SITE_URL: environments.production_url, ...env });
     return "The live site runs this commit, or a later one.";
   },
   async report(env) {

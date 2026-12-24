@@ -5,9 +5,10 @@ name: dev site
 # the same commit and has Vercel build that as the live site, which is also when
 # the live database changes. When the check fails, `live` stays where it is.
 #
-# It does nothing until the repository variable DEV_SITE is "on". Turning that
-# off again also holds the live site where it is, while `main` goes on updating
-# the dev site.
+# It does nothing unless the repository variable DEV_SITE is "on". Each job that
+# changes something asks that itself, so running an old run's jobs again can't
+# get past it. "hold" keeps the live site where it is, while `main` goes on
+# updating the dev site.
 #
 # While Vercel still builds the live site from `main`, it only moves `live`
 # along behind it, which builds nothing (vercel.json): the move is tried out
@@ -22,11 +23,13 @@ on:
 
 permissions: {}
 
-# One at a time, so `live` moves in order. GitHub keeps only the newest of those
-# waiting, which holds the commits of the ones it drops.
+# One at a time, so `live` moves in order. All of them wait: otherwise running an
+# old run again would take the place of the newest landing, without a word. One
+# that a newer commit has overtaken by its turn ends at once.
 concurrency:
   group: dev-site
   cancel-in-progress: false
+  queue: max
 
 jobs:
   # The branch rule on `live` asks for this job by name.
@@ -81,7 +84,9 @@ jobs:
   # packages, and runs one script of main's.
   move-live:
     needs: dev-site-check
-    if: needs.dev-site-check.outputs.state == 'dev' || needs.dev-site-check.outputs.state == 'live'
+    if: >-
+      vars.DEV_SITE == 'on' &&
+      (needs.dev-site-check.outputs.state == 'dev' || needs.dev-site-check.outputs.state == 'live')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -101,6 +106,7 @@ jobs:
 
   go-live:
     needs: [dev-site-check, move-live]
+    if: vars.DEV_SITE == 'on'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     # It holds the deploy hook, which can only build the branch `live`.
@@ -119,7 +125,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           STATE: ${{ needs.dev-site-check.outputs.state }}
-          LIVE_SITE_URL: https://app.aposdsu.org
           DEPLOY_HOOK_URL: ${{ secrets.DEPLOY_HOOK_URL }}
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/dev-site.ts go-live
 
