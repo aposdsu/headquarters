@@ -182,7 +182,7 @@ test("Confirm an archived chat is under Archived until someone writes, or stays 
   await click(dialog(mine).getByRole("button", { name: /^Until I unmute it/ }));
   await choose(mine, name, /^Archive\b/);
   await expect(
-    toast(mine, "Archived. It stays there while it’s muted."),
+    toast(mine, "Archived. It stays there while it's muted."),
   ).toBeVisible();
   await writes(0, "Still muted");
   // Chats with something unread, not messages.
