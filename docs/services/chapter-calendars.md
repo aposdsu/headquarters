@@ -113,7 +113,7 @@ The body has `error.code`, `error.message`, `error.errors[0].reason`. Google sho
 | 412 `conditionNotMet` | It changed since we read it | Read it again and repeat the change | Does that, up to five times | Nothing |
 | 500 `backendError` | Google's own trouble | Wait longer each time | Again after 1, 2, 4 and 8 seconds. Making a calendar is asked only once, because each try could leave another | A short delay. While guests' answers can't be read: "Couldn't check Google for guests' answers" |
 
-**Example answers** are in `examples/calendar/`, one file for each case, and `examples/README.md` says which are the service's own. 
+**Example answers** are in `server/mocks/answers/calendar/`, one file for each case, and `examples/README.md` says which are the service's own. 
 
 **About "What a person notices":** read from the code of HQ's screens, not seen running.
 
