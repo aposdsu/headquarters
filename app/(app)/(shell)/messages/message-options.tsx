@@ -3,6 +3,7 @@
 import { Dialog as DialogPrimitive } from "radix-ui";
 import {
   useLayoutEffect,
+  useId,
   useRef,
   useState,
   type KeyboardEvent,
@@ -70,6 +71,7 @@ export function useMessageOptions(
   const tools = useTools();
   const parts = useParts();
   const [open, setOpen] = useState(false);
+  const menuId = useId();
   const opener = useRef<HTMLElement>(null);
   const held = useRef<{ x: number; y: number; timer: number } | null>(null);
   /** This press opened the options, so letting go of it does nothing more. */
@@ -133,10 +135,14 @@ export function useMessageOptions(
     button: {
       "aria-haspopup": "dialog",
       "aria-expanded": open,
+      // Also while it's closed: a dialog that one of the options opens finds the
+      // button by this, to give the focus back to once it closes.
+      "aria-controls": menuId,
       onClick: (e: MouseEvent<HTMLElement>) => openFrom(e.currentTarget),
     } as const,
     view: open && at && (
       <MessageOptions
+        id={menuId}
         at={at}
         body={body}
         back={opener}
@@ -150,11 +156,14 @@ export function useMessageOptions(
 }
 
 function MessageOptions({
+  id,
   at,
   body,
   back,
   onClose,
 }: {
+  /** The menu's, which the buttons that open it name. */
+  id: string;
   at: At;
   /** The message as it's drawn in the chat. */
   body: RefObject<HTMLElement | null>;
@@ -239,6 +248,7 @@ function MessageOptions({
             )}
           >
             <div
+              id={id}
               role="menu"
               aria-label="Message options"
               className="max-h-full w-56 max-w-full shrink-0 animate-in overflow-y-auto rounded-xl border border-border-default bg-popover p-1.5 text-popover-foreground shadow-overlay duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] fade-in-0 zoom-in-95 motion-reduce:animate-none"
