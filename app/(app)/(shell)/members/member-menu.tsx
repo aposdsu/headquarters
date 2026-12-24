@@ -23,12 +23,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { within15s } from "@/lib/utils";
+import { TYPE } from "@/components/ui/type";
+import { cn, within15s } from "@/lib/utils";
+import type { EmailState } from "@/server/email/state";
 import type { ResetBlock } from "@/server/forced-reset";
 import type { TwoStepResetOffer } from "@/server/two-step";
 import { forceReset as resetPassword, resetTwoStepSignIn } from "./actions";
 import {
   ChangeSignInEmailDialog,
+  LINK,
   type SignInEmail,
 } from "./change-sign-in-email";
 import { DeleteDialog, type DeleteOffer } from "./delete-account";
@@ -57,6 +60,16 @@ export type ForceResetOffer = {
   signIn: SignInEmail | null;
   /** Null for someone who hasn't set two-step sign-in up. */
   twoStep: TwoStepResetOffer | null;
+  /** Whether HQ can send them the link now. */
+  email: EmailState;
+};
+
+/** What the officer is told once it's done. */
+const DONE: Record<EmailState, (name: string) => string> = {
+  works: (name) => `Password reset. ${name} was emailed a link.`,
+  paused: (name) => `Password reset. HQ will try to send ${name} a link.`,
+  stopped: (name) =>
+    `Password reset. ${name} can't sign in until HQ can send email again.`,
 };
 
 export function MemberMenu({
@@ -80,6 +93,8 @@ export function MemberMenu({
   const blocked = forceReset?.blocked;
   const signIn = forceReset?.signIn ?? null;
   const twoStep = forceReset?.twoStep ?? null;
+  const cantSend =
+    forceReset && forceReset.email !== "works" ? forceReset.email : null;
   const [open, setOpen] = useState(false);
   const [resettingTwoStep, setResettingTwoStep] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -108,9 +123,7 @@ export function MemberMenu({
         return;
       }
       if (!result.ok) throw new Error(result.error);
-      toast.success(
-        `Password reset. ${name.split(" ")[0]} was emailed a link.`,
-      );
+      toast.success(DONE[result.email](name));
       setOpen(false);
     } catch {
       // Placeholder copy, not yet worded by the designer.
@@ -263,14 +276,71 @@ export function MemberMenu({
             </>
           }
         >
-          <RefusalFlash>{dayLimit}</RefusalFlash>
-          {refused && (
-            <Flash variant="danger" className="whitespace-pre-line">
-              {refused}
-            </Flash>
-          )}
+          {dayLimit || refused || signIn?.bounce || cantSend ? (
+            <div className="flex flex-col gap-2">
+              <RefusalFlash>{dayLimit}</RefusalFlash>
+              {refused && (
+                <Flash variant="danger" className="whitespace-pre-line">
+                  {refused}
+                </Flash>
+              )}
+              {signIn?.bounce && (
+                <Flash variant="attention">
+                  <span className="wrap-anywhere">
+                    Emails to {signIn.bounce.email} bounce, so the link may not
+                    arrive. Fix their email first.
+                  </span>
+                  {!signIn.admin && (
+                    <>
+                      {" "}
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setOpen(false);
+                          setChanging(true);
+                        }}
+                        className={LINK}
+                      >
+                        Fix email
+                      </button>
+                    </>
+                  )}
+                </Flash>
+              )}
+              {cantSend && (
+                <CantSendFlash state={cantSend} firstName={firstName} />
+              )}
+            </div>
+          ) : null}
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+/** The reset works at once, but its link may not get through. */
+function CantSendFlash({
+  state,
+  firstName,
+}: {
+  state: Exclude<EmailState, "works">;
+  firstName: string;
+}) {
+  const anyway =
+    "If someone else may be using the account, reset it anyway: it signs them out at once.";
+  return (
+    <Flash variant="attention">
+      <p>
+        {state === "stopped"
+          ? "HQ can't send email right now."
+          : "Gmail isn't taking more email from HQ for now."}
+      </p>
+      <p className={cn("text-fg-muted", TYPE.small)}>
+        {state === "stopped"
+          ? `${firstName} can't sign in until it's working again. If no link comes then, Forgot password sends one. ${anyway}`
+          : `The link may not get through, and ${firstName} can't sign in until one does. If none comes, Forgot password sends another. ${anyway}`}
+      </p>
+    </Flash>
   );
 }
