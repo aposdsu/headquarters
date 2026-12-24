@@ -6,10 +6,7 @@ import { clockTime, firstName, shortDate } from "./words";
 
 // When someone can't write in a chat, and why a message wasn't taken.
 
-/**
- * While a chat is put back as it was, and nobody can read or write there.
- * Placeholder words, until the design has some for this.
- */
+/** While a chat is put back as it was, and nobody can read or write there. */
 export const RESTORING = {
   title: "This chat is being restored.",
   next: "Try again in a little while.",

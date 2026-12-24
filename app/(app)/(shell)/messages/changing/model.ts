@@ -212,7 +212,6 @@ function createChanging(model: MessagesModel) {
     /** Takes someone else's from everyone in a chapter chat. */
     async removeTheirs({ chatId, id }: MessageView): Promise<void> {
       const why = await ask({ type: "remove", chatId, messageId: id });
-      // Placeholder words, until the design has some for this.
       if (why) say(why, "Couldn't remove the message. Try again.");
       else toast.success("Message removed.");
     },

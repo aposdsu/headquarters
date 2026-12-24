@@ -303,13 +303,14 @@ function composeMessage(meter: Meter, { used, limit, of }: Reading) {
     : meter === "storage"
       ? storageFigures(used)
       : `${n(used)} of ${n(limit)}`;
-  // Placeholder copy for Messages, not yet worded by the designer.
+  // "Messages" is the feature's name, so it keeps its capital in the subject.
   const name = of
-    ? `${METER_LABELS[meter]}, ${MESSAGE_LIMITS[of].label.toLowerCase()}`
+    ? `${METER_LABELS[meter]} ${MESSAGE_LIMITS[of].label.toLowerCase()}`
     : METER_LABELS[meter];
-  return alertMessage(`HQ alert: ${name.toLowerCase()} at ${percent}%`, [
-    `${name}: ${figures} (${percent}%).`,
-  ]);
+  return alertMessage(
+    `HQ alert: ${of ? name : name.toLowerCase()} at ${percent}%`,
+    [`${name}: ${figures} (${percent}%).`],
+  );
 }
 
 /** The levels of an alert that this much of the limit has reached. */

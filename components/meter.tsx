@@ -130,6 +130,21 @@ export function Meter({
   );
 }
 
+/** A limit whose number is never read, so there's nothing to try again. */
+export function MeterNotChecked({ name }: { name: string }) {
+  return (
+    <div className="border-t border-border-muted px-4 py-4 first:border-t-0">
+      <div className="flex items-center justify-between gap-2">
+        <span className={TYPE.itemTitle}>{name}</span>
+        <StatusLabel>Not checked</StatusLabel>
+      </div>
+      <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
+        {"HQ doesn't read this number yet. Cloudflare's dashboard shows it."}
+      </p>
+    </div>
+  );
+}
+
 /** A meter whose service didn't answer: no figures, and a way to try again. */
 export function MeterUnreadable({
   name,

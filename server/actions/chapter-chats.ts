@@ -275,7 +275,6 @@ export const setChapterChatAdmin = defineAction({
     if (!input.isAdmin && people.filter((p) => p.isAdmin).length === 1)
       throw new InvalidInput(
         "memberId",
-        // The design has no words for this: the sheet doesn't offer it.
         "A chat needs a group admin. Choose another one first.",
       );
     await tx
