@@ -22,7 +22,7 @@ The names, accounts and dates here are APOSDSU's. Another chapter follows the sa
 |---|---|---|---|
 | **Vercel** | The app, on the live site (**Production**) and on test copies (**Preview**) | vercel.com › project `headquarters` › **Settings › Environment Variables** | Kingsley's Vercel login, which owns the project |
 | **GitHub repository secrets** | The nightly backup, and the job that builds previews | github.com/aposdsu/headquarters › **Settings › Secrets and variables › Actions** | An admin of the repository |
-| **GitHub environment `dev`** | The job that checks each version on the dev site and then has it built for the live site. Only code on `main` can use it | The same repository › **Settings › Environments › dev-site** | An admin of the repository |
+| **GitHub environment `dev`** | The job that checks each version on the dev site and then has it built for the live site. Only code on `main` can use it | The same repository › **Settings › Environments › dev** | An admin of the repository |
 | **GitHub environment `messages-live`** | The job that puts the private messages service online. Only code on `main` can use it | The same repository › **Settings › Environments › messages-live** | An admin of the repository |
 | **Cloudflare Workers** `app-messages` and `app-messages-dev` | The private messages service | Nobody types these in. The job above copies them from GitHub | The job |
 | **`.env.local`** on your own computer | The app when you run it yourself | A file in the main checkout, which git ignores | You |
@@ -79,8 +79,8 @@ Some services need the same value in two places. The table below says where, and
 | [`BACKUP_R2_BUCKET`](#the-nightly-backup) | Where backups are kept | GitHub repository secret | No | No, but backups stop |
 | [`BACKUP_R2_ACCESS_KEY_ID`](#the-nightly-backup) | Opens the backup bucket, with the next one | GitHub repository secret | Yes | No, but backups stop |
 | [`BACKUP_R2_SECRET_ACCESS_KEY`](#the-nightly-backup) | The password half of the pair | GitHub repository secret | Yes | No, but backups stop |
-| [`VERCEL_BYPASS_SECRET`](#the-dev-site) | Lets GitHub's check open the dev site | Not made yet. GitHub `dev` | Yes | No, but new versions stop going live |
-| [`DEPLOY_HOOK_URL`](#the-dev-site) | Has Vercel build the live site from the branch `live` | Not made yet. GitHub `dev` | Yes | No, but new versions stop going live |
+| [`VERCEL_BYPASS_SECRET`](#the-dev-site) | Lets GitHub's check open the dev site | GitHub `dev`, made in Vercel | Yes | No, but new versions stop going live |
+| [`DEPLOY_HOOK_URL`](#the-dev-site) | Has Vercel build the live site from the branch `live` | GitHub `dev`, made in Vercel | Yes | No, but new versions stop going live |
 | [`DEV_SITE`](#the-dev-site) | `on` puts each version on the live site after the dev site's check | Not made yet. GitHub repository variable | No | No |
 | [`VERCEL_TOKEN`](#building-previews) | Lets GitHub build previews on Vercel | GitHub repository secret | Yes | No |
 
@@ -463,7 +463,18 @@ Each version runs on the dev site before it goes live. [Turn on the dev site](ru
 - **`DEPLOY_HOOK_URL`** is an address that builds the branch `live` when it's called. Anyone who has it can build again what's already live, and use up the day's 100 versions.
 - **`DEV_SITE`** isn't secret. `on` moves `live` after each check, `hold` keeps it where it is, and `off` is for when `main` goes live by itself.
 
-**To replace one:** make the new one in Vercel, under **Deployment Protection** or **Git › Deploy Hooks**, save it in the GitHub environment `dev`, and delete the old one in Vercel after the next landing has gone live.
+Both secrets were made on 2026-12-24. Each is in two places:
+
+| Secret | Made in Vercel, project `headquarters` | Used from |
+|---|---|---|
+| `VERCEL_BYPASS_SECRET` | **Settings › Deployment Protection › Protection Bypass for Automation** | GitHub environment `dev` |
+| `DEPLOY_HOOK_URL` | **Settings › Git › Deploy Hooks**, the hook named `live` | GitHub environment `dev` |
+
+**If one is lost, or someone else may have seen it,** replace it. GitHub never shows a saved secret again, but Vercel makes a new one in a minute, so neither needs to be in the password manager. The live site stays up meanwhile, and only new versions wait.
+
+1. In Vercel, open the place in the table and make a new one. The hook's name and branch are both `live`.
+2. In GitHub, open **Settings › Environments › dev**, and change the secret of the same name to the new value.
+3. After the next landing has gone live, delete the old one in Vercel. If someone may have seen it, delete it at once instead.
 
 The dev site uses Vercel's **Preview** values, like every preview. It won't start with a key that reaches a real person: Google's, QStash's, the push key or the GitHub App's.
 
