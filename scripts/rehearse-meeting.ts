@@ -5,6 +5,7 @@
 //   --full    signs in over 5 minutes and checks in over 2, as a meeting does.
 //             Otherwise both are squeezed into about a minute, which is harder.
 //   --built   uses the build that's already here.
+//   --out     also saves the report, and every request's time beside it.
 //
 // It starts a throwaway Postgres in Docker, fills it with made-up members, builds
 // and starts the app, and removes the database at the end, even on Ctrl+C. It
@@ -264,7 +265,7 @@ async function setTheScene() {
     })),
   );
 
-  // Everyone has a phone HQ can push to, so closing sends as much as it can.
+  // Everyone has a phone HQ can push to, so whatever HQ pushes is counted.
   // Nothing is delivered: the stand-in for QStash only counts.
   await db.insert(s.pushSubscriptions).values(
     people.map((p) => ({
@@ -990,7 +991,7 @@ async function rehearse(
       `The organiser's screen showed ${screen.shown.length} codes.`,
       `Work queued for later, closing included: ${queued.length ? queued.map((q) => `${q.rows} ${q.kind}`).join(", ") : "none"}.`,
       "Times are this computer's, for every phone but the first. The live site is further from its database, and can start more servers.",
-      "Nobody has turned attendance emails on, as at launch. If all did, closing would queue one for each person.",
+      "Closing tells everyone in HQ. Pushes and emails about attendance are off until a member turns them on, as at launch. If everyone did, that's one of each a person, handed to QStash together.",
       "Not counted: calls QStash makes back to HQ, retries, PostHog (off here), and the hours the live database would stay awake.",
       "This computer isn't Vercel: the first page after a quiet hour is slower there, while a server starts and the database wakes. Nor is it a phone on campus Wi-Fi.",
     ],
@@ -1031,6 +1032,8 @@ try {
     ...own,
     NODE_ENV: "production",
     NEXT_TELEMETRY_DISABLED: "1",
+    // So a warning in its log says where it comes from.
+    NODE_OPTIONS: "--trace-deprecation",
     // So its connections can be told from this script's.
     DATABASE_URL: `${address}?application_name=hq`,
     CHAPTER_NAME: "APO",
@@ -1071,7 +1074,10 @@ try {
   );
   const text = report(result);
   console.log(`\n${text}\n\nWhat the app said: ${log}`);
-  if (options.out) writeFileSync(options.out, `${text}\n`);
+  if (options.out) {
+    writeFileSync(options.out, `${text}\n`);
+    writeFileSync(`${options.out}.json`, JSON.stringify(result.calls));
+  }
   code = wentWell(result) ? 0 : 1;
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
