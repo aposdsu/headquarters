@@ -16,6 +16,7 @@ export async function save(input: unknown) {
     db,
     visit.status === "ready" ? "system-admin" : await getRequestActor(),
     input,
+    visit.email,
   );
   if (result.ok) refresh();
   return result;

@@ -12,7 +12,7 @@ import { Button, buttonClass } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
-import { forgetMember } from "@/lib/leave";
+import { forgetMember, forgetSystemAdmin } from "@/lib/leave";
 import { pushDeviceHeader } from "@/lib/push-device";
 import { MEMBER_AUTH_PATH, postAuth, TOO_MANY_TODAY } from "@/lib/sign-in";
 import { cn } from "@/lib/utils";
@@ -773,6 +773,7 @@ export function SignOutLink({
     );
     if (!ended.ok) return onFlash(OFFLINE);
     if (member) await forgetMember();
+    else forgetSystemAdmin();
     onSignedOut();
   }
   return (

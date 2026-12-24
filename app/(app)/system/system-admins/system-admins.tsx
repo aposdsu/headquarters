@@ -8,7 +8,7 @@ import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
-import { cn } from "@/lib/utils";
+import { cn, within15s } from "@/lib/utils";
 import type { SystemAdminRow } from "@/server/system-admins";
 import { ConfirmDialog } from "../../(shell)/blog/confirm-dialog";
 import { Box } from "../../(shell)/groups/parts";
@@ -52,8 +52,8 @@ export function SystemAdmins({
     if (!asking) return;
     setBusy(true);
     const input = { id: asking.admin.id };
-    const result = await (
-      asking.what === "reset" ? reset(input) : remove(input)
+    const result = await within15s(
+      asking.what === "reset" ? reset(input) : remove(input),
     ).catch(() => null);
     setBusy(false);
     setAsking(null);
@@ -159,7 +159,7 @@ function AddSystemAdmin({
     event.preventDefault();
     if (busy) return;
     setBusy(true);
-    const result = await add({ email }).catch(() => null);
+    const result = await within15s(add({ email })).catch(() => null);
     setBusy(false);
     if (!result) return onFlash(OFFLINE);
     if (result.ok) {

@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { toast } from "sonner";
-import { forgetMember, leaveFor } from "@/lib/leave";
+import { forgetMember, forgetSystemAdmin, leaveFor } from "@/lib/leave";
 import { pushDeviceHeader } from "@/lib/push-device";
 import { MEMBER_AUTH_PATH, SYSTEM_AUTH_PATH } from "@/lib/sign-in";
 import { signOutAction, systemSignOutAction } from "./sign-out-action";
@@ -38,11 +38,8 @@ export async function signOut({
     });
     return;
   }
-  if (system) {
-    window.location.replace(to);
-    return;
-  }
-  await forgetMember();
+  if (system) forgetSystemAdmin();
+  else await forgetMember();
   leaveFor(() => window.location.replace(to));
 }
 

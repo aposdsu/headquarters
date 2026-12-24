@@ -1,5 +1,5 @@
 import { POPUPS_SHOWN_KEY } from "./announcements";
-import { dropDrafts } from "./drafts";
+import { dropDrafts, dropOwnDrafts, SYSTEM_ADMIN_OWNER } from "./drafts";
 import { dropKept } from "./kept-forms";
 import { forgetTyped as forgetTypedMessages } from "./messages/drafts";
 import { forgetSkinTone } from "./messages/skin-tone";
@@ -26,7 +26,11 @@ export function leaveFor(go: () => void) {
 }
 
 // Written and removed at once: only the event it causes in other tabs matters.
+// Each login has its own, so signing out of one leaves the other's tabs alone.
 const SIGNED_OUT_KEY = "hq:signed-out";
+const SYSTEM_SIGNED_OUT_KEY = "hq:system-signed-out";
+
+export type Login = "member" | "system";
 
 /**
  * Leaves nothing of the member's in this browser: what they typed and didn't
@@ -44,26 +48,57 @@ export async function forgetMember() {
   forgetTyped();
 }
 
+/**
+ * What `forgetMember` does for a system admin: deletes what they typed and
+ * didn't send, and tells HQ's other tabs. A member's drafts, push and visits
+ * in this browser stay, since the member may still be signed in.
+ */
+export function forgetSystemAdmin() {
+  forgetSystemTyped();
+  tell(SYSTEM_SIGNED_OUT_KEY);
+}
+
+function forgetSystemTyped() {
+  try {
+    dropOwnDrafts(localStorage, SYSTEM_ADMIN_OWNER);
+    dropOwnDrafts(sessionStorage, SYSTEM_ADMIN_OWNER);
+    dropKept(sessionStorage);
+  } catch {
+    // Storage is turned off, so nothing was kept.
+  }
+}
+
 /** Deletes what was typed, and tells HQ's other tabs. */
 function forgetTyped() {
   forget();
+  tell(SIGNED_OUT_KEY);
+}
+
+function tell(key: string) {
   try {
-    localStorage.setItem(SIGNED_OUT_KEY, String(Date.now()));
-    localStorage.removeItem(SIGNED_OUT_KEY);
+    localStorage.setItem(key, String(Date.now()));
+    localStorage.removeItem(key);
   } catch {
     // Storage is full or turned off: other tabs find out on their next save.
   }
 }
 
 /**
- * Runs `leave` when the member signs out in another tab. A form still open
- * here would show what they typed, and store its draft again on an edit.
+ * Runs `leave` when whoever this page is for signs out in another tab: the
+ * member, or for a system admin's page, a system admin. A form still open here
+ * would show what they typed, and store its draft again on an edit. Signing
+ * out of the other login leaves this page as it is.
  */
-export function onSignOutElsewhere(leave: () => void): () => void {
+export function onSignOutElsewhere(
+  leave: () => void,
+  login: Login = "member",
+): () => void {
+  const key = login === "system" ? SYSTEM_SIGNED_OUT_KEY : SIGNED_OUT_KEY;
   const listen = (event: StorageEvent) => {
-    if (!isSignOut(event)) return;
+    if (event.key !== key || event.newValue === null) return;
     // This tab's own sessionStorage, and a draft stored since.
-    forget();
+    if (login === "system") forgetSystemTyped();
+    else forget();
     leaveFor(leave);
   };
   window.addEventListener("storage", listen);
@@ -113,9 +148,10 @@ function forget() {
     }
   }
   try {
-    dropDrafts(localStorage);
+    // A system admin's are theirs to sign out of.
+    dropDrafts(localStorage, SYSTEM_ADMIN_OWNER);
     forgetSkinTone(localStorage);
-    dropDrafts(sessionStorage);
+    dropDrafts(sessionStorage, SYSTEM_ADMIN_OWNER);
     dropKept(sessionStorage);
     forgetTypedMessages(sessionStorage);
     forgetWindow(sessionStorage);

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { checkNewPassword, type NewPasswordErrors } from "@/lib/new-password";
+import { within15s } from "@/lib/utils";
 import { setPassword } from "./actions";
 
 // Placeholder copy throughout, still to be worded by the Designer Agent; the
@@ -42,7 +43,9 @@ export function SetUpForm({ token, email }: { token: string; email: string }) {
       return;
     }
     setBusy(true);
-    const answer = await setPassword(token, fields.password).catch(() => null);
+    const answer = await within15s(setPassword(token, fields.password)).catch(
+      () => null,
+    );
     if (answer?.ok) {
       // Replaces this page in the history, so Back can't reopen the link.
       window.location.replace("/system/sign-in");

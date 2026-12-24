@@ -219,7 +219,7 @@ export async function addFirstMember(
       .where(eq(accounts.email, email.toLowerCase()));
     if (taken) {
       throw new RecoveryError(
-        "The system admin login uses that email. Give the member's own.",
+        "A member's sign-in with that email is left in the database with no member. Give another email, or delete that row from the user table first.",
       );
     }
     const [member] = await tx
