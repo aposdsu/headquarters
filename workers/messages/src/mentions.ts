@@ -1,5 +1,9 @@
-import type { ChatState, MessageView } from "../../../lib/messages/contract.ts";
-import { mentionsKept } from "../../../lib/messages/mentions.ts";
+import type {
+  ChatState,
+  MessageView,
+  PersonView,
+} from "../../../lib/messages/contract.ts";
+import { mentionsKept, wordsOf } from "../../../lib/messages/mentions.ts";
 import type { Visible } from "./visible.ts";
 
 // Who a message mentions, kept with it. Everything else about mentions is
@@ -29,24 +33,36 @@ export const toldBy = (mentions: string | null): ReadonlySet<string> =>
   );
 
 /**
- * What to keep of the mentions a message was sent or edited with. A one-to-one
- * has none: they'd get past a mute that nobody there can close to them.
+ * What to keep of the mentions a message was sent or edited with: those whose
+ * words are that person's name, so nobody is told of a name that isn't theirs.
+ * A one-to-one has none: they'd get past a mute that nobody there can close to
+ * them.
  */
 export function mentionsToKeep(
-  { kind, here }: { kind: ChatState["kind"]; here: () => readonly string[] },
+  {
+    kind,
+    here,
+  }: {
+    kind: ChatState["kind"];
+    here: () => readonly Pick<PersonView, "memberId" | "name">[];
+  },
   text: string,
   asked: readonly Mention[] | undefined,
   /** What the message had until this edit. */
-  before?: { mentions: string | null },
+  before?: { text: string | null; mentions: string | null },
 ): string | null {
   if (!asked?.length || kind === "direct") return null;
-  const had = new Set(
-    before && keptIn(before.mentions).map((one) => one.memberId),
-  );
   const told = before && toldBy(before.mentions);
-  // Someone who left since they were mentioned stays mentioned.
-  const may = new Set([...here(), ...had]);
-  const kept = mentionsKept(text, asked, (id) => may.has(id)).map(
+  const names = new Map(here().map((one) => [one.memberId, one.name]));
+  // Someone who left or was renamed since stays mentioned, in the same words.
+  const had = keptIn(before?.mentions ?? null).map((one) => ({
+    memberId: one.memberId,
+    words: wordsOf(before?.text ?? "", one),
+  }));
+  const fits = (memberId: string, words: string) =>
+    names.get(memberId) === words ||
+    had.some((one) => one.memberId === memberId && one.words === words);
+  const kept = mentionsKept(text, asked, fits).map(
     ({ memberId, start, length }): Kept => ({
       memberId,
       start,

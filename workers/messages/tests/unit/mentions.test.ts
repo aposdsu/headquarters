@@ -188,3 +188,22 @@ it("keeps the name of an account erased since and tells nobody, and one from an 
   expect(sent).toEqual([]);
   expect((await list(await connect(cam))).chats[0]?.you.mentionedBy).toBeNull();
 });
+
+it("answers a message sent with mentions with the ones it kept, each time it's sent", async () => {
+  const [ana, ben, cam] = [person("Ana Ruiz"), person("Ben Ito"), person()];
+  const chatId = await newChat([ana, ben, cam]);
+  const tab = await connect(ana);
+  const text = "@Ben Ito and @Everyone";
+  const his = { memberId: ben.memberId, start: 0, length: 8 };
+  const notHis = { memberId: cam.memberId, start: 13, length: 9 };
+  const command = { ...sendCommand(chatId, text), mentions: [his, notHis] };
+  const saved = { id: command.messageId, text, mentions: [his] };
+  tick();
+  const first = await tab.ask(command);
+  expect(first).toMatchObject({ type: "sent", message: saved });
+  expect(await tab.ask(command)).toEqual(first);
+  // One without any is drawn from what was sent.
+  expect(await tab.ask(sendCommand(chatId, text))).not.toHaveProperty(
+    "message",
+  );
+});

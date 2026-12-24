@@ -33,10 +33,7 @@ function edit(
   }
 
   const kept = mentionsToKeep(
-    {
-      kind: chat.kind,
-      here: () => peopleIn(sql, chatId).map((one) => one.memberId),
-    },
+    { kind: chat.kind, here: () => peopleIn(sql, chatId) },
     text,
     mentions,
     row,
