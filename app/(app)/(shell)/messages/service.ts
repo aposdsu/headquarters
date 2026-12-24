@@ -1,3 +1,4 @@
+import type { Gone } from "@/lib/messages/client";
 import type { Connection } from "@/lib/messages/contract";
 import type { Reason } from "@/lib/messages/report-reasons";
 import type { Typed } from "@/lib/messages/drafts";
@@ -40,7 +41,7 @@ export type MessagesService = {
     /** Their session ended. What's on screen may stay until they sign in. */
     signedOut: () => void;
     /** They signed out, or someone else is signed in: nothing of theirs may stay. */
-    gone: () => void;
+    gone: (why: Gone) => void;
   }) => Connection;
   /** What they typed and didn't send, kept from page to page in this tab. */
   typed?: { read: () => Typed; keep: (typed: Typed) => void };

@@ -148,7 +148,7 @@ it("closes both tabs, clears what was typed in both, and neither opens again", a
 
   await signOutIn(a);
   for (const tab of [a, b]) {
-    expect(tab.onGone).toHaveBeenCalledOnce();
+    expect(tab.onGone).toHaveBeenCalledExactlyOnceWith("signed-out");
     expect(tab.sessionStorage.length).toBe(0);
     as(tab.tab, () => tab.connection.retry());
   }
