@@ -50,14 +50,11 @@ async function choose(page: Page, chat: string, name: RegExp) {
 
 /** Maya's side and another member's, with this many groups between them. */
 async function between(browser: Browser, testInfo: TestInfo, groups = 1) {
-  const [me, bob, cy] = [
-    await liveMember(),
-    await liveMember(),
-    await liveMember(),
-  ];
+  const [me, bob] = [await liveMember(), await liveMember()];
   const chats: { id: string; name: string }[] = [];
   for (let i = 0; i < groups; i += 1) {
-    const chat = await liveChat(me, bob, cy);
+    // The same people can only have one group, so each gets its own third.
+    const chat = await liveChat(me, bob, await liveMember());
     chats.push({ id: chat.id, name: chat.groupName });
   }
   const mine = await browserFor(browser, testInfo, me);
