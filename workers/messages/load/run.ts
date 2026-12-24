@@ -71,6 +71,9 @@ try {
     const seed = Number(values.seed ?? Math.floor(Math.random() * 1e9));
     const { liveThrough } = await import("./week/week.ts");
     tell(judgeWeek(await liveThrough(service, seed, values.short, say)).checks);
+    const { answer } = await service.ask({ do: "reads" });
+    for (const [query, rows] of answer as [string, number][])
+      say(`Read ${rows} rows: ${query}`);
   } else if (part === "clock") {
     tell(await checkClock(service));
   } else {

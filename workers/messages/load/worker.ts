@@ -45,6 +45,8 @@ export class ChapterMessages extends Chapter {
             for (const { cursor, query } of open) {
               const { rowsRead, rowsWritten } = cursor;
               this.used.rowsRead += rowsRead;
+              const key = query.replace(/\s+/g, " ").slice(0, 160);
+              readsBy.set(key, (readsBy.get(key) ?? 0) + rowsRead);
               this.used.rowsWritten += rowsWritten;
               if (query.includes("MIN(n) AS first")) {
                 this.used.unread += rowsRead;
@@ -70,6 +72,10 @@ export class ChapterMessages extends Chapter {
 
   usage(): Usage {
     return { ...this.used };
+  }
+
+  reads(): [string, number][] {
+    return [...readsBy].sort((a, b) => b[1] - a[1]).slice(0, 10);
   }
 
   /** Tells everyone the day's limit is reached, as it will when it is. */
@@ -138,10 +144,14 @@ const failureOf = (error: unknown): Failure =>
 
 type Ask =
   | { do: "usage" }
+  | { do: "reads" }
   | { do: "clock"; ahead: number }
   | { do: "pause"; until: number }
   | { do: "fill"; chatId: string; senderId: string; count: number }
   | { do: "burn"; most: number };
+
+/** Rows read by each query, for finding what reads the most. */
+const readsBy = new Map<string, number>();
 
 /** Until when nobody gets in, made up: nothing here has the real limit. */
 let pausedUntil = 0;
@@ -168,6 +178,8 @@ export default {
       switch (ask.do) {
         case "usage":
           return Response.json(await chapter.usage());
+        case "reads":
+          return Response.json(await chapter.reads());
         case "pause":
           pausedUntil = ask.until;
           await chapter.pauseEveryone(ask.until);

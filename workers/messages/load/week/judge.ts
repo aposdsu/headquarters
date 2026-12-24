@@ -204,6 +204,8 @@ function wrongRecord({ saved, devices }: Week): string[] {
   return wrong;
 }
 
+const MOST_COUNTED = 100;
+
 function wrongCounts({ devices, unread }: Week): string[] {
   const records = new Map(unread.map((record) => [record.memberId, record]));
   return devices.flatMap(({ id, memberId, chats, unreadChats }) => {
@@ -216,7 +218,8 @@ function wrongCounts({ devices, unread }: Week): string[] {
       ...Object.keys(record.chats),
     ])) {
       const found = shown.get(chatId) ?? 0;
-      const should = record.chats[chatId] ?? 0;
+      // Screens say "99+" from 100, so the service counts no further.
+      const should = Math.min(record.chats[chatId] ?? 0, MOST_COUNTED);
       if (found !== should)
         wrong.push(`${chatId} says ${found} and not ${should} on ${id}`);
     }
