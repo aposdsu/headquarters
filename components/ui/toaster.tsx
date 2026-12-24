@@ -93,6 +93,12 @@ function useBottomBars() {
 const DIALOG = "[role=dialog], [role=alertdialog]";
 /** How soon a toast follows the dialog it's about. */
 const JUST_CLOSED_MS = 1000;
+/**
+ * How long the button is followed after that. What was saved comes in well
+ * before, and an error toast stays up: someone reading on with a screen reader
+ * presses and types nothing that says they've moved on.
+ */
+const FOLLOWED_MS = 5000;
 
 /** Whether scrolling the page moves it: not in a fixed box, or one that scrolls by itself. */
 function movesWithPage(control: Element) {
@@ -111,9 +117,9 @@ function movesWithPage(control: Element) {
 // be pressed next. So the page scrolls just enough to leave it above the toast.
 // Only then: a toast about something else never moves what's being read or
 // typed. Checked when a toast shows and when the focus comes back, since either
-// can be first, and again when the page's height changes while that toast is up:
-// what was just saved often comes in after it, and moves the button. Once they
-// press, type or scroll, the page is theirs.
+// can be first, and again when the page's height changes in the next seconds
+// while that toast is up: what was just saved often comes in after it, and moves
+// the button. Once they press, type or scroll, the page is theirs.
 function useOpenerAboveToast(area: RefObject<HTMLDivElement | null>) {
   useEffect(() => {
     const el = area.current!;
@@ -127,8 +133,9 @@ function useOpenerAboveToast(area: RefObject<HTMLDivElement | null>) {
       const stack = toast?.closest("[data-sonner-toaster]");
       if (!toast || !stack || !opener || !isBelowDesktop()) return;
       const { button, at: cameBack } = opener;
-      if (performance.now() - cameBack <= JUST_CLOSED_MS) itsToast = toast;
-      else if (itsToast !== toast) return;
+      const since = performance.now() - cameBack;
+      if (since <= JUST_CLOSED_MS) itsToast = toast;
+      else if (itsToast !== toast || since > FOLLOWED_MS) return;
       // It would move from under a pointer pressing it.
       if (document.activeElement !== button || button.matches(":active"))
         return;
