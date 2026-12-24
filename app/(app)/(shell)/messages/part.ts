@@ -170,7 +170,7 @@ export type ScreenPart = {
   /** Its tabs: People, Media, Settings. Two parts that name the same one share it. */
   pageTabs?: readonly (Ordered & {
     name: string;
-    has?: (chat: ChatView) => boolean;
+    has?: (chat: ChatView, tools: Tools) => boolean;
     Show: ComponentType<InChat>;
   })[];
 
