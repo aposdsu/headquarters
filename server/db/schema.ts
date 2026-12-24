@@ -287,6 +287,9 @@ export const terms = pgTable(
     startsOn: date("starts_on", { mode: "string" }).notNull(),
     // The term's last day, inclusive. Admins can change it.
     endsOn: date("ends_on", { mode: "string" }).notNull(),
+    // The day members start being measured against requirements. Null until
+    // officers choose it, and until then nobody is behind.
+    requirementsStartOn: date("requirements_start_on", { mode: "string" }),
     // The term screens show and edit by default. Permissions don't read
     // it: a term's dates decide whether its positions and grants count today.
     isCurrent: boolean("is_current").notNull().default(false),

@@ -30,6 +30,7 @@ import { NeedsJavaScript } from "../needs-javascript";
 import { AdjustmentsBox } from "./adjust";
 import { loadAdjustable, loadAdjustments } from "./adjustments";
 import { AddCredit, CreditTab } from "./credit";
+import { StartDayNote } from "../start-day-note";
 import { ProgressTable } from "./progress";
 import { loadProgressTable } from "./progress-data";
 import { RequirementTabs, type TabValue } from "./tabs";
@@ -184,6 +185,9 @@ export default async function RequirementPage({ params, searchParams }: Props) {
       </div>
       {tab === "progress" ? (
         <div role="tabpanel" aria-label="Progress">
+          <Suspense>
+            <StartDayNote termId={term.id} className="mt-4" />
+          </Suspense>
           <Suspense fallback={<ProgressLoading />}>
             <ProgressPanel
               requirement={{ id: r.id, name: r.name, kind: r.kind }}

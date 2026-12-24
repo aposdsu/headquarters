@@ -172,7 +172,13 @@ async function inOwnTerm(
   const name = `Quiet ${tag()}`;
   const [term] = await getDb()
     .insert(terms)
-    .values({ name, startsOn: day, endsOn: day, isCurrent: false })
+    .values({
+      name,
+      startsOn: day,
+      requirementsStartOn: day,
+      endsOn: day,
+      isCurrent: false,
+    })
     .returning({ id: terms.id });
   try {
     await body(term!.id, slugOf(name), { name, day });

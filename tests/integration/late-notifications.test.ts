@@ -72,6 +72,7 @@ beforeEach(async () => {
     .values({
       name: "Spring 2027",
       startsOn: "2027-01-19",
+      requirementsStartOn: "2027-01-19",
       endsOn: "2027-03-05",
       isCurrent: true,
     })

@@ -2,7 +2,18 @@ import { expect, it } from "vitest";
 import { readyRows } from "@/app/(app)/(shell)/setup/steps.ts";
 import type { Gap } from "@/server/setup-gaps.ts";
 
-const EVERYTHING = { roles: true, positions: true, settings: true };
+const EVERYTHING = {
+  roles: true,
+  positions: true,
+  settings: true,
+  dates: true,
+};
+const NOTHING = {
+  roles: false,
+  positions: false,
+  settings: false,
+  dates: false,
+};
 const term = (gap: Partial<Gap> = {}, empty: string[] = []) => ({
   id: "spring",
   gap: {
@@ -16,6 +27,7 @@ const term = (gap: Partial<Gap> = {}, empty: string[] = []) => ({
   empty,
   started: false,
   unreviewed: false,
+  noStartDay: false,
   nothingToCopy: null,
 });
 const lacks = (
@@ -75,15 +87,9 @@ it("shows each row only to someone who can fix it", () => {
   const hrefs = (can: typeof EVERYTHING) =>
     readyRows(both, can).map((r) => r.href);
   expect(hrefs(EVERYTHING)).toEqual([ASSIGN, GRANTS]);
-  expect(hrefs({ roles: true, positions: false, settings: false })).toEqual([
-    GRANTS,
-  ]);
-  expect(hrefs({ roles: false, positions: true, settings: false })).toEqual([
-    ASSIGN,
-  ]);
-  expect(hrefs({ roles: false, positions: false, settings: false })).toEqual(
-    [],
-  );
+  expect(hrefs({ ...NOTHING, roles: true })).toEqual([GRANTS]);
+  expect(hrefs({ ...NOTHING, positions: true })).toEqual([ASSIGN]);
+  expect(hrefs(NOTHING)).toEqual([]);
 });
 
 it("counts the other empty positions, unless a row above already sends them there", () => {
@@ -135,4 +141,16 @@ it("says first why a term starts empty when the one it would carry over was dele
     readyRows({ ...empty, nothingToCopy: "first" }, EVERYTHING)[0]!.detail,
   ).toBe("No term before it has anything set up, so set this one up");
   expect(readyRows(empty, { ...EVERYTHING, settings: false })).toHaveLength(1);
+});
+
+it("asks only someone who can change term dates for the day requirements start", () => {
+  const undecided = { ...term(), noStartDay: true };
+  expect(readyRows(undecided, EVERYTHING)).toEqual([
+    {
+      href: "/settings/chapter/terms/spring#term-requirementsStartOn",
+      title: "Nobody has chosen when requirements start",
+      detail: "Until someone does, nobody is behind or reminded",
+    },
+  ]);
+  expect(readyRows(undecided, { ...EVERYTHING, dates: false })).toEqual([]);
 });

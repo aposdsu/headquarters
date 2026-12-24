@@ -165,7 +165,14 @@ async function world({ state = "everyone" as State } = {}) {
     startsOn: string,
     endsOn: string,
     isCurrent = false,
-  ) => insert(s.terms, { name, startsOn, endsOn, isCurrent });
+  ) =>
+    insert(s.terms, {
+      name,
+      startsOn,
+      requirementsStartOn: startsOn,
+      endsOn,
+      isCurrent,
+    });
   const older = await term("Fall 2026", "2026-08-24", "2026-12-18");
   const spring = await term("Spring 2027", "2027-01-19", "2027-05-14", true);
 
@@ -322,8 +329,17 @@ async function world({ state = "everyone" as State } = {}) {
     endsOn = ENDS,
     starts?: boolean,
   ) =>
-    (await ok(terms.createTerm(db, actor, { name, startsOn, endsOn, starts })))
-      .id as string;
+    (
+      await ok(
+        terms.createTerm(db, actor, {
+          name,
+          startsOn,
+          requirementsStartOn: startsOn,
+          endsOn,
+          starts,
+        }),
+      )
+    ).id as string;
   const markCurrent = async (termId: string, starts?: boolean) =>
     ok(
       terms.updateTerm(db, actor, {
@@ -343,6 +359,7 @@ async function world({ state = "everyone" as State } = {}) {
       terms.changeTermDates(db, actor, {
         termId,
         startsOn,
+        requirementsStartOn: startsOn,
         endsOn,
         confirmed: true,
         starts,
@@ -597,6 +614,7 @@ describe("Which terms HQ starts", () => {
       const t = await w.insert(w.s.terms, {
         name: "Fall 2027",
         startsOn: "2027-09-01",
+        requirementsStartOn: "2027-09-01",
         endsOn: ENDS,
       });
       await w.dates(t.id, STARTS, ENDS);
@@ -606,6 +624,7 @@ describe("Which terms HQ starts", () => {
       const t = await w.insert(w.s.terms, {
         name: "Fall 2027",
         startsOn: STARTS,
+        requirementsStartOn: STARTS,
         endsOn: ENDS,
       });
       w.at(BREAK);
@@ -771,6 +790,7 @@ async function emptyFall() {
     await w.insert(w.s.terms, {
       name: "Fall 2027",
       startsOn: STARTS,
+      requirementsStartOn: STARTS,
       endsOn: ENDS,
     })
   ).id as string;
@@ -784,6 +804,7 @@ async function twoAhead() {
     await w.insert(w.s.terms, {
       name: "Spring 2028",
       startsOn: "2028-01-18",
+      requirementsStartOn: "2028-01-18",
       endsOn: "2028-05-12",
     })
   ).id as string;
@@ -1112,6 +1133,7 @@ describe("Turning the switch on", () => {
       await w.insert(w.s.terms, {
         name: "Fall 2027",
         startsOn: STARTS,
+        requirementsStartOn: STARTS,
         endsOn: ENDS,
       })
     ).id as string;
@@ -1196,6 +1218,7 @@ describe("Turning the switch on", () => {
       await w.insert(w.s.terms, {
         name: "Spring 2027",
         startsOn: "2027-01-19",
+        requirementsStartOn: "2027-01-19",
         endsOn: "2027-05-14",
       })
     ).id as string;
@@ -1283,6 +1306,7 @@ describe("Turning the switch on", () => {
     await w.insert(w.s.terms, {
       name: "Spring 2028",
       startsOn: "2028-01-18",
+      requirementsStartOn: "2028-01-18",
       endsOn: "2028-05-12",
     });
     await refused({ terms: before });
@@ -1651,6 +1675,7 @@ describe("Exactly once", () => {
         await w.insert(w.s.terms, {
           name: "Fall 2027",
           startsOn: STARTS,
+          requirementsStartOn: STARTS,
           endsOn: ENDS,
         })
       ).id as string;
@@ -2420,6 +2445,7 @@ describe("When a review can't be saved", () => {
     const fall = await unticked.insert(unticked.s.terms, {
       name: "Fall 2027",
       startsOn: STARTS,
+      requirementsStartOn: STARTS,
       endsOn: ENDS,
     });
     await unticked.ok(
@@ -2515,6 +2541,7 @@ describe("A save that would start a term asks first", () => {
       await w.terms.changeTermDates(w.db, w.actor, {
         termId: fall,
         startsOn: "2027-08-09",
+        requirementsStartOn: "2027-08-09",
         endsOn: ENDS,
         confirmed: true,
       }),
@@ -2545,6 +2572,7 @@ describe("A save that would start a term asks first", () => {
     const input = {
       termId: fall,
       startsOn: "2027-05-15",
+      requirementsStartOn: "2027-05-15",
       endsOn: ENDS,
       confirmed: true,
     };

@@ -23,6 +23,7 @@ import { copyableFields } from "@/server/reports";
 import { getRequestAccess, getRequestActor } from "@/server/request";
 import { PeriodTitle } from "../money/period";
 import { TotalsBox, TotalsGrid } from "../money/totals";
+import { StartDayNote } from "../requirements/start-day-note";
 import { ChapterRequirements } from "./chapter-requirements";
 import { CustomReports } from "./custom-reports";
 import { ReportsTabs } from "./tabs";
@@ -108,6 +109,9 @@ export default async function ReportsPage({ searchParams }: Props) {
       }
     >
       {tabs}
+      {requirements.length > 0 && (
+        <StartDayNote termId={term.id} className="mb-4" />
+      )}
       <TotalsGrid
         hidden={false}
         boxes={
@@ -123,6 +127,10 @@ export default async function ReportsPage({ searchParams }: Props) {
               },
               { name: "On pace", figure: count(members.onPace) },
               { name: "Met everything", figure: count(members.met) },
+              // Placeholder copy, not yet worded by the designer.
+              ...(members.notStarted > 0
+                ? [{ name: "Not started", figure: count(members.notStarted) }]
+                : []),
             ]}
           />
         }
