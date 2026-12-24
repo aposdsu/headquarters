@@ -12,6 +12,7 @@ import {
 } from "@/components/email-state";
 import { Button } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
+import { Toaster } from "@/components/ui/toaster";
 import {
   RESET_REQUIRED_EMAIL_KEY,
   maskEmail,
@@ -110,6 +111,7 @@ export function ResetRequired() {
           Back to sign in
         </Link>
       </p>
+      <Toaster />
     </AuthScreen>
   );
 }
