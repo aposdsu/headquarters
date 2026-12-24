@@ -58,6 +58,10 @@ const COLUMNS: Record<string, string> = {
   "members.email_corrected_by_member_id": did,
   // Signing in.
   "user.email": "Goes with the account's row.",
+  "system_admins.email":
+    "A system admin's own sign-in, apart from members': deleting a member's account leaves it, even with the same email.",
+  "system_admin_sessions.ip_address":
+    "A system admin's own session, apart from members'. It goes when they're removed.",
   "user.password_reset_forced_at": "Goes with the account's row.",
   "user.two_step_reset_at":
     "Goes with the account's row. It only holds back a change of email for a day.",
