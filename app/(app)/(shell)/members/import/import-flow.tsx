@@ -406,7 +406,7 @@ export function ImportFlow({
       const { madeBefore, updated = 0, invitationsOn } = result.data;
       // An earlier try that timed out may have made them.
       const imported = result.data.imported + madeBefore;
-      const { keptAsMade } = result.data;
+      const { keptAsMade = 0 } = result.data;
       if (keptAsMade > 0) {
         toast.error(
           `Your first try did go through. What you changed after it for ${people(keptAsMade)} wasn't saved.`,

@@ -96,10 +96,12 @@ describe("an import", () => {
     const rows = [person("Ana", "Active"), person("Ben", "Associate")];
     const kinds = { Active: active, Associate: active };
     const first = await send(rows, kinds);
-    expect(first.data).toMatchObject({ imported: 2, keptAsMade: 0 });
+    expect(first.data).toMatchObject({ imported: 2 });
+    expect(first.data.keptAsMade).toBeUndefined();
 
     const same = await send(rows, kinds);
-    expect(same.data).toMatchObject({ madeBefore: 2, keptAsMade: 0 });
+    expect(same.data).toMatchObject({ madeBefore: 2 });
+    expect(same.data.keptAsMade).toBeUndefined();
     expect(same.keptFirst).toBeUndefined();
 
     const changed = await send(rows, { Active: active, Associate: alumni });
@@ -161,7 +163,8 @@ describe("an import", () => {
     const rows = [person("Ana", "Active"), person("Cal", "Alumnus")];
     await send(rows, { Active: active, Alumnus: null });
     const changed = await send(rows, { Active: active, Alumnus: alumni });
-    expect(changed.data).toMatchObject({ imported: 1, keptAsMade: 0 });
+    expect(changed.data.imported).toBe(1);
+    expect(changed.data.keptAsMade).toBeUndefined();
   });
 
   it("doesn't take a member's own change since for the officer's", async () => {
@@ -172,7 +175,7 @@ describe("an import", () => {
       .set({ preferredFirstName: "Annie", phone: "(619) 555-0134" })
       .where(eq(s.members.id, rows[0]!.id));
     const again = await send(rows, { Active: active });
-    expect(again.data.keptAsMade).toBe(0);
+    expect(again.data.keptAsMade).toBeUndefined();
   });
 
   it("shows whoever the first try made as already in HQ, even matched to Don't import", async () => {

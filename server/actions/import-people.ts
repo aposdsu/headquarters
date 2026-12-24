@@ -552,11 +552,13 @@ export const importPeople = defineAction({
     // Compared only when this try differs: a member can have changed their own
     // details since.
     const request = requestOf(IMPORT, sentIn(input))!;
-    const keptAsMade =
+    const asked =
       madeBefore.size > 0 &&
       (await sentSomethingElse(tx, IMPORT, actor.memberId, request))
         ? await askedDifferently(tx, input)
         : 0;
+    const kept: { keptAsMade?: number } =
+      asked > 0 ? { keptAsMade: asked } : {};
     const sent = input.rows.filter((r) => !madeBefore.has(r.id));
     const rows = sent.map((r) => ({ id: r.id, ...readRow(r) }));
     const results = await checkRows(tx, rows, input.kinds);
@@ -598,7 +600,7 @@ export const importPeople = defineAction({
         withoutEmail: 0,
         skipped,
         madeBefore: madeBefore.size,
-        keptAsMade,
+        ...kept,
         ...updated(0),
         invitationsOn,
       };
@@ -782,7 +784,7 @@ export const importPeople = defineAction({
       withoutEmail: people.length - withEmail.length,
       skipped,
       madeBefore: madeBefore.size,
-      keptAsMade,
+      ...kept,
       ...updated(matched.length),
       invitationsOn,
     };
