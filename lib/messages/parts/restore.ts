@@ -19,6 +19,13 @@ export const RESTORED_TABLES = [
   "seats",
 ] as const;
 
+/**
+ * How many rows restores may write in one day: half of what the free plan lets
+ * the whole service write, so Messages goes on for everyone else. A restore
+ * that needs more stops there and carries on another day.
+ */
+export const ROWS_A_DAY = 50_000;
+
 const count = z.int().nonnegative();
 /** One row of a table in the copy, by column. The service checks each column itself. */
 const row = z.array(z.union([z.string(), z.number(), z.null()])).max(50);
@@ -46,16 +53,17 @@ export default part({
     },
     {
       /**
-       * What putting these messages of the copy back would do. Only counts, and
-       * it changes nothing.
+       * What putting these rows of the copy back would do: how many messages are
+       * missing or damaged, and about how many rows it would write. Only counts,
+       * and it changes nothing.
        */
       name: "restore-compare",
       to: "service",
       key: "restore",
       method: "POST",
       path: "/v1/restore/{id}/compare",
-      body: z.object(rows),
-      answer: z.object({ missing: count, damaged: count }),
+      body: z.object({ table: z.enum(RESTORED_TABLES), ...rows }),
+      answer: z.object({ missing: count, damaged: count, rows: count }),
     },
     {
       /**
@@ -76,7 +84,11 @@ export default part({
       answer: z.object({ closed: z.boolean() }),
     },
     {
-      /** Rows of the copy, those of messages by their number. Safe to send again. */
+      /**
+       * Rows of the copy, those of messages by their number. Safe to send again.
+       * Once restores have written all they may in a day, it puts nothing back
+       * and answers when they may go on.
+       */
       name: "restore-rows",
       to: "service",
       key: "restore",
@@ -87,7 +99,7 @@ export default part({
         table: z.enum(RESTORED_TABLES),
         ...rows,
       }),
-      answer: z.object({ added: count, repaired: count }),
+      answer: z.object({ added: count, repaired: count, until: at.optional() }),
     },
     {
       /**
@@ -105,13 +117,31 @@ export default part({
       answer: nothing,
     },
     {
+      /**
+       * Whether HQ has the chat and could open it again. It's asked before the
+       * chat is closed.
+       */
+      name: "restorable",
+      to: "hq",
+      key: "restore",
+      method: "GET",
+      path: "/api/messages/restored/{id}",
+      body: null,
+      answer: z.object({ known: z.boolean() }),
+    },
+    {
       /** Asks HQ to send the chat's state, which opens it again. */
       name: "restored",
       to: "hq",
       key: "restore",
       method: "POST",
       path: "/api/messages/restored",
-      body: z.object({ chatId: id, restoredTo: at, run: id }),
+      body: z.object({
+        chatId: id,
+        /** Null when a chat is only opened as it is, after a restore that stopped. */
+        restoredTo: at.nullable(),
+        run: id,
+      }),
       answer: z.object({ arrived: z.boolean() }),
     },
   ],

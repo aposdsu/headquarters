@@ -1,5 +1,6 @@
-// Acceptance tests for HQ's part in restoring one chat: the route the restore
-// asks for the chat's state, and the workflow that runs it. The service is the
+// Acceptance tests for HQ's part in restoring one chat: the routes the restore
+// asks whether HQ has the chat and for the chat's state, and the workflow that
+// runs it. The service is the
 // stand-in, in place of `fetch`, and the database is PGlite.
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -40,6 +41,7 @@ const CHAT_NAME = "Made Up Secret Plans";
 /** 9:00 AM on March 14 in Chicago. */
 const RESTORED_TO = Date.parse("2026-03-14T14:00:00Z");
 const SUMMARY = "Restored a chat to 9:00 AM on Mar 14";
+const OPENED = "Opened a chat again after a restore that stopped";
 
 let close: (() => Promise<void>) | undefined;
 
@@ -74,7 +76,10 @@ async function world() {
   const taking = { as: "working" as "working" | "failing" | "closed" };
   /** Each chat state HQ sent. */
   const sent: { chatId: string; body: CallBody<"chat"> }[] = [];
+  /** The address of everything HQ asked of the service. */
+  const asked: string[] = [];
   vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+    asked.push(String(url));
     const { pathname } = new URL(url);
     const [, , what, chatId, ...more] = pathname.split("/");
     if (what === "chats" && init.method === "PUT" && more.length === 0) {
@@ -136,6 +141,7 @@ async function world() {
   );
   if (!started.ok) throw new Error(JSON.stringify(started));
   sent.length = 0;
+  asked.length = 0;
 
   const versionOf = async () =>
     (
@@ -145,18 +151,25 @@ async function world() {
         .where(eq(chats.id, chatId))
     )[0]!.version;
 
-  const entries = () =>
+  const entries = (summaries = "Restored a chat%") =>
     db
       .select()
       .from(auditLog)
       .where(
-        and(
-          eq(auditLog.recordId, chatId),
-          like(auditLog.summary, "Restored a chat%"),
-        ),
+        and(eq(auditLog.recordId, chatId), like(auditLog.summary, summaries)),
       );
 
-  return { db, service, taking, sent, chatId, setSwitch, versionOf, entries };
+  return {
+    db,
+    service,
+    taking,
+    sent,
+    asked,
+    chatId,
+    setSwitch,
+    versionOf,
+    entries,
+  };
 }
 
 /** Calls the route as the restore does, or signed some other way. */
@@ -164,9 +177,10 @@ async function restored(
   chatId: string,
   run: string,
   signedWith: "restore" | "call" | null = "restore",
+  restoredTo: number | null = RESTORED_TO,
 ) {
   const { POST } = await import("@/app/api/messages/restored/route");
-  const body = JSON.stringify({ chatId, restoredTo: RESTORED_TO, run });
+  const body = JSON.stringify({ chatId, restoredTo, run });
   const signature = signedWith
     ? await signCall(
         STAND_IN_SECRETS,
@@ -182,6 +196,26 @@ async function restored(
       headers: { "Content-Type": "application/json", ...signature },
     }),
   );
+}
+
+/** Asks whether HQ has a chat, signed as the restore does or some other way. */
+async function restorable(
+  chatId: string,
+  signedWith: "restore" | "call" | null = "restore",
+) {
+  const { GET } = await import("@/app/api/messages/restored/[id]/route");
+  const path = `${PATH}/${chatId}`;
+  const signature = signedWith
+    ? await signCall(
+        STAND_IN_SECRETS,
+        { method: "GET", path, body: "" },
+        Date.now(),
+        signedWith,
+      )
+    : {};
+  return GET(new Request(ORIGIN + path, { headers: { ...signature } }), {
+    params: Promise.resolve({ id: chatId }),
+  });
 }
 
 async function answerOf(response: Response) {
@@ -298,6 +332,60 @@ describe("HQ, when a chat is restored", () => {
   });
 });
 
+describe("HQ, before and after a restore", () => {
+  for (const state of ["everyone", "off"] as const) {
+    it(`Confirm HQ says whether it has a chat, and changes and sends nothing, with messages switched ${state === "off" ? "off for everyone" : "on"}`, async () => {
+      const w = await world();
+      await w.setSwitch(state);
+      const logged = await w.db.select().from(auditLog);
+
+      for (const [chatId, known] of [
+        [w.chatId, true],
+        [randomUUID(), false],
+      ] as const) {
+        const response = await restorable(chatId);
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ known });
+      }
+
+      expect(w.asked, "nothing is asked of the service").toEqual([]);
+      expect(await w.db.select().from(auditLog)).toEqual(logged);
+    });
+  }
+
+  it("Confirm HQ won't say whether it has a chat when signed with its calling key or not at all", async () => {
+    const w = await world();
+
+    for (const signedWith of ["call", null] as const) {
+      const response = await restorable(w.chatId, signedWith);
+      expect(response.status, `signed with ${signedWith}`).toBe(401);
+    }
+  });
+
+  it("Confirm a chat opened again after a restore that stopped gets its state and is in the audit log once for each run, with no names", async () => {
+    const w = await world();
+    const run = randomUUID();
+    const open = async (which: string) =>
+      answerOf(await restored(w.chatId, which, "restore", null));
+
+    expect(await open(run)).toEqual({ arrived: true });
+    expect(w.sent).toHaveLength(1);
+    expect(w.sent[0]!.body.restored).toBe(run);
+    expect(w.sent[0]!.body.state).toEqual(await loadChatState(w.db, w.chatId));
+    await open(run);
+
+    const first = await w.entries(OPENED);
+    expect(first.map((entry) => entry.summary)).toEqual([OPENED]);
+    const written = JSON.stringify(first);
+    for (const name of [CHAT_NAME, "Maya", "Stone", "Sam ", "Lee "])
+      expect(written, "no names in the entry").not.toContain(name);
+    expect(await w.entries(), "nothing says it was restored").toEqual([]);
+
+    await open(randomUUID());
+    expect(await w.entries(OPENED), "another run has its own").toHaveLength(2);
+  });
+});
+
 // ---- The workflow ----
 
 const workflow = () =>
@@ -351,5 +439,22 @@ describe("The restore workflow", () => {
     expect(scripts.length).toBeGreaterThan(0);
     for (const script of scripts)
       expect(script).not.toMatch(/\$\{\{[^}]*\binputs\b/);
+  });
+
+  it("Confirm whoever approves a run sees what it will do, from which copy, to which chat and time", () => {
+    const [name] = blocks(workflow(), /^run-name:/);
+    expect(name, "a `run-name`").toBeDefined();
+    for (const input of ["do", "copy", "chat", "time"])
+      expect(name).toMatch(new RegExp(`\\binputs\\.${input}\\b`));
+  });
+
+  it("Confirm the restore can look, restore or only open a chat", () => {
+    const [on] = blocks(workflow(), /^on:/);
+    const [input] = blocks(on!, /^ +do:/);
+    expect(input, "a `do` input").toBeDefined();
+    const [options] = blocks(input!, /^ +options:/);
+    expect(options, "the choices of `do`").toBeDefined();
+    const choices = options!.replace(/#.*$/gm, "").match(/[a-z]+/g);
+    expect(choices?.sort()).toEqual(["look", "open", "restore"]);
   });
 });

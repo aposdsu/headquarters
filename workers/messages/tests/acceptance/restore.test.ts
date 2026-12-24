@@ -2,22 +2,25 @@
 // own rows, taken before a test damages them with SQL; the restore calls then
 // carry it back, and what people can see is read the way a screen reads it.
 //
-// Polls and votes, files, mute, pin and archive aren't in the service yet, so
-// nothing here covers them.
+// Polls and votes and files aren't in the service yet, so nothing here covers
+// them.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   callPath,
   readAnswer,
   type CallName,
   type ChatState,
+  type Command,
   type MessageView,
 } from "../../../../lib/messages/contract.ts";
+import { RESTORED_TABLES } from "../../../../lib/messages/parts/restore.ts";
 import { signCall } from "../../../../lib/messages/sign.ts";
 import {
   connect,
   everything,
   inObject,
   person,
+  putMember,
   request,
   savedWith,
   SECRETS,
@@ -28,12 +31,14 @@ import {
   type Tab,
 } from "./service.ts";
 import {
+  alarm,
   begin,
   chatOf,
   closedWith,
   end,
   HOUR,
   list,
+  MINUTE,
   newChat,
   openChat,
   putChat,
@@ -92,13 +97,7 @@ type Rows = { columns: string[]; rows: (string | number | null)[][] };
 /** The chat's rows in the copy, by table, in the order they're sent. */
 type Copy = { table: string; data: Rows }[];
 
-const TABLES = [
-  "chats",
-  "seats",
-  "reactions",
-  "earlier_wording",
-  "messages",
-] as const;
+const TABLES = RESTORED_TABLES;
 
 function take(chatId: string): Promise<Copy> {
   return inObject((state) =>
@@ -134,14 +133,17 @@ const newestOf = (copy: Copy) => {
   return Math.max(...rows.map((row) => Number(row[columns.indexOf("n")])));
 };
 
-const compare = async (chatId: string, copy: Copy) =>
-  answerOf<{ missing: number; damaged: number }>(
+const compare = async (
+  chatId: string,
+  copy: Copy,
+  table: (typeof TABLES)[number] = "messages",
+) =>
+  answerOf<{ missing: number; damaged: number; rows: number }>(
     "restore-compare",
-    await restoreCall(
-      "POST",
-      callPath("restore-compare", chatId),
-      rowsOf(copy, "messages"),
-    ),
+    await restoreCall("POST", callPath("restore-compare", chatId), {
+      table,
+      ...rowsOf(copy, table),
+    }),
   );
 
 const start = async (chatId: string, copy: Copy, run: string) =>
@@ -276,6 +278,30 @@ async function refusedAsClosed(
   });
 }
 
+/** Something a member does to the chat on their own list, a moment later. */
+async function arrange(
+  tab: Tab,
+  what:
+    | { type: "mute"; until: "for-good"; mentions: boolean }
+    | { type: "pin-chat"; pinned: boolean }
+    | { type: "archive"; archived: boolean }
+    | { type: "delete-chat" },
+  chatId: string,
+): Promise<void> {
+  tick();
+  const command = { ...what, requestId: uuid(), chatId } as Command;
+  expect(await tab.ask(command), what.type).toEqual({
+    type: "done",
+    requestId: command.requestId,
+  });
+}
+
+/** The chat's row on the list of someone who connects now. */
+async function rowFor(who: Person, chatId: string) {
+  const listed = await list(await connect(who));
+  return listed.chats.find((chat) => chat.chatId === chatId);
+}
+
 // ---- The tests ----
 
 describe("Restoring one damaged chat", () => {
@@ -313,7 +339,10 @@ describe("Restoring one damaged chat", () => {
       files: 0,
       closed: false,
     });
-    expect(await compare(chatId, copy)).toEqual({ missing: 2, damaged: 1 });
+    expect(await compare(chatId, copy)).toMatchObject({
+      missing: 2,
+      damaged: 1,
+    });
 
     expect(await restore(chatId, copy, state)).toEqual({
       added: 2,
@@ -354,7 +383,10 @@ describe("Restoring one damaged chat", () => {
     await done(a, editTo(chatId, edited.id, "the newest words"));
     await lose(lost);
 
-    expect(await compare(chatId, copy)).toEqual({ missing: 1, damaged: 0 });
+    expect(await compare(chatId, copy)).toMatchObject({
+      missing: 1,
+      damaged: 0,
+    });
     await restore(chatId, copy, state);
 
     const after = await seen(me, chatId);
@@ -396,7 +428,10 @@ describe("Restoring one damaged chat", () => {
       { version: 2 },
     );
 
-    expect(await compare(chatId, copy)).toEqual({ missing: 1, damaged: 0 });
+    expect(await compare(chatId, copy)).toMatchObject({
+      missing: 1,
+      damaged: 0,
+    });
     await restore(chatId, copy, state);
 
     const after = await seen(me, chatId);
@@ -418,7 +453,10 @@ describe("Restoring one damaged chat", () => {
     const copy = await take(chatId);
     await lose(old, recent);
 
-    expect(await compare(chatId, copy)).toEqual({ missing: 1, damaged: 0 });
+    expect(await compare(chatId, copy)).toMatchObject({
+      missing: 1,
+      damaged: 0,
+    });
     expect(await restore(chatId, copy, state)).toEqual({
       added: 1,
       repaired: 0,
@@ -704,9 +742,34 @@ describe("Restoring one damaged chat", () => {
       files: 0,
       closed: false,
     });
-    expect(await compare(chatId, copy)).toEqual({ missing: 1, damaged: 1 });
+    expect(await compare(chatId, copy)).toMatchObject({
+      missing: 1,
+      damaged: 1,
+    });
+    let rows = 0;
+    for (const { table } of copy)
+      rows += (await compare(chatId, copy, table)).rows;
+    expect(rows, "rows that putting it back would write").toBeGreaterThan(0);
 
     expect(await everything()).toEqual(before);
+  });
+
+  it("Confirm a chat with nothing lost or damaged would have no rows written", async () => {
+    const { chatId, a, b } = await three();
+    const one = await say(a, chatId, "one");
+    await say(a, chatId, "two");
+    await done(b, reactWith(chatId, one.id, "👍"));
+    tick();
+    await done(a, editTo(chatId, one.id, "one, reworded"));
+    const copy = await take(chatId);
+
+    expect(copy.map(({ table }) => table).sort()).toEqual([...TABLES].sort());
+    for (const { table } of copy)
+      expect(await compare(chatId, copy, table), table).toEqual({
+        missing: 0,
+        damaged: 0,
+        rows: 0,
+      });
   });
 
   it("Confirm the restore calls refuse every key but their own, HQ's calling key included", async () => {
@@ -717,7 +780,7 @@ describe("Restoring one damaged chat", () => {
     const messages = rowsOf(copy, "messages");
     const calls: [string, CallName, unknown][] = [
       ["GET", "restore-counts", undefined],
-      ["POST", "restore-compare", messages],
+      ["POST", "restore-compare", { table: "messages", ...messages }],
       [
         "POST",
         "restore-start",
@@ -777,5 +840,138 @@ describe("Restoring one damaged chat", () => {
 
     expect(sent.status).toBeGreaterThanOrEqual(400);
     expect(await everything()).toEqual(before);
+  });
+
+  it("Confirm each person's mute, pin and archive stay as they were just before the restore", async () => {
+    const { me, sam, lee, chatId, state, a, b, c } = await three();
+    const lost = await say(a, chatId, "lost in the damage");
+    await say(a, chatId, "two");
+    const copy = await take(chatId);
+    await arrange(
+      a,
+      { type: "mute", until: "for-good", mentions: true },
+      chatId,
+    );
+    await arrange(b, { type: "pin-chat", pinned: true }, chatId);
+    await arrange(c, { type: "archive", archived: true }, chatId);
+    const people = [me, sam, lee];
+    const before = [];
+    for (const who of people) before.push((await rowFor(who, chatId))?.you);
+    expect(before[0]).toMatchObject({ mutedUntil: "for-good" });
+    expect(before[1]!.pinnedAt).not.toBeNull();
+    expect(before[2]).toMatchObject({ archived: true });
+    await lose(lost);
+
+    await restore(chatId, copy, state);
+
+    for (const [i, who] of people.entries()) {
+      const you = (await rowFor(who, chatId))?.you;
+      expect(you, who.name).toMatchObject({
+        mutedUntil: before[i]!.mutedUntil,
+        pinnedAt: before[i]!.pinnedAt,
+        archived: before[i]!.archived,
+      });
+    }
+  });
+
+  it("Confirm a chat someone deleted for themselves since the copy stays cleared for them", async () => {
+    const { me, sam, chatId, state, a, b } = await three();
+    const m1 = await say(a, chatId, "one");
+    const m2 = await say(a, chatId, "two");
+    const copy = await take(chatId);
+    await arrange(b, { type: "delete-chat" }, chatId);
+    await lose(m1);
+
+    await restore(chatId, copy, state);
+
+    expect(words(await seen(sam, chatId))).toEqual([]);
+    expect(words(await seen(me, chatId))).toEqual(asSaid(m1, m2));
+  });
+
+  it("Confirm what someone had cleared stays hidden from them when the damage lost how far that was", async () => {
+    const { me, sam, chatId, state, a, b } = await three();
+    const m1 = await say(a, chatId, "one");
+    const m2 = await say(a, chatId, "two");
+    await arrange(b, { type: "delete-chat" }, chatId);
+    const m3 = await say(a, chatId, "three, after it was cleared");
+    const copy = await take(chatId);
+    await sql(
+      "UPDATE seats SET cleared_n = NULL WHERE chat_id = ? AND member_id = ?",
+      chatId,
+      sam.memberId,
+    );
+
+    await restore(chatId, copy, state);
+
+    expect(words(await seen(sam, chatId))).toEqual(asSaid(m3));
+    expect(words(await seen(me, chatId))).toEqual(asSaid(m1, m2, m3));
+  });
+
+  it("Confirm someone who left since the copy learns nothing newer when the damage lost their place", async () => {
+    const { me, sam, lee, chatId, a } = await three();
+    await say(a, chatId, "while everyone was here");
+    const copy = await take(chatId);
+    tick();
+    const left = seat(sam, {
+      inChat: false,
+      leftHow: "left",
+      periods: [{ from: 1_000, until: Date.now() }],
+    });
+    await putChat(chatId, chatOf([seat(me), left, seat(lee)], { version: 2 }));
+    tick();
+    const pat = person("Made Up Newcomer");
+    await putMember(pat);
+    const state = chatOf([seat(me), left, seat(lee), seat(pat)], {
+      version: 3,
+      name: "Renamed after they left",
+    });
+    await putChat(chatId, state);
+    await sql(
+      "DELETE FROM seats WHERE chat_id = ? AND member_id = ?",
+      chatId,
+      sam.memberId,
+    );
+
+    await restore(chatId, copy, state);
+
+    const theirs = await connect(sam);
+    const got = JSON.stringify([
+      await list(theirs),
+      await theirs.ask({ type: "open", requestId: uuid(), chatId }),
+    ]);
+    expect(got).not.toContain("Renamed after they left");
+    expect(got).not.toContain(pat.name);
+    const mine = await openChat(await connect(me), chatId);
+    expect(mine.chat.name).toBe("Renamed after they left");
+  });
+
+  it("Confirm a message deleted or removed 20 days ago stays that way when its row was lost", async () => {
+    const { me, chatId, state, a } = await three();
+    const deleted = await say(a, chatId, "Vantablack deleted long ago");
+    const removed = await say(a, chatId, "Ultramarine removed long ago");
+    const copy = await take(chatId);
+    tick();
+    await done(a, deletion(chatId, deleted.id));
+    const taken = await signed("POST", callPath("remove-reported", chatId), {
+      reportId: uuid(),
+      messageId: removed.id,
+    });
+    expect(await taken.json()).toEqual({ removed: true });
+    tick(20 * DAY_MS);
+    for (let i = 0; i < 3; i += 1) {
+      tick(MINUTE);
+      await alarm();
+    }
+    await lose(deleted, removed);
+
+    await restore(chatId, copy, state);
+
+    const after = await seen(me, chatId);
+    expect(after.map(({ id, text, gone }) => ({ id, text, gone }))).toEqual([
+      { id: deleted.id, text: "", gone: "deleted" },
+      { id: removed.id, text: "", gone: "removed" },
+    ]);
+    expect(await savedWith(deleted.text)).toBe(0);
+    expect(await savedWith(removed.text)).toBe(0);
   });
 });
