@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import { googleAccess, outbox } from "@/server/db/schema.ts";
-import { reportGoogleAccounts } from "@/server/features/startup.ts";
+import { reportGoogleAccounts } from "@/server/google/report-setup.ts";
 import { GOOGLE_ACCOUNTS } from "@/server/google/accounts.ts";
 import {
   approvalUrl,
