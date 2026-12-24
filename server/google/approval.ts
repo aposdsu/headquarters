@@ -9,9 +9,9 @@ import {
 import { googleConsentUrl, googleUrl } from "./urls.ts";
 
 // Approving HQ's use of one of its own Google accounts, once, on Google's page.
-// `pnpm google-account` does it on a computer (scripts/google-account.ts), and
-// no part of the app can. It answers the value to save in the hosting's
-// settings. Nothing here puts a token or Google's answers in a message.
+// Commands do it on a computer (scripts/google-account.ts and
+// scripts/invitation-limit.ts), and no part of the app can. Nothing here puts a
+// token or Google's answers in a message.
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const TIMEOUT_MS = 10_000;
@@ -24,19 +24,18 @@ export const RETURN_ADDRESS = "http://127.0.0.1:4180/approved";
 
 type Env = Record<string, string | undefined>;
 
-/** Google's page for approving `account`, with every permission HQ needs. */
+type Wanted = {
+  account: GoogleAccount;
+  /** Who has to approve. */
+  address: string;
+  clientId: string;
+  /** An hour's access with these permissions alone, not all of them for good. */
+  onlyNow?: string[];
+};
+
+/** Google's page for approving `account`. */
 export function approvalUrl(
-  {
-    account,
-    address,
-    clientId,
-    state,
-  }: {
-    account: GoogleAccount;
-    address: string;
-    clientId: string;
-    state: string;
-  },
+  { account, address, clientId, onlyNow, state }: Wanted & { state: string },
   env: Env = process.env,
 ): string {
   const url = new URL(googleConsentUrl(env));
@@ -45,9 +44,13 @@ export function approvalUrl(
     redirect_uri: RETURN_ADDRESS,
     response_type: "code",
     // Who signed in, and what HQ needs.
-    scope: ["openid", "email", ...GOOGLE_ACCOUNTS[account].scopes].join(" "),
+    scope: [
+      "openid",
+      "email",
+      ...(onlyNow ?? GOOGLE_ACCOUNTS[account].scopes),
+    ].join(" "),
+    access_type: onlyNow ? "online" : "offline",
     // Lasting access every time, even if the account approved before.
-    access_type: "offline",
     prompt: "consent",
     // Google's page starts on the right account.
     login_hint: address,
@@ -56,15 +59,18 @@ export function approvalUrl(
   return url.toString();
 }
 
-export type Approval =
-  | {
-      kind: "approved";
-      /** The environment variable, and the value it takes. */
-      setting: string;
-      value: string;
-      /** Works for an hour. */
-      accessToken: string;
-    }
+export type Approved = {
+  kind: "approved";
+  /** The account's environment variable. */
+  setting: string;
+  /** What to save in it. Not given with an hour's access. */
+  value?: string;
+  /** Works for an hour. */
+  accessToken: string;
+  /** Everything Google granted. */
+  scopes: string[];
+};
+export type NotApproved =
   | { kind: "wrong-account"; signedInAs: string }
   /** The permissions whose boxes were left unticked. */
   | { kind: "missing-permission"; missing: string[] }
@@ -73,7 +79,7 @@ export type Approval =
   | { kind: "failed" };
 
 const Tokens = z.object({
-  refresh_token: z.string().min(1),
+  refresh_token: z.string().min(1).optional(),
   access_token: z.string().min(1),
   id_token: z.string().min(1),
   scope: z.string(),
@@ -86,7 +92,7 @@ const CLIENT_REFUSED = [
 ];
 
 /**
- * Trades Google's code for lasting access and checks who approved, and what.
+ * Trades Google's code for access and checks who approved, and what.
  * Access it doesn't keep is left alone, never given back: Google ends
  * everything an account gave HQ at once, so that would stop one that works.
  */
@@ -94,21 +100,16 @@ export async function finishApproval(
   {
     account,
     address,
+    onlyNow,
     code,
     clientId,
     clientSecret,
-  }: {
-    account: GoogleAccount;
-    address: string;
-    code: string;
-    clientId: string;
-    clientSecret: string;
-  },
+  }: Wanted & { code: string; clientSecret: string },
   {
     fetch: doFetch = outsideFetch,
     env = process.env,
   }: { fetch?: typeof fetch; env?: Env } = {},
-): Promise<Approval> {
+): Promise<Approved | NotApproved> {
   try {
     const response = await doFetch(googleUrl(TOKEN_URL, env), {
       method: "POST",
@@ -135,14 +136,18 @@ export async function finishApproval(
       return { kind: "wrong-account", signedInAs: email };
     }
     const given = tokens.scope.split(" ");
-    const { scopes, setting } = GOOGLE_ACCOUNTS[account];
-    const missing = scopes.filter((scope) => !given.includes(scope));
+    const missing = (onlyNow ?? GOOGLE_ACCOUNTS[account].scopes).filter(
+      (scope) => !given.includes(scope),
+    );
     if (missing.length > 0) return { kind: "missing-permission", missing };
+    const lasting = tokens.refresh_token;
+    if (!onlyNow && !lasting) return { kind: "failed" };
     return {
       kind: "approved",
-      setting,
-      value: accountValue(email, tokens.refresh_token),
+      setting: GOOGLE_ACCOUNTS[account].setting,
+      ...(!onlyNow && lasting && { value: accountValue(email, lasting) }),
       accessToken: tokens.access_token,
+      scopes: given,
     };
   } catch {
     // Google's answers can quote an address or a token.

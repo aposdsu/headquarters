@@ -149,6 +149,37 @@ it("gives the value for the setting to the right account, whatever its letter ca
   expect(other.calls).toHaveLength(1);
 });
 
+it("asks for an hour's access with only the permissions named, and gives no value for a setting", async () => {
+  const onlyNow = [GOOGLE_ACCOUNTS.calendar.scopes[0]!];
+  const wanted = {
+    account: "calendar",
+    address: SENDING,
+    clientId: "typed-client",
+    onlyNow,
+  } as const;
+  const asked = new URL(approvalUrl({ ...wanted, state: "n" }, {}))
+    .searchParams;
+  expect(asked.get("access_type")).toBe("online");
+  expect(asked.get("scope")).toBe(`openid email ${onlyNow[0]}`);
+  const google = (async () =>
+    Response.json({
+      access_token: "access",
+      id_token: idToken(SENDING),
+      scope: `openid ${onlyNow[0]}`,
+    })) as typeof fetch;
+  expect(
+    await finishApproval(
+      { ...wanted, onlyNow, code: "code", clientSecret: "typed-secret" },
+      { env: {}, fetch: google },
+    ),
+  ).toEqual({
+    kind: "approved",
+    setting: "GOOGLE_CALENDAR_ACCOUNT",
+    accessToken: "access",
+    scopes: ["openid", onlyNow[0]],
+  });
+});
+
 it("names the permissions left unticked, in words for every one", async () => {
   const { scopes } = GOOGLE_ACCOUNTS.sending;
   expect((await finish({ scope: oneUnticked.scope })).approval).toEqual({

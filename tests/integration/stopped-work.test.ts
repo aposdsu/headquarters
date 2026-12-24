@@ -207,7 +207,9 @@ describe("each refusal that only a person or time can change", () => {
       const all = Object.values(await status());
       expect(all.map((a) => a.state)).toEqual(Array(3).fill("not-working"));
       expect(all[0]!.stopped!.reason).toBe(reason);
-      expect(googleWarning(await status())).toMatchObject({ noLink: true });
+      expect(googleWarning(await status())).toMatchObject({
+        text: expect.stringContaining("Ask the system admin to fix it."),
+      });
       signIn = () => Response.json({ access_token: "a" });
       expect(await tryNow(t.db, "client", deps)).toMatchObject({ works: true });
       expect((await status()).sending.state).toBe("connected");
@@ -698,13 +700,12 @@ it("email counts as stopped for the permission to send, not for the one to read"
   expect(googleWarning(await status())).toBeNull();
   await expect(ask("sending")).rejects.toThrow();
   expect(await sendingState(t.db, env)).toBe("stopped");
-  // Admins hear of it too, and can fix it themselves.
+  // Admins hear of it too, and whom to ask.
   const warning = googleWarning(await status());
   expect(warning).toMatchObject({
     lead: "HQ can't send email.",
-    text: "It doesn't have permission to send from the sending account. Reconnect it, and tick every box on Google's page.",
+    text: "It doesn't have permission to send from the sending account. Ask the system admin to fix it. The System page tells them how.",
   });
-  expect(warning).not.toHaveProperty("noLink");
   const page = await readSystemPage({ db: t.db, env, fetch: deps.fetch });
   expect(page.needsLook).toContainEqual({ kind: "sending-cant-send" });
 
@@ -868,7 +869,6 @@ it("held emails wait without a try, are counted, and go out once Try now finds i
   expect(googleWarning(await status())).toEqual({
     lead: "HQ can't send email.",
     text: "Google Workspace has Gmail turned off for the sending account. 3 emails are waiting. Ask whoever manages the chapter's Google Workspace to turn it on.",
-    noLink: true,
   });
 
   expect(await tryNow(t.db, "sending", deps)).toEqual({
