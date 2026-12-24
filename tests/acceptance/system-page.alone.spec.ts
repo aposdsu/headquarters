@@ -71,19 +71,33 @@ test("Confirm the System page says an account without a permission the app asks 
   void shared;
   await setBackups([30]);
   await setAccess(getDb(), "sending", { refusedAt: new Date() });
-  await signInMember(context, { admin: true, grant: true });
-  await page.goto("/system");
+  // The permission refused was the one to send: without this, only reading the
+  // mailbox is assumed to be refused, and email still goes out.
+  const stop = "stopped:sending:permission";
+  const { $client } = getDb();
+  await $client.query(
+    `insert into rate_limit (id, key, count, last_request)
+     values (gen_random_uuid()::text, $1, 1, $2)
+     on conflict (key) do update set last_request = excluded.last_request`,
+    [stop, Date.now()],
+  );
+  try {
+    await signInMember(context, { admin: true, grant: true });
+    await page.goto("/system");
 
-  await expect(
-    box(page, "Google accounts").getByText("Needs a permission", {
-      exact: true,
-    }),
-  ).toHaveCount(1);
-  await expect(
-    page.getByRole("link", { name: "Sending account needs a permission" }),
-  ).toHaveAttribute("href", "#google-sending");
-  await checkAccessibility(page);
-  await shot(page, testInfo, "google-needs-a-permission");
+    await expect(
+      box(page, "Google accounts").getByText("Needs a permission", {
+        exact: true,
+      }),
+    ).toHaveCount(1);
+    await expect(
+      page.getByRole("link", { name: "Sending account needs a permission" }),
+    ).toHaveAttribute("href", "#google-sending");
+    await checkAccessibility(page);
+    await shot(page, testInfo, "google-needs-a-permission");
+  } finally {
+    await $client.query("delete from rate_limit where key = $1", [stop]);
+  }
 });
 
 test("Confirm a device that turned push on with another key is counted in what needs a look and in the Push notifications box", async ({
