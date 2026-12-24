@@ -108,9 +108,6 @@ test("Confirm adding a system admin shows a setup link that the new person uses 
   page,
   context,
 }, testInfo) => {
-  // Two browsers, a password, two-step setup and a reload: more than 30 seconds
-  // on a busy runner.
-  test.setTimeout(90_000);
   const me = await makeSystemAdmin();
   const email = `new-${randomUUID().slice(0, 8)}@example.test`;
   const fresh = await context.browser()!.newContext({
@@ -153,10 +150,11 @@ test("Confirm adding a system admin shows a setup link that the new person uses 
     await expect(
       theirs.getByRole("heading", { name: "Set up two-step sign-in" }),
     ).toBeVisible();
-    const href = await theirs
-      .getByRole("link", { name: "Add to authenticator app" })
-      .getAttribute("href")
-      .catch(() => null);
+    const appLink = theirs.getByRole("link", {
+      name: "Add to authenticator app",
+    });
+    const href =
+      (await appLink.count()) > 0 ? await appLink.getAttribute("href") : null;
     const secret = href
       ? new URL(href).searchParams.get("secret")!
       : (await theirs.locator("body").innerText()).match(
