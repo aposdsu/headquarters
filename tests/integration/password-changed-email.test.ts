@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { and, eq } from "drizzle-orm";
+import { and, eq, like } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createAccount } from "@/server/accounts.ts";
 import {
@@ -16,6 +16,7 @@ import {
   members,
   outbox,
   signInMethods,
+  verifications,
 } from "@/server/db/schema.ts";
 import {
   PASSWORD_CHANGED_KIND,
@@ -195,6 +196,42 @@ it("says a password changed in Settings was changed, when, and where to reset it
     expect(kept).not.toContain(secret);
   expect((await deliver()).sent).toEqual([]);
 });
+
+it.each(["changed", "set for the first time"])(
+  "a password %s in Settings ends a link asked for before it, and a refused change doesn't",
+  async (how) => {
+    const p = await person("jordan@example.test");
+    const first = how !== "changed";
+    if (first) await forgetPassword(p);
+    await askForLink(p.email);
+    const save = (newPassword: string) =>
+      first
+        ? auth.api
+            .setPassword({
+              headers: new Headers({ cookie: p.cookie }),
+              body: { newPassword },
+            })
+            .then(
+              () => 200,
+              () => 400,
+            )
+        : change(p, FIRST, newPassword).then((res) => res.status);
+    expect(await save("short")).toBe(400);
+    const links = () =>
+      t.db.$count(
+        verifications,
+        and(
+          eq(verifications.value, p.accountId),
+          like(verifications.identifier, "reset-password:%"),
+        ),
+      );
+    expect(await links()).toBe(1);
+
+    expect(await save(SECOND)).toBe(200);
+    expect((await useLink("the-third-password")).status).toBe(400);
+    expect(await signsIn(p.email, SECOND)).toBe(true);
+  },
+);
 
 it("sends nothing when the change is refused", async () => {
   const p = await person("jordan@example.test");

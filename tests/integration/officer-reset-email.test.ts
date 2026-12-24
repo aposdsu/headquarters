@@ -187,6 +187,19 @@ it("opens the page to set a new password, which ends every other link", async ()
   expect(signedIn.status).toBe(200);
 });
 
+it("ends every link sent before the reset, an earlier reset's too", async () => {
+  await askAgain();
+  const [asked] = await deliver();
+  await reset();
+  const [first] = await deliver();
+  await reset();
+  const [second] = await deliver();
+  for (const old of [asked, first]) {
+    expect((await setPassword(tokenOf(linkIn(old)))).status).toBe(400);
+  }
+  expect((await setPassword(tokenOf(linkIn(second)))).status).toBe(200);
+});
+
 it("isn't sent once they have set a new password", async () => {
   await reset();
   await askAgain();
