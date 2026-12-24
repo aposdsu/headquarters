@@ -57,7 +57,7 @@ For each request, other permissions would also do, such as `gmail.modify` or `ht
 
 ## What HQ does around every call
 
-- **It waits 10 seconds** for each answer, the token's too. After no answer it doesn't ask again at once: the work fails and is tried in a later delivery.
+- **It waits 10 seconds** for each answer, the token's too. After no answer it doesn't ask again at once: the work fails and is tried in a later delivery (a bounce notice is read once more).
 - **A 429, a "too fast" 403 and a 5xx are tried again** after 1, 2, 4 and 8 seconds, 30 seconds of waiting at most. A time Google gives of 20 seconds or less is waited out. A longer one on a "too fast" answer ends the tries at once.
 - **Work that fails 5 times** is left to the daily job.
 - **A refused account is left alone.** Its work waits without using up a try, and HQ asks again with request 9 after 15, 30, 60 and then every 120 minutes, on the daily job, and on "Try now". An email someone is waiting for, such as a password reset, still gets its own try.
@@ -102,7 +102,7 @@ If `GOOGLE_INTERNAL_CLIENT_ID` or `_SECRET` is missing, **HQ** asks nothing and 
 
 **Holding email.** One email tries again after 15, 30, 60 and then every 120 minutes, or at the time Gmail gave (taken from the `Retry-After` header, the message or the details, if it's less than a day away). An email someone just asked for still gets a try. Once one goes through, the rest follow. The group email's page shows "Gmail isn't taking more email from HQ for now." and "HQ tries again at …", and the System page shows "Emails paused until …".
 
-**Example answer:** [`examples/gmail/error-403-gmail-turned-off.json`](examples/gmail/error-403-gmail-turned-off.json), Google's own [M1], read by `tests/integration/email-limit.test.ts`. Google shows examples for `badRequest`, `authError`, `dailyLimitExceeded`, `domainPolicy`, `rateLimitExceeded`, `userRateLimitExceeded` and `backendError` [M1], and no body for a 429.
+**Example answer:** [`examples/gmail/error-403-gmail-turned-off.json`](examples/gmail/error-403-gmail-turned-off.json), Google's own [M1]. `tests/integration/email-limit.test.ts` reads a copy of it in `tests/support/service-answers/gmail/`. Google shows examples for `badRequest`, `authError`, `dailyLimitExceeded`, `domainPolicy`, `rateLimitExceeded`, `userRateLimitExceeded` and `backendError` [M1], and no body for a 429.
 
 ### Reading
 
