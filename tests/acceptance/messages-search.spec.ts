@@ -5,9 +5,11 @@ import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import type { Locator, Page, TestInfo } from "@playwright/test";
+import { switchOn } from "../support/switches";
 import { checkAccessibility, expect, test } from "../support/test";
 import { click, needsDatabase, shot } from "./shell-helpers";
 
+test.skip(!switchOn("messages"), "Messages is off.");
 needsDatabase();
 
 // A service worker's requests, and its page's, can get past page.route.
