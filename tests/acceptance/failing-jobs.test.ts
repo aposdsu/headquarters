@@ -42,7 +42,11 @@ async function world() {
   const tried: string[] = [];
   const handlers: Record<string, () => Promise<void>> = {};
 
+  let queued = 0;
   async function queue(kind: string, fail?: Fail, payload: unknown = {}) {
+    // Each job is queued a second after the last, so "oldest first" has one
+    // answer.
+    clock.pinClock(new Date(NOW.getTime() + ++queued * 1000));
     next[kind] = fail;
     handlers[kind] = async () => {
       tried.push(kind);
@@ -264,7 +268,7 @@ describe("Jobs that keep failing", () => {
       return new Promise<void>(() => {});
     };
     for (let i = 0; i <= LEFT_TO_SWEEP; i++) {
-      clock.pinClock(new Date(NOW.getTime() + i * 60 * 60 * 1000));
+      clock.pinClock(new Date(NOW.getTime() + (i + 1) * 60 * 60 * 1000));
       const running = new Promise<void>((resolve) => (started = resolve));
       void w.sweep();
       await running;
