@@ -3,7 +3,7 @@
 // the chats nobody needs. There is no screen, so these are Vitest tests with
 // PGlite. The service is the stand-in: HQ's signed calls go to it in place of
 // `fetch`, through a wrapper that notes each one.
-import { and, asc, eq, isNull, like, not } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, like, not } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createStandIn, STAND_IN_SECRETS } from "@/lib/messages/stand-in.ts";
 import { saveSwitchAsSystemAdmin } from "@/server/actions/feature-switches.ts";
@@ -320,10 +320,14 @@ async function expectCheckDone() {
   expect(check.doneAt).not.toBeNull();
 }
 
-/** The check failed, saying how many chats it wouldn't erase and not which. */
+/**
+ * The check failed, saying how many chats HQ can't explain and not which, and
+ * is left to the daily sweep.
+ */
 async function expectCheckRefused(chatIds: string[]) {
   const check = await lastCheck();
   expect(check.doneAt).toBeNull();
+  expect(check.attempts).toBeGreaterThanOrEqual(DELIVERY_MAX_ATTEMPTS);
   const [said] = (check.lastError ?? "").split("\n");
   expect(said).toMatch(new RegExp(`\\b${chatIds.length}\\b`));
   for (const chatId of chatIds) {
@@ -336,6 +340,26 @@ function expectStillHeld(chatIds: string[]) {
   for (const chatId of chatIds) {
     expect(service.held.chat(chatId), "still in the service").not.toBeNull();
   }
+}
+
+/**
+ * Takes chats out of HQ with no record of it, as a wrong list would, and
+ * answers with what puts them back.
+ */
+async function mislay(chatIds: string[]) {
+  const rows = await t.db
+    .select()
+    .from(chats)
+    .where(inArray(chats.id, chatIds));
+  const people = await t.db
+    .select()
+    .from(chatMembers)
+    .where(inArray(chatMembers.chatId, chatIds));
+  await t.db.delete(chats).where(inArray(chats.id, chatIds));
+  return async () => {
+    await t.db.insert(chats).values(rows);
+    await t.db.insert(chatMembers).values(people);
+  };
 }
 
 // ---- A deleted account ----
@@ -736,6 +760,57 @@ describe("The daily check", () => {
     await expectCheckDone();
   });
 
+  it("Confirm on a day the service has a chat HQ can't explain, nothing at all is erased, and once HQ has it back the next check erases what's due", async () => {
+    const [ana, ben, cal, dee] = [
+      await person("Ana"),
+      await person("Ben"),
+      await person("Cal"),
+      await person("Dee"),
+    ];
+    // One HQ really deleted, which a late state then brings back.
+    const gone = await emptiedGroup([ana, ben, cal], 397 * DAY);
+    await deliver();
+    const late = structuredClone(service.held.chat(gone))!;
+    await dailyCheck();
+    await deliver();
+    await expectDeleted(gone, "the empty chat");
+
+    const listed = [await chatOf(ana, [ben]), await chatOf(ana, [cal])];
+    const missing = [await chatOf(ben, [cal]), await chatOf(cal, [dee])];
+    const due = await emptiedGroup([ana, ben, dee], 397 * DAY);
+    await deliver();
+    await callMessages(messagesService()!, "chat", {
+      about: gone,
+      body: { state: late, lines: [] },
+    });
+    // Half of the service's chats aren't on HQ's list.
+    const putBack = await mislay(missing);
+    calls = [];
+
+    later(DAY);
+    await dailyCheck();
+    await deliver();
+
+    expectStillHeld([gone, due, ...listed, ...missing]);
+    expect(await hqChat(due), "the chat due to be deleted").toBeDefined();
+    await expectDeletionJobs([gone]);
+    // Two of the three it doesn't have: the third it deleted itself.
+    await expectCheckRefused(missing);
+
+    await putBack();
+    later(DAY);
+    await dailyCheck();
+    await deliver();
+
+    await expectDeleted(gone, "the chat that came back");
+    await expectDeleted(due, "the chat that was due");
+    for (const chatId of [...listed, ...missing]) {
+      await expectKept(chatId, "a chat that isn't over");
+    }
+    await expectDeletionJobs([gone, due]);
+    await expectCheckDone();
+  });
+
   it("Confirm a chat nobody has been in for 12 months is deleted from HQ and the service, and one emptied 11 months ago stays", async () => {
     const people = [
       await person("Ana"),
@@ -796,10 +871,11 @@ describe("The daily check", () => {
     await deliver();
     service.answerCalls("fail");
     await dailyCheck();
-    await expectDeletionJobs([empty, closed]);
-    for (const job of await jobs("messages-chat-deleted")) {
-      expect(job.doneAt).toBeNull();
-    }
+
+    // The chats couldn't be compared, so nothing is deleted on either side.
+    await expectKept(empty, "the empty chat");
+    await expectKept(closed, "the chapter chat");
+    expect(await jobs("messages-chat-deleted")).toEqual([]);
 
     service.answerCalls("answer");
     later(DAY);
@@ -808,6 +884,7 @@ describe("The daily check", () => {
 
     await expectDeleted(empty, "the empty chat");
     await expectDeleted(closed, "the chapter chat");
+    await expectDeletionJobs([empty, closed]);
     for (const job of await jobs("messages-chat-deleted")) {
       expect(job.doneAt).not.toBeNull();
     }
