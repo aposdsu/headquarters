@@ -63,7 +63,10 @@ const daysFrom = (day: string, to: string) => {
  * and three members owing 100 hours, 10 meetings and 80% attendance: Zed has
  * done nothing and Dot has done all the hours.
  */
-async function world({ startDay }: { startDay?: string } = {}) {
+async function world({
+  startDay,
+  off = [],
+}: { startDay?: string; off?: string[] } = {}) {
   const clock = await load("@root/server/clock.ts");
   const pin = (instant: Date) => clock.pinClock(instant);
   pin(at("2027-02-10"));
@@ -91,7 +94,7 @@ async function world({ startDay }: { startDay?: string } = {}) {
   ]) {
     await insert(s.featureSwitches, {
       name,
-      state: "everyone",
+      state: off.includes(name) ? "off" : "everyone",
       changedAt: clock.now(),
     });
   }
@@ -155,38 +158,49 @@ async function world({ startDay }: { startDay?: string } = {}) {
     amount: 100 * H,
     createdAt: at(FIRST),
   });
-  // One closed meeting nobody attended, so the percentage can be behind.
-  const startsAt = at("2027-02-03", "18:00");
-  const meeting = await insert(s.events, {
-    title: "Chapter meeting",
-    startsAt,
-    endsAt: new Date(startsAt.getTime() + 3_600_000),
-    closedAt: startsAt,
-    closeApprovedAt: startsAt,
-  });
-  await db.insert(s.eventCredits).values({
-    eventId: meeting.id,
-    kind: "attending",
-    position: 0,
-    requirementId: percentage,
-    amount: 1,
-  });
-  // Enough meetings still to come that missing that one can be made up.
-  for (let day = 1; day <= 9; day++) {
-    const later = at(`2027-05-0${day}`, "18:00");
-    const open = await insert(s.events, {
-      title: `Later meeting ${day}`,
-      startsAt: later,
-      endsAt: new Date(later.getTime() + 3_600_000),
+  /** A meeting that counts toward the percentage, and Zed's part in it. */
+  const meeting = async (
+    day: string,
+    time = "18:00",
+    {
+      closed = true,
+      decision,
+    }: { closed?: boolean; decision?: "approved" | "excused" } = {},
+  ) => {
+    const startsAt = at(day, time);
+    const event = await insert(s.events, {
+      title: "Chapter meeting",
+      startsAt,
+      endsAt: new Date(startsAt.getTime() + 3_600_000),
+      closedAt: closed ? startsAt : null,
+      closeApprovedAt: closed ? startsAt : null,
     });
     await db.insert(s.eventCredits).values({
-      eventId: open.id,
+      eventId: event.id,
       kind: "attending",
       position: 0,
       requirementId: percentage,
       amount: 1,
     });
+    if (decision) {
+      await db
+        .insert(s.eventAttendanceDecisions)
+        .values({ eventId: event.id, memberId: zed.id, decision });
+    }
+  };
+  // One closed meeting nobody attended, so the percentage can be behind.
+  await meeting("2027-02-03");
+  // Enough meetings still to come that missing one or two can be made up.
+  for (let day = 1; day <= 9; day++) {
+    await meeting(`2027-05-0${day}`, "18:00", { closed: false });
   }
+
+  /** Gives someone one permission and nothing else, in the current term. */
+  const grant = async (memberId: string, permission: string) => {
+    const role = await insert(s.roles, { name: `Only ${permission}` });
+    await insert(s.rolePermissions, { roleId: role.id, permission });
+    await insert(s.grants, { roleId: role.id, termId: term.id, memberId });
+  };
 
   const { memberProgress } = await load("@root/server/progress.ts");
   /** One member's standing on each of the three requirements. */
@@ -223,6 +237,8 @@ async function world({ startDay }: { startDay?: string } = {}) {
   const qstash = createFakeQstash();
   const handlers = {
     ...jobs.handlers,
+    // Pushes are only counted as queued, never sent.
+    push: async () => {},
     "notification-email": (
       await load("@root/server/notifications/email.ts")
     ).createNotificationEmailHandler({
@@ -299,6 +315,11 @@ async function world({ startDay }: { startDay?: string } = {}) {
     insert,
     term,
     person,
+    meeting,
+    grant,
+    actives,
+    percentage,
+    count,
     admin,
     zed,
     dot,
@@ -322,6 +343,12 @@ describe("Before the day requirements start", () => {
     for (const row of [zed.hours, zed.count, zed.percentage]) {
       expect(row).toMatchObject({ ...NOT_STARTED, startsOn: null });
     }
+    // No meeting counts, for or against.
+    expect(zed.percentage.attendance).toMatchObject({
+      total: 0,
+      done: 0,
+      excused: 0,
+    });
     const dot = await w.standings(w.dot.id);
     expect(dot.hours).toMatchObject({ status: "met", term: 100 * H });
 
@@ -329,15 +356,44 @@ describe("Before the day requirements start", () => {
     await w.sweep("2027-04-26");
     await w.sweep("2027-04-30");
     expect(await w.notices("falling-behind")).toEqual([]);
+
+    // Over with no day ever chosen: a percentage still isn't met.
+    w.pin(at("2027-06-01"));
+    expect((await w.standings(w.zed.id)).percentage).toMatchObject({
+      ...NOT_STARTED,
+      startsOn: null,
+    });
   });
 
-  it("Confirm a chosen day changes nothing until it comes, and hours are then expected evenly from it to the last day", async () => {
+  it("Confirm nothing is expected until the chosen day, then hours are expected evenly from it, and only meetings from that day on count toward a percentage", async () => {
     const w = await world({ startDay: "2027-03-01" });
+    await w.meeting("2027-02-10", "18:00", { decision: "excused" });
+    // The last evening before the day, already March in UTC.
+    await w.meeting("2027-02-28", "22:00", { decision: "approved" });
+    await w.insert(w.s.credits, {
+      requirementId: w.count,
+      termId: w.term.id,
+      memberId: w.dot.id,
+      amount: 3,
+      createdAt: at(FIRST),
+    });
     w.pin(at("2027-02-28", "23:00"));
     const before = await w.standings(w.zed.id);
     for (const row of [before.hours, before.count, before.percentage]) {
       expect(row).toMatchObject({ ...NOT_STARTED, startsOn: "2027-03-01" });
     }
+    // Only the nine meetings in May: none of the three before the day.
+    expect(before.percentage.term).toBe(0);
+    expect(before.percentage.attendance).toMatchObject({
+      total: 9,
+      done: 0,
+      left: 9,
+      excused: 0,
+    });
+    // Hours and counts earned before the day are kept.
+    const dot = await w.standings(w.dot.id);
+    expect(dot.hours).toMatchObject({ status: "met", term: 100 * H });
+    expect(dot.count.term).toBe(3);
 
     w.pin(at("2027-03-01", "12:00"));
     const first = await w.standings(w.zed.id);
@@ -346,6 +402,10 @@ describe("Before the day requirements start", () => {
       expect(row.startsOn).toBeUndefined();
     }
     expect(first.hours.neededByNow).toBeLessThan(2 * H);
+    expect(first.percentage.status).toBe("on-pace");
+
+    // Missed, as the day begins.
+    await w.meeting("2027-03-01", "00:00");
 
     // 31 of the 75 days from March 1 have gone: about 31h of 75h, so about
     // 41h of 100h. Counted from the first day of the term it would be 62h.
@@ -354,7 +414,60 @@ describe("Before the day requirements start", () => {
     expect(later.hours.status).toBe("behind");
     expect(later.hours.neededByNow).toBeGreaterThan(40 * H);
     expect(later.hours.neededByNow).toBeLessThan(43 * H);
-    expect(later.percentage.status).toBe("behind");
+    // 80% of the ten meetings from the day on, one of them missed.
+    expect(later.percentage).toMatchObject({
+      status: "behind",
+      target: 8,
+      term: 0,
+      year: 0,
+      allTime: 0,
+    });
+    expect(later.percentage.attendance).toMatchObject({
+      total: 10,
+      done: 1,
+      left: 9,
+      excused: 0,
+      yearTotal: 10,
+      allTimeTotal: 10,
+    });
+  });
+
+  it("Confirm this year and all time count each term's meetings from that term's own day, and none from a term with no day", async () => {
+    const w = await world({ startDay: "2027-03-01" });
+    for (const [name, startsOn, endsOn, requirementsStartOn] of [
+      ["Fall 2026", "2026-08-24", "2026-12-18", null],
+      ["Winter 2027", "2027-01-04", "2027-01-15", "2027-01-11"],
+    ] as const) {
+      const earlier = await w.insert(w.s.terms, {
+        name,
+        startsOn,
+        endsOn,
+        requirementsStartOn,
+      });
+      await w.db
+        .insert(w.s.requirementTerms)
+        .values({ requirementId: w.percentage, termId: earlier.id });
+      await w.db.insert(w.s.memberAccountTypes).values({
+        memberId: w.zed.id,
+        termId: earlier.id,
+        accountTypeId: w.actives.id,
+      });
+    }
+    // All attended: one in the term with no day, then one on each side of
+    // Winter's day.
+    for (const day of ["2026-09-01", "2027-01-05", "2027-01-12"]) {
+      await w.meeting(day, "18:00", { decision: "approved" });
+    }
+
+    w.pin(at("2027-04-01"));
+    const { percentage } = await w.standings(w.zed.id);
+    // This term has nine meetings from its day on; Winter adds the one.
+    expect(percentage).toMatchObject({ term: 0, year: 1, allTime: 1 });
+    expect(percentage.attendance).toMatchObject({
+      total: 9,
+      yearTotal: 10,
+      allTimeTotal: 10,
+    });
   });
 
   it("Confirm the weekly summary starts 21 days after the chosen day, not before", async () => {
@@ -400,9 +513,10 @@ describe("Choosing the day", () => {
     const saved = await w.setDay("2027-02-01");
     expect(saved.ok, JSON.stringify(saved)).toBe(true);
     expect(await w.savedDay()).toBe("2027-02-01");
-    const audit = (await w.db.select().from(w.s.auditLog)) as any[];
-    expect(audit.map((a) => a.summary)).toContain(
-      "Changed when a term's requirements start",
+    const summaries = async () =>
+      ((await w.db.select().from(w.s.auditLog)) as any[]).map((a) => a.summary);
+    expect(await summaries()).toContain(
+      "Changed when a term's requirements start, from not chosen to Feb 1, 2027",
     );
 
     // New dates that would leave the saved day outside are refused.
@@ -415,6 +529,149 @@ describe("Choosing the day", () => {
       }),
     );
     expect(await w.savedDay()).toBe("2027-02-01");
+
+    const ok = async (result: Promise<any>) => {
+      const r = await result;
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+    };
+    const longer = { endsOn: "2027-05-15" };
+    await ok(w.setDay("2027-03-01", longer));
+    await ok(w.setDay(null, longer));
+    await ok(w.setDay(null));
+    for (const [name, startsOn, endsOn, requirementsStartOn] of [
+      ["Fall 2027", "2027-08-23", "2027-12-17", "2027-09-13"],
+      ["Spring 2028", "2028-01-18", "2028-05-12", undefined],
+    ]) {
+      await ok(
+        w.terms.createTerm(w.db, w.admin, {
+          name,
+          startsOn,
+          endsOn,
+          requirementsStartOn,
+        }),
+      );
+    }
+    expect(await summaries()).toEqual(
+      expect.arrayContaining([
+        "Changed a term's dates and when its requirements start, from Feb 1, 2027 to Mar 1, 2027",
+        "Changed when a term's requirements start, from Mar 1, 2027 to not chosen",
+        "Changed a term's dates",
+        "Created a term whose requirements start on Sep 13, 2027",
+        "Created a term",
+      ]),
+    );
+  });
+
+  it("Confirm someone with Change chapter settings but not Change term dates can create a term, but not with the day its requirements start", async () => {
+    const w = await world();
+    const officer = await w.person("Sam", "Settings");
+    await w.grant(officer.id, "change-chapter-settings");
+    const fall = {
+      name: "Fall 2027",
+      startsOn: "2027-08-23",
+      endsOn: "2027-12-17",
+    };
+    const names = async () =>
+      ((await w.db.select().from(w.s.terms)) as any[]).map((t) => t.name);
+
+    const refused = await w.terms.createTerm(w.db, officer, {
+      ...fall,
+      requirementsStartOn: "2027-09-13",
+    });
+    expect(refused).toMatchObject({ ok: false, error: "forbidden" });
+    expect(await names()).toEqual(["Spring 2027"]);
+
+    const made = await w.terms.createTerm(w.db, officer, fall);
+    expect(made.ok, JSON.stringify(made)).toBe(true);
+    expect(await names()).toContain("Fall 2027");
+  });
+
+  it("Confirm the reminder to choose the day goes by the requirements switch, not the one for starting terms with a review", async () => {
+    for (const [off, sent] of [
+      ["start-a-term", true],
+      ["requirements", false],
+    ] as const) {
+      const w = await world({ startDay: FIRST, off: [off] });
+      await w.insert(w.s.terms, {
+        name: "Summer 2027",
+        startsOn: "2027-05-17",
+        endsOn: "2027-07-30",
+      });
+      // 14 days before the first day.
+      await w.sweep("2027-05-03");
+      expect(await w.notices("requirements-start-due"), off).toHaveLength(
+        sent ? 1 : 0,
+      );
+      expect(
+        w.subjects().includes("Choose when requirements start in Summer 2027"),
+        off,
+      ).toBe(sent);
+    }
+  });
+
+  it("Confirm the reminder has its own notification setting for Change term dates, and turning it off stops its push and email", async () => {
+    const w = await world({ startDay: FIRST });
+    const { SETTING_KINDS } = await load("@root/server/notifications/kinds.ts");
+    const kind = (id: string) => SETTING_KINDS.find((k: any) => k.id === id);
+    expect(kind("requirements-start-due")).toMatchObject({
+      group: "officers",
+      push: true,
+      email: true,
+      permission: "change-term-dates",
+      feature: "requirements",
+      happenings: ["requirements-start-due"],
+    });
+    expect(kind("new-term").happenings).not.toContain("requirements-start-due");
+
+    const officer = await w.person("Dee", "Dates");
+    await w.grant(officer.id, "change-term-dates");
+    const { loadAccess } = await load("@root/server/permissions/check.ts");
+    const { shownKinds } = await load(
+      "@root/server/notifications/preferences.ts",
+    );
+    const shown = await shownKinds(w.db, await loadAccess(w.db, officer.id));
+    expect(shown).toContain("requirements-start-due");
+    expect(shown).not.toContain("new-term");
+
+    const { setNotificationChoice } = await load(
+      "@root/server/actions/notification-settings.ts",
+    );
+    for (const channel of ["push", "email"]) {
+      const off = await setNotificationChoice(w.db, officer, {
+        kind: "requirements-start-due",
+        channel,
+        on: false,
+      });
+      expect(off.ok, JSON.stringify(off)).toBe(true);
+    }
+    // The admin, who changed nothing, is the one who shows both do go out.
+    for (const { id } of [w.admin, officer]) {
+      await w.insert(w.s.pushSubscriptions, {
+        memberId: id,
+        endpoint: `https://push.example.test/${id}`,
+        p256dh: "key",
+        auth: "auth",
+      });
+    }
+    await w.insert(w.s.terms, {
+      name: "Summer 2027",
+      startsOn: "2027-05-17",
+      endsOn: "2027-07-30",
+    });
+    await w.sweep("2027-05-03");
+
+    const notices = await w.notices("requirements-start-due");
+    expect(notices.map((n) => n.memberId).sort()).toEqual(
+      [w.admin.id, officer.id].sort(),
+    );
+    const queued = ((await w.db.select().from(w.s.outbox)) as any[]).map(
+      (row) => row.key,
+    );
+    for (const n of notices) {
+      const wanted = n.memberId === w.admin.id;
+      expect(queued.includes(`push:${n.id}`)).toBe(wanted);
+      expect(queued.includes(`notification-email:${n.id}`)).toBe(wanted);
+    }
   });
 
   it("Confirm whoever can choose it is reminded 14 and 3 days before the first day and then weekly, until it's chosen", async () => {
@@ -491,8 +748,9 @@ describe("Choosing the day", () => {
 });
 
 describe("Reports before the day", () => {
-  it("Confirm Overview counts members not started and the Member progress file says Not started", async () => {
-    const w = await world();
+  it("Confirm before requirements start, Overview counts members not started and the Member progress file says Not started, never Needs", async () => {
+    // Meetings after the day, so there's something a cell could ask for.
+    const w = await world({ startDay: "2027-03-01" });
     const { loadAccess } = await load("@root/server/permissions/check.ts");
     const { progressReport } = await load("@root/server/progress.ts");
     const { chapterProgress } = await load("@root/lib/chapter-progress.ts");
@@ -525,6 +783,8 @@ describe("Reports before the day", () => {
     for (const name of ["Service", "Meetings", "Attendance"]) {
       expect(zed[name]).toContain("Not started");
       expect(zed[name]).not.toContain("Behind");
+      expect(zed[name]).not.toContain("Needs");
+      expect(zed[name]).not.toContain("Can't meet");
     }
     expect(zed["Behind on"]).toBe("0");
   });
