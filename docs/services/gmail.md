@@ -1,6 +1,6 @@
 # Gmail: sending email and reading bounces
 
-What Gmail does with each request the app makes, from Google's own pages. A mock and its tests should be built from this page.
+What Gmail does with each request the app makes, from Google's own pages. The mock (`server/mocks/gmail.ts`) is built from this page: change both together.
 
 - **Kept true by:** whoever changes the code that makes these calls, in the same PR. The tech lead checks it.
 - **Last checked:** 2026-12-23, by reading each source below. Nothing was sent to Gmail.
@@ -41,7 +41,7 @@ Gmail addresses start with `https://gmail.googleapis.com/gmail/v1/users/me/messa
 For each request, other permissions would also do, such as `gmail.modify` or `https://mail.google.com/` [M2, M13, M21, M22]. With `gmail.metadata` alone, `q` isn't allowed [M13].
 
 **About the answers**
-- Google shows no filled-in answer for any of these. The fields are from its description [M10]. An access token's shape is in [`examples/google-sign-in/token-ok.json`](examples/google-sign-in/token-ok.json).
+- Google shows no filled-in answer for any of these. The fields are from its description [M10]. An access token's shape is in [`token-ok.json`](../../server/mocks/answers/google-sign-in/token-ok.json).
 - A list is newest first [M14], 100 a page unless asked, 500 at most [M13]. **HQ** reads up to 10 pages, then turns the list round to read the oldest first.
 - A message's `payload` is the email taken apart: `mimeType`, `headers`, `body` and `parts`. A body's text is in `body.data` as base64url, unless it was stored apart. Then `body.attachmentId` is there instead [M10].
 - `internalDate` is in milliseconds [M10]. In `q`, `after:` takes seconds, and a plain date would mean midnight Pacific time [M15].
@@ -102,7 +102,7 @@ If `GOOGLE_INTERNAL_CLIENT_ID` or `_SECRET` is missing, **HQ** asks nothing and 
 
 **Holding email.** One email tries again after 15, 30, 60 and then every 120 minutes, or at the time Gmail gave (taken from the `Retry-After` header, the message or the details, if it's less than a day away). An email someone just asked for still gets a try. Once one goes through, the rest follow. The group email's page shows "Gmail isn't taking more email from HQ for now." and "HQ tries again at …", and the System page shows "Emails paused until …".
 
-**Example answer:** [`examples/gmail/error-403-gmail-turned-off.json`](examples/gmail/error-403-gmail-turned-off.json), Google's own [M1]. `tests/integration/email-limit.test.ts` reads a copy of it in `tests/support/service-answers/gmail/`. Google shows examples for `badRequest`, `authError`, `dailyLimitExceeded`, `domainPolicy`, `rateLimitExceeded`, `userRateLimitExceeded` and `backendError` [M1], and no body for a 429.
+**Example answers** are in [`server/mocks/answers/gmail/`](../../server/mocks/answers/gmail/), one file for each case. The mock, the tests and this page use the same files, and [the list of examples](examples/README.md) says which are Google's own. Google shows examples for `badRequest`, `authError`, `dailyLimitExceeded`, `domainPolicy`, `rateLimitExceeded`, `userRateLimitExceeded` and `backendError` [M1], and no body for a 429.
 
 ### Reading
 
@@ -192,16 +192,16 @@ Diagnostic-Code: smtp; 426 connection timed out
 - **Whether `from:mailer-daemon` finds every notice,** and how soon after it arrives.
 - **What Google's own notices look like as a whole,** including the headers HQ reads to tell they're Google's. *Find out, with the two above:* send to addresses that don't exist at Gmail and elsewhere, and keep the notices with made-up names.
 
-## What a mock has to be able to do
+## The mock
 
-- **Send:** keep the email so a test can read it, and answer 200. Also: 400 for one address, 401, each 403, each 429, 500, 503, 504 and no answer.
-- **Lost answer:** keep the email, then answer 504 or nothing. This is the only way to see whether it goes twice.
-- **Late limit:** answer 200 for a while past the limit, then 429.
-- **Bounce:** put a notice in the inbox or in spam: `5.1.1`, `4.2.2`, `5.7.1`, two people of whom one is `delayed`, a report kept as an attachment, a notice from another mail system, and the Sent copy it's about.
-- **Access:** the refresh token ends, the secret is wrong, a permission is missing.
-- **Pages:** more than one page of notices.
+`server/mocks/gmail.ts`, on the dev site and on a computer with `APP_MOCKS=1`. Its page is `/test/mocks`.
 
-Until the unknowns are settled, those answers in a mock are guesses, and their tests should say so.
+- **It takes an email as this page says Gmail does,** and refuses one with no recipient, a malformed one, more than 500 of them, too many bytes, or past the limits a minute and a day. Every request counts toward the minute at the cost in the table above, reads included.
+- **It plays:** refused, permission missing, access ended, too fast, service down, no answer, a lost answer (the email is kept), the sending limit, the project's limit, Gmail turned off, sign-in refused, and a wrong client secret. For the next call, or until changed.
+- **Bounces:** `5.1.1`, `4.2.2` and `5.7.1`, in the inbox or in spam, with the report in the notice or as an attachment.
+- **It doesn't play yet:** a limit that shows late, a notice about two people, a delayed one, and one from another mail system. Tests of the reading code cover the last three.
+
+**Guesses in it,** until the unknowns above are settled: a malformed address is refused at once, the `Message-ID` we set is kept, `after:` includes its second, an empty search leaves out `messages`, a 401 for a wrong secret, and the bodies for a missing permission, a 404 and the sending limit.
 
 ## To find out once, with one real test account
 

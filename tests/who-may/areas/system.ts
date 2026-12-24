@@ -31,6 +31,46 @@ const scheduled: Line = {
   })),
 };
 
+/** What the mocks' page does: `sent` is its form. */
+const mocksPage = (
+  name: keyof typeof import("@/app/test/mocks/actions.ts"),
+  sent: Record<string, string> = {},
+): Line => ({
+  who: "anyone on the dev site or a computer with mocks, and nobody in the live app",
+  input: () => ({}),
+  call: async (_w, _asker, input) => {
+    const { mockSettings } = await import("@/server/mocks/settings.ts");
+    const { loadMocks } = await import("@/server/mocks/load.ts");
+    const actions = await import("@/app/test/mocks/actions.ts");
+    const settings = (input as { on?: true }).on
+      ? { ...mockSettings(), APP_STAND_IN: "1", APP_MOCKS: "1" }
+      : {};
+    const before = { ...process.env };
+    Object.assign(process.env, settings);
+    const form = new FormData();
+    for (const [field, value] of Object.entries(sent)) form.set(field, value);
+    try {
+      await actions[name](form);
+      return true;
+    } catch (error) {
+      const { digest = "", message } = error as Error & { digest?: string };
+      // It looked for the email, so they were let in.
+      if (message === "There's no such email.") return true;
+      if (digest === "NEXT_HTTP_ERROR_FALLBACK;404") return false;
+      throw error;
+    } finally {
+      await (await loadMocks())?.settled();
+      for (const key of Object.keys(settings)) {
+        if (before[key] === undefined) delete process.env[key];
+        else process.env[key] = before[key];
+      }
+    }
+  },
+  allowed: [{ as: "signed-out", input: () => ({ on: true }) }],
+  refused: ["signed-out", "admin"],
+  saysYes: (answer) => answer === true,
+});
+
 const emailLink = (w: World, member: string) =>
   w.unsubscribe(member, "event-reminder");
 const byEmailLink = (as: "param" | "input"): Line => {
@@ -190,6 +230,17 @@ export default {
       },
     ],
   },
+  "/test/mocks/actions.setAnswer": mocksPage("setAnswer", {
+    service: "gmail",
+    answer: "refused",
+  }),
+  "/test/mocks/actions.connectSending": mocksPage("connectSending"),
+  "/test/mocks/actions.bounceEmail": mocksPage("bounceEmail", {
+    id: "made-up",
+    why: "blocked",
+  }),
+  "/test/mocks/actions.deliverNow": mocksPage("deliverNow", { id: "made-up" }),
+  "/test/mocks/actions.runDaily": mocksPage("runDaily"),
   "GET /test/whoami": {
     who: "anyone on a test server, and nobody in the live app",
     input: () => ({}),

@@ -506,7 +506,7 @@ Copy `.env.example` to `.env.local` in the main checkout and fill in only what y
 |---|---|
 | Anything with the database | `DATABASE_URL` and `DATABASE_URL_UNPOOLED`, from Neon's `aposdsu-app-dev` |
 | Signing in | `BETTER_AUTH_SECRET`, any random value of your own, and `BETTER_AUTH_URL=http://localhost:3000` |
-| Background jobs | The four `QSTASH_` values that `npx @upstash/qstash-cli dev` prints |
+| Email and background jobs, with no outside account | `APP_MOCKS=1`, and a database on this computer. Mocks answer for Gmail and QStash, with their own keys, and `/test/mocks` has the inbox and what each one answers. The app won't start with it beside a real push, GitHub, Google or R2 key, so take those out while you use it |
 | Uploaded files | A second R2 token of your own, limited to `aposdsu-app-files-dev`, and `R2_BUCKET=aposdsu-app-files-dev` |
 | The design file | `DESIGN_PASSWORD`, anything you like |
 
@@ -518,7 +518,7 @@ You may see these in the code. Don't add them to Vercel.
 
 - **Set by the host:** `VERCEL`, `VERCEL_ENV` and the `VERCEL_GIT_` names from Vercel, the `GITHUB_` names from GitHub Actions (except the three `GITHUB_APP_` ones above), and `NODE_ENV`, `NEXT_RUNTIME` and `PORT`.
 - **Set by the app's own settings as it's built:** `APP_STAND_IN`, which keeps the made-up messages service out of the live site.
-- **Test only:** `APP_SWITCHES`, `APP_TEST_PAGES`, `GOOGLE_TEST_URL`, `GITHUB_TEST_URL`, `NEON_API_URL`, `R2_TEST_URL` and `LINK_TEST_ADDRESS`. The live site refuses to start if one of them is set. The tests also set `TEST_DATABASE_FOLDER`, `TEST_WORKER_INDEX`, `FAKE_GITHUB_PRIVATE_KEY`, `BOX_COLOR`, `MESSAGES_PORT`, `MESSAGES_STATE` and the names starting with `E2E_`.
+- **Test only:** `APP_MOCKS`, `APP_SWITCHES`, `APP_TEST_PAGES`, `GOOGLE_TEST_URL`, `GITHUB_TEST_URL`, `NEON_API_URL`, `R2_TEST_URL` and `LINK_TEST_ADDRESS`. The live site refuses to start if one of them is set. The tests also set `TEST_DATABASE_FOLDER`, `TEST_WORKER_INDEX`, `FAKE_GITHUB_PRIVATE_KEY`, `BOX_COLOR`, `MESSAGES_PORT`, `MESSAGES_STATE` and the names starting with `E2E_`.
 - **Preview only:** `PREVIEW_DATABASE` is the name of the preview's own database, and `OPEN_PULL_REQUESTS` lists the pull requests whose databases to keep. The preview job sets both for each build.
 
 ## Adding or removing a variable

@@ -5,6 +5,7 @@ import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { hiddenGoogleCalendars, members, signInMethods } from "../db/schema.ts";
 import { googleUrl } from "./urls.ts";
+import { outsideFetch } from "../mocks/outside.ts";
 
 // A member's own Google Calendar: connected
 // through the external "members" project with Better Auth, which keeps the
@@ -133,7 +134,7 @@ export async function loadOwnEvents(
   }
 
   const env = deps.env ?? process.env;
-  const fetchFn = deps.fetch ?? fetch;
+  const fetchFn = deps.fetch ?? outsideFetch;
   const signal = AbortSignal.timeout(deps.timeoutMs ?? TIMEOUT_MS);
   const get = async <T>(url: string, token: string, schema: z.ZodType<T>) => {
     const response = await fetchFn(googleUrl(url, env), {
@@ -332,7 +333,7 @@ export async function primaryCalendarUser(
   deps: MemberGoogleDeps = {},
 ) {
   const env = deps.env ?? process.env;
-  const response = await (deps.fetch ?? fetch)(
+  const response = await (deps.fetch ?? outsideFetch)(
     googleUrl(`${CALENDAR_LIST_URL}?minAccessRole=owner&maxResults=250`, env),
     {
       headers: { Authorization: `Bearer ${accessTokenValue}` },

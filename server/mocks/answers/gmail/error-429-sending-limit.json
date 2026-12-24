@@ -1,0 +1,13 @@
+{
+  "error": {
+    "errors": [
+      {
+        "domain": "usageLimits",
+        "reason": "rateLimitExceeded",
+        "message": "Too many requests: User-rate limit exceeded (Mail sending)"
+      }
+    ],
+    "code": 429,
+    "message": "Too many requests: User-rate limit exceeded (Mail sending)"
+  }
+}

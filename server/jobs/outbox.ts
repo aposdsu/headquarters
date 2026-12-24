@@ -160,6 +160,9 @@ export function madeProgress(): void {
   if (delivery) delivery.progress = true;
 }
 
+/** Runs `work` as part of no delivery, though one may have started it. */
+export const outsideDelivery = <T>(work: () => T): T => running.exit(work);
+
 // Transactions that queued work, so defineAction knows to ask for a delivery
 // once they commit.
 const queuedIn = new WeakSet<object>();

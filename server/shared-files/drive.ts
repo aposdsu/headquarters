@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { googleUrl } from "../google/urls.ts";
 import { EmailVerified } from "../google/verified.ts";
+import { outsideFetch } from "../mocks/outside.ts";
 
 // HQ's reads and one change in Google Drive for shared files. Each call is
 // one the member's own request waits for, made with the short-lived
@@ -70,7 +71,7 @@ export async function readDriveFile(
   id: string,
   access: DriveAccess,
   resourceKey?: string | null,
-  fetcher: typeof fetch = fetch,
+  fetcher: typeof fetch = outsideFetch,
 ): Promise<DriveFile | "not-found" | "trashed" | "unavailable"> {
   const url = new URL(googleUrl(`${DRIVE}/${encodeURIComponent(id)}`));
   url.searchParams.set(
@@ -111,7 +112,7 @@ export async function readDriveFile(
 /** The address the token signs in, or null when Google doesn't say or vouch for it. */
 export async function readSignedInAddress(
   token: string,
-  fetcher: typeof fetch = fetch,
+  fetcher: typeof fetch = outsideFetch,
 ): Promise<string | null> {
   try {
     const response = await fetcher(googleUrl(USERINFO), {
@@ -132,7 +133,7 @@ export async function readSignedInAddress(
 export async function shareWithAnyone(
   id: string,
   token: string,
-  fetcher: typeof fetch = fetch,
+  fetcher: typeof fetch = outsideFetch,
 ): Promise<boolean> {
   try {
     const response = await fetcher(

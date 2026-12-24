@@ -1,0 +1,15 @@
+{
+  "error": {
+    "errors": [
+      {
+        "domain": "global",
+        "reason": "badRequest",
+        "message": "Sorting is not supported for queries with fullText terms. Results are always in descending relevance order.",
+        "locationType": "parameter",
+        "location": "orderBy"
+      }
+    ],
+    "code": 400,
+    "message": "Sorting is not supported for queries with fullText terms. Results are always in descending relevance order."
+  }
+}

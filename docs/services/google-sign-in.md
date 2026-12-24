@@ -66,7 +66,7 @@ What Google does when someone signs in with it, and when an account is connected
 
 **What comes back** [G1]: `access_token`, `expires_in` in seconds, `id_token`, `scope`, `token_type`, and `refresh_token` only when we asked for offline access. **`scope` is what they allowed,** and the only place that says so [G3].
 
-**The `id_token`** says who it is. Example claims: `examples/google-sign-in/id-token-claims.json`.
+**The `id_token`** says who it is. Example claims: `server/mocks/answers/google-sign-in/id-token-claims.json`.
 - `sub` never changes for a person. The email address can, so Google says never to use it to recognize someone [G1].
 - It doesn't need its signature checked when it came straight from Google in this answer [G1].
 
@@ -74,7 +74,7 @@ What Google does when someone signs in with it, and when an account is connected
 
 ## Request 3: a new access token
 
-`POST https://oauth2.googleapis.com/token` with `grant_type=refresh_token`, `refresh_token`, `client_id` and `client_secret` [G2]. The answer is like request 2's, without a new refresh token: `examples/google-sign-in/token-ok.json`.
+`POST https://oauth2.googleapis.com/token` with `grant_type=refresh_token`, `refresh_token`, `client_id` and `client_secret` [G2]. The answer is like request 2's, without a new refresh token: `server/mocks/answers/google-sign-in/token-ok.json`.
 
 **When a refresh token stops working** [G5]:
 - The person took the access away

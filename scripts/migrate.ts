@@ -30,6 +30,11 @@ import {
   previewDatabase,
   verifiedAddress,
 } from "../server/db/address.ts";
+import {
+  connectSendingAccount,
+  isSendingAccountConnected,
+} from "../server/mocks/sending-account.ts";
+import { mockSettings } from "../server/mocks/settings.ts";
 import { siteOf } from "../server/site.ts";
 import { fillDevSite } from "./dev-database.ts";
 import { applyMigrations } from "./migrations.ts";
@@ -65,7 +70,14 @@ try {
   const chair = await addChairRoleAsSystemAdmin(db, {});
   if (chair.ok && chair.data.added)
     console.log("Added the starter Chair role.");
-  if (siteOf() === "dev") console.log(await fillDevSite(db));
+  if (siteOf() === "dev") {
+    console.log(await fillDevSite(db));
+    const settings = mockSettings();
+    if (!(await isSendingAccountConnected(db, settings))) {
+      await connectSendingAccount(db, settings);
+      console.log("Connected the made-up sending account.");
+    }
+  }
 } finally {
   await client.end();
 }

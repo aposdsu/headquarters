@@ -6,12 +6,14 @@ import {
 } from "./server/errors.ts";
 import { checkTestSettings } from "./server/features/startup.ts";
 import { cleanConsole } from "./server/log.ts";
+import { setUpMocks } from "./server/mocks/set-up.ts";
 
 const errors = createErrorClient(process.env);
 
 // Runs once when a server starts, before it handles requests.
-export function register() {
+export async function register() {
   checkTestSettings(process.env);
+  if (process.env.NEXT_RUNTIME === "nodejs") await setUpMocks();
   if (process.env.NODE_ENV === "production") cleanConsole();
   if (process.env.NEXT_RUNTIME === "nodejs" && isLive(process.env)) {
     watchBackgroundFailures(errors);

@@ -1,3 +1,4 @@
+import { isMadeUp } from "../mocks/on.ts";
 import { siteOf } from "../site.ts";
 
 type Env = Record<string, string | undefined>;
@@ -30,6 +31,7 @@ const TEST_ONLY = [
   "LINK_TEST_ADDRESS",
   "APP_TEST_PAGES",
   "APP_SWITCHES",
+  "APP_MOCKS",
 ] as const;
 
 /** The test-only settings that are set here. Names only, never values. */
@@ -48,13 +50,27 @@ const REACHES_PEOPLE: [key: string, mock: string | null][] = [
   ["VAPID_PRIVATE_KEY", null],
 ];
 
-/** Refuses to start the dev site with a key that could reach someone real. */
-function checkDevSite(env: Env): void {
-  for (const [key, mock] of REACHES_PEOPLE) {
-    if (!env[key]) continue;
+/** The dev site keeps files in a real bucket of its own; a computer with mocks has none. */
+const FILES: (typeof REACHES_PEOPLE)[number] = [
+  "R2_SECRET_ACCESS_KEY",
+  "R2_TEST_URL",
+];
+
+/**
+ * Refuses to start where mocks are on, the dev site or a computer with
+ * APP_MOCKS=1, with a key that could reach someone real.
+ */
+export function checkNoRealKeys(env: Env): void {
+  const isDevSite = siteOf(env) === "dev";
+  const place = isDevSite ? "Vercel's Preview environment" : ".env.local";
+  for (const [key, mock] of isDevSite
+    ? REACHES_PEOPLE
+    : [...REACHES_PEOPLE, FILES]) {
+    // A server can come past here twice, with the mocks' own keys by then.
+    if (!env[key] || isMadeUp(env[key])) continue;
     if (mock && env.APP_TEST_PAGES === "1" && env[mock]) continue;
     throw new Error(
-      `The dev site won't start with ${key}, which reaches a real service. ${mock ? `Take it out of Vercel's Preview environment, or set APP_TEST_PAGES=1 and ${mock} so it goes to the mock.` : "Take it out of Vercel's Preview environment."}`,
+      `${isDevSite ? "The dev site" : "HQ with APP_MOCKS=1"} won't start with ${key}, which reaches a real service. Take it out of ${place}${mock ? `, or set APP_TEST_PAGES=1 and ${mock} so it goes to the mock` : ""}.`,
     );
   }
 }
@@ -66,7 +82,7 @@ function checkDevSite(env: Env): void {
  * values. Called from instrumentation.ts.
  */
 export function checkTestSettings(env: Env): void {
-  if (siteOf(env) === "dev") checkDevSite(env);
+  if (siteOf(env) === "dev") checkNoRealKeys(env);
   if (env.VERCEL_ENV !== "production") return;
   const missing = REQUIRED_IN_PRODUCTION.filter((name) => !env[name]);
   if (missing.length > 0) {
