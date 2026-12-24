@@ -11,6 +11,7 @@ import {
   INVITE_BATCH_KIND,
   INVITE_EMAIL_KIND,
   invitationLink,
+  invitationMark,
   invitationToSend,
   markNotSent,
   markSent,
@@ -39,8 +40,9 @@ export function inviteEmail(input: {
   to: { name: string; address: string };
   url: string;
   until: string;
+  mark?: Email["mark"];
 }): Email {
-  const { app, chapter, inviter, to, url, until } = input;
+  const { app, chapter, inviter, to, url, until, mark } = input;
   const intro = `${inviter} invited you to ${app}, ${chapter}'s app for events, credit and dues.`;
   const after = `This link works until ${until}. If you weren't expecting this email, you can ignore it.`;
   return {
@@ -50,6 +52,7 @@ export function inviteEmail(input: {
     text: `${intro}\n\nAccept the invitation: ${url}\n`,
     html: `<p>${escapeHtml(intro)}</p>\n<p>${link(url, "Accept invitation")}</p>`,
     footer: after,
+    ...(mark && { mark }),
   };
 }
 
@@ -124,6 +127,7 @@ async function emailInvitation(
         inviter: await inviterName(db, row.invitedBy),
         to: { name: memberName(row), address: row.address },
         url: invitationLink(token),
+        mark: invitationMark(token),
         until: formatChapterTime(ends, settings.timeZone, "EEE, MMM d"),
       }),
     ],

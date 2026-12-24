@@ -21,7 +21,10 @@ import { InvitationsView, type InvitationItem } from "./invitations-view";
 // someone.
 export const instant = false;
 /** Why one wasn't sent, so an officer knows whether sending it again will work. */
-const NOT_SENT: Record<NotSentReason | "unknown", string> = {
+const NOT_SENT: Record<
+  Exclude<NotSentReason, "not-delivered"> | "unknown",
+  string
+> = {
   unknown: "",
   removed: "They weren't in the chapter that day.",
   bouncing: "Their email was bouncing.",
@@ -64,8 +67,8 @@ export default async function InvitationsPage() {
   const day = (at: Date) => formatChapterTime(at, settings.timeZone, "MMM d");
   // Why one wasn't sent can be that they'd been removed, which only whoever
   // sees the Removed tab may know.
-  const why = (r: (typeof rows)[number]) =>
-    r.notSentReason === "removed" && removed === null ? null : r.notSentReason;
+  const why = (reason: keyof typeof NOT_SENT | null) =>
+    reason === "removed" && removed === null ? null : reason;
   const goingOut = rows.filter((r) => r.state === "going-out");
   const held = goingOut.find((r) => r.sentAt > now());
   const due = goingOut.filter((r) => r.sentAt <= now()).length;
@@ -79,15 +82,18 @@ export default async function InvitationsPage() {
     notSent:
       r.state !== "not-sent"
         ? null
-        : r.notSentReason === "email-changed"
-          ? NOT_SENT[r.notSentReason]
-          : [
-              // Before the day it was due, it's the day they were imported.
-              `Not sent ${day(r.sentAt > now() ? r.createdAt : r.sentAt)}.`,
-              NOT_SENT[why(r) ?? "unknown"],
-            ]
-              .filter(Boolean)
-              .join(" "),
+        : r.notSentReason === "not-delivered"
+          ? `Gmail couldn't deliver it on ${day(r.sentAt)}. It may go through now.`
+          : r.notSentReason === "email-changed"
+            ? NOT_SENT[r.notSentReason]
+            : [
+                // Before the day it was due, it's the day they were imported.
+                `Not sent ${day(r.sentAt > now() ? r.createdAt : r.sentAt)}.`,
+                NOT_SENT[why(r.notSentReason) ?? "unknown"],
+              ]
+                .filter(Boolean)
+                .join(" "),
+    hasLink: r.notSentReason === "not-delivered",
     goesOut:
       r.state !== "going-out"
         ? null

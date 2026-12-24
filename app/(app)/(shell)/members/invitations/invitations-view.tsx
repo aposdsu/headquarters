@@ -42,6 +42,8 @@ export type InvitationItem = {
   bounced: string | null;
   /** "Not sent Jan 1. Their link had run out.", or null. */
   notSent: string | null;
+  /** Not sent, but its email left HQ with a link in it. */
+  hasLink: boolean;
   /** "Goes out Jan 1" or, from that day on, "Due Jan 1", until its email goes. */
   goesOut: string | null;
   /** "Mar 12". */
@@ -209,7 +211,7 @@ export function InvitationsView({
           sentOrWaits(
             result.data,
             result.email,
-            item.state === "not-sent"
+            item.state === "not-sent" && !item.hasLink
               ? `Invitation sent to ${item.email}.`
               : "Sent a new invitation. The old link no longer works.",
           ),

@@ -23,6 +23,11 @@ export type Notice = {
   otherReasons: string[];
   /** False when it holds no reason at all that HQ can read. */
   understood: boolean;
+  /**
+   * It gave up on whoever the email was for, for a reason other than their
+   * address. A notice that's only words says so in its subject.
+   */
+  notDelivered: boolean;
 };
 
 /** As much of a report, or of a notice's own text, as is read. Most take a few KB. */
@@ -74,6 +79,8 @@ export function readNotice(message: Part): Notice {
         p.code !== null && !isBadAddress(p.code) ? [p.code] : [],
       ),
       understood: people.some((p) => p.code !== null),
+      notDelivered:
+        failed.length > 0 && !failed.some((p) => isBadAddress(p.code)),
     };
   }
   // No fields: the notice names someone, and its text quotes the other server.
@@ -90,16 +97,23 @@ export function readNotice(message: Part): Notice {
       ).map(tidy),
     ),
   ];
+  const saysFailure = /\(failure\)\s*$/i.test(header(message, "Subject") ?? "");
   const codes = answers(text);
   const other = codes.find((code) => !isBadAddress(code));
   if (other !== undefined) {
-    return { badAddresses: [], otherReasons: [other], understood: true };
+    return {
+      badAddresses: [],
+      otherReasons: [other],
+      understood: true,
+      notDelivered: saysFailure,
+    };
   }
   const isClear = named.length === 1 && codes.length > 0;
   return {
     badAddresses: isClear ? named : [],
     otherReasons: [],
     understood: isClear,
+    notDelivered: saysFailure && !isClear,
   };
 }
 
