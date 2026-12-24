@@ -51,10 +51,12 @@ export const ChangePasswordForm = startsAfresh(OpenChangePasswordForm);
 function OpenChangePasswordForm({
   email,
   hasPassword,
+  hasGoogle,
 }: {
   email: string;
   /** False for a member who connected Google first: they set a password, with no current one to give. */
   hasPassword: boolean;
+  hasGoogle: boolean;
 }) {
   const router = useRouter();
   const empty = { current: "", password: "", confirm: "" };
@@ -175,7 +177,7 @@ function OpenChangePasswordForm({
       <p className={cn("-mt-2 text-fg-muted", TYPE.small)}>
         {hasPassword
           ? "Changing it signs you out of HQ on your other devices."
-          : "Then you can sign in with your email and this password, as well as with Google."}
+          : `Then you can sign in with your email and this password${hasGoogle ? ", as well as with Google" : ""}.`}
       </p>
       {(failed || problems.length > 1) && (
         <Flash variant="danger" className="mt-4">

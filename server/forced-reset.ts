@@ -1,26 +1,34 @@
-import { and, eq, isNull, lt, or, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { BASE_ERROR_CODES } from "better-auth";
 import { APIError, type createAuthMiddleware } from "better-auth/api";
 import { RESET_REQUIRED } from "../lib/sign-in.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import { accounts, members, sessions, signInMethods } from "./db/schema.ts";
+import { hasGoogleSignIn } from "./email-change.ts";
 import { SIGN_IN_PROVIDER } from "./google/sign-in.ts";
 import { checksCode } from "./sign-in-limits.ts";
-import { finishesPasswordSignIn, waitingAccount } from "./two-step-auth.ts";
+import { backFromGoogle, waitingAccount } from "./two-step-auth.ts";
 
-/** Why a member has no password to reset. */
-export type ResetBlock = "google-only" | "never-signed-in" | "no-password";
+/** Why there's nothing an officer could reset. */
+export type ResetBlock = "never-signed-in" | "nothing-set";
+
+export type ResetOffer = {
+  /** Null when there is something to reset. */
+  blocked: ResetBlock | null;
+  /** Whether the member signs in with Google: as well as a password, or only. */
+  google: "too" | "only" | null;
+};
 
 /**
- * Why an officer can't reset this member's password, or null when they can.
- * An account is made when someone accepts their invitation, so a member
- * without one has never signed in.
+ * What an officer's reset would do to how this member signs in. An account is
+ * made when someone accepts their invitation, so a member without one has
+ * never signed in.
  */
-export async function resetBlockedBy(
+export async function resetOffer(
   db: Database,
   memberId: string,
-): Promise<ResetBlock | null> {
+): Promise<ResetOffer> {
   const rows = await db
     .select({
       accountId: members.accountId,
@@ -29,19 +37,23 @@ export async function resetBlockedBy(
     .from(members)
     .leftJoin(signInMethods, eq(signInMethods.userId, members.accountId))
     .where(eq(members.id, memberId));
-  if (!rows[0]?.accountId) return "never-signed-in";
+  if (!rows[0]?.accountId) return { blocked: "never-signed-in", google: null };
   const has = (provider: string) => rows.some((r) => r.provider === provider);
-  if (has("credential")) return null;
-  return has(SIGN_IN_PROVIDER) ? "google-only" : "no-password";
+  const password = has("credential");
+  if (has(SIGN_IN_PROVIDER)) {
+    return { blocked: null, google: password ? "too" : "only" };
+  }
+  return { blocked: password ? null : "nothing-set", google: null };
 }
 
 type HookContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
 
 /**
  * The stored password (its hash) as each sign-in began, by the request. It's
- * kept only here, until the request ends, and never written anywhere.
+ * kept only here, until the request ends, and never written anywhere. Null for
+ * an account with none.
  */
-const began = new WeakMap<Request, string>();
+const began = new WeakMap<Request, string | null>();
 
 async function storedPassword(db: Database, accountId: string) {
   const [method] = await db
@@ -57,14 +69,13 @@ async function storedPassword(db: Database, accountId: string) {
 }
 
 /**
- * Better Auth's before hook for the code after a password: remembers the
- * password it followed, as `refuseForcedReset` does for the password itself.
+ * Better Auth's before hook for the code that finishes a sign-in: remembers the
+ * account's password, as `refuseForcedReset` does for the password itself.
  */
 export async function rememberPassword(db: Database, ctx: HookContext) {
-  if (!ctx.request || !(await finishesPasswordSignIn(ctx))) return;
+  if (!ctx.request || !checksCode(ctx.path)) return;
   const accountId = await waitingAccount(ctx);
-  const hash = accountId && (await storedPassword(db, accountId));
-  if (hash) began.set(ctx.request, hash);
+  if (accountId) began.set(ctx.request, await storedPassword(db, accountId));
 }
 
 /**
@@ -114,19 +125,21 @@ const resetRequired = () =>
     code: RESET_REQUIRED,
   });
 
+/** The sign-in page's own words for a sign-in with Google that didn't work. */
+const googleRefused = () =>
+  new APIError("UNAUTHORIZED", { code: "signed_out_meanwhile" });
+
 /**
  * Better Auth's hook after a session is saved: notes when the account signed
- * in, or ends the session if the password changed or was reset meanwhile.
+ * in, or ends the session if what it began with stopped counting meanwhile.
  *
- * - A sign-in with a password, or the code after one, can have begun with the
- *   password before a new one. The new one is saved before the sessions end,
- *   so a session saved too late to be ended there finds it here.
- * - It can also have begun before an officer reset the password. A reset takes
- *   the account before it ends the sessions, so this waits for one being saved.
- * - Changing the password and setting up two-step sign-in replace the session
- *   of someone signed in, which a reset can have ended meanwhile.
- *
- * Google sign-in doesn't use the password, so it carries on.
+ * - A new password, compared with the one the sign-in began with. It's saved
+ *   before the sessions end, so a session saved too late to be ended there
+ *   finds it here.
+ * - Google sign-in disconnected, by a new password or a change of email.
+ * - An officer's reset, until a new password is set: no session is kept, one
+ *   that replaces a signed-in member's included. A reset takes the account
+ *   before it ends the sessions, so this waits for one being saved.
  */
 export async function recordSignIn(
   db: Database,
@@ -135,25 +148,24 @@ export async function recordSignIn(
 ) {
   const end = () => db.delete(sessions).where(eq(sessions.id, session.id));
   const password = ctx?.path === "/sign-in/email";
-  const code = !!ctx && (await finishesPasswordSignIn(ctx));
+  const google = !!ctx && backFromGoogle(ctx);
 
   const before = ctx?.request && began.get(ctx.request);
-  if (before && before !== (await storedPassword(db, session.userId))) {
+  const newPassword =
+    before !== undefined &&
+    before !== (await storedPassword(db, session.userId));
+  if (newPassword || (google && !(await hasGoogleSignIn(db, session.userId)))) {
     await end();
-    throw password ? wrongPassword() : signInAgain();
+    throw google ? googleRefused() : password ? wrongPassword() : signInAgain();
   }
 
-  const { passwordResetForcedAt: forcedAt } = accounts;
-  const replaced = ctx?.context.session?.session.createdAt;
   const [signedIn] = await db
     .update(accounts)
     .set({ lastSignedInAt: now() })
     .where(
       and(
         eq(accounts.id, session.userId),
-        password || code
-          ? isNull(forcedAt)
-          : replaced && or(isNull(forcedAt), lt(forcedAt, new Date(replaced))),
+        isNull(accounts.passwordResetForcedAt),
       ),
     )
     .returning({ id: accounts.id });
@@ -161,11 +173,11 @@ export async function recordSignIn(
   await end();
   // Better Auth turns two-step sign-in on before it replaces the session, and
   // checks the app off after, so stopping here would leave it half set up.
-  if (replaced && !password && checksCode(ctx.path)) {
+  if (ctx?.context.session && checksCode(ctx.path)) {
     await db
       .update(accounts)
       .set({ twoFactorEnabled: false })
       .where(eq(accounts.id, session.userId));
   }
-  throw password ? resetRequired() : signInAgain();
+  throw google ? googleRefused() : password ? resetRequired() : signInAgain();
 }

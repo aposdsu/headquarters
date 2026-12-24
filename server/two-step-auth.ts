@@ -43,8 +43,6 @@ type HookContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
 const TWO_FACTOR_COOKIE = "two_factor";
 /** How long that step lasts, as Better Auth's own: 10 minutes. */
 const STEP_SECONDS = 10 * 60;
-/** How the name of a sign-in waiting for its code starts when Google began it. */
-const FROM_GOOGLE = "2fa-google-";
 
 const notFound = () => new APIError("NOT_FOUND");
 
@@ -59,15 +57,13 @@ export async function waitingAccount(ctx: HookContext): Promise<string | null> {
   return waiting.value;
 }
 
-/** Whether this request is the code after a password, which finishes a sign-in. */
-export async function finishesPasswordSignIn(
-  ctx: HookContext,
-): Promise<boolean> {
-  if (!checksCode(ctx.path)) return false;
-  const cookie = ctx.context.createAuthCookie(TWO_FACTOR_COOKIE);
-  const identifier = await ctx.getSignedCookie(cookie.name, ctx.context.secret);
-  return !!identifier && !identifier.startsWith(FROM_GOOGLE);
-}
+/** Whether this is Google sending someone back, signed in or connected. */
+export const backFromGoogle = (ctx: {
+  path?: string;
+  params?: Record<string, string | undefined>;
+}) =>
+  ctx.path === `/callback/${SIGN_IN_PROVIDER}` ||
+  (ctx.path === "/callback/:id" && ctx.params?.id === SIGN_IN_PROVIDER);
 
 /** Whoever is asking: the signed-in account, or one signing in. */
 async function askingAccount(ctx: HookContext): Promise<string | null> {
@@ -192,7 +188,7 @@ async function askAfterGoogle(db: Database, ctx: HookContext) {
   const cookie = ctx.context.createAuthCookie(TWO_FACTOR_COOKIE, {
     maxAge: STEP_SECONDS,
   });
-  const identifier = `${FROM_GOOGLE}${generateRandomString(20)}`;
+  const identifier = `2fa-${generateRandomString(20)}`;
   const expiresAt = new Date(now().getTime() + STEP_SECONDS * 1000);
   await ctx.context.internalAdapter.createVerificationValue({
     value: made.user.id,
@@ -457,10 +453,7 @@ export function hqTwoStep(db: Database) {
     hooks: {
       after: [
         {
-          matcher: (ctx) =>
-            ctx.path === `/callback/${SIGN_IN_PROVIDER}` ||
-            (ctx.path === "/callback/:id" &&
-              ctx.params?.id === SIGN_IN_PROVIDER),
+          matcher: backFromGoogle,
           handler: createAuthMiddleware((ctx) => askAfterGoogle(db, ctx)),
         },
       ],

@@ -49,7 +49,9 @@ import {
   TOKEN_URL,
 } from "./google/member-calendar.ts";
 import { ADDING_SCOPE, addingSwitchedOn } from "./google/member-copies.ts";
+import { googleConnected } from "./google/connected.ts";
 import {
+  endGoogleSignIn,
   googleSignInUser,
   SIGN_IN_PROVIDER,
   SIGN_IN_SCOPES,
@@ -140,14 +142,15 @@ export function authOptions(db: Database) {
       },
       // A new password signs out every device.
       revokeSessionsOnPasswordReset: true,
-      // A new password ends a reset an officer forced, and push on the
-      // devices it signed out.
+      // A new password ends a reset an officer forced, Google sign-in, and
+      // push on the devices it signed out.
       onPasswordReset: async ({ user }) => {
         await transactionThenDeliver(db, async (tx) => {
           await tx
             .update(accounts)
             .set({ passwordResetForcedAt: null })
             .where(eq(accounts.id, user.id));
+          await endGoogleSignIn(tx, user.id);
           await endSessions(tx, user.id);
           await forgetWrongPasswords(tx, user.email);
           await forgetCodesForNewPassword(tx, user.id);
@@ -225,6 +228,7 @@ export function authOptions(db: Database) {
             await tellOfNewPassword(db, account, ctx);
             return { data: { ...account, idToken: null } };
           },
+          after: (account) => googleConnected(db, account),
         },
         update: {
           before: async (account, ctx) => {
@@ -343,7 +347,12 @@ type HookContext = Parameters<typeof systemAdminRules>[1];
 async function rememberWhatStarted(ctx: HookContext) {
   if (ctx.path !== "/sign-in/social" && ctx.path !== "/link-social") return;
   const { provider } = (ctx.body ?? {}) as { provider?: unknown };
-  await addOAuthServerContext({ startedFor: provider });
+  const session =
+    ctx.path === "/link-social" ? await getSessionFromCtx(ctx) : null;
+  await addOAuthServerContext({
+    startedFor: provider,
+    sessionId: session?.session.id,
+  });
 }
 
 /** What was started, if it was `provider`'s. */

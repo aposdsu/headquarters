@@ -21,7 +21,6 @@ import {
   memberAccountTypes,
   members,
   profileAnswers,
-  signInMethods,
   storedFiles,
   systemGrants,
   terms,
@@ -62,6 +61,8 @@ import {
   listProfileFields,
   type ProfileField,
 } from "../profile-fields.ts";
+import { resetOffer } from "../forced-reset.ts";
+import { endGoogleSignIn } from "../google/sign-in.ts";
 import { endSessions } from "../sessions.ts";
 import { countOfficerWork, countResend } from "../officer-limits.ts";
 import { forgetWrongPasswords } from "../sign-in-limits.ts";
@@ -617,19 +618,6 @@ export const forcePasswordReset = defineAction({
       .from(members)
       .where(eq(members.id, input.memberId));
     if (!member?.accountId) throw new NotFound("That member");
-    const [password] = await tx
-      .select({ id: signInMethods.id })
-      .from(signInMethods)
-      .where(
-        and(
-          eq(signInMethods.userId, member.accountId),
-          eq(signInMethods.providerId, "credential"),
-        ),
-      );
-    // Placeholder copy, not yet worded by the designer.
-    if (!password) {
-      throw new InvalidInput("memberId", "They sign in with Google only.");
-    }
     await countOfficerWork(tx, "password-resets", actor.memberId);
     // The account before its sessions, as every other change locks them. The
     // email can have changed while this waited for the account.
@@ -639,11 +627,17 @@ export const forcePasswordReset = defineAction({
       .where(eq(accounts.id, member.accountId))
       .returning({ email: accounts.email });
     if (!account) throw new NotFound("That member");
+    if ((await resetOffer(tx, member.id)).blocked) {
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput("memberId", "They haven't set a password yet.");
+    }
+    const googleEnded = await endGoogleSignIn(tx, member.accountId);
     await endSessions(tx, member.accountId);
     await forgetWrongPasswords(tx, account.email);
     await queueOfficerResetEmail(tx, {
       accountId: member.accountId,
       byMemberId: actor.memberId,
+      googleEnded,
     });
     return { id: member.id, name: memberName(member) };
   },

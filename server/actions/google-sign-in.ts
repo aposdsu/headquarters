@@ -1,7 +1,8 @@
 import { and, eq, isNotNull } from "drizzle-orm";
 import { z } from "zod";
-import { members, signInMethods } from "../db/schema.ts";
-import { SIGN_IN_PROVIDER } from "../google/sign-in.ts";
+import { accounts, members, signInMethods } from "../db/schema.ts";
+import { queueGoogleSignInEmail } from "../email/google-sign-in.ts";
+import { endGoogleSignIn } from "../google/sign-in.ts";
 import { defineAction, InvalidInput } from "./define.ts";
 
 // Signing in with Google. Connecting is Better Auth's (server/auth.ts); this
@@ -20,11 +21,12 @@ export const disconnectGoogleSignIn = defineAction({
   feature: "google-sign-in",
   run: async ({ tx, actor }) => {
     const [member] = await tx
-      .select({ accountId: members.accountId })
+      .select({ accountId: accounts.id, email: accounts.email })
       .from(members)
+      .innerJoin(accounts, eq(accounts.id, members.accountId))
       .where(eq(members.id, actor.memberId));
-    const accountId = member?.accountId;
-    if (!accountId) return { memberId: actor.memberId, removed: false };
+    if (!member) return { memberId: actor.memberId, removed: false };
+    const { accountId } = member;
 
     const [password] = await tx
       .select({ id: signInMethods.id })
@@ -42,16 +44,15 @@ export const disconnectGoogleSignIn = defineAction({
         "Set a password before disconnecting Google, so you can still sign in.",
       );
     }
-    const removed = await tx
-      .delete(signInMethods)
-      .where(
-        and(
-          eq(signInMethods.userId, accountId),
-          eq(signInMethods.providerId, SIGN_IN_PROVIDER),
-        ),
-      )
-      .returning({ id: signInMethods.id });
-    return { memberId: actor.memberId, removed: removed.length > 0 };
+    const removed = await endGoogleSignIn(tx, accountId);
+    if (removed) {
+      await queueGoogleSignInEmail(tx, {
+        memberId: actor.memberId,
+        connected: false,
+        to: member.email,
+      });
+    }
+    return { memberId: actor.memberId, removed };
   },
   audit: (_input, { memberId, removed }) =>
     removed

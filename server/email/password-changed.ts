@@ -16,6 +16,7 @@ import {
   memberNameColumns,
   shownFirstName,
 } from "../members/name.ts";
+import { hasGoogleSignIn } from "../email-change.ts";
 import type { HookContext } from "../sessions.ts";
 import { NO_LINK_EMAIL } from "./password-reset.ts";
 import { escapeHtml, link, sendEmails } from "./send.ts";
@@ -33,6 +34,8 @@ const Payload = z.object({
   memberId: z.uuid().nullable(),
   /** The account had no password before. */
   first: z.boolean(),
+  /** Setting it disconnected Google sign-in. */
+  googleEnded: z.boolean().default(false),
   at: z.iso.datetime(),
   // The address the account had at the change. Read later instead, it could be
   // one whoever is taking the account over has moved it to.
@@ -46,7 +49,7 @@ const jobKey = (memberId: string | null, changeId: string) =>
 export async function queuePasswordChangedEmail(
   tx: Database,
   account: { id: string; email: string },
-  first: boolean,
+  { first, googleEnded }: { first: boolean; googleEnded: boolean },
 ) {
   const [member] = await tx
     .select({ id: members.id })
@@ -61,6 +64,7 @@ export async function queuePasswordChangedEmail(
       changeId,
       memberId,
       first,
+      googleEnded,
       at: now().toISOString(),
       to: account.email,
     },
@@ -95,17 +99,20 @@ export async function tellOfNewPassword(
   ctx: HookContext | null,
 ) {
   if (typeof saving.password !== "string") return;
-  const user =
-    ctx?.path === "/reset-password"
-      ? ctx.request && resetting.get(ctx.request)
-      : ctx?.context.session?.user;
+  const fromLink = ctx?.path === "/reset-password";
+  const user = fromLink
+    ? ctx.request && resetting.get(ctx.request)
+    : ctx?.context.session?.user;
   if (!user) throw new Error("A password is being set for nobody known.");
   await transactionThenDeliver(db, async (tx) => {
     const had = await tx.$count(
       signInMethods,
       and(eq(signInMethods.userId, user.id), isNotNull(signInMethods.password)),
     );
-    await queuePasswordChangedEmail(tx, user, had === 0);
+    await queuePasswordChangedEmail(tx, user, {
+      first: had === 0,
+      googleEnded: fromLink && (await hasGoogleSignIn(tx, user.id)),
+    });
   });
 }
 
@@ -113,7 +120,8 @@ export function sendPasswordChangedEmail(
   send: typeof sendEmails = sendEmails,
 ): Handler {
   return async ({ payload, db }) => {
-    const { changeId, memberId, first, at, to } = Payload.parse(payload);
+    const { changeId, memberId, first, googleEnded, at, to } =
+      Payload.parse(payload);
     const [member] = memberId
       ? await db
           .select(memberNameColumns)
@@ -129,14 +137,23 @@ export function sendPasswordChangedEmail(
       "EEE, MMM d 'at' h:mm a",
     );
     const greeting = member ? `Hi ${shownFirstName(member)},` : "Hi,";
+    const google = googleEnded ? ", and Google sign-in was disconnected" : "";
     const happened = first
-      ? `A password was set for your ${app} account on ${when}.`
-      : `Your password was changed on ${when}.`;
+      ? `A password was set for your ${app} account on ${when}${google}.`
+      : `Your password was changed on ${when}${google}.`;
+    const signsIn = googleEnded
+      ? " You can sign in with the password and your email."
+      : " You can sign in with it and your email.";
     const lines = member
       ? {
-          what: `${happened}${first ? " You can sign in with it and your email." : ""} If that wasn't you, reset it now:`,
+          what: `${happened}${first ? signsIn : ""} If that wasn't you, reset it now:`,
           link: appUrl("/forgot-password"),
-          help: NO_LINK_EMAIL,
+          after: [
+            NO_LINK_EMAIL,
+            ...(googleEnded
+              ? ["You can connect Google again in Settings, under Account."]
+              : []),
+          ],
         }
       : // The system admin's login has no name, and only the recovery command
         // gives it a new password.
@@ -153,14 +170,14 @@ export function sendPasswordChangedEmail(
           subject: first
             ? `A password was set for your ${app} account`
             : `Your ${app} password was changed`,
-          text: `${greeting}\n\n${lines.what}\n${lines.link ? `${lines.link}\n\n${lines.help}\n` : ""}`,
+          text: `${greeting}\n\n${lines.what}\n${lines.link ? `${[lines.link, ...lines.after].join("\n\n")}\n` : ""}`,
           html: [
             escapeHtml(greeting),
             escapeHtml(lines.what),
             ...(lines.link
               ? [
                   link(lines.link, "Reset your password"),
-                  escapeHtml(lines.help),
+                  ...lines.after.map(escapeHtml),
                 ]
               : []),
           ]

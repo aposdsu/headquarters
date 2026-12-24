@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { GoogleMark } from "@/components/google-mark";
 import { Button } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
 import { useInsideAnotherApp } from "@/lib/in-app-browser";
 import { cn } from "@/lib/utils";
 import { localPath, postAuth } from "@/lib/sign-in";
+import { useGoogleSignInOn } from "@/lib/use-google-sign-in-on";
 
 // "Sign in with Google", below the password panel with an "or" divider. Shown
 // only while the google-sign-in switch is on, which the static page learns
@@ -20,18 +21,9 @@ export function GoogleSignInButton({
   next: string | null;
   onFailed: (message: string) => void;
 }) {
-  const [on, setOn] = useState(false);
+  const on = useGoogleSignInOn();
   const [busy, setBusy] = useState(false);
   const insideAnApp = useInsideAnotherApp();
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch("/api/google-sign-in", { signal: controller.signal })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((answer: { on?: boolean } | null) => setOn(answer?.on === true))
-      .catch(() => {});
-    return () => controller.abort();
-  }, []);
 
   if (!on) return null;
 
@@ -52,8 +44,7 @@ export function GoogleSignInButton({
       return;
     }
     setBusy(false);
-    // Placeholder copy, not yet worded by the designer.
-    onFailed("Couldn't sign in with Google. Try again.");
+    onFailed("Couldn't open Google. Try again.");
   }
 
   return (
