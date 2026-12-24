@@ -47,6 +47,7 @@ import {
   startClock,
   tick,
 } from "./helpers.ts";
+import { done, editTo, reactWith } from "./changing.ts";
 
 beforeEach(begin);
 afterEach(end);
@@ -528,6 +529,27 @@ describe("Every table", () => {
     await say(anas, doomed, "Doomed words from Ana");
     await say(pats, doomed, "Doomed words from Pat");
 
+    // Changed, reacted to and removed for a report, by the one who's erased
+    // and in the chat that's deleted.
+    const patsOwn = await say(pats, group, "Vanishing words to change");
+    const doomedOwn = await say(anas, doomed, "Doomed words to change");
+    tick();
+    await done(pats, editTo(group, patsOwn.id, "Vanishing words, changed"));
+    await done(anas, editTo(doomed, doomedOwn.id, "Doomed words, changed"));
+    await done(pats, reactWith(group, patsOwn.id, "👍"));
+    await done(anas, reactWith(doomed, doomedOwn.id, "👍"));
+    for (const [chatId, text] of [
+      [group, "Vanishing words to remove"],
+      [doomed, "Doomed words to remove"],
+    ] as const) {
+      const { id } = await say(pats, chatId, text);
+      const answer = await signed("POST", callPath("remove-reported", chatId), {
+        reportId: uuid(),
+        messageId: id,
+      });
+      expect(await answer.json()).toEqual({ removed: true });
+    }
+
     tick();
     const line: Line = {
       key: "made-up-line",
@@ -573,6 +595,8 @@ describe("Every table", () => {
     );
 
     expect(await rowsAbout(pat)).toEqual([]);
+    // These rows name no member, so the line above can't see them.
+    expect((await everything()).removed_for_reports).toEqual([]);
     const held = await whole();
     expect(held).not.toContain("Vanishing words");
     expect(held).not.toContain("Doomed");
