@@ -49,9 +49,16 @@ jobs:
   # when it or what it shares with the app changed, and in the merge queue for
   # every change that isn't skipped whole. The version live today is tried on the
   # database only when the change touches drizzle/.
+  #
+  # A pull request that only lands others, each of which passed its own checks,
+  # runs `quick` and leaves the rest to the merge queue, which runs all of it.
   changes:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
     outputs:
       # The commit this change is compared with.
       base: ${{ steps.diff.outputs.base }}
@@ -61,6 +68,8 @@ jobs:
       screenshots: ${{ steps.diff.outputs.screenshots }}
       messages: ${{ steps.diff.outputs.messages }}
       database: ${{ steps.database.outputs.database }}
+      # Only ever true on a pull request, never in the merge queue.
+      landing: ${{ steps.landing.outputs.landing }}
     steps:
       # Two commits deep: a pull request run checks its merge into main, whose
       # first parent (HEAD^1) is main.
@@ -163,6 +172,32 @@ jobs:
         env:
           LIVE: ${{ steps.live.outputs.commit }}
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/live-on-changed.ts changed "$LIVE"
+      # Without an answer, everything runs.
+      - name: See whether it only lands pull requests that passed
+        id: landing
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        timeout-minutes: 4
+        env:
+          BASE: ${{ steps.diff.outputs.base }}
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          landing="$(node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/landing-group.ts "$BASE")"
+          echo "landing=$landing" >> "$GITHUB_OUTPUT"
+
+  # Only its name matters: a green run would otherwise look as if the tests had
+  # passed here. scripts/landing-group.ts looks for it by that name.
+  landing-tested:
+    name: "landing (tests left to the merge queue: each pull request here passed its own)"
+    needs: changes
+    if: needs.changes.outputs.landing == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - run: echo "Open changes to see which pull requests were counted."
 
   # Lint and typecheck, plus the checks on what a branch may change.
   quick:
@@ -250,7 +285,7 @@ jobs:
   tests:
     name: tests (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: changes
-    if: needs.changes.outputs.docs_only != 'true'
+    if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.landing != 'true'
     runs-on: ubuntu-24.04
     # One of two runners usually takes 14 to 25.
     timeout-minutes: 30
@@ -285,7 +320,7 @@ jobs:
   # found, and when `quick` was skipped.
   messages:
     needs: [changes, quick]
-    if: ${{ !cancelled() && needs.changes.outputs.messages == 'true' }}
+    if: ${{ !cancelled() && needs.changes.outputs.messages == 'true' && needs.changes.outputs.landing != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -344,7 +379,7 @@ jobs:
   e2e-plan:
     name: e2e (pick specs)
     needs: changes
-    if: needs.changes.outputs.docs_only != 'true'
+    if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.landing != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -549,7 +584,7 @@ jobs:
   # Compares each component example with its saved pictures.
   screenshots:
     needs: changes
-    if: needs.changes.outputs.screenshots == 'true'
+    if: needs.changes.outputs.screenshots == 'true' && needs.changes.outputs.landing != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services: *postgres
@@ -603,7 +638,7 @@ jobs:
   live-on-changed:
     name: live version on the changed database
     needs: [changes, screenshots]
-    if: ${{ !cancelled() && needs.changes.outputs.database == 'true' }}
+    if: ${{ !cancelled() && needs.changes.outputs.database == 'true' && needs.changes.outputs.landing != 'true' }}
     runs-on: ubuntu-24.04
     # It should take about 10.
     timeout-minutes: 25
@@ -659,11 +694,15 @@ jobs:
   # and the plan gave it none, when it's the one for every spec and the plan said
   # it isn't needed, or when it's a job that says no specs ran. The plan itself
   # has to pass, so a plan that broke never lets a change through untested.
+  #
+  # All but `quick` may also be skipped on a pull request when `changes` found
+  # that it only lands pull requests that passed, and the job that says so ran.
   ci:
     if: ${{ !cancelled() || github.event_name == 'merge_group' }}
     needs:
       [
         changes,
+        landing-tested,
         quick,
         tests,
         e2e-plan,
@@ -686,6 +725,7 @@ jobs:
           SCREENSHOTS: ${{ needs.changes.outputs.screenshots }}
           MESSAGES: ${{ needs.changes.outputs.messages }}
           DATABASE: ${{ needs.changes.outputs.database }}
+          LANDING: ${{ needs.changes.outputs.landing }}
           CHANGES: ${{ needs.changes.result }}
           SHARDS: ${{ needs.e2e-plan.outputs.shards }}
           FULL: ${{ needs.e2e-plan.outputs.full }}
@@ -700,6 +740,10 @@ jobs:
             job="${pair%%=*}"; result="${pair#*=}"
             if [ "$result" = success ]; then continue; fi
             if [ "$result" = skipped ] && [ "$DOCS_ONLY" = true ]; then continue; fi
+            if [ "$result" = skipped ] && [ "$job" = landing-tested ] && [ "${LANDING:-}" != true ]; then continue; fi
+            if [ "$result" = skipped ] && [ "${LANDING:-}" = true ] && [ "$CHANGES" = success ] && [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+              case "$job" in tests | e2e-plan | e2e-changed | e2e | screenshots | messages | live-on-changed) continue ;; esac
+            fi
             if [ "$result" = skipped ] && [ "$job" = screenshots ] && [ "$CHANGES" = success ] && [ "$SCREENSHOTS" != true ]; then continue; fi
             if [ "$result" = skipped ] && [ "$job" = messages ] && [ "$CHANGES" = success ] && [ "${MESSAGES:-}" != true ]; then continue; fi
             if [ "$result" = skipped ] && [ "$job" = live-on-changed ] && [ "$CHANGES" = success ] && [ "${DATABASE:-}" = false ]; then continue; fi
