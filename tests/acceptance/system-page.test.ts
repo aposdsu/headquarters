@@ -787,7 +787,7 @@ async function connect(
 }
 
 describe("System page: HQ's Google accounts", () => {
-  it("Confirm an account that isn't set up, or whose setting isn't a value the command gave, reads so and needs no look", async () => {
+  it("Confirm an account that isn't set up, or whose setting isn't a value the command gave, reads so and needs no look while nothing waits for it", async () => {
     const w = await quiet();
     ENV.GOOGLE_SENDING_ACCOUNT = "notifications@example.test";
     ENV.GOOGLE_CALENDAR_ACCOUNT = ":a-token-with-no-address";
@@ -795,6 +795,22 @@ describe("System page: HQ's Google accounts", () => {
     for (const account of ["sending", "calendar", "files"] as const)
       expect(page.google.accounts[account].state, account).toBe("never");
     expect(page.needsLook).toEqual([]);
+  });
+
+  it("Confirm an account that isn't set up is listed as needing a look once work waits for it, the sending account before the calendar one", async () => {
+    const w = await quiet();
+    await held(w, "calendar", "2027-02-09T04:00:00.000Z");
+    expect((await readAll(w)).needsLook).toEqual([
+      { kind: "calendar-not-set-up" },
+    ]);
+    await held(w, "sending", "2027-02-09T03:00:00.000Z");
+    const page = await readAll(w);
+    expect(page.google.accounts.sending.state).toBe("never");
+    expect(page.google.accounts.calendar.state).toBe("never");
+    expect(page.needsLook).toEqual([
+      { kind: "sending-not-set-up" },
+      { kind: "calendar-not-set-up" },
+    ]);
   });
 
   it("Confirm accounts never connected or working read so, with nothing waiting and nothing to look at", async () => {
@@ -913,12 +929,15 @@ describe("System page: each reading fails on its own", () => {
     const page = await readAll(w);
     expect(page.timeZone).toBe("UTC");
     // HQ's Google accounts come from the server's settings, not the chapter's.
-    for (const part of ["database", "jobs", "storage", "google", "backups"])
+    for (const part of ["database", "jobs", "google", "backups"])
       expect(page[part]?.read, part).toBe(true);
     expect(page.emails).toEqual({ read: false });
+    // Messages' files count as storage, and their size is among the settings.
+    expect(page.storage).toEqual({ read: false });
     expect(page.needsLook).toEqual([
       { kind: "time-zone-unreadable" },
       { kind: "emails-unreadable" },
+      { kind: "storage-unreadable" },
       { kind: "errors-unreadable" },
     ]);
   });

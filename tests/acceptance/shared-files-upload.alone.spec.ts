@@ -570,8 +570,9 @@ test("Confirm with no upload folder an officer is told uploads aren't set up and
       await expect(theirs.getByText("Saved.", { exact: true })).toBeVisible();
       await expect(section.getByText("HQ shared files")).toBeVisible();
       await expect(
-        section.getByText(`In the HQ shared drive · as ${email}`),
+        section.getByText("In the HQ shared drive", { exact: true }),
       ).toBeVisible();
+      await expect(section).not.toContainText(email);
       await expect(section.getByText(/Not set up yet/)).toHaveCount(0);
       expect(await uploadFolderNow()).toBe(folder);
       const asked = (await pickerLog(theirs)).tokenRequests.at(-1)!;
@@ -638,8 +639,9 @@ test("Confirm the system admin's upload settings say when HQ's files account isn
     await restoreFiles();
     await page.goto(UPLOADS);
     await expect(
-      section.getByText(`In the HQ shared drive · as ${email}`),
+      section.getByText("In the HQ shared drive", { exact: true }),
     ).toBeVisible();
+    await expect(section).not.toContainText(email);
     await expect(choose).toBeVisible();
   });
 });

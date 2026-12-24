@@ -1060,7 +1060,7 @@ async function mailbox(w: Awaited<ReturnType<typeof world>>) {
     process.env,
     accountSetting(
       "sending",
-      "notifications@example.test",
+      "notifications@chapter.example",
       "1//0g-refresh-token",
     ),
   );

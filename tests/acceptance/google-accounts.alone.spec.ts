@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { devices, type Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { googleAccess } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
@@ -12,6 +12,14 @@ import {
   queueWaiting,
   seedConnection,
 } from "./google-connection-helpers";
+import {
+  cutShort,
+  enlarge,
+  largeTextBrowser,
+  overlapping,
+  seen,
+  type Rect,
+} from "./large-text-helpers";
 import { asSystemAdmin, signInMember, test } from "./system-page-helpers";
 import { SEEDED, shot } from "./shell-helpers";
 
@@ -132,6 +140,8 @@ test("Confirm the System page shows the system admin the command to run for each
     3,
   );
   await expect(theirs.getByText(BROKEN_TEXT).first()).toBeVisible();
+  // The rows say use and state, never an account's address.
+  await expect(theirs).not.toContainText("@");
   await expect(theirs).toContainText("3 emails are waiting to go out.");
   await expect(theirs).toContainText("2 calendar changes are waiting.");
   await expect(theirs).toContainText("Uploads to shared files are off.");
@@ -151,11 +161,74 @@ test("Confirm the System page shows the system admin the command to run for each
           command(account),
         );
       await expect(box(mine)).not.toContainText("The system admin can fix it.");
+      await expect(box(mine)).not.toContainText("@");
       await checkAccessibility(mine);
       await shot(mine, testInfo, "google-accounts-system-admin");
     });
   } finally {
     await systemAdmin.close();
+  }
+});
+
+test("Confirm on a phone at 200% each account's row on the System page keeps its words at least 100px wide, with its state and command whole, nothing overlapping and no sideways scroll", async ({}, testInfo) => {
+  test.skip(testInfo.project.name.startsWith("desktop"), "Phone rules");
+  for (const account of ACCOUNTS) await seedConnection(account, true);
+  const { context, close } = await largeTextBrowser("browser", {
+    ...devices["Pixel 7"],
+    viewport: { width: 390, height: 844 },
+  });
+  try {
+    const page = await context.newPage();
+    // The system admin's rows are the longest: they hold the command.
+    await asSystemAdmin(page, async () => {
+      for (const account of ACCOUNTS)
+        await expect(page.locator(`#google-${account}`)).toContainText(
+          command(account),
+        );
+      await enlarge(page, "browser");
+      await shot(page, testInfo, "large-text-google-accounts");
+
+      for (const account of ACCOUNTS) {
+        const row = page.locator(`#google-${account}`);
+        const title = `${account[0]!.toUpperCase()}${account.slice(1)} account`;
+        const state = row.getByText("Disconnected", { exact: true });
+        await expect(state).toBeVisible();
+        const lines = await row
+          .getByRole("paragraph")
+          .filter({
+            hasNotText: new RegExp(`^(${title}|Disconnected)$`),
+          })
+          .all();
+        expect(lines.length, `${title}: its words`).toBeGreaterThan(0);
+
+        const parts: [string, Rect][] = [
+          [
+            "the title",
+            (await seen(row.getByText(title, { exact: true }), "text"))!,
+          ],
+          ["the state", (await seen(state))!],
+        ];
+        for (const [i, line] of lines.entries()) {
+          // Words squeezed to a letter a line are still inside the page, so
+          // their width is what's measured.
+          expect
+            .soft(
+              (await line.boundingBox())!.width,
+              `${title}: "${await line.textContent()}" width`,
+            )
+            .toBeGreaterThanOrEqual(100);
+          parts.push([`line ${i + 1}`, (await seen(line, "text"))!]);
+        }
+        expect.soft(overlapping(parts), `${title}: overlap`).toEqual([]);
+        expect.soft(await cutShort(row), `${title}: cut off`).toEqual([]);
+      }
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        "no sideways scroll",
+      ).toBeLessThanOrEqual(390);
+    });
+  } finally {
+    await close();
   }
 });
 

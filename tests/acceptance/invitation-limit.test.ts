@@ -294,6 +294,25 @@ describe("the calendar invitation command", () => {
     expect(refused.printed).not.toMatch(PRIVATE);
   });
 
+  it("Confirm when the test calendar can't be deleted, it says the calendar may still be there and that the test didn't pass", async () => {
+    const app = await google();
+    const { ran, printed } = await command(
+      {
+        ...app,
+        fetch: async (input, init) =>
+          init?.method === "DELETE"
+            ? Response.json({ error: { message: "No." } }, { status: 403 })
+            : app.fetch(input, init),
+      },
+      [ADDRESS, "5", "yes"],
+    );
+
+    expect(ran).toBe(false);
+    expect(printed).toContain("may still be there");
+    expect(states(await app.calendars())).not.toContain("deleted");
+    expect(printed).not.toMatch(PRIVATE);
+  });
+
   it("Confirm it sends nothing without a yes, for a number outside 1 to 300, or for an address that is unusable or on the chapter's own domain", async () => {
     const app = await google();
 

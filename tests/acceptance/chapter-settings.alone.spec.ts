@@ -335,8 +335,8 @@ const NOT_AN_ADDRESS = "Enter an email address, like name@example.com.";
 
 const replyField = (page: Page) =>
   page.getByRole("textbox", { name: /^Address for replies/ });
-const nobodyReads = (sending: string) =>
-  `Replies go to ${sending}, where nobody may read them.`;
+const NOBODY_READS =
+  "Replies go to the account HQ sends from, where nobody may read them.";
 const saveGeneral = (page: Page) =>
   press(page.getByRole("button", { name: "Save changes" }));
 
@@ -400,7 +400,7 @@ async function withAddresses(
   }
 }
 
-test("Confirm an admin saves an address for replies after the name, the toast names it and it stays after a reload, clearing it says where replies go instead, and the audit log records both without any address", async ({
+test("Confirm an admin saves an address for replies after the name, the toast names it and it stays after a reload, clearing it says replies go to the sending account without naming it, and the audit log records both without any address", async ({
   context,
   page,
 }, testInfo) => {
@@ -425,11 +425,13 @@ test("Confirm an admin saves an address for replies after the name, the toast na
       await top(page.getByLabel("Name", { exact: true })),
     );
     expect(fieldTop).toBeLessThan(await top(page.getByLabel("Time zone")));
-    await expect(page.getByText(nobodyReads(sending))).toBeVisible();
+    await expect(page.getByText(NOBODY_READS)).toBeVisible();
+    // HQ's own addresses aren't shown in the app.
+    await expect(page.getByText(sending)).toHaveCount(0);
     await shot(page, testInfo, "reply-address-empty");
 
     await field.fill(address);
-    await expect(page.getByText(nobodyReads(sending))).toHaveCount(0);
+    await expect(page.getByText(NOBODY_READS)).toHaveCount(0);
     await saveGeneral(page);
     await expect(
       page.getByText(`Saved. Replies go to ${address}.`, { exact: true }),
@@ -437,16 +439,15 @@ test("Confirm an admin saves an address for replies after the name, the toast na
     await shot(page, testInfo, "reply-address-saved");
     await page.reload();
     await expect(field).toHaveValue(address);
-    await expect(page.getByText(nobodyReads(sending))).toHaveCount(0);
+    await expect(page.getByText(NOBODY_READS)).toHaveCount(0);
     const entries = await addressEntries();
     expect(entries.at(-1)).toBe("Changed the address for replies");
 
     await field.fill("");
-    await expect(page.getByText(nobodyReads(sending))).toBeVisible();
+    await expect(page.getByText(NOBODY_READS)).toBeVisible();
     await saveGeneral(page);
-    await expect(
-      page.getByText(`Saved. Replies go to ${sending}.`, { exact: true }),
-    ).toBeVisible();
+    await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+    await expect(page.getByText(sending)).toHaveCount(0);
     await page.reload();
     await expect(field).toHaveValue("");
     expect(await savedSetting("contactEmail")).toBeNull();

@@ -167,6 +167,21 @@ describe("a new token in the setting", () => {
     expect((await w.state(next)).state).toBe("connected");
   });
 
+  it("Confirm a first call Google never answers leaves nothing noted, so the System page asks again", async () => {
+    const { tryNewAccess } = await load("@root/server/google/ask-again.ts");
+    const w = await world();
+    const answering = w.google.fetch;
+    w.google.fetch = async () => {
+      throw new DOMException("The operation timed out.", "TimeoutError");
+    };
+    await expect(w.call()).rejects.toThrow();
+    expect(await w.db.select().from(w.s.googleAccess)).toEqual([]);
+
+    w.google.revoke(TOKEN);
+    await tryNewAccess(w.db, { env: w.env, fetch: answering });
+    expect((await w.state()).state).toBe("broken");
+  });
+
   it("Confirm a server still running with the old token doesn't mark the new one ended", async () => {
     const w = await world();
     const next = server(NEW_TOKEN);
@@ -235,6 +250,35 @@ describe("a setting that is missing or malformed", () => {
     expect(
       accounts.googleAccount("sending", server(NEW_TOKEN)).tokenHash,
     ).not.toBe(set.tokenHash);
+  });
+
+  it("Confirm on the live site a made-up address or token counts as not set up, and anywhere else it counts", async () => {
+    const accounts = await load("@root/server/google/accounts.ts");
+    const live = { VERCEL_ENV: "production" };
+    const real = accountSetting("sending", "notifications@chapter.example");
+    expect(accounts.googleAddress("sending", { ...real, ...live })).toBe(
+      "notifications@chapter.example",
+    );
+
+    for (const made of [
+      accountSetting("sending", "notifications@example.test"),
+      accountSetting(
+        "sending",
+        "notifications@chapter.example",
+        "made-up-for-the-mocks-sending",
+      ),
+    ]) {
+      expect(
+        accounts.googleAccount("sending", { ...made, ...live }),
+      ).toBeNull();
+      expect(accounts.googleAccount("sending", made)).not.toBeNull();
+      expect(
+        accounts.googleAccount("sending", {
+          ...made,
+          VERCEL_ENV: "preview",
+        }),
+      ).not.toBeNull();
+    }
   });
 
   it("Confirm the status of a working account says its address and nothing about who connected it", async () => {
@@ -346,6 +390,46 @@ describe("the admins' warning", () => {
     expect(await w.words()).toEqual({
       lead: "HQ can't send email.",
       text: `The sending account isn't set up. 37 emails are waiting. ${ASK}`,
+    });
+  });
+
+  it("Confirm a calendar account that isn't set up is warned of once a change waits for it", async () => {
+    const w = await warned({ ...all(), [ACCOUNT_SETTING.calendar]: "" });
+    expect(await w.words()).toBeNull();
+    await w.hold("calendar", 5);
+    const waits = "The calendar account isn't set up. 5 changes are waiting.";
+    expect(await w.words()).toEqual({
+      lead: "HQ can't update calendars.",
+      text: `${waits} ${ASK}`,
+    });
+
+    await w.end("files");
+    expect(await w.words()).toEqual({
+      lead: "HQ can't update calendars.",
+      text: `${waits} Uploads to shared files are off. ${ASK}`,
+    });
+  });
+
+  it("Confirm when email can't go out either, its warning comes first and the calendar account that isn't set up is added", async () => {
+    const waits = "The calendar account isn't set up. 5 changes are waiting.";
+    const ended = await warned({
+      ...all(),
+      [ACCOUNT_SETTING.calendar]: "",
+    });
+    await ended.hold("sending", 37);
+    await ended.hold("calendar", 5);
+    await ended.end("sending");
+    expect(await ended.words()).toEqual({
+      lead: "HQ can't send email.",
+      text: `Google ended its access to the sending account. 37 emails are waiting. ${waits} ${ASK}`,
+    });
+
+    const neither = await warned(CLIENT as Record<string, string>);
+    await neither.hold("sending", 37);
+    await neither.hold("calendar", 5);
+    expect(await neither.words()).toEqual({
+      lead: "HQ can't send email.",
+      text: `The sending account isn't set up. 37 emails are waiting. ${waits} ${ASK}`,
     });
   });
 
