@@ -46,7 +46,8 @@ jobs:
   # Anything else, CI and test files included, runs everything except, when
   # nothing that draws a component changed, the screenshot comparison. The
   # messages service's own checks run only when it or what it shares with the app
-  # changed, and always in the merge queue.
+  # changed, and always in the merge queue. The version live today is tried on the
+  # database only when the change touches drizzle/.
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -56,6 +57,7 @@ jobs:
       docs_only: ${{ steps.diff.outputs.docs_only }}
       screenshots: ${{ steps.diff.outputs.screenshots }}
       messages: ${{ steps.diff.outputs.messages }}
+      database: ${{ steps.database.outputs.database }}
     steps:
       # Two commits deep: a pull request run checks its merge into main, whose
       # first parent (HEAD^1) is main.
@@ -104,6 +106,16 @@ jobs:
           else
             echo "Nothing the messages service is made of changed, so its checks are skipped."
           fi
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          # It would look for pnpm, which this job never installs.
+          package-manager-cache: false
+      - name: See whether the database changed
+        id: database
+        env:
+          BASE: ${{ steps.diff.outputs.base }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/live-on-changed.ts changed "$BASE"
 
   # Lint and typecheck, plus the checks on what a branch may change.
   quick:
@@ -518,6 +530,55 @@ jobs:
           name: playwright-traces-screenshots
           path: test-results/
 
+  # While a new version goes live, the old one keeps running on the database the
+  # new one has changed. So a change to drizzle/ is tried with main's code: main's
+  # own build and browser tests, on a database main set up and this change then
+  # migrated. scripts/live-on-changed.ts picks the tests and says what to do when
+  # they fail. It waits for `screenshots` only to take over its runner, which is
+  # done in about 4 minutes: a merge queue run then never has more jobs side by
+  # side than it had without this one. It runs whatever `screenshots` found.
+  live-on-changed:
+    name: live version on the changed database
+    needs: [changes, screenshots]
+    if: ${{ !cancelled() && needs.changes.outputs.database == 'true' }}
+    runs-on: ubuntu-24.04
+    # It should take about 10.
+    timeout-minutes: 25
+    services: *postgres
+    steps:
+      # main's code, not the change's: setup, packages, test data and build too.
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.changes.outputs.base }}
+      - uses: ./.github/actions/setup
+        with:
+          playwright: true
+          next-cache: true
+      - name: Run agency.json commands
+        run: |
+          set -euo pipefail
+          for key in install build; do
+            cmd="$(python3 -c "import json;print(json.load(open('agency.json'))['commands'].get('$key',''))")"
+            if [ -z "$cmd" ]; then echo "::error::$key is empty in agency.json"; exit 1; fi
+            echo "::group::$key: $cmd"
+            bash -c "$cmd"
+            echo "::endgroup::"
+          done
+      # After setup, so the new migrations meet a database with rows in it, as they
+      # will when they go live.
+      - name: Put the change's migrations in place of main's
+        run: |
+          git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git restore --source="$GITHUB_SHA" -- drizzle scripts/live-on-changed.ts
+      - name: Change the database and try the live version on it
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/live-on-changed.ts try
+      - name: Keep the traces when a test fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces-live-on-changed
+          path: test-results/
+
   # The one required check. Runs even when a job above failed or timed out,
   # since a skipped required check would count as passed. A cancelled pull
   # request run doesn't start it: GitHub then marks it cancelled, which doesn't
@@ -529,7 +590,8 @@ jobs:
   # A skipped job passes only when `changes` found docs, design files and agent
   # settings alone, when it's the screenshot job and `changes` found nothing
   # that draws a component, when it's the messages job and `changes` found nothing
-  # the messages service is made of, when it's the end-to-end job for picked specs
+  # the messages service is made of, when it's the live version's job and `changes`
+  # found the database unchanged, when it's the end-to-end job for picked specs
   # and the plan gave it none, when it's the one for every spec and the plan said
   # it isn't needed, or when it's a job that says no specs ran. The plan itself
   # has to pass, so a plan that broke never lets a change through untested.
@@ -547,6 +609,7 @@ jobs:
         e2e,
         screenshots,
         messages,
+        live-on-changed,
       ]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -558,6 +621,7 @@ jobs:
           DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
           SCREENSHOTS: ${{ needs.changes.outputs.screenshots }}
           MESSAGES: ${{ needs.changes.outputs.messages }}
+          DATABASE: ${{ needs.changes.outputs.database }}
           CHANGES: ${{ needs.changes.result }}
           SHARDS: ${{ needs.e2e-plan.outputs.shards }}
           FULL: ${{ needs.e2e-plan.outputs.full }}
@@ -574,6 +638,7 @@ jobs:
             if [ "$result" = skipped ] && [ "$DOCS_ONLY" = true ]; then continue; fi
             if [ "$result" = skipped ] && [ "$job" = screenshots ] && [ "$CHANGES" = success ] && [ "$SCREENSHOTS" != true ]; then continue; fi
             if [ "$result" = skipped ] && [ "$job" = messages ] && [ "$CHANGES" = success ] && [ "${MESSAGES:-}" != true ]; then continue; fi
+            if [ "$result" = skipped ] && [ "$job" = live-on-changed ] && [ "$CHANGES" = success ] && [ "${DATABASE:-}" = false ]; then continue; fi
             if [ "$result" = skipped ] && { [ "$job" = e2e-none ] || [ "$job" = e2e-nothing ]; }; then continue; fi
             if [ "$result" = skipped ] && [ "$job" = e2e-changed ] && [ "$SHARDS" = "[]" ]; then continue; fi
             if [ "$result" = skipped ] && [ "$job" = e2e ] && [ "${FULL:-}" = false ]; then continue; fi
