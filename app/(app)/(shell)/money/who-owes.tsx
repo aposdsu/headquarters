@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/popover";
 import { Select } from "@/components/ui/select";
 import { StatusLabel } from "@/components/ui/status-label";
+import { TableScroll } from "@/components/ui/table-scroll";
 import { TYPE } from "@/components/ui/type";
 import { dueLabel } from "@/lib/due-label";
 import { money } from "@/lib/money";
@@ -351,7 +352,7 @@ export function WhoOwes({
               )}
             </p>
           ) : (
-            <div className="@container overflow-x-auto">
+            <TableScroll>
               <table className="w-full text-sm leading-5">
                 <thead className="bg-canvas-subtle text-xs leading-4.5 text-fg-muted">
                   <tr className="h-9 text-left">{columns.map(header)}</tr>
@@ -372,10 +373,12 @@ export function WhoOwes({
                           <Link
                             href={`/money/members/${r.memberId}`}
                             prefetch={false}
-                            className="flex items-center gap-2 whitespace-nowrap after:absolute after:inset-y-0 after:left-0 after:w-[100cqw]"
+                            className="flex items-center gap-2 after:absolute after:inset-y-0 after:left-0 after:w-[100cqw] max-md:w-32 md:whitespace-nowrap"
                           >
                             <MemberAvatar initials={r.initials} size={24} />
-                            {r.name}
+                            <span className="min-w-0 wrap-anywhere">
+                              {r.name}
+                            </span>
                           </Link>
                         </td>
                         <td className="px-4 py-2 text-right">
@@ -441,7 +444,7 @@ export function WhoOwes({
                   )}
                 </tbody>
               </table>
-            </div>
+            </TableScroll>
           )}
         </section>
       </div>

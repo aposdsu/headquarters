@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { getDb } from "@/server/db";
+import { inPieces } from "@/server/in-pieces";
 import { getRequestActor } from "@/server/request";
 import { sharedFilePicture } from "@/server/shared-files/picture";
 
@@ -21,7 +22,7 @@ export async function GET(request: Request) {
     ? await sharedFilePicture(getDb(), actor, params.data.id, params.data.size)
     : null;
   if (!picture) return new Response("Not found", { status: 404 });
-  return new Response(new Uint8Array(picture.body), {
+  return new Response(inPieces(picture.body), {
     headers: {
       "Content-Type": picture.contentType,
       // Shown only as an image, never as a page or a script.

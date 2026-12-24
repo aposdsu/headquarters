@@ -69,7 +69,7 @@ export function DownloadCsvButton({
       aria-label={label ?? "Download CSV"}
       busy={busy}
       onClick={save}
-      className={cn(label ? undefined : "max-md:size-10 max-md:p-0", className)}
+      className={cn(label ? undefined : "max-md:size-9 max-md:p-0", className)}
     >
       {!busy && <Download aria-hidden />}
       <span className={label ? undefined : "max-md:sr-only"}>

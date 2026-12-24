@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { indexTree, lineName, plural } from "@/lib/family-tree";
@@ -56,7 +55,6 @@ export default async function FamilyPage({
           ? index.linesOf(family.id).map((l) => l.rootId)
           : ([] as string[])
       }
-      newId={randomUUID()}
     />
   );
 }

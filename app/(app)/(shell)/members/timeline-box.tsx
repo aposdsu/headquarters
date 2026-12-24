@@ -16,6 +16,7 @@ import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { StatusLabel } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
+import { saidKeptFirst } from "@/lib/kept-first";
 import { cn, within15s } from "@/lib/utils";
 import type {
   TimelineEntry,
@@ -280,7 +281,9 @@ function AddNoteDialog({
     try {
       const result = await within15s(addNote({ id, memberId, date, note }));
       if (result.ok) {
-        toast.success("Note added.");
+        if (!saidKeptFirst(result)) {
+          toast.success("Note added.");
+        }
         onClose();
         return;
       }

@@ -705,6 +705,12 @@ test("Confirm a member who is signed up sees the status and Cancel sign-up toget
   browser,
 }, testInfo) => {
   const ev = await makeSignUpEvent();
+  // Someone else organises it, so there is a person to tell.
+  const organiser = await makeMember({ lastName: `Organiser${ev.t}` });
+  await getDb()
+    .update(events)
+    .set({ organiserMemberId: organiser.id })
+    .where(eq(events.id, ev.id));
   const { context, page } = await asNewMember(browser, {
     lastName: `Boxed${ev.t}`,
   });
@@ -734,6 +740,27 @@ test("Confirm a member who is signed up sees the status and Cancel sign-up toget
         .toBeGreaterThan(900);
     }
     await shot(page, testInfo, "signed-up-status");
+
+    await getDb()
+      .update(events)
+      .set({ signUpsLockAt: new Date(Date.now() - 60_000) })
+      .where(eq(events.id, ev.id));
+    await page.reload();
+    await expect(status).toBeVisible();
+    await expect(
+      page
+        .getByText(
+          `Sign-ups are locked. If you can't come, tell Pat Organiser${ev.t}.`,
+        )
+        .filter({ visible: true })
+        .first(),
+    ).toBeVisible();
+    for (const name of ["Cancel sign-up", "Edit note", "Sign up"]) {
+      await expect(control(page, name).filter({ visible: true })).toHaveCount(
+        0,
+      );
+    }
+    await shot(page, testInfo, "signed-up-locked");
   } finally {
     await context.close();
   }

@@ -306,11 +306,14 @@
     var d = isD(ctx);
     var inS = rows.reduce(function (a, r) { return a + r[4]; }, 0), outS = rows.reduce(function (a, r) { return a + r[5]; }, 0);
     if (o.sums) { inS = o.sums[0]; outS = o.sums[1]; }
-    // Phones and tablets: one signed Amount column right after What (DESIGN.md › Ledger › Columns, phones and tablets).
+    // Phones and tablets: one signed Amount column (DESIGN.md › Ledger › Columns). Phones: two columns, the date, category and budget under What.
     if (!d) {
       var signed = function (v) { return (v < 0 ? MINUS : '') + money(Math.abs(v)); };
+      if (ctx.size === 'phone') return { inS: inS, outS: outS, html: '<div class="tbl-wrap"><table class="tbl mn-two"><thead><tr><th><span style="margin-right:12px">What</span><button class="sort on" type="button">Date ' + I('arrow-down', 16) + '</button></th><th class="r"><button class="sort" type="button">Amount ' + I('arrow-up-down', 16) + '</button></th></tr></thead><tbody>' + rows.map(function (r) {
+        return '<tr class="link" data-act="rs:money:overlay:editentry"><td><div class="mn-note strong">' + esc(r[1]) + '</div><div class="t-small muted">' + [r[0], o.cat ? '' : r[2], r[3] ? esc(r[3]) : ''].filter(Boolean).join(' · ') + '</div></td><td class="r nw tnum">' + signed(r[4] - r[5]) + '</td></tr>';
+      }).join('') + '<tr class="tot"><td class="strong">Total</td><td class="r strong nw tnum">' + signed(inS - outS) + '</td></tr></tbody></table></div>' };
       var trP = rows.map(function (r) {
-        return '<tr class="link' + (o.panel != null && +o.panel === LEDGER.indexOf(r) ? ' dp-on' : '') + '" data-act="' + (ctx.size === 'phone' ? 'rs:money:overlay:editentry' : 'panel:money:' + LEDGER.indexOf(r)) + '"><td class="sticky-col nw">' + r[0] + '</td><td class="strong mn-what">' + esc(r[1]) + '</td><td class="r nw tnum">' + signed(r[4] - r[5]) + '</td><td class="nw">' + r[2] + '</td><td class="nw">' + (r[3] ? esc(r[3]) : DASH) + '</td></tr>';
+        return '<tr class="link' + (o.panel != null && +o.panel === LEDGER.indexOf(r) ? ' dp-on' : '') + '" data-act="' + (ctx.size === 'phone' ? 'rs:money:overlay:editentry' : 'panel:money:' + LEDGER.indexOf(r)) + '"><td class="sticky-col nw">' + r[0] + '</td><td class="strong"><div class="mn-note mn-txt">' + esc(r[1]) + '</div></td><td class="r nw tnum">' + signed(r[4] - r[5]) + '</td><td class="nw">' + r[2] + '</td><td class="nw">' + (r[3] ? esc(r[3]) : DASH) + '</td></tr>';
       }).join('');
       return { inS: inS, outS: outS, html: '<div class="tbl-wrap" style="position:relative"><table class="tbl"><thead><tr><th class="sticky-col"><button class="sort on" type="button">Date ' + I('arrow-down', 16) + '</button></th><th>What</th><th class="r"><button class="sort" type="button">Amount ' + I('arrow-up-down', 16) + '</button></th><th>Category</th><th>Budget</th></tr></thead><tbody>' + trP +
         '<tr class="tot"><td class="sticky-col strong">Total</td><td></td><td class="r strong tnum">' + signed(inS - outS) + '</td><td></td><td></td></tr></tbody></table><span class="fade-edge"></span></div>' };
@@ -337,7 +340,7 @@
     else if (st.empty) box = U.box({ body: U.empty({ icon: 'book-open', title: 'Nothing in the ledger yet', text: 'Record money in and out, like fundraising or supplies. Dues payments aren’t added here automatically.' }) });
     else if (nomatch) box = U.box({ body: U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: U.btn('Clear filters', { size: bsz(ctx), act: clear }) }) });
     else {
-      var t = ledgerTable(ctx, rows, { panel: st.panel, sums: st.long ? [6480, 5275.5] : null }), net = t.inS - t.outS, all = st.long ? 138 : rows.length;
+      var t = ledgerTable(ctx, rows, { panel: st.panel, cat: st.filtered, sums: st.long ? [6480, 5275.5] : null }), net = t.inS - t.outS, all = st.long ? 138 : rows.length;
       box = U.box({ head: '<h2 class="t-section">' + all + ' entries</h2>', aside: '<span class="t-small muted">Net <b class="tnum">' + (net < 0 ? MINUS : '') + money(Math.abs(net)) + '</b></span>', body: t.html }) +
         (all <= 50 ? '' : ctx.size === 'phone' ? U.showMore({ shown: 50, total: all }) : U.pager({ total: all, noAll: true }));
     }
@@ -681,10 +684,10 @@
     if (st.empty) entries = [];
     var bb = st.empty ? [b[0], b[1], 0, b[3]] : b;
     var p = ctx.size === 'phone';
-    // Phones and tablets (whose main column is phone-narrow): three columns that fit (Date, What with the category under it, Amount); desktop four.
+    // Phones and tablets (whose main column is phone-narrow): two columns that fit (What, with the date and category under it, and Amount); desktop four.
     var n3 = !d;
-    var table = entries.length ? '<div class="tbl-wrap" style="position:relative"><table class="tbl"><thead><tr><th>Date</th><th>What</th>' + (n3 ? '' : '<th>Category</th>') + '<th class="r">Amount</th></tr></thead><tbody>' + entries.map(function (e) { return '' + (viewer ? '<tr>' : '<tr class="link" data-act="rs:money-budget:overlay:editentry">') + '<td class="nw">' + e[0] + '</td><td class="mn-what"><span class="strong">' + esc(e[1]) + '</span>' + (n3 ? '<div class="t-small muted">' + e[2] + '</div>' : '') + '</td>' + (n3 ? '' : '<td class="nw">' + e[2] + '</td>') + '<td class="r nw tnum">' + money(e[3]) + '</td></tr>'; }).join('') +
-      '<tr class="tot"><td class="strong">Total</td><td></td>' + (n3 ? '' : '<td></td>') + '<td class="r strong tnum">' + money(bb[2]) + '</td></tr></tbody></table></div>' : U.emptyRow('Nothing spent yet.');
+    var table = entries.length ? '<div class="tbl-wrap" style="position:relative"><table class="tbl' + (n3 ? ' mn-two' : '') + '"><thead><tr>' + (n3 ? '' : '<th>Date</th>') + '<th>What</th>' + (n3 ? '' : '<th>Category</th>') + '<th class="r">Amount</th></tr></thead><tbody>' + entries.map(function (e) { return '' + (viewer ? '<tr>' : '<tr class="link" data-act="rs:money-budget:overlay:editentry">') + (n3 ? '' : '<td class="nw">' + e[0] + '</td>') + '<td' + (n3 ? '' : ' class="mn-what"') + '><div class="strong' + (n3 && !viewer ? ' mn-note' : '') + '">' + esc(e[1]) + '</div>' + (n3 ? '<div class="t-small muted">' + e[0] + ' · ' + e[2] + '</div>' : '') + '</td>' + (n3 ? '' : '<td class="nw">' + e[2] + '</td>') + '<td class="r nw tnum">' + money(e[3]) + '</td></tr>'; }).join('') +
+      '<tr class="tot"><td class="strong">Total</td>' + (n3 ? '' : '<td></td><td></td>') + '<td class="r strong tnum">' + money(bb[2]) + '</td></tr></tbody></table></div>' : U.emptyRow('Nothing spent yet.');
     var main = U.box({ body: budgetRow(bb, { link: false, top: false }) }) + '<div class="mn-gap"></div>' + U.box({ title: 'Spending', counter: entries.length, body: table });
     var title = '<h1 class="t-page">' + esc(b[0]) + '</h1><div class="ph-sub">' + b[1] + ' · Spring 2027 budget</div>' + (!p ? '' : '<div class="ph-sub">Seen by the chair, the executive board and 2 more' + (viewer ? '' : ' · <a href="#" data-act="rs:money-budget:overlay:vis">Change</a>') + '</div>') + '<div class="labels mn-labels">' + (bb[2] > bb[3] ? U.lbl('danger', 'Over budget') : U.lbl('success', 'Within budget')) + '</div>';
     var ov = '';

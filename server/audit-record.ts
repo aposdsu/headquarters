@@ -1,7 +1,9 @@
+import { and, eq } from "drizzle-orm";
 import type { ActorKind } from "./audit-kinds.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import { auditLog } from "./db/schema.ts";
+import type { Request } from "./first-try.ts";
 
 // Writing an audit entry. Every change writes its entry through here, so
 // each one says who made it: a member by id, or which kind of non-member.
@@ -23,12 +25,37 @@ export async function recordAudit(
   actor: AuditActor,
   entry: AuditRecord,
   at: Date = now(),
+  request?: Request | null,
 ): Promise<void> {
-  await tx.insert(auditLog).values({
+  const row = {
     at,
     ...(typeof actor === "string"
       ? { actorKind: actor, actorMemberId: null }
       : { actorKind: "member" as const, actorMemberId: actor.memberId }),
     ...entry,
+  };
+  if (request) {
+    const written = await tx
+      .insert(auditLog)
+      .values({ ...row, requestId: request.id, requestHash: request.hash })
+      .onConflictDoNothing({ target: [auditLog.action, auditLog.requestId] })
+      .returning({ id: auditLog.id });
+    if (written.length) return;
+    // What the first try made was deleted since, so this one made it again. A
+    // try after it is compared with this one.
+    await tx
+      .update(auditLog)
+      .set({ requestId: null, requestHash: null })
+      .where(
+        and(
+          eq(auditLog.action, entry.action),
+          eq(auditLog.requestId, request.id),
+        ),
+      );
+  }
+  await tx.insert(auditLog).values({
+    ...row,
+    requestId: request?.id,
+    requestHash: request?.hash,
   });
 }

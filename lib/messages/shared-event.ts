@@ -28,7 +28,8 @@ export type SharedEvent = {
       }
     /** `opens` is "Tue, Mar 16 at 5:00 PM". */
     | { is: "not-open"; opens: string }
-    | { is: "waiting"; place: number }
+    /** `room` is there when they could sign up now, and `opens` before anyone can. */
+    | { is: "waiting"; place: number; room?: true; opens?: string }
     | { is: "full"; hasWaitlist: boolean };
 };
 

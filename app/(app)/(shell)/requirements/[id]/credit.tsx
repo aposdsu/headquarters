@@ -15,6 +15,7 @@ import { Flash } from "@/components/ui/flash";
 import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
 import { parseDuration } from "@/lib/duration";
+import { saidKeptFirst } from "@/lib/kept-first";
 import type { RequirementColor } from "@/lib/requirement-colors";
 import { cn, within15s } from "@/lib/utils";
 import type { Kind } from "@/server/requirements";
@@ -138,11 +139,13 @@ export function AddCredit({
       );
       if (result.ok) {
         const { entered, counted, memberName } = result.data;
-        toast.success(
-          counted < entered
-            ? `Added ${fig(entered)} for ${memberName}. Only ${fig(counted)} counts, because of the ${fig(r.cap ?? 0)} cap.`
-            : `Added ${fig(entered)} for ${memberName}.`,
-        );
+        if (!saidKeptFirst(result)) {
+          toast.success(
+            counted < entered
+              ? `Added ${fig(entered)} for ${memberName}. Only ${fig(counted)} counts, because of the ${fig(r.cap ?? 0)} cap.`
+              : `Added ${fig(entered)} for ${memberName}.`,
+          );
+        }
         setOpen(false);
       } else if (result.error === "invalid-input") {
         const f = result.fieldErrors;

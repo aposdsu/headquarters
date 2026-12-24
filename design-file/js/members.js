@@ -625,7 +625,8 @@
       return '<div class="row pnm-row"><div class="row-main"><div class="row-title">' + esc(name) + '</div><div class="row-meta">' + esc(line) + '</div></div>' +
         '<span class="sw' + (on ? ' on' : '') + '" role="switch" tabindex="0" aria-checked="' + on + '" aria-label="' + esc(name) + '" data-act="rsm:members:' + key + '=' + (on ? '' : '1') + '|toast=' + (on ? toastOff : toastOn) + '"></span></div>';
     };
-    var body = '<p class="muted" style="margin-bottom:16px">PNMs don’t see these until you turn them on. Everyone else always does.</p>' +
+    // st.pnmNone: HQ can't tell which status is for PNMs
+    var body = (st.pnmNone ? '<div style="margin-bottom:16px">' + U.flash('attention', 'HQ can’t tell which status is for PNMs, so everyone sees these. In Settings, under Account types, name it Potential New Member or put it first in the graduation order.') + '</div>' : '<p class="muted" style="margin-bottom:16px">PNMs don’t see these until you turn them on. Everyone else always does. PNMs are members whose status is Potential New Member.</p>') +
       U.box({ body: row('pnmFam', 'Families', 'Family names on profiles, in Members and in Search.', !!st.pnmFam, 'PNMs now see families.', 'Families are hidden from PNMs.') +
         row('pnmLines', 'Lines, bigs and littles', 'The family tree, and every big and little on profiles, in Members and in Search.', !!st.pnmLines, 'PNMs now see lines, bigs and littles.', 'Lines, bigs and littles are hidden from PNMs.') });
     var close = function (size) { return U.btn('Close', { size: size, act: 'close-overlay', attrs: { 'data-autofocus': '' } }); };

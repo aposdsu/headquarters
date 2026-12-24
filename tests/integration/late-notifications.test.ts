@@ -689,6 +689,18 @@ describe("an email offering a held spot", () => {
         expect(await inHq()).toHaveLength(2);
       });
 
+      it("that found their only device removed is, once, when the hold ends", async () => {
+        await reallyOffered({ email: false, push: true }, pushFrom);
+        await t.db.delete(pushSubscriptions);
+        await deliver(sentAt);
+        expect(pushed).not.toHaveBeenCalled();
+        expect(await inHq()).toHaveLength(1);
+
+        await deliver(held);
+        expect(await inHq()).toContain(GONE);
+        expect(await inHq()).toHaveLength(2);
+      });
+
       it("that reached none of their devices is", async () => {
         await reallyOffered({ email: false, push: true }, pushFrom);
         pushed.mockRejectedValue(new Error("The push service is down."));

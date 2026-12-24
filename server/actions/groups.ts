@@ -126,6 +126,7 @@ export const createGroup = defineAction({
   permission: PERMISSION,
   feature: FEATURE,
   permissionGiversCheck: true,
+  once: (input) => input,
   run: async ({ tx, input }) => {
     const id = input.id ?? randomUUID();
     const [already] = await tx
@@ -258,6 +259,7 @@ export const createPosition = defineAction({
   permission: PERMISSION,
   feature: FEATURE,
   permissionGiversCheck: true,
+  once: (input) => input,
   run: async ({ tx, input }) => {
     const id = input.id ?? randomUUID();
     const [already] = await tx
