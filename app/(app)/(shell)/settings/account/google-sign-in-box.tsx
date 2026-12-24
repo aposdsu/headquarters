@@ -116,6 +116,13 @@ export function GoogleSignInBox({
                 : "Set a password first. Then you can connect Google."}
             </p>
             {!hasPassword && <SetPasswordLink />}
+            <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
+              Google gives the app your name, email address and profile picture.
+              They&apos;re used only to sign you in.{" "}
+              <Link href="/privacy" className="text-link underline">
+                Privacy notice
+              </Link>
+            </p>
             {hasPassword && insideAnApp && (
               <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
                 Google may not work inside this app. Open HQ in Safari or Chrome
