@@ -21,7 +21,11 @@ import {
   InvalidInput,
   NotFound,
 } from "./define.ts";
-import { everyoneCanGetMessages, refuseFullGroup } from "./messages.ts";
+import {
+  everyoneCanGetMessages,
+  refuseFullGroup,
+  refuseSendingOff,
+} from "./messages.ts";
 
 // What members do with the groups they make. None of it writes an audit
 // entry, because that would show officers who talks to whom: the group's own
@@ -91,6 +95,7 @@ export const addPeople = defineAction({
     // Before the lock on who's in chats, as removing a member takes them.
     await holdMembership(tx, [actor.memberId, ...input.memberIds]);
     const { people } = await theirGroup(tx, input.chatId, actor.memberId);
+    await refuseSendingOff(tx, actor.memberId);
     const here = people.map((p) => p.memberId);
     const adding = [...new Set(input.memberIds)].filter(
       (id) => !here.includes(id),
@@ -222,6 +227,7 @@ export const saveDetails = defineAction({
       input.chatId,
       actor.memberId,
     );
+    await refuseSendingOff(tx, actor.memberId);
     const allowed = may(
       { inChat: true, isAdmin, maySend: true, lets: [] },
       {

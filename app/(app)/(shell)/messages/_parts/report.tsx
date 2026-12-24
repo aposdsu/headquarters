@@ -14,6 +14,8 @@ import {
 } from "@/lib/messages/report-reasons";
 import type { ChatView, MessageView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
+import { BlockQuestion } from "../blocking/question";
+import { useBlocked } from "../blocking/use-blocked";
 import { useMessages, useModel } from "../context";
 import type { MessagesModel } from "../model";
 import type { ScreenPart, Tools } from "../part";
@@ -116,7 +118,12 @@ function ReportForm({ chat, message }: About) {
           and may contact you.
         </p>
       ),
-      footer: <Done />,
+      footer: (
+        <>
+          {message && <BlockToo chat={chat} memberId={message.from} />}
+          <Done />
+        </>
+      ),
     });
   }
 
@@ -205,6 +212,24 @@ function Done() {
   return (
     <Button variant="primary" onClick={() => nav.closeSheet()}>
       Done
+    </Button>
+  );
+}
+
+/** Offered once a message is reported, to anyone who hasn't blocked its sender. */
+function BlockToo({ chat, memberId }: { chat: ChatView; memberId: string }) {
+  const { nameOf, showSheet } = useMessages();
+  if (useBlocked().includes(memberId)) return null;
+  const { chatId } = chat;
+  return (
+    <Button
+      onClick={() =>
+        showSheet({
+          Whole: () => <BlockQuestion chatId={chatId} memberId={memberId} />,
+        })
+      }
+    >
+      {`Block ${firstName(nameOf(memberId, chatId))} too`}
     </Button>
   );
 }

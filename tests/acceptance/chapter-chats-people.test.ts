@@ -105,6 +105,7 @@ import {
   setMemberPositions,
   setMemberStatus,
 } from "@/server/actions/officer-table.ts";
+import { startChat } from "@/server/actions/messages.ts";
 import { acceptInvitation } from "@/server/actions/onboarding.ts";
 import { completeTransition } from "@/server/actions/transitions.ts";
 import { now, pinClock, unpinClock } from "@/server/clock.ts";
@@ -124,6 +125,7 @@ import {
   memberAccountTypes,
   members,
   outbox,
+  messageSendingOff,
   positionHolders,
   positions,
   positionTransitions,
@@ -2190,6 +2192,55 @@ describe("Who can change a chat", () => {
       description: "Snacks and music",
     });
     await w.done(setChapterChatEarlier(w.db, ana.actor, { chatId, on: true }));
+  });
+
+  it("Confirm a chat admin whose sending is off can't change its name or description, and can once it's back on", async () => {
+    const w = await world();
+    const ana = await w.person("Ana", { holds: [w.host] });
+    const ben = await w.person("Ben");
+    const chatId = await w.make(
+      w.officer,
+      { positionIds: [w.host] },
+      { name: "Hosts", admin: ana },
+    );
+    await w.db
+      .insert(messageSendingOff)
+      .values([{ memberId: ana.id }, { memberId: ben.id }]);
+    const before = {
+      chat: await w.kept(chatId),
+      lines: [...w.lines(chatId)],
+      entries: await w.entries(),
+    };
+    const change = { chatId, name: "Party hosts", description: "Snacks" };
+
+    const refusal = await startChat(w.db, ana.actor, {
+      id: randomUUID(),
+      memberIds: [ben.id],
+    });
+    expect(refusal).toMatchObject({
+      ok: false,
+      error: "invalid-input",
+      fieldErrors: { "sending-off": [expect.any(String)] },
+    });
+    expect(await saveChapterChatDetails(w.db, ana.actor, change)).toEqual(
+      refusal,
+    );
+    expect(await saveChapterChatDetails(w.db, ben.actor, change)).toEqual({
+      ok: false,
+      error: "not-found",
+    });
+    expect({
+      chat: await w.kept(chatId),
+      lines: w.lines(chatId),
+      entries: await w.entries(),
+    }).toEqual(before);
+
+    await w.db.delete(messageSendingOff);
+    await w.done(saveChapterChatDetails(w.db, ana.actor, change));
+    expect(await w.chatRow(chatId)).toMatchObject({
+      name: "Party hosts",
+      description: "Snacks",
+    });
   });
 
   it("Confirm changing who it's for leaves a line everyone sees and an audit entry with the chat's name", async () => {

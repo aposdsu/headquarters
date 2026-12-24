@@ -107,38 +107,82 @@ function report(
 
 /**
  * Takes a reported message from every screen. Nothing sent says who did it or
- * that it was reported.
+ * that it was reported. It's kept which report it was for, so HQ can ask again
+ * when an answer is lost, and still save who removed it.
  */
 function removeReported(
   chapter: Chapter,
   chatId: string,
-  { messageId }: CallBody<"remove-reported">,
+  { reportId, messageId }: CallBody<"remove-reported">,
 ): CallAnswer<"remove-reported"> {
+  const { sql } = chapter;
   // Whoever removes it isn't in the chat, so it's found by its chat alone.
-  const [row] = chapter.sql.exec<MessageRow>(
+  const [row] = sql.exec<MessageRow>(
     `SELECT ${MESSAGE_COLUMNS} FROM messages
      WHERE id = ? AND chat_id = ? AND kind = 'message'`,
     messageId,
     chatId,
   );
-  if (!row || isGone(row)) return { removed: false };
+  if (!row) return { removed: false };
+  if (isGone(row)) {
+    const forThis = sql
+      .exec(
+        `SELECT 1 FROM removed_for_reports
+         WHERE chat_id = ? AND message_id = ? AND report_id = ?`,
+        chatId,
+        messageId,
+        reportId,
+      )
+      .toArray();
+    return { removed: forThis.length > 0 };
+  }
   hideMessage(chapter, chatId, row, "removed_at");
+  sql.exec(
+    "INSERT INTO removed_for_reports (chat_id, message_id, report_id) VALUES (?, ?, ?)",
+    chatId,
+    messageId,
+    reportId,
+  );
   return { removed: true };
 }
 
 /**
- * HQ's calls about reports. The service has no photos or files yet, so it keeps
- * nothing of its own for a report.
+ * HQ's calls about reports. The service has no photos or files yet, so all it
+ * keeps for a report is which message was removed for it.
  */
 export default {
   name: "reports",
+  steps: {
+    "removed-for-reports": `CREATE TABLE removed_for_reports (
+      chat_id TEXT NOT NULL,
+      message_id TEXT NOT NULL,
+      report_id TEXT NOT NULL,
+      PRIMARY KEY (chat_id, message_id)
+    ) WITHOUT ROWID`,
+  },
   calls: {
     report,
     "remove-reported": removeReported,
     "report-links": (_chapter, _reportId, { fileIds }) => ({
       files: [...new Set(fileIds)].map((id) => ({ id, addresses: null })),
     }),
-    "delete-report": () => ({ ok: true }),
+    "delete-report": ({ sql }, reportId) => {
+      sql.exec("DELETE FROM removed_for_reports WHERE report_id = ?", reportId);
+      return { ok: true };
+    },
     reports: () => ({ reportIds: [] }),
+  },
+  erased: {
+    message: ({ sql }, chatId, messageId) =>
+      void sql.exec(
+        "DELETE FROM removed_for_reports WHERE chat_id = ? AND message_id = ?",
+        chatId,
+        messageId,
+      ),
+    chat: ({ sql }, chatId) =>
+      void sql.exec(
+        "DELETE FROM removed_for_reports WHERE chat_id = ?",
+        chatId,
+      ),
   },
 } satisfies Part;

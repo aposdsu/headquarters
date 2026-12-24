@@ -611,18 +611,19 @@ describe("HQ's calls about reports", () => {
     const service = createStandIn();
     const ids = await twelve(service);
     const messageId = ids[11]!;
+    const reportId = crypto.randomUUID();
+    const remove = (forReport: string) =>
+      call(service, "remove-reported", { reportId: forReport, messageId });
     const tab = await tabOf(service, maya);
-    expect(await call(service, "remove-reported", { messageId })).toEqual({
-      removed: true,
-    });
+    expect(await remove(reportId)).toEqual({ removed: true });
     await settle();
     const changed = tab.events.findLast((e) => e.type === "changed");
     expect(changed?.messages).toMatchObject([
       { id: messageId, text: "", gone: "removed" },
     ]);
-    expect(await call(service, "remove-reported", { messageId })).toEqual({
-      removed: false,
-    });
+    // The same report asking again never got its answer.
+    expect(await remove(reportId)).toEqual({ removed: true });
+    expect(await remove(crypto.randomUUID())).toEqual({ removed: false });
     const report = await call(service, "report", {
       reportId: crypto.randomUUID(),
       messageId,

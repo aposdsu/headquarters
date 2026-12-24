@@ -81,16 +81,7 @@ const start = defineAction({
     }
     await everyoneCanGetMessages(tx, actor.memberId, others, kind);
     if (theirs) return answer(theirs, true);
-    const [off] = await tx
-      .select({ at: messageSendingOff.turnedOffAt })
-      .from(messageSendingOff)
-      .where(eq(messageSendingOff.memberId, actor.memberId));
-    if (off) {
-      throw refuse(
-        "sending-off",
-        "Sending messages is turned off for you. Talk to the executive board if you have questions.",
-      );
-    }
+    await refuseSendingOff(tx, actor.memberId);
 
     if (kind === "group") {
       refuseFullGroup(people.length, await groupLimit(tx));
@@ -129,6 +120,20 @@ const start = defineAction({
 });
 
 /** Refuses a group of more people than one can have. */
+/** Refuses a member whose sending is turned off. They can still read. */
+export async function refuseSendingOff(tx: Database, memberId: string) {
+  const [off] = await tx
+    .select({ at: messageSendingOff.turnedOffAt })
+    .from(messageSendingOff)
+    .where(eq(messageSendingOff.memberId, memberId));
+  if (off) {
+    throw refuse(
+      "sending-off",
+      "Sending messages is turned off for you. Talk to the executive board if you have questions.",
+    );
+  }
+}
+
 export function refuseFullGroup(size: number, limit: number) {
   if (size > limit) {
     throw refuse(
