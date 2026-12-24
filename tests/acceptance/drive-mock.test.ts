@@ -85,8 +85,13 @@ async function world() {
   }
   // No job queue: nothing here needs the outbox delivered.
   vi.stubEnv("QSTASH_TOKEN", "");
+  // The mock gets a database of its own: HQ calls Drive with a transaction
+  // open, and a test database has one connection, so sharing it would make the
+  // mock wait for the transaction that's waiting for the mock.
+  const theirs = await createTestDb();
+  open.push(theirs);
   const mocks: Mocks = createMocks({
-    db: () => db,
+    db: () => theirs.db,
     callHQ: async () => new Response(null, { status: 200 }),
     pause: async () => {},
   });

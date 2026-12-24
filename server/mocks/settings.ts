@@ -46,6 +46,7 @@ export function mockSettings(env: Env = process.env): Record<string, string> {
     GOOGLE_INTERNAL_CLIENT_SECRET: "made-up-for-the-mocks-client-secret",
     GOOGLE_MEMBERS_CLIENT_ID: "made-up-for-the-mocks-members-client",
     GOOGLE_MEMBERS_CLIENT_SECRET: "made-up-for-the-mocks-members-secret",
+    GOOGLE_API_KEY: "made-up-for-the-mocks-api-key",
     // 32 bytes, as the real one.
     GOOGLE_TOKEN_ENCRYPTION_KEY: Buffer.from(
       "made-up-key-for-the-mocks-only!!",

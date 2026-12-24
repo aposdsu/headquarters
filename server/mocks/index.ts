@@ -12,6 +12,7 @@ import {
   createChapterCalendars,
   PUBLIC_ICAL_URL,
 } from "./chapter-calendars.ts";
+import { createDrive } from "./drive.ts";
 import { createGmail, GMAIL_URL } from "./gmail.ts";
 import {
   createGoogleSignIn,
@@ -76,6 +77,7 @@ export function createMocks({
 
   const push = createPush(store, env);
   const r2 = createR2(store, env);
+  const drive = createDrive(store, env, googleSignIn);
 
   function answer(request: Request): Promise<Response> {
     const { url } = request;
@@ -92,6 +94,7 @@ export function createMocks({
       return qstash.answer(request);
     if (isPushAddress(url)) return push.answer(request);
     if (r2.has(url)) return r2.answer(request);
+    if (drive.has(url)) return drive.answer(request);
     throw new Error(
       `There's no mock for ${new URL(url).host} yet, and this server never calls a real service.`,
     );
@@ -112,7 +115,8 @@ export function createMocks({
   async function fromBrowser(request: Request): Promise<Response> {
     const { pathname, search } = new URL(request.url);
     const url = outsideAddress(pathname + search);
-    if (!url || !r2.has(url)) return new Response("Not found", { status: 404 });
+    if (!url || !(r2.has(url) || drive.isUploadAddress(url)))
+      return new Response("Not found", { status: 404 });
     const { method, headers } = request;
     const origin = headers.get("origin");
     const signal = AbortSignal.any([
@@ -151,6 +155,7 @@ export function createMocks({
     qstash,
     push,
     r2,
+    drive,
     settled: qstash.settled,
 
     /** Sets what a service answers: a failure for the next `times` calls or until changed, or null. */

@@ -47,7 +47,7 @@ const refusing = (answer: object, status = 403) =>
 const published = (name: string) =>
   JSON.parse(
     readFileSync(
-      new URL(`../support/service-answers/drive/${name}.json`, import.meta.url),
+      new URL(`../../server/mocks/answers/drive/${name}.json`, import.meta.url),
       "utf8",
     ),
   ) as object;

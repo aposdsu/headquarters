@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { FAILURES, type ServiceName } from "@/server/mocks/failures";
 import { loadMocks } from "@/server/mocks/load";
 import { ChapterCalendars } from "./chapter-calendars";
+import { Drive } from "./drive";
 import { Files } from "./files";
 import { Push } from "./push";
 import {
@@ -184,6 +185,13 @@ export default async function MocksPage() {
         set={await mocks.failure("r2")}
       >
         <Files mock={mocks.r2} at={at} />
+      </Service>
+      <Service
+        service="drive"
+        name="Google Drive"
+        set={await mocks.failure("drive")}
+      >
+        <Drive mock={mocks.drive} />
       </Service>
     </main>
   );

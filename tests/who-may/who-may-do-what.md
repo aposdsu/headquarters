@@ -38,6 +38,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /test/mocks/actions.bounceEmail | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.changeCalendar | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.changeDevice | Anyone on the dev site or a computer with mocks, and nobody in the live app |
+| /test/mocks/actions.changeDriveFile | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.connectSending | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.deleteCopy | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.deleteFromOthers | Anyone on the dev site or a computer with mocks, and nobody in the live app |
@@ -76,6 +77,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | GET /session-ended | No sign-in |
 | GET /tasks/[id]/files/[fileId] | The member who sent the file, and whoever approves the form's answers |
 | GET /test/mocks/outside/[...path] | Anyone on the dev site or a computer with mocks, and nobody in the live app |
+| GET /test/mocks/picker | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | GET /test/whoami | Anyone on a test server, and nobody in the live app |
 | GET /unsubscribe/[token]/one-click | No sign-in |
 | HEAD /test/mocks/outside/[...path] | Anyone on the dev site or a computer with mocks, and nobody in the live app |
@@ -93,6 +95,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | POST /api/messages/token | Everyone signed in |
 | POST /api/shared-files/check | Manage shared files |
 | POST /test/mocks/google/decide | Anyone on the dev site or a computer with mocks, and nobody in the live app |
+| POST /test/mocks/picker | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | POST /unsubscribe/[token]/one-click | Whoever has the link from the email; no sign-in |
 | PUT /test/mocks/outside/[...path] | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | account-types.createAccountType | Change chapter settings |

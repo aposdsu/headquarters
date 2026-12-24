@@ -388,7 +388,7 @@ describe("QStash", () => {
   });
 });
 
-it("refuses Drive, asks the mock whether a calendar is public, and never calls the real ones", async () => {
+it("asks the mocks about files in Drive, who signed in and public calendars, and never the real ones", async () => {
   const outside = vi.fn(async () => Response.json({}));
   vi.stubGlobal("fetch", outside);
   expect(await readDriveFile("made-up-file", { key: "k" })).toBe("unavailable");
@@ -396,15 +396,18 @@ it("refuses Drive, asks the mock whether a calendar is public, and never calls t
   expect(await shareWithAnyone("made-up-file", "token")).toBe(false);
   const session =
     "https://www.googleapis.com/upload/drive/v3/files?upload_id=1";
+  expect(await giveUpUpload(t.db, new URL(session))).toBe("cancelled");
+  // Google not answering doesn't say the file isn't there.
+  await mocks.setFailure("drive", "down");
   expect(await giveUpUpload(t.db, new URL(session))).toBe("google-unavailable");
   expect(await isPublicCalendar("made-up@example.test")).toBe(false);
   expect(outside).not.toHaveBeenCalled();
 });
 
 it("refuses a service that has no mock, and never calls the real one", async () => {
-  await expect(
-    mocks.fetch("https://www.googleapis.com/drive/v3/files"),
-  ).rejects.toThrow("There's no mock for www.googleapis.com");
+  await expect(mocks.fetch("https://api.github.com/app")).rejects.toThrow(
+    "There's no mock for api.github.com",
+  );
 });
 
 describe("where they're on", () => {
@@ -458,11 +461,9 @@ describe("where they're on", () => {
 
   it("won't start on a computer with a real key that no mock takes the place of", async () => {
     const computer = { APP_MOCKS: "1", DATABASE_URL: LOCAL };
-    for (const key of ["GOOGLE_API_KEY", "GITHUB_APP_PRIVATE_KEY"])
-      await expect(
-        setUpMocks({ ...computer, [key]: "a-real-one" }),
-        key,
-      ).rejects.toThrow(`won't start with ${key}`);
+    await expect(
+      setUpMocks({ ...computer, GITHUB_APP_PRIVATE_KEY: "a-real-one" }),
+    ).rejects.toThrow("won't start with GITHUB_APP_PRIVATE_KEY");
   });
 
   it("keeps files in the mock, unless the dev site has a bucket or the tests a stand-in", async () => {

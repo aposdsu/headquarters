@@ -38,6 +38,10 @@ export function refuseRealGoogle(url: string, env: Env = process.env): void {
   );
 }
 
+/** Whether HQ's own mocks play Google's part, and not Google or the fake one. */
+export const mocksPlayGoogle = (env: Env = process.env) =>
+  mocksAreOn(env) && !fakeGoogle(env);
+
 /** The mock's own consent page. */
 const MOCK_CONSENT = "/test/mocks/google";
 
@@ -46,7 +50,7 @@ const MOCK_CONSENT = "/test/mocks/google";
  * where mocks are on a page of HQ's own.
  */
 export function googleConsentUrl(env: Env = process.env): string {
-  return mocksAreOn(env) && !fakeGoogle(env)
+  return mocksPlayGoogle(env)
     ? new URL(MOCK_CONSENT, env.BETTER_AUTH_URL).href
     : `${googleConsentOrigin(env)}/o/oauth2/v2/auth`;
 }

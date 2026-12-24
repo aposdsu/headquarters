@@ -38,7 +38,9 @@ const mocksPage = (
     | "decide"
     | "GET"
     | "HEAD"
-    | "PUT",
+    | "PUT"
+    | "picker"
+    | "picker script",
   sent: Record<string, string> = {},
 ): Line => ({
   who: "anyone on the dev site or a computer with mocks, and nobody in the live app",
@@ -78,13 +80,26 @@ const mocksPage = (
         // The storage asks for a signature, so they were let in.
         return answer.status === 401;
       }
+      if (name === "picker" || name === "picker script") {
+        const route = await import("@/app/test/mocks/picker/route.ts");
+        const answer =
+          name === "picker"
+            ? await route.POST(
+                new Request("http://localhost/test/mocks/picker", {
+                  method: "POST",
+                  body: JSON.stringify(sent),
+                }),
+              )
+            : await route.GET();
+        return answer.status !== 404;
+      }
       await actions[name](form);
       return true;
     } catch (error) {
       const { digest = "", message } = error as Error & { digest?: string };
       // It looked for the email, device or guest, so they were let in.
       if (
-        /^(There's no such (email|event|calendar|member|device)|They aren't a guest of such an event)\.$/.test(
+        /^(There's no such (email|event|calendar|member|device|file)|They aren't a guest of such an event)\.$/.test(
           message,
         )
       )
@@ -304,6 +319,16 @@ export default {
   "/test/mocks/actions.changeDevice": mocksPage("changeDevice", {
     endpoint: "made-up",
     state: "off",
+  }),
+  "/test/mocks/actions.changeDriveFile": mocksPage("changeDriveFile", {
+    id: "made-up",
+    change: "trash",
+  }),
+  "GET /test/mocks/picker": mocksPage("picker script"),
+  "POST /test/mocks/picker": mocksPage("picker", {
+    what: "list",
+    token: "made-up",
+    lists: "DOCS",
   }),
   "GET /test/mocks/outside/[...path]": mocksPage("GET"),
   "HEAD /test/mocks/outside/[...path]": mocksPage("HEAD"),

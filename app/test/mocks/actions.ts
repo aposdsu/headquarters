@@ -125,6 +125,23 @@ export async function changeDevice(form: FormData) {
   revalidatePath(PAGE);
 }
 
+const DRIVE_CHANGES = [
+  "trash",
+  "restore",
+  "share",
+  "unshare",
+  "delete",
+] as const;
+
+/** Someone changes a file in Drive itself. */
+export async function changeDriveFile(form: FormData) {
+  const mocks = await mocksOrNotFound();
+  const change = DRIVE_CHANGES.find((one) => one === form.get("change"));
+  if (!change) notFound();
+  await mocks.drive.change(String(form.get("id")), change);
+  revalidatePath(PAGE);
+}
+
 export async function bounceEmail(form: FormData) {
   const mocks = await mocksOrNotFound();
   const why = String(form.get("why"));
