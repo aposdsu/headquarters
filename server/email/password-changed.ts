@@ -88,7 +88,8 @@ export async function rememberWhoResets(ctx: HookContext) {
  * For Better Auth's hook that runs just before it saves a way of signing in:
  * queues the email when that's a password, and ends every link sent to set
  * another one. If this fails, the password isn't saved either, so nobody's is
- * changed without their being told.
+ * changed without their being told. The save comes after, on its own: if that
+ * fails, the links have ended all the same, and Forgot password sends another.
  */
 export async function tellOfNewPassword(
   db: Database,

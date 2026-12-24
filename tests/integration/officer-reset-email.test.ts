@@ -22,6 +22,24 @@ import type { Email } from "@/server/email/send.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { createTestDb } from "../support/db.ts";
 
+// What happens between ending the old links and saving a new password.
+const { meanwhile } = vi.hoisted(() => ({
+  meanwhile: vi.fn(async () => {}),
+}));
+vi.mock("@/server/email/password-changed.ts", async (original) => {
+  const real =
+    await original<typeof import("@/server/email/password-changed.ts")>();
+  return {
+    ...real,
+    tellOfNewPassword: async (
+      ...args: Parameters<typeof real.tellOfNewPassword>
+    ) => {
+      await real.tellOfNewPassword(...args);
+      await meanwhile();
+    },
+  };
+});
+
 // The email after an officer resets a member's password. The member didn't ask
 // and can't sign in until they use its link, so it says what happened, and its
 // link has to work whenever the email gets there.
@@ -51,6 +69,7 @@ beforeEach(async () => {
 afterEach(async () => {
   unpinClock();
   vi.unstubAllEnvs();
+  meanwhile.mockReset();
   clearSwitchCache();
   await t.close();
 });
@@ -198,6 +217,21 @@ it("ends every link sent before the reset, an earlier reset's too", async () => 
     expect((await setPassword(tokenOf(linkIn(old)))).status).toBe(400);
   }
   expect((await setPassword(tokenOf(linkIn(second)))).status).toBe(200);
+});
+
+it("leaves no link working when it goes while a new password is being saved", async () => {
+  await reset();
+  await askAgain();
+  const asked = (await queued()).find((payload) => payload.url)!;
+  const sent: Email[] = [];
+  meanwhile.mockImplementationOnce(async () => {
+    sent.push(...(await deliver()));
+  });
+  expect((await setPassword(tokenOf(new URL(asked.url!)))).status).toBe(200);
+  expect(sent.length).toBeGreaterThan(0);
+  for (const email of sent) {
+    expect((await setPassword(tokenOf(linkIn(email)))).status).toBe(400);
+  }
 });
 
 it("isn't sent once they have set a new password", async () => {
