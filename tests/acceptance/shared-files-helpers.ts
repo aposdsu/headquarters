@@ -44,14 +44,16 @@
 //   longer opens begins with "Open in Google Drive" or "Open link".
 import { randomUUID } from "node:crypto";
 import type { BrowserContext, Locator, Page, TestInfo } from "@playwright/test";
-import { eq, inArray, isNotNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import {
   grants,
+  notifications,
   positionHolders,
   positions,
   rolePermissions,
   roles,
+  scheduledJob,
   sharedFileFolders,
   sharedFileStars,
   sharedFiles,
@@ -1126,4 +1128,30 @@ export async function clearStarsForEveryone() {
     .update(sharedFileFolders)
     .set(off)
     .where(isNotNull(sharedFileFolders.starredForEveryoneAt));
+}
+
+/**
+ * Makes the wait after adding a file be over: the file was added half an hour ago
+ * and its waiting job is due, then queued work runs until the line is there.
+ */
+export async function tellAboutAddedFile(name: string) {
+  const db = getDb();
+  await db
+    .update(sharedFiles)
+    .set({ addedAt: new Date(Date.now() - 30 * 60_000) })
+    .where(eq(sharedFiles.name, name));
+  await runQueuedWorkUntil(async () => {
+    // Again on each try: the job may be saved or moved a moment late.
+    await db
+      .update(scheduledJob)
+      .set({ runAt: new Date(Date.now() - 1000) })
+      .where(
+        and(eq(scheduledJob.kind, "file-added"), isNull(scheduledJob.queuedAt)),
+      );
+    const rows = await db
+      .select({ parts: notifications.parts })
+      .from(notifications)
+      .where(eq(notifications.kind, "file-added"));
+    return rows.some((r) => JSON.stringify(r.parts).includes(name));
+  });
 }

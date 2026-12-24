@@ -1661,7 +1661,7 @@ test("Confirm Post first shows the announcement as members will get it, with who
   await expect(shown(page).getByText(`Pat ${poster.lastName}`)).toBeVisible();
   await expect(shown(page).getByText(text)).toBeVisible();
   await expect(
-    shown(page).getByText("Spring Food Drive Wrap-up"),
+    shown(page).getByText("Spring Food Drive Wrap-up", { exact: true }),
   ).toBeVisible();
   await expect(dialog.locator('img[alt="A flyer to check"]')).toBeVisible();
   await expect(

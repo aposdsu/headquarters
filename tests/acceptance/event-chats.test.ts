@@ -121,7 +121,9 @@ async function world() {
   vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     // Anything else, such as an email that's queued too, goes nowhere.
-    if (!request.url.startsWith(SERVICE)) throw new TypeError("offline");
+    if (new URL(request.url).origin !== new URL(SERVICE).origin) {
+      throw new TypeError("offline");
+    }
     if (new URL(request.url).pathname === "/v1/chats/archive") {
       expect(request.method).toBe("POST");
       archived.push((await request.clone().json()).chatIds);

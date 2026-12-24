@@ -445,6 +445,9 @@ test("Confirm toasts and every page's last row clear the bar, and turning the ba
   await other.goto("about:blank");
   await other.setViewportSize({ width: 390, height: 800 });
   await other.goto("/");
+  // The count comes over the connection. Moving the clock while the token is
+  // still on its way would make the app give up on it and ask again.
+  await expectCount(other, 1);
   await hasNoBar("/");
   await expectCount(other, 1);
   // By the tab, so the page isn't loaded again and keeps its connection.

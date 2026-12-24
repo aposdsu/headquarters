@@ -62,7 +62,9 @@ beforeEach(async () => {
   const real = globalThis.fetch;
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const request = new Request(input as RequestInfo, init);
-    if (!request.url.startsWith(ADDRESS)) return real(input, init);
+    if (new URL(request.url).origin !== new URL(ADDRESS).origin) {
+      return real(input, init);
+    }
     postedTo.add(`${request.method} ${request.url}`);
     posted.push(await request.text());
     return answer();
