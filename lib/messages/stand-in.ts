@@ -78,7 +78,7 @@ type Message = {
   earlier: ReportedMessage["earlier"];
   deleted: boolean;
   /** Each person's, in the order they were made. */
-  reactions: Map<string, string>;
+  reactions: Map<string, { emoji: string; at: number }>;
   /** Removed for everyone, its words kept only for a report. */
   removed?: true;
 };
@@ -86,11 +86,14 @@ const isChanged = (item: Item) =>
   item.kind === "message" &&
   (item.deleted || item.editedAt !== null || item.reactions.size > 0);
 /** What a new message has none of yet. */
-const unchanged = () => ({
+const unchanged = (): Pick<
+  Message,
+  "editedAt" | "earlier" | "deleted" | "reactions"
+> => ({
   editedAt: null,
   earlier: [],
   deleted: false,
-  reactions: new Map<string, string>(),
+  reactions: new Map(),
 });
 const isGone = (message: Message) =>
   message.deleted || message.removed === true;
@@ -351,11 +354,15 @@ export function createStandIn({
     };
   }
 
-  /** The most used first, without anyone this member blocked. */
+  /**
+   * The most used first, without anyone this member blocked, and up to when
+   * they went if they're out of the chat.
+   */
   function reactionsFor(person: ChatPerson, { reactions }: Message) {
+    const out = outSince(person.periods) ?? Infinity;
     const by = new Map<string, string[]>();
-    for (const [memberId, emoji] of reactions)
-      if (!hasBlocked(person.memberId, memberId))
+    for (const [memberId, { emoji, at }] of reactions)
+      if (at < out && !hasBlocked(person.memberId, memberId))
         by.set(emoji, [...(by.get(emoji) ?? []), memberId]);
     return [...by]
       .map(([emoji, memberIds]) => ({ emoji, memberIds }))
@@ -575,19 +582,21 @@ export function createStandIn({
       const why = whyNot(mayPerson(person), mayChat(chat), "react");
       if (why) return why;
       const { emoji } = command;
-      if ((message.reactions.get(memberId) ?? null) === emoji) return null;
+      if ((message.reactions.get(memberId)?.emoji ?? null) === emoji)
+        return null;
       message.reactions.delete(memberId);
-      if (emoji !== null) message.reactions.set(memberId, emoji);
+      if (emoji !== null) message.reactions.set(memberId, { emoji, at: now() });
       tellChanged(chat, message);
       return null;
     }
     if (message.from !== memberId) return "not-allowed";
     const why = whyNot(mayPerson(person), mayChat(chat), "write");
     if (why) return why;
-    if (now() > message.at + LIMITS.editMs) return "edit-too-late";
     const { text } = command;
-    if (text.trim() === "" && !message.sent.event) return "empty";
+    // Before the time, for an edit sent again because its answer was lost.
     if (text === message.sent.text) return null;
+    if (now() > message.at + LIMITS.editMs) return "edit-too-late";
+    if (text.trim() === "" && !message.sent.event) return "empty";
     const mentions = command.mentions?.filter(
       (one) => personIn(chat, one.memberId)?.inChat,
     );
@@ -601,6 +610,7 @@ export function createStandIn({
   /**
    * Tells everyone who may read a message how it is now. People who are out of
    * the chat hear only that one is deleted, so its words leave their screens.
+   * Only that changes the chat too: it may have been unread.
    */
   function tellChanged(chat: Chat, message: Message) {
     for (const person of chat.state.people) {
@@ -611,7 +621,7 @@ export function createStandIn({
           type: "changed",
           chatId: chat.id,
           messages: [itemView(chat, person, message) as MessageView],
-          chat: chatView(chat, person),
+          chat: isGone(message) ? chatView(chat, person) : null,
           people: null,
         });
     }

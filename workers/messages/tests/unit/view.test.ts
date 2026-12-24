@@ -19,6 +19,14 @@ import {
   tick,
 } from "../acceptance/helpers.ts";
 import {
+  changesOf,
+  deletion,
+  done,
+  editTo,
+  reactWith,
+  settled,
+} from "../acceptance/changing.ts";
+import {
   chapter,
   connect,
   person,
@@ -311,6 +319,47 @@ it("reads a few rows for someone who went, however much was said since", async (
   });
   expect(shown).toBe(last.id);
   expect(rows).toBeLessThan(40);
+});
+
+it("reads a few rows for each person online when a message changes, however much is new to them", async () => {
+  const many = Array.from({ length: 10 }, (_, i) => person(`Made Up ${i}`));
+  const chatId = await newChat([ana, ...many]);
+  await fill(chatId, ana.memberId, LONG);
+  tick(LONG);
+  const writer = await connect(ana);
+  const { id } = await say(writer, chatId, "the newest");
+  const tabs = [];
+  for (const one of many) tabs.push(await connect(one));
+  const each = async (command: Parameters<typeof done>[1]) => {
+    const before = changesOf(tabs[0], id).length;
+    const rows = await rowsRead(() => done(writer, command));
+    await settled(...tabs);
+    for (const tab of tabs)
+      expect(changesOf(tab, id), command.type).toHaveLength(before + 1);
+    return rows / many.length;
+  };
+  expect(await each(reactWith(chatId, id, "👍"))).toBeLessThan(20);
+  expect(await each(editTo(chatId, id, "the newest, fixed"))).toBeLessThan(20);
+  // This one counts what's new to them, as far as a screen says.
+  expect(await each(deletion(chatId, id))).toBeLessThan(400);
+  const told = tabs[0].events.findLast((event) => event.type === "changed");
+  expect(told?.chat?.you.unread).toBe(100);
+}, 60_000);
+
+it("goes straight to one person's reactions and earlier words when they're erased", async () => {
+  const plans = await runInDurableObject(chapter(), (_, { storage }) =>
+    ["reactions", "earlier_wording"].map((table) =>
+      storage.sql
+        .exec<{ detail: string }>(
+          `EXPLAIN QUERY PLAN DELETE FROM ${table} WHERE member_id = ?`,
+          ana.memberId,
+        )
+        .toArray()
+        .map((step) => step.detail)
+        .join(),
+    ),
+  );
+  for (const plan of plans) expect(plan).toContain("SEARCH");
 });
 
 it("reads a few rows for someone just added, however long it went on before", async () => {

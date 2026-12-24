@@ -1,4 +1,5 @@
 import type {
+  ChatView,
   MessagesEvent,
   MessageView,
 } from "../../../lib/messages/contract.ts";
@@ -8,6 +9,7 @@ import {
   goneOf,
   itemsFor,
   MESSAGE_COLUMNS,
+  unreadIn,
   type MessageRow,
 } from "./view.ts";
 import { visible, type Visible } from "./visible.ts";
@@ -66,42 +68,35 @@ export function messageFor(
   return row;
 }
 
-/** A message and, when something about the chat changed with it, the chat. */
-function changedFor(
+const changedFor = (
   chapter: Chapter,
   place: Visible,
   row: MessageRow,
-  withChat: boolean,
-): MessagesEvent {
-  return {
-    type: "changed",
-    chatId: place.chatId,
-    messages: itemsFor(chapter, place, [row]) as MessageView[],
-    chat: withChat ? chatFor(chapter, place) : null,
-    people: null,
-  };
-}
+  chat: ChatView | null,
+): MessagesEvent => ({
+  type: "changed",
+  chatId: place.chatId,
+  messages: itemsFor(chapter, place, [row]) as MessageView[],
+  chat,
+  people: null,
+});
 
 /**
- * Tells everyone in the chat who may read a message how it is now. It goes with
- * the chat only when it's the latest one, which the list shows.
+ * Tells everyone in the chat who may read a message how it is now. It goes
+ * without the chat, which would be made again for each of them.
  */
 export function tellChanged(
   chapter: Chapter,
   chatId: string,
   row: MessageRow,
 ): void {
-  const later = chapter.sql
-    .exec(
-      "SELECT 1 FROM messages WHERE chat_id = ? AND n > ? AND kind = 'message' LIMIT 1",
-      chatId,
-      row.n,
-    )
-    .toArray();
   chapter.tellChat(chatId, row.sent_at, (place) =>
-    changedFor(chapter, place, row, later.length === 0),
+    changedFor(chapter, place, row, null),
   );
 }
+
+/** Screens say "99+" from here, so nothing is counted past it. */
+const MANY_UNREAD = 100;
 
 /**
  * Tells everyone with a tab open who could read a message that it's gone,
@@ -123,6 +118,9 @@ function tellGone(chapter: Chapter, chatId: string, row: MessageRow): void {
         ...place.values(),
       )
       .toArray();
-    if (could.length > 0) tell(memberId, changedFor(chapter, place, row, true));
+    if (could.length === 0) continue;
+    const unread = unreadIn(sql, place, MANY_UNREAD);
+    const chat = chatFor(chapter, place, unread);
+    tell(memberId, changedFor(chapter, place, row, chat));
   }
 }

@@ -112,6 +112,15 @@ function createChanging(model: MessagesModel) {
     set({ editing: to ? { ...editing, [chatId]: to } : editing });
   }
 
+  // One deleted from somewhere else has nothing left to edit.
+  model.subscribe(() => {
+    for (const [chatId, { messageId }] of Object.entries(now().editing)) {
+      const { items } = model.state.rooms[chatId] ?? { items: [] };
+      const message = items.find((one) => one.id === messageId);
+      if (message?.kind === "message" && message.gone) setEditing(chatId, null);
+    }
+  });
+
   /** Null once it's done, or why it wasn't. */
   async function ask(command: Change): Promise<Refusal | "offline" | null> {
     if (model.state.connection.is !== "open") return "offline";
@@ -168,6 +177,11 @@ function createChanging(model: MessagesModel) {
       setEditing(chatId, { ...editing, saving: true });
       const why = await ask({ type: "edit", chatId, messageId, text });
       const after = now().editing[chatId];
+      // Deleted meanwhile, which the chat says in its place.
+      if (why === "gone") {
+        if (after?.messageId === messageId) setEditing(chatId, null);
+        return;
+      }
       // Cancelled, or another one opened, while it was being saved.
       if (after?.messageId !== messageId) {
         if (why) say(why, "Couldn't save your change. Try again.");

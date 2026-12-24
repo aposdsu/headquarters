@@ -125,6 +125,44 @@ describe("Someone who's out of a chat", () => {
     return { service, tab, before, without, told };
   }
 
+  it("loads the reactions there were when they went", async () => {
+    const service = createStandIn();
+    const tab = await tabOf(service, maya);
+    const open = async () =>
+      (
+        await tab.ask({ type: "open", chatId: CHATS.formal }, "chat")
+      ).items.findLast((item) => item.kind === "message")!;
+    const { id: messageId } = await open();
+    const react = (memberId: string, emoji: string) =>
+      service.change(memberId, {
+        type: "react",
+        chatId: CHATS.formal,
+        messageId,
+        emoji,
+      });
+    react(hannah, "😂");
+    await settle();
+    const before = service.held.chat(CHATS.formal)!;
+    await put(service, CHATS.formal, {
+      ...before,
+      version: 2,
+      people: before.people.map((p) =>
+        p.memberId === maya
+          ? {
+              ...p,
+              inChat: false,
+              leftHow: "removed",
+              periods: [{ from: p.periods[0].from, until: Date.now() }],
+            }
+          : p,
+      ),
+    });
+    react(noah, "🎉");
+    expect(await open()).toMatchObject({
+      reactions: [{ emoji: "😂", memberIds: [hannah] }],
+    });
+  });
+
   it("is told they're out, then nothing about later changes", async () => {
     const { tab, told } = await changedWithoutMaya();
     const last = tab.events[told - 1];
@@ -412,6 +450,8 @@ describe("Changing a message", () => {
     });
     await vi.advanceTimersByTimeAsync(5 * 60_000 + 1);
     expect(edit(maya, "Too late")).toBe("edit-too-late");
+    // Sent again, because the answer to it was lost.
+    expect(edit(maya, "See you there")).toBeNull();
   });
 
   it("deletes your own for everyone, off the list and out of what's unread", async () => {

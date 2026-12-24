@@ -17,6 +17,8 @@ function edit(
   const { person, chat } = asked(sql, place);
   const why = whyNot(person, chat, "write");
   if (why) throw new Refused(why);
+  // Before the time, for an edit sent again because its answer was lost.
+  if (text === row.text && !mentions?.length) return;
   const now = Date.now();
   if (now > row.sent_at + LIMITS.editMs) throw new Refused("edit-too-late");
   // Refused and not left out: whoever saved it would think it was all there.
@@ -29,7 +31,6 @@ function edit(
     const holds = !view.poll && (view.files.length > 0 || view.card);
     if (text.trim() === "" && !holds) throw new Refused("empty");
   }
-  if (text === row.text) return;
 
   // Two in one millisecond are still two.
   sql.exec(
@@ -95,6 +96,9 @@ export default {
       text TEXT,
       PRIMARY KEY (chat_id, message_id, at)
     ) WITHOUT ROWID`,
+    // For erasing one person's, among everyone's.
+    "earlier-wording-by-member":
+      "CREATE INDEX earlier_wording_by_member ON earlier_wording (member_id)",
   },
   commands: { edit, delete: remove },
   due: { "erase-words": eraseWords },

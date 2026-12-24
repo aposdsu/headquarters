@@ -59,9 +59,12 @@ export default {
       at INTEGER NOT NULL,
       PRIMARY KEY (chat_id, message_id, member_id)
     ) WITHOUT ROWID`,
+    // For erasing one person's, among everyone's.
+    "reactions-by-member":
+      "CREATE INDEX reactions_by_member ON reactions (member_id)",
   },
   commands: { react },
-  fill({ sql }, { chatId, blocked }, messages) {
+  fill({ sql }, { chatId, blocked, outSince }, messages) {
     const shown = new Map(
       messages.filter((one) => !one.gone).map((one) => [one.id, one]),
     );
@@ -74,9 +77,11 @@ export default {
     }>(
       `SELECT message_id, member_id, emoji FROM reactions
        WHERE chat_id = ? AND message_id IN (SELECT value FROM json_each(?))
+         AND at < ?
        ORDER BY at`,
       chatId,
       JSON.stringify([...shown.keys()]),
+      outSince ?? Number.MAX_SAFE_INTEGER,
     );
     for (const { message_id, member_id, emoji } of rows) {
       if (blocked.has(member_id)) continue;

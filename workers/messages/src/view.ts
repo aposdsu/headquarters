@@ -206,6 +206,8 @@ const firstPeople = (
 export function unreadIn(
   sql: SqlStorage,
   place: Visible,
+  /** Stops counting here, for something done for many people at once. */
+  most = -1,
 ): { count: number; firstId: string | null } {
   const { memberId, readTo, blocked, where, values } = place;
   // As one value, because a query takes 100 at most.
@@ -216,12 +218,16 @@ export function unreadIn(
   // SQLite gives `id` from the row MIN chose.
   const { count, id } = sql
     .exec<{ count: number; first: number | null; id: string | null }>(
-      `SELECT COUNT(*) AS count, MIN(n) AS first, id FROM messages
-       WHERE ${where} AND kind = 'message' AND sender_id <> ?
-         AND deleted_at IS NULL AND removed_at IS NULL ${notBlocked}`,
+      `SELECT COUNT(*) AS count, MIN(n) AS first, id FROM (
+         SELECT n, id FROM messages
+         WHERE ${where} AND kind = 'message' AND sender_id <> ?
+           AND deleted_at IS NULL AND removed_at IS NULL ${notBlocked}
+         ORDER BY n LIMIT ?)`,
       ...values({ after: readTo }),
       memberId,
       ...(blocked.size > 0 ? [JSON.stringify([...blocked])] : []),
+      // In SQLite, a limit of -1 is none.
+      most,
     )
     .one();
   return { count, firstId: id };

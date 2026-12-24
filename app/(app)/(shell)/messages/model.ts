@@ -350,15 +350,19 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
   function onChanged(event: EventOf<"changed">) {
     const { chatId, messages, chat, people } = event;
     const room = state.rooms[chatId];
+    const changed = new Map(messages.map((m) => [m.id, m]));
     if (room && (messages.length > 0 || people)) {
-      const changed = new Map(messages.map((m) => [m.id, m]));
       setRoom(chatId, {
         items: room.items.map((item) => changed.get(item.id) ?? item),
         ...(people && { people }),
       });
     }
-    if (!chat) return;
     const before = state.chats[chatId];
+    if (!chat) {
+      const last = before?.last && changed.get(before.last.id);
+      if (before && last) setChat({ ...before, last });
+      return;
+    }
     const isNew = !before;
     setChat(chat);
     // Only the service knows whether one this tab hasn't met was counted.

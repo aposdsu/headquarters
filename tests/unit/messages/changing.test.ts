@@ -199,6 +199,36 @@ describe("editing", () => {
   });
 });
 
+describe("editing a message that's deleted on another device", () => {
+  it("ends, and leaves what was typed", async () => {
+    const { service, model, changing, doing, newest } = await begin();
+    model.setDraft(chatId, "Half a thought");
+    const messageId = newest().id;
+    changing.startEditing(newest());
+    changing.setEdited(chatId, "See you there");
+    service.change(maya, { type: "delete", chatId, messageId });
+    await settle();
+    expect(doing().editing).toEqual({});
+    expect(model.state.drafts[chatId]).toBe("Half a thought");
+  });
+
+  it("ends on Save when this one hadn't heard", async () => {
+    const { service, model, changing, doing, newest } = await begin();
+    const message = newest();
+    changing.startEditing(message);
+    // As after a reconnect, when it's further back than what's loaded.
+    model.state.rooms[chatId]!.items = [];
+    service.change(maya, { type: "delete", chatId, messageId: message.id });
+    await settle();
+    expect(doing().editing[chatId]).toBeDefined();
+    changing.setEdited(chatId, "See you there");
+    void changing.saveEdited(chatId);
+    await settle();
+    expect(doing().editing).toEqual({});
+    expect(said()).toEqual([]);
+  });
+});
+
 describe("deleting", () => {
   it("takes the words away and ends an edit of it", async () => {
     const { changing, doing, newest } = await begin();
@@ -271,14 +301,18 @@ describe("a message sent again that had arrived after all", () => {
 });
 
 it("follows what someone else does to a message", async () => {
-  const { service, newest } = await begin();
+  const { service, model, newest } = await begin();
   service.write({ chatId, from: jordan, text: "Running late" });
   await settle();
   const messageId = newest().id;
   service.change(jordan, { type: "edit", chatId, messageId, text: "On time" });
   await settle();
   expect(newest()).toMatchObject({ id: messageId, text: "On time" });
+  // The list shows it too.
+  const last = () => model.state.chats[chatId]!.last;
+  expect(last()).toMatchObject({ id: messageId, text: "On time" });
   service.change(jordan, { type: "delete", chatId, messageId });
   await settle();
   expect(newest()).toMatchObject({ id: messageId, text: "", gone: "deleted" });
+  expect(last()).toMatchObject({ id: messageId, text: "", gone: "deleted" });
 });
