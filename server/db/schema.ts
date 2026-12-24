@@ -3886,10 +3886,7 @@ export const chats = pgTable(
     // How many people a chapter chat is for who don't fit in it.
     waiting: integer("waiting").notNull().default(0),
     // Chapter chats only.
-    permissions:
-      jsonb("permissions").$type<
-        Record<ChatThing, ChatAllows>
-      >(),
+    permissions: jsonb("permissions").$type<Record<ChatThing, ChatAllows>>(),
     // Null: someone new sees nothing from before they joined. Otherwise when
     // that was turned on, and someone new sees messages from then on.
     earlierVisibleSince: timestamp("earlier_visible_since", {

@@ -54,6 +54,7 @@ import {
   until,
   HOUR,
 } from "./helpers.ts";
+import { deletion, done } from "./changing.ts";
 
 const APP = "https://hq.made-up.test";
 const PATH = "/api/messages/removed";
@@ -189,10 +190,11 @@ const KINDS: Kind[] = [
   "neverIn",
 ];
 
-const CASES = (["write", "react", "add", "remove"] as Asked[]).flatMap((thing) =>
-  (["everyone", "admins", "some"] as Choice[]).map(
-    (choice) => [thing, choice] as const,
-  ),
+const CASES = (["write", "react", "add", "remove"] as Asked[]).flatMap(
+  (thing) =>
+    (["everyone", "admins", "some"] as Choice[]).map(
+      (choice) => [thing, choice] as const,
+    ),
 );
 
 /** A chapter chat where `thing` is set to `choice`, with one of each kind. */
@@ -204,7 +206,8 @@ async function cast(thing: Asked, choice: Choice) {
   for (const one of [writer, ...Object.values(who)]) await putMember(one);
 
   const lets = (kind: Kind): Thing[] => {
-    if (kind === "admin") return ["write", "react", "add", "pin", "remove", "edit"];
+    if (kind === "admin")
+      return ["write", "react", "add", "pin", "remove", "edit"];
     // Adding something also takes writing, so that stays open for it.
     const base: Thing[] = thing === "add" ? ["write"] : [];
     return LETS_HAS[choice][kind] ? [...base, thing] : base;
@@ -325,7 +328,11 @@ async function moderated(over: Partial<ChatState> = {}) {
         seat(mod, { lets: [...all, "remove"] }),
         seat(reader, { lets: all }),
       ],
-      { kind: "chapter", settings: { ...CHAPTER_START, remove: "some" }, ...over },
+      {
+        kind: "chapter",
+        settings: { ...CHAPTER_START, remove: "some" },
+        ...over,
+      },
     ),
   );
   const w = await connect(writer);
@@ -353,6 +360,29 @@ async function remove(tab: Tab, chatId: string, messageId: string) {
   });
 }
 
+/**
+ * What was sent, as text, without the lists of who's in the chat: its first few
+ * people and all of them name the remover as anyone in it.
+ */
+const withoutPeople = (events: MessagesEvent[]) =>
+  JSON.stringify(events, (key, value) =>
+    key === "first" || key === "people" ? undefined : value,
+  );
+
+/** The changes sent, with every id and time alike. */
+const shapeOf = (events: MessagesEvent[]) =>
+  JSON.parse(
+    JSON.stringify(
+      events.filter((event) => event.type === "changed"),
+      (_key, value) =>
+        typeof value === "number"
+          ? 0
+          : typeof value === "string" && /^[0-9a-f-]{36}$/i.test(value)
+            ? "id"
+            : value,
+    ),
+  ) as unknown[];
+
 describe("Removing someone else's message", () => {
   it("Confirm everyone sees it removed, without its words or reactions, and nothing sent says who did it or whether it was reported", async () => {
     const c = await moderated();
@@ -370,7 +400,7 @@ describe("Removing someone else's message", () => {
     for (const [i, tab] of [c.w, c.m, c.r].entries()) {
       await until(() => gone(tab, c.target.id), `${tab.who.name} is told`);
       await tab.caughtUp();
-      const since = JSON.stringify(tab.events.slice(from[i]));
+      const since = withoutPeople(tab.events.slice(from[i]));
       expect(since).not.toContain(c.mod.memberId);
       expect(since).not.toContain("zzsecretzz");
       expect(since.toLowerCase()).not.toContain("report");
@@ -385,6 +415,20 @@ describe("Removing someone else's message", () => {
       expect(JSON.stringify(item)).not.toContain(c.mod.memberId);
       expect(opened.items.filter((x) => x.kind === "line")).toEqual([]);
     }
+    const removed = shapeOf(c.r.events.slice(from[2]));
+
+    // Apart from saying "removed", it's what its writer deleting one sends.
+    const own = await say(c.w, c.chatId, "Made up words to delete");
+    await say(c.w, c.chatId, "Made up later words");
+    await c.r.caughtUp();
+    const before = c.r.events.length;
+    tick();
+    await done(c.w, deletion(c.chatId, own.id));
+    await c.r.caughtUp();
+    const deleted = shapeOf(c.r.events.slice(before));
+    expect(removed).toEqual(
+      JSON.parse(JSON.stringify(deleted).replaceAll('"deleted"', '"removed"')),
+    );
   });
 
   it("Confirm HQ is told once who removed it and when, never what it said, and removing it again is done and tells HQ nothing more", async () => {
