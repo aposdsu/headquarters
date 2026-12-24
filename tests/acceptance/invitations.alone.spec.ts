@@ -6,6 +6,7 @@ import type { Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
+import { clearHeldInvitations } from "./google-connection-helpers";
 import {
   chooseType,
   connectSending,
@@ -40,7 +41,9 @@ test.beforeEach(async () => {
 });
 
 test.afterEach(async () => {
-  if (process.env.DATABASE_URL) await emailWorks();
+  if (!process.env.DATABASE_URL) return;
+  await clearHeldInvitations();
+  await emailWorks();
 });
 
 /** The sending account connected, with nothing noted against it. */
