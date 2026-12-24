@@ -1,14 +1,21 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { setChapterChatPermission } from "@/server/actions/chapter-chats.ts";
+import { deletePosition } from "@/server/actions/groups.ts";
 import { removeMember } from "@/server/actions/members.ts";
 import { addPeople } from "@/server/actions/message-groups.ts";
 import { startChat } from "@/server/actions/messages.ts";
+import { CHAPTER_START } from "@/lib/messages/may.ts";
 import {
   accounts,
   admins,
+  chatAudiences,
   chatMembers,
+  chatPermissionAudiences,
   chats,
+  groups,
   members,
+  positions,
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { createPostgresDb, describeOnPostgres } from "../support/postgres.ts";
@@ -20,6 +27,10 @@ import { createPostgresDb, describeOnPostgres } from "../support/postgres.ts";
 
 const CHAT_PEOPLE = {
   text: "select pg_advisory_xact_lock(hashtext('chat-people'))",
+};
+/** What every change to groups, positions and account types waits for. */
+const POSITIONS = {
+  text: "select pg_advisory_xact_lock(hashtext('last-admin'))",
 };
 
 describeOnPostgres("Overlapping changes to a chat's people", () => {
@@ -129,6 +140,62 @@ describeOnPostgres("Overlapping changes to a chat's people", () => {
           and(eq(chatMembers.memberId, b), isNull(chatMembers.leftAt)),
         ),
       ).toBe(0);
+    },
+  );
+
+  it.each(["saving", "deleting"] as const)(
+    "never leaves a chapter chat's setting for a position that's deleted as it's saved, %s first",
+    async (first) => {
+      const officer = { memberId: await person("olive") };
+      await t.db.insert(admins).values(officer);
+      const [crew] = await t.db
+        .insert(groups)
+        .values({ name: "Crew" })
+        .returning();
+      const [lead] = await t.db
+        .insert(positions)
+        .values({ groupId: crew!.id, name: "Lead" })
+        .returning();
+      const positionId = lead!.id;
+      const [chat] = await t.db
+        .insert(chats)
+        .values({
+          kind: "chapter",
+          name: "Whole crew",
+          permissions: CHAPTER_START,
+        })
+        .returning();
+      const chatId = chat!.id;
+      await t.db.insert(chatAudiences).values({ chatId, groupId: crew!.id });
+
+      const save = () =>
+        setChapterChatPermission(t.db, officer, {
+          chatId,
+          permission: "pin",
+          allows: "some",
+          accountTypeIds: [],
+          groupIds: [],
+          positionIds: [positionId],
+        });
+      const remove = () => deletePosition(t.db, officer, { positionId });
+      const release = await t.hold(POSITIONS);
+      const order = first === "saving" ? [save, remove] : [remove, save];
+      const started: ReturnType<typeof save | typeof remove>[] = [];
+      for (const [i, change] of order.entries()) {
+        started.push(change());
+        await t.heldUp(i + 1);
+      }
+      await release();
+      const [one, two] = await Promise.all(started);
+      const [saved, removed] = first === "saving" ? [one, two] : [two, one];
+      expect(removed).toMatchObject({ ok: true });
+      expect(saved).toMatchObject({ ok: first === "saving" });
+      expect(await t.db.$count(chatPermissionAudiences)).toBe(0);
+      const [after] = await t.db
+        .select()
+        .from(chats)
+        .where(eq(chats.id, chatId));
+      expect(after!.permissions!.pin).toBe("admins");
     },
   );
 });

@@ -38,6 +38,7 @@ import {
   defineRead,
   Forbidden,
   InvalidInput,
+  lockLastAdminCheck,
   NotFound,
   type Action,
 } from "./define.ts";
@@ -45,6 +46,10 @@ import { refuseSendingOff } from "./messages.ts";
 
 // The chapter's chats, for groups, positions and account types. Unlike what
 // members do with groups of their own, every change is in the audit log.
+//
+// What works out people from groups, positions and account types first takes
+// the lock that every change to those takes, so neither misses the other. It
+// comes before the members' rows and the lock on who's in chats, as it does there.
 
 const id = z.uuid().lowercase();
 const some = z.array(id).max(500);
@@ -117,6 +122,7 @@ const create = defineAction({
   permission: "manage-chapter-chats",
   feature: "messages",
   run: async ({ tx, actor, input }) => {
+    await lockLastAdminCheck(tx);
     /** The chat a first try made, if this is a second. */
     const madeBefore = async () => {
       const [chat] = await tx
@@ -217,6 +223,7 @@ export const setChapterChatPeople = defineAction({
   permission: "any-member",
   feature: "messages",
   run: async ({ tx, actor, input }) => {
+    await lockLastAdminCheck(tx);
     // Held before the lock `theirChat` takes; who may ask is checked there.
     const wanted = await wholeChapterOr(tx, input);
     await holdMembership(tx, (await whoWouldJoin(tx, wanted)).memberIds);
@@ -239,6 +246,7 @@ export const setChapterChatPermission = defineAction({
   permission: "any-member",
   feature: "messages",
   run: async ({ tx, actor, input }) => {
+    await lockLastAdminCheck(tx);
     const chat = await theirChat(tx, actor.memberId, input.chatId);
     const { permission, allows } = input;
     const says = await changeSetting(
@@ -358,6 +366,7 @@ export const undoDeleteChapterChat = defineAction({
   permission: "any-member",
   feature: "messages",
   run: async ({ tx, actor, input }) => {
+    await lockLastAdminCheck(tx);
     await holdWhoWouldFollow(tx, input.chatId);
     await lockPeople(tx);
     const [chat] = await tx
