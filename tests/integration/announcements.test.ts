@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, like } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   deleteAnnouncement,
@@ -25,10 +25,13 @@ import {
   memberAccountTypes,
   members,
   notifications,
-  pushSubscriptions,
+  positionHolders,
+  positions,
+  positionTransitions,
   rolePermissions,
   roles,
   storedFiles,
+  tasks,
   terms,
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
@@ -340,30 +343,145 @@ const reachFor = async (
 ) =>
   announcementReach(t.db, await loadAccess(t.db, who.memberId), id, audience);
 
-async function phone({ memberId }: { memberId: string }) {
-  await t.db.insert(pushSubscriptions).values({
-    memberId,
-    endpoint: `https://push.example.test/${memberId}`,
-    p256dh: "key",
-    auth: "auth",
-  });
-}
-
-it("counts everyone a new announcement is for, and tells all but the poster, as many by push as have a phone", async () => {
+it("counts everyone a new announcement is for, and tells all but the poster, saying nothing of what anyone turned on", async () => {
   const who = await officer();
-  const first = await member();
   await member();
-  await phone(who);
-  await phone(first);
-  const written = { audience: everyone, urgent: true };
-  expect(await reachFor(who, null, written)).toEqual({
+  await member();
+  expect(await reachFor(who, null, everyone)).toEqual({
     members: 3,
     everyone: true,
     notified: 2,
-    pushes: 1,
-    emails: 0,
     audienceLine: "Everyone",
+    saved: null,
   });
+});
+
+it("tells and counts next term's holder, not this term's, once the position is handed over", async () => {
+  const who = await officer();
+  const outgoing = await member();
+  const incoming = await member();
+  const [board] = await t.db
+    .insert(groups)
+    .values({ name: "Executive Board", isExecutiveBoard: true })
+    .returning();
+  const [president] = await t.db
+    .insert(positions)
+    .values({ groupId: board!.id, name: "President" })
+    .returning();
+  const [next] = await t.db
+    .insert(terms)
+    .values({ name: "Fall 2027", startsOn: "2027-08-23", endsOn: "2027-12-14" })
+    .returning();
+  const [task] = await t.db
+    .insert(tasks)
+    .values({
+      title: "Hand over President",
+      termId,
+      dueOn: "2027-05-14",
+      how: "transition",
+    })
+    .returning();
+  const positionId = president!.id;
+  await t.db.insert(positionHolders).values([
+    { positionId, termId, ...outgoing },
+    { positionId, termId: next!.id, ...incoming },
+  ]);
+  await t.db.insert(positionTransitions).values({
+    positionId,
+    fromTermId: termId,
+    toTermId: next!.id,
+    taskId: task!.id,
+    completedAt: new Date("2027-02-09T20:00:00Z"),
+  });
+  const toPresident = {
+    kind: "custom" as const,
+    accountTypeIds: [],
+    groupIds: [],
+    positionIds: [positionId],
+    memberIds: [],
+  };
+
+  for (const audience of [toPresident, { kind: "executive-board" as const }]) {
+    expect(await reachFor(who, null, audience)).toMatchObject({
+      members: 1,
+      notified: 1,
+    });
+    const { id } = await posted(who, { audience });
+    const told = await t.db
+      .select({ memberId: notifications.memberId })
+      .from(notifications)
+      .where(like(notifications.key, `announcement:${id}:%`));
+    // Whoever is told can open it.
+    expect(told).toEqual([incoming]);
+    const readers = async ({ memberId }: { memberId: string }) =>
+      (await listAnnouncements(t.db, memberId, {})).map((v) => v.id);
+    expect(await readers(incoming)).toContain(id);
+    expect(await readers(outgoing)).not.toContain(id);
+  }
+  // Someone added to one already posted is found the same way.
+  const { id } = await posted(who, {
+    audience: { ...toPresident, positionIds: [], memberIds: [who.memberId] },
+  });
+  expect(await reachFor(who, id, toPresident)).toMatchObject({ notified: 1 });
+});
+
+it("won't schedule one that posted while its form was open, and leaves it as it was", async () => {
+  const who = await officer();
+  const actives = await accountType("Actives", 1);
+  const added = await member(actives);
+  const { id } = await posted(who, {
+    audience: { ...toTypes(), kind: "custom", memberIds: [who.memberId] },
+    postAt: "2027-02-10T13:00",
+  });
+  expect(await postScheduledAnnouncementNow(t.db, who, { id })).toMatchObject({
+    ok: true,
+  });
+  const late = await updateAnnouncement(t.db, who, {
+    id,
+    text: "New words",
+    audience: toTypes(actives),
+    postAt: "2027-02-11T09:00",
+  });
+  expect(late).toMatchObject({
+    ok: false,
+    error: "invalid-input",
+    fieldErrors: { postAt: [expect.stringContaining("already been posted")] },
+  });
+  expect(await listAnnouncements(t.db, who.memberId, {})).toMatchObject([
+    { text: "Chapter moved to Thursday." },
+  ]);
+  expect(
+    await t.db
+      .select()
+      .from(notifications)
+      .where(eq(notifications.memberId, added.memberId)),
+  ).toEqual([]);
+});
+
+it("shows one waiting to post as it's saved now, and won't post it once it has changed since", async () => {
+  const who = await officer();
+  const other = await officer();
+  const postAt = "2027-02-11T09:00";
+  const { id } = await posted(who, { postAt });
+  const change = (text: string) =>
+    updateAnnouncement(t.db, other, { id, text, audience: everyone, postAt });
+  await change("Chapter moved to Friday.");
+
+  const shown = (await reachFor(who, id, null))!.saved!;
+  expect(shown.view.text).toBe("Chapter moved to Friday.");
+  await change("Chapter is off this week.");
+  const postIt = (seen: string) =>
+    postScheduledAnnouncementNow(t.db, who, { id, seen });
+  expect(await postIt(shown.version)).toMatchObject({
+    ok: false,
+    error: "invalid-input",
+    fieldErrors: { seen: [expect.any(String)] },
+  });
+  expect(await listAnnouncements(t.db, who.memberId, {})).toEqual([]);
+
+  const again = (await reachFor(who, id, null))!.saved!;
+  expect(again.view.text).toBe("Chapter is off this week.");
+  expect(await postIt(again.version)).toMatchObject({ ok: true });
 });
 
 it("counts only the people an edit adds, and what saving then tells is that many", async () => {
@@ -377,7 +495,7 @@ it("counts only the people an edit adds, and what saving then tells is that many
   await member(actives);
   const audience = toTypes(actives, alumni);
 
-  const reach = await reachFor(who, id, { audience, urgent: false });
+  const reach = await reachFor(who, id, audience);
   expect(reach).toMatchObject({ members: 3, notified: 1 });
   const saved = await updateAnnouncement(t.db, who, {
     id,
@@ -391,9 +509,7 @@ it("counts only the people an edit adds, and what saving then tells is that many
     .where(eq(notifications.memberId, added.memberId));
   expect(told).toHaveLength(1);
   // Everyone it's for has had it now.
-  expect(await reachFor(who, id, { audience, urgent: false })).toMatchObject({
-    notified: 0,
-  });
+  expect(await reachFor(who, id, audience)).toMatchObject({ notified: 0 });
 });
 
 it("tells the people added nothing of a banner and pop-up still on it that have ended", async () => {

@@ -17,8 +17,13 @@ import { Select } from "@/components/ui/select";
 import { QUARTER_HOURS, type TimeOption } from "@/components/ui/time-picker";
 import { TYPE } from "@/components/ui/type";
 import type { When, WindowState } from "@/lib/announcement-windows";
-import { BANNER_TEXT_MAX, type BannerTone } from "@/lib/announcements";
+import {
+  BANNER_TEXT_MAX,
+  bannerLead,
+  type BannerTone,
+} from "@/lib/announcements";
 import { cn } from "@/lib/utils";
+import type { AnnouncementView } from "@/server/announcements";
 
 // The announcement form's two optional sections, "Show a banner" and "Show a
 // pop-up when members open HQ": each a disclosure row that turns the option
@@ -62,6 +67,10 @@ export const bannerTextOf = (state: BannerState, announcementText: string) =>
 /** The pop-up text as it stands: what was typed, or else the announcement's text. */
 export const popupTextOf = (state: PopupState, announcementText: string) =>
   state.textTouched ? state.text : announcementText;
+
+/** The pop-up's text as it posts: left empty, it's the announcement's. */
+export const popupShows = (state: PopupState, announcementText: string) =>
+  state.textTouched && state.text.trim() ? state.text : announcementText;
 
 /**
  * One optional section: a full-width disclosure row, one button with
@@ -247,19 +256,37 @@ function Window({
   );
 }
 
-/** "What members see", under a section's fields: inert, so its controls do nothing. */
+/** The words of link cards and an image, for `Preview`'s `words`. */
+export const pictureWords = ({
+  cards,
+  image,
+}: Pick<AnnouncementView, "cards" | "image">) => [
+  ...cards.map((c) => `Link: ${c.preview.title}, ${c.preview.site}`),
+  image && `Image: ${image.description || "no description"}`,
+];
+
+/**
+ * "What members see", under a section's fields: inert, so its controls do
+ * nothing. A screen reader skips what's inert, so `words` says it instead.
+ */
 export function Preview({
   title = "What members see",
+  words,
   children,
   className,
 }: {
   title?: string;
+  /** Every line the preview shows, in order; empty ones are left out. */
+  words: (string | null | false)[];
   children: ReactNode;
   className?: string;
 }) {
   return (
-    <div>
+    <div className="relative">
       <p className={cn("font-semibold text-fg-muted", TYPE.small)}>{title}</p>
+      <div className="sr-only">
+        {words.map((line, i) => line && <p key={i}>{line}</p>)}
+      </div>
       <div
         // The preview's x, links and buttons do nothing.
         inert
@@ -274,12 +301,64 @@ export function Preview({
   );
 }
 
-/** The pop-up as a small rendition of its window. */
-export function PopupMiniature({
+type Popup = ComponentProps<typeof PopupBody>["popup"];
+
+/** A banner in its preview, in its tone's colors. */
+export function BannerPreview({
+  title,
+  tone,
+  poster,
+  execBoard,
+  text,
+}: {
+  title?: string;
+  tone: BannerTone;
+  poster: string;
+  execBoard: boolean;
+  text: string;
+}) {
+  const lead = bannerLead(poster, execBoard);
+  return (
+    <Preview title={title} words={[`${lead.bold}${lead.rest} ${text}`]}>
+      <AnnouncementBannerStrip
+        className="mx-0 md:mx-0 lg:mx-0"
+        tone={tone}
+        poster={poster}
+        execBoard={execBoard}
+        text={text}
+        onClose={() => {}}
+      />
+    </Preview>
+  );
+}
+
+/** A pop-up in its preview. */
+export function PopupPreview({
+  title,
   popup,
 }: {
-  popup: ComponentProps<typeof PopupBody>["popup"];
+  title?: string;
+  popup: Popup;
 }) {
+  return (
+    <Preview
+      title={title}
+      words={[
+        popup.title,
+        `${popup.poster.name} · ${popup.postedOn} · ${popup.audienceLine}`,
+        popup.execBoard && "Exec board",
+        popup.text,
+        ...pictureWords(popup),
+      ]}
+      className="flex justify-center p-4"
+    >
+      <PopupMiniature popup={popup} />
+    </Preview>
+  );
+}
+
+/** The pop-up as a small rendition of its window. */
+function PopupMiniature({ popup }: { popup: Popup }) {
   return (
     <div className="w-80 max-w-full rounded-lg border border-border-default bg-canvas text-[0.9375rem] leading-5.5 shadow-overlay lg:text-sm lg:leading-5">
       <PopupHeader title="News from the chapter" close={<PopupCloseMark />} />
@@ -375,16 +454,12 @@ export function BannerSection({
         now={now}
         untilError={error}
       />
-      <Preview>
-        <AnnouncementBannerStrip
-          className="mx-0 md:mx-0 lg:mx-0"
-          tone={state.tone}
-          poster={poster}
-          execBoard={execBoard}
-          text={shownText || "Banner text"}
-          onClose={() => {}}
-        />
-      </Preview>
+      <BannerPreview
+        tone={state.tone}
+        poster={poster}
+        execBoard={execBoard}
+        text={shownText || "Banner text"}
+      />
     </>
   );
 }
@@ -397,6 +472,7 @@ export function PopupSection({
   execBoard,
   audienceLine,
   today,
+  postedOn = today,
   now,
   error,
   titleError,
@@ -408,6 +484,8 @@ export function PopupSection({
   execBoard: boolean;
   audienceLine: string;
   today: string;
+  /** The day it posts or posted, when that isn't today. */
+  postedOn?: string;
   now: When;
   error?: string;
   titleError?: string;
@@ -448,20 +526,18 @@ export function PopupSection({
         now={now}
         untilError={error}
       />
-      <Preview className="flex justify-center p-4">
-        <PopupMiniature
-          popup={{
-            title: state.title || "Pop-up title",
-            text: shownText,
-            poster: { ...poster, photoUrl: null },
-            postedOn: format(parseISO(today), "EEE, MMM d"),
-            audienceLine,
-            execBoard,
-            image: null,
-            cards: [],
-          }}
-        />
-      </Preview>
+      <PopupPreview
+        popup={{
+          title: state.title || "Pop-up title",
+          text: popupShows(state, announcementText),
+          poster: { ...poster, photoUrl: null },
+          postedOn: format(parseISO(postedOn), "EEE, MMM d"),
+          audienceLine,
+          execBoard,
+          image: null,
+          cards: [],
+        }}
+      />
     </>
   );
 }

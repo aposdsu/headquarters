@@ -42,7 +42,7 @@ import {
   type Priority,
 } from "@/lib/announcements";
 import { coversEveryone } from "@/lib/counted-words";
-import { chapterWhen, wall, whenLabel } from "@/lib/chapter-when";
+import { chapterWhen, wall, whenIso, whenLabel } from "@/lib/chapter-when";
 import {
   bringsOthers,
   includedWith,
@@ -77,6 +77,7 @@ import {
   bannerTextOf,
   OptionalSection,
   PopupSection,
+  popupShows,
   popupTextOf,
   type BannerState,
   type PopupState,
@@ -195,6 +196,8 @@ function Form({ data, draft }: Props) {
   const [asking, setAsking] = useState<(Posting & { input: unknown }) | null>(
     null,
   );
+  /** A save that would tell people got no answer, so it may have told them. */
+  const mayHaveTold = useRef(false);
   const poster = draft?.poster ?? data.poster;
 
   // "Show from" starts as now, on the quarter hour just gone.
@@ -404,12 +407,9 @@ function Form({ data, draft }: Props) {
     within15s(
       reachOf({
         id,
-        written: {
-          audience: Object.fromEntries(
-            JSON.parse(countFor),
-          ) as AnnouncementAudience,
-          urgent: false,
-        },
+        written: Object.fromEntries(
+          JSON.parse(countFor),
+        ) as AnnouncementAudience,
       }),
       { background: true },
     ).then(
@@ -435,13 +435,13 @@ function Form({ data, draft }: Props) {
         return card?.preview ? [{ url, preview: card.preview }] : [];
       });
     const live = (w: When) => wall(w) > wall(today);
-    const popupWords = popupTextOf(popup, text);
+    const popupWords = popupShows(popup, text).trim();
     return {
       id,
       text: text.trim(),
       poster,
       postedAt: draft?.postedAt ?? null,
-      postAt: null,
+      postAt: postAt && whenIso(postAt, data.timeZone),
       edited: !!draft?.posted,
       priority,
       execBoard: kind === "executive-board",
@@ -459,7 +459,7 @@ function Form({ data, draft }: Props) {
       banner: banner.on
         ? {
             tone: banner.tone,
-            text: bannerTextOf(banner, text),
+            text: bannerTextOf(banner, text).trim(),
             from: wall(banner.window.from),
             until: wall(banner.window.until!),
             live: live(banner.window.until!),
@@ -467,7 +467,7 @@ function Form({ data, draft }: Props) {
         : null,
       popup: popup.on
         ? {
-            title: popup.title,
+            title: popup.title.trim(),
             text: popupWords,
             from: wall(popup.window.from),
             until: wall(popup.window.until!),
@@ -556,7 +556,7 @@ function Form({ data, draft }: Props) {
       const reach = await within15s(
         reachOf({
           id: draft?.id ?? null,
-          written: { audience: chosenAudience, urgent },
+          written: chosenAudience,
         }),
         { read: true },
       );
@@ -583,6 +583,7 @@ function Form({ data, draft }: Props) {
   async function save(input: unknown) {
     notSaved.clear();
     setSaving(true);
+    let answered = false;
     try {
       const result = await within15s<
         ActionResult<{
@@ -592,6 +593,7 @@ function Form({ data, draft }: Props) {
           notified?: number;
         }>
       >(draft ? update(input) : post(input));
+      answered = true;
       // Closed first, so going back to this page doesn't show it again.
       if (result.ok) stopAsking();
       if (result.ok && result.data.changed) {
@@ -611,7 +613,7 @@ function Form({ data, draft }: Props) {
       if (result.ok) {
         toast.success(
           draft?.posted
-            ? savedLine(result.data.notified ?? 0)
+            ? savedLine(result.data.notified ?? 0, mayHaveTold.current)
             : postAt
               ? `Scheduled for ${whenLabel(postAt)}.`
               : "Posted.",
@@ -629,6 +631,7 @@ function Form({ data, draft }: Props) {
         ),
       );
     } catch {
+      if (!answered && asking) mayHaveTold.current = true;
       notSaved.show();
     }
     setSaving(false);
@@ -875,6 +878,12 @@ function Form({ data, draft }: Props) {
               execBoard={kind === "executive-board"}
               audienceLine={audienceLine}
               today={today.date}
+              postedOn={
+                (draft?.postedAt
+                  ? chapterWhen(draft.postedAt, data.timeZone)
+                  : (postAt ?? today)
+                ).date
+              }
               now={today}
               error={errors.popupUntil}
               titleError={errors.popupTitle}
@@ -972,10 +981,12 @@ function Form({ data, draft }: Props) {
 // Placeholder copy, not yet worded by the designer, where anyone is notified.
 const are = (count: number) => (count === 1 ? "is" : "are");
 
-const savedLine = (notified: number) =>
+const savedLine = (notified: number, mayHaveTold: boolean) =>
   notified
     ? `Saved. ${plural(notified, "member")} ${are(notified)} notified.`
-    : "Saved. Nobody is notified again.";
+    : mayHaveTold
+      ? "Saved. Anyone your first try notified isn't notified again."
+      : "Saved. Nobody is notified again.";
 
 /** Who saving a posted announcement tells; null while they're being counted. */
 function WhoIsTold({ count }: { count: number | null }) {

@@ -32,14 +32,13 @@ export async function update(input: unknown) {
 
 const reachInput = z.object({
   id: z.uuid().nullable(),
-  written: z
-    .object({ audience: audienceChoice, urgent: z.boolean() })
-    .nullable(),
+  written: audienceChoice.nullable(),
 });
 
 /**
  * Who an announcement goes to and is told of it, before it posts or saves:
- * `written` as the form has it, or, without that, the one with `id` as saved.
+ * for `written`, as the form has it, or, without that, the one with `id` as
+ * it's saved now.
  */
 export async function reachOf(
   input: z.input<typeof reachInput>,
@@ -63,7 +62,7 @@ export async function reachOf(
   return data ? { ok: true, data } : { ok: false, error: "not-found" };
 }
 
-/** Posts a scheduled announcement at once. */
+/** Posts a scheduled announcement at once, if it's still as it was shown. */
 export async function postNow(input: unknown) {
   const result = await postScheduledAnnouncementNow(
     getDb(),

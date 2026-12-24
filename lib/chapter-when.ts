@@ -17,6 +17,20 @@ export const whenLabel = ({ date, time }: When) => {
   );
 };
 
+/** The moment a date and time of day are in the chapter's time zone. */
+export function whenIso({ date, time }: When, timeZone: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  const at = new TZDate(
+    y!,
+    m! - 1,
+    d!,
+    Math.floor(time / 60),
+    time % 60,
+    timeZone,
+  );
+  return new Date(at.getTime()).toISOString();
+}
+
 /** The chapter's date and minutes after midnight at `iso`. */
 export function chapterWhen(iso: string, timeZone: string): When {
   const at = new TZDate(new Date(iso), timeZone);

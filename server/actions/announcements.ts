@@ -19,6 +19,7 @@ import {
   type AnnouncementAudience,
 } from "../../lib/announcements.ts";
 import {
+  announcementVersion,
   audienceMembers,
   liveTone,
   mayManage,
@@ -624,9 +625,16 @@ export const updateAnnouncement = defineAction({
   run: async ({ tx, actor, input }) => {
     const row = await managed(tx, actor, input.id);
     const scheduled = row.postedAt === null;
-    // A posted announcement can't be scheduled again.
-    const postAt =
-      scheduled && input.postAt ? await postTime(tx, input.postAt) : null;
+    // It posted while the form was open: saving would change what members have
+    // already, and tell people now, not at the time chosen.
+    if (!scheduled && input.postAt) {
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput(
+        "postAt",
+        "It has already been posted, so it can't be scheduled. Open it again to change it.",
+      );
+    }
+    const postAt = input.postAt ? await postTime(tx, input.postAt) : null;
     const imageFileId = await checkedImage(
       tx,
       actor,
@@ -697,11 +705,23 @@ export const updateAnnouncement = defineAction({
 
 export const postScheduledAnnouncementNow = defineAction({
   name: "announcements.post-now",
-  input: z.object({ id: z.uuid() }),
+  // `seen` is the version the officer was shown before saying yes.
+  input: z.object({ id: z.uuid(), seen: z.string().optional() }),
   permission: "post-announcements",
   feature: "announcements",
   run: async ({ tx, actor, input }) => {
     const row = await managed(tx, actor, input.id);
+    if (
+      !row.postedAt &&
+      input.seen !== undefined &&
+      input.seen !== announcementVersion(row)
+    ) {
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput(
+        "seen",
+        "Someone changed it just now. Check it again before it posts.",
+      );
+    }
     if (!(await publish(tx, row.id))) {
       throw new NotFound("That scheduled announcement");
     }

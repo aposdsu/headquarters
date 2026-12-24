@@ -3,7 +3,6 @@
 import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
 import type { ReactNode } from "react";
-import { AnnouncementBannerStrip } from "@/components/announcement-banner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import type {
@@ -11,8 +10,13 @@ import type {
   AnnouncementView,
 } from "@/server/announcements";
 import { plural } from "../../groups/parts";
-import { AnnouncementRow } from "../announcement-row";
-import { PopupMiniature, Preview } from "./window-fields";
+import { AnnouncementRow, whenAndWho } from "../announcement-row";
+import {
+  BannerPreview,
+  pictureWords,
+  PopupPreview,
+  Preview,
+} from "./window-fields";
 
 // Asks before an announcement goes to anyone: who it's for, how they hear of
 // it and when, over the announcement as they'll see it.
@@ -66,7 +70,7 @@ export type Posting = {
   /** The announcement as it will be, whoever it's from. */
   view: AnnouncementView;
   reach: AnnouncementReach;
-  /** Its banner is live and Urgent, so it goes to every phone. */
+  /** Its banner is live and Urgent, so it's pushed whatever they chose. */
   urgent: boolean;
   /** "Fri, Mar 19, 9:00 AM", for a scheduled one. */
   when?: string;
@@ -135,7 +139,9 @@ function AsMembersSee({
 }) {
   const { banner, popup } = view;
   const postedAt = view.postedAt ?? view.postAt ?? nowIso;
-  const how = (count: number) => (count ? plural(count, "member") : "Nobody");
+  // One going out now or later says "Just now" when they get it.
+  const row = { ...view, id: "preview", postedAt: view.postedAt ?? nowIso };
+  const now = new Date(nowIso);
   return (
     // Nothing in the preview takes focus, so this does, to scroll it by key.
     <div
@@ -152,53 +158,56 @@ function AsMembersSee({
         <Fact term="When">
           {when ?? (way === "save" ? "When you save" : "Now")}
         </Fact>
-        <Fact term="Push">
-          {how(reach.pushes)}
-          {urgent && reach.pushes > 0 && ", whatever they chose"}
+        {/* Never how many get each: for one person, that says what they chose. */}
+        <Fact term="Notified">
+          {reach.notified
+            ? `${plural(reach.notified, "member")}, ${
+                urgent
+                  ? "in HQ and by push whatever they chose, and by email if they turned it on"
+                  : "in HQ, and by push or email if they turned it on"
+              }`
+            : "Nobody"}
         </Fact>
-        <Fact term="Email">{how(reach.emails)}</Fact>
       </dl>
-      <Preview title="In Announcements" className="p-4 max-md:p-2">
+      <Preview
+        title="In Announcements"
+        words={[
+          view.poster.name,
+          whenAndWho(row, now, timeZone),
+          view.priority === "important" && "Important",
+          view.execBoard && "Exec board",
+          view.text,
+          ...pictureWords(view),
+        ]}
+        className="p-4 max-md:p-2"
+      >
         <ul className="overflow-hidden rounded-md border border-border-default bg-canvas">
-          <AnnouncementRow
-            view={{
-              ...view,
-              id: "preview",
-              // One going out now or later says "Just now" when they get it.
-              postedAt: view.postedAt ?? nowIso,
-            }}
-            now={new Date(nowIso)}
-            timeZone={timeZone}
-          />
+          <AnnouncementRow view={row} now={now} timeZone={timeZone} />
         </ul>
       </Preview>
       {banner?.live && (
-        <Preview title="The banner">
-          <AnnouncementBannerStrip
-            className="mx-0 md:mx-0 lg:mx-0"
-            tone={banner.tone}
-            poster={view.poster.name}
-            execBoard={view.execBoard}
-            text={banner.text}
-            onClose={() => {}}
-          />
-        </Preview>
+        <BannerPreview
+          title="The banner"
+          tone={banner.tone}
+          poster={view.poster.name}
+          execBoard={view.execBoard}
+          text={banner.text}
+        />
       )}
       {popup?.live && (
-        <Preview title="The pop-up" className="flex justify-center p-4">
-          <PopupMiniature
-            popup={{
-              title: popup.title,
-              text: popup.text,
-              poster: view.poster,
-              postedOn: format(new TZDate(postedAt, timeZone), "EEE, MMM d"),
-              audienceLine: view.audienceLine,
-              execBoard: view.execBoard,
-              image: view.image,
-              cards: popup.cards,
-            }}
-          />
-        </Preview>
+        <PopupPreview
+          title="The pop-up"
+          popup={{
+            title: popup.title,
+            text: popup.text,
+            poster: view.poster,
+            postedOn: format(new TZDate(postedAt, timeZone), "EEE, MMM d"),
+            audienceLine: view.audienceLine,
+            execBoard: view.execBoard,
+            image: view.image,
+            cards: popup.cards,
+          }}
+        />
       )}
     </div>
   );

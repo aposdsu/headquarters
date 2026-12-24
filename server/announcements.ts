@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
 import {
@@ -28,6 +29,7 @@ import {
   typesInOrder,
 } from "./audience.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
+import { chapterToday } from "./chapter-time.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
@@ -42,7 +44,6 @@ import type { LinkPreview } from "./links/preview.ts";
 import { keptPreviews } from "./links/previews.ts";
 import { loadMemberNames } from "./members/name.ts";
 import { loadPhotoUrls } from "./members/photos.ts";
-import { announcementChannels } from "./notifications/send.ts";
 import { can, loadAccess, type Access } from "./permissions/check.ts";
 import { loadPositionNames } from "./position-names.ts";
 import { signDownload } from "./storage/client.ts";
@@ -55,16 +56,21 @@ const imagePath = (id: string) => `/announcements/image/${id}`;
 // read. The audience is checked when it's read, never stored as a list of
 // people, so a member who joins an account type sees what was posted to it.
 
+/** Today's term and day, which decide who holds a position, as for reading one. */
+async function audienceDay(
+  db: Database,
+): Promise<[termId: string | null, on: { day: string }]> {
+  const { timeZone } = await getChapterSettings(db);
+  const term = await termIncludingToday(db);
+  return [term?.id ?? null, { day: chapterToday(timeZone) }];
+}
+
 /** The members an audience reaches today, each once: who is notified when it posts. */
 export async function audienceMembers(
   db: Database,
   audience: AnnouncementAudience,
 ): Promise<string[]> {
-  return reachedMembers(
-    db,
-    audience,
-    (await termIncludingToday(db))?.id ?? null,
-  );
+  return reachedMembers(db, audience, ...(await audienceDay(db)));
 }
 
 /** A banner's tone while its window hasn't ended, else null. */
@@ -84,10 +90,7 @@ export async function newlyReached(
   row: Pick<Row, "id" | "postedBy" | "audience">,
   audience: AnnouncementAudience,
 ): Promise<{ before: string[]; reached: string[]; added: string[] }> {
-  const read = await audienceReader(
-    db,
-    (await termIncludingToday(db))?.id ?? null,
-  );
+  const read = await audienceReader(db, ...(await audienceDay(db)));
   const before = read(row.audience);
   const recorded = await db
     .select({ memberId: announcementReached.memberId })
@@ -110,30 +113,32 @@ export type AnnouncementReach = {
   everyone: boolean;
   /** Who is notified: all but the poster, or only the people an edit adds. */
   notified: number;
-  /** How many of those get it by push and by email, as they chose. */
-  pushes: number;
-  emails: number;
   audienceLine: string;
+  /** The one that goes out as saved, as it is now. */
+  saved: { view: AnnouncementView; version: string } | null;
 };
+
+/** What an announcement holds, in short, to tell whether it changed since. */
+export const announcementVersion = (row: Row) =>
+  createHash("sha256").update(JSON.stringify(row)).digest("hex");
 
 /**
  * Who an announcement goes to if it's posted, scheduled or saved now. With
- * `id` it's one already there; `written` is what the form holds for it, and
+ * `id` it's one already there; `written` is who the form has it for, and
  * without that it goes out as saved. Null when it's gone or hidden from them.
  */
 export async function announcementReach(
   db: Database,
   access: Access,
   id: string | null,
-  written: { audience: AnnouncementAudience; urgent: boolean } | null,
+  written: AnnouncementAudience | null,
 ): Promise<AnnouncementReach | null> {
   const [row] = id
     ? await db.select().from(announcements).where(eq(announcements.id, id))
     : [];
   if (id && (!row || !mayManage(access, row))) return null;
-  const audience = written?.audience ?? row?.audience;
+  const audience = written ?? row?.audience;
   if (!audience) return null;
-  const urgent = written ? written.urgent : liveTone(row!) === "urgent";
   let members: string[];
   let told: string[];
   if (row?.postedAt) {
@@ -153,8 +158,14 @@ export async function announcementReach(
     members: members.length,
     everyone: audience.kind === "everyone",
     notified: told.length,
-    ...(await announcementChannels(db, told, urgent)),
     audienceLine: audienceLine(audience, names),
+    saved:
+      row && !written
+        ? {
+            view: (await toViews(db, [row]))[0]!,
+            version: announcementVersion(row),
+          }
+        : null,
   };
 }
 

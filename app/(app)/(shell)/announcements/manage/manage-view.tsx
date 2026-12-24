@@ -40,7 +40,10 @@ export function ManageView({
   const router = useRouter();
   const [tab, setTab] = useState<Tab>(startTab);
   const [deleting, setDeleting] = useState<AnnouncementView | null>(null);
-  const [posting, setPosting] = useState<Posting | null>(null);
+  /** What's about to post, with the version of it that was shown. */
+  const [posting, setPosting] = useState<(Posting & { seen: string }) | null>(
+    null,
+  );
   const [busy, setBusy] = useState<string | null>(null);
 
   const run = async (
@@ -54,7 +57,6 @@ export function ManageView({
       if (!result.ok) throw new Error("refused");
       toast.success(done);
       setDeleting(null);
-      setPosting(null);
     } catch {
       // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't do that. Try again.");
@@ -62,21 +64,55 @@ export function ManageView({
     setBusy(null);
   };
 
+  /** Reads it as it's saved now, which may not be what this page loaded. */
+  const showBeforePosting = async (id: string) => {
+    const reach = await within15s(reachOf({ id, written: null }), {
+      read: true,
+    });
+    if (!reach.ok) throw new Error(reach.error);
+    const { view, version } = reach.data.saved!;
+    if (view.postedAt) {
+      // Placeholder copy, not yet worded by the designer.
+      toast.error("It has already been posted.");
+      setPosting(null);
+      router.refresh();
+      return;
+    }
+    setPosting({
+      way: "post",
+      // It posts now, not at the time it was waiting for.
+      view: { ...view, postAt: null },
+      reach: reach.data,
+      urgent: view.banner?.tone === "urgent" && view.banner.live,
+      seen: version,
+    });
+  };
+
   /** Shows it as it will be, and who hears of it, before it posts. */
-  const askToPost = async (v: AnnouncementView) => {
-    setBusy(v.id);
+  const askToPost = async (id: string) => {
+    if (busy) return;
+    setBusy(id);
     try {
-      const reach = await within15s(reachOf({ id: v.id, written: null }), {
-        read: true,
-      });
-      if (!reach.ok) throw new Error(reach.error);
-      setPosting({
-        way: "post",
-        // It posts now, not at the time it was waiting for.
-        view: { ...v, postAt: null },
-        reach: reach.data,
-        urgent: v.banner?.tone === "urgent" && v.banner.live,
-      });
+      await showBeforePosting(id);
+    } catch {
+      // Placeholder copy, not yet worded by the designer.
+      toast.error("Couldn't do that. Try again.");
+    }
+    setBusy(null);
+  };
+
+  /** Posts what was shown, or shows it again when it has changed since. */
+  const postShown = async (id: string, seen: string) => {
+    setBusy(id);
+    try {
+      const result = await within15s(postNow({ id, seen }));
+      if (result.ok) {
+        toast.success("Posted.");
+        setPosting(null);
+      } else if (result.error === "invalid-input" && result.fieldErrors.seen) {
+        await showBeforePosting(id);
+        toast.error(result.fieldErrors.seen[0]);
+      } else throw new Error(result.error);
     } catch {
       // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't do that. Try again.");
@@ -130,7 +166,7 @@ export function ManageView({
       <Button
         size="small"
         busy={busy === v.id}
-        onClick={() => void askToPost(v)}
+        onClick={() => void askToPost(v.id)}
       >
         Post now
       </Button>
@@ -196,10 +232,7 @@ export function ManageView({
         timeZone={timeZone}
         busy={posting !== null && busy === posting.view.id}
         back="Cancel"
-        onConfirm={() => {
-          const { id } = posting!.view;
-          void run(id, () => postNow({ id }), "Posted.");
-        }}
+        onConfirm={() => void postShown(posting!.view.id, posting!.seen)}
         onClose={() => setPosting(null)}
       />
       <Dialog
