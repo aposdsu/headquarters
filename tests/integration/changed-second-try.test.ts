@@ -232,7 +232,7 @@ describe("cancelling an event", () => {
     expect((await cancel(input)).keptFirst).toBeUndefined();
     const changed = await cancel({ ...input, message: "The beach is closed." });
     expect(changed.keptFirst).toBe(true);
-    expect(changed.data).toMatchObject({ cancelled: 0, keptMessage: false });
+    expect(changed.data).toMatchObject({ cancelled: 0, keptDates: 0 });
     expect(await messages()).toEqual(["It's raining."]);
     expect(await audited("events.cancel")).toHaveLength(1);
   });
@@ -250,11 +250,59 @@ describe("cancelling an event", () => {
       message: "The beach is closed.",
     });
     expect(all.keptFirst).toBeUndefined();
-    expect(all.data).toMatchObject({ cancelled: dates - 1, keptMessage: true });
+    expect(all.data).toMatchObject({ cancelled: dates - 1, keptDates: 1 });
     expect(await messages()).toEqual([
       "It's raining.",
       ...Array<string>(dates - 1).fill("The beach is closed."),
     ]);
+  });
+});
+
+describe("cancelling the rest of a series after a first try", () => {
+  const cancel = async (id: string, applyTo: string, message?: string) => {
+    const r = await cancelEvent(t.db, admin, { id, applyTo, message });
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    return r.data;
+  };
+  const series = async () => {
+    await newEvent({
+      repeat: { every: 1, unit: "week", days: ["TU"], ends: { after: 4 } },
+    });
+    const dates = await t.db
+      .select({ id: s.events.id })
+      .from(s.events)
+      .orderBy(s.events.startsAt);
+    return dates.map((d) => d.id);
+  };
+
+  it("counts every date the first try cancelled, and none someone cancelled before it", async () => {
+    const [, second, third, last] = (await series()) as string[];
+    await cancel(last!, "this", "The hall is closed.");
+    pinClock(new Date("2027-02-11T20:00:00Z"));
+    expect(await cancel(second!, "following", "It's raining.")).toMatchObject({
+      cancelled: 2,
+      keptDates: 0,
+    });
+    expect(third).toBeDefined();
+    expect(await cancel(second!, "all", "The beach is closed.")).toMatchObject({
+      cancelled: 1,
+      keptDates: 2,
+    });
+  });
+
+  it("counts them when the message was taken out", async () => {
+    const [first] = (await series()) as string[];
+    await cancel(first!, "this", "It's raining.");
+    expect(await cancel(first!, "all")).toMatchObject({ keptDates: 1 });
+  });
+
+  it("has nothing to say when only the dates changed", async () => {
+    const [first] = (await series()) as string[];
+    await cancel(first!, "this", "It's raining.");
+    expect(await cancel(first!, "all", "It's raining.")).toMatchObject({
+      cancelled: 3,
+      keptDates: 0,
+    });
   });
 });
 

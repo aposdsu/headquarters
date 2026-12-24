@@ -66,6 +66,19 @@ export type LifecycleEvent = {
   suggested?: boolean;
 };
 
+/**
+ * What to say when a first try had cancelled `dates` dates from `day` on, and
+ * this one cancelled more of the series with another message, or none.
+ */
+function keptMessage(day: string, dates: number, hasMessage: boolean) {
+  // Placeholder copy for more than one date, not yet worded by the designer.
+  const which = dates === 1 ? day : `the ${dates} dates from ${day}`;
+  const first = `Your first try did go through for ${which}`;
+  return hasMessage
+    ? `${first}, so people signed up for ${dates === 1 ? "it" : "them"} didn't get your new message. The dates cancelled just now have it.`
+    : `${first}, with the message you had then. The dates cancelled just now have none.`;
+}
+
 const list = (words: string[]) =>
   new Intl.ListFormat("en", { type: "conjunction" }).format(words);
 
@@ -150,11 +163,9 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
       }
       // The event's page, where they are next, shows the message that went out.
       const keptFirst = saidKeptFirst(result);
-      if (result.data.keptMessage) {
-        // Placeholder copy, not yet worded by the designer.
-        toast.error(
-          "Your first try did go through for this date, so its people were told your first message. The other dates have the new one.",
-        );
+      const { keptDates } = result.data;
+      if (keptDates > 0) {
+        toast.error(keptMessage(event.day, keptDates, message.trim() !== ""));
       } else if (!keptFirst) {
         toast.success("Cancelled. Everyone signed up is being told.");
       }

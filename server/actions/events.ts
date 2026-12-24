@@ -2080,8 +2080,8 @@ export const cancelEvent = defineAction({
       // Google's copies go too, the chapter's and members' own.
       for (const id of ids) await queueEventSync(tx, id);
     }
-    // An earlier try of theirs cancelled this date with other words, which its
-    // people were told, and this one cancels more dates with the new ones.
+    // An earlier try of theirs cancelled this date, and maybe later ones, with
+    // other words, which their people were told. This one cancels more dates.
     const keptMessage =
       ids.length > 0 &&
       event.cancelled !== null &&
@@ -2096,7 +2096,12 @@ export const cancelEvent = defineAction({
       id: event.id,
       title: event.title,
       cancelled: ids.length,
-      keptMessage,
+      /** How many dates that earlier try cancelled, this one being the first. */
+      keptDates: keptMessage
+        ? dates.filter(
+            (d) => d.cancelledAt?.getTime() === event.cancelled!.at.getTime(),
+          ).length
+        : 0,
     };
   },
   audit: (_input, event) =>
