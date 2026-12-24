@@ -24,6 +24,7 @@ import {
   type MessagesEvent,
 } from "./contract.ts";
 import { dropExpiredTyped, dropTyped, limitTyped } from "./drafts.ts";
+import { pauseEnds } from "./reset.ts";
 
 /** This many tries in a row without getting in, then it stops. */
 const MOST_TRIES = 5;
@@ -385,7 +386,7 @@ export function createLive(me: string, browser: Browser) {
         // The event that comes first says until when, but it can be lost.
         return ended(browser.now() + LONGEST_ENDED_MS / 2);
       case CLOSED.paused:
-        return pause(nextReset(browser.now()));
+        return pause(pauseEnds(browser.now()));
       case CLOSED.signInAgain:
         pass = null;
         return lost();
@@ -558,9 +559,6 @@ export function createLive(me: string, browser: Browser) {
 
   return { me, connect, gone };
 }
-
-/** The day's limits start again at midnight UTC. */
-const nextReset = (now: number) => new Date(now).setUTCHours(24, 0, 0, 0);
 
 /** The browser this page is in. */
 function thisBrowser(): Browser {
