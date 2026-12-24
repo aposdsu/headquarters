@@ -164,9 +164,18 @@ export function quotesFor(
       ...place.values(),
     )
     .toArray();
+  // A one-to-one shows what was said before a block, so its quotes do too.
+  const direct =
+    sql
+      .exec(
+        "SELECT 1 FROM chats WHERE id = ? AND kind = 'direct'",
+        place.chatId,
+      )
+      .toArray().length > 0;
   // A quote shows nothing that a part adds: no reactions, no quote of its own.
   for (const item of unfilled(sql, place, rows))
-    if (item.kind === "message") quotes.set(item.id, quoteOf(item));
+    if (item.kind === "message")
+      quotes.set(item.id, quoteOf(direct ? { ...item, hidden: false } : item));
   if (quotes.size === ids.length) return quotes;
   const there = new Set(
     sql

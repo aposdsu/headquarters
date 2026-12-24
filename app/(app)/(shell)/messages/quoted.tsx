@@ -31,6 +31,7 @@ export function useQuoted(
   const { me, nameOf } = useMessages();
   const people = useModel((state) => state.rooms[chatId]?.people);
   const blocked = useBlocked();
+  const isDirect = useModel((state) => state.chats[chatId]?.kind === "direct");
   const known = useKnown(quote.state === "shown" ? quote.holds.eventId : null);
   switch (quote.state) {
     case "deleted":
@@ -42,8 +43,8 @@ export function useQuoted(
       return { why: BLOCKED };
   }
   const { from, text, holds } = quote;
-  // Blocked since the service sent it.
-  if (blocked.includes(from)) return { why: BLOCKED };
+  // Blocked since the service sent it. A one-to-one still shows what was said.
+  if (!isDirect && blocked.includes(from)) return { why: BLOCKED };
   const names = (people ?? []).map((person) => person.name);
   return {
     from: from === me ? "You" : shortName(nameOf(from, chatId), names),
