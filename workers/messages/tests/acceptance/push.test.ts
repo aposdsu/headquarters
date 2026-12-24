@@ -261,33 +261,9 @@ describe("A push", () => {
     const chats = [];
     for (let i = 0; i < 5; i += 1) chats.push(await pair());
     const [wasRead, deleted, blocked, barred, silent] = chats;
-    // Only in a chapter chat can an admin take someone's message away.
     const [jordan, me] = [person("Jordan Lee"), person("Maya Chen")];
-    const chapterChat = uuid();
-    await putMember(jordan);
-    await putMember(me, pushed());
-    await putChat(
-      chapterChat,
-      chatOf(
-        [
-          // In a chapter chat HQ sends what each person may do.
-          seat(jordan, { lets: ["write"] }),
-          seat(me, { isAdmin: true, lets: ["write", "remove"] }),
-        ],
-        {
-          kind: "chapter",
-          settings: {
-            write: "everyone",
-            react: "everyone",
-            add: "everyone",
-            pin: "admins",
-            remove: "admins",
-            edit: "admins",
-          },
-        },
-      ),
-    );
-    const removed = { jordan, me, phone: device(), chatId: chapterChat };
+    const group = await newChat([jordan, me], {}, { [me.memberId]: pushed() });
+    const removed = { jordan, me, phone: device(), chatId: group };
     chats.push(removed);
     const tabs = new Map<object, Tab>();
     for (const one of chats) tabs.set(one, await as(one.jordan));
@@ -310,7 +286,14 @@ describe("A push", () => {
         type,
       ).toMatchObject({ type: "done" });
     await take(tabs.get(deleted!)!, "delete", deleted);
-    await take(await as(removed.me), "remove", removed);
+    const report = { reportId: uuid(), messageId: said.get(removed)! };
+    for (const [call, body] of [
+      ["report", { ...report, reporterId: me.memberId }],
+      ["remove-reported", report],
+    ] as const) {
+      const response = await signed("POST", callPath(call, group), body);
+      expect(response.status, call).toBe(200);
+    }
     await putMember(blocked!.me, {
       version: 2,
       ...pushed([blocked!.phone], { blocked: [blocked!.jordan.memberId] }),

@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { LIMITS } from "../../lib/messages/shapes.ts";
 import { appName, getChapterSettings } from "../chapter-settings.ts";
 import { now } from "../clock.ts";
@@ -7,6 +7,7 @@ import {
   chapterSettings,
   messagesMemberVersion,
   outbox,
+  pushSubscriptions,
 } from "../db/schema.ts";
 import {
   stopIfOutOfTime,
@@ -99,7 +100,23 @@ export async function sendMember(
   const version = await nextVersion(db);
   const body = await loadMemberState(db, memberId, version);
   if (body) {
-    await callMessages(service, "member", { about: memberId, body, timeoutMs });
+    const { gone = [] } = await callMessages(service, "member", {
+      about: memberId,
+      body,
+      timeoutMs,
+    });
+    // The service heard it from the push services, through a route of HQ's that
+    // never opens the database.
+    if (gone.length > 0) {
+      await db
+        .delete(pushSubscriptions)
+        .where(
+          and(
+            eq(pushSubscriptions.memberId, memberId),
+            inArray(pushSubscriptions.endpoint, gone),
+          ),
+        );
+    }
   }
   return body;
 }

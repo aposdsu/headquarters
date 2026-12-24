@@ -12,6 +12,7 @@ export const SETTING_GROUPS = [
   { id: "progress", label: "Progress" },
   { id: "tasks", label: "Tasks and forms" },
   { id: "money", label: "Money" },
+  { id: "messages", label: "Messages" },
   { id: "news", label: "Chapter news" },
   { id: "officers", label: "For officers" },
 ] as const;
@@ -275,6 +276,20 @@ const ROWS = [
     happenings: ["file-stopped-opening"],
     about: "shared files that stop opening",
     permission: "manage-shared-files",
+  },
+  {
+    id: "message",
+    group: "messages",
+    label: "Someone messages you",
+    detail:
+      "The email comes at most once a day, in the morning, if you haven't opened it by then.",
+    push: true,
+    email: false,
+    // Never a notification in HQ: Messages has its own list and count.
+    happenings: ["message-unread"],
+    // Placeholder copy, not yet worded by the designer.
+    about: "new messages",
+    feature: "messages",
   },
   {
     id: "message-reported",
