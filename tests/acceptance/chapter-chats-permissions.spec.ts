@@ -259,12 +259,14 @@ test("Confirm the president makes a chat announcements only, and a chair made it
     lastDialog(a.page).getByRole("button", { name: /^Add a group admin/ }),
   );
   await click(
-    lastDialog(a.page).getByRole("button", { name: new RegExp(chair.lastName) }),
+    lastDialog(a.page).getByRole("button", {
+      name: new RegExp(chair.lastName),
+    }),
   );
   await expect(shown(a.page, /is a group admin now\./)).toBeVisible();
   await expect(
     lastDialog(a.page).getByRole("button", {
-      name: /^Stop .* being a group admin$/,
+      name: /^Stop .*being a group admin$/,
     }),
   ).toHaveCount(2);
   await inBothSchemes(a.page, testInfo, "permissions-group-admins");

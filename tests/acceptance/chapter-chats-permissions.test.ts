@@ -102,10 +102,7 @@ vi.mock("@/server/request", async (importOriginal) => {
     ...(await importOriginal<object>()),
     getRequestAccess: async () =>
       app.memberId
-        ? loadAccess(
-            app.db as Parameters<typeof loadAccess>[0],
-            app.memberId,
-          )
+        ? loadAccess(app.db as Parameters<typeof loadAccess>[0], app.memberId)
         : null,
   };
 });
@@ -188,11 +185,17 @@ async function world() {
     service.fetch(new Request(input, init)),
   );
 
-  await db.insert(featureSwitches).values(
-    ["messages", "roster", "groups-and-positions", "chapter-setup", "graduation-order"].map(
-      (name) => ({ name, state: "everyone" as const }),
-    ),
-  );
+  await db
+    .insert(featureSwitches)
+    .values(
+      [
+        "messages",
+        "roster",
+        "groups-and-positions",
+        "chapter-setup",
+        "graduation-order",
+      ].map((name) => ({ name, state: "everyone" as const })),
+    );
   clearSwitchCache();
   await db
     .insert(chapterSettings)
@@ -402,12 +405,7 @@ async function world() {
   };
 
   const adminsOf = async (chatId: string) =>
-    (
-      await db
-        .select()
-        .from(chatMembers)
-        .where(eq(chatMembers.chatId, chatId))
-    )
+    (await db.select().from(chatMembers).where(eq(chatMembers.chatId, chatId)))
       .filter((r) => !r.leftAt && r.isAdmin)
       .map((r) => r.memberId)
       .sort();
@@ -800,11 +798,7 @@ describe("Who may change the settings and the group admins", () => {
   it("Confirm the audit log says who changed what in which chat, and to what, and saving it as it is writes nothing", async () => {
     const w = await world();
     const ana = await w.person("Ana", { holds: [w.chair] });
-    const chatId = await w.make(
-      { positionIds: [w.chair] },
-      ana,
-      "Whole crew",
-    );
+    const chatId = await w.make({ positionIds: [w.chair] }, ana, "Whole crew");
 
     await w.done(w.set(ana, chatId, "write", "everyone"));
     await w.done(w.set(ana, chatId, "pin", "admins"));
@@ -998,7 +992,11 @@ describe("Manage chapter chats, from outside the chat", () => {
       new Request(ORIGIN + path, {
         method: "POST",
         body: JSON.stringify(body),
-        headers: { Origin: ORIGIN, "Content-Type": "application/json" },
+        headers: {
+          Origin: ORIGIN,
+          Host: "localhost:3000",
+          "Content-Type": "application/json",
+        },
       });
     const about = await events.POST(
       post("/api/messages/events", { event: randomUUID(), chat: chatId }),

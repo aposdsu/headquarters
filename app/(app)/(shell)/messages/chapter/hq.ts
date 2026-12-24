@@ -1,4 +1,5 @@
 import type { Audience } from "@/lib/audience";
+import type { ChapterSettings, Thing } from "@/lib/messages/shapes";
 import type { ActionResult } from "@/server/actions/define";
 import type {
   AudienceChoices,
@@ -9,6 +10,8 @@ import { answered, changed } from "../answers";
 import type { Changed } from "../service";
 import {
   bringBackChat,
+  changeGroupAdmin,
+  changeWhoCan,
   changeWhoChatIsFor,
   chatChoices,
   chatSettings,
@@ -19,6 +22,9 @@ import {
   saveChatDetails,
   whatChatIsFor,
 } from "./actions";
+
+/** Who one setting lets. The audience counts only for "some". */
+export type WhoCan = { allows: ChapterSettings[Thing]; audience: Audience };
 
 /** What the chapter's chats need from HQ. Every read throws when it isn't answered. */
 export type ChapterChats = {
@@ -35,6 +41,16 @@ export type ChapterChats = {
     chat: Audience & { id: string; name: string; adminMemberId?: string },
   ) => Promise<Changed>;
   setPeople: (chatId: string, audience: Audience) => Promise<Changed>;
+  setPermission: (
+    chatId: string,
+    permission: Thing,
+    to: WhoCan,
+  ) => Promise<Changed>;
+  setAdmin: (
+    chatId: string,
+    memberId: string,
+    isAdmin: boolean,
+  ) => Promise<Changed>;
   setEarlier: (chatId: string, on: boolean) => Promise<Changed>;
   remove: (chatId: string) => Promise<Changed>;
   bringBack: (chatId: string) => Promise<Changed>;
@@ -71,6 +87,10 @@ export const chapterChats = (manages: boolean): ChapterChats => ({
   create: (chat) => changed(makeChat(chat)),
   setPeople: (chatId, audience) =>
     changed(changeWhoChatIsFor({ chatId, ...audience })),
+  setPermission: (chatId, permission, { allows, audience }) =>
+    changed(changeWhoCan({ chatId, permission, allows, ...audience })),
+  setAdmin: (chatId, memberId, isAdmin) =>
+    changed(changeGroupAdmin({ chatId, memberId, isAdmin })),
   setEarlier: (chatId, on) => changed(letNewPeopleSeeEarlier({ chatId, on })),
   remove: (chatId) => changed(deleteChat({ chatId })),
   bringBack: (chatId) => changed(bringBackChat({ chatId })),

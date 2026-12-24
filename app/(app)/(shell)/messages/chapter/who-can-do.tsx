@@ -1,18 +1,20 @@
 "use client";
 
 import { Eye, Shield, Trash2, Users } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { TYPE } from "@/components/ui/type";
 import { withUndo } from "@/components/ui/undo";
+import type { Thing } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { now } from "@/server/clock";
 import type { ChapterChatSettings } from "@/server/messages/chapter-chats";
 import { useChange } from "../people/use-change";
 import { people, shortDate, some } from "../words";
+import { GroupAdmins } from "./admins";
 import {
   ALL_CURRENT,
   audienceOf,
@@ -23,22 +25,9 @@ import {
 import { ChooseWho, WhoFooter } from "./choose-who";
 import { failedSays, type ChapterChats } from "./hq";
 import { Loading } from "./loading";
+import { rowsOf, WhoCan } from "./one-setting";
+import { line, pressed, Words } from "./row";
 import { useAnswer } from "./use-answer";
-
-const line =
-  "-mx-4 box-content flex min-h-13 w-full items-center gap-3.5 px-4 py-1.5 text-left [&>svg]:size-5 [&>svg]:shrink-0";
-const pressed = "focus-inside hover:bg-control-hover disabled:opacity-50";
-
-function Words({ label, note }: { label: string; note?: ReactNode }) {
-  return (
-    <span className="min-w-0 flex-1">
-      <span className="block">{label}</span>
-      {note && (
-        <span className={cn("block text-fg-muted", TYPE.small)}>{note}</span>
-      )}
-    </span>
-  );
-}
 
 type Shown = {
   hq: ChapterChats;
@@ -48,8 +37,8 @@ type Shown = {
 };
 
 /**
- * "Who can do what" in one chapter chat: who it's for, whether new people see
- * what was said, and deleting it. From outside the chat it's all there is.
+ * "Who can do what" in one chapter chat: who it's for, who each setting lets,
+ * its group admins, whether new people see what was said, and deleting it. From outside the chat it's all there is.
  */
 export function WhoCanDoWhat({
   chatId,
@@ -65,7 +54,9 @@ export function WhoCanDoWhat({
     failed,
     again,
   } = useAnswer(() => shown.hq.settings(chatId));
-  const [step, setStep] = useState<"all" | "who" | "delete">("all");
+  const [step, setStep] = useState<"all" | "who" | "admins" | "delete" | Thing>(
+    "all",
+  );
   const title = named && chat ? chat.name : "Who can do what";
   if (!chat) {
     return (
@@ -78,6 +69,17 @@ export function WhoCanDoWhat({
   if (step === "delete") return <DeleteChat {...at} />;
   if (step === "who") {
     return <WhoIsInIt {...at} again={again} onBack={() => setStep("all")} />;
+  }
+  if (step === "admins") return <GroupAdmins {...at} again={again} />;
+  if (step !== "all") {
+    return (
+      <WhoCan
+        {...at}
+        thing={step}
+        again={again}
+        onBack={() => setStep("all")}
+      />
+    );
   }
   return (
     <DialogContent
@@ -109,17 +111,32 @@ export function WhoCanDoWhat({
           }
         />
       </button>
-      <div className={line}>
+      {rowsOf(chat).map(({ thing, label, icon: Icon, note }) => (
+        <button
+          key={thing}
+          type="button"
+          className={cn(line, pressed)}
+          onClick={() => setStep(thing)}
+        >
+          <Icon aria-hidden />
+          <Words label={label} note={note} />
+        </button>
+      ))}
+      <button
+        type="button"
+        className={cn(line, pressed)}
+        onClick={() => setStep("admins")}
+      >
         <Shield aria-hidden />
         <Words
           label="Group admins"
           note={
             chat.admins.length > 0
               ? `${some(chat.admins.map((a) => (a.id === shown.me ? "You" : a.name)))}. They can do all of this.`
-              : "Nobody right now."
+              : 'Nobody right now. People with "Manage chapter chats" can choose someone.'
           }
         />
-      </div>
+      </button>
       <SeeEarlier {...at} again={again} />
       <button
         type="button"
@@ -133,7 +150,7 @@ export function WhoCanDoWhat({
   );
 }
 
-type OfChat = Shown & { chat: ChapterChatSettings };
+export type OfChat = Shown & { chat: ChapterChatSettings };
 
 function SeeEarlier({
   hq,

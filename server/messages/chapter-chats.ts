@@ -826,11 +826,7 @@ export async function changeSetting(
   await saveChat(tx, chat.id, {
     permissions: { ...permissions, [thing]: allows },
   });
-  return settingSays(
-    thing,
-    allows,
-    named(made, (await targetNames(tx)).names),
-  );
+  return settingSays(thing, allows, named(made, (await targetNames(tx)).names));
 }
 
 // ---- What its settings show ----
