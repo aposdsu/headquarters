@@ -4,10 +4,17 @@ import {
   EmojiPicker,
   type EmojiPickerListCategoryHeaderProps,
   type EmojiPickerListEmojiProps,
+  type EmojiPickerListRowProps,
   type SkinTone,
 } from "frimousse";
 import { Search } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { fieldClass, fieldTap } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { keepSkinTone, readSkinTone } from "@/lib/messages/skin-tone";
@@ -119,7 +126,7 @@ export function Picker({ onChoose, onFailed, children }: PickerProps) {
         </EmojiPicker.Empty>
         <EmojiPicker.List
           aria-label="Emoji"
-          components={{ CategoryHeader, Emoji }}
+          components={{ CategoryHeader, Row, Emoji }}
         />
       </EmojiPicker.Viewport>
     </EmojiPicker.Root>
@@ -174,12 +181,31 @@ function CategoryHeader({
   );
 }
 
+/** The picker numbers rows and columns from 0. Screen readers count from 1. */
+const fromOne = (index: number | undefined) =>
+  index === undefined ? undefined : index + 1;
+
+function Row(props: EmojiPickerListRowProps) {
+  return <div {...props} aria-rowindex={fromOne(props["aria-rowindex"])} />;
+}
+
 function Emoji({ emoji, ...props }: EmojiPickerListEmojiProps) {
+  const button = useRef<HTMLButtonElement>(null);
+  // The picker finds the row to scroll to by the number it gave it.
+  useEffect(() => {
+    const el = button.current!;
+    if (emoji.isActive && !el.matches(":hover"))
+      el.scrollIntoView({ block: "nearest" });
+  }, [emoji.isActive]);
   return (
     <button
       type="button"
       {...props}
-      className="flex h-11 w-[calc(100%/var(--frimousse-list-columns))] shrink-0 items-center justify-center rounded-[0.5rem] text-[1.625rem] leading-none hover:bg-control-hover data-active:bg-control-hover"
+      role="gridcell"
+      ref={button}
+      aria-colindex={fromOne(props["aria-colindex"])}
+      // Clear of the kind's name, which stays at the top.
+      className="flex h-11 w-[calc(100%/var(--frimousse-list-columns))] shrink-0 scroll-mt-8 items-center justify-center rounded-[0.5rem] text-[1.625rem] leading-none hover:bg-control-hover data-active:bg-control-hover"
     >
       {emoji.emoji}
     </button>

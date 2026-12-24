@@ -18,9 +18,9 @@ export const loadEmoji: EmojiDataResolver = async (locale, options) => {
   copy.clear();
   return {
     ...list,
-    emojis: list.emojis.map((one) => ({
-      ...one,
-      emoji: plainEmoji(one.emoji),
-    })),
+    emojis: list.emojis
+      // The skin tones by themselves, which the picker counts but never shows.
+      .filter((one) => list.categories.some((it) => it.index === one.category))
+      .map((one) => ({ ...one, emoji: plainEmoji(one.emoji) })),
   };
 };

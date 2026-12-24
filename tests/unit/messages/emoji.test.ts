@@ -5,9 +5,11 @@ import { isOneEmoji } from "@/lib/messages/parts/reactions";
 import { plainEmoji } from "@/lib/messages/plain-emoji";
 import list from "@/public/emoji/16.0.3/en/data.json";
 
+/** The skin tones by themselves, which the picker leaves out. */
+const TONES = 2;
 // The picker's own list, in every skin tone. Only what has a group is offered.
 const offered = list
-  .filter((one) => "group" in one)
+  .filter((one) => "group" in one && one.group !== TONES)
   .flatMap((one) => [one, ...(one.skins ?? [])])
   .map((one) => plainEmoji(one.emoji));
 
