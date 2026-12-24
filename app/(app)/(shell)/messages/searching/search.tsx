@@ -9,7 +9,7 @@ import type { ChatView, MessageView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { PersonPhoto } from "../chat-photo";
 import { useMessages, useModel, useNow } from "../context";
-import { Nothing, StillLoading, TextButton } from "../states";
+import { Nothing, TextButton } from "../states";
 import { clockTime, listTime } from "../words";
 import {
   arrive,
@@ -24,6 +24,7 @@ import {
   SEARCH,
   searchIn,
   type,
+  wayBackIn,
   type Searching,
 } from "./model";
 
@@ -93,43 +94,57 @@ export function SearchChat({ chat: { chatId } }: { chat: ChatView }) {
 
 const none = "px-7 py-6 text-center text-fg-muted";
 
+/** How a search is going, in one place that stays, or a screen reader wouldn't say it. */
+function Status({ answer }: { answer: Searching["answer"] }) {
+  // The design has nothing to show for a search that's under way.
+  if (!answer) return <span className="sr-only">Searching…</span>;
+  if (answer.is !== "found") return null;
+  const count = answer.messages.length;
+  if (count === 0)
+    return (
+      <Nothing title={`Nothing here matches "${answer.to}".`}>
+        Search finds words in this chat only.
+      </Nothing>
+    );
+  return (
+    <span className="sr-only">
+      {/* Placeholder copy, not yet worded by the designer. */}
+      {`${count} ${count === 1 ? "result" : "results"} for "${answer.to}"`}
+    </span>
+  );
+}
+
 function Found({ searching }: { searching: Searching | null }) {
   const { model, timeZone } = useMessages();
-  if (!searching || !isLongEnough(searching.typed))
-    return <p className={none}>Finds words in messages, and file names.</p>;
-  const { answer, chosen } = searching;
-  // The design has nothing to show for a search that's under way.
-  if (!answer) return <StillLoading slow={false} what="Searching…" />;
-  switch (answer.is) {
-    case "limit":
-      return (
+  const asked = searching && isLongEnough(searching.typed) ? searching : null;
+  const answer = asked?.answer;
+  return (
+    <>
+      <div role="status">{asked && <Status answer={asked.answer} />}</div>
+      {!asked && (
+        <p className={none}>Finds words in messages, and file names.</p>
+      )}
+      {answer?.is === "limit" && (
         <p role="alert" className={none}>
           {`You've reached today's limit for searching. You can search again after ${clockTime(answer.until, timeZone)}.`}
         </p>
-      );
-    case "failed":
-      return (
+      )}
+      {answer?.is === "failed" && (
         <Nothing
           failed
           title="Couldn't search."
           action={<Button onClick={() => void search(model)}>Try again</Button>}
         />
-      );
-    case "found":
-      return answer.messages.length === 0 ? (
-        <div role="status">
-          <Nothing title={`Nothing here matches "${answer.to}".`}>
-            Search finds words in this chat only.
-          </Nothing>
-        </div>
-      ) : (
+      )}
+      {answer?.is === "found" && answer.messages.length > 0 && (
         <Results
           messages={answer.messages}
           sought={soughtIn(answer.to)}
-          chosen={chosen}
+          chosen={asked!.chosen}
         />
-      );
-  }
+      )}
+    </>
+  );
 }
 
 function Results({
@@ -201,7 +216,7 @@ function Results({
 /** In the pinned message's place while a result is on screen: the way back. */
 export function WayBack({ chat: { chatId } }: { chat: ChatView }) {
   const { model, nav } = useMessages();
-  const searching = useModel((state) => searchIn(state, chatId));
+  const sought = useModel((state) => wayBackIn(state, chatId));
   const going = useModel((state) => goingIn(state, chatId));
   const covered = nav.sheet === SEARCH || nav.view.about;
   useEffect(() => {
@@ -209,7 +224,7 @@ export function WayBack({ chat: { chatId } }: { chat: ChatView }) {
   }, [model, going, covered]);
 
   const bar = useRef<HTMLDivElement>(null);
-  if (!searching?.left || !searching.answer) return null;
+  if (sought === null) return null;
   return (
     <div
       ref={bar}
@@ -223,7 +238,7 @@ export function WayBack({ chat: { chatId } }: { chat: ChatView }) {
         onClick={() => backToResults(model, nav)}
         className="min-h-11 min-w-0 flex-1 truncate px-4 text-left font-semibold text-link focus-inside hover:underline"
       >
-        {`Back to results for "${searching.answer.to}"`}
+        {`Back to results for "${sought}"`}
       </button>
       <button
         type="button"

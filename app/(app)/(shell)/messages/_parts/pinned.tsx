@@ -12,7 +12,7 @@ import { useMessages, useModel } from "../context";
 import type { MessagesModel } from "../model";
 import type { ScreenPart } from "../part";
 import { goTo, useQuoted } from "../quoted";
-import { searchIn } from "../searching/model";
+import { wayBackIn } from "../searching/model";
 
 // The one message pinned in a chat, for everyone in it.
 
@@ -68,9 +68,10 @@ async function pin(
 
 function PinnedBar({ chat }: { chat: ChatView }) {
   // The way back to a search takes its place.
-  const searched = useModel((state) => searchIn(state, chat.chatId)?.left);
+  const wayBack = useModel((state) => wayBackIn(state, chat.chatId));
   return (
-    chat.pinned && !searched && <Bar chatId={chat.chatId} quote={chat.pinned} />
+    chat.pinned &&
+    wayBack === null && <Bar chatId={chat.chatId} quote={chat.pinned} />
   );
 }
 
