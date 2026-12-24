@@ -157,6 +157,24 @@ async function yours(tab: Tab, chatId: string) {
 
 const nobody = { mentionedBy: null, mentionedIn: null };
 
+/** Words that aren't exactly `who`'s name, and where a mention of them would be. */
+function wrongWords(who: Person, other: Person) {
+  const place = (text: string, words: string) => ({
+    start: text.indexOf(words),
+    length: words.length,
+  });
+  const first = `@${who.name.split(" ")[0]}`;
+  const cases: [string, string, string][] = [
+    ["another member's name", `Ask @${other.name}`, `@${other.name}`],
+    ["other words", "Ask @everyone here", "@everyone"],
+    ["part of the name written", `Ask ${first}`, first],
+    ["part of the name marked", `Ask @${who.name}`, first],
+  ];
+  return cases.map(
+    ([what, text, words]) => [what, text, place(text, words)] as const,
+  );
+}
+
 describe("A mention", () => {
   it("Confirm only one of someone in the group, at an @, inside the text and apart from the others is kept, by send and by edit", async () => {
     const [ana, ben, cam, gone, outsider] = [
@@ -391,6 +409,81 @@ describe("A mention", () => {
     );
     expect((await shownIn(a, chatId, sent.id)).text).toBe(changed);
     expect(await mentionsIn(a, chatId, sent.id)).toEqual([at(changed, ben)]);
+  });
+
+  it("Confirm one whose words aren't exactly that person's name isn't kept by a send, stays plain text and tells nobody", async () => {
+    const [ana, ben, cam] = [
+      person("Ana Ruiz"),
+      person("Ben Ito"),
+      person("Cam Diaz"),
+    ];
+    const chatId = await newChat([ana, ben, cam]);
+    const a = await connect(ana);
+    const b = await connect(ben);
+
+    for (const [what, text, words] of wrongWords(ben, cam)) {
+      const one = { memberId: ben.memberId, ...words };
+      const sent = await tell(a, chatId, text, [one]);
+      expect((await shownIn(b, chatId, sent.id)).text, what).toBe(text);
+      expect(await mentionsIn(b, chatId, sent.id), what).toEqual([]);
+      expect(await yours(b, chatId), what).toMatchObject(nobody);
+    }
+
+    const text = `Ask @${ben.name}`;
+    const sent = await tell(a, chatId, text, [at(text, ben)]);
+    expect(await mentionsIn(b, chatId, sent.id)).toEqual([at(text, ben)]);
+    expect(await yours(b, chatId)).toMatchObject({
+      mentionedBy: ana.memberId,
+      mentionedIn: sent.id,
+    });
+  });
+
+  it("Confirm an edit keeps only someone's name as it is now, or the words their mention in that message already has", async () => {
+    const [ana, ben, cam] = [
+      person("Ana Ruiz"),
+      person("Ben Ito"),
+      person("Cam Diaz"),
+    ];
+    const chatId = await newChat([ana, ben, cam]);
+    const a = await connect(ana);
+    const plain = await say(a, chatId, "Draft");
+
+    for (const [what, text, words] of wrongWords(ben, cam)) {
+      const one = { memberId: ben.memberId, ...words };
+      await edit(a, chatId, plain.id, text, [one]);
+      expect((await shownIn(a, chatId, plain.id)).text, what).toBe(text);
+      expect(await mentionsIn(a, chatId, plain.id), what).toEqual([]);
+    }
+
+    const text = `Ask @${ben.name}`;
+    const sent = await tell(a, chatId, text, [at(text, ben)]);
+    const renamed = { ...ben, name: "Benjamin Reyes" };
+    tick();
+    await putMember(renamed, { version: 2 });
+
+    const kept = `Please ask @${ben.name}`;
+    await edit(a, chatId, sent.id, kept, [at(kept, ben)]);
+    expect(await mentionsIn(a, chatId, sent.id)).toEqual([at(kept, ben)]);
+
+    const theirs = `${kept} today`;
+    await edit(a, chatId, sent.id, theirs, [
+      { ...at(theirs, ben), memberId: cam.memberId },
+    ]);
+    expect(
+      await mentionsIn(a, chatId, sent.id),
+      "his old words for another member",
+    ).toEqual([]);
+
+    const old = `Now ask @${ben.name}`;
+    await edit(a, chatId, plain.id, old, [at(old, ben)]);
+    expect(
+      await mentionsIn(a, chatId, plain.id),
+      "his old name where he wasn't mentioned",
+    ).toEqual([]);
+
+    const now = `Now ask @${renamed.name}`;
+    await edit(a, chatId, plain.id, now, [at(now, renamed)]);
+    expect(await mentionsIn(a, chatId, plain.id)).toEqual([at(now, renamed)]);
   });
 });
 
