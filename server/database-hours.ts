@@ -6,6 +6,7 @@ import { now } from "./clock.ts";
 import type { ErrorClient } from "./errors.ts";
 import type { GoogleDeps } from "./google/client.ts";
 import type { DailyTask } from "./jobs/handlers.ts";
+import { outsideFetch } from "./mocks/outside.ts";
 import { deliverSoon, type Handlers } from "./jobs/outbox.ts";
 import {
   alertEmailHandlers,
@@ -173,7 +174,11 @@ export function checkDatabaseHours(deps: {
     if (!alert.on) return;
     let usage: Usage;
     try {
-      usage = await readUsage(deps.fetch ?? fetch, deps.env ?? process.env);
+      const env = deps.env ?? process.env;
+      usage = await readUsage(
+        deps.fetch ?? (env.NEON_API_URL ? fetch : outsideFetch),
+        env,
+      );
     } catch (error) {
       deps.errors.captureException(error, {
         properties: { source: "daily-sweep", check: "database-hours" },
