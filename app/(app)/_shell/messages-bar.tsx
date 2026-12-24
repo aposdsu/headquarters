@@ -20,6 +20,7 @@ import { Counter } from "@/components/ui/label";
 import {
   CLOSED_WINDOW,
   createWindowState,
+  forgetWindow,
   stepBack,
   type WindowState,
   type WindowView,
@@ -90,6 +91,12 @@ export function MessagesBarProvider({
     () => CLOSED_WINDOW,
   );
   const [askedFor, askFor] = useState<AskedFor | null>(null);
+  // Turned off with the window open, it stays closed once it's turned on again.
+  const isOff = !setup;
+  useEffect(() => {
+    const from = isOff ? storage() : null;
+    if (from) forgetWindow(from);
+  }, [isOff]);
   return (
     <Context
       value={
@@ -138,8 +145,10 @@ export function MessagesBarRoom() {
   ) : null;
 }
 
+// The first class keeps it in place while a menu or dialog stops the page
+// scrolling.
 const corner =
-  "fixed right-6 bottom-0 z-30 hidden rounded-t-lg border border-b-0 border-border-default text-sm leading-5 shadow-overlay lg:flex noscript:hidden!";
+  "width-before-scroll-bar fixed right-6 bottom-0 z-30 hidden rounded-t-lg border border-b-0 border-border-default text-sm leading-5 shadow-overlay lg:flex noscript:hidden! print:hidden!";
 
 export function MessagesBar() {
   const bar = use(Context);

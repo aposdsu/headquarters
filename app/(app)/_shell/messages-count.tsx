@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { DESKTOP, useMedia } from "@/lib/use-media";
 import { useMessagesWindowShown, useOnMessages } from "./messages-bar";
 
 // How many chats have something unread, on the menu, the phone's tab and the
@@ -33,7 +34,10 @@ export function MessagesCountProvider({
 }: {
   /** The member, or null where they don't have Messages. */
   me: string | null;
-  /** False once they turn off the Messages bar: only Messages itself connects then. */
+  /**
+   * False once they turn off the Messages bar: a computer then connects only on
+   * Messages itself. Phones and tablets, which never have the bar, still count.
+   */
   everywhere: boolean;
   children: ReactNode;
 }) {
@@ -41,7 +45,8 @@ export function MessagesCountProvider({
   const onMessages = useOnMessages();
   const windowShown = useMessagesWindowShown();
   const isShown = onMessages || windowShown;
-  const me = everywhere || onMessages ? member : null;
+  const isWide = useMedia(DESKTOP);
+  const me = everywhere || onMessages || !isWide ? member : null;
   const watching = useRef<{ showing: (messages: boolean) => void }>(undefined);
   const showing = useRef(isShown);
 

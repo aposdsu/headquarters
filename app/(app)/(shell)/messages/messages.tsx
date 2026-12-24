@@ -124,7 +124,8 @@ export function MessagesScreens({
     };
   }, [load, model, parts, readPeople]);
 
-  useEffect(() => model.open(chatId), [model, chatId]);
+  // Also after `load` changes, which closes the open chat with its connection.
+  useEffect(() => model.open(chatId), [load, model, chatId]);
 
   const says = useMemo(
     () => (message: Parameters<Messages["says"]>[0]) => {
