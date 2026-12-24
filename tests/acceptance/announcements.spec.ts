@@ -14,11 +14,14 @@ import { choice, openSearch, result } from "./search-helpers";
 import { openNotifications, row } from "./notifications-helpers";
 import { makeMember } from "./roster-helpers";
 import { loseAnswer } from "./lost-answer-helpers";
+import { addDevice } from "./push-notifications-helpers";
 import { query } from "./officer-table-helpers";
 import {
   MAIN,
   choose,
   chooseImage,
+  confirmDialog,
+  confirmPost,
   countOf,
   daysAhead,
   dayName,
@@ -48,6 +51,14 @@ import {
   whoFor,
   TZ,
 } from "./announcements-helpers";
+import {
+  bannerText,
+  openSection,
+  popupText,
+  popupTitle,
+  setUntil,
+  toneChoice,
+} from "./announcements-banners-helpers";
 import {
   expectNewMessageEachFailure,
   holdAndFail,
@@ -164,6 +175,7 @@ test("Confirm a poster writes an announcement with text and an image to an accou
   await page.getByRole("checkbox", { name: new RegExp(type.plural) }).check();
   await expect(postButton(page)).toBeEnabled();
   await click(postButton(page));
+  await confirmPost(page);
   await expect(said(page, "Posted.")).toBeVisible();
   await expect(rowOf(page, text)).toBeVisible();
   await shot(page, testInfo, "posted-with-image");
@@ -375,6 +387,7 @@ test("Confirm Something else shows the audience picker and its chosen list, asks
   // Only the option showing when it's posted counts: Executive board here.
   await choose(whoFor(page), "Executive board");
   await click(postButton(page));
+  await confirmPost(page);
   await expect(said(page, "Posted.")).toBeVisible();
 
   const insider = await openAs(browser, board.email, "/announcements");
@@ -606,6 +619,7 @@ test("Confirm a link pasted on a line of its own shows its card under the text b
   await page.getByRole("checkbox", { name: /^Actives/ }).uncheck();
   await page.getByRole("checkbox", { name: new RegExp(type.plural) }).check();
   await click(postButton(page));
+  await confirmPost(page);
   await expect(said(page, "Posted.")).toBeVisible();
 
   const reader = await openAs(browser, readers[0]!.email, "/announcements");
@@ -767,6 +781,7 @@ test("Confirm a scheduled announcement shows on the Scheduled tab with a counter
     await page.getByRole("checkbox", { name: new RegExp(type.plural) }).check();
     await schedule(page, day, "9:00 AM");
     await click(page.getByRole("button", { name: /^Schedule for/ }));
+    await confirmPost(page);
     await expect(
       said(page, `Scheduled for ${dayName(day)}, 9:00 AM.`),
     ).toBeVisible();
@@ -793,6 +808,7 @@ test("Confirm a scheduled announcement shows on the Scheduled tab with a counter
       await expect(row(reader.page, /posted an announcement/)).toHaveCount(0);
 
       await click(scheduled.getByRole("button", { name: "Post now" }));
+      await confirmPost(page);
       await expect(said(page, "Posted.")).toBeVisible();
       await expect(scheduled).toHaveCount(0);
       await reader.page.goto("/announcements");
@@ -828,9 +844,13 @@ test("Confirm editing a scheduled announcement from its row keeps it scheduled w
     await click(rowOf(page, text).getByRole("button", { name: "Edit" }));
     await expect(textBox(page)).toHaveValue(text);
     await textBox(page).fill(`${text} changed`);
-    await click(
-      page.getByRole("button", { name: /^(Schedule for|Save changes)/ }),
-    );
+    const send = page.getByRole("button", {
+      name: /^(Schedule for|Save changes)/,
+    });
+    // "Schedule for ..." shows the preview first; a plain save doesn't.
+    const previews = (await send.innerText()).startsWith("Schedule for");
+    await click(send);
+    if (previews) await confirmPost(page);
     await expect(said(page, /^Scheduled for /)).toBeVisible();
     await page.goto("/announcements/manage");
     await click(tab(page, SCHEDULED_WITH_COUNT));
@@ -1026,6 +1046,7 @@ test("Confirm New announcement pressed again in the same visit, right after post
   await textBox(page).fill(first);
   await onlyType(page, type.plural);
   await click(postButton(page));
+  await confirmPost(page);
   await expect(said(page, "Posted.")).toBeVisible();
   await expect(rowOf(page, first)).toBeVisible();
 
@@ -1037,6 +1058,7 @@ test("Confirm New announcement pressed again in the same visit, right after post
   await textBox(page).fill(second);
   await onlyType(page, type.plural);
   await click(postButton(page));
+  await confirmPost(page);
   await expect(rowOf(page, second)).toBeVisible();
 
   await expect.poll(() => textsPostedBy(poster.id)).toEqual([first, second]);
@@ -1052,12 +1074,17 @@ async function postWithAnswerLost(
   await openForm(page);
   await textBox(page).fill(text);
   await onlyType(page, typePlural);
-  const seen = await loseAnswer(page, text);
   await click(postButton(page));
+  await expect(confirmDialog(page)).toBeVisible();
+  const seen = await loseAnswer(page, text);
+  await confirmPost(page);
   await expect(
-    said(page, "Couldn't save the announcement. Try again."),
+    confirmDialog(page).getByText("Couldn't save the announcement. Try again."),
   ).toBeVisible();
   expect(seen.lost, "the answer to the post was lost").toBe(1);
+  await click(
+    confirmDialog(page).getByRole("button", { name: "Back to editing" }),
+  );
   await expect(textBox(page)).toHaveValue(text);
   await expect.poll(() => textsPostedBy(posterId)).toEqual([text]);
 }
@@ -1077,6 +1104,7 @@ test("Confirm a changed second try at an announcement that had already posted sa
 
   await textBox(page).fill(`${text} with a correction`);
   await click(postButton(page));
+  await confirmPost(page);
   const toast = said(
     page,
     "Your first try did go through. What you changed after it wasn't saved.",
@@ -1120,16 +1148,22 @@ test("Confirm a changed second try at an announcement that had already been sche
     await textBox(page).fill(text);
     await onlyType(page, type.plural);
     await schedule(page, daysAhead(3), "9:00 AM");
-    const lost = await loseAnswer(page, text);
     const send = page.getByRole("button", { name: /^Schedule for/ });
     await click(send);
+    await expect(confirmDialog(page)).toBeVisible();
+    const lost = await loseAnswer(page, text);
+    await confirmPost(page);
     await expect(
       said(page, "Couldn't save the announcement. Try again."),
     ).toBeVisible();
     expect(lost.lost, "the answer to the schedule was lost").toBe(1);
+    await click(
+      confirmDialog(page).getByRole("button", { name: "Back to editing" }),
+    );
 
     await textBox(page).fill(`${text} with a correction`);
     await click(send);
+    await confirmPost(page);
     await expect(
       said(
         page,
@@ -1160,6 +1194,7 @@ test("Confirm a second try with the same words at an announcement that had alrea
   await postWithAnswerLost(page, poster.id, type.plural, text);
 
   await click(postButton(page));
+  await confirmPost(page);
   await expect(said(page, "Posted.")).toBeVisible();
   await expect(rowOf(page, text)).toBeVisible();
   await expect(
@@ -1181,6 +1216,8 @@ test("Confirm a second try the server refuses for the words clears the lost try'
   await postWithAnswerLost(page, poster.id, type.plural, text);
 
   // The form catches empty words itself, so they're emptied on the way.
+  await click(postButton(page));
+  await expect(confirmDialog(page)).toBeVisible();
   await page.route("**/*", async (route) => {
     const request = route.request();
     const body = request.postData();
@@ -1190,11 +1227,12 @@ test("Confirm a second try the server refuses for the words clears the lost try'
       await route.fallback();
     }
   });
-  await click(postButton(page));
+  await confirmPost(page);
 
   await expect(
     said(page, "Write the announcement before posting it."),
   ).toBeVisible();
+  await expect(confirmDialog(page)).toHaveCount(0);
   await expect(
     page.getByText("Couldn't save the announcement. Try again."),
   ).toHaveCount(0);
@@ -1213,11 +1251,13 @@ test("Confirm a second failed try at an announcement takes the first error away 
   await openForm(page);
   await textBox(page).fill(text);
   await onlyType(page, type.plural);
+  await click(postButton(page));
+  await expect(confirmDialog(page)).toBeVisible();
   await expectNewMessageEachFailure(
     page,
     text,
-    page.getByText("Couldn't save the announcement. Try again."),
-    () => click(postButton(page)),
+    confirmDialog(page).getByText("Couldn't save the announcement. Try again."),
+    () => confirmPost(page),
   );
   expect(await textsPostedBy(poster.id)).toEqual([]);
 });
@@ -1300,6 +1340,7 @@ test("Confirm ticking an account type also ticks and locks the types that build 
 
   await baseBox.check();
   await click(postButton(page));
+  await confirmPost(page);
   await expect(said(page, "Posted.")).toBeVisible();
   const line = `${base.plural}, ${built.plural}`;
   await expect(rowOf(page, text)).toContainText(line);
@@ -1496,7 +1537,7 @@ test("Confirm a link elsewhere in the app, pressed with something typed, asks 'L
   await expect(page).toHaveURL(target);
 });
 
-test("Confirm a failed try's error stays through leaving and opening a new form, and goes when that one posts", async ({
+test("Confirm after a failed try, leaving and opening a new form starts afresh, and that one posts with no error left", async ({
   context,
   page,
 }) => {
@@ -1510,12 +1551,17 @@ test("Confirm a failed try's error stays through leaving and opening a new form,
   await openForm(page);
   await textBox(page).fill(lost);
   await onlyType(page, type.plural);
-  const tries = await holdAndFail(page, lost);
   await click(postButton(page));
+  await expect(confirmDialog(page)).toBeVisible();
+  const tries = await holdAndFail(page, lost);
+  await confirmPost(page);
   await tries.underWay();
   tries.fail();
-  await expect(notSaved).toBeVisible();
+  await expect(confirmDialog(page).filter({ has: notSaved })).toBeVisible();
   await page.unroute("**/*");
+  await click(
+    confirmDialog(page).getByRole("button", { name: "Back to editing" }),
+  );
 
   // By the app's own links: loading a page afresh would drop the message
   // anyway. Pressed with the keyboard, since it can lie over them on a phone.
@@ -1533,12 +1579,248 @@ test("Confirm a failed try's error stays through leaving and opening a new form,
   await onManage(page);
   await newButton(page).first().press("Enter");
   await expect(textBox(page)).toHaveValue("");
-  await expect(notSaved).toBeVisible();
 
   await textBox(page).fill(sent);
   await onlyType(page, type.plural);
   await postButton(page).press("Enter");
+  await confirmPost(page);
   await expect(said(page, "Posted.")).toBeVisible();
   await expect(notSaved).toHaveCount(0);
   expect(await textsPostedBy(poster.id)).toEqual([sent]);
+});
+
+/** The value beside a term among the dialog's facts. */
+const fact = (page: Page, term: string) =>
+  confirmDialog(page).locator(`dt:text-is("${term}") + dd`);
+
+/** Saves a member's own choice for announcements by push or email. */
+const chooses = (memberId: string, channel: "push" | "email") =>
+  query(
+    "insert into notification_choices (member_id, kind, channel, enabled) values ($1, 'announcement', $2, true)",
+    [memberId, channel],
+  );
+
+test("Confirm Post first shows the announcement as members will get it, with who it reaches, and posts nothing until confirmed, while Back to editing, Escape and the x keep everything on the form", async ({
+  context,
+  page,
+  browser,
+}, testInfo) => {
+  const poster = await makePoster();
+  const { type, readers } = await makeAudience("Preview", 2);
+  // The poster is in the audience too: counted in it, not among those told.
+  await query(
+    "insert into member_account_types (member_id, term_id, account_type_id) select $1, term_id, account_type_id from member_account_types where member_id = $2",
+    [poster.id, readers[0]!.id],
+  );
+  for (const m of [poster, readers[0]!]) {
+    await addDevice(m.email);
+    await chooses(m.id, "push");
+    await chooses(m.id, "email");
+  }
+  // A phone with push for announcements left off.
+  await addDevice(readers[1]!.email);
+  const text = textOf("Preview before posting");
+  const url = `http://news.test/article?t=${tag()}`;
+  const photo = await makePhoto(browser, 800, 600);
+
+  await signIn(context, poster.email);
+  await openForm(page);
+  await textBox(page).fill(`${text}\n`);
+  await paste(page, url);
+  await expect(
+    MAIN(page).getByRole("button", { name: "Remove preview" }),
+  ).toHaveCount(1);
+  await chooseImage(page, photo);
+  await page.getByLabel("Image description").fill("A flyer to check");
+  await choose(priority(page), "Important");
+  await onlyType(page, type.plural);
+  const typed = await textBox(page).inputValue();
+
+  const dialog = confirmDialog(page);
+  await click(postButton(page));
+  await expect(dialog).toHaveAccessibleName("Post this to 3 members?");
+  await expect(fact(page, "Who it's for")).toHaveText(
+    `${type.plural} · 3 members`,
+  );
+  await expect(fact(page, "When")).toHaveText("Now");
+  await expect(fact(page, "Push")).toHaveText("1 member");
+  await expect(fact(page, "Email")).toHaveText("1 member");
+  await expect(
+    dialog.getByText("In Announcements", { exact: true }),
+  ).toBeVisible();
+  await expect(dialog.getByText(`Pat ${poster.lastName}`)).toBeVisible();
+  await expect(dialog.getByText(text)).toBeVisible();
+  await expect(dialog.getByText("Spring Food Drive Wrap-up")).toBeVisible();
+  await expect(dialog.locator('img[alt="A flyer to check"]')).toBeVisible();
+  await expect(dialog.getByText("Important", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("The banner", { exact: true })).toHaveCount(0);
+  await expect(dialog.getByText("The pop-up", { exact: true })).toHaveCount(0);
+  await shot(page, testInfo, "preview-before-posting");
+  expect(await textsPostedBy(poster.id)).toEqual([]);
+
+  const unchanged = async () => {
+    await expect(dialog).toHaveCount(0);
+    await expect(textBox(page)).toHaveValue(typed);
+    await expect(priority(page)).toContainText("Important");
+    await expect(
+      page.getByRole("checkbox", { name: new RegExp(`^${type.plural}`) }),
+    ).toBeChecked();
+    await expect(page.getByLabel("Image description")).toHaveValue(
+      "A flyer to check",
+    );
+  };
+  await click(dialog.getByRole("button", { name: "Back to editing" }));
+  await unchanged();
+  await click(postButton(page));
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await unchanged();
+  await click(postButton(page));
+  await click(dialog.getByRole("button", { name: "Close" }).first());
+  await unchanged();
+
+  await choose(whoFor(page), "Everyone");
+  await click(postButton(page));
+  await expect(dialog).toHaveAccessibleName(
+    /^Post this to all [\d,]+ members\?$/,
+  );
+  await click(dialog.getByRole("button", { name: "Back to editing" }));
+  await choose(whoFor(page), "Some account types");
+
+  // An urgent banner pushes to every phone, and it and the pop-up show too.
+  await openSection(page, "banner");
+  await bannerText(page).fill("Banner to check");
+  await click(toneChoice(page, "Urgent"));
+  await setUntil(page, "banner", 2);
+  await openSection(page, "popup");
+  await popupTitle(page).fill("Pop-up to check");
+  await popupText(page).fill("Pop-up words to check");
+  await setUntil(page, "popup", 2);
+  await click(postButton(page));
+  await expect(fact(page, "Push")).toHaveText("2 members, whatever they chose");
+  await expect(dialog.getByText("The banner", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Banner to check")).toBeVisible();
+  await expect(dialog.getByText("The pop-up", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Pop-up to check")).toBeVisible();
+  await expect(dialog.getByText("Pop-up words to check")).toBeVisible();
+
+  await confirmPost(page);
+  await expect(said(page, "Posted.")).toBeVisible();
+  await expect.poll(() => textsPostedBy(poster.id)).toHaveLength(1);
+});
+
+test("Confirm scheduling and Post now each show the preview first, and leaving it schedules or posts nothing", async ({
+  context,
+  page,
+}, testInfo) => {
+  const poster = await makePoster();
+  const { type } = await makeAudience("Ahead");
+  const text = textOf("Previewed for later");
+  const day = daysAhead(3);
+  const postedAt = () =>
+    query<{ posted_at: Date | null }>(
+      "select posted_at from announcements where posted_by = $1",
+      [poster.id],
+    );
+
+  try {
+    await signIn(context, poster.email);
+    await openForm(page);
+    await textBox(page).fill(text);
+    await onlyType(page, type.plural);
+    await schedule(page, day, "9:00 AM");
+    const send = page.getByRole("button", { name: /^Schedule for/ });
+    const dialog = confirmDialog(page);
+    await click(send);
+    await expect(dialog).toHaveAccessibleName("Schedule this for 1 member?");
+    await expect(fact(page, "When")).toHaveText(`${dayName(day)}, 9:00 AM`);
+    await expect(fact(page, "Push")).toHaveText("Nobody");
+    await expect(fact(page, "Email")).toHaveText("Nobody");
+    await shot(page, testInfo, "preview-before-scheduling");
+    await click(dialog.getByRole("button", { name: "Back to editing" }));
+    await expect(send).toBeVisible();
+    await expect(textBox(page)).toHaveValue(text);
+    expect(await postedAt()).toEqual([]);
+    await click(send);
+    await click(dialog.getByRole("button", { name: "Schedule", exact: true }));
+    await expect(
+      said(page, `Scheduled for ${dayName(day)}, 9:00 AM.`),
+    ).toBeVisible();
+
+    await click(tab(page, /^Scheduled/));
+    const postNow = rowOf(page, text).getByRole("button", { name: "Post now" });
+    await click(postNow);
+    await expect(dialog).toHaveAccessibleName("Post this to 1 member?");
+    await expect(fact(page, "When")).toHaveText("Now");
+    await expect(dialog.getByText(text)).toBeVisible();
+    await click(dialog.getByRole("button", { name: "Cancel" }));
+    await expect(dialog).toHaveCount(0);
+    expect(await postedAt()).toEqual([{ posted_at: null }]);
+    await click(postNow);
+    await click(dialog.getByRole("button", { name: "Post", exact: true }));
+    await expect(said(page, "Posted.")).toBeVisible();
+  } finally {
+    await unschedule(poster.id);
+  }
+});
+
+test("Confirm editing a posted announcement says nobody is notified, and adding people says how many are, asks first, and tells only them", async ({
+  context,
+  page,
+}, testInfo) => {
+  const poster = await makePoster();
+  const first = await makeAudience("First");
+  const added = await makeAudience("Added", 2);
+  const text = textOf("Added to later");
+  await seedAnnouncement(poster, {
+    text,
+    audience: toAccountTypes(first.type),
+  });
+  const told = async (memberId: string) =>
+    (
+      await query(
+        "select 1 from notifications where member_id = $1 and category = 'announcements'",
+        [memberId],
+      )
+    ).length;
+
+  await signIn(context, poster.email);
+  await page.goto("/announcements/manage");
+  await click(
+    rowOf(page, text).getByRole("button", {
+      name: /^More for .*announcement$/,
+    }),
+  );
+  await click(page.getByRole("menuitem", { name: "Edit…" }));
+  await expect(said(page, "Nobody is notified when you save.")).toBeVisible();
+  await expect(
+    said(page, "For a change members have to see, post a new announcement."),
+  ).toBeVisible();
+
+  await page
+    .getByRole("checkbox", { name: new RegExp(`^${added.type.plural}`) })
+    .check();
+  await expect(
+    said(page, "2 members you added are notified when you save."),
+  ).toBeVisible();
+  await expect(page.getByText("Nobody is notified when you save.")).toHaveCount(
+    0,
+  );
+  await shot(page, testInfo, "people-added");
+
+  const save = page.getByRole("button", { name: "Save changes" });
+  const dialog = confirmDialog(page);
+  await click(save);
+  await expect(dialog).toHaveAccessibleName("Save and notify 2 members?");
+  await click(dialog.getByRole("button", { name: "Back to editing" }));
+  await expect(dialog).toHaveCount(0);
+  expect(await told(added.readers[0]!.id)).toBe(0);
+  await click(save);
+  await click(dialog.getByRole("button", { name: "Save and notify" }));
+  await expect(said(page, "Saved. 2 members are notified.")).toBeVisible();
+
+  for (const m of [...first.readers, ...added.readers]) {
+    expect(await told(m.id), m.email).toBe(1);
+  }
+  expect(await told(poster.id)).toBe(0);
 });
