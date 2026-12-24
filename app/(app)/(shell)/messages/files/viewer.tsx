@@ -139,8 +139,11 @@ function Photos({ message, first }: Opened) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (big) return;
-      if (e.key === "ArrowLeft") go(-1);
-      if (e.key === "ArrowRight") go(1);
+      const by = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : null;
+      if (by === null) return;
+      // Or it would scroll a little on its own as well.
+      e.preventDefault();
+      go(by);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -150,52 +153,7 @@ function Photos({ message, first }: Opened) {
 
   return (
     <>
-      {isGone ? (
-        <p
-          role="status"
-          className={cn(
-            "flex size-full flex-col items-center justify-center gap-2 px-6 text-center",
-            TYPE.body,
-          )}
-        >
-          <ImageOff aria-hidden className="size-6" />
-          {NO_LONGER}
-        </p>
-      ) : (
-        <div
-          ref={track}
-          style={way}
-          {...swipe}
-          // A finger stops it on its way.
-          onPointerDown={() => (goal.current = null)}
-          onScroll={({ currentTarget: el }) => {
-            const at = Math.round(el.scrollLeft / el.clientWidth);
-            if (goal.current === at) goal.current = null;
-            if (goal.current === null && at !== k && photos[at]) show(at);
-          }}
-          className={cn(
-            "flex size-full snap-x snap-mandatory [scrollbar-width:none] ease-[cubic-bezier(0.32,0.72,0,1)] group-data-[state=closed]/viewer:animate-out group-data-[state=closed]/viewer:duration-200 group-data-[state=open]/viewer:animate-in group-data-[state=open]/viewer:duration-[280ms] motion-reduce:animate-none",
-            big
-              ? "overflow-hidden"
-              : "touch-pan-x overflow-x-auto overflow-y-hidden",
-          )}
-        >
-          {photos.map((one, i) => (
-            <div key={one.id} className="size-full shrink-0 snap-center">
-              <Full
-                chatId={chatId}
-                file={one}
-                // The next ones are there before they're gone to.
-                near={Math.abs(i - k) <= 1}
-                inert={i !== k}
-                big={big && i === k}
-                onBig={setBig}
-              />
-            </div>
-          ))}
-        </div>
-      )}
-      <div className="absolute inset-x-0 top-0 flex items-center gap-1.5 bg-linear-to-b from-black/65 to-transparent px-2 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-2">
+      <div className="absolute inset-x-0 top-0 z-10 flex items-center gap-1.5 bg-linear-to-b from-black/65 to-transparent px-2 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-2">
         <DialogPrimitive.Close asChild>
           <Control label="Close">
             <X aria-hidden className="size-5.5" />
@@ -238,6 +196,56 @@ function Photos({ message, first }: Opened) {
           </>
         )}
       </div>
+      {isGone ? (
+        <p
+          role="status"
+          className={cn(
+            "flex size-full flex-col items-center justify-center gap-2 px-6 text-center",
+            TYPE.body,
+          )}
+        >
+          <ImageOff aria-hidden className="size-6" />
+          {NO_LONGER}
+        </p>
+      ) : (
+        <div
+          ref={track}
+          // It scrolls, so the keyboard has to reach it.
+          tabIndex={photos.length > 1 ? 0 : undefined}
+          role="group"
+          // Placeholder copy, not yet worded by the designer.
+          aria-label="Photos"
+          style={way}
+          {...swipe}
+          // A finger stops it on its way.
+          onPointerDown={() => (goal.current = null)}
+          onScroll={({ currentTarget: el }) => {
+            const at = Math.round(el.scrollLeft / el.clientWidth);
+            if (goal.current === at) goal.current = null;
+            if (goal.current === null && at !== k && photos[at]) show(at);
+          }}
+          className={cn(
+            "flex size-full snap-x snap-mandatory [scrollbar-width:none] focus-inside ease-[cubic-bezier(0.32,0.72,0,1)] group-data-[state=closed]/viewer:animate-out group-data-[state=closed]/viewer:duration-200 group-data-[state=open]/viewer:animate-in group-data-[state=open]/viewer:duration-[280ms] focus-visible:outline-white motion-reduce:animate-none",
+            big
+              ? "overflow-hidden"
+              : "touch-pan-x overflow-x-auto overflow-y-hidden",
+          )}
+        >
+          {photos.map((one, i) => (
+            <div key={one.id} className="size-full shrink-0 snap-center">
+              <Full
+                chatId={chatId}
+                file={one}
+                // The next ones are there before they're gone to.
+                near={Math.abs(i - k) <= 1}
+                inert={i !== k}
+                big={big && i === k}
+                onBig={setBig}
+              />
+            </div>
+          ))}
+        </div>
+      )}
       {!isGone && photos[k - 1] && <Step by={-1} onGo={go} />}
       {!isGone && photos[k + 1] && <Step by={1} onGo={go} />}
     </>
