@@ -52,8 +52,6 @@ export type MessagesService = {
     /** They signed out, or someone else is signed in: nothing of theirs may stay. */
     gone: (why: Gone) => void;
   }) => Connection;
-  /** Where a picture or a file is, from the path the service gave. The path itself, when left out. */
-  fileUrl?: (path: string) => string;
   /** What they typed and didn't send, kept from page to page in this tab. */
   typed?: { read: () => Typed; keep: (typed: Typed) => void };
   people: () => Promise<Person[]>;
@@ -90,9 +88,14 @@ export type MessagesService = {
     memberId: string,
     isAdmin: boolean,
   ) => Promise<Changed>;
-  /** Null takes the name or the description away; one left out stays as it is. */
+  /** Null takes the name, the description or the photo away; one left out stays as it is. */
   saveDetails: (
     chatId: string,
-    details: { name?: string | null; description?: string | null },
+    details: {
+      name?: string | null;
+      description?: string | null;
+      /** One that was uploaded for this chat. */
+      photoFileId?: string | null;
+    },
   ) => Promise<Changed>;
 };

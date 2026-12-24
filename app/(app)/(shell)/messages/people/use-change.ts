@@ -11,7 +11,7 @@ export function useChange() {
   const [saving, setSaving] = useState(false);
   /** Answers whether it was saved. */
   async function save(
-    change: () => Promise<Changed> | undefined,
+    change: () => Promise<Changed | undefined> | undefined,
     failed = DIDNT_SAVE,
   ): Promise<boolean> {
     if (saving) return false;

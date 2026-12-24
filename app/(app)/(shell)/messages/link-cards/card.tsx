@@ -27,12 +27,12 @@ const isWide = ({ width, height }: { width: number; height: number }) =>
 
 /** Its picture, or null when it has none that can still be shown. */
 function usePicture({ picture }: Pick<LinkCard, "picture">) {
-  const { service } = useMessages();
+  const { model } = useMessages();
   const [failed, setFailed] = useState<string | null>(null);
   if (!picture || picture.address === failed) return null;
   return {
     ...picture,
-    src: service?.fileUrl?.(picture.address) ?? picture.address,
+    src: model.fileUrl(picture.address),
     onError: () => setFailed(picture.address),
   };
 }

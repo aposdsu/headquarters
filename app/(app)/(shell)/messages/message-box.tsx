@@ -206,6 +206,9 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
       {},
     );
 
+  const isHeld =
+    !taken && parts.some((part) => part.holdsSend?.({ chat, ...tools }));
+
   function send() {
     const words = text.trim();
     if (taken) {
@@ -215,14 +218,14 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
     const typed = /^\/(\w+)(?:\s+([\s\S]*))?$/.exec(words);
     const command =
       typed && commands.find((one) => one.name === typed[1]!.toLowerCase());
-    if (problem?.stops) return;
+    if (problem?.stops || isHeld) return;
     if (command) run(command, typed[2] ?? "");
     else sendNow(words);
   }
 
   function sendNow(words: string, more?: SendExtras) {
     const extras = { ...sendsWith(words), ...more };
-    if (!words && !holdsMore(extras)) return;
+    if (isHeld || (!words && !holdsMore(extras))) return;
     model.send(chatId, words, extras);
     setText("");
     for (const part of parts) part.afterSend?.({ chat, ...tools });
@@ -291,6 +294,7 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
 
   const ready =
     !problem?.stops &&
+    !isHeld &&
     (taken ? taken.ready : text.trim() !== "" || holdsMore(sendsWith(text)));
   const name = chatName(chat);
   return (

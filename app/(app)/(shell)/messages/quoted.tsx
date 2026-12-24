@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { useBlocked } from "./blocking/use-blocked";
 import { useMessages, useModel } from "./context";
 import { addressOf, useKnown } from "./event-cards/card";
+import { filesSay } from "./files/choose";
 import type { MessagesModel } from "./model";
 import { BLOCKED, goneSays, oneLine, pollSays, shortName } from "./words";
 
@@ -52,6 +53,7 @@ export function useQuoted(
       ? pollSays(text)
       : holds.link ||
         oneLine(text) ||
+        filesSay(holds.photos, holds.file) ||
         (known?.event?.title ??
           (holds.eventId ? addressOf(holds.eventId) : "")),
   };

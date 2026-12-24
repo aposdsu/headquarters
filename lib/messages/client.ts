@@ -538,6 +538,9 @@ export function createLive(me: string, browser: Browser) {
       get state() {
         return state;
       },
+      get address() {
+        return address && new URL(address).origin;
+      },
       send(command) {
         if (!uses.has(use)) return "not-sent";
         const { type } = command;
@@ -572,7 +575,7 @@ export function createLive(me: string, browser: Browser) {
     } satisfies Connection;
   }
 
-  return { me, connect, gone, address: () => address };
+  return { me, connect, gone };
 }
 
 /** The browser this page is in. */
@@ -629,10 +632,3 @@ export function connectLive({ me, ...options }: LiveOptions): Connection {
   }
   return live.connect(options);
 }
-
-/**
- * Where a file is that the service gave a path for. Whoever has a path had it
- * over the connection, so where the service is is known by then.
- */
-export const liveFileUrl = (path: string): string =>
-  new URL(path, live?.address() || window.location.origin).href;
