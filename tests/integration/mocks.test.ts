@@ -402,8 +402,9 @@ it("asks the mocks about files in Drive, who signed in and public calendars, and
 });
 
 it("refuses a service that has no mock, and never calls the real one", async () => {
-  await expect(mocks.fetch("https://api.github.com/app")).rejects.toThrow(
-    "There's no mock for api.github.com",
+  // Every service HQ calls has a mock, so this is one it never calls.
+  await expect(mocks.fetch("https://api.example.com/app")).rejects.toThrow(
+    "There's no mock for api.example.com",
   );
 });
 
@@ -456,11 +457,16 @@ describe("where they're on", () => {
     await expect(publish(1)).rejects.toThrow("A call left HQ.");
   });
 
-  it("won't start on a computer with a real key that no mock takes the place of", async () => {
-    const computer = { APP_MOCKS: "1", DATABASE_URL: LOCAL };
-    await expect(
-      setUpMocks({ ...computer, GITHUB_APP_PRIVATE_KEY: "a-real-one" }),
-    ).rejects.toThrow("won't start with GITHUB_APP_PRIVATE_KEY");
+  it("puts a made-up key in place of a real one on a computer, so it never reaches anyone", async () => {
+    const computer: Record<string, string> = {
+      APP_MOCKS: "1",
+      DATABASE_URL: LOCAL,
+      GITHUB_APP_PRIVATE_KEY: "a-real-one",
+      QSTASH_TOKEN: "a-real-one",
+    };
+    await setUpMocks(computer);
+    expect(computer.GITHUB_APP_PRIVATE_KEY).not.toBe("a-real-one");
+    expect(computer.QSTASH_TOKEN).not.toBe("a-real-one");
   });
 
   it("keeps files in the mock, unless the dev site has a bucket or the tests a stand-in", async () => {

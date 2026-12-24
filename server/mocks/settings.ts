@@ -1,4 +1,4 @@
-import { createECDH } from "node:crypto";
+import { createECDH, generateKeyPairSync } from "node:crypto";
 import { siteOf } from "../site.ts";
 import { isMadeUp } from "./on.ts";
 
@@ -36,6 +36,22 @@ const keepsFilesElsewhere = (env: Env) =>
     !isMadeUp(env.R2_SECRET_ACCESS_KEY)) ||
   (env.APP_TEST_PAGES === "1" && !!env.R2_TEST_URL);
 
+/**
+ * A key the made-up GitHub App signs with, made once for each server. The words
+ * before it name it as made up; a key is read from its first line of dashes.
+ */
+let githubKey: string | undefined;
+function githubPrivateKey(): string {
+  githubKey ??= `made-up-for-the-mocks-github-key\n${
+    generateKeyPairSync("rsa", {
+      modulusLength: 2048,
+      privateKeyEncoding: { type: "pkcs8", format: "pem" },
+      publicKeyEncoding: { type: "spki", format: "pem" },
+    }).privateKey
+  }`;
+  return githubKey;
+}
+
 /** The keys and addresses that go with the mocks. */
 export function mockSettings(env: Env = process.env): Record<string, string> {
   const hosts = [env.VERCEL_BRANCH_URL, env.VERCEL_URL].flatMap((host) =>
@@ -58,6 +74,15 @@ export function mockSettings(env: Env = process.env): Record<string, string> {
     VAPID_PUBLIC_KEY: pushPublicKey(),
     VAPID_PRIVATE_KEY: PUSH_PRIVATE_KEY,
     CHAPTER_CONTACT_EMAIL: env.CHAPTER_CONTACT_EMAIL || "contact@example.test",
+    ...(!(env.APP_TEST_PAGES === "1" && env.GITHUB_TEST_URL) && {
+      GITHUB_APP_ID: "424242",
+      GITHUB_APP_PRIVATE_KEY: githubPrivateKey(),
+      GITHUB_APP_REPOSITORY: "example-org/made-up-for-the-mocks",
+    }),
+    ...(!env.NEON_API_URL && {
+      NEON_API_KEY: "made-up-for-the-mocks-neon-key",
+      NEON_PROJECT_ID: "made-up-for-the-mocks-project",
+    }),
     ...(!keepsFilesElsewhere(env) && {
       R2_ACCOUNT_ID: "made-up-for-the-mocks-account",
       R2_BUCKET: "made-up-files",

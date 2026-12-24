@@ -139,6 +139,41 @@ export const FAILURES = {
     "upload-answer-lost": "Upload arrived, answer lost",
     "upload-ended": "Upload ran out",
   },
+  github: {
+    "access-ended": "Access ended",
+    "permission-missing": "Permission missing",
+    "limit-used": "Hour's requests used up",
+    "too-many": "Too many requests",
+    "not-found": "Not found",
+    "issues-off": "Issues turned off",
+    rejected: "Report rejected",
+    "bad-request": "Bad request",
+    down: "Service down",
+    slow: "Too slow",
+    "answer-lost": "Answer lost",
+    "label-dropped": "Issue filed without its label",
+    "filed-answer-lost": "Issue filed, answer lost",
+    "dropped-and-lost": "Issue filed without its label, answer lost",
+  },
+  neon: {
+    "key-refused": "HQ's key refused",
+    "not-found": "Project not found",
+    "too-many": "Too many requests",
+    down: "Service down",
+    slow: "Too slow",
+    "answer-lost": "Answer lost",
+    "broken-answer": "Answer in another shape",
+    "hours-nearly-used": "Hours nearly used up",
+    "transfer-nearly-used": "Data sent out nearly used up",
+  },
+  posthog: {
+    "over-the-amount": "Over the plan's amount",
+    "nothing-left": "Nothing left to keep",
+    refused: "Request refused",
+    down: "Service down",
+    slow: "Too slow",
+    "answer-lost": "Answer lost",
+  },
 } as const satisfies Record<string, Record<string, string>>;
 
 export type ServiceName = keyof typeof FAILURES;
@@ -157,6 +192,9 @@ export const MOCK_NAMES: Record<ServiceName, string> = {
   push: "push",
   r2: "R2",
   drive: "Drive",
+  github: "GitHub",
+  neon: "Neon",
+  posthog: "PostHog",
 };
 export type FailureOf<S extends ServiceName> = keyof (typeof FAILURES)[S] &
   string;

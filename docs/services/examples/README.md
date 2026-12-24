@@ -1,6 +1,6 @@
 # Example answers
 
-One file for each case, used by the tests and mocks as well as by these pages. A service with a mock has its files beside it, in `server/mocks/answers/` (Gmail, Google sign-in, Google Calendar, Google Drive, QStash, web push and R2). The others are in this folder until theirs is built. Every person and address is made up (`example.test`, `example.org`).
+One file for each case, used by the tests and mocks as well as by these pages. A service with a mock has its files beside it, in `server/mocks/answers/` (every service in use). Every person and address is made up (`example.test`, `example.org`).
 
 - **published:** the service's own example, word for word, with only stray commas removed so it's valid JSON. A field can stand in another order.
 - **built:** no example is published. Made from the fields or the standard named here. **Replace it with a real answer** the first time we have one, addresses changed.
@@ -42,11 +42,11 @@ One file for each case, used by the tests and mocks as well as by these pages. A
 | `server/mocks/answers/drive/error-429-too-fast.json` | published | D1 |
 | `server/mocks/answers/drive/file-in-a-shared-drive.json` | built | Fields from D5: no owners in a shared drive |
 | `server/mocks/answers/drive/file-in-someones-drive.json` | built | Fields from D5 |
-| `github/error.json` | built | H4 shows `message` and a link. The other fields are a guess |
-| `github/installation.json` | published | H2, shortened |
-| `github/issue-filed-without-its-label.json` | built | H1: labels are dropped without saying so |
-| `github/issue-filed.json` | published | H1, shortened |
-| `github/token.json` | published | H2, shortened, with GitHub's sample token replaced |
+| `server/mocks/answers/github/error.json` | built | H4 shows `message` and a link. The other fields are a guess |
+| `server/mocks/answers/github/installation.json` | published | H2, shortened |
+| `server/mocks/answers/github/issue-filed-without-its-label.json` | built | H1: labels are dropped without saying so |
+| `server/mocks/answers/github/issue-filed.json` | published | H1, shortened |
+| `server/mocks/answers/github/token.json` | published | H2, shortened, with GitHub's sample token replaced |
 | `server/mocks/answers/gmail/error-400-bad-request.json` | published | M1 |
 | `server/mocks/answers/gmail/error-401-sign-in-refused.json` | published | M1 |
 | `server/mocks/answers/gmail/error-403-gmail-turned-off.json` | published | M1 |
@@ -66,10 +66,10 @@ One file for each case, used by the tests and mocks as well as by these pages. A
 | `server/mocks/answers/google-sign-in/token-ok.json` | published | G2, with Google's sample token replaced |
 | `server/mocks/answers/google-sign-in/token-one-permission-unticked.json` | built | Fields from G1. `gmail.readonly` was asked for and left out |
 | `server/mocks/answers/google-sign-in/userinfo.json` | built | Fields from G1. Whether `email_verified` is text or not is unknown |
-| `neon/error.json` | built | Fields from N1 |
-| `neon/project-transfer-nearly-used.json` | built | Fields from N1 |
-| `neon/project.json` | published | N1 |
-| `posthog/over-the-amount.json` | built | T2 names `quota_limited`. Its values and the other field are a guess |
+| `server/mocks/answers/neon/error.json` | built | Fields from N1 |
+| `server/mocks/answers/neon/project-transfer-nearly-used.json` | built | Fields from N1 |
+| `server/mocks/answers/neon/project.json` | published | N1 |
+| `server/mocks/answers/posthog/over-the-amount.json` | built | T2 names `quota_limited`. Its values and the other field are a guess |
 | `server/mocks/answers/qstash/call-to-us.json` | built | Headers from Q5, claims from Q10 |
 | `server/mocks/answers/qstash/error.json` | built | Q7: the shape of 400 and 401. The words are unknown |
 | `server/mocks/answers/qstash/publish-accepted.json` | built | Q7 |
