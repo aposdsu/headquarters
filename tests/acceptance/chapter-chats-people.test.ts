@@ -2243,6 +2243,39 @@ describe("Who can change a chat", () => {
     });
   });
 
+  it("Confirm an officer whose sending is off can't make a chapter chat, and can once it's back on", async () => {
+    const w = await world();
+    const ana = await w.person("Ana", { holds: [w.chair] });
+    const maker = await w.holder();
+    await w.db.insert(messageSendingOff).values({ memberId: maker.id });
+    const before = await w.db.$count(auditLog);
+    const input = {
+      id: randomUUID(),
+      name: "Service Committee",
+      ...chosen({ positionIds: [w.chair] }),
+      adminMemberId: ana.id,
+    };
+
+    const refusal = await startChat(w.db, maker.actor, {
+      id: randomUUID(),
+      memberIds: [ana.id],
+    });
+    expect(refusal).toMatchObject({
+      ok: false,
+      error: "invalid-input",
+      fieldErrors: { "sending-off": [expect.any(String)] },
+    });
+    expect(await createChapterChat(w.db, maker.actor, input)).toEqual(refusal);
+    expect(await w.db.$count(chats, eq(chats.id, input.id))).toBe(0);
+    expect(await w.db.$count(auditLog)).toBe(before);
+
+    await w.db.delete(messageSendingOff);
+    await w.done(createChapterChat(w.db, maker.actor, input));
+    expect(await w.chatRow(input.id)).toMatchObject({
+      name: "Service Committee",
+    });
+  });
+
   it("Confirm changing who it's for leaves a line everyone sees and an audit entry with the chat's name", async () => {
     const w = await world();
     const ana = await w.person("Ana", { holds: [w.host] });
