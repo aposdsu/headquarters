@@ -513,8 +513,18 @@ describe("the dev site's workflow", () => {
       );
     };
     for (const job of jobs) expect(gated(job.id), job.id).toBe(true);
+    // Running only the failed jobs again skips the ones they need, so a job
+    // that changes something asks for the switch itself.
+    const changing = jobs.filter((job) =>
+      /contents:\s*write|DEPLOY_HOOK_URL/.test(job.text),
+    );
+    expect(changing.length).toBeGreaterThanOrEqual(2);
+    for (const job of changing)
+      expect(job.when, job.id).toMatch(/vars\.DEV_SITE\s*==\s*'on'/);
 
-    expect(block(head, "concurrency", 0)).toContain("concurrency:");
+    // Every waiting run is kept, so running an old one again can't push the
+    // newest landing out of the queue.
+    expect(block(head, "concurrency", 0)).toMatch(/^ +queue:\s*max\s*$/m);
     expect(text).not.toMatch(/cancel-in-progress:\s*(true|\$\{\{)/);
   });
 
