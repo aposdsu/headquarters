@@ -80,7 +80,8 @@ function Words({ title, site }: LinkCard) {
       <span className="line-clamp-2 text-[0.9375rem] leading-[1.3] font-semibold wrap-anywhere">
         {title}
       </span>
-      <span className={cn("block truncate text-fg-muted", TYPE.small)}>
+      {/* All of it: its end says whose site it is. */}
+      <span className={cn("block wrap-anywhere text-fg-muted", TYPE.small)}>
         {site}
       </span>
     </>

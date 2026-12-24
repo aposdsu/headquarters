@@ -21,8 +21,8 @@ type Writing = {
   card: LinkCard | null;
   /** When the service soon has the card no more. */
   cardUntil: number;
-  /** What a Google file is called that only some people can open. */
-  privateFile: string | null;
+  /** It's a Google file that only some people can open. */
+  isPrivate: boolean;
   /** Links the member chose to send without a card. */
   plain: readonly string[];
 };
@@ -30,7 +30,7 @@ const NOTHING: Writing = {
   address: null,
   card: null,
   cardUntil: 0,
-  privateFile: null,
+  isPrivate: false,
   plain: [],
 };
 
@@ -59,15 +59,15 @@ export function shownWith(
   state: State,
   chatId: string,
   text: string,
-): Pick<Writing, "card" | "privateFile"> | null {
-  const { address, privateFile, plain, ...kept } = writingIn(state, chatId);
+): Pick<Writing, "card" | "isPrivate"> | null {
+  const { address, isPrivate, plain, ...kept } = writingIn(state, chatId);
   // Looked at here too: a phone that slept is late to drop it.
   const card = now().getTime() < kept.cardUntil ? kept.card : null;
-  if (!address || (!card && !privateFile)) return null;
+  if (!address || (!card && !isPrivate)) return null;
   // A message has one card, and an event was chosen.
   if (eventIn(state, chatId).attached) return null;
   return linkIn(text) === address && !plain.includes(address)
-    ? { card, privateFile }
+    ? { card, isPrivate }
     : null;
 }
 
@@ -77,14 +77,14 @@ export async function read(
   chatId: string,
   address: string,
 ): Promise<void> {
-  keep(model, chatId, { address, card: null, privateFile: null });
+  keep(model, chatId, { address, card: null, isPrivate: false });
   const cardUntil = now().getTime() + WAITS_MS;
   const answer = await model.ask({ type: "read-link", address });
   const card = answer?.type === "link" ? answer.card : null;
-  const privateFile = card ? null : await nameOfPrivate(address);
+  const isPrivate = !card && (await isPrivateFile(address));
   // Another link took its place, or it was sent, while this was read.
   if (writingIn(model.state, chatId).address === address)
-    keep(model, chatId, { card, cardUntil, privateFile });
+    keep(model, chatId, { card, cardUntil, isPrivate });
 }
 
 /** Lets go of a card the message can't have any more, so none is promised. */
@@ -96,26 +96,23 @@ export function dropOld(model: MessagesModel, chatId: string) {
 /** The link was taken out, so it's read again when it's put back. */
 export function forget(model: MessagesModel, chatId: string) {
   if (writingIn(model.state, chatId).address)
-    keep(model, chatId, { address: null, card: null, privateFile: null });
+    keep(model, chatId, { address: null, card: null, isPrivate: false });
 }
 
 const GOOGLE_FILES = ["docs.google.com", "drive.google.com"];
 
-/**
- * What a Google file is called, when not everyone can open it and HQ can tell.
- * Only this member is told: it never goes with the message.
- */
-async function nameOfPrivate(address: string): Promise<string | null> {
-  if (!GOOGLE_FILES.includes(URL.parse(address)?.hostname ?? "")) return null;
+/** Whether only some people can open a Google file. Only this member is told. */
+async function isPrivateFile(address: string): Promise<boolean> {
+  if (!GOOGLE_FILES.includes(URL.parse(address)?.hostname ?? "")) return false;
   const answer = await fetch("/api/messages/google-file", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ address }),
     signal: AbortSignal.timeout(15_000),
   })
-    .then((r) => (r.ok ? (r.json() as Promise<{ name: string | null }>) : null))
+    .then((r) => (r.ok ? (r.json() as Promise<{ private: boolean }>) : null))
     .catch(() => null);
-  return answer?.name ?? null;
+  return answer?.private ?? false;
 }
 
 /** Sends this link without its card. */
@@ -128,6 +125,15 @@ export function keepPlain(
   keep(model, chatId, { plain: [...plain, address] });
 }
 
-/** What was written went, so a link put in next is a new one. */
-export const sent = (model: MessagesModel, chatId: string) =>
+/**
+ * What was written went, so a link put in next is a new one. The service gives
+ * a card to one message only, so the same link waiting in another chat is read
+ * again there.
+ */
+export function sent(model: MessagesModel, chatId: string) {
+  const { address } = writingIn(model.state, chatId);
   keep(model, chatId, NOTHING);
+  if (!address) return;
+  for (const [other, writing] of Object.entries(all(model.state)))
+    if (writing.address === address) forget(model, other);
+}

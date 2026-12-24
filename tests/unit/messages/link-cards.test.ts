@@ -2,7 +2,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   dropOld,
   forget,
+  keepPlain,
   read,
+  sent,
   shownWith,
   writingIn,
 } from "@/app/(app)/(shell)/messages/link-cards/writing";
@@ -63,4 +65,25 @@ it("has the card again once the link is taken out and put back", async () => {
   expect(writingIn(model.state, CHAT).address).toBeNull();
   await read(model, CHAT, LINK);
   expect(shown()).toMatchObject({ title: "Made up" });
+});
+
+it("reads the same link again in another chat once one of them has sent it", async () => {
+  const { model, shown } = await pasted();
+  const other = "0b8e4a52-0000-4000-8000-000000000002";
+  await read(model, other, LINK);
+  sent(model, other);
+  // Its box takes this as a link it hasn't asked about.
+  expect(writingIn(model.state, CHAT).address).toBeNull();
+  await read(model, CHAT, LINK);
+  expect(shown()).toMatchObject({ title: "Made up" });
+});
+
+it("keeps a link plain in the chat where that was chosen, whatever another chat sends", async () => {
+  const { model, shown } = await pasted();
+  keepPlain(model, CHAT, LINK);
+  const other = "0b8e4a52-0000-4000-8000-000000000002";
+  await read(model, other, LINK);
+  sent(model, other);
+  await read(model, CHAT, LINK);
+  expect(shown()).toBeNull();
 });
