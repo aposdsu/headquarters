@@ -46,6 +46,13 @@ describe("GitHub's examples", () => {
       const { pathname, search } = new URL(url);
       const key = `${init?.method ?? "GET"} ${pathname}${search}`;
       asked.push(key);
+      // Past the token request, only the installation's token may be used.
+      const auth = new Headers(init?.headers).get("authorization");
+      if (
+        pathname.startsWith("/repos/") &&
+        pathname !== "/repos/octocat/Hello-World/installation"
+      )
+        expect(auth).toBe("Bearer made-up-installation-token");
       const answer = answers[key];
       if (!answer) throw new Error(`Nothing answers ${key}.`);
       return typeof answer === "function" ? answer() : answer.clone();
@@ -96,11 +103,11 @@ describe("Neon's examples", () => {
   const neon = (answer: Response) => async () => answer;
 
   it("reads the hours, the data sent out and the month's start from a project", async () => {
-    expect(await readUsage(neon(json(neonProject)), env)).toEqual({
-      hours: neonProject.project.compute_time_seconds / 3600,
-      transferBytes: neonProject.project.data_transfer_bytes,
-      periodStart: new Date(neonProject.project.consumption_period_start),
-    });
+    // 100 seconds of compute in the example.
+    const usage = await readUsage(neon(json(neonProject)), env);
+    expect(usage.hours).toBeCloseTo(0.0278, 4);
+    expect(usage.transferBytes).toBe(1_000_000);
+    expect(usage.periodStart).toEqual(new Date("2023-02-01T00:00:00Z"));
   });
 
   it("reads a month whose data sent out is nearly used up", async () => {
