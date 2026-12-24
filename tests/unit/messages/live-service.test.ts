@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const actions = vi.hoisted(() => ({
   startChatWith: vi.fn(),
+  blockMember: vi.fn(),
+  unblockMember: vi.fn(),
   addToGroup: vi.fn(),
   removeFromGroup: vi.fn(),
   whoRunsItNext: vi.fn(),
@@ -22,8 +24,15 @@ const refused = (fieldErrors: Record<string, string[]>) => ({
   fieldErrors,
 });
 
-/** Each change to a group, with the action it asks and what it sends. */
+/** Each change, with the action it asks and what it sends. */
 const CHANGES = [
+  ["block", () => service.block("a"), actions.blockMember, { memberId: "a" }],
+  [
+    "unblock",
+    () => service.unblock("a"),
+    actions.unblockMember,
+    { memberId: "a" },
+  ],
   [
     "addPeople",
     () => service.addPeople("c", ["a"]),

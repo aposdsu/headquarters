@@ -11,6 +11,7 @@ import type { LucideIcon } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import type { ChatView, MessageView, Thing } from "@/lib/messages/shapes";
 import type { MessagesModel, SendExtras } from "./model";
+import type { MessagesService } from "./service";
 
 type Ordered = { order: number };
 
@@ -74,6 +75,8 @@ export type PartSheet =
 export type Tools = {
   model: MessagesModel;
   showSheet: (sheet: PartSheet) => void;
+  /** Null until it has loaded. */
+  service: MessagesService | null;
 };
 
 type InChat = { chat: ChatView };

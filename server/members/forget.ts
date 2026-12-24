@@ -46,6 +46,7 @@ import {
   memberNotes,
   memberPreferences,
   members,
+  messageBlocks,
   notificationChoices,
   notifications,
   notificationSeen,
@@ -290,6 +291,15 @@ async function forgetOwnThings(tx: Database, member: Leaving) {
   ]) {
     await tx.delete(table).where(eq(table.memberId, member.id));
   }
+  // Whom they blocked in Messages, and who blocked them.
+  await tx
+    .delete(messageBlocks)
+    .where(
+      or(
+        eq(messageBlocks.blockerMemberId, member.id),
+        eq(messageBlocks.blockedMemberId, member.id),
+      ),
+    );
   // A filter an email was sent to stays with that email, which shows it as who
   // the email went to. Nobody else is ever shown whose filter it was.
   await tx

@@ -5,11 +5,13 @@ import type { ActionResult } from "@/server/actions/define";
 import { within15s } from "@/lib/utils";
 import {
   addToGroup,
+  blockMember,
   leaveTheGroup,
   removeFromGroup,
   saveGroupDetails,
   setGroupAdmin,
   startChatWith,
+  unblockMember,
   whoRunsItNext,
 } from "./actions";
 import { readReported, sendReport } from "./report-actions";
@@ -41,7 +43,7 @@ export function wordsOf(result: ActionResult<unknown> | null): string | null {
   return Object.values(result.fieldErrors)[0]?.[0] ?? null;
 }
 
-/** How a change to a group went. */
+/** How a change went. */
 async function changed(
   action: Promise<ActionResult<unknown>>,
 ): Promise<Changed> {
@@ -106,6 +108,9 @@ export function liveService(me: string): MessagesService {
       const result = await answered(readReported());
       return result?.ok ? result.data : [];
     },
+
+    block: (memberId) => changed(blockMember({ memberId })),
+    unblock: (memberId) => changed(unblockMember({ memberId })),
 
     async addPeople(chatId, memberIds) {
       const result = await answered(addToGroup({ chatId, memberIds }));

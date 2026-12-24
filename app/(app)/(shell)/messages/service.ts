@@ -53,6 +53,10 @@ export type MessagesService = {
   /** The ids of the messages they reported before. */
   reported: () => Promise<string[]>;
 
+  /** Doing either twice changes nothing. The other person isn't told. */
+  block: (memberId: string) => Promise<Changed>;
+  unblock: (memberId: string) => Promise<Changed>;
+
   // ---- A group ----
 
   /** Refused with `existing` when that group has exactly these people already. */

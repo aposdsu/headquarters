@@ -195,6 +195,37 @@ describe("gray lines", () => {
       "Hannah Park stopped new people from seeing earlier messages",
     ],
   ])("%#", (line, words) => expect(says(line)).toBe(words));
+
+  it.each([
+    [
+      { what: "named", byMemberId: "h", value: "Unkind words" },
+      "The group's name was changed",
+    ],
+    [
+      { what: "named", byMemberId: "h", value: null },
+      "The group's name was removed",
+    ],
+    [{ what: "photographed", byMemberId: "h" }, "The photo was changed"],
+    [{ what: "pinned", byMemberId: "h" }, "A message was pinned"],
+    [
+      { what: "added", byMemberId: "h", memberIds: ["a"] },
+      "Aisha Mohammed was added",
+    ],
+    // Who's in the group is still said by name.
+    [{ what: "left", byMemberId: "h", memberIds: ["h"] }, "Hannah Park left"],
+    [
+      { what: "added", byMemberId: "a", memberIds: ["h"] },
+      "Aisha Mohammed added Hannah Park",
+    ],
+  ])("says neither who nor what a blocked person did, %#", (line, words) =>
+    expect(
+      lineSays(
+        { key: "k", at: START, ...line } as never,
+        nameOf,
+        (id) => id === "h",
+      ),
+    ).toBe(words),
+  );
 });
 
 it("says what a message holds while it's still being sent", () => {
