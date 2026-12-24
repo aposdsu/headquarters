@@ -3,6 +3,7 @@ import { connectLive } from "@/lib/messages/client";
 import { keepTyped, readTyped } from "@/lib/messages/drafts";
 import {
   addToGroup,
+  askedAboutPush,
   blockMember,
   leaveTheGroup,
   removeFromGroup,
@@ -16,6 +17,7 @@ import { answered, changed, notSaved, wordsOf } from "./answers";
 import { chapterChats } from "./chapter/hq";
 import { readReported, sendReport } from "./report-actions";
 import type { MessagesService } from "./service";
+import type { PushSetup } from "@/server/notifications/push-setup";
 
 // Messages for real: HQ's actions and routes, and the live connection.
 
@@ -42,12 +44,17 @@ export function liveService(
   me: string,
   /** Whether they hold "Manage chapter chats". */
   managesChats = false,
+  /** What turning push on needs, for someone who hasn't been asked yet. */
+  pushSetup: PushSetup | null = null,
 ): MessagesService {
   /** The last chat asked for whose answer never came: it may have been started. */
   let unanswered: { id: string; people: string } | null = null;
   return {
     me,
     chapter: chapterChats(managesChats),
+    push: pushSetup
+      ? { setup: pushSetup, asked: () => void answered(askedAboutPush()) }
+      : undefined,
     connect: (told) =>
       connectLive({ me, onSignedOut: told?.signedOut, onGone: told?.gone }),
     typed: {

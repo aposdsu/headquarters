@@ -212,3 +212,15 @@ export async function makeGroupReport(input: { setter?: Person } = {}) {
   made.members.push(setter.id);
   return { id, reporter, setter, group, description, createdAt };
 }
+
+/** Sending turned off with no report kept, as it is once the report is gone. */
+export async function turnedOff(member: Person, by: Person, at = new Date()) {
+  await sql(
+    `insert into message_sending_off
+       (member_id, turned_off_at, turned_off_by_member_id)
+     values ($1, $2, $3)
+     on conflict (member_id) do nothing`,
+    [member.id, at, by.id],
+  );
+  made.members.push(member.id);
+}

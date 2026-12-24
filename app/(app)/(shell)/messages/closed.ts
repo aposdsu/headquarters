@@ -1,6 +1,7 @@
 import type { ConnectionState, Refusal } from "@/lib/messages/contract";
 import { may } from "@/lib/messages/may";
 import { LIMITS, type ChatView } from "@/lib/messages/shapes";
+import { SENDING_OFF } from "@/server/messages/sending-off";
 import { clockTime, firstName, shortDate } from "./words";
 
 // When someone can't write in a chat, and why a message wasn't taken.
@@ -22,8 +23,7 @@ export function closedSays(
   }
   if (!you.inChat)
     return "You're no longer in this group. You can still read it.";
-  if (!you.maySend)
-    return "Sending messages is turned off for you. Talk to the executive board if you have questions.";
+  if (!you.maySend) return SENDING_OFF;
   if (!chat.takesMessages) {
     const [other] = chat.first;
     if (other?.gone === "left-chapter")

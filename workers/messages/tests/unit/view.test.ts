@@ -230,7 +230,7 @@ it("agrees with itself on the edges of a period, live and in a query", async () 
   expect(read.map(({ text }) => text)).toEqual(["1", "2"]);
   const live = await runInDurableObject(chapter(), (_, { storage }) => {
     const place = visible(storage.sql, ben.memberId, chatId)!;
-    return said.filter(({ at }) => place.at(at));
+    return said.filter(({ n, at }) => place.mayRead(n, at));
   });
   expect(live).toEqual(read);
 });

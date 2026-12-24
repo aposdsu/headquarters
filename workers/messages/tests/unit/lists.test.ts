@@ -39,5 +39,10 @@ it("counts chats with something new, without muted and archived ones", () => {
       ],
       NOW,
     ),
-  ).toEqual({ unread: 3, archived: 3, archivedUnread: 2 });
+  ).toEqual({
+    unread: 3,
+    archived: 3,
+    archivedUnread: 2,
+    muteEnds: NOW + 1,
+  });
 });

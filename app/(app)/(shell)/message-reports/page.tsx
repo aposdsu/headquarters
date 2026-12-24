@@ -6,10 +6,11 @@ import { listReports } from "@/server/message-reports";
 import { getRequestActor } from "@/server/request";
 import { Page } from "../../_shell/page-frame";
 import { ReportsList } from "./list";
-import { showRow } from "./show";
+import { showOff, showRow } from "./show";
 
-// Messages and groups members reported, for the executive board and admins.
-// Nobody finds one about themselves here.
+// Messages and groups members reported, and whose sending is off, for the
+// executive board and admins. Nobody finds a report about themselves here, or
+// that their own sending is off.
 export const instant = false;
 
 export default async function MessageReportsPage() {
@@ -20,12 +21,13 @@ export default async function MessageReportsPage() {
     getChapterSettings(db),
   ]);
   if (!reports.ok) notFound();
-  const { open, closed } = reports.data;
+  const { open, closed, sendingOff } = reports.data;
   return (
     <Page title="Message reports" width="list">
       <ReportsList
         open={open.map((row) => showRow(row, timeZone))}
         closed={closed.map((row) => showRow(row, timeZone))}
+        off={sendingOff.map((row) => showOff(row, timeZone))}
       />
     </Page>
   );

@@ -12,6 +12,7 @@ export const SETTING_GROUPS = [
   { id: "progress", label: "Progress" },
   { id: "tasks", label: "Tasks and forms" },
   { id: "money", label: "Money" },
+  { id: "messages", label: "Messages" },
   { id: "news", label: "Chapter news" },
   { id: "officers", label: "For officers" },
 ] as const;
@@ -31,7 +32,8 @@ type Row = {
   happenings: readonly string[];
   /**
    * In "You won't get emails about … anymore." Placeholder copy except
-   * "meeting minutes", not yet worded by the designer.
+   * "meeting minutes", "new messages" and "reported messages", not yet worded
+   * by the designer.
    */
   about: string;
   /** The row shows only while this feature is on. */
@@ -277,13 +279,25 @@ const ROWS = [
     permission: "manage-shared-files",
   },
   {
+    id: "message",
+    group: "messages",
+    label: "Someone messages you",
+    detail:
+      "The email comes at most once a day, in the morning, if you haven't opened it by then.",
+    push: true,
+    email: false,
+    // Never a notification in HQ: Messages has its own list and count.
+    happenings: ["message-unread"],
+    about: "new messages",
+    feature: "messages",
+  },
+  {
     id: "message-reported",
     group: "officers",
     label: "A member reports a message",
     push: true,
     email: true,
     happenings: ["message-reported"],
-    // Placeholder copy, not yet worded by the designer.
     about: "reported messages",
     feature: "messages",
     boardOnly: true,
@@ -400,7 +414,7 @@ export type NotificationKind =
   (typeof ROWS)[number]["happenings"][number] | (typeof IN_HQ_ONLY)[number];
 
 /** What's only ever told in HQ, never pushed or emailed, so it has no row. */
-const IN_HQ_ONLY = ["report-looked-at"] as const;
+const IN_HQ_ONLY = ["report-looked-at", "sending-changed"] as const;
 export const isInHqOnly = (kind: string) =>
   (IN_HQ_ONLY as readonly string[]).includes(kind);
 

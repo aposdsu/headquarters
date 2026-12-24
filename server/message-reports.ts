@@ -1,5 +1,16 @@
 import { addMonths, subMonths } from "date-fns";
-import { and, asc, desc, eq, inArray, lte, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  lte,
+  ne,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import { z } from "zod";
 import type { ReportedMessage } from "../lib/messages/parts/reports.ts";
 import { defineRead, NotFound } from "./actions/define.ts";
@@ -8,6 +19,7 @@ import type { Database } from "./db/index.ts";
 import {
   chatMembers,
   chats,
+  members,
   messageReports,
   messageSendingOff,
 } from "./db/schema.ts";
@@ -78,7 +90,17 @@ export type ReportRow = Pick<
   closedBy: ReportPerson | null;
 };
 
-/** Every report this member may open: the open ones, and the closed ones. */
+/** Someone whose sending is off, whether or not a report about them is kept. */
+export type SendingOffRow = {
+  member: ReportPerson & { id: string };
+  since: Date;
+  by: ReportPerson;
+};
+
+/**
+ * Every report this member may open, the open ones and the closed ones, and
+ * everyone else in the chapter whose sending is off.
+ */
 export const listReports = defineRead({
   input: z.object({}),
   // The executive board and admins; checked in `run`.
@@ -109,15 +131,30 @@ export const listReports = defineRead({
         ),
         desc(messageReports.id),
       );
-    const person = await loadPeople(
-      db,
-      actor.memberId,
-      rows.flatMap((r) => [
+    const off = await db
+      .select({
+        memberId: messageSendingOff.memberId,
+        since: messageSendingOff.turnedOffAt,
+        by: messageSendingOff.turnedOffByMemberId,
+      })
+      .from(messageSendingOff)
+      .innerJoin(members, eq(members.id, messageSendingOff.memberId))
+      .where(
+        and(
+          ne(members.id, actor.memberId),
+          isNull(members.removedAt),
+          isNull(members.deletedAt),
+        ),
+      )
+      .orderBy(desc(messageSendingOff.turnedOffAt), asc(members.id));
+    const person = await loadPeople(db, actor.memberId, [
+      ...rows.flatMap((r) => [
         r.reporterMemberId,
         r.reportedMemberId,
         r.closedByMemberId,
       ]),
-    );
+      ...off.flatMap((o) => [o.memberId, o.by]),
+    ]);
     const all = rows.map(
       ({
         groupDetails,
@@ -136,6 +173,11 @@ export const listReports = defineRead({
     return {
       open: all.filter((r) => !r.closedAt),
       closed: all.filter((r) => r.closedAt),
+      sendingOff: off.map(({ memberId, since, by }): SendingOffRow => ({
+        member: { ...person(memberId), id: memberId },
+        since,
+        by: person(by),
+      })),
     };
   },
 });

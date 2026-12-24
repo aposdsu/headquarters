@@ -40,6 +40,7 @@ const EMAIL_WORK = [
   "backup-overdue-email",
   "database-hours-alert",
   "usage-alert",
+  "message-unread",
   GROUP_EMAIL_KIND,
   WEEKLY_EVENTS_KIND,
   INVITE_EMAIL_KIND,

@@ -104,7 +104,7 @@ export default async function InvitationsPage() {
       r.state === "no-email"
         ? `Imported ${day(r.createdAt)}`
         : r.state === "not-sent"
-          ? "–"
+          ? "—"
           : day(r.sentAt),
     ends:
       r.state === "accepted" && r.acceptedAt
@@ -114,7 +114,7 @@ export default async function InvitationsPage() {
           : r.state === "no-email" || r.state === "going-out"
             ? "—"
             : r.state === "not-sent"
-              ? "–"
+              ? "—"
               : day(r.expiresAt),
   }));
   return (

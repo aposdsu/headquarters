@@ -13,6 +13,7 @@ import type {
 import { nextNumber } from "../numbers.ts";
 import { Refused, type Chapter, type Part } from "../part.ts";
 import { markRead } from "../read.ts";
+import { pushLater } from "../pushes.ts";
 import { showChat, unseenChat } from "../unseen.ts";
 import {
   itemsFor,
@@ -183,7 +184,7 @@ function send(
     );
   chapter.tellChat(
     chatId,
-    at,
+    { n, sentAt: at },
     (theirs) => ({
       type: "message",
       item: itemsFor(chapter, theirs, [row])[0],
@@ -194,8 +195,12 @@ function send(
   // after waiting offline. Only when that clears something: it's one more row,
   // in place of the one this tab would write by saying it has read them.
   const onScreen = chapter.connections.attached(connection).chatId === chatId;
-  if (onScreen && unreadIn(sql, place, 1).count > 0)
+  if (
+    onScreen &&
+    (place.arranged.markedUnread || unreadIn(sql, place, 1).count > 0)
+  )
     markRead(chapter, place, n);
+  if (!silent) pushLater(chapter, place, at);
   return sent(n, at);
 }
 

@@ -91,6 +91,10 @@ export const preferences = {
     { showSeen: true, showOnline: true, showBar: true, joinEventChats: false },
     { feature: "messages" },
   ),
+  // They sent their first message, and were asked whether to turn push on.
+  "messages-push-asked": preference(z.boolean(), false, {
+    feature: "messages",
+  }),
 };
 
 export type PreferenceName = keyof typeof preferences;

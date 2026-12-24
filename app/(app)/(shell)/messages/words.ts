@@ -129,6 +129,29 @@ export function dayStart(at: number, timeZone: string): number {
   return Math.floor(at / 1000) * 1000 - since;
 }
 
+/** 8:00 in the morning of the next day there, also when the clocks change overnight. */
+export function tomorrowMorning(now: number, timeZone: string): number {
+  const HOUR = 60 * 60_000;
+  // A day has 23 to 25 hours, so this is always in the next one.
+  const tomorrow = dayStart(dayStart(now, timeZone) + 30 * HOUR, timeZone);
+  const at = tomorrow + 8 * HOUR;
+  const hour = format(at, timeZone, { hour: "2-digit", hourCycle: "h23" });
+  return at + (8 - Number(hour)) * HOUR;
+}
+
+/** "4:20 PM", or "tomorrow at 8:00 AM". */
+export function untilTime(at: number, now: number, timeZone: string): string {
+  const time = clockTime(at, timeZone);
+  const days = -daysAgo(at, now, timeZone);
+  if (days <= 0) return time;
+  if (days === 1) return `tomorrow at ${time}`;
+  return `${dayAndTime(at, timeZone)}`;
+}
+
+/** "Tue, Mar 16 at 8:00 AM". */
+export const dayAndTime = (at: number, timeZone: string) =>
+  `${format(at, timeZone, { weekday: "short", month: "short", day: "numeric" })} at ${clockTime(at, timeZone)}`;
+
 // ---- What happened ----
 
 /** Someone's name in a gray line; "you" for the member looking. */
