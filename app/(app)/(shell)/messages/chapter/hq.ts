@@ -40,7 +40,7 @@ export type ChapterChats = {
   bringBack: (chatId: string) => Promise<Changed>;
   saveDetails: (
     chatId: string,
-    details: { name: string; description: string },
+    details: { name?: string; description?: string },
   ) => Promise<Changed>;
 };
 

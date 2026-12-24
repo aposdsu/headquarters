@@ -1,5 +1,10 @@
-import { and, asc, eq, inArray, isNull, lte, ne, sql } from "drizzle-orm";
-import { reached, type Audience, type Reach } from "../../lib/audience.ts";
+import { and, asc, desc, eq, inArray, isNull, lte, ne, sql } from "drizzle-orm";
+import {
+  reached,
+  typeChain,
+  type Audience,
+  type Reach,
+} from "../../lib/audience.ts";
 import {
   everyCurrentType,
   includedWith,
@@ -19,6 +24,7 @@ import {
   chatMembers,
   chats,
   groups,
+  memberAccountTypes,
   members,
   terms,
 } from "../db/schema.ts";
@@ -100,6 +106,33 @@ async function dayThatCounts(
   return { day, termId: term.id };
 }
 
+/**
+ * Everyone whose latest status, up to this day, is the one former members have.
+ * Not only this term's: one can begin with no statuses yet, or with only some,
+ * and someone who graduated is still an alum then.
+ */
+async function formerMembers(
+  db: Database,
+  last: string,
+  day: string,
+  buildsOn: Reach["buildsOn"],
+): Promise<Set<string>> {
+  const latest = await db
+    .selectDistinctOn([memberAccountTypes.memberId], {
+      memberId: memberAccountTypes.memberId,
+      accountTypeId: memberAccountTypes.accountTypeId,
+    })
+    .from(memberAccountTypes)
+    .innerJoin(terms, eq(terms.id, memberAccountTypes.termId))
+    .where(lte(terms.startsOn, day))
+    .orderBy(memberAccountTypes.memberId, desc(terms.startsOn));
+  return new Set(
+    latest.flatMap((m) =>
+      typeChain(buildsOn, m.accountTypeId).includes(last) ? m.memberId : [],
+    ),
+  );
+}
+
 async function readReaching(db: Database): Promise<Reaching> {
   const rows = await db
     .select({ id: members.id, accountId: members.accountId })
@@ -111,7 +144,10 @@ async function readReaching(db: Database): Promise<Reaching> {
   const reach =
     counts && (await loadReach(db, counts.termId, { day: counts.day }));
   const last = await formerStatus(db);
-  const former = reach?.members.get(`account-type:${last}`);
+  const former =
+    last && counts && reach
+      ? await formerMembers(db, last, counts.day, reach.buildsOn)
+      : null;
   const everyone = last
     ? new Set(rows.flatMap((m) => (former?.has(m.id) ? [] : m.id)))
     : null;
@@ -371,6 +407,27 @@ async function noteWaiting(tx: Database, chat: Chat, waiting: number) {
     recordId: chat.id,
     recordName: chat.name ?? "",
   });
+}
+
+/**
+ * Holds the rows of whoever following this chat again would add. For before the
+ * lock on who's in chats, as everywhere, when the chat has to be read under it.
+ */
+export async function holdWhoWouldFollow(tx: Database, chatId: string) {
+  const [chat] = await tx
+    .select({ everyone: chats.everyone })
+    .from(chats)
+    .where(eq(chats.id, chatId));
+  if (!chat) return;
+  const rows = await tx
+    .select()
+    .from(chatAudiences)
+    .where(eq(chatAudiences.chatId, chatId));
+  const { memberIds } = await whoWouldJoin(
+    tx,
+    chat.everyone ? "everyone" : audienceOf(rows),
+  );
+  if (memberIds.length > 0) await holdMembership(tx, memberIds);
 }
 
 /** Whether deleting a group, and its positions with it, leaves a chat with nobody. */

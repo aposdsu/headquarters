@@ -72,7 +72,10 @@ export function EditGroup({ chatId }: { chatId: string }) {
     if (isChapter && !name.trim()) return setProblem("Enter a name.");
     const done = await save(() =>
       isChapter
-        ? service?.chapter?.saveDetails(chatId, { name, description })
+        ? service?.chapter?.saveDetails(chatId, {
+            ...(name.trim() !== was.name && { name }),
+            ...(description.trim() !== was.description && { description }),
+          })
         : service?.saveDetails(chatId, {
             ...(name.trim() !== was.name && { name: name.trim() || null }),
             ...(description.trim() !== was.description && {

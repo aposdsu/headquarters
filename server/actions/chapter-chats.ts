@@ -16,6 +16,7 @@ import {
   changeAudience,
   chatSettings,
   followChapterChats,
+  holdWhoWouldFollow,
   listChapterChats,
   mainChatName,
   makeChapterChat,
@@ -271,6 +272,7 @@ export const undoDeleteChapterChat = defineAction({
   permission: "any-member",
   feature: "messages",
   run: async ({ tx, actor, input }) => {
+    await holdWhoWouldFollow(tx, input.chatId);
     await lockPeople(tx);
     const [chat] = await tx
       .select()
@@ -317,12 +319,14 @@ export const saveChapterChatDetails = defineAction({
   name: "chapter-chats.save-details",
   input: z.object({
     chatId: id,
-    name,
+    // One left out stays as it is, so nobody's change to it is lost.
+    name: name.optional(),
     description: z
       .string()
       .trim()
       .max(LIMITS.chatDescription)
-      .transform((typed) => typed || null),
+      .transform((typed) => typed || null)
+      .optional(),
   }),
   permission: "any-member",
   feature: "messages",
@@ -361,24 +365,24 @@ export const saveChapterChatDetails = defineAction({
     const setBy = { memberId: actor.memberId, at: now().toISOString() };
     const detailsSet = { ...chat.detailsSet };
     const lines: NewLine[] = [];
-    if (input.name !== chat.name) {
+    const { name = chat.name, description = chat.description } = input;
+    if (name !== chat.name) {
       detailsSet.name = setBy;
       lines.push({
         what: "named",
         byMemberId: actor.memberId,
-        value: input.name,
+        value: name,
       });
     }
-    if (input.description !== chat.description) {
+    if (description !== chat.description) {
       detailsSet.description = setBy;
       lines.push({ what: "described", byMemberId: actor.memberId });
     }
-    const result = { id: chat.id, name: input.name };
+    const result = { id: chat.id, name };
     const what = lines.map((l) =>
       l.what === "named" ? "name" : "description",
     );
     if (lines.length === 0) return { ...result, what };
-    const { name, description } = input;
     await saveChat(tx, chat.id, { name, description, detailsSet }, lines);
     return { ...result, what };
   },
