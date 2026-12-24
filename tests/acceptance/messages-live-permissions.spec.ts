@@ -43,7 +43,7 @@ import { THIS_TERM } from "./roster-helpers";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 needsDatabase();
-test.beforeEach(() => test.setTimeout(210_000));
+test.beforeEach(() => test.setTimeout(150_000));
 test.afterEach(closeBrowsers);
 
 /** Tells the service where HQ is, which it calls after a removal. */
@@ -326,10 +326,8 @@ test("Confirm the president makes a chat announcements only, and a chair made it
           eq(auditLog.recordId, chat.id),
         ),
       );
-  // The service tries a failed call to HQ again only after a minute, so the wait
-  // has to outlast that or one dropped call fails the test.
   await expect
-    .poll(async () => (await entries()).length, { timeout: 90_000 })
+    .poll(async () => (await entries()).length, { timeout: 30_000 })
     .toBe(1);
   const [entry] = await entries();
   expect(entry!.actorMemberId).toBe(chair.id);
