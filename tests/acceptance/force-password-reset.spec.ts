@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { sql } from "drizzle-orm";
 import { signIn } from "../support/auth";
-import { test, expect } from "../support/test";
+import { expect } from "../support/test";
+import { test } from "./sending-account-helpers";
 import { createAccount } from "../../server/accounts.ts";
 import { getDb } from "../../server/db/index.ts";
 import {
@@ -34,6 +35,7 @@ import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 // heading "Set a new password".
 
 needsDatabase();
+test.use({ everyTestNeedsEmail: true });
 
 const PASSWORD = "a-long-made-up-password-for-tests";
 const NEW_PASSWORD = "another-long-made-up-password";

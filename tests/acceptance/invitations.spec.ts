@@ -12,7 +12,8 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { resendInvitation } from "../../server/actions/invitations.ts";
 import { signIn } from "../support/auth";
-import { test, expect } from "../support/test";
+import { expect } from "../support/test";
+import { test } from "./sending-account-helpers";
 import {
   SEEDED,
   click,
@@ -65,6 +66,7 @@ import { expectUnderlined } from "./link-underline-helpers";
 // helpers.ts) and looks only at them. Seeded data is never changed.
 
 needsDatabase();
+test.use({ everyTestNeedsEmail: true });
 
 async function expectRefused(page: Page, path: string) {
   const res = await page.goto(path);
