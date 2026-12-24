@@ -3847,6 +3847,7 @@ export const termStartChoices = pgTable(
 
 /** Who one of a chapter chat's settings lets do something. */
 type ChatAllows = "everyone" | "admins" | "some";
+type ChatThing = "write" | "react" | "add" | "pin" | "remove" | "edit";
 type SetBy = { memberId: string; at: string };
 
 /**
@@ -3887,10 +3888,7 @@ export const chats = pgTable(
     // Chapter chats only.
     permissions:
       jsonb("permissions").$type<
-        Record<
-          "write" | "react" | "add" | "pin" | "remove" | "edit",
-          ChatAllows
-        >
+        Record<ChatThing, ChatAllows>
       >(),
     // Null: someone new sees nothing from before they joined. Otherwise when
     // that was turned on, and someone new sees messages from then on.
@@ -3984,6 +3982,9 @@ export const chatMembers = pgTable(
       onDelete: "set null",
     }),
     isAdmin: boolean("is_admin").notNull().default(false),
+    // The settings of a chapter chat that are "some" and reach them, kept so a
+    // change to their groups, positions or account type can be told from none.
+    reachedBy: jsonb("reached_by").$type<ChatThing[]>().notNull().default([]),
     leftAt: timestamp("left_at", { withTimezone: true }),
     // "followed": HQ took them out of a chapter chat that stopped reaching them.
     leftHow: text("left_how", {
@@ -4021,6 +4022,38 @@ export const chatAudiences = pgTable(
       sql`num_nonnulls(${t.accountTypeId}, ${t.groupId}, ${t.positionId}) = 1`,
     ),
     index("chat_audiences_chat_idx").on(t.chatId),
+  ],
+);
+
+/**
+ * Whom a chapter chat's setting lets besides its group admins, while it's
+ * "some": one account type, group or position per row. It counts only people
+ * in the chat.
+ */
+export const chatPermissionAudiences = pgTable(
+  "chat_permission_audiences",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    chatId: uuid("chat_id")
+      .notNull()
+      .references(() => chats.id, { onDelete: "cascade" }),
+    permission: text("permission", {
+      enum: ["write", "react", "add", "pin", "remove", "edit"],
+    }).notNull(),
+    accountTypeId: uuid("account_type_id").references(() => accountTypes.id),
+    groupId: uuid("group_id").references(() => groups.id),
+    positionId: uuid("position_id").references(() => positions.id),
+  },
+  (t) => [
+    check(
+      "chat_permission_audiences_permission",
+      sql`${t.permission} in ('write', 'react', 'add', 'pin', 'remove', 'edit')`,
+    ),
+    check(
+      "chat_permission_audiences_one",
+      sql`num_nonnulls(${t.accountTypeId}, ${t.groupId}, ${t.positionId}) = 1`,
+    ),
+    index("chat_permission_audiences_chat_idx").on(t.chatId),
   ],
 );
 
