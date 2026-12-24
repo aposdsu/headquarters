@@ -31,6 +31,12 @@ const MINUTE = 60;
 /** Every request from one network together: only a flood reaches it. */
 const FLOOD = { window: MINUTE, max: 1_500 };
 
+/** What one network can do, for a rehearsal to compare a meeting with. */
+export const ONE_NETWORK = {
+  requestsAMinute: FLOOD.max,
+  wrongPasswordsInTenMinutes: 300,
+};
+
 /** Better Auth's own limits, counted as HQ counts, in place of its built-in ones. */
 export const floodLimits = (db: Database) =>
   ({
@@ -84,7 +90,11 @@ function signingIn(ctx: HookContext, email: string): Limit[] {
   const seconds = 10 * MINUTE;
   return [
     // Many accounts tried with a password each.
-    { key: `password-network|${from}`, max: 300, seconds },
+    {
+      key: `password-network|${from}`,
+      max: ONE_NETWORK.wrongPasswordsInTenMinutes,
+      seconds,
+    },
     { key: `${account}|${from}`, max: 10, seconds },
     { key: `${account}|`, max: 30, seconds },
   ];
