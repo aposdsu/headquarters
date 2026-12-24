@@ -1,0 +1,170 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import type { ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { FAILURES, type ServiceName } from "@/server/mocks/failures";
+import { loadMocks } from "@/server/mocks/load";
+import { connectSending, deliverNow, runDaily, setAnswer } from "./actions";
+
+// The mocks of outside services, for trying HQ without any account: the emails
+// it sent, the calls it booked, and what each service answers next. Only where
+// mocks are on, so never on the live site. A plain placeholder: this screen has
+// no design yet.
+
+export const instant = false;
+
+export default async function MocksPage() {
+  await connection();
+  const mocks = await loadMocks();
+  if (!mocks) notFound();
+  // Nothing runs on a timer, so opening this page is what sends late messages.
+  await mocks.qstash.deliverDue();
+  const [emails, isConnected, messages] = await Promise.all([
+    mocks.gmail.inbox(),
+    mocks.gmail.isConnected(),
+    mocks.qstash.messages(),
+  ]);
+  const at = (time: Date) => time.toISOString().slice(0, 19).replace("T", " ");
+  return (
+    <main className="mx-auto flex max-w-3xl flex-col gap-8 p-4">
+      <h1 className="text-xl font-semibold">Mocks</h1>
+      <Service service="gmail" name="Gmail" set={await mocks.failure("gmail")}>
+        <form
+          action={connectSending}
+          className="flex flex-wrap items-center gap-3"
+        >
+          <Button type="submit">Connect the sending account</Button>
+          <p>
+            {isConnected
+              ? "Connected as hq-sending@example.test"
+              : "Not connected"}
+          </p>
+        </form>
+        <h3 className="font-semibold">Emails HQ sent</h3>
+        {emails.length === 0 && <p>None yet.</p>}
+        <ul className="flex flex-col gap-2">
+          {emails.map((email) => (
+            <li key={email.id}>
+              <Link
+                href={`/test/mocks/email/${email.id}`}
+                className="underline"
+              >
+                {email.subject} to {email.to}
+              </Link>{" "}
+              <span className="text-fg-muted">{at(email.at)} UTC</span>
+            </li>
+          ))}
+        </ul>
+      </Service>
+      <Service
+        service="qstash"
+        name="QStash"
+        set={await mocks.failure("qstash")}
+      >
+        <form action={runDaily}>
+          <Button type="submit">Run the daily job now</Button>
+        </form>
+        <h3 className="font-semibold">Calls HQ booked</h3>
+        <p>
+          One that&apos;s due later goes when HQ next books something or this
+          page opens after its time. HQ leaves a job alone before then.
+        </p>
+        <ul className="flex flex-col gap-2">
+          {messages.map((message) => (
+            <li key={message.id} className="flex flex-wrap items-center gap-3">
+              <span>
+                {message.state}, {at(message.due)} UTC,{" "}
+                {new URL(message.url).pathname} {message.body}
+                {message.retried > 0 && `, tried again ${message.retried}`}
+                {message.answered !== undefined &&
+                  `, HQ answered ${message.answered}`}
+              </span>
+              {message.state === "waiting" && (
+                <form action={deliverNow}>
+                  <input type="hidden" name="id" value={message.id} />
+                  <Button type="submit" size="small">
+                    Deliver now
+                  </Button>
+                </form>
+              )}
+            </li>
+          ))}
+        </ul>
+      </Service>
+    </main>
+  );
+}
+
+const FOR = {
+  always: "Every call until changed",
+  next: "The next call only",
+};
+
+function Service({
+  service,
+  name,
+  set,
+  children,
+}: {
+  service: ServiceName;
+  name: string;
+  set: { failure: string; times: number | null } | null;
+  children: ReactNode;
+}) {
+  const labels: Record<string, string> = FAILURES[service];
+  const how = set?.times == null ? "always" : "next";
+  const now = set
+    ? `${labels[set.failure]}, ${FOR[how].toLowerCase()}`
+    : "Normal answers";
+  return (
+    <section
+      aria-labelledby={`${service}-name`}
+      className="flex flex-col gap-4 rounded-md border border-border-default p-4"
+    >
+      <h2 id={`${service}-name`} className="text-lg font-semibold">
+        {name}
+      </h2>
+      <p>Now: {now}</p>
+      <form
+        // The choices start again from what's set.
+        key={now}
+        action={setAnswer}
+        className="flex flex-wrap items-end gap-3"
+      >
+        <input type="hidden" name="service" value={service} />
+        <label className="flex flex-col gap-1">
+          What it answers
+          <select
+            name="answer"
+            defaultValue={set?.failure ?? ""}
+            className="h-9 rounded-md border border-border-default px-2"
+          >
+            <option value="">Normal answers</option>
+            {Object.entries(labels).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          For
+          <select
+            name="for"
+            defaultValue={how}
+            className="h-9 rounded-md border border-border-default px-2"
+          >
+            {Object.entries(FOR).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Button type="submit">Set</Button>
+      </form>
+      {children}
+    </section>
+  );
+}

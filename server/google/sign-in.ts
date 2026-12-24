@@ -6,6 +6,7 @@ import { accounts, members, signInMethods } from "../db/schema.ts";
 import { forcedSwitch, switchState } from "../features/check.ts";
 import { googleUrl } from "./urls.ts";
 import { EmailVerified } from "./verified.ts";
+import { outsideFetch } from "../mocks/outside.ts";
 
 // Signing in with Google: a member connects their own Google account from
 // Settings, and Google then signs them in. It goes through the external
@@ -47,7 +48,7 @@ export async function googleSignInUser(
   accessToken: string,
   deps: { fetch?: typeof fetch; env?: Record<string, string | undefined> } = {},
 ) {
-  const response = await (deps.fetch ?? fetch)(
+  const response = await (deps.fetch ?? outsideFetch)(
     googleUrl(USERINFO_URL, deps.env ?? process.env),
     {
       headers: { Authorization: `Bearer ${accessToken}` },

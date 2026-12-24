@@ -191,6 +191,12 @@ export default {
     saysYes: (answer) => answer !== null,
   },
 
+  "/announcements/actions.reachOf": {
+    who: "Post announcements",
+    input: () => ({ id: null, written: { kind: "everyone" } }),
+    allowed: ["only:post-announcements"],
+    refused: ["plain", "all-but:post-announcements", "signed-out"],
+  },
   "/announcements/actions.linkPreview": {
     who: "everyone",
     given: keptLink,

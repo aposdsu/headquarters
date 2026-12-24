@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { STAND_IN_SECRETS } from "@/lib/messages/stand-in";
-import { STAND_IN_MARK } from "@/scripts/check-live-build";
+import { MOCKS_MARK, STAND_IN_MARK } from "@/scripts/check-live-build";
+import { mockSettings } from "@/server/mocks/settings";
 
 let root: string;
 beforeEach(() => {
@@ -21,18 +22,22 @@ const check = (VERCEL_ENV: string) =>
     env: { ...process.env, VERCEL_ENV },
   });
 
-it("looks for words the stand-in really has", () => {
+it("looks for words the stand-in and the mocks really have", () => {
   expect(STAND_IN_SECRETS.current).toContain(STAND_IN_MARK);
+  expect(Object.values(mockSettings({}))).toContain(MOCKS_MARK);
 });
 
-it("stops a live build with the stand-in in it, and says where", () => {
-  expect(check("production").status).toBe(0);
-  const chunk = join(root, "server", "chunks", "1.js");
-  writeFileSync(chunk, `const a={current:"${STAND_IN_MARK}"}`);
-  const { status, stderr } = check("production");
-  expect(status).toBe(1);
-  expect(stderr).toContain(chunk);
-});
+it.each([STAND_IN_MARK, MOCKS_MARK])(
+  "stops a live build with %s in it, and says where",
+  (mark) => {
+    expect(check("production").status).toBe(0);
+    const chunk = join(root, "server", "chunks", "1.js");
+    writeFileSync(chunk, `const a={current:"${mark}"}`);
+    const { status, stderr } = check("production");
+    expect(status).toBe(1);
+    expect(stderr).toContain(chunk);
+  },
+);
 
 it("leaves other builds and the build's cache alone", () => {
   writeFileSync(join(root, "cache", "1"), STAND_IN_MARK);

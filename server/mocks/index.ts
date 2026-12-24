@@ -1,0 +1,75 @@
+import type { Database } from "../db/index.ts";
+import { pause as wait } from "../clock.ts";
+import {
+  FAILURES,
+  type FailureOf,
+  neverAnswer,
+  type ServiceName,
+} from "./failures.ts";
+import { createGmail, GMAIL_URL, TOKEN_URL } from "./gmail.ts";
+import { createQStash } from "./qstash.ts";
+import { createStore } from "./store.ts";
+
+// One mock for each outside service, answering HQ's own calls from inside HQ.
+// To add one: a file beside gmail.ts that answers a Request, its failures in
+// failures.ts, its example answers in answers/, and its addresses below. What it
+// keeps goes in the store.
+
+type Env = Record<string, string | undefined>;
+
+export type Mocks = ReturnType<typeof createMocks>;
+
+export function createMocks({
+  db,
+  env = process.env,
+  callHQ,
+  pause = wait,
+}: {
+  db: () => Database;
+  env?: Env;
+  /** Hands HQ a call from outside, such as QStash's. */
+  callHQ: (request: Request) => Promise<Response>;
+  pause?: (ms: number) => Promise<void>;
+}) {
+  const store = createStore(db);
+  const gmail = createGmail(store, env);
+  const qstash = createQStash(store, env, callHQ, pause);
+
+  function answer(request: Request): Promise<Response> {
+    const { url } = request;
+    if (url === TOKEN_URL || url.startsWith(GMAIL_URL))
+      return gmail.answer(request);
+    if (env.QSTASH_URL && url.startsWith(`${env.QSTASH_URL}/`))
+      return qstash.answer(request);
+    throw new Error(
+      `There's no mock for ${new URL(url).host} yet, and this server never calls a real service.`,
+    );
+  }
+
+  /** In place of the global one, for every call to an outside service. */
+  const mockFetch: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    // Whatever the mock is doing, the caller stops waiting when it said it would.
+    return Promise.race([answer(request), neverAnswer(request)]);
+  };
+
+  return {
+    fetch: mockFetch,
+    gmail,
+    qstash,
+    settled: qstash.settled,
+
+    /** Sets what a service answers: a failure for the next `times` calls or until changed, or null. */
+    async setFailure<S extends ServiceName>(
+      service: S,
+      failure: FailureOf<S> | null,
+      { times }: { times?: number } = {},
+    ): Promise<void> {
+      if (failure !== null && !Object.hasOwn(FAILURES[service], failure))
+        throw new Error(`"${failure}" can't happen to ${service}.`);
+      await store.setFailure(service, failure, times ?? null);
+    },
+
+    failure: store.failure,
+  };
+}

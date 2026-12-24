@@ -7,6 +7,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /_shell/sign-out-action.signOutAction | No sign-in |
 | /_shell/try-now-action.tryServiceNow | Manage HQ's Google connection, and the system admin |
 | /announcements/actions.linkPreview | Everyone signed in |
+| /announcements/actions.reachOf | Post announcements |
 | /blog/actions.linkPreview | Everyone signed in |
 | /blog/actions.savedImages | The post's author, except while it waits for approval, and Publish blog posts once it's published |
 | /blog/actions.versions | The post's author, except while it waits for approval, and Publish blog posts once it's published |
@@ -32,6 +33,11 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /system/settings/actions.saveUploadFolder | System admin |
 | /system/settings/actions.saveUploads | System admin |
 | /system/settings/two-step/actions.saveTwoStep | System admin |
+| /test/mocks/actions.bounceEmail | Anyone on the dev site or a computer with mocks, and nobody in the live app |
+| /test/mocks/actions.connectSending | Anyone on the dev site or a computer with mocks, and nobody in the live app |
+| /test/mocks/actions.deliverNow | Anyone on the dev site or a computer with mocks, and nobody in the live app |
+| /test/mocks/actions.runDaily | Anyone on the dev site or a computer with mocks, and nobody in the live app |
+| /test/mocks/actions.setAnswer | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /unsubscribe/[token]/actions.turnEmailsBackOn | Whoever has the link from the email; no sign-in |
 | /unsubscribe/[token]/actions.turnOffEmails | Whoever has the link from the email; no sign-in |
 | GET /announcements/image/[id] | Whoever the announcement is for, and whoever posted or manages it |
@@ -48,6 +54,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | GET /api/notifications | Everyone signed in |
 | GET /api/search | Everyone signed in |
 | GET /api/shared-files/picture | Everyone signed in |
+| GET /api/version | No sign-in |
 | GET /blog-public/feed.xml | No sign-in |
 | GET /blog-public/media/[name] | No sign-in |
 | GET /blog-public/posts.json | No sign-in |

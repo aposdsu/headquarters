@@ -2,6 +2,8 @@
 // a server running test pages (APP_TEST_PAGES=1) reads GOOGLE_TEST_URL, and
 // production refuses to start with it set (server/features/startup.ts).
 
+import { mocksAreOn } from "../mocks/on.ts";
+
 type Env = Record<string, string | undefined>;
 
 function fakeGoogle(env: Env): string | null {
@@ -24,10 +26,11 @@ export function googleUrl(url: string, env: Env = process.env): string {
 
 /**
  * Stops a server running test pages from calling Google itself: what it does
- * is made up, and has to go to the fake one.
+ * is made up, and has to go to the fake one. Where mocks are on they answer
+ * every call, and refuse what they have no mock for.
  */
 export function refuseRealGoogle(url: string, env: Env = process.env): void {
-  if (env.APP_TEST_PAGES !== "1") return;
+  if (env.APP_TEST_PAGES !== "1" || mocksAreOn(env)) return;
   const fake = fakeGoogle(env);
   if (fake && url.startsWith(`${fake}/`)) return;
   throw new Error(

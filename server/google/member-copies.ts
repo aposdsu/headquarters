@@ -25,6 +25,7 @@ import {
   type MemberGoogleDeps,
 } from "./member-calendar.ts";
 import { googleUrl } from "./urls.ts";
+import { outsideFetch } from "../mocks/outside.ts";
 
 // Members' own copies of the events they sign up for, in the Google calendar
 // they choose. HQ adds, changes and deletes each copy through the outbox, as
@@ -180,7 +181,7 @@ async function memberAccess(
   const signal = AbortSignal.timeout(deps.timeoutMs ?? TIMEOUT_MS);
   const token = await accessToken(db, connection, {
     env,
-    fetchFn: deps.fetch ?? fetch,
+    fetchFn: deps.fetch ?? outsideFetch,
     signal,
   });
   return { db, deps, token, signal };
@@ -224,17 +225,20 @@ async function call(
   init: { method?: string; body?: unknown } = {},
 ): Promise<unknown> {
   const env = access.deps.env ?? process.env;
-  const response = await (access.deps.fetch ?? fetch)(googleUrl(url, env), {
-    method: init.method ?? "GET",
-    headers: {
-      Authorization: `Bearer ${access.token}`,
-      ...(init.body === undefined
-        ? {}
-        : { "Content-Type": "application/json" }),
+  const response = await (access.deps.fetch ?? outsideFetch)(
+    googleUrl(url, env),
+    {
+      method: init.method ?? "GET",
+      headers: {
+        Authorization: `Bearer ${access.token}`,
+        ...(init.body === undefined
+          ? {}
+          : { "Content-Type": "application/json" }),
+      },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      signal: access.signal,
     },
-    body: init.body === undefined ? undefined : JSON.stringify(init.body),
-    signal: access.signal,
-  });
+  );
   // Revoked or expired.
   if (response.status === 401) throw new AccessEnded();
   if (response.status === 403)

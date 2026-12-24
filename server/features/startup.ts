@@ -1,3 +1,4 @@
+import { isMadeUp } from "../mocks/on.ts";
 import { siteOf } from "../site.ts";
 
 type Env = Record<string, string | undefined>;
@@ -30,6 +31,7 @@ const TEST_ONLY = [
   "LINK_TEST_ADDRESS",
   "APP_TEST_PAGES",
   "APP_SWITCHES",
+  "APP_MOCKS",
 ] as const;
 
 /** The test-only settings that are set here. Names only, never values. */
@@ -51,7 +53,8 @@ const REACHES_PEOPLE: [key: string, mock: string | null][] = [
 /** Refuses to start the dev site with a key that could reach someone real. */
 function checkDevSite(env: Env): void {
   for (const [key, mock] of REACHES_PEOPLE) {
-    if (!env[key]) continue;
+    // A server can come past here twice, with the mocks' own keys by then.
+    if (!env[key] || isMadeUp(env[key])) continue;
     if (mock && env.APP_TEST_PAGES === "1" && env[mock]) continue;
     throw new Error(
       `The dev site won't start with ${key}, which reaches a real service. ${mock ? `Take it out of Vercel's Preview environment, or set APP_TEST_PAGES=1 and ${mock} so it goes to the mock.` : "Take it out of Vercel's Preview environment."}`,
