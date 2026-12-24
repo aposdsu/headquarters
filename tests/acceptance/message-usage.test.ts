@@ -5,7 +5,7 @@
 //
 // The interface these tests build to:
 //   server/actions/message-settings.ts
-//     saveMessageSettings(db, { mostPeople: number | null })
+//     saveMessageSettings(db, { mostPeople: number | null, spaceGb: number })
 //       (defineSystemAction "message-settings.save"). null means everyone in
 //       the chapter and removes the chapter_settings row
 //       "messages:group-limit"; a number is saved there as text, 3 to 500.
@@ -269,7 +269,7 @@ async function world({ switchState = "everyone", token = true } = {}) {
       const { saveMessageSettings } = await load(
         "@root/server/actions/message-settings.ts",
       );
-      return saveMessageSettings(db, { mostPeople });
+      return saveMessageSettings(db, { mostPeople, spaceGb: 5 });
     },
     async stored(name: string): Promise<string | undefined> {
       const rows = await db.select().from(s.chapterSettings);
