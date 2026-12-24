@@ -386,6 +386,37 @@ function countWritten(sql: SqlStorage, now: number, rows: number): void {
   );
 }
 
+function start(
+  { sql }: Chapter,
+  chatId: string,
+  { run, restoredTo, newest }: CallBody<"restore-start">,
+): CallAnswer<"restore-start"> {
+  if (isChatErased(sql, chatId)) return { closed: false };
+  // Whoever left is shown the chat as it was in the copy their place came from,
+  // and only one copy's look is remembered.
+  const earlier = restoreOf(sql, chatId)?.restored_to ?? null;
+  if (
+    restoredTo !== null &&
+    earlier !== null &&
+    restoredTo !== earlier &&
+    copiedOf(sql, chatId).back.length > 0
+  )
+    return { closed: true, onlyTo: earlier };
+  // What's remembered of the copy stays: a run that carries on finds the
+  // places an earlier one put back already here.
+  sql.exec(
+    `INSERT INTO restores (chat_id, run, restored_to, newest) VALUES (?, ?, ?, ?)
+     ON CONFLICT DO UPDATE SET run = excluded.run, newest = excluded.newest,
+       restored_to = COALESCE(excluded.restored_to, restored_to),
+       opens_with = NULL`,
+    chatId,
+    run,
+    restoredTo,
+    newest,
+  );
+  return { closed: true };
+}
+
 function rows(
   chapter: Chapter,
   chatId: string,
@@ -585,6 +616,7 @@ export default {
     restores: `CREATE TABLE restores (
       chat_id TEXT PRIMARY KEY,
       run TEXT NOT NULL,
+      restored_to INTEGER,
       newest INTEGER NOT NULL,
       opens_with TEXT,
       copied TEXT
@@ -608,20 +640,7 @@ export default {
       closed: isClosed(sql, chatId),
     }),
     "restore-compare": compare,
-    "restore-start": ({ sql }, chatId, { run, newest }) => {
-      if (isChatErased(sql, chatId)) return { closed: false };
-      // What's remembered of the copy stays: a run that carries on finds the
-      // places an earlier one put back already here.
-      sql.exec(
-        `INSERT INTO restores (chat_id, run, newest) VALUES (?, ?, ?)
-         ON CONFLICT DO UPDATE SET run = excluded.run, newest = excluded.newest,
-           opens_with = NULL`,
-        chatId,
-        run,
-        newest,
-      );
-      return { closed: true };
-    },
+    "restore-start": start,
     "restore-rows": rows,
     "restore-finish": finish,
   },

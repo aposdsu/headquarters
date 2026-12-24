@@ -206,7 +206,10 @@ it("sends only this chat's rows, some at a time and in order, then has HQ open i
   expect(JSON.stringify(rows)).not.toContain(OTHER);
 
   const [start] = sent("restore-start") as CallBody<"restore-start">[];
-  expect(start!.newest).toBe(250);
+  expect(start).toMatchObject({
+    newest: 250,
+    restoredTo: Date.parse("2027-03-14T16:00:00Z"),
+  });
   expect(sent("restore-finish")).toEqual([
     { run: start!.run, opensWith: "asked" },
   ]);
@@ -291,6 +294,17 @@ it("stops when HQ deleted the chat, and when the day's limit is reached", async 
   await expect(go()).rejects.toThrow(/limit for the day/);
 });
 
+it("sends nothing while a restore to another time isn't finished, and says which", async () => {
+  answers["restore-start"] = () => ({
+    closed: true,
+    onlyTo: Date.parse("2027-03-13T16:00:00Z"),
+  });
+  await expect(go()).rejects.toThrow(
+    /to 2027-03-13T16:00:00.000Z.*open the chat as it is first/,
+  );
+  expect(names()).toEqual(["restorable", "restore-start"]);
+});
+
 it("says when a restore takes more than a day", async () => {
   env.DO = "look";
   answers["restore-compare"] = () => ({ missing: 0, damaged: 0, rows: 20_000 });
@@ -338,6 +352,7 @@ it("opens a chat as it is, without a time or a copy", async () => {
   expect(await go()).toContain("open again");
   expect(asked, "no copy is asked for").toEqual([]);
   expect(names()).not.toContain("restore-rows");
+  expect(sent("restore-start")).toMatchObject([{ restoredTo: null }]);
   expect(sent("restored")).toMatchObject([{ chatId: CHAT, restoredTo: null }]);
 });
 

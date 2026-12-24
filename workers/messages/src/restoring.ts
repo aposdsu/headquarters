@@ -4,6 +4,8 @@ import type { Kept, Look } from "./visible.ts";
 /** A chat that's closed while it's put back as it was. */
 export type Restore = {
   run: string;
+  /** The time of the copy, or null when none was used yet. */
+  restored_to: number | null;
   /** The highest number of a message in the copy it comes from. */
   newest: number;
   /**
@@ -16,7 +18,7 @@ export type Restore = {
 export const restoreOf = (sql: SqlStorage, chatId: string): Restore | null =>
   sql
     .exec<Restore>(
-      "SELECT run, newest, opens_with FROM restores WHERE chat_id = ?",
+      "SELECT run, restored_to, newest, opens_with FROM restores WHERE chat_id = ?",
       chatId,
     )
     .toArray()
