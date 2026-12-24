@@ -313,9 +313,13 @@ export class Device {
     const { unread } = model.state;
     const chats: Left["chats"][number][] = [];
     for (const [chatId, count] of counts) {
-      this.open(chatId);
       const room = () => model.state.rooms[chatId];
-      await until(() => room()?.load === "ready", `${this.id} to open a chat`);
+      if (!(await this.openAfresh(chatId))) {
+        problem(
+          `${this.id} couldn't open ${chatId}, which says ${room()?.load}: ${this.how()}`,
+        );
+        continue;
+      }
       while (room()!.older !== "none") {
         await model.loadOlder(chatId);
         if (room()!.older === "failed")
@@ -341,6 +345,18 @@ export class Device {
       unreadChats: unread ?? NaN,
       repeats: this.repeats,
     };
+  }
+
+  /** Opens a chat, and waits for what the service says is in it now. */
+  private async openAfresh(chatId: string): Promise<boolean> {
+    let came = false;
+    const stop = this.model.onEvent((event) => {
+      if (event.type === "chat" && event.chat.chatId === chatId) came = true;
+    });
+    this.open(chatId);
+    await until(() => came, "a chat").catch(() => {});
+    stop();
+    return came;
   }
 
   /** Where everything written on it is now, given what's saved. */

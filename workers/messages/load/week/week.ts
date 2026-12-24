@@ -51,7 +51,10 @@ export async function liveThrough(
   const record = new ChapterRecord(service);
   const timers = new Timers(service.now);
   const problems: string[] = [];
-  const problem = (words: string) => void problems.push(words);
+  const problem = (words: string) => {
+    problems.push(words);
+    if (problems.length <= 20) say(`Problem: ${words}`);
+  };
   const happened = { ...NOTHING_YET };
   const did = (what: Happening) => void (happened[what] += 1);
   let calls = 0;
