@@ -10,7 +10,7 @@ import { useMessages, useTools } from "../context";
 import { WENT_TO } from "../message";
 import { freshAddresses, saveToDevice, useAddresses } from "./addresses";
 import { detailOf } from "./choose";
-import { previewOf } from "./known";
+import { forget, previewOf } from "./known";
 import { fileTile, InFileTile, sayUnchecked } from "./tile";
 import { Viewer } from "./viewer";
 import { NO_LONGER, NOT_LOADED } from "./words";
@@ -86,8 +86,11 @@ function Photo({
     "relative block min-w-0 bg-avatar-bg focus-inside focus-visible:z-1",
     className,
   );
-  const path = previewOf(file.id) ?? addresses?.small ?? addresses?.full;
-  if (path === undefined || failed === path) {
+  const path = addresses?.small ?? addresses?.full;
+  // This page's own copy, which stays under the service's until that has loaded.
+  const preview = previewOf(file.id);
+  const [, setReleased] = useState(false);
+  if (path === undefined || (failed === path && !preview)) {
     const isGone = path === undefined;
     return (
       <button
@@ -115,14 +118,24 @@ function Photo({
       data-photo={file.id}
       onClick={onOpen}
       className={tile}
+      style={
+        preview && preview !== path
+          ? { background: `url("${preview}") center / cover no-repeat` }
+          : undefined
+      }
     >
-      {path && (
+      {path && failed !== path && (
         // eslint-disable-next-line @next/next/no-img-element -- a signed address of the messages service's, already the right size
         <img
           src={model.fileUrl(path)}
           alt=""
           draggable={false}
           loading="lazy"
+          onLoad={() => {
+            if (!preview || preview === path) return;
+            forget(file.id);
+            setReleased(true);
+          }}
           onError={() => {
             setFailed(path);
             // One whose address has ended loads again by itself with a new one.

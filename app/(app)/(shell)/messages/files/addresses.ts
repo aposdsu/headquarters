@@ -5,6 +5,7 @@ import type { FileView } from "@/lib/messages/shapes";
 import { now } from "@/server/clock";
 import { useMessages, useModel } from "../context";
 import type { MessagesModel, State } from "../model";
+import { knownFile } from "./known";
 import { NOT_DOWNLOADED } from "./tile";
 
 // A photo's or file's addresses. The service signs them for some hours, so ones
@@ -68,12 +69,17 @@ export function freshAddresses(
 /** The newest of what came with the message and what was asked for since. */
 export function useAddresses(
   chatId: string,
-  { id, addresses: given }: FileView,
+  { id, addresses: came }: FileView,
   /** It asks before they end, for one that's opened by a link. */
   ahead = false,
 ): Addresses {
   const { model } = useMessages();
   const fresh = useModel((state) => freshIn(state)[id]);
+  // This page's own copy, let go since: like one whose address has ended.
+  const given =
+    came?.until === Number.MAX_SAFE_INTEGER && !knownFile(id)
+      ? { ...came, until: 0 }
+      : came;
   const addresses =
     given === null || fresh === null
       ? null

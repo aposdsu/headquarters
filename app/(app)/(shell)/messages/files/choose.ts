@@ -104,7 +104,8 @@ const SMALL = { longestSide: 560, quality: 65 };
 const renamed = (name: string, type: PhotoType) =>
   `${name.replace(/\.[^.]*$/, "")}.${type === "image/webp" ? "webp" : "jpg"}`;
 
-const cut = (name: string) => name.slice(-200);
+/** Its end, which says what kind it is. Half a character is never left at the start. */
+const cut = (name: string) => name.slice(-200).replace(/^[\udc00-\udfff]/, "");
 
 /**
  * A photo drawn again in two sizes. Never the file itself, however small: that
