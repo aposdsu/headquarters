@@ -10,6 +10,7 @@ import {
 import {
   announcementForEditing,
   announcementImageUrl,
+  announcementReach,
   listAnnouncements,
   listScheduledAnnouncements,
 } from "@/server/announcements.ts";
@@ -23,12 +24,15 @@ import {
   groups,
   memberAccountTypes,
   members,
+  notifications,
+  pushSubscriptions,
   rolePermissions,
   roles,
   storedFiles,
   terms,
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
+import { loadAccess } from "@/server/permissions/check.ts";
 import { createTestDb } from "../support/db.ts";
 
 vi.mock("@/server/storage/client.ts", async (original) => ({
@@ -325,5 +329,118 @@ it("keeps an executive board one from people who can't read it", async () => {
   expect(await deleteAnnouncement(t.db, other, { id })).toEqual({
     ok: false,
     error: "not-found",
+  });
+});
+
+/** What the officer is shown before it goes out. */
+const reachFor = async (
+  who: { memberId: string },
+  id: string | null,
+  audience: Parameters<typeof announcementReach>[3] | null,
+) =>
+  announcementReach(t.db, await loadAccess(t.db, who.memberId), id, audience);
+
+async function phone({ memberId }: { memberId: string }) {
+  await t.db.insert(pushSubscriptions).values({
+    memberId,
+    endpoint: `https://push.example.test/${memberId}`,
+    p256dh: "key",
+    auth: "auth",
+  });
+}
+
+it("counts everyone a new announcement is for, and tells all but the poster, as many by push as have a phone", async () => {
+  const who = await officer();
+  const first = await member();
+  await member();
+  await phone(who);
+  await phone(first);
+  const written = { audience: everyone, urgent: true };
+  expect(await reachFor(who, null, written)).toEqual({
+    members: 3,
+    everyone: true,
+    notified: 2,
+    pushes: 1,
+    emails: 0,
+    audienceLine: "Everyone",
+  });
+});
+
+it("counts only the people an edit adds, and what saving then tells is that many", async () => {
+  const who = await officer();
+  const actives = await accountType("Actives", 1);
+  const alumni = await accountType("Alumni", 2);
+  await member(actives);
+  const added = await member(alumni);
+  const { id } = await posted(who, { audience: toTypes(actives) });
+  // Theirs from joining, so adding Alumni isn't what brings it to them.
+  await member(actives);
+  const audience = toTypes(actives, alumni);
+
+  const reach = await reachFor(who, id, { audience, urgent: false });
+  expect(reach).toMatchObject({ members: 3, notified: 1 });
+  const saved = await updateAnnouncement(t.db, who, {
+    id,
+    text: "Chapter moved to Thursday.",
+    audience,
+  });
+  expect(saved).toMatchObject({ ok: true, data: { notified: 1 } });
+  const told = await t.db
+    .select()
+    .from(notifications)
+    .where(eq(notifications.memberId, added.memberId));
+  expect(told).toHaveLength(1);
+  // Everyone it's for has had it now.
+  expect(await reachFor(who, id, { audience, urgent: false })).toMatchObject({
+    notified: 0,
+  });
+});
+
+it("tells the people added nothing of a banner and pop-up still on it that have ended", async () => {
+  const who = await officer();
+  const actives = await accountType("Actives", 1);
+  const alumni = await accountType("Alumni", 2);
+  await member(actives);
+  const added = await member(alumni);
+  const windows = {
+    bannerText: "Rush week",
+    bannerTone: "urgent",
+    bannerFrom: "2027-02-10T12:00",
+    bannerUntil: "2027-02-11T09:00",
+    popupTitle: "Rush week",
+    popupFrom: "2027-02-10T12:00",
+    popupUntil: "2027-02-11T09:00",
+  };
+  const { id } = await posted(who, {
+    audience: toTypes(actives),
+    ...windows,
+  });
+  pinClock(new Date("2027-02-12T20:00:00Z"));
+  const saved = await updateAnnouncement(t.db, who, {
+    id,
+    text: "Chapter moved to Thursday.",
+    audience: toTypes(actives, alumni),
+    ...windows,
+  });
+  expect(saved.ok).toBe(true);
+  const [told] = await t.db
+    .select()
+    .from(notifications)
+    .where(eq(notifications.memberId, added.memberId));
+  expect(told).toMatchObject({ bannerTone: null, popup: false });
+});
+
+it("says nothing of who the executive board's announcement is for to an officer who isn't on it", async () => {
+  const board = await officer();
+  const outsider = await officer();
+  const { id } = await posted(board, {
+    audience: { kind: "executive-board" as const },
+    postAt: "2027-02-11T09:00",
+  });
+  expect(await reachFor(outsider, id, null)).toBeNull();
+  // Whoever wrote it may still post it.
+  expect(await reachFor(board, id, null)).toMatchObject({
+    everyone: false,
+    audienceLine: "Executive board",
   });
 });

@@ -17,15 +17,20 @@ import {
   PRIORITIES,
   WINDOW_DAYS,
   type AnnouncementAudience,
-  type BannerTone,
 } from "../../lib/announcements.ts";
-import { audienceMembers, mayManage } from "../announcements.ts";
+import {
+  audienceMembers,
+  liveTone,
+  mayManage,
+  newlyReached,
+} from "../announcements.ts";
 import { reachesMember } from "../audience.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
   announcementDismissals,
+  announcementReached,
   announcements,
   notifications,
   scheduledJob,
@@ -456,17 +461,42 @@ async function publish(tx: Database, id: string): Promise<boolean> {
       })
       .where(eq(announcements.id, row.id));
   }
+  const reached = await audienceMembers(tx, row.audience);
+  await recordReached(tx, id, reached);
+  await notify(
+    tx,
+    row,
+    reached.filter((memberId) => memberId !== row.postedBy),
+  );
+  return true;
+}
+
+/** Remembers who a posted announcement has been for. */
+async function recordReached(tx: Database, id: string, memberIds: string[]) {
+  if (!memberIds.length) return;
+  await tx
+    .insert(announcementReached)
+    // Each row holds its member's, in the order every other change takes them.
+    .values(
+      memberIds
+        .toSorted()
+        .map((memberId) => ({ announcementId: id, memberId })),
+    )
+    .onConflictDoNothing();
+}
+
+/** Tells these members about an announcement that has posted, each only once. */
+async function notify(tx: Database, row: Saved, memberIds: string[]) {
   const poster = (await loadMemberNames(tx, [row.postedBy])).get(row.postedBy);
   const name = poster?.name ?? "";
   const important = row.priority === "important";
-  const urgent = row.bannerTone === "urgent";
+  // People added later aren't told of a banner or pop-up that has ended.
+  const tone = liveTone(row);
+  const urgent = tone === "urgent";
   const firstLine = row.text.split("\n")[0]!.trim();
   const execBoard = row.audience.kind === "executive-board";
-  const told = (await audienceMembers(tx, row.audience)).filter(
-    (memberId) => memberId !== row.postedBy,
-  );
-  await sendNotificationToMembers(tx, told, {
-    key: jobKey(id),
+  await sendNotificationToMembers(tx, memberIds, {
+    key: jobKey(row.id),
     category: "announcements",
     kind: "announcement",
     icon: "megaphone",
@@ -480,7 +510,7 @@ async function publish(tx: Database, id: string): Promise<boolean> {
             : " posted an announcement.",
       },
     ],
-    href: `/announcements#announcement-${id}`,
+    href: `/announcements#announcement-${row.id}`,
     // Placeholder copy, not yet worded by the designer. Sent only to
     // members who turned announcement emails on.
     email: {
@@ -495,13 +525,12 @@ async function publish(tx: Database, id: string): Promise<boolean> {
     // An Urgent banner is what makes it come as push whatever the member
     // chose; the notification keeps the tone for that.
     announcement: {
-      tone: row.bannerTone as BannerTone | null,
+      tone,
       priority: important ? "important" : "standard",
-      popup: row.popupTitle !== null,
+      popup: row.popupUntil !== null && row.popupUntil > now(),
       execBoard,
     },
   });
-  return true;
 }
 
 /** The job that posts a scheduled announcement at its time. */
@@ -610,14 +639,16 @@ export const updateAnnouncement = defineAction({
       row.postedAt ?? postAt ?? now(),
       row,
     );
-    await tx
+    const [edited] = await tx
       .update(announcements)
       .set({
         ...columns(input, imageFileId),
         ...windows,
         ...(scheduled ? { postAt } : { editedAt: now() }),
       })
-      .where(eq(announcements.id, row.id));
+      .where(eq(announcements.id, row.id))
+      .returning();
+    let notified = 0;
     if (imageFileId && imageFileId !== row.imageFileId) {
       await tx
         .update(storedFiles)
@@ -633,15 +664,17 @@ export const updateAnnouncement = defineAction({
       );
     }
     if (!scheduled) {
-      const saved = await tx
-        .select({ audience: announcements.audience })
-        .from(announcements)
-        .where(eq(announcements.id, row.id));
-      await hideFromOthers(
+      const { before, reached, added } = await newlyReached(
         tx,
-        row.id,
-        await audienceMembers(tx, saved[0]!.audience),
+        row,
+        edited!.audience,
       );
+      await recordReached(tx, row.id, [...new Set([...before, ...reached])]);
+      await hideFromOthers(tx, row.id, reached);
+      // Whoever adds people knows already, as the poster did.
+      const told = added.filter((memberId) => memberId !== actor.memberId);
+      await notify(tx, edited!, told);
+      notified = told.length;
     } else if (postAt) {
       await rescheduleJob(tx, getQStash(), {
         key: jobKey(row.id),
@@ -652,7 +685,7 @@ export const updateAnnouncement = defineAction({
       // Changed to Post now.
       await publish(tx, row.id);
     }
-    return { id: row.id };
+    return { id: row.id, notified };
   },
   audit: (input, { id }) => ({
     summary: "Edited an announcement",

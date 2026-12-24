@@ -18,8 +18,9 @@ import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { cn, within15s } from "@/lib/utils";
 import type { AnnouncementView } from "@/server/announcements";
 import { Page } from "../../../_shell/page-frame";
-import { postNow, remove } from "../actions";
+import { postNow, reachOf, remove } from "../actions";
 import { AnnouncementsList } from "../announcements-list";
+import { ConfirmPosting, type Posting } from "./confirm-posting";
 
 type Tab = "posted" | "scheduled";
 
@@ -39,6 +40,7 @@ export function ManageView({
   const router = useRouter();
   const [tab, setTab] = useState<Tab>(startTab);
   const [deleting, setDeleting] = useState<AnnouncementView | null>(null);
+  const [posting, setPosting] = useState<Posting | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const run = async (
@@ -52,6 +54,29 @@ export function ManageView({
       if (!result.ok) throw new Error("refused");
       toast.success(done);
       setDeleting(null);
+      setPosting(null);
+    } catch {
+      // Placeholder copy, not yet worded by the designer.
+      toast.error("Couldn't do that. Try again.");
+    }
+    setBusy(null);
+  };
+
+  /** Shows it as it will be, and who hears of it, before it posts. */
+  const askToPost = async (v: AnnouncementView) => {
+    setBusy(v.id);
+    try {
+      const reach = await within15s(reachOf({ id: v.id, written: null }), {
+        read: true,
+      });
+      if (!reach.ok) throw new Error(reach.error);
+      setPosting({
+        way: "post",
+        // It posts now, not at the time it was waiting for.
+        view: { ...v, postAt: null },
+        reach: reach.data,
+        urgent: v.banner?.tone === "urgent" && v.banner.live,
+      });
     } catch {
       // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't do that. Try again.");
@@ -105,7 +130,7 @@ export function ManageView({
       <Button
         size="small"
         busy={busy === v.id}
-        onClick={() => void run(v.id, () => postNow({ id: v.id }), "Posted.")}
+        onClick={() => void askToPost(v)}
       >
         Post now
       </Button>
@@ -165,6 +190,18 @@ export function ManageView({
           below={scheduledButtons}
         />
       )}
+      <ConfirmPosting
+        posting={posting}
+        nowIso={nowIso}
+        timeZone={timeZone}
+        busy={posting !== null && busy === posting.view.id}
+        back="Cancel"
+        onConfirm={() => {
+          const { id } = posting!.view;
+          void run(id, () => postNow({ id }), "Posted.");
+        }}
+        onClose={() => setPosting(null)}
+      />
       <Dialog
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}

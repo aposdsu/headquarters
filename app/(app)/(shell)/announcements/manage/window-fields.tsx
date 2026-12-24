@@ -2,7 +2,7 @@
 
 import { format, parseISO } from "date-fns";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { useId, type ReactNode } from "react";
+import { useId, type ComponentProps, type ReactNode } from "react";
 import { AnnouncementBannerStrip } from "@/components/announcement-banner";
 import {
   PopupBody,
@@ -248,18 +248,18 @@ function Window({
 }
 
 /** "What members see", under a section's fields: inert, so its controls do nothing. */
-function Preview({
+export function Preview({
+  title = "What members see",
   children,
   className,
 }: {
+  title?: string;
   children: ReactNode;
   className?: string;
 }) {
   return (
     <div>
-      <p className={cn("font-semibold text-fg-muted", TYPE.small)}>
-        What members see
-      </p>
+      <p className={cn("font-semibold text-fg-muted", TYPE.small)}>{title}</p>
       <div
         // The preview's x, links and buttons do nothing.
         inert
@@ -269,6 +269,25 @@ function Preview({
         )}
       >
         {children}
+      </div>
+    </div>
+  );
+}
+
+/** The pop-up as a small rendition of its window. */
+export function PopupMiniature({
+  popup,
+}: {
+  popup: ComponentProps<typeof PopupBody>["popup"];
+}) {
+  return (
+    <div className="w-80 max-w-full rounded-lg border border-border-default bg-canvas text-[0.9375rem] leading-5.5 shadow-overlay lg:text-sm lg:leading-5">
+      <PopupHeader title="News from the chapter" close={<PopupCloseMark />} />
+      <div className="px-4 pb-4">
+        <PopupBody popup={popup} />
+      </div>
+      <div className="flex justify-end border-t border-border-default p-4">
+        <Button>Close</Button>
       </div>
     </div>
   );
@@ -430,29 +449,18 @@ export function PopupSection({
         untilError={error}
       />
       <Preview className="flex justify-center p-4">
-        <div className="w-80 max-w-full rounded-lg border border-border-default bg-canvas text-[0.9375rem] leading-5.5 shadow-overlay lg:text-sm lg:leading-5">
-          <PopupHeader
-            title="News from the chapter"
-            close={<PopupCloseMark />}
-          />
-          <div className="px-4 pb-4">
-            <PopupBody
-              popup={{
-                title: state.title || "Pop-up title",
-                text: shownText,
-                poster: { ...poster, photoUrl: null },
-                postedOn: format(parseISO(today), "EEE, MMM d"),
-                audienceLine,
-                execBoard,
-                image: null,
-                cards: [],
-              }}
-            />
-          </div>
-          <div className="flex justify-end border-t border-border-default p-4">
-            <Button>Close</Button>
-          </div>
-        </div>
+        <PopupMiniature
+          popup={{
+            title: state.title || "Pop-up title",
+            text: shownText,
+            poster: { ...poster, photoUrl: null },
+            postedOn: format(parseISO(today), "EEE, MMM d"),
+            audienceLine,
+            execBoard,
+            image: null,
+            cards: [],
+          }}
+        />
       </Preview>
     </>
   );

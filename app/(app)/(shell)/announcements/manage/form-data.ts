@@ -7,6 +7,7 @@ import type { Database } from "@/server/db";
 import { loadChoices } from "@/server/free-time";
 import { pickerMembers } from "@/server/groups";
 import { loadMemberNames } from "@/server/members/name";
+import { loadPhotoUrls } from "@/server/members/photos";
 import type { Access } from "@/server/permissions/check";
 import { profileViewer } from "@/server/profile-fields";
 import { getUploadSettings } from "@/server/storage/files";
@@ -28,6 +29,7 @@ export async function loadFormData(db: Database, access: Access) {
     board,
     upload,
     names,
+    photos,
   ] = await Promise.all([
     getChapterSettings(db),
     typesInOrder(db),
@@ -38,6 +40,7 @@ export async function loadFormData(db: Database, access: Access) {
     audienceMembers(db, { kind: "executive-board" }),
     getUploadSettings(db),
     loadMemberNames(db, [access.memberId]),
+    loadPhotoUrls(db, [access.memberId], "small"),
   ]);
   // Keyed by plain id for the browser: the ids are unique across kinds.
   const reached: Record<string, string[]> = {};
@@ -73,8 +76,13 @@ export async function loadFormData(db: Database, access: Access) {
   ];
   const me = names.get(access.memberId);
   return {
-    // Who posts, for the banner's and pop-up's previews.
-    poster: { name: me?.name ?? "", initials: me?.initials ?? "" },
+    // Who posts a new one, for the previews.
+    poster: {
+      id: access.memberId,
+      name: me?.name ?? "",
+      initials: me?.initials ?? "",
+      photoUrl: photos.get(access.memberId) ?? null,
+    },
     timeZone: settings.timeZone,
     nowIso: now().toISOString(),
     everyoneCount: everyone.length,

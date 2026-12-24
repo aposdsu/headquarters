@@ -175,19 +175,46 @@ async function wanting(
   return wanted;
 }
 
+/** Which of these members have a device to push to. */
+async function withDevice(
+  db: Database,
+  memberIds: string[],
+): Promise<Set<string>> {
+  const subscribed = await db
+    .selectDistinct({ memberId: pushSubscriptions.memberId })
+    .from(pushSubscriptions)
+    .where(inArray(pushSubscriptions.memberId, memberIds));
+  return new Set(subscribed.map((s) => s.memberId));
+}
+
+/**
+ * How many of these members an announcement would reach by push and by email
+ * now, as sending it decides: an Urgent banner is pushed whatever they chose.
+ */
+export async function announcementChannels(
+  db: Database,
+  memberIds: string[],
+  urgent: boolean,
+): Promise<{ pushes: number; emails: number }> {
+  const device = await withDevice(db, memberIds);
+  const pushed = urgent
+    ? device
+    : await whoWants(db, [...device], "announcement", "push");
+  const emailed = await whoWants(db, memberIds, "announcement", "email");
+  return { pushes: pushed.size, emails: emailed.size };
+}
+
 /**
  * Queues a push for each of these new notifications whose member has a device
  * to push to and wants its kind, so the rest cost no job. An announcement
  * with an Urgent banner is pushed whatever they chose.
  */
 async function queuePushes(tx: Database, made: Made[]): Promise<void> {
-  const memberIds = made.map((n) => n.memberId);
-  const subscribed = await tx
-    .selectDistinct({ memberId: pushSubscriptions.memberId })
-    .from(pushSubscriptions)
-    .where(inArray(pushSubscriptions.memberId, memberIds));
-  if (subscribed.length === 0) return;
-  const reached = new Set(subscribed.map((s) => s.memberId));
+  const reached = await withDevice(
+    tx,
+    made.map((n) => n.memberId),
+  );
+  if (reached.size === 0) return;
   const onDevice = made.filter((n) => reached.has(n.memberId));
   const urgent = (n: Made) => n.announcement?.tone === "urgent";
   const chosen = await wanting(
