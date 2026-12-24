@@ -82,8 +82,6 @@ export type TwoStepRule = {
   email: boolean;
   /** It has set two-step sign-in up (kept while the rule is Off). */
   setUp: boolean;
-  /** It's the system admin login, whose authenticator app is always required. */
-  systemAdmin: boolean;
   /** The chapter member, when it's one. */
   memberId: string | null;
   /** The sign-in email, where emailed codes go. */

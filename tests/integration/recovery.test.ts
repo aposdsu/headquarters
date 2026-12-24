@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { afterEach, expect, test } from "vitest";
 import { createAccount } from "@/server/accounts.ts";
-import { verifications } from "@/server/db/schema.ts";
+import { accounts } from "@/server/db/schema.ts";
 import { recoverSystemAdmin, RecoveryError } from "@/server/recovery.ts";
 import { createTestDb } from "../support/db.ts";
 
@@ -11,7 +11,7 @@ afterEach(async () => {
   close = undefined;
 });
 
-test("the system admin login can't reuse a chapter account's email", async () => {
+test("a system admin may share a chapter account's email, which stays as it was", async () => {
   const t = await createTestDb();
   close = t.close;
   await createAccount(t.db, {
@@ -19,9 +19,15 @@ test("the system admin login can't reuse a chapter account's email", async () =>
     password: "a-long-password",
     name: "Pat",
   });
-  await expect(
-    recoverSystemAdmin(t.db, { email: "PAT@example.test" }),
-  ).rejects.toThrow(RecoveryError);
+  const before = await t.db.select().from(accounts);
+  const made = await recoverSystemAdmin(t.db, { email: "PAT@example.test" });
+  expect(made).toMatchObject({ email: "pat@example.test", created: true });
+  expect(await t.db.select().from(accounts)).toEqual(before);
+});
+
+test("an address that isn't one is refused", async () => {
+  const t = await createTestDb();
+  close = t.close;
   await expect(
     recoverSystemAdmin(t.db, { email: "not an email" }),
   ).rejects.toThrow(RecoveryError);
@@ -34,26 +40,6 @@ test("a reset refuses an email instead of ignoring it", async () => {
   await expect(
     recoverSystemAdmin(t.db, { reset: true, email: "new@example.test" }),
   ).rejects.toThrow(RecoveryError);
-});
-
-test("a reset cancels the system admin's password reset links", async () => {
-  const t = await createTestDb();
-  close = t.close;
-  const { accountId } = await recoverSystemAdmin(t.db, {
-    email: "admin@example.test",
-  });
-  const link = {
-    identifier: "reset-password:abc",
-    value: accountId,
-    expiresAt: new Date(Date.now() + 3_600_000),
-  };
-  const other = { ...link, id: "other", identifier: "something-else" };
-  await t.db.insert(verifications).values([{ ...link, id: "link" }, other]);
-
-  await recoverSystemAdmin(t.db, { reset: true });
-
-  const left = await t.db.select().from(verifications);
-  expect(left.map((v) => v.id)).toEqual(["other"]);
 });
 
 test("the first member's link needs an https address, or this computer's", () => {

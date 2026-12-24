@@ -133,12 +133,11 @@ function parsed<S extends z.ZodType>(
   return result.success ? result.data : null;
 }
 
-const invalid = (field: string, message: string) =>
-  ({
-    ok: false,
-    error: "invalid-input",
-    fieldErrors: { [field]: [message] },
-  }) as const;
+const invalid = (field: string, message: string): ActionResult<never> => ({
+  ok: false,
+  error: "invalid-input",
+  fieldErrors: { [field]: [message] },
+});
 
 /** Adds a system admin by email, with a link for them to set their password. */
 export async function addSystemAdmin(
