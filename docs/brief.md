@@ -191,6 +191,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 - 2026-12-23: Decision: whether a member's profile keeps a position they were taken off while the term ran is a chapter setting that starts on.
 - 2026-12-23: Decision: officers who manage the roster can correct a member's PNM class.
 - 2026-12-24: Client decision: private messages are part of the January 1 launch, switched on once they're finished and checked. They were built early but stayed switched off at launch, and finished in Spring if need be.
+- 2026-12-24: Changed in private messages: when a pasted link is a private Google file, its name isn't shown to anyone, the sender included. The note above the box says who can open it and how to share it. It replaces showing the name to the sender only (2026-12-22).
 
 ## Assumptions
 

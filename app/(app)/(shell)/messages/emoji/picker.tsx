@@ -151,10 +151,7 @@ export function Picker({ onChoose, onFailed, children }: PickerProps) {
   );
 }
 
-/**
- * Goes through the tones, one at each press. A stand-in: the design gives this
- * button no look, place or words.
- */
+/** Goes through the tones, one at each press. */
 function SkinToneButton() {
   return (
     <EmojiPicker.SkinTone emoji="✋">
@@ -164,7 +161,7 @@ function SkinToneButton() {
         return (
           <button
             type="button"
-            aria-label={`Skin tone: ${skinTone}`}
+            aria-label={`Skin tone: ${skinTone === "none" ? "default" : skinTone}`}
             aria-live="polite"
             onClick={() => {
               noteMovedBy("back");
@@ -185,7 +182,7 @@ function SkinToneButton() {
   );
 }
 
-/** The kinds, by the list's own names for them. The design has none. */
+/** The kinds, by the list's own names for them. */
 function CategoryHeader({
   category,
   ...props

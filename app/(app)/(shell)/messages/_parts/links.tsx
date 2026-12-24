@@ -27,7 +27,10 @@ async function setRemoved(
     ? await model.ask({ type: "remove-card", chatId, messageId: id, removed })
     : null;
   if (answer?.type === "done") return true;
-  toast.error(isOpen ? "Couldn't save your change. Try again." : OFFLINE);
+  const failed = removed
+    ? "Couldn't remove the preview. Try again."
+    : "Couldn't bring back the preview. Try again.";
+  toast.error(isOpen ? failed : OFFLINE);
   return false;
 }
 
