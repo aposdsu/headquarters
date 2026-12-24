@@ -34,6 +34,7 @@ import { jobCallsToday } from "./jobs/routes.ts";
 import { logError } from "./log.ts";
 import { EMAILS_A_DAY, JOBS_A_DAY, STORAGE_BYTES } from "./meter-alerts.ts";
 import { messageUsage } from "./messages/usage.ts";
+import { outsideFetch } from "./mocks/outside.ts";
 import { loadPushStatus } from "./notifications/push-refusals.ts";
 import { getStorageUsed, getUnrecordedFiles } from "./storage/check.ts";
 
@@ -129,8 +130,8 @@ type Deps = { db: Database; fetch?: typeof fetch; env?: Env };
  */
 export function startSystemPage(deps: Deps) {
   const { db } = deps;
-  const fetchImpl = deps.fetch ?? fetch;
   const env = deps.env ?? process.env;
+  const fetchImpl = deps.fetch ?? (env.NEON_API_URL ? fetch : outsideFetch);
   const readAt = now();
   const chapterZone = getChapterSettings(db).then((s) => s.timeZone);
   const zoneRead = attempt(() => chapterZone);

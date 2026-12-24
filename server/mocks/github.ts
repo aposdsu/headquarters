@@ -174,6 +174,7 @@ export function createGitHub(store: Store, env: Env) {
         return refuse(401, "Bad credentials");
       return method === "GET" ? list(query) : file(request);
     }
+    if (pathname.startsWith("/repos/")) return refuse(404, "Not Found");
     throw new Error(
       `The mock GitHub doesn't know ${method} ${pathname}. Teach it what GitHub's documentation says.`,
     );
