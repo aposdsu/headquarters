@@ -112,6 +112,7 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
       flushSync(() => setText(text.slice(0, from) + words + text.slice(to)));
       el?.setSelectionRange(from + words.length, from + words.length);
     },
+    cursor: () => field.current?.selectionEnd ?? text.length,
     send: (words, extras) => model.send(chatId, words, extras),
     sendNow,
     focus: () => field.current?.focus(),

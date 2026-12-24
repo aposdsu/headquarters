@@ -38,6 +38,8 @@ export type Box = {
   setText: (text: string) => void;
   /** Puts words in at the cursor. */
   insert: (words: string) => void;
+  /** How far into the words the cursor is, or was when the field lost it. */
+  cursor: () => number;
   /** Sends a message of its own, such as a poll, leaving what's typed. */
   send: (text: string, extras?: SendExtras) => void;
   /** Sends these words as Send does: with whatever goes with the next message, and emptying the box. */

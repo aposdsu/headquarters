@@ -1,14 +1,23 @@
 "use client";
 
-import { useEffect, useState, type ComponentType } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentType,
+} from "react";
 import { DialogContent } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
 import { TextButton } from "../states";
 import { LoadingEmoji } from "./loading";
 import type { PickerProps } from "./picker";
 
+type Writing = { text: string; cursor: number };
+
 type Choosing = {
   /** The words they go in, which the dialog covers. */
-  writing?: string;
+  writing?: Writing;
   onChoose: (emoji: string) => void;
 };
 
@@ -54,14 +63,31 @@ function Choose({ writing, onChoose }: Choosing) {
   if (!Picker) return <LoadingEmoji />;
   return (
     <Picker onChoose={onChoose} onFailed={() => setFailed(true)}>
-      {writing !== undefined && (
-        <p
-          role="status"
-          className="mb-2 min-h-5.5 shrink-0 truncate empty:hidden"
-        >
-          {writing}
-        </p>
-      )}
+      {writing && <Words {...writing} />}
     </Picker>
+  );
+}
+
+/** What's being written: three lines of it, with the cursor's in the middle. */
+function Words({ text, cursor }: Writing) {
+  const words = useRef<HTMLParagraphElement>(null);
+  const at = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const [el, mark] = [words.current!, at.current!];
+    el.scrollTop = mark.offsetTop + mark.offsetHeight / 2 - el.clientHeight / 2;
+  }, [text, cursor]);
+  return (
+    <p
+      ref={words}
+      role="status"
+      className={cn(
+        "relative mb-2 max-h-[3lh] shrink-0 overflow-hidden wrap-break-word whitespace-pre-wrap",
+        !text && "hidden",
+      )}
+    >
+      {text.slice(0, cursor)}
+      <span ref={at} />
+      {text.slice(cursor)}
+    </p>
   );
 }

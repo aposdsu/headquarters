@@ -64,8 +64,11 @@ export function Picker({ onChoose, onFailed, children }: PickerProps) {
   const [columns, setColumns] = useState(8);
   useLayoutEffect(() => {
     const el = viewport.current!;
-    const fit = () =>
+    const fit = () => {
       setColumns(Math.max(1, Math.floor(el.clientWidth / CELL_PX)));
+      // Laid out again, the list goes back to its first emoji.
+      noteMovedBy("back");
+    };
     fit();
     const watch = new ResizeObserver(fit);
     watch.observe(el);
@@ -96,6 +99,7 @@ export function Picker({ onChoose, onFailed, children }: PickerProps) {
         noteMovedBy(
           key === "ArrowDown" || key === "ArrowRight" ? "on" : "back",
         );
+        if (key.startsWith("Arrow")) backToActive(viewport.current!);
       }}
       className="flex min-h-0 flex-col"
     >
@@ -124,6 +128,9 @@ export function Picker({ onChoose, onFailed, children }: PickerProps) {
         ref={viewport}
         // It scrolls, so the keyboard can reach it.
         tabIndex={0}
+        // Focus takes the list to its top, so a press on a kind's name or a
+        // gap leaves it be. One on the list itself may be on its scroll bar.
+        onMouseDown={(e) => e.target !== e.currentTarget && e.preventDefault()}
         className="h-88 min-h-0 focus-inside"
       >
         <EmojiPicker.Loading className="block">
@@ -160,6 +167,7 @@ function SkinToneButton() {
             aria-label={`Skin tone: ${skinTone}`}
             aria-live="polite"
             onClick={() => {
+              noteMovedBy("back");
               setSkinTone(next.skinTone);
               try {
                 keepSkinTone(localStorage, next.skinTone);
@@ -206,23 +214,40 @@ const noteMovedBy = (by: typeof movedBy) => {
   movedBy = by;
 };
 
+/** Where the list was scrolled to when the active emoji was last followed. */
+let followedTo = 0;
+
+const activeIn = (viewport: HTMLElement) =>
+  viewport.querySelector("[data-active]");
+
+/**
+ * Undoes scrolling away from the active emoji. A key moves on from that emoji,
+ * and from here its row could lie in either direction.
+ */
+function backToActive(viewport: HTMLElement) {
+  if (!activeIn(viewport)) viewport.scrollTop = followedTo;
+}
+
 /**
  * Keeps the emoji the keys are on in view. The picker scrolls only to a row
  * that's drawn, and a key held down gets past those, so this goes on until the
- * row is there.
+ * row is there, or the list ends.
  */
 function FollowKeys({ viewport }: { viewport: RefObject<HTMLElement | null> }) {
   const active = useActiveEmoji();
   useEffect(() => {
     const el = viewport.current;
-    if (!active || !el || movedBy === "mouse") return;
+    if (!active || !el) return;
+    followedTo = el.scrollTop;
+    if (movedBy === "mouse") return;
     let frame = 0;
     const follow = () => {
-      const row = el.querySelector("[data-active]");
-      if (row) return row.scrollIntoView({ block: "nearest" });
+      const row = activeIn(el);
       const before = el.scrollTop;
-      el.scrollTop += movedBy === "on" ? CELL_PX : -CELL_PX;
-      if (el.scrollTop !== before) frame = requestAnimationFrame(follow);
+      if (row) row.scrollIntoView({ block: "nearest" });
+      else el.scrollTop += movedBy === "on" ? CELL_PX : -CELL_PX;
+      followedTo = el.scrollTop;
+      if (!row && followedTo !== before) frame = requestAnimationFrame(follow);
     };
     follow();
     return () => cancelAnimationFrame(frame);

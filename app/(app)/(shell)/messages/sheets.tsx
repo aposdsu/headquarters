@@ -122,6 +122,7 @@ function Plus({ chat }: { chat: ChatView }) {
     setText: (text) => model.setDraft(chatId, text),
     insert: (words) =>
       model.setDraft(chatId, (model.state.drafts[chatId] ?? "") + words),
+    cursor: () => model.state.drafts[chatId]?.length ?? 0,
     send: (text, extras) => model.send(chatId, text, extras),
     sendNow: (text, extras) => model.send(chatId, text, extras),
     focus: () => {},
