@@ -20,15 +20,21 @@ const round =
   "flex size-13 items-center justify-center rounded-full bg-control-hover group-hover:bg-avatar-bg";
 
 export function AboutChat({ chatId, open }: { chatId: string; open: boolean }) {
-  const { nav, people: everyone, timeZone } = useMessages();
+  const {
+    nav,
+    people: everyone,
+    timeZone,
+    corner,
+    mayTakeFocus,
+  } = useMessages();
   const parts = useParts();
   const tools = useTools();
   const chat = useModel((state) => state.chats[chatId]);
   const [tab, setTab] = useState<string | null>(null);
   const back = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (open) back.current?.focus({ preventScroll: true });
-  }, [open]);
+    if (open && mayTakeFocus()) back.current?.focus({ preventScroll: true });
+  }, [open, mayTakeFocus]);
   const now = useNow();
   if (!chat) return null;
 
@@ -53,6 +59,7 @@ export function AboutChat({ chatId, open }: { chatId: string; open: boolean }) {
           <span className="sr-only two-panes:hidden">Back</span>
           <span className="sr-only one-pane:hidden">Close</span>
         </button>
+        {corner}
       </div>
       <div className="min-h-0 flex-1 touch-pan-y touch-pinch-zoom overflow-y-auto overscroll-contain pb-6">
         <div className="flex flex-col items-center px-5 pb-1.5 text-center">

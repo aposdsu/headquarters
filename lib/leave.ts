@@ -2,6 +2,7 @@ import { POPUPS_SHOWN_KEY } from "./announcements";
 import { dropDrafts } from "./drafts";
 import { dropKept } from "./kept-forms";
 import { forgetTyped as forgetTypedMessages } from "./messages/drafts";
+import { forgetWindow } from "./messages/window";
 import { forgetVisitor } from "./posthog";
 import { dropPushSubscription } from "./push-device";
 import { FORGOT_EMAIL_KEY, RESET_REQUIRED_EMAIL_KEY } from "./sign-in";
@@ -115,6 +116,7 @@ function forget() {
     dropDrafts(sessionStorage);
     dropKept(sessionStorage);
     forgetTypedMessages(sessionStorage);
+    forgetWindow(sessionStorage);
     // The next sign-in is a new visit, so the news window may open again.
     sessionStorage.removeItem(POPUPS_SHOWN_KEY);
     sessionStorage.removeItem(FORGOT_EMAIL_KEY);
