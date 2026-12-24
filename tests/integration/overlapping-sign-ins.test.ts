@@ -11,8 +11,12 @@ import {
   outbox,
   sessions,
   signInMethods,
+  twoFactors,
 } from "@/server/db/schema.ts";
-import { RESET_EMAIL_KIND } from "@/server/email/password-reset.ts";
+import {
+  RESET_EMAIL_KIND,
+  sendPasswordResetEmail,
+} from "@/server/email/password-reset.ts";
 import { TWO_STEP_CODE_KIND } from "@/server/email/two-step-code.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { totpCode } from "@/server/totp.ts";
@@ -238,8 +242,8 @@ describeOnPostgres("A password change or forced reset during a sign-in", () => {
       .where(eq(accounts.id, accountId));
 
   /** Starts setting up an authenticator app, in a signed-in browser. */
-  async function startSetUp(cookie: string) {
-    const setup = await post("/two-step/setup", { password: PASSWORD }, cookie);
+  async function startSetUp(cookie: string, password = PASSWORD) {
+    const setup = await post("/two-step/setup", { password }, cookie);
     expect(setup.status).toBe(200);
     const { totpURI, backupCodes } = (await setup.json()) as {
       totpURI: string;
@@ -276,7 +280,14 @@ describeOnPostgres("A password change or forced reset during a sign-in", () => {
       .select()
       .from(outbox)
       .where(eq(outbox.kind, RESET_EMAIL_KIND));
-    const link = new URL((sent!.payload as { url: string }).url);
+    let { url } = sent!.payload as { url?: string };
+    if (!url) {
+      // An officer's link is made as its email goes.
+      await sendPasswordResetEmail(async ({ emails }) => {
+        url = /https?:\S+/.exec(emails[0]!.text)![0];
+      })({ db: t.db, payload: sent!.payload, step: (_, fn) => fn() });
+    }
+    const link = new URL(url!);
     const set = await post("/reset-password", {
       token: link.pathname.split("/").pop(),
       newPassword: NEW_PASSWORD,
@@ -667,24 +678,63 @@ describeOnPostgres("A password change or forced reset during a sign-in", () => {
     await expectRefused(res, 401, "INVALID_TWO_FACTOR_COOKIE", sam);
   });
 
-  it("a forced reset ends the session replacing one that's finishing two-step setup", async () => {
-    const sam = await person("sam");
-    const { finish } = await startSetUp(cookiesFrom(await signIn(sam)));
-
-    const res = await beforeItIsSaved(finish, () => forceReset(sam));
-
-    await expectRefused(res, 401, "INVALID_TWO_FACTOR_COOKIE", sam);
+  const twoStepOf = async ({ accountId }: Member) => {
     const [account] = await t.db
-      .select({ twoStep: accounts.twoFactorEnabled })
+      .select({ on: accounts.twoFactorEnabled })
       .from(accounts)
-      .where(eq(accounts.id, sam.accountId));
-    expect(account!.twoStep).toBe(false);
-    await setNewPassword();
-    const signedIn = await signIn(sam, NEW_PASSWORD);
-    expect(await signedIn.clone().json()).not.toHaveProperty(
-      "twoFactorRedirect",
+      .where(eq(accounts.id, accountId));
+    const apps = await t.db
+      .select({ verified: twoFactors.verified })
+      .from(twoFactors)
+      .where(eq(twoFactors.userId, accountId));
+    return { on: account!.on, verified: apps.map((app) => app.verified) };
+  };
+
+  it.each([
+    ["a forced reset", forceReset, setNewPassword],
+    ["a new password set from a link", forgotPassword, async () => {}],
+  ])(
+    "%s ends the session replacing one that's finishing two-step setup, which can then be set up again",
+    async (_, meanwhile, afterwards) => {
+      const sam = await person("sam");
+      const { finish } = await startSetUp(cookiesFrom(await signIn(sam)));
+
+      const res = await beforeItIsSaved(finish, () => meanwhile(sam));
+
+      await expectRefused(res, 401, "INVALID_TWO_FACTOR_COOKIE", sam);
+      expect((await twoStepOf(sam)).on).toBe(false);
+      await afterwards();
+      const signedIn = await signIn(sam, NEW_PASSWORD);
+      expect(await signedIn.clone().json()).not.toHaveProperty(
+        "twoFactorRedirect",
+      );
+      await expectSignedIn(signedIn, sam);
+      const again = await startSetUp(cookiesFrom(signedIn), NEW_PASSWORD);
+      await expectSignedIn(await again.finish(), sam);
+      expect(await twoStepOf(sam)).toEqual({ on: true, verified: [true] });
+    },
+  );
+
+  it("lets a member sign in and set up an authenticator app in a browser where someone else's code step is still open", async () => {
+    const pat = await person("pat");
+    await turnOnTwoStep(pat);
+    const leftOpen = await atCodeStep(pat);
+    const sam = await person("sam");
+
+    const signedIn = await post(
+      "/sign-in/email",
+      { email: sam.email, password: PASSWORD },
+      leftOpen,
     );
     await expectSignedIn(signedIn, sam);
+    // The browser keeps both cookies, and sends both.
+    const { finish } = await startSetUp(
+      `${leftOpen}; ${cookiesFrom(signedIn)}`,
+    );
+
+    await expectSignedIn(await finish(), sam);
+    expect(await twoStepOf(sam)).toEqual({ on: true, verified: [true] });
+    expect(await sessionsOf(pat)).toHaveLength(0);
   });
 
   it("a forced reset ends the session replacing one that's turning two-step sign-in off", async () => {

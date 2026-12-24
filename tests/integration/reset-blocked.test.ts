@@ -52,3 +52,12 @@ it.each([
   const id = await member(providers && [...providers]);
   expect(await resetOffer(t.db, id)).toEqual({ blocked, google });
 });
+
+it("for an account with neither whose reset still waits", async () => {
+  const id = await member([]);
+  await t.db.update(accounts).set({ passwordResetForcedAt: new Date() });
+  expect(await resetOffer(t.db, id)).toEqual({
+    blocked: null,
+    google: "only",
+  });
+});

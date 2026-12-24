@@ -326,6 +326,27 @@ it("resets someone with Google only: signed out, Google disconnected, and the li
   expect((await signIn()).status).toBe(200);
 });
 
+it("resets someone with Google only again while the first reset waits, and only the newer link sets a password", async () => {
+  await forgetPassword();
+  await connect("google");
+  await reset();
+  const [first] = await deliver();
+
+  await reset();
+
+  const [second, ...more] = await deliver();
+  expect(more).toEqual([]);
+  const link = linkIn(second);
+  expect(second).toMatchObject({
+    to: { address: "jordan@example.test" },
+    subject: "Set a password for APO App",
+    text: `Hi Jordan,\n\nAlex Kim reset how you sign in to APO App. Google sign-in was disconnected, so set a password to sign in with:\n${link}\n\nIt works for 24 hours. You can connect Google again afterwards, in Settings, under Account.\n`,
+  });
+  expect((await setPassword(tokenOf(linkIn(first)))).status).toBe(400);
+  expect((await setPassword(tokenOf(link))).status).toBe(200);
+  expect((await signIn()).status).toBe(200);
+});
+
 it("refuses someone with neither a password nor Google, and changes nothing", async () => {
   expect((await signInFirst()).status).toBe(200);
   await forgetPassword();
