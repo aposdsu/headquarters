@@ -150,7 +150,7 @@ export function followVoters(
   async function look() {
     waiting = undefined;
     asked = pollIn(model.state, poll);
-    askedAt = Date.now();
+    askedAt = performance.now();
     const turn = ++looks;
     const answer = await model.ask({
       type: "voters",
@@ -166,7 +166,7 @@ export function followVoters(
   function follow() {
     // Each change makes a new one, even when the counts come out the same.
     if (waiting !== undefined || pollIn(model.state, poll) === asked) return;
-    const wait = askedAt + LOOK_AGAIN_MS - Date.now();
+    const wait = askedAt + LOOK_AGAIN_MS - performance.now();
     if (wait <= 0) void look();
     else waiting = setTimeout(() => void look(), wait);
   }
