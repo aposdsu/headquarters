@@ -39,7 +39,8 @@ export const includedWith = (
 
 /**
  * Whether these are every type of current member: all there are but `former`,
- * each chosen or brought by one that was, and `former` neither.
+ * each chosen or brought by one that was, and `former` neither. Never while HQ
+ * can't tell which type is former members'.
  */
 export function everyCurrentType(
   types: readonly OfferedType[],
@@ -50,6 +51,7 @@ export function everyCurrentType(
   const isIn = (t: OfferedType) =>
     chosen.includes(t.id) || includedWith(types, chosen, t).length > 0;
   return (
+    former !== null &&
     live.some((t) => t.id !== former) &&
     live.every((t) => isIn(t) === (t.id !== former))
   );

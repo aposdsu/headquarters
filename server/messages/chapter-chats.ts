@@ -61,8 +61,11 @@ const goingOn = and(eq(chats.kind, "chapter"), isNull(chats.readOnlyUntil));
 type Reaching = {
   /** Null when the chapter has no term at all, so nobody holds anything. */
   reach: Reach | null;
-  /** Every current member, which leaves out whoever has graduated to the last status. */
-  everyone: Set<string>;
+  /**
+   * Every current member, which leaves out whoever has graduated to the last
+   * status. Null while there's no graduation order to tell them apart by.
+   */
+  everyone: Set<string> | null;
   /**
    * Those with an account whom Messages is on for: current members first, then
    * the longest in HQ, so they get the room there is.
@@ -105,17 +108,18 @@ async function readReaching(db: Database): Promise<Reaching> {
   const counts = await dayThatCounts(db);
   const reach =
     counts && (await loadReach(db, counts.termId, { day: counts.day }));
-  const former = reach?.members.get(`account-type:${await formerStatus(db)}`);
-  const everyone = new Set(
-    rows.flatMap((m) => (former?.has(m.id) ? [] : m.id)),
-  );
+  const last = await formerStatus(db);
+  const former = reach?.members.get(`account-type:${last}`);
+  const everyone = last
+    ? new Set(rows.flatMap((m) => (former?.has(m.id) ? [] : m.id)))
+    : null;
   const canJoin = rows.flatMap((m) => (m.accountId && has?.(m.id) ? m.id : []));
   return {
     reach,
     everyone,
     canJoin: [
-      ...canJoin.filter((id) => everyone.has(id)),
-      ...canJoin.filter((id) => !everyone.has(id)),
+      ...canJoin.filter((id) => !former?.has(id)),
+      ...canJoin.filter((id) => former?.has(id)),
     ],
   };
 }
@@ -154,7 +158,7 @@ function reachedBy(
   { reach, everyone }: Reaching,
   audience: Audience | "everyone",
 ): Set<string> {
-  if (audience === "everyone") return everyone;
+  if (audience === "everyone") return everyone ?? new Set();
   return reach ? reached(reach, audience) : new Set();
 }
 
@@ -196,8 +200,10 @@ function changeTo(
   audience: Audience | "everyone",
   inIt: ReadonlySet<string>,
 ): Change & { waiting: number } {
-  // With no term there's nothing to go by, so everyone stays.
-  if (!reaching.reach) return { add: [], remove: [], waiting: 0 };
+  // With no term, or for the whole chapter no graduation order, there's nothing
+  // to go by, so everyone stays.
+  if (!reaching.reach || (audience === "everyone" && !reaching.everyone))
+    return { add: [], remove: [], waiting: 0 };
   const theirs = reachedBy(reaching, audience);
   const remove = [...inIt].filter((id) => !theirs.has(id));
   const wanted = reaching.canJoin.filter(
@@ -771,7 +777,7 @@ export async function audienceChoices(
   return {
     me: access.memberId,
     former: await formerStatus(db),
-    everyone: [...everyone],
+    everyone: [...(everyone ?? [])],
     offered: [
       ...types.map((t) => offer("account-type", t, "Account type")),
       ...all.map((g) => offer("group", g, "Group")),
