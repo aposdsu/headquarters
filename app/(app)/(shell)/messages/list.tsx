@@ -447,15 +447,18 @@ function ChatRow({ chat }: { chat: ChatView }) {
           </span>
         </a>
       </SwipeRow>
-      {/* A finger holds the row. This is for a keyboard and screen readers. */}
+      {/* A finger holds the row. This is for screen readers, and for a keyboard,
+          where it shows once it has the focus. */}
       {actions.length > 0 && (
         <button
           type="button"
           aria-label={`Options for ${chatName(chat)}`}
           aria-haspopup="dialog"
           onClick={openChoices}
-          className="sr-only pointer-fine:hidden"
-        />
+          className="sr-only border-border-default bg-canvas focus-visible:not-sr-only focus-visible:absolute focus-visible:top-1/2 focus-visible:right-3 focus-visible:flex focus-visible:size-8 focus-visible:-translate-y-1/2 focus-visible:items-center focus-visible:justify-center focus-visible:rounded-md focus-visible:border pointer-fine:hidden"
+        >
+          <Ellipsis aria-hidden className="size-4" />
+        </button>
       )}
       {actions.length > 0 && (
         <DropdownMenu>
