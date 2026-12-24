@@ -181,6 +181,9 @@ describe("Sending and showing", () => {
       asked.headers.get("access-control-allow-origin"),
     );
     expect(asked.headers.get("access-control-allow-methods")).toContain("PUT");
+    expect(
+      asked.headers.get("access-control-allow-headers")?.toLowerCase(),
+    ).toContain("content-type");
 
     const put = await sendTo(place!.put, one.bytes, one.asked.type);
     expect(put.status).toBe(204);
@@ -335,6 +338,30 @@ describe("Uploading", () => {
     expect(await a.ask(sending(chatId, [again.id]))).toMatchObject({
       type: "sent",
     });
+  });
+});
+
+describe("Trying two files again in one place", () => {
+  it("Confirm two files can't both take one failed upload's place, and nothing of it changes", async () => {
+    const { chatId, a } = await two();
+    const one = file();
+    const [first] = await attach(a, chatId, [one]);
+    await expectNo(
+      await sendTo(first!.put, html(90), one.asked.type),
+      "the wrong bytes",
+    );
+    const again = () => {
+      const next = file();
+      next.asked = { ...next.asked, insteadOf: one.id };
+      return next;
+    };
+    const before = await everything();
+
+    await refused(a, attaching(chatId, [again(), again()]), "bad-request");
+
+    expect(await everything()).toEqual(before);
+    expect(await keys()).toEqual([]);
+    await upload(a, chatId, [again()]);
   });
 });
 
@@ -595,6 +622,44 @@ describe("A chat's photo", () => {
     tick();
     await putChat(chatId, chatOf([seat(ana), seat(ben)], { version: 3 }));
     expect((await openChat(b, chatId)).chat.photo).toBeNull();
+  });
+
+  it("Confirm in a chapter chat whoever its setting lets edit gets a place for its photo, which shows once HQ names it", async () => {
+    const [plain, picked] = [person("Made Up Plain"), person("Made Up Picked")];
+    const state = (version: number, over: { photo?: string } = {}) =>
+      chatOf(
+        [
+          seat(plain, { lets: ["write", "react", "add"] }),
+          seat(picked, { lets: ["write", "react", "add", "edit"] }),
+        ],
+        {
+          version,
+          kind: "chapter",
+          settings: { ...CHAPTER_START, edit: "some" },
+          ...over,
+        },
+      );
+    for (const one of [plain, picked]) await putMember(one);
+    const chatId = uuid();
+    await putChat(chatId, state(1));
+    const theirs = await connect(picked);
+    const mine = await connect(plain);
+
+    await refused(
+      mine,
+      attaching(chatId, [photo()], { chatPhoto: true }),
+      "not-allowed",
+    );
+    const one = photo();
+    await upload(theirs, chatId, [one], { chatPhoto: true });
+    tick();
+    await putChat(chatId, state(2, { photo: one.id }));
+
+    const { chat } = await openChat(mine, chatId);
+    expect(chat.photo).toMatchObject({ fileId: one.id });
+    const response = await show(chat.photo!.address);
+    expect(response.status).toBe(200);
+    await response.arrayBuffer();
   });
 
   it("Confirm only someone who may edit the group gets a place for its photo, and only one photo", async () => {
