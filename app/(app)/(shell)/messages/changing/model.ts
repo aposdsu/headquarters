@@ -101,6 +101,17 @@ type Change = Extract<Asked, { type: "react" | "edit" | "delete" | "remove" }>;
 export const changingIn = (state: MessagesModel["state"]): Changing =>
   (state.kept[KEPT] as Changing | undefined) ?? NOTHING;
 
+/** One with photos or files may lose its words. */
+export const holdsFiles = (
+  { rooms }: MessagesModel["state"],
+  chatId: string,
+  messageId: string,
+): boolean =>
+  rooms[chatId]?.items.some(
+    (item) =>
+      item.id === messageId && item.kind === "message" && item.files.length > 0,
+  ) ?? false;
+
 function createChanging(model: MessagesModel) {
   /** The newest reaction to each message, so an older answer changes nothing. */
   const newest = new Map<string, symbol>();
@@ -174,7 +185,7 @@ function createChanging(model: MessagesModel) {
       if (!editing || editing.saving) return;
       const { messageId } = editing;
       const text = editing.text.trim();
-      if (!text) return;
+      if (!text && !holdsFiles(model.state, chatId, messageId)) return;
       setEditing(chatId, { ...editing, saving: true });
       const mentions = mentionsFor(model.state, chatId, text, messageId);
       const why = await ask({

@@ -33,11 +33,14 @@ export function MemberAvatar({
   initials,
   size,
   photoUrl,
+  onPhotoFailed,
   className,
 }: {
   initials: string;
   size: AvatarSize;
   photoUrl?: string | null;
+  /** Where something else than the initials takes its place. */
+  onPhotoFailed?: () => void;
   className?: string;
 }) {
   if (!initials && !photoUrl) {
@@ -53,7 +56,7 @@ export function MemberAvatar({
       )}
     >
       {initials}
-      {photoUrl && <AvatarPhoto url={photoUrl} />}
+      {photoUrl && <AvatarPhoto url={photoUrl} onFailed={onPhotoFailed} />}
       <span className="pointer-events-none absolute inset-0 rounded-full shadow-[inset_0_0_0_1px_var(--logo-outline)]" />
     </span>
   );

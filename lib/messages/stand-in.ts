@@ -1230,6 +1230,7 @@ export function createStandIn({
       get state() {
         return state;
       },
+      address: "",
       send(command) {
         if (command.type === "list") lastList = command;
         if (command.type === "open") lastOpen = command;
