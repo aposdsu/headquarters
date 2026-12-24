@@ -855,11 +855,21 @@ function Row({
       className="flex items-start gap-3 border-t border-border-muted px-4 py-3 first:border-t-0"
     >
       <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-fg-muted" />
-      <div className="min-w-0 flex-1">
-        <p className={TYPE.itemTitle}>{title}</p>
-        <div className={cn("text-fg-muted", TYPE.small)}>{children}</div>
+      {/* On phones and tablets the label shares the title's line, or goes under
+          it, so large text never squeezes the words below. */}
+      <div className="min-w-0 flex-1 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-x-3">
+        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 lg:contents">
+          <p className={TYPE.itemTitle}>{title}</p>
+          {label && (
+            <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+              {label}
+            </div>
+          )}
+        </div>
+        <div className={cn("text-fg-muted lg:col-start-1", TYPE.small)}>
+          {children}
+        </div>
       </div>
-      {label}
     </div>
   );
 }
