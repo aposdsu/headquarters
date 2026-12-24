@@ -150,21 +150,26 @@ it("keeps showing the old copy once the other site stops answering", async () =>
   expect(Buffer.from(picture!.body)).toEqual(PNG);
 });
 
-it("shows a picture without keeping it once the kept ones take up all they may", async () => {
+it("keeps pictures up to all they may take up together, and shows the next one without keeping it", async () => {
   await t.db.insert(storedFiles).values({
     key: "link-pictures/others",
     bucket: "hq-test-private",
     kind: "link-picture",
-    size: PICTURES_MAX_BYTES,
+    // Room for one more, and no more than that.
+    size: PICTURES_MAX_BYTES - PNG.length,
     contentType: "image/png",
     confirmedAt: now(),
     belongsToType: "link-preview",
     belongsToId: PAGE,
   });
-  const picture = await previewImage(t.db, me, PAGE, "image");
-  expect(Buffer.from(picture!.body)).toEqual(PNG);
-  expect(fake.keys()).toEqual([]);
-  expect(await t.db.select().from(storedFiles)).toHaveLength(1);
+  const next = await previewWith(`http://${CARD}?next`);
+  for (const page of [PAGE, next]) {
+    const picture = await previewImage(t.db, me, page, "image");
+    expect(Buffer.from(picture!.body)).toEqual(PNG);
+    // The first is kept, and still the only one after the second.
+    expect(fake.keys(), page).toHaveLength(1);
+    expect(await t.db.select().from(storedFiles), page).toHaveLength(2);
+  }
 });
 
 it("records each picture in Stored files, deletes it a month after it was last read, and reads it again if it's opened later", async () => {

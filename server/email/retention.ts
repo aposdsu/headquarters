@@ -24,6 +24,7 @@ import { EVENT_CHANGED_KIND } from "../notifications/event-changed.ts";
 import { oldestKept } from "../notifications/retention.ts";
 import { EVENT_CANCELLED_KIND } from "./event-cancelled.ts";
 import { GROUP_EMAIL_KIND } from "./group-email.ts";
+import { PASSWORD_CHANGED_KIND } from "./password-changed.ts";
 import { RESET_EMAIL_KIND } from "./password-reset.ts";
 import { TWO_STEP_CODE_KIND } from "./two-step-code.ts";
 import { TWO_STEP_RESET_KIND } from "./two-step-reset.ts";
@@ -43,6 +44,7 @@ const EMAIL_WORK = [
   INVITE_EMAIL_KIND,
   INVITE_BATCH_KIND,
   RESET_EMAIL_KIND,
+  PASSWORD_CHANGED_KIND,
   TWO_STEP_CODE_KIND,
   TWO_STEP_RESET_KIND,
   INVITATION_MOVED_KIND,

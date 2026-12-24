@@ -36,6 +36,7 @@ import {
   suggestionColumns,
   suggestionOf,
 } from "./events.ts";
+import { canSignUpNow } from "./event-standing.ts";
 import { isOn } from "./features/check.ts";
 import {
   loadOwnEvents,
@@ -109,7 +110,8 @@ export type ChapterEntry = {
   window: "open" | "not-open" | "locked";
   /**
    * When sign-ups open, while they haven't, for an event they could sign up
-   * for then: not cancelled, not theirs already, and one they may join.
+   * for then: not cancelled, one they may join, and not one they're signed up
+   * for or have a spot held at. Someone waiting can still sign up then.
    */
   opensAt: Date | null;
 };
@@ -880,10 +882,7 @@ export async function loadCalendarView(
       action: waiting
         ? waiting.kind === "held"
           ? "accept"
-          : // Passed over while they couldn't see it, with a spot open since.
-            window === "open" &&
-              !isFull(e) &&
-              mayJoinEvent(access, audienceOf(e))
+          : canSignUpNow(access, { ...e, ...audienceOf(e), ends: e.endsAt }, at)
             ? "sign-up"
             : "leave"
         : e.cancelledAt || e.suggestionState || window !== "open"
@@ -902,7 +901,7 @@ export async function loadCalendarView(
       opensAt:
         signUps.state === "not-open" &&
         !signedUp &&
-        !waiting &&
+        waiting?.kind !== "held" &&
         !e.cancelledAt &&
         !e.suggestionState &&
         mayJoinEvent(access, audienceOf(e))

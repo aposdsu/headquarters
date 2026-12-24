@@ -2,6 +2,8 @@
 
 import { DownloadCsvButton } from "@/components/download-csv-button";
 import { Page } from "@/app/(app)/_shell/page-frame";
+import { TableScroll } from "@/components/ui/table-scroll";
+import { TextCell } from "@/components/ui/text-cell";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import { download } from "./actions";
@@ -43,12 +45,7 @@ export function MemberDetailsView({
           // Placeholder copy, not yet worded by the designer.
           <p className="px-4 py-4 text-fg-muted">No members yet.</p>
         ) : (
-          <div
-            role="region"
-            aria-label="Member details"
-            tabIndex={0}
-            className="overflow-x-auto"
-          >
+          <TableScroll label="Member details">
             <table className="w-full border-collapse text-left">
               <thead className="bg-canvas-subtle">
                 <tr
@@ -78,24 +75,22 @@ export function MemberDetailsView({
                     className="h-11 border-b border-border-muted last:border-b-0"
                   >
                     {row.cells.map((cell, i) => (
-                      <td
+                      <TextCell
                         key={columns[i]}
+                        text={cell}
+                        sticky={i === 0}
                         className={cn(
-                          "px-4 py-1",
+                          "py-1",
                           TYPE.body,
-                          i === 0
-                            ? "sticky left-0 z-10 bg-canvas font-semibold max-md:w-32 max-md:min-w-32"
-                            : "whitespace-nowrap",
+                          i === 0 && "bg-canvas font-semibold",
                         )}
-                      >
-                        {cell}
-                      </td>
+                      />
                     ))}
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
       </section>
     </Page>

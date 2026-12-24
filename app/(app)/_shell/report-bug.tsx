@@ -15,6 +15,7 @@ import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { useOnline } from "@/components/use-online";
+import { saidKeptFirst } from "@/lib/kept-first";
 import { cn, within15s } from "@/lib/utils";
 import { recordingUrl } from "../posthog-loader";
 import { loadBugReport, sendBugReport } from "./report-bug-actions";
@@ -102,6 +103,7 @@ export function ReportBugProvider({ children }: { children: ReactNode }) {
       );
       if (result.ok) {
         clear();
+        if (saidKeptFirst(result)) return;
         toast.success("Report sent. Thanks.", {
           // One at a time: stacked toasts would cover each other's "View it".
           id: "report-sent",

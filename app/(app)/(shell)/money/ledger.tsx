@@ -1,6 +1,13 @@
 "use client";
 
-import { BookOpen, Download, SlidersHorizontal } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  BookOpen,
+  Download,
+  SlidersHorizontal,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -9,7 +16,14 @@ import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
 import { FilterChip } from "@/components/ui/filter-chip";
 import { Select } from "@/components/ui/select";
+import { TableScroll } from "@/components/ui/table-scroll";
+import { TextCell } from "@/components/ui/text-cell";
 import { TYPE } from "@/components/ui/type";
+import {
+  pressed,
+  type LedgerSort,
+  type LedgerSortColumn,
+} from "@/lib/ledger-sort";
 import { money } from "@/lib/money";
 import { dayDate, shortDate } from "@/lib/term-dates";
 import { TABLET_UP, useMedia } from "@/lib/use-media";
@@ -22,6 +36,7 @@ import {
   type BudgetOption,
   type LedgerEntryRow,
 } from "./entry-dialog";
+import { What } from "./what";
 
 // The Ledger tab: money in and out, filtered by dates and category, with the
 // totals and net over everything the filters match. The filters are in the
@@ -42,6 +57,7 @@ export type LedgerView = {
   from: string;
   to: string;
   category: string;
+  sort: LedgerSort;
   start: { from: string; to: string };
   /** Anything in the ledger at all, filters aside. */
   anyEntries: boolean;
@@ -152,6 +168,18 @@ export function Ledger({
         />
       </label>
     </>
+  );
+  const sortButton = (column: LedgerSortColumn, label: string) => (
+    <SortButton
+      label={label}
+      sorted={sortedBy(column, v.sort)}
+      right={column !== "date"}
+      onClick={() => {
+        // The newest first is how it starts, so it isn't in the address.
+        const next = pressed(column, v.sort);
+        go({ sort: next === "date" ? null : next });
+      }}
+    />
   );
   const categoryOptions = [
     { value: ALL, label: "All categories" },
@@ -290,7 +318,7 @@ export function Ledger({
             </button>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <TableScroll>
             <table className="w-full border-collapse text-left">
               <thead className="bg-canvas-subtle">
                 <tr
@@ -299,13 +327,38 @@ export function Ledger({
                     TYPE.label,
                   )}
                 >
-                  <Th className="sticky left-0 bg-canvas-subtle">Date</Th>
-                  <Th>What</Th>
-                  <Th className="text-right lg:hidden">Amount</Th>
-                  <Th>Category</Th>
-                  <Th>Budget</Th>
-                  <Th className="text-right max-lg:hidden">In</Th>
-                  <Th className="text-right max-lg:hidden">Out</Th>
+                  {/* On phones, one column holds what it was for with the
+                      rest under it, so nothing scrolls sideways. */}
+                  <Th
+                    sorted={sortedBy("date", v.sort)}
+                    className="bg-canvas-subtle px-4 md:sticky md:left-0 md:z-10"
+                  >
+                    <span className="flex gap-3">
+                      <span className="md:hidden">What</span>
+                      {sortButton("date", "Date")}
+                    </span>
+                  </Th>
+                  <Th className="max-md:hidden">What</Th>
+                  <Th
+                    sorted={sortedBy("amount", v.sort)}
+                    className="text-right max-md:px-4 lg:hidden"
+                  >
+                    {sortButton("amount", "Amount")}
+                  </Th>
+                  <Th className="max-md:hidden">Category</Th>
+                  <Th className="max-md:hidden">Budget</Th>
+                  <Th
+                    sorted={sortedBy("in", v.sort)}
+                    className="text-right max-lg:hidden"
+                  >
+                    {sortButton("in", "In")}
+                  </Th>
+                  <Th
+                    sorted={sortedBy("out", v.sort)}
+                    className="text-right max-lg:hidden"
+                  >
+                    {sortButton("out", "Out")}
+                  </Th>
                   <Th className="max-lg:hidden">Recorded by</Th>
                 </tr>
               </thead>
@@ -318,7 +371,7 @@ export function Ledger({
                       onClick={() => setOpen(e)}
                       className="cursor-pointer border-b border-border-muted hover:bg-control-hover"
                     >
-                      <td className="sticky left-0 bg-canvas px-4 py-2 whitespace-nowrap">
+                      <td className="px-4 py-2 md:sticky md:left-0 md:z-10 md:bg-canvas md:whitespace-nowrap">
                         <button
                           type="button"
                           onClick={(ev) => {
@@ -327,19 +380,36 @@ export function Ledger({
                           }}
                           className="text-left"
                         >
-                          {dayDate(e.date)}
+                          <What
+                            className="md:hidden"
+                            opens
+                            note={e.note}
+                            about={[
+                              dayDate(e.date),
+                              !v.category && e.category,
+                              e.budgetName,
+                            ]}
+                          />
+                          <span className="max-md:hidden">
+                            {dayDate(e.date)}
+                          </span>
                         </button>
                       </td>
-                      <td className={cn("px-3 py-2 lg:px-4", TYPE.itemTitle)}>
-                        {e.note}
-                      </td>
-                      <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums lg:hidden">
+                      <TextCell
+                        text={e.note}
+                        opens
+                        className={cn(
+                          "px-3 max-md:hidden lg:px-4",
+                          TYPE.itemTitle,
+                        )}
+                      />
+                      <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums max-md:px-4 lg:hidden">
                         {money(out ? -e.amountCents : e.amountCents)}
                       </td>
-                      <td className="px-3 py-2 whitespace-nowrap lg:px-4">
+                      <td className="px-3 py-2 whitespace-nowrap max-md:hidden lg:px-4">
                         {e.category}
                       </td>
-                      <td className="px-3 py-2 whitespace-nowrap lg:px-4">
+                      <td className="px-3 py-2 whitespace-nowrap max-md:hidden lg:px-4">
                         {e.budgetName ?? "–"}
                       </td>
                       <td className="px-4 py-2 text-right whitespace-nowrap tabular-nums max-lg:hidden">
@@ -357,16 +427,16 @@ export function Ledger({
                 <tr className="font-semibold">
                   <th
                     scope="row"
-                    className="sticky left-0 bg-canvas px-4 py-2 text-left"
+                    className="px-4 py-2 text-left md:sticky md:left-0 md:z-10 md:bg-canvas"
                   >
                     Total
                   </th>
-                  <td className="px-3 py-2 lg:px-4" />
-                  <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums lg:hidden">
+                  <td className="max-md:hidden" />
+                  <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums max-md:px-4 lg:hidden">
                     {money(v.netCents)}
                   </td>
-                  <td className="px-3 py-2 lg:px-4" />
-                  <td className="px-3 py-2 lg:px-4" />
+                  <td className="max-md:hidden" />
+                  <td className="max-md:hidden" />
                   <td className="px-4 py-2 text-right whitespace-nowrap tabular-nums max-lg:hidden">
                     {money(v.inCents)}
                   </td>
@@ -377,7 +447,7 @@ export function Ledger({
                 </tr>
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
       </section>
 
@@ -470,16 +540,61 @@ function DateFilter({
   );
 }
 
+type Sorted = "ascending" | "descending" | undefined;
+
+const sortedBy = (column: LedgerSortColumn, sort: LedgerSort): Sorted =>
+  sort === column
+    ? "descending"
+    : sort === `${column}-up`
+      ? "ascending"
+      : undefined;
+
+function SortButton({
+  label,
+  sorted,
+  right,
+  onClick,
+}: {
+  label: string;
+  sorted: Sorted;
+  /** At the right edge of its column, over the figures. */
+  right: boolean;
+  onClick: () => void;
+}) {
+  const Icon = !sorted
+    ? ArrowUpDown
+    : sorted === "ascending"
+      ? ArrowUp
+      : ArrowDown;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "relative flex items-center gap-1 whitespace-nowrap before:absolute before:inset-x-0 before:-inset-y-3 lg:before:hidden",
+        right && "ml-auto",
+        sorted && "text-fg-default",
+      )}
+    >
+      {label}
+      <Icon aria-hidden className="size-3" />
+    </button>
+  );
+}
+
 function Th({
   children,
+  sorted,
   className,
 }: {
   children: ReactNode;
+  sorted?: Sorted;
   className?: string;
 }) {
   return (
     <th
       scope="col"
+      aria-sort={sorted}
       className={cn(
         "h-9 px-3 font-semibold whitespace-nowrap lg:px-4",
         className,

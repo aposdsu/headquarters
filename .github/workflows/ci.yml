@@ -155,9 +155,17 @@ jobs:
       - name: Migrations can land beside main's
         env:
           BASE: ${{ needs.changes.outputs.base }}
+          # Empty outside the merge queue.
+          AHEAD: ${{ github.event.merge_group.base_sha }}
         run: |
           git fetch --no-tags --depth=1 origin "$BASE"
           pnpm db:check "$BASE"
+          # A migration the change ahead in the queue adds isn't on main yet, so
+          # only this notices one that's edited or deleted here.
+          if [ -n "$AHEAD" ] && [ "$AHEAD" != "$BASE" ]; then
+            git fetch --no-tags --depth=1 origin "$AHEAD"
+            pnpm db:check "$AHEAD"
+          fi
       - name: Run agency.json commands
         run: |
           set -euo pipefail
@@ -310,7 +318,7 @@ jobs:
       - id: plan
         env:
           OWN: ${{ steps.own.outputs.base }}
-          MODE: --everything
+          MODE: ${{ inputs.everything && '--everything' || github.event_name == 'merge_group' && '--queue' || '' }}
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/e2e-specs.ts "$OWN" $MODE
 
   # Only the names of these two matter: a green run would otherwise look as if

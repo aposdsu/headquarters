@@ -117,6 +117,8 @@ export const reportBug = defineAction({
   }),
   permission: "any-member",
   feature: "bug-reports",
+  // The recording's address moves on with time, and the page can change.
+  once: ({ key: id, description }) => ({ id, description }),
   run: async ({ tx, actor, input }) => {
     // One report per member at a time, or two at once could both be the fifth.
     await tx.execute(

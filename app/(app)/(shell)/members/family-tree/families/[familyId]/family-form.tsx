@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { startTransition, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { startsAfresh } from "@/components/starts-afresh";
+import { startsAfresh, useStartOver } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { MemberPicker, type PickableMember } from "@/components/member-picker";
@@ -13,6 +13,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass, FieldError } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { plural } from "@/lib/family-tree";
+import { saidKeptFirst } from "@/lib/kept-first";
 import { cn, within15s } from "@/lib/utils";
 import { addFamily, removeFamily, saveFamily } from "../../actions";
 import { NeedsJavaScript } from "../../needs-javascript";
@@ -29,18 +30,18 @@ function OpenFamilyForm({
   family,
   starters,
   lineIds,
-  newId,
 }: {
   family: { id: string; name: string } | null;
   /** Each member who starts a line, and how many are in it. */
   starters: (PickableMember & { size: number })[];
   lineIds: string[];
-  /** Sent with a new family, so sending the form twice makes one. */
-  newId: string;
 }) {
   const router = useRouter();
+  const startOver = useStartOver();
   const [name, setName] = useState(family?.name ?? "");
   const [lines, setLines] = useState(lineIds);
+  // Sent with a new family, so sending the form twice makes one.
+  const [newId] = useState(() => crypto.randomUUID());
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -63,9 +64,19 @@ function OpenFamilyForm({
           : addFamily({ name, lineIds: lines, idempotencyKey: newId }),
       );
       if (result.ok) {
-        toast("Saved.");
+        if (
+          !saidKeptFirst(result, {
+            label: "Edit",
+            onClick: () => router.push(`${LIST}/${newId}`),
+          })
+        ) {
+          toast("Saved.");
+        }
         leaving.saved();
-        router.push(LIST);
+        startTransition(() => {
+          if (!family) startOver();
+          router.push(LIST);
+        });
       } else {
         setErrors(
           result.error === "invalid-input"

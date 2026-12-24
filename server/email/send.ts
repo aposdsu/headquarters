@@ -17,6 +17,7 @@ import {
   googleRequest,
   GoogleRequestFailed,
   GoogleStopped,
+  mayBeDone,
   type GoogleDeps,
 } from "../google/client.ts";
 import { readRefreshToken } from "../google/tokens.ts";
@@ -206,17 +207,21 @@ export async function sendEmails(
       // Google refused this email, or the account can't send, so it reached
       // nobody. One that had its try keeps its record, or it would have another
       // with every delivery.
+      // Unless it may have gone in an earlier try of the same call: then the
+      // record stays as it is, for one that may have reached them.
+      const reachedNobody = !mayBeDone(error);
       const isAboutAccount =
         error instanceof GoogleStopped ||
         (error instanceof GoogleRequestFailed &&
           [401, 403].includes(error.status));
-      if (evenIfStopped && isAboutAccount) {
+      if (evenIfStopped && isAboutAccount && reachedNobody) {
         await db
           .update(emailSends)
           .set({ heldUntil: now() })
           .where(eq(emailSends.id, record.id));
       } else if (
         !before &&
+        reachedNobody &&
         (refusedOneEmail(error) ||
           isAboutAccount ||
           error instanceof GoogleConnectionBroken ||
@@ -237,10 +242,12 @@ export async function sendEmails(
           { properties: { limit: refused.kind, answer: refused.answer } },
         );
       }
-      await db
-        .update(emailSends)
-        .set({ heldUntil: until })
-        .where(eq(emailSends.id, record.id));
+      if (reachedNobody) {
+        await db
+          .update(emailSends)
+          .set({ heldUntil: until })
+          .where(eq(emailSends.id, record.id));
+      }
       throw new OverDailyLimit(until);
     }
     await db

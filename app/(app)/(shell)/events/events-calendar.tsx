@@ -51,6 +51,7 @@ import { COLOR_NAMES, SWATCH_ORDER } from "@/lib/requirement-colors";
 import { TABLET_UP } from "@/lib/use-media";
 import { useReturnFocus } from "@/components/ui/return-focus";
 import { cn, saved, within15s } from "@/lib/utils";
+import { ROOM_NOW } from "@/lib/waiting-words";
 import type { ActionResult } from "@/server/actions/define";
 import type { ViewEntry, ViewName } from "@/server/calendar-period";
 import type { Show } from "@/server/calendar-view";
@@ -1263,7 +1264,7 @@ function ColorMenu({
     <Popover.Root>
       <Popover.Trigger
         aria-label={label}
-        className={buttonClass("invisible", "icon", "size-8")}
+        className={buttonClass("invisible", "icon", "size-8 md:size-8")}
       >
         <Palette aria-hidden />
       </Popover.Trigger>
@@ -1677,7 +1678,7 @@ function ListRow({
           {where}
         </span>
         {/* So nobody opens it looking for a button. */}
-        {entry.opens && (
+        {entry.opens && !entry.waiting && (
           <span className={cn(SMALL, "block text-fg-muted")}>
             Sign-ups open {entry.opens.day}
           </span>
@@ -2926,7 +2927,7 @@ function SubscribedPopover({
       <Dot entry={entry} size="size-2.5" />
     </span>
   );
-  const close = buttonClass("invisible", "icon", "size-8");
+  const close = buttonClass("invisible", "icon", "size-8 md:size-8");
   if (phone) {
     return (
       <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
@@ -3068,6 +3069,8 @@ function EventPopover({
       } else if (action.done) toast.success(action.done);
     });
   };
+  const opens =
+    entry.opens && `Sign-ups open ${entry.opens.day}, ${entry.opens.time}.`;
   const status = entry.suggestion
     ? entry.suggestion === "waiting"
       ? "Waiting for approval."
@@ -3079,11 +3082,16 @@ function EventPopover({
         : entry.waiting?.kind === "held"
           ? `A spot is held for you until ${entry.waiting.until}.`
           : entry.waiting
-            ? `You're ${ordinal(entry.waiting.place)} on the waiting list.`
+            ? [
+                `You're ${ordinal(entry.waiting.place)} on the waiting list.`,
+                entry.action === "sign-up" ? ROOM_NOW : opens,
+              ]
+                .filter(Boolean)
+                .join(" ")
             : entry.action === "join" && entry.waitingCount > 0
               ? `Full. ${entry.waitingCount} ${entry.waitingCount === 1 ? "person is" : "people are"} waiting.`
-              : entry.opens
-                ? `Sign-ups open ${entry.opens.day}, ${entry.opens.time}.`
+              : opens
+                ? opens
                 : entry.window === "locked"
                   ? "Sign-ups are locked."
                   : entry.attendanceLimit !== null
@@ -3124,7 +3132,7 @@ function EventPopover({
             </Link>
             <Popover.Close
               aria-label="Close"
-              className={buttonClass("invisible", "icon", "size-8")}
+              className={buttonClass("invisible", "icon", "size-8 md:size-8")}
             >
               <X aria-hidden />
             </Popover.Close>
