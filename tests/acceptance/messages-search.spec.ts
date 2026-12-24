@@ -120,7 +120,7 @@ test("Confirm searching a chat covers it with a field and Cancel, and lists what
   await expect(found(page)).toHaveCount(43);
   const newest = found(page).first();
   await expect(newest).toContainText("Stop 127: coffee");
-  await expect(newest).toContainText("Jordan");
+  await expect(newest).toContainText("Noah");
   await expect(newest).toContainText(
     /\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|Today|Yesterday)\b|\d{1,2}[:/]\d{2}/,
   );

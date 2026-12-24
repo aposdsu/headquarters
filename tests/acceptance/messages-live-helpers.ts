@@ -141,12 +141,22 @@ export async function browserFor(
   const context = await browser.newContext({
     ...testInfo.project.use,
     baseURL,
-    // Sign-ins are limited per client address.
-    extraHTTPHeaders: {
-      "x-forwarded-for": `10.${[1, 2, 3].map(() => Math.floor(Math.random() * 256)).join(".")}`,
-    },
   });
   contexts.push(context);
+  // Sign-ins are limited per client address, so each browser gets its own, on
+  // requests to HQ only: no real browser sends this header, and the messages
+  // service refuses a file upload that carries it.
+  const address = `10.${[1, 2, 3].map(() => Math.floor(Math.random() * 256)).join(".")}`;
+  await context.route(
+    (url) => url.origin === new URL(baseURL).origin,
+    (route) =>
+      route.fallback({
+        headers: {
+          ...route.request().headers(),
+          "x-forwarded-for": address,
+        },
+      }),
+  );
   await startSession(context, member);
   return { context, page: await context.newPage() };
 }
