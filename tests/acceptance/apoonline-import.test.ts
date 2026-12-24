@@ -840,6 +840,25 @@ describe("PNM class", () => {
     const c = await classes(w);
     expect(await c.profile(await idOf(w, first))).toBe("Fall 1987");
   });
+
+  it("Confirm importing the export again leaves an officer's correction of a PNM class in place", async () => {
+    const w = await world();
+    const term = await w.insert(w.s.terms, fall2019);
+    const row = classOf("Fall 1987");
+    await w.importIt([row]);
+    const id = await idOf(w, row);
+    await w.insert(w.s.admins, { memberId: w.inviter.id });
+    const { correctPnmClass } = await load("@root/server/actions/pnm-class.ts");
+    const corrected = await correctPnmClass(
+      w.db,
+      { memberId: w.inviter.id },
+      { memberId: id, correction: { termId: term.id } },
+    );
+    expect(corrected.ok, JSON.stringify(corrected)).toBe(true);
+    expect(await w.importIt([row])).toMatchObject({ data: { updated: 1 } });
+    const c = await classes(w);
+    expect(await c.profile(id)).toBe("Fall 2019");
+  });
 });
 
 describe("The apoonline-import switch", () => {

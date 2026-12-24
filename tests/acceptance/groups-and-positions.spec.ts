@@ -2,6 +2,8 @@ import type { Page, TestInfo } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { grants, rolePermissions, roles } from "../../server/db/schema.ts";
 import { shortDate } from "../../lib/term-dates.ts";
+import { getChapterSettings } from "../../server/chapter-settings.ts";
+import { chapterToday } from "../../server/chapter-time.ts";
 import { seedGroups, seedTerms } from "../../server/db/seed.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
@@ -915,7 +917,7 @@ test("Confirm removing a holder says what they lose this term, or that nothing c
   };
   await asks(
     now.lastName,
-    `They lose what ${position} gives them now, and their profile no longer shows they held it in Fall 2026.`,
+    `They lose what ${position} gives them now. Their profile still shows they held it in Fall 2026, with the dates, unless they were added by mistake.`,
   );
   await asks(
     next.lastName,
@@ -926,6 +928,64 @@ test("Confirm removing a holder says what they lose this term, or that nothing c
     [id],
   );
   expect(rows).toHaveLength(2);
+  await deleteGroup(page, url);
+});
+
+test("Confirm taking someone off this term's holders leaves the dates on their profile's timeline and the position's page, unless they were added by mistake", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.admin);
+  const t = tag();
+  const [held, mistake] = [
+    await makeMember({ lastName: `Kp${t}` }),
+    await makeMember({ lastName: `Ms${t}` }),
+  ];
+  const position = `Warden ${t}`;
+  const url = await groupWith(page, `Kept ${t}`, [position]);
+  const id = await positionId(position);
+  const db = getDb();
+  const { timeZone } = await getChapterSettings(db);
+  const today = chapterToday(timeZone);
+  const from = "2026-10-02";
+  await db.$client.query(
+    "insert into position_holders (position_id, member_id, term_id, held_from) values ($1, $2, $4, $5), ($1, $3, $4, $5)",
+    [id, held.id, mistake.id, THIS_TERM, from],
+  );
+  // The year is said once when both days are in it.
+  const start = today.startsWith("2026") ? "Oct 2" : "Oct 2, 2026";
+  const dates = `${start} to ${shortDate(today)}`;
+  const positionUrl = await openPosition(page, url, position);
+
+  const takeOff = async (lastName: string, byMistake: boolean) => {
+    await click(page.getByRole("button", { name: `Remove Pat ${lastName}` }));
+    const confirm = dialog(page);
+    const box = confirm.getByRole("checkbox", {
+      name: "They were added by mistake",
+    });
+    await expect(box).not.toBeChecked();
+    if (byMistake) await click(box);
+    await click(confirm.getByRole("button", { name: "Remove" }));
+    await expect(confirm).toBeHidden();
+  };
+  await takeOff(held.lastName, false);
+  await takeOff(mistake.lastName, true);
+
+  await page.goto(positionUrl);
+  await expect(main(page)).toContainText(`Pat ${held.lastName}`);
+  await expect(main(page)).toContainText(dates);
+  await expect(main(page)).not.toContainText(mistake.lastName);
+  await shot(page, testInfo, "position-page-ended-holder");
+
+  const timeline = page.getByRole("region", { name: "Timeline", exact: true });
+  await page.goto(`/members/${held.id}`);
+  await expect(timeline).toContainText(position);
+  await expect(timeline).toContainText(dates);
+  await shot(page, testInfo, "timeline-ended-holding");
+
+  await page.goto(`/members/${mistake.id}`);
+  await expect(timeline).toContainText("Joined the chapter");
+  await expect(timeline).not.toContainText(position);
   await deleteGroup(page, url);
 });
 
@@ -1055,7 +1115,7 @@ test("Confirm taking people off positions this term asks before saving, saying w
 
     const confirm = saveQuestion(page);
     await expect(confirm).toContainText(
-      "They lose what the position gives them now, and their profile no longer shows they held it in Fall 2026.",
+      "They lose what the position gives them now. Their profile still shows they held it in Fall 2026, with the dates, unless they were added by mistake.",
     );
     const rows = confirm.getByRole("listitem");
     await expect(rows).toHaveCount(3);
