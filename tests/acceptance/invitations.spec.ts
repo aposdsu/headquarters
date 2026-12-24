@@ -496,6 +496,9 @@ for (const { when, days } of [
     await expect(row.getByRole("button")).toHaveCount(1);
     await click(row.getByRole("button", { name: `More for ${person.name}` }));
     await expect(page.getByRole("menuitem")).toHaveText(["Change email"]);
+    // Closed, so the check after the test reads the page and not behind a menu.
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
   });
 }
 
@@ -797,7 +800,8 @@ test("Confirm each Not sent invitation says on which day it wasn't sent and why"
   // Someone who may see removed members is told when that was why.
   await grantOnly(officer.id, "remove-members");
   const due = new Date(Date.now() - 2 * DAY);
-  const longAgo = new Date(Date.now() - 10 * DAY);
+  // Over the 30 days HQ goes on trying to send one.
+  const longAgo = new Date(Date.now() - 40 * DAY);
 
   const removed = await invitationDue(officer, `Removed${t}`, due);
   await change(removed.id, { removedAt: new Date() });
@@ -814,8 +818,8 @@ test("Confirm each Not sent invitation says on which day it wasn't sent and why"
   await nameless.send();
   await change(nameless.id, { email: nameless.email });
 
-  const ranOut = await invitationDue(officer, `Late${t}`, longAgo);
-  await ranOut.send();
+  const tooLate = await invitationDue(officer, `Late${t}`, longAgo);
+  await tooLate.send();
 
   // It went out, then an officer with invitations switched off corrected the
   // address.
@@ -854,7 +858,10 @@ test("Confirm each Not sent invitation says on which day it wasn't sent and why"
     ],
     [bouncing, `Not sent ${shortDate(due)}. Their email was bouncing.`],
     [nameless, `Not sent ${shortDate(due)}. They had no email that day.`],
-    [ranOut, `Not sent ${shortDate(longAgo)}. Their link had run out.`],
+    [
+      tooLate,
+      `Not sent ${shortDate(longAgo)}. HQ stopped trying after 30 days.`,
+    ],
     [moved, "Their email was changed, so the old invitation stopped."],
     [unknown, `Not sent ${shortDate(due)}.`],
   ] as const) {
