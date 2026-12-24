@@ -55,7 +55,7 @@ async function between(browser: Browser, testInfo: TestInfo, groups = 1) {
     await liveMember(),
     await liveMember(),
   ];
-  const chats = [];
+  const chats: { id: string; name: string }[] = [];
   for (let i = 0; i < groups; i += 1) {
     const chat = await liveChat(me, bob, cy);
     chats.push({ id: chat.id, name: chat.groupName });
@@ -142,7 +142,7 @@ test("Confirm a mute until tomorrow ends at 8 AM over a clock change, and a mute
   await choose(page, chat, /^Mute\b/);
   await expect(dialog(page)).toContainText("Sun, Mar 14 at 8:00 AM");
   await click(dialog(page).getByRole("button", { name: /^Until tomorrow/ }));
-  await expect(toast(page, "Muted until 8:00 AM.")).toBeVisible();
+  await expect(toast(page, "Muted until tomorrow at 8:00 AM.")).toBeVisible();
   await choose(page, chat, /^Unmute/);
   await expect(row(page, chat)).not.toHaveAccessibleName(/Muted/);
 
@@ -197,7 +197,8 @@ test("Confirm an archived chat is under Archived until someone writes, or stays 
 test("Confirm a chat can be marked unread and read, and Mark all read can be undone", async ({
   browser,
 }, testInfo) => {
-  const { chats, mine, writes } = await between(browser, testInfo, 2);
+  // The filters show only with more than 8 chats.
+  const { chats, mine, writes } = await between(browser, testInfo, 9);
   const [quiet, loud] = [chats[0]!.name, chats[1]!.name];
   await choose(mine, quiet, /^Mark as unread/);
   await expect(row(mine, quiet)).toHaveAccessibleName(/Marked as unread/);
@@ -208,6 +209,9 @@ test("Confirm a chat can be marked unread and read, and Mark all read can be und
   await choose(mine, quiet, /^Mark as unread/);
   await writes(1, "News");
   await expectCount(mine, 2);
+  // It's offered only while the list shows what's unread.
+  await expect(button(mine, "Mark all read")).toHaveCount(0);
+  await click(button(mine, "Unread"));
   await click(button(mine, "Mark all read"));
   await expect(toast(mine, "All marked as read.")).toBeVisible();
   await expectCount(mine, 0);
@@ -298,28 +302,34 @@ test("Confirm a swiped row shows its actions, and past halfway Unread or Archive
   await expect(row(mine, name)).toHaveCount(0);
 });
 
-test("Confirm /silent and pressing and holding Send both ask, then send without a notification", async ({
+test("Confirm /silent sends at once without a notification, and pressing and holding Send asks first", async ({
   browser,
 }, testInfo) => {
   const { chats, mine, theirs } = await between(browser, testInfo);
   const { id, name } = chats[0]!;
   await openChat(mine, id, name);
   const question = dialog(mine);
-  const quietly = question.getByRole("button", { name: "Send silently" });
+  const marked = mine.getByText("Sent without a notification", { exact: true });
+
+  await write(mine, name, "/silent");
+  await expect(
+    mine.getByText("Write your message after /silent."),
+  ).toBeVisible();
 
   await write(mine, name, "/silent Late night note");
-  await expect(question).toContainText("Send without a notification?");
-  await shot(mine, testInfo, "messages-silent-question");
-  await click(quietly);
   await expect(said(mine, "Late night note")).toBeVisible();
+  await expect(marked).toBeVisible();
+  await expect(question).toHaveCount(0);
 
   await box(mine, name).fill("Another quiet one");
   await button(mine, "Send").hover();
   await mine.mouse.down();
   await expect(question).toContainText("Send without a notification?");
   await mine.mouse.up();
-  await click(quietly);
+  await shot(mine, testInfo, "messages-silent-question");
+  await click(question.getByRole("button", { name: "Send quietly" }));
   await expect(said(mine, "Another quiet one")).toBeVisible();
+  await expect(marked.last()).toBeVisible();
 
   await theirs.goto("/messages");
   await expect(row(theirs, name)).toHaveAccessibleName(/2 unread/);
@@ -341,6 +351,9 @@ test("Confirm the first message ever asks once whether to turn notifications on"
   await expect(button(mine.page, "Turn on")).toBeVisible();
   await shot(mine.page, testInfo, "messages-push-question");
   await click(button(mine.page, "Not now"));
+  await expect(
+    toast(mine.page, "You can turn them on in Message settings."),
+  ).toBeVisible();
   await expect(question).toHaveCount(0);
 
   await send(mine.page, bob.name, "And again");
