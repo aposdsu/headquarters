@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { now } from "@/server/clock.ts";
 import type { Area, Line } from "../line.ts";
 import type { World } from "../world.ts";
 
@@ -163,7 +164,7 @@ const setUpLink: Line = {
       name: "new-system-admin@example.test",
       email: "new-system-admin@example.test",
       setupLinkHash: createHash("sha256").update(SETUP_TOKEN).digest("hex"),
-      setupLinkExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      setupLinkExpiresAt: new Date(now().getTime() + 24 * 60 * 60 * 1000),
     }),
   input: () => SETUP_TOKEN,
   call: async (_w, _asker, token) => {
