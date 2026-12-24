@@ -29,9 +29,11 @@ async function termRows(client: Client) {
     startsOn: string;
     endsOn: string;
     isCurrent: boolean;
+    requirementsStartOn: string | null;
   }>(
     `select id, name, starts_on::text as "startsOn", ends_on::text as "endsOn",
-            is_current as "isCurrent"
+            is_current as "isCurrent",
+            requirements_start_on::text as "requirementsStartOn"
      from terms order by starts_on`,
   );
   return result.rows;

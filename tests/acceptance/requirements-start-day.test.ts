@@ -171,6 +171,22 @@ async function world({ startDay }: { startDay?: string } = {}) {
     requirementId: percentage,
     amount: 1,
   });
+  // Enough meetings still to come that missing that one can be made up.
+  for (let day = 1; day <= 9; day++) {
+    const later = at(`2027-05-0${day}`, "18:00");
+    const open = await insert(s.events, {
+      title: `Later meeting ${day}`,
+      startsAt: later,
+      endsAt: new Date(later.getTime() + 3_600_000),
+    });
+    await db.insert(s.eventCredits).values({
+      eventId: open.id,
+      kind: "attending",
+      position: 0,
+      requirementId: percentage,
+      amount: 1,
+    });
+  }
 
   const { memberProgress } = await load("@root/server/progress.ts");
   /** One member's standing on each of the three requirements. */
