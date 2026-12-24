@@ -72,7 +72,14 @@ export function Quoted({
     mine && "self-end",
     TYPE.small,
   );
-  if ("why" in quoted) return <span className={look}>{quoted.why}</span>;
+  const answers = <span className="sr-only">In reply to </span>;
+  if ("why" in quoted)
+    return (
+      <span className={look}>
+        {answers}
+        <span>{quoted.why}</span>
+      </span>
+    );
   return (
     <button
       type="button"
@@ -83,6 +90,7 @@ export function Quoted({
         "relative focus-inside hover:bg-control-hover focus-visible:z-1",
       )}
     >
+      {answers}
       {`${quoted.from}: ${quoted.words}`}
     </button>
   );

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import replies from "@/app/(app)/(shell)/messages/_parts/replies";
 import { createModel } from "@/app/(app)/(shell)/messages/model";
-import type { Command } from "@/lib/messages/contract";
+import type { Command, MessagesEvent } from "@/lib/messages/contract";
 import { CHATS, createStandIn, MEMBERS } from "@/lib/messages/stand-in";
 
 // Going to a message further back, coming back to the newest, and quotes that
@@ -124,6 +125,41 @@ describe("going to a message", () => {
     expect(room().goesTo).toEqual({ id: null, turn });
   });
 
+  it("stays further back when another can't be gone to, also after a new connection", async () => {
+    const { service, model, room, texts, goTo } = await begin();
+    await goTo(40);
+    void model.loadNewer(CHAT);
+    await settle();
+    const before = room();
+    expect(before.newer).toBe("more");
+    const went = model.goTo(CHAT, "nothing-by-this-id");
+    await settle();
+    expect(await went).toBe(false);
+    expect(room()).toEqual(before);
+
+    service.behave({ lost: "reconnecting" });
+    await settle();
+    service.behave({ lost: null });
+    await settle();
+    // The place it was at is what's loaded again.
+    expect(room()).toMatchObject({ newer: "more", goesTo: before.goesTo });
+    expect(texts()).toEqual(
+      Array.from({ length: 51 }, (_, i) => words(15 + i)),
+    );
+  });
+
+  it("leaves no old New line to stop at on the way to the newest", async () => {
+    const { model, room, idOf, goTo } = await begin();
+    model.read(CHAT, room().items.at(-1)!.id);
+    await settle();
+    // Read by now, and still drawn.
+    model.markNew(CHAT, idOf(100));
+    await goTo(40);
+    model.goToNewest(CHAT);
+    await settle();
+    expect(room()).toMatchObject({ newer: "none", newFrom: null });
+  });
+
   it("isn't moved by a new connection, and has the newest once the reader is there", async () => {
     const { service, model, room, texts, goTo } = await begin();
     await goTo(40);
@@ -184,5 +220,43 @@ describe("a quote and the pinned message", () => {
       quote: { state: "deleted", messageId },
       pinned: null,
     });
+  });
+});
+
+describe("replying", () => {
+  const replying = async () => {
+    const all = await begin();
+    const stop = replies.start(all.model);
+    const [message] = all.room().items.filter((one) => one.kind === "message");
+    const at = { chat: all.model.state.chats[CHAT]!, model: all.model };
+    const reply = replies.swipeRight({ ...at, message: message! } as never);
+    reply!.choose();
+    const sendsWith = () => replies.sendsWith(at as never);
+    expect(sendsWith()).toEqual({ replyTo: message!.id });
+    return { ...all, stop, sendsWith, n: message!.n };
+  };
+
+  it("ends when the member deletes the chat for themselves", async () => {
+    const { model, stop, sendsWith } = await replying();
+    void model.ask({ type: "delete-chat", chatId: CHAT });
+    await settle();
+    expect(sendsWith()).toBeNull();
+    stop();
+  });
+
+  it("ends when they did so on another device while this one heard nothing", async () => {
+    const { service, stop, sendsWith, n } = await replying();
+    const listed = async (upTo: number) => {
+      const cleared = [{ chatId: CHAT, upTo }];
+      const event = { type: "list", requestId: "another", cleared };
+      service.tell(MEMBERS.maya, event as MessagesEvent);
+      await settle();
+    };
+    // The message came after what they deleted then.
+    await listed(n - 1);
+    expect(sendsWith()).not.toBeNull();
+    await listed(n);
+    expect(sendsWith()).toBeNull();
+    stop();
   });
 });

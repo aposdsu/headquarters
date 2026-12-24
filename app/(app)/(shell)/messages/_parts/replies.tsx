@@ -74,8 +74,20 @@ function ReplyingTo({ chat, box }: { chat: ChatView; box: Box }) {
 
 export default {
   start: (model) =>
-    // Edited or deleted meanwhile: its old words leave the screen here too.
     model.onEvent((event) => {
+      // This member deleted the chat for themselves, here or on another device:
+      // nothing said until then can be answered.
+      const cleared =
+        event.type === "list"
+          ? (event.cleared ?? [])
+          : event.type === "changed" && event.chat?.you.deleted
+            ? [{ chatId: event.chatId, upTo: Infinity }]
+            : [];
+      for (const { chatId, upTo } of cleared) {
+        const replying = replyingIn(model.state)[chatId];
+        if (replying && replying.message.n <= upTo) set(model, chatId, null);
+      }
+      // Edited or deleted meanwhile: its old words leave the screen here too.
       const now =
         event.type === "changed"
           ? event.messages

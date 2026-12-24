@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { hasTwoPanes } from "../../_shell/side-column-room";
+import { HOLD_MS } from "./message-options";
 import { EDGE } from "./use-drag";
 
 // A finger taking one message to the right, such as to reply to it. It comes
@@ -34,7 +35,7 @@ export function useSwipeRight(
   useEffect(() => {
     const el = row.current;
     if (!el || !enabled) return;
-    let from: { id: number; x: number; y: number } | null = null;
+    let from: { id: number; x: number; y: number; at: number } | null = null;
     let moving = false;
     let far = false;
     let settling: ReturnType<typeof setTimeout> | undefined;
@@ -52,7 +53,7 @@ export function useSwipeRight(
       if (e.pointerType !== "touch" || !e.isPrimary) return;
       // From a phone's left edge, a swipe goes back to the list.
       if (!hasTwoPanes() && e.clientX < EDGE) return;
-      from = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      from = { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp };
       moving = far = false;
     };
     const move = (e: PointerEvent) => {
@@ -61,7 +62,9 @@ export function useSwipeRight(
       if (!moving) {
         const along = Math.abs(e.clientY - from.y);
         if (Math.hypot(across, along) < STILL) return;
-        if (across < along * 1.5) return void (from = null);
+        // Held first, it has opened the message's options.
+        const held = e.timeStamp - from.at >= HOLD_MS;
+        if (held || across < along * 1.5) return void (from = null);
         moving = true;
         reset();
         el.style.transition = "none";

@@ -27,7 +27,7 @@ import { useMessages, useModel, useNow, useParts, useTools } from "./context";
 import { Message } from "./message";
 import { MessageBox } from "./message-box";
 import type { Room, Unsent } from "./model";
-import { rowsOf, type Row } from "./rows";
+import { readUpTo, rowsOf, type Row } from "./rows";
 import {
   ConnectionBand,
   CouldNotLoad,
@@ -302,8 +302,9 @@ function Talk({
   const read = useCallback(() => {
     const el = box.current;
     if (!el || !open || !looking()) return;
-    const { unread = 0, markedUnread = false } =
-      model.state.chats[chatId]?.you ?? {};
+    const chat = model.state.chats[chatId];
+    const { unread = 0, markedUnread = false } = chat?.you ?? {};
+    readTo.current = readUpTo(chat, readTo.current);
     if (!unread && !markedUnread) return;
     // The last row whose end is in sight.
     const edge = el.getBoundingClientRect().bottom + AT_END;
@@ -343,6 +344,8 @@ function Talk({
         block: "center",
         behavior: near && !calm() ? "smooth" : "auto",
       });
+      // The quote or the bar that led here may leave the page.
+      target.focus({ preventScroll: true });
       at.placed = true;
     } else if (goes) {
       // At the first new message, or at the end when nothing is.
