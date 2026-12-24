@@ -75,6 +75,10 @@ When nobody can sign in to change a feature switch, a developer runs the switch 
 
 `<who>` is a group, position, account type or member by name (a member by full name or email). Write `group:Testers`, `position:...`, `type:...` or `member:...` when a name could be more than one of them. A name that isn't in the fixed list, or a person who can't be found, is refused and nothing changes. People see a change within a minute, and each one goes in the audit log as made by a developer. Who is in the Testers group is chosen in Groups and positions.
 
+### Going back a version
+
+When a new version breaks the live site, follow [Put the version before back](docs/runbooks/go-back-a-version.md).
+
 ### Restoring a backup
 
 Every night `.github/workflows/backup.yml` dumps the production database, encrypts it and uploads it to the private backup bucket, which deletes backups after 30 days (`docs/adr/0005`). The same run then downloads the backup and restores it into a throwaway database, so each night's run checks that backup restores. To run it now, open **Actions › backup › Run workflow**. The daily sweep reports to error tracking when the newest backup is more than 48 hours old.
