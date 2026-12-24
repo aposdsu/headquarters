@@ -8,8 +8,10 @@ import {
   readChatSettings,
   readWhatChatIsFor,
   saveChapterChatDetails,
+  setChapterChatAdmin,
   setChapterChatEarlier,
   setChapterChatPeople,
+  setChapterChatPermission,
   undoDeleteChapterChat,
 } from "@/server/actions/chapter-chats";
 import { getDb } from "@/server/db";
@@ -40,6 +42,14 @@ export async function makeChat(input: unknown) {
 
 export async function changeWhoChatIsFor(input: unknown) {
   return setChapterChatPeople(getDb(), await getRequestActor(), input);
+}
+
+export async function changeWhoCan(input: unknown) {
+  return setChapterChatPermission(getDb(), await getRequestActor(), input);
+}
+
+export async function changeGroupAdmin(input: unknown) {
+  return setChapterChatAdmin(getDb(), await getRequestActor(), input);
 }
 
 export async function letNewPeopleSeeEarlier(input: unknown) {

@@ -3,17 +3,19 @@ import { z } from "zod";
 import type { Audience } from "../../lib/audience.ts";
 import { letsFrom, may } from "../../lib/messages/may.ts";
 import { NOBODY_CAN, tooManySays } from "../../lib/messages/chapter-chats.ts";
-import { LIMITS } from "../../lib/messages/shapes.ts";
+import { LIMITS, thing, whoMay } from "../../lib/messages/shapes.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { formatChapterTime } from "../chapter-time.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { chatMembers, chats } from "../db/schema.ts";
 import { holdMembership } from "../members/lock.ts";
+import { loadNamesOrFormer } from "../members/name.ts";
 import {
   allThere,
   audienceChoices,
   changeAudience,
+  changeSetting,
   chatSettings,
   followChapterChats,
   holdWhoWouldFollow,
@@ -32,10 +34,12 @@ import { lockPeople, saveChat, type NewLine } from "../messages/chats.ts";
 import { tellNow } from "../messages/jobs.ts";
 import { loadAccess } from "../permissions/check.ts";
 import {
+  accessNow,
   defineAction,
   defineRead,
   Forbidden,
   InvalidInput,
+  lockLastAdminCheck,
   NotFound,
   type Action,
 } from "./define.ts";
@@ -43,10 +47,15 @@ import { refuseSendingOff } from "./messages.ts";
 
 // The chapter's chats, for groups, positions and account types. Unlike what
 // members do with groups of their own, every change is in the audit log.
+//
+// What works out people from groups, positions and account types first takes
+// the lock that every change to those takes, so neither misses the other. It
+// comes before the members' rows and the lock on who's in chats, as it does there.
 
 const id = z.uuid().lowercase();
 const some = z.array(id).max(500);
 const chosen = { accountTypeIds: some, groupIds: some, positionIds: some };
+const NOBODY: Audience = { accountTypeIds: [], groupIds: [], positionIds: [] };
 const name = z
   .string()
   .trim()
@@ -64,10 +73,7 @@ const record = (
 });
 
 /** What was chosen, each once, refused when it's nothing or no longer there. */
-async function audienceFrom(
-  tx: Database,
-  input: Audience,
-): Promise<Audience | "everyone"> {
+async function audienceFrom(tx: Database, input: Audience): Promise<Audience> {
   const audience = {
     accountTypeIds: [...new Set(input.accountTypeIds)],
     groupIds: [...new Set(input.groupIds)],
@@ -80,8 +86,12 @@ async function audienceFrom(
       "audience",
       "Something you chose was deleted. Check who's in it, then try again.",
     );
-  return wholeChapterOr(tx, audience);
+  return audience;
 }
+
+/** The same for whom a chat is for, which can be every current member. */
+const chatIsFor = async (tx: Database, input: Audience) =>
+  wholeChapterOr(tx, await audienceFrom(tx, input));
 
 /** Counts everyone it's for, with an account or not, so it can't outgrow the limit as they join. */
 function refuseTooMany({
@@ -113,6 +123,9 @@ const create = defineAction({
   permission: "manage-chapter-chats",
   feature: "messages",
   run: async ({ tx, actor, input }) => {
+    await lockLastAdminCheck(tx);
+    // Who may was checked before the wait.
+    await accessNow(tx, actor, "manage-chapter-chats");
     /** The chat a first try made, if this is a second. */
     const madeBefore = async () => {
       const [chat] = await tx
@@ -132,7 +145,7 @@ const create = defineAction({
     // Before anything is refused: what was chosen may have been deleted since.
     const first = await madeBefore();
     if (first) return first;
-    const audience = await audienceFrom(tx, input);
+    const audience = await chatIsFor(tx, input);
     // The members' rows before the lock on who's in chats, as everywhere.
     await holdMembership(tx, (await whoWouldJoin(tx, audience)).memberIds);
     await lockPeople(tx);
@@ -213,11 +226,12 @@ export const setChapterChatPeople = defineAction({
   permission: "any-member",
   feature: "messages",
   run: async ({ tx, actor, input }) => {
+    await lockLastAdminCheck(tx);
     // Held before the lock `theirChat` takes; who may ask is checked there.
     const wanted = await wholeChapterOr(tx, input);
     await holdMembership(tx, (await whoWouldJoin(tx, wanted)).memberIds);
     const chat = await theirChat(tx, actor.memberId, input.chatId);
-    const audience = await audienceFrom(tx, input);
+    const audience = await chatIsFor(tx, input);
     await refuseSecondMain(tx, audience === "everyone", chat.id);
     refuseTooMany(await whoWouldJoin(tx, audience));
     const changed = await changeAudience(tx, chat, audience, actor.memberId);
@@ -225,6 +239,73 @@ export const setChapterChatPeople = defineAction({
   },
   audit: (_input, chat) =>
     chat.changed ? record("Changed who's in a chapter chat", chat) : null,
+});
+
+/** Changes who can do one thing in a chat. */
+export const setChapterChatPermission = defineAction({
+  name: "chapter-chats.set-permission",
+  // The three lists count only for "some".
+  input: z.object({ chatId: id, permission: thing, allows: whoMay, ...chosen }),
+  permission: "any-member",
+  feature: "messages",
+  run: async ({ tx, actor, input }) => {
+    await lockLastAdminCheck(tx);
+    const chat = await theirChat(tx, actor.memberId, input.chatId);
+    const { permission, allows } = input;
+    const says = await changeSetting(
+      tx,
+      chat,
+      permission,
+      allows,
+      allows === "some" ? await audienceFrom(tx, input) : NOBODY,
+    );
+    return { id: chat.id, name: chat.name, says };
+  },
+  audit: (_input, chat) => (chat.says ? record(chat.says, chat) : null),
+});
+
+/** Makes someone in a chat one of its group admins, or stops them being one while another stays. */
+export const setChapterChatAdmin = defineAction({
+  name: "chapter-chats.set-admin",
+  input: z.object({ chatId: id, memberId: id, isAdmin: z.boolean() }),
+  permission: "any-member",
+  feature: "messages",
+  run: async ({ tx, actor, input }) => {
+    const chat = await theirChat(tx, actor.memberId, input.chatId);
+    const people = await tx
+      .select()
+      .from(chatMembers)
+      .where(and(eq(chatMembers.chatId, chat.id), isNull(chatMembers.leftAt)));
+    const them = people.find((p) => p.memberId === input.memberId);
+    if (!them) throw new NotFound("That person");
+    const { memberId } = them;
+    const name =
+      (await loadNamesOrFormer(tx, [memberId])).get(memberId)?.name ?? "";
+    const result = { memberId, name, chat: chat.name ?? "" };
+    if (them.isAdmin === input.isAdmin) return { ...result, changed: false };
+    if (!input.isAdmin && people.filter((p) => p.isAdmin).length === 1)
+      throw new InvalidInput(
+        "memberId",
+        "A chat needs a group admin. Choose another one first.",
+      );
+    await tx
+      .update(chatMembers)
+      .set({ isAdmin: input.isAdmin })
+      .where(eq(chatMembers.id, them.id));
+    await saveChat(tx, chat.id);
+    return { ...result, changed: true };
+  },
+  audit: ({ isAdmin }, { memberId, name, chat, changed }) =>
+    changed
+      ? {
+          summary: isAdmin
+            ? `Added a group admin to the chapter chat ${chat}`
+            : `Removed a group admin of the chapter chat ${chat}`,
+          recordType: "member",
+          recordId: memberId,
+          recordName: name,
+        }
+      : null,
 });
 
 /** Lets people who join from now on see what was said since this was turned on, or stops that. */
@@ -287,6 +368,7 @@ export const undoDeleteChapterChat = defineAction({
   permission: "any-member",
   feature: "messages",
   run: async ({ tx, actor, input }) => {
+    await lockLastAdminCheck(tx);
     await holdWhoWouldFollow(tx, input.chatId);
     await lockPeople(tx);
     const [chat] = await tx
@@ -366,7 +448,9 @@ export const saveChapterChatDetails = defineAction({
         inChat: true,
         isAdmin: me.isAdmin,
         maySend: true,
-        lets: letsFrom(chat.permissions, me.isAdmin, () => false),
+        lets: letsFrom(chat.permissions, me.isAdmin, (one) =>
+          me.reachedBy.includes(one),
+        ),
       },
       {
         kind: "chapter",

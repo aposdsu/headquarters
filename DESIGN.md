@@ -3136,6 +3136,12 @@ Designed 2026-12-04: the boxes the System page (see Screens designed so far) gai
    - **When the key that protects the saved sign-ins is missing or wrong** (Google connection): a danger flash at the top of the box, 16px inside it, with the same first line, "HQ can't use any of its Google accounts right now." The system admin's second line: "`GOOGLE_TOKEN_ENCRYPTION_KEY` is missing or wrong in HQ's settings on Vercel. Put back the copy from the password manager, then redeploy. If there's no copy, HQ's environment variables guide says how to make a new one, and then an admin reconnects each account." The muted line about reconnecting isn't shown. An admin's second line is the Google connection page's, without the setting's name.
 6. **Backups** (as in Screens designed so far › System page).
    - After it, **Push notifications,** only while something is wrong (Stopped work).
+   - **Messages** (only while Messages is on for anyone), after Backups and before Push notifications, so on desktop it's in the left column. Title "Messages", aside "Cloudflare Workers free plan", a meter each for "Requests", "Rows written", "Rows read", "Run time" and "Storage", as the last daily check read them.
+     - Figures: "80,000 of 100,000"; run time is counted in Cloudflare's own unit, "1,200 of 13,000 GB-seconds"; storage as File storage shows it. The note is "Counted for Mar 14" (the UTC day), and on storage "No daily reset".
+     - **A number HQ doesn't ask for yet** (run time and storage, whose names Cloudflare doesn't document): the name, a default "Not checked" label and, in small `fg-muted`, "HQ doesn't read this number yet. Cloudflare's dashboard shows it." No bar and no button.
+     - **One Cloudflare didn't give:** "Couldn't read", "Cloudflare didn't answer. The rest of this page still works.", then "HQ asks again tomorrow morning."
+     - **Instead of the meters:** "The first numbers come with the next morning's check.", or "HQ couldn't read Cloudflare's numbers. It asks again every morning." Without the token: "HQ can't read Cloudflare's numbers yet.", then for the system admin "It needs `CLOUDFLARE_ANALYTICS_TOKEN` in HQ's settings on Vercel, then a redeploy. Messages works without it.", and for an admin "Only the system admin can set that up. Messages works without it."
+     - **In the summary,** as attention, after the backups' lines: "Messages is at or near a free limit", or "Couldn't read what Messages used".
 7. **Jobs that keep failing** (2026-12-23), for the system admin only: an admin who can see the page gets neither the box nor its line in the summary. It's work HQ gave up trying through the day, so only the daily work still tries it. No aside. It's always there, so the system admin can see that nothing is failing.
    - **A row** for each job, the one queued first on top, with `circle-alert` in `fg-muted`: the work in item title type ("Updating an event in Google Calendar"), then in small `fg-muted` "Queued Mar 14 at 9:20 AM · Failed 7 times" (the year too when it isn't this one: "Mar 14, 2026 at 9:20 AM"), and on its own line "Last error: Google answered 503." The row isn't a link and has no button: HQ tries again by itself.
    - **The error** is cut with "…" at the first word that could be private. When nothing is left before the cut: "Its error isn't shown, because it may say something private." None saved: "No error was saved."
@@ -3188,7 +3194,7 @@ Designed 2026-12-04: the boxes the System page (see Screens designed so far) gai
    - **PostHog is dropping error reports** because the month's free amount is used up: PostHog's second line reads, in `attention-fg`, "PostHog dropped an error report on Mar 12. The month's free amount was used up, so new ones may not reach it until its month starts again." In the summary, as attention: "PostHog dropped an error report on Mar 12". The date is the latest one's, and both go 31 days after it, when PostHog's month has started again whatever day it starts on. There's no warning on other pages: nothing members do is affected.
 
 - **What needs a look, at the top.** Under the header's "Read when…" line, 16px above the first box, one summary so a problem never waits seven boxes down a phone:
-  - Something needs a look: an attention flash, "3 things need a look", listing each as a link that scrolls to its row, in the boxes' order: "Emails run out around 8 PM", "File storage is 86% used", "Sending account disconnected" (and "Files account disconnected", "Files account connected as the wrong account", "Sending account needs reconnecting", as a danger, when HQ has no permission to send, "Google accounts not working" in place of one for each account when none can be used, the lines in Stopped work, "Compute hours run out Mar 24", "Data transfer runs out Mar 24", "Data transfer used up until Apr 1", "Background jobs run out around 8 PM", "Background jobs used up until 4:00 PM", "File storage is over the free limit", "Backup overdue", and for a meter that couldn't be read, "Couldn't read" and what it is: "Couldn't read emails sent", "Couldn't read the Google connection", "Couldn't read the last backup", "Couldn't read whether PostHog dropped error reports", "Couldn't read the chapter's time zone, so times here are in UTC"). For the system admin, "3 jobs keep failing" ("1 job keeps failing"), an attention line that links to Jobs that keep failing, after the backups' line, or "Couldn't read the jobs that keep failing". So the page never says all is well above a list of failed jobs. A danger label anywhere (Runs out early, Limit reached, Disconnected, Wrong account, Not working, Overdue) makes it a danger flash instead.
+  - Something needs a look: an attention flash, "3 things need a look", listing each as a link that scrolls to its row, in the boxes' order: "Emails run out around 8 PM", "File storage is 86% used", "Sending account disconnected" (and "Files account disconnected", "Files account connected as the wrong account", "Sending account needs reconnecting", as a danger, when HQ has no permission to send, "Google accounts not working" in place of one for each account when none can be used, the lines in Stopped work, "Compute hours run out Mar 24", "Data transfer runs out Mar 24", "Data transfer used up until Apr 1", "Background jobs run out around 8 PM", "Background jobs used up until 4:00 PM", "File storage is over the free limit", "Backup overdue", and for a meter that couldn't be read, "Couldn't read" and what it is: "Couldn't read emails sent", "Couldn't read the Google connection", "Couldn't read the last backup", "Couldn't read whether PostHog dropped error reports", "Couldn't read the chapter's time zone, so times here are in UTC"). For the system admin, "3 jobs keep failing" ("1 job keeps failing"), an attention line that links to Jobs that keep failing, after the backups' and Messages' lines, or "Couldn't read the jobs that keep failing". So the page never says all is well above a list of failed jobs. A danger label anywhere (Runs out early, Limit reached, Disconnected, Wrong account, Not working, Overdue) makes it a danger flash instead.
   - All is well: one small `fg-muted` line, "Everything is within its limit."
   - The boxes keep their order below it.
 - **Desktop:** the service boxes sit in two equal columns, 24px apart, filling them in order and alternating as Home's blocks do (Database, Background jobs and Google connection on the left; Email, File storage and Backups on the right), so each meter is about half as long. Jobs that keep failing, then Usage elsewhere, go full width under both, since an error needs the room. Phones and tablets keep one column.
@@ -3255,10 +3261,10 @@ Designed 2026-12-04: two more of the system admin login's pages (The shell › T
 - **"Who can change feature switches"** (Kingsley, 2026-12-09), a third box, 24px below, built the same way: "These admins find Feature switches in their Admin menu and can turn features still being built on or off." The picker is limited to admins ("Add an admin"). Adding and removing save at once ("Saved."). Empty, as it starts: a muted row, "Only you can change feature switches." Removing someone's admin role takes them off this list too.
 - **No admins yet** (a new copy of HQ): the empty state in the box, `shield` icon, "No admins yet", "Add the first admin. They set up the chapter from there."
 
-**Settings** (`/system/settings`): the settings pattern, laid out as Member settings with "Settings" as the title. Groups: Alerts (`bell`), Uploads (`image`), Two-step sign-in (`key-round`), and Messages (`message-square`), which is there only while the `messages` switch is on for anyone. Summary lines: for Messages, "Groups up to everyone" or "Groups up to 40 people"; for Alerts, "Database hours on; 3 off" with one on, "2 on; 2 off" with two or three, "All 4 on" and "All off"; "Photos 80, graphics 92", and for two-step sign-in both values, admins first: "Off for admins and members", "Optional for admins and members", "Required for admins, optional for members", "Required for admins and members".
+**Settings** (`/system/settings`): the settings pattern, laid out as Member settings with "Settings" as the title. Groups: Alerts (`bell`), Uploads (`image`), Two-step sign-in (`key-round`), and Messages (`message-square`), which is there only while the `messages` switch is on for anyone. Summary lines: for Messages, "Groups up to everyone" or "Groups up to 40 people"; for Alerts, "Database hours on; 3 off" with one on, "2 on; 3 off" with two or more, "All 4 on" ("All 5 on" with Messages) and "All off"; "Photos 80, graphics 92", and for two-step sign-in both values, admins first: "Off for admins and members", "Optional for admins and members", "Required for admins, optional for members", "Required for admins and members".
 
 **Alerts**
-- One box, "Alerts", with a link row per meter: its name in item title type ("Database hours"), a summary in small `fg-muted` ("At 50% and 80% · System admin, Advisor", "At 80% · Kingsley Ramos", or "Off"; past two people, "System admin, Advisor and 3 more"), an "On" success or "Off" default label on the right, and the chevron. Rows: Database hours (on), Emails sent today, Jobs run today, Files stored (off). A meter built later adds a row, off.
+- One box, "Alerts", with a link row per meter: its name in item title type ("Database hours"), a summary in small `fg-muted` ("At 50% and 80% · System admin, Advisor", "At 80% · Kingsley Ramos", or "Off"; past two people, "System admin, Advisor and 3 more"), an "On" success or "Off" default label on the right, and the chevron. Rows: Database hours (on), Emails sent today, Jobs run today, Files stored (off), and Messages (on, at 60% and 80%, to the system admin and the advisor; the row is there only while Messages is on for anyone). A meter built later adds a row, off unless it says otherwise here.
 - **A second box, "The advisor",** 24px under it: one field, "Advisor email" (Optional), hint "Gets the alerts you choose, and the email when a backup is late.", and a default "Save" ("Saving…"; the toast "Saved."). A wrong address: "Enter an email address, like name@example.com."
 - **An alert's page** (form page, back "Alerts"):
   - a checkbox, "Send this alert". On Database hours it has a line under it in small `fg-muted` (2026-12-23): "Also warns about the 5 GB of data the database can send out a month. HQ stops for everyone when either runs out." The same levels, pace choice and people count for both, and each gets its own email;
@@ -3270,6 +3276,7 @@ Designed 2026-12-04: two more of the system admin login's pages (The shell › T
   - The fields are disabled while "Send this alert" is off. Green "Save changes" ("Saving…") and "Cancel". Saved: the toast "Saved." and back to Alerts. Failed: the error toast "Couldn't save. Try again.", and the form keeps what was typed.
 - **The alert email** (from the sending account, plain, one per level passed): subject "HQ alert: database hours at 80%". Body: "Database hours: 80 of 100 hours used this month (80%).", then a link "Open the System page", then in small type "You get this because the system admin chose you for this alert in HQ's settings." Sizes read as the System page shows them ("8.1 of 10 GB").
   - **Data transfer's:** subject "HQ alert: data transfer at 80%", and "Data transfer: 4 of 5 GB used this month (80%)." The database hours email doesn't mention it.
+  - **Messages':** one alert for all its limits, with its own email for each limit that passes a level: subject "HQ alert: Messages requests at 80%" (or "rows written", "rows read", "run time", "storage"), and "Messages requests: 80,000 of 100,000 (80%)."
   - **Both add, after the first line** (2026-12-23): on pace to run out, "At this pace it runs out on March 24, and HQ stops working for everyone until March 31. Moving HQ to Neon's paid plan before then avoids it. That plan bills every hour the database is awake: about $6.40 for the rest of March, and about $13.80 for a full month." Both emails give the price, worked out from the hours, since someone may get only one of them and the hours are what the plan bills. Otherwise, "At this pace it ends the month at 72 of 100 hours." (or "4.4 of 5 GB"). In the month's first 3 days, neither, since it's too early to tell.
     - **Running out on the day it starts again:** "At this pace it runs out on February 28, the same day Neon's month starts again. HQ stops working for everyone until 4:00 PM that day." Nothing about the paid plan, which isn't worth it for a few hours. Dates are in the chapter's time zone, and Neon's month starts at midnight UTC, so in California that's the afternoon of the last day.
 
@@ -3297,7 +3304,7 @@ Designed 2026-12-04: two more of the system admin login's pages (The shell › T
 - **While the `two-step-sign-in` switch is off:** an info flash above the form, "Two-step sign-in for members isn't switched on yet. HQ's developers turn it on once it's ready.", and the fields disabled. The system admin's own two-step sign-in is always on.
 
 **Messages** (Kingsley, 2026-12-21: "do the whole chapter, then have the group limit as a system setting"). A form with two settings.
-- **"Most people in a group"**, two radio buttons: "Everyone in the chapter" (to start) and "A set number". Choosing the second shows a 96px number field under it with the suffix "people" and the hint "Counts everyone in the group, including the person who started it."
+- **"Most people in a group"**, two radio buttons: "Everyone in the chapter" (to start) and "A set number". Choosing the second shows a 96px number field under it, labelled "Number of people", with the suffix "people" and the hint "Counts everyone in the group, including the person who started it."
 - Under it, a small `fg-muted` line: "Groups that are already bigger keep everyone, but nobody can be added."
 - Error: "Enter a number from 3 to 500." Even "Everyone in the chapter" stops at 500, the most HQ is built for.
 - **"Space for photos and files"**, a 96px number field with the suffix "GB", 5 to start, and the hint "They share HQ's file storage: 10 GB is free, and more costs about 2 cents per GB a month. When the space runs out, members can still send text." Under it, "1.2 GB used." in small `fg-muted` (left out if HQ couldn't find out). Error: "Enter a number from 1 to 100." A number below what's used deletes nothing; it stops new ones.
@@ -4908,10 +4915,10 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **Changing who's in it** says who leaves before saving: "109 people. 41 people leave this chat." The chat then has a line everyone sees: "Hannah Park added Executive Board to this chat", or "took Potential New Member out of this chat".
 - **Nobody can let themselves in to read what was said before.** "New people see earlier messages" covers only messages sent after it was turned on, and turning it on or off leaves a line in the chat too.
 - **Being taken out ends everything at once,** being a group admin included. They can still read, copy, report and delete what they had.
-- **Group admins** are people in the chat, added and removed one at a time, each with Undo. The last one can't be removed. If the last one is taken out of the chat, nobody takes their place: people with "Manage chapter chats" choose someone. Under them: "People with "Manage chapter chats" can always change these settings. That doesn't let them read a chat they aren't in."
+- **Group admins** are people in the chat, added and removed one at a time, each with Undo. The last one can't be removed: the sheet doesn't offer it, and if two people try at once, "A chat needs a group admin. Choose another one first." The toasts: "Maya is a group admin now." or "Maya isn't a group admin any more.", and for yourself "You're a group admin now." or "You're not a group admin any more." Removing yourself without "Manage chapter chats" closes the settings, and that toast has no Undo, because you can no longer change who they are. If the last one is taken out of the chat, nobody takes their place: people with "Manage chapter chats" choose someone. Under them: "People with "Manage chapter chats" can always change these settings. That doesn't let them read a chat they aren't in."
 - **Someone who can't write** sees, in place of the box, "Only group admins can write here." or "Only some people can write here.", with "You can still react and vote." when they can. What someone can't do isn't offered: no Reply, no `plus`, no Pin.
 - There's one permission for each thing, never an allow and a deny that can disagree. When someone is in two groups, the one that lets them wins.
-- **Who's in it, every permission and every group admin** are recorded in the audit log when they change: "**Alex Kim** changed who can write in **Whole chapter**: only group admins." So is removing someone's message: "**Alex Kim** removed a message in **Whole chapter**.", never whose or what it said.
+- **Who's in it, every permission and every group admin** are recorded in the audit log when they change: "**Alex Kim** changed who can write in **Whole chapter**: only group admins." Group admins read "**Alex Kim** added a group admin to the chapter chat Whole chapter" and "removed a group admin of the chapter chat Whole chapter", with the person as the entry's record. So is removing someone's message: "**Alex Kim** removed a message in **Whole chapter**.", never whose or what it said.
   - **The other changes** (2026-12-23), each with the chat as its record: "Made a chapter chat", "Changed who's in a chapter chat", "Let new people see earlier messages in a chapter chat", "Stopped new people from seeing earlier messages in a chapter chat", "Changed a chapter chat's name" (or "description", or "name and description"), "Deleted a chapter chat" and "Brought back a deleted chapter chat".
   - **When people don't fit** (2026-12-23), "HQ" is who, and the sentence is "Couldn't add 3 people to a full chapter chat" ("1 person"). It counts only the ones who didn't fit this time, not everyone waiting, and doesn't name them. Nothing is recorded when they're added later.
 - **"Delete this chat for everyone"** (`trash-2`, `danger-fg`), last in "Who can do what": "Delete Service Committee for everyone?", "Nobody can write in it from now on. Its 9 people can read it for 30 more days, then it's deleted for good.", danger "Delete chat", with Undo. Failed: "Couldn't delete the chat. Try again." (2026-12-23). **Undo** works for 10 minutes. Later: "It's too late to undo. People can read the chat until Apr 14, then it's deleted." When there's a new chat for all current members by then: "There's a new chat for all current members, so this one stays deleted." Failed: "Couldn't bring the chat back. Try again." In place of the box: "This chat was deleted. You can read it until Apr 14." Until then its messages can still be reported. It's in the audit log.
@@ -4984,12 +4991,12 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 
 > ### Private messages
 >
-> You can message other members, one to one or in a group. The chapter and its events can have chats too.
+> You can message other members, one to one or in a group. The chapter can have chats too.
 >
 > **Who can read a chat**
 >
-> - Only the people in it. Officers and admins can't read a chat they aren't in, unless someone in it makes a report. Being able to change a chat's settings doesn't let anyone read it.
-> - Someone added to a group reads from when they were added. Someone who joins an event's chat can read all of it.
+> - Only the people in it. Officers and admins can't read a chat they aren't in, unless someone in it makes a report. Being able to change a chat's settings doesn't let anyone read it. They'd have to be added to it, and the app records that.
+> - Someone added to a group reads from when they were added.
 > - Someone who joins a chapter chat reads from when they joined. If the chat is set to let new people see earlier messages, they can read back to when that was turned on.
 > - Someone who leaves a chat, or is taken out, can still read what was there until then.
 > - Messages aren't end-to-end encrypted. They're encrypted while they travel and where they're stored, but the person who runs the service could technically read them.
@@ -4997,34 +5004,36 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 > **If someone makes a report**
 >
 > - The executive board and admins can open it, except anyone it's about. The app records each time one of them does.
-> - A report about a message shares that message and up to 10 before it, as far as the person reporting could see them. It includes who wrote each one and when, what it said before any edit, and its photos and files.
-> - A report about a group shares its name, photo and description, and who set them.
-> - Both share which chat it was, who made the report, and the reason they gave.
+> - A report about a message shares that message and up to 10 before it, as far as the person reporting could see them. It includes who wrote each one and when, and what it said before any edit.
+> - A report about a group shares its name and description, and who set them.
+> - Both share which chat it was, who's in it now, who made the report, the reason they gave, and their note if they added one.
 > - The app deletes a report 12 months after it's made. Nightly backups can hold a copy for up to 30 more days.
 >
 > **How long messages are kept**
 >
-> - Messages are erased after 12 months, with their photos, files, reactions and votes. If your account is deleted, yours are erased sooner.
+> - Messages are erased after 12 months, with their reactions. If your account is deleted, yours are erased sooner.
 > - A message that's deleted or removed leaves everyone's screen at once. The app keeps it out of sight for 14 days, in case someone reports it, then erases it.
-> - If you edit a message, the app keeps what it said before for as long as it keeps the message. Only a report shows it.
+> - If you edit a message, the app keeps what it said before for as long as it keeps the message. A report shows it. Someone who left the chat before the edit still sees the old words.
 > - Deleting a chat clears it for you only. Everyone else in it keeps theirs.
+> - A chapter chat is different: whoever runs it can also delete it for everyone, and then its people can read it for 30 more days before it's erased.
 > - Erased text stays in Cloudflare's recovery history for up to 30 more days. It could be used to restore a damaged chat.
 >
 > **What other people see about you**
 >
-> - People you can message see when you have the app open, and people in chats of up to 20 see when you've read a message or are typing. You can turn off either one in your settings. The app keeps no history of when you were online.
-> - Everyone in a chat can see who voted for what in a poll, and who reacted to a message.
+> - Everyone in a chat can see who reacted to a message.
 > - A push notification or email about a message says who wrote or which chat it's in, never what it says.
->
-> **Links, photos and files**
->
-> - When you paste or send a link, the app's service reads that page once to show a preview. The site isn't told who you are.
-> - Files aren't checked for viruses. Only open ones from people you trust.
 >
 > **Where messages are stored**
 >
-> - Cloudflare stores messages and their photos and files, apart from the app's own database. The app's database holds who's in each chat, the names and descriptions of chats, whom you've blocked, and reports.
-> - The app counts how Messages is used, such as how often people open it, and never what's in it. If you turn off recordings of your visits, yours isn't counted.
+> - Cloudflare stores messages, apart from the app's own database. It also holds members' names, who's in each chat, chats' names and descriptions, whom you've blocked, how far you've read and which devices get push notifications. The app's database holds who's in each chat too, with chats' names and descriptions and whom you've blocked. Reports are kept there.
+
+**Sentences that wait for their part.** Add each to the section, here and in the notice, when the part it describes ships:
+- Events' chats: "The chapter and its events can have chats too.", "Someone who joins an event's chat can read all of it."
+- Photos and files: a report holds "its photos and files" and a group's photo; messages are erased "with their photos, files, reactions and votes"; "Files aren't checked for viruses. Only open ones from people you trust."; Cloudflare stores "messages and their photos and files".
+- Presence and typing: "People you can message see when you have the app open, and people in chats of up to 20 see when you've read a message or are typing. You can turn off either one in your settings. The app keeps no history of when you were online."
+- Polls: "Everyone in a chat can see who voted for what in a poll, and who reacted to a message."
+- Link previews: "When you paste or send a link, the app's service reads that page once to show a preview. The site isn't told who you are."
+- Usage counts: "The app counts how Messages is used, such as how often people open it, and never what's in it. If you turn off recordings of your visits, yours isn't counted."
 
 These lines elsewhere in the notice change with it:
 
@@ -5063,7 +5072,9 @@ These lines elsewhere in the notice change with it:
 >
 > **Your settings:** in **Settings**, under **Privacy**, choose whether people see when you're online and when you've read a message, and whether you join an event's chat when you sign up. Under **Notifications**, choose push, or an email in the morning about messages you haven't opened.
 
-**Loading and failing** follow Components › Loading and Error states: 7 skeleton rows for the list, 4 skeleton bubbles for a chat, "Still loading…" after 10 seconds, then "Couldn't load your messages." or "Couldn't load this chat." with "Check your connection." and "Try again". Failed actions use a toast that stays until it's dismissed: "Couldn't delete the message. Try again.", "Couldn't save your change. Try again.", "Couldn't add your reaction. Try again.", "Couldn't save your vote. Try again.", "Couldn't leave the group. Try again.", "Couldn't block Jordan. Try again." (or "unblock"), "Couldn't send the report. Try again."
+**Loading and failing** follow Components › Loading and Error states: 7 skeleton rows for the list, 4 skeleton bubbles for a chat, "Still loading…" after 10 seconds, then "Couldn't load your messages." or "Couldn't load this chat." with "Check your connection." and "Try again". Failed actions use a toast that stays until it's dismissed: "Couldn't delete the message. Try again.", "Couldn't save your change. Try again.", "Couldn't add your reaction. Try again.", "Couldn't save your vote. Try again.", "Couldn't leave the group. Try again.", "Couldn't block Jordan. Try again." (or "unblock"), "Couldn't send the report. Try again.", "Couldn't remove the message. Try again." (someone else's, in a chapter chat).
+
+**A chat being restored** can't be read or written in the meantime: "This chat is being restored." and "Try again in a little while."
 
 **How it moves** (the exceptions to Motion, because people go in and out of chats all day)
 - A chat, and its page, slide in from the right in 300ms, and follow a finger dragged from the left edge, anywhere down it, the header and the box included. What it goes back to shows underneath as it slides. Pinching to zoom still works everywhere.
@@ -5229,6 +5240,7 @@ How the whole chapter stands on one requirement. The progress row's layout, coun
 | Limit reached (used up before it resets) | danger "Limit reached" | red, full | danger 600: when it's back, "Back at 4:00 PM" (Background jobs) or "Back Apr 1" (Database). It replaces "Runs out around…", which never shows once the limit is reached. |
 | Paused (Email only, while Gmail takes no more) | attention "Paused" | blue | attention 600: "HQ tries again at 3:15 PM", with why in a small muted line under the row (System page: email, jobs, storage and Google) |
 | Couldn't read | default "Couldn't read" | none | No figures. A small muted line, "{Service} didn't answer. The rest of this page still works.", and a small default "Try again" button |
+| Not checked (a number HQ doesn't ask for) | default "Not checked" | none | No figures and no button. A small muted line, "HQ doesn't read this number yet. Cloudflare's dashboard shows it." |
 
 - **Accessible name:** `role="meter"`, with the words in `aria-valuetext`: "Compute hours, 71.3 of 100 used, runs out early" (or "…, limit reached").
 - **File storage has no reset,** so it never reads Limit reached: past 100% its attention label reads "Over the free limit" ("104% used"), keeping the cost line, because R2 goes on storing and charges for it.

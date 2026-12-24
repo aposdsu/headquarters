@@ -16,6 +16,7 @@ import {
   type SignIn,
 } from "../../../lib/messages/sign.ts";
 import { Connections, isOpen } from "./connections.ts";
+import { rowsWritten, watched } from "./counting.ts";
 import { isDailyLimit } from "./daily-limit.ts";
 import { Due } from "./due.ts";
 import { askHq } from "./hq.ts";
@@ -24,6 +25,7 @@ import { logFailure } from "./log.ts";
 import { Refused, type Chapter } from "./part.ts";
 import { letIn } from "./parts/access.ts";
 import * as registry from "./registry.ts";
+import { isClosed } from "./restoring.ts";
 import { runSteps } from "./steps.ts";
 import { tables } from "./tables.ts";
 import { unseenChat } from "./unseen.ts";
@@ -34,18 +36,8 @@ export const WHO_HEADER = "X-App-Who";
 /** Until when messages are paused, on an answer that lets nobody in. */
 export const PAUSED_HEADER = "X-App-Paused";
 
-/** The same database, keeping the cursor of each query for its rows written. */
-const watched = (
-  sql: SqlStorage,
-  cursors: { readonly rowsWritten: number }[],
-): SqlStorage =>
-  ({
-    exec: (query: string, ...values: unknown[]) => {
-      const cursor = sql.exec(query, ...values);
-      cursors.push(cursor);
-      return cursor;
-    },
-  }) as SqlStorage;
+/** HQ's calls that read or change a chat's messages. */
+const ABOUT_MESSAGES: readonly CallName[] = ["report", "remove-reported"];
 
 /** Does something with a connection, now or once what's written is kept. */
 type Do = (act: () => void) => void;
@@ -155,6 +147,12 @@ export class ChapterMessages extends DurableObject<Env> {
     try {
       const paused = await this.paused();
       if (paused !== null) return { pausedUntil: paused };
+      // HQ asks again later, when the chat is open.
+      if (
+        ABOUT_MESSAGES.includes(name) &&
+        isClosed(this.ctx.storage.sql, about ?? "")
+      )
+        return "failed";
       return {
         answer: this.keep((chapter) => handler(chapter, about ?? "", body)),
       };
@@ -218,6 +216,12 @@ export class ChapterMessages extends DurableObject<Env> {
           ? visible(this.ctx.storage.sql, memberId, command.chatId)
           : undefined;
       if (place === null) throw new Refused("not-found");
+      if (place && isClosed(this.ctx.storage.sql, place.chatId)) {
+        // Kept, so this tab loads the chat when it opens again.
+        if (command.type === "open")
+          this.connections.update(connection, { chatId: place.chatId });
+        throw new Refused("closed");
+      }
       const handler = registry.commands.get(command.type);
       if (!handler) throw new Error("Nothing handles this command");
       this.limits.check(memberId, command);
@@ -230,8 +234,7 @@ export class ChapterMessages extends DurableObject<Env> {
             { memberId, connection, place: place! },
             command,
           );
-          const rows = cursors.reduce((sum, one) => sum + one.rowsWritten, 0);
-          this.limits.count(connection, command, rows);
+          this.limits.count(connection, command, rowsWritten(cursors));
           return answer;
         },
         watched(this.ctx.storage.sql, cursors),
@@ -298,6 +301,8 @@ export class ChapterMessages extends DurableObject<Env> {
       // Asked of each member with a tab open, not of everyone in the chat: that
       // reads one row for each, however big the chat is.
       tellChat: (chatId, { n, sentAt }, eventFor, besides) => {
+        // Everyone gets all of it when it opens.
+        if (isClosed(sql, chatId)) return;
         const unseen = unseenChat(sql, chatId);
         for (const memberId of this.connections.memberIds()) {
           const place = visible(sql, memberId, chatId);

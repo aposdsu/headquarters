@@ -7,6 +7,7 @@ import type {
   PersonView,
 } from "../../../lib/messages/contract.ts";
 import type { Chapter } from "./part.ts";
+import { isClosed } from "./restoring.ts";
 import {
   FOR_GOOD,
   isMuted,
@@ -261,7 +262,7 @@ export function isArchived(sql: SqlStorage, place: Visible): boolean {
   );
 }
 
-type ChatRow = {
+export type ChatRow = {
   kind: string;
   name: string | null;
   description: string | null;
@@ -273,6 +274,18 @@ type ChatRow = {
   size: number;
 };
 
+/** How a chat looks, from its row here or in a copy. */
+export const lookFrom = (chat: ChatRow): Look => ({
+  name: chat.name,
+  description: chat.description,
+  size: chat.size,
+  everyone: chat.everyone === 1,
+  event: parsed(chat.event),
+  settings: parsed(chat.settings),
+  readOnly: parsed(chat.read_only),
+  takesMessages: chat.takes_messages === 1,
+});
+
 /** What kind of chat it is and how it looks now, or null before HQ has sent it. */
 export function lookOf(
   sql: SqlStorage,
@@ -283,20 +296,9 @@ export function lookOf(
        settings, read_only, size FROM chats WHERE id = ?`,
     chatId,
   );
-  if (!chat) return null;
-  return {
-    kind: chat.kind as ChatState["kind"],
-    look: {
-      name: chat.name,
-      description: chat.description,
-      size: chat.size,
-      everyone: chat.everyone === 1,
-      event: parsed(chat.event),
-      settings: parsed(chat.settings),
-      readOnly: parsed(chat.read_only),
-      takesMessages: chat.takes_messages === 1,
-    },
-  };
+  return chat
+    ? { kind: chat.kind as ChatState["kind"], look: lookFrom(chat) }
+    : null;
 }
 
 /** All that can be said of a chat someone was only ever known to be out of. */
@@ -321,6 +323,8 @@ export function chatFor(
 ): ChatView {
   const { sql } = chapter;
   const { chatId, memberId, seat, arranged, where, values } = place;
+  // While it's being restored, it's on the list with nothing of what was said.
+  const closed = isClosed(sql, chatId);
   const { kind, look } = lookOf(sql, chatId)!;
   const { may_send } = sql
     .exec<{ may_send: number }>(
@@ -355,7 +359,7 @@ export function chatFor(
       lets: [...seat.lets],
       leftHow: place.leftHow,
       maySend: may_send === 1,
-      unread: unread.count,
+      unread: closed ? 0 : unread.count,
       markedUnread: arranged.markedUnread,
       mentionedBy: null,
       mutedUntil: !isMuted(arranged)
@@ -369,7 +373,7 @@ export function chatFor(
       ...(arranged.clearedN !== null &&
         last[0]?.kind !== "message" && { deleted: true }),
     },
-    last: itemsFor(chapter, place, last)[0] ?? null,
+    last: closed ? null : (itemsFor(chapter, place, last)[0] ?? null),
     movedAt: last[0]?.sent_at ?? place.since,
     pinned: null,
   };

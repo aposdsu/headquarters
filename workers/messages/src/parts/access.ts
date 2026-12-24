@@ -14,7 +14,7 @@ const CHECK_EVERY = 2 * MINUTE;
 const QUIET = MINUTE;
 const MOST_CONNECTIONS = 10;
 /** The tab isn't to blame, so it's none of the contract's reasons: it reconnects. */
-const LOST = 1001;
+export const LOST = 1001;
 
 /**
  * Notes the next check. Its times are fixed ones, so it's noted once however

@@ -1,7 +1,13 @@
 // The usage alerts the system admin can turn on, one per meter. Shared by the
 // settings pages and the daily sweep.
 
-export const METERS = ["database-hours", "emails", "jobs", "storage"] as const;
+export const METERS = [
+  "database-hours",
+  "emails",
+  "jobs",
+  "storage",
+  "messages",
+] as const;
 export type Meter = (typeof METERS)[number];
 
 export const METER_LABELS: Record<Meter, string> = {
@@ -9,6 +15,7 @@ export const METER_LABELS: Record<Meter, string> = {
   emails: "Emails sent today",
   jobs: "Jobs run today",
   storage: "Files stored",
+  messages: "Messages",
 };
 
 export type Alert = {
@@ -47,13 +54,17 @@ export const ALERT_DEFAULTS: Record<Meter, Alert> = {
   emails: OFF,
   jobs: OFF,
   storage: OFF,
+  messages: { ...OFF, on: true, first: 60, second: 80, advisor: true },
 };
 
-/** "Database hours on; 3 off", "2 on; 2 off", "All 4 on" or "All off". */
-export function alertsSummary(alerts: Record<Meter, Alert>): string {
-  const on = METERS.filter((m) => alerts[m].on);
+/** "Database hours on; 3 off", "2 on; 2 off", "All 4 on" or "All off", of the meters shown. */
+export function alertsSummary(
+  alerts: Record<Meter, Alert>,
+  shown: readonly Meter[],
+): string {
+  const on = shown.filter((m) => alerts[m].on);
   if (on.length === 0) return "All off";
-  const off = METERS.length - on.length;
+  const off = shown.length - on.length;
   if (off === 0) return `All ${on.length} on`;
   const names = on.length === 1 ? METER_LABELS[on[0]] : on.length;
   return `${names} on; ${off} off`;

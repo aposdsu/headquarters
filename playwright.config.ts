@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 import { generateVAPIDKeys } from "web-push";
 import {
@@ -60,6 +63,21 @@ requireLocalDatabase();
 
 const ci = Boolean(process.env.CI);
 const withMessages = process.env.E2E_MESSAGES === "1";
+// A new folder each run, removed afterwards, for what the messages service saves.
+// With an earlier run's it would take this run's new database for old news and go
+// on calling that run's address. The config is read again by each worker, which
+// keeps the first one's.
+if (withMessages && !process.env.MESSAGES_STATE) {
+  const made = mkdtempSync(path.join(tmpdir(), "messages-e2e-"));
+  process.env.MESSAGES_STATE = made;
+  process.on("exit", () => {
+    try {
+      rmSync(made, { recursive: true, force: true, maxRetries: 5 });
+    } catch {
+      // Windows can still hold a file of a server that just stopped.
+    }
+  });
+}
 const ignored = (process.env.E2E_IGNORE ?? "")
   .split(",")
   .filter(Boolean)
@@ -239,7 +257,7 @@ export default defineConfig({
     ...(withMessages
       ? [
           {
-            command: `pnpm --dir workers/messages run dev --port ${MESSAGES_PORT} --inspector-port 0`,
+            command: `pnpm --dir workers/messages run dev --port ${MESSAGES_PORT} --inspector-port 0 --persist-to "${process.env.MESSAGES_STATE}"`,
             url: `${messagesURL}/v1/status`,
             reuseExistingServer: false,
           },

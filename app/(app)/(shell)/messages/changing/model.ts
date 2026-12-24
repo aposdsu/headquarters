@@ -4,8 +4,8 @@ import { may } from "@/lib/messages/may";
 import { LIMITS, type ChatView, type MessageView } from "@/lib/messages/shapes";
 import type { Asked, MessagesModel } from "../model";
 
-// Reacting to a message, and editing or deleting your own: what may be done,
-// and what's being done now. It draws nothing.
+// Reacting to a message, editing or deleting your own, and removing someone
+// else's: what may be done, and what's being done now. It draws nothing.
 
 export const QUICK = ["👍", "❤️", "😂", "🎉", "😮", "😢"] as const;
 
@@ -94,7 +94,7 @@ const NOTHING: Changing = { editing: {}, tooLate: {}, reacting: {} };
 const OFFLINE =
   "You're offline, so that didn't save. Try again once you're back.";
 
-type Change = Extract<Asked, { type: "react" | "edit" | "delete" }>;
+type Change = Extract<Asked, { type: "react" | "edit" | "delete" | "remove" }>;
 
 /** What's being changed now, from what the model keeps. */
 export const changingIn = (state: MessagesModel["state"]): Changing =>
@@ -207,6 +207,13 @@ function createChanging(model: MessagesModel) {
       else if (now().editing[chatId]?.messageId === id)
         setEditing(chatId, null);
       return !why;
+    },
+
+    /** Takes someone else's from everyone in a chapter chat. */
+    async removeTheirs({ chatId, id }: MessageView): Promise<void> {
+      const why = await ask({ type: "remove", chatId, messageId: id });
+      if (why) say(why, "Couldn't remove the message. Try again.");
+      else toast.success("Message removed.");
     },
   };
 }

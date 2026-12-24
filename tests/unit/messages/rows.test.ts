@@ -137,6 +137,11 @@ describe("the line above the box", () => {
       stops: true,
     });
   });
+  it("says that a chat on screen is being restored", () =>
+    expect(problemWith("Hi", { why: "closed" }, ZONE)).toEqual({
+      words: "This chat is being restored. Try again in a little while.",
+      stops: false,
+    }));
   it("says when a day's limit ends", () => {
     const until = new Date("2027-03-17T00:00:00Z").getTime();
     expect(problemWith("Hi", { why: "day-limit", until }, ZONE)?.words).toBe(

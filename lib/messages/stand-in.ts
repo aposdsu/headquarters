@@ -153,7 +153,7 @@ type Tab = {
   set(state: ConnectionState): void;
 };
 
-type ChangeOf<T extends "react" | "edit" | "delete"> = Omit<
+type ChangeOf<T extends "react" | "edit" | "delete" | "remove"> = Omit<
   CommandOf<T>,
   "requestId"
 >;
@@ -174,12 +174,16 @@ export type StandIn = {
     event?: string;
   }): void;
   /**
-   * Someone reacts, edits or deletes, as if from a tab of theirs. Answers why
+   * Someone reacts, edits, deletes or removes, as if from a tab of theirs. Answers why
    * not when it's refused.
    */
   change(
     memberId: string,
-    command: ChangeOf<"react"> | ChangeOf<"edit"> | ChangeOf<"delete">,
+    command:
+      | ChangeOf<"react">
+      | ChangeOf<"edit">
+      | ChangeOf<"delete">
+      | ChangeOf<"remove">,
   ): Refusal | null;
   /** Sends any event to a member's tabs, for what the stand-in doesn't do itself. */
   tell(memberId: string, event: MessagesEvent): void;
@@ -605,6 +609,7 @@ export function createStandIn({
         return send(tab, chat, person, command);
       case "react":
       case "edit":
+      case "remove":
       case "delete": {
         const why = change(chat, person, command);
         return why ? refuse(why) : { type: "done", requestId };
@@ -636,6 +641,14 @@ export function createStandIn({
       if (message.from !== memberId) return "not-allowed";
       if (isGone(message)) return null;
       message.deleted = true;
+      tellChanged(chat, message);
+      return null;
+    }
+    if (command.type === "remove") {
+      if (message.from === memberId) return "not-allowed";
+      const why = whyNot(mayPerson(person), mayChat(chat), "remove");
+      if (why || isGone(message)) return why;
+      message.removed = true;
       tellChanged(chat, message);
       return null;
     }

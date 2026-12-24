@@ -165,3 +165,41 @@ test("Confirm /about and /privacy are served as static pages", async ({
     expect(res.headers()["cache-control"] ?? "").not.toContain("no-store");
   }
 });
+
+// The main server has every feature switch on.
+test("Confirm /privacy covers private messages while they're switched on", async ({
+  page,
+}) => {
+  await page.goto("/privacy");
+  await expect(
+    page.getByRole("heading", {
+      level: 2,
+      name: "Private messages",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("cell", { name: "Cloudflare", exact: true }),
+  ).toBeVisible();
+  // The text from the deletion heading up to the next section.
+  const deleted = await page
+    .getByRole("heading", { name: "When your account is deleted", exact: true })
+    .evaluate((heading) => {
+      let text = "";
+      for (
+        let el = heading.nextElementSibling;
+        el && el.tagName !== "H2";
+        el = el.nextElementSibling
+      )
+        text += `${el.textContent}\n`;
+      return text;
+    });
+  expect(deleted).toContain("your private messages in every chat");
+});
+
+test("Confirm the copies of /privacy and /help that include messages have no address of their own", async ({
+  request,
+}) => {
+  for (const url of ["/privacy/with-messages", "/help/with-messages"])
+    expect((await request.get(url)).status(), url).toBe(404);
+});

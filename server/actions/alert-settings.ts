@@ -2,8 +2,8 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { METER_LABELS, METERS } from "../../lib/alerts.ts";
 import { chapterSettings } from "../db/schema.ts";
-import { storeAlert } from "../meter-alerts.ts";
-import { defineSystemAction } from "./define.ts";
+import { shownMeters, storeAlert } from "../meter-alerts.ts";
+import { defineSystemAction, NotFound } from "./define.ts";
 
 // One usage alert's settings. Only the system admin changes them (the Settings
 // page's Server Action checks the visit first).
@@ -34,7 +34,12 @@ const input = z
 export const saveAlertSettings = defineSystemAction({
   name: "system.alert-settings",
   input,
-  run: ({ tx, input: { meter, ...alert } }) => storeAlert(tx, meter, alert),
+  run: async ({ tx, input: { meter, ...alert } }) => {
+    if (!(await shownMeters(tx)).includes(meter)) {
+      throw new NotFound("That alert");
+    }
+    await storeAlert(tx, meter, alert);
+  },
   audit: ({ meter, on }) => ({
     summary: `${on ? "Saved" : "Turned off"} the ${METER_LABELS[meter].toLowerCase()} alert`,
     recordType: "alert-settings",

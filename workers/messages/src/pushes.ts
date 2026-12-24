@@ -6,6 +6,7 @@ import type {
 import { appOf } from "./hq.ts";
 import { logFailure } from "./log.ts";
 import type { Chapter } from "./part.ts";
+import { isClosed } from "./restoring.ts";
 import { peopleIn } from "./view.ts";
 import { FOR_GOOD, visible, type Visible } from "./visible.ts";
 
@@ -273,7 +274,9 @@ export async function push(chapter: Chapter, what: string): Promise<void> {
     "SELECT size FROM chats WHERE id = ?",
     chatId,
   );
-  if (!app || !chat) return;
+  // Nobody could open one that's closed for a restore. What's new there still
+  // shows as unread once it's open.
+  if (!app || !chat || isClosed(sql, chatId)) return;
   const now = Date.now();
   const again = (after: number) =>
     sql.exec("UPDATE chats SET push_after = ? WHERE id = ?", after, chatId);

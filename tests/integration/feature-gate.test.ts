@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { Database } from "@/server/db/index.ts";
 import { featureSwitches } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
-import { featureGate } from "@/server/features/gate.ts";
+import { featureGate, readsAboutMessages } from "@/server/features/gate.ts";
 import { FEATURES } from "@/server/features/list.ts";
 import { createTestDb } from "../support/db.ts";
 
@@ -77,5 +78,24 @@ it("sends every feature's paths, and the pages under them, through the proxy", a
         ).toBe(true);
       }
     }
+  }
+});
+
+it("Confirm the public pages load without the Messages text when the database doesn't answer in 2 seconds", async () => {
+  vi.useFakeTimers();
+  const hung = {
+    select: () => ({ from: () => new Promise(() => {}) }),
+  } as unknown as Database;
+  try {
+    for (const page of ["/privacy", "/help"] as const) {
+      let answer: boolean | undefined;
+      void readsAboutMessages(page, () => hung).then((on) => (answer = on));
+      await vi.advanceTimersByTimeAsync(1_999);
+      expect(answer).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(answer).toBe(false);
+    }
+  } finally {
+    vi.useRealTimers();
   }
 });

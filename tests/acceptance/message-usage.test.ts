@@ -1,0 +1,583 @@
+// The most people a group can have, and the messages service's daily usage
+// numbers, on the server (PGlite). The screens are in
+// message-settings.alone.spec.ts. Project modules are loaded with load() so a
+// missing module fails only the test that needs it.
+//
+// The interface these tests build to:
+//   server/actions/message-settings.ts
+//     saveMessageSettings(db, { mostPeople: number | null })
+//       (defineSystemAction "message-settings.save"). null means everyone in
+//       the chapter and removes the chapter_settings row
+//       "messages:group-limit"; a number is saved there as text, 3 to 500.
+//   server/messages/usage.ts
+//     checkMessageUsage({ errors, fetch?, env? }): DailyTask
+//       Reads the UTC day before the clock's from Cloudflare's GraphQL API, in
+//       several requests, and saves what it read in the chapter_settings row
+//       "usage:messages".
+//   server/meter-alerts.ts
+//     checkMeterAlerts() also checks the "messages" meter, from what was saved.
+//   server/system-page.ts
+//     readSystemPage(...).messages: null while the switch is off for everyone,
+//     { read: false, why: "not-set-up" | "not-yet" | "no-answer" }, or
+//     { read: true, day, limits: [{ name, used, limit, status }] };
+//     needsLook kinds "messages-unreadable" and "messages-near-limit".
+//   server/jobs/work wires checkMessageUsage() into the daily sweep.
+import { randomBytes } from "node:crypto";
+import { inspect } from "node:util";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createFakeGoogle } from "./fake-google.ts";
+import { jobWorkSource } from "./job-work-source.ts";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function load(specifier: string): Promise<any> {
+  const target = specifier.startsWith("@root/")
+    ? "../../" + specifier.slice("@root/".length)
+    : specifier;
+  return import(/* @vite-ignore */ target);
+}
+
+beforeEach(() => {
+  // A run with every switch forced on would hide what these tests set.
+  vi.stubEnv("APP_SWITCHES", undefined);
+  vi.stubEnv("VERCEL_ENV", undefined);
+});
+
+const open: { close: () => Promise<void> }[] = [];
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  (await load("@root/server/clock.ts")).unpinClock();
+  (await load("@root/server/features/check.ts")).clearSwitchCache();
+  while (open.length) await open.pop()!.close();
+});
+
+const SEND = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
+const SENDING = "notifications@example.test";
+const ADMIN = "sysadmin@example.test";
+const ADVISOR = "advisor@example.test";
+const GRAPHQL = "https://api.cloudflare.com/client/v4/graphql";
+const TOKEN = "cf-secret-token-value";
+const ACCOUNT = "cf-account-id-value";
+
+// Early enough in UTC that the chapter's own day is still the one before.
+const SWEEP = "2027-02-20T03:00:00Z";
+const YESTERDAY = "2027-02-19";
+
+type Numbers = {
+  requests: number;
+  rowsRead: number;
+  rowsWritten: number;
+  duration: number;
+  storedBytes: number;
+};
+
+const QUIET: Numbers = {
+  requests: 1_234,
+  rowsRead: 30_000,
+  rowsWritten: 2_000,
+  duration: 400,
+  storedBytes: 5_000_000,
+};
+
+const LIMITS = {
+  requests: 100_000,
+  rowsWritten: 100_000,
+  rowsRead: 5_000_000,
+  runTime: 13_000,
+  stored: 5_000_000_000,
+};
+
+/** Cloudflare's GraphQL API: answers with the datasets the query names. */
+function fakeCloudflare() {
+  const requests: { url: string; authorization: string; body: string }[] = [];
+  const state = {
+    numbers: { ...QUIET },
+    fails: null as null | "network" | "unauthorized" | "errors",
+    unknownField: null as string | null,
+  };
+  const fetch = (async (input: string | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    const body = await request.text();
+    requests.push({
+      url: request.url,
+      authorization: request.headers.get("authorization") ?? "",
+      body,
+    });
+    if (request.url !== GRAPHQL || request.method !== "POST") {
+      throw new Error(`Unexpected request: ${request.method} ${request.url}`);
+    }
+    if (state.fails === "network") throw new TypeError("fetch failed");
+    const refuse = (status: number, message: string) =>
+      Response.json({ data: null, errors: [{ message }] }, { status });
+    if (state.fails === "unauthorized") return refuse(401, "not authorized");
+    if (state.fails === "errors") return refuse(200, "quota exceeded");
+    const { query } = JSON.parse(body) as { query: string };
+    if (state.unknownField && query.includes(state.unknownField)) {
+      return refuse(400, `unknown field "${state.unknownField}"`);
+    }
+    const n = state.numbers;
+    const datasets = {
+      durableObjectsInvocationsAdaptiveGroups: {
+        sum: { requests: n.requests },
+      },
+      durableObjectsPeriodicGroups: {
+        sum: {
+          rowsRead: n.rowsRead,
+          rowsWritten: n.rowsWritten,
+          duration: n.duration,
+        },
+      },
+      durableObjectsStorageGroups: { max: { storedBytes: n.storedBytes } },
+    };
+    const account = Object.fromEntries(
+      Object.entries(datasets)
+        .filter(([name]) => query.includes(name))
+        .map(([name, row]) => [name, [row]]),
+    );
+    return Response.json({
+      data: { viewer: { accounts: [account] } },
+      errors: null,
+    });
+  }) as typeof globalThis.fetch;
+  return { fetch, requests, state };
+}
+
+async function world({ switchState = "everyone", token = true } = {}) {
+  const clock = await load("@root/server/clock.ts");
+  const { createTestDb } = await load("@root/tests/support/db.ts");
+  const s = await load("@root/server/db/schema.ts");
+  const t = await createTestDb();
+  open.push(t);
+  const db = t.db;
+  clock.pinClock(new Date(SWEEP));
+
+  await db.insert(s.featureSwitches).values({
+    name: "messages",
+    state: switchState,
+  });
+  (await load("@root/server/features/check.ts")).clearSwitchCache();
+  await db.insert(s.accounts).values({
+    id: "a1",
+    name: "a1",
+    email: ADMIN,
+    emailVerified: true,
+    isSystemAdmin: true,
+  });
+  await db.insert(s.chapterSettings).values([
+    { name: "sendingEmail", value: SENDING },
+    { name: "advisorEmail", value: ADVISOR },
+  ]);
+
+  const env = {
+    GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
+    GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
+    GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
+    R2_ACCOUNT_ID: ACCOUNT,
+    ...(token && { CLOUDFLARE_ANALYTICS_TOKEN: TOKEN }),
+  };
+  await (
+    await load("@root/server/google/tokens.ts")
+  ).saveGoogleConnection(
+    db,
+    {
+      account: "sending",
+      email: SENDING,
+      refreshToken: "1//0g-refresh-token",
+      scopes: ["https://www.googleapis.com/auth/gmail.send"],
+    },
+    env,
+  );
+  const google = createFakeGoogle();
+  google.respond(SEND, { status: 200, json: { id: "m1", threadId: "t1" } });
+  const recipients: string[] = [];
+  const gmailFetch = (async (url: string, init?: RequestInit) => {
+    const response = await google.fetch(url, init);
+    if (url === SEND && response.ok) {
+      const { raw } = JSON.parse(init!.body as string) as { raw: string };
+      const to = /^To: .*?([^\s<>"]+@[^\s<>"]+?)>?\r?$/m.exec(
+        Buffer.from(raw, "base64url").toString("utf8"),
+      );
+      recipients.push(to![1].toLowerCase());
+    }
+    return response;
+  }) as typeof globalThis.fetch;
+
+  const cloudflare = fakeCloudflare();
+  const captureException = vi.fn();
+
+  return {
+    db,
+    s,
+    clock,
+    cloudflare,
+    captureException,
+    /** The daily sweep at `at`: usage, then the alerts, then the outbox. */
+    async sweep(at = SWEEP) {
+      clock.pinClock(new Date(at));
+      const { checkMessageUsage } = await load(
+        "@root/server/messages/usage.ts",
+      );
+      await checkMessageUsage({
+        errors: { captureException },
+        fetch: cloudflare.fetch,
+        env,
+      })({ db, qstash: null });
+      const alerts = await load("@root/server/meter-alerts.ts");
+      await alerts.checkMeterAlerts()({ db, qstash: null });
+      const { processOutbox } = await load("@root/server/jobs/outbox.ts");
+      await processOutbox(
+        db,
+        alerts.meterAlertHandlers({
+          google: { fetch: gmailFetch, sleep: async () => {}, env },
+        }),
+      );
+    },
+    async page(at = SWEEP) {
+      clock.pinClock(new Date(at));
+      const { readSystemPage } = await load("@root/server/system-page.ts");
+      // The page shows what the sweep saved, so it gets no way to any service.
+      const page = await readSystemPage({
+        db,
+        env,
+        fetch: (async () => {
+          throw new Error("offline");
+        }) as typeof fetch,
+      });
+      return {
+        messages: page.messages,
+        needsLook: (page.needsLook as { kind: string }[])
+          .map((n) => n.kind)
+          .filter((kind) => kind.startsWith("messages-")),
+      };
+    },
+    async saveAlert(input: Record<string, unknown>) {
+      const { saveAlertSettings } = await load(
+        "@root/server/actions/alert-settings.ts",
+      );
+      return saveAlertSettings(db, {
+        meter: "messages",
+        on: true,
+        first: 60,
+        second: 80,
+        pace: false,
+        me: true,
+        advisor: true,
+        memberIds: [],
+        ...input,
+      });
+    },
+    async saveLimit(mostPeople: number | null) {
+      const { saveMessageSettings } = await load(
+        "@root/server/actions/message-settings.ts",
+      );
+      return saveMessageSettings(db, { mostPeople });
+    },
+    async stored(name: string): Promise<string | undefined> {
+      const rows = await db.select().from(s.chapterSettings);
+      return rows.find((r: { name: string }) => r.name === name)?.value;
+    },
+    async audit() {
+      return (await db.select().from(s.auditLog)).filter(
+        (r: { action: string }) => r.action === "message-settings.save",
+      );
+    },
+    sentTo: () => [...recipients].sort(),
+  };
+}
+
+// Cloudflare doesn't document the field names or units for run time and
+// storage, so HQ doesn't ask for them until its schema has been checked.
+const NOT_READ = { used: null, status: "within-limit" };
+
+/** What the page shows for these numbers, by each limit's name. */
+function limitsByName(messages: {
+  limits: { name: string; [key: string]: unknown }[];
+}) {
+  return Object.fromEntries(messages.limits.map((l) => [l.name, l]));
+}
+
+describe("The most people a group can have", () => {
+  it("Confirm a saved limit is what groups follow, and each save is recorded as the system admin's", async () => {
+    const w = await world();
+    const { groupLimit } = await load("@root/server/messages/chats.ts");
+    expect(await groupLimit(w.db)).toBe(500);
+
+    for (const most of [40, 3, 500]) {
+      expect(await w.saveLimit(most)).toMatchObject({ ok: true });
+      expect(await w.stored("messages:group-limit")).toBe(String(most));
+      expect(await groupLimit(w.db)).toBe(most);
+    }
+    expect(await w.saveLimit(null)).toMatchObject({ ok: true });
+    expect(await w.stored("messages:group-limit")).toBeUndefined();
+    expect(await groupLimit(w.db)).toBe(500);
+
+    const audit = await w.audit();
+    expect(audit).toHaveLength(4);
+    for (const entry of audit) expect(entry.actorKind).toBe("system-admin");
+  });
+
+  it("Confirm a limit below 3, above 500 or not a whole number is refused and nothing changes", async () => {
+    const w = await world();
+    await w.db
+      .insert(w.s.chapterSettings)
+      .values({ name: "messages:group-limit", value: "40" });
+    for (const most of [2, 501, 3.5]) {
+      expect(await w.saveLimit(most), String(most)).toMatchObject({
+        ok: false,
+        error: "invalid-input",
+        fieldErrors: { mostPeople: ["Enter a number from 3 to 500."] },
+      });
+    }
+    expect(await w.stored("messages:group-limit")).toBe("40");
+    expect(await w.audit()).toEqual([]);
+  });
+
+  it("Confirm lowering the limit under a group's size leaves everyone in it", async () => {
+    const w = await world();
+    const [chat] = await w.db
+      .insert(w.s.chats)
+      .values({ kind: "group", peopleKey: "these-five" })
+      .returning();
+    const people = await w.db
+      .insert(w.s.members)
+      .values(
+        [1, 2, 3, 4, 5].map((i) => ({
+          firstName: "Test",
+          lastName: `P${i}`,
+          email: `p${i}@example.test`,
+        })),
+      )
+      .returning();
+    await w.db.insert(w.s.chatMembers).values(
+      people.map((p: { id: string }) => ({
+        chatId: chat.id,
+        memberId: p.id,
+        seesFrom: new Date(SWEEP),
+      })),
+    );
+
+    expect(await w.saveLimit(3)).toMatchObject({ ok: true });
+    const rows = await w.db.select().from(w.s.chatMembers);
+    expect(rows).toHaveLength(5);
+    expect(
+      rows.filter((r: { leftAt: Date | null }) => r.leftAt === null),
+    ).toHaveLength(5);
+  });
+});
+
+describe("With messages switched off", () => {
+  it("Confirm nothing about messages can be saved, shown or asked of Cloudflare", async () => {
+    const w = await world({ switchState: "off" });
+    expect(await w.saveLimit(40)).toMatchObject({
+      ok: false,
+      error: "not-found",
+    });
+    expect(await w.stored("messages:group-limit")).toBeUndefined();
+    await w.sweep();
+    expect(w.cloudflare.requests).toEqual([]);
+    expect((await w.page()).messages).toBeNull();
+    expect(await w.saveAlert({})).toMatchObject({
+      ok: false,
+      error: "not-found",
+    });
+    expect(await w.stored("alert:messages")).toBeUndefined();
+  });
+});
+
+describe("The messages service's usage", () => {
+  it("Confirm the System page shows yesterday's numbers against their limits, run time and storage as not read, asked with the token in the header only", async () => {
+    const w = await world();
+    await w.sweep();
+
+    const { messages, needsLook } = await w.page();
+    expect(messages).toMatchObject({ read: true, day: YESTERDAY });
+    expect(messages.limits).toHaveLength(5);
+    const within = (used: number, limit: number) => ({
+      used,
+      limit,
+      status: "within-limit",
+    });
+    expect(limitsByName(messages)).toMatchObject({
+      requests: within(1_234, LIMITS.requests),
+      rowsWritten: within(2_000, LIMITS.rowsWritten),
+      rowsRead: within(30_000, LIMITS.rowsRead),
+      runTime: { ...NOT_READ, limit: LIMITS.runTime },
+      stored: { ...NOT_READ, limit: LIMITS.stored },
+    });
+    expect(needsLook).toEqual([]);
+
+    expect(w.cloudflare.requests.length).toBeGreaterThan(0);
+    for (const request of w.cloudflare.requests) {
+      expect(request.url).toBe(GRAPHQL);
+      expect(request.authorization).toBe(`Bearer ${TOKEN}`);
+      expect(request.body).not.toContain(TOKEN);
+      expect(request.body).toContain(ACCOUNT);
+      expect(request.body).toContain(YESTERDAY);
+      expect(request.body).not.toContain("2027-02-18");
+      expect(request.body).not.toContain("duration");
+      expect(request.body).not.toContain("storedBytes");
+    }
+  });
+
+  it("Confirm a number at 80% of its limit reads as near it, a full one as reached, and the page says to look", async () => {
+    const w = await world();
+    w.cloudflare.state.numbers = {
+      ...QUIET,
+      requests: 80_000,
+      rowsWritten: 100_000,
+      rowsRead: 3_999_999,
+    };
+    await w.sweep();
+    const { messages, needsLook } = await w.page();
+    expect(limitsByName(messages)).toMatchObject({
+      requests: { status: "near-limit" },
+      rowsWritten: { status: "limit-reached" },
+      rowsRead: { status: "within-limit" },
+    });
+    expect(needsLook).toEqual(["messages-near-limit"]);
+  });
+
+  it("Confirm numbers older than the day before yesterday read as no answer", async () => {
+    const w = await world();
+    await w.sweep();
+    // A day without a sweep: what's saved is the day before yesterday's.
+    expect((await w.page("2027-02-21T03:00:00Z")).messages).toMatchObject({
+      read: true,
+      day: YESTERDAY,
+    });
+    expect(await w.page("2027-02-22T03:00:00Z")).toEqual({
+      messages: { read: false, why: "no-answer" },
+      needsLook: ["messages-unreadable"],
+    });
+  });
+
+  it("Confirm with no token HQ asks nothing and reports no fault, and with one it waits for the first sweep", async () => {
+    const w = await world({ token: false });
+    await w.sweep();
+    expect(w.cloudflare.requests).toEqual([]);
+    expect(w.captureException).not.toHaveBeenCalled();
+    expect(w.sentTo()).toEqual([]);
+    expect(await w.page()).toEqual({
+      messages: { read: false, why: "not-set-up" },
+      needsLook: [],
+    });
+
+    const configured = await world();
+    expect(await configured.page()).toEqual({
+      messages: { read: false, why: "not-yet" },
+      needsLook: [],
+    });
+  });
+
+  it.each(["network", "unauthorized", "errors"] as const)(
+    "Confirm the sweep goes on when Cloudflare fails (%s), reports it once without the token, and the page says there's no answer",
+    async (failure) => {
+      const w = await world();
+      w.cloudflare.state.fails = failure;
+      await w.sweep();
+      expect(w.captureException).toHaveBeenCalledTimes(1);
+      expect(
+        inspect(w.captureException.mock.calls, { depth: 10 }),
+      ).not.toContain(TOKEN);
+      expect(w.sentTo()).toEqual([]);
+      expect(await w.page()).toEqual({
+        messages: { read: false, why: "no-answer" },
+        needsLook: ["messages-unreadable"],
+      });
+    },
+  );
+
+  it("Confirm one field Cloudflare doesn't know leaves the other numbers showing", async () => {
+    const w = await world();
+    w.cloudflare.state.unknownField = "rowsWritten";
+    await w.sweep();
+    const { messages } = await w.page();
+    expect(messages).toMatchObject({ read: true, day: YESTERDAY });
+    const limits = limitsByName(messages);
+    expect(limits).toMatchObject({
+      requests: { used: 1_234 },
+      runTime: NOT_READ,
+      stored: NOT_READ,
+      rowsWritten: { used: null, status: "within-limit" },
+    });
+    // Rows read may be asked for together with rows written, and be lost too.
+    expect([30_000, null]).toContain(limits.rowsRead.used);
+  });
+
+  it("Confirm the real daily sweep is wired to the messages usage check", () => {
+    expect(jobWorkSource()).toMatch(/checkMessageUsage\s*\(/);
+  });
+});
+
+describe("Messages usage alerts", () => {
+  it("Confirm the messages alert starts on at 60% and 80% to the system admin and the advisor", async () => {
+    const w = await world();
+    const { getAlertSettings } = await load("@root/server/meter-alerts.ts");
+    expect((await getAlertSettings(w.db)).messages).toEqual({
+      on: true,
+      first: 60,
+      second: 80,
+      pace: false,
+      me: true,
+      advisor: true,
+      memberIds: [],
+    });
+  });
+
+  it("Confirm passing 60% and then 80% of a limit emails the system admin and the advisor once per level for each day", async () => {
+    const w = await world();
+    const both = [ADVISOR, ADMIN];
+    const sorted = (times: number) =>
+      Array.from({ length: times }, () => both)
+        .flat()
+        .sort();
+
+    w.cloudflare.state.numbers = { ...QUIET, rowsRead: 3_000_000 };
+    await w.sweep();
+    await w.sweep();
+    expect(w.sentTo()).toEqual(sorted(1));
+
+    w.cloudflare.state.numbers = { ...QUIET, rowsRead: 4_000_000 };
+    await w.sweep();
+    await w.sweep();
+    expect(w.sentTo()).toEqual(sorted(2));
+
+    // The next day over a level alerts again, whichever limit it is.
+    w.cloudflare.state.numbers = { ...QUIET, requests: 60_000 };
+    await w.sweep("2027-02-21T03:00:00Z");
+    expect(w.sentTo()).toEqual(sorted(3));
+  });
+
+  it("Confirm run time and storage never raise an alert, even where Cloudflare would report them over their limits", async () => {
+    const w = await world();
+    w.cloudflare.state.numbers = {
+      ...QUIET,
+      duration: LIMITS.runTime * 2,
+      storedBytes: LIMITS.stored * 2,
+    };
+    await w.sweep();
+    expect(w.sentTo()).toEqual([]);
+    const { messages, needsLook } = await w.page();
+    expect(limitsByName(messages)).toMatchObject({
+      runTime: NOT_READ,
+      stored: NOT_READ,
+    });
+    expect(needsLook).toEqual([]);
+  });
+
+  it("Confirm the messages alert emails nobody when off, and follows changed levels and people", async () => {
+    const w = await world();
+    w.cloudflare.state.numbers = { ...QUIET, requests: 85_000 };
+    expect(await w.saveAlert({ on: false })).toMatchObject({ ok: true });
+    await w.sweep();
+    expect(w.sentTo()).toEqual([]);
+
+    expect(
+      await w.saveAlert({ first: 90, second: null, advisor: false }),
+    ).toMatchObject({ ok: true });
+    await w.sweep();
+    expect(w.sentTo()).toEqual([]);
+    w.cloudflare.state.numbers = { ...QUIET, requests: 90_000 };
+    await w.sweep();
+    expect(w.sentTo()).toEqual([ADMIN]);
+  });
+});
