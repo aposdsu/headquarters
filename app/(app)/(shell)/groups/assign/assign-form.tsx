@@ -10,6 +10,7 @@ import { useAddressCheck } from "@/components/address-check";
 import { MemberPicker, type PickableMember } from "@/components/member-picker";
 import { RefusalFlash, refusalOf, toastRefusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
+import { CheckboxRow } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Flash } from "@/components/ui/flash";
 import { Select } from "@/components/ui/select";
@@ -21,6 +22,7 @@ import { FormButtons } from "../../members/form-buttons";
 import { assignPositions } from "../actions";
 import { Affected } from "../parts";
 import { carriesOnLine } from "../carries-on";
+import { losesAndShows, theirProfile } from "../still-shows";
 import { heldNow, whatToCheck } from "./held-now";
 import { takenOff } from "./taken-off";
 
@@ -43,6 +45,8 @@ export const AssignForm = startsAfresh(OpenAssignForm);
 function OpenAssignForm({
   term,
   started,
+  running,
+  showsEnded,
   elsewhere,
   carriesOn,
   unlisted,
@@ -53,6 +57,10 @@ function OpenAssignForm({
   term: { id: string; name: string };
   /** The term has begun, so holding a position in it is on someone's record. */
   started: boolean;
+  /** Today is in the term, so HQ keeps when someone taken off held a position. */
+  running: boolean;
+  /** The chapter shows who was taken off a position, with those dates. */
+  showsEnded: boolean;
   /** Who has each position today, for those this term's holders don't decide. */
   elsewhere: Record<string, string[]>;
   /** For a term HQ will start: who carries on in a position nobody is named for. */
@@ -72,6 +80,8 @@ function OpenAssignForm({
   const router = useRouter();
   const { withCheck, question } = useAddressCheck();
   const [confirming, setConfirming] = useState(false);
+  /** Who comes off a position they were only given by mistake, by both ids. */
+  const [mistakes, setMistakes] = useState<ReadonlySet<string>>(new Set());
   const [refused, setRefused] = useState<string | null>(null);
   // Set when someone else changed positions chosen here: why nothing was
   // saved, and which.
@@ -126,6 +136,8 @@ function OpenAssignForm({
   const off = takenOff(groups, saved, holders, elsewhere).filter(
     (o) => started || o.losesNow,
   );
+  const offKey = (o: { positionId: string; memberId: string }) =>
+    `${o.positionId} ${o.memberId}`;
   const losing = off.filter((o) => o.losesNow);
   const everyoneLoses = losing.length === off.length;
   const nameOf = (id: string) =>
@@ -141,6 +153,7 @@ function OpenAssignForm({
     }
     if (off.length) {
       setRefused(null);
+      setMistakes(new Set());
       setConfirming(true);
     } else void save();
   }
@@ -174,7 +187,18 @@ function OpenAssignForm({
     try {
       const result = await withCheck((checked) =>
         within15s(
-          assignPositions({ termId: term.id, positions: changed }, checked),
+          assignPositions(
+            {
+              termId: term.id,
+              positions: changed.map((p) => ({
+                ...p,
+                addedByMistake: p.loaded.filter((memberId) =>
+                  mistakes.has(offKey({ ...p, memberId })),
+                ),
+              })),
+            },
+            checked,
+          ),
         ),
       );
       if (!result) return;
@@ -332,12 +356,14 @@ function OpenAssignForm({
           title="Save positions?"
           description={
             everyoneLoses
-              ? `They lose what the position gives them now, and ${
-                  started
-                    ? `their profile no longer shows they held it in ${term.name}.`
-                    : `won't hold it in ${term.name}. This term's holders don't get it back.`
-                }`
-              : `Their profile no longer shows they held it in ${term.name}.${losing.length ? "" : " What they can do now doesn't change."}`
+              ? started
+                ? losesAndShows(
+                    "They lose what the position gives them now",
+                    term.name,
+                    running && showsEnded,
+                  )
+                : `They lose what the position gives them now, and won't hold it in ${term.name}. This term's holders don't get it back.`
+              : `${theirProfile(term.name, running && showsEnded)}${losing.length ? "" : " What they can do now doesn't change."}`
           }
           footer={
             <>
@@ -356,7 +382,7 @@ function OpenAssignForm({
         >
           <Affected
             rows={off.map((o) => ({
-              key: `${o.positionId} ${o.memberId}`,
+              key: offKey(o),
               label: (
                 <>
                   {nameOf(o.memberId)} comes off {o.position}
@@ -370,6 +396,24 @@ function OpenAssignForm({
                     <span className={cn("block text-fg-muted", TYPE.small)}>
                       Stops being an officer
                     </span>
+                  )}
+                  {running && (
+                    // Placeholder copy, not yet worded by the designer.
+                    <CheckboxRow
+                      className={TYPE.small}
+                      disabled={saving}
+                      checked={mistakes.has(offKey(o))}
+                      onCheckedChange={(on) =>
+                        setMistakes((all) => {
+                          const next = new Set(all);
+                          if (on) next.add(offKey(o));
+                          else next.delete(offKey(o));
+                          return next;
+                        })
+                      }
+                    >
+                      {nameOf(o.memberId)} was added to {o.position} by mistake
+                    </CheckboxRow>
                   )}
                 </>
               ),

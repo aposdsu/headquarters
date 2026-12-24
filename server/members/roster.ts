@@ -1,5 +1,5 @@
 import { format, parseISO } from "date-fns";
-import { and, asc, eq, inArray, isNotNull, isNull, min } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type { Database } from "../db/index.ts";
 import {
   accountTypes,
@@ -22,6 +22,7 @@ import {
 import { isOn } from "../features/check.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import { loadPhotoUrls } from "./photos.ts";
+import { pnmClasses } from "./pnm-class.ts";
 import { listTerms, termForToday, type Term } from "../terms.ts";
 import {
   loadMemberNames,
@@ -292,14 +293,14 @@ type Details = Pick<
   "status" | "positions" | "isOfficer" | "pnmClass"
 >;
 
-/** Status, positions and PNM class for these members, three queries in all. */
+/** Status, positions and PNM class for these members, read together. */
 export async function loadDetails(
   db: Database,
   term: Term | null,
   ids: string[],
 ): Promise<(id: string) => Details> {
   if (ids.length === 0) return () => none;
-  const [statusRows, held, firstTerms, imported] = await Promise.all([
+  const [statusRows, held, classes] = await Promise.all([
     term
       ? db
           .select({
@@ -320,40 +321,18 @@ export async function loadDetails(
           )
       : [],
     term ? heldPositions(db, term.id, ids) : [],
-    db
-      .select({
-        memberId: memberAccountTypes.memberId,
-        startsOn: min(terms.startsOn),
-      })
-      .from(memberAccountTypes)
-      .innerJoin(terms, eq(terms.id, memberAccountTypes.termId))
-      .where(inArray(memberAccountTypes.memberId, ids))
-      .groupBy(memberAccountTypes.memberId),
-    db
-      .select({ id: members.id, pnmClass: members.importedPnmClass })
-      .from(members)
-      .where(
-        and(inArray(members.id, ids), isNotNull(members.importedPnmClass)),
-      ),
+    pnmClasses(db, ids),
   ]);
-  const termNames = await termNamesStarting(
-    db,
-    firstTerms.map((f) => f.startsOn).filter((d) => d !== null),
-  );
   const status = new Map(statusRows.map((s) => [s.memberId, s]));
-  const first = new Map(firstTerms.map((f) => [f.memberId, f.startsOn]));
   const holds = Map.groupBy(held, (h) => h.memberId);
-  const kept = new Map(imported.map((m) => [m.id, m.pnmClass]));
   return (id) => {
     const s = status.get(id);
     const mine = holds.get(id) ?? [];
-    const joined = first.get(id);
-    const className = joined ? termNames.get(joined) : undefined;
     return {
       status: s ? { id: s.id, name: s.name } : null,
       positions: mine.map((h) => h.position),
       isOfficer: mine.some((h) => h.isExecutiveBoard),
-      pnmClass: kept.get(id) ?? className ?? null,
+      pnmClass: classes.get(id) ?? null,
     };
   };
 }
@@ -389,16 +368,4 @@ function heldPositions(db: Database, termId: string, ids: string[]) {
       // ponytail: groups and positions by name until the chapter can order them.
       .orderBy(asc(groups.name), asc(positions.name))
   );
-}
-
-async function termNamesStarting(
-  db: Database,
-  dates: string[],
-): Promise<Map<string, string>> {
-  if (dates.length === 0) return new Map();
-  const rows = await db
-    .select({ startsOn: terms.startsOn, name: terms.name })
-    .from(terms)
-    .where(inArray(terms.startsOn, [...new Set(dates)]));
-  return new Map(rows.map((r) => [r.startsOn, r.name]));
 }

@@ -12,6 +12,7 @@ import { Button, wrapsLabel } from "@/components/ui/button";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { TYPE } from "@/components/ui/type";
+import { CheckboxRow } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { fullAppName } from "@/lib/app-name";
 import { prepareLogo } from "@/lib/prepare-logo";
@@ -41,6 +42,7 @@ type Fields = {
   color: string;
   workspaceDomain: string;
   progressSoFar: boolean;
+  showEndedPositions: boolean;
 };
 type Errors = Partial<Record<keyof Fields | "logo", string>>;
 
@@ -110,6 +112,7 @@ function OpenGeneralForm({
   const focusRefused = useRefusedField();
   // The address for replies as last saved, to tell when it changes.
   const [replies, setReplies] = useState(saved.contactEmail);
+  const [showEnded, setShowEnded] = useState(saved.showEndedPositions);
   /** The time zone as this page last loaded or saved it. */
   const [timeZone, setTimeZone] = useState(saved.timeZone);
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -128,6 +131,7 @@ function OpenGeneralForm({
     color: fields.color.trim(),
     domain,
     progressSoFar: fields.progressSoFar,
+    showEndedPositions: fields.showEndedPositions,
     logo:
       logo.kind === "new" ? logo.fileId : logo.kind === "removed" ? "" : null,
   };
@@ -144,7 +148,8 @@ function OpenGeneralForm({
   }, []);
 
   const set =
-    (key: Exclude<keyof Fields, "progressSoFar">) => (value: string) => {
+    (key: Exclude<keyof Fields, "progressSoFar" | "showEndedPositions">) =>
+    (value: string) => {
       const next = { ...fields, [key]: value };
       setFields(next);
       // Fields already shown as wrong are checked again as they change.
@@ -291,6 +296,9 @@ function OpenGeneralForm({
           ...(fields.timeZone !== timeZone && { timeZone: fields.timeZone }),
           color: fields.color.trim(),
           workspaceDomain: domain || null,
+          ...(fields.showEndedPositions !== showEnded && {
+            showEndedPositions: fields.showEndedPositions,
+          }),
           ...(requirements && { progressSoFar: fields.progressSoFar }),
           ...(logo.kind === "new" && { logoFileId: logo.fileId }),
           ...(logo.kind === "removed" && { logoFileId: null }),
@@ -315,6 +323,7 @@ function OpenGeneralForm({
         );
         setReplies(contactEmail);
         setTimeZone(fields.timeZone);
+        setShowEnded(fields.showEndedPositions);
       } else if (refuse(result)) {
         // Said at the top.
       } else if (result.error === "invalid-input") {
@@ -572,6 +581,21 @@ function OpenGeneralForm({
           />
         </section>
       )}
+
+      {/* Placeholder copy, not yet worded by the designer. */}
+      <section className="mt-8">
+        <h2 className={TYPE.sectionTitle}>Positions</h2>
+        <CheckboxRow
+          className="mt-2"
+          checked={fields.showEndedPositions}
+          onCheckedChange={(on) =>
+            setFields({ ...fields, showEndedPositions: on })
+          }
+          detail="Their profile and the position's page show that they held it, with the dates. Off: neither does. HQ keeps the dates either way, so turning this on shows earlier ones too."
+        >
+          Show positions members were taken off during a term
+        </CheckboxRow>
+      </section>
 
       <div className="mt-6 hidden gap-2 lg:flex">{buttons(false)}</div>
       <div

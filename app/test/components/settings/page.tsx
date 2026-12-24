@@ -181,6 +181,7 @@ export default async function SettingsExamplePage({
               color,
               workspaceDomain: "example.org",
               progressSoFar: false,
+              showEndedPositions: true,
             }}
             sendingEmail="notifications@app.example.org"
             requirements
