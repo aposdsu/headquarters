@@ -54,9 +54,12 @@ test("Confirm someone without the permission finds the chat for all current memb
   const newGroup = button(dialog(page), /^New group/);
   await expect(everyone).toBeVisible();
   await expect(newGroup).toBeVisible();
-  expect((await everyone.boundingBox())!.y).toBeLessThan(
-    (await newGroup.boundingBox())!.y,
+  // Both measured in one go: on a phone the sheet may still be sliding up.
+  const [everyoneTop, newGroupTop] = await page.evaluate(
+    (rows) => rows.map((row) => row!.getBoundingClientRect().top),
+    [await everyone.elementHandle(), await newGroup.elementHandle()],
   );
+  expect(everyoneTop).toBeLessThan(newGroupTop!);
   await expect(button(dialog(page), /New chapter chat/)).toHaveCount(0);
   await bothSchemes(page, testInfo, "new-message-everyone-first");
 

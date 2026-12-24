@@ -818,6 +818,28 @@ describe("Making a chapter chat", () => {
     expect(await w.adminsOf(chatId)).toEqual(ids(maker));
   });
 
+  it("Confirm a chapter chat sent twice with the same id is one chat, answered the same way and logged once", async () => {
+    const w = await world();
+    const ana = await w.person("Ana", { holds: [w.chair] });
+    const input = {
+      id: randomUUID(),
+      name: "Service Committee",
+      ...chosen({ positionIds: [w.chair] }),
+      adminMemberId: ana.id,
+    };
+    const create = () => createChapterChat(w.db, w.officer.actor, input);
+
+    const first = await w.done(create());
+    const saved = await w.kept(input.id);
+    const queued = await w.queued();
+
+    expect(await w.done(create())).toEqual(first);
+    expect(await w.kept(input.id)).toEqual(saved);
+    expect(await w.queued()).toEqual(queued);
+    expect(await w.db.$count(chats)).toBe(1);
+    expect(await w.entries()).toHaveLength(1);
+  });
+
   it("Confirm a chapter chat needs a name and at least one choice", async () => {
     const w = await world();
     const ana = await w.person("Ana", { holds: [w.chair] });
