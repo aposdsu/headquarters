@@ -133,7 +133,8 @@ export function PhotoForm({
       />
       {!photo && (
         <Button
-          className="mt-4 h-10 w-full lg:h-10"
+          size="page"
+          className="mt-4"
           onClick={() => input.current?.click()}
         >
           <Camera aria-hidden />
@@ -174,7 +175,8 @@ export function PhotoForm({
             variant="primary"
             busy={busy}
             onClick={send}
-            className="mt-4 h-10 w-full lg:h-10"
+            size="page"
+            className="mt-4"
           >
             {busy ? "Sending…" : "Send photo"}
           </Button>

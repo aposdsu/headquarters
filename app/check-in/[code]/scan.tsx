@@ -131,7 +131,8 @@ export function ScanForm({
         <Button
           variant="primary"
           busy
-          className="mt-4 h-10 w-full lg:h-10 noscript:hidden"
+          size="page"
+          className="mt-4 noscript:hidden"
         >
           Checking…
         </Button>
@@ -153,7 +154,8 @@ export function ScanForm({
         variant="primary"
         busy={busy}
         onClick={share}
-        className="mt-4 h-10 w-full lg:h-10"
+        size="page"
+        className="mt-4"
       >
         {busy ? "Checking…" : "Share my location"}
       </Button>

@@ -2334,6 +2334,8 @@
 .app-ui.sz-phone .btn.lg, .app-ui.sz-phone .btn.md { height: 36px; padding: 0 12px; }
 .app-ui.sz-phone :is(.btn.icon.lg, .btn.icon.md, .btn.sq.lg, .btn.sq.md) { width: 36px; padding: 0; }
 .app-ui.sz-phone .box-h .btn.lg, .app-ui.sz-phone .box-h .btn.md { margin-block: -6px; }
+/* Pages with no app bar or menu around them: their full-width buttons are the Action bar's (DESIGN.md › Control heights) */
+:where(.app-ui.sz-phone, .app-ui.sz-tablet) .auth .btn.full.full { height: 44px; padding: 0 16px; font-weight: 600; }
 @supports (animation-timeline: scroll()) { .app-ui .ph.row1 > .ph-tabs { animation: tabs-more linear both; animation-timeline: scroll(self inline); } }
 /* A page with no header row of its own (home): the banner sits at the top edge of the content */
 .app-ui .content > .bn-top > .banner { margin-top: calc(var(--page-pad) * -1); border-top: 0; }

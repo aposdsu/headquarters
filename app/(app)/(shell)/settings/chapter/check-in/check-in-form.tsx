@@ -34,6 +34,7 @@ function OpenCheckInForm({ saved }: { saved: CheckInSettings }) {
   const [saving, setSaving] = useState(false);
   const leaving = useAskBeforeLeaving({
     typed: fields,
+    showsSaved: true,
     saving,
   });
   const { keep, showLatest } = useKeptPage();

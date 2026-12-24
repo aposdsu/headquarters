@@ -10,6 +10,7 @@ import {
   isNull,
   ne,
   notInArray,
+  or,
   sql,
 } from "drizzle-orm";
 import { z } from "zod";
@@ -99,6 +100,7 @@ import {
 import { attachEventFiles, newEventFiles } from "../event-files.ts";
 import { timeEventReminders } from "../event-reminders.ts";
 import { isOn } from "../features/check.ts";
+import { requestOf, sentSomethingElse } from "../first-try.ts";
 import { timeGuestAnswerReads } from "../guest-answers.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
 import {
@@ -1442,11 +1444,12 @@ const changeEvent = withCheckedLinks(
         changed.time ||
         changed.signUpsLock ||
         changed.whoCanSee ||
+        changed.whoCanSignUp ||
         changed.calendar ||
         movesTo !== event.calendarId
       ) {
-        // A higher limit, a later close, or more people who can see it can
-        // open spots to the waiting list. Every date changed is locked already.
+        // A higher limit, a later close, or more people who can see it or sign
+        // up can open spots to the waiting list. Every date changed is locked already.
         await fillSpot(tx, input.id);
         if (anyChange) for (const other of others) await fillSpot(tx, other.id);
       }
@@ -1735,6 +1738,35 @@ const noteFields = {
   noteForEveryone: z.boolean().optional(),
 };
 
+/** Changes the note on someone's sign-up. Answers whether it said something else. */
+async function changeNote(
+  tx: Database,
+  eventId: string,
+  memberId: string,
+  { note, noteForEveryone }: { note?: string; noteForEveryone?: boolean },
+): Promise<boolean> {
+  const to = {
+    note: note || null,
+    noteForEveryone: noteForEveryone ?? false,
+  };
+  const changed = await tx
+    .update(eventSignUps)
+    .set(to)
+    .where(
+      and(
+        eq(eventSignUps.eventId, eventId),
+        eq(eventSignUps.memberId, memberId),
+        isNull(eventSignUps.cancelledAt),
+        or(
+          sql`${eventSignUps.note} is distinct from ${to.note}`,
+          ne(eventSignUps.noteForEveryone, to.noteForEveryone),
+        ),
+      ),
+    )
+    .returning({ memberId: eventSignUps.memberId });
+  return changed.length > 0;
+}
+
 export const signUpForEvent = defineAction({
   name: "events.sign-up",
   input: z.object({ id: z.uuid(), ...noteFields }),
@@ -1742,9 +1774,14 @@ export const signUpForEvent = defineAction({
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
     const event = await openForSignUps(tx, input.id, actor.memberId, true);
-    // Signing up again is safe: a retry finds it done and changes nothing.
+    // Signing up again is safe: a retry finds it done. A note that came with it
+    // is the one they want now, though: the first try's answer may never have
+    // come, and they changed it since. Without one, the note there is stays.
     if (event.signedUpIds.includes(actor.memberId)) {
-      return { id: event.id, title: event.title, added: false };
+      const noteChanged =
+        input.note !== undefined &&
+        (await changeNote(tx, event.id, actor.memberId, input));
+      return { id: event.id, title: event.title, added: false, noteChanged };
     }
     // They can be removed from the chapter while this is on its way.
     if (!(await holdMembership(tx, [actor.memberId])).length) {
@@ -1770,12 +1807,19 @@ export const signUpForEvent = defineAction({
       });
     await leaveForSignUpList(tx, event.id, actor.memberId);
     await queueMemberCopy(tx, event.id, actor.memberId);
-    return { id: event.id, title: event.title, added: true };
+    return {
+      id: event.id,
+      title: event.title,
+      added: true,
+      noteChanged: false,
+    };
   },
   audit: (_input, event) =>
-    event.added
+    event.added || event.noteChanged
       ? {
-          summary: "Signed up for an event",
+          summary: event.added
+            ? "Signed up for an event"
+            : "Changed a sign-up note",
           recordType: "event",
           recordId: event.id,
           recordName: event.title,
@@ -1961,13 +2005,27 @@ export const saveSignUpNote = defineAction({
 // Cancelling and deleting. Both reach the dates of a series the same way a
 // change does, and both need permission on every date they reach.
 
+const cancelFields = z.object({
+  id: z.uuid(),
+  applyTo,
+  message: z.string().trim().max(1000).optional(),
+});
+
+/** What a try at cancelling sent, for telling whether a later one differs. */
+const cancelSent = ({
+  id,
+  applyTo,
+  message,
+}: z.output<typeof cancelFields>) => ({
+  id,
+  applyTo,
+  message: message || undefined,
+});
+
 export const cancelEvent = defineAction({
   name: "events.cancel",
-  input: z.object({
-    id: z.uuid(),
-    applyTo,
-    message: z.string().trim().max(1000).optional(),
-  }),
+  input: cancelFields,
+  once: cancelSent,
   // Whoever can edit the event, and every date it reaches; checked
   // against each date in `run`.
   permission: "any-member",
@@ -2022,10 +2080,23 @@ export const cancelEvent = defineAction({
       // Google's copies go too, the chapter's and members' own.
       for (const id of ids) await queueEventSync(tx, id);
     }
+    // An earlier try of theirs cancelled this date with other words, which its
+    // people were told, and this one cancels more dates with the new ones.
+    const keptMessage =
+      ids.length > 0 &&
+      event.cancelled !== null &&
+      (event.cancelled.message || undefined) !== (input.message || undefined) &&
+      (await sentSomethingElse(
+        tx,
+        "events.cancel",
+        actor.memberId,
+        requestOf("events.cancel", cancelSent(input))!,
+      ));
     return {
       id: event.id,
       title: event.title,
       cancelled: ids.length,
+      keptMessage,
     };
   },
   audit: (_input, event) =>

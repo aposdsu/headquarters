@@ -15,10 +15,12 @@ import {
   taskQuestions,
 } from "../../server/db/schema.ts";
 import { expect, test } from "../support/test";
+import { back } from "./discard-helpers";
 import { execMemberId } from "./events-helpers";
+import { expectHydrated } from "./people-import-helpers";
 import { cleanUpFields, makeField } from "./profile-fields-helpers";
 import { THIS_TERM } from "./roster-helpers";
-import { click, control, needsDatabase, shot } from "./shell-helpers";
+import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
 import {
   ENDED_ON_SERVER,
   makeMember,
@@ -325,6 +327,41 @@ test("Confirm a part added and saved, then removed on a second visit, is still r
   await editAgain();
   await expectPartFields(page, ["Chapter", "Nation"]);
   await click(button(page, "Remove part Nation"));
+  await ENDED_ON_SERVER.end(context, member);
+
+  await saveRefusedThenSignIn(page, member, button(page, "Save changes"));
+  await expectPartFields(page, ["Chapter"]);
+  expect(await names()).toEqual(["Chapter", "Nation"]);
+  await click(button(page, "Save changes"));
+  await saved(page);
+  expect(await names()).toEqual(["Chapter"]);
+});
+
+test("Confirm a part added and saved, then removed after going Back, is still removed after signing in", async ({
+  context,
+  page,
+}) => {
+  test.skip(isPhone(page), "the same at both widths");
+  const member = await makeMember("set-requirements");
+  const id = await makeRequirementWithParts("Chapter");
+  const names = async () => (await readParts(id)).map((p) => p.name);
+
+  await startSession(context, member);
+  // The requirement first, then on to its form, so that Back returns to it.
+  await page.goto(`/requirements/${id}`);
+  const edit = page.getByRole("link", { name: "Edit", exact: true });
+  await expectHydrated(edit);
+  await click(edit);
+  await expectPartFields(page, ["Chapter"]);
+  await click(button(page, "Add a part"));
+  await textbox(page, "Part 2").fill("Nation");
+  await click(button(page, "Save changes"));
+  await saved(page);
+  await expect(page).toHaveURL((url) => url.pathname === `/requirements/${id}`);
+  await back(page);
+  await expectPartFields(page, ["Chapter", "Nation"]);
+  await click(button(page, "Remove part Nation"));
+  await expectPartFields(page, ["Chapter"]);
   await ENDED_ON_SERVER.end(context, member);
 
   await saveRefusedThenSignIn(page, member, button(page, "Save changes"));

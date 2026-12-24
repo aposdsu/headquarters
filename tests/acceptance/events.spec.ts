@@ -701,7 +701,7 @@ test("Confirm when sign-ups have locked the page says so and offers no way to si
   }
 });
 
-test("Confirm a member who is signed up sees the status and Cancel sign-up together in the action box or bar, and a locked event shows Sign-ups are locked there the same way", async ({
+test("Confirm a member who is signed up sees the status and Cancel sign-up together in the action box or bar, and once sign-ups lock reads that in the action box on desktop and in the spots fact on phones", async ({
   browser,
 }, testInfo) => {
   const ev = await makeSignUpEvent();
@@ -741,26 +741,68 @@ test("Confirm a member who is signed up sees the status and Cancel sign-up toget
     }
     await shot(page, testInfo, "signed-up-status");
 
+    // The one visible copy of the line: in the action box with the status on
+    // desktop, and in the spots fact, never the bar, on phones.
+    const spotsFact = page
+      .getByRole("listitem")
+      .filter({ hasText: "1 signed up" });
+    const expectLockedLine = async (words: string) => {
+      const line = page
+        .getByText(words, { exact: true })
+        .filter({ visible: true });
+      await expect(line).toHaveCount(1);
+      const inFact = spotsFact
+        .getByText(words, { exact: true })
+        .filter({ visible: true });
+      if (isPhone(page)) {
+        await expect(inFact).toHaveCount(1);
+        await expect(
+          page
+            .locator("[data-bottom-bar]")
+            .getByText(/Sign-ups are locked/)
+            .filter({ visible: true }),
+        ).toHaveCount(0);
+      } else {
+        await expect(inFact).toHaveCount(0);
+        await expect
+          .poll(() => sharedBoxHeight(status, line).catch(() => Infinity))
+          .toBeLessThan(260);
+      }
+    };
+
     await getDb()
       .update(events)
       .set({ signUpsLockAt: new Date(Date.now() - 60_000) })
       .where(eq(events.id, ev.id));
     await page.reload();
     await expect(status).toBeVisible();
-    await expect(
-      page
-        .getByText(
-          `Sign-ups are locked. If you can't come, tell Pat Organiser${ev.t}.`,
-        )
-        .filter({ visible: true })
-        .first(),
-    ).toBeVisible();
+    await expectLockedLine(
+      `Sign-ups are locked. If you can't come, tell Pat Organiser${ev.t}.`,
+    );
     for (const name of ["Cancel sign-up", "Edit note", "Sign up"]) {
       await expect(control(page, name).filter({ visible: true })).toHaveCount(
         0,
       );
     }
     await shot(page, testInfo, "signed-up-locked");
+
+    // The opening is moved past the lock, so sign-ups never will open, and the
+    // organiser leaves the chapter, so there is nobody to tell.
+    await getDb()
+      .update(events)
+      .set({ signUpsOpenAt: new Date(Date.now() + 24 * 60 * 60_000) })
+      .where(eq(events.id, ev.id));
+    await getDb()
+      .update(members)
+      .set({ removedAt: now() })
+      .where(eq(members.id, organiser.id));
+    await page.reload();
+    await expect(status).toBeVisible();
+    await expectLockedLine("Sign-ups are locked.");
+    await expect(page.getByText(/If you can't come, tell/)).toHaveCount(0);
+    await expect(
+      page.getByText(/Sign-ups open|Sign-ups aren't open yet/),
+    ).toHaveCount(0);
   } finally {
     await context.close();
   }
@@ -1469,6 +1511,28 @@ test("Confirm Submit attendance shows to a member on an ended event's list, and 
 
     await page.goto(`/events/${over.id}`);
     await expect(control(page, "Submit attendance").first()).toBeVisible();
+    // Signing up has locked too. On phones and tablets the bar is kept for
+    // where they stand and what to do, and the spots fact says it's locked;
+    // on desktop the action box says it.
+    if (isPhone(page)) {
+      const bar = page.locator("[data-bottom-bar]");
+      await expect(
+        control(bar, "Submit attendance").filter({ visible: true }),
+      ).toBeVisible();
+      // A narrow phone drops the "You're".
+      await expect(
+        bar.getByText(/^(You're s|S)igned up$/).filter({ visible: true }),
+      ).toBeVisible();
+      await expect(
+        bar.getByText(/Sign-ups are locked/).filter({ visible: true }),
+      ).toHaveCount(0);
+    }
+    await expect(
+      page
+        .getByText(/Sign-ups are locked/)
+        .filter({ visible: true })
+        .first(),
+    ).toBeVisible();
     await shot(page, testInfo, "submit-attendance-after-the-end");
 
     for (const ev of [upcoming, notMine, cancelled]) {

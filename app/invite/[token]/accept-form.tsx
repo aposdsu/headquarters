@@ -97,12 +97,7 @@ export function AcceptForm({ token, email }: { token: string; email: string }) {
             />
           )}
         </Field>
-        <Button
-          type="submit"
-          variant="primary"
-          busy={busy}
-          className="h-10 w-full lg:h-10"
-        >
+        <Button type="submit" variant="primary" busy={busy} size="page">
           {/* "Creating account…" is placeholder copy. */}
           {busy ? "Creating account…" : "Create account"}
         </Button>

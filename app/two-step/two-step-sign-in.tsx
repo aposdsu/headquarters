@@ -15,7 +15,7 @@ import {
 } from "@/components/two-step";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
-import { localPath } from "@/lib/sign-in";
+import { FORGOT_EMAIL_KEY, localPath } from "@/lib/sign-in";
 import { useQuery } from "@/lib/use-query";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +35,7 @@ type State =
 export function TwoStepSignIn() {
   const query = useQuery();
   const [state, setState] = useState<State>({ name: "loading" });
-  const [flash, setFlash] = useState<string>();
+  const [flash, setFlash] = useState<React.ReactNode>();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -67,8 +67,10 @@ export function TwoStepSignIn() {
   }, [ranOut]);
 
   // A full load, so the proxy sees the new session cookie.
-  const done = () =>
+  const done = () => {
+    sessionStorage.removeItem(FORGOT_EMAIL_KEY);
     window.location.replace(localPath(query?.get("next") ?? null));
+  };
 
   return (
     <AuthScreen

@@ -191,7 +191,8 @@ export type ActionSpec<S extends z.ZodType, T> = {
   permissionGiversCheck?: boolean | RefusalPlace;
   /**
    * How it takes the lock that either check above needs, in place of
-   * `lockLastAdminCheck`, when it can't wait for it without end.
+   * `lockLastAdminCheck`, when it can't wait for it without end. With `once`,
+   * it also has to make a second send of the same wait until the first is done.
    */
   takeTurn?: (tx: Database) => Promise<void>;
   /**
@@ -341,6 +342,7 @@ export function defineAction<S extends z.ZodType, T>(
           });
         }),
       spec.once && requestOf(spec.name, spec.once(input)),
+      spec.takeTurn !== undefined,
     );
   };
 }
@@ -397,6 +399,8 @@ async function perform<S extends z.ZodType, T>(
   runs: (tx: Database) => Promise<T>,
   guard?: false | ((tx: Database, work: () => Promise<T>) => Promise<T>),
   request?: Request | null,
+  /** Its own turn makes a second send wait, for no longer than it chose. */
+  hasOwnTurn = false,
 ): Promise<ActionResult<T>> {
   // Those two checks mark the work that decides who holds what, and so who has
   // a feature through a position, a group or a status, or can sign in at all.
@@ -410,7 +414,7 @@ async function perform<S extends z.ZodType, T>(
     const { data, keptFirst } = await db.transaction(async (tx) => {
       committed = tx;
       // Before any other lock, so two sends at once make one and both hear so.
-      if (request) await takeRequestTurn(tx, spec.name, request);
+      if (request && !hasOwnTurn) await takeRequestTurn(tx, spec.name, request);
       const work = () =>
         spec.lastAdminCheck
           ? keepingSomeoneWhoCanChangePermissions(tx, () => run(tx))

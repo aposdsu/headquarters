@@ -1403,3 +1403,112 @@ describe("A file that names a deleted account", () => {
     BIG,
   );
 });
+
+describe("The day's limit on sign-in emails, and what it leaves alone", () => {
+  const REACHED =
+    "You've reached today's limit for changing sign-in emails. Try again tomorrow, or ask another officer.";
+
+  const many = async (
+    w: Awaited<ReturnType<typeof world>>,
+    count: number,
+    input: (i: number) => MemberInput,
+  ) => {
+    const people: Person[] = [];
+    for (let i = 0; i < count; i++) people.push(await w.member(input(i)));
+    return people;
+  };
+
+  it(
+    "Confirm an officer corrects 150 addresses of members whose invitations are held, one by one and again from one file, and nothing is refused",
+    async () => {
+      const w = await world();
+      const members = await load("@root/server/actions/members.ts");
+      const clock = await load("@root/server/clock.ts");
+      const nobodyYet = await many(w, 150, (i) => ({
+        first: "Nia",
+        last: `Held${i}`,
+        email: null,
+      }));
+      // December falls between terms, when a term's roles give no permissions.
+      await w.db.insert(w.s.admins).values({ memberId: w.lister.memberId });
+      process.env.VERCEL_ENV = "production";
+      clock.pinClock(new Date("2026-12-22T20:00:00Z"));
+
+      const fileOf = (domain: string) =>
+        w.file(
+          ["HQ ID", "Email"],
+          ...nobodyYet.map((m, i) => ({
+            "HQ ID": m.id,
+            Email: `nia.held${i}@${domain}`,
+          })),
+        );
+      expect(await w.hqId(nobodyYet[0]!)).toBe(nobodyYet[0]!.id);
+      expect(await w.apply(w.lister, fileOf("example.com"))).toMatchObject({
+        invitations: 150,
+        invitationsOn: "2027-01-01",
+      });
+
+      for (const [i, m] of nobodyYet.entries()) {
+        const r = await members.changeMemberEmail(w.db, w.lister, {
+          memberId: m.id,
+          email: `nia.held${i}@example.org`,
+        });
+        expect(r.ok, `${i}: ${JSON.stringify(r)}`).toBe(true);
+      }
+      expect(await w.apply(w.lister, fileOf("example.net"))).toMatchObject({
+        updated: 150,
+      });
+
+      for (const [i, m] of nobodyYet.entries())
+        expect((await w.record(m)).email).toBe(`nia.held${i}@example.net`);
+    },
+    BIG,
+  );
+
+  it(
+    "Confirm a file that changes 70 sign-in emails goes through, and one that changes more than are left changes nothing, phones and statuses included",
+    async () => {
+      const w = await world();
+      const officer = await w.officer(...MANAGE, RESET, STATUS);
+      const people = await many(w, 101, (i) => ({
+        last: `Signer${i}`,
+        signedIn: true,
+      }));
+      const [first, rest] = [people.slice(0, 70), people.slice(70)];
+      const file = (of: Person[]) =>
+        w.file(
+          ["HQ ID", "Email", "Phone", "Status"],
+          ...of.map((m) => ({
+            "HQ ID": m.id,
+            Email: `new.${m.email}`,
+            Phone: "(619) 555-0142",
+            Status: "Test Associate",
+          })),
+        );
+
+      expect(await w.apply(officer, file(first))).toMatchObject({
+        updated: 70,
+        links: 70,
+      });
+
+      // 30 are left, and this asks for 31.
+      const before = await w.snapshot();
+      const refused = await w.update.updateMembers(w.db, officer, {
+        id: randomUUID(),
+        ...file(rest),
+      });
+      expect(refused).toEqual({
+        ok: false,
+        error: "invalid-input",
+        fieldErrors: { today: [REACHED] },
+      });
+      expect(await w.snapshot()).toEqual(before);
+
+      expect(await w.apply(officer, file(rest.slice(0, 30)))).toMatchObject({
+        updated: 30,
+        links: 30,
+      });
+    },
+    BIG,
+  );
+});

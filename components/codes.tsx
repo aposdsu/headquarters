@@ -27,7 +27,11 @@ export function CodeToCopy({ code, label }: { code: string; label: string }) {
         type="button"
         aria-label={label}
         onClick={() => copy(code)}
-        className={buttonClass("invisible", "icon", "size-10 lg:size-10")}
+        className={buttonClass(
+          "invisible",
+          "icon",
+          "size-10 md:size-10 lg:size-10",
+        )}
       >
         <Copy aria-hidden />
       </button>

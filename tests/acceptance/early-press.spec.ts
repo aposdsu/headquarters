@@ -4,7 +4,8 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
-import { expect, test } from "../support/test";
+import { expect } from "../support/test";
+import { NEEDS_EMAIL, test } from "./sending-account-helpers";
 import {
   formHasStarted,
   pressEarly,
@@ -114,47 +115,53 @@ test("Confirm the system sign-in sends what was typed, once, after an early pres
   expect(press.pagePosts()).toHaveLength(0);
 });
 
-test("Confirm Email me a link pressed before the page's scripts load sends the link once", async ({
-  page,
-}) => {
-  const email = `nobody-${randomUUID().slice(0, 8)}@example.test`;
-  const press = await pressEarly(page, {
-    path: "/forgot-password",
-    button: page.getByRole("button", { name: "Email me a link" }),
-    fill: () => page.getByLabel("Email").fill(email),
-  });
-  await expect(
-    page.getByRole("heading", { name: "Check your email" }),
-  ).toBeVisible();
-  expect(press.sent(email)).toHaveLength(1);
-  expect(press.pagePosts()).toHaveLength(0);
-});
+test(
+  "Confirm Email me a link pressed before the page's scripts load sends the link once",
+  { tag: NEEDS_EMAIL },
+  async ({ page }) => {
+    const email = `nobody-${randomUUID().slice(0, 8)}@example.test`;
+    const press = await pressEarly(page, {
+      path: "/forgot-password",
+      button: page.getByRole("button", { name: "Email me a link" }),
+      fill: () => page.getByLabel("Email").fill(email),
+    });
+    await expect(
+      page.getByRole("heading", { name: "Check your email" }),
+    ).toBeVisible();
+    expect(press.sent(email)).toHaveLength(1);
+    expect(press.pagePosts()).toHaveLength(0);
+  },
+);
 
-test("Confirm Set password on a reset link, pressed before the page's scripts load, sets the new password once", async ({
-  page,
-}) => {
-  const member = await makeMember();
-  await page.goto("/forgot-password");
-  await page.getByLabel("Email").fill(member.email);
-  await click(page.getByRole("button", { name: "Email me a link" }));
-  await expect(
-    page.getByRole("heading", { name: "Check your email" }),
-  ).toBeVisible();
+test(
+  "Confirm Set password on a reset link, pressed before the page's scripts load, sets the new password once",
+  { tag: NEEDS_EMAIL },
+  async ({ page }) => {
+    const member = await makeMember();
+    await page.goto("/forgot-password");
+    await page.getByLabel("Email").fill(member.email);
+    await click(page.getByRole("button", { name: "Email me a link" }));
+    await expect(
+      page.getByRole("heading", { name: "Check your email" }),
+    ).toBeVisible();
 
-  const press = await pressEarly(page, {
-    path: await resetPathFor(member.accountId),
-    button: page.getByRole("button", { name: "Set password" }),
-    fill: async () => {
-      await page.getByLabel("New password", { exact: true }).fill(NEW_PASSWORD);
-      await page.getByLabel("Confirm new password").fill(NEW_PASSWORD);
-    },
-  });
-  await expect(
-    page.getByText("Your password is set. Sign in with it now."),
-  ).toBeVisible();
-  expect(press.sent(NEW_PASSWORD)).toHaveLength(1);
-  expect(press.pagePosts()).toHaveLength(0);
-});
+    const press = await pressEarly(page, {
+      path: await resetPathFor(member.accountId),
+      button: page.getByRole("button", { name: "Set password" }),
+      fill: async () => {
+        await page
+          .getByLabel("New password", { exact: true })
+          .fill(NEW_PASSWORD);
+        await page.getByLabel("Confirm new password").fill(NEW_PASSWORD);
+      },
+    });
+    await expect(
+      page.getByText("Your password is set. Sign in with it now."),
+    ).toBeVisible();
+    expect(press.sent(NEW_PASSWORD)).toHaveLength(1);
+    expect(press.pagePosts()).toHaveLength(0);
+  },
+);
 
 onboardingTest(
   "Confirm Create account on an invitation, pressed before the page's scripts load, makes the account once and starts onboarding",

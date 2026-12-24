@@ -96,6 +96,7 @@ function OpenTaskForm({
   const [saving, setSaving] = useState(false);
   const leaving = useAskBeforeLeaving({
     typed: { ...values, chosen: [...values.chosen].sort() },
+    showsSaved: !!task,
     saving,
   });
   const focusRefused = useRefusedField();

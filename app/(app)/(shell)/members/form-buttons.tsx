@@ -1,6 +1,7 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { Button, buttonClass } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 // A form's green submit and default Cancel: under the fields on desktop, in
@@ -18,7 +19,8 @@ export function FormButtons({
   disabled = false,
   bare = false,
 }: {
-  submit: string;
+  /** Its words, or a link in its place when there's nothing left to submit. */
+  submit: string | { label: string; href: string };
   busy: boolean;
   busyLabel: string;
   /** Leave out for no second button. */
@@ -37,19 +39,32 @@ export function FormButtons({
 }) {
   const buttons = (bar: boolean) => (
     <>
-      <Button
-        type="submit"
-        variant="primary"
-        size={bar ? "bar" : "control"}
-        busy={busy}
-        disabled={disabled}
-        className={cn(
-          bar && "flex-1 md:flex-none",
-          bar && bare && "md:order-1",
-        )}
-      >
-        {busy ? busyLabel : submit}
-      </Button>
+      {typeof submit === "string" ? (
+        <Button
+          type="submit"
+          variant="primary"
+          size={bar ? "bar" : "control"}
+          busy={busy}
+          disabled={disabled}
+          className={cn(
+            bar && "flex-1 md:flex-none",
+            bar && bare && "md:order-1",
+          )}
+        >
+          {busy ? busyLabel : submit}
+        </Button>
+      ) : (
+        <Link
+          href={submit.href}
+          className={buttonClass(
+            "default",
+            bar ? "bar" : "control",
+            cn(bar && "flex-1 md:flex-none", bar && bare && "md:order-1"),
+          )}
+        >
+          {submit.label}
+        </Link>
+      )}
       {onCancel && (
         <Button
           variant={quiet || (bar && !bare) ? "invisible" : "default"}

@@ -12,6 +12,7 @@ import { Flash } from "@/components/ui/flash";
 import { POPUPS_SHOWN_KEY } from "@/lib/announcements";
 import { dropKept } from "@/lib/kept-forms";
 import {
+  FORGOT_EMAIL_KEY,
   localPath,
   looksLikeEmail,
   postAuth,
@@ -44,6 +45,8 @@ export function SignInForm() {
 
   // Signing in starts a visit, so the news window may open on its first page.
   useEffect(() => sessionStorage.removeItem(POPUPS_SHOWN_KEY), []);
+  // The email kept for Forgot password is whoever's was here before.
+  useEffect(() => sessionStorage.removeItem(FORGOT_EMAIL_KEY), []);
   // What was typed before being signed out is only for the page signing in
   // goes back to.
   useEffect(() => {
@@ -78,6 +81,8 @@ export function SignInForm() {
       }
       // Two-step sign-in asks for a code next.
       if (data?.twoFactorRedirect) {
+        // For the code step's link to Forgot password.
+        sessionStorage.setItem(FORGOT_EMAIL_KEY, email.trim());
         router.push(
           next === "/"
             ? "/two-step"
@@ -166,12 +171,7 @@ export function SignInForm() {
             />
           )}
         </Field>
-        <Button
-          type="submit"
-          variant="primary"
-          busy={busy}
-          className="h-10 w-full lg:h-10"
-        >
+        <Button type="submit" variant="primary" busy={busy} size="page">
           {/* "Signing in…" is placeholder copy. */}
           {busy ? "Signing in…" : "Sign in"}
         </Button>

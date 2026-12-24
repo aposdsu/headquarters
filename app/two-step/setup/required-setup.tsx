@@ -32,7 +32,7 @@ export function RequiredSetup({
   codes: string[];
 }) {
   const [verified, setVerified] = useState(false);
-  const [flash, setFlash] = useState<string>();
+  const [flash, setFlash] = useState<React.ReactNode>();
   const [emailed, setEmailed] = useState<Emailed>("sending");
 
   useEffect(() => {

@@ -36,7 +36,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Field, FieldError } from "@/components/ui/field";
+import { Field, FieldError, searchLabel } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
@@ -66,7 +66,7 @@ import {
   type TableMember,
 } from "@/server/members/table-view";
 import { InviteDialog } from "../invitations/invite-dialog";
-import { sentOrHeld } from "../invitations-go-out";
+import { sentOrWaits } from "../invitations-go-out";
 import { useMarkEmailWorking } from "../mark-email-working";
 import { PAGE_SIZES, Pagination, type PageSize } from "../pagination";
 import { saveFilter as saveFilterAction, saveView } from "./actions";
@@ -246,9 +246,17 @@ export function OfficerTableView({
       if (!result || "error" in result) throw new Error("refused");
       setFailures(result.failed);
       setOthersSaved(result.saved.length > 0);
+      const nameOf = (address: string) => {
+        const id = rows.find((row) => row.email === address)?.memberId;
+        return table.members.find((row) => row.id === id)?.name ?? address;
+      };
       for (const address of result.invited) {
         toast.success(
-          sentOrHeld(result.held?.[address], `Invitation sent to ${address}.`),
+          sentOrWaits(
+            { name: nameOf(address), heldUntil: result.held?.[address] },
+            result.email,
+            `Invitation sent to ${address}.`,
+          ),
         );
       }
       for (const address of result.linked) {
@@ -607,7 +615,7 @@ export function OfficerTableView({
       />
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <label className="relative block min-w-[min(12rem,100%)] flex-1">
+        <label className={cn(searchLabel, "min-w-[min(12rem,100%)] flex-1")}>
           <span className="sr-only">Search members</span>
           <Search
             aria-hidden
@@ -622,7 +630,7 @@ export function OfficerTableView({
               setPage(0);
             }}
             placeholder="Search members"
-            className={cn(inputClass(), "h-10 pl-9 lg:h-8 lg:pl-9")}
+            className={cn(inputClass(), "pl-9 lg:h-8 lg:pl-9")}
           />
         </label>
         <TablePanel

@@ -143,9 +143,16 @@ export type ViewEntry = {
   calendarName: string | null;
   place: string | null;
   signedUp: boolean;
-  /** Their place in line, or when the spot held for them runs out: "10:00 AM Thu". */
+  /**
+   * Their place in line, or when the spot held for them runs out: "10:00 AM
+   * Thu", and `acceptBy` with its date, "10:00 AM Thu, Mar 18".
+   */
   waiting:
-    { kind: "waiting"; place: number } | { kind: "held"; until: string } | null;
+    | { kind: "waiting"; place: number }
+    | { kind: "held"; until: string; acceptBy: string }
+    | null;
+  /** They're waiting, but may not sign up now, so the list passes them over. */
+  passedOver: boolean;
   cancelled: boolean;
   suggestion: ChapterEntry["suggestion"];
   suggestedByMe: boolean;
@@ -228,8 +235,14 @@ export function viewEntries(entries: Entry[], timeZone: string): ViewEntry[] {
                 timeZone,
                 "h:mm a EEE",
               ),
+              acceptBy: formatChapterTime(
+                chapter.waiting.until,
+                timeZone,
+                "h:mm a EEE, MMM d",
+              ),
             }
           : (chapter?.waiting ?? null),
+      passedOver: chapter?.passedOver ?? false,
       cancelled: !!chapter?.cancelledAt,
       suggestion: chapter?.suggestion ?? null,
       suggestedByMe: chapter?.suggestedByMe ?? false,

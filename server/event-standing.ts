@@ -85,7 +85,9 @@ export function memberStanding(
 }
 
 export type FirstStanding =
-  | { is: "cancelled" | "over" | "not-for-you" | "signed-up" | "locked" }
+  | { is: "cancelled" | "over" | "signed-up" | "locked" }
+  /** `inLine` is there when they keep a place on the waiting list. */
+  | { is: "not-for-you"; inLine?: true }
   | { is: "not-open"; opensAt: Date }
   | { is: "held" }
   /** `room` is there when they could sign up now, and `opensAt` before anyone can. */
@@ -96,15 +98,17 @@ export type FirstStanding =
 /**
  * The one thing to say where there's room for one: the first that's true. Where
  * they stand comes before when sign-ups open, since an organiser can add them
- * early, and a spot held for them runs out whether or not sign-ups are open.
+ * early, and a spot held for them runs out whether or not sign-ups are open,
+ * or who can sign up has been narrowed since.
  */
 export function firstStanding(standing: MemberStanding): FirstStanding {
   const { window, waiting } = standing;
   if (standing.cancelled) return { is: "cancelled" };
   if (standing.over) return { is: "over" };
-  if (!standing.mayJoin && !standing.signedUp) return { is: "not-for-you" };
   if (standing.signedUp) return { is: "signed-up" };
   if (waiting?.kind === "held") return { is: "held" };
+  if (!standing.mayJoin)
+    return { is: "not-for-you", inLine: waiting ? true : undefined };
   const opensAt = window.state === "not-open" ? window.opensAt : undefined;
   if (waiting) {
     const room = standing.roomNow || undefined;

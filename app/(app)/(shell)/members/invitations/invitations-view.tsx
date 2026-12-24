@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Page } from "@/app/(app)/_shell/page-frame";
+import { dayLimitOf } from "@/components/refusal";
 import { Button, buttonClass } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -19,10 +20,12 @@ import { TYPE } from "@/components/ui/type";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { cn, within15s } from "@/lib/utils";
 import type { PnmSight } from "@/server/family-sight";
+import type { EmailState } from "@/server/email/state";
 import type { HeldUntil, InvitationState } from "@/server/invitations";
 import { resend } from "./actions";
 import { ImportMenu } from "../import-menu";
-import { goOutAt, sentOrHeld } from "../invitations-go-out";
+import { goOutAt, sentOrWaits } from "../invitations-go-out";
+import { GoingOutFlash } from "./going-out-flash";
 import { EmailDialog } from "./email-dialog";
 import { InviteDialog } from "./invite-dialog";
 
@@ -39,6 +42,8 @@ export type InvitationItem = {
   bounced: string | null;
   /** "Not sent Jan 1. Their link had run out.", or null. */
   notSent: string | null;
+  /** "Goes out Jan 1" or, from that day on, "Due Jan 1", until its email goes. */
+  goesOut: string | null;
   /** "Mar 12". */
   sent: string;
   /** "Mar 19", "Expired Mar 11" or "Accepted Mar 9". */
@@ -51,6 +56,7 @@ type Show =
   | "not-sent"
   | "expired"
   | "no-email"
+  | "going-out"
   | "waiting"
   | "accepted"
   | "all";
@@ -63,6 +69,7 @@ const LABEL: Record<
   expired: { text: "Expired", variant: "attention" },
   "not-sent": { text: "Not sent", variant: "attention" },
   "no-email": { text: "No email", variant: "default" },
+  "going-out": { text: "Going out", variant: "default" },
   waiting: { text: "Waiting", variant: "default" },
   accepted: { text: "Accepted", variant: "success" },
 };
@@ -73,6 +80,7 @@ const NONE: Record<Exclude<Show, "all">, string> = {
   "not-sent": "Every invitation went out.",
   expired: "No invitations have expired.",
   "no-email": "Everyone has an email.",
+  "going-out": "No invitations are going out.",
   waiting: "No invitations are waiting.",
   accepted: "No one has accepted yet.",
 };
@@ -83,6 +91,8 @@ const matches = (show: Show, state: InvitationState) =>
 
 export function InvitationsView({
   items,
+  due,
+  email,
   statuses,
   term,
   profilesOn,
@@ -93,6 +103,10 @@ export function InvitationsView({
   canUpdate,
 }: {
   items: InvitationItem[];
+  /** How many are due and haven't gone out yet. */
+  due: number;
+  /** Whether HQ can send email now. */
+  email: EmailState;
   statuses: { id: string; name: string }[];
   term: string | null;
   profilesOn: boolean;
@@ -114,6 +128,16 @@ export function InvitationsView({
   const [busy, setBusy] = useState<string | null>(null);
   // The person just invited stays first until the page is loaded again.
   const [pinned, setPinned] = useState<string | null>(null);
+  // One just sent from here is gone in a moment, so the list is read once more
+  // then. Only once: a page left open doesn't go on asking.
+  const dueBefore = useRef(due);
+  useEffect(() => {
+    const more = due > dueBefore.current;
+    dueBefore.current = due;
+    if (!more || email !== "works") return;
+    const soon = setTimeout(() => router.refresh(), 5_000);
+    return () => clearTimeout(soon);
+  }, [due, email, router]);
   const count = (s: Show) => items.filter((i) => matches(s, i.state)).length;
   const shown = items
     .filter((i) => matches(show, i.state))
@@ -127,6 +151,7 @@ export function InvitationsView({
       ["not-sent", "Not sent"],
       ["expired", "Expired"],
       ["no-email", "No email"],
+      ["going-out", "Going out"],
       ["waiting", "Waiting"],
       ["accepted", "Accepted"],
       ["all", "All"],
@@ -176,10 +201,14 @@ export function InvitationsView({
       const result = await within15s(resend({ invitationId: item.id }));
       // Nothing in the list changes when it couldn't be sent.
       if (!result.ok && resent.current) resent.current.from = null;
-      if (result.ok) {
+      if (result.ok && result.data.goingOut) {
+        // On a page opened before it was going out again.
+        toast.info("It hasn't gone out yet. It goes by itself.");
+      } else if (result.ok) {
         toast.success(
-          sentOrHeld(
-            result.data.heldUntil,
+          sentOrWaits(
+            result.data,
+            result.email,
             item.state === "not-sent"
               ? `Invitation sent to ${item.email}.`
               : "Sent a new invitation. The old link no longer works.",
@@ -187,7 +216,9 @@ export function InvitationsView({
         );
       } else if (result.error === "invalid-input") {
         toast.error(
-          result.fieldErrors.invitationId?.[0] ?? "Couldn't resend it.",
+          dayLimitOf(result) ??
+            result.fieldErrors.invitationId?.[0] ??
+            "Couldn't resend it.",
         );
       } else {
         throw new Error(result.error);
@@ -237,13 +268,15 @@ export function InvitationsView({
           void resendTo(item);
         }}
       >
-        <DropdownMenuItem
-          onSelect={() => {
-            resendOnClose.current = true;
-          }}
-        >
-          Resend invitation
-        </DropdownMenuItem>
+        {item.state !== "going-out" && (
+          <DropdownMenuItem
+            onSelect={() => {
+              resendOnClose.current = true;
+            }}
+          >
+            Resend invitation
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={() => setEditing(item)}>
           Change email
         </DropdownMenuItem>
@@ -251,7 +284,9 @@ export function InvitationsView({
     </DropdownMenu>
   );
   const hasMore = (item: InvitationItem) =>
-    item.state === "waiting" || item.state === "not-sent";
+    item.state === "going-out" ||
+    item.state === "waiting" ||
+    item.state === "not-sent";
 
   const action = (item: InvitationItem): ReactNode => {
     if (item.state === "bouncing") {
@@ -337,6 +372,7 @@ export function InvitationsView({
         }}
         className="mb-4 border-b border-border-default max-md:-mx-4 max-md:px-4"
       />
+      <GoingOutFlash due={due} email={email} />
       {items.length === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
           <Mail aria-hidden className="size-6 text-fg-muted" />
@@ -373,7 +409,9 @@ export function InvitationsView({
             <p className="px-4 py-4 text-fg-muted">
               {show === "not-sent" && held
                 ? goOutAt(held).line
-                : NONE[show === "all" ? "not-accepted" : show]}
+                : show === "not-sent" && count("going-out") > 0
+                  ? "None so far."
+                  : NONE[show === "all" ? "not-accepted" : show]}
             </p>
           ) : (
             <>
@@ -474,7 +512,7 @@ export function InvitationsView({
                           </StatusLabel>
                         </td>
                         <td className="px-4 py-2 whitespace-nowrap">
-                          {item.sent}
+                          {item.goesOut ?? item.sent}
                         </td>
                         <td className="px-4 py-2 whitespace-nowrap">
                           {item.ends}
@@ -532,6 +570,10 @@ export function InvitationsView({
 
 /** The third line of a phone row: when it was sent and when it ends. */
 function when(item: InvitationItem): string {
+  if (item.goesOut)
+    return item.goesOut.startsWith("Due")
+      ? `${item.goesOut} · goes out by itself`
+      : item.goesOut;
   if (item.state === "waiting")
     return `Sent ${item.sent} · expires ${item.ends}`;
   if (item.state === "no-email") return item.sent;

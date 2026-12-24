@@ -49,14 +49,7 @@ async function inviteContent({ params }: PageProps<"/invite/[token]">) {
         heading="You already have an account"
         line="Sign in with your email. It's the one your invitation went to, unless you've changed it since."
       >
-        <Link
-          href="/"
-          className={buttonClass(
-            "default",
-            "control",
-            "mt-4 h-10 w-full lg:h-10",
-          )}
-        >
+        <Link href="/" className={buttonClass("default", "page", "mt-4")}>
           Sign in
         </Link>
         <p className={cn("mt-4 text-center", TYPE.small)}>

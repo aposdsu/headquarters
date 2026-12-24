@@ -1013,15 +1013,18 @@ describe("Importing the people", () => {
     await invite("Cy", "cy@example.test");
     // The first import is a month old by the time the rest is made.
     await w.importIt(withIds([{ name: "Nia Test", email: "" }]));
+    await w.deliver();
 
     const later = new Date(PINNED.getTime() + 30 * DAY);
     w.clock.pinClock(later);
     await invite("Bo", "bo@example.test");
     await invite("Di", "di@example.test");
+    await w.deliver();
     w.clock.pinClock(new Date(later.getTime() + 60_000));
     await w.importIt(withIds([{ name: "Noa Test", email: "" }]));
     w.clock.pinClock(new Date(later.getTime() + 120_000));
     await invite("Ed", "ed@example.test");
+    await w.deliver();
     await w.markAccepted((await w.byName("Ann Test")).id, later);
     await w.markBounced((await w.byName("Bo Test")).memberId, later);
 
@@ -1384,13 +1387,13 @@ describe("Adding an email to a person who has none", () => {
       email: "nia@example.test",
     });
     expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(await w.singleRows()).toHaveLength(1);
+
+    await w.deliver();
     expect(await w.byName("Nia Nobody")).toMatchObject({
       email: "nia@example.test",
       state: "waiting",
     });
-    expect(await w.singleRows()).toHaveLength(1);
-
-    await w.deliver();
     expect(w.delivered).toEqual(["nia@example.test"]);
     const mail = w.mails()[0]!;
     expect(mail.h.subject).toBe("Join APO App");

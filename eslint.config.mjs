@@ -26,6 +26,35 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  {
+    // components/ui/button.tsx names a size for each width, so a size set beside
+    // one of its buttons loses to that at every width it doesn't name itself.
+    files: ["app/**/*.tsx", "components/**/*.tsx"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...[
+          'JSXOpeningElement:has(> JSXAttribute[name.name="size"][value.value="icon"]) > JSXAttribute[name.name="className"]',
+          'CallExpression[callee.name="buttonClass"][arguments.1.value="icon"]',
+        ].map((button) => ({
+          // One only phones show (md:hidden) has no other width to lose at.
+          selector: `${button} Literal[value=/(^|\\s)(size|w|h)-/]:not([value=/\\smd:(size|w|h)-.*\\slg:(size|w|h)-/]):not([value=/(^|\\s)md:hidden(\\s|$)/])`,
+          message:
+            "The icon size in components/ui/button.tsx has md: and lg: sizes that win over this one. Name all three, such as size-8 md:size-8 lg:size-8.",
+        })),
+        ...[
+          "JSXOpeningElement[name.name=/Button$/] > JSXAttribute[name.name='className']",
+          'CallExpression[callee.name="buttonClass"]',
+          // A bar's button classes, kept in a constant.
+          "VariableDeclarator[id.name=/[bB]arButton$/]",
+        ].map((button) => ({
+          selector: `${button} Literal[value=/(^|\\s)max-lg:(size|w|h)-/]:not([value=/(^|\\s)md:(max-lg:)?(size|w|h)-/])`,
+          message:
+            "The md: size in components/ui/button.tsx wins over max-lg: on a tablet. Name it there too, such as max-lg:h-11 md:max-lg:h-11.",
+        })),
+      ],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

@@ -176,10 +176,15 @@ function Stands({ event }: { event: SharedEvent }) {
       {words}
     </Link>
   );
-  const line = (words: string, Icon?: LucideIcon) => (
-    <span className="mt-2 flex items-center gap-2 font-semibold">
-      {Icon && <Icon aria-hidden className="size-4 shrink-0 text-fg-muted" />}
-      {words}
+  const line = (words: string, Icon?: LucideIcon, under?: string) => (
+    <span className="mt-2 flex items-start gap-2">
+      {Icon && (
+        <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-fg-muted" />
+      )}
+      <span className="grid min-w-0">
+        <span className="font-semibold">{words}</span>
+        {under && <span className="text-fg-muted">{under}</span>}
+      </span>
     </span>
   );
   const asks = (words: string, does: string | null) => (
@@ -194,7 +199,11 @@ function Stands({ event }: { event: SharedEvent }) {
     case "over":
       return line("This event is over");
     case "not-for-you":
-      return line("Only some people can sign up", Lock);
+      return line(
+        "Only some people can sign up",
+        Lock,
+        standing.inLine && "You keep your place in line in case that changes.",
+      );
     case "not-open":
       return line(`Sign-ups open ${standing.opens}`, Clock);
     case "signed-up":
@@ -213,24 +222,15 @@ function Stands({ event }: { event: SharedEvent }) {
     case "held":
       return asks("A spot is held for you", "Accept or decline");
     case "waiting":
-      if (!standing.room && !standing.opens)
-        return line(`You're ${ordinal(standing.place)} in line`, Clock);
       return (
         <>
-          <span className="mt-2 flex items-start gap-2">
-            <Clock
-              aria-hidden
-              className="mt-0.5 size-4 shrink-0 text-fg-muted"
-            />
-            <span className="grid min-w-0">
-              <span className="font-semibold">
-                {`You're ${ordinal(standing.place)} in line`}
-              </span>
-              <span className="text-fg-muted">
-                {standing.opens ? `Sign-ups open ${standing.opens}.` : ROOM_NOW}
-              </span>
-            </span>
-          </span>
+          {line(
+            `You're ${ordinal(standing.place)} in line`,
+            Clock,
+            standing.opens
+              ? `Sign-ups open ${standing.opens}.`
+              : standing.room && ROOM_NOW,
+          )}
           {standing.room && <SignUp event={event} />}
         </>
       );

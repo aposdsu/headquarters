@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { dayLimitOf, RefusalFlash } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { within15s } from "@/lib/utils";
 import type { EmailOwner } from "@/server/invitations";
-import { sentOrHeld } from "../invitations-go-out";
+import { sentOrWaits } from "../invitations-go-out";
 import { changeEmail } from "./actions";
 import { EmailField } from "./email-form";
 
@@ -34,12 +35,13 @@ export function EmailDialog({
 }) {
   const [email, setEmail] = useState(current);
   const [error, setError] = useState<string>();
+  const [dayLimit, setDayLimit] = useState<string | null>(null);
   const [owner, setOwner] = useState<EmailOwner | null>(null);
   const [saving, setSaving] = useState(false);
 
   async function send(event: React.FormEvent) {
     event.preventDefault();
-    if (saving) return;
+    if (saving || dayLimit !== null) return;
     setError(undefined);
     setOwner(null);
     if (!email.trim()) {
@@ -51,15 +53,19 @@ export function EmailDialog({
       const result = await within15s(changeEmail({ memberId, email }));
       if (result.ok) {
         toast.success(
-          sentOrHeld(
-            result.data.heldUntil,
+          sentOrWaits(
+            result.data,
+            result.email,
             `Invitation sent to ${email.trim()}.`,
           ),
         );
         onClose();
         return;
       }
-      if (result.error === "invalid-input") {
+      const limit = dayLimitOf(result);
+      if (limit) {
+        setDayLimit(limit);
+      } else if (result.error === "invalid-input") {
         setError(result.fieldErrors.email?.[0] ?? "Check the email address.");
         setOwner(result.owner);
       } else {
@@ -91,16 +97,22 @@ export function EmailDialog({
               form="invitation-email-form"
               variant="primary"
               busy={saving}
+              disabled={dayLimit !== null}
             >
               {saving ? "Sending…" : "Send invitation"}
             </Button>
           </>
         }
       >
+        <RefusalFlash className="mb-4">{dayLimit}</RefusalFlash>
         <form id="invitation-email-form" onSubmit={send} noValidate>
           <EmailField
             value={email}
-            onChange={setEmail}
+            onChange={(value) => {
+              setEmail(value);
+              // The limit can be about the address that was there.
+              setDayLimit(null);
+            }}
             error={error}
             owner={owner}
             profilesOn={profilesOn}

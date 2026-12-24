@@ -684,6 +684,31 @@ describe("Signing up and cancelling", () => {
     expect(entry).toMatchObject({ note: null, cancelled: false });
   });
 
+  it("Confirm signing up again with another note saves it, and signing up again without one leaves it", async () => {
+    const w = await world();
+    const { id } = (await w.create()).data;
+    const m = await w.member();
+    const signUp = async (note?: string) => {
+      const r = await w.actions.signUpForEvent(
+        w.db,
+        { memberId: m.id },
+        note === undefined ? { id } : { id, note },
+      );
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      return (await w.get(id)).signUps.filter(
+        (s: { memberId: string }) => s.memberId === m.id,
+      );
+    };
+
+    await signUp("Bringing two friends");
+    expect(await signUp("Bringing three friends")).toMatchObject([
+      { note: "Bringing three friends", cancelled: false },
+    ]);
+    expect(await signUp()).toMatchObject([
+      { note: "Bringing three friends", cancelled: false },
+    ]);
+  });
+
   it("Confirm a member who cancels before sign-ups lock is marked cancelled and stays on the list", async () => {
     const w = await world();
     const { id } = (await w.create({ signUpsLock: "2027-02-12T12:00" })).data;

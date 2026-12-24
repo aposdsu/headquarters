@@ -184,7 +184,7 @@ export function AuditView({
             <button
               type="button"
               onClick={() => setPanel(true)}
-              className={buttonClass("default", "control", "h-10")}
+              className={buttonClass("default")}
             >
               <SlidersHorizontal aria-hidden />
               Filter

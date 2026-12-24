@@ -481,39 +481,48 @@ export function sendNoticeEmail(send = sendEmails): Handler {
   };
 }
 
+type InvitationMove = {
+  invitationId: string;
+  from: {
+    email: string | null;
+    bouncedAt: Date | null;
+    sentAt: Date;
+    expiresAt: Date;
+  };
+  newEmail: string;
+};
+
+/**
+ * Whether the old address is told that an invitation now goes to another.
+ * Nobody is when it hadn't gone out yet, bounced, or is going to the same
+ * address again.
+ */
+export async function tellsOldAddress(
+  tx: Database,
+  { invitationId, from, newEmail }: InvitationMove,
+): Promise<boolean> {
+  return (
+    from.email !== null &&
+    !from.bouncedAt &&
+    from.email.toLowerCase() !== newEmail.toLowerCase() &&
+    (await invitationMayHaveReached(
+      tx,
+      { ...from, id: invitationId },
+      from.email,
+    ))
+  );
+}
+
 /**
  * Queues the email telling an address that the invitation sent to it now goes
- * to another. Nobody is told when it hadn't gone out yet, bounced, or is going
- * to the same address again.
+ * to another, and answers whether it did.
  */
 export async function queueInvitationMoved(
   tx: Database,
-  move: {
-    memberId: string;
-    byMemberId: string;
-    invitationId: string;
-    from: {
-      email: string | null;
-      bouncedAt: Date | null;
-      sentAt: Date;
-      expiresAt: Date;
-    };
-    newEmail: string;
-  },
-) {
+  move: InvitationMove & { memberId: string; byMemberId: string },
+): Promise<boolean> {
   const { memberId, byMemberId, from, newEmail } = move;
-  if (
-    !from.email ||
-    from.bouncedAt ||
-    from.email.toLowerCase() === newEmail.toLowerCase() ||
-    !(await invitationMayHaveReached(
-      tx,
-      { ...from, id: move.invitationId },
-      from.email,
-    ))
-  ) {
-    return;
-  }
+  if (!from.email || !(await tellsOldAddress(tx, move))) return false;
   // One still waiting says where it goes by the time it's sent, so this takes
   // its place.
   await tx.delete(outbox).where(
@@ -532,6 +541,7 @@ export async function queueInvitationMoved(
     kind: INVITATION_MOVED_KIND,
     payload: { memberId, sendId, byMemberId, oldEmail: from.email, newEmail },
   });
+  return true;
 }
 
 /**

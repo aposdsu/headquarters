@@ -174,6 +174,7 @@ const AS_IT_HAPPENS = [
   "server/email/invite.ts › emailInvitation",
   "server/email/invite.ts › inviterName",
   "server/email/password-changed.ts › sendPasswordChangedEmail",
+  "server/email/password-reset.ts › officerName",
   "server/email/two-step-reset.ts › sendTwoStepResetEmail",
   "server/event-edits.ts › whatChanged",
   "server/late-fees.ts › addLateFees",
@@ -182,6 +183,8 @@ const AS_IT_HAPPENS = [
   "server/notifications/email.ts › createNotificationEmailHandler",
   "server/notifications/event-changed.ts › sendEventChangedNotices",
   "server/permissions/givers.ts › giversOnly",
+  "server/recovery.ts › addFirstMember",
+  "server/recovery.ts › renewFirstMemberLink",
   "server/suggestions.ts › tellEditors",
   "server/term-start.ts › carryHolders",
 ];

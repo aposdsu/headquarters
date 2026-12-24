@@ -33,7 +33,11 @@ export function whatStops({
     : `${n} calendar ${changes(n).slice(`${n} `.length)} waiting.`;
 }
 
-type Status = Pick<AccountStatus, "state" | "waiting" | "stopped" | "cantSend">;
+type Status = Pick<
+  AccountStatus,
+  "state" | "waiting" | "stopped" | "cantSend"
+> &
+  Partial<Pick<AccountStatus, "address">>;
 
 /** Under an account whose saved token can't be read. */
 export const UNREADABLE =
@@ -63,6 +67,10 @@ export const cannotWork = ({
   cantSend,
 }: Pick<AccountStatus, "state" | "cantSend">) =>
   cannotBeUsed(state) || cantSend === true;
+
+/** Never connected, or without the address it has to be: nothing goes out. */
+export const notSetUp = ({ state, address }: Status) =>
+  state === "never" || address === null;
 
 /** What to say about an account Google refuses, where reconnecting wouldn't help. */
 function refusal(
@@ -159,6 +167,14 @@ export function googleWarning(status: {
     return {
       lead: "HQ can't send email.",
       text: `${why("sending", sending)}${n ? ` ${emails(n)} waiting.` : ""}`,
+    };
+  }
+  // A new chapter isn't asked to set it up until something needs it.
+  if (notSetUp(sending) && sending.waiting > 0) {
+    return {
+      lead: "HQ can't send email.",
+      text: `${emails(sending.waiting)} waiting.`,
+      link: "See why",
     };
   }
   if (cannotWork(calendar)) {
