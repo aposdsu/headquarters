@@ -405,8 +405,9 @@ export function createQStash(
 
 /** QStash's proof that a call is its own: a token signed with HS256. */
 function sign(url: string, body: string, key: string): string {
-  // Upstash's library checks it against the computer's own clock.
-  const at = Math.floor(Date.now() / 1000);
+  // Upstash's library checks it against the computer's own clock, so not HQ's,
+  // which a test can hold still.
+  const at = Math.floor((performance.timeOrigin + performance.now()) / 1000);
   const encode = (value: unknown) =>
     Buffer.from(JSON.stringify(value)).toString("base64url");
   const content = [
