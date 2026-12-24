@@ -12,7 +12,7 @@ import {
   unblockMember,
   whoRunsItNext,
 } from "./actions";
-import { answered, changed, wordsOf } from "./answers";
+import { answered, changed, notSaved, wordsOf } from "./answers";
 import { chapterChats } from "./chapter/hq";
 import type { MessagesService } from "./service";
 
@@ -96,9 +96,7 @@ export function liveService(
         result?.error === "invalid-input"
           ? result.fieldErrors["chat-id"]?.[0]
           : undefined;
-      return existing
-        ? { ok: false, words: null, existing }
-        : { ok: false, words: wordsOf(result) };
+      return existing ? { ok: false, words: null, existing } : notSaved(result);
     },
     removePerson: (chatId, memberId) =>
       changed(removeFromGroup({ chatId, memberId })),

@@ -32,7 +32,7 @@ import { isOn, whoHas } from "../features/check.ts";
 import { formerStatus } from "../graduation.ts";
 import { listGroups } from "../groups.ts";
 import { holdMembership } from "../members/lock.ts";
-import { loadMemberNames } from "../members/name.ts";
+import { loadNamesOrFormer } from "../members/name.ts";
 import { can, type Access } from "../permissions/check.ts";
 import { loadPositionNames } from "../position-names.ts";
 import { termForToday } from "../terms.ts";
@@ -683,7 +683,7 @@ export async function chatSettings(
     : audienceOf(rows);
   const inIt = new Set(inside.map((p) => p.memberId));
   const adminIds = inside.flatMap((p) => (p.isAdmin ? p.memberId : []));
-  const people = await loadMemberNames(db, adminIds);
+  const people = await loadNamesOrFormer(db, adminIds);
   return {
     id: chat.id,
     name: chat.name ?? "",

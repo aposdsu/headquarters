@@ -19,12 +19,18 @@ export function wordsOf(result: ActionResult<unknown> | null): string | null {
   return Object.values(result.fieldErrors)[0]?.[0] ?? null;
 }
 
+/** What to tell the page about a change that wasn't saved. */
+export const notSaved = (
+  result: ActionResult<unknown> | null,
+): Extract<Changed, { ok: false }> =>
+  result
+    ? { ok: false, words: wordsOf(result) }
+    : { ok: false, words: null, unanswered: true };
+
 /** How a change went. */
 export async function changed(
   action: Promise<ActionResult<unknown>>,
 ): Promise<Changed> {
   const result = await answered(action);
-  if (result?.ok) return { ok: true };
-  if (!result) return { ok: false, words: null, unanswered: true };
-  return { ok: false, words: wordsOf(result) };
+  return result?.ok ? { ok: true } : notSaved(result);
 }
