@@ -10,6 +10,7 @@
     "ci": "github-actions"
   },
   "stack_packs": [],
+  "size_limits": { "DESIGN.md": 1300000 },
   "commands": {
     "install": "pnpm install --frozen-lockfile",
     "lint": "pnpm lint",

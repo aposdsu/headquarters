@@ -58,7 +58,7 @@ Every ticket and PR gets every field filled in when it's created, so the client 
 - Work that isn't a product feature, such as CI, process, agency files, dependency updates or docs, still gets a ticket first, usually under the Foundation epic. Then the PR says `Closes #<ticket>`. A fix that follows a merged feature PR goes on the same ticket.
 
 **Tickets**
-- **Milestone:** the milestone it belongs to. Epics and the Decisions needed issue have none.
+- **Milestone:** the milestone it belongs to, or the label `no-milestone` when it belongs to none, so a forgotten one shows up. Epics and the client's lists have neither.
 - **Labels:** the workflow labels (`ready-for-agent`, `blocked`, `needs-client`, `change-request`), plus `bug` or `accessibility` where they apply.
 - **Type** (`updateIssueIssueType`, ids from `organization(login:"aposdsu"){issueTypes}`):
   - **Bug:** something built behaves wrongly or misses its spec.
