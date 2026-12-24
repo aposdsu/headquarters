@@ -286,7 +286,8 @@ function saySeen(
 ): void {
   const { memberId } = chapter.connections.attached(connection);
   const seen = readIn(chapter, chatId)(memberId);
-  if (seen.length > 0) chapter.send(connection, { type: "seen", chatId, seen });
+  // Also with nobody in it: what the tab had from before is out of date.
+  chapter.send(connection, { type: "seen", chatId, seen });
 }
 
 /** Tells a tab that has just opened a chat how far the others have read. */

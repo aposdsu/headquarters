@@ -145,7 +145,12 @@ function Header({ chat, open }: { chat: ChatView | undefined; open: boolean }) {
         ...parts.map((part) => part.headerSays?.({ chat, ...tools })),
         chat.kind === "direct"
           ? everyone?.get(chat.first[0]?.memberId ?? "")?.detail
-          : people(chat.size),
+          : [
+              people(chat.size),
+              ...parts.map((part) => part.besidePeople?.({ chat, ...tools })),
+            ]
+              .filter(Boolean)
+              .join(", "),
       ]
         .filter(Boolean)
         .join(" · ")
@@ -358,6 +363,8 @@ function Talk({
     });
     sizes.observe(el);
     sizes.observe(log.current!);
+    // What comes after the messages, such as someone typing.
+    sizes.observe(log.current!.nextElementSibling!);
     return () => sizes.disconnect();
   }, []);
 

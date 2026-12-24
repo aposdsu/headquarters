@@ -32,6 +32,7 @@ import {
 import { useMessages, useModel, useNow, useParts, useTools } from "./context";
 import { asSent, inOrder as chatsInOrder, type Only } from "./model";
 import { inOrder, type RowSays } from "./part";
+import { SaysOnline } from "./presence/online";
 import { markAllRead } from "./arranging/model";
 import { line, Words } from "./sheets";
 import {
@@ -386,7 +387,10 @@ function ChatRow({ chat }: { chat: ChatView }) {
                 )}
               >
                 {chatName(chat)}
-              </span>{" "}
+              </span>
+              {chat.kind === "direct" && (
+                <SaysOnline memberId={chat.first[0]?.memberId} />
+              )}{" "}
               <RowIcon icon={Pin} says="Pinned" on={you.pinnedAt !== null} />
               <RowIcon
                 icon={BellOff}

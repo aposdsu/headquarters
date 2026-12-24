@@ -9,6 +9,8 @@ import { cn } from "@/lib/utils";
 import { PersonPhoto } from "../chat-photo";
 import { useMessages, useModel } from "../context";
 
+import { isSmall } from "../presence/model";
+import { SaysOnline } from "../presence/online";
 import { AddPeople } from "./add";
 import { PersonSheet, YouSheet } from "./person";
 
@@ -104,10 +106,15 @@ export function PeopleInChat({ chat }: { chat: ChatView }) {
                 })
               }
             >
-              <PersonPhoto memberId={person.memberId} size="header" />
+              <PersonPhoto
+                memberId={person.memberId}
+                size="header"
+                withDot={isSmall(chat)}
+              />
               <span className="min-w-0 flex-1">
-                <span className="block truncate">
+                <span className="relative block truncate">
                   {person.memberId === me ? "You" : person.name}
+                  {isSmall(chat) && <SaysOnline memberId={person.memberId} />}
                 </span>
                 <span
                   className={cn("block truncate text-fg-muted", TYPE.small)}
