@@ -237,6 +237,7 @@ const COLUMNS: Record<string, string> = {
     "Their place in their chats, as Former member, so what they wrote can be found and erased.",
   "chat_members.added_by_member_id":
     "Who added someone to a chat, as Former member.",
+  "chat_members.reached_by": nobody,
   "message_reports.messages":
     "What was reported, with only ids for who wrote it. Deleted 12 months after the report was made, whoever leaves.",
   "message_reports.group_details":
