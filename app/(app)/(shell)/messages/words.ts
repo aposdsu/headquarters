@@ -256,7 +256,7 @@ export function lineSays(
         return did("unpinned a message", "A message was unpinned");
       case "event": {
         if (line.day) {
-          // Placeholder copy, not yet worded by the designer: one date of several.
+          // One date of several.
           return {
             time: `The time changed for ${line.day}`,
             place: `The place changed for ${line.day}`,

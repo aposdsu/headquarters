@@ -202,3 +202,24 @@ it("forgets an earlier one that a restore couldn't bring back", async () => {
     replaced_pin: null,
   });
 });
+
+it("shows the pin to someone who blocked its writer in a one-to-one, as the message itself is, and not in a group", async () => {
+  const [ana, ben] = [person("Made Up Ana"), person("Made Up Ben")];
+  const states = { [ben.memberId]: { blocked: [ana.memberId] } };
+  for (const [kind, state] of [
+    ["direct", "shown"],
+    ["group", "blocked"],
+  ] as const) {
+    const chatId = await newChat(
+      [ana, ben],
+      { kind, ...(kind === "direct" && { name: null }) },
+      kind === "direct" ? {} : states,
+    );
+    const [a, b] = [await connect(ana), await connect(ben)];
+    const said = await say(a, chatId, "Before the block");
+    await pin(a, chatId, said.id);
+    await putMember(ben, { ...states[ben.memberId], version: 2 });
+    const { chat } = await openChat(b, chatId);
+    expect(chat.pinned?.state, kind).toBe(state);
+  }
+});

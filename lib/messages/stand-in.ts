@@ -359,7 +359,10 @@ export function createStandIn({
     if (quoted?.kind !== "message") return { state: "earlier", messageId };
     if (quoted.removed) return { state: "removed", messageId };
     if (quoted.deleted) return { state: "deleted", messageId };
-    if (hasBlocked(person.memberId, quoted.from))
+    if (
+      chat.state.kind !== "direct" &&
+      hasBlocked(person.memberId, quoted.from)
+    )
       return { state: "blocked", messageId };
     return {
       state: "shown",

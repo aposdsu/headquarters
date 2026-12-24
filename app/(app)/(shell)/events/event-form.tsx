@@ -2385,7 +2385,6 @@ function FormBody({
               <section className="flex flex-col gap-3">
                 <h2 className={TYPE.sectionTitle}>Event chat</h2>
                 {chat.made ? (
-                  // Placeholder copy, not yet worded by the designer.
                   <p>This event has a chat.</p>
                 ) : (
                   <>
@@ -2408,9 +2407,7 @@ function FormBody({
                     </div>
                     {makeChat && repeats && chat.canShare && (
                       <RadioGroup
-                        // Placeholder name for screen readers, not yet worded
-                        // by the designer.
-                        label="Which dates it's for"
+                        label="Chats for a repeating event"
                         hideLabel
                         value={chatEach ? "each" : "one"}
                         onChange={(v) => edit(setChatEach)(v === "each")}

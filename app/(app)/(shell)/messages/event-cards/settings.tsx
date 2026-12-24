@@ -81,7 +81,6 @@ function LeaveEventChat({ chatId }: { chatId: string }) {
             onClick={async () => {
               const done = await save(
                 () => service?.leaveGroup(chatId),
-                // Placeholder copy, not yet worded by the designer.
                 "Couldn't leave the chat. Try again.",
               );
               if (!done) return;

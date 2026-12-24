@@ -572,7 +572,6 @@ function Bottom({ chat, room }: { chat: ChatView; room: Room }) {
   if (room.newer === "none") return null;
   return room.newer === "failed" ? (
     <p role="alert" className={cn(middle, "pt-3", TYPE.small)}>
-      {/* Placeholder words, until the design has some for this. */}
       {"Couldn't load newer messages. "}
       <TextButton onClick={() => void model.loadNewer(chat.chatId)}>
         Try again
