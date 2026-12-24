@@ -9,6 +9,7 @@ import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { ChatPhoto } from "./chat-photo";
 import { useMessages, useModel, useNow, useParts, useTools } from "./context";
+import { ViewEvent } from "./event-cards/settings";
 import { inOrder, type ScreenPart, type Tools } from "./part";
 import { chatName, people, untilTime } from "./words";
 
@@ -81,6 +82,7 @@ export function AboutChat({ chatId, open }: { chatId: string; open: boolean }) {
             </p>
           )}
         </div>
+        {chat.event && <ViewEvent event={chat.event} />}
         <div className="flex flex-wrap justify-center gap-3 px-4 py-3.5">
           {actions.map(({ label, icon: Icon, choose }) => (
             <button

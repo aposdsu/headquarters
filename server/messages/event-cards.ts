@@ -35,6 +35,7 @@ import {
   loadOwnEvents,
   type MemberGoogleDeps,
 } from "../google/member-calendar.ts";
+import { eventChatsFor } from "./event-chats.ts";
 import { loadTermAccess, type Access } from "../permissions/check.ts";
 import { termIncludingToday } from "../terms.ts";
 
@@ -74,6 +75,11 @@ export async function sharedEvents(
     db,
     rows.map((e) => e.id),
   );
+  const chats = await eventChatsFor(
+    db,
+    access,
+    rows.map((e) => e.id),
+  );
   const at = now();
   const events = rows.map((e): SharedEvent => {
     const standing = firstStanding(
@@ -100,6 +106,7 @@ export async function sharedEvents(
       spots: { taken: e.spotsTaken, limit: e.attendanceLimit },
       counts: counts.get(e.id) ?? null,
       standing: inWords(standing, timeZone),
+      chat: chats.get(e.id),
     };
   });
   const still = new Set(

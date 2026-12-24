@@ -202,6 +202,8 @@ const hqLines = [
     ...lineBase,
     what: z.literal("event"),
     value: z.enum(["time", "place", "time-and-place", "cancelled", "back-on"]),
+    /** Which date, such as "Sat, Mar 20", in a chat for several when it's only one of them. */
+    day: words.optional(),
   }),
 ] as const;
 

@@ -236,6 +236,16 @@ export function lineSays(
       case "unpinned":
         return did("unpinned a message", "A message was unpinned");
       case "event": {
+        if (line.day) {
+          // Placeholder copy, not yet worded by the designer: one date of several.
+          return {
+            time: `The time changed for ${line.day}`,
+            place: `The place changed for ${line.day}`,
+            "time-and-place": `The time and place changed for ${line.day}`,
+            cancelled: `${line.day} was cancelled`,
+            "back-on": `${line.day} is back on`,
+          }[line.value];
+        }
         const [what, alone] = {
           time: ["changed the event's time", "The event's time changed"],
           place: ["changed the event's place", "The event's place changed"],

@@ -28,16 +28,21 @@ export async function lockMembers(
  * being saved. Someone already removed is held too, since their account can
  * still be deleted. The caller locks any event first, as removing does, so the two
  * never wait on each other.
+ *
+ * `skipBusy` leaves out whoever another change is holding, in place of waiting
+ * for it: for a change that may hold other members' rows already, and so can't
+ * keep to id order.
  */
 export async function holdMembership(
   tx: Database,
   memberIds: readonly string[],
+  { skipBusy = false }: { skipBusy?: boolean } = {},
 ): Promise<string[]> {
   const rows = await tx
     .select({ id: members.id, removedAt: members.removedAt })
     .from(members)
     .where(inArray(members.id, [...memberIds]))
     .orderBy(members.id)
-    .for("share");
+    .for("share", skipBusy ? { skipLocked: true } : {});
   return rows.filter((r) => !r.removedAt).map((r) => r.id);
 }
