@@ -23,6 +23,10 @@ import {
 } from "./notifications-helpers";
 import { tag, THIS_TERM } from "./roster-helpers";
 
+// A save can get past page.route while the service worker has the page, so
+// the worker is blocked for the tests here that intercept saves.
+test.use({ serviceWorkers: "block" });
+
 // Settings, then Notifications (/settings/notifications): one table with a
 // Push and an Email checkbox for each kind, each named "<kind>, Push" or
 // "<kind>, Email" and saved as it changes. The unsubscribe page is in

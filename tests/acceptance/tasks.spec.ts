@@ -11,6 +11,10 @@ import { dayDate } from "../../lib/term-dates.ts";
 import { formTasksInEveryState } from "./form-row-helpers";
 import { makeFormTask, makeOfficer } from "./task-forms-helpers";
 
+// A save can get past page.route while the service worker has the page, so
+// the worker is blocked for the tests here that intercept saves.
+test.use({ serviceWorkers: "block" });
+
 // Tasks, screens: the Tasks section of Requirements (/tasks), the officer's
 // task list on Manage requirements (/requirements?tab=tasks), the task form
 // (/tasks/new), a task (/tasks/{id}) and Who's done (/tasks/{id}/members). The

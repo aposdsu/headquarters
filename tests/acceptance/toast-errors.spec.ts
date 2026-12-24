@@ -23,6 +23,10 @@ import {
 } from "./shell-helpers";
 import { solidPng } from "./test-files";
 
+// A save can get past page.route while the service worker has the page, so
+// the worker is blocked for the tests here that intercept saves.
+test.use({ serviceWorkers: "block" });
+
 // Toasts are raised here by copying an email on the profile page: the
 // browser's clipboard is replaced with one that refuses or accepts. The tests
 // about focus use Manage shared files instead, where moving a file raises a

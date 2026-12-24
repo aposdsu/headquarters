@@ -42,6 +42,10 @@ import {
   seedSubscribed,
 } from "./subscribed-calendar-helpers";
 
+// A save can get past page.route while the service worker has the page, so
+// the worker is blocked for the tests here that intercept saves.
+test.use({ serviceWorkers: "block" });
+
 // The shared button, dialog and menu, checked on real screens: what a disabled
 // button looks like under the pointer, where keyboard focus goes when a dialog or
 // Search closes, what pressing a menu's button does while the menu is open or
