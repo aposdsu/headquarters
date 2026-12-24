@@ -3004,6 +3004,83 @@ test.describe("Cancelling and deleting an event", () => {
     expect(await read(second.id)).toBeNull();
   });
 
+  test("Confirm on a phone a cancellation that fails says so in the dialog, above the message, with no toast, and the button keeps the focus and works again", async ({
+    context,
+    page,
+  }, testInfo) => {
+    test.skip(
+      !isPhone(page),
+      "Where a toast would cover the dialog's buttons.",
+    );
+    await signIn(context, SEEDED.exec);
+    const ev = await makeEventWith({ going: 1 });
+    await openFromPage(page, ev.id, CANCEL);
+    const dialog = dialogNamed(page, "Cancel this event?");
+    const message = dialog.getByLabel("Message");
+    const confirm = dialog.getByRole("button", {
+      name: "Cancel event",
+      exact: true,
+    });
+    const words = `Rain moved us indoors ${tag()}`;
+    let failed = 0;
+    await page.route("**/*", async (route) => {
+      const request = route.request();
+      if (
+        request.headers()["next-action"] &&
+        request.postData()?.includes(words)
+      ) {
+        failed += 1;
+        await route.abort("failed");
+      } else await route.fallback();
+    });
+    await message.fill(words);
+
+    const alert = dialog
+      .getByRole("alert")
+      .filter({ hasText: "Couldn't cancel the event. Try again." });
+    const toasts = page.locator("[data-sonner-toast]");
+    const expectInTheDialog = async () => {
+      await expect(alert).toBeVisible();
+      await expect(toasts).toHaveCount(0);
+      const said = (await alert.boundingBox())!;
+      expect(said.y + said.height).toBeLessThanOrEqual(
+        (await message.boundingBox())!.y,
+      );
+      await expect(confirm).toBeFocused();
+      // What's at the button's middle is the button, so it can be pressed.
+      expect(
+        await confirm.evaluate((el) => {
+          const at = el.getBoundingClientRect();
+          return el.contains(
+            document.elementFromPoint(
+              at.x + at.width / 2,
+              at.y + at.height / 2,
+            ),
+          );
+        }),
+      ).toBe(true);
+    };
+
+    await click(confirm);
+    await expectInTheDialog();
+    await shot(page, testInfo, "cancel-failed-in-the-dialog");
+
+    // Marked, to tell the second failure's alert from the first's.
+    await alert.evaluate((el) => el.setAttribute("data-first", ""));
+    await click(confirm);
+    await expect(dialog.locator("[data-first]")).toHaveCount(0);
+    await expectInTheDialog();
+    expect(failed).toBe(2);
+    expect((await read(ev.id)).cancelled).toBeNull();
+
+    await page.unroute("**/*");
+    await click(confirm);
+    await expect(
+      toast(page, "Cancelled. Everyone signed up is being told."),
+    ).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+  });
+
   test("Confirm cancelling a date of a series asks which events with This event chosen, and This and following events cancels that date and the later ones", async ({
     context,
     page,
