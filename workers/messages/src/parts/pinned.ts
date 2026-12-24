@@ -10,27 +10,40 @@ import { saveLine } from "./states.ts";
 function pin(
   chapter: Chapter,
   { memberId, place }: From<"pin">,
-  { chatId, messageId }: CommandOf<"pin">,
+  { chatId, messageId, undo = false }: CommandOf<"pin">,
 ): void {
   const { sql } = chapter;
-  if (messageId !== null && isGone(messageFor(sql, place, messageId)))
+  if (messageId !== null && !undo && isGone(messageFor(sql, place, messageId)))
     throw new Refused("gone");
   const { person, chat } = asked(sql, place);
   const why = whyNot(person, chat, "pin");
   if (why) throw new Refused(why);
-  if (lookOf(sql, chatId)!.pinnedId === messageId) return;
+  const isPinned = lookOf(sql, chatId)!.pinnedId === messageId;
+  if (isPinned !== undo || (undo && messageId === null)) return;
 
-  sql.exec(
-    "UPDATE chats SET pinned_message = ? WHERE id = ?",
-    messageId,
-    chatId,
-  );
+  if (undo)
+    sql.exec(
+      `UPDATE chats SET replaced_pin = NULL, pinned_message = (
+         SELECT id FROM messages WHERE id = replaced_pin AND chat_id = chats.id
+           AND deleted_at IS NULL AND removed_at IS NULL)
+       WHERE id = ?`,
+      chatId,
+    );
+  else
+    sql.exec(
+      `UPDATE chats SET pinned_message = ?1,
+         replaced_pin = CASE WHEN ?1 IS NULL THEN NULL ELSE pinned_message END
+       WHERE id = ?2`,
+      messageId,
+      chatId,
+    );
   if (chat.kind !== "direct")
     saveLine(chapter, chatId, {
       key: crypto.randomUUID(),
       at: Date.now(),
       byMemberId: memberId,
-      what: messageId === null ? "unpinned" : "pinned",
+      // The same whatever is pinned again: they may not know there was one.
+      what: messageId === null || undo ? "unpinned" : "pinned",
     });
   showChat(chapter, chatId, ({ seat }) => seat.inChat, { withPeople: false });
 }
@@ -40,6 +53,8 @@ export default {
   name: "pinned",
   steps: {
     "pinned-message": "ALTER TABLE chats ADD COLUMN pinned_message TEXT",
+    // The one it took the place of, for an undo.
+    "replaced-pin": "ALTER TABLE chats ADD COLUMN replaced_pin TEXT",
   },
   commands: { pin },
   erased: {

@@ -95,8 +95,22 @@ export function itemsFor(
   place: Visible,
   rows: readonly MessageRow[],
 ): ChatItem[] {
+  const items = unfilled(sql, place, rows);
+  const messages = items.filter(
+    (item): item is MessageView => item.kind === "message",
+  );
+  if (messages.length > 0) fill(place, messages);
+  return items;
+}
+
+/** The same with only what's in the rows, without what the parts add to them. */
+function unfilled(
+  sql: SqlStorage,
+  place: Visible,
+  rows: readonly MessageRow[],
+): ChatItem[] {
   const { chatId } = place;
-  const items = asWordedFor(sql, place, rows).map((row): ChatItem => {
+  return asWordedFor(sql, place, rows).map((row): ChatItem => {
     const { id, n, sent_at: at } = row;
     if (row.kind === "line")
       return { kind: "line", id, chatId, n, at, line: JSON.parse(row.line!) };
@@ -126,11 +140,6 @@ export function itemsFor(
       reactions: [],
     };
   });
-  const messages = items.filter(
-    (item): item is MessageView => item.kind === "message",
-  );
-  if (messages.length > 0) fill(place, messages);
-  return items;
 }
 
 /**
@@ -138,11 +147,10 @@ export function itemsFor(
  * out each time and never kept: its words only when they may read it now.
  */
 export function quotesFor(
-  chapter: Chapter,
+  { sql }: Chapter,
   place: Visible,
   messageIds: readonly string[],
 ): Map<string, Quote> {
-  const { sql } = chapter;
   const ids = [...new Set(messageIds)];
   const quotes = new Map<string, Quote>();
   if (ids.length === 0) return quotes;
@@ -155,10 +163,9 @@ export function quotesFor(
       ...ids,
       ...place.values(),
     )
-    .toArray()
-    // A quote has no quote of its own.
-    .map((row) => ({ ...row, reply_to: null }));
-  for (const item of itemsFor(chapter, place, rows))
+    .toArray();
+  // A quote shows nothing that a part adds: no reactions, no quote of its own.
+  for (const item of unfilled(sql, place, rows))
     if (item.kind === "message") quotes.set(item.id, quoteOf(item));
   if (quotes.size === ids.length) return quotes;
   const there = new Set(
