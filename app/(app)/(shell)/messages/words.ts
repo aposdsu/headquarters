@@ -309,7 +309,13 @@ export const isOnlyEmoji = (text: string) =>
     text,
   );
 
-export type Piece = { text: string; href?: string; newTab?: true };
+export type Piece = {
+  text: string;
+  href?: string;
+  newTab?: true;
+  /** Whom it names. */
+  memberId?: string;
+};
 
 // A link is always a whole word: it starts at the beginning, or after an ordinary
 // space, an opening bracket or a quote, and ends before one that closes, or before
@@ -334,8 +340,24 @@ const WEB = String.raw`${STARTS}${SITE}(?:${PATH}|${ENDS})`;
 // No "i": with "u" it also takes letters that only look like a to z.
 const ADDRESSES = new RegExp(`(${EMAIL})|(${PHONE})|(${WEB})`, "gu");
 
-/** A message's words, with its web, email and phone addresses apart. */
-export function pieces(text: string): Piece[] {
+/** A message's words, with the names it mentions and its addresses apart. */
+export function pieces(
+  text: string,
+  mentions: MessageView["mentions"] = [],
+): Piece[] {
+  const found: Piece[] = [];
+  let from = 0;
+  for (const { memberId, start, length } of mentions) {
+    // In the part of a long message that's folded away.
+    if (start + length > text.length) break;
+    found.push(...withAddresses(text.slice(from, start)));
+    from = start + length;
+    found.push({ text: text.slice(start, from), memberId });
+  }
+  return [...found, ...withAddresses(text.slice(from))];
+}
+
+function withAddresses(text: string): Piece[] {
   const found: Piece[] = [];
   let from = 0;
   for (const match of text.matchAll(ADDRESSES)) {

@@ -304,6 +304,7 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
             unread: 0,
             markedUnread: false,
             mentionedBy: null,
+            mentionedIn: null,
             pinnedAt: null,
             archived: false,
             deleted: true,
@@ -539,6 +540,13 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
           unread: chat.you.unread + (fromOther ? 1 : 0),
           archived: chat.you.archived && chat.you.mutedUntil !== null,
           deleted: undefined,
+          // The first one that isn't read stays the one it says.
+          ...(fromOther &&
+            chat.you.mentionedBy === null &&
+            item.mentions.some((one) => one.memberId === me) && {
+              mentionedBy: item.from,
+              mentionedIn: item.id,
+            }),
         };
     } else if (item.kind === "line" && chat.last?.kind !== "message") {
       next.last = item;
@@ -645,6 +653,7 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
       unread: 0,
       markedUnread: false,
       mentionedBy: null,
+      mentionedIn: null,
     };
     setChat({ ...chat, you });
   }
