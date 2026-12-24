@@ -34,6 +34,20 @@ vi.mock("@/server/actions/actor.ts", async (importOriginal) => ({
   getActor: async () => app.actor,
 }));
 
+vi.mock("@/server/request.ts", async (importOriginal) => {
+  const { loadAccess } = await import("@/server/permissions/check.ts");
+  return {
+    ...(await importOriginal<typeof import("@/server/request.ts")>()),
+    getRequestAccess: async () =>
+      app.actor
+        ? loadAccess(
+            app.db as Parameters<typeof loadAccess>[0],
+            app.actor.memberId,
+          )
+        : null,
+  };
+});
+
 const ORIGIN = "http://localhost:3000";
 const NAME = "Chapter budget 2027";
 
