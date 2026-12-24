@@ -88,7 +88,7 @@ type Reaching = {
  */
 async function dayThatCounts(
   db: Database,
-): Promise<{ day: string; termId: string } | null> {
+): Promise<{ day: string; termId: string; today: string } | null> {
   const term = await termForToday(db);
   if (!term) return null;
   const [dates] = await db
@@ -103,7 +103,7 @@ async function dayThatCounts(
       : today > dates.endsOn
         ? dates.endsOn
         : today;
-  return { day, termId: term.id };
+  return { day, termId: term.id, today };
 }
 
 /**
@@ -146,7 +146,13 @@ async function readReaching(db: Database): Promise<Reaching> {
   const last = await formerStatus(db);
   const former =
     last && counts && reach
-      ? await formerMembers(db, last, counts.day, reach.buildsOn)
+      ? await formerMembers(
+          db,
+          last,
+          // Between terms the day that counts can be before a later term's.
+          counts.today > counts.day ? counts.today : counts.day,
+          reach.buildsOn,
+        )
       : null;
   const everyone = last
     ? new Set(rows.flatMap((m) => (former?.has(m.id) ? [] : m.id)))
