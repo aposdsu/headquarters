@@ -219,6 +219,8 @@ export type Upload = FileRow & {
   /** Which of them are in the bucket. */
   stored: number;
   created_at: number;
+  /** How many times it was tried again since it last counted against the day's limit. */
+  again: number;
 };
 
 const BIT: Record<Copy, number> = { full: 1, small: 2 };
@@ -256,16 +258,21 @@ export function uploadStored(sql: SqlStorage, id: string, copy: Copy): boolean {
   );
 }
 
-/** Gives up places nobody sent anything from, with whatever was put there. */
+/**
+ * Gives up places nobody sent anything from, with whatever was put there. One
+ * that's gone already changes nothing, so its room is given back once.
+ */
 export function dropUploads(
   chapter: Chapter,
   uploads: readonly Upload[],
 ): void {
-  for (const { id } of uploads)
-    chapter.sql.exec("DELETE FROM uploads WHERE id = ?", id);
+  const dropped = uploads.filter(
+    ({ id }) =>
+      chapter.sql.exec("DELETE FROM uploads WHERE id = ?", id).rowsWritten > 0,
+  );
   eraseFiles(
     chapter,
-    uploads.map((one) => ({
+    dropped.map((one) => ({
       key: fileKey({ of: "chat", about: one.chat_id, id: one.id }),
       bytes: bytesOf(one),
     })),
@@ -286,15 +293,29 @@ export function failedUpload(
     : null;
 }
 
+/**
+ * How often one is tried again before it counts as another file: each try writes
+ * rows, and the whole service has only so many a day.
+ */
+const FREE_TRIES = 3;
+
+/** What a place's `again` is, for one that takes a failed one's place. */
+export const triesAfter = (failed: Upload | null): number =>
+  failed && failed.again < FREE_TRIES ? failed.again + 1 : 0;
+
 /** How many of the files asked for count against the day's limit. */
-export const newFilesIn = (
+export function newFilesIn(
   sql: SqlStorage,
   memberId: string,
   { chatId, files }: CommandOf<"attach">,
-): number =>
-  files.filter(
-    ({ insteadOf: id }) => !failedUpload(sql, { memberId, chatId, id }),
-  ).length;
+): number {
+  const free = files.flatMap(({ insteadOf: id }) => {
+    const failed = failedUpload(sql, { memberId, chatId, id });
+    return failed && triesAfter(failed) > 0 ? failed.id : [];
+  });
+  // A failed one makes room for one file, however many name it.
+  return files.length - new Set(free).size;
+}
 
 // ---- A chat's own photo ----
 
