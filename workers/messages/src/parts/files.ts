@@ -478,23 +478,26 @@ async function count(chapter: Chapter, what: string): Promise<void> {
     "id AS key FROM chat_photos",
     "report_id || '/' || file_id AS key FROM report_files",
     "file_id AS key FROM report_files WHERE copied = 0",
-    "key FROM erasing",
   ])
     for (const { key } of sql.exec<{ key: string }>(`SELECT ${kept}`))
       known.add(key);
-  const isKnown = (key: string) => {
-    const [, part, about, id] =
-      /^(?:k\/)?([crl])\/(?:([^/]+)\/)?([^/]+?)(?:\/s)?$/.exec(key) ?? [];
-    return part === "r"
-      ? known.has(`${about}/${id}`)
-      : known.has(id ?? "") || known.has(`c/${about}/${id}`);
-  };
+  // On their way out, and their room is free already.
+  const going = new Set(
+    sql
+      .exec<{ key: string }>("SELECT key FROM erasing")
+      .toArray()
+      .map((row) => row.key),
+  );
   let { cursor } = sofar;
   for (let page = 0; page < PAGES; page += 1) {
     const found = await bucket.list({ cursor });
     const strays: string[] = [];
     for (const { key, size, uploaded } of found.objects) {
-      if (!isKnown(key) && uploaded.getTime() < now - DAY) strays.push(key);
+      const [, file = "", part, about, id = ""] =
+        /^(?:k\/)?(([crl])\/(?:([^/]+)\/)?([^/]+?))(?:\/s)?$/.exec(key) ?? [];
+      if (going.has(file)) continue;
+      const isKnown = known.has(part === "r" ? `${about}/${id}` : id);
+      if (!isKnown && uploaded.getTime() < now - DAY) strays.push(key);
       else sofar.bytes += size;
     }
     if (strays.length > 0) await bucket.delete(strays);
