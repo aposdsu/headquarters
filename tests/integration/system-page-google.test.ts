@@ -77,10 +77,15 @@ afterEach(async () => {
 
 async function words() {
   const { prelude } = await prerender(createElement(SystemPage));
-  const html = await new Response(prelude).text();
-  return html
-    .replace(/<(script|style)[\s\S]*?<\/\1>/g, "")
-    .replace(/<[^>]+>/g, "");
+  let html = await new Response(prelude).text();
+  // Again until nothing changes, so no script or style is left inside another.
+  for (let before = ""; before !== html;) {
+    before = html;
+    html = html.replace(/<(script|style)[\s\S]*?<\/\1>/g, "");
+  }
+  // Each tag ends at its first ">"; React writes a "<" in text as "&lt;".
+  const [first, ...tags] = html.split("<");
+  return first + tags.map((tag) => tag.slice(tag.indexOf(">") + 1)).join("");
 }
 
 const hold = (account: "sending" | "calendar") =>

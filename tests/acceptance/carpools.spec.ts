@@ -341,10 +341,14 @@ test("Confirm when a driver stops driving their rider is told and has no seat, a
     ).toBeVisible();
 
     await r.page.goto(`/events/${ev.id}/carpools`);
+    // In the notice: while the page streams in, the server also sends a
+    // hidden copy of it that the browser swaps into place.
     await expect(
-      r.page.getByText(
-        `${stopper.name} stopped driving, so you don't have a seat. Take another one below.`,
-      ),
+      r.page
+        .getByRole("status")
+        .getByText(
+          `${stopper.name} stopped driving, so you don't have a seat. Take another one below.`,
+        ),
     ).toBeVisible();
     await expect(MAIN(r.page).getByText(`${stopper.name}'s car`)).toHaveCount(
       0,
