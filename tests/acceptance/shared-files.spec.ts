@@ -23,18 +23,11 @@ import {
   otherBrowser,
   pickerLog,
   rowFor,
-  runQueuedWorkUntil,
   searchBox,
   setPicker,
   tag,
+  tellAboutAddedFile,
 } from "./shared-files-helpers";
-import { and, eq, isNull } from "drizzle-orm";
-import { getDb } from "../../server/db/index.ts";
-import {
-  notifications,
-  scheduledJob,
-  sharedFiles,
-} from "../../server/db/schema.ts";
 
 // Adding a shared file by link: the Add file dialog's Link side, the check that
 // anyone can open the file, Google's file picker for people who hold a position
@@ -83,32 +76,6 @@ async function addArticle(
     page.getByText(`Added ${name}. Members will be notified.`),
   ).toBeVisible();
   await expect(dialog).toBeHidden();
-}
-
-/**
- * Makes the wait after adding a file be over: the file was added half an hour ago
- * and its waiting job is due, then queued work runs until the line is there.
- */
-async function tellAboutAddedFile(name: string) {
-  const db = getDb();
-  await db
-    .update(sharedFiles)
-    .set({ addedAt: new Date(Date.now() - 30 * 60_000) })
-    .where(eq(sharedFiles.name, name));
-  await runQueuedWorkUntil(async () => {
-    // Again on each try: the job may be saved or moved a moment late.
-    await db
-      .update(scheduledJob)
-      .set({ runAt: new Date(Date.now() - 1000) })
-      .where(
-        and(eq(scheduledJob.kind, "file-added"), isNull(scheduledJob.queuedAt)),
-      );
-    const rows = await db
-      .select({ parts: notifications.parts })
-      .from(notifications)
-      .where(eq(notifications.kind, "file-added"));
-    return rows.some((r) => JSON.stringify(r.parts).includes(name));
-  });
 }
 
 test("Confirm a member with 'manage shared files' sees one Add file button on Manage shared files that opens the Add file dialog on Upload with Link beside it, with no Add from Google Drive button, and a member without the permission has no Add file button", async ({

@@ -33,6 +33,7 @@ import {
   seedFolder,
   setPicker,
   tag,
+  tellAboutAddedFile,
 } from "./shared-files-helpers";
 import {
   NOT_SET_UP,
@@ -204,6 +205,7 @@ test("Confirm a PDF an officer uploads goes straight from the browser to Google 
     const mine = await theirs.newPage();
     await mine.goto("/files");
     await expect(rowFor(mine, name)).toBeVisible();
+    await tellAboutAddedFile(name);
     await mine.goto("/notifications");
     await expect(
       MAIN(mine).getByText(new RegExp(`added\\s+${name}\\s+to shared files`)),
