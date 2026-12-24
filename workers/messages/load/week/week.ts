@@ -26,6 +26,8 @@ const CONNECTIONS_EACH = 15;
 const AWAKE = 14 * HOUR;
 /** A look at a phone opens this many chats, one in three times the big one. */
 const OPENED = 2;
+/** Of all that's written, what goes to the big chat. */
+const BIG_SHARE = 1 / 16;
 /** The service looks for lost phones this often, at 3 rows each time. */
 const CHECK_EVERY = 2 * MINUTE;
 /**
@@ -155,7 +157,6 @@ export async function liveThrough(
   // ---- A day ----
 
   const days: Day[] = [];
-  const afterChange: Record<string, number> = {};
   const live = async (name: string, held: boolean, active: number) => {
     const before = await usage();
     const callsBefore = calls;
@@ -170,8 +171,6 @@ export async function liveThrough(
     const looks = CONNECTIONS_EACH * active;
     const messages = MESSAGES_EACH * active;
     let written = 0;
-    /** Rows read for the names in the chats that were opened. */
-    let names = 0;
     let turn = 0;
     for (let slot = 1; slot <= slots; slot += 1) {
       const here = Array.from(
@@ -180,29 +179,38 @@ export async function liveThrough(
       );
       const share = Math.round((messages * slot) / slots) - written;
       written += share;
+      // Who writes, and where: one in sixteen to the big chat, as in the plan.
+      const theirs = here.map(({ memberId }) => record.chatsOf(memberId));
+      const inBig = theirs.filter((chats) => chats.includes(big));
+      const inOthers = theirs.filter((chats) => chats.some((id) => id !== big));
+      const toWrite = new Map(theirs.map((chats) => [chats, [] as string[]]));
+      for (let i = 0; i < share; i += 1) {
+        const toBig = random() < BIG_SHARE;
+        const chats = pick(toBig ? inBig : inOthers);
+        toWrite
+          .get(chats)!
+          .push(toBig ? big : pick(chats.filter((id) => id !== big)));
+      }
       await Promise.all(
         here.map(async (who, i) => {
-          const chats = record.chatsOf(who.memberId);
-          const mine = Math.floor((share * (i + 1)) / here.length);
-          const count = mine - Math.floor((share * i) / here.length);
+          const chats = theirs[i]!;
+          const writes = toWrite.get(chats)!;
+          const others = chats.filter((id) => id !== big);
+          const toOpen = new Set(writes);
+          while (toOpen.size < Math.min(OPENED, chats.length))
+            toOpen.add(
+              chats.includes(big) && (!others.length || random() < 1 / 3)
+                ? big
+                : pick(others),
+            );
           await wait(random() * 1_500);
           const device = deviceOf(who);
           if (!device.isVisible) device.wake();
           await isOpen(device);
-          for (let k = 0; k < OPENED; k += 1) {
-            const small = chats.filter((chatId) => chatId !== big);
-            const inBig = chats.includes(big);
-            // Most of what's written goes to the smaller ones, as people do.
-            const chatId =
-              inBig && (small.length === 0 || random() < 1 / 3)
-                ? big
-                : pick(small);
+          for (const chatId of toOpen) {
             device.open(chatId);
-            names += 2 * record.size(chatId);
             await wait(150);
-            const writes =
-              k === 0 ? Math.ceil(count / 2) : Math.floor(count / 2);
-            for (let j = 0; j < writes; j += 1) write(device, chatId);
+            for (const to of writes) if (to === chatId) write(device, chatId);
             await wait(500);
           }
           await settled([device]);
@@ -243,9 +251,13 @@ export async function liveThrough(
       },
     };
     days.push({ name, held, members: active, messages: written, uses });
-    afterChange[name] = read - names;
+    const names = after.names - before.names;
+    const unread = after.unread - before.unread;
+    const upTo100 = after.unreadTo100 - before.unreadTo100;
+    const share = (rows: number) =>
+      `${rows} (${((rows / 5_000_000) * 100).toFixed(1)}%)`;
     say(
-      `${name}: ${active} active, ${written} messages, ${connected} connections; ${read} rows read, ${names} of them for the names in opened chats; ${wrote} rows written, and ${3 * checks + PLANNED_EACH * active} more a real day has.`,
+      `${name}: ${active} active, ${written} messages, ${connected} connections. Rows read ${share(read)}: ${names} for names, ${unread} to count what's unread. Without the names ${share(read - names)}, and with counting up to 100 as well ${share(read - names - unread + upTo100)}. Rows written ${wrote}, and ${3 * checks + PLANNED_EACH * active} more a real day has.`,
     );
   };
 
@@ -329,6 +341,7 @@ export async function liveThrough(
 
   const trouble = async () => {
     const all = cast.map((who) => deviceOf(who));
+    for (const device of all) if (!device.isVisible) device.wake();
     await Promise.all(all.map(isOpen));
     for (const device of all) device.open(crew);
     await wait(500);
@@ -510,6 +523,7 @@ export async function liveThrough(
     if (device.isSignedIn && device.isVisible) device.sleep({ dead: true });
   await moveOn(60 * HOUR);
   did("phone asleep past 12 hours");
+  if (!short) await live("300 active", false, 300);
   await live("everyone active", false, short ? 60 : members.length);
 
   // ---- What everyone has ----
@@ -529,10 +543,6 @@ export async function liveThrough(
     device.typed(record.isSaved),
   );
   for (const device of devices.values()) device.stop();
-  for (const { name, members: active, uses } of days)
-    say(
-      `${name}, ${active} active, with the names kept in one row: ${afterChange[name]} rows read, ${((afterChange[name]! / uses["rows read"].limit) * 100).toFixed(1)}%.`,
-    );
   return {
     seed,
     saved: record.whoSees(),

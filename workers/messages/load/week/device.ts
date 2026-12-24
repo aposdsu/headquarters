@@ -8,9 +8,11 @@ import {
   type Browser,
   type Socket,
 } from "../../../../lib/messages/client.ts";
-import type {
-  ChatItem,
-  MessagesEvent,
+import {
+  PING,
+  type ChatItem,
+  type Command,
+  type MessagesEvent,
 } from "../../../../lib/messages/contract.ts";
 import {
   dropExpiredTyped,
@@ -40,15 +42,18 @@ class Line implements Socket {
   private readonly socket: WebSocket;
   private readonly slowBy: () => number;
   private readonly used: { sent: number };
+  private readonly onSend: (data: string) => void;
 
   constructor(
     address: string,
     protocols: string[],
     slowBy: () => number,
     used: { sent: number },
+    onSend: (data: string) => void,
   ) {
     this.slowBy = slowBy;
     this.used = used;
+    this.onSend = onSend;
     // Node takes headers here, which a browser doesn't.
     this.socket = new WebSocket(address, {
       protocols,
@@ -77,6 +82,7 @@ class Line implements Socket {
       if (this.isDead || this.isCut) return;
       if (this.socket.readyState !== WebSocket.OPEN) return;
       this.used.sent += 1;
+      this.onSend(data);
       this.socket.send(data);
     });
   }
@@ -131,8 +137,12 @@ export class Device {
   /** Told of each message the service saved, and how far they've read. */
   onSaved: (item: Extract<ChatItem, { kind: "message" }>) => void = () => {};
   onRead: (chatId: string, upTo: string) => void = () => {};
-  /** Reads the service may or may not know of. */
+  /** Messages read, with their chats, that the service may not know of. */
   private readonly unsure = new Map<string, string>();
+  /** The chat the service was last told is on screen. */
+  private told: string | null = null;
+  /** Each message sent: how often, and whether its chat was on screen then. */
+  private readonly sends = new Map<string, { times: number; seen: boolean }>();
   private isLooking = true;
 
   private repeats = 0;
@@ -169,7 +179,14 @@ export class Device {
       openSocket: (address, protocols) => {
         this.used.connections += 1;
         const { used } = this;
-        this.line = new Line(address, protocols, () => this.slowMs, used);
+        this.told = null;
+        this.line = new Line(
+          address,
+          protocols,
+          () => this.slowMs,
+          used,
+          (data) => this.sent(data),
+        );
         this.countRepeats();
         return this.line;
       },
@@ -406,8 +423,11 @@ export class Device {
         ChatItem,
         { kind: "message" }
       >);
-      // Writing in the chat on screen reads it.
-      if (chatId === onScreen) this.onRead(chatId, id);
+      // Writing in the chat on screen reads it, but not when it was already
+      // saved. Sent more than once, nobody here can tell which it was.
+      const { times, seen } = this.sends.get(id)!;
+      if (seen && times === 1) this.onRead(chatId, id);
+      else if (seen) this.unsure.set(id, chatId);
     }
     if (!onScreen) return;
     const item =
@@ -426,18 +446,32 @@ export class Device {
       });
   }
 
+  private sent(data: string): void {
+    if (data === PING) return;
+    const command = JSON.parse(data) as Command;
+    if (command.type === "open") this.told = command.chatId;
+    if (command.type === "leave") this.told = null;
+    if (command.type !== "send") return;
+    const { messageId, chatId } = command;
+    const before = this.sends.get(messageId);
+    this.sends.set(messageId, {
+      times: (before?.times ?? 0) + 1,
+      seen: (before?.seen ?? false) || this.told === chatId,
+    });
+  }
+
   private async read(chatId: string, upTo: string): Promise<void> {
-    this.unsure.set(chatId, upTo);
+    this.unsure.set(upTo, chatId);
     const answer = await this.model.ask({ type: "read", chatId, upTo });
     // Not answered: it may have got there all the same, so it's said again later.
     if (!answer) return;
-    if (this.unsure.get(chatId) === upTo) this.unsure.delete(chatId);
+    this.unsure.delete(upTo);
     if (answer.type === "done") this.onRead(chatId, upTo);
   }
 
   /** Says again what the service never answered. */
   async settleReads(): Promise<void> {
-    for (const [chatId, upTo] of [...this.unsure])
+    for (const [upTo, chatId] of [...this.unsure])
       await this.read(chatId, upTo);
   }
 

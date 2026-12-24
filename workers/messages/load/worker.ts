@@ -27,6 +27,9 @@ export class ChapterMessages extends Chapter {
     started: crypto.randomUUID(),
     rowsRead: 0,
     rowsWritten: 0,
+    names: 0,
+    unread: 0,
+    unreadTo100: 0,
     alarms: 0,
     alarmRuns: 0,
   };
@@ -37,18 +40,28 @@ export class ChapterMessages extends Chapter {
     const { storage } = ctx;
     const { sql } = storage;
     const { exec } = sql;
-    let open: SqlStorageCursor<Record<string, SqlStorageValue>>[] = [];
+    let open: {
+      cursor: SqlStorageCursor<Record<string, SqlStorageValue>>;
+      query: string;
+    }[] = [];
     Object.defineProperty(sql, "exec", {
       configurable: true,
       value: (query: string, ...values: unknown[]) => {
         const cursor = exec.call(sql, query, ...values);
         // Counted once whoever asked has gone through it, which is always done
         // without waiting for anything.
-        if (open.push(cursor) === 1)
+        if (open.push({ cursor, query }) === 1)
           queueMicrotask(() => {
-            for (const { rowsRead, rowsWritten } of open) {
+            for (const { cursor, query } of open) {
+              const { rowsRead, rowsWritten } = cursor;
               this.used.rowsRead += rowsRead;
               this.used.rowsWritten += rowsWritten;
+              if (query.includes("MIN(n) AS first")) {
+                this.used.unread += rowsRead;
+                this.used.unreadTo100 += Math.min(rowsRead, 100);
+              } else if (/FROM seats\s+JOIN members[^]*here = 1$/.test(query)) {
+                this.used.names += rowsRead;
+              }
             }
             open = [];
           });
