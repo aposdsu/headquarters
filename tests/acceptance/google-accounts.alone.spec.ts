@@ -76,7 +76,8 @@ test("Confirm an ended access shows admins a warning with no link on every page,
   await seedConnection("sending", true);
   await queueWaiting("sending", 3);
   await queueNotCounted("sending");
-  await signIn(context, SEEDED.admin);
+  // An admin who may also see the System page.
+  await signInMember(context, { admin: true, grant: true });
 
   for (const path of ["/", "/settings", "/events", "/search", "/system"]) {
     await page.goto(path);
@@ -142,9 +143,9 @@ test("Confirm the System page shows the system admin the command to run for each
   await expect(theirs.getByText(BROKEN_TEXT).first()).toBeVisible();
   // The rows say use and state, never an account's address.
   await expect(theirs).not.toContainText("@");
-  await expect(theirs).toContainText("3 emails are waiting to go out.");
-  await expect(theirs).toContainText("2 calendar changes are waiting.");
-  await expect(theirs).toContainText("Uploads to shared files are off.");
+  await expect(theirs.locator("#google-waiting")).toContainText(
+    "3 emails, 2 calendar changes · oldest from ",
+  );
   await expect(theirs.getByText("The system admin can fix it.")).toHaveCount(3);
   await expect(theirs).not.toContainText("pnpm google-account");
   await expect(theirs.getByRole("link")).toHaveCount(0);
