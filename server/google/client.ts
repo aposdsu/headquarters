@@ -24,6 +24,7 @@ import {
 import { commandFor, GOOGLE_ACCOUNTS, type GoogleAccount } from "./accounts.ts";
 import {
   markGoogleConnectionBroken,
+  noteAnswered,
   noteGoogleRefused,
   readRefreshToken,
 } from "./tokens.ts";
@@ -283,6 +284,7 @@ export async function googleAnswer(
   const asking = new Set<Service>();
   for (const { service, reason } of stops) {
     if (!stopsEverything(reason) || request.evenIfStopped) continue;
+    if (service === account && connection.isNew) continue;
     // Put back since, so nobody has refused it yet.
     if (reason === "missing" && missingSettings(env).length === 0) continue;
     // Work that was refused itself says nothing about the rest, so it leaves
@@ -350,7 +352,7 @@ export async function googleAnswer(
 }
 
 type Asking = {
-  connection: { refreshToken: string; stored: string };
+  connection: { refreshToken: string; stored: string; isNew: boolean };
   env: Env;
   errors: ErrorClient;
   /**
@@ -412,7 +414,12 @@ async function ask(
     deps,
     errors,
   );
+  /** Before anything else is noted about the account, which this can clear. */
+  const answered = async () => {
+    if (connection.isNew) await noteAnswered(db, account, connection.stored);
+  };
   if (isRevoked(tokenResponse)) {
+    await answered();
     await markGoogleConnectionBroken(db, account, connection.stored);
     const error = new GoogleConnectionBroken(account);
     errors.captureException(
@@ -426,6 +433,7 @@ async function ask(
     throw await stop("client", client, new GoogleStopped(account, client));
   }
   if (refusedByWorkspace(tokenResponse)) {
+    await answered();
     throw await stop(
       account,
       "not-allowed",
@@ -450,6 +458,7 @@ async function ask(
     errors,
     { once, onServerError },
   );
+  await answered();
   const change = changeOf(request);
   // The token was made a moment ago, so a 401 is never about its age.
   const why =

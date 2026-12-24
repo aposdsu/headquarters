@@ -6,7 +6,11 @@ import { z } from "zod";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import { googleAccess, outbox } from "@/server/db/schema.ts";
 import { reportGoogleAccounts } from "@/server/google/report-setup.ts";
-import { GOOGLE_ACCOUNTS } from "@/server/google/accounts.ts";
+import {
+  accountProblem,
+  GOOGLE_ACCOUNTS,
+  googleAccount,
+} from "@/server/google/accounts.ts";
 import {
   approvalUrl,
   finishApproval,
@@ -17,6 +21,7 @@ import {
   GoogleConnectionBroken,
   googleRequest,
 } from "@/server/google/client.ts";
+import { tryNewAccess } from "@/server/google/ask-again.ts";
 import { askForHeldWork, loadGoogleStatus } from "@/server/google/status.ts";
 import {
   getGoogleConnection,
@@ -25,6 +30,7 @@ import {
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import googleWork from "@/server/jobs/work/google-calendars.ts";
 import { uploadSetup } from "@/server/shared-files/uploads.ts";
+import { noteStopped, stopsOf } from "@/server/stopped.ts";
 import { readSystemPage } from "@/server/system-page.ts";
 import oneUnticked from "../../server/mocks/answers/google-sign-in/token-one-permission-unticked.json";
 import { createFakeQstash } from "../acceptance/fake-qstash.ts";
@@ -238,6 +244,47 @@ it("tries a token nobody has used when the System page opens, once, and says wha
   expect(
     await look({ ...env, ...accountSetting("sending", SENDING, "a-bad-one") }),
   ).toMatchObject({ accounts: { sending: { state: "broken" } } });
+});
+
+it("keeps nothing about a token Google didn't answer, so it's asked again", async () => {
+  await noteStopped(t.db, "sending", "not-allowed");
+  let asked = 0;
+  let isDown = true;
+  const google = (async (url: string | URL | Request) => {
+    if (!String(url).includes("/token")) return Response.json({});
+    asked++;
+    if (isDown) throw new DOMException("Timed out.", "TimeoutError");
+    return Response.json({ access_token: "access" });
+  }) as typeof fetch;
+  const open = () => tryNewAccess(t.db, { env, fetch: google });
+  await open();
+  await open();
+  expect(asked).toBe(2);
+  expect(await t.db.select().from(googleAccess)).toEqual([]);
+
+  isDown = false;
+  await open();
+  await open();
+  expect(asked).toBe(3);
+  // What stopped the token before this one is over.
+  expect(await stopsOf(t.db, ["sending"])).toEqual([]);
+});
+
+it("takes no made-up account on the live site, and says what to run", () => {
+  const live = { ...CLIENT, VERCEL_ENV: "production" };
+  for (const value of [
+    `${SENDING}:1//0g-a-token`,
+    "hq@chapter.example:made-up-for-the-mocks-sending-token",
+  ]) {
+    const set = { GOOGLE_SENDING_ACCOUNT: value };
+    expect(googleAccount("sending", { ...live, ...set })).toBeNull();
+    expect(accountProblem("sending", { ...live, ...set })).toContain(
+      "GOOGLE_SENDING_ACCOUNT isn't a value the command gave",
+    );
+    expect(googleAccount("sending", { ...CLIENT, ...set })).not.toBeNull();
+  }
+  const real = { GOOGLE_SENDING_ACCOUNT: "hq@chapter.example:1//0g-a-token" };
+  expect(googleAccount("sending", { ...live, ...real })).not.toBeNull();
 });
 
 // ---- work held for an account --------------------------------------------------------

@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { isMadeUp } from "../mocks/on.ts";
+import { siteOf } from "../site.ts";
 
 // HQ's own Google accounts: backend systems, set in the deployment's
 // environment and nowhere in the app. Each has one variable, the address and
@@ -67,7 +69,11 @@ export type AccountInUse = {
   tokenHash: string;
 };
 
-/** The account as it's set, or null when its variable is missing or malformed. */
+/**
+ * The account as it's set, or null when its variable is missing or malformed.
+ * On the live site one of the mocks', whose address or token is made up, is
+ * neither: it could send nothing.
+ */
 export function googleAccount(
   account: GoogleAccount,
   env: Env = process.env,
@@ -75,6 +81,11 @@ export function googleAccount(
   const value = VALUE.exec(env[GOOGLE_ACCOUNTS[account].setting]?.trim() ?? "");
   if (!value) return null;
   const [, email, refreshToken] = value as unknown as [string, string, string];
+  if (
+    siteOf(env) === "live" &&
+    (/@example\.test$/i.test(email) || isMadeUp(refreshToken))
+  )
+    return null;
   return {
     email,
     refreshToken,

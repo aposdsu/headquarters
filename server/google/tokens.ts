@@ -59,33 +59,47 @@ export async function getGoogleConnection(
 
 /**
  * The account's refresh token to use now, and the hash that names it, or null
- * if it isn't set or Google ended it. The first use of a new token forgets what
- * stopped the account before.
+ * if it isn't set or Google ended it. `isNew` until Google has answered it once
+ * (noteAnswered): what stopped the account before says nothing about it.
  */
 export async function readRefreshToken(
   db: Database,
   account: GoogleAccount,
   env: Env = process.env,
-): Promise<{ refreshToken: string; stored: string } | null> {
+): Promise<{
+  refreshToken: string;
+  stored: string;
+  isNew: boolean;
+} | null> {
   const set = googleAccount(account, env);
   if (!set) return null;
   const { refreshToken, tokenHash } = set;
   const note = await accessNote(db, account, tokenHash);
   if (note?.brokenAt) return null;
-  if (!note) {
-    await db.transaction(async (tx) => {
-      const first = await tx
-        .insert(googleAccess)
-        .values({ account, tokenHash })
-        .onConflictDoNothing()
-        .returning({ account: googleAccess.account });
-      // What Google refused was the token before this one.
-      if (first.length > 0) {
-        await clearStopped(tx, account, { by: "connecting" });
-      }
-    });
-  }
-  return { refreshToken, stored: tokenHash };
+  return { refreshToken, stored: tokenHash, isNew: !note };
+}
+
+/**
+ * Records that Google has answered the token `stored` (from readRefreshToken).
+ * The first time forgets what stopped the account before: that was the token
+ * before this one. Not before Google answers, or one it was never asked about
+ * would read as working.
+ */
+export async function noteAnswered(
+  db: Database,
+  account: GoogleAccount,
+  stored: string,
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const first = await tx
+      .insert(googleAccess)
+      .values({ account, tokenHash: stored })
+      .onConflictDoNothing()
+      .returning({ account: googleAccess.account });
+    if (first.length > 0) {
+      await clearStopped(tx, account, { by: "connecting" });
+    }
+  });
 }
 
 /** Records that Google ended the access of the token `stored` (from readRefreshToken). */
@@ -94,10 +108,14 @@ export async function markGoogleConnectionBroken(
   account: GoogleAccount,
   stored: string,
 ): Promise<void> {
+  const brokenAt = now();
   await db
-    .update(googleAccess)
-    .set({ brokenAt: now() })
-    .where(noteFor(account, stored));
+    .insert(googleAccess)
+    .values({ account, tokenHash: stored, brokenAt })
+    .onConflictDoUpdate({
+      target: [googleAccess.account, googleAccess.tokenHash],
+      set: { brokenAt },
+    });
 }
 
 /**

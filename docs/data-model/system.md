@@ -32,7 +32,7 @@ erDiagram
 
 **`job_calls`**: QStash calls per UTC day, for the System page.
 
-**`google_access`**: what Google said about each value in `GOOGLE_SENDING_ACCOUNT`, `GOOGLE_CALENDAR_ACCOUNT` and `GOOGLE_FILES_ACCOUNT`: `broken_at` when it ended the access, `refused_at` when it first refused a call for a permission the access doesn't have. The row's key is a fingerprint of the access, so a new value starts clean, and the access itself is never stored.
+**`google_access`**: what Google said about each value in `GOOGLE_SENDING_ACCOUNT`, `GOOGLE_CALENDAR_ACCOUNT` and `GOOGLE_FILES_ACCOUNT`: `broken_at` when it ended the access, `refused_at` when it first refused a call for a permission the access doesn't have. The row's key is a fingerprint of the access, so a new value starts clean, and the access itself is never stored. A value gets its row once Google has answered about it.
 
 **`google_connections`**: not read anymore. It held the access when accounts were connected in the app, and stays for one release so the version before can run. The settings `sendingEmail`, `calendarEmail` and `filesEmail` stay as long.
 
