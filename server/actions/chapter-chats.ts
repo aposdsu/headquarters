@@ -75,6 +75,7 @@ async function audienceFrom(
   return wholeChapterOr(tx, audience);
 }
 
+/** Counts everyone it's for, with an account or not, so it can't outgrow the limit as they join. */
 function refuseTooMany(size: number) {
   if (size > LIMITS.people) {
     throw new InvalidInput(
@@ -109,7 +110,7 @@ const create = defineAction({
   run: async ({ tx, actor, input }) => {
     const audience = await audienceFrom(tx, input);
     // The members' rows before the lock on who's in chats, as everywhere.
-    await holdMembership(tx, await whoWouldJoin(tx, audience));
+    await holdMembership(tx, (await whoWouldJoin(tx, audience)).memberIds);
     await lockPeople(tx);
     const [already] = await tx
       .select({ id: chats.id, name: chats.name, by: chats.startedByMemberId })
@@ -120,8 +121,8 @@ const create = defineAction({
       return { ...already, job: null };
     }
     await refuseSecondWholeChapter(tx, audience === "everyone");
-    const memberIds = await whoWouldJoin(tx, audience);
-    refuseTooMany(memberIds.length);
+    const { memberIds, isFor } = await whoWouldJoin(tx, audience);
+    refuseTooMany(isFor);
     const adminId = memberIds.includes(actor.memberId)
       ? actor.memberId
       : input.adminMemberId;
@@ -166,15 +167,20 @@ async function theirChat(tx: Database, actor: string, chatId: string) {
     .where(and(eq(chats.id, chatId), eq(chats.kind, "chapter")))
     .for("update");
   if (!chat) throw new NotFound("That chat");
-  const people = await tx
-    .select({ id: chatMembers.memberId, isAdmin: chatMembers.isAdmin })
+  const [me] = await tx
+    .select({ isAdmin: chatMembers.isAdmin })
     .from(chatMembers)
-    .where(and(eq(chatMembers.chatId, chatId), isNull(chatMembers.leftAt)));
-  const me = people.find((p) => p.id === actor);
+    .where(
+      and(
+        eq(chatMembers.chatId, chatId),
+        eq(chatMembers.memberId, actor),
+        isNull(chatMembers.leftAt),
+      ),
+    );
   if (me?.isAdmin || mayManage(await loadAccess(tx, actor))) {
     // Deleted already, it can only be read.
     if (chat.readOnlyUntil) throw new NotFound("That chat");
-    return { ...chat, inIt: people.map((p) => p.id) };
+    return chat;
   }
   throw me ? new Forbidden() : new NotFound("That chat");
 }
@@ -188,11 +194,11 @@ export const setChapterChatPeople = defineAction({
   run: async ({ tx, actor, input }) => {
     // Held before the lock `theirChat` takes; who may ask is checked there.
     const wanted = await wholeChapterOr(tx, input);
-    await holdMembership(tx, await whoWouldJoin(tx, wanted));
-    const { inIt, ...chat } = await theirChat(tx, actor.memberId, input.chatId);
+    await holdMembership(tx, (await whoWouldJoin(tx, wanted)).memberIds);
+    const chat = await theirChat(tx, actor.memberId, input.chatId);
     const audience = await audienceFrom(tx, input);
     await refuseSecondWholeChapter(tx, audience === "everyone", chat.id);
-    refuseTooMany((await whoWouldJoin(tx, audience, inIt)).length);
+    refuseTooMany((await whoWouldJoin(tx, audience)).isFor);
     const changed = await changeAudience(tx, chat, audience, actor.memberId);
     return { id: chat.id, name: chat.name, changed };
   },

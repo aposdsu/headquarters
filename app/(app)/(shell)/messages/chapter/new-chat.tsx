@@ -57,7 +57,7 @@ export function NewChapterChat({
     setNameProblem(undefined);
     if (!name.trim()) return setNameProblem("Enter a name.");
     const wrong =
-      problemWithWho(chosen, who.memberIds.size) ??
+      problemWithWho(chosen, who.isFor) ??
       (outside && !adminId ? "Choose a group admin." : null);
     if (wrong) return setProblem(wrong);
     setSaving(true);

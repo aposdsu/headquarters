@@ -1,5 +1,5 @@
 import type { Audience } from "@/lib/audience";
-import { everyType } from "@/lib/included-types";
+import { everyCurrentType } from "@/lib/included-types";
 import { LIMITS } from "@/lib/messages/shapes";
 import type { AudienceChoices } from "@/server/messages/chapter-chats";
 import { people } from "../words";
@@ -27,18 +27,21 @@ export function whoIsIn(
   choices: AudienceChoices,
   chosen: readonly string[],
   inIt: readonly string[] = [],
-): { memberIds: ReadonlySet<string>; leaving: number } {
+): { memberIds: ReadonlySet<string>; leaving: number; isFor: number } {
   const could = [...new Set([...choices.people.map((p) => p.id), ...inIt])];
-  // Every account type is the whole chapter, someone with none included.
-  const everyone = everyType(choices.types, chosen);
+  // Every account type of current members is all of them, someone with none included.
   const reached = new Set(
-    choices.offered
-      .filter((one) => chosen.includes(one.id))
-      .flatMap((one) => one.memberIds),
+    everyCurrentType(choices.types, chosen, choices.former)
+      ? choices.everyone
+      : choices.offered
+          .filter((one) => chosen.includes(one.id))
+          .flatMap((one) => one.memberIds),
   );
-  const memberIds = new Set(could.filter((id) => everyone || reached.has(id)));
+  const memberIds = new Set(could.filter((id) => reached.has(id)));
   return {
     memberIds,
+    // With or without an account, as HQ counts them against the limit.
+    isFor: reached.size,
     leaving: inIt.filter((id) => !memberIds.has(id)).length,
   };
 }
@@ -64,3 +67,7 @@ export function countSays(
   if (leaving === 0) return all;
   return `${all}. ${people(leaving)} ${leaving === 1 ? "leaves" : "leave"} this chat.`;
 }
+
+/** "3 people are waiting for room" */
+export const waitingSays = (waiting: number) =>
+  `${people(waiting)} ${waiting === 1 ? "is" : "are"} waiting for room`;

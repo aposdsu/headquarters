@@ -37,17 +37,21 @@ export const includedWith = (
     .filter((t) => chosen.includes(t.id) && type.chain.includes(t.id))
     .map((t) => t.plural);
 
-/** Whether every type there is was chosen, or comes with one that was. */
-export function everyType(
+/**
+ * Whether these are every type of current member: all there are but `former`,
+ * each chosen or brought by one that was, and `former` neither.
+ */
+export function everyCurrentType(
   types: readonly OfferedType[],
   chosen: readonly string[],
+  former: string | null,
 ): boolean {
   const live = types.filter((t) => !t.deleted);
+  const isIn = (t: OfferedType) =>
+    chosen.includes(t.id) || includedWith(types, chosen, t).length > 0;
   return (
-    live.length > 0 &&
-    live.every(
-      (t) => chosen.includes(t.id) || includedWith(types, chosen, t).length > 0,
-    )
+    live.some((t) => t.id !== former) &&
+    live.every((t) => isIn(t) === (t.id !== former))
   );
 }
 

@@ -3861,8 +3861,10 @@ export const chats = pgTable(
     seriesId: uuid("series_id")
       .unique()
       .references(() => eventSeries.id, { onDelete: "set null" }),
-    // A chapter chat for the whole chapter.
+    // A chapter chat for every current member of the chapter.
     everyone: boolean("everyone").notNull().default(false),
+    // How many people a chapter chat is for who don't fit in it.
+    waiting: integer("waiting").notNull().default(0),
     // Chapter chats only.
     permissions:
       jsonb("permissions").$type<

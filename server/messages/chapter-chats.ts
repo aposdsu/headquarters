@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, isNull, lte, ne, sql } from "drizzle-orm";
 import { reached, type Audience, type Reach } from "../../lib/audience.ts";
 import {
-  everyType,
+  everyCurrentType,
   includedWith,
   listed,
   type OfferedType,
@@ -9,6 +9,7 @@ import {
 import { CHAPTER_START } from "../../lib/messages/may.ts";
 import { LIMITS, type ChapterSettings } from "../../lib/messages/shapes.ts";
 import { loadReach, typesInOrder } from "../audience.ts";
+import { recordAudit } from "../audit-record.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
 import { now } from "../clock.ts";
@@ -22,13 +23,20 @@ import {
   terms,
 } from "../db/schema.ts";
 import { isOn, whoHas } from "../features/check.ts";
+import { formerStatus } from "../graduation.ts";
 import { listGroups } from "../groups.ts";
 import { holdMembership } from "../members/lock.ts";
 import { loadMemberNames } from "../members/name.ts";
 import { can, type Access } from "../permissions/check.ts";
 import { loadPositionNames } from "../position-names.ts";
 import { termForToday } from "../terms.ts";
-import { chatPeople, lockPeople, saveChat, type NewLine } from "./chats.ts";
+import {
+  chatPeople,
+  lockPeople,
+  refuseTooLarge,
+  saveChat,
+  type NewLine,
+} from "./chats.ts";
 import { messagesPeople, type MessagesPerson } from "./people.ts";
 import { chatJobKey, queueChat, queueDeletedChat } from "./queue.ts";
 
@@ -53,9 +61,12 @@ const goingOn = and(eq(chats.kind, "chapter"), isNull(chats.readOnlyUntil));
 type Reaching = {
   /** Null when the chapter has no term at all, so nobody holds anything. */
   reach: Reach | null;
-  /** Everyone in the chapter. */
+  /** Every current member, which leaves out whoever has graduated to the last status. */
   everyone: Set<string>;
-  /** Of them, those with an account whom Messages is on for, the longest in HQ first. */
+  /**
+   * Those with an account whom Messages is on for: current members first, then
+   * the longest in HQ, so they get the room there is.
+   */
   canJoin: string[];
 };
 
@@ -92,10 +103,20 @@ async function readReaching(db: Database): Promise<Reaching> {
     .orderBy(asc(members.createdAt), asc(members.id));
   const has = await whoHas(db, "messages");
   const counts = await dayThatCounts(db);
+  const reach =
+    counts && (await loadReach(db, counts.termId, { day: counts.day }));
+  const former = reach?.members.get(`account-type:${await formerStatus(db)}`);
+  const everyone = new Set(
+    rows.flatMap((m) => (former?.has(m.id) ? [] : m.id)),
+  );
+  const canJoin = rows.flatMap((m) => (m.accountId && has?.(m.id) ? m.id : []));
   return {
-    reach: counts && (await loadReach(db, counts.termId, { day: counts.day })),
-    everyone: new Set(rows.map((m) => m.id)),
-    canJoin: rows.flatMap((m) => (m.accountId && has?.(m.id) ? m.id : [])),
+    reach,
+    everyone,
+    canJoin: [
+      ...canJoin.filter((id) => everyone.has(id)),
+      ...canJoin.filter((id) => !everyone.has(id)),
+    ],
   };
 }
 
@@ -176,8 +197,7 @@ function changeTo(
   inIt: ReadonlySet<string>,
 ): Change & { waiting: number } {
   // With no term there's nothing to go by, so everyone stays.
-  if (!reaching.reach && audience !== "everyone")
-    return { add: [], remove: [], waiting: 0 };
+  if (!reaching.reach) return { add: [], remove: [], waiting: 0 };
   const theirs = reachedBy(reaching, audience);
   const remove = [...inIt].filter((id) => !theirs.has(id));
   const wanted = reaching.canJoin.filter(
@@ -213,6 +233,8 @@ const peopleIn = async (db: Database, chatIds: readonly string[]) =>
 type Plan = {
   chat: Chat;
   change: Change;
+  /** How many it's for who don't fit. */
+  waiting: number;
   /** Its groups, positions or account types that were deleted. */
   deleted: Target[];
   /** Deleting them left nobody in it. */
@@ -251,11 +273,15 @@ async function planChanges(
     const left = targets.filter((t) => live.has(idOf(t)));
     const audience = chat.everyone ? "everyone" : audienceOf(left);
     const inIt = new Set((inside.get(chat.id) ?? []).map((r) => r.memberId));
-    const { add, remove } = changeTo(reaching, audience, inIt);
+    const { add, remove, waiting } = changeTo(reaching, audience, inIt);
     const nobodyLeft =
       deleted.length > 0 && inIt.size - remove.length + add.length === 0;
-    if (add.length + remove.length + deleted.length === 0) return [];
-    return [{ chat, change: { add, remove }, deleted, nobodyLeft }];
+    if (
+      add.length + remove.length + deleted.length === 0 &&
+      waiting === chat.waiting
+    )
+      return [];
+    return [{ chat, change: { add, remove }, waiting, deleted, nobodyLeft }];
   });
 }
 
@@ -276,7 +302,7 @@ export async function followChapterChats(
   if (adding.size > 0) await holdMembership(tx, [...adding]);
   await lockPeople(tx);
   for (const plan of await planChanges(tx, { only })) {
-    const { chat, change, deleted, nobodyLeft } = plan;
+    const { chat, change, waiting, deleted, nobodyLeft } = plan;
     if (nobodyLeft) {
       // Its people stay as they were, and can read it for a while.
       await saveChat(tx, chat.id, {
@@ -307,6 +333,7 @@ export async function followChapterChats(
         },
       ]);
     }
+    if (waiting !== chat.waiting) await noteWaiting(tx, chat, waiting);
     if (add.length + change.remove.length === 0) continue;
     await chatPeople(tx, chat.id, {
       add,
@@ -314,6 +341,23 @@ export async function followChapterChats(
       by: null,
     });
   }
+}
+
+/**
+ * Keeps how many people don't fit in a chat, for whoever looks after it, and
+ * puts it in the audit log when there are more of them.
+ */
+async function noteWaiting(tx: Database, chat: Chat, waiting: number) {
+  await tx.update(chats).set({ waiting }).where(eq(chats.id, chat.id));
+  if (waiting <= chat.waiting) return;
+  await recordAudit(tx, "hq", {
+    action: "chapter-chats.full",
+    // Placeholder copy, not yet worded by the designer.
+    summary: `Couldn't add ${waiting} ${waiting === 1 ? "person" : "people"} to a full chapter chat`,
+    recordType: "chat",
+    recordId: chat.id,
+    recordName: chat.name ?? "",
+  });
 }
 
 /** Whether deleting a group, and its positions with it, leaves a chat with nobody. */
@@ -339,28 +383,31 @@ export async function deleteUnreadableChats(tx: Database): Promise<void> {
 // ---- Making one, and changing who it's for ----
 
 /**
- * Whom a choice of groups, positions and account types would put in a chat:
- * everyone it reaches who can be in one, and whoever it reaches of `inIt`,
- * who keep their place without Messages.
+ * Whom a choice of groups, positions and account types would put in a chat now,
+ * and how many it's for in all. The rest have no account yet, or no Messages.
  */
 export async function whoWouldJoin(
   db: Database,
   audience: Audience | "everyone",
-  inIt: readonly string[] = [],
-): Promise<string[]> {
+): Promise<{ memberIds: string[]; isFor: number }> {
   const reaching = await readReaching(db);
   const theirs = reachedBy(reaching, audience);
-  return [...new Set([...reaching.canJoin, ...inIt])].filter((id) =>
-    theirs.has(id),
-  );
+  return {
+    memberIds: reaching.canJoin.filter((id) => theirs.has(id)),
+    isFor: theirs.size,
+  };
 }
 
-/** Everyone, once every account type there is was chosen or comes with one that was. */
+/** Everyone, once every account type of current members was chosen, and not the former ones'. */
 export async function wholeChapterOr(
   db: Database,
   audience: Audience,
 ): Promise<Audience | "everyone"> {
-  return everyType(await typesInOrder(db), audience.accountTypeIds)
+  return everyCurrentType(
+    await typesInOrder(db),
+    audience.accountTypeIds,
+    await formerStatus(db),
+  )
     ? "everyone"
     : audience;
 }
@@ -428,6 +475,7 @@ export async function makeChapterChat(
       .insert(chatAudiences)
       .values(targetsOf(chat.audience).map((t) => ({ ...t, chatId: chat.id })));
   }
+  refuseTooLarge(chat.memberIds.length);
   await tx.insert(chatMembers).values(
     chat.memberIds.map((memberId) => ({
       chatId: chat.id,
@@ -443,6 +491,10 @@ export async function makeChapterChat(
   return chatJobKey(made!);
 }
 
+/** The account types the whole chapter's chat stands for, as they're chosen and named. */
+const currentTypes = (types: readonly OfferedType[], former: string | null) =>
+  types.flatMap((t) => (t.deleted || t.id === former ? [] : t.id));
+
 /** Changes whom a chat is for, with a line for what was added and one for what was taken out. */
 export async function changeAudience(
   tx: Database,
@@ -457,8 +509,7 @@ export async function changeAudience(
   const everyone = audience === "everyone";
   const targets = everyone ? [] : targetsOf(audience);
   const { names, types } = await targetNames(tx);
-  // The whole chapter's chat has every account type, for what the lines say.
-  const all = types.flatMap((t) => (t.deleted ? [] : t.id));
+  const all = currentTypes(types, await formerStatus(tx));
   const was = chat.everyone ? all : before.map(idOf);
   const will = everyone ? all : targets.map(idOf);
   if (
@@ -515,7 +566,7 @@ export type ChapterChatSettings = {
   /** Everyone in it now, by id. */
   memberIds: string[];
   size: number;
-  /** How many it reaches who have no room. */
+  /** How many it's for who don't fit. */
   waiting: number;
   /** Since when new people see what was said, or null while they don't. */
   earlierSince: number | null;
@@ -557,17 +608,10 @@ export async function chatSettings(
   const audience = chat.everyone
     ? {
         ...audienceOf([]),
-        accountTypeIds: targets.types.flatMap((t) => (t.deleted ? [] : t.id)),
+        accountTypeIds: currentTypes(targets.types, await formerStatus(db)),
       }
     : audienceOf(rows);
   const inIt = new Set(inside.map((p) => p.memberId));
-  const { waiting } = chat.readOnlyUntil
-    ? { waiting: 0 }
-    : changeTo(
-        await readReaching(db),
-        chat.everyone ? "everyone" : audience,
-        inIt,
-      );
   const adminIds = inside.flatMap((p) => (p.isAdmin ? p.memberId : []));
   const people = await loadMemberNames(db, adminIds);
   return {
@@ -578,7 +622,7 @@ export async function chatSettings(
     audienceNames: named(rows, targets.names),
     memberIds: [...inIt],
     size: inIt.size,
-    waiting,
+    waiting: chat.waiting,
     earlierSince: chat.earlierVisibleSince?.getTime() ?? null,
     permissions: chat.permissions ?? CHAPTER_START,
     admins: [...people.values()]
@@ -619,6 +663,8 @@ export type ChapterChatRow = {
   id: string;
   name: string;
   size: number;
+  /** How many it's for who don't fit. */
+  waiting: number;
   /** Who can write in it. */
   write: ChapterSettings["write"];
   inChat: boolean;
@@ -661,6 +707,7 @@ export async function listChapterChats(
       id: chat.id,
       name: chat.name ?? "",
       size: people.length,
+      waiting: chat.waiting,
       write: (chat.permissions ?? CHAPTER_START).write,
       inChat: people.some((p) => p.memberId === access.memberId),
       readOnlyUntil: chat.readOnlyUntil?.getTime() ?? null,
@@ -682,6 +729,10 @@ export type AudienceChoices = {
   me: string;
   offered: AudienceChoice[];
   types: (OfferedType & { count: number })[];
+  /** The account type of former members, which the whole chapter's chat leaves out. */
+  former: string | null;
+  /** Every current member, by id. */
+  everyone: string[];
   /** Everyone who could be in a chat. */
   people: MessagesPerson[];
 };
@@ -700,7 +751,7 @@ export async function audienceChoices(
     mayManage(access) || (chatId && (await chatSettings(db, access, chatId)));
   const people = allowed ? await messagesPeople(db, access) : null;
   if (!people) return null;
-  const { reach, canJoin } = await readReaching(db);
+  const { reach, canJoin, everyone } = await readReaching(db);
   const could = new Set(canJoin);
   const reaches = (key: string) => [...(reach?.members.get(key) ?? [])];
   const count = (ids: readonly string[]) =>
@@ -719,6 +770,8 @@ export async function audienceChoices(
   };
   return {
     me: access.memberId,
+    former: await formerStatus(db),
+    everyone: [...everyone],
     offered: [
       ...types.map((t) => offer("account-type", t, "Account type")),
       ...all.map((g) => offer("group", g, "Group")),

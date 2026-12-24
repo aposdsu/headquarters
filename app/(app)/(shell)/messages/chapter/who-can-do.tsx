@@ -13,7 +13,13 @@ import { now } from "@/server/clock";
 import type { ChapterChatSettings } from "@/server/messages/chapter-chats";
 import { useChange } from "../people/use-change";
 import { people, shortDate, some } from "../words";
-import { audienceOf, countSays, problemWithWho, whoIsIn } from "./audience";
+import {
+  audienceOf,
+  countSays,
+  problemWithWho,
+  waitingSays,
+  whoIsIn,
+} from "./audience";
 import { ChooseWho, WhoFooter } from "./choose-who";
 import type { ChapterChats } from "./hq";
 import { Loading } from "./loading";
@@ -99,9 +105,7 @@ export function WhoCanDoWhat({
               {chat.everyone ? WHOLE_CHAPTER : some(chat.audienceNames)}
               {` · ${people(chat.size)}`}
               {chat.waiting > 0 && (
-                <span className="block">
-                  {`${people(chat.waiting)} ${chat.waiting === 1 ? "is" : "are"} waiting for room.`}
-                </span>
+                <span className="block">{`${waitingSays(chat.waiting)}.`}</span>
               )}
             </>
           }
@@ -199,7 +203,7 @@ function WhoIsInIt({
   async function save() {
     if (!choices || !who || saving) return;
     if (!changed) return onBack();
-    const wrong = problemWithWho(chosen, who.memberIds.size);
+    const wrong = problemWithWho(chosen, who.isFor);
     if (wrong) return setProblem(wrong);
     setSaving(true);
     const saved = await hq.setPeople(chat.id, audienceOf(choices, chosen));
