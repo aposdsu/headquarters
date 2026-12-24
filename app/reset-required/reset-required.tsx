@@ -4,7 +4,12 @@ import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { AuthScreen, authLinkClass } from "@/components/auth-screen";
-import { EmailStoppedFlash, useEmailState } from "@/components/email-state";
+import {
+  CantSendFlash,
+  NO_LINK_YET,
+  readEmailState,
+  useEmailState,
+} from "@/components/email-state";
 import { Button } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import {
@@ -13,6 +18,7 @@ import {
   postAuth,
   tooManyResets,
 } from "@/lib/sign-in";
+import type { EmailState } from "@/server/email/state";
 
 const WAIT_SECONDS = 60;
 const noChange = () => () => {};
@@ -31,8 +37,9 @@ export function ResetRequired() {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
   const [wait, setWait] = useState(0);
-  const [sends, setSends] = useState(0);
-  const emailState = useEmailState(sends);
+  const opened = useEmailState();
+  const [latest, setLatest] = useState<EmailState>();
+  const emailState = latest ?? opened;
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -47,6 +54,7 @@ export function ResetRequired() {
       email,
       redirectTo: "/reset-password",
     });
+    const now = answer.ok ? await readEmailState() : "works";
     setBusy(false);
     setFailed(
       answer.ok
@@ -57,9 +65,10 @@ export function ResetRequired() {
             "Couldn't send the link. Check your connection and try again.",
     );
     if (answer.ok) {
-      toast.success("Link sent.");
+      setLatest(now);
+      if (now === "stopped") toast.info("HQ will try to send it.");
+      else toast.success("Link sent.");
       setWait(WAIT_SECONDS);
-      setSends((n) => n + 1);
     }
   }
 
@@ -67,12 +76,14 @@ export function ResetRequired() {
     <AuthScreen
       heading="Set a new password"
       line={
-        email
-          ? `An officer reset your password. We emailed a link to ${maskEmail(email)} to set a new one.`
-          : "An officer reset your password. Use the link we emailed you to set a new one."
+        emailState === "stopped"
+          ? `An officer reset your password, so you need a link to set a new one.${email ? ` It goes to ${maskEmail(email)}.` : ""}`
+          : email
+            ? `An officer reset your password. We emailed a link to ${maskEmail(email)} to set a new one.`
+            : "An officer reset your password. Use the link we emailed you to set a new one."
       }
     >
-      {emailState === "stopped" && <EmailStoppedFlash />}
+      {emailState === "stopped" && <CantSendFlash>{NO_LINK_YET}</CantSendFlash>}
       {failed && (
         <Flash variant="danger" className="mt-4">
           {failed}

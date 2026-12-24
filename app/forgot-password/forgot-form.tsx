@@ -10,8 +10,10 @@ import {
 } from "@/components/auth-screen";
 import { EarlyForm } from "@/components/early-form";
 import {
+  CantSendFlash,
   EmailPausedLine,
-  EmailStoppedFlash,
+  NO_LINK_YET,
+  readEmailState,
   useEmailState,
 } from "@/components/email-state";
 import { Button } from "@/components/ui/button";
@@ -26,6 +28,7 @@ import {
   tooManyResets,
 } from "@/lib/sign-in";
 import { cn } from "@/lib/utils";
+import type { EmailState } from "@/server/email/state";
 
 // Better Auth answers the same whether
 // or not the address has an account, so this screen never says which.
@@ -46,11 +49,12 @@ export function ForgotForm({ app }: { app: string }) {
   const [error, setError] = useState<string>();
   const [failed, setFailed] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [sentTo, setSentTo] = useState<string>();
+  /** Where the last one was asked to go, and whether HQ could send it then. */
+  const [asked, setAsked] = useState<{ to: string; email: EmailState }>();
   // Counts the links sent, so each one starts its own wait.
   const [sends, setSends] = useState(0);
   const input = useRef<HTMLInputElement>(null);
-  const emailState = useEmailState(sends);
+  const emailState = useEmailState();
 
   async function send(address: string) {
     setBusy(true);
@@ -58,10 +62,12 @@ export function ForgotForm({ app }: { app: string }) {
       email: address,
       redirectTo: "/reset-password",
     });
+    // Read before the next screen shows, so it never turns into the other one.
+    const email = answer.ok ? await readEmailState() : "works";
     setBusy(false);
     if (answer.ok) {
       setFailed(undefined);
-      setSentTo(address);
+      setAsked({ to: address, email });
       setSends((n) => n + 1);
       return;
     }
@@ -89,20 +95,25 @@ export function ForgotForm({ app }: { app: string }) {
     await send(address);
   }
 
-  if (sentTo) {
+  if (asked) {
+    const stopped = asked.email === "stopped";
+    const whose = `If ${maskEmail(asked.to)} has an ${app} account, a link`;
     return (
       <AuthScreen
-        heading="Check your email"
-        line={`If ${maskEmail(sentTo)} has an ${app} account, a link to set a new password is on its way. It works for 1 hour.`}
+        heading={stopped ? "HQ can't send email right now" : "Check your email"}
+        line={
+          stopped
+            ? `${whose} may still come. It works for 1 hour from when you asked. If it doesn't come, try again later, or ask an officer for help.`
+            : `${whose} to set a new password is on its way. It works for 1 hour.`
+        }
       >
-        {emailState === "stopped" && <EmailStoppedFlash />}
-        {emailState === "paused" && <EmailPausedLine />}
+        {asked.email === "paused" && <EmailPausedLine />}
         {failed && (
           <Flash variant="danger" className="mt-4">
             {failed}
           </Flash>
         )}
-        <SendAgain key={sends} busy={busy} onSend={() => void send(sentTo)} />
+        <SendAgain key={sends} busy={busy} onSend={() => void send(asked.to)} />
         <p className="mt-4 text-center">
           <Link href="/" className={authLinkClass}>
             Back to sign in
@@ -117,7 +128,7 @@ export function ForgotForm({ app }: { app: string }) {
       heading="Reset your password"
       line="Enter the email you sign in with. HQ emails you a link to set a new password."
     >
-      {emailState === "stopped" && <EmailStoppedFlash />}
+      {emailState === "stopped" && <CantSendFlash>{NO_LINK_YET}</CantSendFlash>}
       {failed && (
         <Flash variant="danger" className="mt-4">
           {failed}
