@@ -60,10 +60,10 @@ requireLocalDatabase();
 
 const ci = Boolean(process.env.CI);
 const withMessages = process.env.E2E_MESSAGES === "1";
-const ignored = [
-  ...(process.env.E2E_IGNORE ?? "").split(",").filter(Boolean),
-  ...(withMessages ? [] : ["messages-live*.spec.ts"]),
-].map((file) => `**/${file}`);
+const ignored = (process.env.E2E_IGNORE ?? "")
+  .split(",")
+  .filter(Boolean)
+  .map((file) => `**/${file}`);
 
 // Made-up values for the e2e server only; the sign-in helper in
 // tests/support/auth.ts signs cookies with the same secret. The database comes
@@ -132,7 +132,14 @@ Object.assign(process.env, E2E_ENV);
 // so no test sees another's change. CI splits each of their projects over two
 // runners, each with its own database.
 const ALONE = /\.alone(\.switches-off)?\.spec\.ts$/;
-const NOT_BESIDE_OTHERS = ignored.length > 0 ? [ALONE, ...ignored] : ALONE;
+// Left out where the messages service isn't running.
+const LIVE = /(^|[\\/])messages-live[^\\/]*\.spec\.ts$/;
+const besideOthers = withMessages
+  ? ALONE
+  : new RegExp(`${ALONE.source}|${LIVE.source}`);
+const NOT_BESIDE_OTHERS =
+  ignored.length > 0 ? [besideOthers, ...ignored] : besideOthers;
+const NOT_ALONE = withMessages ? ignored : [LIVE, ...ignored];
 
 // Phones are designed at 390px wide.
 const phone = {
@@ -158,7 +165,12 @@ export default defineConfig({
   // broken, and it shows there. The merge queue retries once, so a flaky test
   // doesn't send every queued pull request behind it back to the start; the
   // job's summary still lists it as flaky (tests/support/ci-reporter.ts).
-  retries: process.env.GITHUB_EVENT_NAME === "merge_group" ? 1 : 0,
+  // The nightly run retries too, so it only reports what fails twice.
+  retries: ["merge_group", "schedule"].includes(
+    process.env.GITHUB_EVENT_NAME ?? "",
+  )
+    ? 1
+    : 0,
   reporter: ci
     ? [["list"], ["github"], ["./tests/support/ci-reporter.ts"]]
     : "list",
@@ -174,7 +186,7 @@ export default defineConfig({
     {
       name: "phone-alone",
       testMatch: ALONE,
-      testIgnore: ignored,
+      testIgnore: NOT_ALONE,
       workers: 1,
       dependencies: ["phone", "desktop"],
       use: phone,
@@ -182,7 +194,7 @@ export default defineConfig({
     {
       name: "desktop-alone",
       testMatch: ALONE,
-      testIgnore: ignored,
+      testIgnore: NOT_ALONE,
       workers: 1,
       dependencies: ["phone", "desktop", "phone-alone"],
       use: desktop,

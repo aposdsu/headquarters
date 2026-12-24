@@ -55,8 +55,11 @@ export const members = pgTable(
     // as the contact email.
     email: text("email"),
     // Set when Gmail reported the email undelivered: HQ sends nothing to it
-    // until an officer saves a corrected address.
+    // until an officer saves a corrected address or says this one works.
     emailBouncedAt: timestamp("email_bounced_at", { withTimezone: true }),
+    // When an officer last said this address works; null for a new one. A
+    // notice about an email sent before then doesn't mark it again.
+    emailWorkingSince: timestamp("email_working_since", { withTimezone: true }),
     // Who last corrected the email of someone with no account yet, when it was
     // someone who can't change permissions: whoever gives this member that
     // permission is asked to check the address.
@@ -1583,6 +1586,9 @@ export const calendars = pgTable(
     color: text("color").notNull(),
     // Google's id for it, once the outbox has made it there.
     googleCalendarId: text("google_calendar_id"),
+    // The address of HQ's calendar account that made it there. Null for one from
+    // before this was kept.
+    googleMadeBy: text("google_made_by"),
     // Since when a calendar for everyone has waited to be public in Google.
     // Null once it is, and for one only some people can see.
     openingSince: timestamp("opening_since", { withTimezone: true }),
@@ -1990,6 +1996,17 @@ export const googleCopyWrites = pgTable(
   },
   (t) => [primaryKey({ columns: [t.eventId, t.googleCalendarId] })],
 );
+
+/**
+ * The Google calendars HQ made that Google can't find: since when, and on how
+ * many days it said so, until the daily check finds it or it's made again.
+ */
+export const googleCalendarsMissing = pgTable("google_calendars_missing", {
+  googleCalendarId: text("google_calendar_id").primaryKey(),
+  since: timestamp("since", { withTimezone: true }).notNull(),
+  days: smallint("days").notNull(),
+  lastOn: date("last_on").notNull(),
+});
 
 /**
  * What an event gives: for attending, extra for running it (the organiser
@@ -3361,6 +3378,14 @@ export const pushSubscriptions = pgTable(
     // The browser's keys for encrypting what's sent to it.
     p256dh: text("p256dh").notNull(),
     auth: text("auth").notNull(),
+    // The app's public key it subscribed with: it takes pushes signed with that
+    // pair only. Null for one from before this was kept, until a push reaches
+    // it; "not:" and a key when it's known only to be another one than that.
+    publicKey: text("public_key"),
+    // When its push service began to refuse it for a reason that lasts, and the
+    // status it answered. Null once it takes a push.
+    refusedAt: timestamp("refused_at", { withTimezone: true }),
+    refusedStatus: smallint("refused_status"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow()

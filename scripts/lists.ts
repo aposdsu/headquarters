@@ -5,6 +5,9 @@
 // gitignored and rebuilt on install, on typecheck and by every package script
 // that loads the app (dev, build, test, db:migrate and the rest).
 //
+// It also lists every page's route from the folders of app/, for the browser to
+// tell PostHog which page it was without the ids in its address.
+//
 // Usage:
 //   pnpm lists                    build the indexes
 //   pnpm lists --check            fail if one is missing or out of date
@@ -81,13 +84,42 @@ function buildIndex(folder: Folder, files: readonly string[]): string {
   ].join("\n");
 }
 
+const ROUTES = "lib/routes.generated.ts";
+
+/** Every page's and route handler's address, such as "/members/[id]/edit". */
+function buildRoutes(root: string): string {
+  const routes = new Set<string>();
+  const walk = (dir: string, route: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (/^(page|route)\.tsx?$/.test(entry.name)) routes.add(route || "/");
+      // A folder starting with "_" is private, and one in brackets only groups.
+      if (!entry.isDirectory() || entry.name.startsWith("_")) continue;
+      walk(
+        join(dir, entry.name),
+        /^\(.+\)$/.test(entry.name) ? route : `${route}/${entry.name}`,
+      );
+    }
+  };
+  if (existsSync(join(root, "app"))) walk(join(root, "app"), "");
+  return [
+    "// Built by `pnpm lists` from the folders of app/. Don't edit it: add, rename",
+    "// or remove a page, then run `pnpm lists` (install, typecheck, dev, build",
+    "// and test run it too).",
+    "",
+    "export const ROUTES: readonly string[] = [",
+    ...[...routes].sort().map((r) => `  ${JSON.stringify(r)},`),
+    "];",
+    "",
+  ].join("\n");
+}
+
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).filter((f) => /\.tsx?$/.test(f) && f !== INDEX);
 }
 
-/** Each folder's index path and the content it should have. */
+/** Each built file's path and the content it should have. */
 function expectedIndexes(root: string): { path: string; text: string }[] {
-  return FOLDERS.map((folder) => {
+  const lists = FOLDERS.map((folder) => {
     const dir = join(root, folder.path);
     const there = existsSync(dir);
     if (!there && !folder.mayBeEmpty)
@@ -97,6 +129,7 @@ function expectedIndexes(root: string): { path: string; text: string }[] {
       text: buildIndex(folder, there ? sourceFiles(dir) : []),
     };
   });
+  return [...lists, { path: join(root, ROUTES), text: buildRoutes(root) }];
 }
 
 /** The indexes that are missing or don't match their folder. */

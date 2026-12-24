@@ -13,14 +13,14 @@ import {
   getChapterSettings,
   onChapterColor,
 } from "@/server/chapter-settings";
+import { adminsWarning } from "@/server/admins-warning";
 import { getDb } from "@/server/db";
 import { accounts, members, storedFiles } from "@/server/db/schema";
 import { isOn, testingFeatures } from "@/server/features/check";
 import { refreshBusyTimesIfStale } from "@/server/google/busy-times";
 import { FEATURES, type Feature } from "@/server/features/list";
 import { mayManageGoogle } from "@/server/google/guard";
-import { loadGoogleStatus } from "@/server/google/status";
-import { googleWarning, type GoogleWarning } from "@/server/google/warning";
+import type { GoogleWarning } from "@/server/google/warning";
 import { buildMenu, SYSTEM_MENU, type MenuGroup } from "@/server/menu";
 import { seesAnyBudget } from "@/server/budgets";
 import {
@@ -166,7 +166,7 @@ export async function loadShell(): Promise<Shell | null> {
     ...(member.onboardingStep &&
       (await invitationsOpen(db)) && { onboarding: true as const }),
     googleWarning: (await mayManageGoogle(db, access))
-      ? googleWarning(await loadGoogleStatus(db))
+      ? await adminsWarning(db, { push: on.has("push-notifications") })
       : null,
     banners,
     popups,

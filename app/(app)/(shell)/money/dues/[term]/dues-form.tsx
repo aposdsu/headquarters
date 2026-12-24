@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { MoneyInput } from "@/components/money-field";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
@@ -13,6 +15,7 @@ import { focusField } from "@/lib/focus-field";
 import { resolveTargets } from "@/lib/targets";
 import { dayDate } from "@/lib/term-dates";
 import { cn, within15s } from "@/lib/utils";
+import { useOnLeave } from "@/lib/use-on-leave";
 import { FormButtons } from "../../../members/form-buttons";
 import { Affected } from "../../../groups/parts";
 import { setDues } from "../../actions";
@@ -36,7 +39,9 @@ type Type = {
 
 const DUE_ERROR = "Enter a due date.";
 
-export function DuesForm({
+export const DuesForm = startsAfresh(OpenDuesForm);
+
+function OpenDuesForm({
   term,
   dueOn: savedDue,
   types,
@@ -56,6 +61,15 @@ export function DuesForm({
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: [dueOn, amounts],
+    saving,
+  });
+  // Saved and gone back to, it's ready to be saved again.
+  useOnLeave(() => {
+    setSaving(false);
+    setConfirming(false);
+  });
   const focusRefused = useRefusedField();
 
   const read = (id: string) => {
@@ -116,6 +130,7 @@ export function DuesForm({
       );
       if (result.ok) {
         toast.success("Saved.");
+        leaving.saved();
         router.push(back);
         return;
       }
@@ -172,6 +187,7 @@ export function DuesForm({
       }}
       className="flex flex-col gap-6"
     >
+      {leaving.question}
       {errors[""] && (
         <Flash id="dues-refused" tabIndex={-1} variant="danger">
           {errors[""]}
@@ -266,7 +282,7 @@ export function DuesForm({
         submit="Save dues"
         busy={saving}
         busyLabel="Saving…"
-        onCancel={() => router.push(back)}
+        onCancel={() => leaving.go(back)}
       />
       <Confirm
         open={confirming}

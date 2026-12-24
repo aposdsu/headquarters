@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { pushSubscriptions } from "../db/schema.ts";
+import { currentPushKey } from "../notifications/push-refusals.ts";
 import { membersChanged } from "../messages/access.ts";
 import { defineAction } from "./define.ts";
 
@@ -40,6 +41,11 @@ export const subscribePush = defineAction({
   input: z.object({
     endpoint: z.string().max(2000).refine(isPushService),
     keys: z.object({ p256dh: key.max(200), auth: key.max(100) }),
+    // The app's key its browser used, which a page open since before a change
+    // of key still has.
+    publicKey: key.max(200).optional(),
+    // The address this browser had before, which it has let go of.
+    replaces: z.string().max(2000).optional(),
   }),
   permission: "any-member",
   feature: "push-notifications",
@@ -48,7 +54,20 @@ export const subscribePush = defineAction({
       memberId: actor.memberId,
       p256dh: input.keys.p256dh,
       auth: input.keys.auth,
+      publicKey: input.publicKey ?? currentPushKey(),
+      refusedAt: null,
+      refusedStatus: null,
     };
+    if (input.replaces && input.replaces !== input.endpoint) {
+      await tx
+        .delete(pushSubscriptions)
+        .where(
+          and(
+            eq(pushSubscriptions.endpoint, input.replaces),
+            eq(pushSubscriptions.memberId, actor.memberId),
+          ),
+        );
+    }
     const [before] = await tx
       .select({ memberId: pushSubscriptions.memberId })
       .from(pushSubscriptions)

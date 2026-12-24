@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -50,7 +52,9 @@ const same = (a: string | null, b: string) =>
   a?.toLowerCase() === b.toLowerCase();
 const fieldId = (account: Account) => `${account}-address`;
 
-export function AccountAddresses({
+export const AccountAddresses = startsAfresh(OpenAccountAddresses);
+
+function OpenAccountAddresses({
   accounts,
 }: {
   accounts: PerAccount<
@@ -77,6 +81,7 @@ export function AccountAddresses({
 
   const now = (a: Account) => (typed[a] ?? saved[a]).trim();
   const changed = ACCOUNTS.filter((a) => now(a) !== saved[a]);
+  const leaving = useAskBeforeLeaving({ changed: changed.length > 0, saving });
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -171,6 +176,7 @@ export function AccountAddresses({
     STOPS[a](connect, accounts[a].connectedAs ?? "");
   return (
     <form onSubmit={submit} noValidate className="mt-8">
+      {leaving.question}
       <h3 className={TYPE.sectionTitle}>Account addresses</h3>
       <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
         The Google account HQ signs in as for each job. Save an address, then

@@ -374,21 +374,39 @@ it("moves an event that can't be on a public calendar off before its calendar op
   expect(isPublic(HQ)).toBe(false);
 });
 
-it("makes HQ's own private calendar again when it's deleted in Google, with its events", async () => {
-  const service = await requirement("Service");
-  const id = await movedEvent(service, null, "Retreat");
-  expect(holderOf(id)).toBe(HQ);
-  await api.fetch(
-    `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(api.calendar(HQ)!.id)}`,
-    { method: "DELETE" },
-  );
+it.each([
+  { says: "says it was deleted", status: 410, days: 1 },
+  { says: "can't find it on three days", status: 404, days: 3 },
+])(
+  "makes HQ's own private calendar again, with its events, once Google $says",
+  async ({ status, days }) => {
+    const service = await requirement("Service");
+    const id = await movedEvent(service, null, "Retreat");
+    expect(holderOf(id)).toBe(HQ);
+    const gone = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(api.calendar(HQ)!.id)}`;
+    await api.fetch(gone, { method: "DELETE" });
+    const send = deps().fetch;
+    const answering = {
+      ...deps(),
+      fetch: (async (input: RequestInfo | URL, init?: RequestInit) =>
+        String(input).startsWith(gone)
+          ? new Response("{}", { status })
+          : send(input, init)) as typeof fetch,
+    };
 
-  await checkGoogleCalendars(t.db, deps());
-  await settle();
+    for (let day = 1; day <= days; day++) {
+      // Nothing is made on the days before.
+      await deliver();
+      expect(api.calendar(HQ)).toBeUndefined();
+      pinClock(new Date(Date.UTC(2027, 1, 10 + day, 14)));
+      await checkGoogleCalendars(t.db, answering);
+    }
+    await settle();
 
-  expect(holderOf(id)).toBe(HQ);
-  expect(isPublic(HQ)).toBe(false);
-});
+    expect(holderOf(id)).toBe(HQ);
+    expect(isPublic(HQ)).toBe(false);
+  },
+);
 
 it("makes HQ's own private calendar private again when it was opened in Google", async () => {
   const service = await requirement("Service");

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { GoogleMark } from "@/components/google-mark";
 import { Button } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
+import { useInsideAnotherApp } from "@/lib/in-app-browser";
 import { cn } from "@/lib/utils";
 import { localPath, postAuth } from "@/lib/sign-in";
 
@@ -21,6 +22,7 @@ export function GoogleSignInButton({
 }) {
   const [on, setOn] = useState(false);
   const [busy, setBusy] = useState(false);
+  const insideAnApp = useInsideAnotherApp();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -63,6 +65,12 @@ export function GoogleSignInButton({
         or
         <span aria-hidden className="h-px flex-1 bg-border-default" />
       </div>
+      {insideAnApp && (
+        <p className={cn("mb-2 text-center text-fg-muted", TYPE.small)}>
+          Google may not work inside this app. Open HQ in Safari or Chrome, or
+          use your password.
+        </p>
+      )}
       <Button busy={busy} onClick={go} className="h-10 w-full lg:h-10">
         {!busy && <GoogleMark />}
         {busy ? "Connecting…" : "Sign in with Google"}

@@ -22,6 +22,19 @@ export function googleUrl(url: string, env: Env = process.env): string {
   return `${fake}${pathname}${search}`;
 }
 
+/**
+ * Stops a server running test pages from calling Google itself: what it does
+ * is made up, and has to go to the fake one.
+ */
+export function refuseRealGoogle(url: string, env: Env = process.env): void {
+  if (env.APP_TEST_PAGES !== "1") return;
+  const fake = fakeGoogle(env);
+  if (fake && url.startsWith(`${fake}/`)) return;
+  throw new Error(
+    `This server runs test pages, so it doesn't call ${new URL(url).host}. Point GOOGLE_TEST_URL at a fake Google, and make the address with googleUrl.`,
+  );
+}
+
 /** Where the browser goes for Google's permission screen: Google, or the fake. */
 export function googleConsentOrigin(env: Env = process.env): string {
   return fakeGoogle(env) ?? "https://accounts.google.com";

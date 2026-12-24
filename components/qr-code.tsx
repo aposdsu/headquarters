@@ -5,7 +5,8 @@ import { cn } from "@/lib/utils";
  * A QR code for a phone's camera: dark on white in both themes, so phones
  * can read it. 160px with an 8px quiet zone unless `className` says
  * otherwise. Hidden from screen readers unless it has a `label`, since the
- * text beside it usually says the same thing.
+ * text beside it usually says the same thing. Left out of recordings of
+ * visits (`ph-no-capture`): anyone watching one could scan it.
  */
 export function QrCode({
   value,
@@ -29,7 +30,7 @@ export function QrCode({
         ? { role: "img", "aria-label": label }
         : { "aria-hidden": true })}
       className={cn(
-        "size-40 rounded-md border border-border-default bg-white p-2",
+        "ph-no-capture size-40 rounded-md border border-border-default bg-white p-2",
         className,
       )}
     >

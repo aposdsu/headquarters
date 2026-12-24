@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { z } from "zod";
 import { fullAppName } from "../lib/app-name.ts";
 import {
@@ -170,8 +171,12 @@ export const chapterSettingsSchema = z.object({
   closeTaskTo: z.enum(CLOSE_TASK_TO),
 }) satisfies z.ZodType<ChapterSettings>;
 
-/** The chapter's settings, with the default for each one it hasn't saved. */
-export async function getChapterSettings(
+/**
+ * The chapter's settings, with the default for each one it hasn't saved. While
+ * a page is drawn they're read once, however many of its parts ask (React's
+ * per-request cache). An action or a job reads them each time it asks.
+ */
+export const getChapterSettings = cache(async function getChapterSettings(
   db: Database,
 ): Promise<ChapterSettings> {
   const rows = await db.select().from(chapterSettings);
@@ -188,7 +193,7 @@ export async function getChapterSettings(
           : value;
   }
   return settings;
-}
+});
 
 /** The app's name, from the chapter's name in settings. */
 export function appName(settings: Pick<ChapterSettings, "name">): string {

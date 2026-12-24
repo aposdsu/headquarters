@@ -52,9 +52,9 @@ const EMPTY: Record<TabValue, string> = {
   closed: "No closed tasks.",
 };
 
+const CLOSED = "This task has closed, so it can't be changed.";
 // Placeholder copy, not yet worded by the designer.
 const FAILED = "Couldn't change the task. Try again.";
-const CLOSED = "This task has closed, so it can't be changed.";
 
 export function TaskTabs({
   tasks,

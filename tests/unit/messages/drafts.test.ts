@@ -117,6 +117,20 @@ describe("once the member's session has ended", () => {
   });
 });
 
+it("lasts half an hour from the sign-in screen when nothing noticed the session end", () => {
+  drafts.keepTyped(store, "alex", typed, 0);
+  const later = 5 * KEPT_FOR_MS;
+  drafts.limitAnyTyped(store, later);
+  // Another look at the screen doesn't start it again.
+  drafts.limitAnyTyped(store, later + 10);
+  expect(drafts.dropExpiredTyped(store, later + 10)).toBe(KEPT_FOR_MS - 10);
+  expect(drafts.readTyped(store, "alex", later + KEPT_FOR_MS)).toEqual(NOTHING);
+
+  const empty = storage();
+  drafts.limitAnyTyped(empty, 0);
+  expect(empty.items.size).toBe(0);
+});
+
 it("keeps nothing more on this page once they signed out", () => {
   drafts.keepTyped(store, "alex", typed);
   drafts.forgetTyped(store);

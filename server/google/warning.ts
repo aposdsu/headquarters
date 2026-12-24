@@ -14,12 +14,26 @@ export type GoogleWarning = {
   text: string;
   /** Nobody who sees it can fix it, so it has no "Reconnect". */
   noLink?: true;
+  /** The link to the Google connection page, where it isn't "Reconnect". */
+  link?: string;
 };
 
 const emails = (n: number) => (n === 1 ? "1 email is" : `${n} emails are`);
 const changes = (n: number) => (n === 1 ? "1 change is" : `${n} changes are`);
 
-type Status = Pick<AccountStatus, "state" | "waiting">;
+/** What stops while an account can't be used; null when nothing is waiting on it. */
+export function whatStops({
+  account,
+  waiting: n,
+}: Pick<AccountStatus, "account" | "waiting">): string | null {
+  if (account === "files") return "Uploads to shared files are off.";
+  if (n === 0) return null;
+  return account === "sending"
+    ? `${emails(n)} waiting to go out.`
+    : `${n} calendar ${changes(n).slice(`${n} `.length)} waiting.`;
+}
+
+type Status = Pick<AccountStatus, "state" | "waiting" | "stopped">;
 
 /** Under an account whose saved token can't be read. */
 export const UNREADABLE =
@@ -30,11 +44,45 @@ export const NONE_WORKS = "HQ can't use any of its Google accounts right now.";
 export const ASK_SYSTEM_ADMIN =
   "A setting HQ needs is missing or wrong, and only the system admin can fix it. Ask them to open the System page, which tells them how.";
 
-/** Whether an account that was connected can't be used, for whatever reason. */
+/**
+ * Whether an account that was connected can't be used, for whatever reason but
+ * a limit, which clears by itself.
+ */
 export const cannotBeUsed = (state: AccountStatus["state"]) =>
-  state !== "never" && state !== "connected";
+  state !== "never" && state !== "connected" && state !== "paused";
 
 const needsReconnecting = ({ state }: Status) => cannotBeUsed(state);
+
+/** What to say about an account Google refuses, where reconnecting wouldn't help. */
+function refusal(
+  account: string,
+  { state, stopped }: Status,
+  held: string,
+): Pick<GoogleWarning, "text" | "noLink"> | null {
+  if (state !== "refused") return null;
+  const [why, what] =
+    stopped?.reason === "gmail-off"
+      ? [
+          `Google Workspace has Gmail turned off for the ${account} account.`,
+          "turn it on",
+        ]
+      : stopped?.reason === "storage-full"
+        ? ["The files account's Google storage is full.", "make room"]
+        : stopped?.reason === "drive-full"
+          ? [
+              "The shared drive has as many files as Google allows.",
+              "clear some out",
+            ]
+          : [
+              `Google Workspace doesn't let HQ use the ${account} account.`,
+              "allow it",
+            ];
+  const ask = `Ask whoever manages the chapter's Google Workspace to ${what}.`;
+  return {
+    text: [why, held, ask].filter(Boolean).join(" "),
+    noLink: true,
+  };
+}
 
 /** The warning for the accounts that need reconnecting, or null when none does. */
 export function googleWarning(status: {
@@ -53,6 +101,13 @@ export function googleWarning(status: {
   }
   if (bad.length > 1) {
     const lead = "HQ lost its Google connection.";
+    if (bad.some((b) => b.state === "refused")) {
+      return {
+        lead,
+        text: `${bad.length} of HQ's accounts aren't working.`,
+        link: "See why",
+      };
+    }
     if (!needsReconnecting(files)) {
       return {
         lead,
@@ -75,6 +130,9 @@ export function googleWarning(status: {
         : `The ${account} account is connected as the wrong Google account.`;
   if (needsReconnecting(sending)) {
     const n = sending.waiting;
+    const held = n ? `${emails(n)} waiting.` : "";
+    const refused = refusal("sending", sending, held);
+    if (refused) return { lead: "HQ can't send email.", ...refused };
     return {
       lead: "HQ can't send email.",
       text: `${why("sending", sending)}${n ? ` ${emails(n)} waiting.` : ""}`,
@@ -82,12 +140,17 @@ export function googleWarning(status: {
   }
   if (needsReconnecting(calendar)) {
     const n = calendar.waiting;
+    const held = n ? `${changes(n)} waiting.` : "";
+    const refused = refusal("calendar", calendar, held);
+    if (refused) return { lead: "HQ can't update calendars.", ...refused };
     return {
       lead: "HQ can't update calendars.",
       text: `${why("calendar", calendar)}${n ? ` ${changes(n)} waiting.` : ""}`,
     };
   }
   if (needsReconnecting(files)) {
+    const refused = refusal("files", files, "");
+    if (refused) return { lead: "HQ can't upload files.", ...refused };
     return {
       lead: "HQ can't upload files.",
       text: `${why("files", files)}${files.state !== "wrong-account" ? " Uploads to shared files are off." : ""}`,

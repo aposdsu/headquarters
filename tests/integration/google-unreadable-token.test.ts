@@ -51,6 +51,13 @@ import { createTestDb } from "../support/db.ts";
 const request = vi.hoisted(() => ({
   db: null as unknown,
   memberId: null as string | null,
+  /** What a page left for after its answer. */
+  after: [] as (() => unknown)[],
+  qstash: null as unknown,
+}));
+vi.mock("@/server/jobs/qstash.ts", async (original) => ({
+  ...(await original<object>()),
+  getQStash: () => request.qstash,
 }));
 vi.mock("@/server/db", async (original) => ({
   ...(await original<object>()),
@@ -77,6 +84,7 @@ vi.mock("@/server/system-page-access", () => ({
 vi.mock("next/server", async (original) => ({
   ...(await original<object>()),
   connection: async () => {},
+  after: (work: () => unknown) => void request.after.push(work),
 }));
 // The frame needs the signed-in shell around it, which isn't under test.
 vi.mock("@/app/(app)/_shell/page-frame", () => ({
@@ -129,6 +137,8 @@ const google = (async (input: RequestInfo | URL) => {
 
 beforeEach(async () => {
   calls = [];
+  request.after = [];
+  request.qstash = null;
   for (const [k, v] of Object.entries(server(KEY))) vi.stubEnv(k, v);
   vi.stubEnv("APP_SWITCHES", "on");
   vi.stubEnv("BETTER_AUTH_URL", "https://app.example.test");
@@ -275,9 +285,10 @@ it("works again by itself when the right key is put back", async () => {
   );
 
   const env = server(KEY);
+  // Held until the next delivery.
   expect((await loadGoogleStatus(t.db, env)).sending).toMatchObject({
     state: "connected",
-    waiting: 0,
+    waiting: 1,
   });
   await deliver(env);
   for (const row of await rows()) expect(row.doneAt).not.toBeNull();
@@ -549,6 +560,50 @@ it.each([
         "GOOGLE_TOKEN_ENCRYPTION_KEY is missing or wrong in HQ's settings on Vercel. Put back the copy from the password manager, then redeploy. If there's no copy, HQ's environment variables guide says how to make a new one, and then an admin reconnects each account.",
       );
     }
+  },
+);
+
+it.each(["Google connection", "System"])(
+  "shows the %s page without waiting for the delivery it asks for, or failing with it",
+  async (name) => {
+    await connect("sending");
+    await connect("calendar");
+    await queueWork();
+    await deliver(server(OTHER_KEY));
+    const published: unknown[] = [];
+    request.qstash = {
+      publish: async (message: unknown) => {
+        published.push(message);
+        throw new Error("QStash is down.");
+      },
+    };
+    const open = async () => {
+      request.after = [];
+      const page =
+        name === "System"
+          ? createElement(SystemPage)
+          : await GooglePage({ searchParams: Promise.resolve({}) });
+      const text = await words(page);
+      expect(count(text, "Connected")).toBeGreaterThan(1);
+      expect(request.after).toHaveLength(1);
+      return request.after[0]!;
+    };
+
+    // Nothing is asked while the page is made, so a slow QStash can't hold it up.
+    const ask = await open();
+    expect(published).toHaveLength(0);
+    await ask();
+    expect(published).toHaveLength(1);
+
+    // The database fails once the page is shown.
+    const again = await open();
+    const { db } = t;
+    vi.spyOn(db, "$count").mockRejectedValue(new Error("Down."));
+    vi.spyOn(db, "insert").mockImplementation(() => {
+      throw new Error("Down.");
+    });
+    await again();
+    expect(published).toHaveLength(1);
   },
 );
 

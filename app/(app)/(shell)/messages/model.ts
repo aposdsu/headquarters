@@ -376,6 +376,11 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
   /** It's true in every chat, so an open one closes its box at once. */
   function onYou(you: EventOf<"you">["you"]) {
     const { maySend } = you;
+    const blocked = new Set(state.you?.blocked);
+    const blocksChanged =
+      state.you !== null &&
+      (blocked.size !== you.blocked.length ||
+        you.blocked.some((id) => !blocked.has(id)));
     const chats = Object.fromEntries(
       Object.entries(state.chats).map(([id, chat]) => [
         id,
@@ -383,6 +388,12 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
       ]),
     );
     set({ you, chats });
+    // What's kept out of sight changed, in the chats and in what the list says
+    // of them, and only the service knows how.
+    if (blocksChanged) {
+      if (opened) openChat(opened.chatId);
+      loadList();
+    }
   }
 
   function onSent({ requestId, chatId, messageId, n, at }: EventOf<"sent">) {

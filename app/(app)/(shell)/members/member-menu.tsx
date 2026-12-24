@@ -4,6 +4,7 @@ import {
   Ellipsis,
   KeyRound,
   Mail,
+  MailCheck,
   ShieldOff,
   Trash2,
   UserMinus,
@@ -30,6 +31,7 @@ import {
   type SignInEmail,
 } from "./change-sign-in-email";
 import { DeleteDialog, type DeleteOffer } from "./delete-account";
+import { useMarkEmailWorking } from "./mark-email-working";
 import { RemoveDialog, type RemoveOffer } from "./remove-member";
 import { ResetTwoStepDialog } from "./reset-two-step";
 
@@ -37,8 +39,9 @@ import { ResetTwoStepDialog } from "./reset-two-step";
 // Forcing a password reset: the reset and its confirmation, resetting two-step
 // sign-in for someone who set it up, and changing the sign-in email. Without a
 // password there's nothing to reset, so that item is disabled and says why.
-// Someone who doesn't sign in yet has no sign-in email to change. Then Remove
-// from chapter and Delete account, each with its confirmation.
+// Someone who doesn't sign in yet has no sign-in email to change. A bouncing
+// email can be marked as working, at once. Then Remove from chapter and Delete
+// account, each with its confirmation.
 
 const BLOCKED: Record<ResetBlock, string> = {
   "google-only": "Signs in with Google only",
@@ -60,6 +63,7 @@ export function MemberMenu({
   name,
   firstName,
   forceReset,
+  bouncedOn,
   remove,
   deleteAccount,
 }: {
@@ -67,6 +71,8 @@ export function MemberMenu({
   name: string;
   firstName: string;
   forceReset?: ForceResetOffer;
+  /** The day their email first bounced, when the viewer can mark it as working. */
+  bouncedOn?: string;
   remove?: RemoveOffer;
   deleteAccount?: DeleteOffer;
 }) {
@@ -79,6 +85,7 @@ export function MemberMenu({
   const [deleting, setDeleting] = useState(false);
   const [changing, setChanging] = useState(false);
   const [busy, setBusy] = useState(false);
+  const { markEmailWorking } = useMarkEmailWorking();
   // The last-admin refusal, shown above the buttons.
   const [refused, setRefused] = useState<string | null>(null);
 
@@ -156,7 +163,17 @@ export function MemberMenu({
               </DropdownMenuItemText>
             </DropdownMenuItem>
           )}
-          {forceReset && (remove || deleteAccount) && <DropdownMenuSeparator />}
+          {bouncedOn && (
+            <DropdownMenuItem onSelect={() => void markEmailWorking(memberId)}>
+              <MailCheck aria-hidden />
+              <DropdownMenuItemText reason={`Bounced ${bouncedOn}`}>
+                Mark email as working
+              </DropdownMenuItemText>
+            </DropdownMenuItem>
+          )}
+          {(forceReset || bouncedOn) && (remove || deleteAccount) && (
+            <DropdownMenuSeparator />
+          )}
           {remove && (
             <DropdownMenuItem
               onSelect={() => setRemoving(true)}

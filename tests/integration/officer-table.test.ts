@@ -4,6 +4,7 @@ import { saveMemberRows } from "@/server/actions/officer-table.ts";
 import {
   admins,
   featureSwitches,
+  invitations,
   members,
   profileFields,
 } from "@/server/db/schema.ts";
@@ -49,7 +50,51 @@ it("sends nothing about anyone's account to a viewer who doesn't run the roster"
     expect(m.values["email-bounces"]).toBeNull();
     expect(m.values["full-first-name"]).toBeNull();
     expect(m.bounced).toBe(false);
+    expect(m.bouncedOn).toBeNull();
   }
+});
+
+it("says since when an email bounces, for whoever can mark it as working, but not for someone still invited", async () => {
+  const [officer, bouncing, invited] = await t.db
+    .insert(members)
+    .values([
+      { firstName: "Wren", lastName: "Boss" },
+      {
+        firstName: "Kai",
+        lastName: "Moss",
+        email: "kai@example.test",
+        emailBouncedAt: new Date("2027-03-13T20:00:00Z"),
+      },
+      {
+        firstName: "Lee",
+        lastName: "Park",
+        email: "lee@example.test",
+        emailBouncedAt: new Date("2027-03-13T20:00:00Z"),
+      },
+    ])
+    .returning();
+  await t.db.insert(admins).values({ memberId: officer!.id });
+  const sentAt = new Date();
+  await t.db.insert(invitations).values({
+    memberId: invited!.id,
+    tokenHash: "still-invited",
+    sentAt,
+    expiresAt: sentAt,
+  });
+  const access = await loadAccess(t.db, officer!.id);
+  const table = await loadOfficerTable(
+    t.db,
+    access,
+    await profileViewer(t.db, access),
+  );
+  const row = (id: string) => table.members.find((m) => m.id === id);
+  expect(row(bouncing!.id)).toMatchObject({
+    firstName: "Kai",
+    bounced: true,
+    bouncedOn: "Mar 13",
+  });
+  expect(row(invited!.id)).toMatchObject({ bounced: true, bouncedOn: null });
+  expect(row(officer!.id)).toMatchObject({ bounced: false, bouncedOn: null });
 });
 
 it("sends a link for a signed-in member's new email instead of saving it, only for an officer who may force a password reset", async () => {

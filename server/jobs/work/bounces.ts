@@ -10,7 +10,8 @@ export default {
     "bounce-check": createBounceCheckHandler(),
   },
   daily: [
-    // Failure notices that arrived since the last check.
-    { order: 120, task: createBounceCheckTask() },
+    // Failure notices that arrived since the last check. There can be many, so
+    // it comes after everything else.
+    { order: 900, task: createBounceCheckTask() },
   ],
 } satisfies Work;

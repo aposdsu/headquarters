@@ -15,6 +15,7 @@ import {
   pushSubscriptions,
 } from "../db/schema.ts";
 import { FORMER_MEMBER, loadNamesOrFormer } from "../members/name.ts";
+import { currentPushKey, usable } from "../notifications/push-refusals.ts";
 import { getPreference } from "../preferences.ts";
 import { whoMayUse } from "./access.ts";
 
@@ -153,7 +154,13 @@ export async function loadMemberState(
           auth: pushSubscriptions.auth,
         })
         .from(pushSubscriptions)
-        .where(eq(pushSubscriptions.memberId, memberId));
+        .where(
+          and(
+            eq(pushSubscriptions.memberId, memberId),
+            // One set up with another key would refuse whatever it's sent.
+            usable(currentPushKey()),
+          ),
+        );
   const named =
     mayUse ||
     (await db.$count(chatMembers, eq(chatMembers.memberId, memberId))) > 0;

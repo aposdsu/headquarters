@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { startsAfresh } from "@/components/starts-afresh";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { MemberPicker, type PickableMember } from "@/components/member-picker";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { FieldError } from "@/components/ui/field";
@@ -17,7 +19,9 @@ import { saveSettings } from "../../save";
 
 const LIST = "/system/settings/alerts";
 
-export function AlertForm({
+export const AlertForm = startsAfresh(OpenAlertForm);
+
+function OpenAlertForm({
   meter,
   saved,
   people,
@@ -34,6 +38,10 @@ export function AlertForm({
   const [second, setSecond] = useState(String(saved.second ?? ""));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: [fields, first, second],
+    saving: busy,
+  });
   const focusRefused = useRefusedField();
   const set = (change: Partial<Alert>) => setFields({ ...fields, ...change });
 
@@ -55,7 +63,9 @@ export function AlertForm({
     // Each field's id is the name its error comes back under.
     focusRefused(...Object.keys(result.errors));
     setBusy(false);
-    if (result.ok) router.push(LIST);
+    if (!result.ok) return;
+    leaving.saved();
+    router.push(LIST);
   }
 
   return (
@@ -64,7 +74,15 @@ export function AlertForm({
       noValidate
       className="flex flex-col gap-4 pb-24 lg:pb-0"
     >
-      <CheckboxRow checked={fields.on} onCheckedChange={(on) => set({ on })}>
+      {leaving.question}
+      <CheckboxRow
+        checked={fields.on}
+        onCheckedChange={(on) => set({ on })}
+        detail={
+          meter === "database-hours" &&
+          "Also warns about the 5 GB of data the database can send out a month. HQ stops for everyone when either runs out."
+        }
+      >
         Send this alert
       </CheckboxRow>
       <fieldset
@@ -158,7 +176,7 @@ export function AlertForm({
         submit="Save changes"
         busyLabel="Saving…"
         busy={busy}
-        onCancel={() => router.push(LIST)}
+        onCancel={() => leaving.go(LIST)}
       />
     </form>
   );

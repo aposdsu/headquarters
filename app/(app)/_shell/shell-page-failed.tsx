@@ -1,9 +1,8 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useReportCaughtError } from "@/lib/report-caught-error";
 import { topLevelName } from "@/server/menu";
-import { PageFailed } from "../(shell)/members/states";
+import { errorPage, PageFailed } from "./failed";
 import { useShell } from "./nav";
 
 /**
@@ -11,14 +10,7 @@ import { useShell } from "./nav";
  * around it still works. A page below a top-level one has its way back above
  * the title, which says where it is.
  */
-export function ShellPageFailed({
-  error,
-  retry,
-}: {
-  error: unknown;
-  retry: () => void;
-}) {
-  useReportCaughtError(error);
+export const ShellPageFailed = errorPage(function Failed(failure) {
   const name = topLevelName(usePathname(), useShell().menu);
-  return <PageFailed title={name ?? "Something went wrong"} retry={retry} />;
-}
+  return <PageFailed title={name ?? "Something went wrong"} {...failure} />;
+});

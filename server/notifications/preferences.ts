@@ -103,6 +103,7 @@ export async function shownKinds(
     minutesOn,
     requirementsOn,
     subscribedOn,
+    googleOn,
     blogOn,
     duesOn,
     startsTerms,
@@ -112,6 +113,8 @@ export async function shownKinds(
     isOn(db, "minutes", access),
     isOn(db, "requirements", access),
     isOn(db, "subscribed-calendars", access),
+    // HQ keeps the chapter's calendars in Google for everyone or not at all.
+    isOn(db, "google-calendars", null),
     isOn(db, "blog", access),
     isOn(db, "dues", access),
     isOn(db, "start-a-term", null),
@@ -122,6 +125,7 @@ export async function shownKinds(
     minutes: minutesOn && eventsOn,
     requirements: requirementsOn,
     "subscribed-calendars": subscribedOn,
+    "google-calendars": googleOn,
     blog: blogOn,
     dues: duesOn,
     // Nothing is sent while it's on for some people only.

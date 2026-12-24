@@ -6,6 +6,7 @@ import { logError } from "../log.ts";
 import { DELIVER_PATH } from "./outbox.ts";
 import { appUrl, type QStashClient } from "./qstash.ts";
 import { slotFor, type Timing } from "./slots.ts";
+import { noteIfRefused } from "./stopped-jobs.ts";
 
 // Jobs for later. QStash holds a message for up to 7 days, so
 // a job due sooner is handed to it straight away; a later one waits in the
@@ -161,15 +162,9 @@ export async function moveWaitingJobs(
   }
 }
 
-/**
- * Hands QStash every waiting job due before the next sweep: the sweep's part.
- * Answers how many QStash didn't take.
- */
-export async function handOverJobs(
-  db: Database,
-  qstash: QStashClient | null,
-): Promise<number> {
-  const waiting = await db
+/** Waiting jobs due before the next sweep that QStash hasn't taken yet. */
+export function jobsToHandOver(db: Database) {
+  return db
     .select({
       id: scheduledJob.id,
       key: scheduledJob.key,
@@ -185,6 +180,18 @@ export async function handOverJobs(
         lt(scheduledJob.runAt, new Date(now().getTime() + UNTIL_NEXT_SWEEP_MS)),
       ),
     );
+}
+
+/**
+ * Hands QStash every waiting job due before the next sweep: the sweep's part,
+ * and each delivery's for one QStash didn't take when it was saved. Answers
+ * how many QStash didn't take.
+ */
+export async function handOverJobs(
+  db: Database,
+  qstash: QStashClient | null,
+): Promise<number> {
+  const waiting = await jobsToHandOver(db);
   let left = 0;
   for (const job of waiting) if (!(await handOver(db, qstash, job))) left++;
   return left;
@@ -206,9 +213,10 @@ async function handOver(
       deduplicationId: `job-${job.key}-${job.runAt.getTime()}`,
     });
   } catch (error) {
-    // The job stays waiting: the sweep before its slot hands it over, and
-    // any delivery after its slot carries it out.
+    // The job stays waiting: the next delivery or sweep before its slot hands
+    // it over, and any delivery after its slot carries it out.
     logError(`Couldn't hand job ${job.id} to QStash`, error);
+    await noteIfRefused(db, error);
     return false;
   }
   await db
