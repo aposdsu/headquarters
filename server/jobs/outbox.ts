@@ -84,7 +84,7 @@ export class MoreTomorrow extends UntilSweep {
  * Whether a try only has to wait. An error that counts as a failed try but only
  * means a limit has to pass says so with `onlyWaits`.
  */
-const onlyWaits = (error: unknown): boolean =>
+export const onlyWaits = (error: unknown): boolean =>
   error instanceof Waiting ||
   (error instanceof Error && "onlyWaits" in error && error.onlyWaits === true);
 

@@ -54,6 +54,7 @@ import type { DailyTask } from "../jobs/handlers.ts";
 import type { QStashClient } from "../jobs/qstash.ts";
 import {
   deliverSoon,
+  onlyWaits,
   OutOfTime,
   queuedWorkIn,
   queueSideEffect,
@@ -490,10 +491,11 @@ async function leavePublic(
 
 /**
  * Which of several failures the work ends with: the one that's tried again
- * soonest. An ordinary failure is, then running out of time. The rest wait
- * until something else changes, so they never hide those.
+ * soonest. An ordinary failure is, then a limit, then running out of time. The
+ * rest wait until something else changes, so they never hide those.
  */
 const toThrow = (errors: unknown[]) =>
+  errors.find((error) => !onlyWaits(error)) ??
   errors.find((error) => !(error instanceof Waiting)) ??
   errors.find((error) => error instanceof OutOfTime) ??
   errors[0];

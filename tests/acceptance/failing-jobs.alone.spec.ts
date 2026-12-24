@@ -21,7 +21,7 @@ const section = (page: Page) =>
   });
 
 /** A job left to the daily sweep, queued on Mar 14 at 9:20 AM chapter time. */
-async function addFailedJob(kind: string) {
+async function addFailedJob(kind: string, error = "Google answered 503.") {
   const { rows } = await query(
     "select value from chapter_settings where name = 'timeZone'",
   );
@@ -35,7 +35,7 @@ async function addFailedJob(kind: string) {
     [
       `${MARK}:${randomUUID()}`,
       kind,
-      "Error: Google answered 503.\n    at send (app.js:1:1)",
+      `Error: ${error}\n    at send (app.js:1:1)`,
       `${year}-03-14 09:20:00`,
       zone,
     ],
@@ -62,6 +62,7 @@ test("Confirm the system admin sees each job that keeps failing with its kind, w
   try {
     await addFailedJob("pledge-packet");
     await addFailedJob("roof-survey");
+    await addFailedJob("banner-proof", "Marisol Quintero");
     await asSystemAdmin(page, async () => {
       const jobs = section(page);
       for (const kind of ["Pledge packet", "Roof survey"]) {
@@ -73,7 +74,18 @@ test("Confirm the system admin sees each job that keeps failing with its kind, w
         await expect(row).toContainText("Failed 7 times");
         await expect(row).toContainText("Last error: Google answered 503.");
       }
+      const hidden = jobs
+        .getByRole("listitem")
+        .or(jobs.getByRole("row"))
+        .filter({ hasText: "Banner proof" });
+      await expect(hidden).toContainText(
+        "Its error isn't shown, because it may say something private.",
+      );
+      await expect(jobs).not.toContainText("Marisol");
       await expect(jobs).not.toContainText("app.js");
+      await expect(
+        page.getByRole("link", { name: "3 jobs keep failing" }),
+      ).toHaveAttribute("href", /#failed-jobs$/);
       await checkAccessibility(page);
       await jobs.scrollIntoViewIfNeeded();
       await shot(page, testInfo, "failing-jobs-listed");
@@ -81,6 +93,9 @@ test("Confirm the system admin sees each job that keeps failing with its kind, w
       await removeAdded();
       await page.reload();
       await expect(jobs.getByText("No jobs keep failing.")).toBeVisible();
+      await expect(
+        page.getByRole("link", { name: /keeps? failing/ }),
+      ).toHaveCount(0);
       await jobs.scrollIntoViewIfNeeded();
       await shot(page, testInfo, "failing-jobs-none");
     });
@@ -110,7 +125,7 @@ test("Confirm an admin given see the System page gets the page without the jobs 
     const res = await page.request.get("/system", { headers });
     expect(res.status()).toBe(200);
     expect(await res.text()).not.toMatch(
-      /Jobs that keep failing|No jobs keep failing|Pledge packet|pledge-packet|Google answered 503/,
+      /keeps? failing|Pledge packet|pledge-packet|Google answered 503/,
     );
   }
 });

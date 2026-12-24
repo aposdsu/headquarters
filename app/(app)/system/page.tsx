@@ -146,6 +146,7 @@ async function Boxes() {
   // Read when asked for, not when the app is built.
   await connection();
   const readings = startSystemPage({ db: getDb() });
+  const failedJobs = visit === "system-admin" ? readFailedJobs(getDb()) : null;
   after(async () => {
     const google = await readings.google;
     if (google.read) await askForHeldWork(getDb(), google.accounts);
@@ -168,7 +169,7 @@ async function Boxes() {
           after it would be taken for its loading state without JavaScript. */}
       <div className="contents">
         <Suspense>
-          <NeedsLook readings={readings} />
+          <NeedsLook readings={readings} failedJobs={failedJobs} />
         </Suspense>
       </div>
       {/* One column in this order on phones; on wider screens they alternate. */}
@@ -250,10 +251,10 @@ async function Boxes() {
           <PushTrouble readings={readings} viewer={viewer} />
         </Suspense>
       </div>
-      {visit === "system-admin" && (
+      {failedJobs && (
         <ReadBox id="failed-jobs" title="Jobs that keep failing">
           <FailedJobs
-            reading={readFailedJobs(getDb())}
+            reading={failedJobs}
             timeZone={readings.timeZone}
             readAt={readings.readAt}
           />
@@ -305,11 +306,37 @@ async function ErrorsRefused({ readings }: { readings: Readings }) {
 const hour = (d: Date, timeZone: string) =>
   formatChapterTime(d, timeZone, "h a");
 
-async function NeedsLook({ readings }: { readings: Readings }) {
-  const reading = await readings.all;
+type FailedReading = ReturnType<typeof readFailedJobs>;
+type LookItem = { href: string; text: string; danger?: boolean };
+
+/** What the summary says of the jobs that keep failing, if anything. */
+function failingLine(failed: Awaited<FailedReading>): LookItem | null {
+  const href = "#failed-jobs";
+  if (!failed)
+    return { href, text: "Couldn't read the jobs that keep failing" };
+  if (failed.total === 0) return null;
+  return {
+    href,
+    text:
+      failed.total === 1
+        ? "1 job keeps failing"
+        : `${count(failed.total)} jobs keep failing`,
+  };
+}
+
+async function NeedsLook({
+  readings,
+  failedJobs,
+}: {
+  readings: Readings;
+  /** The system admin's only. */
+  failedJobs: FailedReading | null;
+}) {
+  const [reading, failed] = await Promise.all([readings.all, failedJobs]);
+  const failing = failedJobs && failingLine(failed);
   const { needsLook, database, emails, jobs, storage, push, errors, timeZone } =
     reading;
-  if (needsLook.length === 0) {
+  if (needsLook.length === 0 && !failing) {
     return (
       <p className={cn("text-fg-muted", TYPE.small)}>
         Everything is within its limit.
@@ -322,7 +349,7 @@ async function NeedsLook({ readings }: { readings: Readings }) {
     `${name} used up until ${until}`;
   const time = (d: Date) => formatChapterTime(d, timeZone, "h:mm a");
   const date = (d: Date) => formatChapterTime(d, timeZone, "MMM d");
-  const items = needsLook.map(({ kind }) => {
+  const items: LookItem[] = needsLook.map(({ kind }) => {
     switch (kind) {
       case "time-zone-unreadable":
         return {
@@ -518,6 +545,11 @@ async function NeedsLook({ readings }: { readings: Readings }) {
         };
     }
   });
+  if (failing) {
+    // In the boxes' order: only the errors' line is about a later one.
+    const later = needsLook.findIndex(({ kind }) => kind.startsWith("errors-"));
+    items.splice(later === -1 ? items.length : later, 0, failing);
+  }
   return (
     <Flash variant={items.some((i) => i.danger) ? "danger" : "attention"}>
       <span className="font-semibold">
@@ -1194,13 +1226,21 @@ async function PushTrouble({
   );
 }
 
+/** What a row says of its error, which is only "…" when none of it may show. */
+function lastError(error: string | null): string {
+  if (!error) return "No error was saved.";
+  return error === "…"
+    ? "Its error isn't shown, because it may say something private."
+    : `Last error: ${error}`;
+}
+
 /** Work that failed so often that only the daily sweep still tries it. */
 async function FailedJobs({
   reading,
   timeZone: zone,
   readAt,
 }: {
-  reading: ReturnType<typeof readFailedJobs>;
+  reading: FailedReading;
   timeZone: Readings["timeZone"];
   readAt: Date;
 }) {
@@ -1235,9 +1275,7 @@ async function FailedJobs({
           >
             <Row id={`job-${id}`} Icon={CircleAlert} title={kind}>
               <p>{`Queued ${queued(queuedAt)} · Failed ${plural(failures, "time")}`}</p>
-              <p className="wrap-anywhere">
-                {error ? `Last error: ${error}` : "No error was saved."}
-              </p>
+              <p className="wrap-anywhere">{lastError(error)}</p>
             </Row>
           </li>
         ))}
