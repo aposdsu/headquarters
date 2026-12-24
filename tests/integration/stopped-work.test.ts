@@ -29,13 +29,13 @@ import {
   googleRequest,
   GoogleStopped,
 } from "@/server/google/client.ts";
-import { GOOGLE_ACCOUNTS } from "@/server/google/connect.ts";
+import {
+  GOOGLE_ACCOUNT_IDS,
+  type GoogleAccount,
+} from "@/server/google/accounts.ts";
 import { countWaiting, loadGoogleStatus } from "@/server/google/status.ts";
 import { stoppedWords } from "@/server/google/stopped-words.ts";
-import {
-  saveGoogleConnection,
-  type GoogleAccount,
-} from "@/server/google/tokens.ts";
+import {} from "@/server/google/tokens.ts";
 import { tryNow } from "@/server/google/try-now.ts";
 import { googleWarning } from "@/server/google/warning.ts";
 import { processOutbox, WAS_REFUSED } from "@/server/jobs/outbox.ts";
@@ -49,6 +49,7 @@ import {
 } from "@/server/stopped.ts";
 import { readSystemPage } from "@/server/system-page.ts";
 import { createTestDb } from "../support/db.ts";
+import { accountSetting, setAccess } from "../support/google-accounts.ts";
 
 // What stops HQ's work at Google: noted at the first refusal, shown until
 // something is accepted, and gone with that.
@@ -56,11 +57,11 @@ import { createTestDb } from "../support/db.ts";
 const START = new Date("2027-03-14T16:20:00Z"); // 9:20 AM in Los Angeles
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
-const env = {
-  GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
+const CLIENT = {
   GOOGLE_INTERNAL_CLIENT_ID: "id",
   GOOGLE_INTERNAL_CLIENT_SECRET: "secret",
 };
+const env: Record<string, string> = {};
 const URLS: Record<GoogleAccount, string> = {
   sending: "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
   calendar: "https://www.googleapis.com/calendar/v3/calendars",
@@ -101,21 +102,10 @@ beforeEach(async () => {
   api = works;
   calls = [];
   reported.mockReset();
-  for (const account of ["sending", "calendar", "files"] as const) {
-    const email = `${account}@example.test`;
-    await t.db
-      .insert(chapterSettings)
-      .values({ name: `${account}Email`, value: email });
-    await saveGoogleConnection(
-      t.db,
-      {
-        account,
-        email,
-        refreshToken: "r",
-        scopes: GOOGLE_ACCOUNTS[account].scopes,
-      },
-      env,
-    );
+  Object.assign(env, CLIENT);
+  for (const account of GOOGLE_ACCOUNT_IDS) {
+    Object.assign(env, accountSetting(account, `${account}@example.test`));
+    await setAccess(t.db, account, {}, env);
   }
 });
 afterEach(async () => {
@@ -653,15 +643,9 @@ it("a refused sign-in reads as disconnected, with since when, until it works or 
       // Long enough after that the next refusal is one of its own.
       pinClock(new Date(START.getTime() + 3 * HOUR));
     } else {
-      await saveGoogleConnection(
-        t.db,
-        {
-          account: "calendar",
-          email: "calendar@example.test",
-          refreshToken: "r2",
-          scopes: GOOGLE_ACCOUNTS.calendar.scopes,
-        },
+      Object.assign(
         env,
+        accountSetting("calendar", "calendar@example.test", "r2"),
       );
     }
     expect((await status()).calendar.state).toBe("connected");

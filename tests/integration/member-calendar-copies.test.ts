@@ -52,7 +52,6 @@ beforeEach(async () => {
   for (const [k, v] of Object.entries({
     BETTER_AUTH_SECRET: SECRET,
     BETTER_AUTH_URL: "https://hq.example.test",
-    GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
   }))
     vi.stubEnv(k, v);
   api = createFakeCalendarApi();

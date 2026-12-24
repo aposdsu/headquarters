@@ -19,12 +19,13 @@ import {
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { googleCalendarHandlers } from "@/server/google/calendar-sync.ts";
-import { GOOGLE_ACCOUNTS } from "@/server/google/connect.ts";
-import { saveGoogleConnection } from "@/server/google/tokens.ts";
+import { GOOGLE_ACCOUNTS } from "@/server/google/accounts.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import { createMocks, type Mocks } from "@/server/mocks/index.ts";
 import { mockSettings } from "@/server/mocks/settings.ts";
+import { RETURN_ADDRESS } from "@/server/google/approval.ts";
 import { createTestDb } from "../support/db.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 // Google can make a change and HQ never hear of it: the answer is lost, or it's
 // a 500 that comes after the work was done. HQ tries again and tells the guests
@@ -101,7 +102,7 @@ beforeEach(async () => {
     pause: async () => {},
   });
 
-  const redirect_uri = `${HQ}/api/google/callback`;
+  const redirect_uri = RETURN_ADDRESS;
   const client = {
     client_id: settings.GOOGLE_INTERNAL_CLIENT_ID!,
     client_secret: settings.GOOGLE_INTERNAL_CLIENT_SECRET!,
@@ -130,12 +131,8 @@ beforeEach(async () => {
       redirect_uri,
     })
   ).refresh_token;
-  await saveGoogleConnection(t.db, {
-    account: "calendar",
-    email: ACCOUNT,
-    refreshToken,
-    scopes: allowed,
-  });
+  const setting = accountSetting("calendar", ACCOUNT, refreshToken);
+  for (const [name, value] of Object.entries(setting)) vi.stubEnv(name, value);
 
   const [member] = await t.db
     .insert(members)

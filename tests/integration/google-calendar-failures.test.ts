@@ -7,7 +7,6 @@ import {
   createEvent,
   updateEvent,
 } from "@/server/actions/events.ts";
-import { connectGoogleAccount } from "@/server/actions/google-connection.ts";
 import { createRequirement } from "@/server/actions/requirements.ts";
 import {
   appName,
@@ -22,7 +21,6 @@ import {
   eventGuests,
   events,
   featureSwitches,
-  googleConnections,
   googleCopyWrites,
   googleEventCopies,
   members,
@@ -35,10 +33,9 @@ import {
   checkGoogleCalendars,
   googleCalendarHandlers,
 } from "@/server/google/calendar-sync.ts";
-import { GOOGLE_ACCOUNTS } from "@/server/google/connect.ts";
+import { GOOGLE_ACCOUNTS } from "@/server/google/accounts.ts";
 import { readUpcomingGuestAnswers } from "@/server/guest-answers.ts";
 import { loadGoogleStatus } from "@/server/google/status.ts";
-import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import { plainText, type TextPart } from "@/server/notifications/model.ts";
 import {
@@ -48,6 +45,7 @@ import {
 import { createFakeQstash } from "../acceptance/fake-qstash.ts";
 import { changeAudience } from "../support/calendar-audience.ts";
 import { createTestDb } from "../support/db.ts";
+import { accountSetting, setAccess } from "../support/google-accounts.ts";
 
 // Where an event ends up in Google when a call fails, its answer is lost, or
 // something else changes while Google is answering.
@@ -73,8 +71,9 @@ let meddle: Meddle | null;
 /** An event on a calendar anyone can read, noted after every call. */
 let watched: { ids: string[]; seen: string[] };
 
-const env = {
-  GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
+const CALENDAR = "calendar@example.test";
+const env: Record<string, string> = {
+  ...accountSetting("calendar", CALENDAR, "calendar-refresh-token"),
   GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
   GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
 };
@@ -82,6 +81,10 @@ const env = {
 beforeEach(async () => {
   savedSwitches = process.env.APP_SWITCHES;
   delete process.env.APP_SWITCHES;
+  Object.assign(
+    env,
+    accountSetting("calendar", CALENDAR, "calendar-refresh-token"),
+  );
   for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
   vi.spyOn(console, "error").mockImplementation(() => {});
   api = createFakeCalendarApi();
@@ -111,16 +114,6 @@ beforeEach(async () => {
         (name) => ({ name, state: "everyone" as const }),
       ),
     );
-  await saveGoogleConnection(
-    t.db,
-    {
-      account: "calendar",
-      email: "calendar@example.test",
-      refreshToken: "calendar-refresh-token",
-      scopes: ["https://www.googleapis.com/auth/calendar"],
-    },
-    env,
-  );
   const r = await createRequirement(t.db, actor, {
     name: "Service",
     kind: "hours",
@@ -433,7 +426,6 @@ it("keeps an event where it is while HQ's own private calendar is missing from G
 });
 
 it("notes a copy on a calendar Google can't find, and takes it off once it's found", async () => {
-  await connectedAsNow();
   const open = await calendar("Open", everyone);
   const board = await calendar("Board", onlyMe());
   const id = await event(open);
@@ -747,20 +739,6 @@ const noAnswer = (): Response => {
   throw new DOMException("The operation timed out.", "TimeoutError");
 };
 
-/** The account as connected today: with the permissions the app asks for. */
-async function connectedAsNow() {
-  await saveGoogleConnection(
-    t.db,
-    {
-      account: "calendar",
-      email: "calendar@example.test",
-      refreshToken: "calendar-refresh-token",
-      scopes: GOOGLE_ACCOUNTS.calendar.scopes,
-    },
-    env,
-  );
-}
-
 /**
  * Counts the calls that move an event, and answers the first `times` of them
  * with `failure` in place of Google. The rest go through.
@@ -780,7 +758,6 @@ function onMoves(failure?: () => Response, times = Infinity) {
  * HQ to one only some people can see. Nothing of the move has been delivered.
  */
 async function goingPrivate() {
-  await connectedAsNow();
   const open = await calendar("Open", everyone);
   const board = await calendar("Board", onlyMe());
   const id = await event(open);
@@ -927,7 +904,6 @@ it("keeps at taking an event off a public calendar until a later delivery manage
 it.each(["lacks the permission", "answers 403 forbidden"])(
   "leaves an event where it was, waiting, when a move between two limited calendars is refused because the account %s",
   async (why) => {
-    await connectedAsNow();
     const { id } = await onBoard();
     const other = await calendar("Other", onlyMe());
     await settle();
@@ -994,7 +970,6 @@ const BOUND_FOR = [
  * the change has been delivered.
  */
 async function boundFor(kind: (typeof BOUND_FOR)[number]) {
-  await connectedAsNow();
   const open = await calendar("Open", everyone);
   const chosen = kind === "a calendar someone chose";
   // Passing through this one is what keeps the event off public calendars.
@@ -1116,7 +1091,6 @@ describe.each(BOUND_FOR)("an event bound for %s", (kind) => {
   });
 
   it("leaves the public calendar in its own first delivery when making it had already failed", async () => {
-    await connectedAsNow();
     const open = await calendar("Open", everyone);
     const chosen = kind === "a calendar someone chose";
     const passed = chosen ? null : await calendar("Passed", onlyMe());
@@ -1200,7 +1174,6 @@ describe.each(BOUND_FOR)("an event bound for %s", (kind) => {
 });
 
 it("tries once, and leaves the event where it is, when a calendar for everyone can't be made", async () => {
-  await connectedAsNow();
   const open = await calendar("Open", everyone);
   const id = await event(open);
   await settle();
@@ -1249,7 +1222,6 @@ const refuseMoves: Meddle = ({ method, path }) =>
     : undefined;
 
 it("takes every limited event off a deleted public calendar in one delivery, though Google refuses the first move", async () => {
-  await connectedAsNow();
   const open = await calendar("Open", everyone);
   const passed = await calendar("Passed", onlyMe());
   // HQ's own private calendar is in Google already.
@@ -1305,7 +1277,6 @@ const isTakingOff = ({ method, path }: Call) =>
   method === "DELETE" && path.includes("/events/");
 
 it("takes every event off the public calendar when their limited calendar can't be made, though the first can't be taken off yet", async () => {
-  await connectedAsNow();
   const open = await calendar("Open", everyone);
   const ids = await boundForUnmadeBoard(open);
   // HQ isn't sure one of them is there: Google's answer was lost.
@@ -1331,7 +1302,6 @@ it("takes every event off the public calendar when their limited calendar can't 
 });
 
 it("asks for another try soon when an event can't be taken off, though making its calendar only waits for a permission", async () => {
-  await connectedAsNow();
   const ids = await boundForUnmadeBoard(await calendar("Open", everyone));
   let tried = 0;
   meddle = (call) => {
@@ -1353,7 +1323,6 @@ it("asks for another try soon when an event can't be taken off, though making it
 });
 
 it("asks for another try soon when one event of a deleted calendar can't be taken off, though the one before it only waits for a permission", async () => {
-  await connectedAsNow();
   const open = await calendar("Open", everyone);
   const passed = await calendar("Passed", onlyMe());
   // HQ's own private calendar is in Google already.
@@ -1385,7 +1354,6 @@ it("asks for another try soon when one event of a deleted calendar can't be take
 });
 
 it("counts as a failure when one event is refused, though the one before it only met Google's limit", async () => {
-  await connectedAsNow();
   const board = await calendar("Board", onlyMe());
   const other = await calendar("Other", onlyMe());
   await event(board);
@@ -1407,7 +1375,6 @@ it("counts as a failure when one event is refused, though the one before it only
 });
 
 it("carries on in the next delivery with a deleted calendar's events when this one runs out of time", async () => {
-  await connectedAsNow();
   const open = await calendar("Open", everyone);
   const ids = [await event(open), await event(open)];
   await settle();
@@ -1428,7 +1395,6 @@ it("carries on in the next delivery with a deleted calendar's events when this o
 
 /** Events of a deleted public calendar, each bound for a limited place or a public one, with only that left to do. */
 async function onDeletedCalendar(where: ("limited" | "public")[]) {
-  await connectedAsNow();
   const open = await calendar("Open", everyone);
   const passed = await calendar("Passed", onlyMe());
   // HQ's own private calendar is in Google already.
@@ -1521,7 +1487,6 @@ describe.each(["insufficientPermissions", "forbidden"])(
 );
 
 it("asks Google once whether a calendar is public, however many events have to leave it, and stops while Google is down", async () => {
-  await connectedAsNow();
   // Only Google has it as public.
   const ids = await boundForUnmadeBoard(await calendar("Old", onlyMe()));
   await openInGoogle("Old");
@@ -1580,7 +1545,6 @@ it("takes an event off a calendar only HQ has as public when Google refuses the 
 });
 
 it("takes an event off a calendar only Google has as public when Google refuses the move", async () => {
-  await connectedAsNow();
   const stale = await calendar("Stale", onlyMe());
   const board = await calendar("Board", onlyMe());
   const id = await event(stale);
@@ -1602,7 +1566,7 @@ it.each(["a calendar that's there", ...BOUND_FOR])(
       kind === "a calendar that's there"
         ? await goingPrivate()
         : await boundFor(kind as (typeof BOUND_FOR)[number]);
-    await t.db.update(googleConnections).set({ brokenAt: new Date() });
+    await setAccess(t.db, "calendar", { brokenAt: new Date() }, env);
     let calls = 0;
     meddle = () => void calls++;
 
@@ -1628,23 +1592,17 @@ function reports() {
   };
 }
 
-async function connectAgain() {
-  await t.db
-    .insert(chapterSettings)
-    .values({ name: "calendarEmail", value: "calendar@example.test" })
-    .onConflictDoNothing();
-  const r = await connectGoogleAccount(t.db, actor, {
-    account: "calendar",
-    email: "calendar@example.test",
-    refreshToken: "calendar-refresh-token-2",
-    scopes: GOOGLE_ACCOUNTS.calendar.scopes,
-  });
-  expect(r.ok, JSON.stringify(r)).toBe(true);
+/** New access for the account, as a new value for its setting gives it. */
+function connectAgain() {
+  Object.assign(
+    env,
+    accountSetting("calendar", CALENDAR, "calendar-refresh-token-2"),
+  );
+  vi.stubEnv("GOOGLE_CALENDAR_ACCOUNT", env.GOOGLE_CALENDAR_ACCOUNT);
 }
 
 /** Events with a guest, in Google on a public calendar, and a limited one to move them to. */
 async function onOpen(count: number) {
-  await connectedAsNow();
   await t.db
     .insert(featureSwitches)
     .values({ name: "guests", state: "everyone" });
@@ -1696,7 +1654,7 @@ it("reports a move refused for want of a permission once until the account is co
   await delivering(seen.errors);
   expect(seen.count()).toBe(1);
 
-  await connectAgain();
+  connectAgain();
   expect(await missingAccess()).toBe(false);
   await edit(ids[2]!, board);
   await delivering(seen.errors);
@@ -1715,7 +1673,7 @@ it("reports a refused daily read of guests' answers once until the account is co
   await readAnswers(seen.errors);
   expect(seen.count()).toBe(1);
 
-  await connectAgain();
+  connectAgain();
   expect(await missingAccess()).toBe(false);
   await readAnswers(seen.errors);
   expect(seen.count()).toBe(2);

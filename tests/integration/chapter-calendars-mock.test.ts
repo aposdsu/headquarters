@@ -1,7 +1,8 @@
 import { addDays } from "date-fns";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { now, pinClock, unpinClock } from "@/server/clock.ts";
-import { GOOGLE_ACCOUNTS } from "@/server/google/connect.ts";
+import { GOOGLE_ACCOUNTS } from "@/server/google/accounts.ts";
+import { RETURN_ADDRESS } from "@/server/google/approval.ts";
 import { FAILURES, type FailureOf } from "@/server/mocks/failures.ts";
 import { createMocks, type Mocks } from "@/server/mocks/index.ts";
 import { mockSettings } from "@/server/mocks/settings.ts";
@@ -49,7 +50,7 @@ const trade = async (form: Record<string, string>) => {
 
 /** Calls Google as one of HQ's accounts, connected with what HQ asks for. */
 async function as(email: string) {
-  const redirect_uri = `${HQ}/api/google/callback`;
+  const redirect_uri = RETURN_ADDRESS;
   const allowed = GOOGLE_ACCOUNTS.calendar.scopes;
   const back = await mocks.googleSignIn.decide(
     new URLSearchParams({

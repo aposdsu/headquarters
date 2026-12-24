@@ -22,23 +22,24 @@ import {
   readBounces,
 } from "@/server/email/bounces.ts";
 import { sendEmails } from "@/server/email/send.ts";
-import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { handleSweep } from "@/server/jobs/routes.ts";
 import { createFakeGoogle } from "../acceptance/fake-google.ts";
 import { createFakeQstash, qstashRequest } from "../acceptance/fake-qstash.ts";
 import { createTestDb } from "../support/db.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 const BASE = "https://gmail.googleapis.com/gmail/v1/users/me/messages";
-const env = {
-  GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
+const CLIENT = {
   GOOGLE_INTERNAL_CLIENT_ID: "id",
   GOOGLE_INTERNAL_CLIENT_SECRET: "secret",
 };
 
+let env: Record<string, string>;
 let t: Awaited<ReturnType<typeof createTestDb>>;
 afterEach(() => t.close());
 
 async function setup() {
+  env = { ...CLIENT };
   t = await createTestDb();
   const [pat, sam, admin] = await t.db
     .insert(members)
@@ -52,15 +53,9 @@ async function setup() {
   const google = createFakeGoogle();
   const deps = { fetch: google.fetch, sleep: async () => {}, env };
   const connect = () =>
-    saveGoogleConnection(
-      t.db,
-      {
-        account: "sending",
-        email: "notifications@example.test",
-        refreshToken: "r",
-        scopes: [],
-      },
+    void Object.assign(
       env,
+      accountSetting("sending", "notifications@example.test"),
     );
   return { pat, sam, admin, google, deps, connect };
 }
@@ -164,7 +159,7 @@ function mailbox(
 
 it("reads every page of the list, and a report Gmail keeps as an attachment", async () => {
   const w = await setup();
-  await w.connect();
+  w.connect();
   const deps = {
     ...w.deps,
     fetch: mailbox(
@@ -187,7 +182,7 @@ it("reads every page of the list, and a report Gmail keeps as an attachment", as
 
 it("marks only the person a notice gave up on for good, of two it names", async () => {
   const w = await setup();
-  await w.connect();
+  w.connect();
   const reported = vi.fn();
   const deps = {
     ...w.deps,
@@ -215,7 +210,7 @@ it("marks only the person a notice gave up on for good, of two it names", async 
 
 it("reports notices it can't read once, naming nobody, and marks nobody", async () => {
   const w = await setup();
-  await w.connect();
+  w.connect();
   const reported = vi.fn();
   const deps = {
     ...w.deps,
@@ -236,10 +231,7 @@ it("reports notices it can't read once, naming nobody, and marks nobody", async 
 
 it("still sends a marked address the email someone is waiting for, and nothing else", async () => {
   const w = await setup();
-  await w.connect();
-  await t.db
-    .insert(chapterSettings)
-    .values({ name: "sendingEmail", value: "notifications@example.test" });
+  w.connect();
   await t.db.update(members).set({ emailBouncedAt: new Date() });
   w.google.respond(`${BASE}/send`, { status: 200, json: { id: "m" } });
   const sends = () =>
@@ -402,7 +394,7 @@ it.each([
   "reads the next notice after %s, and doesn't read it again",
   async (_, bad) => {
     const w = await setup();
-    await w.connect();
+    w.connect();
     const box = inbox(w, [
       { id: "bad", ago: 9, ...bad },
       { id: "good", ago: 5, payload: good() },
@@ -429,7 +421,7 @@ it.each([
 
 it("stops when it's Google that's down, keeps what it read, and carries on after", async () => {
   const w = await setup();
-  await w.connect();
+  w.connect();
   let isDown = false;
   const box = inbox(
     w,
@@ -469,7 +461,7 @@ it.each([
   "reads every one of many, the oldest first, when Gmail's search after a second %s it",
   async (_, includesAfter) => {
     const w = await setup();
-    await w.connect();
+    w.connect();
     const many = Array.from({ length: 95 }, (_, i) => ({
       id: `n${i}`,
       // More came in one second than two reads take, and one the second before.
@@ -499,7 +491,7 @@ it.each(["Google says too fast", "the time runs out"])(
   "loses none from one second when it stops part-way because %s",
   async (why) => {
     const w = await setup();
-    await w.connect();
+    w.connect();
     const ids = ["pat", "sam", "admin"];
     const box = inbox(
       w,
@@ -531,7 +523,7 @@ it.each(["Google says too fast", "the time runs out"])(
 
 it("tries a notice once more when Google failed for a moment", async () => {
   const w = await setup();
-  await w.connect();
+  w.connect();
   let failures = 0;
   const box = inbox(w, [{ id: "a", ago: 9, payload: good() }]);
   await readBounces(t.db, {
@@ -550,7 +542,7 @@ it("tries a notice once more when Google failed for a moment", async () => {
 
 it("marks only an address HQ has emailed lately, and keeps the day it first bounced", async () => {
   const w = await setup();
-  await w.connect();
+  w.connect();
   const first = new Date("2026-12-01T00:00:00Z");
   const sent = (address: string, daysAgo: number) =>
     notice(
@@ -578,7 +570,7 @@ it("marks only an address HQ has emailed lately, and keeps the day it first boun
 
 it("reports failures of other kinds as counts, and a read that marks many", async () => {
   const w = await setup();
-  await w.connect();
+  w.connect();
   const people = Array.from({ length: 6 }, (_, i) => `new${i}@example.test`);
   await t.db
     .insert(members)
@@ -617,7 +609,7 @@ it("reports failures of other kinds as counts, and a read that marks many", asyn
 
 it("the sweep leaves a check that kept failing to its own last task, which finishes it", async () => {
   const w = await setup();
-  await w.connect();
+  w.connect();
   await t.db.insert(outbox).values({
     key: "job:bounce-check:earlier",
     kind: "bounce-check",
@@ -715,7 +707,7 @@ it("refuses to mark an email as working without the permission, or for someone i
 
 it("only a notice about an email sent after it was marked as working brings the mark back", async () => {
   const w = await setup();
-  await w.connect();
+  w.connect();
   const second = Math.floor(Date.now() / 1000 - 3600) * 1000;
   await t.db.update(members).set({ emailBouncedAt: new Date(0) });
   pinClock(new Date(second + 200));
@@ -753,7 +745,7 @@ it("only a notice about an email sent after it was marked as working brings the 
 
 it("saving the same address again keeps a late notice from bringing the mark back too", async () => {
   const w = await setup();
-  await w.connect();
+  w.connect();
   const before = new Date(Date.now() - 60 * 60 * 1000);
   await t.db.update(members).set({ emailBouncedAt: before });
   const saved = await changeMemberEmail(
@@ -791,7 +783,7 @@ it("keeps since when an address works only while it stays the same", async () =>
 
 it("goes only by Google's notices about an email HQ sent, and counts the rest", async () => {
   const w = await setup();
-  await w.connect();
+  w.connect();
   const { payload } = notice(about("pat@example.test", "failed", "5.1.1"));
   const [words, report] = payload.parts;
   const returning = (...email: object[]) => ({
@@ -854,7 +846,7 @@ it.each([
   ["went to someone else", "<pat@", "<sam@"],
 ])("marks nobody when the email Gmail finds %s", async (_, is, instead) => {
   const w = await setup();
-  await w.connect();
+  w.connect();
   const box = inbox(w, [
     { id: "a", ago: 9, payload: good("pat@example.test") },
   ]);

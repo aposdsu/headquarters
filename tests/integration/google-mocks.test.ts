@@ -7,7 +7,12 @@ import { createAccount } from "@/server/accounts.ts";
 import { createAuth } from "@/server/auth.ts";
 import { now, pinClock, unpinClock } from "@/server/clock.ts";
 import { members, signInMethods } from "@/server/db/schema.ts";
-import { GOOGLE_ACCOUNTS } from "@/server/google/connect.ts";
+import {
+  GOOGLE_ACCOUNT_IDS,
+  GOOGLE_ACCOUNTS,
+  googleAccount,
+  googleAddress,
+} from "@/server/google/accounts.ts";
 import {
   CALENDAR_PROVIDER,
   CALENDAR_SCOPES,
@@ -20,11 +25,7 @@ import { SIGN_IN_PROVIDER } from "@/server/google/sign-in.ts";
 import { FAILURES, type FailureOf } from "@/server/mocks/failures.ts";
 import { signingKey } from "@/server/mocks/google-sign-in.ts";
 import { createMocks, type Mocks } from "@/server/mocks/index.ts";
-import {
-  mockSettings,
-  REFRESH_TOKEN,
-  SENDING_ADDRESS,
-} from "@/server/mocks/settings.ts";
+import { mockSettings } from "@/server/mocks/settings.ts";
 import { createTestDb } from "../support/db.ts";
 
 // The mocks of Google sign-in and of members' own calendars, beside what their
@@ -371,28 +372,34 @@ describe("Google sign-in", () => {
     expect(await refresh(second.refresh_token)).toBe(400);
   });
 
-  it("ends the made-up sending account's access, and connecting it puts it back", async () => {
+  it("has HQ's own accounts working from the start, ends one's access and gives it back", async () => {
     const works = async () =>
       (
         await post(TOKEN_URL, {
           grant_type: "refresh_token",
-          refresh_token: REFRESH_TOKEN,
+          refresh_token: googleAccount("sending")!.refreshToken,
           ...client("INTERNAL"),
         })
       ).status;
-    await mocks.gmail.connect();
     expect(await works()).toBe(200);
-    expect(await mocks.googleSignIn.connected()).toEqual([
-      {
-        project: "internal",
-        email: SENDING_ADDRESS,
-        scopes: GOOGLE_ACCOUNTS.sending.scopes,
-      },
-    ]);
-    await mocks.googleSignIn.endAccess("internal", SENDING_ADDRESS);
+    expect(await mocks.googleSignIn.connected()).toEqual(
+      expect.arrayContaining(
+        GOOGLE_ACCOUNT_IDS.map((account) => ({
+          project: "internal",
+          email: googleAddress(account),
+          scopes: GOOGLE_ACCOUNTS[account].scopes,
+        })),
+      ),
+    );
+    const sending = async () => (await mocks.ownAccounts.list())[0];
+    expect(await sending()).toMatchObject({ account: "sending", works: true });
+
+    await mocks.googleSignIn.endAccess("internal", googleAddress("sending")!);
     expect(await works()).toBe(400);
-    await mocks.gmail.connect();
+    expect(await sending()).toMatchObject({ works: false });
+    await mocks.ownAccounts.putBack("sending");
     expect(await works()).toBe(200);
+    expect(await sending()).toMatchObject({ works: true });
   });
 });
 
