@@ -166,7 +166,7 @@ async function picture(page: Page) {
 
 const PDF = "zebrawood-minutes.pdf";
 const A_DATE =
-  /\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|Today)\b|\d{1,2}[:/]\d{2}/;
+  /(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s?\d{1,2}|Today|\d{1,2}[:/]\d{2}/;
 
 async function openMedia(page: Page) {
   await click(button(page, /about this chat/));

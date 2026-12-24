@@ -122,7 +122,7 @@ test("Confirm searching a chat covers it with a field and Cancel, and lists what
   await expect(newest).toContainText("Stop 127: coffee");
   await expect(newest).toContainText("Noah");
   await expect(newest).toContainText(
-    /\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|Today|Yesterday)\b|\d{1,2}[:/]\d{2}/,
+    /(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s?\d{1,2}|Today|Yesterday|\d{1,2}[:/]\d{2}/,
   );
   await expect(newest.locator("mark")).toHaveText("coffee");
   await expect(found(page).last()).toContainText("Stop 1: coffee");
@@ -315,7 +315,7 @@ test("Confirm Media starts on Photos and lists a chat's links with the site, who
     await expect(one).toContainText(site);
     await expect(one).toContainText(from);
     await expect(one).toContainText(
-      /\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|Today)\b|\d{1,2}[:/]\d{2}/,
+      /(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s?\d{1,2}|Today|\d{1,2}[:/]\d{2}/,
     );
     await expect(button(one, "Show in chat")).toBeVisible();
   }
