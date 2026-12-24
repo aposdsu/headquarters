@@ -5,7 +5,6 @@ import { appName, getChapterSettings } from "../chapter-settings.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
-  chapterSettings,
   messagesMemberVersion,
   outbox,
   pushSubscriptions,
@@ -27,6 +26,7 @@ import {
   TRY_MS,
 } from "./queue.ts";
 import { callMessages, messagesService } from "./service.ts";
+import { GB, messagesSpace } from "./space.ts";
 import { loadChatState, loadMemberState } from "./state.ts";
 
 // The jobs that tell the messages service what changed in HQ. Any of them can
@@ -180,9 +180,6 @@ export const resendJob: Handler = async ({ payload, step, db }) => {
   await resendChats(db, resendPayload.parse(payload), { step });
 };
 
-/** The room photos and files may take, in gigabytes, until the system admin sets it. */
-const SPACE_GB = 5;
-
 /** Sends the app's own name and address, and what photos and files may take. */
 export async function sendSettings(
   db: Database,
@@ -190,10 +187,7 @@ export async function sendSettings(
 ) {
   const service = serviceNow();
   const version = await nextVersion(db);
-  const [space] = await db
-    .select({ value: chapterSettings.value })
-    .from(chapterSettings)
-    .where(eq(chapterSettings.name, "messages:space"));
+  const { spaceGb } = await messagesSpace(db);
   const posthog = posthogForService(process.env);
   await callMessages(service, "settings", {
     timeoutMs,
@@ -202,7 +196,7 @@ export async function sendSettings(
       ...(posthog && { posthog }),
       appUrl: new URL(appUrl("/")).origin,
       appName: appName(await getChapterSettings(db)),
-      spaceBytes: Math.round((Number(space?.value) || SPACE_GB) * 1e9),
+      spaceBytes: Math.round(spaceGb * GB),
     },
   });
 }

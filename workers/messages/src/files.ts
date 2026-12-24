@@ -94,37 +94,16 @@ async function show(grant: FileGrant, bucket: R2Bucket): Promise<Response> {
 // ---- Taking one in ----
 
 /** As much of a file's start as is looked at. */
-const START = 256;
-
-/** The folder each kind of Office file keeps its own parts in. */
-const OFFICE: Partial<Record<FileGrant["type"], string>> = {
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
-    "word/",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xl/",
-  "application/vnd.openxmlformats-officedocument.presentationml.presentation":
-    "ppt/",
-};
-/** What any of them can start with. */
-const OFFICE_STARTS = [
-  "[Content_Types].xml",
-  "_rels/",
-  "docProps/",
-  "customXml/",
-];
+const START = 32;
 
 /** Whether a file that starts like this can be of this type. */
 export function fits(type: FileGrant["type"], start: Uint8Array): boolean {
   if ((PHOTO_TYPES as readonly string[]).includes(type))
     return pictureType(start) === type;
   const text = new TextDecoder("latin1").decode(start);
-  if (type === "application/pdf") return text.startsWith("%PDF-");
-  const folder = OFFICE[type];
-  if (!folder) return false;
-  // They're ZIP files. The first file inside has its name at byte 30, and how
-  // long that is at byte 26.
-  if (!text.startsWith("PK\x03\x04") || start.length < 30) return false;
-  const first = text.slice(30, 30 + start[26]! + start[27]! * 256);
-  return [...OFFICE_STARTS, folder].some((one) => first.startsWith(one));
+  // Word, Excel and PowerPoint files are ZIP files. They're only ever saved to
+  // the device, so nothing opens one here that isn't what it says.
+  return text.startsWith(type === "application/pdf" ? "%PDF-" : "PK\x03\x04");
 }
 
 /** The first bytes of a body, and all of it again with those bytes in front. */

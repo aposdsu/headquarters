@@ -37,8 +37,8 @@ const PICKER_FRAMES = googleFrameOrigins();
 // The browser sends an uploaded shared file straight to Google Drive.
 const DRIVE_UPLOADS = googleUploads();
 
-// The messages service: calls for photos and files, and the connection, which
-// has a scheme of its own.
+// The messages service, where this copy of HQ has one: sending and showing
+// photos and files, and the connection, which has a scheme of its own.
 const MESSAGES = messagesAddress();
 const MESSAGES_LIVE = MESSAGES
   ? ` ${MESSAGES} ${MESSAGES.replace(/^http/, "ws")}`
@@ -51,7 +51,7 @@ const POLICY = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline' ${POSTHOG_ASSETS} ${PICKER_SCRIPTS}${DEV_EVAL}`,
   "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' blob: data: ${R2}`,
+  `img-src 'self' blob: data: ${R2}${MESSAGES ? ` ${MESSAGES}` : ""}`,
   "font-src 'self'",
   `connect-src 'self' ${POSTHOG} ${POSTHOG_ASSETS} ${R2} ${DRIVE_UPLOADS}${MESSAGES_LIVE}`,
   // Session recording compresses in a worker it starts from a blob.
