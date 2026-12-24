@@ -3,8 +3,8 @@ import type {
   CommandType,
   Refusal,
 } from "../../../lib/messages/contract.ts";
+import { nextReset } from "../../../lib/messages/reset.ts";
 import type { Connections } from "./connections.ts";
-import { nextReset } from "./daily-limit.ts";
 import { logFailure } from "./log.ts";
 import { Refused } from "./part.ts";
 

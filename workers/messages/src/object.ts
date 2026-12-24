@@ -8,6 +8,7 @@ import {
   type CallName,
   type MessagesEvent,
 } from "../../../lib/messages/contract.ts";
+import { pauseEnds } from "../../../lib/messages/reset.ts";
 import {
   accessEnded,
   signInAgainAt,
@@ -15,7 +16,7 @@ import {
   type SignIn,
 } from "../../../lib/messages/sign.ts";
 import { Connections, isOpen } from "./connections.ts";
-import { isDailyLimit, nextReset } from "./daily-limit.ts";
+import { isDailyLimit } from "./daily-limit.ts";
 import { Due } from "./due.ts";
 import { Limits, MOST_A_MINUTE } from "./limits.ts";
 import { logFailure } from "./log.ts";
@@ -192,7 +193,7 @@ export class ChapterMessages extends DurableObject<Env> {
 
   /** Tells every tab that messages are paused, and closes it. */
   private pause(): number {
-    const until = nextReset(Date.now());
+    const until = pauseEnds(Date.now());
     this.pausedUntil = until;
     for (const one of this.connections.all()) {
       this.connections.send(one, { type: "paused", until });
@@ -249,7 +250,7 @@ export class ChapterMessages extends DurableObject<Env> {
             type: "refused",
             requestId,
             why: "paused",
-            until: nextReset(Date.now()),
+            until: pauseEnds(Date.now()),
           }
         : { type: "refused", requestId, why: "failed" };
     }

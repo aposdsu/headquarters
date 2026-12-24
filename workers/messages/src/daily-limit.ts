@@ -1,7 +1,3 @@
-/** Cloudflare's daily limits start again at midnight UTC. */
-export const nextReset = (now: number): number =>
-  new Date(now).setUTCHours(24, 0, 0, 0);
-
 /**
  * What Cloudflare says when a daily limit of the free plan is reached, such as
  * "Exceeded allowed duration in Durable Objects free tier." Its documentation
