@@ -22,6 +22,7 @@ import {
   featureSwitches,
   members,
   outbox,
+  scheduledJob,
   signInMethods,
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
@@ -67,6 +68,8 @@ const PASSWORD = "a-long-made-up-password-for-tests";
 const START = new Date("2027-02-10T14:00:00Z");
 const RESET = Date.parse("2027-02-11T00:00:00Z");
 const HOUR = 60 * 60_000;
+const QUARTER = HOUR / 4;
+const QSTASH = "https://qstash.test";
 
 beforeEach(() => {
   // A run with every switch forced on would hide what these tests set.
@@ -101,8 +104,18 @@ async function world() {
   let failing: (() => Response) | undefined;
   /** The signed calls the service took, by method and path. */
   const taken: string[] = [];
+  /** The deliveries QStash was asked to make later, and when each arrives. */
+  const booked: { job: string; arrives: number }[] = [];
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const { origin, pathname } = new URL(url);
+    if (origin === QSTASH) {
+      const { job } = JSON.parse(String(init?.body)) as { job?: string };
+      const headers = new Headers(init?.headers);
+      const delay = parseInt(headers.get("Upstash-Delay") ?? "0", 10);
+      // One with no job asks for a delivery now.
+      if (job) booked.push({ job, arrives: now().getTime() + delay * 1000 });
+      return Response.json({ messageId: "made-up" });
+    }
     // Anything else, such as an email that's queued too, goes nowhere.
     if (origin !== SERVICE) throw new TypeError("offline");
     if (failing) return failing();
@@ -179,6 +192,7 @@ async function world() {
     db,
     service,
     taken,
+    booked,
     person,
     browser,
     /** The service is at its daily limit until then. */
@@ -199,6 +213,120 @@ const waiting = (db: Awaited<ReturnType<typeof world>>["db"]) =>
     .from(outbox)
     .where(and(like(outbox.kind, "messages-%"), isNull(outbox.doneAt)))
     .orderBy(asc(outbox.createdAt));
+
+type World = Awaited<ReturnType<typeof world>>;
+
+/** A copy of HQ that has QStash, which the tests answer for. */
+function useQStash() {
+  vi.stubEnv("QSTASH_URL", QSTASH);
+  vi.stubEnv("QSTASH_TOKEN", "made-up-token");
+  vi.stubEnv("QSTASH_CURRENT_SIGNING_KEY", "made-up-current-key");
+  vi.stubEnv("QSTASH_NEXT_SIGNING_KEY", "made-up-next-key");
+}
+
+/** The jobs saved for later, soonest first. */
+const scheduled = (db: World["db"]) =>
+  db.select().from(scheduledJob).orderBy(asc(scheduledJob.runAt));
+
+/** What a delivery does, with whatever HQ does after answering. */
+async function delivery(db: World["db"], forJob?: string) {
+  await settled();
+  await processOutbox(db, handlers, { forJob });
+  await settled();
+}
+
+/** Starts a chat between two new members, and answers with its id. */
+async function newChat(w: World) {
+  const pat = await w.person("Pat");
+  const ana = await w.person("Ana");
+  const id = randomUUID();
+  const started = await startChat(w.db, pat.actor, {
+    id,
+    memberIds: [ana.id],
+  });
+  expect(started.ok, JSON.stringify(started)).toBe(true);
+  await settled();
+  return id;
+}
+
+describe("The reset after a pause", () => {
+  it("Confirm a pause books one delivery for the reset and one 15 minutes later, once each, and waiting work goes out when QStash calls", async () => {
+    pinClock(START);
+    useQStash();
+    const w = await world();
+    w.pause(RESET);
+    const first = await newChat(w);
+    pinClock(new Date(START.getTime() + HOUR));
+    const second = await newChat(w);
+    for (let i = 0; i < 3; i += 1) {
+      await delivery(w.db);
+      pinClock(new Date(now().getTime() + HOUR));
+    }
+
+    const jobs = await scheduled(w.db);
+    expect(jobs.map((job) => job.runAt.getTime())).toEqual([
+      RESET,
+      RESET + QUARTER,
+    ]);
+    expect([...w.booked].sort((a, b) => a.arrives - b.arrives)).toEqual(
+      jobs.map((job) => ({ job: job.key, arrives: job.runAt.getTime() })),
+    );
+
+    w.fail(undefined);
+    pinClock(new Date(RESET));
+    await delivery(w.db, jobs[0]!.key);
+
+    expect(await waiting(w.db)).toEqual([]);
+    expect(w.service.held.chat(first)).not.toBeNull();
+    expect(w.service.held.chat(second)).not.toBeNull();
+  });
+
+  it("Confirm work still refused at the reset goes out with the delivery 15 minutes later", async () => {
+    pinClock(START);
+    useQStash();
+    const w = await world();
+    w.pause(RESET);
+    const chatId = await newChat(w);
+    await delivery(w.db);
+    const jobs = await scheduled(w.db);
+    expect(jobs).toHaveLength(2);
+
+    // The service hasn't started its new day yet.
+    pinClock(new Date(RESET));
+    w.pause(RESET + 24 * HOUR);
+    await delivery(w.db, jobs[0]!.key);
+    expect(w.service.held.chat(chatId)).toBeNull();
+
+    w.fail(undefined);
+    pinClock(new Date(RESET + QUARTER));
+    await delivery(w.db, jobs[1]!.key);
+
+    expect(await waiting(w.db)).toEqual([]);
+    expect(w.service.held.chat(chatId)).not.toBeNull();
+  });
+
+  it("Confirm nothing is booked when no call was refused for a pause", async () => {
+    pinClock(START);
+    useQStash();
+    const w = await world();
+    const failures = [
+      () => new Response(null, { status: 500 }),
+      () => new Response(null, { status: 503 }),
+      () => Response.json({ ok: false, pausedUntil: null }, { status: 503 }),
+    ];
+    for (const failure of failures) {
+      w.fail(failure);
+      await newChat(w);
+      await delivery(w.db);
+    }
+    w.fail(undefined);
+    await newChat(w);
+    await delivery(w.db);
+
+    expect(await scheduled(w.db)).toEqual([]);
+    expect(w.booked).toEqual([]);
+  });
+});
 
 describe("While the messages service is paused", () => {
   it("Confirm work for the service waits through any number of deliveries without counting as tried, a chat started meanwhile included, and goes out after the pause", async () => {

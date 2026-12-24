@@ -46,13 +46,15 @@ import {
  * two public reports, which say "duration". That rows written has the same
  * shape is assumed. Not measured yet.
  */
-const limitError = (what: "duration" | "rows written") =>
+const limitError = (what: "duration" | "rows written" | "storage") =>
   `Exceeded allowed ${what} in Durable Objects free tier.`;
 
 /** An error that isn't the limit, with a word to look for in what's logged. */
 const OTHER = "made-up failure holding the word kumquat";
 
 const DAY = 24 * 60 * MINUTE;
+/** How long the status that was last found is given out again. */
+const KEPT = 5 * MINUTE;
 const nextReset = () => (Math.floor(Date.now() / DAY) + 1) * DAY;
 
 let days = 0;
@@ -239,9 +241,33 @@ describe.each(CAUSES)("Paused because %s", (_, pause, errorGoes) => {
     const reset = nextReset();
 
     await pause(w);
+    tick(KEPT + SECOND);
 
     expect(await statusNow()).toEqual({ ok: false, pausedUntil: reset });
   });
+
+  it.each(["connection", "call from HQ"])(
+    "Confirm the status says it's paused as soon as a %s has been refused",
+    async (refused) => {
+      const w = await world();
+      expect(await statusNow()).toEqual({ ok: true, pausedUntil: null });
+      const reset = nextReset();
+      await pause(w);
+
+      if (refused === "connection") {
+        await closedWith(await connect(w.ben), "the new connection");
+      } else {
+        const response = await signed(
+          "PUT",
+          callPath("member", w.ana.memberId),
+          memberState(w.ana, { version: 2 }),
+        );
+        expect(response.status).toBe(503);
+      }
+
+      expect(await statusNow()).toEqual({ ok: false, pausedUntil: reset });
+    },
+  );
 
   it("Confirm HQ's signed calls are answered 503 with until when it's paused", async () => {
     const w = await world();
@@ -265,6 +291,9 @@ describe.each(CAUSES)("Paused because %s", (_, pause, errorGoes) => {
     expect(await statusNow()).toEqual({ ok: false, pausedUntil: reset });
 
     await errorGoes();
+    // A pause that's known of holds until its end.
+    tick(KEPT + SECOND);
+    expect(await statusNow()).toEqual({ ok: false, pausedUntil: reset });
     vi.setSystemTime(reset + SECOND);
 
     const bens = await connect(w.ben);
@@ -273,6 +302,44 @@ describe.each(CAUSES)("Paused because %s", (_, pause, errorGoes) => {
     await bens.next("message", (event) => event.item.id === said.id);
     expect(pausedEvents(tab)).toEqual([]);
     expect(await statusNow()).toEqual({ ok: true, pausedUntil: null });
+  });
+});
+
+// ---- Asking for the status ----
+
+/** Counts how often the object is asked for its status from now on. */
+async function countStatusAsks(): Promise<() => number> {
+  let asked = 0;
+  await runInDurableObject(chapter(), (instance) => {
+    const methods = Object.getPrototypeOf(instance) as {
+      status: () => Promise<number | null>;
+    };
+    const before = methods.status;
+    methods.status = function (this: unknown) {
+      asked += 1;
+      return before.call(this);
+    };
+    restore = () => {
+      methods.status = before;
+    };
+  });
+  return () => asked;
+}
+
+describe("The status", () => {
+  it("Confirm many status requests in a row reach the object once, and again after 5 minutes", async () => {
+    const asked = await countStatusAsks();
+
+    for (let i = 0; i < 20; i += 1) {
+      expect(await statusNow()).toEqual({ ok: true, pausedUntil: null });
+    }
+    tick(4 * MINUTE);
+    await statusNow();
+    expect(asked()).toBe(1);
+
+    tick(MINUTE + SECOND);
+    await statusNow();
+    expect(asked()).toBe(2);
   });
 });
 
@@ -358,9 +425,64 @@ describe("Any other error", () => {
     // The same places with the limit's error do pause.
     restore?.();
     await makeUnreachable(limitError("duration"));
+    tick(KEPT + SECOND);
     expect(await statusNow()).toEqual({
       ok: false,
       pausedUntil: nextReset(),
     });
+  });
+});
+
+/** A message is sent while every write throws this, and what's logged is kept. */
+async function sendWhileWritesThrow(message: string) {
+  const { ana, ben, chatId } = await world();
+  const sender = await connect(ana);
+  const other = await connect(ben);
+  const logged = watchLogs();
+  await refuseWrites(message);
+  const answer = await sender.ask(sendCommand(chatId, "This one isn't taken"));
+  return { ana, ben, sender, other, answer, logged };
+}
+
+describe("A full storage", () => {
+  it("Confirm an error for full storage never says paused", async () => {
+    const { ana, ben, sender, other, answer } = await sendWhileWritesThrow(
+      limitError("storage"),
+    );
+
+    expect(answer).toMatchObject({ type: "refused", why: "failed" });
+    await expectTurnedAway(await tokenFor(ben));
+    await expectCallFails(
+      callPath("member", ana.memberId),
+      memberState(ana, { version: 2 }),
+    );
+    await other.caughtUp();
+    expect([sender.closed, other.closed]).toEqual([null, null]);
+    expect([...pausedEvents(sender), ...pausedEvents(other)]).toEqual([]);
+    expect(await statusNow()).toEqual({ ok: true, pausedUntil: null });
+  });
+});
+
+describe("What's logged of one of Cloudflare's limits", () => {
+  it.each(["duration", "storage"] as const)(
+    "Confirm the words of the %s limit's error are logged, so the real wording can be learned",
+    async (what) => {
+      const { logged } = await sendWhileWritesThrow(limitError(what));
+
+      expect(logged.join("\n")).toContain(
+        `Exceeded allowed ${what} in Durable Objects free tier`,
+      );
+    },
+  );
+
+  it("Confirm a word Cloudflare wouldn't use is left out of what's logged", async () => {
+    const { logged } = await sendWhileWritesThrow(
+      "Exceeded limit kumquat Quillon",
+    );
+
+    const all = logged.join("\n");
+    expect(all).toContain("Exceeded limit …");
+    expect(all).not.toContain("kumquat");
+    expect(all).not.toContain("Quillon");
   });
 });

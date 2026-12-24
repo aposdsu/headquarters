@@ -85,9 +85,12 @@ for (const limit of LIMITS) {
 test("Confirm each limit's line passes accessibility checks in light and dark", async ({
   page,
 }, testInfo) => {
+  // Each line names a time of day, which depends on the season.
+  await page.clock.install({ time: new Date(LIMITS[0].time) });
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     for (const limit of LIMITS) {
+      await page.clock.setSystemTime(new Date(limit.time));
       await beRefused(page, limit);
       await checkAccessibility(page);
       await shot(
