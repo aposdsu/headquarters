@@ -84,7 +84,7 @@ test("Confirm a profile photo is saved in the mock storage and shown from it", a
   expect(saved).toHaveLength(2);
   for (const path of saved)
     expect(path).toMatch(
-      /^\/test\/mocks\/outside\/.*\.r2\.cloudflarestorage\.com\//,
+      /^\/test\/mocks\/outside\/[^/]+\.r2\.cloudflarestorage\.com\//,
     );
 
   // The page shows it from there.
