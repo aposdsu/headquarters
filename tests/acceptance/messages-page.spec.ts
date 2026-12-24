@@ -762,7 +762,8 @@ test("Confirm typing / lists the commands built features offer, and no others", 
   await expect(page.getByText("/event", { exact: true })).toBeVisible();
   await expect(page.getByText("/silent", { exact: true })).toBeVisible();
   await expect(page.getByText("Send without a notification")).toBeVisible();
-  await expect(page.getByText(/^\/(wave|poll)$/)).toHaveCount(0);
+  await expect(page.getByText("/poll", { exact: true })).toBeVisible();
+  await expect(page.getByText("/wave", { exact: true })).toHaveCount(0);
 });
 
 const memberSearch = (page: Page) =>

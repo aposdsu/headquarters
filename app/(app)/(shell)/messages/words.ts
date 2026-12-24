@@ -298,6 +298,9 @@ export const BLOCKED = "Message from someone you blocked";
 
 export const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
+/** A poll on one line, wherever it isn't drawn whole. */
+export const pollSays = (question: string) => `Poll: ${oneLine(question)}`;
+
 /** A message on one line. `says` is what the parts call one without words. */
 export function messageSays(
   message: MessageView,

@@ -8,7 +8,7 @@ import { useBlocked } from "./blocking/use-blocked";
 import { useMessages, useModel } from "./context";
 import { addressOf, useKnown } from "./event-cards/card";
 import type { MessagesModel } from "./model";
-import { BLOCKED, goneSays, oneLine, shortName } from "./words";
+import { BLOCKED, goneSays, oneLine, pollSays, shortName } from "./words";
 
 // Another message, as one that answers it or the bar of the pinned one shows
 // it: who wrote it and how it starts, or why it can't be shown.
@@ -48,9 +48,11 @@ export function useQuoted(
   const names = (people ?? []).map((person) => person.name);
   return {
     from: from === me ? "You" : shortName(nameOf(from, chatId), names),
-    words:
-      oneLine(text) ||
-      (known?.event?.title ?? (holds.eventId ? addressOf(holds.eventId) : "")),
+    words: holds.poll
+      ? pollSays(text)
+      : oneLine(text) ||
+        (known?.event?.title ??
+          (holds.eventId ? addressOf(holds.eventId) : "")),
   };
 }
 

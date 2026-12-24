@@ -46,7 +46,8 @@ export function useKnown(id: string | null): Known | undefined {
   return useSyncExternalStore(eventCards.subscribe, get, get);
 }
 
-const box =
+/** The box of a card in a chat: an event's, a poll's. */
+export const cardBox =
   "mt-0.5 grid w-75 max-w-full gap-1 rounded-2xl border border-border-default bg-canvas px-3.5 py-3 text-sm";
 
 export function EventInChat({
@@ -95,7 +96,7 @@ export function EventInChat({
 
 function Loading() {
   return (
-    <div role="status" className={box}>
+    <div role="status" className={cardBox}>
       <span className="sr-only">Loading the event…</span>
       {["w-3/4", "w-full", "w-1/2"].map((width) => (
         <span
@@ -136,7 +137,7 @@ function Card({ event }: { event: NonNullable<Known["event"]> }) {
   const { id, title, spots, standing } = event;
   const settled = ["cancelled", "over", "signed-up"].includes(standing.is);
   return (
-    <div className={box}>
+    <div className={cardBox}>
       <Link
         href={`/events/${id}`}
         prefetch={false}

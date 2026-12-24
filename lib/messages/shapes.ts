@@ -35,6 +35,8 @@ export const LIMITS = {
   pinnedChats: 5,
   /** A message can be edited for this long. */
   editMs: 5 * 60_000,
+  /** An ended poll can be opened again for this long, which is time for an undo. */
+  reopenPollMs: 5 * 60_000,
   /** The most people a group has before only its group admins pin and edit, and "Seen" stops. */
   smallGroup: 20,
   /** People in any chat. */

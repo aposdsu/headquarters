@@ -34,10 +34,11 @@ export type MessageRow = {
   reply_to: string | null;
   mentions: string | null;
   card: string | null;
+  poll: string | null;
   silent: number;
 };
 export const MESSAGE_COLUMNS =
-  "id, n, kind, sender_id, text, sent_at, edited_at, deleted_at, removed_at, line, reply_to, mentions, card, silent";
+  "id, n, kind, sender_id, text, sent_at, edited_at, deleted_at, removed_at, line, reply_to, mentions, card, poll, silent";
 
 const parsed = <T>(value: string | null): T | null =>
   value === null ? null : (JSON.parse(value) as T);
@@ -53,6 +54,31 @@ export const goneOf = (
 
 export const cardOf = (row: MessageRow) =>
   parsed<NonNullable<MessageView["card"]>>(row.card);
+
+/** A poll as it's kept with its message. */
+export type KeptPoll = {
+  options: string[];
+  many: boolean;
+  endedAt: number | null;
+};
+export const pollOf = (row: Pick<MessageRow, "poll">) =>
+  parsed<KeptPoll>(row.poll);
+
+/** The same as this person sees it, before anyone's votes are counted. */
+function pollView(row: MessageRow, { outSince }: Visible): MessageView["poll"] {
+  const poll = pollOf(row);
+  if (!poll) return null;
+  const { options, many, endedAt } = poll;
+  return {
+    options: options.map((text) => ({ text, votes: 0 })),
+    many,
+    voters: 0,
+    yours: [],
+    // Someone who went before it ended isn't told that it did.
+    endedAt:
+      endedAt !== null && endedAt < (outSince ?? Infinity) ? endedAt : null,
+  };
+}
 
 /**
  * These messages with the words this person may read: for someone who's out of
@@ -144,7 +170,7 @@ function unfilled(
       mentions: gone ? [] : mentionsOf(row.mentions),
       files: [],
       card: gone ? null : cardOf(row),
-      poll: null,
+      poll: gone ? null : pollView(row, place),
       reactions: [],
     };
   });
