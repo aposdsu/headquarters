@@ -129,6 +129,8 @@ type Chat = {
   arranged: Map<string, Arranged>;
   /** The id of the message pinned for everyone. */
   pinned: string | null;
+  /** The id of the one it took the place of. */
+  replaced: string | null;
 };
 
 type Arranged = {
@@ -651,7 +653,7 @@ export function createStandIn({
       case "send":
         return send(tab, chat, person, command);
       case "pin": {
-        const why = pin(chat, person, command.messageId);
+        const why = pin(chat, person, command.messageId, command.undo);
         return why ? refuse(why) : { type: "done", requestId };
       }
       case "react":
@@ -673,23 +675,27 @@ export function createStandIn({
     }
   }
 
-  /** Pins a message for everyone, or none, or says why not. */
+  /** Pins a message for everyone, or none, or takes that back, or says why not. */
   function pin(
     chat: Chat,
     person: ChatPerson,
     messageId: string | null,
+    undo = false,
   ): Refusal | null {
-    if (messageId !== null) {
+    if (messageId !== null && !undo) {
       const message = visible(chat, person).find((one) => one.id === messageId);
       if (message?.kind !== "message" || isGone(message)) return "gone";
     }
     const why = whyNot(mayPerson(person), mayChat(chat), "pin");
-    if (why || chat.pinned === messageId) return why;
-    chat.pinned = messageId;
+    if (why || (chat.pinned === messageId) !== undo) return why;
+    if (undo && messageId === null) return null;
+    [chat.pinned, chat.replaced] = undo
+      ? [chat.replaced, null]
+      : [messageId, messageId && chat.pinned];
     if (chat.state.kind !== "direct") {
       const key = crypto.randomUUID();
       const at = now();
-      const what = messageId === null ? "unpinned" : "pinned";
+      const what = messageId === null || undo ? "unpinned" : "pinned";
       const line = { key, at, byMemberId: person.memberId, what } as const;
       save(chat, { kind: "line", id: key, at, line });
     }
@@ -768,7 +774,10 @@ export function createStandIn({
    * Only that changes the chat too: it may have been unread.
    */
   function tellChanged(chat: Chat, message: Message) {
-    if (isGone(message) && chat.pinned === message.id) chat.pinned = null;
+    if (isGone(message)) {
+      if (chat.pinned === message.id) chat.pinned = null;
+      if (chat.replaced === message.id) chat.replaced = null;
+    }
     for (const person of chat.state.people) {
       if (!canSee(person, message)) continue;
       if (!person.inChat && !isGone(message)) continue;
@@ -1135,6 +1144,7 @@ export function createStandIn({
       read: new Map(),
       arranged: new Map(),
       pinned: null,
+      replaced: null,
     };
     follow(chat, state);
     chats.set(id, chat);
@@ -1283,8 +1293,10 @@ export function createStandIn({
         chat.items = chat.items.filter(
           (item) => item.kind === "line" || item.from !== id,
         );
-        if (!chat.items.some((item) => item.id === chat.pinned))
-          chat.pinned = null;
+        const isThere = (one: string | null) =>
+          chat.items.some((item) => item.id === one);
+        if (!isThere(chat.pinned)) chat.pinned = null;
+        if (!isThere(chat.replaced)) chat.replaced = null;
       }
       return { done: true };
     },

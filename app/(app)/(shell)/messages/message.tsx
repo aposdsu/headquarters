@@ -89,10 +89,13 @@ export function Message({
         ref={row}
         data-row={said.id}
         data-went-to={wentTo ? "" : undefined}
+        // Takes the focus once it's gone to. Its bubble's outline shows where.
+        tabIndex={wentTo ? -1 : undefined}
         data-at={said.at}
         {...options.row}
         className={cn(
           "group/message relative px-3",
+          wentTo && "outline-none!",
           first ? "mt-3" : "mt-0.5",
           // Holding a message is for its options, not for choosing its words.
           options.has &&

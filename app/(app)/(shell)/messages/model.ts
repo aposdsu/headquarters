@@ -153,6 +153,8 @@ type Opened = {
   around?: string;
   /** It was answered once, so another answer is for a new connection. */
   answered?: true;
+  /** The connection was asked for another place since, which couldn't be gone to. */
+  replaced?: true;
 };
 
 /** A command as the screens write it: the model numbers it. */
@@ -406,12 +408,16 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
       return true;
     }
     if (state.connection.is !== "open") return false;
+    const before = opened;
     openChat(chatId, messageId);
     const { id } = opened;
     const answer = await answerTo(id);
     if (answer?.type === "chat") return true;
-    // Still the last one asked for, so a new connection would ask for it again.
-    if (opened?.id === id) openChat(chatId);
+    if (opened?.id !== id) return false;
+    // What was here is here still, wherever in it the reader is.
+    if (before.answered && state.rooms[chatId]?.load === "ready")
+      opened = { ...before, replaced: true };
+    else openChat(chatId, isBack(chatId) ? before.around : undefined);
     return false;
   }
 
@@ -453,9 +459,13 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
         goesTo: { id: around ?? null, turn: before.goesTo.turn + 1 },
       }),
       hidden: event.hidden,
-      // Coming back after a break doesn't take the line away.
+      // Coming back after a break doesn't take the line away. Going to the newest
+      // from further back does, or it would stop at an old one.
       newFrom:
-        event.firstUnread ?? (before.load === "ready" ? before.newFrom : null),
+        event.firstUnread ??
+        (before.load === "ready" && before.newer === "none"
+          ? before.newFrom
+          : null),
     });
   }
 
@@ -751,6 +761,17 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
       state.rooms[opened.chatId]?.newer === "none"
     )
       openChat(opened.chatId);
+    else if (opened?.replaced) {
+      // It asked for the place there was no going to.
+      const { id, chatId, around } = opened;
+      delete opened.replaced;
+      connection?.send({
+        type: "open",
+        requestId: id,
+        chatId,
+        ...(around && { around }),
+      });
+    }
   }
 
   // ---- Sending ----

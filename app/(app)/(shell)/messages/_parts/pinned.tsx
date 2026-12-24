@@ -15,19 +15,29 @@ import { goTo, useQuoted } from "../quoted";
 
 // The one message pinned in a chat, for everyone in it.
 
-/** Pins this message, or none. Says why when it can't, and answers whether it did. */
+/**
+ * Pins this message, or none. With `undo` it takes back pinning it: only the
+ * service knows what that took the place of. Says why when it can't, and answers
+ * whether it did.
+ */
 async function set(
   model: MessagesModel,
   chatId: string,
   messageId: string | null,
+  undo = false,
 ): Promise<boolean> {
   if (model.state.connection.is !== "open") {
     toast.error(OFFLINE);
     return false;
   }
-  const answer = await model.ask({ type: "pin", chatId, messageId });
+  const answer = await model.ask({
+    type: "pin",
+    chatId,
+    messageId,
+    ...(undo && { undo }),
+  });
   if (answer?.type === "done") return true;
-  const what = messageId ? "pin" : "unpin";
+  const what = messageId && !undo ? "pin" : "unpin";
   toast.error(`Couldn't ${what} the message. Try again.`);
   return false;
 }
@@ -45,7 +55,12 @@ async function pin(
       : before
         ? "Pinned for everyone, in place of the last one."
         : "Pinned for everyone in the chat.",
-    withUndo(() => void set(model, chatId, before)),
+    withUndo(
+      () =>
+        void (messageId
+          ? set(model, chatId, messageId, true)
+          : set(model, chatId, before)),
+    ),
   );
 }
 

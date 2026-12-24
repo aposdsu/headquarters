@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { closedSays, problemWith } from "@/app/(app)/(shell)/messages/closed";
-import { rowsOf } from "@/app/(app)/(shell)/messages/rows";
+import { readUpTo, rowsOf } from "@/app/(app)/(shell)/messages/rows";
 import { lineSays } from "@/app/(app)/(shell)/messages/words";
 import type { ChatItem, ChatView } from "@/lib/messages/shapes";
 
@@ -252,4 +252,20 @@ it("says what a message holds while it's still being sent", () => {
   expect(row.said.view.card).toEqual({ kind: "event", eventId: event });
   // Nothing can be done with it until the service has it.
   expect(row.said.message).toBeNull();
+});
+
+describe("marking as read", () => {
+  const chat = (unread: number, markedUnread = false) =>
+    ({ you: { unread, markedUnread }, last: { n: 90 } }) as ChatView;
+
+  it("starts after all of a chat with nothing new, and stays there", () => {
+    expect(readUpTo(chat(0), 0)).toBe(90);
+    expect(readUpTo(chat(0), 95)).toBe(95);
+  });
+
+  it("starts at the beginning of one with something new", () => {
+    expect(readUpTo(chat(2), 0)).toBe(0);
+    expect(readUpTo(chat(0, true), 0)).toBe(0);
+    expect(readUpTo(undefined, 0)).toBe(0);
+  });
 });
