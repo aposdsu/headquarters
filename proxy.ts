@@ -124,8 +124,8 @@ async function route(request: NextRequest): Promise<Response> {
   }
 
   // `/help` is a static page for everyone, and for a signed-in member the same
-  // text inside the app shell, chosen from the cookie alone so the static page
-  // never needs a database read.
+  // text inside the app shell, chosen from the cookie alone. Only the signed-out
+  // page reads the database, above, for whether to include Messages.
   if (pathname === "/help" && getSessionCookie(request)) {
     return NextResponse.rewrite(new URL("/help/in-app", request.url), {
       request: { headers: withPath(request) },
