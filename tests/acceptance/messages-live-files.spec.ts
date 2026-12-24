@@ -593,10 +593,14 @@ test("Confirm a file dropped on a chat while adding is off never opens in HQ's p
   await openChat(b.page, direct.id, alice.name);
   service.refuse();
   await service.drop(1006);
-  await expect(b.page.getByText("Reconnecting…")).toBeVisible();
+  // A computer says it over the list too.
+  const reconnecting = b.page
+    .getByRole("region", { name: "Chat", exact: true })
+    .getByText("Reconnecting…");
+  await expect(reconnecting).toBeVisible();
   await dropEverywhere(alice.name);
   await service.allow();
-  await expect(b.page.getByText("Reconnecting…")).toBeHidden({
+  await expect(reconnecting).toBeHidden({
     timeout: 30_000,
   });
   await expect(removes(b.page)).toHaveCount(0);
