@@ -1,13 +1,17 @@
 // How the messages service gets online: the workflow that deploys it, what its
-// check says when the accounts aren't set up yet, and which copy of the service
-// each copy of HQ may use.
+// check says when the accounts aren't set up yet, the issue that says a deploy
+// failed, and which copy of the service each copy of HQ may use.
 //
 // The workflow is read as text (no YAML parser is a direct dependency) and its
 // steps' conditions are evaluated here. The check runs as a real process with a
-// made-up environment, and every call it makes is answered by a stub.
+// made-up environment, and every call it makes is answered by a stub. The step
+// that looks for a newer commit runs against a small repository of its own.
 import { spawnSync } from "node:child_process";
 import {
+  appendFileSync,
+  cpSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -16,7 +20,8 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
+import { report } from "../../scripts/messages-report.ts";
 import { messagesAddress } from "../../server/messages/address.ts";
 import { messagesService } from "../../server/messages/service.ts";
 
@@ -124,6 +129,7 @@ function steps(job: string) {
     .map((item) => {
       const step = item.replace(/^ {6}- /, "        ");
       return {
+        name: scalar(step, "name", 8),
         id: scalar(step, "id", 8),
         if: scalar(step, "if", 8) ?? "",
         run: scalar(step, "run", 8) ?? "",
@@ -137,7 +143,12 @@ function steps(job: string) {
 
 type Contexts = Record<string, unknown>;
 
-function evaluate(source: string, contexts: Contexts, failed: boolean) {
+function evaluate(
+  source: string,
+  contexts: Contexts,
+  failed: boolean,
+  cancelled = false,
+) {
   // A name can hold a hyphen, which JavaScript reads as a minus.
   const expr = source.replace(
     /\.([A-Za-z_]\w*(?:-\w+)+)/g,
@@ -145,9 +156,9 @@ function evaluate(source: string, contexts: Contexts, failed: boolean) {
   );
   const functions = {
     always: () => true,
-    cancelled: () => false,
-    success: () => !failed,
-    failure: () => failed,
+    cancelled: () => cancelled,
+    success: () => !failed && !cancelled,
+    failure: () => failed && !cancelled,
     startsWith: (value: unknown, start: string) =>
       String(value ?? "").startsWith(start),
     contains: (value: string | string[], part: string) =>
@@ -160,11 +171,16 @@ function evaluate(source: string, contexts: Contexts, failed: boolean) {
   ) as unknown;
 }
 
-function holds(condition: string, contexts: Contexts, failed: boolean) {
+function holds(
+  condition: string,
+  contexts: Contexts,
+  failed: boolean,
+  cancelled = false,
+) {
   let expr = condition.replace(/^\$\{\{([\s\S]*)\}\}$/, "$1").trim() || "true";
   if (!/\b(always|cancelled|success|failure)\s*\(/.test(expr))
     expr = `success() && (${expr})`;
-  return Boolean(evaluate(expr, contexts, failed));
+  return Boolean(evaluate(expr, contexts, failed, cancelled));
 }
 
 const MAIN = "refs/heads/main";
@@ -176,34 +192,57 @@ type Run = {
   what?: string;
   ready?: string;
   devSite?: string;
+  ref?: string;
+  overtaken?: boolean;
+  /** The job is stopped at its time limit. */
+  cutOff?: boolean;
+  /** Someone cancels the whole run. */
+  cancelled?: boolean;
   /** The command that fails. */
   fails?: string;
 };
 
-/** What the messages script is asked to do, which warnings come out, and how it ends. */
+/**
+ * What the messages script is asked to do, which steps run, which warnings come
+ * out, whether the report is made, and how the run ends.
+ */
 function simulate({
   event = "push",
   what = "",
   ready = "true",
   devSite = "",
+  ref = MAIN,
   fails,
+  overtaken = false,
+  cutOff = false,
+  cancelled = false,
 }: Run) {
   const { head, jobs } = workflow();
   const inputs = { do: what, version: "" };
   const commands: string[] = [];
-  // A step that hasn't run has no outputs.
-  const outputs: Record<string, { outputs: Record<string, string> }> = {
-    check: { outputs: {} },
-  };
-  const bad = new Set<string>();
+  const ran: string[] = [];
+  const done: Record<
+    string,
+    { result: string; outputs: Record<string, string> }
+  > = {};
   let warnings = "";
+  let reported = false;
   let red = false;
   for (const job of jobs) {
     const needs = list(job.text, "needs", 4) ?? [];
+    // A step that hasn't run has no outputs.
+    const outputs: Record<
+      string,
+      { outcome: string; outputs: Record<string, string> }
+    > = {
+      newest: { outcome: "skipped", outputs: {} },
+      check: { outcome: "skipped", outputs: {} },
+      live: { outcome: "skipped", outputs: {} },
+    };
     const context: Contexts = {
       github: {
-        ref: MAIN,
-        ref_name: "main",
+        ref,
+        ref_name: ref.replace("refs/heads/", ""),
         event_name: event,
         event: { inputs },
         token: "made-up-github-token",
@@ -213,48 +252,69 @@ function simulate({
       vars: { DEV_SITE: devSite },
       secrets: new Proxy({}, { get: (_, name) => `made-up-${String(name)}` }),
       steps: outputs,
-      needs: Object.fromEntries(
-        needs.map((id) => [
-          id,
-          {
-            result: bad.has(id) ? "failure" : "success",
-            outputs: { ready: outputs.check?.outputs.ready },
-          },
-        ]),
-      ),
+      needs: done,
       env: {},
     };
-    const blocked = needs.some((id) => bad.has(id));
-    if (!holds(scalar(job.text, "if", 4) ?? "", context, blocked)) {
-      bad.add(job.id);
+    const blocked = needs.some((id) => done[id].result !== "success");
+    const condition = scalar(job.text, "if", 4) ?? "";
+    if (!holds(condition, context, blocked, cancelled)) {
+      done[job.id] = { result: "skipped", outputs: {} };
       continue;
     }
     let failed = false;
     for (const step of steps(job.text)) {
-      if (!holds(step.if, context, failed)) continue;
+      if (!holds(step.if, context, failed, cancelled)) continue;
+      if (step.id) ran.push(step.id);
+      if (step.run.includes("messages-report.ts")) reported = true;
       const asked = [...step.run.matchAll(COMMAND)].map(([, command]) =>
         command.replace(/\s+/, " "),
       );
+      let broke = false;
       for (const command of asked) {
         commands.push(command);
-        if (command === fails) {
-          failed = !step.continues;
-          break;
-        }
+        broke = command === fails;
+        if (broke) break;
       }
-      if (step.id === "check") outputs.check = { outputs: { ready } };
-      // Any other step that can warn is really run, so a condition written
-      // in its shell counts the same as one in its `if`.
-      if (asked.length === 0 && step.run.includes("::warning")) {
+      failed ||= broke && !step.continues;
+      const out: Record<string, string> = {};
+      if (step.id === "check") out.ready = ready;
+      // Its shell needs a repository, so it has a test of its own.
+      if (step.id === "newest") {
+        if (overtaken) out.overtaken = "true";
+      } else if (asked.length === 0 && step.run.includes("::warning")) {
+        // Any other step that can warn is really run, so a condition written
+        // in its shell counts the same as one in its `if`.
         warnings += shell(step, { head, job: job.text }, context);
       }
+      if (step.id)
+        outputs[step.id] = {
+          outcome: broke ? "failure" : "success",
+          outputs: out,
+        };
     }
-    if (failed) {
-      red = true;
-      bad.add(job.id);
-    }
+    red ||= failed;
+    done[job.id] = {
+      result:
+        cancelled || (cutOff && needs.length === 0)
+          ? "cancelled"
+          : failed
+            ? "failure"
+            : "success",
+      outputs: Object.fromEntries(
+        Object.entries(mapping(job.text, "outputs", 4)).map(([name, value]) => [
+          name,
+          String(
+            evaluate(
+              value.replace(/^\$\{\{|\}\}$/g, "").trim(),
+              context,
+              failed,
+            ) ?? "",
+          ),
+        ]),
+      ),
+    };
   }
-  return { commands, warnings, red };
+  return { commands, ran, warnings, reported, red };
 }
 
 /** Git's own bash on Windows, where a plain `bash` can be another system's. */
@@ -437,6 +497,147 @@ describe("the workflow that puts the messages service online", () => {
     });
     expect(byHand.commands).toEqual(["check", "deploy dev", "deploy live"]);
   });
+
+  it("deploys nothing, and stays green, when a newer commit has overtaken the run", () => {
+    for (const start of [
+      { event: "push" },
+      { event: "workflow_dispatch", what: "deploy" },
+    ] as const) {
+      const run = simulate({ ...start, overtaken: true });
+      expect(run.ran, start.event).toContain("newest");
+      expect(run.commands, start.event).toEqual([]);
+      expect(run.red).toBe(false);
+    }
+    for (const what of ["go-back", "go-back-previews"]) {
+      const run = simulate({ event: "workflow_dispatch", what });
+      expect(run.ran, what).not.toContain("newest");
+    }
+  });
+
+  it("lets only the report job write, and that one only issues, with no secret or packages", () => {
+    const { head, jobs } = workflow();
+    expect(head).not.toMatch(/\bwrite(-all)?\b\s*$/m);
+    const writes = jobs.flatMap((job) =>
+      [...job.text.matchAll(/^\s+([\w-]+):\s*write(?:-all)?\s*$/gm)].map(
+        ([, scope]) => `${job.id} ${scope}`,
+      ),
+    );
+    expect(writes).toEqual(["report issues"]);
+    const job = jobs.find(({ id }) => id === "report")!.text;
+    expect(job).not.toMatch(/^ {4}environment:/m);
+    expect(job).not.toMatch(/\bsecrets\b/);
+    expect(job).not.toMatch(/\b(pnpm|npm|yarn)\b/);
+  });
+
+  it("reports a failed or cut off run and a live deploy, and nothing else", () => {
+    for (const start of [
+      { event: "push" },
+      { event: "workflow_dispatch", what: "deploy" },
+    ] as const) {
+      expect(simulate(start).reported, "live deploy").toBe(true);
+      for (const fails of ["check", "deploy dev", "deploy live"])
+        expect(simulate({ ...start, fails }).reported, fails).toBe(true);
+      expect(simulate({ ...start, cutOff: true, ready: "" }).reported).toBe(
+        true,
+      );
+      for (const quiet of [
+        { ready: "false" },
+        { overtaken: true },
+        { cancelled: true },
+        { ref: "refs/heads/feature" },
+      ])
+        expect(
+          simulate({ ...start, ...quiet }).reported,
+          JSON.stringify(quiet),
+        ).toBe(false);
+    }
+    expect(simulate({ devSite: "hold" }).reported, "on hold").toBe(false);
+    for (const what of ["go-back", "go-back-previews"])
+      expect(
+        simulate({ event: "workflow_dispatch", what }).reported,
+        what,
+      ).toBe(false);
+  });
+
+  it("sees that main has moved on by really asking git, and fails when it can't", () => {
+    const newest = workflow()
+      .jobs.flatMap((job) => steps(job.text))
+      .find((step) => step.id === "newest")!;
+    const root = mkdtempSync(path.join(temp, "git-"));
+    const origin = path.join(root, "origin");
+    const env = {
+      PATH: process.env.PATH,
+      SystemRoot: process.env.SystemRoot,
+      GIT_CONFIG_GLOBAL: path.join(root, "no-config"),
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_AUTHOR_NAME: "made-up",
+      GIT_AUTHOR_EMAIL: "made-up@example.test",
+      GIT_COMMITTER_NAME: "made-up",
+      GIT_COMMITTER_EMAIL: "made-up@example.test",
+    } as unknown as NodeJS.ProcessEnv;
+    const git = (cwd: string, ...args: string[]) => {
+      const result = spawnSync("git", args, { cwd, env, encoding: "utf8" });
+      expect(result.status, result.stderr).toBe(0);
+    };
+    const commit = (file: string) => {
+      mkdirSync(path.dirname(path.join(origin, file)), { recursive: true });
+      appendFileSync(path.join(origin, file), "more\n");
+      git(origin, "add", ".");
+      git(origin, "commit", "-m", file);
+    };
+    mkdirSync(origin);
+    git(origin, "init", "--initial-branch=main");
+    commit("workers/messages/a.ts");
+    commit("lib/messages/b.ts");
+    commit("lib/links/c.ts");
+    const checkout = (name: string) => {
+      const dir = path.join(root, name);
+      git(root, "clone", "--depth=1", pathToFileURL(origin).href, dir);
+      return dir;
+    };
+    const look = (dir: string) => {
+      const output = `${dir}-output`;
+      const summary = `${dir}-summary`;
+      const result = spawnSync(bashPath(), ["-e", "-c", newest.run], {
+        cwd: dir,
+        encoding: "utf8",
+        env: { ...env, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary },
+      });
+      const read = (file: string) =>
+        existsSync(file) ? readFileSync(file, "utf8") : "";
+      return {
+        status: result.status,
+        said: `${result.stdout}\n${result.stderr}`,
+        output: read(output),
+        summary: read(summary),
+      };
+    };
+
+    const elsewhere = checkout("elsewhere");
+    commit("app/page.tsx");
+    const same = look(elsewhere);
+    expect(same.status, same.said).toBe(0);
+    expect(same.output).not.toContain("overtaken=true");
+    expect(same.said).not.toContain("::warning");
+
+    for (const [index, file] of [
+      "workers/messages/a.ts",
+      "lib/messages/b.ts",
+      "lib/links/c.ts",
+    ].entries()) {
+      const dir = checkout(`old-${index}`);
+      commit(file);
+      const run = look(dir);
+      expect(run.status, run.said).toBe(0);
+      expect(run.output, file).toMatch(/^overtaken=true$/m);
+      expect(run.said, file).toContain("::warning");
+      expect(run.summary, file).toMatch(/nothing\b[^.\n]*\bdeployed/i);
+    }
+
+    const cutOff = checkout("no-origin");
+    rmSync(origin, { recursive: true, force: true });
+    expect(look(cutOff).status).not.toBe(0);
+  });
 });
 
 // ---- The check, as the workflow runs it ----
@@ -455,6 +656,8 @@ type Account = {
   subdomain?: string | null;
   buckets?: string[];
   loadTestPassed?: boolean;
+  /** Earlier runs of the deploy workflow: how each one's live deploy ended. */
+  earlier?: string[];
 };
 
 /** Stands in for `fetch` in the child: Cloudflare and GitHub, from `ACCOUNT`. */
@@ -467,12 +670,31 @@ const refused = (status, code) =>
 globalThis.fetch = async (input) => {
   const url = new URL(String(input));
   appendFileSync(process.env.CALLS, url.href + "\\n");
-  if (url.host === "api.github.com")
+  if (url.host === "api.github.com") {
+    const path = url.pathname.replace("/repos/made-up/repository/actions/", "");
+    if (path === "workflows/messages-load-test.yml/runs")
+      return json({
+        workflow_runs: account.loadTestPassed
+          ? [{ display_title: "messages-load-test (load)" }]
+          : [],
+      });
+    if (path === "workflows/messages.yml/runs" && url.searchParams.get("branch") === "main")
+      return json({
+        workflow_runs: (account.earlier ?? []).map((_, id) => ({ id })),
+      });
+    const [, id] = path.match(/^runs\\/(\\d+)\\/jobs$/) ?? [];
+    if (id === undefined) throw new Error("Not stubbed: " + url.href);
     return json({
-      workflow_runs: account.loadTestPassed
-        ? [{ display_title: "messages-load-test (load)" }]
-        : [],
+      jobs: [
+        {
+          steps: [
+            { name: "Check that everything is there", conclusion: "success" },
+            { name: "Deploy the live copy", conclusion: account.earlier[id] },
+          ],
+        },
+      ],
     });
+  }
   if (url.host !== "api.cloudflare.com") throw new Error("Not stubbed: " + url.host);
   if (account.refusesToken) return refused(403, 10000);
   const what = url.pathname.split("/accounts/")[1].split("/").slice(1).join("/");
@@ -572,7 +794,7 @@ function expectNotSetUp(run: ReturnType<typeof runCheck>, missing: RegExp[]) {
 }
 
 describe("the check before a deploy, before the accounts are set up", () => {
-  it("is green without any key, names each one, and asks nobody", () => {
+  it("is green without any key, names each one, and never asks Cloudflare", () => {
     const run = runCheck({});
     expectNotSetUp(run, [
       /CLOUDFLARE_DEPLOY_TOKEN/,
@@ -580,7 +802,7 @@ describe("the check before a deploy, before the accounts are set up", () => {
       /MESSAGES_SECRET_DEV/,
       /R2_ACCOUNT_ID/,
     ]);
-    expect(run.calls).toBe("");
+    expect(run.calls).not.toContain("cloudflare");
   });
 
   it("is green, and names what's missing, while the live copy has never been online", () => {
@@ -589,6 +811,12 @@ describe("the check before a deploy, before the accounts are set up", () => {
       [KEYS, { subdomain: null }, /workers\.dev/],
       [KEYS, { loadTestPassed: false }, /load.test/i],
       [without("MESSAGES_SECRET"), {}, /MESSAGES_SECRET(?!_)/],
+      // Earlier runs that skipped or failed the live deploy put nothing online.
+      [
+        without("CLOUDFLARE_DEPLOY_TOKEN"),
+        { earlier: ["skipped", "failure"] },
+        /CLOUDFLARE_DEPLOY_TOKEN/,
+      ],
     ];
     for (const [keys, account, missing] of cases)
       expectNotSetUp(runCheck(keys, account), [missing]);
@@ -616,6 +844,22 @@ describe("the check before a deploy, once something should work", () => {
     }
   });
 
+  it("fails when a key to ask Cloudflare is gone and an earlier run deployed the live copy", () => {
+    // Earlier runs are searched for the step by this name.
+    const live = workflow()
+      .jobs.flatMap((job) => steps(job.text))
+      .find((step) => /messages-live\.ts deploy live/.test(step.run));
+    expect(live?.name).toBe("Deploy the live copy");
+    for (const name of ["CLOUDFLARE_DEPLOY_TOKEN", "R2_ACCOUNT_ID"] as const) {
+      const run = runCheck(without(name), {
+        earlier: ["skipped", "success"],
+      });
+      expect(run.status, run.said).toBe(1);
+      expect(run.errors).toContain(name);
+      expect(run.output).not.toContain("ready=");
+    }
+  });
+
   it("fails on a deploy token Cloudflare refuses, and doesn't call it not set up", () => {
     for (const keys of [KEYS, without("MESSAGES_SECRET")]) {
       const run = runCheck(keys, { refusesToken: true });
@@ -623,6 +867,95 @@ describe("the check before a deploy, once something should work", () => {
       expect(run.errors).not.toBe("");
       expect(run.output).not.toContain("ready=");
     }
+  });
+});
+
+// ---- The issue that says so ----
+
+describe("the report of a run", () => {
+  const run = (n: number) => `https://github.test/made-up/repository/runs/${n}`;
+  const ENV = {
+    GITHUB_API_URL: "https://api.github.test",
+    GITHUB_REPOSITORY: "made-up/repository",
+    GITHUB_TOKEN: GITHUB_TOKEN,
+    GITHUB_SHA: "abc1234def",
+  };
+
+  it("keeps one issue open while runs fail, and closes it once the live copy is online", async () => {
+    type Issue = {
+      number: number;
+      title: string;
+      said: string[];
+      open: boolean;
+    };
+    const issues: Issue[] = [];
+    vi.stubGlobal(
+      "fetch",
+      async (input: string | URL, init: RequestInit = {}) => {
+        const url = new URL(String(input));
+        const what = url.pathname.replace("/repos/made-up/repository/", "");
+        const body = init.body ? JSON.parse(String(init.body)) : {};
+        const method = init.method ?? "GET";
+        const [, number, comments] =
+          what.match(/^issues\/(\d+)(\/comments)?$/) ?? [];
+        if (method === "GET" && what === "issues") {
+          expect(url.searchParams.get("state")).toBe("open");
+          expect(url.searchParams.get("creator")).toBe("github-actions[bot]");
+          return Response.json(issues.filter((issue) => issue.open));
+        }
+        if (method === "POST" && what === "issues") {
+          issues.push({
+            number: issues.length + 1,
+            title: body.title,
+            said: [body.body],
+            open: true,
+          });
+          return Response.json(issues.at(-1), { status: 201 });
+        }
+        const issue = issues[Number(number) - 1];
+        if (method === "POST" && comments) issue.said.push(body.body);
+        else if (method === "PATCH") issue.open = body.state !== "closed";
+        else throw new Error(`Not stubbed: ${method} ${url.href}`);
+        return Response.json({});
+      },
+    );
+    try {
+      await report({ ...ENV, RUN_URL: run(1), LIVE: "success" });
+      expect(issues).toEqual([]);
+      await report({ ...ENV, RUN_URL: run(2), LIVE: "failure" });
+      await report({ ...ENV, RUN_URL: run(3), LIVE: "skipped" });
+      expect(issues).toHaveLength(1);
+      expect(issues[0].open).toBe(true);
+      expect(issues[0].said[0]).toContain(run(2));
+      expect(issues[0].said[1]).toContain(run(3));
+      await report({ ...ENV, RUN_URL: run(4), LIVE: "success" });
+      expect(issues[0].said).toHaveLength(3);
+      expect(issues[0].open).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("runs as the workflow runs it, with no packages installed", () => {
+    const copy = mkdtempSync(path.join(temp, "bare-"));
+    for (const name of ["scripts", "lib", "server", "package.json"])
+      cpSync(path.join(ROOT, name), path.join(copy, name), { recursive: true });
+    const preload = path.join(copy, "preload.mjs");
+    writeFileSync(preload, "globalThis.fetch = async () => Response.json([]);");
+    const result = spawnSync(process.execPath, ["scripts/messages-report.ts"], {
+      cwd: copy,
+      encoding: "utf8",
+      timeout: 25_000,
+      env: {
+        PATH: process.env.PATH,
+        SystemRoot: process.env.SystemRoot,
+        NODE_OPTIONS: `--import=${pathToFileURL(preload).href}`,
+        ...ENV,
+        RUN_URL: run(1),
+        LIVE: "success",
+      } as unknown as NodeJS.ProcessEnv,
+    });
+    expect(result.status, result.stderr).toBe(0);
   });
 });
 
