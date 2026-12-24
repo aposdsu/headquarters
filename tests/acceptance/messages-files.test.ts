@@ -207,6 +207,9 @@ describe("A group's photo", () => {
 
 describe("Space for photos and files", () => {
   it("Confirm the system admin's space, from 1 to 100 GB, is recorded and told to the service", async () => {
+    // Only the live app sends settings, so a preview never changes the shared
+    // service.
+    vi.stubEnv("VERCEL_ENV", "production");
     const w = await world();
     let saves = 0;
     for (const spaceGb of [37, 1, 100]) {
