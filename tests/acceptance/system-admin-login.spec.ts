@@ -553,11 +553,25 @@ const cookieNames = async (context: BrowserContext) =>
   (await context.cookies()).map((c) => c.name.replace(/^__Secure-/, ""));
 
 async function signOutOf(page: Page) {
-  if (isPhone(page))
+  if (isPhone(page)) {
     await click(page.getByRole("button", { name: "Open menu" }));
-  await click(
-    page.getByRole("button", { name: "Sign out", exact: true }).first(),
-  );
+    await click(
+      page.getByRole("button", { name: "Sign out", exact: true }).first(),
+    );
+    return;
+  }
+  await click(page.locator('a[role="button"][href="/menu"]:visible').first());
+  await click(page.getByRole("menuitem", { name: "Sign out" }));
+}
+
+/** The members' sign-in screen: at / or /?next=..., never a system page. */
+async function expectMembersSignIn(page: Page, label: string) {
+  await expect(page, label).toHaveURL(/^[^?#]*\/(\?next=.*)?$/);
+  await expect(page, label).not.toHaveURL(/\/system/);
+  await expect(
+    page.getByRole("heading", { name: SIGN_IN_HEADING }),
+    label,
+  ).toBeVisible();
 }
 
 test("Confirm one browser can be signed in as a member and as a system admin at the same time, each opening only its own pages", async ({
@@ -647,7 +661,7 @@ test("Confirm signing out of the system admin login leaves the member signed in,
 
     await signInSystemAdmin(context, other.email);
     await signOutOf(page);
-    await expect(page).toHaveURL(/\/sign-in/);
+    await expectMembersSignIn(page, "after the member signs out");
     names = await cookieNames(context);
     expect(names).not.toContain(MEMBER_COOKIE);
     expect(names).toContain(SYSTEM_COOKIE);
@@ -667,8 +681,7 @@ test("Confirm a member's session alone never opens a system page, and a system a
     await signInSystemAdmin(context, other.email);
     for (const path of ["/", "/events", "/members"]) {
       await page.goto(path);
-      await expect(page, path).toHaveURL(/\/(sign-in|session-ended)/);
-      await expect(page, path).not.toHaveURL(/\/system/);
+      await expectMembersSignIn(page, path);
     }
   } finally {
     await getDb().delete(systemAdmins).where(eq(systemAdmins.id, other.id));

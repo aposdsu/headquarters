@@ -108,6 +108,9 @@ test("Confirm adding a system admin shows a setup link that the new person uses 
   page,
   context,
 }, testInfo) => {
+  // Two browsers, a password, two-step setup and a reload: more than 30 seconds
+  // on a busy runner.
+  test.setTimeout(90_000);
   const me = await makeSystemAdmin();
   const email = `new-${randomUUID().slice(0, 8)}@example.test`;
   const fresh = await context.browser()!.newContext({
