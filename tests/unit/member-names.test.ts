@@ -170,6 +170,7 @@ const AS_IT_HAPPENS = [
   "server/dues-tasks.ts › tellOverpaid",
   "server/email-change.ts › recipient",
   "server/email/event-cancelled.ts › sendEventCancelledEmails",
+  "server/email/google-sign-in.ts › sendGoogleSignInEmail",
   "server/email/group-email.ts › groupEmailCopies",
   "server/email/invite.ts › emailInvitation",
   "server/email/invite.ts › inviterName",
