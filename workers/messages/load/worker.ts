@@ -21,6 +21,7 @@ export class ChapterMessages extends Chapter {
     rowsWritten: 0,
     alarms: 0,
     alarmRuns: 0,
+    received: 0,
   };
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -69,6 +70,7 @@ export class ChapterMessages extends Chapter {
     connection: WebSocket,
     sent: string | ArrayBuffer,
   ): Promise<void> {
+    this.used.received += 1;
     const read = readCommand(String(sent));
     if (!read.ok || read.value.type !== "search")
       return super.webSocketMessage(connection, sent);
