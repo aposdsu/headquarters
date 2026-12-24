@@ -26,9 +26,9 @@ export async function readEmailState(
   }
 }
 
-/** As it was when the page opened; `works` until it's known. */
-export function useEmailState(): EmailState {
-  const [state, setState] = useState<EmailState>("works");
+/** As it was when the page opened; undefined until it's known. */
+export function useEmailState(): EmailState | undefined {
+  const [state, setState] = useState<EmailState>();
   useEffect(() => {
     let gone = false;
     void readEmailState().then((read) => {

@@ -18,6 +18,7 @@ import {
   postAuth,
   tooManyResets,
 } from "@/lib/sign-in";
+import { cn } from "@/lib/utils";
 import type { EmailState } from "@/server/email/state";
 
 const WAIT_SECONDS = 60;
@@ -76,11 +77,14 @@ export function ResetRequired() {
     <AuthScreen
       heading="Set a new password"
       line={
-        emailState === "stopped"
-          ? `An officer reset your password, so you need a link to set a new one.${email ? ` It goes to ${maskEmail(email)}.` : ""}`
-          : email
-            ? `An officer reset your password. We emailed a link to ${maskEmail(email)} to set a new one.`
-            : "An officer reset your password. Use the link we emailed you to set a new one."
+        // Its space is kept until the page knows which line is true.
+        <span className={cn(!emailState && "invisible")}>
+          {emailState === "stopped"
+            ? `An officer reset your password, so you need a link to set a new one.${email ? ` It goes to ${maskEmail(email)}.` : ""}`
+            : email
+              ? `An officer reset your password. We emailed a link to ${maskEmail(email)} to set a new one.`
+              : "An officer reset your password. Use the link we emailed you to set a new one."}
+        </span>
       }
     >
       {emailState === "stopped" && <CantSendFlash>{NO_LINK_YET}</CantSendFlash>}
