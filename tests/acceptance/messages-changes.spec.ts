@@ -289,7 +289,7 @@ test("Confirm more than four kinds of reaction show as the three most used, your
   await expect(pill(page, "👍", 1, true)).toBeVisible();
 
   await others("😮", "nw");
-  const more = button(log(page), "All 5 kinds of reaction");
+  const more = button(log(page), "+2, all 5 kinds of reaction");
   await expect(more).toHaveText("+2");
   await expect(pills(page)).toHaveCount(3);
   await expect(pill(page, "❤️", 3)).toBeVisible();
@@ -639,6 +639,12 @@ test("Confirm someone else reacting, editing or deleting changes what's on scree
   await expect(said(page, "Tickets are ten dollars")).toBeVisible();
   await expect(said(page, "Tickets are twelve dollars")).toHaveCount(0);
   await expect(edited(page)).toBeVisible();
+  const reaction = (await pill(page, "👍", 1).boundingBox())!;
+  const note = (await edited(page).boundingBox())!;
+  expect(
+    note.y,
+    "the reaction doesn't cover the word Edited",
+  ).toBeGreaterThanOrEqual(reaction.y + reaction.height - 1);
   await shot(page, testInfo, "messages-changed-by-another");
 
   await toList(page);
