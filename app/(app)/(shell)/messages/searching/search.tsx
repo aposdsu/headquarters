@@ -1,0 +1,241 @@
+"use client";
+
+import { Search, X } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { Button } from "@/components/ui/button";
+import { TYPE } from "@/components/ui/type";
+import { excerpt, isIn, soughtIn, wordsIn } from "@/lib/messages/matching";
+import type { ChatView, MessageView } from "@/lib/messages/shapes";
+import { cn } from "@/lib/utils";
+import { PersonPhoto } from "../chat-photo";
+import { useMessages, useModel, useNow } from "../context";
+import { Nothing, StillLoading, TextButton } from "../states";
+import { clockTime, listTime } from "../words";
+import {
+  arrive,
+  backToResults,
+  choose,
+  endSearch,
+  goingIn,
+  isAnswered,
+  isLongEnough,
+  LONGEST,
+  search,
+  SEARCH,
+  searchIn,
+  type,
+  type Searching,
+} from "./model";
+
+// Searching one chat: a field in its header's place with what was found under
+// it, and the bar that leads back there from a result.
+
+/** Asked once typing stops for this long. */
+const TYPING_MS = 400;
+
+export function SearchChat({ chat: { chatId } }: { chat: ChatView }) {
+  const { model, nav, corner } = useMessages();
+  const searching = useModel((state) => searchIn(state, chatId));
+  const typed = searching?.typed ?? "";
+  const answered = searching !== null && isAnswered(searching);
+  const field = useRef<HTMLInputElement>(null);
+  const { about } = nav.view;
+  useEffect(() => {
+    // Not while the chat's page is still in front of it.
+    if (!about) field.current?.focus({ preventScroll: true });
+  }, [about]);
+  useEffect(() => {
+    if (answered || !isLongEnough(typed)) return;
+    const timer = setTimeout(() => void search(model), TYPING_MS);
+    return () => clearTimeout(timer);
+  }, [model, typed, answered]);
+
+  const close = () => nav.closeSheet(SEARCH);
+  return (
+    <div
+      className="flex min-h-0 flex-1 flex-col"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+        // It would empty the field, and close the small window.
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+      }}
+    >
+      <div className="flex min-h-14 shrink-0 items-center gap-1 border-b border-border-default pr-2.5 pl-3">
+        <div className="relative min-w-0 flex-1">
+          <Search
+            aria-hidden
+            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-fg-muted"
+          />
+          <input
+            ref={field}
+            type="search"
+            aria-label="Search this chat"
+            placeholder="Search this chat"
+            autoComplete="off"
+            enterKeyHint="search"
+            maxLength={LONGEST}
+            value={typed}
+            onChange={(e) => type(model, chatId, e.target.value)}
+            className="h-11 w-full min-w-0 rounded-full bg-control-hover pr-3 pl-10 text-base leading-6 text-ellipsis placeholder:text-fg-muted lg:h-9 lg:text-sm pointer-coarse:h-11"
+          />
+        </div>
+        <TextButton onClick={close}>Cancel</TextButton>
+        {corner}
+      </div>
+      <div className="flex min-h-0 flex-1 touch-pan-y touch-pinch-zoom flex-col overflow-y-auto overscroll-contain pb-2.5">
+        <Found searching={searching} />
+      </div>
+    </div>
+  );
+}
+
+const none = "px-7 py-6 text-center text-fg-muted";
+
+function Found({ searching }: { searching: Searching | null }) {
+  const { model, timeZone } = useMessages();
+  if (!searching || !isLongEnough(searching.typed))
+    return <p className={none}>Finds words in messages, and file names.</p>;
+  const { answer, chosen } = searching;
+  // The design has nothing to show for a search that's under way.
+  if (!answer) return <StillLoading slow={false} what="Searching…" />;
+  switch (answer.is) {
+    case "limit":
+      return (
+        <p role="alert" className={none}>
+          {`You've reached today's limit for searching. You can search again after ${clockTime(answer.until, timeZone)}.`}
+        </p>
+      );
+    case "failed":
+      return (
+        <Nothing
+          failed
+          title="Couldn't search."
+          action={<Button onClick={() => void search(model)}>Try again</Button>}
+        />
+      );
+    case "found":
+      return answer.messages.length === 0 ? (
+        <div role="status">
+          <Nothing title={`Nothing here matches "${answer.to}".`}>
+            Search finds words in this chat only.
+          </Nothing>
+        </div>
+      ) : (
+        <Results
+          messages={answer.messages}
+          sought={soughtIn(answer.to)}
+          chosen={chosen}
+        />
+      );
+  }
+}
+
+function Results({
+  messages,
+  sought,
+  chosen,
+}: {
+  messages: readonly MessageView[];
+  sought: string;
+  chosen: string | null;
+}) {
+  const { model, nav, me, nameOf, timeZone } = useMessages();
+  const now = useNow();
+  const last = useRef<HTMLLIElement>(null);
+  // Back from a result, it's in sight again.
+  useEffect(() => last.current?.scrollIntoView({ block: "center" }), []);
+  return (
+    <ul aria-label="Search results" className="pt-1.5">
+      {messages.map((message) => {
+        const { id, chatId, from, at } = message;
+        const words = wordsIn(message);
+        return (
+          <li key={id} ref={id === chosen ? last : null}>
+            <button
+              type="button"
+              onClick={() => choose(model, nav, id)}
+              className="flex w-full items-center gap-2.5 px-4 py-2 text-left focus-inside hover:bg-control-hover"
+            >
+              <PersonPhoto memberId={from} size="header" />
+              <span className="grid min-w-0 flex-1">
+                <span className="flex items-baseline gap-2">
+                  <span className="min-w-0 flex-1 truncate font-semibold">
+                    {from === me ? "You" : nameOf(from, chatId)}
+                  </span>
+                  <span className={cn("shrink-0 text-fg-muted", TYPE.small)}>
+                    {listTime(at, now, timeZone)}
+                  </span>
+                </span>
+                <span className="truncate text-fg-muted">
+                  {excerpt(
+                    // A poll can be found by an option its question doesn't show.
+                    words.find((some) => isIn(some, sought)) ?? words[0]!,
+                    sought,
+                  ).map(({ text, found }, i) =>
+                    found ? (
+                      <mark
+                        key={i}
+                        className="bg-attention-muted font-semibold text-fg-default"
+                      >
+                        {text}
+                      </mark>
+                    ) : (
+                      text
+                    ),
+                  )}
+                </span>
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** In the pinned message's place while a result is on screen: the way back. */
+export function WayBack({ chat: { chatId } }: { chat: ChatView }) {
+  const { model, nav } = useMessages();
+  const searching = useModel((state) => searchIn(state, chatId));
+  const going = useModel((state) => goingIn(state, chatId));
+  const covered = nav.sheet === SEARCH || nav.view.about;
+  useEffect(() => {
+    if (going && !covered) arrive(model, going);
+  }, [model, going, covered]);
+
+  const bar = useRef<HTMLDivElement>(null);
+  if (!searching?.left || !searching.answer) return null;
+  return (
+    <div
+      ref={bar}
+      className={cn(
+        "flex min-h-11 shrink-0 items-center border-b border-border-default bg-canvas-subtle",
+        TYPE.body,
+      )}
+    >
+      <button
+        type="button"
+        onClick={() => backToResults(model, nav)}
+        className="min-h-11 min-w-0 flex-1 truncate px-4 text-left font-semibold text-link focus-inside hover:underline"
+      >
+        {`Back to results for "${searching.answer.to}"`}
+      </button>
+      <button
+        type="button"
+        aria-label="Close search"
+        onClick={() => {
+          // The focus would go with the bar.
+          bar.current?.parentElement
+            ?.querySelector<HTMLElement>("[data-went-to]")
+            ?.focus({ preventScroll: true });
+          endSearch(model);
+        }}
+        className="flex size-11 shrink-0 items-center justify-center focus-inside hover:bg-control-hover"
+      >
+        <X aria-hidden className="size-4.5" />
+      </button>
+    </div>
+  );
+}

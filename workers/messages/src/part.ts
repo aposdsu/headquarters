@@ -42,6 +42,11 @@ export interface Chapter {
    * out who's online and who has read would cost isn't spent on them.
    */
   mayLook(memberId: string): boolean;
+  /**
+   * Counts rows a search read against its member's day, and says whether it may
+   * read more.
+   */
+  mayReadOn(connection: WebSocket, rows: number): boolean;
   /** Closes a connection, after everything sent to it before. */
   close(connection: WebSocket, code: number): void;
   /**
@@ -81,6 +86,15 @@ export interface Chapter {
   eraseKeptOfChat(chatId: string): void;
 }
 
+/**
+ * What a command gives when its answer has to wait for something outside. The
+ * waiting starts once all the command wrote is kept, and nobody else's messages
+ * wait for it. What it gives is run like a command, and makes the answer.
+ */
+export type Later = {
+  later: () => Promise<(chapter: Chapter) => MessagesEvent>;
+};
+
 /** Who sent a command. */
 export type From<T extends CommandType> = {
   memberId: string;
@@ -98,8 +112,8 @@ export type From<T extends CommandType> = {
 export interface Part extends StepsOf {
   /**
    * What each command does. All it writes is kept or, when it throws, none of
-   * it, and nothing is sent until it's kept. It answers with an event, or "done"
-   * for nothing. Someone who was never in the chat a command names doesn't get
+   * it, and nothing is sent until it's kept. It answers with an event, "done" for
+   * nothing, or later. Someone who was never in the chat a command names doesn't get
    * this far.
    */
   commands?: {
@@ -107,7 +121,7 @@ export interface Part extends StepsOf {
       chapter: Chapter,
       from: From<T>,
       command: CommandOf<T>,
-    ) => MessagesEvent | void;
+    ) => MessagesEvent | Later | void;
   };
   /**
    * What each of HQ's calls does, kept or not in the same way. `about` is the

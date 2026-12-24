@@ -10,7 +10,7 @@ import {
 } from "../../../../lib/messages/parts/restore.ts";
 import { nextReset } from "../../../../lib/messages/reset.ts";
 import { eraseWordsLater, goneMarks, wordsErased } from "../changing.ts";
-import { rowsWritten, watched } from "../counting.ts";
+import { rowsWritten, watched, type Cursor } from "../counting.ts";
 import { isChatErased, isErased } from "../erased.ts";
 import { MARGIN, newestNumber, numberBefore } from "../numbers.ts";
 import type { Chapter, Part } from "../part.ts";
@@ -431,7 +431,7 @@ function rows(
   if (writtenToday(chapter.sql, now) >= ROWS_A_DAY)
     return { added: 0, repaired: 0, until: nextReset(now) };
 
-  const cursors: { readonly rowsWritten: number }[] = [];
+  const cursors: Cursor[] = [];
   const sql = watched(chapter.sql, cursors);
   const { table } = sent;
   const copy = read(sql, chatId, sent);

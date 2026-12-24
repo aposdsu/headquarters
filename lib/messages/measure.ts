@@ -40,6 +40,7 @@ const NOT_SENT = {
 
 const FEATURES = [
   "search",
+  "searching a chat",
   "filters",
   "new chats",
   "new groups",
@@ -69,8 +70,9 @@ export type Feature = (typeof FEATURES)[number];
 
 /**
  * Which feature each command is part of. Null for those that are no feature of
- * their own, and for what has no screen yet: photos, files, links and
- * searching in a chat. Give those a word in FEATURES when they do.
+ * their own, for Media, which a one-to-one's page opens with, and for what has
+ * no screen yet: photos, files and links' cards. Give those a word in FEATURES
+ * when they do.
  */
 export const FEATURE_OF = {
   list: null,
@@ -100,7 +102,7 @@ export const FEATURE_OF = {
   vote: "polls",
   "end-poll": "polls",
   voters: "polls",
-  search: null,
+  search: "searching a chat",
 } satisfies Record<CommandType, Feature | null>;
 
 // ---- Bands ----

@@ -1,6 +1,7 @@
 // The words the Messages screens put together: a chat's name, a gray line, a
 // time, and which parts of a message are addresses.
 
+import { addressesIn } from "@/lib/messages/addresses";
 import type {
   ChatItem,
   ChatView,
@@ -349,29 +350,6 @@ export type Piece = {
   memberId?: string;
 };
 
-// A link is always a whole word: it starts at the beginning, or after an ordinary
-// space, an opening bracket or a quote, and ends before one that closes, or before
-// punctuation. Anything else beside an address could be part of a longer one:
-// a letter of another alphabet, a hyphen or dot that isn't the usual one, or a
-// space too thin to see. `\s` takes those spaces too, so they're named here.
-const SPACE = String.raw` \t\n\r\u00a0\u3000`;
-export const STARTS = String.raw`(?<=^|[${SPACE}(<\["'“‘«])`;
-export const ENDS = String.raw`(?=$|[${SPACE}.,!?;:)>\]"'”’»…])(?!\.[^${SPACE})>\]"'”’».…])`;
-// Characters that show nothing, or turn the text around them.
-const UNSEEN = String.raw`\p{Cf}\p{Default_Ignorable_Code_Point}`;
-const HOST = String.raw`(?:[A-Za-z0-9-]+\.)+`;
-const EMAIL = String.raw`${STARTS}[\w.+-]+@${HOST}[A-Za-z]{2,}${ENDS}`;
-// US numbers written with spaces, dots, dashes or parentheses. A run of digits
-// alone could be anything.
-const PHONE = String.raw`${STARTS}(?:\+?1[ .-]?)?(?:\(\d{3}\) ?|\d{3}[ .-])\d{3}[ .-]\d{4}${ENDS}`;
-// With https://, any address; without, only endings nobody types by accident.
-const SITE = String.raw`(?:[Hh]ttps?:\/\/${HOST}[A-Za-z]{2,}|${HOST}(?:gov|org|com|edu|net|us|be))(?::\d+)?`;
-const REST = String.raw`[^\s<${UNSEEN}]*[^\s<${UNSEEN}.,!?;:)'"’”]`;
-const PATH = String.raw`(?:\/(?:${REST})?|[?#]${REST})`;
-const WEB = String.raw`${STARTS}${SITE}(?:${PATH}|${ENDS})`;
-// No "i": with "u" it also takes letters that only look like a to z.
-const ADDRESSES = new RegExp(`(${EMAIL})|(${PHONE})|(${WEB})`, "gu");
-
 /** A message's words, with the names it mentions and its addresses apart. */
 export function pieces(
   text: string,
@@ -392,21 +370,10 @@ export function pieces(
 function withAddresses(text: string): Piece[] {
   const found: Piece[] = [];
   let from = 0;
-  for (const match of text.matchAll(ADDRESSES)) {
-    const [whole, email, phone] = match;
-    if (match.index > from) found.push({ text: text.slice(from, match.index) });
-    found.push(
-      email
-        ? { text: whole, href: `mailto:${whole}` }
-        : phone
-          ? { text: whole, href: `tel:${whole.replace(/[^\d+]/g, "")}` }
-          : {
-              text: whole,
-              href: /^https?:/i.test(whole) ? whole : `https://${whole}`,
-              newTab: true,
-            },
-    );
-    from = match.index + whole.length;
+  for (const { at, words, kind, href } of addressesIn(text)) {
+    if (at > from) found.push({ text: text.slice(from, at) });
+    found.push({ text: words, href, ...(kind === "web" && { newTab: true }) });
+    from = at + words.length;
   }
   if (from < text.length) found.push({ text: text.slice(from) });
   return found;
