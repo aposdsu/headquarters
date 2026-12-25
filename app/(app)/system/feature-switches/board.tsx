@@ -173,7 +173,7 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
     }
     setDrafts(next);
     setTicked([]);
-    const what = `${features(set.map((s) => s.label))} set to ${WORD[state]}.`;
+    const what = `${features(set.length)} set to ${WORD[state]}.`;
     const skip = skipped.map((s) => `${s.label} isn't ready, so it stays off.`);
     toast.success(
       skip.length
@@ -412,19 +412,19 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
           )}
         </aside>
         <div className="min-w-0 lg:col-start-1 lg:row-start-1">
-          <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:gap-4">
+          <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
             <SearchField
               label="Search features"
               value={words}
               onChange={(e) => setWords(e.target.value)}
-              className="w-full md:max-w-[420px]"
+              className="flex-[1_1_280px] max-md:basis-full md:max-w-[420px]"
             />
             <UnderlineTabs
               label="Show"
               tabs={tabs}
               value={filter}
               onChange={setFilter}
-              className="shrink-0 max-md:hidden"
+              className="flex-[1_1_auto] max-md:hidden"
             />
             <ShowPicker tabs={tabs} value={filter} onChange={setFilter} />
           </div>

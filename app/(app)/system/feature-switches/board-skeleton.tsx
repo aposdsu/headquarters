@@ -61,3 +61,20 @@ export function FeaturePageSkeleton() {
     </Page>
   );
 }
+
+/**
+ * A feature's address while it loads: on a computer it's the list with the
+ * feature chosen; on tablets and phones, the feature's own page.
+ */
+export function FeatureAddressSkeleton() {
+  return (
+    <>
+      <div className="max-lg:hidden">
+        <BoardSkeleton />
+      </div>
+      <div className="lg:hidden">
+        <FeaturePageSkeleton />
+      </div>
+    </>
+  );
+}

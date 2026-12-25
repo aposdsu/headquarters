@@ -61,9 +61,9 @@ export function stillToSave(n: number): string {
   return n === 0 ? "Nothing to save." : `${changesCount(n)} not saved.`;
 }
 
-/** "3 features", or the one feature's name. */
-export const features = (labels: string[]) =>
-  labels.length === 1 ? labels[0]! : `${labels.length} features`;
+/** "3 features", "1 feature": what the bulk bar changed. */
+export const features = (n: number) =>
+  n === 1 ? "1 feature" : `${n} features`;
 
 /** "7 people", "1 person". */
 export const people = (n: number) => (n === 1 ? "1 person" : `${n} people`);
