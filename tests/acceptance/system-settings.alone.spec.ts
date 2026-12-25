@@ -7,7 +7,7 @@ import { switchOn } from "../support/switches";
 import { checkAccessibility, expect, test } from "../support/test";
 import { makeMember } from "./google-sign-in-helpers";
 import { click, isPhone, needsDatabase, SEEDED } from "./shell-helpers";
-import { asSystemAdmin } from "./system-page-helpers";
+import { asSystemAdmin, atPhoneWidth } from "./system-page-helpers";
 import { holdUploadSettings } from "./upload-settings-helpers";
 
 // The system admin's Alerts and Uploads settings. What the server does with
@@ -132,9 +132,14 @@ async function turnAlertOn(page: Page, meter: string) {
   await save(page);
 }
 
+// Settings lists its groups with their summary lines on a phone only.
 async function expectSummary(page: Page, summary: string) {
-  await page.goto("/system/settings");
-  await expect(page.getByRole("main").getByText(summary).first()).toBeVisible();
+  await atPhoneWidth(page, async () => {
+    await page.goto("/system/settings");
+    await expect(
+      page.getByRole("main").getByText(summary).first(),
+    ).toBeVisible();
+  });
 }
 
 /** Sends a captured save again with whatever cookies `as` has. */
@@ -158,15 +163,10 @@ test("Confirm the alert settings open with database hours on at 50% and 80% to t
   page,
 }, testInfo) => {
   await asSystemAdmin(page, async () => {
-    await page.goto("/system/settings");
-    await expect(
-      page
-        .getByRole("main")
-        .getByText(
-          switchOn("messages") ? "2 on; 3 off" : "Database hours on; 3 off",
-        )
-        .first(),
-    ).toBeVisible();
+    await expectSummary(
+      page,
+      switchOn("messages") ? "2 on; 3 off" : "Database hours on; 3 off",
+    );
 
     await page.goto(ALERTS);
     const onToStart = switchOn("messages")
@@ -246,10 +246,7 @@ test("Confirm the upload settings open at the defaults", async ({
   const release = await holdUploadSettings();
   try {
     await asSystemAdmin(page, async () => {
-      await page.goto("/system/settings");
-      await expect(
-        page.getByRole("main").getByText("Photos 80, graphics 92").first(),
-      ).toBeVisible();
+      await expectSummary(page, "Photos 80, graphics 92");
 
       await page.goto(UPLOADS);
       await expect(quality(page).nth(0)).toHaveValue("80");

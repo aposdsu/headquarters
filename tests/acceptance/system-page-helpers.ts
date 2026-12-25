@@ -310,3 +310,21 @@ export async function asSystemAdmin(
     await removeSystemAdminRow(admin.id);
   }
 }
+
+/**
+ * Runs `read` with the browser at phone width, then puts the size back. The
+ * Settings page lists its groups with summary lines only on a phone; a tablet
+ * or computer opens Your account beside the sub-navigation.
+ */
+export async function atPhoneWidth<T>(
+  page: Page,
+  read: () => Promise<T>,
+): Promise<T> {
+  const before = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  try {
+    return await read();
+  } finally {
+    if (before) await page.setViewportSize(before);
+  }
+}
