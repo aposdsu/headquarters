@@ -14,8 +14,8 @@ async function LoadedBoard({ name }: { name: string }) {
   return <SwitchBoard board={await loadBoard()} name={name} />;
 }
 
-// The checks come before the loading state starts the page streaming, so a
-// name that isn't a feature still answers "not found".
+// A name that isn't a feature gets its 404 from a route rule before this page
+// renders; the page streams under the system shell, so it can't set the status.
 export default async function SwitchPage({
   params,
 }: PageProps<"/system/feature-switches/[name]">) {

@@ -12,9 +12,8 @@ async function LoadedBoard() {
   return <SwitchBoard board={await loadBoard()} />;
 }
 
-// The loading state is here rather than beside the page, so it doesn't wrap a
-// feature's own address, which has to answer "not found" for a name that
-// isn't a feature before anything streams.
+// The loading state is here rather than beside the page, so a feature's own
+// address, below this folder, loads with its own skeleton instead of the list's.
 export default async function FeatureSwitchesPage() {
   await requireSystemPage("/system/feature-switches");
   return (
