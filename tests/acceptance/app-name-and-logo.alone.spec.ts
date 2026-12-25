@@ -445,7 +445,10 @@ test("Confirm without a logo the sign-in page and every icon file show the first
     const zMark = await signInMark(page);
     expect(zMark.look.size).toBe(96);
     expect(zMark.look.corner).toBe("#aa3311");
-    expect(zMark.look.different, "the sign-in mark draws the letter").toBeGreaterThan(5);
+    expect(
+      zMark.look.different,
+      "the sign-in mark draws the letter",
+    ).toBeGreaterThan(5);
 
     const zIcon = await iconAfterSave(page);
     expect(zIcon.corner).toBe("#aa3311");
