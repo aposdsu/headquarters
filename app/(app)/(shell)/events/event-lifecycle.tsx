@@ -106,8 +106,7 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
       }
       return true;
     } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't load that. Try again.");
+      toast.error("Couldn't check who this affects. Try again.");
       return false;
     }
   }
@@ -143,7 +142,6 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
         if (result.error === "forbidden") {
           toast.error("You can't change this event.");
         } else {
-          // Placeholder copy, not yet worded by the designer.
           toast.error("Couldn't cancel the event. Try again.");
         }
         setWorking(false);

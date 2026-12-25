@@ -219,7 +219,6 @@ const END_BEFORE_START = "Enter an end time after the start time.";
 const END_DATE_BEFORE = "Choose an end date on or after the start date.";
 const NO_REQUIREMENT = "Choose a requirement.";
 const NO_CREDIT = "Enter the credit, or 0.";
-// Placeholder copy, not yet worded by the designer.
 const WHOLE_NUMBER = "Enter a whole number, like 2.";
 
 type Row = CreditValue & { key: string };
@@ -249,8 +248,7 @@ function chairCreditBlocked(
     return "A percentage can't be given as credit";
   }
   if (!term?.requirementIds.includes(requirement.id)) {
-    // Placeholder copy, not yet worded by the designer: a date in no term.
-    return term ? `Not set for ${term.name}` : "Not set for this term";
+    return term ? `Not set for ${term.name}` : "Not set for this event's term";
   }
   return null;
 }
@@ -464,7 +462,6 @@ function check(v: {
   if (v.repeatError) errors.repeat = v.repeatError;
   if (v.calendarError) errors.calendar = v.calendarError;
   if (!v.title.trim()) errors.title = "Add a title.";
-  // Placeholder copy, not yet worded by the designer.
   if (v.seeEmpty) errors.whoCanSee = "Choose who can see it.";
   if (v.signEmpty) errors.whoCanSignUp = "Choose who can sign up.";
   else if (v.outside) errors.whoCanSignUp = v.outside;
@@ -496,8 +493,7 @@ function check(v: {
       } else if (chairCreditBlocked(requirement, term)) {
         errors[`${field}.requirementId`] =
           requirement.kind === "percentage"
-            ? // Placeholder copy, not yet worded by the designer.
-              "A percentage can't be given as credit. Choose another requirement."
+            ? "A percentage can't be given as credit. Choose another requirement."
             : `${requirement.name} isn't set for ${term?.name ?? "this term"}. Choose another requirement.`;
       }
       if (!chairAmount(requirement?.kind, row.credit)) {
@@ -1143,7 +1139,6 @@ function FormBody({
       imagesOnly: true,
     });
     if (!prepared.ok) return { ok: false, reason: prepared.reason };
-    // Placeholder copy, not yet worded by the designer.
     const failed = {
       ok: false,
       reason: "Couldn't add the image. Try again.",
@@ -1299,7 +1294,6 @@ function FormBody({
    */
   async function saveLinks(): Promise<string | null> {
     if (!linked) return null;
-    // Placeholder copy, not yet worded by the designer.
     const failed = "Saved, but the linked events didn't change. Try again.";
     const before = linked.set?.parts.map((p) => p.id) ?? [];
     const after = linkedParts.map((p) => p.id);

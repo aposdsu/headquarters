@@ -73,16 +73,14 @@ export function AddPeople({
     if (result?.ok) {
       toast.success(
         count === 1
-          ? // Placeholder copy for one person, not yet worded by the designer.
-            "Added 1 person. They were told."
+          ? "Added 1 person. They were told."
           : `Added ${count} people. They were told.`,
       );
       close();
     } else {
-      // Placeholder copy, not yet worded by the designer.
       refused(
         result,
-        "Couldn't add them. Check your connection and try again.",
+        `Couldn't add ${count === 1 ? (members.find((m) => m.id === chosen[0])?.name ?? "1 person") : `${count} people`} to the list. Check your connection and try again.`,
       );
     }
   };
@@ -173,10 +171,9 @@ export function RowMenu({
       setConfirming(false);
       toast.success(`${name} is off the list.`);
     } else {
-      // Placeholder copy, not yet worded by the designer.
       refused(
         result,
-        "Couldn't take them off the list. Check your connection and try again.",
+        `Couldn't take ${name} off the list. Check your connection and try again.`,
       );
     }
   };

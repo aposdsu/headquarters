@@ -58,7 +58,6 @@ export const repeatSchema = z.object({
       z.object({ on: z.string().regex(DATE) }),
       z.object({ after: z.int().min(1).max(MAX_SERIES_EVENTS) }),
     ],
-    // Placeholder copy, not yet worded by the designer.
     { error: "Choose when the series ends." },
   ),
 }) satisfies z.ZodType<Repeat>;
@@ -130,10 +129,9 @@ export function planSeries(start: string, repeat: Repeat): Plan {
     repeat.days &&
     !repeat.days.includes(dayOf(start))
   ) {
-    // Placeholder copy, not yet worded by the designer.
     return {
       ok: false,
-      message: `Start on one of the days it repeats on: ${DAY_NAMES[dayOf(start)]} isn't one.`,
+      message: `The first event is on ${DAY_NAMES[dayOf(start)]}, which isn't one of the days it repeats on. Change the date or the days.`,
     };
   }
   const dates = datesOf(start, repeat);
@@ -141,10 +139,9 @@ export function planSeries(start: string, repeat: Repeat): Plan {
     return { ok: false, message: "A series needs at least 2 events." };
   }
   if (dates.length > MAX_SERIES_EVENTS) {
-    // Placeholder copy, not yet worded by the designer.
     return {
       ok: false,
-      message: `A series can have at most ${MAX_SERIES_EVENTS} events.`,
+      message: `A series can have at most ${MAX_SERIES_EVENTS} events. Choose an earlier end.`,
     };
   }
   return { ok: true, dates };

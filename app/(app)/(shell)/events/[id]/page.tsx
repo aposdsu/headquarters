@@ -296,7 +296,6 @@ export default async function EventPage({
   const addMenu = signedUp && !adding?.allowed;
   const googleUrl = addMenu ? await googleTemplateUrl(db, event.id) : null;
   const at = (d: Date) => time(d, "EEE, MMM d 'at' h:mm a");
-  // Placeholder copy, not yet worded by the designer.
   const opens =
     window.state === "not-open" ? `Sign-ups open ${at(window.opensAt)}` : "";
   const tell =

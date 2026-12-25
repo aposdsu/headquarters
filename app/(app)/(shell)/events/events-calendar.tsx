@@ -3033,24 +3033,22 @@ const ACTIONS: Record<
   "sign-up": {
     words: "Sign up",
     run: (id: string) => signUp({ id }),
-    failed: "Couldn't save. Try again.",
+    failed: "Couldn't sign you up. Try again.",
   },
   cancel: {
     words: "Cancel sign-up",
     run: (id: string) => cancelSignUp({ id }),
-    failed: "Couldn't save. Try again.",
+    failed: "Couldn't cancel your sign-up. Try again.",
   },
   accept: {
     words: "Accept spot",
     run: (id: string) => acceptHeldSpot({ eventId: id }),
     done: "You're signed up.",
-    // Placeholder copy, not yet worded by the designer.
     failed: "Couldn't accept the spot. Check your connection and try again.",
   },
   leave: {
     words: "Leave waiting list",
     run: (id: string) => leaveWaitingList({ eventId: id }),
-    // Placeholder copy, not yet worded by the designer.
     failed:
       "Couldn't take you off the waiting list. Check your connection and try again.",
   },
@@ -3137,8 +3135,7 @@ function EventPopover({
                     ? "Sign-ups are locked."
                     : entry.attendanceLimit !== null
                       ? `${spotsOf(entry.spotsTaken, entry.attendanceLimit)} taken.`
-                      : // Placeholder copy, not yet worded by the designer.
-                        `${entry.spotsTaken} signed up.`;
+                      : `${entry.spotsTaken} signed up.`;
   return (
     <Popover.Root open onOpenChange={(open) => !open && onClose()}>
       <Popover.Anchor virtualRef={{ current: anchor }} />
