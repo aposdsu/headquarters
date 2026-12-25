@@ -6,13 +6,12 @@ import {
   saveAdvisorEmail,
   saveAlertSettings,
 } from "@/server/actions/alert-settings";
-import type { ActionResult } from "@/server/actions/define";
+import type { ActionOptions, ActionResult } from "@/server/actions/define";
 import { saveMessageSettings } from "@/server/actions/message-settings";
 import {
   chooseSharedFileUploadFolder,
   saveUploadSettings,
 } from "@/server/actions/upload-settings";
-import { getAuth } from "@/server/auth";
 import { getDb, type Database } from "@/server/db";
 import { systemAdminVisit } from "@/server/system-admin";
 
@@ -21,13 +20,17 @@ import { systemAdminVisit } from "@/server/system-admin";
 // sign-in done, before calling the action. Anyone else is refused.
 
 async function asSystemAdmin(
-  action: (db: Database, input: unknown) => Promise<ActionResult<void>>,
+  action: (
+    db: Database,
+    input: unknown,
+    options?: ActionOptions,
+  ) => Promise<ActionResult<void>>,
   input: unknown,
 ): Promise<ActionResult<void>> {
   const db = getDb();
-  const visit = await systemAdminVisit(await headers(), db, getAuth());
+  const visit = await systemAdminVisit(await headers(), db);
   if (visit.status !== "ready") return { ok: false, error: "not-signed-in" };
-  const result = await action(db, input);
+  const result = await action(db, input, { by: visit.email });
   if (result.ok) refresh();
   return result;
 }

@@ -21,9 +21,7 @@ import {
   sessions,
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
-import { recoverSystemAdmin } from "@/server/recovery.ts";
 import { getSignedInTwoStep } from "@/server/session.ts";
-import { SYSTEM_LOGIN, SYSTEM_LOGIN_HEADER } from "@/lib/sign-in.ts";
 import { saveTwoStepSettings } from "@/server/two-step.ts";
 import { createTestDb } from "../support/db.ts";
 
@@ -394,24 +392,6 @@ describe("An ended session and Better Auth's own endpoints", () => {
     const live = await w.post(here, "/two-step/setup", {
       password: NEW_PASSWORD,
     });
-    expect(live.status).toBe(200);
-  });
-
-  it("Confirm the system admin's signed-out session can't turn two-step sign-in on, and a live one can", async () => {
-    const w = await world();
-    const { email, password } = await recoverSystemAdmin(w.db, {
-      email: "sysadmin@example.test",
-    });
-    const asSystemAdmin = { [SYSTEM_LOGIN_HEADER]: SYSTEM_LOGIN };
-    const browser = await w.signIn(email, password, asSystemAdmin);
-    const kept: Browser = new Map(browser);
-    await w.post(browser, "/sign-out", {});
-
-    const ended = await w.post(kept, "/two-factor/enable", { password });
-    expect(ended.status).toBe(401);
-
-    const fresh = await w.signIn(email, password, asSystemAdmin);
-    const live = await w.post(fresh, "/two-factor/enable", { password });
     expect(live.status).toBe(200);
   });
 });

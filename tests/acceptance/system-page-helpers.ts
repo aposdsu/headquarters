@@ -9,9 +9,8 @@ import { mergeTests, type BrowserContext, type Page } from "@playwright/test";
 import pg from "pg";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import { accounts } from "../../server/db/schema.ts";
-import { recoverSystemAdmin } from "../../server/recovery.ts";
-import { signIn } from "../support/auth";
+import { systemAdmins } from "../../server/db/schema.ts";
+import { signIn, systemSessionCookies } from "../support/auth";
 import { expect, test as base } from "../support/test";
 import { test as googleTest } from "./google-connection-helpers";
 import { makeMember } from "./roster-helpers";
@@ -60,7 +59,6 @@ async function removeAdded() {
 }
 
 const STATE_LOCK = 40_000_039;
-const SYSTEM_ADMIN_LOCK = 40_000_038;
 
 export type Neon = {
   hours?: number;
@@ -229,44 +227,54 @@ export async function signInMember(
 // --- the system admin login -------------------------------------------------------
 
 /**
- * Signs the browser in as the system admin, without the sign-in page: marks
- * two-step sign-in as set up (the system pages open for nothing less) and adds a
- * session's cookies. Signing in through the page is tested in
- * system-admin-login.spec.ts. The caller holds the login's lock.
+ * Makes a system admin with a fresh email and two-step sign-in already set up
+ * (the system pages open for nothing less). Nothing is shared, so tests that make
+ * their own run side by side.
  */
+export async function makeSystemAdmin(email?: string) {
+  const address = email ?? `system-${randomUUID().slice(0, 8)}@example.test`;
+  const id = randomUUID();
+  const now = new Date();
+  await getDb().insert(systemAdmins).values({
+    id,
+    name: address,
+    email: address,
+    emailVerified: true,
+    twoFactorEnabled: true,
+    createdAt: now,
+    updatedAt: now,
+  });
+  return { id, email: address };
+}
+
+/** Takes a test's system admin away again, with its sessions. */
+export async function removeSystemAdminRow(id: string) {
+  await getDb().delete(systemAdmins).where(eq(systemAdmins.id, id));
+}
+
+/** Signs the browser in as this system admin, without the sign-in page. */
 export async function signInSystemAdmin(
   context: BrowserContext,
   email: string,
 ) {
-  await getDb()
-    .update(accounts)
-    .set({ twoFactorEnabled: true })
-    .where(eq(accounts.email, email));
-  await signIn(context, email);
+  await context.addCookies(await systemSessionCookies(getDb(), email));
 }
 
 /**
- * Takes the system admin login for the test (there is only one) and signs in.
- * Runs `body` with the browser on /system, and lets the login go afterwards.
+ * Makes a system admin of the test's own, signs in as them, runs `body` with the
+ * browser on /system, and removes them afterwards.
  */
-export async function asSystemAdmin(page: Page, body: () => Promise<void>) {
-  const db = getDb();
-  const lock = await takeLock(SYSTEM_ADMIN_LOCK);
+export async function asSystemAdmin(
+  page: Page,
+  body: (admin: { id: string; email: string }) => Promise<void>,
+) {
+  const admin = await makeSystemAdmin();
   try {
-    const [existing] = await db
-      .select({ email: accounts.email })
-      .from(accounts)
-      .where(eq(accounts.isSystemAdmin, true));
-    const { email } =
-      existing ??
-      (await recoverSystemAdmin(db, {
-        email: `system-${randomUUID().slice(0, 8)}@example.test`,
-      }));
-    await signInSystemAdmin(page.context(), email);
+    await signInSystemAdmin(page.context(), admin.email);
     await page.goto("/system");
     await expect(page).toHaveURL(/\/system$/);
-    await body();
+    await body(admin);
   } finally {
-    await lock.release();
+    await removeSystemAdminRow(admin.id);
   }
 }

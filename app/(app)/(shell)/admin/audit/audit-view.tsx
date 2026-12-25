@@ -31,7 +31,8 @@ export type Row = {
   /** The member who made the change, or who did if no member did. */
   who:
     | { kind: "member"; name: string; initials: string }
-    | { kind: Exclude<ActorKind, "member"> };
+    /** `name`: which system admin, by email, on entries that say. */
+    | { kind: Exclude<ActorKind, "member">; name?: string | null };
   summary: string;
   recordKind: string;
   recordName: string;
@@ -76,7 +77,8 @@ function Who({ who, size }: { who: Row["who"]; size: 24 | 32 }) {
       </>
     );
   }
-  const { name, Icon } = NOT_A_MEMBER[who.kind];
+  const { name: kindName, Icon } = NOT_A_MEMBER[who.kind];
+  const name = who.name ?? kindName;
   return (
     <>
       <span

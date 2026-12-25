@@ -29,7 +29,6 @@ import {
   shot,
 } from "./shell-helpers";
 import { signInHeading } from "./sign-out-helpers";
-import { asSystemAdmin } from "./system-page-helpers";
 
 // A session ended on the server while the browser still holds its cookie:
 // following a link must open sign-in, not a page with nothing on it. The app
@@ -466,22 +465,6 @@ test("Confirm a signed-in member opening the calendar file of an event that does
   ).toBeVisible();
   await expect(signInHeading(page)).toHaveCount(0);
   expect(saved, "files saved").toEqual([]);
-});
-
-test("Confirm the system admin who opens a chapter page's address goes to the system pages and stays signed in", async ({
-  page,
-}) => {
-  const ended = countSessionEnded(page);
-  await asSystemAdmin(page, async () => {
-    for (const path of ["/events", "/members", "/tasks/new", "/calendar"]) {
-      await page.goto(path);
-      await expect(page, path).toHaveURL(/\/system$/);
-      await expect(signInHeading(page)).toHaveCount(0);
-    }
-    await page.goto("/system");
-    await expect(page).toHaveURL(/\/system$/);
-    expect(ended.count, "requests to /session-ended").toBe(0);
-  });
 });
 
 onboardingTest(

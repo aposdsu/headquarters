@@ -246,6 +246,21 @@ Nothing above depends on these.
 8. **At GitHub: the environment `messages-restore` (6 minutes).** For putting one damaged chat back. Make it as in step 4, with the same rule for `main` and the same three secrets. Then select **Required reviewers**, add yourself, leave **Prevent self-review** off, or you couldn't approve a run you started, and click **Save protection rules**. Easiest in the same sitting, while the key from step 3 is still on screen. Later, make a second key for it as in step 3, named `app-messages-restore`.
    - *Check:* it lists `main`, you as reviewer, and the three names. Then, once the service is online, do "The first try" in `docs/runbooks/restore-a-chat.md`.
 
+## 13. The first system admin, on the live site
+
+System admins have their own accounts, apart from members'. Make the first one once the live site is up, with your own email, not `services@`: that account is only for the outside services above and never signs in to the app. Your member account, if you have one, stays as it is, with its own password: the same email can be both. Allow 10 minutes. You need your phone with an authenticator app (such as Google Authenticator), and the chapter's password manager.
+
+1. **On your computer (3 minutes).** In the app's folder, set `DATABASE_URL` to the production database's address in the terminal (Neon, project `aposdsu-app`, **Connect**), as README.md says under "Recovering the system admin login". Then run `pnpm recover --email <your email>`. It prints a one-time password once: save it in the password manager under "<App> system admin".
+   - *Check:* it says "Created the first system admin."
+2. **Sign in (1 minute).** Open `https://app.<domain>/system/sign-in`. Type your email in **Email** and the one-time password in **Password**, and press **Sign in**.
+3. **Set up two-step sign-in (3 minutes).** The page says **Set up two-step sign-in**. On a phone, press **Add to authenticator app**. On a computer, scan the code with the authenticator app, or type the key shown. Type the app's 6-digit code in **Code** and press **Verify**.
+4. **Save your backup codes (1 minute).** On **Save your backup codes**, copy them into the password manager, tick **I've saved my backup codes**, and press **Continue**.
+   - *Check:* the **System** page opens, with **System**, **Admins**, **System admins**, **Feature switches** and **Settings** in the menu.
+5. **Add a second system admin (2 minutes, when there is one).** Open **System admins** in the menu. Under **Add a system admin**, type their email in **Email** and press **Add**. Press **Copy link** and send them the link yourself: it works once, for 7 days, and HQ doesn't email it. They open it, type a password in **New password** and **Confirm new password**, press **Set password**, then sign in at `/system/sign-in` and do steps 3 and 4.
+   - *Check:* their row says **Set up**. Each change is in the chapter's **Audit log**, naming who made it.
+
+If you ever can't sign in, another system admin presses **Reset** on your row and sends you the new link. If nobody can, run `pnpm recover --reset --email <your email>` as in step 1.
+
 ## When you're done
 
 Write your chapter's names and settings into its own copy of `docs/accounts.md`, the same day.

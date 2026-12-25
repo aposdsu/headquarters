@@ -66,8 +66,7 @@ import {
 // every signed-in member to the sign-in page, so this file runs apart from all
 // other specs. Tests that only read the settings are in two-step-sign-in.spec.ts.
 //
-// Every test takes the system admin login (asSystemAdmin holds its lock), so
-// they run one at a time, and puts the settings back to Off for admins and for
+// Every test signs in as a system admin of its own (asSystemAdmin), and puts the settings back to Off for admins and for
 // everyone, with the kinds as they were, before it ends. The member is a second
 // browser, so the system admin stays signed in.
 //

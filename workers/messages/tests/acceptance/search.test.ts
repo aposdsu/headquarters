@@ -527,20 +527,39 @@ describe("A chat of 20,000 messages", () => {
 
   /**
    * Starts a search, has something happen while it runs, and says what was
-   * found. The messages are long, so the search takes a while.
+   * found. The search is held up where it stops to let others in, after its
+   * first messages, until the change is done: it's running when the change
+   * happens however fast or slow the runner is.
    */
   async function during(
     tab: Tab,
     chatId: string,
     happens: () => Promise<unknown>,
   ) {
+    let resume!: () => void;
+    const held = new Promise<void>((resolve) => (resume = resolve));
+    // A flag, not a promise: what the object resolves goes on in the object.
+    let stopped = false;
+    const wait = scheduler.wait.bind(scheduler);
+    vi.spyOn(scheduler, "wait").mockImplementationOnce(async (ms) => {
+      stopped = true;
+      await held;
+      return wait(ms);
+    });
+
     const order: string[] = [];
     const searched = found(tab, chatId, "zebrawood").then((ids) => {
       order.push("search");
       return ids;
     });
+    for (let tries = 0; !stopped && order.length === 0; tries++) {
+      expect(tries, "the search stops to let others in").toBeLessThan(2_000);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    expect(stopped, "the search stops before it answers").toBe(true);
     await happens();
     order.push("change");
+    resume();
     const ids = await searched;
     expect(order, "it happened while the search ran").toEqual([
       "change",

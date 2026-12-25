@@ -109,6 +109,10 @@ export default {
     who: "no sign-in",
     allowed: ["signed-out", "plain"],
   },
+  "/_shell/sign-out-action.systemSignOutAction": {
+    who: "no sign-in",
+    allowed: ["signed-out", "plain"],
+  },
   "announcements.closeBanner": { who: "everyone" },
   "announcements.markPopupsSeen": { who: "everyone" },
   "bugs.bugReportStatus": { who: "everyone" },

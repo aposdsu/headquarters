@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import { accounts } from "../../server/db/schema.ts";
+import { systemAdmins } from "../../server/db/schema.ts";
 import { expect } from "../support/test";
 import { switchOn } from "../support/switches";
 import { asSystemAdmin, signInMember, test } from "./system-page-helpers";
@@ -50,7 +50,7 @@ test("Confirm a member without a grant gets not found from every system page's s
 test("Confirm a system admin who hasn't finished two-step setup gets not found from every system page's server component", async ({
   page,
 }) => {
-  await asSystemAdmin(page, async () => {
+  await asSystemAdmin(page, async (admin) => {
     const sent: Record<string, string>[] = [];
     page.on("request", (r) => {
       const h = r.headers();
@@ -77,9 +77,9 @@ test("Confirm a system admin who hasn't finished two-step setup gets not found f
     expect(await open.text()).not.toContain("NEXT_HTTP_ERROR_FALLBACK;404");
 
     await getDb()
-      .update(accounts)
+      .update(systemAdmins)
       .set({ twoFactorEnabled: false })
-      .where(eq(accounts.isSystemAdmin, true));
+      .where(eq(systemAdmins.id, admin.id));
     try {
       for (const path of PATHS) {
         // A switched-off feature's page is turned away before it renders.
@@ -99,9 +99,9 @@ test("Confirm a system admin who hasn't finished two-step setup gets not found f
       }
     } finally {
       await getDb()
-        .update(accounts)
+        .update(systemAdmins)
         .set({ twoFactorEnabled: true })
-        .where(eq(accounts.isSystemAdmin, true));
+        .where(eq(systemAdmins.id, admin.id));
     }
   });
 });

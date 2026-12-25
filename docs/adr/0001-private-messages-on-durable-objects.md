@@ -40,8 +40,8 @@ Cloudflare's free plan, checked 2026-12-22 ("Sources"):
 | Processor time, one object | 30 seconds for each request |
 | Processor time, the Worker in front | 10 ms for each request, 100,000 requests a day |
 
-- The daily limits are for the whole account and start again at 00:00 UTC (4:00 PM Pacific in winter, 5:00 PM in summer). Past one, operations "may fail with an error".
-- **What counts as a request:** opening a connection, a call to an object, and an alarm. Messages coming in over a connection are billed 20 to 1, and messages going out are free. The pages call the 20 to 1 rule billing-only and don't say which count the free cut-off uses. The load test ticket finds out.
+- The daily limits are for the whole account and start again at 00:00 UTC (4:00 PM Pacific in winter, 5:00 PM in summer). Past one, operations "may fail with an error". What was seen is under "What the daily limits did".
+- **What counts as a request:** opening a connection, a call to an object, and an alarm. Messages coming in over a connection are billed 20 to 1, and messages going out are free. The pages call the 20 to 1 rule billing-only. Not settled by the limits run (see "What the daily limits did").
 - **What counts as a row written:** each row added, changed or deleted, each index entry that changes, and each `setAlarm`.
 - An object that's idle and able to hibernate isn't charged run time, and its connections stay open. Timers and the ordinary WebSocket API stop it hibernating.
 
@@ -83,7 +83,7 @@ This is the first ticket once the service can send, list and catch up. It brough
 - **The test:** 150 connections, 10 messages a second for 5 minutes, to a mix of small chats and one with everybody in it, with everyone reading.
 - **It passes if** no message is lost or doubled, 95% arrive within 300 ms, nothing hits a processor or memory limit, and the rows written match this record's count for a message.
 - **Where:** first on an engineer's computer, then on a throwaway copy on Cloudflare that the test makes and removes. That's done before any member has messages, because it uses the account's daily allowance.
-- **The same throwaway copy** settles two facts on one day: whether the daily cut-off counts 20 to 1, and the exact error Cloudflare gives at a limit.
+- **The same throwaway copy** settles two facts on one day: whether the daily cut-off counts 20 to 1, and the exact error Cloudflare gives at a limit. Both are settled below.
 
 **Measured on 2026-12-23, on an engineer's computer** (Windows, `wrangler dev`, with other work running beside it). It passed:
 
@@ -97,9 +97,32 @@ This is the first ticket once the service can send, list and catch up. It brough
 - It read 1,649,181 rows. Each message looks up everyone who has a tab open, 2 rows each, so rows read grow with the people connected and not with how long a chat is.
 - A list used to read every message sent since someone went, or before they came: 20,009 and 10,013 rows with 5,000 messages. Each person's place now keeps the first and last numbers they can read, and a list reads fewer than 60 rows for such a chat.
 - Two earlier full runs, with more builds and tests running on that computer, passed with 121 ms and 258 ms.
-- This computer enforces none of Cloudflare's limits on processor time or memory. The run on Cloudflare is still to come, and with it the two facts above.
+- This computer enforces none of Cloudflare's limits on processor time or memory. The run on Cloudflare came next, below.
+
+**Measured on 2026-12-24 Pacific (2026-12-25 UTC), on a throwaway copy on Cloudflare** ([the full run](https://github.com/aposdsu/headquarters/actions/runs/51691595723)). It passed:
+
+| | Asked for | Found |
+|---|---|---|
+| Messages lost or doubled | None | None of 231,900 deliveries, none to the wrong person |
+| Time to arrive, 95% | 300 ms | 90 ms |
+| Rows written | Within a fifth of the plan | 27,296 against 25,966 planned |
+| Lists and searches during it | 20 and 20 | 20 of 20 and 20 of 20 |
+| Errors | None | None |
+
+An earlier run (51691062193) never reached the copy: Cloudflare answered "Page not found" a moment after the copy's status page had answered, while the new copy was still reaching every server. It used none of the day's limits. One object carries the chapter, so the fallback below isn't needed.
 
 **If it fails:** one hub object for lists, connections and who's online, and one object for each chat's messages. That's about 12,000 requests on a busy day. HQ, the contract and the screens don't change, only the inside of the Worker. That's why everything outside the Worker can be built before the test has passed.
+
+### What the daily limits did
+
+**Measured on 2026-12-24 Pacific (2026-12-25 UTC), on a throwaway copy on Cloudflare** ([the limits run](https://github.com/aposdsu/headquarters/actions/runs/51693270985), [the error while blocked](https://github.com/aposdsu/headquarters/actions/runs/51710129502)). The limits run came after the load run, before any member had messages, because it uses the account's day.
+
+- **Whether messages over connections count one for one isn't settled.** 110,000 small messages over 100 connections were all answered in 24 seconds, with no connection closed. But the same run's rows past the limit were all answered too, because the cut-off comes late, so this doesn't show how the cut-off counts them. A busy day is planned for as before.
+- **The cut-off comes late.** The load run and the limits run wrote about 184,000 rows for the day against 100,000, and every write was answered with no error until about 00:24 UTC. Cloudflare's email came at 02:32 UTC. A day can go well past the limit before Messages stops.
+- **What stops isn't settled.** The email says requests that write rows return errors. The error run got a 503 for a call that runs no SQL and for a write alike, and the connection it opened was the Worker's own pause socket, not one to the object. So whether reading still works, and whether an object can start, wasn't shown.
+- **The exact error:** a call and a write to the object got a 503 with `Error: Exceeded allowed rows read or written in Durable Objects free tier.` HQ's own call got 503 with `{"ok":false,"pausedUntil":1798243200000}`, which is 2026-12-26 00:00 UTC, the reset time in Cloudflare's email. The Worker's check recognises this wording without a change.
+- **Cloudflare emails the account** when it happens: "Service requests are temporarily blocked. You have exceeded the daily Durable Objects free tier limit of 100,000 rows_written. Durable Objects requests that incur rows_written will return errors until the limit resets on 2026-12-26 at 00:00:00 UTC." It came at 6:32 PM Pacific on December 24.
+- **It stops for everyone at once** until 00:00 UTC. The previews' and live copies share the account.
 
 ### What is stored where
 
@@ -339,7 +362,7 @@ The copy holds **every** chat, so it never goes on anyone's computer. The restor
 
 Counts are kept in memory and on the connection, and saved at most every 25, so counting doesn't cost a row for each message. They're saved too when a member's last connection closes, so connecting again doesn't start them over. A crash can let someone have up to 25 more. These stop mistakes and ordinary abuse. They don't stop a deliberate flood by several people; the answer to that is turning off sending, or the switch.
 
-Cloudflare's pages don't say what it answers past a daily limit. Two public reports have "Exceeded allowed duration in Durable Objects free tier." (seen 2026-12-23), so the service takes an error of that shape about duration, requests or rows for a daily limit, in one place, until the limits run on Cloudflare has shown the real one. Full storage isn't one: it doesn't start again each day. Whatever looks like a limit is logged in Cloudflare's own words, so the real wording can be learned. Its pages do say that past the limit for rows an object can't start at all, so the Worker in front tells tabs about the pause when the object can't.
+Cloudflare's pages don't say what it answers past a daily limit. On 2026-12-24 Pacific it answered "Exceeded allowed rows read or written in Durable Objects free tier." (above). Two public reports have the same sentence about duration, so the service takes an error of that shape about duration, requests or rows for a daily limit, in one place. Full storage isn't one: it doesn't start again each day. Whatever looks like a limit is logged in Cloudflare's own words, so the real wording can be learned. Its pages do say that past the limit for rows an object can't start at all, so the Worker in front tells tabs about the pause when the object can't.
 
 ### Staying inside the free plan
 
@@ -375,7 +398,7 @@ An estimate for a busy day, not a measurement: 100 members, 1,600 messages, 1,50
 - **A poll everyone answers** (counted 2026-12-24): 70 people voting within minutes, all with HQ open, write 140 rows (0.1%) and read about 18,000 (0.4%), because each vote has the poll's votes read once, and a few rows for each person looking. They cost 4 requests and 4,900 sends, which are free. A vote that moves writes one row, and the same one again none. Rows read grow with the square of the people, so 150 of them, all online, read about 80,000 (1.6%). `workers/messages/tests/unit/polls.test.ts` counts it. When a voter's account is erased, their votes go at once and their polls are counted again five a minute, about 4,000 rows each time with 150 online.
 - **Rows read by the rest:** about 900,000 (18%), because lists are worked out and not stored. **Run time:** under 10%, and at most 85% if the object never slept.
 - **At three times a busy day:** 15% of requests, 63% of rows written, 54% of rows read. Seen, typing and who's online are on top of that: 1.4% of requests, and 102% of rows read if everyone were that busy, which would go past what's free.
-- **If the daily cut-off turns out to count every incoming message,** a busy day is about 41% of requests. Twice that still fits, and three times doesn't.
+- **If the daily cut-off counts every incoming message,** a busy day is about 41% of requests. Twice that still fits, and three times doesn't. The limits run didn't settle it.
 - **Stored:** 240,000 short messages took 40 MB in a local test, so a year is well under the 1 GB to plan for. Photos and files: about 4 GB in R2 once a year's worth is kept.
 - **Watching it:** the 6:00 am sweep reads the day before's usage from Cloudflare's GraphQL Analytics API and shows it on the System page. The alert starts on, at 60% and 80%.
 - **If free stops being enough:** Cloudflare's paid plan is $5 a month and has no daily cut-off. Moving is a choice in its dashboard, not a change to the code, and it's the client's to make.
@@ -418,7 +441,7 @@ HQ measures how Messages works, never what was said or by whom ([0015](0015-reco
 | Risk | What we do |
 |---|---|
 | One object can't carry the chapter | The load test runs before anything is deployed, and the fallback changes only the Worker |
-| The daily cut-off counts every incoming message | Measured on the throwaway copy. Pings are the first thing to slow down |
+| The daily cut-off counts every incoming message | The limits run didn't settle it. Pings are the first thing to slow down |
 | A mistake in one check shows a chat to the wrong person | One place decides, and the tests try every command as an outsider |
 | The export doesn't work on the free plan, or changes: it's new | Tried early, with Cloudflare's older recovery behind it |
 | A second small app for students to maintain | It has no packages of its own when it runs, one deploy job, and runs whole on one computer |
