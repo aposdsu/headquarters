@@ -66,7 +66,7 @@ import { solidPng } from "./test-files";
 
 needsDatabase();
 
-const gone = (thing: string) => `This ${thing} isn't in HQ anymore.`;
+const gone = (thing: string) => `This ${thing} was removed.`;
 
 const sql = async <T = { id: string }>(text: string, values: unknown[] = []) =>
   (await getDb().$client.query(text, values)).rows as T[];
@@ -709,7 +709,7 @@ test("Confirm choosing a photo keeps what was typed when someone else changed th
   await expectChangedNotice(page);
 });
 
-test("Confirm deleting a store item from its own page goes to the Store and stays, never saying it isn't in HQ anymore", async ({
+test("Confirm deleting a store item from its own page goes to the Store and stays, never saying it was removed", async ({
   context,
   page,
 }) => {
@@ -790,11 +790,7 @@ test("Confirm Edit profile for a member whose account was deleted meanwhile keep
   await deleteAccountByOfficer(member.id);
   await pressRenewing(page, button(page, "Save changes"));
 
-  await expectWhyAtTop(
-    page,
-    "This member isn't in HQ anymore.",
-    preferredName(page),
-  );
+  await expectWhyAtTop(page, "This member was removed.", preferredName(page));
   await expect(preferredName(page)).toHaveValue(typed);
   expect(
     await sql("select id from members where preferred_first_name = $1", [

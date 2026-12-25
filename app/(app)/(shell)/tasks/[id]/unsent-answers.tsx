@@ -64,8 +64,7 @@ export function ClosedFirst({
       );
       toast.success("Copied.");
     } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't copy your answers. Try again.");
+      toast.error("Couldn't copy. Select the text instead.");
     }
   }
 

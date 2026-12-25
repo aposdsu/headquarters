@@ -125,7 +125,7 @@ const taskFields = z.object({
     .string()
     .trim()
     .min(1, "Give the task a title.")
-    .max(200, "Keep the title under 200 characters."),
+    .max(200, "Keep the title to 200 characters or fewer."),
   instructions: z
     .string()
     .trim()
@@ -207,7 +207,6 @@ async function checkHow(
     .where(eq(members.id, input.approverMemberId));
   if (!person) throw new NotFound("That person");
   if (!can(await loadAccess(tx, person.id), "approve-form-answers")) {
-    // Placeholder copy, not yet worded by the designer.
     throw new InvalidInput(
       "approverMemberId",
       "Choose someone who can approve form answers.",
@@ -679,12 +678,9 @@ export const describeAudienceChange = defineRead({
 // sends their answers once, then again as often as they like until the answers
 // are approved or the task closes.
 
-// Placeholder copy, not yet worded by the designer.
-const TOO_LONG = "Keep it under 500 characters.";
-// Placeholder copy, not yet worded by the designer.
-const TOO_LONG_TITLE = "Keep the title under 200 characters.";
-// Placeholder copy, not yet worded by the designer.
-const UPLOAD_AGAIN = "HQ no longer has this file. Choose it again.";
+const TOO_LONG = "Keep it to 500 characters or fewer.";
+const TOO_LONG_TITLE = "Keep the title to 200 characters or fewer.";
+const UPLOAD_AGAIN = "The app no longer has this file. Choose it again.";
 
 const sectionInput = z.object({
   // Chosen by the editor, so questions and branches can name a new section.
@@ -1484,7 +1480,6 @@ export const sendBackSubmission = defineAction({
     note: z
       .string()
       .trim()
-      // Placeholder copy, not yet worded by the designer.
       .min(1, "Say what needs to change.")
       .max(500, TOO_LONG),
   }),

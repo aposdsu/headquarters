@@ -110,7 +110,7 @@ test("Confirm Change email shows its errors under the fields: the wrong password
   await expect(page.getByText("That's not your password.")).toBeVisible();
   await sendLink(page, other.email);
   await expect(
-    page.getByText("Another HQ account uses that address."),
+    page.getByText("Another account uses that address."),
   ).toBeVisible();
   await sendLink(page, m.email);
   await expect(page.getByText("That's already your email.")).toBeVisible();
@@ -168,6 +168,11 @@ test("Confirm an officer changes a member's sign-in email from the profile menu:
   ).toBeVisible();
   await expect(
     theirPage.getByText(`You sign in with ${address} now.`),
+  ).toBeVisible();
+  await expect(
+    theirPage
+      .getByRole("link", { name: "Continue to APO App" })
+      .or(theirPage.getByRole("button", { name: "Continue to APO App" })),
   ).toBeVisible();
   await theirs.close();
 });
@@ -317,4 +322,21 @@ test("Confirm a member whose profile shows another email than they sign in with 
   await expect(page.getByText(m.email).first()).toBeVisible();
   await expect(page.getByText(m.shown)).toHaveCount(0);
   expect(await m.queued()).toBe(before);
+});
+
+test("Confirm the officer's dialog for a member with Google sign-in connected says Google is disconnected first, when the link is opened", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeChanger(t);
+  const m = await makeWithPassword(`GoogOfficer${t}`);
+  await connectGoogle(m.accountId);
+  await signIn(context, officer.email);
+  const dialog = await openChangeDialog(page, m.id);
+  await expect(
+    dialog.getByText(
+      /When Pat opens the link, Google sign-in is disconnected first, because a connected Google account must use the sign-in email\./,
+    ),
+  ).toBeVisible();
 });

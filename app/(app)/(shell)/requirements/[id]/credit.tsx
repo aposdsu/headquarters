@@ -18,7 +18,7 @@ import { SearchField } from "@/components/ui/search-field";
 import { parseDuration } from "@/lib/duration";
 import { saidKeptFirst } from "@/lib/kept-first";
 import type { RequirementColor } from "@/lib/requirement-colors";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, couldnt } from "@/lib/utils";
 import type { Kind } from "@/server/requirements";
 import { addCreditByHand, removeCredit } from "../actions";
 import { capFigure } from "../figures";
@@ -110,7 +110,6 @@ export function AddCredit({
     event.preventDefault();
     if (saving) return;
     const found = {
-      // Placeholder copy, not yet worded by the designer.
       member: memberId ? undefined : "Choose a member.",
       amount:
         value === null
@@ -158,9 +157,8 @@ export function AddCredit({
       } else {
         throw new Error(result.error);
       }
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't add credit. Try again.");
+    } catch (error) {
+      toast.error(couldnt("add the credit", error));
     }
     setSaving(false);
   }
@@ -511,9 +509,8 @@ function DeleteCredit({
       if (!result.ok) throw new Error(result.error);
       toast.success("Deleted.");
       onDone();
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't delete the credit. Try again.");
+    } catch (error) {
+      toast.error(couldnt("delete the credit", error));
     }
     setDeleting(false);
   }
