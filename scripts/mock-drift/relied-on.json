@@ -1,0 +1,112 @@
+{
+  "services": [
+    {
+      "name": "gmail",
+      "page": "docs/services/gmail.md",
+      "description": { "url": "https://www.googleapis.com/discovery/v1/apis/gmail/v1/rest", "kind": "discovery" },
+      "relies": [
+        { "what": "send an email", "method": "POST", "path": "gmail/v1/users/{userId}/messages/send", "scopes": ["https://www.googleapis.com/auth/gmail.send"], "sends": ["raw"], "reads": ["id"], "example": "server/mocks/answers/gmail/send-accepted.json" },
+        { "what": "find bounce notices and a sent email", "method": "GET", "path": "gmail/v1/users/{userId}/messages", "scopes": ["https://www.googleapis.com/auth/gmail.readonly"], "sends": ["q", "includeSpamTrash", "maxResults", "pageToken"], "reads": ["messages", "nextPageToken", "resultSizeEstimate"], "example": "server/mocks/answers/gmail/list-empty.json" },
+        { "what": "read one message", "method": "GET", "path": "gmail/v1/users/{userId}/messages/{id}", "scopes": ["https://www.googleapis.com/auth/gmail.readonly"], "sends": ["format"], "reads": ["id", "threadId", "labelIds", "internalDate", "payload.headers", "payload.body", "payload.parts"] },
+        { "what": "read an attachment", "method": "GET", "path": "gmail/v1/users/{userId}/messages/{messageId}/attachments/{id}", "scopes": ["https://www.googleapis.com/auth/gmail.readonly"], "reads": ["data"] }
+      ]
+    },
+    {
+      "name": "calendar",
+      "page": "docs/services/chapter-calendars.md",
+      "description": { "url": "https://www.googleapis.com/discovery/v1/apis/calendar/v3/rest", "kind": "discovery" },
+      "relies": [
+        { "what": "make a calendar", "method": "POST", "path": "calendars", "reads": ["id"], "example": "server/mocks/answers/calendar/calendar-made.json" },
+        { "what": "make an event", "method": "POST", "path": "calendars/{calendarId}/events", "sends": ["sendUpdates"], "reads": ["id", "etag", "status"] },
+        { "what": "read an event", "method": "GET", "path": "calendars/{calendarId}/events/{eventId}", "reads": ["id", "etag", "status", "attendees"] },
+        { "what": "list events", "method": "GET", "path": "calendars/{calendarId}/events", "sends": ["maxResults", "pageToken", "syncToken"], "reads": ["items", "nextPageToken", "nextSyncToken"], "example": "server/mocks/answers/calendar/list-empty-page-with-more.json" },
+        { "what": "change an event", "method": "PATCH", "path": "calendars/{calendarId}/events/{eventId}", "sends": ["sendUpdates"] },
+        { "what": "replace an event", "method": "PUT", "path": "calendars/{calendarId}/events/{eventId}", "sends": ["sendUpdates"] },
+        { "what": "delete an event", "method": "DELETE", "path": "calendars/{calendarId}/events/{eventId}", "sends": ["sendUpdates"] },
+        { "what": "move an event", "method": "POST", "path": "calendars/{calendarId}/events/{eventId}/move", "sends": ["destination", "sendUpdates"] },
+        { "what": "who can read a calendar", "method": "GET", "path": "calendars/{calendarId}/acl", "reads": ["items"] },
+        { "what": "let someone read a calendar", "method": "POST", "path": "calendars/{calendarId}/acl", "sends": ["role", "scope"] },
+        { "what": "take a rule away", "method": "DELETE", "path": "calendars/{calendarId}/acl/{ruleId}" }
+      ]
+    },
+    {
+      "name": "members-calendars",
+      "page": "docs/services/members-calendars.md",
+      "description": { "url": "https://www.googleapis.com/discovery/v1/apis/calendar/v3/rest", "kind": "discovery" },
+      "relies": [
+        { "what": "list the calendars a member has", "method": "GET", "path": "users/me/calendarList", "scopes": ["https://www.googleapis.com/auth/calendar.calendarlist.readonly"], "reads": ["items", "nextPageToken"] },
+        { "what": "read a member's events", "method": "GET", "path": "calendars/{calendarId}/events", "scopes": ["https://www.googleapis.com/auth/calendar.events.readonly"], "sends": ["pageToken", "syncToken"], "reads": ["items", "nextPageToken", "nextSyncToken"] },
+        { "what": "write a copy of an event", "method": "PUT", "path": "calendars/{calendarId}/events/{eventId}", "scopes": ["https://www.googleapis.com/auth/calendar.events.owned"] }
+      ]
+    },
+    {
+      "name": "drive",
+      "page": "docs/services/drive.md",
+      "description": { "url": "https://www.googleapis.com/discovery/v1/apis/drive/v3/rest", "kind": "discovery" },
+      "relies": [
+        { "what": "start an upload", "method": "POST", "path": "/upload/drive/v3/files", "scopes": ["https://www.googleapis.com/auth/drive.file"], "sends": ["uploadType"] },
+        { "what": "read a file's details", "method": "GET", "path": "files/{fileId}", "scopes": ["https://www.googleapis.com/auth/drive.file"], "sends": ["fields", "supportsAllDrives"], "reads": ["id", "name", "mimeType", "owners", "driveId", "appProperties", "trashed"], "example": "server/mocks/answers/drive/file-in-someones-drive.json" },
+        { "what": "let anyone with the link see it", "method": "POST", "path": "files/{fileId}/permissions", "scopes": ["https://www.googleapis.com/auth/drive.file"], "sends": ["type", "role"] },
+        { "what": "change or trash a file", "method": "PATCH", "path": "files/{fileId}", "scopes": ["https://www.googleapis.com/auth/drive.file"], "sends": ["trashed", "appProperties"] }
+      ]
+    },
+    {
+      "name": "google-sign-in",
+      "page": "docs/services/google-sign-in.md",
+      "description": { "url": "https://accounts.google.com/.well-known/openid-configuration", "kind": "fields" },
+      "relies": [
+        { "what": "where Google's sign-in, token, user and revoke requests go", "reads": ["authorization_endpoint", "token_endpoint", "userinfo_endpoint", "revocation_endpoint", "scopes_supported"] }
+      ]
+    },
+    {
+      "name": "github",
+      "page": "docs/services/github.md",
+      "description": { "url": "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.2022-11-28.json", "kind": "openapi" },
+      "relies": [
+        { "what": "find the App's installation", "method": "GET", "path": "/repos/{owner}/{repo}/installation", "reads": ["id"], "example": "server/mocks/answers/github/installation.json" },
+        { "what": "get an installation token", "method": "POST", "path": "/app/installations/{installation_id}/access_tokens", "reads": ["token"], "example": "server/mocks/answers/github/token.json" },
+        { "what": "look for a report with the mark", "method": "GET", "path": "/repos/{owner}/{repo}/issues", "sends": ["labels", "state", "per_page"], "reads": ["number", "html_url", "body"] },
+        { "what": "file a report", "method": "POST", "path": "/repos/{owner}/{repo}/issues", "sends": ["title", "body", "labels"], "reads": ["number", "html_url"], "example": "server/mocks/answers/github/issue-filed.json" }
+      ]
+    },
+    {
+      "name": "neon",
+      "page": "docs/services/neon.md",
+      "description": { "url": "https://neon.com/api_spec/release/v2.json", "kind": "openapi" },
+      "relies": [
+        { "what": "this period's usage", "method": "GET", "path": "/projects/{project_id}", "reads": ["project.compute_time_seconds", "project.data_transfer_bytes", "project.consumption_period_start", "project.consumption_period_end"], "example": "server/mocks/answers/neon/project.json" }
+      ]
+    },
+    {
+      "name": "qstash",
+      "page": "docs/services/qstash.md",
+      "description": { "url": "https://upstash.com/docs/qstash/openapi.yaml", "kind": "openapi" },
+      "relies": [
+        { "what": "send a message", "method": "POST", "path": "/v2/publish/{destination}", "sends": ["Upstash-Delay", "Upstash-Deduplication-Id"], "reads": ["messageId"], "example": "server/mocks/answers/qstash/publish-accepted.json" },
+        { "what": "set the daily schedule", "method": "POST", "path": "/v2/schedules/{destination}" },
+        { "what": "list schedules", "method": "GET", "path": "/v2/schedules" },
+        { "what": "remove a schedule", "method": "DELETE", "path": "/v2/schedules/{scheduleId}" }
+      ]
+    },
+    {
+      "name": "r2",
+      "page": "docs/services/r2.md",
+      "description": { "url": "https://raw.githubusercontent.com/boto/botocore/master/botocore/data/s3/2006-03-01/service-2.json", "kind": "botocore" },
+      "relies": [
+        { "what": "put a file", "method": "PUT", "path": "/{Bucket}/{Key+}" },
+        { "what": "read a file", "method": "GET", "path": "/{Bucket}/{Key+}", "sends": ["Range"] },
+        { "what": "is it there, and how big", "method": "HEAD", "path": "/{Bucket}/{Key+}", "reads": ["ContentLength"] },
+        { "what": "delete a file", "method": "DELETE", "path": "/{Bucket}/{Key+}" },
+        { "what": "list every name", "method": "GET", "path": "/{Bucket}?list-type=2", "sends": ["ContinuationToken"], "reads": ["Contents", "NextContinuationToken", "IsTruncated"] }
+      ]
+    }
+  ],
+  "rereads": [
+    { "name": "web-push", "page": "docs/services/web-push.md", "everyDays": 90 },
+    { "name": "posthog", "page": "docs/services/posthog.md", "everyDays": 90 },
+    { "name": "vercel", "page": "docs/services/vercel.md", "everyDays": 90 },
+    { "name": "github-actions", "page": "docs/services/github-actions.md", "everyDays": 90 },
+    { "name": "better-auth", "page": "docs/services/better-auth.md", "everyDays": 90 },
+    { "name": "cloudflare-messages", "page": "docs/services/cloudflare-messages.md", "everyDays": 90 }
+  ]
+}
