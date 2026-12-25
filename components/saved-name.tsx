@@ -30,7 +30,7 @@ function useSavedName(fallback: string): string {
 }
 
 export function SavedName({ fallback }: { fallback: string }) {
-  return <>{useSavedName(fallback)}</>;
+  return <span>{useSavedName(fallback)}</span>;
 }
 
 export function SavedTabTitle({
