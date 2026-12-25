@@ -43,6 +43,7 @@ const PINNED = new Date("2027-02-10T20:00:00Z");
 const PERMISSION = "change-chapter-settings";
 const KEYS = [
   "name",
+  "appName",
   "timeZone",
   "color",
   "logoFileKey",
@@ -126,16 +127,40 @@ describe("Defaults", () => {
     ).not.toThrow();
   });
 
-  it("Confirm the name is shown as '[name] App'", async () => {
+  it("Confirm the app name is shown whole, with nothing added", async () => {
     const { appName, CHAPTER_SETTING_DEFAULTS } = await load(
       "@root/server/chapter-settings.ts",
     );
+    expect(CHAPTER_SETTING_DEFAULTS.appName).toBe("Chapter App");
     expect(
-      appName({ ...CHAPTER_SETTING_DEFAULTS, name: "Delta Chapter" }),
-    ).toBe("Delta Chapter App");
-    expect(appName(CHAPTER_SETTING_DEFAULTS)).toBe(
-      `${CHAPTER_SETTING_DEFAULTS.name} App`,
+      appName({ ...CHAPTER_SETTING_DEFAULTS, appName: "Delta Hub" }),
+    ).toBe("Delta Hub");
+    expect(appName(CHAPTER_SETTING_DEFAULTS)).toBe("Chapter App");
+  });
+
+  it("Confirm a database that saved only the older name reads the app name as '[name] App'", async () => {
+    const w = await world();
+    const s = await load("@root/server/db/schema.ts");
+    const { getChapterSettings } = await load(
+      "@root/server/chapter-settings.ts",
     );
+    await w.db
+      .insert(s.chapterSettings)
+      .values({ name: "name", value: "Delta Chapter" });
+    expect((await getChapterSettings(w.db)).appName).toBe("Delta Chapter App");
+  });
+
+  it("Confirm a saved app name wins over the older name", async () => {
+    const w = await world();
+    const s = await load("@root/server/db/schema.ts");
+    const { getChapterSettings } = await load(
+      "@root/server/chapter-settings.ts",
+    );
+    await w.db.insert(s.chapterSettings).values([
+      { name: "name", value: "Delta Chapter" },
+      { name: "appName", value: "Delta Hub" },
+    ]);
+    expect((await getChapterSettings(w.db)).appName).toBe("Delta Hub");
   });
 
   it("Confirm nothing specific to this chapter is written in the defaults or the settings code", async () => {
