@@ -10,8 +10,8 @@ import { cn, within15s } from "@/lib/utils";
 import { confirm } from "./actions";
 
 // "Confirm it's you": a code from your authenticator app, or a backup code,
-// before changing another system admin's sign-in. Never your password, which
-// could be mistaken for one being set for the other person.
+// before adding a system admin or changing another one's sign-in. Never your
+// password, which could be mistaken for one being set for the other person.
 
 export const TOO_MANY_CODES =
   "Too many wrong codes. Wait 15 minutes and try again.";
@@ -48,12 +48,15 @@ export function ConfirmItsYou({
   onConfirmed,
   onTooMany,
   onClose,
+  why = "Changing another system admin's sign-in needs a code from your authenticator app first.",
 }: {
   /** The code was right: until when it isn't asked again. */
   onConfirmed: (until: string) => void;
   /** Every code is refused for now: the page says why. */
   onTooMany: () => void;
   onClose: () => void;
+  /** What needs it, under the title. */
+  why?: string;
 }) {
   const [kind, setKind] = useState<Kind>("app");
   const [code, setCode] = useState("");
@@ -103,7 +106,7 @@ export function ConfirmItsYou({
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent
         title="Confirm it's you"
-        description="Changing another system admin's sign-in needs a code from your authenticator app first."
+        description={why}
         changed={false}
         onInteractOutside={(e) => busy && e.preventDefault()}
         onEscapeKeyDown={(e) => busy && e.preventDefault()}

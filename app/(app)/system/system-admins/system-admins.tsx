@@ -32,8 +32,8 @@ import {
 } from "./actions";
 import { ConfirmItsYou, TOO_MANY_CODES } from "./confirm-its-you";
 
-// The System admins list: everyone's row, with resetting, removing and new
-// setup links for the others behind Confirm it's you. The words outside the
+// The System admins list: everyone's row, with adding, and resetting, removing
+// and new setup links for the others, behind Confirm it's you. The words outside the
 // menu and its confirmations are placeholder copy, still to be worded by the
 // Designer Agent.
 
@@ -214,6 +214,8 @@ export function SystemAdmins({
         ))}
       </Box>
       <AddSystemAdmin
+        confirmed={until !== null}
+        onConfirmed={setUntil}
         onAdded={(made) => {
           setFlash(undefined);
           setShown(made);
@@ -299,25 +301,49 @@ function SetupLinkShown({ shown }: { shown: ShownLink }) {
   );
 }
 
+// Placeholder copy, for the Designer Agent to word.
+const WHY_ADDING =
+  "Adding a system admin needs a code from your authenticator app first.";
+
+/** Adding someone gives them a full system admin login, so it's behind
+ * Confirm it's you too: otherwise anyone at an unlocked computer could add
+ * themself, pass it with their own code, and lock the others out. */
 function AddSystemAdmin({
+  confirmed,
+  onConfirmed,
   onAdded,
   onFlash,
 }: {
+  /** Whether this session did Confirm it's you in the last 15 minutes. */
+  confirmed: boolean;
+  /** Until when, or null once the server says it ran out. */
+  onConfirmed: (until: string | null) => void;
   onAdded: (made: ShownLink) => void;
   onFlash: (message: string) => void;
 }) {
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (busy) return;
+    if (!confirmed) return setAsking(true);
+    await save();
+  }
+
+  async function save() {
     setBusy(true);
     const result = await within15s(add({ email })).catch(() => null);
     setBusy(false);
     if (!result) return onFlash(OFFLINE);
+    if (!result.ok && result.error === "not-confirmed") {
+      // The 15 minutes ran out since the page last knew.
+      onConfirmed(null);
+      return setAsking(true);
+    }
     if (result.ok) {
       setEmail("");
       setError(undefined);
@@ -361,6 +387,21 @@ function AddSystemAdmin({
           Add
         </Button>
       </EarlyForm>
+      {asking && (
+        <ConfirmItsYou
+          why={WHY_ADDING}
+          onConfirmed={(until) => {
+            setAsking(false);
+            onConfirmed(until);
+            void save();
+          }}
+          onTooMany={() => {
+            setAsking(false);
+            onFlash(TOO_MANY_CODES);
+          }}
+          onClose={() => setAsking(false)}
+        />
+      )}
     </section>
   );
 }
