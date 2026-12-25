@@ -215,8 +215,8 @@ window.QA = (function () {
     ['new', 'Shared files: nothing yet', 'The empty state “No shared files yet” under the green Add file.', 'files', null, 'phone'],
     ['new', 'Blog: no posts', '“No posts yet” with Write a post; no Archive box; Your drafts holds nothing.', 'blog', null, 'desktop'],
     ['new', 'Blog: no posts, Filter on a phone', 'The filter sheet has no Month select.', 'blog', { rs: { blog: { overlay: 'filter' } } }, 'phone'],
-    ['new', 'Stored files: nearly empty', 'Five records: the logo, the admin’s photo and three backups; most kinds at 0; the meter says “1.8 MB of 10 GB”, never “0.00 GB”.', 'sys:files', null, 'phone'],
-    ['new', 'System page: small file storage', 'File storage’s Files stored meter says “1.8 MB of 10 GB”.', 'sys:system', null, 'desktop']
+    ['new', 'Stored files: nearly empty', 'Five records: the logo, the admin’s photo and three backups; most kinds at 0; the meter says “600 KB of 10 GB”, never “0.00 GB”.', 'sys:files', null, 'phone'],
+    ['new', 'System page: small file storage', 'File storage’s Files stored meter says “600 KB of 10 GB”.', 'sys:system', null, 'desktop']
   ]);
   add('Forms and dialogs', [
     ['edge', 'New announcement: every error at once', 'Banner and pop-up sections open; the flash “Fix 5 problems before posting.” lists each; no text (“Write the announcement before posting it.”), no account type ticked, a 128-character banner, no Until date, no pop-up title.', 'announcement-form', { rs: { 'announcement-form': { errs: true, bn: true, pop: true, aud: 'types', types: '' } } }, 'desktop'],

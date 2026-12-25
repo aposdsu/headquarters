@@ -3397,7 +3397,8 @@
 /* The tablet rail is 96px so every name fits on one line, "Requirements" and "What I owe" included (Kingsley, 2026-12-09). */
 .app-ui .rail { width: 96px; }
 .app-ui .rail-item { white-space: nowrap; }
-.app-ui .rail-item.two span { white-space: normal; text-align: center; } /* the system admin's "Feature switches": two lines, inside the item */
+.app-ui .rail-item.two { height: 76px; } /* a two-word name on two lines, with the same space above and below as the others */
+.app-ui .rail-item.two span { white-space: normal; text-align: center; }
 
 /* The app bar's bell matches the desktop sidebar's (Kingsley, 2026-12-09): an invisible 32px icon button, its count in a 16px badge over
    the top right corner with a 2px ring in the app bar's colour. The 44px tap area stays. */

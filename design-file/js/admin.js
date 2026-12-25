@@ -567,6 +567,11 @@
     if (id === 'sys') return [U.av(null, size, { icon: 'shield' }), 'Morgan Ellis', 'System admin']; // a system admin by name, marked as one
     return [U.av(who(id), size), nm(id)];
   }
+  // Only the exception is marked: a system admin in the chapter's log, an admin in the system admins' log.
+  function auditTag(st, id, size) {
+    var w = auditWho(id, size); if (!st.sys) return w;
+    return id.indexOf('sys:') === 0 ? [w[0], w[1]] : /^(app|dev)$/.test(id) ? w : [w[0], w[1], 'Admin'];
+  }
   // st.filtered ; st.empty ; st.nomatch ; st.loading ; st.overlay: filter | dates ; st.failed
   S.audit = function (ctx, st) {
     st = st || {};
@@ -574,10 +579,10 @@
     var d = !isP(ctx), rows = st.sys ? (st.filtered ? st.rows.filter(function (a) { return a[0] === 'sys:Sam Okafor'; }) : st.rows) : st.filtered ? AUDIT_PR : AUDIT, // the table and its filters on tablet and desktop, rows on phones
       total = st.sys ? (st.filtered ? rows.length : 64) : st.filtered ? 38 : 2184, kindV = st.nomatch ? (st.sys ? 'Stored files' : 'Money') : 'All changes';
     var pAv = function () { return st.sys ? U.av(null, 24, { icon: 'shield' }) + '<span>Sam Okafor</span>' : U.av(who('pr'), 24) + '<span>Priya Raman</span>'; };
-    var head = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Audit log' + (st.testers ? ' ' + U.lbl('', 'Testing') : '') + '</h1><div class="ph-sub">' + (st.sys ? 'Every change to the app’s settings, feature switches, admins and system admins, newest first. Times are Pacific time.' : 'Every change in HQ, newest first. Times are Pacific time.') + '</div></div></div>';
+    var head = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Audit log' + (st.testers ? ' ' + U.lbl('', 'Testing') : '') + '</h1><div class="ph-sub">' + (st.sys ? 'Every change to the app’s settings, feature switches, admins, system admins and stored files, newest first, in Pacific time. Changes inside the chapter are in the chapter’s own audit log.' : 'Every change in HQ, newest first. Times are Pacific time.') + '</div></div></div>';
     var filters;
     if (d) {
-      var person = st.filtered ? '<div class="inp ad-f1"><span class="v" style="gap:8px">' + pAv() + '</span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear person', size: 'md' }) + '</div>' : U.input({ icon: 'search', ph: 'Person', cls: 'ad-f1' });
+      var person = st.filtered ? '<div class="inp ad-f1"><span class="v" style="gap:8px">' + pAv() + '</span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear person', size: 'md' }) + '</div>' : U.input({ icon: 'search', ph: 'Search by person', aria: 'Search by person', cls: 'ad-f1' });
       filters = '<div class="ad-filters">' + person + U.input({ value: kindV, select: true, cls: 'ad-f2' }) + U.input({ value: st.overlay === 'dates' ? 'Choose dates…' : st.filtered ? 'Last 7 days' : 'Any time', select: true, cls: 'ad-f3', }) + (st.overlay === 'dates' ? U.input({ value: 'Mar 1, 2027', aria: 'From', style: 'width:140px;flex:none' }) + U.input({ value: 'Mar 15, 2027', aria: 'To', style: 'width:140px;flex:none' }) : '') + (st.filtered ? '<a href="#" data-act="rs:audit:filtered:false">Clear filters</a>' : '') + '</div>';
     } else {
       filters = '<div class="ad-filters">' + '<button type="button" class="btn lg" data-act="rs:audit:overlay:filter">' + I('sliders-horizontal', 16) + '<span>Filter</span>' + (st.filtered ? U.counter(st.nomatch ? 3 : 2) : '') + '</button></div>' +
@@ -591,14 +596,14 @@
     else if (st.empty || st.nomatch) body = U.box({ body: st.empty ? U.emptyRow('Nothing has been recorded yet.') : U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: U.btn('Clear filters', { size: bsz(ctx), act: 'rsm:audit:nomatch=|filtered=' }) }) });
     else if (d) {
       var tr = st.loading ? [1, 2, 3, 4, 5].map(function (i) { return '<tr><td><span class="skel" style="width:80%"></span></td><td><span class="skel" style="width:70%"></span></td><td><span class="skel" style="width:' + [85, 60, 75, 55, 70][i - 1] + '%"></span></td><td><span class="skel" style="width:60%"></span></td></tr>'; }).join('')
-        : rows.map(function (a) { var w = auditWho(a[0], 24); return '<tr><td class="nw tnum">' + a[4] + '</td><td><span class="who">' + w[0] + '<span class="nw">' + esc(w[1]) + (w[2] ? ' <span class="t-small muted">' + w[2] + '</span>' : '') + '</span></span></td><td>' + esc(a[1].charAt(0).toUpperCase() + a[1].slice(1)).replace('{r}', esc(a[2])) + '</td><td>' + linkR(a) + '<div class="t-small muted">' + (a[6] ? 'Deleted' : esc(a[3])) + '</div></td></tr>'; }).join('');
-      body = U.box({ body: '<div class="tbl-wrap"><table class="tbl ad-audit"><thead><tr>' + (isD(ctx) ? '<th style="width:150px">When</th><th style="width:180px">Who</th><th>What</th><th style="width:220px">Record</th>' : '<th>When</th><th>Who</th><th>What</th><th>Record</th>') + '</tr></thead><tbody>' + tr + '</tbody></table></div>' }) +
+        : rows.map(function (a) { var w = auditTag(st, a[0], 24); return '<tr><td class="nw tnum">' + a[4] + '</td><td><span class="who">' + w[0] + '<span class="nw">' + esc(w[1]) + (w[2] ? ' <span class="t-small muted">' + w[2] + '</span>' : '') + '</span></span></td><td>' + esc(a[1].charAt(0).toUpperCase() + a[1].slice(1)).replace('{r}', esc(a[2])) + '</td><td>' + linkR(a) + '<div class="t-small muted">' + esc(a[3]) + (a[6] ? ', deleted' : '') + '</div></td></tr>'; }).join('');
+      body = U.box({ body: '<div class="tbl-wrap"><table class="tbl ad-audit"><thead><tr>' + (isD(ctx) ? '<th style="width:150px">Date</th><th style="width:180px">Person</th><th>Change</th><th style="width:220px">Record</th>' : '<th>Date</th><th>Person</th><th>Change</th><th>Record</th>') + '</tr></thead><tbody>' + tr + '</tbody></table></div>' }) +
         (st.loading ? '' : U.pager({ total: total, noAll: true }));
     } else {
       body = U.box({ body: st.loading ? U.skelRows(3) : rows.map(function (a) {
         // The whole row links to the record (a 44px target); the record's name is plain 600 text. A deleted record's row isn't a link.
-        var w = auditWho(a[0], 32), tag = a[6] ? 'div' : 'a';
-        return '<' + tag + ' class="row' + (a[6] ? '' : ' row-link') + '"' + (a[6] ? '' : ' href="#" data-go="' + recGo(a) + '"') + '>' + w[0] + '<div class="row-main"><div><b>' + esc(w[1]) + '</b>' + (w[2] ? ', ' + w[2].toLowerCase() + ',' : '') + ' ' + esc(a[1]).replace('{r}', '<b>' + esc(a[2]) + '</b>') + '</div><div class="row-meta">' + a[4] + ' · ' + (a[6] ? 'Event, deleted' : esc(a[3])) + '</div></div>' + (a[6] ? '' : I('chevron-right', 16, 'chev')) + '</' + tag + '>';
+        var w = auditTag(st, a[0], 32), tag = a[6] ? 'div' : 'a';
+        return '<' + tag + ' class="row' + (a[6] ? '' : ' row-link') + '"' + (a[6] ? '' : ' href="#" data-go="' + recGo(a) + '"') + '>' + w[0] + '<div class="row-main"><div><b>' + esc(w[1]) + '</b>' + (w[2] ? ', ' + w[2].toLowerCase() + ',' : '') + ' ' + esc(a[1]).replace('{r}', '<b>' + esc(a[2]) + '</b>') + '</div><div class="row-meta">' + a[4] + ' · ' + esc(a[3]) + (a[6] ? ', deleted' : '') + '</div></div>' + (a[6] ? '' : I('chevron-right', 16, 'chev')) + '</' + tag + '>';
       }).join('') }) + (st.loading ? '' : U.showMore({ shown: Math.min(50, total), total: total }));
     }
     var overlay = '';
@@ -635,13 +640,13 @@
     var boxes = [U.box({ title: db.box, aside: esc(db.plan), body: dbItems.map(function (mt) { return U.meterRow(mt, st.loading); }).join('') })];
     var email = gbLimit(st) ? { name: 'Emails sent today', state: 'paused', pct: 62, fig: '1,240 of 2,000', note: 'The app tries again at 3:15 PM', cost: 'Gmail isn’t taking more email from the app for now. That can last several hours.', aria: 'Emails sent today, 1,240 of 2,000, paused' } : st.fail ? { name: 'Emails sent today', state: 'fail', service: 'Gmail' } : st.emailOut ? { name: 'Emails sent today', state: 'out', pct: 82, fig: '1,640 of 2,000', note: 'Runs out around 8 PM at this pace', aria: 'Emails sent today, 1,640 of 2,000, runs out early' } : { name: 'Emails sent today', state: 'ok', pct: 6, fig: '120 of 2,000', note: 'Counted since midnight', aria: 'Emails sent today, 120 of 2,000, within limit' };
     boxes.push(U.box({ title: 'Email', aside: 'Gmail, through the sending account', body: U.meterRow(Object.assign({ what: 'Reminders, announcements and every other email the app sends. Past the limit, emails wait and go out later.' }, email), st.loading) }));
-    boxes.push(U.box({ title: 'Background jobs', aside: 'Upstash QStash free plan', body: U.meterRow({ what: 'What the app does by itself, such as sending reminders. Past the limit, that waits until it resets.', name: 'Jobs run today', state: 'ok', pct: 4, fig: '40 of 1,000', note: 'Resets at 5:00 PM', bad: st.jobsStopped ? 'Not working' : '', aria: 'Jobs run today, 40 of 1,000, within limit' }, st.loading) +
+    boxes.push(U.box({ title: 'Background jobs', aside: 'Upstash QStash free plan', body: U.meterRow({ what: 'What the app does by itself, such as sending reminders. Past the limit, some of it can run late.', name: 'Jobs run today', state: 'ok', pct: 4, fig: '40 of 1,000', note: 'Resets at 5:00 PM', bad: st.jobsStopped ? 'Not working' : '', aria: 'Jobs run today, 40 of 1,000, within limit' }, st.loading) +
       // st.jobsStopped: Upstash refuses HQ's token (DESIGN.md › Stopped work)
       (st.jobsStopped && !st.loading ? '<div class="row" style="display:block;border-top:0;padding-top:0"><div class="row-meta">Upstash has refused HQ’s token since Mar 14 at 9:20 AM. What people do in HQ still goes out at once. Reminders, waiting-list offers that run out and second tries wait until someone next saves something in HQ, or until 6:00 AM.</div><div class="row-meta ad-bad">4 jobs are waiting.</div><div class="row-meta">' + (sysadmin ? '<span class="t-mono">QSTASH_TOKEN</span> is missing or wrong in HQ’s settings on Vercel. Copy it again from Upstash, then redeploy.' : 'A setting HQ needs is missing or wrong, and only the system admin can fix it.') + '</div>' + (sysadmin ? '<div style="margin-top:8px">' + U.btn('Try now', { size: isD(ctx) ? 'sm' : 'md', act: 'toast:Working again.' }) + '</div>' : '') + '</div>' : '') }));
     // In the demo, the figure follows what the system admin deleted on Stored files (window.HQ_SF).
     // A test data set's own figure (js/testdata.js 'stored.meter'); what was deleted counts only within the same set.
     var sfSet = window.TD ? TD.active() : 'typical';
-    var sf = ctx.demo && window.HQ_SF && (window.HQ_SF.set || 'typical') === sfSet ? window.HQ_SF : window.TD ? TD.get('stored.meter', { fig: '1.4 of 10 GB', pct: 14, norec: 3 }) : { fig: '1.4 of 10 GB', pct: 14, norec: 3 };
+    var sf = ctx.demo && window.HQ_SF && (window.HQ_SF.set || 'typical') === sfSet ? window.HQ_SF : window.TD ? TD.get('stored.meter', { fig: '589 MB of 10 GB', pct: 6, norec: 3 }) : { fig: '589 MB of 10 GB', pct: 6, norec: 3 };
     // From 80% the meter says Near the limit (System page › File storage).
     var files = st.near || sf.pct >= 80 ? nearRow({ name: 'Files stored', pct: st.near ? 86 : Math.round(sf.pct), fig: st.near ? '8.6 of 10 GB' : sf.fig, note: (st.near ? 86 : Math.round(sf.pct)) + '% used', cost: 'Past 10 GB, each extra GB costs about 2 cents a month.', aria: 'Files stored, 8.6 of 10 GB, near the limit' })
       : U.meterRow({ what: 'Photos and uploads. Backups aren’t counted. Past 10 GB, each extra GB costs about 2 cents a month.', name: 'Files stored', state: 'ok', pct: sf.pct, fig: sf.fig, note: 'No monthly reset', aria: 'Files stored, ' + sf.fig + ', within limit' }, st.loading);
@@ -706,14 +711,14 @@
   };
 
   /* ================= System admin: Settings › Alerts, Uploads, Two-step sign-in, Messages (js/sysadmin.js puts them in its Settings) ================= */
-  var ALERTS = [['Database hours', 'At 50% and 80% · System admins, Advisor', true, 'At the limit, the app stops for everyone until the 1st.'], ['Emails sent today', '', false, 'At the limit, emails wait and go out later.'], ['Jobs run today', '', false, 'At the limit, reminders wait until the next day.'], ['Files stored', '', false, 'Past the limit, storage starts to cost money.'], ['Messages', 'At 60% and 80% · System admins, Advisor', true, 'At the limit, private messages stop until the next day.']];
+  var ALERTS = [['Database hours', 'At 50% and 80% · System admins, Advisor', true, 'At the limit, the app stops for everyone until the 1st.'], ['Emails sent today', '', false, 'At the limit, emails wait and go out later.'], ['Jobs run today', '', false, 'Past the limit, reminders and other timed work can run late.'], ['Files stored', '', false, 'Past the limit, storage starts to cost money.'], ['Messages', 'At 60% and 80% · System admins, Advisor', true, 'At the limit, private messages stop until the next day.']];
   S.ssAlerts = function (ctx, st) {
     st = st || {};
     var box = U.box({ title: 'Usage alerts', body: ALERTS.map(function (a, i) { return U.row({ title: a[0], meta: a[3] + (a[1] ? '<br>' + a[1] : ''), right: a[2] ? U.lbl('success', 'On') : U.lbl('', 'Off'), link: true, go: a[2] ? 'ss-alert' : 'ss-alert-off' }); }).join('') });
     // The advisor's address, for the alerts sent to them. A default Save: it's a second box, not the page's main act.
-    box += '<div style="margin-top:24px">' + U.box({ title: 'Advisor', body: '<div style="padding:16px">' + U.field({ label: 'Advisor email', opt: true, hint: 'The chapter’s advisor doesn’t need an account here. This address gets the alerts you send to the advisor, and an email when a backup is late.', inp: { value: 'advisor@example.org' } }) +
+    box += '<div style="margin-top:24px">' + U.box({ title: 'Advisor', body: '<div style="padding:16px">' + U.field({ label: 'Advisor email', opt: true, hint: 'The chapter’s advisor doesn’t need an account here. This address gets the alerts you send to the advisor, and an email when a backup is late if that feature is on.', inp: { value: 'advisor@example.org' } }) +
       '<div style="margin-top:12px">' + U.btn('Save', { size: bsz(ctx), act: 'toast:Saved.' }) + '</div></div>' }) + '</div>';
-    return frame(ctx, SYS, 'alerts', 'Alerts', box, { lead: 'The app runs on free plans, and each has a limit. An alert emails the people you choose before a limit is reached, so there’s time to act. The numbers are checked once a day.', toast: st.toast });
+    return frame(ctx, SYS, 'alerts', 'Alerts', box, { lead: 'The app runs on free plans, and each has a limit. An alert emails the people you choose when usage passes a level you set. The numbers are checked once a day, so a sudden jump can reach the limit first.', toast: st.toast });
   };
   // One alert. st.off (the jobs alert, off) ; st.err: level | order | nobody
   S.ssAlert = function (ctx, st) {
@@ -767,15 +772,15 @@
       var h = U.descSelect({ label: label, hint: hint, options: opts, cur: val, open: !off && st.open === key, act: off ? null : 'rs:ss-twostep:open:' + (st.open === key ? '' : key), disabled: off, pick: act.replace(/^rs:ss-twostep:(\w+)$/, 'rsm:ss-twostep:open=|$1='), w: isP(ctx) ? 0 : 320 });
       return off ? h.replace('<div class="field"', '<div class="field ad-dis"') : h;
     };
-    // For everyone first: it limits For admins, so a change shows its effect below it.
-    var form = radios('For everyone', ev, 'rs:ss-twostep:everyone', ['Each member can turn it on in their own Settings.', 'Every member sets it up the next time they sign in.', 'Nobody is asked for a code, except system admins.'], 0) +
-      radios('For admins', ad, 'rs:ss-twostep:admins', ['Each admin can turn it on in their own Settings.', 'Admins set it up the next time they sign in.', 'Admins aren’t asked for a code.'], RANK[ev], ev === 'required' ? 'Included in Everyone.' : ev === 'optional' ? 'Can’t be lower than Everyone’s setting.' : null) +
+    // For members first: it limits For admins, so a change shows its effect below it.
+    var form = radios('For members', ev, 'rs:ss-twostep:everyone', ['Each member can turn it on in their own Settings.', 'Every member sets it up the next time they sign in.', 'Nobody is asked for a code, except system admins.'], 0) +
+      radios('For admins', ad, 'rs:ss-twostep:admins', ['Each admin can turn it on in their own Settings.', 'Admins set it up the next time they sign in.', 'Admins aren’t asked for a code.'], RANK[ev], ev === 'off' ? 'Admins can change every permission, so their rule can be stricter than members’, never looser.' : 'Can’t be looser than the rule for members.') +
       '<div class="field' + (off ? ' ad-dis' : '') + '"><div class="f-label">Code methods</div>' + U.check(!st.noKind, 'An authenticator app (like Google Authenticator)', 'A free app on their phone that shows a new code every 30 seconds. The safer choice.') + U.check(false, 'A code sent by email', 'Less safe: anyone who can read the member’s email can sign in.') +
-      (st.noKind ? '<div class="f-err">' + I('circle-alert', 16) + '<span>Choose at least one way.</span></div>' : '') + '<p class="t-small muted" style="margin-top:8px">Everyone also gets backup codes to print or save, for when they don’t have their phone.</p></div>';
+      (st.noKind ? '<div class="f-err">' + I('circle-alert', 16) + '<span>Choose at least one way.</span></div>' : '') + '<p class="t-small muted" style="margin-top:8px">Everyone who sets it up also gets backup codes to print or save, for when they don’t have their phone.' + (ev === 'off' && ad === 'off' && !off ? ' These methods apply once two-step sign-in is Optional or Required above.' : '') + '</p></div>';
     var b = saveBtns(ctx, 'Save changes', 'Saving…', false, 'sysset', !st.overlay && (ad === 'required' || ev === 'required') ? 'rs:ss-twostep:overlay:require' : 'toast:Saved.');
     var overlay = '';
-    if (st.overlay === 'require') overlay = confirmIt(ctx, { title: ev === 'required' ? 'Require two-step sign-in for everyone?' : 'Require two-step sign-in for admins?', text: ev === 'required' ? '71 members haven’t set it up. They have to before they can use the app again.' : '3 admins haven’t set it up. They have to before they can use the app again.', go: 'Require it', green: true, act: 'toast:Saved.' });
-    if (st.overlay === 'turnoff') overlay = confirmIt(ctx, { title: 'Turn off two-step sign-in for everyone?', text: '12 members set it up. The app stops asking them for a code. What they set up is kept, in case you turn it back on.', go: 'Turn it off', act: 'toast:Saved.' });
+    if (st.overlay === 'require') overlay = confirmIt(ctx, { title: ev === 'required' ? 'Require two-step sign-in for everyone?' : 'Require two-step sign-in for admins?', text: ev === 'required' ? '71 members haven’t set it up. They have to, with their phone, before they can use the app again. Tell them first.' : '3 admins haven’t set it up. They have to, with their phone, before they can use the app again. Tell them first.', go: 'Require two-step sign-in', green: true, act: 'toast:Saved.' });
+    if (st.overlay === 'turnoff') overlay = confirmIt(ctx, { title: 'Turn off two-step sign-in for members?', text: '12 members set it up. Their password alone signs them in from now on, so a stolen password is enough to get in. What they set up is kept, in case you turn it back on.', go: 'Turn off two-step sign-in', act: 'toast:Saved.' });
     var flash = off ? U.flash('info', 'Two-step sign-in for members isn’t switched on yet. The app’s developers turn it on once it’s ready.') : null;
     return frame(ctx, SYS, 'twostep', 'Two-step sign-in', '<div class="form ad-form">' + form + '</div>', { lead: 'Two-step sign-in asks for a code from the person’s phone after their password, so a stolen password isn’t enough to get in. Choose who uses it here. For system admins it’s always on.', flash: flash, bar: off ? null : b.bar, deskFoot: off ? '' : b.deskFoot, overlay: overlay, toast: st.toast });
   };
@@ -865,7 +870,7 @@
      0 = March 2027) ; who (the row whose … menu or confirmation is open) ; tip (the row whose disabled checkbox shows its tooltip) ;
      busy (Deleting…) ; empty (nothing stored yet) ; loading. */
   var SF = 'stored-files';
-  // The By kind box: [key, name, icon, count, MB]. Placeholder totals: 657 files, 1,433.6 MB (1.4 GB).
+  // The By kind box: [key, name, icon, count, MB]. Placeholder totals: 657 files; 589.2 MB without the backups, which are kept apart and don't count.
   var SF_KINDS0 = [['photo', 'Profile photos', 'user', 212, 84], ['ann', 'Announcement images', 'megaphone', 46, 61], ['desc', 'Images in descriptions', 'image', 88, 37],
     ['event', 'Event files', 'file-text', 134, 198], ['checkin', 'Check-in photos', 'camera', 57, 142], ['task', 'Task uploads', 'list-checks', 71, 44],
     ['store', 'Store photos', 'shopping-bag', 18, 23], ['logo', 'Logo', 'frame', 1, 0.2], ['backup', 'Backups', 'archive', 30, 844.4]];
@@ -875,7 +880,7 @@
   var SF_E1 = ['Beach cleanup at Mission Bay, Thu, Mar 18', 'ev-org', 'event'], SF_BK = ['Backups', 'sys:system', 'backup'];
   // [id, name, kind, belongs (null: Nothing), MB, uploaded, by (a member id, 'HQ', or '' when nobody knows), status, deleted [date, by]]
   var SF_FILES0 = [
-    ['bk15', 'hq-backup-2027-03-15.sql.gz', 'backup', SF_BK, 28.4, '2027-03-15', 'HQ', 'use'], ['bk14', 'hq-backup-2027-03-14.sql.gz', 'backup', SF_BK, 28.3, '2027-03-14', 'HQ', 'use'],
+    ['bk15', '2027-03-15T1012Z.backup.gpg', 'backup', SF_BK, 28.4, '2027-03-15', 'HQ', 'use'], ['bk14', '2027-03-14T1012Z.backup.gpg', 'backup', SF_BK, 28.3, '2027-03-14', 'HQ', 'use'],
     ['cd', 'Blood drive consent form.pdf', 'event', SF_P1, 6.2, '2027-03-08', 'pr', 'use'], ['bm', 'Balboa park map.pdf', 'event', SF_P3, 5.6, '2027-03-01', 'pr', 'use'],
     ['bs', 'Blood drive sign-up sheet.pdf', 'event', SF_P1, 4.8, '2027-03-08', 'pr', 'use'], ['ur1', 'upload-7f3a2c.jpg', 'photo', null, 4.1, '2027-03-11', '', 'norec'],
     ['bfl', 'Blood drive flyer.png', 'event', SF_P1, 3.9, '2027-03-05', 'pr', 'use'], ['cf', 'Coffee social flyer.png', 'event', SF_P2, 3.4, '2027-03-03', 'hp', 'use'],
@@ -905,7 +910,7 @@
     SF_FILES = f; SF_KINDS = k; SF_KIND = {}; SF_KINDS.forEach(function (x) { SF_KIND[x[0]] = x; });
     SF_TOTAL = SF_KINDS.reduce(function (n, x) { return n + x[3]; }, 0); SF_MB = SF_KINDS.reduce(function (n, x) { return n + x[4]; }, 0);
   }
-  var SF_STATUS = { use: ['', 'In use'], unused: ['attention', 'Not in use'], norec: ['danger', 'No record'] };
+  var SF_STATUS = { use: ['', 'In use'], unused: ['', 'Not in use'], norec: ['attention', 'Leftover'] };
   var SF_SORTS = [['name', 'Name', 'asc'], ['kind', 'Kind', 'asc'], ['belongs', 'Belongs to', 'asc'], ['size', 'Size', 'desc'], ['up', 'Uploaded', 'desc'], ['status', 'Status', 'asc']];
   var SF_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   function sfSize(v) { if (v < 1) return Math.round(v * 1000) + ' KB'; if (v < 10) return (Math.round(v * 10) / 10) + ' MB'; if (v < 1000) return Math.round(v).toLocaleString('en-US') + ' MB'; return (Math.round(v / 100) / 10) + ' GB'; }
@@ -921,7 +926,7 @@
   function sfDeletedLine(st, f) { return f[8] ? 'Deleted ' + f[8][0] + ' by ' + f[8][1] : 'Deleted Mar 15 by Morgan Ellis, system admin'; }
   // What's left after this visit's deletions: the meter's figure and each kind's count and size.
   function sfTotals(st) {
-    var kinds = {}, n = SF_TOTAL, mbs = SF_MB;
+    var kinds = {}, n = SF_TOTAL, mbs = SF_MB - (SF_KIND.backup ? SF_KIND.backup[4] : 0); // backups are kept apart and don't count toward the 10 GB
     SF_KINDS.forEach(function (k) { kinds[k[0]] = [k[3], k[4]]; });
     sfList(st.gone).forEach(function (id) { var f = sfFile(id); if (!f || f[8]) return; kinds[f[2]][0]--; kinds[f[2]][1] -= f[4]; n--; mbs -= f[4]; });
     if (st.empty) { n = 0; mbs = 0; SF_KINDS.forEach(function (k) { kinds[k[0]] = [0, 0]; }); }
@@ -936,6 +941,7 @@
     var val = function (f) { return key === 'name' ? f[1].toLowerCase() : key === 'kind' ? SF_KIND[f[2]][1] : key === 'belongs' ? (f[3] && f[7] === 'use' ? f[3][0] : 'zzzz') : key === 'size' ? f[4] : key === 'up' ? f[5] : (sfGone(st, f) ? 3 : ORDER[f[7]]); };
     return SF_FILES.filter(function (f) {
       if (sfGone(st, f) && !st.showDel) return false;
+      if (f[2] === 'backup' && st.kind !== 'backup') return false; // they delete themselves, so they'd only be in the way
       if (st.kind && f[2] !== st.kind) return false;
       if (st.status && (f[7] !== st.status || sfGone(st, f))) return false;
       if (st.before && f[5] >= st.before) return false;
@@ -993,7 +999,7 @@
   }
   // A deleted record keeps what it belonged to as plain text: there's nothing there to open any more.
   function sfBelongs(st, f) { return f[3] && f[7] === 'use' ? (sfGone(st, f) ? esc(f[3][0]) : '<a href="#" data-go="' + f[3][1] + '">' + esc(f[3][0]) + '</a>') : '<span class="muted">Nothing</span>'; }
-  function sfStatus(st, f) { return sfGone(st, f) ? '<span class="t-small muted">' + esc(sfDeletedLine(st, f)) + '</span>' : U.lbl(SF_STATUS[f[7]][0], SF_STATUS[f[7]][1]); }
+  function sfStatus(st, f) { return sfGone(st, f) ? '<span class="t-small muted">' + esc(sfDeletedLine(st, f)) + '</span>' : f[7] === 'use' ? '<span class="t-small muted">In use</span>' : U.lbl(SF_STATUS[f[7]][0], SF_STATUS[f[7]][1]); }
   // What a deletion changes: where the files disappear from, grouped (Confirmation › Changes).
   function sfWhatChanges(ids) {
     var groups = {}, order = [], add = function (g, f) { if (!groups[g]) { groups[g] = { n: 0, places: [] }; order.push(g); } groups[g].n++; var p = f[3] ? f[3][0].split(',')[0] : ''; if (p && groups[g].places.indexOf(p) < 0) groups[g].places.push(p); };
@@ -1005,7 +1011,7 @@
       task: function (x) { return [x.n + ' from ' + sfPl(x.places.length, 'task', 'tasks'), 'list-checks']; },
       store: function (x) { return [x.n + ' from ' + sfPl(x.places.length, 'store item', 'store items'), 'shopping-bag']; },
       unused: function (x) { return [x.n + ' not in use', 'archive']; },
-      norec: function (x) { return [x.n + ' with no record in HQ', 'circle-alert']; }
+      norec: function (x) { return [x.n + ' left over', 'circle-alert']; }
     };
     var join = function (a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; };
     return U.box({ title: 'Changes', body: order.map(function (g) { var l = LINE[g](groups[g]), p = groups[g].places; return U.fact(l[1], esc(l[0]), p.length && g !== 'unused' && g !== 'norec' ? esc(join(p)) : ''); }).join('') });
@@ -1019,7 +1025,7 @@
     var title, body, label;
     if (n === 1) {
       title = 'Delete ' + f1[1] + '?'; label = 'Delete file';
-      body = '<p>' + (f1[7] === 'use' ? 'It disappears from ' + esc(f1[3][0]) + '.' : f1[7] === 'norec' ? 'HQ has no record of it, so nothing in HQ uses it.' : 'Nothing in HQ uses it anymore.') + ' This can’t be undone.</p>';
+      body = '<p>' + (f1[7] === 'use' ? 'It disappears from ' + esc(f1[3][0]) + '.' : f1[7] === 'norec' ? 'It’s left over: nothing in HQ uses it.' : 'Nothing in HQ uses it anymore.') + ' This can’t be undone.</p>';
     } else {
       title = 'Delete ' + n + ' files?'; label = 'Delete ' + n + ' files';
       body = sfWhatChanges(ids) + '<p style="margin-top:16px">This can’t be undone.</p>';
@@ -1035,12 +1041,12 @@
     var tot = sfTotals(st);
     // In the demo, the System page's meter and No record row, and the event page's files, follow what was deleted here.
     if (ctx.demo) window.HQ_SF = { set: window.TD ? TD.active() : 'typical', fig: tot.fig, pct: tot.pct, norec: SF_FILES.filter(function (f) { return f[7] === 'norec' && !sfGone(st, f); }).length, freed: sfList(st.gone).map(function (id) { return SF_ON_EVENT[id]; }).filter(Boolean) };
-    var head = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Stored files</h1><div class="ph-sub">Everything HQ keeps in Cloudflare R2. Files in use show where; delete them there unless you mean to.</div></div></div>';
+    var head = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Stored files</h1><div class="ph-sub">Free up space by deleting files nobody needs. A file that’s in use disappears from the page it’s on, so check where it belongs first. Backups are kept apart and don’t use up this space.</div></div></div>';
     var meter = U.box({ cls: 'sf-meter', body: tot.pct >= 80 && !st.loading ? nearRow({ name: 'Files stored', pct: Math.round(tot.pct), fig: tot.fig, note: Math.round(tot.pct) + '% used', cost: 'Past 10 GB, each extra GB costs about 2 cents a month.', aria: 'Files stored, ' + tot.fig + ', near the limit' })
       : U.meterRow({ name: 'Files stored', state: 'ok', pct: tot.pct, fig: tot.fig, note: 'No monthly reset', aria: 'Files stored, ' + tot.fig + ', within limit' }, st.loading) });
     if (st.empty) return { sys: true, nav: 'system', back: 'System', width: d ? 'wide' : '', body: head + meter + '<div class="sf-gap"></div>' + U.box({ body: U.empty({ icon: 'archive', title: 'Nothing stored yet.' }) }) };
     // By kind: each row filters the table to that kind (pressing the current kind again shows every kind).
-    var kinds = U.box({ title: 'By kind', cls: 'sf-kinds', body: '<div class="sf-kgrid">' + SF_KINDS.map(function (k) {
+    var kinds = U.box({ title: 'By kind', cls: 'sf-kinds', body: '<div class="sf-kgrid">' + SF_KINDS.slice().sort(function (a, b) { return (a[0] === 'backup') - (b[0] === 'backup') || tot.kinds[b[0]][1] - tot.kinds[a[0]][1]; }).map(function (k) {
       var on = st.kind === k[0], t = tot.kinds[k[0]];
       return '<a href="#" class="row row-link sf-kind' + (on ? ' on' : '') + '" data-act="rsm:' + SF + ':kind=' + (on ? '' : k[0]) + '|sel=|more="' + (on ? ' aria-current="true"' : '') + '>' + I(k[2], 16) + '<span class="sf-kn">' + esc(k[1]) + '</span><span class="tnum muted sf-kc">' + t[0].toLocaleString('en-US') + '</span><span class="tnum sf-ks">' + sfSize(Math.max(0, t[1])) + '</span></a>';
     }).join('') + '</div>' });
@@ -1094,13 +1100,13 @@
         }).join('') + '</tbody></table></div>';
     }
     // The box header: how many files; with rows selected, the bulk bar in its place.
-    var count = st.kind && !st.status && !st.before && !st.q ? tot.kinds[st.kind][0] : flagged ? all.filter(function (f) { return !sfGone(st, f); }).length : tot.n;
+    var count = st.kind && !st.status && !st.before && !st.q ? tot.kinds[st.kind][0] : flagged ? all.filter(function (f) { return !sfGone(st, f); }).length : tot.n - tot.kinds.backup[0];
     var headH;
     if (sel.length) headH = '<div class="bulk-bar sf-bulk">' + (rowsView ? sfCbx(true, 'Clear selection', 'rsm:' + SF + ':sel=|tip=') : '') + '<b>' + sel.length + ' selected</b><span style="flex:1"></span>' + U.btn('Delete ' + sfPl(sel.length, 'file', 'files') + '…', { icon: 'trash-2', size: 'sm', act: 'rsm:' + SF + ':overlay=delN|tip=' }) + '</div>';
     else headH = '<h2 class="t-section">' + sfPl(count, 'file', 'files').replace(/^\d+/, function (x) { return (+x).toLocaleString('en-US'); }) + '</h2><div class="aside">' + U.check(!!st.showDel, 'Show deleted', null, 'rsm:' + SF + ':showDel=' + !st.showDel + '|sel=') + '</div>';
     var menuOpen = st.overlay === 'menu';
     var box = '<section class="box sf-box' + (menuOpen || st.tip ? ' ad-open' : '') + '"><div class="box-h"' + (sel.length ? ' style="padding:0"' : '') + '>' + headH + '</div>' + body + '</section>';
-    var pgTotal = flagged || st.kind ? count : tot.n;
+    var pgTotal = count;
     var pager = !all.length || st.loading ? '' : d ? U.pager({ total: pgTotal, noAll: true }) : U.showMore({ shown: Math.min(st.more ? 100 : 50, pgTotal), total: pgTotal, act: 'rs:' + SF + ':more:true' });
     // Overlays: phones get the Filter and Sort sheets and the confirmations. A popover or menu open on the page closes on a click
     // outside it (the listener below), as the officer table's do.

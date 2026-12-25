@@ -62,7 +62,6 @@
   var TABS = NAV.filter(function (t) { return t[0] !== 'sam:log'; }); // a phone's bar holds five; the audit log is in its menu
   // The account menu: their name, email and "System admin", then Your account and Sign out.
   function acct(ctx) {
-    ctx.acctOpen = true;
     var items = '<div class="menu-who"><div class="row-title">' + esc(nm(ME)) + '</div><div class="row-meta">' + esc(ME.email) + '</div><div class="row-meta">System admin</div></div><div class="menu-div"></div>' +
       '<a href="#" class="menu-item" role="menuitem" data-go="sam:set.account">' + I('user', 16) + 'Your account</a><div class="menu-div"></div><a href="#" class="menu-item" role="menuitem" data-go="sam:signin">' + I('log-out', 16) + 'Sign out</a>';
     var pos = isD(ctx) ? (ctx.navMini ? 'left:8px' : 'left:16px') + ';bottom:60px' : 'top:60px;right:12px';
@@ -83,7 +82,7 @@
     p.sys = true; p.sysNav = NAV; p.sysTabs = TABS; p.nav = cur; p.sysMe = ME; p.sysHome = 'sam:system'; p.sysHelp = 'sam:help';
     p.mark = function (size, o) { var keep = CUR; CUR = r; try { return mark(size, o); } finally { CUR = keep; } }; // the shell draws it after this returns
     p.sysFoot = [['sam:help', 'Help', 'circle-help'], ['sam:set.account', 'Your account', 'user'], ['sam:signin', 'Sign out', 'log-out']];
-    p.acct = acct(ctx); p.shellCls = ''; p.appName = APP();
+    p.acct = acct(ctx); if (!CUR && Sref && Sref.overlay === 'account') ctx.acctOpen = true; p.shellCls = ''; p.appName = APP();
     if (r.toast) { p.toast = typeof r.toast === 'object' ? U.toast(r.toast.text, r.toast.v === 'danger' ? 'error' : r.toast.v) : U.toast(r.toast); r.toast = null; }
     return p;
   }
@@ -119,7 +118,7 @@
       var swapM = function (from, to) { p.body = p.body.split(U.meterRow(from)).join(U.meterRow(to)); };
       swapM({ name: 'Emails sent today', state: 'ok', pct: 6, fig: '120 of 2,000', note: 'Counted since midnight', aria: 'Emails sent today, 120 of 2,000, within limit' }, { name: 'Emails sent today', state: 'ok', pct: 0, fig: '0 of 2,000', note: 'Counted since midnight', aria: 'Emails sent today, 0 of 2,000, within limit' });
       swapM({ name: 'Jobs run today', state: 'ok', pct: 4, fig: '40 of 1,000', note: 'Resets at 5:00 PM', aria: 'Jobs run today, 40 of 1,000, within limit' }, { name: 'Jobs run today', state: 'ok', pct: 0, fig: '2 of 1,000', note: 'Resets at 5:00 PM', aria: 'Jobs run today, 2 of 1,000, within limit' });
-      var sfm = window.TD ? TD.get('stored.meter', { fig: '1.4 of 10 GB', pct: 14 }) : { fig: '1.4 of 10 GB', pct: 14 }; // the System page's own figure
+      var sfm = window.TD ? TD.get('stored.meter', { fig: '589 MB of 10 GB', pct: 6 }) : { fig: '589 MB of 10 GB', pct: 6 }; // the System page's own figure
       // Its first day, before anything is stored or the first nightly backup has run (a frame: firstDay).
       if (r.firstDay) {
         swapM({ name: 'Files stored', state: 'ok', pct: sfm.pct, fig: sfm.fig, note: 'No monthly reset', aria: 'Files stored, ' + sfm.fig + ', within limit' }, { name: 'Files stored', state: 'ok', pct: 0, fig: '0 KB of 10 GB', note: 'No monthly reset', aria: 'Files stored, 0 KB of 10 GB, within limit' });
@@ -164,7 +163,7 @@
   /* ================= Admins and System admins: one layout, one way to add ================= */
   function adminsBody(ctx, r) {
     var d = isD(ctx), list = fresh() ? [] : r.one ? ADMINS.slice(0, 1) : ADMINS;
-    var sub = 'Admins are members who can change every permission in the chapter: who runs events, who sees money, who manages members. They don’t need a position, and the role has no term.';
+    var sub = 'Admins run the chapter: they can change every member’s permissions, with or without a position, until the role is removed. People who look after the app itself are on <a href="#" data-go="sam:sysadmins">System admins</a>.';
     var h = head(ctx, 'Admins', sub, ['Add an admin', 'sa:ov:add']);
     var rows = list.map(function (a) {
       var m = who(a[0]), open = r.overlay === 'amenu' && r.who === a[0];
@@ -175,18 +174,20 @@
       : U.box({ title: 'Admins', body: U.empty({ icon: 'shield', title: 'No admins yet', text: 'The first admin sets up the chapter: its terms, members and permissions. Invite them by email; they join as a member and are an admin from the start.', btn: U.btn('Invite the first admin', { v: 'primary', size: bsz(ctx), act: 'sa:ov:first' }) }) });
     if (fresh()) return h.replace(U.btn('Add an admin', { v: 'primary', size: 'lg', act: 'sa:ov:add' }), '') + box1;
     var pick = function (label, list2, emptyText) {
-      return '<div class="row" style="display:block"><div class="ad-w640">' + U.input({ icon: 'search', ph: 'Find an admin by name' }) + '</div></div>' +
+      return '<div class="row" style="display:block;border-top:0;padding-top:0"><div class="ad-w640">' + U.input({ icon: 'search', ph: 'Find an admin by name', aria: 'Find an admin by name' }) + '</div></div>' +
         (list2.length ? list2.map(function (id) { return U.chosen({ lead: U.av(who(id), d ? 24 : 32), name: U.name(who(id)), meta: 'Admin', act: 'toast:Saved.' }); }).join('') : U.emptyRow(emptyText));
     };
-    var see = U.box({ title: 'System page access', body: '<div class="row"><p class="t-small muted">These admins find System in their Admin menu. They see the numbers but can’t change anything here.</p></div>' + pick('see', ['pr'], 'Only system admins can see the System page.') });
-    var sw = U.box({ title: 'Feature switch access', body: '<div class="row"><p class="t-small muted">These admins find Feature switches in their Admin menu and can turn features on or off, as you can.</p></div>' + pick('sw', [], 'Only system admins can change feature switches.') });
-    var others = U.box({ title: 'Permission managers', counter: 2, body: '<div class="row"><p class="t-small muted">They aren’t admins, but a role or position lets them change permissions, so only a system admin can reset their two-step sign-in.</p></div>' +
+    // One box for what some admins can do beyond the rest, so the page answers "who can do what" in one place.
+    var grant = function (t, about) { return '<div class="row"><div class="row-main"><h3 class="row-title">' + t + '</h3><div class="row-meta">' + about + '</div></div></div>'; };
+    var extra = U.box({ title: 'Extra access', aside: 'For some admins only', body: grant('System page', 'They can look at it from their Admin menu, but can’t change anything.') + pick('see', ['pr'], 'No admins chosen. Only system admins see it.') +
+      grant('Feature switches', 'They can turn features on and off, as you can.') + pick('sw', [], 'No admins chosen. Only system admins change them.') });
+    var others = U.box({ title: 'Permission managers', counter: 2, body: '<div class="row"><p class="t-small muted">They aren’t admins, but their position lets them change permissions. Admins can’t reset two-step sign-in for them, so you do it here.</p></div>' +
       [['am', 'President'], ['mb', 'Treasurer']].map(function (x) { var id = x[0]; var b = U.btn('Reset two-step sign-in…', { size: isP(ctx) ? 'md' : 'sm', act: 'sa:ov:reset2:' + id }); return U.row({ lead: U.av(who(id), d ? 32 : 40), title: esc(U.name(who(id))), meta: 'Their role comes from being ' + x[1], extra: isP(ctx) ? '<div style="margin-top:8px">' + b + '</div>' : '', right: isP(ctx) ? '' : b }); }).join('') });
-    return h + box1 + gap + see + gap + sw + gap + others;
+    return h + box1 + gap + extra + gap + others;
   }
   function sysadminsBody(ctx, r) {
     var d = isD(ctx), list = fresh() ? SYSADMINS.slice(0, 1) : SYSADMINS;
-    var sub = 'System admins look after the app itself: its usage, feature switches and settings. They have their own sign-in and aren’t members of the chapter.';
+    var sub = 'System admins look after the app itself: its limits, features and settings. They sign in separately and aren’t members of the chapter. People who run the chapter are on <a href="#" data-go="sam:admins">Admins</a>. Keep at least two, so one can let the other back in.';
     var h = head(ctx, 'System admins', sub, ['Add a system admin', 'sa:ov:sadd']);
     var rows = list.map(function (a) {
       var you = a.id === 'me', open = r.overlay === 'smenu' && r.who === a.id;
@@ -198,7 +199,7 @@
         (you ? '' : menuAt(U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + nm(a), size: d ? 'md' : 'lg', act: open ? 'sa:ov:' : 'sa:ov:smenu:' + a.id }), 'More for ' + nm(a), items, open)) + '</div>';
     }).join('');
     var box = U.box({ head: '<h2 class="t-section">System admins</h2>' + U.counter(list.length), cls: 'ad-relbox' + (r.overlay === 'smenu' ? ' ad-open' : ''), body: rows +
-      (list.length === 1 ? '<div class="row"><p class="t-small muted">You’re the only system admin. Add another, so someone can sign in if you lose your phone.</p></div>' : '') });
+      (list.length === 1 ? '<div class="row"><p class="t-small ad-attn" style="margin:0">You’re the only system admin. If you lose your phone and backup codes, nobody can let you back in. Add another.</p></div>' : '') });
     return h + box;
   }
   function peopleOverlay(ctx, r) {
@@ -223,13 +224,13 @@
       // The chapter always keeps someone who can change permissions: the only admin's role can't be removed.
       if (o === 'aremove' && r.one) { var close = U.btn('Close', { v: 'primary', size: bsz(ctx), act: 'close-overlay', attrs: { 'data-autofocus': '' } }), lb = '<p>The chapter needs someone who can change permissions. Add another admin first.</p>';
         return isP(ctx) ? SCR.sheet(ctx, { title: n + ' is the only admin', body: lb, foot: close, stack: true }) : SCR.dialog(ctx, { title: n + ' is the only admin', body: lb, foot: close }); }
-      if (o === 'force') return confirmIt(ctx, { title: 'Make ' + n + ' choose a new password?', text: 'They’re signed out everywhere and emailed a link to choose a new one. They can’t sign in until they do.', go: 'Force password reset', act: 'sa:done:' + n + ' was signed out and emailed a link.' });
-      if (o === 'reset2') return confirmIt(ctx, { title: 'Reset ' + n + '’s two-step sign-in?', text: 'Their authenticator app and backup codes stop working. They set two-step sign-in up again the next time they sign in.', go: 'Reset two-step sign-in', act: 'sa:done:Reset. ' + m.first + ' sets it up at their next sign-in.' });
-      return confirmIt(ctx, { title: 'Remove ' + n + '’s admin role?', text: n + ' can no longer change permissions. Roles that come from positions stay.', go: 'Remove admin role', act: 'sa:done:Removed.' });
+      if (o === 'force') return confirmIt(ctx, { title: 'Make ' + n + ' choose a new password?', text: 'They’re signed out everywhere now and emailed a link to choose a new one. They can’t sign in until they do. Use this when someone else may know their password.', go: 'Force password reset', act: 'sa:done:' + n + ' was signed out and emailed a link.' });
+      if (o === 'reset2') return confirmIt(ctx, { title: 'Reset ' + n + '’s two-step sign-in?', text: 'Their authenticator app and backup codes stop working. Until they set it up again, their password alone signs them in, unless Settings requires two-step sign-in for them. Do this only once you’re sure it’s them asking.', go: 'Reset two-step sign-in', act: 'sa:done:Two-step sign-in reset for ' + n + '.' });
+      return confirmIt(ctx, { title: 'Remove ' + n + '’s admin role?', text: 'They stay a member and keep what their positions let them do, but can no longer change permissions as an admin.', go: 'Remove admin role', act: 'sa:done:' + n + ' is no longer an admin.' });
     }
     if (o === 'sadd') {
       var sb = U.field({ label: 'Email', inp: { value: r.err === 'bad' ? 'jamie.ross@' : r.err === 'dup' ? 'sam.okafor@example.org' : 'jamie.ross@example.org', type: 'email', live: true, aria: 'Email', state: r.err ? 'error' : '' }, err: r.err === 'bad' ? 'Enter an email address, like name@example.com.' : r.err === 'dup' ? 'That’s already a system admin.' : null }) +
-        '<p class="t-small muted" style="margin-top:12px">They’ll be able to see the app’s usage, turn features on and off, and change its settings and admins. You’ll get a setup link to send them yourself.</p>';
+        '<p class="t-small muted" style="margin-top:12px">They can turn features on and off, change every setting, and add or remove admins and system admins, you included. You get a setup link to send them yourself.</p>';
       return modal('Add a system admin', sb, U.btn('Add system admin', { v: 'primary', size: bsz(ctx), act: 'sa:ov:slinknew' }));
     }
     if (o === 'slinknew' || o === 'slinkdone') {
@@ -245,17 +246,17 @@
       var bk = r.sudoBackup, err = r.sudoErr;
       var field = bk ? U.field({ label: 'Backup code', hint: 'One of the codes you saved when you set up two-step sign-in. Each works once.', inp: { live: true, id: 'sam-sudo', mono: true, aria: 'Backup code', autocomplete: 'one-time-code', state: err ? 'error' : 'focus', value: err && err !== 'empty' ? '4f7k-29qx' : '' }, err: err === 'empty' ? 'Enter a backup code.' : err === 'used' ? 'That backup code was already used. Each works once.' : err ? 'That backup code didn’t work. Check it, or use your authenticator app.' : null })
         : U.field({ label: '6-digit code', hint: 'From your authenticator app.', inp: { live: true, id: 'sam-sudo', mono: true, aria: '6-digit code from your authenticator app', autocomplete: 'one-time-code', inputmode: 'numeric', state: err ? 'error' : 'focus', value: err === 'empty' ? '' : err === 'short' ? '482 9' : err ? '482 913' : '' }, err: err === 'empty' ? 'Enter the 6-digit code.' : err === 'short' ? 'Enter all 6 digits.' : err ? 'That code didn’t work. Try the newest code in your app.' : null });
-      var body = '<p>Changing another system admin’s sign-in needs a code from your authenticator app first.</p><div style="margin-top:16px">' + field + '</div>' +
+      var body = '<p>System admins can change anything in the app, so adding, resetting or removing one needs a code from your authenticator app first.</p><div style="margin-top:16px">' + field + '</div>' +
         '<p style="margin-top:8px"><a href="#" data-act="sa:sudobk">' + (bk ? 'Use your authenticator app instead' : 'Use a backup code instead') + '</a></p>' +
-        '<p class="t-small muted" style="margin-top:12px">You won’t be asked again for 15 minutes.' + (err === true ? ' After 10 wrong codes in a row, every code is refused for 15 minutes, as at sign-in.' : '') + '</p>';
+        '<p class="t-small muted" style="margin-top:12px">You won’t be asked again for 15 minutes.' + (err === true ? ' You get 10 tries every 10 minutes.' : '') + '</p>';
       var ok = U.btn('Confirm', { v: 'primary', size: bsz(ctx), act: 'sa:sudo' });
       return isP(ctx) ? SCR.sheet(ctx, { title: 'Confirm your identity', body: body, foot: ok + cancel, stack: true }) : SCR.dialog(ctx, { title: 'Confirm your identity', body: body, foot: cancel + ok });
     }
     if (o === 'sreset' || o === 'sremove' || o === 'slink') {
       var a = SYSADMINS.filter(function (x) { return x.id === w; })[0]; var n2 = nm(a);
       if (o === 'slink') return confirmIt(ctx, { title: 'Make a new setup link for ' + n2 + '?', text: 'The link you sent before stops working.', go: 'Make new link', green: true, act: 'sa:ov:slinkdone:' + a.id });
-      if (o === 'sreset') return confirmIt(ctx, { title: 'Reset ' + n2 + '’s password and two-step sign-in?', text: 'Both are cleared and they’re signed out everywhere. You get a new setup link to send them.', go: 'Reset', act: 'sa:ov:slinkdone:' + a.id });
-      return confirmIt(ctx, { title: 'Remove ' + n2 + ' as a system admin?', text: 'They’re signed out everywhere and can’t sign in again. What they changed stays, with their name on it.', go: 'Remove system admin', act: 'sa:done:' + n2 + ' was removed.' });
+      if (o === 'sreset') return confirmIt(ctx, { title: 'Reset ' + n2 + '’s password and two-step sign-in?', text: 'Both stop working and they’re signed out everywhere now. You get a setup link to send them, and they can’t sign in until they use it. Do this only once you’re sure it’s them asking.', go: 'Reset sign-in', act: 'sa:ov:slinkdone:' + a.id });
+      return confirmIt(ctx, { title: 'Remove ' + n2 + ' as a system admin?', text: 'They’re signed out everywhere now and can’t sign in again. What they changed stays, with their name in the audit log.', go: 'Remove system admin', act: 'sa:done:' + n2 + ' was removed.' });
     }
     return '';
   }
@@ -266,34 +267,34 @@
   // Every switch: [name, label, what it covers, area]. Words reworded where the code's say "HQ".
   var AREAS = [['sign', 'Sign-in and accounts'], ['mem', 'Members and roles'], ['term', 'Terms and requirements'], ['ev', 'Events and calendars'], ['money', 'Money and the store'], ['news', 'News, messages and files'], ['rep', 'Reports'], ['run', 'Running the app']];
   var SW = [
-    ['two-step-sign-in', 'Two-step sign-in', 'The two-step sign-in rules, setting it up, and the code at sign-in', 'sign'],
+    ['two-step-sign-in', 'Two-step sign-in', 'A code from the member’s phone after their password', 'sign'],
     ['google-sign-in', 'Google sign-in', 'Signing in with Google, and connecting a Google account in Settings', 'sign'],
-    ['force-password-reset', 'Force password reset', 'Making a member choose a new password at their next sign-in', 'sign'],
+    ['force-password-reset', 'Force password reset', 'Signing a member out and making them choose a new password', 'sign'],
     ['invitations', 'Invitations', 'Inviting by email, importing a spreadsheet, and accepting an invitation', 'sign'],
     ['roster', 'Members', 'The Members page, profiles, and the chapter’s profile fields', 'mem'],
     ['member-filters', 'Member filters', 'Saving filters on the officer table to use again, and filtering the Members page', 'mem'],
     ['member-timeline', 'Member timeline', 'The timeline on a member’s profile, and officers’ private notes', 'mem'],
     ['family-tree', 'Family tree', 'The family tree, families, and bigs and littles on profiles', 'mem'],
-    ['apoonline-import', 'APOonline import', 'Importing APOonline’s member export: its columns recognised, its account types matched to the app’s, and members already imported found again', 'mem'],
-    ['remove-members', 'Removing members', 'Removing a member from the chapter after seeing what changes, the Removed tab, and restoring a removed member', 'mem'],
+    ['apoonline-import', 'APOonline import', 'Adding members from an APOonline export, without adding anyone twice', 'mem'],
+    ['remove-members', 'Removing members', 'Removing a member from the chapter, and bringing them back', 'mem'],
     ['graduation-order', 'Graduation order', 'The graduation order, and graduating members from Membership', 'mem'],
     ['groups-and-positions', 'Groups and positions', 'Groups, their positions, and who holds each one each term', 'mem'],
-    ['roles-and-grants', 'Roles and grants', 'Permissions: roles, and giving them to people for a term', 'mem'],
-    ['transitions', 'Transitions', 'Hand-overs between terms: the hand-over task, and next term’s holders getting a position’s permissions once it’s done', 'mem'],
-    ['start-a-term', 'Start a new term', 'Reviewing what carries over to a new term, starting it by itself, and the reminders', 'term'],
+    ['roles-and-grants', 'Roles and grants', 'Deciding what each officer can see and change', 'mem'],
+    ['transitions', 'Transitions', 'Handing a position to its next holder, with its permissions', 'mem'],
+    ['start-a-term', 'Start a new term', 'Starting the next term on its first day, with what you choose to carry over', 'term'],
     ['requirements', 'Requirements', 'Manage requirements: what members owe each term', 'term'],
     ['tasks', 'Tasks', 'Tasks officers set for members, ticked off on Requirements and followed on Manage requirements', 'term'],
     ['form-builder', 'Form builder', 'Tasks done by a form: building its questions, members filling it in, and sending answers', 'term'],
     ['events', 'Events', 'Creating and editing chapter events, each event’s page, and volunteering to chair', 'ev'],
     ['check-in', 'Check-in', 'Checking in to events with the organiser’s changing QR code, checking people in by hand, and the chapter’s check-in settings', 'ev'],
-    ['waiting-list', 'Waiting lists', 'Joining the waiting list of a full event, spots held for members who ask first, and adding or taking people off an event’s list', 'ev'],
+    ['waiting-list', 'Waiting lists', 'Waiting for a spot in a full event', 'ev'],
     ['guests', 'Guests', 'Adding guests to an event by email or by name, and changing their answers', 'ev'],
     ['carpools', 'Carpools', 'Offering to drive to an event and taking a seat in a member’s car', 'ev'],
-    ['linked-events', 'Linked events', 'Linking events into a set whose credit comes once a member has attended every part', 'ev'],
+    ['linked-events', 'Linked events', 'Events in parts, with credit only for attending all of them', 'ev'],
     ['minutes', 'Meeting minutes', 'The Minutes box on an event’s page, and linking a Google Doc to it', 'ev'],
     ['month-calendar', 'Calendar views', 'Day, Week and Month on the Events page, Filter, the summary boxes and calendar colors', 'ev'],
     ['calendar-reading', 'Calendar reading', 'Connecting a Google Calendar, your own events on the calendar, and Free time', 'ev'],
-    ['calendar-adding', 'Adding events to Google Calendar', 'Adding the events members sign up for to their own Google Calendar, once Google approves the permission', 'ev'],
+    ['calendar-adding', 'Adding events to Google Calendar', 'Putting events members sign up for on their own Google Calendar', 'ev'],
     ['calendar-sharing', 'Calendar sharing', 'Sharing calendars by email, subscribing to them, and an event’s Share button', 'ev'],
     ['subscribed-calendars', 'Subscribed calendars', 'Adding calendars other chapters share, and their events on Events', 'ev'],
     ['google-calendars', 'Google calendars', 'A public Google calendar for each requirement and chapter calendar, kept in step with the app’s events', 'ev'],
@@ -319,14 +320,13 @@
   var BY = {}; SW.forEach(function (s) { BY[s[0]] = s; });
   var START = { 'calendar-reading': 'off', 'calendar-adding': 'off', messages: 'off', 'start-a-term': 'off', 'report-builder': 'off', blog: 'some', 'subscribed-calendars': 'some', store: 'some' };
   var SOME = { blog: [['g', 'Testers', '6 people'], ['m', 'df', 'Admin']], 'subscribed-calendars': [['g', 'Testers', '6 people']], store: [['g', 'Testers', '6 people']] };
-  var READY = { roster: 'Mar 2' }; // on for everyone for 14 days or more
   var SOME_N = { blog: '7 people', 'subscribed-calendars': '6 people', store: '6 people' };
   // Not ready: it can't work yet, whatever the switch says. Turning it on is refused, with the reason.
   var NOT_READY = { 'calendar-adding': 'Google hasn’t approved the calendar permission yet. You can turn it on once it has.' };
   var WORD = { off: 'Off', some: 'Some people', all: 'Everyone' };
   var HIST0 = {
-    blog: ['Morgan Ellis, system admin, turned it on for Testers and Diego Flores · Dec 12, 4:10 PM'],
-    messages: ['Sam Okafor, system admin, turned it off · Dec 20, 9:02 AM', 'Morgan Ellis, system admin, turned it on for everyone · Nov 30, 1:15 PM'],
+    blog: ['Sam Okafor, system admin, turned it on for Testers and Diego Flores · Mar 14, 4:10 PM'],
+    messages: ['A developer turned it off · Mar 7, 9:02 AM', 'Morgan Ellis, system admin, turned it on for everyone · Nov 30, 1:15 PM'],
     roster: (function () { var a = []; for (var i = 0; i < 14; i++) a.push((i % 2 ? 'Sam Okafor' : 'Morgan Ellis') + ', system admin, ' + (i % 2 ? 'turned it off' : 'turned it on for everyone') + ' · ' + ['Mar 2', 'Feb 28', 'Feb 20', 'Feb 14', 'Feb 9', 'Feb 1', 'Jan 26', 'Jan 19', 'Jan 12', 'Jan 5', 'Dec 30', 'Dec 22', 'Dec 15', 'Dec 8'][i] + ', 10:0' + (i % 9) + ' AM'); return a; })(),
     'start-a-term': [],
     'calendar-adding': []
@@ -337,7 +337,7 @@
   function who2(n) { var s = nowOf(n); return s === 'some' ? (R().nobody === n ? 'Nobody chosen' : SOME_N[n] || '6 people') : ''; }
   function stateLbl(n) {
     var s = nowOf(n);
-    return s === 'all' ? U.lbl('success', 'Everyone') : s === 'some' ? U.lbl('accent', 'Some people') : U.lbl('', 'Off');
+    return s === 'all' ? '<span class="t-small muted">Everyone</span>' : s === 'some' ? U.lbl('accent', who2(n) || 'Some people') : U.lbl('', 'Off');
   }
   // For a screen reader only: on screen a changed row has a bar down its left edge, and the save bar counts them.
   function changedSr(n) { var c = chg(); return c[n] ? '<span class="sr-only">, not saved, was ' + WORD[savedOf(n)] + '</span>' : ''; }
@@ -353,7 +353,7 @@
   function cb(on, label, act, mixed) { return '<span class="cb' + (on ? ' on' : '') + (mixed ? ' mixed' : '') + '" role="checkbox" tabindex="0" aria-checked="' + (mixed ? 'mixed' : on ? 'true' : 'false') + '" aria-label="' + esc(label) + '" data-act="' + act + '">' + (mixed ? I('minus', 16) : on ? I('check', 16) : '') + '</span>'; }
   function switches(ctx, r) {
     var d = isD(ctx), c = counts(), list = shown(r), sel = Object.keys(r.sel).filter(function (k) { return r.sel[k]; });
-    var h = head(ctx, 'Feature switches', 'Who sees each feature. Tick several to change them together, or open one to choose people. Nothing changes until you save.');
+    var h = head(ctx, 'Feature switches', 'Turn a feature off when it’s broken, or try it with a few people before everyone gets it. Nothing changes for members until you save.');
     if (r.loadFailed) { var pf = { body: h + U.flash('danger', 'The app couldn’t load the feature switches. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx), act: 'toast:Loading…' }) + '</div>' }), width: 'full' }; wrap(ctx, pf, 'sam:switches'); return pf; }
     if (r.loading) {
       // The toolbar (disabled), two areas of skeleton rows, and the totals as skeleton bars.
@@ -376,7 +376,7 @@
       var allSel = items.every(function (s) { return r.sel[s[0]]; }), some = !allSel && items.some(function (s) { return r.sel[s[0]]; });
       var onN = items.filter(function (s) { return nowOf(s[0]) !== 'off'; }).length;
       var rows = items.map(function (s) { return swRow(ctx, r, s); }).join('');
-      return U.box({ head: cb(allSel, 'Select every feature in ' + a[1], 'sa:selarea:' + a[0], some) + '<h2 class="t-section">' + esc(a[1]) + '</h2>' + U.counter(items.length), aside: '<span class="t-small muted">' + onN + ' on</span>', cls: 'sam-area', body: rows });
+      return U.box({ head: cb(allSel, 'Select every feature in ' + a[1], 'sa:selarea:' + a[0], some) + '<h2 class="t-section">' + esc(a[1]) + '</h2>', aside: '<span class="t-small muted">' + onN + ' of ' + items.length + ' on</span>', cls: 'sam-area', body: rows });
     }).join('<div style="height:16px"></div>');
     if (!list.length) groups = U.box({ body: U.empty({ icon: 'search', title: 'No features match', text: 'Try another word, or show All.' }) });
     var n = nChg(), bar = n ? saveBar(ctx, n) : '';
@@ -387,15 +387,21 @@
     wrap(ctx, p, 'sam:switches'); if (n) p.shellCls += ' sam-hasbar';
     return p;
   }
-  function chosen(r) { return r.panel && BY[r.panel] ? r.panel : (shown(r)[0] || SW[0])[0]; }
+  function chosen(r) { return r.panel && BY[r.panel] ? r.panel : null; }
+  // Nothing chosen yet: the column says what the three choices mean, the one thing a new system admin has to know here.
+  function chooseBox() {
+    return [U.box({ title: 'Choose a feature', body: '<div class="row"><p class="t-small muted">Pick one from the list to change who has it and see its history. Tick several to change them together.</p></div>' +
+      U.row({ title: 'Off', meta: 'Nobody has it. Its pages say “Page not found”. Nothing in it is deleted.' }) + U.row({ title: 'Some people', meta: 'Only the people and groups you choose, to try it first.' }) + U.row({ title: 'Everyone', meta: 'Every member whose permissions allow it.' }) })];
+  }
   function featureBoxes(ctx, r, n) {
+    if (!n) return chooseBox();
     var pt = detail(ctx, r, n, { parts: true });
     return [U.box({ head: '<h2 class="t-section">' + esc(BY[n][1]) + '</h2>', cls: 'sam-fbox', body: '<div class="sum-pad">' + '<p class="t-small muted">' + pt.covers + '</p>' + pt.who + pt.ready + '</div>' }), U.box({ title: 'History', body: pt.hist }) + pt.more];
   }
   function swRow(ctx, r, s) {
     var n = s[0], d = isD(ctx), on = !!r.sel[n], v = nowOf(n), nr = NOT_READY[n];
     var meta = esc(s[2]) + (nr ? '<div class="sam-nr">' + I('clock', 16) + '<span>Not ready: ' + esc(nr) + '</span></div>' : '');
-    var status = '<div class="sam-st">' + stateLbl(n) + (v === 'some' ? '<span class="t-small muted">' + esc(who2(n)) + '</span>' : '') + '</div>';
+    var status = '<div class="sam-st">' + stateLbl(n) + '</div>';
     var open = d ? 'sa:panel:' + n : 'go:sam:sw.' + n; // desktop: the summary column; tablets and phones: its own page
     return '<div class="row sam-row' + (on ? ' sel' : '') + (d && chosen(r) === n ? ' dp-on' : '') + (chg()[n] ? ' sam-chg' : '') + '">' + cb(on, 'Select ' + s[1], 'sa:sel:' + n) +
       '<a href="#" class="row-main sam-open" data-act="' + open + '"><div class="row-title">' + esc(s[1]) + '</div><div class="row-meta">' + meta + '</div>' + (d ? '' : status) + changedSr(n) + '</a>' +
@@ -409,7 +415,7 @@
   // The details: who sees it, choosing some people, and its history. In the summary column on desktop; on tablets and phones its own page.
   function detail(ctx, r, n, o) {
     var s = BY[n], v = nowOf(n), nr = NOT_READY[n], d = isD(ctx);
-    var opts = [['off', 'Off', 'Nobody sees it. Its pages answer “Page not found.”'], ['some', 'Some people', 'Only the people and groups you choose. Use it to try a feature first.'], ['all', 'Everyone', 'Every member sees it.']];
+    var opts = [['off', 'Off', 'Nobody has it. Its pages say “Page not found”. Nothing in it is deleted.'], ['some', 'Some people', 'Only the people and groups you choose, to try it first.'], ['all', 'Everyone', 'Every member whose permissions allow it.']];
     var none = R().nobody === n; // Some people with everyone removed: it can't be saved like that
     var ppl = v !== 'some' ? '' : none ? '<div class="sam-ppl">' + U.field({ label: 'People and groups', input: U.input({ icon: 'search', ph: 'Add a person or group', state: 'error', aria: 'Add a person or group' }), err: 'Choose at least one person, group, position or account type.' }) + '</div>' : '<div class="sam-ppl">' + U.input({ icon: 'search', ph: 'Add a person or group' }) + (SOME[n] || [['g', 'Testers', '6 people']]).map(function (x) {
       return x[0] === 'g' ? U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: x[1], meta: 'Group · ' + x[2], act: 'toast:Removed. Save changes to keep it.' }) : U.chosen({ lead: U.av(who(x[1]), 32), name: U.name(who(x[1])), meta: x[2], act: 'toast:Removed. Save changes to keep it.' });
@@ -420,8 +426,9 @@
     var hrow = function (t) { var i = t.lastIndexOf(' · '); return U.row({ title: esc(i > 0 ? t.slice(0, i) : t), meta: i > 0 ? esc(t.slice(i + 3)) : '' }); };
     var histRows = hist.length ? hist.slice(0, HN).map(hrow).join('') : U.emptyRow('Not changed yet.');
     var more = hist.length > HN ? U.showMore({ shown: HN, total: hist.length, step: 10, act: 'sa:morehist' }) : '';
-    // Ready to come out: on for everyone 14 days or more, so a developer can take the switch out.
-    var ready = READY[n] && savedOf(n) === 'all' && !fresh() ? '<p class="t-small muted" style="margin-top:12px">On for everyone since ' + READY[n] + ', so a developer can take this switch out of the app.</p>' : '';
+    // Two features have settings of their own: the switch says who has it, the settings say how it works.
+    var SETS = { 'two-step-sign-in': ['Two-step sign-in settings', 'sam:set.tsrules'], messages: ['Messages settings', 'sam:set.messages'] }[n];
+    var ready = SETS && !(n === 'messages' && savedOf(n) === 'off') ? '<p class="t-small" style="margin-top:12px"><a href="#" data-go="' + SETS[1] + '">' + SETS[0] + '</a></p>' : '';
     if (o && o.parts) return { covers: esc(s[2]), who: whoF, hist: histRows, more: more, ready: ready };
     var hb = U.box({ title: 'History', body: histRows }) + more;
     return '<h2 class="t-section">' + esc(s[1]) + '</h2><p class="t-small muted" style="margin:4px 0 16px">' + esc(s[2]) + '</p>' +
@@ -444,9 +451,9 @@
     }
     if (o === 'leave') {
       var n = keys.length;
-      return confirmIt(ctx, { title: 'Discard unsaved changes?', text: (n === 1 ? '1 change' : n + ' changes') + ' to feature switches will be lost.', go: 'Leave', act: 'sa:leave', cancel: 'Keep editing' });
+      return confirmIt(ctx, { title: 'Discard your changes?', text: (n === 1 ? '1 change' : n + ' changes') + ' to feature switches will be lost.', go: 'Discard', act: 'sa:leave', cancel: 'Keep editing' });
     }
-    if (o === 'discard') return confirmIt(ctx, { title: 'Cancel ' + (keys.length === 1 ? 'this change' : 'these ' + keys.length + ' changes') + '?', text: 'Every feature goes back to who sees it now.', go: 'Cancel changes', act: 'sa:discard', cancel: 'Keep editing' });
+    if (o === 'discard') return confirmIt(ctx, { title: 'Discard your changes?', text: (keys.length === 1 ? '1 change' : keys.length + ' changes') + ' to feature switches will be lost.', go: 'Discard', act: 'sa:discard', cancel: 'Keep editing' });
     if (o === 'save') {
       var nb = keys.filter(function (k) { return r.nobody === k && c[k] === 'some'; });
       var nr = keys.filter(function (k) { return NOT_READY[k] && c[k] !== 'off'; }), ok = keys.filter(function (k) { return nr.indexOf(k) < 0 && nb.indexOf(k) < 0; });
@@ -469,12 +476,12 @@
 
   /* ================= Audit log: the chapter's own page and parts (admin.js), with the system admin area's changes only ================= */
   var LOG = [
-    ['sys:Morgan Ellis', 'changed photo quality from 80 to 85.', 'Uploads', 'Setting', 'Mar 15, 9:12 AM', 0, 0, 'sam:set.uploads'],
+    ['sys:Morgan Ellis', 'changed photo quality from 85 to 80.', 'Uploads', 'Setting', 'Mar 15, 9:12 AM', 0, 0, 'sam:set.uploads'],
     ['sys:Sam Okafor', 'turned on {r} for Testers and Diego Flores.', 'Blog', 'Feature switch', 'Mar 14, 4:10 PM', 0, 0, 'sam:sw.blog'],
     ['sys:Sam Okafor', 'gave {r} the admin role.', 'Hannah Park', 'Admin', 'Mar 13, 4:22 PM', 0, 0, 'sam:admins'],
     ['sys:Morgan Ellis', 'changed the database hours alert from 80% to 50% and 80%.', 'Alerts', 'Setting', 'Mar 13, 10:03 AM', 0, 0, 'sam:set.alerts'],
     ['pr', 'changed the app’s name from Rho Rho App to APO App.', 'Name and logo', 'Setting', 'Mar 12, 2:05 PM', 0, 0, 'sam:set.name'],
-    ['sys:Sam Okafor', 'set two-step sign-in to required for admins, optional for members.', 'Two-step sign-in', 'Setting', 'Mar 11, 11:30 AM', 0, 0, 'sam:set.tsrules'],
+    ['sys:Sam Okafor', 'changed two-step sign-in for admins from Optional to Off.', 'Two-step sign-in', 'Setting', 'Mar 11, 11:30 AM', 0, 0, 'sam:set.tsrules'],
     ['sys:Morgan Ellis', 'reset the password and two-step sign-in of {r}.', 'Rachel Tan', 'System admin', 'Mar 10, 3:47 PM', 0, 0, 'sam:sysadmins'],
     ['sys:Morgan Ellis', 'deleted {r} from stored files (4.2 MB).', 'beach-flyer-old.png', 'File', 'Mar 9, 1:22 PM', 0, true, 'sam:files'],
     ['sys:Rachel Tan', 'changed their password.', 'Rachel Tan', 'System admin', 'Mar 8, 6:15 PM', 0, 0, 'sam:sysadmins'],
@@ -488,10 +495,12 @@
 
   /* ================= Settings ================= */
   var SETG = [['app', '', [['name', 'Name and logo', 'image', 'sam:set.name'], ['alerts', 'Alerts', 'bell', 'sam:set.alerts'], ['uploads', 'Uploads', 'upload', 'sam:set.uploads'], ['tsrules', 'Two-step sign-in', 'key-round', 'sam:set.tsrules'], ['messages', 'Messages', 'message-square', 'sam:set.messages']]]];
-  var SUM = { name: function () { return esc(APP()) + ((R().logo || (fresh() ? 'letter' : 'uploaded')) === 'uploaded' ? ' · your logo' : ' · the letter mark'); }, alerts: '2 on; 3 off', uploads: 'Image quality, dimensions and file size limits', tsrules: 'Off for everyone but system admins', messages: 'No group size limit · 5 GB of storage' };
+  var SUM = { name: function () { return esc(APP()) + ((R().logo || (fresh() ? 'letter' : 'uploaded')) === 'uploaded' ? ' · your logo' : ' · the letter mark'); }, alerts: '2 of 5 on', uploads: 'Image quality and file size limits', tsrules: 'Only system admins', messages: 'No group size limit, 5 GB of storage' };
+  // Messages has settings only while the feature is on for someone; until then there's nothing for them to change.
+  function setItems(g) { return g[2].filter(function (it) { return it[0] !== 'messages' || savedOf('messages') !== 'off'; }); }
   function sub(cur) {
     return '<nav class="set-sub" aria-label="Settings">' + SETG.map(function (g) {
-      return g[2].map(function (it) { return '<a href="#" class="nav-item' + (it[0] === cur ? ' cur' : '') + '" data-go="' + it[3] + '"' + (it[0] === cur ? ' aria-current="page"' : '') + '>' + I(it[2], 16) + '<span>' + it[1] + '</span></a>'; }).join('');
+      return setItems(g).map(function (it) { return '<a href="#" class="nav-item' + (it[0] === cur ? ' cur' : '') + '" data-go="' + it[3] + '"' + (it[0] === cur ? ' aria-current="page"' : '') + '>' + I(it[2], 16) + '<span>' + it[1] + '</span></a>'; }).join('');
     }).join('') + '</nav>';
   }
   function frame(ctx, key, title, body, o) {
@@ -510,8 +519,10 @@
   function settingsHome(ctx, r) {
     if (!isP(ctx)) return nameLogo(ctx, r);
     var body = '<h1 class="t-page set-h1">Settings</h1>' + SETG.map(function (g) {
-      return U.box({ body: g[2].map(function (it) { var s = SUM[it[0]]; return U.row({ lead: '<span class="set-ic">' + I(it[2], 16) + '</span>', title: it[1], meta: typeof s === 'function' ? s() : s, link: true, go: it[3] }); }).join('') });
+      return U.box({ body: setItems(g).map(function (it) { var s = SUM[it[0]]; return U.row({ lead: '<span class="set-ic">' + I(it[2], 16) + '</span>', title: it[1], meta: typeof s === 'function' ? s() : s, link: true, go: it[3] }); }).join('') });
     }).join('');
+    // The phone's bar holds five pages, so the audit log is reached here as well as in the menu.
+    body += gap + U.box({ body: U.row({ lead: '<span class="set-ic">' + I('scroll-text', 16) + '</span>', title: 'Audit log', meta: 'Who changed what, and when.', link: true, go: 'sam:log' }) });
     return wrap(ctx, { width: 'form', body: body }, 'sam:settings');
   }
   function account(ctx, r) {
@@ -564,7 +575,7 @@
     var nameF = U.field({ label: 'App name', hint: 'What members call the app. It shows in the menu, on the sign-in page, in every email and in the browser tab.', input: U.input({ value: name, live: true, id: 'sam-name', aria: 'App name', state: err ? 'error' : r.nameDirty ? 'changed' : '' }), err: err });
     var prev = logo === 'uploaded' ? '<span class="logo-prev ad-logo">' + window.M1.logo(48, { k: 0.86, r: 6 / 28 }) + '</span>' : '<span class="logo-prev">' + mark(48, { logo: 'letter', color: color }) + '</span>';
     var logoF = '<div class="field"><div class="f-label">Logo</div><div class="f-hint">A square PNG with a transparent background, at least 512 × 512 pixels. Without one, the app shows the first letter of its name on the color below.</div>' +
-      '<div style="display:flex;gap:16px;align-items:center">' + prev + '<div><div class="btn-row">' + U.btn('Upload logo', { icon: 'upload', size: bsz(ctx), act: 'sa:logo:uploaded' }) + (logo === 'uploaded' ? U.btn('Remove logo', { v: 'danger-outline', size: d ? 'sm' : 'md', act: 'sa:logo:letter' }) : '') + '</div><div class="t-small muted" style="margin-top:8px">' + (logo === 'uploaded' ? 'apo-logo.png · 1024 × 1024' : 'No logo: the letter ' + letter() + ' from the app’s name') + '</div></div></div></div>';
+      '<div style="display:flex;gap:16px;align-items:center">' + prev + '<div><div class="btn-row">' + U.btn('Upload logo', { icon: 'upload', size: bsz(ctx), act: 'sa:logo:uploaded' }) + (logo === 'uploaded' ? U.btn('Remove logo', { v: 'danger-outline', size: bsz(ctx), act: 'sa:logo:letter' }) : '') + '</div><div class="t-small muted" style="margin-top:8px">' + (logo === 'uploaded' ? 'apo-logo.png · 1024 × 1024' : 'No logo: the letter ' + letter() + ' from the app’s name') + '</div></div></div></div>';
     var colorF = '<div class="field"><div class="f-label">Color</div><div class="f-hint">Behind the logo or letter, on the app icon and on the installed app’s opening screen.</div><div style="display:flex;gap:8px;align-items:center"><label class="swatch ad-swatch" style="background:' + esc(color) + '"><input type="color" class="sr-only" value="' + esc(color) + '" aria-label="Choose a color" data-chcolor></label>' + U.input({ value: r.err === 'color' ? '#00308' : color, style: 'width:136px', state: r.err === 'color' ? 'error' : '' }) + '</div>' + (r.err === 'color' ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Enter a color like #003087.</span></div>' : '') + '</div>';
     var mk = function (size) { return logo === 'uploaded' ? window.M1.logo(size, { k: 0.86, r: 6 / 28 }) : mark(size, { logo: 'letter', color: color }); };
     var pv = function (theme, label) {
@@ -572,10 +583,10 @@
         '<div class="sam-pvrow"><div class="sam-icon" style="background:' + (logo === 'uploaded' ? '#fff' : esc(color)) + '">' + (logo === 'uploaded' ? window.M1.logo(56, { k: 0.86, r: 0 }) : '<span style="color:' + ink(color) + ';font-size:34px;font-weight:600">' + letter() + '</span>') + '</div><div class="t-small"><div>App icon</div><div class="muted">' + esc((name || 'App').slice(0, 12)) + '</div></div><div class="sam-tab"><span class="sam-fav">' + mk(16) + '</span><span class="t-small">' + esc(name || 'App') + '</span></div></div></div>';
     };
     var preview = '<div class="field"><div class="f-label">Preview</div><div class="sam-pvs">' + pv('light', 'Light') + pv('dark', 'Dark') + '</div></div>';
-    var when = U.box({ title: 'When changes appear', body: U.row({ lead: '<span class="set-ic">' + I('panel-left', 16) + '</span>', title: 'Menu, sign-in page and browser tab', meta: 'At once, the next time a page opens.' }) + U.row({ lead: '<span class="set-ic">' + I('mail', 16) + '</span>', title: 'Emails', meta: 'From the next email sent.' }) + U.row({ lead: '<span class="set-ic">' + I('smartphone', 16) + '</span>', title: 'Installed app’s icon', meta: 'When the phone next checks, usually within a day. Some phones only after the app is added again.' }) });
+    var when = U.box({ title: 'Update timing', body: U.row({ lead: '<span class="set-ic">' + I('panel-left', 16) + '</span>', title: 'Menu, sign-in page and browser tab', meta: 'At once, the next time a page opens.' }) + U.row({ lead: '<span class="set-ic">' + I('mail', 16) + '</span>', title: 'Emails', meta: 'From the next email sent.' }) + U.row({ lead: '<span class="set-ic">' + I('smartphone', 16) + '</span>', title: 'Installed app’s icon', meta: 'When the phone next checks, usually within a day. Some phones only after the app is added again.' }) });
     var also = '<p class="t-small muted" style="margin-top:16px">Admins can change these too, in the chapter’s Settings › General. It’s the same name and logo.</p>';
     var s = saveBtns(ctx, 'Save changes', 'sa:savename', 'sam:settings');
-    var ov = r.overlay === 'leave' ? confirmIt(ctx, { title: 'Discard unsaved changes?', text: 'Your changes to the name and logo won’t be saved.', go: 'Leave', act: 'sa:leave', cancel: 'Keep editing' }) : '';
+    var ov = r.overlay === 'leave' ? confirmIt(ctx, { title: 'Discard your changes?', text: 'Your changes to the name and logo will be lost.', go: 'Discard', act: 'sa:leave', cancel: 'Keep editing' }) : '';
     return wrap(ctx, frame(ctx, 'name', 'Name and logo', '<div class="form ad-form">' + nameF + logoF + colorF + preview + '</div>' + gap + when + also, { bar: s.bar, deskFoot: s.deskFoot, overlay: ov }), 'sam:settings');
   }
   // The current Alerts, Uploads, Two-step sign-in and Messages pages, in this Settings frame.
@@ -587,21 +598,32 @@
   }
 
   /* ================= Help, signing in, setting up ================= */
-  function help(ctx) { var p = reuse(SCR.S.help(ctx, {})); return wrap(ctx, p, 'sam:help'); }
+  // Help for this area only: the jobs a system admin does, in the order they come up. A member's help answers none of them.
+  function help(ctx) {
+    var H = [
+      ['Something is broken', 'Open <a href="#" data-go="sam:system">System</a>. Problems are at the top, with who they affect and what to do. Then check Recent changes: what changed last is the most common cause.'],
+      ['A feature isn’t working', 'Turn it off in <a href="#" data-go="sam:switches">Feature switches</a> until it’s fixed. Members stop seeing it within a minute, and nothing in it is deleted.'],
+      ['An admin can’t sign in', 'Find them on <a href="#" data-go="sam:admins">Admins</a> and open the menu on their row. Reset two-step sign-in if they lost their phone, or force a password reset if someone else may know their password. Make sure it’s really them asking.'],
+      ['A system admin can’t sign in', 'Another system admin opens <a href="#" data-go="sam:sysadmins">System admins</a>, resets their sign-in and sends them the setup link.'],
+      ['Handing over to someone new', 'Add them on <a href="#" data-go="sam:sysadmins">System admins</a>, and wait until they’ve signed in once before you remove anyone. Give them the sign-ins for the outside services listed on System too.'],
+      ['Finding out who changed something', '<a href="#" data-go="sam:log">Audit log</a> lists every change to the app, with who made it and when. Changes inside the chapter are in the chapter’s own audit log.']];
+    return wrap(ctx, { width: 'form', body: '<h1 class="t-page">Help</h1><p class="set-lead ad-lead">For system admins.</p>' + H.map(function (x) { return '<section style="margin-top:24px"><h2 class="t-section">' + x[0] + '</h2><p style="margin-top:4px">' + x[1] + '</p></section>'; }).join('') }, 'sam:help');
+  }
   function auth(ctx, inner) { return { bare: true, body: '<div class="auth">' + inner + '<div class="auth-foot muted-links"><a href="#" data-act="toast:About">About</a> · <a href="#" data-act="toast:Privacy notice">Privacy notice</a></div></div>' }; }
   function signin(ctx, r) {
     if (r.forgot) return auth(ctx, mark(48) + '<h1>Reset your password</h1><div class="sub">For system admins of ' + esc(APP()) + '.</div>' + (r.forgot === 'sent' ? '<div class="panel">' + U.flash('success', 'If that’s a system admin’s email, a link is on its way. It works for 1 hour.') + '<p class="t-small muted" style="margin-top:12px">The link sets a new password only. You still enter a code from your authenticator app to sign in. No email? Ask another system admin to reset you from System admins.</p><div style="margin-top:16px">' + U.btn('Back to sign in', { full: true, size: 'lg', act: 'sa:forgot:' }) + '</div></div>' :
       '<div class="panel">' + U.field({ label: 'Email', inp: { live: true, type: 'email', aria: 'Email', value: ME.email } }) + U.btn('Email me a link', { v: 'primary', full: true, size: 'lg', act: 'sa:forgot:sent' }) + '</div><div class="auth-foot" style="margin-top:16px"><a href="#" data-act="sa:forgot:">Back to sign in</a></div>'));
-    return auth(ctx, mark(48) + '<h1>Sign in to ' + esc(APP()) + '</h1><div class="sub">For system admins. Members sign in on the main sign-in page.</div>' + (r.wrong ? U.flash('danger', 'Incorrect email or password.') : '') +
+    return auth(ctx, mark(48) + '<h1>Sign in to ' + esc(APP()) + '</h1><div class="sub">For system admins. Members and officers use the <a href="#" data-go="signin">main sign-in page</a>.</div>' + (r.wrong ? U.flash('danger', 'Incorrect email or password.') : '') +
       '<div class="panel">' + U.field({ label: 'Email', inp: { live: true, type: 'email', aria: 'Email', autocomplete: 'username', value: r.wrong ? ME.email : '' } }) +
       U.field({ label: 'Password', right: '<a href="#" data-act="sa:forgot:ask">Forgot password?</a>', inp: { live: true, type: 'password', aria: 'Password', autocomplete: 'current-password' } }) +
       U.btn('Sign in', { v: 'primary', full: true, size: 'lg', act: r.wrong ? 'go:sam:system' : 'sa:wrong' }) + '</div>');
   }
   // A setup link (a new system admin, or one who was reset): their name, then a password. Two-step sign-in comes next.
   function setup(ctx, r) {
+    if (r.expired) return auth(ctx, mark(48) + '<h1>This link has expired</h1><div class="sub">Setup links work once, for 7 days.</div><div class="panel"><p>Ask the system admin who sent it to make a new one from your row on System admins.</p></div>');
     return auth(ctx, mark(48) + '<h1>Set up your account</h1><div class="sub">You’re a system admin of ' + esc(APP()) + ', as jamie.ross@example.org. Next you’ll set up two-step sign-in.</div><div class="panel">' +
       '<div class="sam-2col">' + U.field({ label: 'First name', inp: { live: true, aria: 'First name', autocomplete: 'given-name' } }) + U.field({ label: 'Last name', inp: { live: true, aria: 'Last name', autocomplete: 'family-name' } }) + '</div>' +
-      '<p class="t-small muted" style="margin:-4px 0 16px">Other system admins see it, and so does the audit log next to what you change.</p>' +
+      '<p class="t-small muted" style="margin:4px 0 16px">Other system admins see your name, and so does the audit log next to what you change.</p>' +
       U.field({ label: 'New password', hint: 'At least 8 characters.', inp: { live: true, type: 'password', aria: 'New password', autocomplete: 'new-password' } }) + U.field({ label: 'Confirm new password', inp: { live: true, type: 'password', aria: 'Confirm new password', autocomplete: 'new-password' } }) +
       U.btn('Set up account', { v: 'primary', full: true, size: 'lg', act: 'toast:Saved. Next comes two-step sign-in, as it works now.' }) + '</div>');
   }
@@ -655,8 +677,8 @@
     Sref = S; var r = R(), p = v.split(':'), k = p[0], a = p.slice(1).join(':');
     switch (k) {
       case 'ov': { var q = a.split(':'); r.overlay = q[0] || null; if (q[1]) r.who = q[1];
-        // Changing another system admin's sign-in asks for a code first, once per 15 minutes.
-        if (/^(sreset|sremove|slink)$/.test(r.overlay) && !r.sudoOk) { r.sudoNext = r.overlay; r.overlay = 'sudo'; r.sudoErr = false; r.sudoBackup = false; }
+        // Adding a system admin, or changing another's sign-in, asks for a code first, once per 15 minutes.
+        if (/^(sadd|sreset|sremove|slink)$/.test(r.overlay) && !r.sudoOk) { r.sudoNext = r.overlay; r.overlay = 'sudo'; r.sudoErr = false; r.sudoBackup = false; }
         h.render(); return true; }
       case 'sudo': if (r.wrongNext) { r.wrongNext = false; r.sudoErr = true; h.render(); return true; } r.sudoOk = true; r.overlay = r.sudoNext || null; r.sudoErr = false; h.render(); return true;
       case 'sudobk': r.sudoBackup = !r.sudoBackup; r.sudoErr = false; h.render(); return true;
@@ -673,9 +695,9 @@
       case 'clear': r.sel = {}; h.render(); return true;
       case 'bulk': { var c = chg(), n = 0, skip = []; Object.keys(r.sel).forEach(function (x) { if (!r.sel[x]) return; if (a !== 'off' && NOT_READY[x]) { skip.push(BY[x][1]); return; } if (savedOf(x) === a) delete c[x]; else c[x] = a; n++; }); r.chg = c; r.sel = {}; h.toast(n + (n === 1 ? ' feature' : ' features') + (a === 'off' ? ' set to Off.' : ' set to Everyone.') + (skip.length ? ' ' + skip.join(', ') + ' isn’t ready, so it stays off.' : ' Save changes to apply.')); h.render(); return true; }
       case 'set': { var sp2 = a.split(':'), c3 = chg(); if (savedOf(sp2[0]) === sp2[1]) delete c3[sp2[0]]; else c3[sp2[0]] = sp2[1]; r.chg = c3; h.render(); return true; }
-      case 'morehist': r.histAll = chosen(r); if (S.params.id && S.params.id.indexOf('sw.') === 0) r.histAll = S.params.id.slice(3); h.render(); return true;
+      case 'morehist': r.histAll = chosen(r) || r.histAll; if (S.params.id && S.params.id.indexOf('sw.') === 0) r.histAll = S.params.id.slice(3); h.render(); return true;
       case 'panel': r.panel = a || null; S.overlay = null; h.render(); return true;
-      case 'discard': r.chg = ''; r.overlay = null; h.toast('Changes cancelled.'); h.render(); return true;
+      case 'discard': r.chg = ''; r.overlay = null; h.toast('Changes discarded.'); h.render(); return true;
       case 'termq': r.termQ = a; h.render(); return true;
       case 'save': {
         var c4 = chg(), keys = Object.keys(c4).filter(function (x) { return !(NOT_READY[x] && c4[x] !== 'off') && !(r.nobody === x && c4[x] === 'some'); });
@@ -732,7 +754,7 @@
   css.textContent = [
     '.app-ui .sam-letter{display:inline-flex;align-items:center;justify-content:center;width:var(--s);height:var(--s);color:#fff;font-weight:600;line-height:1;background:var(--chapter,#003087);border-radius:calc(var(--s)*0.21)}',
     '.app-ui .sam-logo{display:inline-flex;flex:none;width:var(--s);height:var(--s)}.app-ui .sam-logo svg,.app-ui .sam-logo>*{width:100%;height:100%}',
-    '.app-ui .ad-syst{margin-bottom:16px}.app-ui .ad-clear{display:flex;gap:8px;align-items:flex-start}.app-ui .ad-clear>svg{color:var(--success-fg);margin-top:2px;flex:none}.app-ui .ad-look li+li{margin-top:12px}.app-ui .ad-broken{margin-bottom:24px}',
+    '.app-ui .ad-clear{display:flex;gap:8px;align-items:flex-start}.app-ui .ad-clear>svg{color:var(--success-fg);margin-top:2px;flex:none}.app-ui .ad-look li+li{margin-top:12px}.app-ui .ad-broken{margin-bottom:24px}',
     '.app-ui .sam-asof{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:4px 0 16px}',
     '.app-ui .sam-rt{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}',
     '.app-ui .sam-fsbar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 16px;margin:0 0 16px}.app-ui .sam-q{flex:1 1 280px;max-width:420px}.app-ui .sam-ftabs{flex:1 1 auto}',

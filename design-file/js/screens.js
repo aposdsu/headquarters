@@ -75,7 +75,7 @@ window.SCR = (function () {
   function rail(ctx, p) {
     var items = p.sys ? (p.sysNav || SYS_NAV) : tabsFor(ctx), cur = p.sys ? p.nav : tabKey(p.nav, ctx);
     return '<nav class="rail" aria-label="Main">' + items.map(function (t) {
-      return '<a href="#" class="rail-item' + (t[0] === cur ? ' cur' : '') + (t[1].length > 14 ? ' two' : '') + '" ' + (t[0] === 'more' ? 'data-act="more"' : 'data-go="' + t[0] + '"') + msgLabel(ctx, t) + '>' + msgIcon(ctx, t) + '<span>' + t[1] + '</span></a>';
+      return '<a href="#" class="rail-item' + (t[0] === cur ? ' cur' : '') + (t[1].length > 12 ? ' two' : '') + '" ' + (t[0] === 'more' ? 'data-act="more"' : 'data-go="' + t[0] + '"') + msgLabel(ctx, t) + '>' + msgIcon(ctx, t) + '<span>' + t[1] + '</span></a>';
     }).join('') + (p.sys && p.sysMe ? railHelp(p) : '') + '</nav>';
   }
   // The system admin's rail ends with Help, at its foot; the account button is the avatar in the app bar, as a member's.
@@ -125,7 +125,7 @@ window.SCR = (function () {
   function miniItem(t, cur) { return '<a href="#" class="sbm-item' + (t[0] === cur ? ' cur' : '') + '" data-go="' + t[0] + '" aria-label="' + esc(t[1]) + '"' + (t[0] === cur ? ' aria-current="page"' : '') + '>' + I(t[2], 16) + '</a>'; }
   function miniStrip(ctx, p) {
     var cur = navKey(p.nav), n = p.sys ? 0 : ctx.unread == null ? 3 : ctx.unread, me = p.me || ME();
-    var tools = '<button type="button" class="ibtn" aria-label="Expand sidebar" data-act="nav-pin">' + I('panel-left-open', 16) + '</button>' + srchBtn('ibtn') + (p.sysMe ? '' : curBell(U.bell(n), p)) +
+    var tools = '<button type="button" class="ibtn" aria-label="Expand sidebar" data-act="nav-pin">' + I('panel-left-open', 16) + '</button>' + (p.sys ? '' : srchBtn('ibtn')) + (p.sysMe ? '' : curBell(U.bell(n), p)) +
       (p.sys ? '' : '<button type="button" class="ibtn' + (p.yours || p.nav === 'chapter' ? ' cur' : '') + '" aria-label="Settings" data-go="settings">' + I('settings', 16) + '</button>');
     var groups = p.sys ? [p.sysNav || SYS_NAV] : [memberNav(ctx), chapterNav(ctx)].concat(showOfficer(ctx) ? [officerNav(ctx)] : []).concat(showAdmin(ctx) ? [adminNav(ctx)] : []).concat([D.links.map(function (l, i) { return ['link' + i, l, 'external-link']; })]).filter(function (g) { return g.length; });
     var nav = groups.map(function (g) { return g.map(function (t) { return miniItem(t, cur); }).join(''); }).join('<div class="sbm-div" role="separator"></div>');

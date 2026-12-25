@@ -569,9 +569,9 @@ window.TD = (function () {
     return { 'files.shared': out };
   });
   define('busy', 'stored', function (H) {
-    // [key, name, icon, count, MB]: 2,000 files, 8,806.4 MB (8.6 GB).
+    // [key, name, icon, count, MB]: 2,000 files, 8,806.4 MB (8.6 GB) without the backups.
     var kinds = [['photo', 'Profile photos', 'user', 600, 240], ['ann', 'Announcement images', 'megaphone', 180, 260], ['desc', 'Images in descriptions', 'image', 310, 140],
-      ['event', 'Event files', 'file-text', 420, 1400], ['checkin', 'Check-in photos', 'camera', 260, 690], ['task', 'Task uploads', 'list-checks', 150, 90],
+      ['event', 'Event files', 'file-text', 420, 7334], ['checkin', 'Check-in photos', 'camera', 260, 690], ['task', 'Task uploads', 'list-checks', 150, 90],
       ['store', 'Store photos', 'shopping-bag', 40, 52], ['logo', 'Logo', 'frame', 1, 0.4], ['backup', 'Backups', 'archive', 39, 5934]];
     var ev = (H.val('events') || []).concat(H.val('past') || []), people = (H.val('others') || []).slice(0, 600), r = rng(41), files = [], n = 0;
     var iso = function (k) { var t = new Date(Date.UTC(2027, 2, 15) - k * 864e5); return t.toISOString().slice(0, 10); };
@@ -579,7 +579,7 @@ window.TD = (function () {
       for (var j = 0; j < k[3]; j++) {
         var id = 'sb' + (n++), mb = Math.round(k[4] / k[3] * (0.4 + r() * 1.2) * 100) / 100, up = iso(Math.floor(r() * 180)), roll = r(), st = roll < 0.82 ? 'use' : roll < 0.985 ? 'unused' : 'norec', who = people[j % Math.max(1, people.length)];
         var e = ev[j % Math.max(1, ev.length)], belongs = null, name;
-        if (k[0] === 'backup') { name = 'hq-backup-' + iso(j) + '.sql.gz'; files.push([id, name, 'backup', ['Backups', 'sys:system', 'backup'], Math.round(k[4] / k[3] * 10) / 10, iso(j), 'HQ', 'use']); continue; }
+        if (k[0] === 'backup') { name = iso(j) + 'T1012Z.backup.gpg'; files.push([id, name, 'backup', ['Backups', 'sys:system', 'backup'], Math.round(k[4] / k[3] * 10) / 10, iso(j), 'HQ', 'use']); continue; }
         if (k[0] === 'logo') { files.push([id, 'apo-logo.png', 'logo', ['Settings › General', 'ch-general', 'logo'], 0.4, '2026-09-01', 'df', 'use']); continue; }
         if (k[0] === 'photo') { name = (who ? (who.first + '-' + who.last).toLowerCase() : 'member-' + j) + '.jpg'; if (st === 'use' && who) belongs = [who.first + ' ' + who.last + '’s profile', 'profile:' + who.id, 'profile']; }
         else if (k[0] === 'event' || k[0] === 'checkin' || k[0] === 'desc') { name = k[0] === 'checkin' ? 'IMG_' + (4000 + j) + '.jpg' : (e ? e.title : 'Event') + [' flyer.pdf', ' map.png', ' waiver.pdf', ' sign-up sheet.pdf'][j % 4]; if (st === 'use' && e) belongs = [e.title + ', ' + e.date, 'event:' + e.id, e.state === 'closed' ? 'past' : 'event']; }
@@ -620,10 +620,10 @@ window.TD = (function () {
   define('new', 'files', function () {
     var kinds = [['photo', 'Profile photos', 'user', 1, 0.4], ['ann', 'Announcement images', 'megaphone', 0, 0], ['desc', 'Images in descriptions', 'image', 0, 0], ['event', 'Event files', 'file-text', 0, 0],
       ['checkin', 'Check-in photos', 'camera', 0, 0], ['task', 'Task uploads', 'list-checks', 0, 0], ['store', 'Store photos', 'shopping-bag', 0, 0], ['logo', 'Logo', 'frame', 1, 0.2], ['backup', 'Backups', 'archive', 3, 1.2]];
-    var files = [['nb3', 'hq-backup-2027-03-15.sql.gz', 'backup', ['Backups', 'sys:system', 'backup'], 0.4, '2027-03-15', 'HQ', 'use'], ['nb2', 'hq-backup-2027-03-14.sql.gz', 'backup', ['Backups', 'sys:system', 'backup'], 0.4, '2027-03-14', 'HQ', 'use'],
-      ['nb1', 'hq-backup-2027-03-13.sql.gz', 'backup', ['Backups', 'sys:system', 'backup'], 0.4, '2027-03-13', 'HQ', 'use'], ['nak', 'alex-kim.jpg', 'photo', ['Alex Kim’s profile', 'profile:ak', 'profile'], 0.4, '2027-03-13', 'ak', 'use'],
+    var files = [['nb3', '2027-03-15T1012Z.backup.gpg', 'backup', ['Backups', 'sys:system', 'backup'], 0.4, '2027-03-15', 'HQ', 'use'], ['nb2', '2027-03-14T1012Z.backup.gpg', 'backup', ['Backups', 'sys:system', 'backup'], 0.4, '2027-03-14', 'HQ', 'use'],
+      ['nb1', '2027-03-13T1012Z.backup.gpg', 'backup', ['Backups', 'sys:system', 'backup'], 0.4, '2027-03-13', 'HQ', 'use'], ['nak', 'alex-kim.jpg', 'photo', ['Alex Kim’s profile', 'profile:ak', 'profile'], 0.4, '2027-03-13', 'ak', 'use'],
       ['nlogo', 'apo-logo.png', 'logo', ['Settings › General', 'ch-general', 'logo'], 0.2, '2027-03-13', 'ak', 'use']];
-    return { 'files.shared': [], 'stored.kinds': kinds, 'stored.files': files, 'stored.meter': { fig: '1.8 MB of 10 GB', pct: 0, norec: 0 },
+    return { 'files.shared': [], 'stored.kinds': kinds, 'stored.files': files, 'stored.meter': { fig: '600 KB of 10 GB', pct: 0, norec: 0 },
       blog: [], blogCats: [], 'blog.older': [], 'blog.months': [], 'blog.comments': {}, 'blog.sched': [] };
   });
   // Edge cases: a 60-character file name with no spaces, a link whose site gives no preview image, a Drive file from outside the
