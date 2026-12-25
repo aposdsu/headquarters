@@ -485,6 +485,10 @@ describeOnPostgres("On a real Postgres, where two requests overlap", () => {
       `${PAGE}?error=unable_to_link_account`,
     );
     expect(await calendarConnections()).toEqual([]);
+    // What Google granted is handed back, not left with HQ's access.
+    expect(await queued("google-calendar-revoke")).toEqual([
+      expect.objectContaining({ token: expect.stringMatching(/\S/) }),
+    ]);
     expect(await calendarAudit()).toEqual([]);
     expect(await queued(CALENDAR_EMAIL)).toEqual([]);
   });
