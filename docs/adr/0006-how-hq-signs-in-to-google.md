@@ -3,12 +3,13 @@
 - **Status:** Proposed
 - **Decided by:** tech lead, in the plan review; updated for adding members' events (the client's calendar decisions, 2026-12-04, including question 31: a second review)
 - **Date:** 2026-12-02, updated 2026-12-04
+- **Partly replaced by** [0023](0023-hqs-google-accounts-in-its-environment.md) (2026-12-24): there is no connection screen, and access to HQ's own accounts is kept in the environment, not the database
 
 ## In plain English
 
 Google decides once per Google Cloud project whether its sign-in screen is "internal" or "external". Internal means only the chapter's own Workspace accounts can use it, and Google doesn't review it. External means anyone can use it, and Google reviews any sensitive permission. HQ needs both kinds, so it uses two projects in the chapter's Google Cloud: one internal and one external.
 
-HQ acts as its own two Google accounts because an admin signs in as each of them once, on HQ's Google connection screen. HQ doesn't use a "service account with domain-wide delegation", which could act as anyone in the chapter's Workspace, including officers' own mailboxes.
+HQ acts as its own two Google accounts because someone signs in as each of them once and approves it, with a command on a computer (0023). HQ doesn't use a "service account with domain-wide delegation", which could act as anyone in the chapter's Workspace, including officers' own mailboxes.
 
 ## Context
 
@@ -28,7 +29,7 @@ Checked on Google's own pages, 2026-12-02:
 
 ### Project "APOSDSU App internal" (`aposdsu-app-internal`, internal)
 
-- HQ's own accounts, each connected once by an admin on HQ's Google connection screen:
+- HQ's own accounts, each approved once with `pnpm google-account` (0023):
 
   | Account | Permissions | For |
   |---|---|---|
@@ -48,7 +49,7 @@ Checked on Google's own pages, 2026-12-02:
 
 ### Tokens
 
-- Refresh tokens for HQ's own accounts are stored encrypted, with a key from the environment, and never logged. One that can't be read with the key counts as disconnected, and without a usable key no account works. Both are worked out when the token is read and never stored, so putting the right key back brings the accounts back.
+- Refresh tokens for HQ's own accounts are Secret environment variables, never stored in the database or logged (0023).
 - Members' tokens are stored by Better Auth with its token encryption turned on.
 
 ### When a connection breaks
@@ -56,15 +57,15 @@ Checked on Google's own pages, 2026-12-02:
 If Google revokes one of HQ's own tokens (after a password change, for example):
 
 - HQ stops calling Google for that account and keeps every email or calendar change waiting in the outbox.
-- The admin Google screen shows "Reconnect".
-- Admins get an in-app notification. Email may be the thing that's broken, so HQ doesn't rely on it.
+- The System page tells the system admin which command gives new access.
+- Admins get a warning on every page in the app. Email may be the thing that's broken, so HQ doesn't rely on it.
 - An error alert goes through PostHog to the channel the client picked (`docs/adr/0015-recording-how-members-use-hq.md`).
 
-After reconnecting, the waiting changes go out in order.
+Once there's new access, the waiting changes go out in order.
 
 ## Consequences
 
-- An admin signs in as each HQ account once at setup, and again after any password change on it. HQ's accounts should have two-step verification with a recovery method the admins control.
+- Someone signs in as each HQ account once at setup, and the sending account again after its password changes. HQ's accounts should have two-step verification with a recovery method the admins control.
 - Two OAuth clients, two secrets and an API key live in Vercel's environment.
 - Every chapter running HQ creates both projects. The external one needs its own Google review if the chapter wants calendar reading.
 - The About page and privacy notice say HQ can't change a member's calendar. They have to say that it adds the events members sign up for before Google reviews `calendar.events.owned`.

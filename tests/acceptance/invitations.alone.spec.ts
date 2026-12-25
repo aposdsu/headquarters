@@ -4,6 +4,7 @@
 // unsent invitations other tests left, and what they noted about email.
 import type { Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
+import { setAccess } from "../support/google-accounts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { clearHeldInvitations } from "./google-connection-helpers";
@@ -46,18 +47,10 @@ test.afterEach(async () => {
   await emailWorks();
 });
 
-/** The sending account connected, with nothing noted against it. */
+/** The sending account working, with nothing noted against it. */
 async function emailWorks() {
   await clearNotes();
   await connectSending();
-}
-
-/** As before anyone has connected the sending account. */
-async function neverConnected() {
-  await clearNotes();
-  await getDb().$client.query(
-    "delete from google_connections where account = 'sending'",
-  );
 }
 
 async function clearNotes() {
@@ -90,9 +83,7 @@ async function gmailFull() {
 /** Google ended HQ's access to the sending account. */
 async function accountStopped() {
   await emailWorks();
-  await getDb().$client.query(
-    "update google_connections set broken_at = now() where account = 'sending'",
-  );
+  await setAccess(getDb(), "sending", { brokenAt: new Date() });
 }
 
 /**
@@ -205,13 +196,13 @@ test("Confirm inviting someone while Gmail takes no more says their invitation g
   ).toBeVisible();
 });
 
-test("Confirm with no sending account connected, the page says HQ can't send email, and inviting says their invitation goes out once it can", async ({
+test("Confirm once Google ended the sending account's access, the page says HQ can't send email, and inviting says their invitation goes out once it can", async ({
   context,
   page,
 }) => {
   test.setTimeout(120_000);
   const { t, officer, type } = await goingOut(["Unsendable"]);
-  await neverConnected();
+  await accountStopped();
   await signIn(context, officer.email);
   await openInvitations(page);
   await expectFlash(

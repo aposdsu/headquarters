@@ -666,11 +666,6 @@ async function makeGroupEmail() {
     typeId: type.id,
     termId: THIS_TERM,
   });
-  // New email and its Preview show the chapter's sending address, which the
-  // e2e chapter lacks. Left in place, as the Group email specs leave it.
-  await query(
-    "insert into chapter_settings (name, value) values ('sendingEmail', 'notifications@example.test') on conflict (name) do nothing",
-  );
   return { officer, to: name };
 }
 

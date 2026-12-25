@@ -5,13 +5,10 @@
 //
 // The interface these tests expect (the code may add to it):
 //   server/google/tokens.ts
-//     saveGoogleConnection(db, { account, email, refreshToken, scopes }, env?)
-//       account: "sending" | "calendar". Encrypts with env's
-//       GOOGLE_TOKEN_ENCRYPTION_KEY (32 bytes, base64) and marks it connected.
-//       Saving again for a broken account is the reconnect.
-//     getGoogleConnection(db, account)
-//       -> { account, email, status: "connected" | "broken", ... } | null,
-//       without the token.
+//     getGoogleConnection(db, account, env)
+//       -> { account, email, status: "connected" | "broken", brokenAt } | null,
+//       from the account's setting, without the token. A new token in the
+//       setting starts afresh.
 //   server/google/client.ts
 //     googleRequest({ db, account, url, method?, body?, schema },
 //                   { fetch?, sleep?, errors?, env?, timeoutMs? })
@@ -20,10 +17,10 @@
 //   server/jobs/outbox.ts
 //     a handler that throws GoogleConnectionBroken leaves its row pending,
 //     without counting an attempt.
-import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { createFakeGoogle, type FakeGoogle } from "./fake-google.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -49,12 +46,11 @@ const NOW = new Date("2027-02-10T20:00:00Z");
 const CALENDARS =
   "https://www.googleapis.com/calendar/v3/users/me/calendarList";
 const REFRESH_TOKEN = "1//0g-secret-refresh-token-AbC123xyz";
-const SCOPES = ["https://www.googleapis.com/auth/gmail.send"];
 const schema = z.object({ items: z.array(z.object({ id: z.string() })) });
 const GOOD = { status: 200, json: { items: [{ id: "cal-1" }] } } as const;
 
-const makeEnv = () => ({
-  GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
+const makeEnv = (): Record<string, string> => ({
+  ...accountSetting("sending", "notifications@example.test", REFRESH_TOKEN),
   GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
   GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
 });
@@ -71,8 +67,6 @@ async function world() {
   open.push(t);
   const google: FakeGoogle = createFakeGoogle();
   const env = makeEnv();
-  // Reading a connection's state takes the key the token was saved with.
-  vi.stubEnv("GOOGLE_TOKEN_ENCRYPTION_KEY", env.GOOGLE_TOKEN_ENCRYPTION_KEY);
   const captured: unknown[] = [];
   const errors = {
     captureException: (e: unknown) => {
@@ -88,17 +82,13 @@ async function world() {
     errors,
     env,
   };
-  const save = (refreshToken = REFRESH_TOKEN, account = "sending") =>
-    tokens.saveGoogleConnection(
-      t.db,
-      {
-        account,
-        email: "notifications@example.test",
-        refreshToken,
-        scopes: SCOPES,
-      },
+  /** Puts another token in the sending account's setting. */
+  const newToken = (refreshToken: string) =>
+    Object.assign(
       env,
+      accountSetting("sending", "notifications@example.test", refreshToken),
     );
+  const connection = () => tokens.getGoogleConnection(t.db, "sending", env);
   const call = (extra: Record<string, unknown> = {}, d = {}) =>
     client.googleRequest(
       { db: t.db, account: "sending", url: CALENDARS, schema, ...extra },
@@ -129,7 +119,8 @@ async function world() {
     captured,
     sleeps,
     deps,
-    save,
+    newToken,
+    connection,
     call,
     outboxRows,
     queue,
@@ -140,7 +131,6 @@ describe("Retries", () => {
   it("Confirm a 429 or 503 is retried with growing waits and, after the limit, the client gives up and reports the error", async () => {
     for (const status of [429, 503]) {
       const w = await world();
-      await w.save();
       w.google.respond(CALENDARS, { status, json: { error: "busy" } });
 
       const error = await w.call().then(
@@ -163,7 +153,6 @@ describe("Retries", () => {
 
   it("Confirm a call that gets a 429 and then a good answer returns the answer without reporting an error", async () => {
     const w = await world();
-    await w.save();
     w.google.respond(CALENDARS, { status: 429 }, GOOD);
 
     expect(await w.call()).toEqual({ items: [{ id: "cal-1" }] });
@@ -187,7 +176,6 @@ describe("Retries", () => {
 describe("Timeout", () => {
   it("Confirm a call that passes its timeout stops waiting and the outbox row stays pending for the next delivery", async () => {
     const w = await world();
-    await w.save();
     await w.queue("email:slow");
     w.google.respond(CALENDARS, "never-answer");
     const handlers = {
@@ -228,7 +216,6 @@ describe("Timeout", () => {
 describe("Checked responses", () => {
   it("Confirm a response that doesn't match its schema is refused with an error instead of being passed on", async () => {
     const w = await world();
-    await w.save();
     w.google.respond(CALENDARS, {
       status: 200,
       json: { items: [{ id: 42 }] }, // id should be a string
@@ -248,7 +235,7 @@ describe("Checked responses", () => {
 });
 
 describe("Token storage", () => {
-  it("Confirm a saved refresh token is encrypted with the environment's key, can't be read without it and never appears in logs", async () => {
+  it("Confirm an account's refresh token is never stored in the database, handed back or logged", async () => {
     const logs: string[] = [];
     for (const m of ["log", "info", "warn", "error", "debug"] as const)
       vi.spyOn(console, m).mockImplementation((...args: unknown[]) => {
@@ -259,33 +246,11 @@ describe("Token storage", () => {
       });
 
     const w = await world();
-    await w.save();
     w.google.respond(CALENDARS, GOOD);
     await w.call();
 
-    // Nothing stored holds the token, as text or as the bytes of text.
-    const tables = (
-      await w.pg.query(
-        "select table_name from information_schema.tables where table_schema = 'public' and table_name like '%google%'",
-      )
-    ).rows as { table_name: string }[];
-    expect(tables.map((t) => t.table_name)).toContain("google_connections");
-    const hex = Buffer.from(REFRESH_TOKEN).toString("hex");
-    const b64 = Buffer.from(REFRESH_TOKEN).toString("base64");
-    for (const { table_name } of tables) {
-      const dump = JSON.stringify(
-        (await w.pg.query(`select t::text as row from "${table_name}" t`)).rows,
-      );
-      // Only the connections table holds the connection; other google tables
-      // (such as event copies) are still scanned for the token.
-      if (table_name === "google_connections")
-        expect(dump).toContain("notifications@example.test"); // it is saved
-      for (const form of [REFRESH_TOKEN, hex, b64])
-        expect(dump).not.toContain(form);
-    }
-
-    // What the code hands back doesn't carry it either.
-    const connection = await w.tokens.getGoogleConnection(w.db, "sending");
+    // What the code hands back doesn't carry it.
+    const connection = await w.connection();
     expect(connection).toMatchObject({
       account: "sending",
       email: "notifications@example.test",
@@ -293,18 +258,33 @@ describe("Token storage", () => {
     });
     expect(JSON.stringify(connection)).not.toContain(REFRESH_TOKEN);
 
-    // Without the right key it can't be used: Google never sees the token.
-    w.google.calls.length = 0;
-    const wrongKey = {
-      ...w.env,
-      GOOGLE_TOKEN_ENCRYPTION_KEY: makeEnv().GOOGLE_TOKEN_ENCRYPTION_KEY,
-    };
-    await expect(w.call({}, { env: wrongKey })).rejects.toThrow();
-    expect(JSON.stringify(w.google.calls)).not.toContain(REFRESH_TOKEN);
-
-    // Saving and using it, and a failure on the way, logged nothing with it.
+    // A failure on the way, then Google ending the access, which is noted.
     w.google.respond(CALENDARS, { status: 500, json: { error: "boom" } });
     await w.call().catch(() => {});
+    w.google.revoke(REFRESH_TOKEN);
+    await w.tokens.markGoogleConnectionBroken(
+      w.db,
+      "sending",
+      (await w.tokens.readRefreshToken(w.db, "sending", w.env)).stored,
+    );
+
+    // Nothing stored holds the token, as text or as the bytes of text.
+    const tables = (
+      await w.pg.query(
+        "select table_name from information_schema.tables where table_schema = 'public' and table_name like '%google%'",
+      )
+    ).rows as { table_name: string }[];
+    expect(tables.map((t) => t.table_name)).toContain("google_access");
+    const hex = Buffer.from(REFRESH_TOKEN).toString("hex");
+    const b64 = Buffer.from(REFRESH_TOKEN).toString("base64");
+    for (const { table_name } of tables) {
+      const dump = JSON.stringify(
+        (await w.pg.query(`select t::text as row from "${table_name}" t`)).rows,
+      );
+      if (table_name === "google_access") expect(dump).toContain("sending");
+      for (const form of [REFRESH_TOKEN, hex, b64])
+        expect(dump).not.toContain(form);
+    }
     expect(logs.join("\n")).not.toContain(REFRESH_TOKEN);
   });
 });
@@ -312,7 +292,6 @@ describe("Token storage", () => {
 describe("Revoked token", () => {
   async function revokedWorld() {
     const w = await world();
-    await w.save();
     for (const key of ["email:1", "email:2", "email:3"]) await w.queue(key);
     w.google.respond(CALENDARS, GOOD);
     w.google.revoke(REFRESH_TOKEN);
@@ -331,7 +310,7 @@ describe("Revoked token", () => {
 
     await w.outbox.processOutbox(w.db, handlers);
 
-    const connection = await w.tokens.getGoogleConnection(w.db, "sending");
+    const connection = await w.connection();
     expect(connection.status).toBe("broken");
     expect(sent).toEqual([]);
     for (const row of await w.outboxRows()) {
@@ -356,16 +335,14 @@ describe("Revoked token", () => {
     expect(w.google.calls.length).toBe(before);
   });
 
-  it("Confirm after the connection is reconnected the next delivery sends the waiting rows in their original order", async () => {
+  it("Confirm with a new token in the setting the next delivery sends the waiting rows in their original order", async () => {
     const { w, sent, handlers } = await revokedWorld();
     await w.outbox.processOutbox(w.db, handlers);
     expect(sent).toEqual([]);
 
-    // An admin signs in again: a new refresh token Google accepts.
-    await w.save("1//0g-new-refresh-token-Zz9");
-    expect((await w.tokens.getGoogleConnection(w.db, "sending")).status).toBe(
-      "connected",
-    );
+    // The system admin puts a new value in the setting.
+    w.newToken("1//0g-new-refresh-token-Zz9");
+    expect((await w.connection()).status).toBe("connected");
 
     const res = await w.outbox.processOutbox(w.db, handlers);
     expect(res).toMatchObject({ processed: 3, failed: 0 });

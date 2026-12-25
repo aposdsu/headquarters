@@ -88,9 +88,14 @@ export type MessagesService = {
     memberId: string,
     isAdmin: boolean,
   ) => Promise<Changed>;
-  /** Null takes the name or the description away; one left out stays as it is. */
+  /** Null takes the name, the description or the photo away; one left out stays as it is. */
   saveDetails: (
     chatId: string,
-    details: { name?: string | null; description?: string | null },
+    details: {
+      name?: string | null;
+      description?: string | null;
+      /** One that was uploaded for this chat. */
+      photoFileId?: string | null;
+    },
   ) => Promise<Changed>;
 };

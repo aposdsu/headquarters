@@ -78,6 +78,15 @@ Vercel stops putting new versions live after a rollback.
 
 Each merge and build counts against Vercel's 100 new versions a day.
 
+## Practising it
+
+Do this once, then fill in the table below. It changes the live site for a few minutes, so pick a quiet time, tell the other admins, and merge nothing until it's over: with the dev site off, a merge would change the live database while the older code is live, and it would become the "newest build" in step 6.
+
+1. Before touching Vercel, do step 2.1 and 2.2. Practise only if every log says `No migrations to apply.` Note the newest Production build: that's the one to put back.
+2. Note the time. Follow step 3 from 3.1 to **Confirm Rollback**, and note the time when `app.aposdsu.org` shows the older version (`/api/version` names the commit).
+3. Skip step 1 and the rest of step 2: there is no fault to find. Then do step 5.6, choosing the build you noted, and note that time too. Skip steps 5.1 to 5.5: nothing was reverted.
+4. Add a row below: the date, how long going back took, how long putting the newest version back took, and every button or step that didn't match this guide. Fix the guide for each.
+
 ## Practised
 
 | Date | What was learned |

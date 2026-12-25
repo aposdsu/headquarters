@@ -792,8 +792,36 @@ export const jobCalls = pgTable("job_calls", {
 // `account`.
 
 /**
- * One row per HQ Google account, made when an admin connects it. The refresh
- * token is encrypted (server/google/tokens.ts) and never leaves the server.
+ * What Google has said about the access each of HQ's own accounts has. The
+ * access itself is in the environment (server/google/accounts.ts). One row for
+ * each token since its first use, so a new one starts afresh, and a server
+ * still running with the old one can't say the new one ended.
+ */
+export const googleAccess = pgTable(
+  "google_access",
+  {
+    account: text("account").notNull(),
+    // SHA-256 of the client and the refresh token. Never the token.
+    tokenHash: text("token_hash").notNull(),
+    // Set when Google ended it. HQ makes no calls with it again, and the
+    // account's outbox rows wait for a new one.
+    brokenAt: timestamp("broken_at", { withTimezone: true }),
+    // Set when Google first refused a call for want of a permission.
+    refusedAt: timestamp("refused_at", { withTimezone: true }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.account, t.tokenHash] }),
+    check(
+      "google_access_account",
+      sql`${t.account} in ('sending', 'calendar', 'files')`,
+    ),
+  ],
+);
+
+/**
+ * Where the version before this one kept the accounts' access, encrypted.
+ * Nothing reads or writes it now. It stays until no server runs that version,
+ * and the release after this one drops it.
  */
 export const googleConnections = pgTable(
   "google_connections",

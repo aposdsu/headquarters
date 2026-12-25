@@ -11,6 +11,7 @@ import {
   follow,
   liveChat,
   liveMember,
+  log,
   openChat,
   said,
   send,
@@ -307,6 +308,53 @@ test("Confirm the window keeps its chat and what was typed when closed, from pag
   await expect(bar(page)).toHaveCount(0);
 });
 
+test("Confirm the emoji picker and More emoji work in the window, and Escape closes only the picker", async ({
+  browser,
+}, testInfo) => {
+  const [alice, bob] = [await liveMember(), await liveMember()];
+  await liveChat(alice, bob);
+  const { page } = await browserFor(browser, testInfo, alice);
+  await page.goto("/");
+  await click(bar(page));
+  await click(chatRow(page, bob.name));
+  const open = smallWindow(page, { includeHidden: true });
+  const party = async (name: "Emoji" | "React") => {
+    const dialog = page.getByRole("dialog", { name, exact: true });
+    await dialog.getByLabel("Search emoji", { exact: true }).fill("party");
+    const cell = dialog.getByRole("gridcell", {
+      name: "Party popper",
+      exact: true,
+    });
+    await expect(cell).toBeVisible();
+    const [outer, inner] = [await boundsOf(open), await boundsOf(dialog)];
+    expect(inner.x).toBeGreaterThanOrEqual(outer.x - 1);
+    expect(inner.x + inner.width).toBeLessThanOrEqual(
+      outer.x + outer.width + 1,
+    );
+    await shot(page, testInfo, `messages-window-${name.toLowerCase()}`);
+    await click(cell);
+    return dialog;
+  };
+
+  await click(button(smallWindow(page), "Emoji"));
+  const picker = await party("Emoji");
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveCount(0);
+  await expect(box(page, bob.name)).toHaveValue("🎉");
+
+  await box(page, bob.name).fill("See you there.");
+  await box(page, bob.name).press("Enter");
+  await said(page, "See you there.").hover();
+  await click(button(smallWindow(page), /^Options for your message/));
+  await click(
+    page
+      .getByRole("button", { name: "More emoji", exact: true })
+      .or(page.getByRole("menuitem", { name: "More emoji", exact: true })),
+  );
+  await expect(await party("React")).toHaveCount(0);
+  await expect(button(log(page), "🎉 1, including you")).toBeVisible();
+});
+
 test("Confirm Message on a profile opens the chat in the window and stays on the profile", async ({
   browser,
 }, testInfo) => {
@@ -336,21 +384,16 @@ test("Confirm a page's dialog covers the open window", async ({
 }, testInfo) => {
   const alice = await liveMember();
   const { page } = await browserFor(browser, testInfo, alice);
-  await page.goto("/settings/account");
+  await page.goto("/");
   await click(bar(page));
   await expect(listHeading(page)).toBeVisible();
   const close = await boundsOf(button(smallWindow(page), "Close"));
 
-  // Opening it asks for the password first, so nothing goes to Google.
-  await click(
-    button(
-      page
-        .getByRole("main")
-        .getByRole("region", { name: "Sign in with Google" }),
-      "Continue with Google",
-    ),
-  );
-  await expect(page.getByRole("dialog")).toBeVisible();
+  // Every member can customize their Home, and opening it saves nothing.
+  await click(button(page.getByRole("main"), "Customize"));
+  await expect(
+    page.getByRole("dialog", { name: "Customize home" }),
+  ).toBeVisible();
   await expect
     .poll(() =>
       smallWindow(page, { includeHidden: true }).evaluate(
@@ -452,7 +495,8 @@ test("Confirm toasts and every page's last row clear the bar, and turning the ba
   await expectCount(other, 1);
   // By the tab, so the page isn't loaded again and keeps its connection.
   await follow(other, "Events");
-  await expect(other).toHaveURL(/\/events$/);
+  // Events adds its view to the address a moment after it opens.
+  await expect(other).toHaveURL((url) => url.pathname === "/events");
   await hasNoBar("/events");
   await expectCount(other, 1);
   expect(sockets).toHaveLength(1);

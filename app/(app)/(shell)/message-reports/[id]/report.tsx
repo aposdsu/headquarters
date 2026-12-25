@@ -27,6 +27,7 @@ import { Fact } from "../../group-email/parts";
 import { Box } from "../../groups/parts";
 import type { ShownMessage, ShownReport } from "../show";
 import { TurnOnDialog } from "../turn-on-dialog";
+import { ReportedFile, ReportedPhotos } from "./files";
 import { close, removeMessage, reopen, turnOff, turnOn } from "./actions";
 
 type Answer<T = unknown> =
@@ -155,6 +156,9 @@ export function Report({ first }: { first: ShownReport }) {
                     </span>
                   </p>
                   {detail.value && <p>{detail.value}</p>}
+                  {detail.photo && (
+                    <ReportedPhotos reportId={reportId} ids={[detail.photo]} />
+                  )}
                 </li>
               ))}
             </Box>
@@ -172,7 +176,11 @@ export function Report({ first }: { first: ShownReport }) {
                   </h3>
                   <ul>
                     {messages.map((message) => (
-                      <Said key={message.id} message={message} />
+                      <Said
+                        key={message.id}
+                        reportId={reportId}
+                        message={message}
+                      />
                     ))}
                   </ul>
                 </li>
@@ -371,7 +379,13 @@ function About({ report }: { report: ShownReport }) {
   );
 }
 
-function Said({ message }: { message: ShownMessage }) {
+function Said({
+  reportId,
+  message,
+}: {
+  reportId: string;
+  message: ShownMessage;
+}) {
   const { from, reported } = message;
   return (
     <li
@@ -405,6 +419,12 @@ function Said({ message }: { message: ShownMessage }) {
             ))}
           </ul>
         )}
+        {message.photos.length > 0 && (
+          <ReportedPhotos reportId={reportId} ids={message.photos} />
+        )}
+        {message.files.map((file) => (
+          <ReportedFile key={file.id} reportId={reportId} file={file} />
+        ))}
         {message.event && (
           // Placeholder copy, not yet worded by the designer.
           <p className="flex items-center gap-2 text-fg-muted">

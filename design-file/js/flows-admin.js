@@ -154,23 +154,16 @@
         { label: 'Money', from: 'ch', act: 'Taps <b>Money</b>', steps: [
           st('ch-money', {}, 'Money', 'The chapter’s Venmo account. Without one, store orders say to pay the Treasurer the way the chapter asks.', 'Taps <b>Save changes</b>', 'Save changes', { next: '“Saved.”' })] }
       ] },
-    { page: 'Chapter and system admin', id: 'adm-google', title: 'Connecting and reconnecting Google', who: ['Admin'], ref: 'Google connection',
-      intro: 'HQ sends email, keeps calendars and uploads files as three of the chapter’s Google accounts. An admin connects each by signing in as it on Google’s screen. When Google ends access, admins see a warning on every page until it’s reconnected.',
+    { page: 'Chapter and system admin', id: 'adm-google', title: 'When Google ends HQ’s access', who: ['Admin', 'System admin'], ref: 'HQ’s Google accounts',
+      intro: 'HQ sends email, keeps calendars and uploads files as three of the chapter’s Google accounts. They’re set up outside the app. When Google ends access, admins see a warning on every page, and the System page tells the system admin what to run.',
       lanes: [
-        { label: 'Connecting the first time', steps: [
-          st('ch-google', { send: 'none', cal: 'none', files: 'none' }, 'Never connected', 'One button per account, with Google’s G.', 'Taps <b>Continue with Google</b>, signs in as the sending account', 'Continue with Google', d('g0')),
-          st('ch-google', { send: 'connecting', cal: 'none', files: 'none' }, 'Connecting', 'Back from Google.', 'Connects the calendar and files accounts the same way', 'Continue with Google', D),
-          st('ch-google', {}, 'All three connected', 'Each says when and by whom.', null, null, D)] },
-        { label: 'Signed in as the wrong account', from: 'g0', act: 'Signs in as their own account', steps: [st('ch-google', { send: 'none', cal: 'none', files: 'none', flash: 'wrong' }, 'The wrong account', 'Names the account to sign in as.', 'Taps <b>Try again</b>', 'Try again', D)] },
-        { label: 'Cancelled on Google’s screen', from: 'g0', act: 'Cancels on Google’s screen', steps: [st('ch-google', { send: 'none', cal: 'none', files: 'none', flash: 'cancelled' }, 'Not connected', '“Connect it when you’re ready.”', null, null, D)] },
-        { label: 'Google ends HQ’s access', steps: [
-          st('google-warn', { which: 'send' }, 'The admins’ warning', 'On every page, for admins who can reconnect. Never sent by email.', 'Taps <b>Reconnect</b>', 'Reconnect', D),
-          st('ch-google', { send: 'broken' }, 'Disconnected', '37 emails are waiting to go out.', 'Taps <b>Reconnect</b>, signs in on Google’s screen', 'Reconnect', D),
-          st('ch-google', { toast: U.toast('Reconnected. HQ is sending 37 waiting emails now.') }, 'Reconnected', 'The waiting emails go out now.', null, null, D)] },
-        { label: 'Google ends the calendar account’s access', steps: [st('google-warn', { which: 'cal' }, 'HQ can’t update calendars', '5 changes are waiting.', null, null, D)] },
-        { label: 'Google ends the sending and calendar accounts’ access', steps: [st('google-warn', { which: 'both' }, 'HQ lost its Google connection', null, null, null, D)] },
-        { label: 'On a phone', steps: [st('chapter', { gbroken: true }, 'Settings', 'The Google connection summary turns red.', 'Taps <b>Google connection</b>', 'Google connection', { scroll: 480 }), st('ch-google', { send: 'broken' }, 'Disconnected', null, null, null)] },
-        { label: 'From the System page', steps: [st('system', { member: true, gbroken: true }, 'System page, for an admin', 'The Google box links to the Google connection.', 'Taps <b>Google connection</b>', 'Google connection', at(D, 600)), st('ch-google', { send: 'broken' }, 'Disconnected', null, null, null, D)] }
+        { label: 'The sending account', steps: [
+          st('google-warn', { which: 'send' }, 'The admins’ warning', 'On every page, for admins. Never sent by email.', null, null, D),
+          st('system', { ok: true, gbroken: true }, 'System page', 'Names the command to run and the setting to change.', 'Runs the command, saves the new value on Vercel and redeploys', null, at(SA, 600)),
+          st('system', { ok: true }, 'Connected', 'Opening the page tries the new access. The waiting emails go out.', null, null, at(SA, 600))] },
+        { label: 'The calendar account', steps: [st('google-warn', { which: 'cal' }, 'HQ can’t update calendars', '5 changes are waiting.', null, null, D)] },
+        { label: 'The sending and calendar accounts', steps: [st('google-warn', { which: 'both' }, 'HQ lost its Google connection', null, null, null, D)] },
+        { label: 'An admin given the System page', steps: [st('system', { ok: true, member: true, gbroken: true }, 'System page, for an admin', 'The row says the system admin can fix it.', null, null, at(D, 600))] }
       ] },
 
     /* ---------- Groups, positions and permissions ---------- */
@@ -370,10 +363,8 @@
         { label: 'Choosing where shared file uploads go', steps: [
           st('ss-uploads', { folder: 'none' }, 'Not set up yet', 'Uploads to shared files are off until a folder is chosen.', 'Taps <b>Choose folder…</b>, picks a folder in Google’s picker', 'Choose folder', at(SA, 520)),
           st('ss-uploads', { toast: U.toast('Saved.') }, 'HQ shared files', 'Saved at once, with no Save button.', null, null, at(SA, 520))] },
-        { label: 'HQ’s files account isn’t connected', steps: [
-          st('ss-uploads', { files: 'none' }, 'Not connected', 'No Choose folder…: Google’s picker opens as that account. An admin connects it in Settings › Google connection.', null, null, at(SA, 520))] },
-        { label: 'HQ’s files account is the wrong account', steps: [
-          st('ss-uploads', { files: 'wrong' }, 'Connected as the wrong account', 'Names the account connected and the one it should be.', null, null, at(SA, 520))] }
+        { label: 'HQ’s files account isn’t working', steps: [
+          st('ss-uploads', { files: 'none' }, 'Not working', 'No Choose folder…: Google’s picker opens as that account. The System page says how to fix it.', null, null, at(SA, 520))] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-sys-twostep', title: 'Setting two-step sign-in', who: ['System admin'], ref: 'System admin: Admins and Settings › Two-step sign-in',
       intro: 'For admins and for everyone, each Off, Optional or Required. Admins never get less than everyone. The system admin’s own two-step sign-in is always on.',

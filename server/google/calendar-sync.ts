@@ -80,10 +80,9 @@ import {
   googleRequest,
   type GoogleDeps,
 } from "./client.ts";
-import { sameAddress } from "./connect.ts";
+import { googleAddress, sameAddress } from "./accounts.ts";
 import { getGoogleConnection } from "./tokens.ts";
 import { googleUrl } from "./urls.ts";
-import { GOOGLE_PAGE } from "./warning.ts";
 
 // Carries out the outbox rows that keep the chapter's Google calendars in
 // line with HQ (queued from server/calendars.ts), and the daily check that
@@ -175,8 +174,7 @@ async function remove(db: Database, deps: Deps, url: string) {
 const CalendarPayload = z.object({ calendarId: z.uuid() });
 
 /** The address of the calendar account HQ acts as now. */
-const connectedAddress = async (db: Database, deps: Deps) =>
-  (await getGoogleConnection(db, "calendar", deps.env))?.email ?? null;
+const connectedAddress = (deps: Deps) => googleAddress("calendar", deps.env);
 
 async function readCalendar(db: Database, id: string) {
   const [calendar] = await db
@@ -241,7 +239,7 @@ async function holding<T>(
   try {
     return await step();
   } catch (error) {
-    // The account needs reconnecting, which says nothing about this calendar.
+    // The account needs new access, which says nothing about this calendar.
     if (!(error instanceof GoogleConnectionBroken)) {
       await db
         .update(calendars)
@@ -602,7 +600,7 @@ function createCalendar(deps: Deps): Handler {
     if (!calendar.googleCalendarId) {
       const { timeZone } = await getChapterSettings(db);
       await step("create", async () => {
-        const madeBy = await connectedAddress(db, deps);
+        const madeBy = connectedAddress(deps);
         const make = () =>
           request(db, deps, `${API}/calendars`, Made, {
             method: "POST",
@@ -667,7 +665,7 @@ function createPrivateCalendar(deps: Deps): Handler {
     if (!(await privateCalendarId(db))) {
       const settings = await getChapterSettings(db);
       await step("create", async () => {
-        const madeBy = await connectedAddress(db, deps);
+        const madeBy = connectedAddress(deps);
         const made = await makeLimited(
           db,
           deps,
@@ -1873,7 +1871,7 @@ const provesGone = (found: Address, missing: Address, connected: Address) =>
  * when that's the account HQ acts as.
  */
 async function seesOneBy(db: Database, deps: Deps, madeBy: Address) {
-  const connected = await connectedAddress(db, deps);
+  const connected = connectedAddress(deps);
   const theirs = await db
     .select({ id: calendars.googleCalendarId, by: calendars.googleMadeBy })
     .from(calendars)
@@ -1982,34 +1980,19 @@ async function tellCalendarManagers(
     text,
     subject,
     href,
-    googleHref = href,
-  }: Record<"key" | "subject" | "href", string> & {
-    text: TextPart[];
-    /** Where it leads the ones who can also manage HQ's Google connection. */
-    googleHref?: string;
-  },
+  }: Record<"key" | "subject" | "href", string> & { text: TextPart[] },
 ) {
   const queued = await db.transaction(async (tx) => {
     const managers = [...(await holdersOf(tx, "manage-calendars"))];
-    const google = await holdersOf(tx, "manage-hqs-google-connection");
-    const notice = {
+    await sendNotificationToMembers(tx, managers, {
       key: `google-calendars-missing:${key}`,
       category: "system",
       kind: "google-calendars-missing",
       icon: "calendar-x",
       text,
       email: { subject },
-    } as const;
-    await sendNotificationToMembers(
-      tx,
-      managers.filter((id) => google.has(id)),
-      { ...notice, href: googleHref },
-    );
-    await sendNotificationToMembers(
-      tx,
-      managers.filter((id) => !google.has(id)),
-      { ...notice, href },
-    );
+      href,
+    });
     return queuedWorkIn(tx);
   });
   if (queued) await deliverSoon(deps.qstash);
@@ -2264,7 +2247,7 @@ export async function checkGoogleCalendars(
       }
     }
   }
-  const connected = await connectedAddress(db, deps);
+  const connected = connectedAddress(deps);
   // HQ's own private one is never enough by itself.
   const isReallyGone = (gone: Missing) =>
     owned.some(
@@ -2286,12 +2269,11 @@ export async function checkGoogleCalendars(
       key: `all:${first.since.toISOString()}`,
       text: [
         {
-          text: `HQ can't find ${which} in Google, so changes to ${some ? "their events" : "events"} don't show there. An admin can check that the right calendar account is connected, in Settings, under Google connection.`,
+          text: `HQ can't find ${which} in Google, so changes to ${some ? "their events" : "events"} don't show there. Ask the system admin to check that HQ uses the right calendar account.`,
         },
       ],
       subject: `HQ can't find ${some ? which : "its calendars"} in Google`,
       href: "/settings/chapter/calendars",
-      googleHref: GOOGLE_PAGE,
     });
   }
   if (connected) await keepMaker(db, owned, missing, connected);

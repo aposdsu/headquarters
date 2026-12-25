@@ -203,9 +203,11 @@ export const isServiceName = (name: string): name is ServiceName =>
   Object.hasOwn(FAILURES, name);
 
 /** A call that never gets an answer: it ends when the caller gives up. */
-export const neverAnswer = (request: Request): Promise<never> =>
+export const neverAnswer = (
+  request: Request,
+  signal: AbortSignal = request.signal,
+): Promise<never> =>
   new Promise((_, reject) => {
-    const { signal } = request;
     const giveUp = () => reject(signal.reason);
     if (signal.aborted) giveUp();
     signal.addEventListener("abort", giveUp, { once: true });

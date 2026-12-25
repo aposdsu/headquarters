@@ -1676,7 +1676,7 @@ window.SCR = (function () {
     else if (st.kind === 'google') {
       var r = S.home(ctx, {});
       // An admin warning: a banner under the page header, with no x (Components › Banner).
-      r.banner = U.banner('attention', '<b>HQ lost its connection to Google.</b> Calendars and email won’t update until an admin reconnects it. <a href="#" data-go="ch-google">Reconnect</a>');
+      r.banner = U.banner('attention', '<b>HQ lost its connection to Google.</b> Calendars and email won’t update until it’s fixed. Ask the system admin to fix it. The System page tells them how.');
       return r;
     }
     return { nav: st.nav || 'events', body: pageHead(ctx, st.title || 'Events') + b };

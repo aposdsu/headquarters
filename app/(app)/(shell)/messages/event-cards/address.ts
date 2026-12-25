@@ -1,4 +1,4 @@
-import { ENDS, STARTS } from "../words";
+import { ENDS, STARTS } from "@/lib/messages/addresses";
 
 // No "i" on the pattern: with "u" it also takes letters that only look like a to z.
 const HEX = "[0-9A-Fa-f]";

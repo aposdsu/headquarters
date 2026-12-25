@@ -67,6 +67,7 @@ import {
   positions,
   roles,
 } from "../db/schema.ts";
+import { googleAddress } from "../google/accounts.ts";
 import { addingSettings } from "../google/member-copies.ts";
 import { loadMemberNames } from "../members/name.ts";
 import { can, canEditCalendar, loadAccess } from "../permissions/check.ts";
@@ -857,10 +858,9 @@ export const findSubscribedCalendar = defineRead({
       );
     } catch (error) {
       if (cannotSee(error)) {
-        const { calendarEmail } = await getChapterSettings(db);
         throw new InvalidInput(
           "idOrLink",
-          `HQ can't see this calendar yet. Ask its owner to share it with ${calendarEmail}, or to make it public, then try again.`,
+          `HQ can't see this calendar yet. Ask its owner to share it with ${googleAddress("calendar") ?? "HQ's calendar account"}, or to make it public, then try again.`,
         );
       }
       throw new InvalidInput("idOrLink", UNREACHED_ERROR);

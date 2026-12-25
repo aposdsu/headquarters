@@ -8,7 +8,7 @@ What Google does with each request the app makes to keep the chapter's calendars
 - **Where HQ does this:** `server/google/calendar-sync.ts` unless a line says otherwise, `server/google/calendar-share.ts`, `server/guest-answers.ts` and `server/calendar-sharing.ts`.
 - **How to read it:** a fact ends with its source, such as [C1]. **HQ** marks what this app does. **Unknown** marks what no source says, with what would settle it. A line with none of these is a mistake.
 - **Not here:** members' own calendars, which use other permissions. HQ reads the calendars others share in `server/subscribed-calendars.ts`, with a sync token after the first time.
-- **The access token:** HQ asks for a new one before every call, with `POST https://oauth2.googleapis.com/token`. When Google answers 400 `invalid_grant`, the account has to be connected again and the work waits [C11].
+- **The access token:** HQ asks for a new one before every call, with `POST https://oauth2.googleapis.com/token`. When Google answers 400 `invalid_grant`, the account has to be approved again and the work waits [C11].
 
 ## The short version
 
@@ -28,7 +28,7 @@ What Google does with each request the app makes to keep the chapter's calendars
 
 ## Requests
 
-All addresses start with `https://www.googleapis.com/calendar/v3`. "Permission" lists every one that would do [C1]. **HQ** asks for `calendar.app.created`, `calendar.acls` and `calendar.events.readonly` (`server/google/connect.ts`).
+All addresses start with `https://www.googleapis.com/calendar/v3`. "Permission" lists every one that would do [C1]. **HQ** asks for `calendar.app.created`, `calendar.acls` and `calendar.events.readonly` (`server/google/accounts.ts`).
 
 | Call | Address | Permission | We send | Where |
 |---|---|---|---|---|
@@ -105,7 +105,7 @@ The body has `error.code`, `error.message`, `error.errors[0].reason`. Google sho
 | 403 `userRateLimitExceeded`, 403 or 429 `rateLimitExceeded` | Too fast, for the account or **for one calendar** | Wait longer each time | Again after 1, 2, 4 and 8 seconds | A short delay |
 | 403 `quotaExceeded` | One of Calendar's use limits. Lasts hours, or longer | See the limits page | Not repeated at once. The job tries again later | **Guests get no invitation, for hours or longer** |
 | 403 `forbiddenForNonOrganizer` | Changing a shared field on a copy that isn't the organizer's | Only change the organizer's | The same as for 400 | As for 400 |
-| 403 `insufficientPermissions` | A permission is missing. **HQ's guess at Google's answer:** it isn't on Google's list | | The work waits without using up a try | Admins: the Google connection page asks them to connect the account again |
+| 403 `insufficientPermissions` | A permission is missing. **HQ's guess at Google's answer:** it isn't on Google's list | | The work waits without using up a try | The System page says "Needs a permission", and which command gives new access |
 | 404 `notFound` | Never existed, **or we can't see that calendar** | **Try again, waiting longer** | An event: taken as gone, and made again. A calendar: nothing at first. After three days of daily checks, and only if another of our calendars is found, it's made again | For a calendar, the members who manage calendars are told. Whoever added the old one has to add the new one |
 | 409 `duplicate` | That ID is taken | Use a new ID, or replace it | Looks again. If the event is there, starts over from it. If it was deleted, replaces it, which brings it back | Nothing |
 | 410 `deleted` | Already deleted | Nothing to do | An event: nothing to do. A calendar: made again at once | As for 404 |
@@ -156,7 +156,7 @@ Writing one event takes HQ about three requests, so a hundred at once would use 
 
 The last four are for paid accounts [C8]. **Accounts with stricter limits include "Customers of Google for Nonprofits",** and Google keeps those numbers to itself. Its advice if we hit one: invite fewer people, or try later [C8].
 
-What that means for us: the first weeks after launch, when many events with guests are written at once, are when we'd meet a limit we can't look up. *Find out:* ask Google Workspace support, or watch for the first `quotaExceeded`.
+What that means for us: the first weeks after launch, when many events with guests are written at once, are when we'd meet a limit we can't look up. *Find out:* run the invitation test, `pnpm invitation-limit` (`server/google/invite-limit.ts`). It asks the calendar account for an hour's access with only the two permissions HQ writes calendars with, so it also shows whether those are enough. Then it invites up to 300 made-up guests in events of 10, one after another, to a calendar it deletes afterwards, and prints Google's reason if one is refused. Every guest is the tester's own outside address with something added after a `+`. **Unknown:** whether Google counts such addresses as separate people.
 
 ## The mock
 

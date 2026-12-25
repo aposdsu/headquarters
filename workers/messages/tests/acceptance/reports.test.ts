@@ -801,11 +801,11 @@ it("Confirm the same report asking again is told its message was removed and nob
 
 // ---- Files ----
 
-describe("Calls about a report's files, while the service keeps none", () => {
+describe("Calls about the files of a report that has none", () => {
   it("Confirm no report is listed as having files, and deleting one answers that it's done, however often", async () => {
     startClock();
     const { chatId, a } = await threeInAGroup();
-    const message = await say(a, chatId, "Reported, with no files");
+    const message = await say(a, chatId, "Reported, a message with no files");
     const reportId = uuid();
     await answerTo(
       await signed("POST", callPath("report", chatId), {

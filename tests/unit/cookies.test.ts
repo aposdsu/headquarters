@@ -9,6 +9,7 @@ import { forgetVisitor, posthogBrowserConfig } from "@/lib/posthog";
 // this: the session, a sign-in waiting for its code, and Google sign-in's own
 // check, all covered by "to keep you signed in" and "to connect a Google account".
 
+/** Covers the sign-in library's own, for Google sign-in and a member's calendar. */
 const GOOGLE = "to connect a Google account if you ask";
 const PAGE = "to remember how you've set up a page";
 
@@ -17,8 +18,6 @@ const COOKIES: Record<string, string> = {
   "events-show": PAGE,
   "events-summary": PAGE,
   "family-tree-view": PAGE,
-  "hq-google-connect": GOOGLE,
-  "hq-google-wrong-account": GOOGLE,
   "hq-members-view": PAGE,
 };
 
@@ -108,6 +107,7 @@ test("every cookie the app sets is one the privacy notice covers", () => {
   expect(names).toEqual(Object.keys(COOKIES).sort());
   expect(unnamed).toEqual(Object.keys(UNNAMED).sort());
   const notice = readFileSync("content/privacy-notice.md", "utf8");
+  expect(notice).toContain(GOOGLE);
   for (const [name, words] of Object.entries(COOKIES)) {
     expect(notice, name).toContain(words);
   }

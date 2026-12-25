@@ -144,7 +144,7 @@ const REFUSED = {
   "shared-drive-full":
     "The chapter's shared drive has as many files as Google allows. Ask whoever manages the chapter's Google Workspace to clear some out.",
   reconnect:
-    "HQ can't upload files right now. Ask an admin to reconnect the files account in Settings.",
+    "HQ can't upload files right now. Ask the system admin to fix it. The System page tells them how.",
   "folder-gone":
     "HQ can't add files to its folder anymore. Ask the system admin to choose it again.",
   "not-allowed":

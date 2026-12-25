@@ -38,6 +38,8 @@ export type Box = {
   setText: (text: string) => void;
   /** Puts words in at the cursor. */
   insert: (words: string) => void;
+  /** How far into the words the cursor is, or was when the field lost it. */
+  cursor: () => number;
   /** Sends a message of its own, such as a poll, leaving what's typed. */
   send: (text: string, extras?: SendExtras) => void;
   /** Sends these words as Send does: with whatever goes with the next message, and emptying the box. */
@@ -189,6 +191,8 @@ export type ScreenPart = {
   completed?: (at: InChat & Tools) => Place[];
   /** Goes with whatever is sent next, whose words are `text`: a reply, photos, a silent message. */
   sendsWith?: (at: InChat & { text: string } & Tools) => SendExtras | null;
+  /** Send waits, such as while a photo is still uploading. */
+  holdsSend?: (at: InChat & Tools) => boolean;
   /** A message has just been sent from the box, so what went with it can go. */
   afterSend?: (at: InChat & Tools) => void;
   /** Send is pressed and held, with something to send in the box. */
@@ -208,6 +212,8 @@ export type ScreenPart = {
   headerSays?: (at: InChat & Tools) => string | null;
   /** In the header, after how many people a group has: "2 online". */
   besidePeople?: (at: InChat & Tools) => string | null;
+  /** In front of a whole chat while the sheet of this name is open. The chat waits under it, out of reach. */
+  covers?: { sheet: string; Show: ComponentType<InChat> };
   /** Between the header and the messages: the pinned message. */
   UnderHeader?: ComponentType<InChat>;
   /** Over the messages, which it's a sibling of: "@ Hannah mentioned you". */

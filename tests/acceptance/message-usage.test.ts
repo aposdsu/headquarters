@@ -5,7 +5,7 @@
 //
 // The interface these tests build to:
 //   server/actions/message-settings.ts
-//     saveMessageSettings(db, { mostPeople: number | null })
+//     saveMessageSettings(db, { mostPeople: number | null, spaceGb: number })
 //       (defineSystemAction "message-settings.save"). null means everyone in
 //       the chapter and removes the chapter_settings row
 //       "messages:group-limit"; a number is saved there as text, 3 to 500.
@@ -22,11 +22,11 @@
 //     { read: true, day, limits: [{ name, used, limit, status }] };
 //     needsLook kinds "messages-unreadable" and "messages-near-limit".
 //   server/jobs/work wires checkMessageUsage() into the daily sweep.
-import { randomBytes } from "node:crypto";
 import { inspect } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 import { jobWorkSource } from "./job-work-source.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -162,30 +162,20 @@ async function world({ switchState = "everyone", token = true } = {}) {
     emailVerified: true,
     isSystemAdmin: true,
   });
-  await db.insert(s.chapterSettings).values([
-    { name: "sendingEmail", value: SENDING },
-    { name: "advisorEmail", value: ADVISOR },
-  ]);
+  await db
+    .insert(s.chapterSettings)
+    .values([{ name: "advisorEmail", value: ADVISOR }]);
 
   const env = {
-    GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
     GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
     R2_ACCOUNT_ID: ACCOUNT,
     ...(token && { CLOUDFLARE_ANALYTICS_TOKEN: TOKEN }),
   };
-  await (
-    await load("@root/server/google/tokens.ts")
-  ).saveGoogleConnection(
-    db,
-    {
-      account: "sending",
-      email: SENDING,
-      refreshToken: "1//0g-refresh-token",
-      scopes: ["https://www.googleapis.com/auth/gmail.send"],
-    },
-    env,
-  );
+  const setting = accountSetting("sending", SENDING, "1//0g-refresh-token");
+  Object.assign(env, setting);
+  // Pages and actions read the server's own environment.
+  for (const [name, value] of Object.entries(setting)) vi.stubEnv(name, value);
   const google = createFakeGoogle();
   google.respond(SEND, { status: 200, json: { id: "m1", threadId: "t1" } });
   const recipients: string[] = [];
@@ -269,7 +259,7 @@ async function world({ switchState = "everyone", token = true } = {}) {
       const { saveMessageSettings } = await load(
         "@root/server/actions/message-settings.ts",
       );
-      return saveMessageSettings(db, { mostPeople });
+      return saveMessageSettings(db, { mostPeople, spaceGb: 5 });
     },
     async stored(name: string): Promise<string | undefined> {
       const rows = await db.select().from(s.chapterSettings);

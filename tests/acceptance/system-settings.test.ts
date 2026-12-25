@@ -36,12 +36,13 @@
 //   database-hours alert.
 //   server/jobs/handlers.ts wires checkMeterAlerts() into dailyTasks and
 //   meterAlertHandlers() into handlers.
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 import { expectAlertLayout, readMessage } from "./mail-reading.ts";
 import { createFakeR2 } from "./support/fake-r2.ts";
 import { jobWorkSource } from "./job-work-source.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -80,10 +81,9 @@ async function world() {
     emailVerified: true,
     isSystemAdmin: true,
   });
-  await db.insert(s.chapterSettings).values([
-    { name: "sendingEmail", value: SENDING },
-    { name: "advisorEmail", value: ADVISOR },
-  ]);
+  await db
+    .insert(s.chapterSettings)
+    .values([{ name: "advisorEmail", value: ADVISOR }]);
   const member = async (email: string) =>
     (
       await db
@@ -93,24 +93,15 @@ async function world() {
     )[0].id as string;
 
   const env = {
-    GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
     GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
     NEON_API_KEY: "neon-key",
     NEON_PROJECT_ID: "proj-test",
   };
-  await (
-    await load("@root/server/google/tokens.ts")
-  ).saveGoogleConnection(
-    db,
-    {
-      account: "sending",
-      email: SENDING,
-      refreshToken: "1//0g-refresh-token",
-      scopes: ["https://www.googleapis.com/auth/gmail.send"],
-    },
-    env,
-  );
+  const setting = accountSetting("sending", SENDING, "1//0g-refresh-token");
+  Object.assign(env, setting);
+  // Pages and actions read the server's own environment.
+  for (const [name, value] of Object.entries(setting)) vi.stubEnv(name, value);
   const google = createFakeGoogle();
   google.respond(SEND, { status: 200, json: { id: "m1", threadId: "t1" } });
   const recipients: string[] = [];

@@ -11,8 +11,8 @@ import {
   sharedFiles,
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
-import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { createTestDb } from "../support/db.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 // Cancelling an upload whose whole file already reached Drive, while Google has
 // trouble of its own.
@@ -34,7 +34,8 @@ let answers: number[];
 beforeEach(async () => {
   t = await createTestDb();
   sent = [];
-  vi.stubEnv("GOOGLE_TOKEN_ENCRYPTION_KEY", randomBytes(32).toString("base64"));
+  for (const [name, value] of Object.entries(accountSetting("files", FILES)))
+    vi.stubEnv(name, value);
   vi.stubEnv("GOOGLE_INTERNAL_CLIENT_ID", "made-up");
   vi.stubEnv("GOOGLE_INTERNAL_CLIENT_SECRET", "made-up");
   vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
@@ -62,16 +63,7 @@ beforeEach(async () => {
     });
   });
 
-  await saveGoogleConnection(t.db, {
-    account: "files",
-    email: FILES,
-    refreshToken: "made-up",
-    scopes: [],
-  });
-  for (const [name, value] of [
-    ["filesEmail", FILES],
-    ["sharedFileUploadFolderId", FOLDER],
-  ] as const)
+  for (const [name, value] of [["sharedFileUploadFolderId", FOLDER]] as const)
     await t.db
       .insert(chapterSettings)
       .values({ name, value })

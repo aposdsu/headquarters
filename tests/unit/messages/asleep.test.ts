@@ -40,6 +40,7 @@ function sleeper(connection: Connection) {
       states.add(listener);
       return () => void states.delete(listener);
     },
+    address: "",
     get state(): ConnectionState {
       return asleep ? { is: "reconnecting" } : { is: "open" };
     },
@@ -117,6 +118,7 @@ it("drops one from the part of a long list that isn't asked for again", async ()
     {
       onEvent: (listener) => ((hear = listener), () => {}),
       onState: (listener) => ((turn = listener), () => {}),
+      address: "",
       get state() {
         return state;
       },

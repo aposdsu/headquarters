@@ -56,7 +56,6 @@
 //       audience, except for the organiser, chairs and people with "edit-all-calendars"
 //   server/calendar-view.ts   loadCalendarView leaves out events on calendars the member
 //       can't see, and those calendars from its `calendars`
-import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -66,6 +65,7 @@ import {
   tidyHtml,
 } from "./fake-google-calendar-api.ts";
 import { changeAudience } from "../support/calendar-audience.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -102,9 +102,9 @@ const REFRESH = "calendar-refresh-token";
 async function world() {
   (await load("@root/server/clock.ts")).pinClock(PINNED);
   const env = {
-    GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
     GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
+    ...accountSetting("calendar", "calendar@example.test", REFRESH),
   };
   for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
   const api: FakeCalendarApi = createFakeCalendarApi();
@@ -179,18 +179,6 @@ async function world() {
     state: "everyone",
   });
   (await load("@root/server/features/check.ts")).clearSwitchCache();
-  await load("@root/server/google/tokens.ts").then((tokens) =>
-    tokens.saveGoogleConnection(
-      db,
-      {
-        account: "calendar",
-        email: "calendar@example.test",
-        refreshToken: REFRESH,
-        scopes: ["https://www.googleapis.com/auth/calendar"],
-      },
-      env,
-    ),
-  );
 
   const reqActions = await load("@root/server/actions/requirements.ts");
   const cal = await load("@root/server/actions/calendars.ts");

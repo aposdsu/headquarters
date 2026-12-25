@@ -10,7 +10,7 @@ import { Flash } from "@/components/ui/flash";
 import { within15s } from "@/lib/utils";
 import { unsubscribe, updateNow } from "../../actions";
 
-function useUpdate(calendarId: string, name: string, shareWith?: string) {
+function useUpdate(calendarId: string, name: string, cantRead?: string) {
   const [updating, setUpdating] = useState(false);
   async function update() {
     if (updating) return;
@@ -23,11 +23,7 @@ function useUpdate(calendarId: string, name: string, shareWith?: string) {
       else if (!result.unreadable) {
         toast("Update started. Check back in a minute.");
       } else {
-        toast.error(
-          shareWith
-            ? `Still can't read it. Ask its owner to share it with ${shareWith}.`
-            : failed,
-        );
+        toast.error(cantRead ?? failed);
       }
     } catch {
       toast.error(failed);
@@ -62,10 +58,17 @@ export function CantRead({
 }: {
   calendarId: string;
   name: string;
-  shareWith: string;
+  /** Nobody can share it with HQ while its calendar account isn't set up. */
+  shareWith: string | null;
   lastRead: string | null;
 }) {
-  const { updating, update } = useUpdate(calendarId, name, shareWith);
+  const { updating, update } = useUpdate(
+    calendarId,
+    name,
+    shareWith
+      ? `Still can't read it. Ask its owner to share it with ${shareWith}.`
+      : "Still can't read it. Sharing it with HQ isn't available yet. Ask its owner to make it public.",
+  );
   return (
     <Flash
       variant="attention"

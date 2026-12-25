@@ -4,7 +4,13 @@ import { useState } from "react";
 
 // The photo over an avatar's initials. A photo that fails to load is dropped,
 // so the initials stay.
-export function AvatarPhoto({ url }: { url: string }) {
+export function AvatarPhoto({
+  url,
+  onFailed,
+}: {
+  url: string;
+  onFailed?: () => void;
+}) {
   const [failed, setFailed] = useState<string | null>(null);
   if (failed === url) return null;
   return (
@@ -12,7 +18,10 @@ export function AvatarPhoto({ url }: { url: string }) {
     <img
       src={url}
       alt=""
-      onError={() => setFailed(url)}
+      onError={() => {
+        setFailed(url);
+        onFailed?.();
+      }}
       className="absolute inset-0 size-full object-cover"
     />
   );

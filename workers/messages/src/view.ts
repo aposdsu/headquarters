@@ -8,9 +8,11 @@ import type {
   Quote,
 } from "../../../lib/messages/contract.ts";
 import { quoteOf } from "../../../lib/messages/quote.ts";
+import { cardView } from "./link-cards.ts";
 import { mentionedIn, mentionsOf } from "./mentions.ts";
 import type { Chapter, Once } from "./part.ts";
 import { isClosed } from "./restoring.ts";
+import { chatPhotoFor, filesOf, viewOf } from "./storage.ts";
 import {
   FOR_GOOD,
   isMuted,
@@ -52,8 +54,7 @@ export const goneOf = (
       ? "deleted"
       : null;
 
-export const cardOf = (row: MessageRow) =>
-  parsed<NonNullable<MessageView["card"]>>(row.card);
+export const cardOf = (row: MessageRow) => cardView(row.card);
 
 /** A poll as it's kept with its message. */
 export type KeptPoll = {
@@ -84,11 +85,11 @@ function pollView(row: MessageRow, { outSince }: Visible): MessageView["poll"] {
  * These messages with the words this person may read: for someone who's out of
  * the chat, what each said when they went, whatever it was edited to since.
  */
-export function asWordedFor(
+export function asWordedFor<Row extends MessageRow>(
   sql: SqlStorage,
   { chatId, outSince }: Visible,
-  rows: readonly MessageRow[],
-): MessageRow[] {
+  rows: readonly Row[],
+): Row[] {
   const isLater = (row: MessageRow) =>
     outSince !== null && row.edited_at !== null && row.edited_at >= outSince;
   const later = rows.filter(isLater).map((row) => row.id);
@@ -182,10 +183,11 @@ function unfilled(
  * out each time and never kept: its words only when they may read it now.
  */
 export function quotesFor(
-  { sql }: Chapter,
+  chapter: Chapter,
   place: Visible,
   messageIds: readonly string[],
 ): Map<string, Quote> {
+  const { sql } = chapter;
   const ids = [...new Set(messageIds)];
   const quotes = new Map<string, Quote>();
   if (ids.length === 0) return quotes;
@@ -207,10 +209,21 @@ export function quotesFor(
         place.chatId,
       )
       .toArray().length > 0;
-  // A quote shows nothing that a part adds: no reactions, no quote of its own.
+  const held = filesOf(sql, place.chatId, ids);
+  // A quote says what files a message holds. Nothing else that a part adds is
+  // in it: no reactions, no quote of its own.
   for (const item of unfilled(sql, place, rows))
     if (item.kind === "message")
-      quotes.set(item.id, quoteOf(direct ? { ...item, hidden: false } : item));
+      quotes.set(
+        item.id,
+        quoteOf({
+          ...item,
+          ...(direct && { hidden: false }),
+          files: held
+            .filter((file) => file.message_id === item.id)
+            .map((file) => viewOf(chapter, place.chatId, file)),
+        }),
+      );
   if (quotes.size === ids.length) return quotes;
   const there = new Set(
     sql
@@ -408,10 +421,17 @@ export const lookFrom = (chat: ChatRow): Look => ({
 export function lookOf(
   sql: SqlStorage,
   chatId: string,
-): { kind: ChatState["kind"]; look: Look; pinnedId: string | null } | null {
-  const [chat] = sql.exec<ChatRow & { pinned_message: string | null }>(
+): {
+  kind: ChatState["kind"];
+  look: Look;
+  pinnedId: string | null;
+  photoId: string | null;
+} | null {
+  const [chat] = sql.exec<
+    ChatRow & { pinned_message: string | null; photo: string | null }
+  >(
     `SELECT kind, name, description, takes_messages, everyone, event,
-       settings, read_only, size, pinned_message FROM chats WHERE id = ?`,
+       settings, read_only, size, pinned_message, photo FROM chats WHERE id = ?`,
     chatId,
   );
   return chat
@@ -419,6 +439,7 @@ export function lookOf(
         kind: chat.kind as ChatState["kind"],
         look: lookFrom(chat),
         pinnedId: chat.pinned_message,
+        photoId: chat.photo,
       }
     : null;
 }
@@ -447,7 +468,7 @@ export function chatFor(
   const { chatId, memberId, seat, arranged, where, values } = place;
   // While it's being restored, it's on the list with nothing of what was said.
   const closed = isClosed(sql, chatId);
-  const { kind, look, pinnedId } = lookOf(sql, chatId)!;
+  const { kind, look, pinnedId, photoId } = lookOf(sql, chatId)!;
   const { may_send } = sql
     .exec<{ may_send: number }>(
       "SELECT may_send FROM members WHERE id = ?",
@@ -477,7 +498,8 @@ export function chatFor(
     chatId,
     kind,
     ...shown,
-    photo: null,
+    // Whoever went isn't shown one that was set since.
+    photo: seat.inChat ? chatPhotoFor(chapter, chatId, photoId) : null,
     you: {
       ...seat,
       lets: [...seat.lets],

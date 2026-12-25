@@ -4,7 +4,7 @@
 //
 // The invitations are made by importing people in December, in production, and
 // sent by HQ's own jobs to a made-up Gmail.
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { importPeople } from "@/server/actions/import-people.ts";
@@ -32,12 +32,12 @@ import {
   terms,
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
-import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { listInvitations, readInvitationLink } from "@/server/invitations.ts";
 import { handlers } from "@/server/jobs/handlers.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import { createTestDb } from "../support/db.ts";
 import { createFakeGoogle } from "./fake-google.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 const DECEMBER = new Date("2026-12-22T20:00:00Z");
 const OPENS = new Date("2027-01-01T08:00:00Z");
@@ -65,7 +65,6 @@ beforeEach(async () => {
     BETTER_AUTH_URL: APP_URL,
     // Only production holds an import's invitations.
     VERCEL_ENV: "production",
-    GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
     GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
   });
@@ -86,19 +85,16 @@ beforeEach(async () => {
   await t.db
     .insert(featureSwitchAudience)
     .values({ switchName: "invitations", memberId: inviter.memberId });
-  await t.db.insert(chapterSettings).values([
-    { name: "timeZone", value: "America/Los_Angeles" },
-    { name: "sendingEmail", value: "notifications@example.test" },
-  ]);
-  await saveGoogleConnection(
-    t.db,
-    {
-      account: "sending",
-      email: "notifications@example.test",
-      refreshToken: "1//0g-refresh-token",
-      scopes: ["https://www.googleapis.com/auth/gmail.send"],
-    },
+  await t.db
+    .insert(chapterSettings)
+    .values([{ name: "timeZone", value: "America/Los_Angeles" }]);
+  Object.assign(
     process.env,
+    accountSetting(
+      "sending",
+      "notifications@chapter.example",
+      "1//0g-refresh-token",
+    ),
   );
   await t.db.insert(terms).values({
     name: "Spring 2027",

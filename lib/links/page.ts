@@ -69,16 +69,27 @@ function decode(s: string): string {
   );
 }
 
-/** Text fit to show (entities decoded, no tags or control characters, one line), or null when there's none. */
+/**
+ * Characters that turn the text around them, or show nothing and do nothing.
+ * The ones that join letters and emoji stay: words and emoji are drawn wrong
+ * without them.
+ */
+const HIDDEN =
+  /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\u3164\ufeff\uffa0\ufff9-\ufffb]/g;
+/** Anything there is to see. U+2800 is a letter of braille with no dots. */
+const SEEN = /[^\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/u;
+
+/** Text fit to show (entities decoded, no tags or hidden characters, one line), or null when there's nothing to see. */
 export function cleanText(raw: string | undefined, max: number): string | null {
   if (!raw) return null;
   // Only the start can be shown, so only the start is worked on.
   const text = decode(raw.slice(0, max * 4))
     .replace(/<[^>]*>/g, " ")
     .replace(/[\u0000-\u001f\u007f-\u009f]/g, " ")
+    .replace(HIDDEN, "")
     .replace(/\s+/g, " ")
     .trim();
-  if (!text) return null;
+  if (!SEEN.test(text)) return null;
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
 
