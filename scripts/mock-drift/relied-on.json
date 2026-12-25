@@ -246,21 +246,24 @@
           "method": "GET",
           "path": "/repos/{owner}/{repo}/installation",
           "reads": ["id"],
-          "example": "server/mocks/answers/github/installation.json"
+          "example": "server/mocks/answers/github/installation.json",
+          "errors": ["401", "404"]
         },
         {
           "what": "get an installation token",
           "method": "POST",
           "path": "/app/installations/{installation_id}/access_tokens",
           "reads": ["token"],
-          "example": "server/mocks/answers/github/token.json"
+          "example": "server/mocks/answers/github/token.json",
+          "errors": ["401", "403", "404"]
         },
         {
           "what": "look for a report with the mark",
           "method": "GET",
           "path": "/repos/{owner}/{repo}/issues",
           "sends": ["labels", "state", "per_page"],
-          "reads": ["number", "html_url", "body"]
+          "reads": ["number", "html_url", "body"],
+          "errors": ["404", "422"]
         },
         {
           "what": "file a report",
@@ -268,7 +271,8 @@
           "path": "/repos/{owner}/{repo}/issues",
           "sends": ["title", "body", "labels"],
           "reads": ["number", "html_url"],
-          "example": "server/mocks/answers/github/issue-filed.json"
+          "example": "server/mocks/answers/github/issue-filed.json",
+          "errors": ["403", "404", "422"]
         }
       ]
     },
@@ -308,14 +312,19 @@
           "path": "/v2/publish/{destination}",
           "sends": ["Upstash-Delay", "Upstash-Deduplication-Id"],
           "reads": ["messageId"],
-          "example": "server/mocks/answers/qstash/publish-accepted.json"
+          "example": "server/mocks/answers/qstash/publish-accepted.json",
+          "errors": ["400", "401"]
         },
         {
           "what": "set the daily schedule",
           "method": "POST",
           "path": "/v2/schedules/{destination}"
         },
-        { "what": "list schedules", "method": "GET", "path": "/v2/schedules" },
+        {
+          "what": "list schedules",
+          "method": "GET",
+          "path": "/v2/schedules"
+        },
         {
           "what": "remove a schedule",
           "method": "DELETE",
@@ -331,7 +340,11 @@
         "kind": "botocore"
       },
       "relies": [
-        { "what": "put a file", "method": "PUT", "path": "/{Bucket}/{Key+}" },
+        {
+          "what": "put a file",
+          "method": "PUT",
+          "path": "/{Bucket}/{Key+}"
+        },
         {
           "what": "read a file",
           "method": "GET",
@@ -365,8 +378,16 @@
       "page": "docs/services/web-push.md",
       "everyDays": 90
     },
-    { "name": "posthog", "page": "docs/services/posthog.md", "everyDays": 90 },
-    { "name": "vercel", "page": "docs/services/vercel.md", "everyDays": 90 },
+    {
+      "name": "posthog",
+      "page": "docs/services/posthog.md",
+      "everyDays": 90
+    },
+    {
+      "name": "vercel",
+      "page": "docs/services/vercel.md",
+      "everyDays": 90
+    },
     {
       "name": "github-actions",
       "page": "docs/services/github-actions.md",

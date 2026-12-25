@@ -30,6 +30,8 @@ export type Reliance = {
   scopes?: string[];
   sends?: string[];
   reads?: string[];
+  /** Statuses HQ handles, for descriptions that list errors. */
+  errors?: string[];
   example?: string;
   exampleAt?: string;
 };
@@ -116,6 +118,8 @@ type Found = {
   sends: (name: string) => boolean;
   /** Whether the answer has this field; true when the description is silent. */
   reads: (name: string) => boolean;
+  /** Whether the description lists this status; null when it lists none. */
+  hasError: ((status: string) => boolean) | null;
 };
 
 function* discoveryMethods(node: Json): Generator<Json> {
@@ -153,6 +157,7 @@ function findRequest(
           name in (doc.parameters ?? {}) ||
           name in body,
         reads: (name) => !response || hasField(doc, response, name, kind),
+        hasError: null,
       };
     }
     return null;
@@ -178,6 +183,8 @@ function findRequest(
       scopes: null,
       sends: (name) => params.includes(name) || name in body,
       reads: (name) => !response || hasField(doc, response, name, kind),
+      hasError: (status) =>
+        status in (op.responses ?? {}) || "default" in (op.responses ?? {}),
     };
   }
   for (const op of Object.values<Json>(doc.operations ?? {})) {
@@ -190,6 +197,7 @@ function findRequest(
       scopes: null,
       sends: (name) => name in input,
       reads: (name) => name.split(".")[0] in output,
+      hasError: null,
     };
   }
   return null;
@@ -225,6 +233,11 @@ function checkService(service: Service, doc: Json, root: string): string[] {
       if (!request.reads(name))
         found.push(
           `the answer to \`${label}\` no longer has \`${name}\` (${need.what})`,
+        );
+    for (const status of need.errors ?? [])
+      if (request.hasError && !request.hasError(status))
+        found.push(
+          `the description of \`${label}\` no longer lists the error ${status} (${need.what})`,
         );
     if (need.example) {
       let example: Json = JSON.parse(
@@ -277,7 +290,7 @@ export function check(
     const text = existsSync(page) ? readFileSync(page, "utf8") : "";
     const last = /\*\*Last checked:\*\*\s*(\d{4}-\d{2}-\d{2})/.exec(text)?.[1];
     const due = last ? addDays(last, item.everyDays) : options.today;
-    if (due < options.today)
+    if (!last || due < options.today)
       report.rereads.push({
         service: item.name,
         page: item.page,
@@ -323,7 +336,8 @@ async function fetchDescription(url: string): Promise<Json | null> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const doc = await fetchOnce(url);
     if (doc && typeof doc === "object") return doc;
-    await new Promise((done) => setTimeout(done, 5_000 * (attempt + 1)));
+    if (attempt < 2)
+      await new Promise((done) => setTimeout(done, 5_000 * (attempt + 1)));
   }
   return null;
 }
