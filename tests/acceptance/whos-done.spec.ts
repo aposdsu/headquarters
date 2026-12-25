@@ -25,7 +25,7 @@ import {
 // "Waiting for approval", "Sent back", "Overdue" and "Not yet due". The field is "Search members". "Download
 // CSV" and "Edit task" are text buttons beside the title on desktop and in a row under it on phones; the
 // button downloads what the tab and search show and says "Downloaded <file name>.". The empty tabs say "No
-// one is overdue.", "No one has done it yet.", "Nothing is waiting for approval." and "Everyone has done it.".
+// one is overdue.", "No one has done it yet.", "Nothing is waiting for approval." and "No one has time left to do it.".
 //
 // Every test makes its own officer, account type, members and a task with a title only it uses. The clock
 // can't be pinned in the browser, so due dates are days away from today (never the boundary) and the
@@ -245,7 +245,7 @@ test("Confirm each empty tab says so in its own words", async ({
 
   await page.goto(`/tasks/${done}/members`);
   await click(tab(page, "Not yet due"));
-  await expect(main(page).getByText("Everyone has done it.")).toBeVisible();
+  await expect(main(page).getByText("No one has time left to do it.")).toBeVisible();
 });
 
 test("Confirm Download CSV on the Overdue tab gives a file of exactly the members shown, named for the task, the tab and today, says Downloaded, and a search narrows the file", async ({
