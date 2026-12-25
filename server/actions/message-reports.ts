@@ -195,6 +195,10 @@ const copyReported = defineRead({
       )
       .limit(1);
     if (!place) throw new NotFound("That message");
+    const details =
+      input.messageId === null
+        ? await groupDetails(db, actor.memberId, input.chatId)
+        : null;
     const { found, messages } = await ask(
       "report",
       input.chatId,
@@ -202,6 +206,7 @@ const copyReported = defineRead({
         reportId: input.id,
         messageId: input.messageId,
         reporterId: actor.memberId,
+        photoId: details?.photo?.value ?? null,
       },
       NOT_SENT,
     );
