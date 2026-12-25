@@ -10,7 +10,6 @@ import { z } from "zod";
 import { isLive, type PostHogEnv } from "../lib/posthog.ts";
 import { now } from "./clock.ts";
 import { logError, withoutValues } from "./log.ts";
-import { allIn } from "./in-turn.ts";
 
 // Server errors go to PostHog from the live site only. What's
 // sent is the error itself and where in HQ it happened, never the request:
@@ -101,8 +100,10 @@ const noteRefused = refusalNoter(async () => {
   // Loaded only when it's needed, and never where Next.js has no Node.js:
   // instrumentation.ts is built for there too.
   if (process.env.NEXT_RUNTIME !== "edge") {
-    const [{ getDb }, { noteErrorsRefused }] = await allIn(db, [async () => import("./db/index.ts"),
-async () => import("./error-quota.ts")]);
+    const [{ getDb }, { noteErrorsRefused }] = await Promise.all([
+      import("./db/index.ts"),
+      import("./error-quota.ts"),
+    ]);
     await noteErrorsRefused(getDb());
   }
 });
