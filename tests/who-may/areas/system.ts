@@ -296,7 +296,21 @@ export default {
       }),
   }),
   "/system/admins/actions.resetTwoStep": systemAdmin(about("admin")),
-  "/system/admins/actions.forceReset": systemAdmin(about("admin")),
+  "/system/admins/actions.forceReset": systemAdmin(about("admin"), {
+    // Only someone with a password can be made to choose a new one.
+    given: (w) => {
+      const userId = w.accountOf.get(w.people.admin)!;
+      return w.db.insert(w.tables.signInMethods).values({
+        id: "who-may-admin-password",
+        userId,
+        accountId: userId,
+        providerId: "credential",
+        password: "made-up-hash",
+        createdAt: w.hours(-1),
+        updatedAt: w.hours(-1),
+      });
+    },
+  }),
   "/system/error-check/actions.throwInAction": systemAdmin(() => undefined, {
     call: async () => {
       const { throwInAction } =
