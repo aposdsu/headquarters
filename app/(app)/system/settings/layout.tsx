@@ -50,7 +50,7 @@ export async function systemSettingsGroups(): Promise<FrameGroup[]> {
       section: theApp,
       label: "Uploads",
       href: "/system/settings/uploads",
-      icon: "image",
+      icon: "upload",
       summary: `Photos ${uploads.photo.quality}, graphics ${uploads.graphic.quality}`,
     },
     {
