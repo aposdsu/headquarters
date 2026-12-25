@@ -21,9 +21,6 @@ import { answerForGuest, removeGuestFromEvent } from "./guest-actions";
 
 // The organisers' "…" on a guest's row: their answer, and taking them off.
 
-// Placeholder copy, not yet worded by the designer.
-const FAILED = "Couldn't save. Try again.";
-
 const ANSWERS: { value: GuestAnswer; label: string }[] = [
   { value: "yes", label: "Going" },
   { value: "maybe", label: "Maybe" },
@@ -34,6 +31,7 @@ const ANSWERS: { value: GuestAnswer; label: string }[] = [
 async function saves(
   call: Promise<{ ok: boolean }>,
   done: string,
+  failed: string,
 ): Promise<boolean> {
   try {
     if ((await within15s(call)).ok) {
@@ -43,7 +41,7 @@ async function saves(
   } catch {
     // The toast below says it.
   }
-  toast.error(FAILED);
+  toast.error(failed);
   return false;
 }
 
@@ -67,13 +65,20 @@ export function GuestMenu({
     await saves(
       answerForGuest({ guestId: guest.id, answer: value }),
       guest.inGoogle ? "Saved. Google Calendar was updated." : "Saved.",
+      `Couldn't save ${guest.name}'s answer. Try again.`,
     );
     setBusy(false);
   }
 
   async function remove() {
     setBusy(true);
-    if (await saves(removeGuestFromEvent({ guestId: guest.id }), "Removed.")) {
+    if (
+      await saves(
+        removeGuestFromEvent({ guestId: guest.id }),
+        "Removed.",
+        `Couldn't remove ${guest.name}. Try again.`,
+      )
+    ) {
       setRemoving(false);
     }
     setBusy(false);

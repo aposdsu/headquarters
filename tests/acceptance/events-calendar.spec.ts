@@ -308,7 +308,7 @@ test("Confirm the toolbar is one aligned row of equal-height controls on a large
   }
 });
 
-test("Confirm the Filter panel holds Show with counters, then HQ calendars and Your Google calendars, and Filter counts what is on", async ({
+test("Confirm the Filter panel holds Show with counters, then Calendars in the app and Your Google calendars, and Filter counts what is on", async ({
   browser,
 }, testInfo) => {
   test.skip(!reading(), NO_READING);

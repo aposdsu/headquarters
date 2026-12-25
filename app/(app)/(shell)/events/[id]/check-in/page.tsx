@@ -79,10 +79,8 @@ export default async function CheckInPage({
         first.data.state === "open"
           ? `Check-in closes at ${first.data.closes}`
           : first.data.state === "closed"
-            ? // Placeholder copy, not yet worded by the designer.
-              `Check-in closed at ${first.data.closes}`
-            : // Placeholder copy, not yet worded by the designer.
-              `Check-in opens at ${first.data.opens}`
+            ? `Check-in closed at ${first.data.closes}`
+            : `Check-in opens at ${first.data.opens}`
       }
     >
       <noscript>

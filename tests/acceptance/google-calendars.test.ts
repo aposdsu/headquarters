@@ -1025,7 +1025,7 @@ describe("Members' own copies of the events they sign up for", () => {
     w.api.put(member.personal, {
       id: "linkcopy1",
       summary: "By link",
-      description: `Cancel in HQ: ${linkTo(byLink)}`,
+      description: `Deleting this doesn't cancel your sign-up. Cancel it in the app: ${linkTo(byLink)}`,
       ...when,
     });
     // Saved from the public calendar or the file: the chapter event's iCalendar UID.

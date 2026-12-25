@@ -456,11 +456,24 @@ test("Confirm a member with no password and no Google is offered Set a password 
   ).toBeVisible();
 });
 
+// Set a new password names what a new password disconnects, by which of Google
+// sign-in and Google Calendar are switched on.
+const NEW_PASSWORD_LINES = {
+  both: "A new password disconnects Google sign-in and Google Calendar, if you use them. You can connect them again afterwards, in Settings.",
+  signIn:
+    "If you sign in with Google, a new password disconnects it. You can connect it again afterwards, in Settings, under Account.",
+  calendar:
+    "A new password disconnects Google Calendar, if you connected it. You can connect it again afterwards, in Settings, under Google Calendar.",
+};
+
 test("Confirm the page to set a new password says a new password disconnects Google, after the officer's line when there is one", async ({
   page,
 }, info) => {
-  const line =
-    "If you sign in with Google, a new password disconnects it. You can connect it again afterwards, in Settings, under Account.";
+  const line = !switchOn("calendar-reading")
+    ? NEW_PASSWORD_LINES.signIn
+    : switchOn("google-sign-in")
+      ? NEW_PASSWORD_LINES.both
+      : NEW_PASSWORD_LINES.calendar;
   await page.goto("/reset-password?token=made-up");
   await expect(page.getByText(line)).toBeVisible();
 
@@ -472,6 +485,37 @@ test("Confirm the page to set a new password says a new password disconnects Goo
   await expect(page.getByText(line)).toBeVisible();
   expect(await top(page.getByText(line))).toBeGreaterThan(await top(officers));
   await shot(page, info, "new-password-google-line");
+});
+
+test.describe("with only one of Google sign-in and Google Calendar on", () => {
+  // The page asks HQ which are on; the answer is stood in for at the network,
+  // which a service worker would hide.
+  test.use({ serviceWorkers: "block" });
+
+  test("Confirm the page to set a new password names only what is switched on", async ({
+    page,
+  }) => {
+    const cases = [
+      { answer: { on: false, calendar: true }, line: "calendar" },
+      { answer: { on: true, calendar: false }, line: "signIn" },
+    ] as const;
+    for (const { answer, line } of cases) {
+      await page.unrouteAll();
+      await page.route("**/api/google-sign-in", (route) =>
+        route.fulfill({ json: answer }),
+      );
+      const answered = page.waitForResponse((res) =>
+        res.url().includes("/api/google-sign-in"),
+      );
+      await page.goto("/reset-password?token=made-up");
+      await answered;
+      await expect(page.getByText(NEW_PASSWORD_LINES[line])).toBeVisible();
+      for (const other of Object.values(NEW_PASSWORD_LINES).filter(
+        (l) => l !== NEW_PASSWORD_LINES[line],
+      ))
+        await expect(page.getByText(other)).toHaveCount(0);
+    }
+  });
 });
 
 test("Confirm the Google tokens Better Auth keeps are encrypted", async ({
