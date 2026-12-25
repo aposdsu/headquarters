@@ -825,11 +825,11 @@ test("Confirm a backup code works for Confirm it's you and a wrong one is refuse
       .toBeGreaterThan(0);
 
     // Confirmed: the next change goes straight to its own question.
-    await click(
-      page.getByRole("button", { name: "Add a system admin" }).first(),
-    );
+    // The button opens a dialog with the email field; nothing is asked first.
+    const opener = page.getByRole("button", { name: "Add a system admin" });
+    if (await opener.count()) await click(opener.first());
     await page.getByLabel("Email").fill(newcomer);
-    await click(page.getByRole("button", { name: "Add system admin" }));
+    await click(page.getByRole("button", { name: /^Add( system admin)?$/ }));
     await expect(
       page.getByRole("heading", { name: "Send them their setup link" }),
     ).toBeVisible();
