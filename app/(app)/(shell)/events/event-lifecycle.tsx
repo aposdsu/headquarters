@@ -229,8 +229,8 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
           description={
             <>
               It stays in the app, marked cancelled, and never counts toward
-              anyone&apos;s progress. Everyone signed up is told in the app, and by
-              email unless they&apos;ve turned that email off.
+              anyone&apos;s progress. Everyone signed up is told in the app, and
+              by email unless they&apos;ve turned that email off.
               {cancelInfo.creditTaken && (
                 <span className="mt-2 block">{cancelInfo.creditTaken}</span>
               )}

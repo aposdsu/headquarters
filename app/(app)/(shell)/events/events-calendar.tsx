@@ -2943,8 +2943,8 @@ function SubscribedPopover({
         />
       )}
       <p className={cn(SMALL, "mt-3 text-fg-muted")}>
-        This event isn&apos;t run in the app, so there&apos;s nothing to sign up for
-        here.
+        This event isn&apos;t run in the app, so there&apos;s nothing to sign up
+        for here.
       </p>
       {entry.link && (
         <div className="mt-4 flex justify-end">
