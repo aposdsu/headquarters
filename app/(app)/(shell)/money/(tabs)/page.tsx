@@ -100,7 +100,9 @@ export default async function MoneyPage({ searchParams }: Props) {
     return (
       <Page title="Money" width="list">
         <p className="text-fg-muted">
-          There&apos;s no term yet. An admin adds one in Settings › Terms.
+          {access && can(access, "change-chapter-settings")
+            ? "Add a term first, in Settings › Terms."
+            : "There's no term yet. An admin adds one in Settings › Terms."}
         </p>
       </Page>
     );
