@@ -26,7 +26,7 @@ window.SCR = (function () {
       '<p class="set-prof">Your name, pronouns and photo are on your profile. <a href="#" data-go="profile-edit">Edit profile</a></p></nav>';
   }
   var TABS = MEMBER_NAV.slice(0, 4).concat([['more', 'More', 'menu']]);
-  var SYS_NAV = [['sam:system', 'System', 'gauge'], ['sam:admins', 'Admins', 'shield'], ['sam:sysadmins', 'System admins', 'key-round'], ['sam:switches', 'Feature switches', 'toggle-right'], ['sam:log', 'Audit log', 'scroll-text'], ['sam:settings', 'Settings', 'settings']]; // js/sysadmin.js draws these pages
+  var SYS_NAV = [['sam:system', 'System', 'gauge'], ['sam:admins', 'Admins', 'shield'], ['sam:sysadmins', 'System admins', 'key-round'], ['sam:switches', 'Feature switches', 'toggle-right'], ['sam:log', 'Audit log', 'scroll-text'], ['sam:services', 'Services', 'server'], ['sam:settings', 'Settings', 'settings']]; // js/sysadmin.js draws these pages
   var ME = function () { return D.member(D.me); };
   var isD = function (ctx) { return ctx.size === 'desktop'; };
 
@@ -1344,7 +1344,7 @@ window.SCR = (function () {
       grp('Links', D.links.map(function (l, i) { return ['link' + i, l, 'external-link']; }));
     var foot = '<div class="sb-group">' + (p.sysFoot || [['settings', 'Settings', 'settings'], ['help', 'Help', 'circle-help'], ['bug', 'Report a bug', 'bug'], ['signin', 'Sign out', 'log-out']]).map(it).join('') + '</div>';
     return '<div class="backdrop" data-act="close-overlay"></div><div class="sheet left drawer open-in" role="dialog" aria-modal="true" aria-label="Menu"><div class="dr-h"><a class="home" href="#" data-go="' + (p.sys ? (p.sysHome || 'system') : 'home') + '">' + (p.mark ? p.mark(28) : U.mark(28)) + '<span class="appname">' + esc(p.appName || D.chapter.app) + '</span></a>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Close menu', act: 'close-overlay' }) + '</div>' +
-      '<div class="dlg-b"><button type="button" class="more-search" data-act="search">' + I('search', 16) + '<span>Search</span></button>' + body + '<div class="menu-div"></div>' + foot + '</div></div>';
+      '<div class="dlg-b">' + (p.sys ? '' : '<button type="button" class="more-search" data-act="search">' + I('search', 16) + '<span>Search</span></button>') + body + '<div class="menu-div"></div>' + foot + '</div></div>';
   }
 
   S.placeholder = function (ctx, st) {

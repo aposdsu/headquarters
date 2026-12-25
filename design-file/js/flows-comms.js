@@ -543,7 +543,7 @@
       ] },
 
     /* ---------- Offline and errors ---------- */
-    { page: P, id: 'com-errors', title: 'When something fails', who: ['Every member'], ref: 'Components › Error states; Flash; Toast',
+    { page: P, id: 'com-errors', title: 'Failures', who: ['Every member'], ref: 'Components › Error states; Flash; Toast',
       intro: 'HQ says what failed and how to try again. What was typed stays. Offline, nothing that saves can be used until HQ is back online.',
       lanes: [
         { label: 'Offline', steps: [

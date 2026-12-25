@@ -57,9 +57,9 @@
       .replace(/the app can’t read Cloudflare’s numbers yet/g, 'The app can’t read Cloudflare’s numbers yet');
   }
 
-  /* ---------- The menu: six pages; Help and the account button at the foot ---------- */
-  var NAV = [['sam:system', 'System', 'gauge'], ['sam:admins', 'Admins', 'shield'], ['sam:sysadmins', 'System admins', 'key-round'], ['sam:switches', 'Feature switches', 'toggle-right'], ['sam:log', 'Audit log', 'scroll-text'], ['sam:settings', 'Settings', 'settings']];
-  var TABS = NAV.filter(function (t) { return t[0] !== 'sam:log'; }); // a phone's bar holds five; the audit log is in its menu
+  /* ---------- The menu: seven pages; Help and the account button at the foot ---------- */
+  var NAV = [['sam:system', 'System', 'gauge'], ['sam:admins', 'Admins', 'shield'], ['sam:sysadmins', 'System admins', 'key-round'], ['sam:switches', 'Feature switches', 'toggle-right'], ['sam:log', 'Audit log', 'scroll-text'], ['sam:services', 'Services', 'server'], ['sam:settings', 'Settings', 'settings']];
+  var TABS = NAV.filter(function (t) { return t[0] !== 'sam:log' && t[0] !== 'sam:services'; }); // a phone's bar holds five; the other two are in its menu and in Settings
   // The account menu: their name, email and "System admin", then Your account and Sign out.
   function acct(ctx) {
     var items = '<div class="menu-who"><div class="row-title">' + esc(nm(ME)) + '</div><div class="row-meta">' + esc(ME.email) + '</div><div class="row-meta">System admin</div></div><div class="menu-div"></div>' +
@@ -495,7 +495,7 @@
 
   /* ================= Settings ================= */
   var SETG = [['app', '', [['name', 'Name and logo', 'image', 'sam:set.name'], ['alerts', 'Alerts', 'bell', 'sam:set.alerts'], ['uploads', 'Uploads', 'upload', 'sam:set.uploads'], ['tsrules', 'Two-step sign-in', 'key-round', 'sam:set.tsrules'], ['messages', 'Messages', 'message-square', 'sam:set.messages']]]];
-  var SUM = { name: function () { return esc(APP()) + ((R().logo || (fresh() ? 'letter' : 'uploaded')) === 'uploaded' ? ' · your logo' : ' · the letter mark'); }, alerts: '2 of 5 on', uploads: 'Image quality and file size limits', tsrules: 'Only system admins', messages: 'No group size limit, 5 GB of storage' };
+  var SUM = { name: function () { return esc(APP()) + ((R().logo || (fresh() ? 'letter' : 'uploaded')) === 'uploaded' ? ' · your logo' : ' · the letter mark'); }, alerts: function () { return savedOf('messages') === 'off' ? '1 of 4 on' : '2 of 5 on'; }, uploads: 'Image quality and file size limits', tsrules: 'Only system admins', messages: 'No group size limit, 5 GB of storage' };
   // Messages has settings only while the feature is on for someone; until then there's nothing for them to change.
   function setItems(g) { return g[2].filter(function (it) { return it[0] !== 'messages' || savedOf('messages') !== 'off'; }); }
   function sub(cur) {
@@ -521,8 +521,8 @@
     var body = '<h1 class="t-page set-h1">Settings</h1>' + SETG.map(function (g) {
       return U.box({ body: setItems(g).map(function (it) { var s = SUM[it[0]]; return U.row({ lead: '<span class="set-ic">' + I(it[2], 16) + '</span>', title: it[1], meta: typeof s === 'function' ? s() : s, link: true, go: it[3] }); }).join('') });
     }).join('');
-    // The phone's bar holds five pages, so the audit log is reached here as well as in the menu.
-    body += gap + U.box({ body: U.row({ lead: '<span class="set-ic">' + I('scroll-text', 16) + '</span>', title: 'Audit log', meta: 'Who changed what, and when.', link: true, go: 'sam:log' }) });
+    // The phone's bar holds five pages, so the audit log and Services are reached here as well as in the menu.
+    body += gap + U.box({ body: U.row({ lead: '<span class="set-ic">' + I('scroll-text', 16) + '</span>', title: 'Audit log', meta: 'Who changed what, and when.', link: true, go: 'sam:log' }) + U.row({ lead: '<span class="set-ic">' + I('server', 16) + '</span>', title: 'Services', meta: 'What the app runs on, and where to fix it.', link: true, go: 'sam:services' }) });
     return wrap(ctx, { width: 'form', body: body }, 'sam:settings');
   }
   function account(ctx, r) {
@@ -590,24 +590,81 @@
     return wrap(ctx, frame(ctx, 'name', 'Name and logo', '<div class="form ad-form">' + nameF + logoF + colorF + preview + '</div>' + gap + when + also, { bar: s.bar, deskFoot: s.deskFoot, overlay: ov }), 'sam:settings');
   }
   // The current Alerts, Uploads, Two-step sign-in and Messages pages, in this Settings frame.
-  function reused(ctx, key, fn, rsKey) {
-    var p = reuse(SCR.S[fn](ctx, rsOf(rsKey)));
+  function reused(ctx, key, fn, rsKey, more) {
+    var st = {}, own = rsOf(rsKey), k; for (k in own) st[k] = own[k]; for (k in more || {}) st[k] = more[k];
+    var p = reuse(SCR.S[fn](ctx, st));
     p.body = p.body.replace(/<nav class="set-sub"[\s\S]*?<\/nav>/, sub(key));
     if (isP(ctx) && p.back) p.back = p.back === 'Alerts' ? 'Alerts' : 'Settings';
     return wrap(ctx, p, 'sam:settings');
   }
 
   /* ================= Help, signing in, setting up ================= */
-  // Help for this area only: the jobs a system admin does, in the order they come up. A member's help answers none of them.
+  /* Services: everything the app runs on. A system admin comes here to fix something, to check whether the fault is the service's own, or to hand the app over. */
+  var REPO = 'https://github.com/aposdsu/headquarters', DOC = REPO + '/blob/main/';
+  // [name, what it does for the app, what stops when it's down, dashboard, status page, our guide]
+  var SERVICES = [
+    ['Running the app', [
+      ['Vercel', 'Runs the app and holds its keys and settings.', 'the app doesn’t open. Nothing is lost.', 'https://vercel.com/dashboard', 'https://www.vercel-status.com', 'docs/services/vercel.md'],
+      ['Neon', 'The database: members, events, money, every record.', 'nobody can use the app.', 'https://console.neon.tech', 'https://neonstatus.com', 'docs/services/neon.md'],
+      ['Upstash QStash', 'Starts background jobs, such as reminders, on time.', 'reminders and other timed work run late.', 'https://console.upstash.com/qstash', 'https://status.upstash.com', 'docs/services/qstash.md']]],
+    ['Files and messages', [
+      ['Cloudflare', 'Keeps photos, uploads and backups, and carries private messages.', 'photos and files don’t load, and private messages stop.', 'https://dash.cloudflare.com', 'https://www.cloudflarestatus.com', 'docs/services/r2.md']]],
+    ['Google', [
+      ['Google Workspace', 'Holds the accounts the app uses for email, calendars and shared files.', 'emails and calendar changes wait, and shared files can’t be uploaded.', 'https://admin.google.com', 'https://www.google.com/appsstatus/dashboard/', 'docs/services/gmail.md'],
+      ['Google Cloud', 'Lets the app use Gmail, Calendar, Drive and Google sign-in.', 'the same, and nobody can sign in with Google. Passwords still work.', 'https://console.cloud.google.com', 'https://status.cloud.google.com', 'docs/services/google-sign-in.md'],
+      ['Google Search Console', 'Proves to Google that the chapter owns the app’s web address.', 'nothing stops.', 'https://search.google.com/search-console', '', 'docs/setup-accounts.md#8-google-search-console-proof-the-chapter-owns-its-domain']]],
+    ['Code and errors', [
+      ['GitHub', 'Keeps the app’s code, runs the nightly backup and receives bug reports.', 'updates, backups and bug reports stop. The app keeps running.', REPO, 'https://www.githubstatus.com', 'docs/services/github-actions.md'],
+      ['PostHog', 'Records errors and how members use the app.', 'members notice nothing, but new errors aren’t recorded.', 'https://us.posthog.com', 'https://www.posthogstatus.com', 'docs/services/posthog.md']]]
+  ];
+  function out(t, href, aria) { return '<a href="' + href + '" target="_blank" rel="noopener" aria-label="' + esc(aria || t) + ', opens in a new tab">' + t + '</a>'; }
+  function services(ctx) {
+    var lead = 'What the app runs on. One login, the services account, opens all of these except Vercel, which is on its owner’s own account. The passwords are in the chapter’s password manager.';
+    return wrap(ctx, { width: 'form', body: head(ctx, 'Services', lead) + SERVICES.map(function (g) {
+      return U.box({ title: g[0], body: g[1].map(function (x) {
+        return '<div class="row sam-svc"><div class="row-main"><h3 class="row-title">' + x[0] + '</h3><div class="row-meta">' + x[1] + '</div><div class="row-meta">If it’s down: ' + x[2] + '</div>' +
+          '<div class="sam-svcl t-small">' + out('Dashboard', x[3], x[0] + ' dashboard') + (x[4] ? out('Status', x[4], x[0] + ' status') : '') + out('Guide', DOC + x[5], x[0] + ' guide') + '</div></div></div>';
+      }).join('') });
+    }).join(gap) }, 'sam:services');
+  }
+  // Help for this area only: a system admin keeps the app running, lets the right people in and hands it over. A member's help answers none of that.
+  var DOCS = [
+    ['When something breaks', [
+      ['Put the previous version back', 'When an update broke the app.', 'docs/runbooks/go-back-a-version.md'],
+      ['Restore a backup', 'When data was lost or damaged.', 'README.md#restoring-a-backup'],
+      ['Recover the system admin login', 'When no system admin can sign in.', 'README.md#recovering-the-system-admin-login'],
+      ['Replace a leaked key', 'When a password or key may have been seen.', 'docs/environment-variables.md#if-a-key-leaks'],
+      ['Fix the messages service', 'Put it online, take it back, or change its password.', 'docs/runbooks/messages-service.md'],
+      ['Restore one chat', 'Put a damaged chat back as it was in the last 30 days.', 'docs/runbooks/restore-a-chat.md']]],
+    ['Accounts and handover', [
+      ['Accounts and handover', 'Who owns each service, and the steps for handing the app over.', 'docs/accounts.md'],
+      ['Keys and settings', 'Every key the app needs, where it’s set and how to replace it.', 'docs/environment-variables.md'],
+      ['Costs and limits', 'What each service costs, and what happens at its limit.', 'docs/services.md'],
+      ['Set up a new chapter', 'Every account and key a new copy needs, in order.', 'docs/setup-accounts.md']]],
+    ['How the app works', [
+      ['Product brief', 'What the app does, for whom, and why.', 'docs/brief.md'],
+      ['Design rules', 'How every page looks, reads and behaves.', 'DESIGN.md'],
+      ['Data model', 'What the app stores, and how it fits together.', 'docs/data-model.md'],
+      ['Decision records', 'Why the app is built the way it is.', 'docs/adr'],
+      ['Testing and environments', 'How changes are checked before members get them.', 'docs/testing-and-environments.md'],
+      ['Developer guide', 'Running the app on a computer, and its commands.', 'README.md'],
+      ['Roadmap', 'What’s built, and what comes next.', 'docs/roadmap.md']]]
+  ];
   function help(ctx) {
+    var go = function (t, to) { return '<a href="#" data-go="sam:' + to + '">' + t + '</a>'; };
     var H = [
-      ['Something is broken', 'Open <a href="#" data-go="sam:system">System</a>. Problems are at the top, with who they affect and what to do. Then check Recent changes: what changed last is the most common cause.'],
-      ['A feature isn’t working', 'Turn it off in <a href="#" data-go="sam:switches">Feature switches</a> until it’s fixed. Members stop seeing it within a minute, and nothing in it is deleted.'],
-      ['An admin can’t sign in', 'Find them on <a href="#" data-go="sam:admins">Admins</a> and open the menu on their row. Reset two-step sign-in if they lost their phone, or force a password reset if someone else may know their password. Make sure it’s really them asking.'],
-      ['A system admin can’t sign in', 'Another system admin opens <a href="#" data-go="sam:sysadmins">System admins</a>, resets their sign-in and sends them the setup link.'],
-      ['Handing over to someone new', 'Add them on <a href="#" data-go="sam:sysadmins">System admins</a>, and wait until they’ve signed in once before you remove anyone. Give them the sign-ins for the outside services listed on System too.'],
-      ['Finding out who changed something', '<a href="#" data-go="sam:log">Audit log</a> lists every change to the app, with who made it and when. Changes inside the chapter are in the chapter’s own audit log.']];
-    return wrap(ctx, { width: 'form', body: '<h1 class="t-page">Help</h1><p class="set-lead ad-lead">For system admins.</p>' + H.map(function (x) { return '<section style="margin-top:24px"><h2 class="t-section">' + x[0] + '</h2><p style="margin-top:4px">' + x[1] + '</p></section>'; }).join('') }, 'sam:help');
+      ['Something is broken', 'Open ' + go('System', 'system') + '. Problems are at the top, with who they affect and where to fix them. If it shows none, check Recent changes there, then the status links on ' + go('Services', 'services') + '.'],
+      ['One feature isn’t working', 'Turn it off in ' + go('Feature switches', 'switches') + ' until it’s fixed. Members stop seeing it within a minute, and nothing in it is deleted.'],
+      ['An admin can’t sign in', 'On ' + go('Admins', 'admins') + ', open the menu on their row. Reset two-step sign-in if they lost their phone, or force a password reset if someone else may know their password. Make sure it’s really them asking.'],
+      ['A system admin can’t sign in', 'On ' + go('System admins', 'sysadmins') + ', reset their sign-in and send them the setup link.'],
+      ['Something changed and you don’t know why', go('Audit log', 'log') + ' lists every change to the app, with who made it and when. Changes inside the chapter are in the chapter’s own audit log.'],
+      ['Handing the app over', 'Add the new person on ' + go('System admins', 'sysadmins') + '. Once they’ve signed in, follow ' + out('Accounts and handover', DOC + 'docs/accounts.md') + ', then remove whoever is leaving.']];
+    var jobs = U.box({ title: 'Common jobs', body: H.map(function (x) { return '<div class="row"><div class="row-main"><h3 class="row-title">' + x[0] + '</h3><p class="t-small" style="margin-top:4px">' + x[1] + '</p></div></div>'; }).join('') });
+    var docs = DOCS.map(function (g) {
+      return U.box({ title: g[0], body: g[1].map(function (d) { return '<a class="row row-link" target="_blank" rel="noopener" href="' + (d[2] === 'docs/adr' ? REPO + '/tree/main/' : DOC) + d[2] + '"><div class="row-main"><div class="row-title">' + d[0] + '<span class="sr-only">, opens in a new tab</span></div><div class="row-meta">' + d[1] + '</div></div>' + I('external-link', 16, 'chev') + '</a>'; }).join('') });
+    }).join(gap);
+    return wrap(ctx, { width: 'form', body: head(ctx, 'Help', 'For system admins: keeping the app running, letting the right people in, and handing it over. Members have <a href="#" data-go="help">their own help page</a>.') + jobs +
+      '<h2 class="t-section" style="margin:32px 0 4px">Documentation</h2><p class="t-small muted" style="margin-bottom:12px">Kept with the app’s code on GitHub. Each opens in a new tab.</p>' + docs }, 'sam:help');
   }
   function auth(ctx, inner) { return { bare: true, body: '<div class="auth">' + inner + '<div class="auth-foot muted-links"><a href="#" data-act="toast:About">About</a> · <a href="#" data-act="toast:Privacy notice">Privacy notice</a></div></div>' }; }
   function signin(ctx, r) {
@@ -658,12 +715,13 @@
       case 'set.tf': return twostepAgain(ctx, r);
       case 'set.codes': return codes(ctx, r);
       case 'set.name': return nameLogo(ctx, r);
-      case 'set.alerts': return reused(ctx, 'alerts', 'ssAlerts', 'ss-alerts');
+      case 'set.alerts': return reused(ctx, 'alerts', 'ssAlerts', 'ss-alerts', { noMsgs: savedOf('messages') === 'off' }); // Messages' alert goes with its feature
       case 'set.alert': return reused(ctx, 'alerts', 'ssAlert', 'ss-alert');
       case 'set.alertoff': return reused(ctx, 'alerts', 'ssAlertOff', 'ss-alert-off');
       case 'set.uploads': return reused(ctx, 'uploads', 'ssUploads', 'ss-uploads');
       case 'set.tsrules': return reused(ctx, 'tsrules', 'ssTwostep', 'ss-twostep');
       case 'set.messages': return reused(ctx, 'messages', 'ssMessages', 'ss-messages');
+      case 'services': return services(ctx);
       case 'help': return help(ctx);
       case 'signin': return signin(ctx, r);
       case 'setup': return setup(ctx, r);
@@ -756,6 +814,7 @@
     '.app-ui .sam-logo{display:inline-flex;flex:none;width:var(--s);height:var(--s)}.app-ui .sam-logo svg,.app-ui .sam-logo>*{width:100%;height:100%}',
     '.app-ui .ad-clear{display:flex;gap:8px;align-items:flex-start}.app-ui .ad-clear>svg{color:var(--success-fg);margin-top:2px;flex:none}.app-ui .ad-look li+li{margin-top:12px}.app-ui .ad-broken{margin-bottom:24px}',
     '.app-ui .sam-asof{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:4px 0 16px}',
+    '.app-ui .sam-svcl{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:8px}.app-ui.sz-phone .sam-svcl a,.app-ui.sz-tablet .sam-svcl a{display:inline-flex;align-items:center;min-height:44px}.app-ui.sz-phone .sam-svcl,.app-ui.sz-tablet .sam-svcl{margin-top:0}',
     '.app-ui .sam-rt{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}',
     '.app-ui .sam-fsbar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 16px;margin:0 0 16px}.app-ui .sam-q{flex:1 1 280px;max-width:420px}.app-ui .sam-ftabs{flex:1 1 auto}',
     '.app-ui.sz-phone .sam-q{flex-basis:100%;max-width:none}.app-ui .sam-show{flex-basis:100%}.app-ui .sam-show .sel-anchor{position:relative}.app-ui .sam-show .selbtn{width:100%}.app-ui .sam-show .sel-menu{left:0;right:0}',
@@ -783,7 +842,7 @@
   ].join('\n');
   document.head.appendChild(css);
 
-  var PAGES = ['signin', 'setup', 'askname', 'system', 'files', 'admins', 'sysadmins', 'switches', 'log', 'settings', 'set.account', 'set.password', 'set.tf', 'set.codes', 'set.name', 'set.alerts', 'set.alert', 'set.alertoff', 'set.uploads', 'set.tsrules', 'set.messages', 'help'].concat(SW.map(function (s) { return 'sw.' + s[0]; }));
+  var PAGES = ['signin', 'setup', 'askname', 'system', 'files', 'admins', 'sysadmins', 'switches', 'log', 'settings', 'set.account', 'set.password', 'set.tf', 'set.codes', 'set.name', 'set.alerts', 'set.alert', 'set.alertoff', 'set.uploads', 'set.tsrules', 'set.messages', 'services', 'help'].concat(SW.map(function (s) { return 'sw.' + s[0]; }));
     // The demo's older addresses for these pages (sys:fswitch:blog, sys:sysset, sys:ss-alerts) open the page that replaced them.
   var OLD = { 'stored-files': 'files', sysset: 'settings', 'ss-alerts': 'set.alerts', 'ss-alert': 'set.alert', 'ss-alert-off': 'set.alertoff', 'ss-uploads': 'set.uploads', 'ss-twostep': 'set.tsrules', 'ss-messages': 'set.messages' };
   function pageOf(r, id) { if (r === 'fswitch') return BY[id] ? 'sw.' + id : 'switches'; if (OLD[r]) return OLD[r]; return PAGES.indexOf(r) >= 0 ? r : null; }

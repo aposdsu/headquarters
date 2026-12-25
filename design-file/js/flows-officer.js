@@ -201,7 +201,7 @@
         { label: 'Adding an account type', steps: [
           st('stages', {}, 'Settings › Account types', 'Graduation order, under the table.', 'Taps <b>Add an account type</b>', 'Add an account type', W({ full: true })),
           st('stages', { menu: true }, 'Types not in the order', null, 'Picks one. It saves at once', null, W({ full: true, next: 'Saved' }))] },
-        { label: 'Where the order shows: the officer table', steps: [st('members', { sort: 'status', dir: 'asc' }, 'Sorted by Status', 'In the order of the Account types table, alumni last. While editing, the Status select lists the types in the graduation order.', null, null, D)] }
+        { label: 'Sort order in the officer table', steps: [st('members', { sort: 'status', dir: 'asc' }, 'Sorted by Status', 'In the order of the Account types table, alumni last. While editing, the Status select lists the types in the graduation order.', null, null, D)] }
       ] },
     { page: 'Officer work', id: 'off-graduate', title: 'Graduating members', who: ['Officer with “manage members”'], ref: 'Members and access › Graduate members',
       intro: 'Each selected member moves to the next status in the graduation order, for this term or a later one. Earlier terms don’t change.',

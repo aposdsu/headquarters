@@ -673,40 +673,34 @@
     var msgMeter = function (name, pct, fig) { return U.meterRow({ name: name, state: 'ok', pct: pct, fig: fig, note: 'Counted for Mar 14', aria: name + ', ' + fig + ', within limit' }, st.loading); };
     var unchecked = function (name) { return '<div class="row" style="display:block"><div class="row-title ad-gtop"><span>' + name + '</span>' + U.lbl('', 'Not checked') + '</div><div class="row-meta">The app doesn’t read this number yet. Cloudflare’s dashboard shows it.</div></div>'; };
     var msgBox = ctx.msgs ? U.box({ title: 'Messages', aside: 'Cloudflare Workers free plan', body: msgMeter('Requests', 1, '1,234 of 100,000') + msgMeter('Rows written', 2, '2,000 of 100,000') + msgMeter('Rows read', 1, '30,000 of 5,000,000') + unchecked('Run time') + unchecked('Storage') }) : '';
-    var ext = function (t, s) { return '<a href="#" class="row row-link" data-act="toast:Opens ' + t + ' in a new tab.">' + '<div class="row-main"><div class="row-title">' + t + '</div><div class="row-meta">' + s + '</div></div>' + I('external-link', 16, 'chev') + '</a>'; };
-    // What each outside service does for the app, so whoever looks after it next knows where a problem is fixed.
-    boxes.push(U.box({ title: 'Outside services', body:
-      ext('Vercel', 'Runs the app and holds its secret keys. Go here when the app is down or an update didn’t go live.') +
-      ext('Neon', 'Holds the database. Go here when database hours run out.') +
-      ext('Cloudflare', 'Keeps photos, uploads and backups.' + (ctx.msgs ? ' Also carries private messages.' : '')) +
-      ext('Upstash', 'Starts background jobs on time. Go here when they stop.') +
-      ext('GitHub', 'Keeps the app’s code and runs the nightly backup. Go here when a backup is overdue.') +
-      ext('PostHog', st.errs ? '<span style="color:var(--attention-fg)">Dropped an error report on Mar 12. The month’s free amount was used up, so new ones may not reach it until its month starts again.</span>' : 'Collects error reports and recordings of visits. Go here when someone reports a bug.') }));
     // Problems, at the top (DESIGN.md › System page: email, jobs, storage and Google): each problem a link to its row.
     // Each: [what's wrong, the box or row it's about, what it means for members and what to do, how bad (bad | warn)]. Worst first.
-    var look = [], ask = ' Tell a system admin.', did = function (t) { return sysadmin ? ' ' + t : ask; }, add = function (t, to, why, bad) { look.push([t, to, why, bad]); };
+    var look = [], ask = ' Tell a system admin.', did = function (t) { return sysadmin ? ' ' + t : ask; }, add = function (t, to, why, bad, svc) { look.push([t, to, why, bad, svc]); };
+    // The service where each problem is fixed, so the fix is one press away.
+    var OPEN = { Vercel: 'https://vercel.com/dashboard', Neon: 'https://console.neon.tech', GitHub: 'https://github.com/aposdsu/headquarters/actions', PostHog: 'https://us.posthog.com' };
+    var openA = function (l) { return sysadmin && l[4] ? ' <a href="' + OPEN[l[4]] + '" target="_blank" rel="noopener">Open ' + l[4] + '</a>' : ''; };
     var outWhy = 'The app stops for everyone from then until Apr 1, unless the database moves to the paid plan.' + (sysadmin ? '' : ask);
-    if (gb && gb !== 'limit') add(gd ? 'Google accounts not working' : gb === 'blocked' ? 'Sending account not working' : 'Sending account disconnected', 'Google accounts', 'No email has gone out since Mar 14 at 9:20 AM. 37 are waiting, and go out by themselves once it’s fixed.' + did('The steps are below.'), true);
-    if (st.jobsStopped) add('Background jobs not working', 'Jobs run today', 'Reminders have been late since Mar 14 at 9:20 AM. 4 jobs are waiting.' + did('The fix is in the app’s settings on Vercel.'), true);
-    if (!st.ok && dbItems.some(function (mt) { return mt.name === 'Database hours' && mt.state === 'out'; })) add('Database hours run out Mar 24', 'Database hours', outWhy, true);
-    if (st.xfer) add('Data transfer runs out Mar 24', 'Data transfer', outWhy, true);
-    if (st.overdue) add('Backup overdue', 'Backups', 'The last one finished 54 hours ago. If the database were lost, everything since then would be too.' + did('GitHub runs the backup, and shows why it stopped.'), true);
-    if (st.push && st.push !== 'some') add('Push notifications not working', 'Push notifications', (st.push === 'refused' ? 'iPhones, iPads and Safari get no push.' : st.push === 'pair' ? 'Nobody gets push.' : 'Push is off on 12 devices.') + ' Email and the bell still work.' + did('The steps are below.'), true);
+    if (gb && gb !== 'limit') add(gd ? 'Google accounts not working' : gb === 'blocked' ? 'Sending account not working' : 'Sending account disconnected', 'Google accounts', 'No email has gone out since Mar 14 at 9:20 AM. 37 are waiting, and go out by themselves once it’s fixed.' + did('The steps are below.'), true, 'Vercel');
+    if (st.jobsStopped) add('Background jobs not working', 'Jobs run today', 'Reminders have been late since Mar 14 at 9:20 AM. 4 jobs are waiting.' + did('The fix is in the app’s settings on Vercel.'), true, 'Vercel');
+    if (!st.ok && dbItems.some(function (mt) { return mt.name === 'Database hours' && mt.state === 'out'; })) add('Database hours run out Mar 24', 'Database hours', outWhy, true, 'Neon');
+    if (st.xfer) add('Data transfer runs out Mar 24', 'Data transfer', outWhy, true, 'Neon');
+    if (st.overdue) add('Backup overdue', 'Backups', 'The last one finished 54 hours ago. If the database were lost, everything since then would be too.' + did('GitHub runs the backup, and shows why it stopped.'), true, 'GitHub');
+    if (st.push && st.push !== 'some') add('Push notifications not working', 'Push notifications', (st.push === 'refused' ? 'iPhones, iPads and Safari get no push.' : st.push === 'pair' ? 'Nobody gets push.' : 'Push is off on 12 devices.') + ' Email and the bell still work.' + did('The steps are below.'), true, 'Vercel');
     if (st.emailOut) add('Emails run out around 8 PM', 'Emails sent today', 'Emails after that wait, and go out later by themselves. Hold any group email until tomorrow.', true);
     if (gb === 'limit') add('Emails paused until 3:15 PM', 'Emails sent today', 'Gmail isn’t taking more for now. 37 are waiting, and the app tries again by itself. There’s nothing to do.');
     if (st.push === 'some') add('Push is off on 12 devices since its key changed', 'Push notifications', 'Their owners get email and the bell, but no push, until they turn it on again.');
     if (st.near || sf.pct >= 80) add('File storage is ' + (st.near ? 86 : Math.round(sf.pct)) + '% used', 'Files stored', 'Nothing stops at the limit, but each GB past it costs about 2 cents a month.' + (sysadmin ? ' Delete files nobody needs.' : ''));
     if (st.fail) add('Emails sent today couldn’t be read', 'Emails sent today', 'Gmail didn’t answer, so only this number is missing. Refresh to try again.');
-    if (st.errs) add('PostHog dropped an error report on Mar 12', 'PostHog', 'Members see no difference. New errors may not be recorded until its month starts again.');
+    if (st.errs) add('PostHog dropped an error report on Mar 12', '', 'Members see no difference. New errors may not be recorded until its month starts again.', false, 'PostHog');
     var danger = look.some(function (l) { return l[3]; });
-    var lookA = function (l) { return '<a href="#" data-act="dx-jump" data-to="' + esc(l[1]) + '">' + esc(l[0]) + '</a>'; };
-    var summary = st.loading ? '' : look.length ? look.length === 1 ? U.flash(danger ? 'danger' : 'attention', lookA(look[0]), esc(look[0][2]))
-      : U.flash(danger ? 'danger' : 'attention', '<b>' + look.length + ' problems</b>', null, { extra: '<ul class="ad-look">' + look.map(function (l) { return '<li>' + lookA(l) + '<div class="f-2nd">' + esc(l[2]) + '</div></li>'; }).join('') + '</ul>' })
+    var lookA = function (l) { return !l[1] ? '<b>' + esc(l[0]) + '</b>' : '<a href="#" data-act="dx-jump" data-to="' + esc(l[1]) + '">' + esc(l[0]) + '</a>'; };
+    var summary = st.loading ? '' : look.length ? look.length === 1 ? U.flash(danger ? 'danger' : 'attention', lookA(look[0]), esc(look[0][2]) + openA(look[0]))
+      : U.flash(danger ? 'danger' : 'attention', '<b>' + look.length + ' problems</b>', null, { extra: '<ul class="ad-look">' + look.map(function (l) { return '<li>' + lookA(l) + '<div class="f-2nd">' + esc(l[2]) + openA(l) + '</div></li>'; }).join('') + '</ul>' })
       : '<div class="ad-clear" role="status">' + I('circle-check', 16) + '<div><b>No problems found</b><div class="t-small muted">Email, background jobs, backups and storage were checked when you opened this page.</div></div></div>';
     // What's broken comes first, then what changed last (the usual cause), then how much is used, by how much harm running out does.
-    var db0 = boxes[0], mail = boxes[1], jobs = boxes[2], store = boxes[3], google = boxes[4], backup = boxes[5], svc = boxes[6], recent = st.recent || '';
+    var db0 = boxes[0], mail = boxes[1], jobs = boxes[2], store = boxes[3], google = boxes[4], backup = boxes[5], recent = st.recent || '';
     var broken = google || pushBox ? '<div class="stack ad-broken">' + google + pushBox + '</div>' : '';
-    var grid = broken + (isD(ctx) ? '<div class="ad-syscols"><div class="stack">' + db0 + mail + jobs + '</div><div class="stack">' + recent + backup + store + msgBox + '</div></div>' + svc : '<div class="stack">' + recent + db0 + backup + mail + jobs + store + msgBox + svc + '</div>');
+    var grid = broken + (isD(ctx) ? '<div class="ad-syscols"><div class="stack">' + db0 + mail + jobs + '</div><div class="stack">' + recent + backup + store + msgBox + '</div></div>' : '<div class="stack">' + recent + db0 + backup + mail + jobs + store + msgBox + '</div>');
     return { sys: sysadmin, nav: 'system', body: '<h1 class="t-page ad-syst">System</h1>' + (summary ? '<div class="ad-sum">' + summary + '</div>' : '') + '<p class="t-small muted" style="margin:4px 0 16px">Read when you opened this page, 9:41 AM. <a href="#" data-act="toast:Read again.">Read again</a></p>' + grid, banner: !sysadmin && gb && gb !== 'limit' ? gWarn(gd ? 'down' : gb === 'unread' ? 'sendunread' : gb === 'blocked' ? 'blocked' : 'send') : !sysadmin && st.jobsStopped ? gWarn('late') : !sysadmin && st.push && st.push !== 'some' ? gWarn(st.push === 'refused' ? 'pushsome' : 'push') : '', toast: st.toast };
   };
 
@@ -714,7 +708,7 @@
   var ALERTS = [['Database hours', 'At 50% and 80% · System admins, Advisor', true, 'At the limit, the app stops for everyone until the 1st.'], ['Emails sent today', '', false, 'At the limit, emails wait and go out later.'], ['Jobs run today', '', false, 'Past the limit, reminders and other timed work can run late.'], ['Files stored', '', false, 'Past the limit, storage starts to cost money.'], ['Messages', 'At 60% and 80% · System admins, Advisor', true, 'At the limit, private messages stop until the next day.']];
   S.ssAlerts = function (ctx, st) {
     st = st || {};
-    var box = U.box({ title: 'Usage alerts', body: ALERTS.map(function (a, i) { return U.row({ title: a[0], meta: a[3] + (a[1] ? '<br>' + a[1] : ''), right: a[2] ? U.lbl('success', 'On') : U.lbl('', 'Off'), link: true, go: a[2] ? 'ss-alert' : 'ss-alert-off' }); }).join('') });
+    var box = U.box({ title: 'Usage alerts', body: ALERTS.filter(function (a) { return a[0] !== 'Messages' || !st.noMsgs; }).map(function (a, i) { return U.row({ title: a[0], meta: a[3] + (a[1] ? '<br>' + a[1] : ''), right: a[2] ? U.lbl('success', 'On') : U.lbl('', 'Off'), link: true, go: a[2] ? 'ss-alert' : 'ss-alert-off' }); }).join('') });
     // The advisor's address, for the alerts sent to them. A default Save: it's a second box, not the page's main act.
     box += '<div style="margin-top:24px">' + U.box({ title: 'Advisor', body: '<div style="padding:16px">' + U.field({ label: 'Advisor email', opt: true, hint: 'The chapter’s advisor doesn’t need an account here. This address gets the alerts you send to the advisor, and an email when a backup is late if that feature is on.', inp: { value: 'advisor@example.org' } }) +
       '<div style="margin-top:12px">' + U.btn('Save', { size: bsz(ctx), act: 'toast:Saved.' }) + '</div></div>' }) + '</div>';
@@ -743,7 +737,7 @@
   S.ssUploads = function (ctx, st) {
     st = st || {};
     var e = st.err, num = function (label, v, suffix, hint, err, cls) { return U.field({ label: label, hint: hint, inp: { value: v, suffix: suffix, state: err ? 'error' : '', cls: cls || 'ad-num' }, err: err }); };
-    var sec = function (t, inner, first, about) { return '<div class="form-section' + (first ? ' ad-first' : '') + '"><h3 class="t-section">' + t + '</h3>' + (about ? '<p class="t-small muted" style="margin-top:4px">' + about + '</p>' : '') + inner + '</div>'; };
+    var sec = function (t, inner, first, about) { return '<div class="form-section' + (first ? ' ad-first' : '') + '"><h3 class="t-section">' + t + '</h3>' + (about ? '<p class="t-small muted" style="margin:4px 0 16px">' + about + '</p>' : '') + inner + '</div>'; };
     var form = sec('Photos', num('Quality', e === 'quality' ? '40' : '80', null, '50 to 100. Higher looks sharper but takes more space. Default: 80.', e === 'quality' ? 'Enter a quality from 50 to 100.' : null) + num('Maximum dimensions', '1,600', 'px', 'The longest side. Bigger photos are shrunk to fit. Default: 1,600, about as wide as a laptop screen. Check-in photos are always 1,280 and profile photos 512.', null, 'ad-num w'), true, 'Pictures taken with a camera.') +
       sec('Graphics', num('Quality', '92', null, '50 to 100. Too low and small text looks fuzzy. Default: 92.') + num('Maximum dimensions', '2,048', 'px', 'The longest side. Bigger images are shrunk to fit. Default: 2,048.', null, 'ad-num w'), false, 'Flyers, screenshots and other images with words in them. They’re kept sharper than photos so the words stay readable.') +
       sec('File size limits', num('Images', e === 'cap' ? '8' : '2', 'MB', 'Checked after shrinking, so most photos pass. Default: 2 MB, at most 5.', e === 'cap' ? 'Enter a cap of 5 MB or less. Bigger images fail on phones.' : null) + num('Documents', '10', 'MB', 'PDFs and other files aren’t shrunk. Default: 10 MB.'), false, 'Anything bigger is refused, and the member is told why.') +
