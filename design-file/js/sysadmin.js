@@ -170,9 +170,9 @@
       return '<div class="row" style="display:block"><div class="ad-w640">' + U.input({ icon: 'search', ph: 'Find an admin by name' }) + '</div></div>' +
         (list2.length ? list2.map(function (id) { return U.chosen({ lead: U.av(who(id), d ? 24 : 32), name: U.name(who(id)), meta: 'Admin', act: 'toast:Saved.' }); }).join('') : U.emptyRow(emptyText));
     };
-    var see = U.box({ title: 'Who else can see the System page', body: '<div class="row"><p class="t-small muted">These admins find System in their Admin menu. They see the numbers but can’t change anything here.</p></div>' + pick('see', ['pr'], 'Only system admins can see the System page.') });
-    var sw = U.box({ title: 'Who else can change feature switches', body: '<div class="row"><p class="t-small muted">These admins find Feature switches in their Admin menu and can turn features on or off, as you can.</p></div>' + pick('sw', [], 'Only system admins can change feature switches.') });
-    var others = U.box({ title: 'Others who can change permissions', counter: 2, body: '<div class="row"><p class="t-small muted">They aren’t admins, but a role or position lets them change permissions, so only a system admin can reset their two-step sign-in.</p></div>' +
+    var see = U.box({ title: 'System page access', body: '<div class="row"><p class="t-small muted">These admins find System in their Admin menu. They see the numbers but can’t change anything here.</p></div>' + pick('see', ['pr'], 'Only system admins can see the System page.') });
+    var sw = U.box({ title: 'Feature switch access', body: '<div class="row"><p class="t-small muted">These admins find Feature switches in their Admin menu and can turn features on or off, as you can.</p></div>' + pick('sw', [], 'Only system admins can change feature switches.') });
+    var others = U.box({ title: 'Permission managers', counter: 2, body: '<div class="row"><p class="t-small muted">They aren’t admins, but a role or position lets them change permissions, so only a system admin can reset their two-step sign-in.</p></div>' +
       [['am', 'President'], ['mb', 'Treasurer']].map(function (x) { var id = x[0]; var b = U.btn('Reset two-step sign-in…', { size: isP(ctx) ? 'md' : 'sm', act: 'sa:ov:reset2:' + id }); return U.row({ lead: U.av(who(id), d ? 32 : 40), title: esc(U.name(who(id))), meta: 'Their role comes from being ' + x[1], extra: isP(ctx) ? '<div style="margin-top:8px">' + b + '</div>' : '', right: isP(ctx) ? '' : b }); }).join('') });
     return h + box1 + gap + see + gap + sw + gap + others;
   }
@@ -231,7 +231,7 @@
         '<div class="codebox" style="margin-top:12px"><span class="t-mono">' + esc(link) + '</span>' + U.btn('', { v: 'icon', icon: 'copy', aria: 'Copy setup link', act: 'toast:Copied.', size: 'lg' }) + '</div>' +
         '<p class="t-small muted" style="margin-top:12px">It works once, until Jan 1 at 9:41 AM. This is the only time it’s shown: if it’s lost, make a new one from their row.</p>';
       var done = U.btn('Done', { v: 'primary', size: bsz(ctx), act: 'sa:done:' + (o === 'slinknew' ? 'Added. They show as Not set up yet until they use the link.' : 'Done.') });
-      return isP(ctx) ? SCR.sheet(ctx, { title: 'Send them their setup link', body: lb, foot: done, stack: true }) : SCR.dialog(ctx, { title: 'Send them their setup link', body: lb, foot: done });
+      return isP(ctx) ? SCR.sheet(ctx, { title: 'Setup link', body: lb, foot: done, stack: true }) : SCR.dialog(ctx, { title: 'Setup link', body: lb, foot: done });
     }
     if (o === 'sudo') {
       var bk = r.sudoBackup, err = r.sudoErr;
@@ -241,7 +241,7 @@
         '<p style="margin-top:8px"><a href="#" data-act="sa:sudobk">' + (bk ? 'Use your authenticator app instead' : 'Use a backup code instead') + '</a></p>' +
         '<p class="t-small muted" style="margin-top:12px">You won’t be asked again for 15 minutes.' + (err === true ? ' After 10 wrong codes in a row, every code is refused for 15 minutes, as at sign-in.' : '') + '</p>';
       var ok = U.btn('Confirm', { v: 'primary', size: bsz(ctx), act: 'sa:sudo' });
-      return isP(ctx) ? SCR.sheet(ctx, { title: 'Confirm it’s you', body: body, foot: ok + cancel, stack: true }) : SCR.dialog(ctx, { title: 'Confirm it’s you', body: body, foot: cancel + ok });
+      return isP(ctx) ? SCR.sheet(ctx, { title: 'Confirm your identity', body: body, foot: ok + cancel, stack: true }) : SCR.dialog(ctx, { title: 'Confirm your identity', body: body, foot: cancel + ok });
     }
     if (o === 'sreset' || o === 'sremove' || o === 'slink') {
       var a = SYSADMINS.filter(function (x) { return x.id === w; })[0]; var n2 = nm(a);
@@ -403,12 +403,12 @@
     var s = BY[n], v = nowOf(n), nr = NOT_READY[n], d = isD(ctx);
     var opts = [['off', 'Off', 'Nobody sees it. Its pages answer “Page not found.”'], ['some', 'Some people', 'Only the people and groups you choose. Use it to try a feature first.'], ['all', 'Everyone', 'Every member sees it.']];
     var none = R().nobody === n; // Some people with everyone removed: it can't be saved like that
-    var ppl = v !== 'some' ? '' : none ? '<div class="sam-ppl">' + U.field({ label: 'People who see it', input: U.input({ icon: 'search', ph: 'Add a person or group', state: 'error', aria: 'Add a person or group' }), err: 'Choose at least one person, group, position or account type.' }) + '</div>' : '<div class="sam-ppl">' + U.input({ icon: 'search', ph: 'Add a person or group' }) + (SOME[n] || [['g', 'Testers', '6 people']]).map(function (x) {
+    var ppl = v !== 'some' ? '' : none ? '<div class="sam-ppl">' + U.field({ label: 'People and groups', input: U.input({ icon: 'search', ph: 'Add a person or group', state: 'error', aria: 'Add a person or group' }), err: 'Choose at least one person, group, position or account type.' }) + '</div>' : '<div class="sam-ppl">' + U.input({ icon: 'search', ph: 'Add a person or group' }) + (SOME[n] || [['g', 'Testers', '6 people']]).map(function (x) {
       return x[0] === 'g' ? U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: x[1], meta: 'Group · ' + x[2], act: 'toast:Removed. Save changes to keep it.' }) : U.chosen({ lead: U.av(who(x[1]), 32), name: U.name(who(x[1])), meta: x[2], act: 'toast:Removed. Save changes to keep it.' });
     }).join('') + '<p class="t-small muted" style="margin-top:8px">' + esc(SOME_N[n] || '6 people') + ' see it. <a href="#" data-act="sa:ov:seewho:' + n + '">See who</a></p></div>';
     var radios = opts.map(function (o) { return o[0] === 'all' && nr && v === 'off' ? '<label class="check-row locked"><span class="rb" role="radio" aria-checked="false" aria-disabled="true"></span><span><span>Everyone</span><div class="row-meta">Not ready: ' + esc(nr) + '</div></span></label>' : U.radio(v === o[0], o[1], o[2], 'sa:set:' + n + ':' + o[0]) + (o[0] === 'some' ? ppl : ''); }).join('');
     var hist = histOf(n), HN = r.histAll === n ? 13 : 3; // the last three, then ten more at a time
-    var whoF = '<div class="field" style="margin-top:8px"><div class="f-label">Who sees it</div><div role="radiogroup" aria-label="Who sees ' + esc(s[1]) + '">' + radios + '</div></div>';
+    var whoF = '<div class="field" style="margin-top:8px"><div class="f-label">Visibility</div><div role="radiogroup" aria-label="Who sees ' + esc(s[1]) + '">' + radios + '</div></div>';
     var hrow = function (t) { var i = t.lastIndexOf(' · '); return U.row({ title: esc(i > 0 ? t.slice(0, i) : t), meta: i > 0 ? esc(t.slice(i + 3)) : '' }); };
     var histRows = hist.length ? hist.slice(0, HN).map(hrow).join('') : U.emptyRow('Not changed yet.');
     var more = hist.length > HN ? U.showMore({ shown: HN, total: hist.length, step: 10, act: 'sa:morehist' }) : '';
@@ -417,7 +417,7 @@
     if (o && o.parts) return { covers: esc(s[2]), who: whoF, hist: histRows, more: more, ready: ready };
     var hb = U.box({ title: 'History', body: histRows }) + more;
     return '<h2 class="t-section">' + esc(s[1]) + '</h2><p class="t-small muted" style="margin:4px 0 16px">' + esc(s[2]) + '</p>' +
-      '<div class="field" style="margin-top:8px"><div class="f-label">Who sees it</div><div role="radiogroup" aria-label="Who sees ' + esc(s[1]) + '">' + radios + '</div></div>' + ready +
+      '<div class="field" style="margin-top:8px"><div class="f-label">Visibility</div><div role="radiogroup" aria-label="Who sees ' + esc(s[1]) + '">' + radios + '</div></div>' + ready +
       '<div style="height:16px"></div>' + hb + (d ? '' : '');
   }
   function swPage(ctx, r, n) {
@@ -432,11 +432,11 @@
       var ids = ['df', 'en', 'gl', 'hp', 'jl', 'mc', 'sg'].slice(0, parseInt(SOME_N[r.who] || '6', 10)), list = ids.map(function (id) { return who(id); }).filter(Boolean).sort(function (x, y) { return U.name(x).localeCompare(U.name(y)); });
       var body = '<p class="t-small muted" style="margin:0 0 8px">' + list.length + ' people</p>' + list.map(function (m) { return U.row({ lead: U.av(m, 32), title: esc(U.name(m)) }); }).join('');
       var close = U.btn('Close', { act: 'close-overlay', size: isP(ctx) ? 'lg' : bsz(ctx) });
-      return isP(ctx) ? SCR.sheet(ctx, { title: 'Who sees it', body: body, foot: close, stack: true }) : SCR.dialog(ctx, { title: 'Who sees it', body: body, foot: close });
+      return isP(ctx) ? SCR.sheet(ctx, { title: 'Visibility', body: body, foot: close, stack: true }) : SCR.dialog(ctx, { title: 'Visibility', body: body, foot: close });
     }
     if (o === 'leave') {
       var n = keys.length;
-      return confirmIt(ctx, { title: 'Leave without saving?', text: (n === 1 ? '1 change' : n + ' changes') + ' to feature switches will be lost.', go: 'Leave', act: 'sa:leave', cancel: 'Keep editing' });
+      return confirmIt(ctx, { title: 'Discard unsaved changes?', text: (n === 1 ? '1 change' : n + ' changes') + ' to feature switches will be lost.', go: 'Leave', act: 'sa:leave', cancel: 'Keep editing' });
     }
     if (o === 'discard') return confirmIt(ctx, { title: 'Cancel ' + (keys.length === 1 ? 'this change' : 'these ' + keys.length + ' changes') + '?', text: 'Every feature goes back to who sees it now.', go: 'Cancel changes', act: 'sa:discard', cancel: 'Keep editing' });
     if (o === 'save') {
@@ -480,7 +480,7 @@
 
   /* ================= Settings ================= */
   var SETG = [['app', '', [['name', 'Name and logo', 'image', 'sam:set.name'], ['alerts', 'Alerts', 'bell', 'sam:set.alerts'], ['uploads', 'Uploads', 'upload', 'sam:set.uploads'], ['tsrules', 'Two-step sign-in', 'key-round', 'sam:set.tsrules'], ['messages', 'Messages', 'message-square', 'sam:set.messages']]]];
-  var SUM = { name: function () { return esc(APP()) + ((R().logo || (fresh() ? 'letter' : 'uploaded')) === 'uploaded' ? ' · your logo' : ' · the letter mark'); }, alerts: '2 on; 3 off', uploads: 'How images are shrunk, and the largest file', tsrules: 'Off for everyone but system admins', messages: 'Group chats of any size · 5 GB for files' };
+  var SUM = { name: function () { return esc(APP()) + ((R().logo || (fresh() ? 'letter' : 'uploaded')) === 'uploaded' ? ' · your logo' : ' · the letter mark'); }, alerts: '2 on; 3 off', uploads: 'Image quality, dimensions and file size limits', tsrules: 'Off for everyone but system admins', messages: 'No group size limit · 5 GB of storage' };
   function sub(cur) {
     return '<nav class="set-sub" aria-label="Settings">' + SETG.map(function (g) {
       return g[2].map(function (it) { return '<a href="#" class="nav-item' + (it[0] === cur ? ' cur' : '') + '" data-go="' + it[3] + '"' + (it[0] === cur ? ' aria-current="page"' : '') + '>' + I(it[2], 16) + '<span>' + it[1] + '</span></a>'; }).join('');
@@ -512,7 +512,7 @@
       U.field({ label: 'First name', inp: { value: 'Morgan', live: true, aria: 'First name' } }) + U.field({ label: 'Last name', inp: { value: 'Ellis', live: true, aria: 'Last name' } }) + '</div><div style="margin-top:12px">' + U.btn('Save name', { size: bsz(ctx), act: 'sa:done:Saved. Your name shows everywhere at once.' }) + '</div></div>' });
     var b = function (t, go) { return U.btn(t, { size: d ? 'sm' : 'md', go: go }); };
     var row = function (icon, title, meta, btn) { return U.row({ lead: '<span class="set-ic">' + I(icon, 16) + '</span>', title: title, meta: meta, extra: isP(ctx) ? '<div style="margin-top:8px">' + btn + '</div>' : '', right: isP(ctx) ? '' : btn }); };
-    var sign = U.box({ title: 'Signing in', body:
+    var sign = U.box({ title: 'Sign-in', body:
       row('mail', 'Email', esc(ME.email), '') +
       row('lock', 'Password', 'Changed Aug 24, 2026', b('Change password', 'sam:set.password')) +
       row('key-round', 'Two-step sign-in', 'On, with an authenticator app', b('Set up again', 'sam:set.tf')) +
@@ -563,11 +563,11 @@
       return '<div class="sam-pv app-ui t-' + theme + '"><div class="t-small muted sam-pvl">' + label + '</div><div class="sam-pvmenu">' + mk(28) + '<span class="appname">' + esc(name || 'App') + '</span></div>' +
         '<div class="sam-pvrow"><div class="sam-icon" style="background:' + (logo === 'uploaded' ? '#fff' : esc(color)) + '">' + (logo === 'uploaded' ? window.M1.logo(56, { k: 0.86, r: 0 }) : '<span style="color:' + ink(color) + ';font-size:34px;font-weight:600">' + letter() + '</span>') + '</div><div class="t-small"><div>App icon</div><div class="muted">' + esc((name || 'App').slice(0, 12)) + '</div></div><div class="sam-tab"><span class="sam-fav">' + mk(16) + '</span><span class="t-small">' + esc(name || 'App') + '</span></div></div></div>';
     };
-    var preview = '<div class="field"><div class="f-label">Preview, before you save</div><div class="sam-pvs">' + pv('light', 'Light') + pv('dark', 'Dark') + '</div></div>';
-    var when = U.box({ title: 'When members see it', body: U.row({ lead: '<span class="set-ic">' + I('panel-left', 16) + '</span>', title: 'Menu, sign-in page and browser tab', meta: 'At once, the next time a page opens.' }) + U.row({ lead: '<span class="set-ic">' + I('mail', 16) + '</span>', title: 'Emails', meta: 'From the next email sent.' }) + U.row({ lead: '<span class="set-ic">' + I('smartphone', 16) + '</span>', title: 'Installed app’s icon', meta: 'When the phone next checks, usually within a day. Some phones only after the app is added again.' }) });
+    var preview = '<div class="field"><div class="f-label">Preview</div><div class="sam-pvs">' + pv('light', 'Light') + pv('dark', 'Dark') + '</div></div>';
+    var when = U.box({ title: 'When changes appear', body: U.row({ lead: '<span class="set-ic">' + I('panel-left', 16) + '</span>', title: 'Menu, sign-in page and browser tab', meta: 'At once, the next time a page opens.' }) + U.row({ lead: '<span class="set-ic">' + I('mail', 16) + '</span>', title: 'Emails', meta: 'From the next email sent.' }) + U.row({ lead: '<span class="set-ic">' + I('smartphone', 16) + '</span>', title: 'Installed app’s icon', meta: 'When the phone next checks, usually within a day. Some phones only after the app is added again.' }) });
     var also = '<p class="t-small muted" style="margin-top:16px">Admins can change these too, in the chapter’s Settings › General. It’s the same name and logo.</p>';
     var s = saveBtns(ctx, 'Save changes', 'sa:savename', 'sam:settings');
-    var ov = r.overlay === 'leave' ? confirmIt(ctx, { title: 'Leave without saving?', text: 'Your changes to the name and logo won’t be saved.', go: 'Leave', act: 'sa:leave', cancel: 'Keep editing' }) : '';
+    var ov = r.overlay === 'leave' ? confirmIt(ctx, { title: 'Discard unsaved changes?', text: 'Your changes to the name and logo won’t be saved.', go: 'Leave', act: 'sa:leave', cancel: 'Keep editing' }) : '';
     return wrap(ctx, frame(ctx, 'name', 'Name and logo', '<div class="form ad-form">' + nameF + logoF + colorF + preview + '</div>' + gap + when + also, { bar: s.bar, deskFoot: s.deskFoot, overlay: ov }), 'sam:settings');
   }
   // The current Alerts, Uploads, Two-step sign-in and Messages pages, in this Settings frame.
@@ -599,7 +599,7 @@
   }
   // A system admin added before names were asked: once, at their next sign-in.
   function askName(ctx) {
-    return auth(ctx, mark(48) + '<h1>What’s your name?</h1><div class="sub">System admins now show by name, so others know who changed what. You’ll only be asked once.</div><div class="panel">' +
+    return auth(ctx, mark(48) + '<h1>Your name</h1><div class="sub">System admins now show by name, so others know who changed what. You’ll only be asked once.</div><div class="panel">' +
       U.field({ label: 'First name', inp: { live: true, aria: 'First name', autocomplete: 'given-name' } }) + U.field({ label: 'Last name', inp: { live: true, aria: 'Last name', autocomplete: 'family-name' } }) +
       U.btn('Continue', { v: 'primary', full: true, size: 'lg', act: 'go:sam:system' }) + '</div>');
   }
