@@ -199,15 +199,15 @@
     if (o === 'amenu' || o === 'smenu') return '<div class="backdrop clear" data-act="close-overlay"></div>';
     if (o === 'add') {
       var body = U.field({ label: 'Member', hint: 'Only members can be admins.', input: '<div class="inp"><span class="v" style="gap:8px">' + U.av(who('jl'), 24) + '<span>Jordan Lee</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear', size: 'md' }) + '</div>' }) +
-        '<p class="t-small muted" style="margin-top:12px">Admins can change every permission in the chapter until you or another admin remove the role.</p>';
+        '<p class="t-small muted" style="margin-top:12px">Admins can change every permission in the chapter until you or another admin remove the role.</p><p style="margin-top:12px"><a href="#" data-act="sa:ov:invite">Invite someone who isn’t a member yet</a></p>';
       return modal('Add an admin', body, U.btn('Add admin', { v: 'primary', size: bsz(ctx), act: 'sa:done:Jordan Lee is an admin.' }));
     }
-    if (o === 'first') {
+    if (o === 'first' || o === 'invite') {
       var fe = r.err === 'empty', fd = r.err === 'dup';
       var fb = U.field({ label: 'First name', inp: { value: fe ? '' : 'Priya', state: fe ? 'error' : '' }, err: fe ? 'Enter their first name.' : null }) + U.field({ label: 'Last name', inp: { value: fe ? '' : 'Raman', state: fe ? 'error' : '' }, err: fe ? 'Enter their last name.' : null }) +
         U.field({ label: 'Email', inp: { value: fe ? 'priya.raman@' : 'priya.raman@example.edu', type: 'email', state: fe || fd ? 'error' : '' }, err: fe ? 'Enter an email address, like name@example.com.' : fd ? 'There’s already an invitation for that email. It’s on its way to them.' : null }) +
-        '<p class="t-small muted" style="margin-top:12px">They get an email to join the chapter. Once they’ve set up their account, they’re its first admin and can invite everyone else.</p>';
-      return modal('Invite the first admin', fb, U.btn('Send invitation', { v: 'primary', size: bsz(ctx), act: 'sa:done:Invitation sent to priya.raman@example.edu.' }));
+        '<p class="t-small muted" style="margin-top:12px">They get an email to join the chapter. ' + (o === 'first' ? 'Once they’ve set up their account, they’re its first admin and can invite everyone else.' : 'Once they’ve set up their account, they’re a member and an admin.') + '</p>';
+      return modal(o === 'first' ? 'Invite the first admin' : 'Invite an admin', fb, U.btn('Send invitation', { v: 'primary', size: bsz(ctx), act: 'sa:done:Invitation sent to priya.raman@example.edu.' }));
     }
     if (o === 'force' || o === 'aremove' || o === 'reset2') {
       var m = who(w), n = U.name(m);
@@ -232,11 +232,16 @@
       var done = U.btn('Done', { v: 'primary', size: bsz(ctx), act: 'sa:done:' + (o === 'slinknew' ? 'Added. They show as Not set up yet until they use the link.' : 'Done.') });
       return isP(ctx) ? SCR.sheet(ctx, { title: 'Setup link', body: lb, foot: done, stack: true }) : SCR.dialog(ctx, { title: 'Setup link', body: lb, foot: done });
     }
+    if (o === 'myemail') {
+      var me = { bad: ['morgan.ellis@', 'Enter an email address, like name@example.com.'], same: [ME.email, 'That’s already your email.'], dup: ['sam.okafor@example.org', 'Another system admin uses that email.'] }[r.err];
+      return modal('Change email', U.field({ label: 'New email', inp: { value: me ? me[0] : '', type: 'email', live: true, aria: 'New email', state: me ? 'error' : '' }, err: me ? me[1] : null }) +
+        '<p class="t-small muted" style="margin-top:12px">You sign in with this address. It changes once you open the link we send to the new one, and your old address gets a notice.</p>', U.btn('Send link', { v: 'primary', size: bsz(ctx), act: 'sa:mailsent' }));
+    }
     if (o === 'sudo') {
       var bk = r.sudoBackup, err = r.sudoErr;
       var field = bk ? U.field({ label: 'Backup code', hint: 'One of the codes you saved when you set up two-step sign-in. Each works once.', inp: { live: true, id: 'sam-sudo', mono: true, aria: 'Backup code', autocomplete: 'one-time-code', state: err ? 'error' : 'focus', value: err && err !== 'empty' ? '4f7k-29qx' : '' }, err: err === 'empty' ? 'Enter a backup code.' : err === 'used' ? 'That backup code was already used. Each works once.' : err ? 'That backup code didn’t work. Check it, or use your authenticator app.' : null })
         : U.field({ label: '6-digit code', hint: 'From your authenticator app.', inp: { live: true, id: 'sam-sudo', mono: true, aria: '6-digit code from your authenticator app', autocomplete: 'one-time-code', inputmode: 'numeric', state: err ? 'error' : 'focus', value: err === 'empty' ? '' : err === 'short' ? '482 9' : err ? '482 913' : '' }, err: err === 'empty' ? 'Enter the 6-digit code.' : err === 'short' ? 'Enter all 6 digits.' : err ? 'That code didn’t work. Try the newest code in your app.' : null });
-      var body = '<p>System admins can change anything in the app, so adding, resetting or removing one needs a code from your authenticator app first.</p><div style="margin-top:16px">' + field + '</div>' +
+      var body = '<p>System admins can change anything in the app, so this needs a code from your authenticator app first.</p><div style="margin-top:16px">' + field + '</div>' +
         '<p style="margin-top:8px"><a href="#" data-act="sa:sudobk">' + (bk ? 'Use your authenticator app instead' : 'Use a backup code instead') + '</a></p>' +
         '<p class="t-small muted" style="margin-top:12px">You won’t be asked again for 15 minutes.' + (err === true ? ' You get 10 tries every 10 minutes.' : '') + '</p>';
       var ok = U.btn('Confirm', { v: 'primary', size: bsz(ctx), act: 'sa:sudo' });
@@ -545,14 +550,14 @@
     var d = isD(ctx);
     var nameBox = U.box({ title: 'Your name', body: '<div style="padding:16px"><p class="t-small muted" style="margin-bottom:12px">Shows in the menu, on the System admins page, and next to what you change in the audit log and feature switch history.</p><div class="sam-2col">' +
       U.field({ label: 'First name', inp: { value: 'Morgan', live: true, aria: 'First name' } }) + U.field({ label: 'Last name', inp: { value: 'Ellis', live: true, aria: 'Last name' } }) + '</div><div style="margin-top:12px">' + U.btn('Save name', { size: bsz(ctx), act: 'sa:done:Saved. Your name shows everywhere at once.' }) + '</div></div>' });
-    var b = function (t, go) { return U.btn(t, { size: d ? 'sm' : 'md', go: go }); };
+    var b = function (t, go) { return U.btn(t, { size: d ? 'sm' : 'md', go: go }); }, b2 = function (t, act) { return U.btn(t, { size: d ? 'sm' : 'md', act: act }); };
     var row = function (icon, title, meta, btn) { return U.row({ lead: '<span class="set-ic">' + I(icon, 16) + '</span>', title: title, meta: meta, extra: isP(ctx) ? '<div style="margin-top:8px">' + btn + '</div>' : '', right: isP(ctx) ? '' : btn }); };
     var sign = U.box({ title: 'Sign-in', body:
-      row('mail', 'Email', esc(ME.email), '') +
+      row('mail', 'Email', esc(ME.email) + (r.mailSent ? '. Changes to morgan.ellis@example.com once you open the link we sent there.' : ''), b2('Change email', 'sa:ov:myemail')) +
       row('lock', 'Password', 'Changed Aug 24, 2026', b('Change password', 'sam:set.password')) +
       row('key-round', 'Two-step sign-in', 'On, with an authenticator app', b('Set up again', 'sam:set.tf')) +
       row('list', 'Backup codes', '8 of 10 left', b('Get new codes', 'sam:set.codes')) });
-    var p = frame(ctx, 'account', 'Your account', nameBox + gap + sign);
+    var p = frame(ctx, 'account', 'Your account', nameBox + gap + sign); p.overlay = peopleOverlay(ctx, r);
     return wrap(ctx, p, 'none');
   }
   function password(ctx, r) {
@@ -752,9 +757,10 @@
     switch (k) {
       case 'ov': { var q = a.split(':'); r.overlay = q[0] || null; if (q[1]) r.who = q[1];
         // Adding a system admin, or changing another's sign-in, asks for a code first, once per 15 minutes.
-        if (/^(sadd|sreset|sremove|slink)$/.test(r.overlay) && !r.sudoOk) { r.sudoNext = r.overlay; r.overlay = 'sudo'; r.sudoErr = false; r.sudoBackup = false; }
+        if (/^(sadd|sreset|sremove|slink|myemail)$/.test(r.overlay) && !r.sudoOk) { r.sudoNext = r.overlay; r.overlay = 'sudo'; r.sudoErr = false; r.sudoBackup = false; }
         h.render(); return true; }
       case 'sudo': if (r.wrongNext) { r.wrongNext = false; r.sudoErr = true; h.render(); return true; } r.sudoOk = true; r.overlay = r.sudoNext || null; r.sudoErr = false; h.render(); return true;
+      case 'mailsent': r.mailSent = true; r.overlay = null; h.render(); h.toast('Link sent to morgan.ellis@example.com.'); return true;
       case 'sudobk': r.sudoBackup = !r.sudoBackup; r.sudoErr = false; h.render(); return true;
       case 'wrong2': r.wrongNext = true; h.toast('The next code you confirm is wrong, to show it.'); h.render(); return true;
       case 'done': r.overlay = null; h.toast(a); h.render(); return true;
