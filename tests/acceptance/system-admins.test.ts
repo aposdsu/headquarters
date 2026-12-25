@@ -98,12 +98,9 @@ describe("Removing a system admin", () => {
   it("Confirm the last system admin can't be removed, nor the last one who has two-step sign-in set up", async () => {
     const w = await world();
     const a = await w.admin("a@example.test");
+    // Removing your own login is refused outright, before the last-admin check.
     const refusedSelf = await w.removeSystemAdmin(w.db, a, { id: a });
-    expect(refusedSelf).toMatchObject({
-      ok: false,
-      error: "invalid-input",
-      fieldErrors: { "": [LAST_ADMIN_WORDS] },
-    });
+    expect(refusedSelf).toMatchObject({ ok: false, error: "forbidden" });
     const notSetUp = await w.admin("new@example.test", false);
     const refused = await w.removeSystemAdmin(w.db, notSetUp, { id: a });
     expect(refused).toMatchObject({
