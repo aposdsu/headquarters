@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import type { ChatView } from "@/lib/messages/shapes";
 import {
+  chatName,
   dayName,
   folded,
   isOnlyEmoji,
@@ -119,4 +121,42 @@ it("folds a long message at the end of a word", () => {
   expect(start.length).toBeLessThan(810);
   expect(start).toMatch(/word… $/);
   expect(folded("a".repeat(1000))).toBe(`${"a".repeat(800)}… `);
+});
+
+describe("a chat's name once someone's account is deleted", () => {
+  const chat = (change: object) =>
+    ({
+      kind: "direct",
+      name: null,
+      size: 1,
+      first: [],
+      you: { inChat: true },
+      ...change,
+    }) as unknown as ChatView;
+
+  it("reads Former member for a one-to-one when the other person is gone from it", () => {
+    expect(chatName(chat({}))).toBe("Former member");
+  });
+
+  it("still names a one-to-one by the other person while they have an account", () => {
+    expect(chatName(chat({ first: [{ name: "Ben Ortiz" }] }))).toBe(
+      "Ben Ortiz",
+    );
+  });
+
+  it("keeps the name a one-to-one was given, even when the other person is gone", () => {
+    expect(chatName(chat({ name: "Our plans" }))).toBe("Our plans");
+  });
+
+  it("names a group by the people still in it, leaving out the one who is gone", () => {
+    expect(
+      chatName(
+        chat({
+          kind: "group",
+          size: 3,
+          first: [{ name: "Ana Ruiz" }, { name: "Ben Ortiz" }],
+        }),
+      ),
+    ).toBe("Ana, Ben");
+  });
 });
