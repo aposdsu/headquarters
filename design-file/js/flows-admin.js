@@ -19,14 +19,14 @@
       intro: 'The gear opens Settings, and General is the first group under Chapter. The name and logo change the app bar at once, after Save changes.',
       lanes: [
         { label: 'Uploading a logo', steps: [
-          st('chapter', {}, 'Settings › General', 'The placeholder mark shows until a logo is uploaded.', 'Taps <b>Upload logo</b>, chooses a PNG', 'Upload logo', d('gen')),
+          st('chapter', {}, 'Settings › General', 'The letter mark shows until a logo is uploaded.', 'Taps <b>Upload logo</b>, chooses a PNG', 'Upload logo', d('gen')),
           st('ch-general', { logo: 'uploading' }, 'Uploading', 'Save changes waits until the upload ends.', null, null, D),
           st('ch-general', { logo: 'uploaded' }, 'A logo uploaded', 'Kept as a 512-pixel PNG.', 'Taps <b>Save changes</b>', 'Save changes', end(at(d('up'), 120), '“Saved.” The app bar changes at once.'))] },
         { label: 'Not a PNG', from: 'gen', act: 'Chooses a JPG', steps: [st('ch-general', { logo: 'notpng' }, 'Choose a PNG file', 'PNGs keep the logo’s transparent background.', null, null, D)] },
         { label: 'Smaller than 512 × 512', from: 'gen', act: 'Chooses a small PNG', steps: [st('ch-general', { logo: 'small' }, 'Logo too small', '“This logo is 300 × 300 pixels.”', null, null, D)] },
         { label: 'Not square', from: 'gen', act: 'Chooses a wide PNG', steps: [st('ch-general', { logo: 'notsquare' }, 'Fitted inside the square', 'HQ says so under the preview.', null, null, D)] },
         { label: 'Name too long, or a wrong color', from: 'gen', act: 'Taps <b>Save changes</b>', steps: [st('ch-general', { nameErr: 'long', badColor: true }, 'Two field errors', 'At most 24 characters; a color like #003087.', null, null, D)] },
-        { label: 'Removing the logo', from: 'up', act: 'Taps <b>Remove logo</b>', steps: [st('ch-general', { logo: 'uploaded', overlay: 'rmlogo' }, 'Remove the logo?', 'HQ shows the placeholder mark until another is uploaded.', 'Taps <b>Remove logo</b>', 'Remove logo', DL), st('ch-general', {}, 'The placeholder mark', null, null, null, D)] }
+        { label: 'Removing the logo', from: 'up', act: 'Taps <b>Remove logo</b>', steps: [st('ch-general', { logo: 'uploaded', overlay: 'rmlogo' }, 'Remove the logo?', 'The app shows the letter mark until another is uploaded.', 'Taps <b>Remove logo</b>', 'Remove logo', DL), st('ch-general', {}, 'The letter mark', null, null, null, D)] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-links', title: 'Changing the menu', who: ['Admin'], ref: 'Chapter settings › Menu',
       intro: 'Which pages everyone’s menu shows, in what order, and the chapter’s own links (decided 2026-12-06; groups, Kingsley 2026-12-08). Pages move and hide within their group: Your pages, Chapter, Officer. Home is always first; on phones this group is the tabs at the bottom. Each change saves on its own.',
@@ -388,7 +388,7 @@
         { label: 'Optional for everyone', from: 'ts', act: 'Picks Optional for everyone', steps: [st('sam', { page: 'set.tsrules', rs: { 'ss-twostep': { everyone: 'optional' } } }, 'Optional for everyone', 'For admins can’t be Off.', null, null, SA)] },
         { label: 'Required for admins only', from: 'ts', act: 'Picks Required for admins', steps: [st('sam', { page: 'set.tsrules', rs: { 'ss-twostep': { admins: 'required', everyone: 'optional' } } }, 'Required for admins, optional for members', null, null, null, SA)] },
         { label: 'No kind allowed', from: 'ts', act: 'Unticks both kinds, saves', steps: [st('sam', { page: 'set.tsrules', rs: { 'ss-twostep': { noKind: true } } }, 'Refused', '“Choose at least one kind.”', null, null, SA)] },
-        { label: 'Turning it off while people use it', steps: [st('sam', { page: 'set.tsrules', rs: { 'ss-twostep': { overlay: 'turnoff' } } }, 'Turn off two-step sign-in for everyone?', 'HQ stops asking them for a code. What they set up is kept, in case it’s turned back on.', 'Taps <b>Turn it off</b>', 'Turn it off', SA)] },
+        { label: 'Turning it off while people use it', steps: [st('sam', { page: 'set.tsrules', rs: { 'ss-twostep': { overlay: 'turnoff' } } }, 'Turn off two-step sign-in for everyone?', 'The app stops asking them for a code. What they set up is kept, in case it’s turned back on.', 'Taps <b>Turn it off</b>', 'Turn it off', SA)] },
         { label: 'Its feature switch is off', steps: [st('sam', { page: 'set.tsrules', rs: { 'ss-twostep': { switchOff: true } } }, 'Waiting for its feature switch', 'The fields are disabled until HQ’s developers switch it on.', null, null, SA)] }
       ] },
 

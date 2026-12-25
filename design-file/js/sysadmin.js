@@ -29,6 +29,13 @@
   ];
   var ADMINS = [['pr', 'Admin since Dec 10, 2026 · Added by Morgan Ellis, system admin'], ['df', 'Admin since Dec 10, 2026 · Added by Morgan Ellis, system admin'], ['hp', 'Admin since Mar 13 · Added by Priya Raman']];
   var who = function (id) { return D.member(id); };
+  // The letter on the chapter color: white, or #1F2328 when that reads better (the higher contrast of the two).
+  function ink(hex) {
+    var m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '')); if (!m) return '#fff';
+    var L = [0, 2, 4].map(function (i) { var c = parseInt(m[1].substr(i, 2), 16) / 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); });
+    var l = 0.2126 * L[0] + 0.7152 * L[1] + 0.0722 * L[2], dark = 0.0164; // #1F2328's luminance
+    return 1.05 / (l + 0.05) >= (l + 0.05) / (dark + 0.05) ? '#fff' : '#1F2328';
+  }
   var nm = function (x) { return x.first ? x.first + ' ' + x.last : x.email; };
 
   /* ---------- The app's own mark: the chapter's logo, or a plain letter mark from the app's name (never "HQ") ---------- */
@@ -37,7 +44,7 @@
     o = o || {};
     var logo = o.logo || R().logo || (fresh() ? 'letter' : 'uploaded');
     if (logo === 'uploaded') return '<span class="sam-logo" style="--s:' + size + 'px" aria-hidden="true">' + window.M1.logo(size, { k: 0.86, r: 6 / 28 }) + '</span>';
-    return '<span class="mark sam-letter' + (size !== 28 ? ' s' + size : '') + '" style="--s:' + size + 'px;font-size:' + Math.round(size * 0.56) + 'px' + (o.color ? ';background:' + esc(o.color) : '') + '" aria-hidden="true">' + letter() + '</span>';
+    return '<span class="mark sam-letter' + (size !== 28 ? ' s' + size : '') + '" style="--s:' + size + 'px;font-size:' + Math.round(size * 0.56) + 'px' + (o.color ? ';background:' + esc(o.color) + ';color:' + ink(o.color) : '') + '" aria-hidden="true">' + letter() + '</span>';
   }
 
   /* ---------- Words: "HQ" never shows; the existing screens' wording is reworded as they're reused ---------- */
@@ -121,7 +128,8 @@
     var at = r.readAt || '9:41 AM';
     p.body = p.body.replace(/<p class="t-small muted" style="margin:4px 0 16px">Read when you opened this page[\s\S]*?<\/p>/,
       '<div class="sam-asof"><span class="t-small muted" role="status">Usage numbers as of ' + at + '. They don’t update on their own.</span>' + U.btn(r.reading ? 'Refreshing…' : 'Refresh numbers', { size: 'sm', icon: 'rotate-ccw', loading: r.reading, loadingText: 'Refreshing…', act: 'sa:refresh' }) + '</div>');
-    if (fresh()) p.body = p.body.replace('<h1 class="t-page">System</h1>', '<h1 class="t-page">System</h1>' + getStarted(ctx));
+    // Get started sits under the header (the title and the "Usage numbers as of" line), above the meters.
+    if (fresh()) { var ae = p.body.indexOf('<div class="sam-asof">'), ce = ae < 0 ? -1 : p.body.indexOf('</div>', p.body.indexOf('</button>', ae)); if (ce > 0) p.body = p.body.slice(0, ce + 6) + getStarted(ctx) + p.body.slice(ce + 6); }
     return wrap(ctx, p, 'sam:system');
   }
   // A new copy of the app: what to do first, in order. Each row goes to the page that does it.
@@ -224,7 +232,7 @@
     }
     if (o === 'sudo') {
       var bk = r.sudoBackup, err = r.sudoErr;
-      var field = bk ? U.field({ label: 'Backup code', hint: 'One of the codes you saved when you set up two-step sign-in. Each works once.', inp: { live: true, id: 'sam-sudo', mono: true, aria: 'Backup code', autocomplete: 'one-time-code', state: err ? 'error' : 'focus', value: err ? '4f7k-29qx' : '' }, err: err ? 'That backup code didn’t work. Check it and try again.' : null })
+      var field = bk ? U.field({ label: 'Backup code', hint: 'One of the codes you saved when you set up two-step sign-in. Each works once.', inp: { live: true, id: 'sam-sudo', mono: true, aria: 'Backup code', autocomplete: 'one-time-code', state: err ? 'error' : 'focus', value: err ? '4f7k-29qx' : '' }, err: err ? 'That backup code didn’t work. Check it, or use your authenticator app.' : null })
         : U.field({ label: '6-digit code', hint: 'From your authenticator app.', inp: { live: true, id: 'sam-sudo', mono: true, aria: '6-digit code from your authenticator app', autocomplete: 'one-time-code', inputmode: 'numeric', state: err ? 'error' : 'focus', value: err ? '482 913' : '' }, err: err ? 'That code didn’t work. Try the newest code in your app.' : null });
       var body = '<p>Changing another system admin’s sign-in needs a code from your authenticator app first.</p><div style="margin-top:16px">' + field + '</div>' +
         '<p style="margin-top:8px"><a href="#" data-act="sa:sudobk">' + (bk ? 'Use your authenticator app instead' : 'Use a backup code instead') + '</a></p>' +
@@ -312,7 +320,7 @@
   };
   function savedOf(n) { var r = R(); if (r.saved[n]) return r.saved[n]; if (fresh()) return 'off'; return START[n] || 'all'; }
   function nowOf(n) { var c = chg(); return c[n] || savedOf(n); }
-  function histOf(n) { var r = R(); var base = fresh() ? [] : HIST0[n] || ['Never changed since it was added on Aug 24, 2026']; return (r.hist[n] || []).concat(base); }
+  function histOf(n) { var r = R(); var base = fresh() ? [] : HIST0[n] || []; return (r.hist[n] || []).concat(base); }
   function who2(n) { var s = nowOf(n); return s === 'some' ? (SOME_N[n] || '6 people') : ''; }
   function stateLbl(n) {
     var s = nowOf(n);
@@ -396,13 +404,13 @@
     var opts = [['off', 'Off', 'Nobody sees it. Its pages answer “Page not found.”'], ['some', 'Some people', 'Only the people and groups you choose. Use it to try a feature first.'], ['all', 'Everyone', 'Every member sees it.']];
     var ppl = v !== 'some' ? '' : '<div class="sam-ppl">' + U.input({ icon: 'search', ph: 'Add a person or group' }) + (SOME[n] || [['g', 'Testers', '6 people']]).map(function (x) {
       return x[0] === 'g' ? U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: x[1], meta: 'Group · ' + x[2], act: 'toast:Removed. Save changes to keep it.' }) : U.chosen({ lead: U.av(who(x[1]), 32), name: U.name(who(x[1])), meta: x[2], act: 'toast:Removed. Save changes to keep it.' });
-    }).join('') + '<p class="t-small muted" style="margin-top:8px">' + esc(SOME_N[n] || '6 people') + ' see it.</p></div>';
+    }).join('') + '<p class="t-small muted" style="margin-top:8px">' + esc(SOME_N[n] || '6 people') + ' see it. <a href="#" data-act="sa:ov:seewho:' + n + '">See who</a></p></div>';
     var radios = opts.map(function (o) { return o[0] === 'all' && nr && v === 'off' ? '<label class="check-row locked"><span class="rb" role="radio" aria-checked="false" aria-disabled="true"></span><span><span>Everyone</span><div class="row-meta">Not ready: ' + esc(nr) + '</div></span></label>' : U.radio(v === o[0], o[1], o[2], 'sa:set:' + n + ':' + o[0]) + (o[0] === 'some' ? ppl : ''); }).join('');
     var hist = histOf(n);
     var whoF = '<div class="field" style="margin-top:8px"><div class="f-label">Who sees it</div><div role="radiogroup" aria-label="Who sees ' + esc(s[1]) + '">' + radios + '</div></div>';
     var histRows = hist.length ? hist.map(function (t) { var i = t.lastIndexOf(' · '); return U.row({ title: esc(i > 0 ? t.slice(0, i) : t), meta: i > 0 ? esc(t.slice(i + 3)) : '' }); }).join('') : U.emptyRow('Not changed yet.');
     if (o && o.parts) return { covers: esc(s[2]), ns: notSaved(n), who: whoF, hist: histRows };
-    var hb = U.box({ title: 'Changes', body: hist.length ? hist.map(function (t) { var i = t.lastIndexOf(' · '); return U.row({ title: esc(i > 0 ? t.slice(0, i) : t), meta: i > 0 ? esc(t.slice(i + 3)) : '' }); }).join('') : U.emptyRow('Not changed yet.') });
+    var hb = U.box({ title: 'History', body: hist.length ? hist.map(function (t) { var i = t.lastIndexOf(' · '); return U.row({ title: esc(i > 0 ? t.slice(0, i) : t), meta: i > 0 ? esc(t.slice(i + 3)) : '' }); }).join('') : U.emptyRow('Not changed yet.') });
     return '<h2 class="t-section">' + esc(s[1]) + '</h2><p class="t-small muted" style="margin:4px 0 16px">' + esc(s[2]) + '</p>' + notSaved(n) +
       '<div class="field" style="margin-top:8px"><div class="f-label">Who sees it</div><div role="radiogroup" aria-label="Who sees ' + esc(s[1]) + '">' + radios + '</div></div>' +
       '<div style="height:16px"></div>' + hb + (d ? '' : '');
@@ -415,6 +423,13 @@
   }
   function swOverlay(ctx, r) {
     var o = r.overlay, c = chg(), keys = Object.keys(c);
+    if (o === 'seewho') {
+      // Everyone the chosen people and groups reach, each person once, A to Z.
+      var ids = ['df', 'en', 'gl', 'hp', 'jl', 'mc', 'sg'].slice(0, parseInt(SOME_N[r.who] || '6', 10)), list = ids.map(function (id) { return who(id); }).filter(Boolean).sort(function (x, y) { return U.name(x).localeCompare(U.name(y)); });
+      var body = '<p class="t-small muted" style="margin:0 0 8px">' + list.length + ' people</p>' + list.map(function (m) { return U.row({ lead: U.av(m, 32), title: esc(U.name(m)) }); }).join('');
+      var close = U.btn('Close', { act: 'close-overlay', size: isP(ctx) ? 'lg' : bsz(ctx) });
+      return isP(ctx) ? SCR.sheet(ctx, { title: 'Who sees it', body: body, foot: close, stack: true }) : SCR.dialog(ctx, { title: 'Who sees it', body: body, foot: close });
+    }
     if (o === 'leave') {
       var n = keys.length;
       return confirmIt(ctx, { title: 'Leave without saving?', text: (n === 1 ? '1 change' : n + ' changes') + ' to feature switches will be lost.', go: 'Leave', act: 'sa:leave', cancel: 'Keep editing' });
@@ -517,7 +532,7 @@
     var mk = function (size) { return logo === 'uploaded' ? window.M1.logo(size, { k: 0.86, r: 6 / 28 }) : mark(size, { logo: 'letter', color: color }); };
     var pv = function (theme, label) {
       return '<div class="sam-pv app-ui t-' + theme + '"><div class="t-small muted sam-pvl">' + label + '</div><div class="sam-pvmenu">' + mk(28) + '<span class="appname">' + esc(name || 'App') + '</span></div>' +
-        '<div class="sam-pvrow"><div class="sam-icon" style="background:' + (logo === 'uploaded' ? '#fff' : esc(color)) + '">' + (logo === 'uploaded' ? window.M1.logo(56, { k: 0.86, r: 0 }) : '<span style="color:#fff;font-size:34px;font-weight:600">' + letter() + '</span>') + '</div><div class="t-small"><div>App icon</div><div class="muted">' + esc((name || 'App').slice(0, 12)) + '</div></div><div class="sam-tab"><span class="sam-fav">' + mk(16) + '</span><span class="t-small">' + esc(name || 'App') + '</span></div></div></div>';
+        '<div class="sam-pvrow"><div class="sam-icon" style="background:' + (logo === 'uploaded' ? '#fff' : esc(color)) + '">' + (logo === 'uploaded' ? window.M1.logo(56, { k: 0.86, r: 0 }) : '<span style="color:' + ink(color) + ';font-size:34px;font-weight:600">' + letter() + '</span>') + '</div><div class="t-small"><div>App icon</div><div class="muted">' + esc((name || 'App').slice(0, 12)) + '</div></div><div class="sam-tab"><span class="sam-fav">' + mk(16) + '</span><span class="t-small">' + esc(name || 'App') + '</span></div></div></div>';
     };
     var preview = '<div class="field"><div class="f-label">Preview, before you save</div><div class="sam-pvs">' + pv('light', 'Light') + pv('dark', 'Dark') + '</div></div>';
     var when = U.box({ title: 'When members see it', body: U.row({ lead: '<span class="set-ic">' + I('panel-left', 16) + '</span>', title: 'Menu, sign-in page and browser tab', meta: 'At once, the next time a page opens.' }) + U.row({ lead: '<span class="set-ic">' + I('mail', 16) + '</span>', title: 'Emails', meta: 'From the next email sent.' }) + U.row({ lead: '<span class="set-ic">' + I('smartphone', 16) + '</span>', title: 'Installed app’s icon', meta: 'When the phone next checks, usually within a day. Some phones only after the app is added again.' }) });
@@ -627,7 +642,7 @@
         var c4 = chg(), keys = Object.keys(c4).filter(function (x) { return !(NOT_READY[x] && c4[x] !== 'off'); });
         // The changes save together or not at all: one that fails leaves every change as it was, still to save.
         if (r.failNext && keys.indexOf('messages') >= 0) { r.failNext = false; r.overlay = 'failed'; h.render(); return true; }
-        keys.forEach(function (x) { var from = savedOf(x); r.saved[x] = c4[x]; (r.hist[x] = r.hist[x] || []).unshift('Morgan Ellis, system admin, ' + (c4[x] === 'off' ? 'turned it off' : c4[x] === 'all' ? 'turned it on for everyone' : 'turned it on for some people') + (x === 'start-a-term' && c4[x] === 'all' ? (r.termQ !== 'no' ? ', carrying over Fall 2027 and leaving Spring 2027 as it is' : ', carrying over no terms') : '') + ' (was ' + WORD[from] + ') · Today, 9:44 AM'); delete c4[x]; });
+        keys.forEach(function (x) { r.saved[x] = c4[x]; (r.hist[x] = r.hist[x] || []).unshift('Morgan Ellis, system admin, ' + (c4[x] === 'off' ? 'turned it off' : c4[x] === 'all' ? 'turned it on for everyone' : 'turned it on for some people') + (x === 'start-a-term' && c4[x] === 'all' ? (r.termQ !== 'no' ? ', carrying over Fall 2027 and leaving Spring 2027 as it is' : ', carrying over no terms') : '') + ' · Today, 9:44 AM'); delete c4[x]; });
         r.chg = Object.keys(c4).length ? c4 : ''; r.overlay = null; h.toast(keys.length === 1 ? 'Saved. It changes for members within a minute.' : 'Saved ' + keys.length + ' changes. They reach members within a minute.'); h.render(); return true;
       }
       case 'leave': { var t = S.pending; S.pending = null; r.chg = ''; r.nameDirty = false; r.appName = null; r.overlay = null; h.go(t || 'sam:system', { force: true }); return true; }
@@ -686,7 +701,7 @@
     '.app-ui .sam-area .box-h{gap:12px}.app-ui .sam-row{align-items:flex-start;gap:12px}.app-ui .sam-row>.cb{margin-top:2px;flex:none;cursor:pointer}.app-ui .box-h>.cb{flex:none;cursor:pointer}',
     '.app-ui .cb.mixed{background:var(--accent-emphasis,#0969da);border-color:transparent;color:#fff}',
     '.app-ui .sam-open{flex:1;min-width:0;color:inherit;text-decoration:none}.app-ui .sam-open:hover .row-title,.app-ui .sam-link:hover{text-decoration:underline}.app-ui .sam-link{color:inherit;text-decoration:none;display:block}',
-    '.app-ui .sam-row.sel{background:var(--accent-muted)}.app-ui .sam-st{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none;min-width:120px}.app-ui.sz-phone .sam-st,.app-ui.sz-tablet .sam-st{flex-direction:row;align-items:center;margin-top:8px;min-width:0}',
+    '.app-ui .sam-row.sel{background:var(--accent-muted)}.app-ui .sam-row.sel .lbl{background:var(--canvas)}.app-ui .sam-st{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none;min-width:120px}.app-ui.sz-phone .sam-st,.app-ui.sz-tablet .sam-st{flex-direction:row;align-items:center;margin-top:8px;min-width:0}',
     '.app-ui .sam-row .chev{margin-top:2px;color:var(--fg-muted);flex:none}',
     '.app-ui .sam-nr{display:flex;gap:4px;align-items:flex-start;margin-top:4px;color:var(--fg-muted)}.app-ui .sam-nr svg{flex:none;margin-top:2px;color:var(--attention-fg)}',
     '.app-ui .sam-ns{display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-size:var(--fs-small);line-height:var(--lh-small);color:var(--danger-fg);font-weight:600}.app-ui .sam-ns .muted{font-weight:400}',

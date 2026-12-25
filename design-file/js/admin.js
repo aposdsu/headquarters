@@ -79,7 +79,7 @@
   }
 
   /* ================= Chapter settings ================= */
-  var CH_SUM = { general: 'APO HQ · Pacific time', menu: '20 pages · 3 links', terms: 'Spring 2027 is current', types: 'Potential New Member, Active, Alumni', fields: '11 fields' /* as the Profile fields page lists: 9 built in, 2 the chapter's */, checkin: 'QR code, photo, typed code', events: 'Nothing extra turned on', requirements: 'Including events to come · email 14 days before', positions: 'Treasurer · No President chosen', money: 'Venmo @apo-sdsu', google: 'All three accounts connected' };
+  var CH_SUM = { general: 'APO App · Pacific time', menu: '20 pages · 3 links', terms: 'Spring 2027 is current', types: 'Potential New Member, Active, Alumni', fields: '11 fields' /* as the Profile fields page lists: 9 built in, 2 the chapter's */, checkin: 'QR code, photo, typed code', events: 'Nothing extra turned on', requirements: 'Including events to come · email 14 days before', positions: 'Treasurer · No President chosen', money: 'Venmo @apo-sdsu', google: 'All three accounts connected' };
   window.CH_SUM = CH_SUM; // settings.js lists the Chapter group on phones with these
   // /chapter and /chapter/... redirect to /settings and /settings/chapter/... : on phones, the Settings list (You, then Chapter).
   S.chapterSettings = function (ctx, st) {
@@ -92,9 +92,9 @@
   S.chGeneral = function (ctx, st) {
     st = st || {};
     var logo = st.logo || 'placeholder', d = isD(ctx);
-    var nameV = st.nameErr === 'long' ? 'Alpha Phi Omega San Diego' : st.nameErr === 'empty' ? '' : 'APO';
-    var nameErr = st.nameErr === 'long' ? 'Keep the name to 24 characters or fewer.' : st.nameErr === 'empty' ? 'Enter the chapter’s name.' : null;
-    var name = U.field({ label: 'Name', hint: 'HQ calls itself “' + esc(nameV || 'APO') + ' HQ” in the app bar and in emails. Keep it short so it fits the app bar. The sign-in page changes the next time HQ is updated.', inp: { value: nameV, state: nameErr ? 'error' : '' }, err: nameErr });
+    var nameV = st.nameErr === 'long' ? 'Alpha Phi Omega San Diego App' : st.nameErr === 'empty' ? '' : 'APO App';
+    var nameErr = st.nameErr === 'long' ? 'Keep the name to 24 characters or fewer, so it fits the menu.' : st.nameErr === 'empty' ? 'Enter the app’s name.' : null;
+    var name = U.field({ label: 'App name', hint: 'What members call the app. It shows in the menu, on the sign-in page, in every email and in the browser tab. The system admin can change it too.', inp: { value: nameV, state: nameErr ? 'error' : '' }, err: nameErr });
     // Address for replies. st.reply: 'empty' | 'bad'
     var rep = st.reply === 'bad' ? 'officers@aposdsu' : st.reply === 'empty' ? '' : 'officers@aposdsu.org';
     var reply = U.field({ label: 'Address for replies', opt: true, hint: 'When someone replies to an email from HQ, it goes here. Use one that several officers read, like a Google Group, so it doesn’t change with each term.', inp: { value: rep, ph: 'officers@yourchapter.org', state: st.reply === 'bad' ? 'error' : '' }, err: st.reply === 'bad' ? 'Enter an email address, like name@example.com.' : null }) +
@@ -103,7 +103,7 @@
     var refused = !st.givers ? '' : U.flash('danger', 'Only someone who can change permissions can choose Hawaii time now, because it’s a different day there and that changes who else can.', 'Ask an admin to do it.') + '<div style="height:16px"></div>';
     var tz = U.field({ label: 'Time zone', hint: 'Event times, due dates and the audit log use it.', inp: { value: st.givers ? 'Hawaii time' : st.overlay === 'tz' ? 'Mountain time (Denver)' : 'Pacific time (Los Angeles)', select: true } });
     var prev = logo === 'uploaded' || logo === 'notsquare' ? '<span class="logo-prev ad-logo">' + window.M1.logo(48, { k: 0.86, r: 6 / 28 }) + '</span>' : '<span class="logo-prev">' + U.mark(48) + '</span>';
-    var under = { placeholder: 'Using the placeholder mark', uploaded: 'Your chapter’s logo', notsquare: 'Your chapter’s logo' }[logo];
+    var under = { placeholder: 'Using the letter mark', uploaded: 'Your chapter’s logo', notsquare: 'Your chapter’s logo' }[logo];
     var logoCtl;
     if (logo === 'uploading') logoCtl = U.box({ body: U.fileRow({ name: 'apo-logo.png', uploading: '0.4 of 1.1 MB', pct: 36 }) });
     else if (logo === 'small' || logo === 'notpng') logoCtl = U.box({ body: U.fileRow({ name: logo === 'small' ? 'apo-logo-small.png' : 'apo-logo.jpg', bad: logo === 'small' ? 'This logo is 300 × 300 pixels. Choose one at least 512 × 512.' : 'Choose a PNG file. PNGs keep the logo’s transparent background.' }) });
@@ -112,12 +112,12 @@
     var logoF = '<div class="field"><div class="f-label">Logo</div><div class="f-hint">A PNG with a transparent background, at least 512 × 512 pixels.</div>' + logoCtl + '</div>';
     var color = '<div class="field"><div class="f-label">Chapter color</div><div class="f-hint">Used only for the logo mark, the app icon and the installed app’s opening screen.</div><div style="display:flex;gap:8px;align-items:center"><label class="swatch ad-swatch" style="background:' + esc(st.color || '#003087') + '"><input type="color" class="sr-only" value="' + esc(st.color || '#003087') + '" aria-label="Choose a color" data-chcolor></label>' + U.input({ value: st.badColor ? '#00308' : st.color || '#003087', state: st.badColor ? 'error' : '', style: 'width:136px' }) + '</div>' +
       (st.badColor ? '<div class="f-err">' + I('circle-alert', 16) + '<span>Enter a color like #003087.</span></div>' : '') +
-      '<div class="strip" style="margin-top:12px">' + (logo === 'uploaded' || logo === 'notsquare' ? window.M1.logo(28, { k: 0.86, r: 6 / 28 }) : st.color ? U.mark(28).replace('class="mark"', 'class="mark" style="background:' + esc(st.color) + '"') : U.mark(28)) + '<span class="appname">APO HQ</span><span class="t-small muted" style="margin-left:auto">Preview</span></div><div class="t-small muted" style="margin-top:8px">HQ puts white or dark letters on the color, whichever is easier to read.</div></div>';
+      '<div class="strip" style="margin-top:12px">' + (logo === 'uploaded' || logo === 'notsquare' ? window.M1.logo(28, { k: 0.86, r: 6 / 28 }) : st.color ? U.mark(28).replace('class="mark"', 'class="mark" style="background:' + esc(st.color) + '"') : U.mark(28)) + '<span class="appname">APO App</span><span class="t-small muted" style="margin-left:auto">Preview</span></div><div class="t-small muted" style="margin-top:8px">The app puts white or dark letters on the color, whichever is easier to read.</div></div>';
     var domV = st.domErr ? '@aposdsu' : st.overlay === 'domchange' ? 'newchapter.org' : st.overlay === 'domclear' ? '' : 'aposdsu.org';
     var domain = U.field({ label: 'Google Workspace domain', hint: 'The part after the @ in the chapter’s Google accounts. Position accounts must be on it.', inp: { value: domV, ph: 'yourchapter.org', state: st.domErr ? 'error' : '' }, err: st.domErr ? 'Enter a domain like yourchapter.org, without the @.' : null });
     var b = saveBtns(ctx, 'Save changes', 'Saving…', st.saving || logo === 'uploading', 'chapter');
     if (logo === 'uploading') { b = saveBtns(ctx, 'Uploading…', 'Uploading…', false, 'chapter'); b.bar = b.bar.replace('class="btn primary', 'disabled class="btn primary'); b.deskFoot = b.deskFoot.replace('class="btn primary', 'disabled class="btn primary'); }
-    var overlay = st.overlay === 'rmlogo' ? confirmIt(ctx, { title: 'Remove the logo?', text: 'HQ shows the placeholder mark until you upload another.', go: 'Remove logo', act: 'rs:ch-general:logo:placeholder' })
+    var overlay = st.overlay === 'rmlogo' ? confirmIt(ctx, { title: 'Remove the logo?', text: 'The app shows the letter mark until you upload another.', go: 'Remove logo', act: 'rs:ch-general:logo:placeholder' })
       : st.overlay === 'tz' ? confirmIt(ctx, { title: 'Change the time zone to Mountain time?', text: '38 upcoming events keep the moment they start, so a 7:00 PM event will show as 8:00 PM. Scheduled announcements and blog posts also go out at the same moment, so check their times. Reminders and due dates follow the new time instead.', go: 'Change time zone', green: true, act: 'toast:Saved.' })
       : st.overlay === 'domchange' ? confirmIt(ctx, { title: 'Change the Google Workspace domain?', text: '3 position accounts are on @aposdsu.org. They keep working, but new position accounts must be on @newchapter.org.', go: 'Change domain', green: true, act: 'toast:Saved.' })
       : st.overlay === 'domclear' ? confirmIt(ctx, { title: 'Clear the Google Workspace domain?', text: '3 position accounts are on @aposdsu.org. They keep working, but nobody can set a position account until a domain is set.', go: 'Clear domain', green: true, act: 'toast:Saved.' }) : '';
@@ -517,7 +517,7 @@
       : state === 'nosend' ? line('HQ doesn’t have permission to send email from this account.' + held) + todo
       // Stopped by the chapter's Google Workspace: new access can't help, so it says who can, with Try now (DESIGN.md › Stopped work)
       : state === 'blocked' ? line('Google Workspace has Gmail turned off for this account. HQ has been refused since Mar 14 at 9:20 AM.' + held) + line('Whoever manages the chapter’s Google Workspace can turn it on.') + '<div style="margin-top:8px">' + U.btn('Try now', { size: isD(ctx) ? 'sm' : 'md', act: 'toast:Working again. HQ is sending 37 waiting emails now.' }) + '</div>'
-      : state === 'limit' ? line('Gmail isn’t taking more email from HQ for now. That can last several hours. HQ tries again at 3:15 PM, and sends the rest once one goes through. <span style="color:var(--attention-fg);font-weight:600">' + acc[4] + '</span>') : '';
+      : state === 'limit' ? line('Gmail isn’t taking more email from the app for now. That can last several hours. The app tries again at 3:15 PM, and sends the rest once one goes through. <span style="color:var(--attention-fg);font-weight:600">' + acc[4] + '</span>') : '';
     var meta = text;
     if (isD(ctx)) return '<div class="row">' + ic(acc[0]) + '<div class="row-main"><div class="row-title">' + acc[1] + '</div>' + meta + '</div><div class="ad-gright">' + label + '</div></div>';
     // Phones and tablets: the state label on the first line, beside the account's name.
@@ -562,7 +562,7 @@
   var AUDIT_GO = { Task: 'tasks', Term: 'ch-terms', Event: 'event:p1', Dues: 'money-dues-form', 'System setting': 'system', 'Menu link': 'ch-menu', Position: 'position', 'Account type': 'ch-types', 'Chapter setting': 'ch-general', 'Profile field': 'profile-fields', Group: 'groups' };
   function auditWho(id, size) {
     if (id === 'app') return [U.av(null, size, { icon: 'cog' }), 'HQ'];
-    if (id === 'sys') return [U.av(null, size, { icon: 'shield' }), 'System admin'];
+    if (id === 'sys') return [U.av(null, size, { icon: 'shield' }), 'Morgan Ellis', 'System admin']; // a system admin by name, marked as one
     return [U.av(who(id), size), nm(id)];
   }
   // st.filtered ; st.empty ; st.nomatch ; st.loading ; st.overlay: filter | dates ; st.failed
@@ -588,14 +588,14 @@
     else if (st.empty || st.nomatch) body = U.box({ body: st.empty ? U.emptyRow('Nothing has been recorded yet.') : U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: U.btn('Clear filters', { size: bsz(ctx), act: 'rsm:audit:nomatch=|filtered=' }) }) });
     else if (d) {
       var tr = st.loading ? [1, 2, 3, 4, 5].map(function (i) { return '<tr><td><span class="skel" style="width:80%"></span></td><td><span class="skel" style="width:70%"></span></td><td><span class="skel" style="width:' + [85, 60, 75, 55, 70][i - 1] + '%"></span></td><td><span class="skel" style="width:60%"></span></td></tr>'; }).join('')
-        : rows.map(function (a) { var w = auditWho(a[0], 24); return '<tr><td class="nw tnum">' + a[4] + '</td><td><span class="who">' + w[0] + '<span class="nw">' + esc(w[1]) + '</span></span></td><td>' + esc(a[1].charAt(0).toUpperCase() + a[1].slice(1)).replace('{r}', esc(a[2])) + '</td><td>' + linkR(a) + '<div class="t-small muted">' + (a[6] ? 'Deleted' : esc(a[3])) + '</div></td></tr>'; }).join('');
+        : rows.map(function (a) { var w = auditWho(a[0], 24); return '<tr><td class="nw tnum">' + a[4] + '</td><td><span class="who">' + w[0] + '<span class="nw">' + esc(w[1]) + (w[2] ? ' <span class="t-small muted">' + w[2] + '</span>' : '') + '</span></span></td><td>' + esc(a[1].charAt(0).toUpperCase() + a[1].slice(1)).replace('{r}', esc(a[2])) + '</td><td>' + linkR(a) + '<div class="t-small muted">' + (a[6] ? 'Deleted' : esc(a[3])) + '</div></td></tr>'; }).join('');
       body = U.box({ body: '<div class="tbl-wrap"><table class="tbl ad-audit"><thead><tr>' + (isD(ctx) ? '<th style="width:150px">When</th><th style="width:180px">Who</th><th>What</th><th style="width:220px">Record</th>' : '<th>When</th><th>Who</th><th>What</th><th>Record</th>') + '</tr></thead><tbody>' + tr + '</tbody></table></div>' }) +
         (st.loading ? '' : U.pager({ total: st.filtered ? 38 : 2184, noAll: true }));
     } else {
       body = U.box({ body: st.loading ? U.skelRows(3) : rows.map(function (a) {
         // The whole row links to the record (a 44px target); the record's name is plain 600 text. A deleted record's row isn't a link.
         var w = auditWho(a[0], 32), tag = a[6] ? 'div' : 'a';
-        return '<' + tag + ' class="row' + (a[6] ? '' : ' row-link') + '"' + (a[6] ? '' : ' href="#" data-go="' + recGo(a) + '"') + '>' + w[0] + '<div class="row-main"><div><b>' + esc(w[1]) + '</b> ' + esc(a[1]).replace('{r}', '<b>' + esc(a[2]) + '</b>') + '</div><div class="row-meta">' + a[4] + ' · ' + (a[6] ? 'Event, deleted' : esc(a[3])) + '</div></div>' + (a[6] ? '' : I('chevron-right', 16, 'chev')) + '</' + tag + '>';
+        return '<' + tag + ' class="row' + (a[6] ? '' : ' row-link') + '"' + (a[6] ? '' : ' href="#" data-go="' + recGo(a) + '"') + '>' + w[0] + '<div class="row-main"><div><b>' + esc(w[1]) + '</b>' + (w[2] ? ', ' + w[2].toLowerCase() + ',' : '') + ' ' + esc(a[1]).replace('{r}', '<b>' + esc(a[2]) + '</b>') + '</div><div class="row-meta">' + a[4] + ' · ' + (a[6] ? 'Event, deleted' : esc(a[3])) + '</div></div>' + (a[6] ? '' : I('chevron-right', 16, 'chev')) + '</' + tag + '>';
       }).join('') }) + (st.loading ? '' : U.showMore({ shown: Math.min(50, st.filtered ? 38 : 2184), total: st.filtered ? 38 : 2184 }));
     }
     var overlay = '';
@@ -627,7 +627,7 @@
     // st.xfer: the database's 5 GB sent out a month is running out
     if (st.xfer) dbItems = dbItems.map(function (mt) { return mt.name === 'Data transfer' ? { name: mt.name, state: 'out', pct: 80, fig: '4 of 5 GB', note: 'Runs out Mar 24 at this pace', aria: 'Data transfer, 4 of 5 GB used, runs out early' } : mt; });
     var boxes = [U.box({ title: db.box, aside: esc(db.plan), body: dbItems.map(function (mt) { return U.meterRow(mt, st.loading); }).join('') })];
-    var email = gbLimit(st) ? { name: 'Emails sent today', state: 'paused', pct: 62, fig: '1,240 of 2,000', note: 'HQ tries again at 3:15 PM', cost: 'Gmail isn’t taking more email from HQ for now. That can last several hours.', aria: 'Emails sent today, 1,240 of 2,000, paused' } : st.fail ? { name: 'Emails sent today', state: 'fail', service: 'Gmail' } : st.emailOut ? { name: 'Emails sent today', state: 'out', pct: 82, fig: '1,640 of 2,000', note: 'Runs out around 8 PM at this pace', aria: 'Emails sent today, 1,640 of 2,000, runs out early' } : { name: 'Emails sent today', state: 'ok', pct: 6, fig: '120 of 2,000', note: 'Counted since midnight', aria: 'Emails sent today, 120 of 2,000, within limit' };
+    var email = gbLimit(st) ? { name: 'Emails sent today', state: 'paused', pct: 62, fig: '1,240 of 2,000', note: 'The app tries again at 3:15 PM', cost: 'Gmail isn’t taking more email from the app for now. That can last several hours.', aria: 'Emails sent today, 1,240 of 2,000, paused' } : st.fail ? { name: 'Emails sent today', state: 'fail', service: 'Gmail' } : st.emailOut ? { name: 'Emails sent today', state: 'out', pct: 82, fig: '1,640 of 2,000', note: 'Runs out around 8 PM at this pace', aria: 'Emails sent today, 1,640 of 2,000, runs out early' } : { name: 'Emails sent today', state: 'ok', pct: 6, fig: '120 of 2,000', note: 'Counted since midnight', aria: 'Emails sent today, 120 of 2,000, within limit' };
     boxes.push(U.box({ title: 'Email', aside: 'Gmail, through the sending account', body: U.meterRow(email, st.loading) }));
     boxes.push(U.box({ title: 'Background jobs', aside: 'Upstash QStash free plan', body: U.meterRow({ name: 'Jobs run today', state: 'ok', pct: 4, fig: '40 of 1,000', note: 'Resets at 4:00 PM', aria: 'Jobs run today, 40 of 1,000, within limit' }, st.loading).replace(st.jobsStopped ? U.lbl('success', 'Within limit') : '\u0000', U.lbl('danger', 'Not working')) +
       // st.jobsStopped: Upstash refuses HQ's token (DESIGN.md › Stopped work)
@@ -658,7 +658,7 @@
     var pushBox = st.push && !st.loading ? U.box({ title: 'Push notifications', body: (other ? pushRow('12 devices', ['They turned push on with another key, so push is off there.']) : st.push === 'pair' ? pushRow('Every device', ['HQ’s two push keys are wrong or don’t belong together, so nobody gets push.']) : pushRow('Apple', ['iPhones, iPads and Safari', 'Apple has refused HQ’s push key since Mar 14 at 9:20 AM, so these devices get no push.'])) + '<div class="row t-small muted" style="display:block">' + pushDo + '</div>' }) : '';
     // Messages: only while it's switched on. Run time and storage are numbers HQ doesn't ask Cloudflare for yet.
     var msgMeter = function (name, pct, fig) { return U.meterRow({ name: name, state: 'ok', pct: pct, fig: fig, note: 'Counted for Mar 14', aria: name + ', ' + fig + ', within limit' }, st.loading); };
-    var unchecked = function (name) { return '<div class="row" style="display:block"><div class="row-title ad-gtop"><span>' + name + '</span>' + U.lbl('', 'Not checked') + '</div><div class="row-meta">HQ doesn’t read this number yet. Cloudflare’s dashboard shows it.</div></div>'; };
+    var unchecked = function (name) { return '<div class="row" style="display:block"><div class="row-title ad-gtop"><span>' + name + '</span>' + U.lbl('', 'Not checked') + '</div><div class="row-meta">The app doesn’t read this number yet. Cloudflare’s dashboard shows it.</div></div>'; };
     var msgBox = ctx.msgs ? U.box({ title: 'Messages', aside: 'Cloudflare Workers free plan', body: msgMeter('Requests', 1, '1,234 of 100,000') + msgMeter('Rows written', 2, '2,000 of 100,000') + msgMeter('Rows read', 1, '30,000 of 5,000,000') + unchecked('Run time') + unchecked('Storage') }) : '';
     var ext = function (t, s) { return '<a href="#" class="row row-link" data-act="toast:Opens ' + t + ' in a new tab.">' + '<div class="row-main"><div class="row-title">' + t + '</div><div class="row-meta">' + s + '</div></div>' + I('external-link', 16, 'chev') + '</a>'; };
     boxes.push(U.box({ title: 'Usage elsewhere', body: ext('PostHog', st.errs ? '<span style="color:var(--attention-fg)">PostHog dropped an error report on Mar 12. The month’s free amount was used up, so new ones may not reach it until its month starts again.</span>' : 'Errors and recordings') + ext('Vercel', 'Hosting') }));
@@ -700,7 +700,7 @@
     var name = off ? 'Jobs run today' : 'Database hours';
     var lv1 = e === 'level' ? '120' : off ? '80' : '50', lv2 = e === 'order' ? '40' : off ? '' : '80';
     var tip = '<span class="ad-tipwrap">' + U.btn('', { v: 'icon', icon: 'info', aria: 'About alert levels', size: 'sm', cls: 'ad-info', act: 'rs:ss-alert:tip:' + (st.tip ? '' : 'pop') }) + (st.tip === 'pop' ? '<span class="menu open-in ad-pop ad-popu" role="dialog" aria-label="About alert levels">HQ checks once a day and emails the people chosen when a meter passes a level.</span>' : st.tip ? '<span class="tip ad-tip" role="tooltip">HQ checks once a day and emails the people chosen when a meter passes a level.</span>' : '') + '</span>';
-    var form = '<div class="field" style="margin-top:0">' + U.check(!off, 'Send this alert', off ? null : 'Also warns about the 5 GB of data the database can send out a month. HQ stops for everyone when either runs out.', off ? 'rs:ss-alert-off:off:false' : null) + '</div>' +
+    var form = '<div class="field" style="margin-top:0">' + U.check(!off, 'Send this alert', off ? null : 'Also warns about the 5 GB of data the database can send out a month. The app stops for everyone when either runs out.', off ? 'rs:ss-alert-off:off:false' : null) + '</div>' +
       '<div class="ad-levels">' + U.field({ label: 'First alert at', right: tip, inp: { value: lv1, suffix: '%', state: e === 'level' ? 'error' : dis, cls: 'ad-num' } }) + U.field({ label: 'Second alert at', opt: true, inp: { value: lv2, suffix: '%', state: e === 'order' ? 'error' : dis, cls: 'ad-num' } }) + '</div>' +
       '<div class="f-hint" style="margin-top:8px">Of the limit.</div>' +
       (e === 'level' ? '<div class="f-err">' + I('circle-alert', 16) + '<span>Enter a level from 1 to 100.</span></div>' : e === 'order' ? '<div class="f-err">' + I('circle-alert', 16) + '<span>Make the second level higher than the first.</span></div>' : '') +
@@ -723,8 +723,8 @@
       sec('Graphics', num('Quality', '92', null, 'Flyers and screenshots. 92 to start.') + num('Longest side', '2,048', 'px', '2,048 to start.', null, 'ad-num w')) +
       sec('Size caps', num('Images', e === 'cap' ? '8' : '2', 'MB', '2 MB to start, at most 5.', e === 'cap' ? 'Enter a cap of 5 MB or less. Bigger images fail on phones.' : null) + num('Documents', '10', 'MB', '10 MB to start.')) +
       // Where uploaded shared files go: chosen once in Google's picker, signed in as HQ's files account. Saved at once.
-      sec('Shared file uploads', (st.files === 'none' ? U.box({ body: U.fact('folder', 'HQ shared files', 'HQ’s files account isn’t working, so uploads to shared files are off. The System page tells you how to fix it.', { bad: true }) })
-        : (st.folder === 'again' ? '<p class="ad-attn">HQ has a new files account. Uploads to shared files are off until you choose the folder again.</p>' : st.folder === 'none' ? '<p class="ad-attn">Not set up yet. Uploads to shared files are off until you choose a folder.</p>'
+      sec('Shared file uploads', (st.files === 'none' ? U.box({ body: U.fact('folder', 'HQ shared files', 'The app’s files account isn’t working, so uploads to shared files are off. The System page tells you how to fix it.', { bad: true }) })
+        : (st.folder === 'again' ? '<p class="ad-attn">The app has a new files account. Uploads to shared files are off until you choose the folder again.</p>' : st.folder === 'none' ? '<p class="ad-attn">Not set up yet. Uploads to shared files are off until you choose a folder.</p>'
         : U.box({ body: U.fact('folder', 'HQ shared files', 'In the HQ shared drive') })) +
         '<div style="margin-top:8px">' + U.btn('Choose folder…', { size: 'sm', act: 'rs:ss-uploads:overlay:folder' }) + '</div>')) +
       '<p class="t-small muted" style="margin-top:24px">Changes apply to new uploads. Files already stored don’t change. <a href="#" data-act="toast:Defaults filled in. Save to use them.">Put back the defaults</a></p>';
@@ -754,9 +754,9 @@
       (st.noKind ? '<div class="f-err">' + I('circle-alert', 16) + '<span>Choose at least one kind.</span></div>' : '') + '<p class="t-small muted" style="margin-top:8px">Backup codes always come with it.</p></div>';
     var b = saveBtns(ctx, 'Save changes', 'Saving…', false, 'sysset', !st.overlay && (ad === 'required' || ev === 'required') ? 'rs:ss-twostep:overlay:require' : 'toast:Saved.');
     var overlay = '';
-    if (st.overlay === 'require') overlay = confirmIt(ctx, { title: ev === 'required' ? 'Require two-step sign-in for everyone?' : 'Require two-step sign-in for admins?', text: ev === 'required' ? '71 members haven’t set it up. They have to before they can use HQ again.' : '3 admins haven’t set it up. They have to before they can use HQ again.', go: 'Require it', green: true, act: 'toast:Saved.' });
-    if (st.overlay === 'turnoff') overlay = confirmIt(ctx, { title: 'Turn off two-step sign-in for everyone?', text: '12 members set it up. HQ stops asking them for a code. What they set up is kept, in case you turn it back on.', go: 'Turn it off', act: 'toast:Saved.' });
-    var flash = off ? U.flash('info', 'Two-step sign-in for members isn’t switched on yet. HQ’s developers turn it on once it’s ready.') : null;
+    if (st.overlay === 'require') overlay = confirmIt(ctx, { title: ev === 'required' ? 'Require two-step sign-in for everyone?' : 'Require two-step sign-in for admins?', text: ev === 'required' ? '71 members haven’t set it up. They have to before they can use the app again.' : '3 admins haven’t set it up. They have to before they can use the app again.', go: 'Require it', green: true, act: 'toast:Saved.' });
+    if (st.overlay === 'turnoff') overlay = confirmIt(ctx, { title: 'Turn off two-step sign-in for everyone?', text: '12 members set it up. The app stops asking them for a code. What they set up is kept, in case you turn it back on.', go: 'Turn it off', act: 'toast:Saved.' });
+    var flash = off ? U.flash('info', 'Two-step sign-in for members isn’t switched on yet. The app’s developers turn it on once it’s ready.') : null;
     return frame(ctx, SYS, 'twostep', 'Two-step sign-in', '<div class="form ad-form">' + form + '</div>', { lead: 'Your own two-step sign-in is always on.', flash: flash, bar: off ? null : b.bar, deskFoot: off ? '' : b.deskFoot, overlay: overlay, toast: st.toast });
   };
 
@@ -766,7 +766,7 @@
     var form = '<div class="field" role="radiogroup" aria-label="Most people in a group"><div class="f-label"><span>Most people in a group</span></div>' + U.radio(!set, 'Everyone in the chapter', null, 'rs:ss-messages:set:') + U.radio(!!set, 'A set number', null, 'rs:ss-messages:set:1') +
       (set ? '<div style="margin:8px 0 0 24px">' + U.field({ hint: 'Counts everyone in the group, including the person who started it.', inp: { value: st.err ? '2' : '40', suffix: 'people', state: st.err ? 'error' : '', cls: 'ad-num w' }, err: st.err ? 'Enter a number from 3 to 500.' : null }) + '</div>' : '') + '</div>' +
       '<p class="t-small muted" style="margin-top:24px">Groups that are already bigger keep everyone, but nobody can be added.</p>' +
-      '<div style="margin-top:24px">' + U.field({ label: 'Space for photos and files', hint: 'They share HQ’s file storage: 10 GB is free, and more costs about 2 cents per GB a month. When the space runs out, members can still send text.', inp: { value: st.gberr ? '0' : '5', suffix: 'GB', state: st.gberr ? 'error' : '', cls: 'ad-num w' }, err: st.gberr ? 'Enter a number from 1 to 100.' : null }) + '<p class="t-small muted" style="margin-top:8px">1.2 GB used.</p></div>';
+      '<div style="margin-top:24px">' + U.field({ label: 'Space for photos and files', hint: 'They share the app’s file storage: 10 GB is free, and more costs about 2 cents per GB a month. When the space runs out, members can still send text.', inp: { value: st.gberr ? '0' : '5', suffix: 'GB', state: st.gberr ? 'error' : '', cls: 'ad-num w' }, err: st.gberr ? 'Enter a number from 1 to 100.' : null }) + '<p class="t-small muted" style="margin-top:8px">1.2 GB used.</p></div>';
     var b = saveBtns(ctx, 'Save changes', 'Saving…', false, 'sysset', 'toast:Saved.');
     return frame(ctx, SYSM, 'messages', 'Messages', '<div class="form ad-form">' + form + '</div>', { bar: b.bar, deskFoot: b.deskFoot, toast: st.toast });
   };
@@ -899,7 +899,7 @@
   // Why a file can't be selected here (its tooltip), or null when it can be deleted.
   function sfLock(f) { return f[2] === 'logo' ? 'Change it in Settings.' : f[2] === 'photo' && f[7] === 'use' ? 'Remove it from the profile.' : f[2] === 'backup' ? 'Backups delete themselves after 30 days.' : null; }
   function sfGone(st, f) { return !!f[8] || sfList(st.gone).indexOf(f[0]) >= 0; }
-  function sfDeletedLine(st, f) { return f[8] ? 'Deleted ' + f[8][0] + ' by ' + f[8][1] : 'Deleted Mar 15 by the system admin'; }
+  function sfDeletedLine(st, f) { return f[8] ? 'Deleted ' + f[8][0] + ' by ' + f[8][1] : 'Deleted Mar 15 by Morgan Ellis, system admin'; }
   // What's left after this visit's deletions: the meter's figure and each kind's count and size.
   function sfTotals(st) {
     var kinds = {}, n = SF_TOTAL, mbs = SF_MB;

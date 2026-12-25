@@ -76,7 +76,12 @@ window.SCR = (function () {
     var items = p.sys ? (p.sysNav || SYS_NAV) : tabsFor(ctx), cur = p.sys ? p.nav : tabKey(p.nav, ctx);
     return '<nav class="rail" aria-label="Main">' + items.map(function (t) {
       return '<a href="#" class="rail-item' + (t[0] === cur ? ' cur' : '') + (t[1].length > 14 ? ' two' : '') + '" ' + (t[0] === 'more' ? 'data-act="more"' : 'data-go="' + t[0] + '"') + msgLabel(ctx, t) + '>' + msgIcon(ctx, t) + '<span>' + t[1] + '</span></a>';
-    }).join('') + '</nav>';
+    }).join('') + (p.sys && p.sysMe ? railHelp(p) : '') + '</nav>';
+  }
+  // The system admin's rail ends with Help, at its foot; the account button is the avatar in the app bar, as a member's.
+  function railHelp(p) {
+    var h = p.sysHelp || 'help';
+    return '<a href="#" class="rail-item rail-foot' + (p.nav === h ? ' cur' : '') + '" data-go="' + h + '"' + (p.nav === h ? ' aria-current="page"' : '') + '>' + I('circle-help', 24) + '<span>Help</span></a>';
   }
   function showOfficer(ctx) { return ctx.role !== 'member'; }
   function showAdmin(ctx) { return ctx.role !== 'member' && ctx.role !== 'officer-only' && ctx.role !== 'money-only'; }

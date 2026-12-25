@@ -669,7 +669,7 @@
     if (st.going) list = [['lp', 'liam.patel@example.edu'], ['lr', 'lucia.romero@example.edu'], ['kt', 'kai.tanaka@example.edu']].map(function (g) { return { id: g[0], email: g[1], st: 'going', when: st.going === 'before' ? 'Goes out Jan 1' : 'Due Jan 1 · goes out by itself', sent: st.going === 'before' ? 'Goes out Jan 1' : 'Due Jan 1', exp: '—' }; }).slice(0, st.goOne ? 1 : 3);
     var one = st.goOne, NO_NEED = 'You don’t need to do anything, or resend ' + (one ? 'it.' : 'any.');
     var goFlash = !st.going || st.going === 'before' ? '' : '<div style="height:16px"></div>' + (st.going === 'stopped' ? U.flash('attention', one ? '1 invitation hasn’t gone out yet.' : '412 invitations haven’t gone out yet.', 'HQ can’t send email right now. ' + (one ? 'The invitation goes out by itself once an admin fixes it. You don’t need to resend it.' : 'They go out by themselves once an admin fixes it. You don’t need to resend any.'))
-      : U.flash('info', one ? '1 invitation is still going out.' : '412 invitations are still going out.', (st.going === 'paused' ? 'Gmail isn’t taking more email from HQ for now. HQ sends the ' + (one ? 'invitation' : 'rest') + ' by itself, within a day or so. ' : one ? 'HQ sends it by itself. ' : 'HQ sends them by itself, a few at a time. ') + NO_NEED));
+      : U.flash('info', one ? '1 invitation is still going out.' : '412 invitations are still going out.', (st.going === 'paused' ? 'Gmail isn’t taking more email from the app for now. HQ sends the ' + (one ? 'invitation' : 'rest') + ' by itself, within a day or so. ' : one ? 'HQ sends it by itself. ' : 'HQ sends them by itself, a few at a time. ') + NO_NEED));
     if (st.emptyShow) list = [];
     // The visible button is each state's quickest fix; the "…" holds the rest, for every invitation not accepted yet.
     var button = function (x) {
@@ -1018,7 +1018,7 @@
     // st.mail, on any of the resets: 'stopped' (HQ can't send email) | 'paused' (Gmail takes no more for now). The reset still works.
     var ANYWAY = ' If someone else may be using the account, reset it anyway: it signs them out at once.';
     var noMail = st.mail === 'stopped' ? '<div style="margin-top:16px">' + U.flash('attention', 'HQ can’t send email right now.', mm.first + ' can’t sign in until it’s working again. If no link comes then, Forgot password sends one.' + ANYWAY) + '</div>'
-      : st.mail === 'paused' ? '<div style="margin-top:16px">' + U.flash('attention', 'Gmail isn’t taking more email from HQ for now.', 'The link may not get through, and ' + mm.first + ' can’t sign in until one does. If none comes, Forgot password sends another.' + ANYWAY) + '</div>' : '';
+      : st.mail === 'paused' ? '<div style="margin-top:16px">' + U.flash('attention', 'Gmail isn’t taking more email from the app for now.', 'The link may not get through, and ' + mm.first + ' can’t sign in until one does. If none comes, Forgot password sends another.' + ANYWAY) + '</div>' : '';
     var after = st.mail === 'stopped' ? name + ' can’t sign in until HQ can send email again.' : st.mail === 'paused' ? 'HQ will try to send ' + name + ' a link.' : name + ' was emailed a link.';
     // They sign in with Google only: a reset disconnects it and emails a link to set a password.
     if (ov === 'reset-google') return modal(ctx, { title: 'Reset how ' + name + ' signs in?', body: '<p>They’re signed out on every device and Google sign-in is disconnected. HQ emails them a link to set a password. They can connect Google again afterwards, in Settings.</p>' + noMail,

@@ -98,7 +98,7 @@
 
   /* ================= Setup checklist ================= */
   var STEPS = [
-    ['Chapter details', 'Your chapter’s name, time zone, color and logo, in Settings.', 'APO · Pacific time', 'Open Settings'],
+    ['Chapter details', 'The app’s name, your time zone, color and logo, in Settings.', 'APO App · Pacific time', 'Open Settings'],
     ['Terms', 'Add the current term with its start and end dates.', 'Spring 2027 · current', 'Add a term'],
     ['Account types', 'The kinds of member you have, such as Potential New Member, Active and Alumni.', 'Potential New Member, Active, Alumni', 'Add account types'],
     ['Groups and positions', 'Your executive board, committees and the positions in each.', '6 groups · 24 positions', 'Add groups'],
