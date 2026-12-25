@@ -72,8 +72,9 @@ async function savedRead(who: Person, chatId: string): Promise<number> {
     chat_id: string;
     read_n: number;
   }[];
-  return seats.find((r) => r.member_id === who.memberId && r.chat_id === chatId)!
-    .read_n;
+  return seats.find(
+    (r) => r.member_id === who.memberId && r.chat_id === chatId,
+  )!.read_n;
 }
 
 /** A member with two tabs and two messages they haven't read. */
@@ -170,9 +171,10 @@ describe("Reading up to a message", () => {
     const clearing = await rowsWrittenBy(async () => {
       cleared = await say(phone, chatId, "On my way");
     });
-    expect(clearing, "the message and its index; how far they've read waits").toBe(
-      2,
-    );
+    expect(
+      clearing,
+      "the message and its index; how far they've read waits",
+    ).toBe(2);
 
     for (const tab of [phone, laptop]) {
       await tab.next(
@@ -391,20 +393,31 @@ describe("Reading on and on", () => {
   /** A chat with five messages unread by the member, who has two tabs. */
   async function fiveUnread() {
     startClock();
-    const [me, b, c] = [person("Made Up Reader"), person("Made Up B"), person("Made Up C")];
+    const [me, b, c] = [
+      person("Made Up Reader"),
+      person("Made Up B"),
+      person("Made Up C"),
+    ];
     const chatId = await newChat([me, b, c]);
     const writer = await connect(b);
     const bystander = await connect(c);
     const phone = await connect(me);
     const laptop = await connect(me);
     const said: Said[] = [];
-    for (let i = 0; i < 5; i += 1) said.push(await say(writer, chatId, `Message ${i}`));
+    for (let i = 0; i < 5; i += 1)
+      said.push(await say(writer, chatId, `Message ${i}`));
     expect(await unreadOf(phone, chatId)).toBe(5);
     return { me, chatId, writer, bystander, phone, laptop, said };
   }
 
   const mark = (tab: Tab, chatId: string, unread: boolean) =>
-    tab.ask({ type: "mark", requestId: uuid(), chatIds: [chatId], unread, upTo: Date.now() });
+    tab.ask({
+      type: "mark",
+      requestId: uuid(),
+      chatIds: [chatId],
+      unread,
+      upTo: Date.now(),
+    });
 
   it("Confirm a second device sees the latest position at once after the first reads on several times, and others' counts don't change", async () => {
     const { me, chatId, bystander, phone, laptop, said } = await fiveUnread();
@@ -470,7 +483,12 @@ describe("Reading on and on", () => {
     const { me, chatId, phone, said } = await fiveUnread();
     await read(phone, chatId, said[2].id);
     expect(
-      await phone.ask({ type: "archive", requestId: uuid(), chatId, archived: true }),
+      await phone.ask({
+        type: "archive",
+        requestId: uuid(),
+        chatId,
+        archived: true,
+      }),
     ).toMatchObject({ type: "done" });
     expect(
       await phone.ask({
