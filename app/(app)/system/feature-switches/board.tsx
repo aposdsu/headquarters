@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { toast } from "sonner";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
+import { NeedsJavaScriptNote } from "@/components/needs-javascript-note";
 import { Button } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import { Counter } from "@/components/ui/label";
@@ -31,6 +32,7 @@ import {
   WORD,
   changesCount,
   features,
+  fromTo,
   saveLabel,
   stillToSave,
   withDraft,
@@ -80,6 +82,14 @@ const matches = (s: BoardSwitch, words: string) => {
     s.covers.toLowerCase().includes(q)
   );
 };
+
+// Placeholder copy, following the design's wording for pages that need JavaScript.
+const NO_JAVASCRIPT = (
+  <NeedsJavaScriptNote>
+    Feature switches need JavaScript. Turn it on in your browser to change who
+    sees them.
+  </NeedsJavaScriptNote>
+);
 
 export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
   const router = useRouter();
@@ -324,6 +334,7 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
       <Page title={ownPage.label} width="form" sub={ownPage.covers}>
         {live}
         {dialogs}
+        {NO_JAVASCRIPT}
         <div className="flex flex-col gap-4">
           {ownPage.everyoneSince && (
             <ReadyFlash since={ownPage.everyoneSince} />
@@ -359,6 +370,7 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
     >
       {live}
       {dialogs}
+      {NO_JAVASCRIPT}
       {fresh && (
         <Flash variant="attention" className="mb-4">
           <span className="block font-semibold">
@@ -659,7 +671,7 @@ function NotSavedBox({
             <span
               className={cn("shrink-0 text-right text-fg-muted", TYPE.small)}
             >
-              {`${WORD[s.state]} to ${WORD[draft.state]}`}
+              {fromTo(s, draft)}
             </span>
           </li>
         ))}

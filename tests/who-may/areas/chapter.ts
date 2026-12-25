@@ -329,7 +329,7 @@ export default {
   },
   "/system/feature-switches/actions.save": {
     who: "the system admin, and an admin they let change feature switches",
-    input: () => ({ name: "carpools", state: "off" }),
+    input: () => ({ changes: [{ name: "carpools", state: "off" }] }),
     allowed: [
       "system-admin",
       {

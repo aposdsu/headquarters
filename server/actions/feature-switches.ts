@@ -66,10 +66,9 @@ const nobodyChosen = (c: Change) =>
     c.memberIds.length ===
     0;
 
-const input = change.refine(
-  (c) => !nobodyChosen(c),
-  "Choose at least one person, group, position or account type.",
-);
+const NOBODY = "Choose at least one person, group, position or account type.";
+
+const input = change.refine((c) => !nobodyChosen(c), NOBODY);
 
 /** Several switches, saved together or not at all. */
 const changes = z
@@ -158,10 +157,7 @@ async function saveAll(
       throw new InvalidInput(c.name, `${label} stays off. ${notReady}`);
     }
     if (nobodyChosen(c)) {
-      throw new InvalidInput(
-        c.name,
-        `${label} can't be saved yet: choose at least one person for it, or pick Off or Everyone.`,
-      );
+      throw new InvalidInput(c.name, NOBODY);
     }
     saved.push(await save(tx, c, memberId));
   }
@@ -227,16 +223,6 @@ export const saveSwitches = forgetting(
   }),
 );
 
-export const saveSwitchAsSystemAdmin = forgetting(
-  defineSystemAction({
-    name: "feature-switches.change",
-    input,
-    run: ({ tx, input }) =>
-      keepingAccessInStep(tx, () => save(tx, input, null)),
-    audit,
-  }),
-);
-
 export const saveSwitchesAsSystemAdmin = forgetting(
   defineSystemAction({
     name: "feature-switches.change",
@@ -246,6 +232,20 @@ export const saveSwitchesAsSystemAdmin = forgetting(
     audit: auditAll,
   }),
 );
+
+/** One switch, saved the way several are. */
+export async function saveSwitchAsSystemAdmin(
+  db: Database,
+  input: unknown,
+  options?: ActionOptions,
+): Promise<ActionResult<Saved>> {
+  const result = await saveSwitchesAsSystemAdmin(
+    db,
+    { changes: [input] },
+    options,
+  );
+  return result.ok ? { ...result, data: result.data[0] } : result;
+}
 
 const person = z.object({ memberId: z.uuid() }).strict();
 type Granted = { id: string; name: string; changed: boolean };
