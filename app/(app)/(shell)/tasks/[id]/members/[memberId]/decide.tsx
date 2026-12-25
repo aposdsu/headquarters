@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, couldnt } from "@/lib/utils";
 import {
   actionBar,
   actionBarButton,
@@ -35,10 +35,12 @@ async function run(
   done: string | ((data: Done) => string),
 ): Promise<Result | null> {
   let result: Result | null = null;
+  let failure: unknown = null;
   try {
     result = await within15s(action);
-  } catch {
+  } catch (error) {
     // A dropped or slow request: told below.
+    failure = error;
   }
   if (result?.ok) {
     toast.success(typeof done === "string" ? done : done(result.data));
@@ -46,7 +48,7 @@ async function run(
     toast.error(
       result?.error === "closed"
         ? "This has changed since you opened it. Reload the page to see it."
-        : "Couldn't save the decision. Check your connection and try again.",
+        : couldnt("save the decision", failure),
     );
   }
   return result;

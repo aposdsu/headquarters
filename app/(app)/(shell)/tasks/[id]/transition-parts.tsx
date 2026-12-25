@@ -9,7 +9,7 @@ import { CheckboxRow } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, couldnt } from "@/lib/utils";
 import type { ActionResult } from "@/server/actions/define";
 import type { AccountStep } from "@/server/transitions";
 import { actionBar, actionBarButton, sideButton } from "../../groups/parts";
@@ -19,18 +19,20 @@ import { completeForThem, markStep, tickOff } from "../actions";
 // side's "Tick off my part", and "Complete it for them" for admins and the
 // executive board.
 
-const FAILED = "Couldn't save the step. Try again.";
-const FAILED_FINISH = "Couldn't finish the hand-over. Try again.";
+const FAILED = "save the step";
+const FAILED_FINISH = "finish the hand-over";
 const CLOSED = "This hand-over has closed, so it can't be changed.";
 
 /** Shows a refusal's words, or the general failure. */
 function failed(result: ActionResult<unknown>, general = FAILED) {
   if (result.ok) return;
-  if (refusalOf(result)) toastRefusal(result, general);
+  if (refusalOf(result)) toastRefusal(result, couldnt(general, null));
   else if (result.error === "closed") toast.error(CLOSED);
   else if (result.error === "invalid-input") {
-    toast.error(Object.values(result.fieldErrors).flat()[0] ?? general);
-  } else toast.error(general);
+    toast.error(
+      Object.values(result.fieldErrors).flat()[0] ?? couldnt(general, null),
+    );
+  } else toast.error(couldnt(general, null));
 }
 
 export type StepRow = {
@@ -57,8 +59,8 @@ export function AccountSteps({
     setBusy(row.step);
     try {
       failed(await within15s(markStep({ transitionId, step: row.step, done })));
-    } catch {
-      toast.error(FAILED);
+    } catch (error) {
+      toast.error(couldnt(FAILED, error));
     }
     setBusy(null);
   }
@@ -100,8 +102,8 @@ export function TickOff({
     setBusy(true);
     try {
       failed(await within15s(tickOff({ transitionId })));
-    } catch {
-      toast.error(FAILED);
+    } catch (error) {
+      toast.error(couldnt(FAILED, error));
     }
     setBusy(false);
   }
@@ -165,8 +167,8 @@ export function CompleteForThem({
       if (result.ok) setOpen(false);
       else if (refusalOf(result)) setRefused(refusalOf(result));
       else failed(result, FAILED_FINISH);
-    } catch {
-      toast.error(FAILED_FINISH);
+    } catch (error) {
+      toast.error(couldnt(FAILED_FINISH, error));
     }
     setBusy(false);
   }

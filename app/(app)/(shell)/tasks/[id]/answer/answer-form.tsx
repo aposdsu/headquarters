@@ -19,7 +19,7 @@ import {
 } from "@/lib/unsent-answers";
 import { useHydrated } from "@/lib/use-media";
 import type { UploadSettings } from "@/lib/uploads";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, couldnt } from "@/lib/utils";
 import {
   askedQuestions,
   hasOptions,
@@ -43,7 +43,6 @@ import { FileQuestion, focusControl } from "./file-question";
 // Answers are kept on this device as they're typed, until they're sent.
 // The editor's preview is this same form, which keeps and sends nothing.
 
-const FAILED = "Couldn't send your answers. Try again.";
 const EMPTY = "Answer this question.";
 const UNTITLED_QUESTION = "Untitled question";
 const UNTITLED_SECTION = "Untitled section";
@@ -313,8 +312,8 @@ function Form({
         return;
       }
       throw new Error(result.error);
-    } catch {
-      toast.error(FAILED);
+    } catch (error) {
+      toast.error(couldnt("send your answers", error));
     }
     setSending(false);
   }

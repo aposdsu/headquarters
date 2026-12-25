@@ -13,7 +13,7 @@ import { TYPE } from "@/components/ui/type";
 import { money, moneyText, readMoney } from "@/lib/money";
 import { useRefusedField } from "@/components/use-refused-field";
 import { addDays, dayDate } from "@/lib/term-dates";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, couldnt } from "@/lib/utils";
 import { Affected } from "../../groups/parts";
 import { FormButtons } from "../../members/form-buttons";
 import { setLateFees } from "../actions";
@@ -118,8 +118,8 @@ function OpenLateFeesForm({
         amount: result.fieldErrors.amount?.[0],
         graceDays: result.fieldErrors.graceDays?.[0],
       });
-    } catch {
-      toast.error("Couldn't save the late fees. Try again.");
+    } catch (error) {
+      toast.error(couldnt("save the late fees", error));
     }
     setSaving(false);
   }

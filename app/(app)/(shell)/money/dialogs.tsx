@@ -29,7 +29,7 @@ import { money, moneyText, readMoney } from "@/lib/money";
 import { samePlain } from "@/lib/plain-text";
 import { dayDate } from "@/lib/term-dates";
 import { useOnOpen } from "@/lib/use-on-open";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, couldnt } from "@/lib/utils";
 import type { ActionResult } from "@/server/actions/define";
 import type { PaidToward, PayableCharge } from "@/server/dues";
 import {
@@ -300,8 +300,8 @@ export function PaymentDialog({
         return;
       }
       setErrors(refusals(result));
-    } catch {
-      toast.error("Couldn't save the payment. Try again.");
+    } catch (error) {
+      toast.error(couldnt("save the payment", error));
     }
     setSaving(false);
   }
@@ -589,8 +589,8 @@ export function FeeDialog({
         return;
       }
       setErrors(refusals(result));
-    } catch {
-      toast.error("Couldn't save the fee. Try again.");
+    } catch (error) {
+      toast.error(couldnt("save the fee", error));
     }
     setSaving(false);
   }
@@ -800,8 +800,8 @@ async function removing<T>(
       return false;
     }
     throw new Error(result.error);
-  } catch {
-    toast.error(`Couldn't remove the ${what}. Try again.`);
+  } catch (error) {
+    toast.error(couldnt(`remove the ${what}`, error));
     return false;
   }
 }

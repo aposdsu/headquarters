@@ -20,7 +20,7 @@ import { TYPE } from "@/components/ui/type";
 import { saidKeptFirst } from "@/lib/kept-first";
 import { moneyText, readMoney } from "@/lib/money";
 import { useOnOpen } from "@/lib/use-on-open";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, couldnt } from "@/lib/utils";
 import { createBudget, setBudgetAudience, updateBudget } from "../actions";
 import { refusals, WIDE } from "../dialogs";
 
@@ -176,8 +176,8 @@ export function BudgetDialog({
         return;
       }
       setErrors(refusals(result));
-    } catch {
-      toast.error("Couldn't save the budget. Try again.");
+    } catch (error) {
+      toast.error(couldnt("save the budget", error));
     }
     setSaving(false);
   }

@@ -12,7 +12,7 @@ import { Field, fieldClass } from "@/components/ui/field";
 import { Counter } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
 import { readAmount } from "@/lib/targets";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, couldnt } from "@/lib/utils";
 import type { Kind } from "@/server/requirements";
 import { adjust, unadjust } from "../actions";
 import { amountFigure, amountText } from "../figures";
@@ -140,8 +140,8 @@ export function AdjustDialog({
         amount: result.fieldErrors.amount?.[0],
         reason: result.fieldErrors.reason?.[0],
       });
-    } catch {
-      toast.error("Couldn't save the adjustment. Try again.");
+    } catch (error) {
+      toast.error(couldnt("save the adjustment", error));
     }
     setSaving(false);
   }
@@ -161,8 +161,8 @@ export function AdjustDialog({
       );
       setRemoving(false);
       close();
-    } catch {
-      toast.error("Couldn't remove the adjustment. Try again.");
+    } catch (error) {
+      toast.error(couldnt("remove the adjustment", error));
       setRemoving(false);
     }
   }

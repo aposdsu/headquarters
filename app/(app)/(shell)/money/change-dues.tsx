@@ -18,7 +18,7 @@ import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
 import { money, moneyText, readMoney } from "@/lib/money";
 import { useOnOpen } from "@/lib/use-on-open";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, couldnt } from "@/lib/utils";
 import { changeDues, putBackDues } from "./actions";
 import { Confirm, duesTaskNote } from "./dialogs";
 
@@ -139,8 +139,8 @@ export function ChangeDuesDialog({
           Object.entries(result.fieldErrors).map(([k, v]) => [k, v[0]]),
         ),
       );
-    } catch {
-      toast.error("Couldn't change the dues. Try again.");
+    } catch (error) {
+      toast.error(couldnt("change the dues", error));
     }
     setSaving(false);
   }
@@ -288,8 +288,8 @@ export function DuesChangeMenu({
       if (!result.ok) throw new Error(result.error);
       toast.success(`Put ${member.name}'s ${dues.name} back to ${back}.`);
       setConfirm(false);
-    } catch {
-      toast.error("Couldn't put the dues back. Try again.");
+    } catch (error) {
+      toast.error(couldnt("put the dues back", error));
     }
     setBusy(false);
   }

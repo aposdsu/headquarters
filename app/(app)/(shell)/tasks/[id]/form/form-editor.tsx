@@ -34,7 +34,7 @@ import { StatusLabel } from "@/components/ui/status-label";
 import { Switch } from "@/components/ui/switch";
 import { TYPE } from "@/components/ui/type";
 import { focusField } from "@/lib/focus-field";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, couldnt } from "@/lib/utils";
 import {
   canBranch,
   findLoops,
@@ -81,7 +81,6 @@ type Problems = {
   loop?: { message: string; field: string };
 };
 
-const FAILED = "Couldn't save the form. Try again.";
 const UNTITLED = "Untitled question";
 
 type Removed = Extract<
@@ -327,8 +326,8 @@ function OpenFormEditor({
         return;
       }
       throw new Error(result.error);
-    } catch {
-      toast.error(FAILED);
+    } catch (error) {
+      toast.error(couldnt("save the form", error));
     }
     setSaving(false);
   }

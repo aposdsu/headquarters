@@ -17,7 +17,7 @@ import { TYPE } from "@/components/ui/type";
 import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
 import { saidKeptFirst } from "@/lib/kept-first";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, couldnt } from "@/lib/utils";
 import { Affected, plural } from "../groups/parts";
 import { FormButtons } from "../members/form-buttons";
 import { count, create, describeChange, remove, update } from "./actions";
@@ -52,7 +52,6 @@ const HOW = {
 };
 
 const PICKER = "Search account types, groups, positions and members";
-const FAILED = "Couldn't save the task. Try again.";
 
 /** The action's audience from the picker's ids. */
 function audienceOf(chosen: string[]) {
@@ -206,8 +205,8 @@ function OpenTaskForm({
             setSaving(false);
             return;
           }
-        } catch {
-          toast.error(FAILED);
+        } catch (error) {
+          toast.error(couldnt("save the task", error));
           setSaving(false);
           return;
         }
@@ -265,8 +264,8 @@ function OpenTaskForm({
       } else {
         throw new Error(result.error);
       }
-    } catch {
-      toast.error(FAILED);
+    } catch (error) {
+      toast.error(couldnt("save the task", error));
     }
     setSaving(false);
   }
@@ -534,8 +533,8 @@ function DeleteTask({
       if (!result.ok) throw new Error(result.error);
       toast.success("Task deleted.");
       router.push("/requirements?tab=tasks");
-    } catch {
-      toast.error(`Couldn't delete ${title}. Try again.`);
+    } catch (error) {
+      toast.error(couldnt(`delete ${title}`, error));
       setDeleting(false);
     }
   }

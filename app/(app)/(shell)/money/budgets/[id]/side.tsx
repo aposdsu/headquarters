@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
 import { money } from "@/lib/money";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, couldnt } from "@/lib/utils";
 import { useOnLeave } from "@/lib/use-on-leave";
 import { actionBar, actionBarButton, sideButton } from "../../../groups/parts";
 import { deleteBudget } from "../../actions";
@@ -197,8 +197,8 @@ export function BudgetDelete({
       toast.success("Budget deleted.");
       router.push("/money/budgets");
       return;
-    } catch {
-      toast.error("Couldn't delete the budget. Try again.");
+    } catch (error) {
+      toast.error(couldnt("delete the budget", error));
     }
     setBusy(false);
   }

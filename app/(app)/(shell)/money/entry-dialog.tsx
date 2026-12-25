@@ -14,7 +14,7 @@ import { money, moneyText, readMoney } from "@/lib/money";
 import { samePlain } from "@/lib/plain-text";
 import { dayDate } from "@/lib/term-dates";
 import { useOnOpen } from "@/lib/use-on-open";
-import { within15s } from "@/lib/utils";
+import { within15s, couldnt } from "@/lib/utils";
 import { addEntry, deleteEntry, editEntry } from "./actions";
 import { Confirm, DateInput, refusals, WIDE } from "./dialogs";
 
@@ -130,8 +130,8 @@ export function EntryDialog({
         return;
       }
       setErrors(refusals(result));
-    } catch {
-      toast.error("Couldn't save the entry. Try again.");
+    } catch (error) {
+      toast.error(couldnt("save the entry", error));
     }
     setSaving(false);
   }
@@ -148,8 +148,8 @@ export function EntryDialog({
         return;
       }
       throw new Error(result.error);
-    } catch {
-      toast.error("Couldn't delete the entry. Try again.");
+    } catch (error) {
+      toast.error(couldnt("delete the entry", error));
     }
     setSaving(false);
   }

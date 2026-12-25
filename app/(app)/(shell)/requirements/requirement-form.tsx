@@ -24,7 +24,7 @@ import { focusField } from "@/lib/focus-field";
 import { saidKeptFirst } from "@/lib/kept-first";
 import type { RequirementColor } from "@/lib/requirement-colors";
 import { readAmount, resolveTargets } from "@/lib/targets";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, couldnt } from "@/lib/utils";
 import type { TargetChange } from "@/server/actions/requirements";
 import type { Kind } from "@/server/requirements";
 import {
@@ -283,8 +283,8 @@ function Form({
           setSaving(false);
           return;
         }
-      } catch {
-        toast.error("Couldn't save the requirement. Try again.");
+      } catch (error) {
+        toast.error(couldnt("save the requirement", error));
         setSaving(false);
         return;
       }
@@ -357,8 +357,8 @@ function Form({
       } else {
         throw new Error(result.error);
       }
-    } catch {
-      toast.error("Couldn't save the requirement. Try again.");
+    } catch (error) {
+      toast.error(couldnt("save the requirement", error));
     }
     setSaving(false);
   }
@@ -676,8 +676,8 @@ function DeleteSection({ saved, name }: { saved: Saved; name: string }) {
       });
       if (result.ok) setChanges(result.data);
       else if (!refused(result.error)) throw new Error(result.error);
-    } catch {
-      toast.error(`Couldn't delete ${name}. Try again.`);
+    } catch (error) {
+      toast.error(couldnt(`delete ${name}`, error));
     }
     setLoading(false);
   }
@@ -697,8 +697,8 @@ function DeleteSection({ saved, name }: { saved: Saved; name: string }) {
       leave();
       toast.success(`Deleted ${name}.`);
       router.push("/requirements");
-    } catch {
-      toast.error(`Couldn't delete ${name}. Try again.`);
+    } catch (error) {
+      toast.error(couldnt(`delete ${name}`, error));
       setDeleting(false);
     }
   }

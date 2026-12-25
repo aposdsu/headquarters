@@ -14,7 +14,7 @@ import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
 import { resolveTargets } from "@/lib/targets";
 import { dayDate } from "@/lib/term-dates";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, couldnt } from "@/lib/utils";
 import { useOnLeave } from "@/lib/use-on-leave";
 import { FormButtons } from "../../../members/form-buttons";
 import { Affected } from "../../../groups/parts";
@@ -142,8 +142,8 @@ function OpenDuesForm({
         dueOn: result.fieldErrors.dueOn?.[0],
       });
       focusRefused(result.fieldErrors.dueOn ? "dues-due" : "dues-refused");
-    } catch {
-      toast.error("Couldn't save the dues. Try again.");
+    } catch (error) {
+      toast.error(couldnt("save the dues", error));
     }
     setSaving(false);
   }

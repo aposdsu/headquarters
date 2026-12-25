@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { within15s } from "@/lib/utils";
+import { within15s, couldnt } from "@/lib/utils";
 import { actionBar, actionBarButton } from "../../groups/parts";
 import { tick, untick } from "../actions";
 
@@ -16,18 +16,17 @@ export function MarkDone({ id, done }: { id: string; done: boolean }) {
   const [busy, setBusy] = useState(false);
 
   // The action taken is the opposite of the task's current state.
-  const failure = done
-    ? "Couldn't mark the task not done. Try again."
-    : "Couldn't mark the task done. Try again.";
+  const what = done ? "mark the task not done" : "mark the task done";
 
   async function change() {
     setBusy(true);
     try {
       const result = await within15s((done ? untick : tick)({ id }));
-      if (!result.ok) toast.error(result.error === "closed" ? CLOSED : failure);
+      if (!result.ok)
+        toast.error(result.error === "closed" ? CLOSED : couldnt(what, null));
       else if (!done) toast.success("Marked done.");
-    } catch {
-      toast.error(failure);
+    } catch (error) {
+      toast.error(couldnt(what, error));
     }
     setBusy(false);
   }
