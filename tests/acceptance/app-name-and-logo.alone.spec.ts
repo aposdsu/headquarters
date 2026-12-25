@@ -228,6 +228,17 @@ async function signInPageShows(page: Page, name: string) {
   }).toPass({ timeout: 60_000 });
 }
 
+/** The sign-in page's mark is a picture: its address, how it looks, and its bytes (to tell two pictures apart). */
+async function signInMark(page: Page) {
+  await page.goto("/sign-in");
+  const img = page.locator(".logo-mark img").first();
+  await expect(img).toHaveAttribute("src", /mark-96\.png/);
+  const url = new URL((await img.getAttribute("src"))!, page.url()).href;
+  const look = await lookAt(page, url);
+  const bytes = (await (await page.request.get(url)).body()).toString("base64");
+  return { look, bytes };
+}
+
 async function iconAfterSave(page: Page) {
   await page.goto("/sign-in");
   return lookAt(page, maskable512(page, await manifestOf(page)));
@@ -429,9 +440,12 @@ test("Confirm without a logo the sign-in page and every icon file show the first
     await saveAndSeeToast(page);
 
     await signInPageShows(page, "Zephyr Club");
-    await expect(page.getByText("Z", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("HQ", { exact: true })).toHaveCount(0);
     await shot(page, testInfo, "letter-mark-sign-in");
+    const zMark = await signInMark(page);
+    expect(zMark.look.size).toBe(96);
+    expect(zMark.look.corner).toBe("#aa3311");
+    expect(zMark.look.different, "the sign-in mark draws the letter").toBeGreaterThan(5);
 
     const zIcon = await iconAfterSave(page);
     expect(zIcon.corner).toBe("#aa3311");
@@ -451,7 +465,12 @@ test("Confirm without a logo the sign-in page and every icon file show the first
     await nameField(page).fill("Yonder Club");
     await saveAndSeeToast(page);
     await signInPageShows(page, "Yonder Club");
-    await expect(page.getByText("Y", { exact: true }).first()).toBeVisible();
+    const yMark = await signInMark(page);
+    expect(yMark.look.corner).toBe("#aa3311");
+    expect(yMark.look.different).toBeGreaterThan(5);
+    expect(yMark.bytes, "another first letter draws another mark").not.toBe(
+      zMark.bytes,
+    );
     const yIcon = await iconAfterSave(page);
     expect(yIcon.corner).toBe("#aa3311");
     expect(yIcon.different).toBeGreaterThan(50);
