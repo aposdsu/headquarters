@@ -336,7 +336,7 @@ export function standInService(
         return lines;
       }),
     async report({ id: reportId, chatId, messageId }) {
-      const body = { reportId, messageId, reporterId: me.id };
+      const body = { reportId, messageId, reporterId: me.id, photoId: null };
       const copy = await ask("report", chatId, body);
       if (copy?.found && messageId) reported.add(messageId);
       return copy?.found ?? false;
