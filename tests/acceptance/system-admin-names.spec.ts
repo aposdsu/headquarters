@@ -60,15 +60,8 @@ test("Confirm a new system admin chooses their first and last name with their pa
   try {
     await signInSystemAdmin(context, me.email);
     await page.goto("/system/system-admins");
-    await click(
-      page.getByRole("button", { name: "Add a system admin" }).first(),
-    );
     await page.getByLabel("Email").fill(email);
-    await click(
-      page
-        .getByRole("dialog")
-        .getByRole("button", { name: /^Add( system admin)?$/ }),
-    );
+    await click(page.getByRole("button", { name: "Add", exact: true }));
     await expect(page.getByText(email).first()).toBeVisible();
     const link = (await page.locator("body").innerText()).match(
       /https?:\/\/\S+\/system\/set-up\/[\w-]+/,
@@ -165,7 +158,10 @@ test("Confirm the menu shows the system admin's name and initials, and the accou
       await page.goto(path);
       await expect(accountButton(page, full)).toBeVisible();
       await expect(
-        page.getByText(initialsOf(first, last), { exact: true }).first(),
+        page
+          .getByText(initialsOf(first, last), { exact: true })
+          .filter({ visible: true })
+          .first(),
       ).toBeVisible();
     }
     // Nobody's label is the shared "SA" any more.
@@ -306,6 +302,7 @@ test("Confirm an admin a system admin added says Added by their name and system 
     signIn: true,
   });
   const added = new RegExp(`Added by ${first} ${last}, system admin`);
+  const addedLower = new RegExp(`added by ${first} ${last}, system admin`);
   try {
     await signInSystemAdmin(context, me.email);
     await page.goto("/system/admins");
@@ -324,12 +321,13 @@ test("Confirm an admin a system admin added says Added by their name and system 
     await page.reload();
     await expect(rowFor(page, person.lastName)).toContainText(added);
     await shot(page, testInfo, "system-admins-added-by");
+    // The chapter's tab words it in lowercase after "Admin since <date> ·".
 
     await context.clearCookies();
     await signIn(context, SEEDED.admin);
     await page.goto("/permissions?tab=admins");
     await click(page.getByRole("tab", { name: /^Admins/ }));
-    await expect(rowFor(page, person.lastName)).toContainText(added);
+    await expect(rowFor(page, person.lastName)).toContainText(addedLower);
   } finally {
     await getDb()
       .delete(systemGrants)
