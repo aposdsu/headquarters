@@ -23,6 +23,7 @@ import {
   Forbidden,
   InvalidInput,
   NotFound,
+  parse,
   type Action,
   type ActionOptions,
   type ActionResult,
@@ -67,6 +68,9 @@ const nobodyChosen = (c: Change) =>
     0;
 
 const NOBODY = "Choose at least one person, group, position or account type.";
+
+/** One change sent alone, checked for nobody chosen with the field's words. */
+const alone = change.refine((c) => !nobodyChosen(c), NOBODY);
 
 /** Several switches, saved together or not at all. */
 const changes = z
@@ -155,7 +159,10 @@ async function saveAll(
       throw new InvalidInput(c.name, `${label} stays off. ${notReady}`);
     }
     if (nobodyChosen(c)) {
-      throw new InvalidInput(c.name, NOBODY);
+      throw new InvalidInput(
+        c.name,
+        `${label} can't be saved yet: choose at least one person for it, or pick Off or Everyone.`,
+      );
     }
     saved.push(await save(tx, c, memberId));
   }
@@ -213,6 +220,22 @@ export const saveSwitchesAsSystemAdmin = forgetting(
   }),
 );
 
+/**
+ * One change's answer: what it saved, or, when what was sent is wrong, the
+ * errors by field, as a save of one switch has always answered.
+ */
+function answerFor(
+  result: ActionResult<Saved[]>,
+  input: unknown,
+): ActionResult<Saved> {
+  if (result.ok) return { ...result, data: result.data[0] };
+  if (result.error === "invalid-input" && !result.fieldErrors.terms) {
+    const own = parse(alone, input);
+    if (!own.ok) return own;
+  }
+  return result;
+}
+
 /** One switch, saved the way several are. */
 export async function saveSwitch(
   db: Database,
@@ -220,8 +243,10 @@ export async function saveSwitch(
   input: unknown,
   options?: ActionOptions,
 ): Promise<ActionResult<Saved>> {
-  const result = await saveSwitches(db, actor, { changes: [input] }, options);
-  return result.ok ? { ...result, data: result.data[0] } : result;
+  return answerFor(
+    await saveSwitches(db, actor, { changes: [input] }, options),
+    input,
+  );
 }
 
 /** One switch, saved the way several are, as the system admin. */
@@ -230,12 +255,10 @@ export async function saveSwitchAsSystemAdmin(
   input: unknown,
   options?: ActionOptions,
 ): Promise<ActionResult<Saved>> {
-  const result = await saveSwitchesAsSystemAdmin(
-    db,
-    { changes: [input] },
-    options,
+  return answerFor(
+    await saveSwitchesAsSystemAdmin(db, { changes: [input] }, options),
+    input,
   );
-  return result.ok ? { ...result, data: result.data[0] } : result;
 }
 
 const person = z.object({ memberId: z.uuid() }).strict();
