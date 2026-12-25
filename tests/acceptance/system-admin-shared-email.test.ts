@@ -86,13 +86,15 @@ it("Confirm changing or resetting a member's password leaves a system admin with
   });
 
   const adminSignsIn = async (password: string) =>
-    systemAuth.api.signInEmail({
-      body: { email: EMAIL, password },
-      headers: new Headers({ "x-forwarded-for": `198.51.100.${++ip % 250}` }),
-    }).then(
-      () => true,
-      () => false,
-    );
+    systemAuth.api
+      .signInEmail({
+        body: { email: EMAIL, password },
+        headers: new Headers({ "x-forwarded-for": `198.51.100.${++ip % 250}` }),
+      })
+      .then(
+        () => true,
+        () => false,
+      );
   const memberSignsIn = async (password: string) =>
     (await post("/sign-in/email", { email: EMAIL, password })).status === 200;
   const adminHash = async () =>
