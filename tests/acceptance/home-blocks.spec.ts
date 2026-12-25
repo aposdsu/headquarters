@@ -605,6 +605,73 @@ test("Confirm Move down in a block's More menu changes the page behind at once a
   await dialogOrder(again).toEqual(moved);
 });
 
+/** Holds every save until the test answers it, failed or unanswered. */
+async function holdSaves(page: Page) {
+  const held: ((how: "failed" | "unanswered") => void)[] = [];
+  await page.route("**/*", async (route) => {
+    if (!route.request().headers()["next-action"]) return route.fallback();
+    const how = await new Promise<"failed" | "unanswered">((answer) =>
+      held.push(answer),
+    );
+    if (how === "unanswered") await route.abort("failed");
+    else
+      await route.fulfill({
+        status: 500,
+        contentType: "text/plain",
+        body: "Internal Server Error",
+      });
+  });
+  return {
+    underWay: () => expect.poll(() => held.length).toBe(1),
+    answer: (how: "failed" | "unanswered") => held.shift()!(how),
+  };
+}
+
+test("Confirm a move in Customize home that doesn't save goes back and names the block, in the dialog while it's open and in a toast after it has closed", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await newMember();
+  await signIn(context, s.member.email);
+  await openHome(page);
+  const saves = await holdSaves(page);
+  const dialog = await openCustomize(page);
+
+  await moveWithMenu(page, dialog, "My tasks", "Move down");
+  await saves.underWay();
+  saves.answer("failed");
+  await expect(
+    dialog.getByText("Couldn't move My tasks. Try again.", { exact: true }),
+  ).toBeVisible();
+  await dialogOrder(dialog).toEqual(STARTING);
+  await order(page).toEqual(STARTING);
+  await shot(page, testInfo, "customize-home-move-failed");
+
+  await moveWithMenu(page, dialog, "My tasks", "Move down");
+  await saves.underWay();
+  saves.answer("unanswered");
+  await expect(
+    dialog.getByText(
+      "Couldn't move My tasks. Check your connection and try again.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await dialogOrder(dialog).toEqual(STARTING);
+
+  // Closed before the answer came: the page says so in a toast.
+  await moveWithMenu(page, dialog, "My tasks", "Move down");
+  await saves.underWay();
+  await done(dialog);
+  saves.answer("failed");
+  await expect(
+    page
+      .locator("[data-sonner-toast]")
+      .filter({ hasText: "Couldn't move My tasks. Try again." }),
+  ).toBeVisible();
+  await order(page).toEqual(STARTING);
+  expect(await saved(s.member.id)).toEqual({ order: IDS, hidden: [] });
+});
+
 test("Confirm the handle moves a block with the keyboard: Space picks it up, the arrow keys move it, Space puts it down", async ({
   context,
   page,

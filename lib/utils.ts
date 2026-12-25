@@ -7,6 +7,23 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+/** What `within15s` rejects with when 15 seconds pass. */
+class TimedOut extends Error {
+  constructor() {
+    super("Timed out.");
+  }
+}
+
+/**
+ * Whether a request failed with no answer: offline, a dropped connection, or
+ * 15 seconds passed. A server that answered with an error isn't one, so its
+ * message shouldn't send anyone to check their connection.
+ */
+export function noAnswer(error: unknown) {
+  // The browser's fetch fails with a TypeError when nothing came back.
+  return error instanceof TimedOut || error instanceof TypeError;
+}
+
 /**
  * Rejects after 15 seconds, so a request a person waits on ends in the
  * failed state. When the answer is that nobody is signed in, the page asks
@@ -20,7 +37,7 @@ export function within15s<T>(
 ): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error("Timed out.")), 15_000);
+    timer = setTimeout(() => reject(new TimedOut()), 15_000);
   });
   return Promise.race([request, late])
     .finally(() => clearTimeout(timer))
