@@ -5,7 +5,8 @@ import type { Database } from "../db/index.ts";
 import { accounts, members, sessions, signInMethods } from "../db/schema.ts";
 import { queueGoogleCalendarEmail } from "../email/google-calendar.ts";
 import { queueGoogleSignInEmail } from "../email/google-sign-in.ts";
-import { queueSideEffect, transactionThenDeliver } from "../jobs/outbox.ts";
+import { forgetGoogleCalendar } from "../actions/google-calendar.ts";
+import { transactionThenDeliver } from "../jobs/outbox.ts";
 import { CALENDAR_PROVIDER } from "./member-calendar.ts";
 import { ADDING_SCOPE, addingSwitchedOn, granted } from "./member-copies.ts";
 import { SIGN_IN_PROVIDER } from "./sign-in.ts";
@@ -45,7 +46,7 @@ export async function googleConnected(
   const startedIn = state?.serverContext?.sessionId;
   const undo = () =>
     calendar
-      ? transactionThenDeliver(db, (tx) => forgetCalendarGrant(tx, saved.id))
+      ? transactionThenDeliver(db, (tx) => forgetCalendar(tx, saved.userId))
       : db.delete(signInMethods).where(eq(signInMethods.id, saved.id));
   const kept = await transactionThenDeliver(db, async (tx) => {
     const [account] = await tx
@@ -122,22 +123,28 @@ export async function googleConnected(
 }
 
 /**
- * Deletes a Google Calendar connection that wasn't kept and queues revoking
- * what Google granted for it, so nothing of it stays with Google either.
+ * Forgets a Google Calendar connection that wasn't kept, with everything kept
+ * from it, and queues revoking what Google granted, as Disconnect does.
  */
-async function forgetCalendarGrant(tx: Database, id: string) {
-  const [gone] = await tx
-    .delete(signInMethods)
-    .where(eq(signInMethods.id, id))
-    .returning({
-      refreshToken: signInMethods.refreshToken,
-      accessToken: signInMethods.accessToken,
-    });
-  const token = gone?.refreshToken ?? gone?.accessToken;
-  if (!token) return;
-  await queueSideEffect(tx, {
-    key: `google-calendar-revoke:${id}`,
-    kind: "google-calendar-revoke",
-    payload: { connectionId: id, token },
-  });
+async function forgetCalendar(tx: Database, accountId: string) {
+  const [member] = await tx
+    .select({ id: members.id })
+    .from(members)
+    .where(eq(members.accountId, accountId));
+  if (member) {
+    await forgetGoogleCalendar(
+      tx,
+      { id: member.id, accountId },
+      { mayReconnect: true },
+    );
+  } else {
+    await tx
+      .delete(signInMethods)
+      .where(
+        and(
+          eq(signInMethods.userId, accountId),
+          eq(signInMethods.providerId, CALENDAR_PROVIDER),
+        ),
+      );
+  }
 }
