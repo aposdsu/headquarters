@@ -174,7 +174,11 @@ test("Confirm once an event is cancelled its Carpools page shows the cars, says 
         ),
       ).toBeVisible();
       await expect(MAIN(p.page).getByText(`${d.name}'s car`)).toBeVisible();
-      for (const name of ["Offer to drive", "Take a seat", "Options for your car"]) {
+      for (const name of [
+        "Offer to drive",
+        "Take a seat",
+        "Options for your car",
+      ]) {
         await expect(control(p.page, name)).toHaveCount(0);
       }
     }
