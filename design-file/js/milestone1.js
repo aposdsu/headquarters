@@ -98,7 +98,7 @@
 
   /* ================= Setup checklist ================= */
   var STEPS = [
-    ['Chapter details', 'Your chapter’s name, time zone, color and logo, in Settings.', 'APO · Pacific time', 'Open Settings'],
+    ['Chapter details', 'The app’s name, your time zone, color and logo, in Settings.', 'APO App · Pacific time', 'Open Settings'],
     ['Terms', 'Add the current term with its start and end dates.', 'Spring 2027 · current', 'Add a term'],
     ['Account types', 'The kinds of member you have, such as Potential New Member, Active and Alumni.', 'Potential New Member, Active, Alumni', 'Add account types'],
     ['Groups and positions', 'Your executive board, committees and the positions in each.', '6 groups · 24 positions', 'Add groups'],
@@ -208,15 +208,16 @@
   };
 
   /* ================= App icon ================= */
-  var MONO = '<path d="M127 196H151V245H199V196H223V316H199V267H151V316H127Z"/><path fill-rule="evenodd" d="M249 256a63.5 63.5 0 1 0 127 0a63.5 63.5 0 1 0-127 0ZM274 256a38.5 38.5 0 1 0 77 0a38.5 38.5 0 1 0-77 0Z"/><path d="M334.8 271.2L382.8 319.2L365.2 336.8L317.2 288.8Z"/>';
-  var FAV16 = '<path d="M2 4H4V7H6V4H8V12H6V9H4V12H2Z"/><path fill-rule="evenodd" d="M10 4H14V5H15V11H14V12H10V11H9V5H10ZM11 6V10H13V6Z"/><path d="M12 12H15V13H12Z"/>';
+  // The letter mark: the app name's first letter, its height 50% of the icon (56% at 48px and under).
+  var LETTER = function () { var n = window.DATA && DATA.chapter && DATA.chapter.app || 'App'; return U.esc((n.trim()[0] || 'A').toUpperCase()); };
+  var FONT = '-apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, &quot;Noto Sans&quot;, Helvetica, Arial, sans-serif';
   function icon(size, o) {
     o = o || {};
     var k = o.k || 1, bg = o.bg === undefined ? '#003087' : o.bg;
     return '<svg viewBox="0 0 512 512" width="' + size + '" height="' + size + '" aria-hidden="true">' + (bg ? '<rect width="512" height="512" rx="' + (o.r || 0) * 512 + '" fill="' + bg + '"/>' : '') +
-      '<g fill="#FFFFFF" transform="translate(256 256) scale(' + k + ') translate(-256 -256)">' + MONO + '</g></svg>';
+      '<text x="256" y="256" text-anchor="middle" dominant-baseline="central" fill="#FFFFFF" font-family="' + FONT + '" font-weight="600" font-size="' + Math.round(k > 1 ? 410 : 365) + '">' + LETTER() + '</text></svg>';
   }
-  var fav = function (size) { return '<svg viewBox="0 0 16 16" width="' + size + '" height="' + size + '" shape-rendering="crispEdges" aria-hidden="true"><rect width="16" height="16" rx="3" fill="#003087" shape-rendering="geometricPrecision"/><g fill="#FFFFFF">' + FAV16 + '</g></svg>'; };
+  var fav = function (size) { return '<svg viewBox="0 0 16 16" width="' + size + '" height="' + size + '" shape-rendering="crispEdges" aria-hidden="true"><rect width="16" height="16" rx="3" fill="#003087" shape-rendering="geometricPrecision"/><text x="8" y="8.5" text-anchor="middle" dominant-baseline="central" fill="#FFFFFF" font-family="' + FONT + '" font-weight="700" font-size="15" shape-rendering="geometricPrecision">' + LETTER() + '</text></svg>'; };
   function logo(size, o) { // placeholder uploaded logo: a ring and a building, not any chapter's real logo
     o = o || {};
     var c = o.color || '#003087', k = o.k || 0.7;
@@ -227,17 +228,17 @@
   var cell = function (art, label) { return '<figure class="ai-cell">' + art + '<figcaption class="t-small muted">' + label + '</figcaption></figure>'; };
   function iconsDoc() {
     var k = 1.36, mk = function (s) { return icon(s, { k: k, r: 6 / 28 }); };
-    return '<div class="doc"><h1 class="doc-h1">App icon</h1><p class="doc-lead">The installed app’s icons, favicon and opening screen, made from chapter settings (DESIGN.md › Components › Logo mark and app icon). The HQ monogram is a drawing, not typed letters. APO blue <code>#003087</code>, the app name and the ring-and-building logo are placeholders.</p>' +
-      '<h2 class="doc-h2">The default: HQ monogram on the chapter color</h2><div class="ai-row">' +
+    return '<div class="doc"><h1 class="doc-h1">App icon</h1><p class="doc-lead">The installed app’s icons, favicon and opening screen, made from chapter settings (DESIGN.md › Components › Logo mark and app icon). Without an uploaded logo, the letter mark: the app name’s first letter on the chapter color. APO blue <code>#003087</code>, the app name and the ring-and-building logo are placeholders.</p>' +
+      '<h2 class="doc-h2">The default: the letter mark on the chapter color</h2><div class="ai-row">' +
       cell('<span class="ai-safe">' + icon(192) + '</span>', 'Maskable 512 (shown at 192). The dashed circle is the safe zone.') + cell('<span class="ai-check">' + icon(192, { r: 0.2 }) + '</span>', '“Any” 512: corners 20%, transparent outside') +
       cell('<span class="ai-mono">' + icon(192, { bg: null }) + '</span>', 'Monochrome: white on transparent') + '</div>' +
-      '<h2 class="doc-h2">Every size, at its real size</h2><div class="ai-row ai-sizes">' + cell(icon(180), '180 Apple touch') + cell(mk(48), '48 sign-in') + cell(mk(32), '32 sidebar, favicon') + cell(mk(28), '28 app bar') + cell(fav(16), '16 favicon (pixel drawing)') + '</div>' +
+      '<h2 class="doc-h2">Every size, at its real size</h2><div class="ai-row ai-sizes">' + cell(icon(180), '180 Apple touch') + cell(mk(48), '48 sign-in') + cell(mk(32), '32 sidebar, favicon') + cell(mk(28), '28 app bar') + cell(fav(16), '16 favicon (the letter at 11px, 700)') + '</div>' +
       '<h2 class="doc-h2">On a home screen and a browser tab</h2><div class="ai-row">' +
       '<div class="ai-home l">' + [0, 1, 2, 3, 4].map(function () { return '<i></i>'; }).join('') + '<span>' + icon(56) + '<b>APO App</b></span>' + [0, 1].map(function () { return '<i></i>'; }).join('') + '</div>' +
       '<div class="ai-home d">' + [0, 1, 2, 3, 4].map(function () { return '<i></i>'; }).join('') + '<span>' + icon(56) + '<b>APO App</b></span>' + [0, 1].map(function () { return '<i></i>'; }).join('') + '</div>' +
       '<div class="ai-tabs"><div class="ai-tab l">' + fav(16) + 'Family tree · APO App</div><div class="ai-tab d">' + fav(16) + 'Family tree · APO App</div></div>' +
       '<div class="ai-splash">' + icon(96, { r: 0.2 }) + '<b>APO App</b><small>Opening screen (Android)</small></div></div>' +
-      '<h2 class="doc-h2">With an uploaded logo (placeholder logo)</h2><p class="doc-p">The logo sits on white, never stretched or recolored: 70% of the square for “any” and Apple, 56% for maskable, 86% at 48px and under. The monochrome icon is the logo’s shape in white; a logo with no transparent background falls back to the monogram.</p><div class="ai-row">' +
+      '<h2 class="doc-h2">With an uploaded logo (placeholder logo)</h2><p class="doc-p">The logo sits on white, never stretched or recolored: 70% of the square for “any” and Apple, 56% for maskable, 86% at 48px and under. The monochrome icon is the logo’s shape in white; a logo with no transparent background falls back to the letter.</p><div class="ai-row">' +
       cell('<span class="ai-safe dk">' + logo(192, { k: 0.56 }) + '</span>', 'Maskable') + cell('<span class="ai-check">' + logo(192, { r: 0.2 }) + '</span>', '“Any”') + cell('<span class="ai-mono">' + logo(192, { bg: null, k: 0.56, color: '#FFFFFF' }) + '</span>', 'Monochrome') +
       cell(logo(48, { k: 0.86, r: 6 / 28 }), '48') + cell(logo(28, { k: 0.86, r: 6 / 28 }), '28') + '</div></div>';
   }

@@ -625,3 +625,70 @@ test("Confirm an example key one level down, inside an object and inside an obje
   expect(all).toContain("madeUpInObject");
   expect(all).toContain("madeUpInList");
 });
+
+test("Confirm an example key one level down in a botocore answer, inside a structure and inside a structure in a list, is found when the description lacks it", () => {
+  const description = {
+    operations: {
+      ListThings: {
+        http: { method: "GET", requestUri: "/{Bucket}" },
+        output: { shape: "ListThingsOutput" },
+        errors: [],
+      },
+    },
+    shapes: {
+      ListThingsOutput: {
+        type: "structure",
+        members: {
+          Owner: { shape: "Owner" },
+          Contents: { shape: "ContentList" },
+        },
+      },
+      Owner: { type: "structure", members: { Name: { shape: "Str" } } },
+      ContentList: { type: "list", member: { shape: "Content" } },
+      Content: { type: "structure", members: { Key: { shape: "Str" } } },
+      Str: { type: "string" },
+    },
+  };
+  const manifest = {
+    services: [
+      {
+        name: "r2",
+        page: "docs/services/gmail.md",
+        description: { url: "https://x.test/b", kind: "botocore" },
+        relies: [
+          {
+            what: "list things",
+            method: "GET",
+            path: "/{Bucket}",
+            reads: ["Owner", "Contents"],
+            example: "tests/examples/list.json",
+            exampleAt: "body",
+          },
+        ],
+      },
+    ],
+    rereads: [],
+  };
+  const files = (body: object) => ({
+    "tests/examples/list.json": JSON.stringify({ body }),
+  });
+
+  const clean = run({
+    manifest,
+    descriptions: { r2: description },
+    files: files({ Owner: { Name: "a" }, Contents: [{ Key: "k" }] }),
+  });
+  expect(clean.report!.findings).toEqual([]);
+
+  const { report } = run({
+    manifest,
+    descriptions: { r2: description },
+    files: files({
+      Owner: { Name: "a", MadeUpInObject: 1 },
+      Contents: [{ Key: "k", MadeUpInList: 1 }],
+    }),
+  });
+  const all = report!.findings.map((f) => f.what).join("\n");
+  expect(all).toContain("MadeUpInObject");
+  expect(all).toContain("MadeUpInList");
+});
