@@ -45,10 +45,8 @@ async function loadSwitches(db: Database): Promise<Map<string, Switch>> {
   const hit = cache.get(db);
   if (hit && at - hit.readAt < CACHE_MS) return hit.switches;
 
-  const [rows, audience] = await Promise.all([
-    db.select().from(featureSwitches),
-    db.select().from(featureSwitchAudience),
-  ]);
+  const rows = await db.select().from(featureSwitches);
+  const audience = await db.select().from(featureSwitchAudience);
   const switches = new Map<string, Switch>();
   for (const row of rows) {
     switches.set(row.name, {

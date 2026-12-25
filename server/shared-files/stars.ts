@@ -17,10 +17,8 @@ export async function starredBox(
   db: Database,
   { memberId }: { memberId: string },
 ): Promise<ListItem[]> {
-  const [tree, files] = await Promise.all([
-    loadFolderTree(db, memberId),
-    starredFiles(db, memberId),
-  ]);
+  const tree = await loadFolderTree(db, memberId);
+  const files = await starredFiles(db, memberId);
   const items: ListItem[] = [
     ...[...tree.byId.values()]
       .filter((f) => f.starred || f.starredForEveryone)

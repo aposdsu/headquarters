@@ -66,77 +66,58 @@ export async function loadOfficerTable(
   access: Access,
   viewer: ProfileViewer,
 ): Promise<OfficerTable> {
-  const [roster, fields, { timeZone }] = await Promise.all([
-    loadRoster(db, viewer),
-    listProfileFields(db),
-    getChapterSettings(db),
-  ]);
+  const roster = await loadRoster(db, viewer);
+  const fields = await listProfileFields(db);
+  const { timeZone } = await getChapterSettings(db);
   const ids = roster.members.map((m) => m.id);
-  const [
-    extra,
-    answers,
-    held,
-    positionRows,
-    called,
-    termRows,
-    [view],
-    positionsOn,
-    resetOn,
-    graduationOn,
-    order,
-    filtersOn,
-    saved,
-    reportsOn,
-  ] = await Promise.all([
-    db
-      .select({
-        ...memberNameColumns,
-        accountId: members.accountId,
-        birthdayMonth: members.birthdayMonth,
-        birthdayDay: members.birthdayDay,
-        bouncedAt: members.emailBouncedAt,
-        twoStep: accounts.twoFactorEnabled,
-        lastSignedInAt: accounts.lastSignedInAt,
-      })
-      .from(members)
-      .leftJoin(accounts, eq(accounts.id, members.accountId)),
-    db.select().from(profileAnswers),
-    roster.term && ids.length
-      ? db
-          .select({
-            memberId: positionHolders.memberId,
-            positionId: positionHolders.positionId,
-          })
-          .from(positionHolders)
-          .innerJoin(positions, eq(positions.id, positionHolders.positionId))
-          .where(
-            and(
-              eq(positionHolders.termId, roster.term.id),
-              isNull(positions.deletedAt),
-              inArray(positionHolders.memberId, ids),
-            ),
-          )
-      : [],
-    db
-      .select({ id: positions.id, name: positions.name })
-      .from(positions)
-      .innerJoin(groups, eq(groups.id, positions.groupId))
-      .where(and(isNull(positions.deletedAt), isNull(groups.deletedAt)))
-      .orderBy(positions.name),
-    loadPositionNames(db, { deleted: false }),
-    db.select().from(terms),
-    db
-      .select()
-      .from(officerTableViews)
-      .where(eq(officerTableViews.memberId, access.memberId)),
-    isOn(db, "groups-and-positions", access),
-    isOn(db, "force-password-reset", access),
-    isOn(db, "graduation-order", access),
-    getGraduationOrder(db),
-    isOn(db, "member-filters", access),
-    listSavedFilters(db, access),
-    isOn(db, "reports", access),
-  ]);
+  const extra = await db
+    .select({
+      ...memberNameColumns,
+      accountId: members.accountId,
+      birthdayMonth: members.birthdayMonth,
+      birthdayDay: members.birthdayDay,
+      bouncedAt: members.emailBouncedAt,
+      twoStep: accounts.twoFactorEnabled,
+      lastSignedInAt: accounts.lastSignedInAt,
+    })
+    .from(members)
+    .leftJoin(accounts, eq(accounts.id, members.accountId));
+  const answers = await db.select().from(profileAnswers);
+  const held = await (roster.term && ids.length
+    ? db
+        .select({
+          memberId: positionHolders.memberId,
+          positionId: positionHolders.positionId,
+        })
+        .from(positionHolders)
+        .innerJoin(positions, eq(positions.id, positionHolders.positionId))
+        .where(
+          and(
+            eq(positionHolders.termId, roster.term.id),
+            isNull(positions.deletedAt),
+            inArray(positionHolders.memberId, ids),
+          ),
+        )
+    : []);
+  const positionRows = await db
+    .select({ id: positions.id, name: positions.name })
+    .from(positions)
+    .innerJoin(groups, eq(groups.id, positions.groupId))
+    .where(and(isNull(positions.deletedAt), isNull(groups.deletedAt)))
+    .orderBy(positions.name);
+  const called = await loadPositionNames(db, { deleted: false });
+  const termRows = await db.select().from(terms);
+  const [view] = await db
+    .select()
+    .from(officerTableViews)
+    .where(eq(officerTableViews.memberId, access.memberId));
+  const positionsOn = await isOn(db, "groups-and-positions", access);
+  const resetOn = await isOn(db, "force-password-reset", access);
+  const graduationOn = await isOn(db, "graduation-order", access);
+  const order = await getGraduationOrder(db);
+  const filtersOn = await isOn(db, "member-filters", access);
+  const saved = await listSavedFilters(db, access);
+  const reportsOn = await isOn(db, "reports", access);
   const missing =
     reportsOn && seesProfilesToFix(access) ? await loadMissingFields(db) : null;
 

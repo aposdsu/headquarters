@@ -640,12 +640,10 @@ export const describeAudienceChange = defineRead({
       .from(tasks)
       .where(eq(tasks.id, input.id));
     if (!task) throw new NotFound("That task");
-    const [before, after] = await Promise.all([
-      loadAudience(db, input.id).then((a) =>
-        reachedMembers(db, a, task.termId),
-      ),
-      reachedMembers(db, input.audience, input.termId),
-    ]);
+    const before = await loadAudience(db, input.id).then((a) =>
+      reachedMembers(db, a, task.termId),
+    );
+    const after = await reachedMembers(db, input.audience, input.termId);
     const gain = after.filter((id) => !before.includes(id));
     const lose = before.filter((id) => !after.includes(id));
     const names = await loadMemberNames(db, [...gain, ...lose]);
@@ -844,17 +842,15 @@ export const describeFormChange = defineRead({
   feature: "form-builder",
   run: async ({ db, input }) => {
     const task = await formTask(db, input.taskId);
-    const [saved, submissions] = await Promise.all([
-      db
-        .select()
-        .from(taskQuestions)
-        .where(eq(taskQuestions.taskId, task.id))
-        .orderBy(taskQuestions.position),
-      db
-        .select({ answers: taskSubmissions.answers })
-        .from(taskSubmissions)
-        .where(eq(taskSubmissions.taskId, task.id)),
-    ]);
+    const saved = await db
+      .select()
+      .from(taskQuestions)
+      .where(eq(taskQuestions.taskId, task.id))
+      .orderBy(taskQuestions.position);
+    const submissions = await db
+      .select({ answers: taskSubmissions.answers })
+      .from(taskSubmissions)
+      .where(eq(taskSubmissions.taskId, task.id));
     const sent = submissions.map((s) => s.answers as Answers);
     const uploads = await readUploads(db, sent);
     const removed = questionsLosingAnswers(saved, input.questions)

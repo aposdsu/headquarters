@@ -208,13 +208,13 @@ export async function listEventsToClose(
         )
         .orderBy(asc(eventCredits.position))
     : [];
-  const [requirementsOf, names] = await Promise.all([
-    requirementsById(db, [...new Set(credits.map((c) => c.requirementId))]),
-    loadMemberNames(
-      db,
-      toApprove.flatMap((e) => (e.closedById ? [e.closedById] : [])),
-    ),
+  const requirementsOf = await requirementsById(db, [
+    ...new Set(credits.map((c) => c.requirementId)),
   ]);
+  const names = await loadMemberNames(
+    db,
+    toApprove.flatMap((e) => (e.closedById ? [e.closedById] : [])),
+  );
   const creditOf = (eventId: string) =>
     credits.flatMap((c) => {
       const r = c.eventId === eventId && requirementsOf.get(c.requirementId);

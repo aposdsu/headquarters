@@ -37,6 +37,7 @@ import {
   type MessageLimit,
 } from "./messages/usage.ts";
 import { getStorageUsed } from "./storage/check.ts";
+import { mapInTurn } from "./in-turn.ts";
 
 // The usage alerts: the system admin's choices for each meter, who gets one,
 // and the daily sweep's check of the meters that count emails, background jobs,
@@ -99,16 +100,14 @@ export async function dropFromAlerts(tx: Database, memberId: string) {
 
 /** The addresses the system admin and the advisor get email at. */
 export async function ownerAddresses(db: Database) {
-  const [admins, advisor] = await Promise.all([
-    db
-      .select({ email: accounts.email })
-      .from(accounts)
-      .where(eq(accounts.isSystemAdmin, true)),
-    db
-      .select({ value: chapterSettings.value })
-      .from(chapterSettings)
-      .where(eq(chapterSettings.name, "advisorEmail")),
-  ]);
+  const admins = await db
+    .select({ email: accounts.email })
+    .from(accounts)
+    .where(eq(accounts.isSystemAdmin, true));
+  const advisor = await db
+    .select({ value: chapterSettings.value })
+    .from(chapterSettings)
+    .where(eq(chapterSettings.name, "advisorEmail"));
   return {
     me: admins.map((a) => a.email),
     advisor: advisor.map((a) => a.value),
@@ -259,13 +258,11 @@ const READINGS: Record<
   },
   emails: async (db, at, timeZone) => {
     const today = startOfDay(new TZDate(at, timeZone));
-    return Promise.all(
-      [subDays(today, 1), today].map(async (start) => ({
-        period: format(start, "yyyy-MM-dd"),
-        used: await emailsSentOn(db, start),
-        limit: EMAILS_A_DAY,
-      })),
-    );
+    return mapInTurn([subDays(today, 1), today], async (start) => ({
+      period: format(start, "yyyy-MM-dd"),
+      used: await emailsSentOn(db, start),
+      limit: EMAILS_A_DAY,
+    }));
   },
   // Storage never resets, so it reminds once a month while it's over a level.
   storage: async (db, at, timeZone) => [
@@ -375,10 +372,8 @@ export async function queueAlertOnce(
  */
 export function checkMeterAlerts(): DailyTask {
   return async ({ db, qstash }) => {
-    const [settings, { timeZone }] = await Promise.all([
-      getAlertSettings(db),
-      getChapterSettings(db),
-    ]);
+    const settings = await getAlertSettings(db);
+    const { timeZone } = await getChapterSettings(db);
     let queued = false;
     for (const meter of ["emails", "jobs", "storage", "messages"] as const) {
       const alert = settings[meter];

@@ -41,37 +41,37 @@ export async function loadTree(
 ): Promise<TreeData | null> {
   const sight = await familySight(db, viewer.memberId);
   if (!sight.lines) return null;
-  const [roster, links, gone, named, lines, termRows] = await Promise.all([
-    loadRoster(db, viewer),
-    db
-      .select({
-        bigId: familyLinks.bigId,
-        littleId: familyLinks.littleId,
-        official: familyLinks.official,
-      })
-      .from(familyLinks)
-      .orderBy(familyLinks.seq),
-    linkedButGone(db),
-    db
-      .select({ id: families.id, name: families.name })
-      .from(families)
-      .orderBy(asc(families.name)),
-    db.select().from(lineFamilies),
-    db.select({ name: terms.name, startsOn: terms.startsOn }).from(terms),
-  ]);
+  const roster = await loadRoster(db, viewer);
+  const links = await db
+    .select({
+      bigId: familyLinks.bigId,
+      littleId: familyLinks.littleId,
+      official: familyLinks.official,
+    })
+    .from(familyLinks)
+    .orderBy(familyLinks.seq);
+  const gone = await linkedButGone(db);
+  const named = await db
+    .select({ id: families.id, name: families.name })
+    .from(families)
+    .orderBy(asc(families.name));
+  const lines = await db.select().from(lineFamilies);
+  const termRows = await db
+    .select({ name: terms.name, startsOn: terms.startsOn })
+    .from(terms);
   const starts = new Map(termRows.map((t) => [t.name, t.startsOn]));
   const startOf = (pnmClass: string | null) =>
     pnmClass ? classStart(pnmClass, starts) : null;
-  const [classOf, mayOpen] = gone.length
-    ? await Promise.all([
-        loadDetails(
-          db,
-          null,
-          gone.map((m) => m.id),
-        ),
-        loadAccess(db, viewer.memberId).then((a) => mayOpenRemoved(db, a)),
-      ])
-    : [];
+  const classOf = gone.length
+    ? await loadDetails(
+        db,
+        null,
+        gone.map((m) => m.id),
+      )
+    : undefined;
+  const mayOpen = gone.length
+    ? await mayOpenRemoved(db, await loadAccess(db, viewer.memberId))
+    : undefined;
   const here: Unplaced[] = roster.members.map((m) => ({
     id: m.id,
     name: m.name,
@@ -170,18 +170,18 @@ export async function profileFamily(
 ): Promise<ProfileFamily | null> {
   const sight = await familySight(db, viewerId);
   if (!sight.families && !sight.lines) return null;
-  const [links, named, lines] = await Promise.all([
-    db
-      .select({
-        bigId: familyLinks.bigId,
-        littleId: familyLinks.littleId,
-        official: familyLinks.official,
-      })
-      .from(familyLinks)
-      .orderBy(familyLinks.seq),
-    db.select({ id: families.id, name: families.name }).from(families),
-    db.select().from(lineFamilies),
-  ]);
+  const links = await db
+    .select({
+      bigId: familyLinks.bigId,
+      littleId: familyLinks.littleId,
+      official: familyLinks.official,
+    })
+    .from(familyLinks)
+    .orderBy(familyLinks.seq);
+  const named = await db
+    .select({ id: families.id, name: families.name })
+    .from(families);
+  const lines = await db.select().from(lineFamilies);
   const ids = [memberId, ...links.flatMap((l) => [l.bigId, l.littleId])];
   const names = await loadNamesOrFormer(db, ids);
   const index = indexTree({
@@ -224,21 +224,19 @@ export async function loadMemberFamilies(
   viewerId: string,
 ): Promise<MemberFamilies | null> {
   if (!(await familySight(db, viewerId)).families) return null;
-  const [links, named, lines] = await Promise.all([
-    db
-      .select({
-        bigId: familyLinks.bigId,
-        littleId: familyLinks.littleId,
-        official: familyLinks.official,
-      })
-      .from(familyLinks)
-      .orderBy(familyLinks.seq),
-    db
-      .select({ id: families.id, name: families.name })
-      .from(families)
-      .orderBy(asc(families.name)),
-    db.select().from(lineFamilies),
-  ]);
+  const links = await db
+    .select({
+      bigId: familyLinks.bigId,
+      littleId: familyLinks.littleId,
+      official: familyLinks.official,
+    })
+    .from(familyLinks)
+    .orderBy(familyLinks.seq);
+  const named = await db
+    .select({ id: families.id, name: families.name })
+    .from(families)
+    .orderBy(asc(families.name));
+  const lines = await db.select().from(lineFamilies);
   const index = indexTree({
     // Everyone linked, so a line stays whole through someone who isn't listed.
     people: [

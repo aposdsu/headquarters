@@ -581,25 +581,18 @@ export const checkInScreen = defineRead({
     const row = await checkInRow(db, input.eventId);
     if (!row) throw new NotFound("That event");
     const at = now();
-    const [{ timeZone }, settings, checkIns, signUps] = await Promise.all([
-      getChapterSettings(db),
-      getCheckInSettings(db),
-      listCheckIns(db, row.id),
-      db
-        .select({ memberId: eventSignUps.memberId })
-        .from(eventSignUps)
-        .where(
-          and(
-            eq(eventSignUps.eventId, row.id),
-            isNull(eventSignUps.cancelledAt),
-          ),
-        ),
-    ]);
+    const { timeZone } = await getChapterSettings(db);
+    const settings = await getCheckInSettings(db);
+    const checkIns = await listCheckIns(db, row.id);
+    const signUps = await db
+      .select({ memberId: eventSignUps.memberId })
+      .from(eventSignUps)
+      .where(
+        and(eq(eventSignUps.eventId, row.id), isNull(eventSignUps.cancelledAt)),
+      );
     const ids = checkIns.map((c) => c.memberId);
-    const [names, photos] = await Promise.all([
-      loadMemberNames(db, ids),
-      loadPhotoUrls(db, ids, "small"),
-    ]);
+    const names = await loadMemberNames(db, ids);
+    const photos = await loadPhotoUrls(db, ids, "small");
     const window = windowOf(row, at);
     const clock = (d: Date) => formatChapterTime(d, timeZone, "h:mm a");
     // The code shows while check-in is open, once the screen has said where

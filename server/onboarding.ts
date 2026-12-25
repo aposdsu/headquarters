@@ -100,13 +100,11 @@ export async function loadOnboarding(
   if (!row) return null;
   const { member, email } = row;
   if (!member.onboardingStep) return null;
-  const [fields, answers] = await Promise.all([
-    detailFields(db),
-    db
-      .select({ fieldId: profileAnswers.fieldId, value: profileAnswers.value })
-      .from(profileAnswers)
-      .where(eq(profileAnswers.memberId, memberId)),
-  ]);
+  const fields = await detailFields(db);
+  const answers = await db
+    .select({ fieldId: profileAnswers.fieldId, value: profileAnswers.value })
+    .from(profileAnswers)
+    .where(eq(profileAnswers.memberId, memberId));
   const answered = new Map(answers.map((a) => [a.fieldId, a.value]));
   const birthday =
     member.birthdayMonth && member.birthdayDay

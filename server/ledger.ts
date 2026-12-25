@@ -115,39 +115,37 @@ export async function listLedger(
     to ? lte(ledgerEntries.enteredOn, to) : undefined,
     filters.category ? eq(ledgerEntries.category, filters.category) : undefined,
   );
-  const [rows, [totals]] = await Promise.all([
-    db
-      .select({
-        id: ledgerEntries.id,
-        direction: ledgerEntries.direction,
-        amountCents: ledgerEntries.cents,
-        date: ledgerEntries.enteredOn,
-        category: ledgerEntries.category,
-        note: ledgerEntries.note,
-        recordedById: ledgerEntries.recordedByMemberId,
-        budgetId: ledgerEntries.budgetId,
-        positionId: budgets.positionId,
-        budgetName: sql<
-          string | null
-        >`coalesce(${groups.name}, ${positions.name}, ${budgets.name})`,
-      })
-      .from(ledgerEntries)
-      .leftJoin(budgets, eq(budgets.id, ledgerEntries.budgetId))
-      .leftJoin(groups, eq(groups.id, budgets.groupId))
-      .leftJoin(positions, eq(positions.id, budgets.positionId))
-      .where(where)
-      .orderBy(...ordered(filters.sort ?? "date"))
-      .limit(filters.limit ?? Number.MAX_SAFE_INTEGER)
-      .offset(filters.offset ?? 0),
-    db
-      .select({
-        count: sql<number>`count(*)::int`,
-        inCents: sql<number>`coalesce(sum(${ledgerEntries.cents}) filter (where ${ledgerEntries.direction} = 'in'), 0)::int`,
-        outCents: sql<number>`coalesce(sum(${ledgerEntries.cents}) filter (where ${ledgerEntries.direction} = 'out'), 0)::int`,
-      })
-      .from(ledgerEntries)
-      .where(where),
-  ]);
+  const rows = await db
+    .select({
+      id: ledgerEntries.id,
+      direction: ledgerEntries.direction,
+      amountCents: ledgerEntries.cents,
+      date: ledgerEntries.enteredOn,
+      category: ledgerEntries.category,
+      note: ledgerEntries.note,
+      recordedById: ledgerEntries.recordedByMemberId,
+      budgetId: ledgerEntries.budgetId,
+      positionId: budgets.positionId,
+      budgetName: sql<
+        string | null
+      >`coalesce(${groups.name}, ${positions.name}, ${budgets.name})`,
+    })
+    .from(ledgerEntries)
+    .leftJoin(budgets, eq(budgets.id, ledgerEntries.budgetId))
+    .leftJoin(groups, eq(groups.id, budgets.groupId))
+    .leftJoin(positions, eq(positions.id, budgets.positionId))
+    .where(where)
+    .orderBy(...ordered(filters.sort ?? "date"))
+    .limit(filters.limit ?? Number.MAX_SAFE_INTEGER)
+    .offset(filters.offset ?? 0);
+  const [totals] = await db
+    .select({
+      count: sql<number>`count(*)::int`,
+      inCents: sql<number>`coalesce(sum(${ledgerEntries.cents}) filter (where ${ledgerEntries.direction} = 'in'), 0)::int`,
+      outCents: sql<number>`coalesce(sum(${ledgerEntries.cents}) filter (where ${ledgerEntries.direction} = 'out'), 0)::int`,
+    })
+    .from(ledgerEntries)
+    .where(where);
   const called = rows.some((r) => r.positionId)
     ? await loadPositionNames(db)
     : null;

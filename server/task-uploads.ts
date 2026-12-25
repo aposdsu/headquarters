@@ -203,10 +203,8 @@ export async function readUploads(
 export async function sweepTaskUploads(
   db: Database,
 ): Promise<{ deleted: number }> {
-  const [files, today] = await Promise.all([
-    db.select().from(storedFiles).where(live),
-    taskToday(db),
-  ]);
+  const files = await db.select().from(storedFiles).where(live);
+  const today = await taskToday(db);
   if (!files.length) return { deleted: 0 };
   const taskIdOf = (belongsToId: string) => belongsToId.split(":")[0]!;
   const rows = await db

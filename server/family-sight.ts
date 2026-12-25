@@ -62,7 +62,8 @@ export async function pnmSightFor(
   ) {
     return null;
   }
-  const [shown, types] = await Promise.all([whatPnmsSee(db), pnmTypes(db)]);
+  const shown = await whatPnmsSee(db);
+  const types = await pnmTypes(db);
   return { ...shown, statuses: types.map((t) => t.name) };
 }
 
@@ -128,10 +129,8 @@ async function isPnm(db: Database, memberId: string): Promise<boolean> {
     .where(eq(memberAccountTypes.memberId, memberId))
     .orderBy(asc(terms.startsOn));
   if (statuses.length === 0) return false;
-  const [term, { timeZone }] = await Promise.all([
-    termForToday(db),
-    getChapterSettings(db),
-  ]);
+  const term = await termForToday(db);
+  const { timeZone } = await getChapterSettings(db);
   const today = chapterToday(timeZone);
   const status =
     statuses.find((s) => s.termId === term?.id) ??

@@ -164,34 +164,34 @@ async function eventsSeen(
   ids: string[],
 ): Promise<Map<string, string>> {
   if (ids.length === 0) return new Map();
-  const [rows, chairs, onCalendar, audiences, theirs] = await Promise.all([
-    db
-      .select({
-        id: events.id,
-        title: events.title,
-        whoCanSee: events.whoCanSee,
-        organiserId: events.organiserMemberId,
-        ...suggestionColumns,
-      })
-      .from(events)
-      .where(inArray(events.id, ids)),
-    db
-      .select({ eventId: eventChairs.eventId, memberId: eventChairs.memberId })
-      .from(eventChairs)
-      .where(inArray(eventChairs.eventId, ids)),
-    eventsWithCalendar(db).where(inArray(events.id, ids)),
-    loadCalendarAudiences(db),
-    db
-      .select({ eventId: eventSignUps.eventId })
-      .from(eventSignUps)
-      .where(
-        and(
-          inArray(eventSignUps.eventId, ids),
-          eq(eventSignUps.memberId, viewer.memberId),
-          isNull(eventSignUps.cancelledAt),
-        ),
+  const rows = await db
+    .select({
+      id: events.id,
+      title: events.title,
+      whoCanSee: events.whoCanSee,
+      organiserId: events.organiserMemberId,
+      ...suggestionColumns,
+    })
+    .from(events)
+    .where(inArray(events.id, ids));
+  const chairs = await db
+    .select({ eventId: eventChairs.eventId, memberId: eventChairs.memberId })
+    .from(eventChairs)
+    .where(inArray(eventChairs.eventId, ids));
+  const onCalendar = await eventsWithCalendar(db).where(
+    inArray(events.id, ids),
+  );
+  const audiences = await loadCalendarAudiences(db);
+  const theirs = await db
+    .select({ eventId: eventSignUps.eventId })
+    .from(eventSignUps)
+    .where(
+      and(
+        inArray(eventSignUps.eventId, ids),
+        eq(eventSignUps.memberId, viewer.memberId),
+        isNull(eventSignUps.cancelledAt),
       ),
-  ]);
+    );
   const calendarOf = new Map(onCalendar.map((c) => [c.eventId, c.calendarId]));
   const signedUp = new Set(theirs.map((s) => s.eventId));
   return new Map(

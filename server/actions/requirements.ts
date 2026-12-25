@@ -478,24 +478,22 @@ export const deleteRequirement = defineAction({
  * the main requirement of, which block deleting it: an event always has one.
  */
 async function eventCounts(db: Database, requirementId: string) {
-  const [[all], [upcoming]] = await Promise.all([
-    db
-      .select({ n: countDistinct(eventCredits.eventId) })
-      .from(eventCredits)
-      .where(eq(eventCredits.requirementId, requirementId)),
-    db
-      .select({ n: count() })
-      .from(eventCredits)
-      .innerJoin(events, eq(events.id, eventCredits.eventId))
-      .where(
-        and(
-          eq(eventCredits.requirementId, requirementId),
-          eq(eventCredits.kind, "attending"),
-          eq(eventCredits.position, 0),
-          gt(events.endsAt, now()),
-        ),
+  const [all] = await db
+    .select({ n: countDistinct(eventCredits.eventId) })
+    .from(eventCredits)
+    .where(eq(eventCredits.requirementId, requirementId));
+  const [upcoming] = await db
+    .select({ n: count() })
+    .from(eventCredits)
+    .innerJoin(events, eq(events.id, eventCredits.eventId))
+    .where(
+      and(
+        eq(eventCredits.requirementId, requirementId),
+        eq(eventCredits.kind, "attending"),
+        eq(eventCredits.position, 0),
+        gt(events.endsAt, now()),
       ),
-  ]);
+    );
   return { events: all!.n, upcomingMainEvents: upcoming!.n };
 }
 
@@ -665,10 +663,8 @@ export const describeTargetChange = defineRead({
       if (error instanceof InvalidInput) return { members: 0, changes: [] };
       throw error;
     }
-    const [types, before] = await Promise.all([
-      chapterTypes(db),
-      ownTargets(db, input.id, term.id),
-    ]);
+    const types = await chapterTypes(db);
+    const before = await ownTargets(db, input.id, term.id);
     const changed = types.filter((t) =>
       kindChanges
         ? before.has(t.id) || after.has(t.id)

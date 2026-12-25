@@ -61,10 +61,8 @@ export async function homeBlocks(
   db: Database,
   access: Access,
 ): Promise<HomeBlock[]> {
-  const [customizing, menu] = await Promise.all([
-    isOn(db, "home-page", access),
-    getMenuSettings(db),
-  ]);
+  const customizing = await isOn(db, "home-page", access);
+  const menu = await getMenuSettings(db);
   const available: HomeBlockId[] = [];
   for (const { id, feature, page } of HOME_BLOCKS) {
     const hiddenByChapter =

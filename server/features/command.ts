@@ -50,11 +50,9 @@ type Found = { kind: Named; id: string; name: string };
 
 /** Every switch in the code's order, with its state, audience and last change. */
 export async function listSwitches(db: Database): Promise<SwitchRow[]> {
-  const [rows, audience, changers] = await Promise.all([
-    db.select().from(featureSwitches),
-    loadAudience(db),
-    db.select(memberNameColumns).from(members),
-  ]);
+  const rows = await db.select().from(featureSwitches);
+  const audience = await loadAudience(db);
+  const changers = await db.select(memberNameColumns).from(members);
   const byName = new Map(rows.map((r) => [r.name, r]));
   const changerName = new Map(changers.map((m) => [m.id, memberName(m)]));
   return FEATURES.map((f) => {

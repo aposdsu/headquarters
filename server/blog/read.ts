@@ -210,20 +210,18 @@ async function toCards(
   db: Database,
   rows: { post: BlogPost; author: AuthorRow }[],
 ): Promise<PostCard[]> {
-  const [author, links, categories] = await Promise.all([
-    authorsOf(
-      db,
-      rows.map((r) => r.author),
-    ),
-    imageLinks(
-      db,
-      rows.map((r) => r.post.coverFileId),
-    ),
-    categoriesOf(
-      db,
-      rows.map((r) => r.post.id),
-    ),
-  ]);
+  const author = await authorsOf(
+    db,
+    rows.map((r) => r.author),
+  );
+  const links = await imageLinks(
+    db,
+    rows.map((r) => r.post.coverFileId),
+  );
+  const categories = await categoriesOf(
+    db,
+    rows.map((r) => r.post.id),
+  );
   return rows.map(({ post, author: by }) => ({
     id: post.id,
     title: post.title,
@@ -317,18 +315,16 @@ export async function listBlogPosts(
         ? [desc(views), ...newest]
         : newest;
   const start = Math.max(0, Number.parseInt(query.after ?? "", 10) || 0);
-  const [rows, [count]] = await Promise.all([
-    posts(db)
-      .where(where)
-      .orderBy(...order)
-      .limit(POSTS_PER_BATCH)
-      .offset(start),
-    db
-      .select({ total: sql<number>`count(*)::int` })
-      .from(blogPosts)
-      .innerJoin(members, eq(members.id, blogPosts.authorMemberId))
-      .where(where),
-  ]);
+  const rows = await posts(db)
+    .where(where)
+    .orderBy(...order)
+    .limit(POSTS_PER_BATCH)
+    .offset(start);
+  const [count] = await db
+    .select({ total: sql<number>`count(*)::int` })
+    .from(blogPosts)
+    .innerJoin(members, eq(members.id, blogPosts.authorMemberId))
+    .where(where);
   const end = start + rows.length;
   const total = count!.total;
   return {
@@ -448,16 +444,16 @@ export async function listWaiting(db: Database): Promise<WaitingRow[]> {
 
 /** The counters on the Your drafts and Waiting for approval tabs. */
 export async function countTabs(db: Database, access: Access) {
-  const [drafts, waiting] = await Promise.all([
-    db.$count(
-      blogPosts,
-      and(
-        eq(blogPosts.authorMemberId, access.memberId),
-        or(ne(blogPosts.state, "published"), isNotNull(blogPosts.pendingEdit)),
-      ),
+  const drafts = await db.$count(
+    blogPosts,
+    and(
+      eq(blogPosts.authorMemberId, access.memberId),
+      or(ne(blogPosts.state, "published"), isNotNull(blogPosts.pendingEdit)),
     ),
-    isPublisher(access) ? db.$count(blogPosts, waitingPosts) : null,
-  ]);
+  );
+  const waiting = await (isPublisher(access)
+    ? db.$count(blogPosts, waitingPosts)
+    : null);
   return { drafts, waiting };
 }
 
@@ -534,15 +530,13 @@ export async function getAuthor(db: Database, access: Access, id: string) {
     .from(members)
     .where(eq(members.id, id));
   if (!row || row.deletedAt) return null;
-  const [photos, fields, memberSince, published] = await Promise.all([
-    loadPhotoUrls(db, [id], "small"),
-    readProfileFields(db, access.memberId, id),
-    joinedTerm(db, id, row.createdAt),
-    db.$count(
-      blogPosts,
-      and(eq(blogPosts.authorMemberId, id), eq(blogPosts.state, "published")),
-    ),
-  ]);
+  const photos = await loadPhotoUrls(db, [id], "small");
+  const fields = await readProfileFields(db, access.memberId, id);
+  const memberSince = await joinedTerm(db, id, row.createdAt);
+  const published = await db.$count(
+    blogPosts,
+    and(eq(blogPosts.authorMemberId, id), eq(blogPosts.state, "published")),
+  );
   return {
     id,
     name: memberName(row),
@@ -611,28 +605,28 @@ export async function getBlogPost(
   const changes =
     (own || publisher) && post.pendingSubmittedAt ? post.pendingEdit : null;
   const shown = changes ?? post;
-  const [author, links, categories, counts, likes, liked, comments] =
-    await Promise.all([
-      authorsOf(db, [row.author]),
-      imageLinks(db, [shown.coverFileId, ...richTextFileIds(shown.body)]),
-      changes
-        ? listCategories(db).then((all) =>
-            all.filter((c) => changes.categoryIds.includes(c.id)),
-          )
-        : categoriesOf(db, [post.id]).then((m) => m.get(post.id) ?? []),
-      own || publisher
-        ? db.$count(blogPostViews, eq(blogPostViews.postId, post.id))
-        : null,
-      db.$count(blogLikes, eq(blogLikes.postId, post.id)),
-      db.$count(
-        blogLikes,
-        and(
-          eq(blogLikes.postId, post.id),
-          eq(blogLikes.memberId, access.memberId),
-        ),
-      ),
-      db.$count(blogComments, eq(blogComments.postId, post.id)),
-    ]);
+  const author = await authorsOf(db, [row.author]);
+  const links = await imageLinks(db, [
+    shown.coverFileId,
+    ...richTextFileIds(shown.body),
+  ]);
+  const categories = await (changes
+    ? listCategories(db).then((all) =>
+        all.filter((c) => changes.categoryIds.includes(c.id)),
+      )
+    : categoriesOf(db, [post.id]).then((m) => m.get(post.id) ?? []));
+  const counts = await (own || publisher
+    ? db.$count(blogPostViews, eq(blogPostViews.postId, post.id))
+    : null);
+  const likes = await db.$count(blogLikes, eq(blogLikes.postId, post.id));
+  const liked = await db.$count(
+    blogLikes,
+    and(eq(blogLikes.postId, post.id), eq(blogLikes.memberId, access.memberId)),
+  );
+  const comments = await db.$count(
+    blogComments,
+    eq(blogComments.postId, post.id),
+  );
   const waitingSince =
     own || publisher
       ? (post.pendingSubmittedAt ??
@@ -702,7 +696,8 @@ export async function getNeighbours(db: Database, id: string) {
       .limit(1);
     return found ?? null;
   };
-  const [previous, next] = await Promise.all([beside(false), beside(true)]);
+  const previous = await beside(false);
+  const next = await beside(true);
   return { previous, next };
 }
 
@@ -880,45 +875,43 @@ export async function listVersions(
 
 /** Chapter settings › Blog: the categories with their counts, and the website's files. */
 export async function getBlogSettings(db: Database) {
-  const [categories, publicPosts, [list], failed] = await Promise.all([
-    db
-      .select({
-        id: blogCategories.id,
-        name: blogCategories.name,
-        sortOrder: blogCategories.sortOrder,
-        posts: count(blogPosts.id),
-      })
-      .from(blogCategories)
-      .leftJoin(
-        blogPostCategories,
-        eq(blogPostCategories.categoryId, blogCategories.id),
-      )
-      .leftJoin(
-        blogPosts,
-        and(
-          eq(blogPosts.id, blogPostCategories.postId),
-          eq(blogPosts.state, "published"),
-        ),
-      )
-      .groupBy(blogCategories.id)
-      .orderBy(asc(blogCategories.sortOrder), asc(blogCategories.name)),
-    db.$count(
+  const categories = await db
+    .select({
+      id: blogCategories.id,
+      name: blogCategories.name,
+      sortOrder: blogCategories.sortOrder,
+      posts: count(blogPosts.id),
+    })
+    .from(blogCategories)
+    .leftJoin(
+      blogPostCategories,
+      eq(blogPostCategories.categoryId, blogCategories.id),
+    )
+    .leftJoin(
       blogPosts,
-      and(eq(blogPosts.state, "published"), eq(blogPosts.readers, "public")),
-    ),
-    db
-      .select({ at: storedFiles.confirmedAt })
-      .from(storedFiles)
-      .where(eq(storedFiles.key, POST_LIST_KEY)),
-    db.$count(
-      outbox,
       and(
-        eq(outbox.kind, REBUILD_KIND),
-        isNull(outbox.doneAt),
-        gt(outbox.attempts, 0),
+        eq(blogPosts.id, blogPostCategories.postId),
+        eq(blogPosts.state, "published"),
       ),
+    )
+    .groupBy(blogCategories.id)
+    .orderBy(asc(blogCategories.sortOrder), asc(blogCategories.name));
+  const publicPosts = await db.$count(
+    blogPosts,
+    and(eq(blogPosts.state, "published"), eq(blogPosts.readers, "public")),
+  );
+  const [list] = await db
+    .select({ at: storedFiles.confirmedAt })
+    .from(storedFiles)
+    .where(eq(storedFiles.key, POST_LIST_KEY));
+  const failed = await db.$count(
+    outbox,
+    and(
+      eq(outbox.kind, REBUILD_KIND),
+      isNull(outbox.doneAt),
+      gt(outbox.attempts, 0),
     ),
-  ]);
+  );
   return {
     categories,
     publicPosts,
@@ -934,22 +927,23 @@ export async function blogImpact(
   db: Database,
   memberId: string,
 ): Promise<BlogImpact> {
-  const [drafts, published, comments] = await Promise.all([
-    db.$count(
-      blogPosts,
-      and(
-        eq(blogPosts.authorMemberId, memberId),
-        ne(blogPosts.state, "published"),
-      ),
+  const drafts = await db.$count(
+    blogPosts,
+    and(
+      eq(blogPosts.authorMemberId, memberId),
+      ne(blogPosts.state, "published"),
     ),
-    db.$count(
-      blogPosts,
-      and(
-        eq(blogPosts.authorMemberId, memberId),
-        eq(blogPosts.state, "published"),
-      ),
+  );
+  const published = await db.$count(
+    blogPosts,
+    and(
+      eq(blogPosts.authorMemberId, memberId),
+      eq(blogPosts.state, "published"),
     ),
-    db.$count(blogComments, eq(blogComments.authorMemberId, memberId)),
-  ]);
+  );
+  const comments = await db.$count(
+    blogComments,
+    eq(blogComments.authorMemberId, memberId),
+  );
   return { drafts, stays: published + comments > 0 };
 }

@@ -39,12 +39,10 @@ export async function checkJobs(
 
 /** Work whose time has come and that hasn't been carried out. */
 export async function countJobsWaiting(db: Database): Promise<number> {
-  const [due, queued] = await Promise.all([
-    db.$count(
-      scheduledJob,
-      and(isNull(scheduledJob.queuedAt), lte(scheduledJob.runAt, now())),
-    ),
-    db.$count(outbox, isNull(outbox.doneAt)),
-  ]);
+  const due = await db.$count(
+    scheduledJob,
+    and(isNull(scheduledJob.queuedAt), lte(scheduledJob.runAt, now())),
+  );
+  const queued = await db.$count(outbox, isNull(outbox.doneAt));
   return due + queued;
 }

@@ -33,52 +33,49 @@ export async function loadTimeline(
     .from(members)
     .where(eq(members.id, memberId));
   if (!member) return null;
-  const [{ timeZone }, allTerms, current, types, held, ended, notes, given] =
-    await Promise.all([
-      getChapterSettings(db),
-      db.select().from(terms).orderBy(asc(terms.startsOn)),
-      termForToday(db),
-      db
-        .select({
-          termId: memberAccountTypes.termId,
-          changedOn: memberAccountTypeChanges.changedOn,
-          name: accountTypes.name,
-        })
-        .from(memberAccountTypes)
-        .innerJoin(
-          accountTypes,
-          eq(accountTypes.id, memberAccountTypes.accountTypeId),
-        )
-        .leftJoin(
-          memberAccountTypeChanges,
-          and(
-            eq(memberAccountTypeChanges.memberId, memberAccountTypes.memberId),
-            eq(memberAccountTypeChanges.termId, memberAccountTypes.termId),
-          ),
-        )
-        .where(eq(memberAccountTypes.memberId, memberId)),
-      // Positions and groups since deleted still show: they were held.
-      db
-        .select({
-          termId: positionHolders.termId,
-          name: positions.name,
-          group: groups.name,
-        })
-        .from(positionHolders)
-        .innerJoin(positions, eq(positions.id, positionHolders.positionId))
-        .innerJoin(groups, eq(groups.id, positions.groupId))
-        .where(eq(positionHolders.memberId, memberId))
-        .orderBy(asc(groups.name), asc(positions.name)),
-      endedHoldingsOf(db, memberId),
-      viewer.managesRoster
-        ? db
-            .select()
-            .from(memberNotes)
-            .where(eq(memberNotes.memberId, memberId))
-            .orderBy(desc(memberNotes.createdAt))
-        : [],
-      givenPnmClasses(db, [memberId]),
-    ]);
+  const { timeZone } = await getChapterSettings(db);
+  const allTerms = await db.select().from(terms).orderBy(asc(terms.startsOn));
+  const current = await termForToday(db);
+  const types = await db
+    .select({
+      termId: memberAccountTypes.termId,
+      changedOn: memberAccountTypeChanges.changedOn,
+      name: accountTypes.name,
+    })
+    .from(memberAccountTypes)
+    .innerJoin(
+      accountTypes,
+      eq(accountTypes.id, memberAccountTypes.accountTypeId),
+    )
+    .leftJoin(
+      memberAccountTypeChanges,
+      and(
+        eq(memberAccountTypeChanges.memberId, memberAccountTypes.memberId),
+        eq(memberAccountTypeChanges.termId, memberAccountTypes.termId),
+      ),
+    )
+    .where(eq(memberAccountTypes.memberId, memberId));
+  // Positions and groups since deleted still show: they were held.
+  const held = await db
+    .select({
+      termId: positionHolders.termId,
+      name: positions.name,
+      group: groups.name,
+    })
+    .from(positionHolders)
+    .innerJoin(positions, eq(positions.id, positionHolders.positionId))
+    .innerJoin(groups, eq(groups.id, positions.groupId))
+    .where(eq(positionHolders.memberId, memberId))
+    .orderBy(asc(groups.name), asc(positions.name));
+  const ended = await endedHoldingsOf(db, memberId);
+  const notes = await (viewer.managesRoster
+    ? db
+        .select()
+        .from(memberNotes)
+        .where(eq(memberNotes.memberId, memberId))
+        .orderBy(desc(memberNotes.createdAt))
+    : []);
+  const given = await givenPnmClasses(db, [memberId]);
   const authors = await loadMemberNames(
     db,
     notes.flatMap((n) => (n.authorId ? [n.authorId] : [])),

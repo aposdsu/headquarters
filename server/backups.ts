@@ -54,16 +54,14 @@ function composeMessage(newest: Date | null, timeZone: string) {
 
 /** The system admins and the advisor, each address once. */
 async function recipients(db: Database): Promise<string[]> {
-  const [admins, advisor] = await Promise.all([
-    db
-      .select({ email: accounts.email })
-      .from(accounts)
-      .where(eq(accounts.isSystemAdmin, true)),
-    db
-      .select({ value: chapterSettings.value })
-      .from(chapterSettings)
-      .where(eq(chapterSettings.name, "advisorEmail")),
-  ]);
+  const admins = await db
+    .select({ email: accounts.email })
+    .from(accounts)
+    .where(eq(accounts.isSystemAdmin, true));
+  const advisor = await db
+    .select({ value: chapterSettings.value })
+    .from(chapterSettings)
+    .where(eq(chapterSettings.name, "advisorEmail"));
   return [
     ...new Set(
       [...admins.map((a) => a.email), ...advisor.map((a) => a.value)]

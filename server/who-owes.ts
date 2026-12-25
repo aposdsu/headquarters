@@ -64,16 +64,13 @@ export async function loadWhoOwes(
   access: Access,
   termId: string,
 ): Promise<WhoOwes> {
-  const [people, accounts, orders, onlyTerm, terms, duesOn, { timeZone }] =
-    await Promise.all([
-      loadTermPeople(db, termId),
-      loadAccounts(db),
-      storeOrdersOwed(db, access),
-      isEarlierTerm(db, termId),
-      listMoneyTerms(db),
-      duesDueOn(db, termId),
-      getChapterSettings(db),
-    ]);
+  const people = await loadTermPeople(db, termId);
+  const accounts = await loadAccounts(db);
+  const orders = await storeOrdersOwed(db, access);
+  const onlyTerm = await isEarlierTerm(db, termId);
+  const terms = await listMoneyTerms(db);
+  const duesOn = await duesDueOn(db, termId);
+  const { timeZone } = await getChapterSettings(db);
   const today = chapterToday(timeZone);
   const counted = onlyTerm ? null : orders;
   const rows = withStoreOrders(

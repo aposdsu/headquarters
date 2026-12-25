@@ -99,28 +99,17 @@ export async function shownKinds(
   db: Database,
   access: Access,
 ): Promise<SettingKind[]> {
-  const [
-    eventsOn,
-    minutesOn,
-    requirementsOn,
-    subscribedOn,
-    googleOn,
-    blogOn,
-    duesOn,
-    startsTerms,
-    messagesOn,
-  ] = await Promise.all([
-    isOn(db, "events", access),
-    isOn(db, "minutes", access),
-    isOn(db, "requirements", access),
-    isOn(db, "subscribed-calendars", access),
-    // HQ keeps the chapter's calendars in Google for everyone or not at all.
-    isOn(db, "google-calendars", null),
-    isOn(db, "blog", access),
-    isOn(db, "dues", access),
-    isOn(db, "start-a-term", null),
-    isOn(db, "messages", access),
-  ]);
+  const eventsOn = await isOn(db, "events", access);
+  const minutesOn = await isOn(db, "minutes", access);
+  const requirementsOn = await isOn(db, "requirements", access);
+  const subscribedOn = await isOn(db, "subscribed-calendars", access);
+  const googleOn =
+    await // HQ keeps the chapter's calendars in Google for everyone or not at all.
+    isOn(db, "google-calendars", null);
+  const blogOn = await isOn(db, "blog", access);
+  const duesOn = await isOn(db, "dues", access);
+  const startsTerms = await isOn(db, "start-a-term", null);
+  const messagesOn = await isOn(db, "messages", access);
   const featureOn = {
     events: eventsOn,
     minutes: minutesOn && eventsOn,

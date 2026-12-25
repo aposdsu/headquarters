@@ -63,40 +63,38 @@ export async function loadPermissionSources(db: Database, memberId: string) {
     s.kind === "override" ? s.overrideId : undefined,
   );
 
-  const [held, inGroups, types, overrides, terms, today] = await Promise.all([
-    positionIds.length
-      ? db
-          .select({
-            id: positions.id,
-            name: positions.name,
-            groupName: groups.name,
-            isExecutiveBoard: groups.isExecutiveBoard,
-          })
-          .from(positions)
-          .innerJoin(groups, eq(groups.id, positions.groupId))
-          .where(inArray(positions.id, positionIds))
-      : [],
-    groupIds.length
-      ? db
-          .select({ id: groups.id, name: groups.name })
-          .from(groups)
-          .where(inArray(groups.id, groupIds))
-      : [],
-    typeIds.length
-      ? db
-          .select({ id: accountTypes.id, name: accountTypes.name })
-          .from(accountTypes)
-          .where(inArray(accountTypes.id, typeIds))
-      : [],
-    overrideIds.length
-      ? db
-          .select()
-          .from(positionOverrides)
-          .where(inArray(positionOverrides.id, overrideIds))
-      : [],
-    listTerms(db),
-    termForToday(db),
-  ]);
+  const held = await (positionIds.length
+    ? db
+        .select({
+          id: positions.id,
+          name: positions.name,
+          groupName: groups.name,
+          isExecutiveBoard: groups.isExecutiveBoard,
+        })
+        .from(positions)
+        .innerJoin(groups, eq(groups.id, positions.groupId))
+        .where(inArray(positions.id, positionIds))
+    : []);
+  const inGroups = await (groupIds.length
+    ? db
+        .select({ id: groups.id, name: groups.name })
+        .from(groups)
+        .where(inArray(groups.id, groupIds))
+    : []);
+  const types = await (typeIds.length
+    ? db
+        .select({ id: accountTypes.id, name: accountTypes.name })
+        .from(accountTypes)
+        .where(inArray(accountTypes.id, typeIds))
+    : []);
+  const overrides = await (overrideIds.length
+    ? db
+        .select()
+        .from(positionOverrides)
+        .where(inArray(positionOverrides.id, overrideIds))
+    : []);
+  const terms = await listTerms(db);
+  const today = await termForToday(db);
   const names = await loadMemberNames(db, [
     memberId,
     ...overrides.flatMap((o) => o.setByMemberId ?? []),

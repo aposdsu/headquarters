@@ -58,28 +58,26 @@ export type Choices = {
 
 /** What an officer can choose from. */
 export async function loadChoices(db: Database): Promise<Choices> {
-  const [types, allGroups, allPositions, called] = await Promise.all([
-    db
-      .select({ id: accountTypes.id, name: accountTypes.name })
-      .from(accountTypes)
-      .orderBy(asc(accountTypes.name)),
-    db
-      .select({ id: groups.id, name: groups.name })
-      .from(groups)
-      .where(isNull(groups.deletedAt))
-      .orderBy(asc(groups.name)),
-    db
-      .select({
-        id: positions.id,
-        name: positions.name,
-        groupName: groups.name,
-      })
-      .from(positions)
-      .innerJoin(groups, eq(groups.id, positions.groupId))
-      .where(isNull(positions.deletedAt))
-      .orderBy(asc(groups.name), asc(positions.name)),
-    loadPositionNames(db, { deleted: false }),
-  ]);
+  const types = await db
+    .select({ id: accountTypes.id, name: accountTypes.name })
+    .from(accountTypes)
+    .orderBy(asc(accountTypes.name));
+  const allGroups = await db
+    .select({ id: groups.id, name: groups.name })
+    .from(groups)
+    .where(isNull(groups.deletedAt))
+    .orderBy(asc(groups.name));
+  const allPositions = await db
+    .select({
+      id: positions.id,
+      name: positions.name,
+      groupName: groups.name,
+    })
+    .from(positions)
+    .innerJoin(groups, eq(groups.id, positions.groupId))
+    .where(isNull(positions.deletedAt))
+    .orderBy(asc(groups.name), asc(positions.name));
+  const called = await loadPositionNames(db, { deleted: false });
   return {
     accountTypes: types,
     groups: allGroups,

@@ -113,11 +113,9 @@ export async function loadFilesScreen(
   folder: OpenFolder | null = null,
 ): Promise<FilesScreen> {
   const folderId = folder?.id ?? null;
-  const [all, adders, tree] = await Promise.all([
-    listSharedFiles(db, { ...address, folderId, memberId }),
-    sharedFileAdders(db),
-    loadFolderTree(db, memberId),
-  ]);
+  const all = await listSharedFiles(db, { ...address, folderId, memberId });
+  const adders = await sharedFileAdders(db);
+  const tree = await loadFolderTree(db, memberId);
   const held = Math.max(address.show, address.page * address.size);
   return {
     folder,

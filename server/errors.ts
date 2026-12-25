@@ -100,10 +100,8 @@ const noteRefused = refusalNoter(async () => {
   // Loaded only when it's needed, and never where Next.js has no Node.js:
   // instrumentation.ts is built for there too.
   if (process.env.NEXT_RUNTIME !== "edge") {
-    const [{ getDb }, { noteErrorsRefused }] = await Promise.all([
-      import("./db/index.ts"),
-      import("./error-quota.ts"),
-    ]);
+    const { getDb } = await import("./db/index.ts");
+    const { noteErrorsRefused } = await import("./error-quota.ts");
     await noteErrorsRefused(getDb());
   }
 });

@@ -23,7 +23,8 @@ export type FeedBatch = {
 
 /** This term, and the one before it. */
 async function termsNow(db: Database) {
-  const [all, now] = await Promise.all([listTerms(db), termForToday(db)]);
+  const all = await listTerms(db);
+  const now = await termForToday(db);
   const at = all.findIndex((t) => t.id === now?.id);
   return at < 0
     ? { current: undefined, last: undefined }
@@ -66,13 +67,11 @@ export async function loadFeed(
 
 /** What the Filter panel and the Archive box offer. */
 export async function loadFeedChoices(db: Database) {
-  const [categories, authors, months, terms, { timeZone }] = await Promise.all([
-    listCategories(db),
-    listAuthors(db),
-    listMonths(db),
-    termsNow(db),
-    getChapterSettings(db),
-  ]);
+  const categories = await listCategories(db);
+  const authors = await listAuthors(db);
+  const months = await listMonths(db);
+  const terms = await termsNow(db);
+  const { timeZone } = await getChapterSettings(db);
   return {
     categories,
     authors,

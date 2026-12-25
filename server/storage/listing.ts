@@ -112,13 +112,11 @@ export async function listStoredFiles(
   db: Database,
   { deleted = false }: { deleted?: boolean } = {},
 ): Promise<StoredFilesView> {
-  const [files, unrecorded, nightly, settings, usedBytes] = await Promise.all([
-    db.select().from(storedFiles),
-    db.select().from(unrecordedFiles),
-    db.select().from(backups),
-    getChapterSettings(db),
-    getStorageUsed(db),
-  ]);
+  const files = await db.select().from(storedFiles);
+  const unrecorded = await db.select().from(unrecordedFiles);
+  const nightly = await db.select().from(backups);
+  const settings = await getChapterSettings(db);
+  const usedBytes = await getStorageUsed(db);
 
   const eventIds = files
     .filter((f) => f.belongsToType === "event")
@@ -148,74 +146,71 @@ export async function listStoredFiles(
     ])
     .filter((id): id is string => !!id && uuid.test(id));
   const orFormer = await loadNamesOrFormer(db, people);
-  const [eventRows, attached, memberRows, uploaders, sharedRows, sentRows] =
-    await Promise.all([
-      eventIds.length
-        ? db
-            .select({
-              id: events.id,
-              title: events.title,
-              startsAt: events.startsAt,
-              description: events.description,
-            })
-            .from(events)
-            .where(
-              inArray(
-                events.id,
-                [...new Set(eventIds)].filter((id) => uuid.test(id)),
-              ),
-            )
-        : [],
-      files.some((f) => f.kind === "event-file")
-        ? db
-            .select({
-              storedFileId: eventFiles.storedFileId,
-              name: eventFiles.name,
-            })
-            .from(eventFiles)
-        : [],
-      memberIds.length
-        ? db
-            .select({ id: members.id })
-            .from(members)
-            .where(
-              inArray(
-                members.id,
-                [...new Set(memberIds)].filter((id) => uuid.test(id)),
-              ),
-            )
-        : [],
-      loadMemberNames(db, people),
-      sharedIds.length
-        ? db
-            .select({
-              id: sharedFiles.id,
-              name: sharedFiles.name,
-              slug: sharedFiles.slug,
-              thumbnailFileId: sharedFiles.thumbnailFileId,
-            })
-            .from(sharedFiles)
-            .where(
-              inArray(
-                sharedFiles.id,
-                [...new Set(sharedIds)].filter((id) => uuid.test(id)),
-              ),
-            )
-        : [],
-      taskIds.length
-        ? db
-            .select({
-              taskId: tasks.id,
-              title: tasks.title,
-              memberId: taskSubmissions.memberId,
-              answers: taskSubmissions.answers,
-            })
-            .from(tasks)
-            .leftJoin(taskSubmissions, eq(taskSubmissions.taskId, tasks.id))
-            // As text, so one odd id can't fail the whole list.
-            .where(inArray(sql`${tasks.id}::text`, [...new Set(taskIds)]))
-        : [],
-    ]);
+  const eventRows = await (eventIds.length
+    ? db
+        .select({
+          id: events.id,
+          title: events.title,
+          startsAt: events.startsAt,
+          description: events.description,
+        })
+        .from(events)
+        .where(
+          inArray(
+            events.id,
+            [...new Set(eventIds)].filter((id) => uuid.test(id)),
+          ),
+        )
+    : []);
+  const attached = await (files.some((f) => f.kind === "event-file")
+    ? db
+        .select({
+          storedFileId: eventFiles.storedFileId,
+          name: eventFiles.name,
+        })
+        .from(eventFiles)
+    : []);
+  const memberRows = await (memberIds.length
+    ? db
+        .select({ id: members.id })
+        .from(members)
+        .where(
+          inArray(
+            members.id,
+            [...new Set(memberIds)].filter((id) => uuid.test(id)),
+          ),
+        )
+    : []);
+  const uploaders = await loadMemberNames(db, people);
+  const sharedRows = await (sharedIds.length
+    ? db
+        .select({
+          id: sharedFiles.id,
+          name: sharedFiles.name,
+          slug: sharedFiles.slug,
+          thumbnailFileId: sharedFiles.thumbnailFileId,
+        })
+        .from(sharedFiles)
+        .where(
+          inArray(
+            sharedFiles.id,
+            [...new Set(sharedIds)].filter((id) => uuid.test(id)),
+          ),
+        )
+    : []);
+  const sentRows = await (taskIds.length
+    ? db
+        .select({
+          taskId: tasks.id,
+          title: tasks.title,
+          memberId: taskSubmissions.memberId,
+          answers: taskSubmissions.answers,
+        })
+        .from(tasks)
+        .leftJoin(taskSubmissions, eq(taskSubmissions.taskId, tasks.id))
+        // As text, so one odd id can't fail the whole list.
+        .where(inArray(sql`${tasks.id}::text`, [...new Set(taskIds)]))
+    : []);
   const sharedById = new Map(sharedRows.map((r) => [r.id, r]));
   const eventsById = new Map(eventRows.map((e) => [e.id, e]));
   const attachedNames = new Map(

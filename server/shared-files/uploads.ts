@@ -81,10 +81,8 @@ export type UploadSetup =
 /** Whether shared files can be uploaded, and if not, what's missing. */
 export async function uploadSetup(db: Database): Promise<UploadSetup> {
   if (!googleKeyWorks()) return { state: "not-working" };
-  const [settings, connection] = await Promise.all([
-    getChapterSettings(db),
-    getGoogleConnection(db, "files"),
-  ]);
+  const settings = await getChapterSettings(db);
+  const connection = await getGoogleConnection(db, "files");
   const address = settings.filesEmail;
   if (!address || connection?.status !== "connected") {
     return {

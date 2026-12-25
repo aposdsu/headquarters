@@ -40,31 +40,31 @@ export async function loadLeaderboards(
 ): Promise<Map<string, BoardMember[]>> {
   const boards = new Map<string, BoardMember[]>();
   if (requirements.length === 0) return boards;
-  const [held, given, allTerms] = await Promise.all([
-    db
-      .select({ memberId: memberAccountTypes.memberId })
-      .from(memberAccountTypes)
-      .where(eq(memberAccountTypes.termId, termId)),
-    db
-      .select({
-        requirementId: credits.requirementId,
-        memberId: credits.memberId,
-        amount: credits.amount,
-        createdAt: credits.createdAt,
-        source: credits.source,
-      })
-      .from(credits)
-      .where(
-        and(
-          inArray(
-            credits.requirementId,
-            requirements.map((r) => r.id),
-          ),
-          eq(credits.termId, termId),
+  const held = await db
+    .select({ memberId: memberAccountTypes.memberId })
+    .from(memberAccountTypes)
+    .where(eq(memberAccountTypes.termId, termId));
+  const given = await db
+    .select({
+      requirementId: credits.requirementId,
+      memberId: credits.memberId,
+      amount: credits.amount,
+      createdAt: credits.createdAt,
+      source: credits.source,
+    })
+    .from(credits)
+    .where(
+      and(
+        inArray(
+          credits.requirementId,
+          requirements.map((r) => r.id),
         ),
+        eq(credits.termId, termId),
       ),
-    db.select({ name: terms.name, startsOn: terms.startsOn }).from(terms),
-  ]);
+    );
+  const allTerms = await db
+    .select({ name: terms.name, startsOn: terms.startsOn })
+    .from(terms);
   const wanted = [...new Set([...held, ...given].map((row) => row.memberId))];
   const inChapter = wanted.length
     ? await db
@@ -73,10 +73,8 @@ export async function loadLeaderboards(
         .where(and(inArray(members.id, wanted), isNull(members.removedAt)))
     : [];
   const ids = inChapter.map((m) => m.id);
-  const [names, details] = await Promise.all([
-    loadMemberNames(db, ids),
-    loadDetails(db, null, ids),
-  ]);
+  const names = await loadMemberNames(db, ids);
+  const details = await loadDetails(db, null, ids);
   const starts = new Map(allTerms.map((t) => [t.name, t.startsOn]));
   const people = ids.map((id) => {
     const pnmClass = details(id).pnmClass;

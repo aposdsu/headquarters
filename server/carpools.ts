@@ -42,21 +42,19 @@ export function carpoolsOver(event: {
 
 /** The event's cars, in the order their drivers offered. */
 export async function listCars(db: Database, eventId: string): Promise<Car[]> {
-  const [cars, riders] = await Promise.all([
-    db
-      .select()
-      .from(eventCars)
-      .where(eq(eventCars.eventId, eventId))
-      .orderBy(asc(eventCars.createdAt), asc(eventCars.driverId)),
-    db
-      .select({
-        memberId: eventCarRiders.memberId,
-        driverId: eventCarRiders.driverId,
-      })
-      .from(eventCarRiders)
-      .where(eq(eventCarRiders.eventId, eventId))
-      .orderBy(asc(eventCarRiders.createdAt), asc(eventCarRiders.memberId)),
-  ]);
+  const cars = await db
+    .select()
+    .from(eventCars)
+    .where(eq(eventCars.eventId, eventId))
+    .orderBy(asc(eventCars.createdAt), asc(eventCars.driverId));
+  const riders = await db
+    .select({
+      memberId: eventCarRiders.memberId,
+      driverId: eventCarRiders.driverId,
+    })
+    .from(eventCarRiders)
+    .where(eq(eventCarRiders.eventId, eventId))
+    .orderBy(asc(eventCarRiders.createdAt), asc(eventCarRiders.memberId));
   return cars.map((c) => {
     const riderIds = riders
       .filter((r) => r.driverId === c.driverId)

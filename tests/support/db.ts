@@ -1,4 +1,8 @@
-import { PGlite, type PGliteInterface } from "@electric-sql/pglite";
+import {
+  PGlite,
+  type PGliteInterface,
+  type Transaction,
+} from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -36,7 +40,7 @@ async function makeTemplate(): Promise<PGlite> {
  */
 function oneQueryAtATime(client: PGliteInterface): void {
   const real = client.transaction.bind(client);
-  client.transaction = ((callback: (tx: PGliteInterface) => Promise<unknown>) =>
+  client.transaction = (<T>(callback: (tx: Transaction) => Promise<T>) =>
     real((tx) => {
       // The driver's query and exec are overloaded, so a wrapper can't be
       // typed against them; treat them as plain async functions here.

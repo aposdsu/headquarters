@@ -50,18 +50,16 @@ type TermDates = { id: string; name: string; startsOn: string; endsOn: string };
 async function transitionTerms(
   db: Database,
 ): Promise<{ from: TermDates; to: TermDates } | null> {
-  const [today, all] = await Promise.all([
-    taskToday(db),
-    db
-      .select({
-        id: terms.id,
-        name: terms.name,
-        startsOn: terms.startsOn,
-        endsOn: terms.endsOn,
-      })
-      .from(terms)
-      .orderBy(asc(terms.startsOn)),
-  ]);
+  const today = await taskToday(db);
+  const all = await db
+    .select({
+      id: terms.id,
+      name: terms.name,
+      startsOn: terms.startsOn,
+      endsOn: terms.endsOn,
+    })
+    .from(terms)
+    .orderBy(asc(terms.startsOn));
   // Terms never overlap, so the next one in date order is next term.
   const i = all.findIndex((t) => t.startsOn <= today && t.endsOn >= today);
   return i === -1 || i === all.length - 1
@@ -553,21 +551,24 @@ export async function loadTransition(
           ),
     );
   if (!row) return null;
-  const [people, done, called, termRows, today] = await Promise.all([
-    peopleIn(db, row.positionId, row.fromTermId, row.toTermId),
-    stepsDone(db, row.id),
-    positionNames ?? loadPositionNames(db),
-    db
-      .select({
-        id: terms.id,
-        name: terms.name,
-        startsOn: terms.startsOn,
-        endsOn: terms.endsOn,
-      })
-      .from(terms)
-      .where(inArray(terms.id, [row.fromTermId, row.toTermId])),
-    taskToday(db),
-  ]);
+  const people = await peopleIn(
+    db,
+    row.positionId,
+    row.fromTermId,
+    row.toTermId,
+  );
+  const done = await stepsDone(db, row.id);
+  const called = await (positionNames ?? loadPositionNames(db));
+  const termRows = await db
+    .select({
+      id: terms.id,
+      name: terms.name,
+      startsOn: terms.startsOn,
+      endsOn: terms.endsOn,
+    })
+    .from(terms)
+    .where(inArray(terms.id, [row.fromTermId, row.toTermId]));
+  const today = await taskToday(db);
   const from = termRows.find((t) => t.id === row.fromTermId)!;
   const to = termRows.find((t) => t.id === row.toTermId)!;
   const names = await loadMemberNames(db, [

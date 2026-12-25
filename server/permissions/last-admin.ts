@@ -37,44 +37,44 @@ export async function holdersOf(
 ): Promise<Set<string>> {
   const today = chapterToday((await getChapterSettings(db)).timeZone);
   const termToday = and(lte(terms.startsOn, today), gte(terms.endsOn, today));
-  const [adminRows, granted, addedTo, handedTo] = await Promise.all([
-    db.select({ memberId: admins.memberId }).from(admins),
-    db
-      .select({
-        termId: grants.termId,
-        groupId: grants.groupId,
-        positionId: grants.positionId,
-        accountTypeId: grants.accountTypeId,
-        memberId: grants.memberId,
-      })
-      .from(grants)
-      .innerJoin(terms, eq(terms.id, grants.termId))
-      .innerJoin(rolePermissions, eq(rolePermissions.roleId, grants.roleId))
-      .where(
-        and(
-          termToday,
-          eq(grants.needsApproval, false),
-          eq(rolePermissions.permission, permission),
-        ),
+  const adminRows = await db.select({ memberId: admins.memberId }).from(admins);
+  const granted = await db
+    .select({
+      termId: grants.termId,
+      groupId: grants.groupId,
+      positionId: grants.positionId,
+      accountTypeId: grants.accountTypeId,
+      memberId: grants.memberId,
+    })
+    .from(grants)
+    .innerJoin(terms, eq(terms.id, grants.termId))
+    .innerJoin(rolePermissions, eq(rolePermissions.roleId, grants.roleId))
+    .where(
+      and(
+        termToday,
+        eq(grants.needsApproval, false),
+        eq(rolePermissions.permission, permission),
       ),
-    db
-      .select({ memberId: positionHolders.memberId })
-      .from(positionOverrides)
-      .innerJoin(
-        positionHolders,
-        eq(positionHolders.positionId, positionOverrides.positionId),
-      )
-      .innerJoin(positions, eq(positions.id, positionHolders.positionId))
-      .innerJoin(terms, eq(terms.id, positionHolders.termId))
-      .where(
-        and(
-          termToday,
-          isNull(positions.deletedAt),
-          eq(positionOverrides.permission, permission),
-          eq(positionOverrides.effect, "add"),
-        ),
+    );
+  const addedTo = await db
+    .select({ memberId: positionHolders.memberId })
+    .from(positionOverrides)
+    .innerJoin(
+      positionHolders,
+      eq(positionHolders.positionId, positionOverrides.positionId),
+    )
+    .innerJoin(positions, eq(positions.id, positionHolders.positionId))
+    .innerJoin(terms, eq(terms.id, positionHolders.termId))
+    .where(
+      and(
+        termToday,
+        isNull(positions.deletedAt),
+        eq(positionOverrides.permission, permission),
+        eq(positionOverrides.effect, "add"),
       ),
-    // Next term's holders of a position whose transition from today's term
+    );
+  const handedTo =
+    await // Next term's holders of a position whose transition from today's term
     // has finished hold it today, beyond the term's own holders below.
     db
       .select({ memberId: positionHolders.memberId })
@@ -87,8 +87,7 @@ export async function holdersOf(
           eq(positionHolders.termId, positionTransitions.toTermId),
         ),
       )
-      .where(and(termToday, isNotNull(positionTransitions.completedAt))),
-  ]);
+      .where(and(termToday, isNotNull(positionTransitions.completedAt)));
 
   const adminIds = new Set(adminRows.map((a) => a.memberId));
   // Everyone who might have it; the permission check decides below.

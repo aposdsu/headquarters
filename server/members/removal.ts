@@ -135,17 +135,15 @@ export async function listRemoved(db: Database): Promise<RemovedMember[]> {
     .from(members)
     .where(restorable)
     .orderBy(desc(members.removedAt), asc(members.id));
-  const [names, photos] = await Promise.all([
-    loadMemberNames(
-      db,
-      rows.flatMap((r) => r.removedBy ?? []),
-    ),
-    loadPhotoUrls(
-      db,
-      rows.map((r) => r.id),
-      "small",
-    ),
-  ]);
+  const names = await loadMemberNames(
+    db,
+    rows.flatMap((r) => r.removedBy ?? []),
+  );
+  const photos = await loadPhotoUrls(
+    db,
+    rows.map((r) => r.id),
+    "small",
+  );
   return rows.map((r) => {
     const name = toMemberName(r);
     return {

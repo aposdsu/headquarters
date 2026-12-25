@@ -230,13 +230,13 @@ export async function listSuggestions(
       ),
     )
     .orderBy(asc(eventCredits.position));
-  const [requirementsOf, names] = await Promise.all([
-    requirementsById(db, [...new Set(credits.map((c) => c.requirementId))]),
-    suggesterNames(
-      db,
-      theirs.flatMap((e) => (e.byId ? [e.byId] : [])),
-    ),
+  const requirementsOf = await requirementsById(db, [
+    ...new Set(credits.map((c) => c.requirementId)),
   ]);
+  const names = await suggesterNames(
+    db,
+    theirs.flatMap((e) => (e.byId ? [e.byId] : [])),
+  );
   return theirs.map(({ byId, ...e }) => ({
     id: e.id,
     title: e.title,
