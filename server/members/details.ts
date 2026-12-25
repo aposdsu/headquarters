@@ -36,22 +36,20 @@ export async function loadMemberDetails(
   db: Database,
   viewer: ProfileViewer,
 ): Promise<MemberDetails> {
-  const [term, fields, rows, answers] = await Promise.all([
-    termForToday(db),
-    listProfileFields(db),
-    db
-      .select({
-        ...memberNameColumns,
-        phone: members.phone,
-        email: members.email,
-        birthdayMonth: members.birthdayMonth,
-        birthdayDay: members.birthdayDay,
-      })
-      .from(members)
-      .where(isNull(members.removedAt))
-      .orderBy(asc(shownFirstNameSql), asc(members.lastName), asc(members.id)),
-    db.select().from(profileAnswers),
-  ]);
+  const term = await termForToday(db);
+  const fields = await listProfileFields(db);
+  const rows = await db
+    .select({
+      ...memberNameColumns,
+      phone: members.phone,
+      email: members.email,
+      birthdayMonth: members.birthdayMonth,
+      birthdayDay: members.birthdayDay,
+    })
+    .from(members)
+    .where(isNull(members.removedAt))
+    .orderBy(asc(shownFirstNameSql), asc(members.lastName), asc(members.id));
+  const answers = await db.select().from(profileAnswers);
   const details = await loadDetails(
     db,
     term,

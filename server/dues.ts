@@ -836,13 +836,13 @@ export async function whoOwesReport(
   termId: string,
   { paidUp = false }: { paidUp?: boolean } = {},
 ): Promise<WhoOwesRow[]> {
-  const [people, accounts, orders, onlyTerm, { timeZone }] = await Promise.all([
-    loadTermPeople(db, termId),
-    loadAccounts(db, undefined, { notes: can(access, "manage-dues-and-fees") }),
-    storeOrdersOwed(db, access),
-    isEarlierTerm(db, termId),
-    getChapterSettings(db),
-  ]);
+  const people = await loadTermPeople(db, termId);
+  const accounts = await loadAccounts(db, undefined, {
+    notes: can(access, "manage-dues-and-fees"),
+  });
+  const orders = await storeOrdersOwed(db, access);
+  const onlyTerm = await isEarlierTerm(db, termId);
+  const { timeZone } = await getChapterSettings(db);
   const today = chapterToday(timeZone);
   const counts = (c: { termId: string }) => !onlyTerm || c.termId === termId;
   return people

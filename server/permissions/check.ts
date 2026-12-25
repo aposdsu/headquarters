@@ -146,7 +146,6 @@ export async function loadAccess(
   const settings = await getChapterSettings(db);
   const today = chapterToday(settings.timeZone);
   const termToday = and(lte(terms.startsOn, today), gte(terms.endsOn, today));
-  // One after another: a transaction has a single connection.
   const admin = await db
     .select({ memberId: admins.memberId })
     .from(admins)
