@@ -57,8 +57,9 @@
       .replace(/the app can’t read Cloudflare’s numbers yet/g, 'The app can’t read Cloudflare’s numbers yet');
   }
 
-  /* ---------- The menu: five pages; Help and the account button at the foot ---------- */
-  var NAV = [['sam:system', 'System', 'gauge'], ['sam:admins', 'Admins', 'shield'], ['sam:sysadmins', 'System admins', 'key-round'], ['sam:switches', 'Feature switches', 'toggle-right'], ['sam:settings', 'Settings', 'settings']];
+  /* ---------- The menu: six pages; Help and the account button at the foot ---------- */
+  var NAV = [['sam:system', 'System', 'gauge'], ['sam:admins', 'Admins', 'shield'], ['sam:sysadmins', 'System admins', 'key-round'], ['sam:switches', 'Feature switches', 'toggle-right'], ['sam:log', 'Audit log', 'scroll-text'], ['sam:settings', 'Settings', 'settings']];
+  var TABS = NAV.filter(function (t) { return t[0] !== 'sam:log'; }); // a phone's bar holds five; the audit log is in its menu
   // The account menu: their name, email and "System admin", then Your account and Sign out.
   function acct(ctx) {
     ctx.acctOpen = true;
@@ -79,7 +80,7 @@
   }
   function wrap(ctx, p, cur) {
     var r = R();
-    p.sys = true; p.sysNav = NAV; p.nav = cur; p.sysMe = ME; p.sysHome = 'sam:system'; p.sysHelp = 'sam:help';
+    p.sys = true; p.sysNav = NAV; p.sysTabs = TABS; p.nav = cur; p.sysMe = ME; p.sysHome = 'sam:system'; p.sysHelp = 'sam:help';
     p.mark = function (size, o) { var keep = CUR; CUR = r; try { return mark(size, o); } finally { CUR = keep; } }; // the shell draws it after this returns
     p.sysFoot = [['sam:help', 'Help', 'circle-help'], ['sam:set.account', 'Your account', 'user'], ['sam:signin', 'Sign out', 'log-out']];
     p.acct = acct(ctx); p.shellCls = ''; p.appName = APP();
@@ -111,7 +112,7 @@
     var st = {}, keep = D.meters[0].items, p;
     var own = rsOf('system'); for (var k0 in own) st[k0] = own[k0]; st.member = false; if (r.firstDay) st.clean = true; // nothing stored yet, so no file lacks a record
     // A new copy has used almost nothing: a few compute hours, no email or jobs today, storage near empty, no backup yet.
-    if (fresh()) D.meters[0].items = [{ name: 'Compute hours', state: 'ok', pct: 2, fig: '1.6 of 100 hours', note: 'Resets Apr 1', aria: 'Compute hours, 1.6 of 100 used, within limit' }, { name: 'Storage', state: 'ok', pct: 3, fig: '0.01 of 0.5 GB', note: 'No monthly reset', aria: 'Storage, 0.01 of 0.5 GB used, within limit' }, { name: 'Data transfer', state: 'ok', pct: 0, fig: '0.02 of 5 GB', note: 'Resets Apr 1', aria: 'Data transfer, 0.02 of 5 GB used, within limit' }];
+    if (fresh()) D.meters[0].items = [{ name: 'Database hours', state: 'ok', pct: 2, fig: '1.6 of 100 hours', note: 'Resets Apr 1', aria: 'Database hours, 1.6 of 100 used, within limit' }, { name: 'Storage', state: 'ok', pct: 3, fig: '0.01 of 0.5 GB', note: 'No monthly reset', aria: 'Storage, 0.01 of 0.5 GB used, within limit' }, { name: 'Data transfer', state: 'ok', pct: 0, fig: '0.02 of 5 GB', note: 'Resets Apr 1', aria: 'Data transfer, 0.02 of 5 GB used, within limit' }];
     try { p = reuse(SCR.S.system(ctx, st)); } finally { D.meters[0].items = keep; }
     if (fresh()) {
       var swapM = function (from, to) { p.body = p.body.split(U.meterRow(from)).join(U.meterRow(to)); };
@@ -330,10 +331,8 @@
     var s = nowOf(n);
     return s === 'all' ? U.lbl('success', 'Everyone') : s === 'some' ? U.lbl('accent', 'Some people') : U.lbl('', 'Off');
   }
-  function notSaved(n) {
-    var c = chg(); if (!c[n]) return '';
-    return '<span class="sam-ns" role="status"><i class="sam-dot" aria-hidden="true"></i><span>Not saved</span><span class="muted"> · ' + WORD[savedOf(n)] + ' to ' + WORD[c[n]] + '</span></span>';
-  }
+  // For a screen reader only: on screen a changed row has a bar down its left edge, and the save bar counts them.
+  function changedSr(n) { var c = chg(); return c[n] ? '<span class="sr-only">, not saved, was ' + WORD[savedOf(n)] + '</span>' : ''; }
   function counts() { var c = { all: 0, off: 0, on: 0, some: 0 }; SW.forEach(function (s) { var v = nowOf(s[0]); c.all++; if (v === 'off') c.off++; else if (v === 'some') c.some++; else c.on++; }); return c; }
   function shown(r) {
     var q = (r.q || '').trim().toLowerCase(), f = r.f || 'all';
@@ -352,8 +351,8 @@
       // The toolbar (disabled), two areas of skeleton rows, and the totals as skeleton bars.
       var sk = isP(ctx) ? 3 : 5, area = function () { return U.box({ head: '<span class="skel" style="width:160px;height:16px"></span>', body: U.skelRows(sk) }); };
       var tl = '<div class="sam-fsbar"><div class="sam-q">' + U.input({ icon: 'search', ph: 'Search features', aria: 'Search features', state: 'disabled' }) + '</div></div>';
-      var tb = U.box({ title: 'Who sees the features now', body: U.skelRows(4) });
-      var pl = { body: h + '<div class="sam-sum" aria-busy="true">' + SCR.summaryCols(ctx, tl + '<div class="sam-areas">' + area() + '<div style="height:16px"></div>' + area() + '</div>', [tb], false, 'Totals') + '</div>', width: 'full' };
+      var tb = U.box({ head: '<span class="skel" style="width:120px;height:16px"></span>', body: U.skelRows(4) });
+      var pl = { body: h + '<div class="sam-sum" aria-busy="true">' + SCR.summaryCols(ctx, tl + '<div class="sam-areas">' + area() + '<div style="height:16px"></div>' + area() + '</div>', d ? [tb] : [], !d, 'Chosen feature') + '</div>', width: 'full' };
       wrap(ctx, pl, 'sam:switches'); return pl;
     }
     if (fresh()) h += U.flash('attention', 'Every feature is off in a new copy of the app.', 'Members see an almost empty app until you turn features on. Start with Members, Events and Requirements.') + '<div style="height:16px"></div>';
@@ -374,41 +373,29 @@
     if (!list.length) groups = U.box({ body: U.empty({ icon: 'search', title: 'No features match', text: 'Try another word, or show All.' }) });
     var n = nChg(), bar = n ? saveBar(ctx, n) : '';
     var main = tools + (bulk ? '<div class="sam-sticky">' + bulk + '</div>' : '') + '<div class="sam-areas">' + groups + '</div>';
-    // The summary column: what isn't saved, then the totals or the chosen feature. Desktop beside the list; tablets and phones the totals above it.
-    var boxes = d && r.panel && BY[r.panel] ? featureBoxes(ctx, r, r.panel) : [totalsBox(ctx)];
-    if (d && n) boxes.unshift(notSavedBox(ctx, n)); // what isn't saved comes first, so Save is always in view
-    var p = { body: h + '<div class="sam-sum">' + SCR.summaryCols(ctx, main, boxes, false, r.panel && d ? 'Chosen feature' : 'Totals') + '</div>', width: 'full', actionBar: !d && n ? bar : null, overlay: swOverlay(ctx, r) };
-    wrap(ctx, p, 'sam:switches'); if (!d && n) p.shellCls += ' sam-hasbar';
+    // Desktop: the chosen feature beside the list. One is always chosen, so nothing opens, closes or moves the list. Tablets and phones: its own page.
+    var boxes = d ? featureBoxes(ctx, r, chosen(r)) : [];
+    var p = { body: h + '<div class="sam-sum">' + SCR.summaryCols(ctx, main, boxes, !d, 'Chosen feature') + '</div>', width: 'full', actionBar: n ? bar : null, deskBar: true, overlay: swOverlay(ctx, r) };
+    wrap(ctx, p, 'sam:switches'); if (n) p.shellCls += ' sam-hasbar';
     return p;
   }
-  function sumRows(rows) { return rows.map(function (x) { return '<div class="sum-row"><span class="k">' + x[0] + '</span><span class="tnum' + (x[2] ? ' ' + x[2] : '') + '">' + x[1] + '</span></div>'; }).join(''); }
-  // What members see now: saved values only (what isn't saved is in its own box, or the sticky bar).
-  function totalsBox(ctx) {
-    var c = { all: 0, off: 0, on: 0, some: 0 }; SW.forEach(function (x) { var v = savedOf(x[0]); c.all++; if (v === 'off') c.off++; else if (v === 'some') c.some++; else c.on++; });
-    return U.box({ title: 'Who sees the features now', body: sumRows([['Everyone', c.on], ['Some people', c.some], ['Off', c.off], ['All features', c.all, 'strong']]) });
-  }
-  function notSavedBox(ctx, n) {
-    var c = chg(), d = isD(ctx);
-    var rows = Object.keys(c).map(function (k) { return '<div class="sum-row"><a href="#" class="k" data-act="sa:panel:' + k + '">' + esc(BY[k][1]) + '</a><span>' + WORD[savedOf(k)] + ' to ' + WORD[c[k]] + '</span></div>'; }).join('');
-    return U.box({ head: '<i class="sam-dot" aria-hidden="true"></i><h2 class="t-section">Not saved</h2>' + U.counter(n), cls: 'sam-nsbox', body: rows + '<div class="sum-pad sam-btns">' + U.btn(n === 1 ? 'Save change' : 'Save ' + n + ' changes', { v: 'primary', full: true, size: d ? 'md' : 'lg', act: 'sa:ov:save' }) + U.btn('Cancel', { full: true, size: d ? 'md' : 'lg', act: 'sa:ov:discard' }) + '</div>' });
-  }
+  function chosen(r) { return r.panel && BY[r.panel] ? r.panel : (shown(r)[0] || SW[0])[0]; }
   function featureBoxes(ctx, r, n) {
     var pt = detail(ctx, r, n, { parts: true });
-    var close = U.btn('', { v: 'icon', icon: 'x', aria: 'Close, and show the totals', size: 'md', act: 'sa:panel:' });
-    return [U.box({ head: '<h2 class="t-section">' + esc(BY[n][1]) + '</h2>', aside: close, cls: 'sam-fbox', body: '<div class="sum-pad">' + (pt.ready ? '<div style="margin-bottom:12px">' + pt.ready + '</div>' : '') + '<p class="t-small muted">' + pt.covers + '</p>' + pt.ns + pt.who + '</div>' }), U.box({ title: 'History', body: pt.hist }) + pt.more];
+    return [U.box({ head: '<h2 class="t-section">' + esc(BY[n][1]) + '</h2>', cls: 'sam-fbox', body: '<div class="sum-pad">' + '<p class="t-small muted">' + pt.covers + '</p>' + pt.who + pt.ready + '</div>' }), U.box({ title: 'History', body: pt.hist }) + pt.more];
   }
   function swRow(ctx, r, s) {
     var n = s[0], d = isD(ctx), on = !!r.sel[n], v = nowOf(n), nr = NOT_READY[n];
     var meta = esc(s[2]) + (nr ? '<div class="sam-nr">' + I('clock', 16) + '<span>Not ready: ' + esc(nr) + '</span></div>' : '');
     var status = '<div class="sam-st">' + stateLbl(n) + (v === 'some' ? '<span class="t-small muted">' + esc(who2(n)) + '</span>' : '') + '</div>';
     var open = d ? 'sa:panel:' + n : 'go:sam:sw.' + n; // desktop: the summary column; tablets and phones: its own page
-    return '<div class="row sam-row' + (on ? ' sel' : '') + (r.panel === n ? ' dp-on' : '') + '">' + cb(on, 'Select ' + s[1], 'sa:sel:' + n) +
-      '<a href="#" class="row-main sam-open" data-act="' + open + '"><div class="row-title">' + esc(s[1]) + '</div><div class="row-meta">' + meta + '</div>' + notSaved(n) + (d ? '' : status) + '</a>' +
+    return '<div class="row sam-row' + (on ? ' sel' : '') + (d && chosen(r) === n ? ' dp-on' : '') + (chg()[n] ? ' sam-chg' : '') + '">' + cb(on, 'Select ' + s[1], 'sa:sel:' + n) +
+      '<a href="#" class="row-main sam-open" data-act="' + open + '"><div class="row-title">' + esc(s[1]) + '</div><div class="row-meta">' + meta + '</div>' + (d ? '' : status) + changedSr(n) + '</a>' +
       (d ? status : '') + (d ? I('chevron-right', 16, 'chev') : '') + '</div>';
   }
   function saveBar(ctx, n) {
     var d = isD(ctx);
-    return '<span class="sam-barn" role="status"><i class="sam-dot" aria-hidden="true"></i><b>' + n + (isP(ctx) ? '' : n === 1 ? ' change' : ' changes') + ' not saved</b></span><span class="grow"></span>' +
+    return '<span class="sam-barn" role="status"><b>' + n + (isP(ctx) ? '' : n === 1 ? ' change' : ' changes') + ' not saved</b></span><span class="grow"></span>' +
       U.btn('Cancel', { v: 'invisible', size: d ? 'md' : 'bar', act: 'sa:ov:discard' }) + U.btn(n === 1 ? 'Save change' : 'Save ' + n + ' changes', { v: 'primary', size: d ? 'md' : 'bar', act: 'sa:ov:save' });
   }
   // The details: who sees it, choosing some people, and its history. In the summary column on desktop; on tablets and phones its own page.
@@ -420,23 +407,22 @@
       return x[0] === 'g' ? U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: x[1], meta: 'Group · ' + x[2], act: 'toast:Removed. Save changes to keep it.' }) : U.chosen({ lead: U.av(who(x[1]), 32), name: U.name(who(x[1])), meta: x[2], act: 'toast:Removed. Save changes to keep it.' });
     }).join('') + '<p class="t-small muted" style="margin-top:8px">' + esc(SOME_N[n] || '6 people') + ' see it. <a href="#" data-act="sa:ov:seewho:' + n + '">See who</a></p></div>';
     var radios = opts.map(function (o) { return o[0] === 'all' && nr && v === 'off' ? '<label class="check-row locked"><span class="rb" role="radio" aria-checked="false" aria-disabled="true"></span><span><span>Everyone</span><div class="row-meta">Not ready: ' + esc(nr) + '</div></span></label>' : U.radio(v === o[0], o[1], o[2], 'sa:set:' + n + ':' + o[0]) + (o[0] === 'some' ? ppl : ''); }).join('');
-    var hist = histOf(n);
+    var hist = histOf(n), HN = r.histAll === n ? 13 : 3; // the last three, then ten more at a time
     var whoF = '<div class="field" style="margin-top:8px"><div class="f-label">Who sees it</div><div role="radiogroup" aria-label="Who sees ' + esc(s[1]) + '">' + radios + '</div></div>';
     var hrow = function (t) { var i = t.lastIndexOf(' · '); return U.row({ title: esc(i > 0 ? t.slice(0, i) : t), meta: i > 0 ? esc(t.slice(i + 3)) : '' }); };
-    var histRows = hist.length ? hist.slice(0, 10).map(hrow).join('') : U.emptyRow('Not changed yet.');
-    var more = hist.length > 10 ? U.showMore({ shown: 10, total: hist.length, step: 10, act: 'toast:Showing the last ' + (hist.length - 10) + '.' }) : '';
+    var histRows = hist.length ? hist.slice(0, HN).map(hrow).join('') : U.emptyRow('Not changed yet.');
+    var more = hist.length > HN ? U.showMore({ shown: HN, total: hist.length, step: 10, act: 'sa:morehist' }) : '';
     // Ready to come out: on for everyone 14 days or more, so a developer can take the switch out.
-    var ready = READY[n] && savedOf(n) === 'all' && !fresh() ? U.flash('info', 'On for everyone since ' + READY[n] + '. A developer can now take this switch out of the app.') : '';
-    if (o && o.parts) return { covers: esc(s[2]), ns: notSaved(n), who: whoF, hist: histRows, more: more, ready: ready };
+    var ready = READY[n] && savedOf(n) === 'all' && !fresh() ? '<p class="t-small muted" style="margin-top:12px">On for everyone since ' + READY[n] + ', so a developer can take this switch out of the app.</p>' : '';
+    if (o && o.parts) return { covers: esc(s[2]), who: whoF, hist: histRows, more: more, ready: ready };
     var hb = U.box({ title: 'History', body: histRows }) + more;
-    return ready + '<h2 class="t-section">' + esc(s[1]) + '</h2><p class="t-small muted" style="margin:4px 0 16px">' + esc(s[2]) + '</p>' + notSaved(n) +
-      '<div class="field" style="margin-top:8px"><div class="f-label">Who sees it</div><div role="radiogroup" aria-label="Who sees ' + esc(s[1]) + '">' + radios + '</div></div>' +
+    return '<h2 class="t-section">' + esc(s[1]) + '</h2><p class="t-small muted" style="margin:4px 0 16px">' + esc(s[2]) + '</p>' +
+      '<div class="field" style="margin-top:8px"><div class="f-label">Who sees it</div><div role="radiogroup" aria-label="Who sees ' + esc(s[1]) + '">' + radios + '</div></div>' + ready +
       '<div style="height:16px"></div>' + hb + (d ? '' : '');
   }
   function swPage(ctx, r, n) {
     var nn = nChg();
-    var p = { back: 'Feature switches', width: 'form', body: detail(ctx, r, n).replace('<h2 class="t-section">', '<h1 class="t-page" style="margin-bottom:0">').replace(/<\/h2><p class="t-small muted" style="margin:4px 0 16px">/, '</h1><p class="t-small muted" style="margin:4px 0 16px">'), actionBar: nn && !isD(ctx) ? saveBar(ctx, nn) : null, overlay: swOverlay(ctx, r) };
-    if (isD(ctx) && nn) p.body += '<div class="sam-deskbar">' + saveBar(ctx, nn) + '</div>';
+    var p = { back: 'Feature switches', width: 'form', body: detail(ctx, r, n).replace('<h2 class="t-section">', '<h1 class="t-page" style="margin-bottom:0">').replace(/<\/h2><p class="t-small muted" style="margin:4px 0 16px">/, '</h1><p class="t-small muted" style="margin:4px 0 16px">'), actionBar: nn ? saveBar(ctx, nn) : null, deskBar: true, overlay: swOverlay(ctx, r) };
     return wrap(ctx, p, 'sam:switches');
   }
   function swOverlay(ctx, r) {
@@ -459,7 +445,7 @@
       var line = function (k) { return '<li><b>' + esc(BY[k][1]) + '</b>: ' + WORD[savedOf(k)] + ' to ' + WORD[c[k]] + (c[k] === 'some' ? ' (' + esc(SOME_N[k] || '6 people') + ')' : '') + '</li>'; };
       var body = '<p>' + (ok.length === 1 ? 'This changes who sees 1 feature, within a minute:' : 'This changes who sees ' + ok.length + ' features, within a minute:') + '</p><ul class="sam-list">' + ok.map(line).join('') + '</ul>';
       if (ok.some(function (k) { return c[k] === 'off'; })) body += '<p class="t-small muted" style="margin-top:8px">Features turned off disappear for members within a minute. Nothing in them is deleted.' + (ok.indexOf('two-step-sign-in') >= 0 && c['two-step-sign-in'] === 'off' ? ' Members sign in with only their password or Google within a minute. What they set up is kept.' : '') + '</p>';
-      if (nb.length) body = U.flash('danger', BY[nb[0]][1] + ' can’t be saved yet: choose at least one person for it, or pick Off or Everyone.') + '<ul class="sam-list" style="margin-top:12px"><li><b>' + esc(BY[nb[0]][1]) + '</b>: ' + WORD[savedOf(nb[0])] + ' to Some people <span class="sam-ns"><i class="sam-dot" aria-hidden="true"></i><span>Not saved</span></span></li></ul><div style="height:8px"></div>' + body;
+      if (nb.length) body = U.flash('danger', BY[nb[0]][1] + ' can’t be saved yet: choose at least one person for it, or pick Off or Everyone.') + '<ul class="sam-list" style="margin-top:12px"><li><b>' + esc(BY[nb[0]][1]) + '</b>: ' + WORD[savedOf(nb[0])] + ' to Some people</li></ul><div style="height:8px"></div>' + body;
       if (nr.length) body += '<div style="margin-top:12px">' + U.flash('attention', nr.map(function (k) { return BY[k][1]; }).join(', ') + ' stays off.', NOT_READY[nr[0]]) + '</div>';
       // Start a new term turned on for everyone: the terms there are, decided here once (Feature switches › Start a new term).
       if (ok.indexOf('start-a-term') >= 0 && c['start-a-term'] === 'all') { var tick = r.termQ !== 'no';
@@ -473,17 +459,38 @@
     return '';
   }
 
+  /* ================= Audit log: the chapter's own page and parts (admin.js), with the system admin area's changes only ================= */
+  var LOG = [
+    ['sys:Morgan Ellis', 'changed photo quality from 80 to 85.', 'Uploads', 'Setting', 'Mar 15, 9:12 AM', 0, 0, 'sam:set.uploads'],
+    ['sys:Sam Okafor', 'turned on {r} for Testers and Diego Flores.', 'Blog', 'Feature switch', 'Mar 14, 4:10 PM', 0, 0, 'sam:sw.blog'],
+    ['sys:Sam Okafor', 'gave {r} the admin role.', 'Hannah Park', 'Admin', 'Mar 13, 4:22 PM', 0, 0, 'sam:admins'],
+    ['sys:Morgan Ellis', 'changed the database hours alert from 80% to 50% and 80%.', 'Alerts', 'Setting', 'Mar 13, 10:03 AM', 0, 0, 'sam:set.alerts'],
+    ['pr', 'changed the app’s name from Rho Rho App to APO App.', 'Name and logo', 'Setting', 'Mar 12, 2:05 PM', 0, 0, 'sam:set.name'],
+    ['sys:Sam Okafor', 'set two-step sign-in to required for admins, optional for members.', 'Two-step sign-in', 'Setting', 'Mar 11, 11:30 AM', 0, 0, 'sam:set.tsrules'],
+    ['sys:Morgan Ellis', 'reset the password and two-step sign-in of {r}.', 'Rachel Tan', 'System admin', 'Mar 10, 3:47 PM', 0, 0, 'sam:sysadmins'],
+    ['sys:Morgan Ellis', 'deleted {r} from stored files (4.2 MB).', 'beach-flyer-old.png', 'File', 'Mar 9, 1:22 PM', 0, true, 'sam:files'],
+    ['sys:Rachel Tan', 'changed their password.', 'Rachel Tan', 'System admin', 'Mar 8, 6:15 PM', 0, 0, 'sam:sysadmins'],
+    ['dev', 'turned off {r}.', 'Private messages', 'Feature switch', 'Mar 7, 9:02 AM', 0, 0, 'sam:sw.messages']
+  ];
+  function log(ctx, r) {
+    var st = {}, own = rsOf('audit'); for (var k in own) st[k] = own[k];
+    st.sys = true; st.rows = LOG; if (fresh()) st.empty = true;
+    return wrap(ctx, reuse(SCR.S.audit(ctx, st)), 'sam:log');
+  }
+
   /* ================= Settings ================= */
-  var SETG = [['you', 'You', [['account', 'Your account', 'user', 'sam:set.account']]], ['app', 'The app', [['name', 'Name and logo', 'image', 'sam:set.name'], ['alerts', 'Alerts', 'bell', 'sam:set.alerts'], ['uploads', 'Uploads', 'upload', 'sam:set.uploads'], ['tsrules', 'Two-step sign-in', 'key-round', 'sam:set.tsrules'], ['messages', 'Messages', 'message-square', 'sam:set.messages']]]];
-  var SUM = { account: 'Morgan Ellis · two-step sign-in on', name: function () { return esc(APP()) + ((R().logo || (fresh() ? 'letter' : 'uploaded')) === 'uploaded' ? ' · your logo' : ' · the letter mark'); }, alerts: '2 on; 3 off', uploads: 'Photos 80, graphics 92', tsrules: 'Off for admins and members', messages: 'Groups up to everyone' };
+  var SETG = [['app', '', [['name', 'Name and logo', 'image', 'sam:set.name'], ['alerts', 'Alerts', 'bell', 'sam:set.alerts'], ['uploads', 'Uploads', 'upload', 'sam:set.uploads'], ['tsrules', 'Two-step sign-in', 'key-round', 'sam:set.tsrules'], ['messages', 'Messages', 'message-square', 'sam:set.messages']]]];
+  var SUM = { name: function () { return esc(APP()) + ((R().logo || (fresh() ? 'letter' : 'uploaded')) === 'uploaded' ? ' · your logo' : ' · the letter mark'); }, alerts: '2 on; 3 off', uploads: 'How images are shrunk, and the largest file', tsrules: 'Off for everyone but system admins', messages: 'Group chats of any size · 5 GB for files' };
   function sub(cur) {
     return '<nav class="set-sub" aria-label="Settings">' + SETG.map(function (g) {
-      return '<div class="set-gh">' + g[1] + '</div>' + g[2].map(function (it) { return '<a href="#" class="nav-item' + (it[0] === cur ? ' cur' : '') + '" data-go="' + it[3] + '"' + (it[0] === cur ? ' aria-current="page"' : '') + '>' + I(it[2], 16) + '<span>' + it[1] + '</span></a>'; }).join('');
+      return g[2].map(function (it) { return '<a href="#" class="nav-item' + (it[0] === cur ? ' cur' : '') + '" data-go="' + it[3] + '"' + (it[0] === cur ? ' aria-current="page"' : '') + '>' + I(it[2], 16) + '<span>' + it[1] + '</span></a>'; }).join('');
     }).join('') + '</nav>';
   }
   function frame(ctx, key, title, body, o) {
     o = o || {};
     var lead = o.lead ? '<p class="set-lead ad-lead">' + o.lead + '</p>' : '';
+    // Your account and the pages under it are their own, reached from the account button: they're about you, not the app.
+    if (key === 'account') return { back: o.back, width: 'form', body: '<h1 class="t-page">' + esc(title) + '</h1>' + lead + body + (isD(ctx) ? o.deskFoot || '' : ''), actionBar: isD(ctx) ? null : o.bar, overlay: o.overlay };
     if (!isP(ctx)) return { body: '<h1 class="t-page set-h1">Settings</h1><div class="set-cols">' + sub(key) + '<div class="set-main"><h2 class="t-section set-h2">' + esc(title) + '</h2>' + lead + body + (isD(ctx) ? o.deskFoot || '' : '') + '</div></div>', actionBar: isD(ctx) ? null : o.bar, overlay: o.overlay };
     return { back: o.back || 'Settings', width: 'form', body: '<h1 class="t-page set-h1">' + esc(title) + '</h1>' + lead + body, actionBar: o.bar, overlay: o.overlay };
   }
@@ -493,9 +500,9 @@
     return { bar: green('bar', 'grow') + cancel('bar'), deskFoot: '<div class="btn-row" style="margin-top:24px">' + green('md') + cancel('md') + '</div>' };
   }
   function settingsHome(ctx, r) {
-    if (!isP(ctx)) return account(ctx, r);
+    if (!isP(ctx)) return nameLogo(ctx, r);
     var body = '<h1 class="t-page set-h1">Settings</h1>' + SETG.map(function (g) {
-      return '<div class="set-gh">' + g[1] + '</div>' + U.box({ body: g[2].map(function (it) { var s = SUM[it[0]]; return U.row({ lead: '<span class="set-ic">' + I(it[2], 16) + '</span>', title: it[1], meta: typeof s === 'function' ? s() : s, link: true, go: it[3] }); }).join('') });
+      return U.box({ body: g[2].map(function (it) { var s = SUM[it[0]]; return U.row({ lead: '<span class="set-ic">' + I(it[2], 16) + '</span>', title: it[1], meta: typeof s === 'function' ? s() : s, link: true, go: it[3] }); }).join('') });
     }).join('');
     return wrap(ctx, { width: 'form', body: body }, 'sam:settings');
   }
@@ -511,7 +518,7 @@
       row('key-round', 'Two-step sign-in', 'On, with an authenticator app', b('Set up again', 'sam:set.tf')) +
       row('list', 'Backup codes', '8 of 10 left', b('Get new codes', 'sam:set.codes')) });
     var p = frame(ctx, 'account', 'Your account', nameBox + gap + sign);
-    return wrap(ctx, p, 'sam:settings');
+    return wrap(ctx, p, 'none');
   }
   function password(ctx, r) {
     var e = r.err, two = e === 'two';
@@ -521,18 +528,18 @@
       U.field({ label: 'Confirm new password', inp: { live: true, type: 'password', autocomplete: 'new-password', aria: 'Confirm new password', state: two ? 'error' : '' }, err: two ? 'The new passwords don’t match.' : null }) +
       '<p class="t-small muted">Changing it signs you out on your other devices. Two-step sign-in stays as it is.</p></div>';
     var s = saveBtns(ctx, 'Change password', 'sa:back:Password changed. You were signed out on your other devices.', 'sam:set.account');
-    return wrap(ctx, frame(ctx, 'account', 'Change password', f, { back: 'Your account', bar: s.bar, deskFoot: s.deskFoot }), 'sam:settings');
+    return wrap(ctx, frame(ctx, 'account', 'Change password', f, { back: 'Your account', bar: s.bar, deskFoot: s.deskFoot }), 'none');
   }
   function twostepAgain(ctx, r) {
     var inner;
     if (!r.tfPw) {
       inner = '<p style="margin-bottom:16px">To set up two-step sign-in again, enter your password first. Your old authenticator app and backup codes keep working until you finish.</p>' + U.field({ label: 'Password', inp: { live: true, type: 'password', aria: 'Password', autocomplete: 'current-password', state: r.err === 'pw' ? 'error' : '' }, err: r.err === 'pw' ? 'That’s not your password.' : null });
       var c = saveBtns(ctx, 'Continue', 'sa:tfpw', 'sam:set.account');
-      return wrap(ctx, frame(ctx, 'account', 'Set up two-step sign-in again', U.box({ cls: 'set-pad', body: inner }), { back: 'Your account', bar: c.bar, deskFoot: c.deskFoot }), 'sam:settings');
+      return wrap(ctx, frame(ctx, 'account', 'Set up two-step sign-in again', U.box({ cls: 'set-pad', body: inner }), { back: 'Your account', bar: c.bar, deskFoot: c.deskFoot }), 'none');
     }
     inner = scrub(SCR.S.tfStep1(ctx, { route: 'sam' })) + '<div class="set-div"></div><p style="margin-bottom:16px"><b>2.</b> Enter the 6-digit code the app shows.</p>' + U.field({ label: 'Code', inp: { mono: true, value: r.err === 'code' ? '305 117' : '', state: r.err === 'code' ? 'error' : '' }, err: r.err === 'code' ? 'That code didn’t work. Check the time on your phone is set automatically, then try the newest code.' : null });
     var v = saveBtns(ctx, 'Verify', 'go:sam:set.codes', 'sam:set.account');
-    return wrap(ctx, frame(ctx, 'account', 'Set up two-step sign-in again', U.box({ cls: 'set-pad', body: inner }), { back: 'Your account', bar: v.bar, deskFoot: v.deskFoot }), 'sam:settings');
+    return wrap(ctx, frame(ctx, 'account', 'Set up two-step sign-in again', U.box({ cls: 'set-pad', body: inner }), { back: 'Your account', bar: v.bar, deskFoot: v.deskFoot }), 'none');
   }
   function codes(ctx, r) {
     var cs = '<div class="box"><div class="codes t-mono">' + D.backupCodes.map(function (c) { return '<span>' + c + '</span>'; }).join('') + '</div></div>';
@@ -540,7 +547,7 @@
     if (r.tfPw) inner = '<p style="margin-bottom:16px">Each code signs you in once if you lose your phone. Your old codes have stopped working. Keep these somewhere safe, like a password manager.</p>' + cs +
       '<div style="display:flex;gap:8px;margin-top:8px">' + U.btn('Copy', { icon: 'copy', act: 'toast:Copied.' }) + U.btn('Download', { icon: 'download', act: 'toast:Saved backup-codes.txt.' }) + '</div><div style="margin-top:8px">' + U.check(!!r.ticked, 'I’ve saved my new backup codes', null, 'sa:tick') + '</div>';
     var done = function (size, cls) { return U.btn('Done', { v: 'primary', size: size, cls: cls, disabled: !r.ticked, act: 'sa:codesdone' }); };
-    return wrap(ctx, frame(ctx, 'account', r.tfPw ? 'Save your new backup codes' : 'New backup codes', U.box({ cls: 'set-pad', body: inner }), { back: 'Your account', bar: r.tfPw ? done('bar', 'grow') : null, deskFoot: r.tfPw ? '<div class="btn-row" style="margin-top:24px">' + done('md') + '</div>' : '' }), 'sam:settings');
+    return wrap(ctx, frame(ctx, 'account', r.tfPw ? 'Save your new backup codes' : 'New backup codes', U.box({ cls: 'set-pad', body: inner }), { back: 'Your account', bar: r.tfPw ? done('bar', 'grow') : null, deskFoot: r.tfPw ? '<div class="btn-row" style="margin-top:24px">' + done('md') + '</div>' : '' }), 'none');
   }
   // Name and logo: one saved value, the same as the chapter's Settings › General.
   function nameLogo(ctx, r) {
@@ -614,6 +621,7 @@
       case 'admins': return admins(ctx, r);
       case 'sysadmins': return sysadmins(ctx, r);
       case 'switches': return switches(ctx, r);
+      case 'log': return log(ctx, r);
       case 'settings': return settingsHome(ctx, r);
       case 'set.account': return account(ctx, r);
       case 'set.password': return password(ctx, r);
@@ -657,6 +665,7 @@
       case 'clear': r.sel = {}; h.render(); return true;
       case 'bulk': { var c = chg(), n = 0, skip = []; Object.keys(r.sel).forEach(function (x) { if (!r.sel[x]) return; if (a !== 'off' && NOT_READY[x]) { skip.push(BY[x][1]); return; } if (savedOf(x) === a) delete c[x]; else c[x] = a; n++; }); r.chg = c; r.sel = {}; h.toast(n + (n === 1 ? ' feature' : ' features') + (a === 'off' ? ' set to Off.' : ' set to Everyone.') + (skip.length ? ' ' + skip.join(', ') + ' isn’t ready, so it stays off.' : ' Save changes to apply.')); h.render(); return true; }
       case 'set': { var sp2 = a.split(':'), c3 = chg(); if (savedOf(sp2[0]) === sp2[1]) delete c3[sp2[0]]; else c3[sp2[0]] = sp2[1]; r.chg = c3; h.render(); return true; }
+      case 'morehist': r.histAll = chosen(r); if (S.params.id && S.params.id.indexOf('sw.') === 0) r.histAll = S.params.id.slice(3); h.render(); return true;
       case 'panel': r.panel = a || null; S.overlay = null; h.render(); return true;
       case 'discard': r.chg = ''; r.overlay = null; h.toast('Changes cancelled.'); h.render(); return true;
       case 'termq': r.termQ = a; h.render(); return true;
@@ -689,7 +698,7 @@
     var r = R(), here = S.params && S.params.id || '';
     var onSw = here === 'switches' || here.indexOf('sw.') === 0;
     if (onSw && nChg() && !/^sam:(switches|sw\.)/.test(target) && target !== 'back-ok') { S.pending = target; r.overlay = 'leave'; return true; }
-    if (here === 'set.name' && r.nameDirty && target !== 'sam:set.name') { S.pending = target; r.overlay = 'leave'; return true; }
+    if ((here === 'set.name' || here === 'settings') && r.nameDirty && !/^sam:set(\.name|tings)$/.test(target)) { S.pending = target; r.overlay = 'leave'; return true; }
     r.overlay = null; if (!/^sam:switches/.test(target)) r.panel = null; // a page's dialog or menu closes when you go elsewhere
     return false;
   }
@@ -710,7 +719,7 @@
       '<a href="#" class="nav-item" data-act="sa:wrong2">' + I('circle-alert', 16) + '<span>Make the next code wrong</span></a>';
   }
 
-  // The area's own small parts: the letter mark, the red "Not saved" dot and the sticky bars.
+  // The area's own small parts: the letter mark, the changed row's bar and the sticky bars.
   var css = document.createElement('style');
   css.textContent = [
     '.app-ui .sam-letter{display:inline-flex;align-items:center;justify-content:center;width:var(--s);height:var(--s);color:#fff;font-weight:600;line-height:1;background:var(--chapter,#003087);border-radius:calc(var(--s)*0.21)}',
@@ -722,17 +731,17 @@
     '.app-ui .sam-sticky{position:sticky;top:0;z-index:5;margin:0 0 16px;border:1px solid var(--border-default);border-radius:6px;overflow:hidden}.app-ui .sam-sticky .bulk-bar{border-bottom:0;flex-wrap:wrap}',
     '.app-ui .sam-area .box-h{gap:12px}.app-ui .sam-row{align-items:flex-start;gap:12px}.app-ui .sam-row>.cb{margin-top:2px;flex:none;cursor:pointer}.app-ui .box-h>.cb{flex:none;cursor:pointer}',
     '.app-ui .cb.mixed{background:var(--accent-emphasis,#0969da);border-color:transparent;color:#fff}',
-    '.app-ui .sam-open{flex:1;min-width:0;color:inherit;text-decoration:none}.app-ui .sam-open:hover .row-title,.app-ui .sam-link:hover{text-decoration:underline}.app-ui .sam-link{color:inherit;text-decoration:none;display:block}',
+    '.app-ui .sam-open{flex:1;min-width:0;color:inherit;text-decoration:none}.app-ui .sam-link:hover{text-decoration:underline}.app-ui .sam-link{color:inherit;text-decoration:none;display:block}',
+    // The whole row opens the feature; the checkbox keeps its own, larger, target on top.
+    '.app-ui .sam-row{position:relative}.app-ui .sam-open::after{content:"";position:absolute;inset:0}.app-ui .sam-row>.cb{z-index:1;position:relative}.app-ui .sam-row>.cb::before{content:"";position:absolute;inset:-12px}.app-ui .sam-row:hover{background:var(--control-hover)}',
+    '.app-ui .sam-row.sam-chg{box-shadow:inset 3px 0 0 var(--attention-fg)}',
     '.app-ui .sam-row.sel{background:var(--accent-muted)}.app-ui .sam-row.sel .lbl{background:var(--canvas)}.app-ui .sam-st{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none;min-width:120px}.app-ui.sz-phone .sam-st,.app-ui.sz-tablet .sam-st{flex-direction:row;align-items:center;margin-top:8px;min-width:0}',
     '.app-ui .sam-row .chev{margin-top:2px;color:var(--fg-muted);flex:none}',
     '.app-ui .sam-nr{display:flex;gap:4px;align-items:flex-start;margin-top:4px;color:var(--fg-muted)}.app-ui .sam-nr svg{flex:none;margin-top:2px;color:var(--attention-fg)}',
-    '.app-ui .sam-ns{display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-size:var(--fs-small);line-height:var(--lh-small);color:var(--danger-fg);font-weight:600}.app-ui .sam-ns .muted{font-weight:400}',
-    '.app-ui .sam-dot{display:inline-block;width:8px;height:8px;border-radius:9999px;background:var(--danger-fg);flex:none}',
-    '.app-ui .sam-deskbar{position:sticky;bottom:0;z-index:5;margin:24px calc(-1*var(--page-pad,24px)) 0;padding:12px var(--page-pad,24px);background:var(--canvas);border-top:1px solid var(--border-default);display:flex;align-items:center;gap:8px}',
-    '.app-ui .sam-barn{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}.app-ui .sam-deskbar .grow,.app-ui .actionbar .grow{flex:1}',
+    '.app-ui .sam-barn{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}.app-ui .actionbar .grow{flex:1}',
     '.app-ui .sam-ppl{margin:8px 0 0 28px;display:flex;flex-direction:column;gap:8px}',
     '.app-ui .sam-list{margin:8px 0 0 20px;display:flex;flex-direction:column;gap:4px}.app-ui .sam-q2{margin-top:16px;padding-top:16px;border-top:1px solid var(--border-default)}',
-    '.app-ui.sz-desktop .sam-sum .sum-side{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow-y:auto;scrollbar-width:thin}.app-ui .sam-nsbox .box-h{gap:8px}.app-ui .sam-btns{display:flex;flex-direction:column;gap:8px}.app-ui .sam-fbox .field{margin-top:12px}.app-ui .sam-fbox .sam-ppl{margin-left:0}.app-ui .sum-row a.k{color:var(--fg-default)}',
+    '.app-ui.sz-desktop .sam-sum .sum-side{position:sticky;top:0;max-height:calc(100cqh - 32px);overflow-y:auto;scrollbar-width:thin}.app-ui .sam-sum .sum-side>*{flex:none}.vw-device .main:has(.sam-sum){container-type:size}.app-ui .sam-fbox .field{margin-top:12px}.app-ui .sam-fbox .sam-ppl{margin-left:0}',
     '.app-ui .dialog.sam-wide{width:560px}.app-ui.sam-hasbar .toast-slot{bottom:82px!important}',
     '.app-ui .sam-2col{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}.app-ui .sam-2col .field{margin-top:0}.app-ui.sz-phone .sam-2col,.app-ui .auth .sam-2col{grid-template-columns:1fr}.app-ui.sz-phone .sam-2col .field+.field,.app-ui .auth .sam-2col .field+.field{margin-top:16px}',
     '.app-ui .sam-pvs{display:grid;grid-template-columns:1fr 1fr;gap:12px}.app-ui.sz-phone .sam-pvs{grid-template-columns:1fr}',
@@ -743,7 +752,7 @@
   ].join('\n');
   document.head.appendChild(css);
 
-  var PAGES = ['signin', 'setup', 'askname', 'system', 'files', 'admins', 'sysadmins', 'switches', 'settings', 'set.account', 'set.password', 'set.tf', 'set.codes', 'set.name', 'set.alerts', 'set.alert', 'set.alertoff', 'set.uploads', 'set.tsrules', 'set.messages', 'help'].concat(SW.map(function (s) { return 'sw.' + s[0]; }));
+  var PAGES = ['signin', 'setup', 'askname', 'system', 'files', 'admins', 'sysadmins', 'switches', 'log', 'settings', 'set.account', 'set.password', 'set.tf', 'set.codes', 'set.name', 'set.alerts', 'set.alert', 'set.alertoff', 'set.uploads', 'set.tsrules', 'set.messages', 'help'].concat(SW.map(function (s) { return 'sw.' + s[0]; }));
     // The demo's older addresses for these pages (sys:fswitch:blog, sys:sysset, sys:ss-alerts) open the page that replaced them.
   var OLD = { 'stored-files': 'files', sysset: 'settings', 'ss-alerts': 'set.alerts', 'ss-alert': 'set.alert', 'ss-alert-off': 'set.alertoff', 'ss-uploads': 'set.uploads', 'ss-twostep': 'set.tsrules', 'ss-messages': 'set.messages' };
   function pageOf(r, id) { if (r === 'fswitch') return BY[id] ? 'sw.' + id : 'switches'; if (OLD[r]) return OLD[r]; return PAGES.indexOf(r) >= 0 ? r : null; }

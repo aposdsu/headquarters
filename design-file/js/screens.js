@@ -26,7 +26,7 @@ window.SCR = (function () {
       '<p class="set-prof">Your name, pronouns and photo are on your profile. <a href="#" data-go="profile-edit">Edit profile</a></p></nav>';
   }
   var TABS = MEMBER_NAV.slice(0, 4).concat([['more', 'More', 'menu']]);
-  var SYS_NAV = [['sam:system', 'System', 'gauge'], ['sam:admins', 'Admins', 'shield'], ['sam:sysadmins', 'System admins', 'key-round'], ['sam:switches', 'Feature switches', 'toggle-right'], ['sam:settings', 'Settings', 'settings']]; // js/sysadmin.js draws these pages
+  var SYS_NAV = [['sam:system', 'System', 'gauge'], ['sam:admins', 'Admins', 'shield'], ['sam:sysadmins', 'System admins', 'key-round'], ['sam:switches', 'Feature switches', 'toggle-right'], ['sam:log', 'Audit log', 'scroll-text'], ['sam:settings', 'Settings', 'settings']]; // js/sysadmin.js draws these pages
   var ME = function () { return D.member(D.me); };
   var isD = function (ctx) { return ctx.size === 'desktop'; };
 
@@ -67,7 +67,7 @@ window.SCR = (function () {
   function msgLabel(ctx, t) { var n = t[0] === 'messages' ? MSGS.unread(ctx) : 0; return n ? ' aria-label="Messages, ' + n + ' unread"' : ''; }
   function msgIcon(ctx, t) { var n = t[0] === 'messages' ? MSGS.unread(ctx) : 0; return n ? '<span class="tb-ic">' + I(t[2], 24) + '<span class="badge" aria-hidden="true"><span class="lt">' + n + '</span></span></span>' : I(t[2], 24); }
   function tabbar(ctx, p) {
-    var items = p.sys ? (p.sysNav || SYS_NAV) : tabsFor(ctx).filter(function (t) { return t[0] !== 'more'; }), cur = p.sys ? p.nav : tabKey(p.nav, ctx);
+    var items = p.sys ? (p.sysTabs || p.sysNav || SYS_NAV) : tabsFor(ctx).filter(function (t) { return t[0] !== 'more'; }), cur = p.sys ? p.nav : tabKey(p.nav, ctx);
     return '<nav class="tabbar' + (items.length === 4 ? ' four' : items.length === 3 ? ' three' : '') + '" aria-label="Main">' + items.map(function (t) {
       return '<a href="#" class="tb-item' + (t[0] === cur ? ' cur' : '') + '" ' + (t[0] === 'more' ? 'data-act="more"' : 'data-go="' + t[0] + '"') + (t[0] === cur ? ' aria-current="page"' : '') + ' title="' + t[1] + '"' + msgLabel(ctx, t) + '>' + msgIcon(ctx, t) + '<span class="tb-lbl">' + t[1] + '</span></a>';
     }).join('') + '</nav>';
@@ -225,7 +225,7 @@ window.SCR = (function () {
     if (msgsOn(ctx)) ov = MSGS.dock(ctx, p) + ov;
     var gflash = p.gflash ? p.gflash : '';
     var main = '<main class="main main-scroll">' + contentWrap(ctx, p) + '</main>';
-    var bar = p.actionBar && !isD(ctx) ? '<div class="actionbar">' + p.actionBar + '</div>' : '';
+    var bar = p.actionBar && (!isD(ctx) || p.deskBar) ? '<div class="actionbar">' + p.actionBar + '</div>' : '';
     if (ctx.size === 'phone') {
       // Form pages hide the tab bar on phones (The shell: their save bar is the way out, Kingsley 2026-12-09).
       return '<div class="' + cls + '"' + style + '>' + (p.noBar ? '' : appbar(ctx, p)) + gflash + main + bar + (formPage(p) || p.noTabs ? '' : tabbar(ctx, p)) + ov + '</div>';
@@ -233,7 +233,7 @@ window.SCR = (function () {
     if (ctx.size === 'tablet') {
       return '<div class="' + cls + '"' + style + '>' + appbar(ctx, p) + gflash + '<div class="body-row">' + rail(ctx, p) + '<div class="main-col">' + main + bar + '</div></div>' + ov + '</div>';
     }
-    return '<div class="' + cls + '"' + style + '><div class="body-row">' + sidebar(ctx, p) + '<div class="main-col">' + gflash + main + '</div></div>' + ov + '</div>';
+    return '<div class="' + cls + '"' + style + '><div class="body-row">' + sidebar(ctx, p) + '<div class="main-col">' + gflash + main + bar + '</div></div>' + ov + '</div>';
   }
   // A form page: its save bar plus a form body (Page patterns › 4. Form page). Detail pages with a sticky action (Sign up) keep the tab bar.
   function formPage(p) { return !!p.actionBar && (p.form || />(Cancel|Back)</.test(p.actionBar) && (p.width === 'form' || /class="(form|evf)[" ]/.test(p.body || ''))); }

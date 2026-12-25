@@ -298,6 +298,7 @@
 .app-ui .row-labels { margin-top: 8px; } /* Status label › A label line: 8px above */
 
 /* ---------- Progress row and meter ---------- */
+.app-ui .mt-what { margin: 4px 0 8px; }
 .app-ui .prog-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .app-ui .pbar { height: 8px; border-radius: 9999px; background: var(--progress-track); margin: 10px 0 8px; overflow: hidden; }
 .app-ui .pbar > i { display: block; height: 100%; border-radius: 9999px; background: var(--progress-fill); }
