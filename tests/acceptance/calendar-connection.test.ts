@@ -178,12 +178,10 @@ async function hasCalendar(p: { id: string; accountId: string }) {
     createdAt: new Date(),
     updatedAt: new Date(),
   });
-  await t.db
-    .insert(hiddenGoogleCalendars)
-    .values({
-      memberId: p.id,
-      calendarId: "classes@group.calendar.google.com",
-    });
+  await t.db.insert(hiddenGoogleCalendars).values({
+    memberId: p.id,
+    calendarId: "classes@group.calendar.google.com",
+  });
   await t.db.insert(memberEventCopies).values({
     eventId: crypto.randomUUID(),
     memberId: p.id,
