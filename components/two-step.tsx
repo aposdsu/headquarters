@@ -2,7 +2,7 @@
 
 import { ChevronDown, KeyRound } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { authLinkClass, panelClass } from "@/components/auth-screen";
 import { EarlyForm } from "@/components/early-form";
 import { CantSendFlash, readEmailState } from "@/components/email-state";
@@ -12,9 +12,9 @@ import { Button, buttonClass } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
-import { forgetMember } from "@/lib/leave";
+import { forgetMember, forgetSystemAdmin } from "@/lib/leave";
 import { pushDeviceHeader } from "@/lib/push-device";
-import { postAuth, TOO_MANY_TODAY } from "@/lib/sign-in";
+import { MEMBER_AUTH_PATH, postAuth, TOO_MANY_TODAY } from "@/lib/sign-in";
 import { cn } from "@/lib/utils";
 
 // The two-step sign-in steps the system admin's sign-in, members' sign-in and
@@ -91,16 +91,24 @@ type Checked =
       wrong?: boolean;
     };
 
+/**
+ * Which Better Auth the steps below post to: members' unless a page wraps
+ * them in another, as the system admins' sign-in does.
+ */
+export const AuthPath = createContext(MEMBER_AUTH_PATH);
+
 /** Checks a code with Better Auth. */
 export async function checkCode(
   path: string,
   code: string,
   headers?: Record<string, string>,
+  base: string = MEMBER_AUTH_PATH,
 ): Promise<Checked> {
   const answer = await postAuth(
     path,
     { code: code.replace(/\s/g, "") },
     headers,
+    base,
   );
   if (answer.ok) return { ok: true };
   if (answer.status === 429) return { ok: false, flash: TOO_MANY_CODES };
@@ -340,6 +348,7 @@ function WayIn({
   onEmailed,
   input,
 }: CodeStepProps & { input: CodeInput }) {
+  const base = useContext(AuthPath);
   const [code, setCode] = useState("");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -386,6 +395,8 @@ function WayIn({
         email: "/two-factor/verify-otp",
       }[mode],
       code,
+      undefined,
+      base,
     );
     if (result.ok) {
       onDone();
@@ -543,13 +554,14 @@ export function useSetupCode(
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const emailed = path.endsWith("-otp");
+  const base = useContext(AuthPath);
 
   async function verify(event?: React.FormEvent) {
     event?.preventDefault();
     if (busy) return;
     setBusy(true);
     // Finishing setup signs the other devices out. This one keeps push.
-    const result = await checkCode(path, code, await pushDeviceHeader());
+    const result = await checkCode(path, code, await pushDeviceHeader(), base);
     if (result.ok) {
       onVerified();
       return;
@@ -748,10 +760,20 @@ export function SignOutLink({
   onFlash: (message: string) => void;
   onSignedOut: () => void;
 }) {
+  const base = useContext(AuthPath);
   async function signOut() {
-    const ended = await postAuth("/sign-out", {}, await pushDeviceHeader());
+    const member = base === MEMBER_AUTH_PATH;
+    // Push and what was typed are a member's: a system admin signing out
+    // leaves a member signed in on this browser as they were.
+    const ended = await postAuth(
+      "/sign-out",
+      {},
+      member ? await pushDeviceHeader() : {},
+      base,
+    );
     if (!ended.ok) return onFlash(OFFLINE);
-    await forgetMember();
+    if (member) await forgetMember();
+    else forgetSystemAdmin();
     onSignedOut();
   }
   return (

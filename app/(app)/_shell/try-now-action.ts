@@ -3,7 +3,6 @@
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
-import { getAuth } from "@/server/auth";
 import { getDb } from "@/server/db";
 import { tryNow } from "@/server/google/try-now";
 import { getRequestAccess } from "@/server/request";
@@ -22,8 +21,7 @@ export async function tryServiceNow(input: unknown) {
   const access = await getRequestAccess();
   const may = access
     ? await memberSeesSystemPage(db, access.memberId)
-    : (await systemAdminVisit(await headers(), db, getAuth())).status ===
-      "ready";
+    : (await systemAdminVisit(await headers(), db)).status === "ready";
   if (!service.success || !may) return null;
   const tried = await tryNow(db, service.data);
   // Refused or not, what the page says about the account may have changed.

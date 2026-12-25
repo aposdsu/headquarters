@@ -1,0 +1,366 @@
+import { createHash, randomBytes } from "node:crypto";
+import { and, count, eq, gt, ne, sql } from "drizzle-orm";
+import { hashPassword } from "better-auth/crypto";
+import { z } from "zod";
+import {
+  MAX_PASSWORD_LENGTH,
+  MIN_PASSWORD_LENGTH,
+} from "../lib/new-password.ts";
+import { InvalidInput, NotFound, type ActionResult } from "./actions/define.ts";
+import { recordAudit } from "./audit-record.ts";
+import { now } from "./clock.ts";
+import type { Database } from "./db/index.ts";
+import {
+  systemAdmins,
+  systemAdminSignInMethods,
+  systemAdminTwoFactors,
+} from "./db/schema.ts";
+import { appUrl } from "./jobs/qstash.ts";
+import { forgetWrongPasswords } from "./sign-in-limits.ts";
+import { endSystemAdminSessions } from "./system-admin.ts";
+
+// Adding, resetting and removing system admins, from the System admins page.
+// Each is done by a signed-in system admin, named in its audit entry by their
+// email. A new or reset system admin gets a link to set their own password,
+// shown to whoever added them, so it works before HQ can send email. Two-step
+// sign-in is then set up at their first sign-in.
+
+/** How long a setup link works. */
+export const SETUP_LINK_DAYS = 7;
+
+export const LAST_SYSTEM_ADMIN =
+  "There has to be at least one system admin who can sign in.";
+// Placeholder copy, like the last-admin words.
+const TAKEN = "There's already a system admin with this email.";
+
+const byId = z.object({ id: z.string().min(1) }).strict();
+const byEmail = z
+  .object({ email: z.string().trim().toLowerCase().pipe(z.email()) })
+  .strict();
+
+export type SetupLink = {
+  id: string;
+  email: string;
+  link: string;
+  expiresAt: Date;
+};
+
+const hashOf = (token: string) =>
+  createHash("sha256").update(token).digest("hex");
+
+/** A new setup link: the token goes in the link, only its hash is kept. */
+function newSetupLink(at: Date) {
+  const token = randomBytes(32).toString("base64url");
+  return {
+    link: appUrl(`/system/set-up/${token}`),
+    hash: hashOf(token),
+    expiresAt: new Date(at.getTime() + SETUP_LINK_DAYS * 24 * 60 * 60 * 1000),
+  };
+}
+
+/** One system admin's change at a time, so two can't each leave the other the last. */
+const takeTurn = (tx: Database) =>
+  tx.execute(sql`select pg_advisory_xact_lock(hashtext('last-system-admin'))`);
+
+/** The acting system admin's email, or null when they're no longer one. */
+async function actorEmail(tx: Database, by: string) {
+  const [actor] = await tx
+    .select({ email: systemAdmins.email })
+    .from(systemAdmins)
+    .where(eq(systemAdmins.id, by));
+  return actor?.email ?? null;
+}
+
+async function target(tx: Database, id: string) {
+  const [row] = await tx
+    .select({ id: systemAdmins.id, email: systemAdmins.email })
+    .from(systemAdmins)
+    .where(eq(systemAdmins.id, id));
+  if (!row) throw new NotFound("That system admin");
+  return row;
+}
+
+/** Refuses a change that would leave nobody else with two-step sign-in set up. */
+async function keepSomeoneWhoCanSignIn(tx: Database, leaving: string) {
+  const [left] = await tx
+    .select({ n: count() })
+    .from(systemAdmins)
+    .where(
+      and(
+        ne(systemAdmins.id, leaving),
+        eq(systemAdmins.twoFactorEnabled, true),
+      ),
+    );
+  if (!left?.n) throw new InvalidInput("", LAST_SYSTEM_ADMIN);
+}
+
+/** Runs a system admin's change, its refusals answered as an action's are. */
+async function asSystemAdmin<T>(
+  db: Database,
+  by: string,
+  work: (tx: Database, actorName: string, at: Date) => Promise<T>,
+): Promise<ActionResult<T>> {
+  try {
+    const data = await db.transaction(async (tx) => {
+      await takeTurn(tx);
+      const actorName = await actorEmail(tx, by);
+      if (!actorName) throw new SignedOut();
+      return work(tx, actorName, now());
+    });
+    return { ok: true, data };
+  } catch (error) {
+    if (error instanceof SignedOut)
+      return { ok: false, error: "not-signed-in" };
+    if (error instanceof NotFound) return { ok: false, error: "not-found" };
+    if (error instanceof InvalidInput) {
+      return {
+        ok: false,
+        error: "invalid-input",
+        fieldErrors: error.fieldErrors,
+      };
+    }
+    throw error;
+  }
+}
+
+class SignedOut extends Error {}
+
+function parsed<S extends z.ZodType>(
+  schema: S,
+  input: unknown,
+): z.output<S> | null {
+  const result = schema.safeParse(input);
+  return result.success ? result.data : null;
+}
+
+const invalid = (field: string, message: string): ActionResult<never> => ({
+  ok: false,
+  error: "invalid-input",
+  fieldErrors: { [field]: [message] },
+});
+
+/** Adds a system admin by email, with a link for them to set their password. */
+export async function addSystemAdmin(
+  db: Database,
+  by: string,
+  input: unknown,
+): Promise<ActionResult<SetupLink>> {
+  const fields = parsed(byEmail, input);
+  // Placeholder copy.
+  if (!fields) return invalid("email", "Enter an email address.");
+  const { email } = fields;
+  return asSystemAdmin(db, by, async (tx, actorName, at) => {
+    const [taken] = await tx
+      .select({ id: systemAdmins.id })
+      .from(systemAdmins)
+      .where(sql`lower(${systemAdmins.email}) = ${email}`);
+    if (taken) throw new InvalidInput("email", TAKEN);
+    const id = crypto.randomUUID();
+    const setup = newSetupLink(at);
+    await tx.insert(systemAdmins).values({
+      id,
+      name: email,
+      email,
+      addedBySystemAdminId: by,
+      setupLinkHash: setup.hash,
+      setupLinkExpiresAt: setup.expiresAt,
+      createdAt: at,
+      updatedAt: at,
+    });
+    await recordAudit(
+      tx,
+      { systemAdmin: actorName },
+      {
+        action: "system-admins.add",
+        summary: "Added a system admin",
+        recordType: "system-admin",
+        recordId: id,
+        recordName: email,
+      },
+      at,
+    );
+    return { id, email, link: setup.link, expiresAt: setup.expiresAt };
+  });
+}
+
+/** Removes a system admin: they're signed out everywhere and can't sign in again. */
+export async function removeSystemAdmin(
+  db: Database,
+  by: string,
+  input: unknown,
+): Promise<ActionResult<{ id: string; email: string }>> {
+  const fields = parsed(byId, input);
+  if (!fields) return { ok: false, error: "not-found" };
+  return asSystemAdmin(db, by, async (tx, actorName, at) => {
+    const removed = await target(tx, fields.id);
+    await keepSomeoneWhoCanSignIn(tx, removed.id);
+    // Their sessions, password and two-step sign-in go with the row.
+    await endSystemAdminSessions(tx, removed.id);
+    await tx.delete(systemAdmins).where(eq(systemAdmins.id, removed.id));
+    await forgetWrongPasswords(tx, removed.email, "system");
+    await recordAudit(
+      tx,
+      { systemAdmin: actorName },
+      {
+        action: "system-admins.remove",
+        summary: "Removed a system admin",
+        recordType: "system-admin",
+        recordId: removed.id,
+        recordName: removed.email,
+      },
+      at,
+    );
+    return removed;
+  });
+}
+
+/**
+ * Resets a system admin: no password and no two-step sign-in, signed out
+ * everywhere, and a new link to set a password, in place of any old one.
+ */
+export async function resetSystemAdmin(
+  db: Database,
+  by: string,
+  input: unknown,
+): Promise<ActionResult<SetupLink>> {
+  const fields = parsed(byId, input);
+  if (!fields) return { ok: false, error: "not-found" };
+  return asSystemAdmin(db, by, async (tx, actorName, at) => {
+    const reset = await target(tx, fields.id);
+    await keepSomeoneWhoCanSignIn(tx, reset.id);
+    const setup = newSetupLink(at);
+    await clearSignIn(tx, reset.id, reset.email);
+    await tx
+      .update(systemAdmins)
+      .set({
+        setupLinkHash: setup.hash,
+        setupLinkExpiresAt: setup.expiresAt,
+        updatedAt: at,
+      })
+      .where(eq(systemAdmins.id, reset.id));
+    await recordAudit(
+      tx,
+      { systemAdmin: actorName },
+      {
+        action: "system-admins.reset",
+        summary: "Reset a system admin's password and two-step sign-in",
+        recordType: "system-admin",
+        recordId: reset.id,
+        recordName: reset.email,
+      },
+      at,
+    );
+    return { ...reset, link: setup.link, expiresAt: setup.expiresAt };
+  });
+}
+
+/** No password, no two-step sign-in and no sessions: what a reset leaves. */
+export async function clearSignIn(tx: Database, id: string, email: string) {
+  await tx
+    .delete(systemAdminSignInMethods)
+    .where(eq(systemAdminSignInMethods.userId, id));
+  await tx
+    .delete(systemAdminTwoFactors)
+    .where(eq(systemAdminTwoFactors.userId, id));
+  await tx
+    .update(systemAdmins)
+    .set({ twoFactorEnabled: false })
+    .where(eq(systemAdmins.id, id));
+  await endSystemAdminSessions(tx, id);
+  await forgetWrongPasswords(tx, email, "system");
+}
+
+/** Every system admin's address, set up or not: HQ's warnings go to each. */
+export async function systemAdminAddresses(db: Database): Promise<string[]> {
+  const rows = await db
+    .select({ email: systemAdmins.email })
+    .from(systemAdmins)
+    .orderBy(systemAdmins.createdAt);
+  return rows.map((r) => r.email);
+}
+
+export type SystemAdminRow = {
+  id: string;
+  email: string;
+  setUp: boolean;
+};
+
+/** The System admins page's list, oldest first. */
+export async function listSystemAdmins(
+  db: Database,
+): Promise<SystemAdminRow[]> {
+  return db
+    .select({
+      id: systemAdmins.id,
+      email: systemAdmins.email,
+      setUp: systemAdmins.twoFactorEnabled,
+    })
+    .from(systemAdmins)
+    .orderBy(systemAdmins.createdAt, systemAdmins.email);
+}
+
+/** The system admin a setup link is for, while it still works. */
+export async function setupLinkFor(
+  db: Database,
+  token: string,
+): Promise<{ id: string; email: string } | null> {
+  if (!token) return null;
+  const [row] = await db
+    .select({ id: systemAdmins.id, email: systemAdmins.email })
+    .from(systemAdmins)
+    .where(
+      and(
+        eq(systemAdmins.setupLinkHash, hashOf(token)),
+        gt(systemAdmins.setupLinkExpiresAt, now()),
+      ),
+    );
+  return row ?? null;
+}
+
+const newPassword = z
+  .string()
+  .min(MIN_PASSWORD_LENGTH)
+  .max(MAX_PASSWORD_LENGTH);
+
+/**
+ * Sets a system admin's password from their setup link, once: the link stops
+ * working. Two-step sign-in is set up at the sign-in that follows.
+ */
+export async function setPasswordFromLink(
+  db: Database,
+  token: string,
+  password: unknown,
+): Promise<
+  { ok: true; email: string } | { ok: false; error: "expired" | "password" }
+> {
+  if (!newPassword.safeParse(password).success) {
+    return { ok: false, error: "password" };
+  }
+  const hash = await hashPassword(password as string);
+  return db.transaction(async (tx) => {
+    const at = now();
+    // Taken in one step, so two sends of the same link can't both use it.
+    const [admin] = await tx
+      .update(systemAdmins)
+      .set({ setupLinkHash: null, setupLinkExpiresAt: null, updatedAt: at })
+      .where(
+        and(
+          eq(systemAdmins.setupLinkHash, hashOf(token)),
+          gt(systemAdmins.setupLinkExpiresAt, at),
+        ),
+      )
+      .returning({ id: systemAdmins.id, email: systemAdmins.email });
+    if (!admin) return { ok: false, error: "expired" } as const;
+    await clearSignIn(tx, admin.id, admin.email);
+    await tx.insert(systemAdminSignInMethods).values({
+      id: crypto.randomUUID(),
+      accountId: admin.id,
+      providerId: "credential",
+      userId: admin.id,
+      password: hash,
+      createdAt: at,
+      updatedAt: at,
+    });
+    return { ok: true, email: admin.email } as const;
+  });
+}

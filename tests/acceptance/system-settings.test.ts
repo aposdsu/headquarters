@@ -17,7 +17,7 @@
 //       storage off.
 //     checkMeterAlerts(): DailyTask          jobs, emails, storage and messages
 //     meterAlertHandlers({ google? }): Handlers   delivers what it queued
-//       `me` is every account with is_system_admin, `advisor` the chapter
+//       `me` is every system admin, `advisor` the chapter
 //       setting advisorEmail, memberIds the members' email addresses.
 //       Jobs: job_calls of 1,000 per UTC day. Emails: email_sends sent, of
 //       2,000 per chapter day. Storage: stored files, of 10 GB.
@@ -74,12 +74,14 @@ async function world() {
   open.push(t);
   const db = t.db;
 
-  await db.insert(s.accounts).values({
+  await db.insert(s.systemAdmins).values({
     id: "a1",
     name: "a1",
     email: ADMIN,
     emailVerified: true,
-    isSystemAdmin: true,
+    twoFactorEnabled: true,
+    createdAt: new Date(),
+    updatedAt: new Date(),
   });
   await db
     .insert(s.chapterSettings)

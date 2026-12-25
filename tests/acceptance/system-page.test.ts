@@ -450,16 +450,8 @@ async function people() {
 }
 
 describe("System page: who can see it", () => {
-  it("Confirm the system admin login can see the page, and a granted admin can", async () => {
+  it("Confirm a granted admin can see the page", async () => {
     const p = await people();
-    await p.db.insert(p.s.accounts).values({
-      id: "acct-system",
-      name: "System",
-      email: "system@example.test",
-      emailVerified: true,
-      isSystemAdmin: true,
-    });
-    expect(await p.can("acct-system")).toBe(true);
     const granted = await p.member("granted", { admin: true, grant: true });
     expect(await p.can(granted.accountId)).toBe(true);
   });

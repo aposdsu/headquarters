@@ -12,7 +12,6 @@ import {
 } from "@/server/actions/feature-switches";
 import type { ActionOptions, ActionResult } from "@/server/actions/define";
 import { resetAdminTwoStepAsSystemAdmin } from "@/server/actions/two-step";
-import { getAuth } from "@/server/auth";
 import { getDb, type Database } from "@/server/db";
 import { isOn } from "@/server/features/check";
 import { askAbout, type CheckedAddress } from "@/server/members/address-check";
@@ -34,12 +33,12 @@ async function asSystemAdmin<T>(
   options?: ActionOptions,
 ): Promise<ActionResult<T>> {
   const db = getDb();
-  const visit = await systemAdminVisit(await headers(), db, getAuth());
+  const visit = await systemAdminVisit(await headers(), db);
   if (visit.status !== "ready") return { ok: false, error: "not-signed-in" };
   if (feature && !(await isOn(db, feature, null))) {
     return { ok: false, error: "not-found" };
   }
-  const result = await action(db, input, options);
+  const result = await action(db, input, { ...options, by: visit.email });
   if (result.ok) refresh();
   return result;
 }

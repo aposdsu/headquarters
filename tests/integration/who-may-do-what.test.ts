@@ -92,6 +92,13 @@ vi.mock("@/server/auth.ts", async (original) => {
     getAuth: () => betterAuth(real.authOptions(asking.db as Database)),
   };
 });
+vi.mock("@/server/system-auth.ts", async (original) => {
+  const real = await original<typeof import("@/server/system-auth.ts")>();
+  return {
+    ...real,
+    getSystemAuth: () => real.createSystemAuth(asking.db as Database),
+  };
+});
 vi.mock("@/server/jobs/qstash.ts", async (original) => {
   const { createFakeQstash } = await import("../acceptance/fake-qstash.ts");
   const qstash = createFakeQstash();
@@ -105,9 +112,14 @@ vi.mock("@/server/request.ts", () => ({
 }));
 vi.mock("@/server/system-admin.ts", async (original) => ({
   ...(await original<object>()),
-  systemAdminVisit: async () => ({
-    status: asking.systemAdmin ? "ready" : "none",
-  }),
+  systemAdminVisit: async () =>
+    asking.systemAdmin
+      ? {
+          status: "ready",
+          id: "who-may-system-admin",
+          email: "who-may-system-admin@example.test",
+        }
+      : { status: "signed-out" },
 }));
 
 const root = resolve(import.meta.dirname, "../..");
