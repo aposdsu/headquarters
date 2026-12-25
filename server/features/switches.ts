@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, gte, isNull, lte } from "drizzle-orm";
+import { bySystemAdmin } from "../../lib/system-admin-name.ts";
 import { withoutActor } from "../audit-kinds.ts";
 import { actorKindOf } from "../audit-log.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
@@ -7,20 +8,21 @@ import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
   accountTypes,
-  admins,
   auditLog,
   featureSwitches,
   groups,
   memberAccountTypes,
   positionHolders,
   positions,
-  systemGrants,
   terms,
 } from "../db/schema.ts";
 import { loadMemberNames } from "../members/name.ts";
 import { loadRoster } from "../members/roster.ts";
 import { holdsOn } from "../permissions/check.ts";
-import { CHANGE_FEATURE_SWITCHES } from "../system-access.ts";
+import {
+  CHANGE_FEATURE_SWITCHES,
+  loadGrantedAdmins,
+} from "../system-access.ts";
 import { defaultState, listReach } from "./check.ts";
 import { FEATURES, type Feature } from "./list.ts";
 import { loadAudience, type Kind } from "./store.ts";
@@ -32,13 +34,22 @@ const DAY_MS = 86_400_000;
 /** On for everyone this long, a switch can come out of the code. */
 const READY_AFTER_DAYS = 14;
 
-/** Who made a change: a member, or one of the two that aren't members. */
+/**
+ * Who made a change: a member, or one of the two that aren't members. A
+ * system admin is "Morgan Ellis, system admin" (`named`), or "System admin"
+ * on a change recorded before system admins were told apart.
+ */
 export type Changer =
   | { kind: "member"; name: string; initials: string }
-  | { kind: "system-admin" | "developer"; name: string };
+  | { kind: "system-admin"; name: string; named: boolean }
+  | { kind: "developer"; name: string };
 
-const SYSTEM_ADMIN: Changer = { kind: "system-admin", name: "System admin" };
 const DEVELOPER: Changer = { kind: "developer", name: "A developer" };
+const systemAdmin = (recorded: string | null): Changer => ({
+  kind: "system-admin",
+  name: bySystemAdmin(recorded),
+  named: recorded !== null,
+});
 
 /** The audit log's switch changes, newest first. One switch's, or all. */
 async function changeLog(db: Database, name?: Feature) {
@@ -63,7 +74,7 @@ async function changeLog(db: Database, name?: Feature) {
       ? { kind: "member", name: member.name, initials: member.initials }
       : actorKindOf(r) === "developer"
         ? DEVELOPER
-        : SYSTEM_ADMIN;
+        : systemAdmin(r.actorName);
     // "Turned Blog off" reads "turned it off" on the switch's own page.
     const what = withoutActor(r.summary)
       .replace(`Turned ${r.recordName} `, "turned it ")
@@ -264,19 +275,5 @@ export async function loadChoices(db: Database) {
 }
 
 /** The admins who may change switches, the longest-standing first. */
-export async function loadSwitchAdmins(db: Database) {
-  const rows = await db
-    .select({ memberId: admins.memberId })
-    .from(admins)
-    .innerJoin(systemGrants, eq(systemGrants.memberId, admins.memberId))
-    .where(eq(systemGrants.permission, CHANGE_FEATURE_SWITCHES))
-    .orderBy(asc(admins.addedAt));
-  const names = await loadMemberNames(
-    db,
-    rows.map((r) => r.memberId),
-  );
-  return rows.map(({ memberId }) => {
-    const { name, initials } = names.get(memberId)!;
-    return { memberId, name, initials };
-  });
-}
+export const loadSwitchAdmins = (db: Database) =>
+  loadGrantedAdmins(db, CHANGE_FEATURE_SWITCHES);

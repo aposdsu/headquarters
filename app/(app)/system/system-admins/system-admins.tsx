@@ -1,22 +1,49 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { CodeToCopy } from "@/components/codes";
-import { EarlyForm } from "@/components/early-form";
-import { Button } from "@/components/ui/button";
-import { Field, fieldClass } from "@/components/ui/field";
+import { useState } from "react";
+import { toast } from "sonner";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Flash } from "@/components/ui/flash";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
-import type { ActionResult } from "@/server/actions/define";
-import type { SystemAdminRow } from "@/server/system-admins";
 import { ConfirmDialog } from "../../(shell)/blog/confirm-dialog";
 import { Box } from "../../(shell)/groups/parts";
-import { add, remove, reset, type ShownLink } from "./actions";
+import {
+  PersonAvatar,
+  PersonRow,
+  RowMenuButton,
+  WaitingAvatar,
+} from "../people";
+import {
+  newLink,
+  remove,
+  reset,
+  type OtherSystemAdminResult,
+  type ShownLink,
+} from "./actions";
+import { ConfirmItsYou, TOO_MANY_CODES } from "./confirm-its-you";
+import { SendSetupLink } from "./send-setup-link";
 
-// Every word on this page is placeholder copy, still to be worded by the
-// Designer Agent.
+// The System admins list: everyone's row, with resetting, removing and new
+// setup links for the others behind Confirm it's you.
+
+/** A system admin's row, with its small lines already worded. */
+export type SystemAdminItem = {
+  id: string;
+  /** Their name, or their email until they've given one. */
+  name: string;
+  initials: string;
+  email: string;
+  setUp: boolean;
+  lines: string[];
+};
 
 const OFFLINE = "Couldn't save. Check your connection and try again.";
 const SIGNED_OUT = "You've been signed out. Sign in again to continue.";
@@ -31,181 +58,187 @@ type Refusal = {
 function refusalText(result: Refusal): string {
   if (result.error === "not-signed-in") return SIGNED_OUT;
   if (result.error === "not-found") return "That system admin is already gone.";
+  if (result.error === "forbidden")
+    return "Your own sign-in is in Settings, under Your account.";
   return result.fieldErrors?.[""]?.[0] ?? OFFLINE;
 }
+
+type What = "reset" | "link" | "remove";
+type Asking = { admin: SystemAdminItem; what: What; step: "code" | "sure" };
+
+/** Each change's own confirmation, after Confirm it's you. */
+function sureWords(a: SystemAdminItem, what: What) {
+  switch (what) {
+    case "reset":
+      return {
+        title: `Reset ${a.name}'s password and two-step sign-in?`,
+        body: "Both are cleared and they're signed out everywhere. You get a new setup link to send them.",
+        action: "Reset",
+        danger: true,
+      };
+    case "link":
+      return {
+        title: `Make a new setup link for ${a.email}?`,
+        body: "The link you sent before stops working.",
+        action: "Make new link",
+        danger: false,
+      };
+    case "remove":
+      return {
+        title: `Remove ${a.name} as a system admin?`,
+        body: "They're signed out everywhere and can't sign in again. What they changed stays, with their name on it.",
+        action: "Remove system admin",
+        danger: true,
+      };
+  }
+}
+
+const RUN = { reset, link: newLink, remove } satisfies Record<
+  What,
+  (input: { id: string }) => Promise<unknown>
+>;
 
 export function SystemAdmins({
   admins,
   you,
+  confirmedUntil,
 }: {
-  admins: SystemAdminRow[];
+  admins: SystemAdminItem[];
   you: string;
+  /** Until when this session skips Confirm it's you, if it does now. */
+  confirmedUntil: string | null;
 }) {
-  const [shown, setShown] = useState<ShownLink | null>(null);
+  const [sending, setSending] = useState<ShownLink | null>(null);
   const [flash, setFlash] = useState<string>();
-  const [asking, setAsking] = useState<{
-    admin: SystemAdminRow;
-    what: "reset" | "remove";
-  } | null>(null);
+  const [asking, setAsking] = useState<Asking | null>(null);
+  const [until, setUntil] = useState(confirmedUntil);
   const [busy, setBusy] = useState(false);
 
-  async function confirm() {
+  /** Confirm it's you first, unless this session did in the last 15 minutes. */
+  function choose(admin: SystemAdminItem, what: What) {
+    setAsking({
+      admin,
+      what, // The server says whether Confirm it's you still holds: one that ran
+      // out since is answered "not-confirmed", which asks for the code.
+      step: until ? "sure" : "code",
+    });
+  }
+
+  async function run() {
     if (!asking) return;
     setBusy(true);
     const input = { id: asking.admin.id };
-    const result = await within15s<ActionResult<ShownLink | undefined>>(
-      asking.what === "reset" ? reset(input) : remove(input),
-    ).catch(() => null);
+    const result = await within15s<
+      OtherSystemAdminResult<ShownLink | { name: string }>
+    >(RUN[asking.what](input)).catch(() => null);
     setBusy(false);
+    if (result && !result.ok && result.error === "not-confirmed") {
+      // The 15 minutes ran out while this was open.
+      setUntil(null);
+      setAsking({ ...asking, step: "code" });
+      return;
+    }
     setAsking(null);
     if (!result) return setFlash(OFFLINE);
     if (!result.ok) return setFlash(refusalText(result));
     setFlash(undefined);
-    setShown(result.data ?? null);
+    if ("link" in result.data) setSending(result.data);
+    else toast.success(`${result.data.name} was removed.`);
   }
+
+  const sure = asking?.step === "sure" && sureWords(asking.admin, asking.what);
 
   return (
     <div className="flex flex-col gap-6">
       {flash && <Flash variant="danger">{flash}</Flash>}
-      {shown && <SetupLinkShown shown={shown} />}
       <Box title="System admins" count={admins.length}>
         {admins.map((a) => (
-          <li
+          <PersonRow
             key={a.id}
-            className="flex min-h-14 flex-col items-start gap-2 border-t border-border-muted px-4 py-3 first:border-t-0 md:flex-row md:items-center"
-          >
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-              <span className={cn("max-w-full truncate", TYPE.itemTitle)}>
-                {a.email}
-              </span>
-              {a.id === you && <StatusLabel>You</StatusLabel>}
-              <StatusLabel variant={a.setUp ? "success" : "attention"}>
-                {a.setUp ? "Set up" : "Not set up yet"}
-              </StatusLabel>
-            </div>
-            <div className="flex gap-2">
-              <Button
-                size="small"
-                onClick={() => setAsking({ admin: a, what: "reset" })}
-              >
-                Reset
-              </Button>
-              <Button
-                size="small"
-                onClick={() => setAsking({ admin: a, what: "remove" })}
-              >
-                Remove
-              </Button>
-            </div>
-          </li>
+            avatar={
+              a.setUp ? (
+                <PersonAvatar initials={a.initials} />
+              ) : (
+                <WaitingAvatar />
+              )
+            }
+            name={a.name}
+            labels={
+              <>
+                {a.id === you && <StatusLabel>You</StatusLabel>}
+                {!a.setUp && (
+                  <StatusLabel variant="attention">Not set up yet</StatusLabel>
+                )}
+              </>
+            }
+            lines={a.lines}
+            after={
+              a.id === you &&
+              admins.length === 1 && (
+                <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
+                  You&apos;re the only system admin. Add another, so someone can
+                  sign in if you lose your phone.
+                </p>
+              )
+            }
+            menu={
+              // Your own sign-in is in Settings, and you can't remove
+              // yourself, so there's always a system admin.
+              a.id !== you && (
+                <DropdownMenu modal={false}>
+                  <DropdownMenuTrigger asChild>
+                    <RowMenuButton name={a.name} />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem
+                      onSelect={() => choose(a, a.setUp ? "reset" : "link")}
+                    >
+                      {a.setUp
+                        ? "Reset password and two-step sign-in…"
+                        : "Make a new setup link…"}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onSelect={() => choose(a, "remove")}
+                      className="text-danger-fg"
+                    >
+                      Remove system admin…
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )
+            }
+          />
         ))}
       </Box>
-      <AddSystemAdmin
-        onAdded={(made) => {
-          setFlash(undefined);
-          setShown(made);
-        }}
-        onFlash={setFlash}
-      />
-      {asking && (
+      {asking?.step === "code" && (
+        <ConfirmItsYou
+          onConfirmed={(confirmed) => {
+            setUntil(confirmed);
+            setAsking({ ...asking, step: "sure" });
+          }}
+          onTooMany={() => {
+            setAsking(null);
+            setFlash(TOO_MANY_CODES);
+          }}
+          onClose={() => setAsking(null)}
+        />
+      )}
+      {sure && (
         <ConfirmDialog
-          title={
-            asking.what === "reset"
-              ? `Reset ${asking.admin.email}?`
-              : `Remove ${asking.admin.email}?`
-          }
-          action={asking.what === "reset" ? "Reset" : "Remove"}
-          danger
+          title={sure.title}
+          action={sure.action}
+          danger={sure.danger}
           busy={busy}
-          onConfirm={confirm}
+          onConfirm={run}
           onClose={() => setAsking(null)}
         >
-          {asking.what === "reset"
-            ? "Their password and two-step sign-in are cleared, and they're signed out everywhere. You get a new link to send them."
-            : "They're signed out everywhere and can't sign in again."}
+          {sure.body}
         </ConfirmDialog>
       )}
+      {sending && (
+        <SendSetupLink shown={sending} onDone={() => setSending(null)} />
+      )}
     </div>
-  );
-}
-
-/** A setup link to pass on, shown once, since HQ may not send email yet. */
-function SetupLinkShown({ shown }: { shown: ShownLink }) {
-  return (
-    <section
-      aria-label={`Setup link for ${shown.email}`}
-      className="flex flex-col gap-2 rounded-md border border-border-default bg-canvas-subtle p-4"
-    >
-      <p className={TYPE.small}>
-        Send this link to them. It works once, until {shown.until}.
-      </p>
-      <CodeToCopy code={shown.link} label="Copy link" />
-    </section>
-  );
-}
-
-function AddSystemAdmin({
-  onAdded,
-  onFlash,
-}: {
-  onAdded: (made: ShownLink) => void;
-  onFlash: (message: string) => void;
-}) {
-  const [email, setEmail] = useState("");
-  const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    const result = await within15s(add({ email })).catch(() => null);
-    setBusy(false);
-    if (!result) return onFlash(OFFLINE);
-    if (result.ok) {
-      setEmail("");
-      setError(undefined);
-      onAdded(result.data);
-      return;
-    }
-    const field =
-      result.error === "invalid-input" ? result.fieldErrors.email?.[0] : null;
-    if (field) {
-      setError(field);
-      input.current?.focus();
-      return;
-    }
-    onFlash(refusalText(result));
-  }
-
-  return (
-    <section className="rounded-md border border-border-default bg-canvas p-4">
-      <h2 className={cn("mb-3", TYPE.sectionTitle)}>Add a system admin</h2>
-      <EarlyForm
-        onSubmit={submit}
-        noValidate
-        className="flex flex-col gap-3 md:flex-row md:items-end"
-      >
-        <div className="min-w-0 flex-1">
-          <Field id="new-system-admin-email" label="Email" error={error}>
-            {(props) => (
-              <input
-                {...props}
-                ref={input}
-                type="email"
-                autoComplete="off"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className={fieldClass(error)}
-              />
-            )}
-          </Field>
-        </div>
-        <Button type="submit" variant="primary" busy={busy}>
-          Add
-        </Button>
-      </EarlyForm>
-    </section>
   );
 }

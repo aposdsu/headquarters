@@ -1,9 +1,9 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../db/index.ts";
 import { admins, members, systemGrants } from "../db/schema.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
-import { CHANGE_FEATURE_SWITCHES } from "../system-access.ts";
+import { SYSTEM_GRANTS } from "../system-access.ts";
 import {
   defineAction,
   defineSystemAction,
@@ -33,13 +33,18 @@ async function nameOf(tx: Database, memberId: string) {
 async function give(
   tx: Database,
   memberId: string,
-  addedByMemberId: string | null,
+  by: { memberId: string } | { systemAdmin: string | null },
 ): Promise<Changed> {
   await refuseDeleted(tx, [memberId]);
   const name = await nameOf(tx, memberId);
   const made = await tx
     .insert(admins)
-    .values({ memberId, addedByMemberId })
+    .values({
+      memberId,
+      ...("memberId" in by
+        ? { addedByMemberId: by.memberId }
+        : { addedBySystemAdmin: by.systemAdmin }),
+    })
     .onConflictDoNothing()
     .returning({ memberId: admins.memberId });
   return { id: memberId, name, changed: made.length > 0 };
@@ -52,14 +57,14 @@ async function take(tx: Database, memberId: string): Promise<Changed> {
     .where(eq(admins.memberId, memberId))
     .returning({ memberId: admins.memberId });
   if (!gone.length) throw new NotFound("That admin");
-  // They leave the list of who may change feature switches, so being made an
-  // admin again doesn't bring it back.
+  // They leave the lists of who may see the System page and change feature
+  // switches, so being made an admin again doesn't bring either back.
   await tx
     .delete(systemGrants)
     .where(
       and(
         eq(systemGrants.memberId, memberId),
-        eq(systemGrants.permission, CHANGE_FEATURE_SWITCHES),
+        inArray(systemGrants.permission, SYSTEM_GRANTS),
       ),
     );
   return { id: memberId, name, changed: true };
@@ -81,7 +86,8 @@ export const addAdmin = defineAction({
   permission: "change-permissions",
   feature: "roles-and-grants",
   permissionGiversCheck: true,
-  run: ({ tx, actor, input }) => give(tx, input.memberId, actor.memberId),
+  run: ({ tx, actor, input }) =>
+    give(tx, input.memberId, { memberId: actor.memberId }),
   audit: audit(GAVE),
 });
 
@@ -100,7 +106,7 @@ export const addAdminAsSystemAdmin = defineSystemAction({
   name: "admins.add",
   input,
   permissionGiversCheck: true,
-  run: ({ tx, input }) => give(tx, input.memberId, null),
+  run: ({ tx, input, by }) => give(tx, input.memberId, { systemAdmin: by }),
   audit: audit(GAVE),
 });
 

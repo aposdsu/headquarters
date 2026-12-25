@@ -1,27 +1,22 @@
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { admins, featureSwitches, systemGrants } from "../db/schema.ts";
+import { featureSwitches } from "../db/schema.ts";
 import { clearSwitchCache } from "../features/check.ts";
 import { FEATURES, type Feature } from "../features/list.ts";
 import { loadAudience, storeSwitch, type Target } from "../features/store.ts";
-import { loadMemberNames } from "../members/name.ts";
 import { keepingAccessInStep } from "../messages/access.ts";
 import {
   settleTermsAtSwitchOn,
   termsAtSwitchOn,
   type SwitchOnTerm,
 } from "../term-start.ts";
-import {
-  CHANGE_FEATURE_SWITCHES,
-  memberChangesSwitches,
-} from "../system-access.ts";
+import { memberChangesSwitches } from "../system-access.ts";
 import {
   defineAction,
   defineSystemAction,
   Forbidden,
-  NotFound,
   type ActionResult,
   type Actor,
   type AuditEntry,
@@ -171,63 +166,10 @@ export const saveSwitchAsSystemAdmin = forgetting(
   }),
 );
 
-const person = z.object({ memberId: z.uuid() }).strict();
-type Granted = { id: string; name: string; changed: boolean };
-
-const nameOf = async (tx: Database, memberId: string) =>
-  (await loadMemberNames(tx, [memberId])).get(memberId)?.name ?? "";
-
-const granted =
-  (summary: string) =>
-  (_input: unknown, g: Granted): AuditEntry | null =>
-    g.changed
-      ? { summary, recordType: "member", recordId: g.id, recordName: g.name }
-      : null;
-
-export const allowSwitchChangesAsSystemAdmin = defineSystemAction({
-  name: "feature-switches.allow",
-  input: person,
-  run: async ({ tx, input: { memberId } }) => {
-    const [admin] = await tx
-      .select({ memberId: admins.memberId })
-      .from(admins)
-      .where(eq(admins.memberId, memberId));
-    if (!admin) throw new NotFound("That admin");
-    const made = await tx
-      .insert(systemGrants)
-      .values({ memberId, permission: CHANGE_FEATURE_SWITCHES })
-      .onConflictDoNothing()
-      .returning({ memberId: systemGrants.memberId });
-    return {
-      id: memberId,
-      name: await nameOf(tx, memberId),
-      changed: made.length > 0,
-    };
-  },
-  audit: granted("Let them change feature switches"),
-});
-
-export const removeSwitchChangesAsSystemAdmin = defineSystemAction({
-  name: "feature-switches.disallow",
-  input: person,
-  run: async ({ tx, input: { memberId } }) => {
-    const gone = await tx
-      .delete(systemGrants)
-      .where(
-        and(
-          eq(systemGrants.memberId, memberId),
-          eq(systemGrants.permission, CHANGE_FEATURE_SWITCHES),
-        ),
-      )
-      .returning({ memberId: systemGrants.memberId });
-    return {
-      id: memberId,
-      name: await nameOf(tx, memberId),
-      changed: gone.length > 0,
-    };
-  },
-  audit: granted("Stopped them changing feature switches"),
-});
+export {
+  allowSwitchChangesAsSystemAdmin,
+  removeSwitchChangesAsSystemAdmin,
+} from "./system-grants.ts";
 
 /**
  * Saves a switch for whoever is asking: the system admin, or a member with the
@@ -239,7 +181,7 @@ export async function saveSwitchFor(
   db: Database,
   who: Actor | "system-admin" | null,
   input: unknown,
-  /** Which system admin, by email, for the audit log. */
+  /** Which system admin, by the name the audit log records. */
   by?: string,
 ): Promise<ActionResult<Saved> & { terms?: SwitchOnTerm[] }> {
   if (!who) return { ok: false, error: "not-signed-in" };

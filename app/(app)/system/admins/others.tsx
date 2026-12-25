@@ -29,8 +29,7 @@ export function OtherResets({ people }: { people: Person[] }) {
       <Box title="Others who can change permissions" count={people.length}>
         <li className={cn("px-4 py-3 text-fg-muted", TYPE.small)}>
           They aren&apos;t admins, but a role or position lets them change
-          permissions, so only you can reset their two-step sign-in. People who
-          haven&apos;t set it up aren&apos;t listed.
+          permissions, so only a system admin can reset their two-step sign-in.
         </li>
         {people.map((p) => (
           <li

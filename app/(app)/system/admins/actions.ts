@@ -8,9 +8,12 @@ import {
 } from "@/server/actions/admins";
 import {
   allowSwitchChangesAsSystemAdmin,
+  allowSystemPageAsSystemAdmin,
   removeSwitchChangesAsSystemAdmin,
-} from "@/server/actions/feature-switches";
+  removeSystemPageAsSystemAdmin,
+} from "@/server/actions/system-grants";
 import type { ActionOptions, ActionResult } from "@/server/actions/define";
+import { forceAdminPasswordResetAsSystemAdmin } from "@/server/actions/members";
 import { resetAdminTwoStepAsSystemAdmin } from "@/server/actions/two-step";
 import { getDb, type Database } from "@/server/db";
 import { isOn } from "@/server/features/check";
@@ -38,7 +41,7 @@ async function asSystemAdmin<T>(
   if (feature && !(await isOn(db, feature, null))) {
     return { ok: false, error: "not-found" };
   }
-  const result = await action(db, input, { ...options, by: visit.email });
+  const result = await action(db, input, { ...options, by: visit.name });
   if (result.ok) refresh();
   return result;
 }
@@ -54,5 +57,16 @@ export const allowSwitches = async (input: { memberId: string }) =>
   asSystemAdmin(allowSwitchChangesAsSystemAdmin, input, null);
 export const stopSwitches = async (input: { memberId: string }) =>
   asSystemAdmin(removeSwitchChangesAsSystemAdmin, input, null);
+// The System page isn't behind a switch either.
+export const allowSystemPage = async (input: { memberId: string }) =>
+  asSystemAdmin(allowSystemPageAsSystemAdmin, input, null);
+export const stopSystemPage = async (input: { memberId: string }) =>
+  asSystemAdmin(removeSystemPageAsSystemAdmin, input, null);
 export const resetTwoStep = async (input: { memberId: string }) =>
   asSystemAdmin(resetAdminTwoStepAsSystemAdmin, input, "force-password-reset");
+export const forceReset = async (input: { memberId: string }) =>
+  asSystemAdmin(
+    forceAdminPasswordResetAsSystemAdmin,
+    input,
+    "force-password-reset",
+  );

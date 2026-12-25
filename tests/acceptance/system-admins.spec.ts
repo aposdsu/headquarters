@@ -1,10 +1,19 @@
 import { createHmac, randomUUID } from "node:crypto";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import { systemAdmins } from "../../server/db/schema.ts";
 import { checkAccessibility, expect, test } from "../support/test";
-import { SEEDED, click, shot } from "./shell-helpers";
+import { SEEDED, click, isPhone, shot } from "./shell-helpers";
+import {
+  codeAfter,
+  confirmDialog,
+  fillConfirmCode,
+  makeSignInAdmin,
+  markConfirmed,
+  openMore,
+  signInAndSetUp,
+} from "./system-admin-passwords-helpers";
 import {
   makeSystemAdmin,
   removeSystemAdminRow,
@@ -12,22 +21,33 @@ import {
 } from "./system-page-helpers";
 import { signIn } from "../support/auth";
 
-// The System admins page, adding a system admin from it, and that person
-// setting their password from the link and then setting up two-step sign-in.
-// Copy marked (placeholder) in the build's interface may change: it is one
-// constant each.
+// The System admins page and the Admins page beside it: the same page with
+// different people. Adding a system admin from the page's button, in a dialog,
+// and that person setting their password from the link and then setting up
+// two-step sign-in.
 const PAGE = "/system/system-admins";
-const TITLE = "System admins"; // placeholder
-const YOU = "You"; // placeholder
-const NOT_SET_UP = "Not set up yet"; // placeholder
-const SET_UP = "Set up"; // placeholder
-const ADD_HEADING = "Add a system admin"; // placeholder
-const COPY_LINK = "Copy link"; // placeholder
-const LINK_LINE = /Send this link to them\. It works once, until .+\./; // placeholder
-const SET_PASSWORD_HEADING = "Set your password"; // placeholder
-const SET_PASSWORD_BUTTON = "Set password"; // placeholder
+const ADMINS = "/system/admins";
+const TITLE = "System admins";
+const YOU = "You";
+const NOT_SET_UP = "Not set up yet";
+const ADD_BUTTON = "Add a system admin";
+const ADD_SUBMIT = "Add system admin";
+const ADD_ADMIN = "Add an admin";
+const COPY_LINK = "Copy setup link";
+const LINK_HEADING = "Send them their setup link";
+const LINK_LINE =
+  /It works once, until .+\. This is the only time it's shown: if it's lost, make a new one from their row\./;
+const ADD_WORDS =
+  "They'll be able to see the app's usage, turn features on and off, and change its settings and admins. You'll get a setup link to send them yourself.";
+const ALREADY = "That's already a system admin.";
+const ADMINS_LINE =
+  "Admins are members who can change every permission in the chapter: who runs events, who sees money, who manages members. They don't need a position, and the role has no term.";
+const SYSTEM_ADMINS_LINE =
+  "System admins look after the app itself: its usage, feature switches and settings. They have their own sign-in and aren't members of the chapter.";
+const SET_PASSWORD_HEADING = "Set up your account";
+const SET_PASSWORD_BUTTON = "Set up account";
 const EXPIRED =
-  "This link has expired or was already used. Ask another system admin for a new one."; // placeholder
+  "This setup link has expired or was already used. Ask the system admin who added you for a new one.";
 const PASSWORD = "a-long-made-up-password-for-tests";
 
 function base32Decode(text: string): Buffer {
@@ -85,17 +105,24 @@ test("Confirm only a signed-in system admin opens the System admins page, and it
       page.getByRole("heading", { level: 1, name: TITLE }),
     ).toBeVisible();
     await expect(rowFor(page, me.email)).toContainText(YOU);
-    await expect(rowFor(page, me.email)).toContainText(SET_UP);
-    await expect(rowFor(page, waiting.email)).not.toContainText(YOU);
-    await expect(rowFor(page, waiting.email)).toContainText(NOT_SET_UP);
-    for (const email of [me.email, waiting.email]) {
-      await expect(
-        rowFor(page, email).getByRole("button", { name: "Reset" }),
-      ).toBeVisible();
-      await expect(
-        rowFor(page, email).getByRole("button", { name: "Remove" }),
-      ).toBeVisible();
-    }
+    // Someone who is set up needs no label.
+    await expect(rowFor(page, me.email)).not.toContainText(NOT_SET_UP);
+    // Someone not set up yet shows by name, with no email line.
+    await expect(rowFor(page, waiting.fullName!)).not.toContainText(YOU);
+    await expect(rowFor(page, waiting.fullName!)).toContainText(NOT_SET_UP);
+    // Only other system admins have a menu; there are no Reset or Remove buttons.
+    await expect(
+      page.getByRole("button", { name: `More for ${waiting.fullName}` }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: `More for ${me.fullName}` }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Reset", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Remove", exact: true }),
+    ).toHaveCount(0);
     await checkAccessibility(page);
     await shot(page, testInfo, "system-admins");
   } finally {
@@ -116,21 +143,35 @@ test("Confirm adding a system admin shows a setup link that the new person uses 
   });
   try {
     await signInSystemAdmin(context, me.email);
+    await markConfirmed(me.id);
     await page.goto(PAGE);
-    await expect(
-      page.getByRole("heading", { name: ADD_HEADING }),
-    ).toBeVisible();
-    await page.getByLabel("Email").fill(email);
-    await click(page.getByRole("button", { name: "Add", exact: true }));
+    await click(page.getByRole("button", { name: ADD_BUTTON }));
+    await page.getByRole("dialog").getByLabel("Email").fill(email);
+    await click(
+      page.getByRole("dialog").getByRole("button", { name: ADD_SUBMIT }),
+    );
 
-    await expect(rowFor(page, email)).toContainText(NOT_SET_UP);
-    await expect(page.getByText(LINK_LINE)).toBeVisible();
-    await expect(page.getByRole("button", { name: COPY_LINK })).toBeVisible();
+    const sent = page.getByRole("dialog");
+    await expect(
+      sent.getByRole("heading", { name: LINK_HEADING }),
+    ).toBeVisible();
+    await expect(sent).toContainText(
+      `Send this link to ${email}. They choose their name and password with it, then set up two-step sign-in.`,
+    );
+    await expect(sent.getByText(LINK_LINE)).toBeVisible();
+    await expect(sent.getByRole("button", { name: COPY_LINK })).toBeVisible();
     const link = (await page.locator("body").innerText()).match(
       /https?:\/\/\S+\/system\/set-up\/[\w-]+/,
     )?.[0];
     expect(link, "the setup link is shown as text").toBeTruthy();
     await shot(page, testInfo, "setup-link");
+    await click(sent.getByRole("button", { name: "Done" }));
+    await expect(
+      page.getByText(
+        "Added. They show as Not set up yet until they use the link.",
+      ),
+    ).toBeVisible();
+    await expect(rowFor(page, email)).toContainText(NOT_SET_UP);
 
     // Their own browser: the link, then a password.
     const theirs = await fresh.newPage();
@@ -138,6 +179,8 @@ test("Confirm adding a system admin shows a setup link that the new person uses 
     await expect(
       theirs.getByRole("heading", { name: SET_PASSWORD_HEADING }),
     ).toBeVisible();
+    await theirs.getByLabel("First name").fill("Nia");
+    await theirs.getByLabel("Last name").fill("Setup");
     await theirs.getByLabel("New password", { exact: true }).fill(PASSWORD);
     await theirs.getByLabel("Confirm new password").fill(PASSWORD);
     await click(theirs.getByRole("button", { name: SET_PASSWORD_BUTTON }));
@@ -174,7 +217,6 @@ test("Confirm adding a system admin shows a setup link that the new person uses 
 
     // The first admin's list now says they're set up.
     await page.reload();
-    await expect(rowFor(page, email)).toContainText(SET_UP);
     await expect(rowFor(page, email)).not.toContainText(NOT_SET_UP);
   } finally {
     await fresh.close();
@@ -190,41 +232,53 @@ test("Confirm adding an email that already has a system admin is refused on the 
   const me = await makeSystemAdmin();
   try {
     await signInSystemAdmin(context, me.email);
+    await markConfirmed(me.id);
     await page.goto(PAGE);
-    await page.getByLabel("Email").fill(me.email.toUpperCase());
-    await click(page.getByRole("button", { name: "Add", exact: true }));
-    await expect(page.getByLabel("Email")).toHaveAccessibleDescription(/.+/);
+    await click(page.getByRole("button", { name: ADD_BUTTON }));
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Email").fill(me.email.toUpperCase());
+    await click(dialog.getByRole("button", { name: ADD_SUBMIT }));
+    await expect(dialog.getByLabel("Email")).toHaveAccessibleDescription(
+      new RegExp(ALREADY),
+    );
+    await expect(dialog.getByText(ALREADY)).toBeVisible();
     await expect(page.getByText(LINK_LINE)).toHaveCount(0);
   } finally {
     await removeSystemAdminRow(me.id);
   }
 });
 
-test("Confirm Remove asks first, removes the system admin and ends their sessions", async ({
+test("Confirm Remove system admin asks Confirm it's you, then asks first, removes the system admin and ends their sessions", async ({
   page,
   context,
 }, testInfo) => {
-  const me = await makeSystemAdmin();
+  test.skip(isPhone(page), "A desktop screen");
+  test.setTimeout(120_000);
+  const me = await makeSignInAdmin();
   const other = await makeSystemAdmin();
   const otherContext = await context.browser()!.newContext({
     baseURL: testInfo.project.use.baseURL,
   });
   try {
-    await signInSystemAdmin(context, me.email);
+    const auth = await signInAndSetUp(page, me);
     await signInSystemAdmin(otherContext, other.email);
     const theirs = await otherContext.newPage();
     await theirs.goto("/system");
     await expect(theirs).toHaveURL(/\/system$/);
 
     await page.goto(PAGE);
-    await click(
-      rowFor(page, other.email).getByRole("button", { name: "Remove" }),
-    );
+    await openMore(page, other.fullName!);
+    await click(page.getByRole("menuitem", { name: "Remove system admin…" }));
+    await expect(confirmDialog(page)).toBeVisible();
+    const right = await codeAfter(auth.secret, auth.counter);
+    await fillConfirmCode(page, right.code);
     const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(other.fullName!);
     await shot(page, testInfo, "remove-asks");
-    await click(dialog.getByRole("button", { name: "Remove" }));
-    await expect(dialog).toBeHidden({ timeout: 20_000 });
+    await click(dialog.getByRole("button", { name: "Remove system admin" }));
+    await expect(
+      page.getByText(`${other.fullName} was removed.`),
+    ).toBeVisible();
     await expect(rowFor(page, other.email)).toHaveCount(0);
 
     await theirs.goto("/system");
@@ -236,38 +290,542 @@ test("Confirm Remove asks first, removes the system admin and ends their session
   }
 });
 
-test("Confirm Reset asks first, signs the system admin out everywhere and shows a new setup link", async ({
+// Resetting another system admin (Confirm it's you, then the question, the
+// sessions ended and the setup link) is covered in full by system-admin-passwords.spec.ts.
+
+// --- Admins and System admins as one design ---------------------------------
+
+const boxTitled = (page: Page, title: string | RegExp) =>
+  page.locator("section").filter({
+    has: page.getByRole("heading", { level: 2, name: title }),
+  });
+
+type Look = {
+  box: { x: number; y: number; width: number; height: number };
+  fontSize: string;
+  fontWeight: string;
+  color: string;
+  background: string;
+  radius: string;
+};
+
+/** Where an element is and how it's drawn, so two pages' parts can be compared. */
+async function lookOf(target: Locator): Promise<Look> {
+  const box = (await target.boundingBox())!;
+  const style = await target.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return {
+      fontSize: s.fontSize,
+      fontWeight: s.fontWeight,
+      color: s.color,
+      background: s.backgroundColor,
+      radius: s.borderTopLeftRadius,
+    };
+  });
+  return { box, ...style };
+}
+
+function expectSameLook(
+  a: Look,
+  b: Look,
+  what: string,
+  sizes = true,
+  // A button sits against the right edge, so its words set its left edge.
+  edge: "left" | "right" = "left",
+) {
+  if (edge === "right")
+    expect(a.box.x + a.box.width, `${what}: right edge`).toBeCloseTo(
+      b.box.x + b.box.width,
+      0,
+    );
+  else expect(a.box.x, `${what}: left edge`).toBeCloseTo(b.box.x, 0);
+  if (sizes) {
+    expect(a.box.width, `${what}: width`).toBeCloseTo(b.box.width, 0);
+    expect(a.box.height, `${what}: height`).toBeCloseTo(b.box.height, 0);
+  }
+  expect(a.fontSize, `${what}: text size`).toBe(b.fontSize);
+  expect(a.fontWeight, `${what}: text weight`).toBe(b.fontWeight);
+  expect(a.color, `${what}: text color`).toBe(b.color);
+  expect(a.background, `${what}: background`).toBe(b.background);
+  expect(a.radius, `${what}: corners`).toBe(b.radius);
+}
+
+/** The round or square picture or initials at the start of a row: its size and distance from the row's left edge. */
+async function pictureOf(row: Locator) {
+  return row.evaluate((el) => {
+    const left = el.getBoundingClientRect().left;
+    for (const part of el.querySelectorAll<HTMLElement>("*")) {
+      const r = part.getBoundingClientRect();
+      if (
+        r.width >= 24 &&
+        r.width <= 64 &&
+        Math.abs(r.width - r.height) < 1 &&
+        r.left - left < 24
+      )
+        return { size: Math.round(r.width), inset: Math.round(r.left - left) };
+    }
+    return null;
+  });
+}
+
+test("Confirm Add a system admin is the page's main button in the same place and style as Add an admin on Admins, and the email form isn't on the page until it's pressed", async ({
+  page,
+  context,
+}, testInfo) => {
+  const me = await makeSystemAdmin();
+  try {
+    await signInSystemAdmin(context, me.email);
+    await page.goto(ADMINS);
+    const onAdmins = page.getByRole("button", { name: ADD_ADMIN, exact: true });
+    await expect(onAdmins).toBeVisible();
+    const adminsLook = await lookOf(onAdmins);
+
+    await page.goto(PAGE);
+    const onSystem = page.getByRole("button", {
+      name: ADD_BUTTON,
+      exact: true,
+    });
+    await expect(onSystem).toBeVisible();
+    // No form sits at the bottom of the page.
+    await expect(page.getByLabel("Email")).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Add", exact: true }),
+    ).toHaveCount(0);
+    const systemLook = await lookOf(onSystem);
+    expect(systemLook.box.y, "same height on the page").toBeCloseTo(
+      adminsLook.box.y,
+      0,
+    );
+    expect(
+      systemLook.box.x + systemLook.box.width,
+      "same right edge",
+    ).toBeCloseTo(adminsLook.box.x + adminsLook.box.width, 0);
+    expect(systemLook.box.height).toBeCloseTo(adminsLook.box.height, 0);
+    expect(systemLook.background).toBe(adminsLook.background);
+    expect(systemLook.color).toBe(adminsLook.color);
+    expect(systemLook.radius).toBe(adminsLook.radius);
+    await shot(page, testInfo, "add-a-system-admin-button");
+  } finally {
+    await removeSystemAdminRow(me.id);
+  }
+});
+
+test("Confirm the Add a system admin dialog is the same kind as Add an admin's (a sheet on phones), asks only for an email, says what a system admin can do and that a setup link follows, and refuses an empty or malformed email", async ({
+  page,
+  context,
+}, testInfo) => {
+  const me = await makeSystemAdmin();
+  try {
+    await signInSystemAdmin(context, me.email);
+    await markConfirmed(me.id);
+    await page.goto(ADMINS);
+    await click(page.getByRole("button", { name: ADD_ADMIN, exact: true }));
+    const adminDialog = page.getByRole("dialog");
+    await expect(adminDialog).toBeVisible();
+    const adminBox = (await adminDialog.boundingBox())!;
+    await page.keyboard.press("Escape");
+    await expect(adminDialog).toBeHidden();
+
+    await page.goto(PAGE);
+    await click(page.getByRole("button", { name: ADD_BUTTON, exact: true }));
+    const dialog = page.getByRole("dialog");
+    await expect(
+      dialog.getByRole("heading", { name: ADD_BUTTON }),
+    ).toBeVisible();
+    await expect(dialog.getByLabel("Email")).toBeVisible();
+    // A system admin isn't a member, so there's nothing to pick.
+    await expect(dialog.getByRole("combobox")).toHaveCount(0);
+    await expect(dialog.getByText(ADD_WORDS)).toBeVisible();
+    const box = (await dialog.boundingBox())!;
+    const viewport = page.viewportSize()!;
+    if (isPhone(page)) {
+      expect(box.width, "a sheet, as wide as the screen").toBeCloseTo(
+        viewport.width,
+        0,
+      );
+      expect(box.y + box.height, "a sheet, resting on the bottom").toBeCloseTo(
+        viewport.height,
+        0,
+      );
+    } else {
+      expect(box.width, "a 480px dialog").toBeCloseTo(480, 0);
+    }
+    expect(box.width, "as wide as Add an admin's").toBeCloseTo(
+      adminBox.width,
+      0,
+    );
+    await shot(page, testInfo, "add-a-system-admin-dialog");
+
+    await click(dialog.getByRole("button", { name: ADD_SUBMIT }));
+    await expect(
+      dialog.getByText("Enter an email address, like name@example.com."),
+    ).toBeVisible();
+    await dialog.getByLabel("Email").fill("not an address");
+    await click(dialog.getByRole("button", { name: ADD_SUBMIT }));
+    await expect(
+      dialog.getByText("Enter an email address, like name@example.com."),
+    ).toBeVisible();
+    await expect(page.getByText(LINK_LINE)).toHaveCount(0);
+
+    await click(dialog.getByRole("button", { name: "Cancel" }));
+    await expect(dialog).toBeHidden();
+  } finally {
+    await removeSystemAdminRow(me.id);
+  }
+});
+
+test("Confirm the setup link's copy button copies the link and says Copied, and the dialog's Done closes it", async ({
+  page,
+  context,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name.startsWith("phone"),
+    "Clipboard permissions are Chromium desktop's",
+  );
+  const me = await makeSystemAdmin();
+  const email = `copy-${randomUUID().slice(0, 8)}@example.test`;
+  try {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await signInSystemAdmin(context, me.email);
+    await markConfirmed(me.id);
+    await page.goto(PAGE);
+    await click(page.getByRole("button", { name: ADD_BUTTON }));
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Email").fill(email);
+    await click(dialog.getByRole("button", { name: ADD_SUBMIT }));
+    await expect(
+      dialog.getByRole("heading", { name: LINK_HEADING }),
+    ).toBeVisible();
+    const shown = (await dialog.innerText()).match(
+      /https?:\/\/\S+\/system\/set-up\/[\w-]+/,
+    )?.[0];
+    expect(shown).toBeTruthy();
+    await click(dialog.getByRole("button", { name: COPY_LINK }));
+    await expect(page.getByText("Copied.", { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      shown,
+    );
+    await click(dialog.getByRole("button", { name: "Done" }));
+    await expect(dialog).toBeHidden();
+  } finally {
+    await removeSystemAdminRow(me.id);
+    await getDb().delete(systemAdmins).where(eq(systemAdmins.email, email));
+  }
+});
+
+test("Confirm a system admin's row has their name, email and a small line with since when and who added them, You only on your own row, Not set up yet with the setup link's last day, and no label on someone set up", async ({
+  page,
+  context,
+}, testInfo) => {
+  const first = await makeSystemAdmin(undefined, {
+    firstName: "Morgan",
+    lastName: "Firstlast",
+  });
+  const second = await makeSystemAdmin(undefined, {
+    firstName: "Sam",
+    lastName: "Secondlast",
+  });
+  const waiting = await makeSystemAdmin();
+  const day = 86_400_000;
+  try {
+    await getDb()
+      .update(systemAdmins)
+      .set({ createdAt: new Date("2026-08-24T15:00:00Z") })
+      .where(eq(systemAdmins.id, first.id));
+    await getDb()
+      .update(systemAdmins)
+      .set({
+        createdAt: new Date("2026-09-02T15:00:00Z"),
+        addedBySystemAdminId: first.id,
+      })
+      .where(eq(systemAdmins.id, second.id));
+    await getDb()
+      .update(systemAdmins)
+      .set({
+        twoFactorEnabled: false,
+        createdAt: new Date(Date.now() - 3 * day),
+        addedBySystemAdminId: first.id,
+        setupLinkHash: randomUUID(),
+        setupLinkExpiresAt: new Date(Date.now() + 4 * day),
+      })
+      .where(eq(systemAdmins.id, waiting.id));
+    await signInSystemAdmin(context, first.email);
+    await page.goto(PAGE);
+
+    const mine = rowFor(page, first.email);
+    await expect(mine).toContainText("Morgan Firstlast");
+    await expect(mine).toContainText(YOU);
+    await expect(mine).toContainText(
+      /System admin since Aug 24, 2026 · The first system admin/,
+    );
+    const theirs = rowFor(page, second.email);
+    await expect(theirs).toContainText("Sam Secondlast");
+    await expect(theirs).not.toContainText(YOU);
+    await expect(theirs).not.toContainText(NOT_SET_UP);
+    await expect(theirs).toContainText(
+      /System admin since Sep 2, 2026 · Added by Morgan Firstlast/,
+    );
+    const pending = rowFor(page, waiting.fullName!);
+    await expect(pending).toContainText(NOT_SET_UP);
+    await expect(pending).toContainText(
+      /Added \w{3} \d{1,2}(, \d{4})? by Morgan Firstlast · Their setup link works until \w{3} \d{1,2}/,
+    );
+    await shot(page, testInfo, "system-admin-rows");
+  } finally {
+    await removeSystemAdminRow(waiting.id);
+    await removeSystemAdminRow(second.id);
+    await removeSystemAdminRow(first.id);
+  }
+});
+
+test("Confirm another system admin's menu holds Reset password and two-step sign-in… and Remove system admin…, a new setup link takes the place of Reset for one not set up yet, and your own row has no menu", async ({
   page,
   context,
 }, testInfo) => {
   const me = await makeSystemAdmin();
   const other = await makeSystemAdmin();
-  const otherContext = await context.browser()!.newContext({
-    baseURL: testInfo.project.use.baseURL,
-  });
+  const waiting = await makeSystemAdmin();
+  try {
+    await getDb()
+      .update(systemAdmins)
+      .set({
+        twoFactorEnabled: false,
+        setupLinkHash: randomUUID(),
+        setupLinkExpiresAt: new Date(Date.now() + 3 * 86_400_000),
+      })
+      .where(eq(systemAdmins.id, waiting.id));
+    await signInSystemAdmin(context, me.email);
+    await page.goto(PAGE);
+    // A menu that has closed can still be in the page for a moment.
+    const open = page.locator('[role="menu"][data-state="open"]');
+    const names = async () => open.getByRole("menuitem").allInnerTexts();
+
+    await click(
+      page.getByRole("button", { name: `More for ${other.fullName}` }),
+    );
+    await expect(open).toBeVisible();
+    expect((await names()).map((n) => n.trim())).toEqual([
+      "Reset password and two-step sign-in…",
+      "Remove system admin…",
+    ]);
+    await shot(page, testInfo, "system-admin-menu");
+    await page.keyboard.press("Escape");
+
+    await click(
+      page.getByRole("button", { name: `More for ${waiting.fullName}` }),
+    );
+    await expect(open).toBeVisible();
+    expect((await names()).map((n) => n.trim())).toEqual([
+      "Make a new setup link…",
+      "Remove system admin…",
+    ]);
+    await page.keyboard.press("Escape");
+
+    await expect(
+      page.getByRole("button", { name: `More for ${me.fullName}` }),
+    ).toHaveCount(0);
+  } finally {
+    await removeSystemAdminRow(waiting.id);
+    await removeSystemAdminRow(other.id);
+    await removeSystemAdminRow(me.id);
+  }
+});
+
+test("Confirm Admins and System admins are one page with different people: the same title, line, main button, box with its count and rows in the same place, size and style, and each line tells an admin from a system admin", async ({
+  page,
+  context,
+}, testInfo) => {
+  const me = await makeSystemAdmin();
+  const other = await makeSystemAdmin();
   try {
     await signInSystemAdmin(context, me.email);
-    await signInSystemAdmin(otherContext, other.email);
-    const theirs = await otherContext.newPage();
-    await theirs.goto("/system");
-    await expect(theirs).toHaveURL(/\/system$/);
+    const read = async (
+      path: string,
+      title: string,
+      line: string,
+      who: string,
+      add: string,
+      count: RegExp,
+    ) => {
+      await page.goto(path);
+      const main = page.getByRole("main");
+      const heading = main.getByRole("heading", { level: 1, name: title });
+      await expect(heading).toBeVisible();
+      const words = main.getByText(line, { exact: true });
+      await expect(words).toBeVisible();
+      const button = main.getByRole("button", { name: add, exact: true });
+      const section = boxTitled(page, count);
+      await expect(section).toBeVisible();
+      const row = section
+        .getByRole("listitem")
+        .filter({ hasText: who })
+        .first();
+      await expect(row).toBeVisible();
+      const small = row.getByText(/since/).first();
+      const name = row.getByText(who, { exact: true }).first();
+      const rowBox = (await row.boundingBox())!;
+      return {
+        title: await lookOf(heading),
+        words: await lookOf(words),
+        button: await lookOf(button),
+        section: await lookOf(section),
+        sectionHeading: await lookOf(
+          section.getByRole("heading", { level: 2, name: count }),
+        ),
+        row: await lookOf(row),
+        name: await lookOf(name),
+        nameInset: Math.round((await name.boundingBox())!.x - rowBox.x),
+        small: await lookOf(small),
+        picture: await pictureOf(row),
+      };
+    };
+    const admins = await read(
+      ADMINS,
+      "Admins",
+      ADMINS_LINE,
+      "Riley Nguyen",
+      ADD_ADMIN,
+      /^Admins$/,
+    );
+    await shot(page, testInfo, "admins-page");
+    const systemAdmins = await read(
+      PAGE,
+      TITLE,
+      SYSTEM_ADMINS_LINE,
+      other.fullName!,
+      ADD_BUTTON,
+      /^System admins$/,
+    );
+    await shot(page, testInfo, "system-admins-page");
+
+    expectSameLook(admins.title, systemAdmins.title, "title", false);
+    expect(admins.title.box.y, "title's place").toBeCloseTo(
+      systemAdmins.title.box.y,
+      0,
+    );
+    expectSameLook(
+      admins.words,
+      systemAdmins.words,
+      "the line under it",
+      false,
+    );
+    expect(admins.words.box.y, "the line's top").toBeCloseTo(
+      systemAdmins.words.box.y,
+      0,
+    );
+    expectSameLook(
+      admins.button,
+      systemAdmins.button,
+      "main button",
+      false,
+      "right",
+    );
+    expect(admins.button.box.y, "main button's place").toBeCloseTo(
+      systemAdmins.button.box.y,
+      0,
+    );
+    expectSameLook(admins.section, systemAdmins.section, "box", false);
+    expect(admins.section.box.width, "box width").toBeCloseTo(
+      systemAdmins.section.box.width,
+      0,
+    );
+    expectSameLook(
+      admins.sectionHeading,
+      systemAdmins.sectionHeading,
+      "box heading",
+      false,
+    );
+    // A named system admin's row carries their email too, so it is taller.
+    expectSameLook(admins.row, systemAdmins.row, "row", false);
+    expect(admins.row.box.width, "row width").toBeCloseTo(
+      systemAdmins.row.box.width,
+      0,
+    );
+    expectSameLook(admins.name, systemAdmins.name, "name", false);
+    expect(admins.nameInset, "name's distance from the row's edge").toBe(
+      systemAdmins.nameInset,
+    );
+    expectSameLook(admins.small, systemAdmins.small, "small line", false);
+    expect(admins.picture, "a picture or initials starts each row").not.toBe(
+      null,
+    );
+    expect(admins.picture).toEqual(systemAdmins.picture);
+  } finally {
+    await removeSystemAdminRow(other.id);
+    await removeSystemAdminRow(me.id);
+  }
+});
+
+test("Confirm the two search fields on Admins say Find an admin by name, and the only Add an admin on the page is the main button", async ({
+  page,
+  context,
+}, testInfo) => {
+  const me = await makeSystemAdmin();
+  try {
+    await signInSystemAdmin(context, me.email);
+    await page.goto(ADMINS);
+    for (const title of [
+      "Who else can see the System page",
+      "Who else can change feature switches",
+    ]) {
+      await expect(
+        boxTitled(page, title).getByRole("combobox", {
+          name: "Find an admin by name",
+        }),
+      ).toBeVisible();
+    }
+    await expect(page.getByRole("combobox", { name: ADD_ADMIN })).toHaveCount(
+      0,
+    );
+    await expect(
+      page.getByRole("button", { name: ADD_ADMIN, exact: true }),
+    ).toHaveCount(1);
+    await shot(page, testInfo, "admins-search-fields");
+  } finally {
+    await removeSystemAdminRow(me.id);
+  }
+});
+
+test("Confirm neither Admins nor System admins, nor the dialogs that add from them, call the app HQ", async ({
+  page,
+  context,
+}) => {
+  const me = await makeSystemAdmin();
+  const other = await makeSystemAdmin();
+  const noHq = async () => {
+    const text = await page.locator("body").innerText();
+    expect(text, "the app is called by its own name or 'the app'").not.toMatch(
+      /\bHQ\b/,
+    );
+  };
+  try {
+    await signInSystemAdmin(context, me.email);
+    await page.goto(ADMINS);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Admins" }),
+    ).toBeVisible();
+    await noHq();
+    await click(page.getByRole("button", { name: ADD_ADMIN, exact: true }));
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await noHq();
+    await page.keyboard.press("Escape");
 
     await page.goto(PAGE);
+    await expect(
+      page.getByRole("heading", { level: 1, name: TITLE }),
+    ).toBeVisible();
+    await noHq();
+    await click(page.getByRole("button", { name: ADD_BUTTON, exact: true }));
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await noHq();
+    await page.keyboard.press("Escape");
     await click(
-      rowFor(page, other.email).getByRole("button", { name: "Reset" }),
+      page.getByRole("button", { name: `More for ${other.fullName}` }),
     );
-    const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeVisible();
-    await click(dialog.getByRole("button", { name: "Reset" }));
-    await expect(page.getByText(LINK_LINE)).toBeVisible();
-    await expect(rowFor(page, other.email)).toContainText(NOT_SET_UP);
-    await shot(page, testInfo, "reset-link");
-
-    await theirs.goto("/system");
-    await expect(theirs).toHaveURL(/\/system\/sign-in/);
+    await expect(page.getByRole("menu")).toBeVisible();
+    await noHq();
   } finally {
-    await otherContext.close();
-    await removeSystemAdminRow(me.id);
     await removeSystemAdminRow(other.id);
+    await removeSystemAdminRow(me.id);
   }
 });

@@ -48,7 +48,7 @@ import { seedGroups, seedPositions, seedTerms } from "../../server/db/seed.ts";
 
 const LIST = "/system/feature-switches";
 const at = (name: string) => `${LIST}/${name}`;
-const BOX = "Who can change feature switches";
+const BOX = "Who else can change feature switches";
 
 test("Confirm the system admin sees every switch in the code's order with what it covers, who sees it and who last changed it", async ({
   page,
@@ -126,7 +126,7 @@ test("Confirm the system admin turns a switch on for the Testers and whoever hol
   const tester = await makeHolder(TESTERS_GROUP_ID, `Trial ${tag()}`);
   await clearSwitch("requirements");
 
-  await asSystemAdmin(page, async () => {
+  await asSystemAdmin(page, async (admin) => {
     await page.goto(at("requirements"));
     await expectSwitchPage(page, "Requirements");
     await click(radio(page, "Some people"));
@@ -153,7 +153,9 @@ test("Confirm the system admin turns a switch on for the Testers and whoever hol
     ).toBeVisible();
     await expect(
       box(page, "Changes").getByRole("listitem").first(),
-    ).toContainText("System admin turned it on for some people");
+    ).toContainText(
+      `${admin.fullName}, system admin, turned it on for some people`,
+    );
     await click(control(page, "See who"));
     await expect(dialog(page)).toContainText(vp.name);
     await expect(dialog(page)).toContainText(tester.name);
@@ -254,15 +256,15 @@ test("Confirm an admin finds no Feature switches until the system admin adds the
       const who = box(page, BOX);
       await expect(
         who.getByText(
-          "These admins find Feature switches in their Admin menu and can turn features still being built on or off.",
+          "These admins find Feature switches in their Admin menu and can turn features on or off, as you can.",
         ),
       ).toBeVisible();
       await expect(
-        who.getByText("Only you can change feature switches."),
+        who.getByText("Only system admins can change feature switches."),
       ).toBeVisible();
       await pick(
         page,
-        who.getByRole("combobox", { name: "Add an admin" }),
+        who.getByRole("combobox", { name: "Find an admin by name" }),
         admin.lastName,
         new RegExp(admin.lastName),
       );
@@ -293,7 +295,7 @@ test("Confirm an admin finds no Feature switches until the system admin adds the
 
       await click(who.getByRole("button", { name: `Remove ${admin.name}` }));
       await expect(
-        who.getByText("Only you can change feature switches."),
+        who.getByText("Only system admins can change feature switches."),
       ).toBeVisible();
       await own.goto("/");
       menu = await openMenu(own);
@@ -574,7 +576,7 @@ test("Confirm the chosen switch admins run the box's full width while the search
       "the x sits at the box's right edge",
     ).toBeLessThanOrEqual(17);
     const field = (await who
-      .getByRole("combobox", { name: "Add an admin" })
+      .getByRole("combobox", { name: "Find an admin by name" })
       .boundingBox())!;
     expect(field.width).toBeCloseTo(640, 0);
   });

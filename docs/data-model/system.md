@@ -18,7 +18,7 @@ erDiagram
 
 ### Tables
 
-**`audit_log`**: one entry per action, in the action's transaction. Key: `at`, `actor_kind` (member, system-admin, developer, hq; a member's entry names the member, any other names none), `actor_member_id` (`on delete restrict`), `actor_name` (which system admin, by email, on a system admin's entry that knows; null otherwise), `action`, `summary` (words only, never input or personal details), `record_type`/`record_id`/`record_name`, and `request_id`/`request_hash` (the ID a form sent to make something new, and a keyed hash of what it sent; unique per action, null for everything else and for entries from before, and never shown). Append only, with one exception: when something is made again after being deleted, those two move from the older entry to the newest.
+**`audit_log`**: one entry per action, in the action's transaction. Key: `at`, `actor_kind` (member, system-admin, developer, hq; a member's entry names the member, any other names none), `actor_member_id` (`on delete restrict`), `actor_name` (which system admin, by their name then, or their email before they gave one, on a system admin's entry that knows; null otherwise), `action`, `summary` (words only, never input or personal details), `record_type`/`record_id`/`record_name`, and `request_id`/`request_hash` (the ID a form sent to make something new, and a keyed hash of what it sent; unique per action, null for everything else and for entries from before, and never shown). Append only, with one exception: when something is made again after being deleted, those two move from the older entry to the newest.
 
 **`feature_switch`**: one row per feature still being built: `state` off, some or everyone, `changed_at`, `changed_by_member_id`. No row: off in production, on elsewhere.
 
@@ -40,7 +40,8 @@ erDiagram
 
 ### Actions
 
-- **feature switches** (`feature-switches.ts`): `feature-switches.change` · in run (system grant "Change feature switches"); system actions `feature-switches.change`, `feature-switches.allow`, `feature-switches.disallow`.
+- **feature switches** (`feature-switches.ts`): `feature-switches.change` · in run (system grant "Change feature switches"); system actions `feature-switches.change`, and `feature-switches.allow`, `feature-switches.disallow` (in `system-grants.ts`).
+- **system grants** (`system-grants.ts`): system actions giving an admin a grant and taking it back: `feature-switches.allow`, `feature-switches.disallow` ("Change feature switches") and `system-page.allow`, `system-page.disallow` ("See the System page"). Taking the admin role ends both.
 - **chapter settings** (`chapter-settings.ts`): `chapter-settings.change` · change-chapter-settings; `chapter-settings.set-logo` · change-chapter-settings (feature `chapter-setup`).
 - **menu** (`menu.ts`, feature `chapter-setup`, permission change-the-menu): `menu.show-page`, `menu.move-page`, `menu.add-link`, `menu.edit-link`, `menu.move-link`, `menu.remove-link`. The menu is one `chapter_settings` row.
 - **reports** (`reports.ts`, feature `reports`): reads `viewMemberDetails`, `viewAttendance`, `viewProgressReport` · view-reports; `reports.download-member-details`, `reports.download-attendance`, `reports.download-progress` · download-csvs; read `copyMemberContacts` · view-reports (Who owes what's list: manage-dues-and-fees, feature `dues`).
