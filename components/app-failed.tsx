@@ -1,6 +1,6 @@
 "use client";
 
-import { LogoMark } from "@/components/logo-mark";
+import { PageMark } from "@/components/logo-mark";
 import { buttonClass } from "@/components/ui/button";
 import { useReportCaughtError } from "@/lib/report-caught-error";
 
@@ -13,7 +13,7 @@ export function AppFailed({ error }: { error: unknown }) {
       {/* Here because an error page can't export metadata. */}
       <title>Something went wrong</title>
       <div className="w-full max-w-[340px]">
-        <LogoMark className="mx-auto block size-12" />
+        <PageMark className="mx-auto block size-12" />
         <h1
           id="page-title"
           tabIndex={-1}

@@ -5,8 +5,8 @@ import { connection } from "next/server";
 import { authLinkClass, AuthScreen } from "@/components/auth-screen";
 import { buttonClass } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
-import { staticAppName } from "@/lib/reading-page";
 import { cn } from "@/lib/utils";
+import { appLook } from "@/server/app-icons";
 import { getDb } from "@/server/db";
 import { readInvitationLink } from "@/server/invitations";
 import { invitationsOpen } from "@/server/onboarding";
@@ -14,8 +14,6 @@ import { AcceptForm } from "./accept-form";
 
 // The page an invitation's link opens: set a password to make the account, or
 // hear why the link can't be used.
-
-const heading = `Join ${staticAppName()}`;
 
 export const metadata: Metadata = {
   // The address holds the link's token, so no page it links to sees it.
@@ -28,6 +26,7 @@ export const instant = false;
 // when it turns out not to exist, next to the not-found page's own title.
 export default async function InvitePage(props: PageProps<"/invite/[token]">) {
   const content = await inviteContent(props);
+  const heading = `Join ${(await appLook()).name}`;
   return (
     <>
       <title>{heading}</title>
@@ -69,7 +68,7 @@ async function inviteContent({ params }: PageProps<"/invite/[token]">) {
     );
   }
   return (
-    <AuthScreen heading={heading} line={link.email}>
+    <AuthScreen heading={`Join ${(await appLook()).name}`} line={link.email}>
       <AcceptForm token={token} email={link.email} />
     </AuthScreen>
   );

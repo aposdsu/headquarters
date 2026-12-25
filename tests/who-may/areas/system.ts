@@ -240,6 +240,11 @@ export default {
     mostPeople: 40,
     spaceGb: 5,
   })),
+  "/system/settings/actions.saveNameAndLogoSettings": systemAdmin(() => ({
+    appName: "Chapter App",
+    color: "#1F2328",
+  })),
+  "/system/settings/actions.startNameAndLogoUpload": systemAdmin(() => 1000),
   "/system/settings/actions.saveUploadFolder": systemAdmin(
     () => ({ folderId: "made-up-folder" }),
     { stopsLater: true },

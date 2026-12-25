@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { z } from "zod";
-import { fullAppName } from "../lib/app-name.ts";
+import { APP_NAME_ERRORS, APP_NAME_MAX } from "../lib/app-name.ts";
 import {
   DOMAIN,
   DOMAIN_ERROR,
@@ -20,8 +20,13 @@ export const CLOSE_TASK_TO = [
 ] as const;
 
 export type ChapterSettings = {
-  /** Shown in the app's name (appName). */
+  /** The chapter's short name, as in "[name]'s app" in an invitation. */
   name: string;
+  /**
+   * The app's whole name, as members see it: in the menu, on the sign-in
+   * pages, in emails and in the browser tab. Read it with appName.
+   */
+  appName: string;
   /** An IANA time zone, such as "America/New_York". Dates show in it. */
   timeZone: string;
   /** "#RRGGBB". Only for the logo mark, app icon and splash screen. */
@@ -63,6 +68,7 @@ export type ChapterSettings = {
 export const CHAPTER_SETTING_DEFAULTS: Readonly<ChapterSettings> = {
   // Placeholder copy, not yet worded by the designer.
   name: "Chapter",
+  appName: "Chapter App",
   timeZone: "UTC",
   // The app's default text color: neutral until the chapter picks its color.
   color: "#1F2328",
@@ -86,6 +92,7 @@ export type ChapterSettingName = keyof ChapterSettings;
 /** Each setting's name in words, for the audit log. */
 export const CHAPTER_SETTING_LABELS: Record<ChapterSettingName, string> = {
   name: "name",
+  appName: "app name",
   timeZone: "time zone",
   color: "color",
   logoFileKey: "logo",
@@ -126,6 +133,11 @@ export const chapterSettingsSchema = z.object({
     .trim()
     .min(1, "Enter the chapter's name.")
     .max(24, "Keep the name to 24 characters or fewer."),
+  appName: z
+    .string()
+    .trim()
+    .min(1, APP_NAME_ERRORS.empty)
+    .max(APP_NAME_MAX, APP_NAME_ERRORS.long),
   timeZone: z.string().trim().max(64).refine(isTimeZone, "Unknown time zone."),
   color: z
     .string()
@@ -181,12 +193,20 @@ export const getChapterSettings = cache(async function getChapterSettings(
           ? Number(value)
           : value;
   }
+  // Saved before the app's name was typed whole, the chapter's name came
+  // first and "App" after it.
+  if (
+    !rows.some((r) => r.name === "appName") &&
+    rows.some((r) => r.name === "name")
+  ) {
+    settings.appName = `${settings.name} App`;
+  }
   return settings;
 });
 
-/** The app's name, from the chapter's name in settings. */
-export function appName(settings: Pick<ChapterSettings, "name">): string {
-  return fullAppName(settings.name);
+/** The app's name, as members see it. */
+export function appName(settings: Pick<ChapterSettings, "appName">): string {
+  return settings.appName;
 }
 
 // The text color on the chapter's color; in lib so the browser can use it too.

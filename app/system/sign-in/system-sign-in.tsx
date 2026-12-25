@@ -56,7 +56,7 @@ function nextPage(): string {
 // A full load, so the system admin's pages read the new session.
 const open = () => window.location.replace(nextPage());
 
-export function SystemSignIn({ heading }: { heading: string }) {
+export function SystemSignIn({ heading }: { heading: React.ReactNode }) {
   const [step, setStep] = useState<Step>({ name: "password" });
   const [flash, setFlash] = useState<React.ReactNode>();
   const first = useRef(true);

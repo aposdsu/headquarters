@@ -305,7 +305,9 @@ export async function seed(
     // and grants are below, so nothing asks to set it up again.
     await tx.insert(chapterSettings).values([
       { name: "timeZone", value: "America/Los_Angeles" },
-      { name: "name", value: "Chapter" },
+      // The chapter's name as the test servers' CHAPTER_NAME has it, so the
+      // pages made in advance and the saved name agree.
+      { name: "name", value: "APO" },
       { name: FINISHED_ROW, value: SEEDED_AT.toISOString() },
       { name: TREASURER_ROW, value: seedPositions.treasurer.id },
       { name: "venmoAccount", value: "@chapter-store" },

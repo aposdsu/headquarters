@@ -69,7 +69,8 @@ export type SettingsGroup = {
     | "calendar-check"
     | "briefcase"
     | "newspaper"
-    | "link-2";
+    | "link-2"
+    | "upload";
   summary: string;
   /** Notifications: the member's devices with push on. The browser knows if it's one, and then says so in place of the summary. */
   pushEndpoints?: string[];

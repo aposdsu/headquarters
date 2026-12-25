@@ -25,7 +25,7 @@ export default async function WelcomeLayout({
     <>
       <header className="flex h-14 shrink-0 items-center justify-between border-b border-border-default px-4 md:px-6 lg:px-8">
         <span className="flex items-center gap-2 text-base font-semibold">
-          <LogoMark className="size-7" />
+          <LogoMark className="size-7" name={name} />
           {name}
         </span>
         <SignOutForm className="flex min-h-11 min-w-11 items-center justify-center rounded-md px-3 font-medium hover:bg-control-hover">
