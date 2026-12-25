@@ -243,7 +243,6 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | family-tree.updateFamily | Manage families |
 | feature-switches.allowSwitchChangesAsSystemAdmin | System admin |
 | feature-switches.removeSwitchChangesAsSystemAdmin | System admin |
-| feature-switches.saveSwitch | An admin the system admin lets change feature switches |
 | feature-switches.saveSwitches | An admin the system admin lets change feature switches |
 | feature-switches.saveSwitchesAsSystemAdmin | System admin |
 | files.confirmUpload | The member who uploaded it |

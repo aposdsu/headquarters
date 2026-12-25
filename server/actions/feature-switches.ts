@@ -68,8 +68,6 @@ const nobodyChosen = (c: Change) =>
 
 const NOBODY = "Choose at least one person, group, position or account type.";
 
-const input = change.refine((c) => !nobodyChosen(c), NOBODY);
-
 /** Several switches, saved together or not at all. */
 const changes = z
   .object({ changes: z.array(change).min(1).max(FEATURES.length) })
@@ -174,7 +172,6 @@ function entry({ name, summary }: Saved): AuditEntry | null {
   };
 }
 
-const audit = (_input: unknown, saved: Saved) => entry(saved);
 const auditAll = (_input: unknown, saved: Saved[]) =>
   saved.flatMap((s) => entry(s) ?? []);
 
@@ -187,31 +184,14 @@ const forgetting =
     return result;
   };
 
-export const saveSwitch = forgetting(
-  defineAction({
-    name: "feature-switches.change",
-    input,
-    permission: "any-member",
-    // Turning on "Start a new term" can start one, which carries over what last
-    // term's holders had. That's HQ's own work, allowed by whoever turns it on.
-    // Anything else added here that writes them has to be checked.
-    permissionGiversCheck: false,
-    run: async ({ tx, actor, input }) => {
-      if (!(await memberChangesSwitches(tx, actor.memberId))) {
-        throw new Forbidden();
-      }
-      return save(tx, input, actor.memberId);
-    },
-    audit,
-  }),
-);
-
 export const saveSwitches = forgetting(
   defineAction({
     name: "feature-switches.change",
     input: changes,
     permission: "any-member",
-    // As saveSwitch: turning on "Start a new term" can start one.
+    // Turning on "Start a new term" can start one, which carries over what last
+    // term's holders had. That's the app's own work, allowed by whoever turns
+    // it on. Anything else added here that writes them has to be checked.
     permissionGiversCheck: false,
     run: async ({ tx, actor, input }) => {
       if (!(await memberChangesSwitches(tx, actor.memberId))) {
@@ -234,6 +214,17 @@ export const saveSwitchesAsSystemAdmin = forgetting(
 );
 
 /** One switch, saved the way several are. */
+export async function saveSwitch(
+  db: Database,
+  actor: Actor | null,
+  input: unknown,
+  options?: ActionOptions,
+): Promise<ActionResult<Saved>> {
+  const result = await saveSwitches(db, actor, { changes: [input] }, options);
+  return result.ok ? { ...result, data: result.data[0] } : result;
+}
+
+/** One switch, saved the way several are, as the system admin. */
 export async function saveSwitchAsSystemAdmin(
   db: Database,
   input: unknown,
