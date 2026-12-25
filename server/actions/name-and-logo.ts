@@ -12,7 +12,7 @@ import type { Database } from "../db/index.ts";
 import { storedFiles } from "../db/schema.ts";
 import { queueSettings } from "../messages/queue.ts";
 import { objectSize, signUpload } from "../storage/client.ts";
-import { getUploadSettings } from "../storage/files.ts";
+import { getUploadSettings, SYSTEM_ADMIN_UPLOAD } from "../storage/files.ts";
 import {
   replaceChapterLogo,
   writeChapterSettings,
@@ -25,8 +25,6 @@ import { defineSystemAction, InvalidInput } from "./define.ts";
 // logo uploads have no uploader; each belongs to the system admin who started
 // it, and only they can save it. The Settings page's Server Actions check the
 // visit is a system admin's and pass their id.
-
-const UPLOADED_BY = "system-admin";
 
 /** A link to upload one logo of an exact size, and its record. */
 export const startSystemLogoUpload = defineSystemAction({
@@ -51,7 +49,7 @@ export const startSystemLogoUpload = defineSystemAction({
       size: input.size,
       contentType: "image/png",
       uploadedBy: null,
-      belongsToType: UPLOADED_BY,
+      belongsToType: SYSTEM_ADMIN_UPLOAD,
       belongsToId: input.systemAdminId,
     });
     return { fileId: id, url };
@@ -128,7 +126,7 @@ async function confirmed(
         eq(storedFiles.id, fileId),
         eq(storedFiles.kind, "logo"),
         isNull(storedFiles.uploadedBy),
-        eq(storedFiles.belongsToType, UPLOADED_BY),
+        eq(storedFiles.belongsToType, SYSTEM_ADMIN_UPLOAD),
         eq(storedFiles.belongsToId, systemAdminId),
         isNull(storedFiles.deletedAt),
       ),
