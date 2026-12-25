@@ -5,14 +5,23 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import { saveNameAndLogo } from "@/server/actions/name-and-logo.ts";
 import { appName, getChapterSettings } from "@/server/chapter-settings.ts";
 import { auditLog, chapterSettings, storedFiles } from "@/server/db/schema.ts";
+import {
+  putObject,
+  resetStorage,
+  setStorage,
+} from "@/server/storage/client.ts";
 import { listStoredFiles } from "@/server/storage/listing.ts";
+import { createFakeR2 } from "../acceptance/support/fake-r2.ts";
+import { solidPng } from "../acceptance/test-files.ts";
 import { createTestDb } from "../support/db.ts";
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
 beforeEach(async () => {
+  setStorage(createFakeR2().storage);
   t = await createTestDb();
 });
 afterEach(async () => {
+  resetStorage();
   await t.close();
 });
 
@@ -83,24 +92,29 @@ it("refuses an empty name, a long one and a wrong color, saving nothing", async 
   expect(await t.db.select().from(chapterSettings)).toEqual([]);
 });
 
+// A real 512px logo in storage, so a refusal can only be about who owns it.
+const LOGO = solidPng(512, 512);
+
 it("won't save another system admin's upload, or a member's, as the logo", async () => {
+  const { bucket } = await putObject("logo/theirs", LOGO, "image/png");
+  await putObject("logo/a-members", LOGO, "image/png");
   const [theirs, members] = await t.db
     .insert(storedFiles)
     .values([
       {
         key: "logo/theirs",
-        bucket: "made-up",
+        bucket,
         kind: "logo",
-        size: 10,
+        size: LOGO.length,
         contentType: "image/png",
         belongsToType: "system-admin",
         belongsToId: "sa-2",
       },
       {
         key: "logo/a-members",
-        bucket: "made-up",
+        bucket,
         kind: "logo",
-        size: 10,
+        size: LOGO.length,
         contentType: "image/png",
         belongsToType: "chapter-settings",
         belongsToId: "sa-1",
