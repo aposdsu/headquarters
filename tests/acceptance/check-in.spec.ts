@@ -1681,7 +1681,7 @@ test("Confirm the Close event page shows a photo check-in as Sent a photo with a
     const row = personRow(page, `Thumb${ev.t}`).first();
     await expect(row).toContainText("Sent a photo");
     const thumbnail = row.getByRole("button", {
-      name: new RegExp(`^View Pat Thumb${ev.t}['’]s photo$`),
+      name: new RegExp(`^View Pat Thumb${ev.t}['’]s check-in photo$`),
     });
     await expect(thumbnail).toBeVisible();
     const box = (await thumbnail.boundingBox())!;

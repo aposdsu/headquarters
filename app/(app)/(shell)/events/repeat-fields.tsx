@@ -26,7 +26,6 @@ import { cn } from "@/lib/utils";
 // Custom repeat dialog. Every series ends, so there is no "Never".
 
 const AT_LEAST_TWO = "A series needs at least 2 events.";
-// Placeholder copy, not yet worded by the designer.
 const WHOLE_NUMBER = "Enter a whole number, like 2.";
 
 export type EndsState = { kind: "on" | "after"; date: string; count: string };
