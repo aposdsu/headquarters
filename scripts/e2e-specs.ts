@@ -21,9 +21,8 @@ import { featureOf, mapEntry, reachIn, type Reach } from "./change-reach.ts";
 const MAP = ".github/e2e-map.json";
 const SPECS = "tests/acceptance";
 
-// A runner gets through about 29 tests a minute in the slowest specs, so 300
-// take about 10 minutes at most, on top of the 3 to set up and build: well
-// inside the job's time limit.
+// A runner gets through 16 to 29 tests a minute, so 300 take 10 to 20
+// minutes, on top of the 3 to set up and build: inside the job's time limit.
 const TESTS_PER_SHARD = 300;
 // The account runs 20 jobs at once, shared by every pull request and the queue.
 const MAX_SHARDS = 4;
