@@ -419,7 +419,7 @@ export const changeMemberEmail = defineAction({
       if (await addressTaken(tx, input.email, target.id)) {
         throw new InvalidInput(
           "email",
-          "Another HQ account uses that address.",
+          "Another account uses that address.",
         );
       }
       if (same) {
@@ -1072,7 +1072,7 @@ export const saveProfileAnswers = defineAction({
     const field = (id: string) => {
       const f = fields.get(id);
       // Deleted since the form was opened, so it says so on that field.
-      if (!f) throw new InvalidInput(id, "This field isn't in HQ anymore.");
+      if (!f) throw new InvalidInput(id, "This field was removed.");
       return f;
     };
 
