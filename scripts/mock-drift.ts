@@ -197,7 +197,9 @@ function findRequest(
       scopes: null,
       sends: (name) => name in input,
       reads: (name) => name.split(".")[0] in output,
-      hasError: null,
+      // Named errors, such as NoSuchKey, not statuses.
+      hasError: (name) =>
+        (op.errors ?? []).some((e: { shape: string }) => e.shape === name),
     };
   }
   return null;

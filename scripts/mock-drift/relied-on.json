@@ -349,13 +349,15 @@
           "what": "read a file",
           "method": "GET",
           "path": "/{Bucket}/{Key+}",
-          "sends": ["Range"]
+          "sends": ["Range"],
+          "errors": ["NoSuchKey"]
         },
         {
           "what": "is it there, and how big",
           "method": "HEAD",
           "path": "/{Bucket}/{Key+}",
-          "reads": ["ContentLength"]
+          "reads": ["ContentLength"],
+          "errors": ["NoSuchKey"]
         },
         {
           "what": "delete a file",
