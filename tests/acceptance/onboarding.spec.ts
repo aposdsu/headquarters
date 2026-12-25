@@ -16,6 +16,7 @@ import {
   createAccountButton,
   email,
   expectStep,
+  goToAppButton,
   firstName,
   heading,
   invitePerson,
@@ -162,7 +163,7 @@ test("Confirm onboarding asks for names and pronouns, then phone, saves them wit
   await expect(email(page)).toBeDisabled();
   await phone(page).fill("(619) 555-0134");
   await shot(page, testInfo, "onboarding-contact");
-  await click(button(page, "Go to APO App"));
+  await click(await goToAppButton(page));
 
   await expect(heading(page, "Home")).toBeVisible();
   await expect(page).toHaveURL(/^https?:\/\/[^/]+\/$/);
@@ -199,7 +200,7 @@ test("Confirm the Contact step shows the invited email read only, as the one to 
   await shot(page, testInfo, "onboarding-contact-email");
 
   await phone(page).fill("(619) 555-0134");
-  await click(button(page, "Go to APO App"));
+  await click(await goToAppButton(page));
   await expect(heading(page, "Home")).toBeVisible();
   expect((await memberState(invited.memberId)).email).toBe(shown);
 
@@ -231,7 +232,7 @@ test("Confirm middle name, preferred first name and pronouns can be left empty, 
   await expectStep(page, "contact");
 
   await phone(page).fill("");
-  await click(button(page, "Go to APO App"));
+  await click(await goToAppButton(page));
   await expect(phone(page)).toHaveAttribute("aria-invalid", "true");
   await shot(page, testInfo, "onboarding-required-empty");
   await expectStep(page, "contact");
@@ -239,7 +240,7 @@ test("Confirm middle name, preferred first name and pronouns can be left empty, 
   expect((await memberState(invited.memberId)).onboarding_step).toBe(2);
 
   await phone(page).fill("(619) 555-0134");
-  await click(button(page, "Go to APO App"));
+  await click(await goToAppButton(page));
   await expect(heading(page, "Home")).toBeVisible();
   expect(await memberState(invited.memberId)).toMatchObject({
     middle_name: null,

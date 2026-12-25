@@ -11,6 +11,7 @@ import {
   expectStep,
   field,
   firstName,
+  goToAppButton,
   heading,
   invitePerson,
   memberState,
@@ -59,7 +60,7 @@ changingFieldsTest(
     for (const asked of [firstName(page), phone(page), email(page)])
       await expect(asked).toHaveCount(0);
 
-    await click(button(page, "Go to APO App"));
+    await click(await goToAppButton(page));
     await expect(majorField).toHaveAttribute("aria-invalid", "true");
     await expect(month).toHaveAttribute("aria-invalid", "true");
     // An ordinary first word is lowercased; a name in capitals is kept as it is.
@@ -78,7 +79,7 @@ changingFieldsTest(
 
     await majorField.fill("Marine biology");
     await sdsuIdField.fill("825000111");
-    await click(button(page, "Go to APO App"));
+    await click(await goToAppButton(page));
     await expect(month).toHaveAttribute("aria-invalid", "true");
     await expectStep(page, "details");
     expect((await memberState(invited.memberId)).onboarding_step).toBe(3);
@@ -86,7 +87,7 @@ changingFieldsTest(
     await month.selectOption({ label: "March" });
     await day.selectOption({ label: "18" });
     await shot(page, testInfo, "onboarding-chapter-details");
-    await click(button(page, "Go to APO App"));
+    await click(await goToAppButton(page));
     await expect(heading(page, "Home")).toBeVisible();
 
     expect(await memberState(invited.memberId)).toMatchObject({
@@ -128,7 +129,7 @@ changingFieldsTest(
     if (isPhone(page)) {
       expect(await uncovered(input), "hidden before saving").toBe(false);
     }
-    await click(button(page, "Go to APO App"));
+    await click(await goToAppButton(page));
 
     const message = page.getByText(`Enter your ${lowerFirst(major.name)}.`);
     await expect
