@@ -23,8 +23,8 @@ For the whole Cloudflare account, and they start over at 00:00 UTC: 4 PM in San 
 
 | Limit | Amount | At the limit |
 |---|---|---|
-| Requests to the object | See Cloudflare's page [W2]. Opening a connection and an alarm count as one each. Messages coming in count as one for every 20, going out nothing | Its calls "may fail with an error" [W2] |
-| Rows written | 100,000 a day. Deleting counts, and so does each alarm set [W2] | The same |
+| Requests to the object | See Cloudflare's page [W2]. Opening a connection and an alarm count as one each. Messages coming in count as one for every 20 on the bill, and not one for one against the cut-off either (measured 2026-12-24), going out nothing | Its calls "may fail with an error" [W2] |
+| Rows written | 100,000 a day. Deleting counts, and so does each alarm set [W2] | Calls and writes that write rows fail with a 503, `Error: Exceeded allowed rows read or written in Durable Objects free tier.`, until 00:00 UTC. Reading and opening a connection still work. See "What was seen at a limit" |
 | Rows read | 5 million a day [W2] | The same |
 | Time awake | 13,000 GB-seconds a day [W2] | The same |
 | Stored | 5 GB in all, and 1 GB in one object [W1] | Writing fails with `SQLITE_FULL`. Reading and deleting still work [W1] |
@@ -33,6 +33,17 @@ For the whole Cloudflare account, and they start over at 00:00 UTC: 4 PM in San 
 | One object | About 1,000 requests a second [W1] | "Overloaded" |
 
 There's no bill on the free plan. **What a member notices at a daily limit:** by the design, "Messages are paused until 5:00 PM." The rest of HQ isn't affected.
+
+### What was seen at a limit
+
+Measured on 2026-12-24 on a throwaway copy ([limits run](https://github.com/aposdsu/headquarters/actions/runs/51693270985), [error while blocked](https://github.com/aposdsu/headquarters/actions/runs/51710129502)).
+
+- **It comes late.** About 184,000 rows were written for the day against 100,000 and every write was still answered. The block began within the next two hours.
+- **Only writes stop.** Calls and writes to the object get a 503 with the error above. A connection still opens.
+- **HQ is told.** HQ's own call to the Worker got 503 with `{"ok":false,"pausedUntil":...}`, the time of the next 00:00 UTC.
+- **Cloudflare emails the account** with the reset time: "Service requests are temporarily blocked. You have exceeded the daily Durable Objects free tier limit of 100,000 rows_written. Durable Objects requests that incur rows_written will return errors until the limit resets on 2026-12-26 at 00:00:00 UTC."
+- **It resets at 00:00 UTC,** which is 4 PM Pacific in winter.
+- **WebSocket messages don't count one for one.** 110,000 small messages over 100 connections were all answered, with no connection closed.
 
 ## How it fails
 
@@ -75,7 +86,7 @@ There's no bill on the free plan. **What a member notices at a daily limit:** by
 - **What comes back:** `data.viewer.accounts[0].<data set>`, a list of rows, and `errors`, which is `null` when all is well [W18].
 - **An error can come with a 200** [W20]. An unknown field is a 400 for the whole query [W20], so each number is asked for alone: a wrong name loses only its own.
 - **Other answers:** 401 for a wrong or expired token, 403 for one that may not read this, 429 for asking too much, 5xx for trouble at Cloudflare [W20]. **HQ:** all the same. The page says the number couldn't be read, error tracking gets one report, nobody is emailed, and the sweep asks again the next day.
-- **Messages coming in count one by one here,** not 20 to 1 as on the bill: "The 20:1 ratio does not affect Durable Object metrics and analytics" [W2]. **HQ:** shows and compares the number as it comes, so it can read higher than what Cloudflare counts against the limit, never lower for that reason.
+- **Messages coming in count one by one here,** not 20 to 1 as on the bill, and not one for one against the cut-off (see above): "The 20:1 ratio does not affect Durable Object metrics and analytics" [W2]. **HQ:** shows and compares the number as it comes, so it can read higher than what Cloudflare counts against the limit, never lower for that reason.
 - **A connection is counted once it closes** [W19].
 - **The numbers can come late and can be estimates** from a sample [W21].
 - **No token:** the page says the numbers can't be read yet. That isn't an error.
@@ -108,8 +119,6 @@ A link's card means the service visits an address that a member typed. **HQ:** `
 
 - What `CF-Worker` holds for a Worker on `workers.dev`, which has no zone of its own. Every site a member links to can read it, so it matters whether it names HQ or the chapter. *Find out:* on the previews' copy, send a link to a page that shows the headers it was asked with, before messages are on for everyone, and write the answer here.
 - The names of the fields for rows and run time, the unit of the run time, whether `durableObjectsStorageGroups` covers objects that store in SQLite, and whether its rows are one for each class, to be added up. Cloudflare's page says to ask the API for its own schema [W19]. *Find out:* ask it, with the token, once there is one. Until then the rows may read "Couldn't read", and run time and stored always do.
-- Whether the free plan's cut-off also counts 20 messages as one, or only the bill does. Cloudflare says the rule is for billing. *Find out:* the load test.
-- The exact error at a daily limit. *Find out:* the same test.
 - Whether Cloudflare counts a secret as changed when a deploy sends the same value again. If so, going back only prints a question it answers itself. *Find out:* the first go-back, on the previews' copy.
 - Whether exporting an object's data works on the free plan. Cloudflare's page names no plan. *Find out:* "The first try" in `docs/runbooks/restore-a-chat.md`.
 
