@@ -663,6 +663,7 @@ describe("What a report keeps", () => {
       reportId: id,
       messageId,
       reporterId: ana.id,
+      photoId: null,
     });
   });
 });
