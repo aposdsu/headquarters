@@ -12,6 +12,7 @@ import {
 import { loadShell, loadSystemShell } from "../_shell/load";
 import { PATH_HEADER } from "@/server/path-header";
 import { AppShell } from "../_shell/shell";
+import { SYSTEM_ADMIN_OWNER } from "@/lib/drafts";
 
 // The system admin's pages, in its own shell. Only the system admin with
 // two-step sign-in done gets in; until it's set up, its session goes back to
@@ -30,7 +31,7 @@ export default async function SystemLayout({
     <AppShell shell={await loadSystemShell(visit.email)}>
       <NeverArrived />
       {children}
-      <SignedOut owner="system-admin" signIn="/system/sign-in" />
+      <SignedOut owner={SYSTEM_ADMIN_OWNER} signIn="/system/sign-in" />
     </AppShell>
   );
 }

@@ -36,7 +36,6 @@ import { Banner } from "@/components/ui/banner";
 import { Toaster } from "@/components/ui/toaster";
 import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { GOOGLE_PAGE } from "@/server/google/warning";
 import { parentOf } from "@/server/menu";
 import { useWayBack } from "./way-back";
 import { AccountMenu, useSignInPage } from "./account-menu";
@@ -601,23 +600,14 @@ function Sidebar({ onCollapse }: { onCollapse: () => void }) {
 }
 
 /**
- * The admins' warning on every page but the Google connection screen, until the account is connected again. Not
- * dismissible.
+ * The admins' warning on every page, until it's put right. Not dismissible,
+ * and without a link: nobody who sees it can fix it.
  */
 function GoogleWarningBanner() {
   const warning = useShell().googleWarning;
-  const pathname = usePathname();
-  if (!warning || pathname === GOOGLE_PAGE) return null;
+  if (!warning) return null;
   return (
-    <Banner
-      action={
-        !warning.noLink && (
-          <Link href={GOOGLE_PAGE} className="font-medium text-link">
-            {warning.link ?? "Reconnect"}
-          </Link>
-        )
-      }
-    >
+    <Banner>
       <strong>{warning.lead}</strong> {warning.text}
     </Banner>
   );
@@ -835,7 +825,12 @@ function AccountGroup({
           Report a bug
         </button>
       )}
-      <SignOutForm to={signInPage} onFail={onClose} className={item}>
+      <SignOutForm
+        to={signInPage}
+        onFail={onClose}
+        system={systemAdmin}
+        className={item}
+      >
         <LogOut aria-hidden className={icon} />
         Sign out
       </SignOutForm>

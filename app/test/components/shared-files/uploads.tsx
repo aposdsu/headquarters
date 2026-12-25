@@ -52,11 +52,6 @@ export function UploadExamples() {
             { state: "ready", folderId: "1", address: FILES },
             { state: "no-folder", address: FILES },
             { state: "not-connected", ended: false },
-            {
-              state: "wrong-account",
-              address: FILES,
-              connectedAs: "priya.raman@example.test",
-            },
           ] as const
         ).map((setup) => (
           <SharedFileUploads key={setup.state} setup={setup} picker={PICKER} />

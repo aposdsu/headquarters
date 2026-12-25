@@ -72,7 +72,11 @@ import {
   rememberPassword,
 } from "./forced-reset.ts";
 import { refuseRemovedMember } from "./members/removal.ts";
-import { endSessions, endSessionsAfterPasswordChange } from "./sessions.ts";
+import {
+  endPasswordOnlySessions,
+  endSessions,
+  endSessionsAfterPasswordChange,
+} from "./sessions.ts";
 import {
   floodLimits,
   forgetCodesForNewPassword,
@@ -80,11 +84,6 @@ import {
   giveSignInTryBack,
   takeSignInTry,
 } from "./sign-in-limits.ts";
-import {
-  endPasswordOnlySessions,
-  isSystemAdminAccount,
-  systemAdminRules,
-} from "./system-admin.ts";
 import {
   hqTwoStep,
   twoStepAfterPassword,
@@ -127,9 +126,6 @@ export function authOptions(db: Database) {
       // only when it has one. The email goes through the outbox so a Gmail outage can't lose it.
       resetPasswordTokenExpiresIn: RESET_LINK_SECONDS,
       sendResetPassword: async ({ user, url }) => {
-        // Only the recovery command gives the system admin login a new
-        // password. Better Auth has answered as it does for any address.
-        if (await isSystemAdminAccount(db, user.id)) return;
         const requestId = crypto.randomUUID();
         await queueSideEffect(db, {
           key: resetEmailKey(requestId),
@@ -247,7 +243,7 @@ export function authOptions(db: Database) {
         await onlyLinkCalendars(db, ctx);
         await onlyWhileGoogleSignInIsOn(db, ctx);
         await rememberWhatStarted(ctx);
-        await systemAdminRules(db, ctx);
+        await memberTwoFactorRules(ctx);
         await refuseForcedReset(db, ctx);
         await rememberPassword(db, ctx);
         await twoStepRules(db, ctx);
@@ -263,8 +259,7 @@ export function authOptions(db: Database) {
     },
     plugins: [
       // Two-step sign-in with an authenticator app, emailed codes and backup
-      // codes: always for the system admin login (server/system-admin.ts),
-      // and for members as the system admin's rules say (server/two-step.ts).
+      // codes, for members as the system admin's rules say (server/two-step.ts).
       twoFactor({
         issuer: staticAppName(),
         otpOptions: {
@@ -342,7 +337,20 @@ export function authOptions(db: Database) {
   } satisfies BetterAuthOptions;
 }
 
-type HookContext = Parameters<typeof systemAdminRules>[1];
+type HookContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
+
+/**
+ * Members set two-step sign-in up through HQ's own endpoints, which follow
+ * the system admin's rules (server/two-step-auth.ts), never Better Auth's.
+ * Every sign-in asks for a code: no device is remembered.
+ */
+async function memberTwoFactorRules(ctx: HookContext) {
+  if (ctx.path === "/two-factor/enable") throw new APIError("NOT_FOUND");
+  const body = (ctx.body ?? {}) as Record<string, unknown>;
+  if (ctx.path.startsWith("/two-factor/") && body.trustDevice) {
+    throw new APIError("BAD_REQUEST");
+  }
+}
 
 /**
  * Keeps which kind of Google sign-in or connection a request starts, on the

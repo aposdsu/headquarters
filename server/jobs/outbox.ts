@@ -44,7 +44,7 @@ export type Handlers = Record<string, Handler>;
 
 /**
  * Work that can't go out until something outside the row changes, such as a
- * Google account an admin has to reconnect, or Gmail's daily limit passing.
+ * Google account that needs new access, or Gmail's daily limit passing.
  * The row stays pending without counting an attempt, so it isn't left to the
  * daily sweep and goes out, in its turn, on the first delivery after that. Only
  * one left until a time counts each wait (LeftUntil).

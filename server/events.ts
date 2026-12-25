@@ -47,6 +47,7 @@ import { canEditCalendar, type Access } from "./permissions/check.ts";
 import { profileViewer } from "./profile-fields.ts";
 import type { Kind } from "./requirements.ts";
 import { signDownload } from "./storage/client.ts";
+import { allIn } from "./in-turn.ts";
 
 // Reading events. Changes go through server/actions/events.ts.
 
@@ -695,12 +696,14 @@ export async function signUpContacts(
   memberIds: string[],
 ): Promise<{ emails: string[]; phones: string[] }> {
   if (memberIds.length === 0) return { emails: [], phones: [] };
-  const [rows, sees] = await Promise.all([
-    db
-      .select({ id: members.id, email: members.email, phone: members.phone })
-      .from(members)
-      .where(inArray(members.id, memberIds)),
-    profileViewer(db, access).then((viewer) => rosterVisibility(db, viewer)),
+  const [rows, sees] = await allIn(db, [
+    async () =>
+      db
+        .select({ id: members.id, email: members.email, phone: members.phone })
+        .from(members)
+        .where(inArray(members.id, memberIds)),
+    async () =>
+      profileViewer(db, access).then((viewer) => rosterVisibility(db, viewer)),
   ]);
   return {
     emails: rows.flatMap((r) =>

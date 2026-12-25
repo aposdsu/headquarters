@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { now } from "../../../server/clock.ts";
 import type { Area, Line } from "../line.ts";
 import type { World } from "../world.ts";
 
@@ -137,8 +139,59 @@ const byEmailLink = (as: "param" | "input"): Line => {
   };
 };
 
+/** The system admin the visit is, as the test's mock of it says, and another. */
+const ASKING_SYSTEM_ADMIN = "who-may-system-admin";
+const OTHER_SYSTEM_ADMIN = "who-may-other-system-admin";
+const systemAdmins = (w: World) =>
+  w.db.insert(w.tables.systemAdmins).values(
+    [ASKING_SYSTEM_ADMIN, OTHER_SYSTEM_ADMIN].map((id) => ({
+      id,
+      name: `${id}@example.test`,
+      email: `${id}@example.test`,
+      twoFactorEnabled: true,
+    })),
+  );
+const okAnswer = (answer: unknown) =>
+  (answer as { ok?: boolean } | null)?.ok === true;
+
+/** A new system admin's link, as the System admins page gives it. */
+const SETUP_TOKEN = "who-may-setup-token";
+const setUpLink: Line = {
+  who: "whoever has the link a system admin passed on; no sign-in",
+  given: (w) =>
+    w.db.insert(w.tables.systemAdmins).values({
+      id: "who-may-new-system-admin",
+      name: "new-system-admin@example.test",
+      email: "new-system-admin@example.test",
+      setupLinkHash: createHash("sha256").update(SETUP_TOKEN).digest("hex"),
+      setupLinkExpiresAt: new Date(now().getTime() + 24 * 60 * 60 * 1000),
+    }),
+  input: () => SETUP_TOKEN,
+  call: async (_w, _asker, token) => {
+    const { setPassword } =
+      await import("@/app/system/set-up/[token]/actions.ts");
+    return setPassword(token as string, "a-long-made-up-password");
+  },
+  allowed: ["signed-out"],
+  refused: [{ as: "plain", input: () => `${SETUP_TOKEN}x` }],
+  saysYes: okAnswer,
+};
+
 export default {
   "/system/admins/actions.makeAdmin": systemAdmin(about("plain")),
+  "/system/system-admins/actions.add": systemAdmin(
+    () => ({ email: "new-system-admin@example.test" }),
+    { given: systemAdmins, saysYes: okAnswer },
+  ),
+  "/system/system-admins/actions.reset": systemAdmin(
+    () => ({ id: OTHER_SYSTEM_ADMIN }),
+    { given: systemAdmins, saysYes: okAnswer },
+  ),
+  "/system/system-admins/actions.remove": systemAdmin(
+    () => ({ id: OTHER_SYSTEM_ADMIN }),
+    { given: systemAdmins, saysYes: okAnswer },
+  ),
+  "/system/set-up/[token]/actions.setPassword": setUpLink,
   "/system/admins/actions.dropAdmin": systemAdmin(about("other"), {
     given: (w) =>
       w.db.insert(w.tables.admins).values({ memberId: w.people.other }),
@@ -185,6 +238,7 @@ export default {
   })),
   "/system/settings/actions.saveMessages": systemAdmin(() => ({
     mostPeople: 40,
+    spaceGb: 5,
   })),
   "/system/settings/actions.saveUploadFolder": systemAdmin(
     () => ({ folderId: "made-up-folder" }),
@@ -237,6 +291,17 @@ export default {
     input: () => ({ params: { all: "sign-out" }, body: {} }),
     allowed: ["signed-out"],
   },
+  // The system admins' own Better Auth, apart from members'.
+  "GET /api/system-auth/[...all]": {
+    who: "no sign-in",
+    input: () => ({ params: { all: "ok" } }),
+    allowed: ["signed-out"],
+  },
+  "POST /api/system-auth/[...all]": {
+    who: "no sign-in",
+    input: () => ({ params: { all: "sign-out" }, body: {} }),
+    allowed: ["signed-out"],
+  },
   "GET /session-ended": { who: "no sign-in", allowed: ["signed-out"] },
   "GET /health": { who: "no sign-in", allowed: ["signed-out"] },
   "GET /api/version": { who: "no sign-in", allowed: ["signed-out"] },
@@ -282,7 +347,9 @@ export default {
     service: "gmail",
     answer: "refused",
   }),
-  "/test/mocks/actions.connectSending": mocksPage("connectSending"),
+  "/test/mocks/actions.putBack": mocksPage("putBack", {
+    account: "sending",
+  }),
   "/test/mocks/actions.bounceEmail": mocksPage("bounceEmail", {
     id: "made-up",
     why: "blocked",

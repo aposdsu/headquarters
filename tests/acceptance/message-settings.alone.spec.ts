@@ -20,6 +20,8 @@ import { asSystemAdmin } from "./system-page-helpers";
 //   changes" saves through a Server Action and shows "Saved.".
 // - The Settings list has a "Messages" row: "Groups up to everyone" or
 //   "Groups up to 40 people".
+// - The same page has a number field "Space for photos and files" with the
+//   suffix "GB", 5 to start, saved by the same button.
 // - The System page has a box headed "Messages". The browser run has no
 //   Cloudflare token.
 // - While the messages switch is off there is no "Messages" row, the settings
@@ -130,6 +132,50 @@ test("Confirm the system admin sets the most people a group can have, a number o
       await summary("Groups up to everyone");
     } finally {
       await db.delete(chapterSettings).where(isLimit);
+      if (before.length) await db.insert(chapterSettings).values(before);
+    }
+  });
+});
+
+test("Confirm the system admin sets the space for photos and files, from 1 to 100 GB", async ({
+  page,
+}, testInfo) => {
+  test.skip(!switchOn("messages"), "Messages is off.");
+  const isSpace = eq(chapterSettings.name, "messages:space");
+  await asSystemAdmin(page, async () => {
+    const db = getDb();
+    const before = await db.select().from(chapterSettings).where(isSpace);
+    await db.delete(chapterSettings).where(isSpace);
+    const space = page
+      .getByRole("spinbutton", { name: /^Space for photos and files/ })
+      .or(page.getByRole("textbox", { name: /^Space for photos and files/ }));
+    try {
+      await page.goto(PAGE);
+      await expect(space).toHaveValue("5");
+      const main = page.getByRole("main");
+      await expect(main.getByText("GB", { exact: true })).toBeVisible();
+      await expect(main).toContainText(
+        "They share HQ's file storage: 10 GB is free, and more costs about 2 cents per GB a month. When the space runs out, members can still send text.",
+      );
+      await space.fill("101");
+      await click(saveButton(page));
+      await expect(
+        page.getByText("Enter a number from 1 to 100."),
+      ).toBeVisible();
+      await expect(space).toHaveValue("101");
+      await checkAccessibility(page);
+
+      await space.fill("12");
+      await click(saveButton(page));
+      await expect(saved(page)).toBeVisible();
+      await page.reload();
+      await expect(space).toHaveValue("12");
+      await page.screenshot({
+        path: testInfo.outputPath("message-settings-space.png"),
+        fullPage: true,
+      });
+    } finally {
+      await db.delete(chapterSettings).where(isSpace);
       if (before.length) await db.insert(chapterSettings).values(before);
     }
   });

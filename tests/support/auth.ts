@@ -1,15 +1,24 @@
 import type { BrowserContext } from "@playwright/test";
 import { betterAuth } from "better-auth";
 import { testUtils } from "better-auth/plugins";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { authOptions } from "@/server/auth.ts";
 import { getDb, type Database } from "@/server/db/index.ts";
-import { accounts } from "@/server/db/schema.ts";
+import { accounts, systemAdmins } from "@/server/db/schema.ts";
+import { systemAuthOptions } from "@/server/system-auth.ts";
 
 // A test-only Better Auth with the app's settings plus Better Auth's test
 // helpers, which make sessions without a password. It never ships in the app.
 function makeTestAuth(db: Database) {
   const options = authOptions(db);
+  return betterAuth({
+    ...options,
+    plugins: [...options.plugins, testUtils()],
+  });
+}
+
+function makeSystemTestAuth(db: Database) {
+  const options = systemAuthOptions(db);
   return betterAuth({
     ...options,
     plugins: [...options.plugins, testUtils()],
@@ -37,4 +46,19 @@ export async function signIn(
   email: string,
 ): Promise<void> {
   await context.addCookies(await sessionCookies(getDb(), email));
+}
+
+/**
+ * Session cookies for the system admin with this email, made without a
+ * password, under the system admins' own cookie names. Their pages open only
+ * once two-step sign-in is set up.
+ */
+export async function systemSessionCookies(db: Database, email: string) {
+  const [admin] = await db
+    .select({ id: systemAdmins.id })
+    .from(systemAdmins)
+    .where(sql`lower(${systemAdmins.email}) = ${email.toLowerCase()}`);
+  if (!admin) throw new Error(`No system admin has the email ${email}.`);
+  const { test } = await makeSystemTestAuth(db).$context;
+  return test.getCookies({ userId: admin.id, domain: "localhost" });
 }

@@ -10,6 +10,8 @@ export interface Attached {
   memberId: string;
   /** When HQ made the token it goes back to. */
   signedInAt: number;
+  /** Where its page is, and where it reached the service: neither is ever read for a card. */
+  own: string[];
   openedAt: number;
   /** Whether the tab says it's on screen. */
   visible: boolean;
@@ -38,7 +40,11 @@ export class Connections {
 
   accept(
     connection: WebSocket,
-    { memberId, signedInAt }: Pick<Attached, "memberId" | "signedInAt">,
+    {
+      memberId,
+      signedInAt,
+      own,
+    }: Pick<Attached, "memberId" | "signedInAt" | "own">,
   ): void {
     const now = Date.now();
     // Two can open in the same millisecond, and one of them came first.
@@ -50,6 +56,7 @@ export class Connections {
     connection.serializeAttachment({
       memberId,
       signedInAt,
+      own,
       openedAt,
       visible: false,
       messages: false,

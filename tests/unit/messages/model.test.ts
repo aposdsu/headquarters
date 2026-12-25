@@ -80,6 +80,7 @@ const noting =
     onState: connection.onState,
     retry: connection.retry,
     close: connection.close,
+    address: "",
     get state() {
       return connection.state;
     },
@@ -261,6 +262,7 @@ describe("sending", () => {
       onState: connection.onState,
       retry: connection.retry,
       close: connection.close,
+      address: "",
       get state() {
         return connection.state;
       },
@@ -309,6 +311,7 @@ describe("sending", () => {
         onState: real.onState,
         retry: real.retry,
         close: real.close,
+        address: "",
         get state() {
           return real.state;
         },
@@ -357,6 +360,7 @@ describe("sending", () => {
       onState: connection.onState,
       retry: connection.retry,
       close: connection.close,
+      address: "",
       get state() {
         return connection.state;
       },

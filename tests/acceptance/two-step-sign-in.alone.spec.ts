@@ -3,15 +3,11 @@ import { randomUUID } from "node:crypto";
 import { symmetricEncrypt } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import {
-  accounts,
-  googleConnections,
-  rateLimits,
-  twoFactors,
-} from "../../server/db/schema.ts";
+import { accounts, rateLimits, twoFactors } from "../../server/db/schema.ts";
 import { switchOn } from "../support/switches";
 import { signIn } from "../support/auth";
 import { checkAccessibility, expect, test } from "../support/test";
+import { setAccess } from "../support/google-accounts";
 import {
   connectGoogle,
   expectHome,
@@ -70,8 +66,7 @@ import {
 // every signed-in member to the sign-in page, so this file runs apart from all
 // other specs. Tests that only read the settings are in two-step-sign-in.spec.ts.
 //
-// Every test takes the system admin login (asSystemAdmin holds its lock), so
-// they run one at a time, and puts the settings back to Off for admins and for
+// Every test signs in as a system admin of its own (asSystemAdmin), and puts the settings back to Off for admins and for
 // everyone, with the kinds as they were, before it ends. The member is a second
 // browser, so the system admin stays signed in.
 //
@@ -99,9 +94,11 @@ import {
 // same test uses a backup code.
 needsDatabase();
 
-// A code is emailed only while HQ can send, and the specs about HQ's accounts
-// leave none connected.
+// A code is emailed only while HQ can send, which some tests here stop.
 test.beforeEach(async () => {
+  if (process.env.DATABASE_URL) await connectSending();
+});
+test.afterEach(async () => {
   if (process.env.DATABASE_URL) await connectSending();
 });
 
@@ -1175,11 +1172,8 @@ test("Confirm going back to the sign-in page from the code step leaves Forgot pa
 
 // ---- while HQ can't send email ----------------------------------------------
 
-/** As if no sending account had ever been connected. */
-const stopEmail = () =>
-  getDb()
-    .delete(googleConnections)
-    .where(eq(googleConnections.account, "sending"));
+/** Google ended HQ's access to the sending account, so no code can go. */
+const stopEmail = () => setAccess(getDb(), "sending", { brokenAt: new Date() });
 
 const NOT_COMING = /A code may not come/;
 const ASK_AN_OFFICER =

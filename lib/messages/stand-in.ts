@@ -2,8 +2,8 @@
 // and HQ's side without the real one. It keeps to the same contract, asks the
 // same `may` and checks the same signatures. It does what every chat needs:
 // lists, opening, older messages, sending and reading, reacting to a message, polls,
-// editing or deleting your own, replying, pinning a message, arranging your own list, and HQ's calls about
-// reports. Any other command is refused.
+// editing or deleting your own, replying, pinning a message, searching a chat and
+// listing its links, arranging your own list, and HQ's calls about reports. Any other command is refused.
 //
 // It never goes to the live site: screens reach it through load-stand-in.ts.
 
@@ -33,6 +33,9 @@ import {
   type ServiceSettings,
   type ShownLine,
 } from "./contract.ts";
+import { isOnly, websitesIn } from "./addresses.ts";
+import { itemsOf, MEDIA_PAGE, type MediaItem } from "./media-items.ts";
+import { isFound, soughtIn } from "./matching.ts";
 import {
   mayPost,
   mayRead,
@@ -45,6 +48,7 @@ import { mentionsKept, wordsOf } from "./mentions.ts";
 import { accessEnded, checkCall, signInAgainAt, type Secrets } from "./sign.ts";
 import type { ReportedMessage } from "./parts/reports.ts";
 import { madeUp, type MadeUp } from "./stand-in-chats.ts";
+import { madeUpCard } from "./stand-in-links.ts";
 
 export { CHATS, MEMBERS } from "./stand-in-chats.ts";
 
@@ -88,6 +92,8 @@ type Message = {
   /** What each person chooses in its poll. */
   votes: Map<string, { options: number[]; at: number }>;
   pollEndedAt: number | null;
+  /** Its link's card was taken off. */
+  plain?: boolean;
   /** Removed for everyone, its words kept only for a report. */
   removed?: true;
   /** The report it was removed for. */
@@ -99,7 +105,8 @@ const isChanged = (item: Item) =>
     item.editedAt !== null ||
     item.reactions.size > 0 ||
     item.votes.size > 0 ||
-    item.pollEndedAt !== null);
+    item.pollEndedAt !== null ||
+    item.plain === true);
 /** What a new message has none of yet. */
 const unchanged = (): Pick<
   Message,
@@ -114,6 +121,13 @@ const unchanged = (): Pick<
 });
 const isGone = (message: Message) =>
   message.deleted || message.removed === true;
+/** The card a message has: an event's, or its first link's when that was asked for. */
+function cardOf({ sent, plain }: Message): MessageView["card"] {
+  if (sent.event) return { kind: "event", eventId: sent.event };
+  return sent.card && !sent.poll && !plain
+    ? madeUpCard(websitesIn(sent.text)[0])
+    : null;
+}
 type SavedLine = {
   kind: "line";
   id: string;
@@ -173,7 +187,14 @@ type Tab = {
 };
 
 type ChangeOf<
-  T extends "react" | "vote" | "end-poll" | "edit" | "delete" | "remove",
+  T extends
+    | "react"
+    | "vote"
+    | "end-poll"
+    | "edit"
+    | "remove-card"
+    | "delete"
+    | "remove",
 > = Omit<CommandOf<T>, "requestId">;
 
 export type StandIn = {
@@ -183,7 +204,7 @@ export type StandIn = {
   answerCalls(how: CallBehavior): void;
   /** Answers HQ's signed calls: give it to HQ's code in place of `fetch`. */
   fetch(input: string | URL | Request, init?: RequestInit): Promise<Response>;
-  /** Someone else writes, whatever the chat allows. */
+  /** Someone else writes, whatever the chat allows. A link they write has its card. */
   write(message: {
     chatId: string;
     from: string;
@@ -204,6 +225,7 @@ export type StandIn = {
       | ChangeOf<"vote">
       | ChangeOf<"end-poll">
       | ChangeOf<"edit">
+      | ChangeOf<"remove-card">
       | ChangeOf<"delete">
       | ChangeOf<"remove">,
   ): Refusal | null;
@@ -225,6 +247,12 @@ export type StandIn = {
     readonly settings: ServiceSettings | null;
   };
 };
+
+/** How many messages a search answers with at most. */
+const FOUND = 50;
+/** The messages among these, the newest first. */
+const messagesFrom = (items: readonly ChatItem[]) =>
+  items.filter((item) => item.kind === "message").reverse();
 
 export function createStandIn({
   secrets = STAND_IN_SECRETS,
@@ -374,6 +402,7 @@ export function createStandIn({
       hasBlocked(person.memberId, quoted.from)
     )
       return { state: "blocked", messageId };
+    const card = cardOf(quoted);
     return {
       state: "shown",
       messageId,
@@ -385,6 +414,8 @@ export function createStandIn({
         file: null,
         poll: quoted.sent.poll !== undefined,
         eventId: quoted.sent.event ?? null,
+        ...(card?.kind === "link" &&
+          isOnly(quoted.sent.text, card.address) && { link: card.title }),
       },
     };
   }
@@ -433,7 +464,7 @@ export function createStandIn({
       replyTo: sent.replyTo ? quoteOf(chat, person, sent.replyTo) : null,
       mentions: sent.mentions ?? [],
       files: [],
-      card: sent.event ? { kind: "event", eventId: sent.event } : null,
+      card: cardOf(item),
       poll: pollFor(person, item),
       reactions: reactionsFor(person, item),
     };
@@ -618,6 +649,8 @@ export function createStandIn({
       mark(tab.memberId, command);
       return { type: "done", requestId };
     }
+    if (command.type === "read-link")
+      return { type: "link", requestId, card: madeUpCard(command.address) };
     // What's left is about one chat, and the person's place in it comes first.
     if (!("chatId" in command)) return refuse("bad-request");
     const chat = chats.get(command.chatId);
@@ -680,6 +713,30 @@ export function createStandIn({
           hidden: false,
         };
       }
+      case "search":
+        return {
+          type: "found",
+          requestId,
+          chatId: chat.id,
+          messages: messagesFrom(view(items))
+            .filter((message) => isFound(message, soughtIn(command.text)))
+            .slice(0, FOUND),
+        };
+      case "media": {
+        const end = command.before
+          ? items.findIndex((item) => item.id === command.before)
+          : items.length;
+        if (end === -1) return refuse("gone");
+        const page: MediaItem[] = [];
+        let more = false;
+        for (const message of messagesFrom(view(items.slice(0, end)))) {
+          const found = itemsOf(command.kind, message);
+          more = page.length + found.length > MEDIA_PAGE;
+          if (more) break;
+          page.push(...found);
+        }
+        return { type: "media", requestId, chatId: chat.id, items: page, more };
+      }
       case "pin-chat":
       case "mute":
       case "archive":
@@ -717,6 +774,7 @@ export function createStandIn({
       case "vote":
       case "end-poll":
       case "edit":
+      case "remove-card":
       case "remove":
       case "delete": {
         const why = change(chat, person, command);
@@ -805,6 +863,12 @@ export function createStandIn({
       return null;
     }
     if (command.type === "vote") return vote(chat, person, message, command);
+    if (command.type === "remove-card") {
+      if (message.from !== memberId) return "not-allowed";
+      message.plain = command.removed;
+      tellChanged(chat, message);
+      return null;
+    }
     if (command.type === "end-poll" && !message.sent.poll) return "bad-request";
     if (message.from !== memberId) return "not-allowed";
     const why = whyNot(mayPerson(person), mayChat(chat), "write");
@@ -837,6 +901,9 @@ export function createStandIn({
       mentions: before,
       until: now(),
     });
+    const card = cardOf(message);
+    if (card?.kind === "link" && !websitesIn(text).includes(card.address))
+      message.sent.card = false;
     message.sent = { ...message.sent, text, mentions };
     message.editedAt = now();
     tellChanged(chat, message);
@@ -1068,7 +1135,7 @@ export function createStandIn({
       messageId,
       n: message.n,
       at: message.at,
-      ...((sent.mentions?.length || isChanged(message)) &&
+      ...((sent.mentions?.length || sent.card || isChanged(message)) &&
         canSee(person, message) && {
           message: itemView(chat, person, message) as MessageView,
         }),
@@ -1198,6 +1265,7 @@ export function createStandIn({
       get state() {
         return state;
       },
+      address: "",
       send(command) {
         if (command.type === "list") lastList = command;
         if (command.type === "open") lastOpen = command;
@@ -1386,6 +1454,8 @@ export function createStandIn({
       return { ok: true };
     },
     reports: () => ({ reportIds: [...reports] }),
+    // It keeps no photos or files.
+    "files-total": () => ({ bytes: 0 }),
     "delete-member"(_body, id) {
       members.delete(id);
       for (const tab of tabsOf(id)) end(tab, now());
@@ -1516,7 +1586,14 @@ export function createStandIn({
       if (!chat) throw new Error("The stand-in has no chat with that id.");
       const id = crypto.randomUUID();
       const at = now();
-      save(chat, { kind: "message", id, at, from, sent, ...unchanged() });
+      save(chat, {
+        kind: "message",
+        id,
+        at,
+        from,
+        sent: { ...sent, card: true },
+        ...unchanged(),
+      });
     },
     change(memberId, command) {
       const chat = chats.get(command.chatId);

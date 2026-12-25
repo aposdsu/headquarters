@@ -2,11 +2,11 @@
 // theirs, for the tests of what reaches Google. Not a test file. Everything
 // runs on PGlite with the fake Google Calendar stubbed over the global fetch,
 // so nothing reaches the real Google and no email is sent.
-import { randomBytes } from "node:crypto";
 import { symmetricEncrypt } from "better-auth/crypto";
 import { and, eq } from "drizzle-orm";
 import { expect, vi } from "vitest";
 import { createFakeCalendarApi } from "./fake-google-calendar-api.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -49,9 +49,13 @@ export async function googleWorld() {
   const clock = await load("server/clock.ts");
   clock.pinClock(PINNED);
   const env = {
-    GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
     GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
+    ...accountSetting(
+      "calendar",
+      "calendar@example.test",
+      "calendar-refresh-token",
+    ),
     BETTER_AUTH_SECRET: SECRET,
     BETTER_AUTH_URL: "https://hq.example.test",
     // No job queue: the test delivers the outbox itself.
@@ -88,19 +92,6 @@ export async function googleWorld() {
     );
   const { clearSwitchCache } = await load("server/features/check.ts");
   clearSwitchCache();
-  await (
-    await load("server/google/tokens.ts")
-  ).saveGoogleConnection(
-    db,
-    {
-      account: "calendar",
-      email: "calendar@example.test",
-      refreshToken: "calendar-refresh-token",
-      scopes: ["https://www.googleapis.com/auth/calendar"],
-    },
-    env,
-  );
-
   const actions = {
     ...(await load("server/actions/events.ts")),
     ...(await load("server/actions/guests.ts")),

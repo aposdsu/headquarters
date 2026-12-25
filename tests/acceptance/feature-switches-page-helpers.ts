@@ -23,8 +23,7 @@ import { click, isPhone } from "./shell-helpers";
 
 const SWITCH_LOCK = 40_000_140;
 // Shared with the other specs that add admins: some expect the seeded admin to
-// be the only one. Taken inside the test, after the system admin login's lock
-// where a test needs both, which is the order the other specs use.
+// be the only one.
 const ADMINS_LOCK = 40_000_078;
 
 async function takeLock(key: number) {

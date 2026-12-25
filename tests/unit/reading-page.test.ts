@@ -105,9 +105,9 @@ describe("the text about Messages", () => {
   it("stays inside the lists and the table it adds to", () => {
     const tags = (file: "privacy-notice.md" | "help-page.md", on: boolean) =>
       ["<table>", "<ul>"].map((tag) => html(file, on).split(tag).length);
-    // The section brings five lists of its own, and no second table.
+    // The section brings six lists of its own, and no second table.
     const [tables, lists] = tags("privacy-notice.md", false);
-    expect(tags("privacy-notice.md", true)).toEqual([tables, lists! + 5]);
+    expect(tags("privacy-notice.md", true)).toEqual([tables, lists! + 6]);
     expect(html("privacy-notice.md", true)).toContain(
       "<td>Cloudflare</td><td>Delivers and stores private messages</td>",
     );

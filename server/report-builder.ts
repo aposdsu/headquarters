@@ -48,6 +48,7 @@ import type { Permission } from "./permissions/list.ts";
 import { profileViewer } from "./profile-fields.ts";
 import { attendanceReport } from "./reports.ts";
 import { termForToday } from "./terms.ts";
+import { allIn } from "./in-turn.ts";
 
 type ColumnSpec = ReportColumn & { permission?: Permission };
 
@@ -178,33 +179,35 @@ async function memberRows(db: Database, access: Access): Promise<ReportData> {
  * term, from the day its requirements start, as their progress counts them.
  */
 async function attendedCounts(db: Database, { termId }: Period) {
-  const [set, everyone, { timeZone }] = await Promise.all([
-    db
-      .select({
-        requirementId: requirements.id,
-        requirement: requirements.name,
-        termId: terms.id,
-        endsOn: terms.endsOn,
-        requirementsStartOn: terms.requirementsStartOn,
-      })
-      .from(requirementTerms)
-      .innerJoin(
-        requirements,
-        eq(requirements.id, requirementTerms.requirementId),
-      )
-      .innerJoin(terms, eq(terms.id, requirementTerms.termId))
-      .where(
-        and(
-          eq(requirements.kind, "percentage"),
-          termId ? eq(terms.id, termId) : undefined,
-        ),
-      )
-      .orderBy(asc(requirements.createdAt), asc(requirements.id)),
-    db
-      .select({ id: members.id })
-      .from(members)
-      .where(isNull(members.removedAt)),
-    getChapterSettings(db),
+  const [set, everyone, { timeZone }] = await allIn(db, [
+    async () =>
+      db
+        .select({
+          requirementId: requirements.id,
+          requirement: requirements.name,
+          termId: terms.id,
+          endsOn: terms.endsOn,
+          requirementsStartOn: terms.requirementsStartOn,
+        })
+        .from(requirementTerms)
+        .innerJoin(
+          requirements,
+          eq(requirements.id, requirementTerms.requirementId),
+        )
+        .innerJoin(terms, eq(terms.id, requirementTerms.termId))
+        .where(
+          and(
+            eq(requirements.kind, "percentage"),
+            termId ? eq(terms.id, termId) : undefined,
+          ),
+        )
+        .orderBy(asc(requirements.createdAt), asc(requirements.id)),
+    async () =>
+      db
+        .select({ id: members.id })
+        .from(members)
+        .where(isNull(members.removedAt)),
+    async () => getChapterSettings(db),
   ]);
   const ids = everyone.map((m) => m.id);
   const sums = new Map<
@@ -241,34 +244,35 @@ async function attendedCounts(db: Database, { termId }: Period) {
  */
 async function creditRows(db: Database, period: Period) {
   const { termId } = period;
-  const [given, attended] = await Promise.all([
-    db
-      .select({
-        memberId: credits.memberId,
-        requirementId: requirements.id,
-        requirement: requirements.name,
-        kind: requirements.kind,
-        n: sql<number>`sum(${credits.amount})::int`,
-      })
-      .from(credits)
-      .innerJoin(requirements, eq(requirements.id, credits.requirementId))
-      .innerJoin(members, eq(members.id, credits.memberId))
-      .where(
-        and(
-          ne(requirements.kind, "percentage"),
-          isNull(members.removedAt),
-          termId ? eq(credits.termId, termId) : undefined,
-        ),
-      )
-      .groupBy(
-        credits.memberId,
-        requirements.id,
-        requirements.name,
-        requirements.kind,
-        requirements.createdAt,
-      )
-      .orderBy(asc(requirements.createdAt), asc(requirements.id)),
-    attendedCounts(db, period),
+  const [given, attended] = await allIn(db, [
+    async () =>
+      db
+        .select({
+          memberId: credits.memberId,
+          requirementId: requirements.id,
+          requirement: requirements.name,
+          kind: requirements.kind,
+          n: sql<number>`sum(${credits.amount})::int`,
+        })
+        .from(credits)
+        .innerJoin(requirements, eq(requirements.id, credits.requirementId))
+        .innerJoin(members, eq(members.id, credits.memberId))
+        .where(
+          and(
+            ne(requirements.kind, "percentage"),
+            isNull(members.removedAt),
+            termId ? eq(credits.termId, termId) : undefined,
+          ),
+        )
+        .groupBy(
+          credits.memberId,
+          requirements.id,
+          requirements.name,
+          requirements.kind,
+          requirements.createdAt,
+        )
+        .orderBy(asc(requirements.createdAt), asc(requirements.id)),
+    async () => attendedCounts(db, period),
   ]);
   const sums = [
     ...given,
@@ -355,14 +359,15 @@ async function attendanceRows(db: Database, access: Access, p: Period) {
 
 /** What each member owes now, and why their dues were changed in the period. */
 async function moneyRows(db: Database, access: Access, { termId }: Period) {
-  const [table, orders, changes] = await Promise.all([
+  const [table, orders, changes] = await allIn(db, [
     // What's owed is what's owed now; the term only picks the notes.
-    loadOwesTable(db, termId ?? (await termForToday(db))?.id ?? ""),
-    storeOrdersOwed(db, access),
-    db
-      .select({ memberId: memberDues.memberId, note: memberDues.note })
-      .from(memberDues)
-      .where(termId ? eq(memberDues.termId, termId) : undefined),
+    async () => loadOwesTable(db, termId ?? (await termForToday(db))?.id ?? ""),
+    async () => storeOrdersOwed(db, access),
+    async () =>
+      db
+        .select({ memberId: memberDues.memberId, note: memberDues.note })
+        .from(memberDues)
+        .where(termId ? eq(memberDues.termId, termId) : undefined),
   ]);
   return withStoreOrders(table, orders)
     .sort((a, b) => a.name.localeCompare(b.name))
@@ -483,26 +488,27 @@ export async function listSavedReports(
   id?: string,
 ): Promise<SavedReport[]> {
   if (!can(access, "view-reports")) throw new Forbidden();
-  const [rows, { timeZone }, withMoney] = await Promise.all([
-    db
-      .select({
-        report: savedReports,
-        owner: { ...memberNameColumns, deletedAt: members.deletedAt },
-      })
-      .from(savedReports)
-      .innerJoin(members, eq(members.id, savedReports.memberId))
-      .where(
-        and(
-          or(
-            eq(savedReports.memberId, access.memberId),
-            eq(savedReports.shared, true),
+  const [rows, { timeZone }, withMoney] = await allIn(db, [
+    async () =>
+      db
+        .select({
+          report: savedReports,
+          owner: { ...memberNameColumns, deletedAt: members.deletedAt },
+        })
+        .from(savedReports)
+        .innerJoin(members, eq(members.id, savedReports.memberId))
+        .where(
+          and(
+            or(
+              eq(savedReports.memberId, access.memberId),
+              eq(savedReports.shared, true),
+            ),
+            id ? eq(savedReports.id, id) : undefined,
           ),
-          id ? eq(savedReports.id, id) : undefined,
-        ),
-      )
-      .orderBy(desc(savedReports.createdAt), desc(savedReports.id)),
-    getChapterSettings(db),
-    seesMoney(db, access),
+        )
+        .orderBy(desc(savedReports.createdAt), desc(savedReports.id)),
+    async () => getChapterSettings(db),
+    async () => seesMoney(db, access),
   ]);
   return rows
     .filter(({ report }) => report.subject !== "money" || withMoney)

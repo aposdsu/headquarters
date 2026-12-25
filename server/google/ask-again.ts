@@ -5,10 +5,12 @@ import { askLaterIfNobodyWill, stopsEverything, stopsOf } from "../stopped.ts";
 import { googleRequest, type GoogleDeps } from "./client.ts";
 import {
   GOOGLE_ACCOUNT_IDS,
-  readRefreshToken,
+  googleAccount,
   type GoogleAccount,
-} from "./tokens.ts";
+} from "./accounts.ts";
+import { accessNote, readRefreshToken } from "./tokens.ts";
 import { googleUrl } from "./urls.ts";
+import { mapIn } from "../in-turn.ts";
 
 // Asks Google whether it still refuses one of HQ's accounts, or HQ's own
 // sign-in details, by reading something small: no email goes out and no
@@ -66,6 +68,24 @@ export async function askAgain(
     { retries: 0, ...deps },
   );
   return true;
+}
+
+/**
+ * Asks once as each account whose access was never used, so the System page
+ * tells the truth right after a change of its variable.
+ */
+export async function tryNewAccess(
+  db: Database,
+  deps: GoogleDeps = {},
+): Promise<void> {
+  await mapIn(db, GOOGLE_ACCOUNT_IDS, async (account) => {
+    const set = googleAccount(account, deps.env);
+    if (!set || (await accessNote(db, account, set.tokenHash))) return;
+    // Refused or not, it's noted.
+    await askAgain(db, account, { ...deps, evenIfStopped: true }).catch(
+      () => {},
+    );
+  });
 }
 
 /** The job booked for when it's time, unless other work has just asked. */

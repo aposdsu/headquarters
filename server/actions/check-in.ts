@@ -57,6 +57,7 @@ import {
   type Actor,
 } from "./define.ts";
 import { eventRefusal } from "./event-refusal.ts";
+import { allIn } from "../in-turn.ts";
 
 // Checking in to events: the organiser opening check-in, members scanning
 // the code, typing it or sending a photo, checking people in by hand, and
@@ -581,24 +582,25 @@ export const checkInScreen = defineRead({
     const row = await checkInRow(db, input.eventId);
     if (!row) throw new NotFound("That event");
     const at = now();
-    const [{ timeZone }, settings, checkIns, signUps] = await Promise.all([
-      getChapterSettings(db),
-      getCheckInSettings(db),
-      listCheckIns(db, row.id),
-      db
-        .select({ memberId: eventSignUps.memberId })
-        .from(eventSignUps)
-        .where(
-          and(
-            eq(eventSignUps.eventId, row.id),
-            isNull(eventSignUps.cancelledAt),
+    const [{ timeZone }, settings, checkIns, signUps] = await allIn(db, [
+      async () => getChapterSettings(db),
+      async () => getCheckInSettings(db),
+      async () => listCheckIns(db, row.id),
+      async () =>
+        db
+          .select({ memberId: eventSignUps.memberId })
+          .from(eventSignUps)
+          .where(
+            and(
+              eq(eventSignUps.eventId, row.id),
+              isNull(eventSignUps.cancelledAt),
+            ),
           ),
-        ),
     ]);
     const ids = checkIns.map((c) => c.memberId);
-    const [names, photos] = await Promise.all([
-      loadMemberNames(db, ids),
-      loadPhotoUrls(db, ids, "small"),
+    const [names, photos] = await allIn(db, [
+      async () => loadMemberNames(db, ids),
+      async () => loadPhotoUrls(db, ids, "small"),
     ]);
     const window = windowOf(row, at);
     const clock = (d: Date) => formatChapterTime(d, timeZone, "h:mm a");

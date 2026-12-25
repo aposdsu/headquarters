@@ -5,6 +5,8 @@
 // APP_TEST_PAGES=1 and LINK_TEST_ADDRESS=127.0.0.1:<this port>; the real Host
 // header and path still arrive, and the pages it serves are listed in
 // link-test-pages.ts (news.test, www.shop.test, publish.x.test).
+// A Worker can't set the Host header on a request, so the messages service
+// names the host it wants in x-test-host, which is used in its place.
 import { createServer } from "node:http";
 import { handleLinkRequest } from "./link-test-pages.ts";
 
@@ -16,5 +18,7 @@ createServer((req, res) => {
     res.writeHead(200);
     return void res.end("ok");
   }
+  const wanted = req.headers["x-test-host"];
+  if (typeof wanted === "string") req.headers.host = wanted;
   handleLinkRequest(req, res, hits, oembedQueries);
 }).listen(Number(process.env.PORT), "127.0.0.1");

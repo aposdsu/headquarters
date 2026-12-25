@@ -20,6 +20,7 @@ import {
   type Choices,
   type SettingKind,
 } from "./kinds.ts";
+import { allIn } from "../in-turn.ts";
 
 // What a member chose for each kind. Only what they changed is stored; the
 // rest starts from the kind's own default. Every notification shows in HQ
@@ -109,17 +110,17 @@ export async function shownKinds(
     duesOn,
     startsTerms,
     messagesOn,
-  ] = await Promise.all([
-    isOn(db, "events", access),
-    isOn(db, "minutes", access),
-    isOn(db, "requirements", access),
-    isOn(db, "subscribed-calendars", access),
+  ] = await allIn(db, [
+    async () => isOn(db, "events", access),
+    async () => isOn(db, "minutes", access),
+    async () => isOn(db, "requirements", access),
+    async () => isOn(db, "subscribed-calendars", access),
     // HQ keeps the chapter's calendars in Google for everyone or not at all.
-    isOn(db, "google-calendars", null),
-    isOn(db, "blog", access),
-    isOn(db, "dues", access),
-    isOn(db, "start-a-term", null),
-    isOn(db, "messages", access),
+    async () => isOn(db, "google-calendars", null),
+    async () => isOn(db, "blog", access),
+    async () => isOn(db, "dues", access),
+    async () => isOn(db, "start-a-term", null),
+    async () => isOn(db, "messages", access),
   ]);
   const featureOn = {
     events: eventsOn,

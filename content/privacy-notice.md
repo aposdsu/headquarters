@@ -118,6 +118,7 @@ You can message other members, one to one or in a group. The chapter can have ch
 - Only the people in it. Officers and admins can't read a chat they aren't in, unless someone in it makes a report. Being able to change a chat's settings doesn't let anyone read it. They'd have to be added to it, and the app records that.
 - Someone added to a group reads from when they were added.
 - Someone who joins a chapter chat reads from when they joined. If the chat is set to let new people see earlier messages, they can read back to when that was turned on.
+- Only people signed up for an event can join its chat, and they read all of it, from when it was made. Cancelling a sign-up takes them out.
 - Someone who leaves a chat, or is taken out, can still read what was there until then.
 - Messages aren't end-to-end encrypted. They're encrypted while they travel and where they're stored, but the person who runs the service could technically read them.
 
@@ -131,21 +132,30 @@ You can message other members, one to one or in a group. The chapter can have ch
 
 **How long messages are kept**
 
-- Messages are erased after 12 months, with their reactions. If your account is deleted, yours are erased sooner.
-- A message that's deleted or removed leaves everyone's screen at once. The app keeps it out of sight for 14 days, in case someone reports it, then erases it.
+- Messages are erased after 12 months, with their photos, files, reactions and votes. If your account is deleted, yours are erased sooner.
+- A message that's deleted or removed leaves everyone's screen at once. The app keeps it out of sight for 14 days, with its photos and files, in case someone reports it, then erases it.
 - If you edit a message, the app keeps what it said before for as long as it keeps the message. A report shows it. Someone who left the chat before the edit still sees the old words.
 - Deleting a chat clears it for you only. Everyone else in it keeps theirs.
 - A chapter chat is different: whoever runs it can also delete it for everyone, and then its people can read it for 30 more days before it's erased.
 - Erased text stays in Cloudflare's recovery history for up to 30 more days. It could be used to restore a damaged chat.
 
+**Photos, files and links**
+
+- Your device makes a photo smaller before it's sent, which also removes where it was taken.
+- The app doesn't check files for viruses. Only open ones from people you trust.
+- When you put a link in a message, the app's messages service reads that page once, to show a preview, even if you don't send it. The site sees one visit from Cloudflare, with nothing that says who you are or which chat it's for. The app keeps no count of which sites are shared.
+
 **What other people see about you**
 
 - Everyone in a chat can see who reacted to a message.
+- Votes in a poll aren't secret: everyone in the chat can see who voted for what.
+- People you share a one-to-one chat or a chat of up to 20 with see a green dot while you have the app open, unless one of you blocked the other. You can turn this off in Settings, under Privacy, and then you don't see it for other people either. The app keeps no record of when you were online.
+- In chats of up to 20 people, others can see when you've read a message or are typing. You can turn that off in the same place, both ways.
 - A push notification or email about a message says who wrote or which chat it's in, never what it says.
 
 **Where messages are stored**
 
-- Cloudflare stores messages, apart from the app's own database. It also holds members' names, who's in each chat, chats' names and descriptions, whom you've blocked, how far you've read and which devices get push notifications. The app's database holds who's in each chat too, with chats' names and descriptions and whom you've blocked. Reports are kept there.
+- Cloudflare stores messages, with their photos and files, apart from the app's own database. It also holds members' names, who's in each chat, chats' names and descriptions, whom you've blocked, how far you've read and which devices get push notifications. The app's database holds who's in each chat too, with chats' names and descriptions and whom you've blocked. Reports are kept there.
 
 <!-- /messages -->
 ## Your Google Calendar, if you connect it

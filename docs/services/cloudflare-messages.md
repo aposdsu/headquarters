@@ -1,9 +1,9 @@
 # Cloudflare Workers and Durable Objects: private messages
 
-What the messages service depends on from Cloudflare, on the free plan. **Messages are off at launch.** The design is in [the decision record](../adr/0001-private-messages-on-durable-objects.md); this page is only about Cloudflare. Files are kept in R2: see `r2.md`.
+What the messages service depends on from Cloudflare, on the free plan. **Messages are part of the January 1 launch, switched on once finished and checked.** The design is in [the decision record](../adr/0001-private-messages-on-durable-objects.md); this page is only about Cloudflare. Files are kept in R2: see `r2.md`.
 
 - **Kept true by:** whoever changes what HQ relies on here, in the same PR. The tech lead checks it.
-- **Last checked:** 2026-12-23, by reading each source below.
+- **Last checked:** 2026-12-23, by reading each source below, and 2026-12-24 for "Visiting other sites".
 - **How to read it:** a fact ends with its source, such as [W1]. **HQ** marks what this app does. **Unknown** marks what no source says, with what would settle it. A line with none of these is a mistake.
 - **Where HQ does this:** `workers/messages/` (the service), `lib/messages/` (what both sides share) and `server/messages/usage.ts` (how much is used).
 
@@ -23,8 +23,8 @@ For the whole Cloudflare account, and they start over at 00:00 UTC: 4 PM in San 
 
 | Limit | Amount | At the limit |
 |---|---|---|
-| Requests to the object | See Cloudflare's page [W2]. Opening a connection and an alarm count as one each. Messages coming in count as one for every 20, going out nothing | Its calls "may fail with an error" [W2] |
-| Rows written | 100,000 a day. Deleting counts, and so does each alarm set [W2] | The same |
+| Requests to the object | See Cloudflare's page [W2]. Opening a connection and an alarm count as one each. Messages coming in count as one for every 20 on the bill, going out nothing | Its calls "may fail with an error" [W2] |
+| Rows written | 100,000 a day. Deleting counts, and so does each alarm set [W2] | Calls and writes to the object fail with a 503, `Error: Exceeded allowed rows read or written in Durable Objects free tier.`, until 00:00 UTC. See "What was seen at a limit" |
 | Rows read | 5 million a day [W2] | The same |
 | Time awake | 13,000 GB-seconds a day [W2] | The same |
 | Stored | 5 GB in all, and 1 GB in one object [W1] | Writing fails with `SQLITE_FULL`. Reading and deleting still work [W1] |
@@ -33,6 +33,17 @@ For the whole Cloudflare account, and they start over at 00:00 UTC: 4 PM in San 
 | One object | About 1,000 requests a second [W1] | "Overloaded" |
 
 There's no bill on the free plan. **What a member notices at a daily limit:** by the design, "Messages are paused until 5:00 PM." The rest of HQ isn't affected.
+
+### What was seen at a limit
+
+Measured on 2026-12-24 Pacific (2026-12-25 UTC) on a throwaway copy ([limits run](https://github.com/aposdsu/headquarters/actions/runs/51693270985), [error while blocked](https://github.com/aposdsu/headquarters/actions/runs/51710129502)).
+
+- **It comes late.** About 184,000 rows were written for the day against 100,000 and every write was answered until about 00:24 UTC. Cloudflare's email came at 02:32 UTC.
+- **What stops isn't settled.** The email says requests that write rows return errors. The error run got a 503 for a call that runs no SQL and for a write alike, and its connection was the Worker's own pause socket, so reading and starting the object weren't shown.
+- **HQ is told.** HQ's own call to the Worker got 503 with `{"ok":false,"pausedUntil":...}`, the time of the next 00:00 UTC.
+- **Cloudflare emails the account** with the reset time: "Service requests are temporarily blocked. You have exceeded the daily Durable Objects free tier limit of 100,000 rows_written. Durable Objects requests that incur rows_written will return errors until the limit resets on 2026-12-26 at 00:00:00 UTC."
+- **It resets at 00:00 UTC,** which is 4 PM Pacific in winter.
+- **WebSocket messages and the cut-off:** 110,000 small messages over 100 connections were all answered, but so was everything past the row limit for a while, so this doesn't show how the cut-off counts them. Still to find out.
 
 ## How it fails
 
@@ -84,17 +95,38 @@ There's no bill on the free plan. **What a member notices at a daily limit:** by
 
 The sender's tab sends the same message again with the same ID, and gets the first answer back. Nothing is saved twice.
 
+## Visiting other sites
+
+A link's card means the service visits an address that a member typed. **HQ:** `LinkReader` in `workers/messages/src/link-reader.ts` does it, by the rules in `lib/links/`.
+
+- **Can a Worker reach a private address?** Not once it's deployed. Cloudflare always refuses these, whatever flags the Worker has [W23]:
+
+  | The address | What `fetch` answers |
+  |---|---|
+  | A number in place of a name | 403, with error 1003 |
+  | A name that leads to a private, loopback or link-local address: `0.0.0.0/8`, `10.0.0.0/8`, `127.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`, `192.168.0.0/16`, `255.255.255.255/32`, `::1/128`, `fc00::/7`, `fe80::/10` | 530, with error 1016 |
+  | Cloudflare's own internal addresses | 409, with error 1024 or 1001 |
+
+- **Cloudflare's pages disagree about public numbers.** One says every number is refused [W23], the other that public ones stay allowed [W24]. **HQ:** refuses every number itself, before it asks, so either is fine.
+- **A Worker can't look up where a name leads before it asks.** **HQ:** so for a name that leads inside a network, the service relies on Cloudflare's own check above. HQ's own reader, on Vercel, looks it up itself.
+- **On someone's computer none of this holds.** Tried on 2026-12-24 with `wrangler dev`: a Worker reached `127.0.0.1`, and a public name that leads there. The flag about public addresses has no effect there [W24]. **HQ:** a service started for development or tests is given `LINK_TEST_ADDRESS`, and then visits only hosts ending in `.test`, all at that one address. A deployed one never has it.
+- **Being sent on:** Cloudflare says to use `redirect: "manual"` for an address that isn't trusted [W23]. **HQ:** does, and checks each address it's sent on to like the first.
+- **Another Worker on the same zone** can't be reached this way: error 1042 [W9]. **HQ:** refuses every `workers.dev` name of its own account as well.
+- **What the site is told:** every request from a Worker has a `CF-Worker` header with the name of the zone that owns the Worker [W25]. For another zone's site, `CF-Connecting-IP` is `2a06:98c0:3600::103`, the same for every Worker [W25]. **HQ:** sends nothing else that says whose visit it is: no member, no chat, no cookie and no referring page.
+- **The `Host` header can't be set.** Tried on 2026-12-24 with `wrangler dev`: the site got its own name. **HQ:** so in tests the host goes in `x-test-host`.
+
 ## Unknown
 
+- Whether the free plan's cut-off also counts 20 messages as one, or only the bill does. The limits run was inconclusive: the cut-off comes late. *Find out:* a run that stops writing at the limit and counts what came in before it.
+- Whether reading, and starting the object, still work past the rows limit. *Find out:* ask the object for a read while the block is on, from a run that reaches it.
+- What `CF-Worker` holds for a Worker on `workers.dev`, which has no zone of its own. Every site a member links to can read it, so it matters whether it names HQ or the chapter. *Find out:* on the previews' copy, send a link to a page that shows the headers it was asked with, before messages are on for everyone, and write the answer here.
 - The names of the fields for rows and run time, the unit of the run time, whether `durableObjectsStorageGroups` covers objects that store in SQLite, and whether its rows are one for each class, to be added up. Cloudflare's page says to ask the API for its own schema [W19]. *Find out:* ask it, with the token, once there is one. Until then the rows may read "Couldn't read", and run time and stored always do.
-- Whether the free plan's cut-off also counts 20 messages as one, or only the bill does. Cloudflare says the rule is for billing. *Find out:* the load test.
-- The exact error at a daily limit. *Find out:* the same test.
 - Whether Cloudflare counts a secret as changed when a deploy sends the same value again. If so, going back only prints a question it answers itself. *Find out:* the first go-back, on the previews' copy.
 - Whether exporting an object's data works on the free plan. Cloudflare's page names no plan. *Find out:* "The first try" in `docs/runbooks/restore-a-chat.md`.
 
 ## Sources
 
-Read on 2026-12-23.
+Read on 2026-12-23, and W23 to W25 on 2026-12-24.
 
 | | Page |
 |---|---|
@@ -120,3 +152,6 @@ Read on 2026-12-23.
 | W20 | [GraphQL errors](https://developers.cloudflare.com/analytics/graphql-api/errors/) |
 | W21 | [Filtering metrics by object, 2026-06-12](https://developers.cloudflare.com/changelog/post/2026-06-12-durable-objects-metrics-filter-by-id-name/) |
 | W22 | [Export a database](https://developers.cloudflare.com/durable-objects/observability/export-database/) |
+| W23 | [Fetch: outbound IP protections](https://developers.cloudflare.com/workers/runtime-apis/fetch/#outbound-fetch-ip-protections) |
+| W24 | [Compatibility flags: global fetch strictly public](https://developers.cloudflare.com/workers/configuration/compatibility-flags/#global-fetch-strictly-public) |
+| W25 | [Cloudflare's HTTP headers](https://developers.cloudflare.com/fundamentals/reference/http-headers/) |

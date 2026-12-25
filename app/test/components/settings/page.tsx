@@ -7,11 +7,6 @@ import {
 } from "@/app/(app)/(shell)/settings/frame";
 import type { SettingsGroup } from "@/app/(app)/(shell)/settings/groups";
 import {
-  GoogleConnection,
-  type AccountRow,
-  type CameBack,
-} from "@/app/(app)/(shell)/settings/chapter/google/google-connection";
-import {
   GoogleFlashes,
   GoogleSignInBox,
   type GoogleBack,
@@ -45,66 +40,7 @@ const GROUPS: SettingsGroup[] = [
     icon: "panel-left",
     summary: "18 pages shown · 1 hidden · 2 links",
   },
-  {
-    slug: "google",
-    section: "Chapter",
-    label: "Google connection",
-    href: "/test/components/settings?group=google",
-    icon: "link-2",
-    summary: "Sending account disconnected",
-    tone: "danger",
-  },
 ];
-
-// Google connection: `?group=google&state=` never, connected or broken,
-// and `&came=` wrong-account or cancelled for Google's return.
-const SENDING = "notifications@example.test";
-const CALENDAR = "calendar@example.test";
-const FILES = "files@example.test";
-function googleRows(state: string | undefined): AccountRow[] {
-  const base = {
-    connectedOn: "Mar 2",
-    connectedBy: "Priya Raman",
-    endedAt: null,
-    waiting: 0,
-  };
-  const calendar: AccountRow = {
-    ...base,
-    account: "calendar",
-    address: CALENDAR,
-    state: state === "never" ? "never" : "connected",
-  };
-  const sending: AccountRow =
-    state === "never"
-      ? { ...base, account: "sending", address: SENDING, state: "never" }
-      : state === "connected"
-        ? { ...base, account: "sending", address: SENDING, state: "connected" }
-        : {
-            ...base,
-            account: "sending",
-            address: SENDING,
-            state: "broken",
-            endedAt: "Mar 14 at 9:20 AM",
-            waiting: 37,
-          };
-  const files: AccountRow = {
-    ...base,
-    account: "files",
-    address: FILES,
-    state: state === "never" ? "never" : "connected",
-  };
-  return [sending, calendar, files];
-}
-function googleCameBack(came: string | undefined): CameBack {
-  if (came === "wrong-account") {
-    return {
-      kind: "wrong-account",
-      account: "sending",
-      signedInAs: "priya.raman@example.test",
-    };
-  }
-  return came === "cancelled" ? { kind: "cancelled" } : null;
-}
 
 // Sign in with Google on Account: `?group=account&state=` never (the
 // default), connected or no-password, and `&came=` cancelled or wrong-address.
@@ -164,7 +100,7 @@ export default async function SettingsExamplePage({
           group === "warning"
             ? {
                 lead: "HQ can't send email.",
-                text: "Google ended its access to the sending account. 37 emails are waiting.",
+                text: "Google ended its access to the sending account. 37 emails are waiting. Ask the system admin to fix it. The System page tells them how.",
               }
             : null,
         banners: [],
@@ -183,7 +119,6 @@ export default async function SettingsExamplePage({
               progressSoFar: false,
               showEndedPositions: true,
             }}
-            sendingEmail="notifications@app.example.org"
             requirements
             accountsOnDomain={0}
             logoUrl={null}
@@ -220,13 +155,6 @@ export default async function SettingsExamplePage({
               calendarConnected
             />
           </div>
-        ) : group === "google" ? (
-          <GoogleConnection
-            rows={googleRows(typeof state === "string" ? state : undefined)}
-            cameBack={googleCameBack(
-              typeof came === "string" ? came : undefined,
-            )}
-          />
         ) : (
           <SettingsList groups={GROUPS} />
         )}

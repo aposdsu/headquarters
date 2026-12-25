@@ -1,7 +1,7 @@
-import { and, eq, isNull, like, lt, min, or, sql } from "drizzle-orm";
+import { and, isNull, like, lt, min, or, sql } from "drizzle-orm";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { googleConnections, members, outbox } from "../db/schema.ts";
+import { outbox } from "../db/schema.ts";
 import {
   deliverSoon,
   DELIVERY_MAX_ATTEMPTS,
@@ -9,7 +9,6 @@ import {
 } from "../jobs/outbox.ts";
 import { getQStash, type QStashClient } from "../jobs/qstash.ts";
 import { logError } from "../log.ts";
-import { memberName } from "../members/name.ts";
 import { EMAILS_PAUSED, emailLimit, type EmailLimit } from "../email/limit.ts";
 import { isLimit, stopsEverything, stopsOf, type Stop } from "../stopped.ts";
 import {
@@ -19,55 +18,39 @@ import {
   GoogleStopped,
   missingSettings,
 } from "./client.ts";
-import { getChapterSettings } from "../chapter-settings.ts";
-import { addressIn, GOOGLE_ACCOUNTS, sameAddress } from "./connect.ts";
-import { canReadToken, googleKeyWorks, type GoogleAccount } from "./tokens.ts";
+import { googleAccount, type GoogleAccount } from "./accounts.ts";
+import { accessNote } from "./tokens.ts";
+import { allIn } from "../in-turn.ts";
 
-// What the Google connection screen and the admins' warning show about each
-// of HQ's accounts.
+// What the System page and the admins' warning show about each of HQ's
+// accounts.
 
 export type AccountStatus = {
   account: GoogleAccount;
-  /** The address the account must be signed in as; null until the chapter sets it. */
+  /** The account's address; null while it isn't set up. */
   address: string | null;
   /**
-   * "broken": Google ended HQ's access. "unreadable": its saved token can't be
-   * read, so it has to be connected again. "wrong-account": connected, but not
-   * as `address`. "not-working": the key the tokens are saved with is missing
-   * or malformed, or Google refuses HQ's own sign-in details, so connecting
-   * again wouldn't help. "refused": Google doesn't let HQ use it until someone
+   * "never": its variable is missing or malformed. "broken": Google ended HQ's
+   * access. "not-working": Google refuses HQ's own sign-in details, so new
+   * access wouldn't help. "refused": Google doesn't let HQ use it until someone
    * changes something in Google Workspace. "paused": a limit is reached, which
    * clears by itself.
    */
   state:
-    | "never"
-    | "connected"
-    | "broken"
-    | "unreadable"
-    | "wrong-account"
-    | "not-working"
-    | "refused"
-    | "paused";
+    "never" | "connected" | "broken" | "not-working" | "refused" | "paused";
   /** Why Google refuses it, and since when, while it does. */
   stopped?: Stop & {
     /** For email: whose limit it is, and when HQ asks again. */
     emails?: EmailLimit;
   };
-  /** The address it's connected as; null while it never was. */
-  connectedAs: string | null;
-  connectedAt: Date | null;
-  /** The member who signed in as it, as their name. */
-  connectedBy: string | null;
   brokenAt: Date | null;
-  /** Connected, but without a permission HQ needs. */
+  /** Google refused something for want of a permission. */
   missingAccess: boolean;
   /** The sending account's, when that permission is the one to send email. */
   cantSend?: true;
   /** Work held back until the account can be used, or since then until the next delivery. */
   waiting: number;
 };
-
-const SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send";
 
 /** What processOutbox records for work held back until this account can be used again. */
 const heldBackBy = (accounts: GoogleAccount[]) =>
@@ -101,8 +84,8 @@ const emailsInRow = sql<number>`case
   else 1 end`;
 
 /**
- * Emails or calendar changes that stopped because this account isn't
- * connected, or is without a permission they need.
+ * Emails or calendar changes that stopped because this account has no access,
+ * or is without a permission they need.
  */
 export async function countWaiting(
   db: Database,
@@ -134,7 +117,7 @@ export const HELD_WORK_KIND = "google-held-work";
 
 /**
  * Asks for a delivery when work is still held for an account that works again,
- * as after the right key is put back: nothing else would send it before the
+ * as after it's given new access: nothing else would send it before the
  * next change or the daily sweep. At most once an hour, however often it's
  * called, since QStash allows so many messages a day. A request QStash misses
  * uses up that hour's, and the next change or the daily sweep sends the work.
@@ -171,24 +154,6 @@ export async function loadGoogleStatus(
   db: Database,
   env: Record<string, string | undefined> = process.env,
 ): Promise<Record<GoogleAccount, AccountStatus>> {
-  const keyWorks = googleKeyWorks(env);
-  const rows = await db
-    .select({
-      account: googleConnections.account,
-      email: googleConnections.email,
-      connectedAt: googleConnections.connectedAt,
-      brokenAt: googleConnections.brokenAt,
-      refusedAt: googleConnections.refusedAt,
-      scopes: googleConnections.scopes,
-      refreshToken: googleConnections.refreshToken,
-      firstName: members.firstName,
-      preferredFirstName: members.preferredFirstName,
-      lastName: members.lastName,
-    })
-    .from(googleConnections)
-    .leftJoin(members, eq(members.id, googleConnections.connectedBy));
-  // Read once for every account.
-  const settings = await getChapterSettings(db);
   const stops = await stopsOf(db, ["client", "sending", "calendar", "files"]);
   const client = stops.find(
     (s) =>
@@ -208,79 +173,54 @@ export async function loadGoogleStatus(
     return emails ? { ...stop, emails } : undefined;
   };
   const status = async (account: GoogleAccount): Promise<AccountStatus> => {
-    const row = rows.find((r) => r.account === account);
-    const address = addressIn(settings, account);
-    const wrong = row && address && !sameAddress(row.email, address);
-    // Connected before HQ asked for a permission it uses now, or Google
-    // refused something it does.
-    const missingAccess =
-      !!row &&
-      keyWorks &&
-      ((row.scopes.length > 0 &&
-        GOOGLE_ACCOUNTS[account].scopes.some((s) => !row.scopes.includes(s))) ||
-        row.refusedAt !== null);
+    const set = googleAccount(account, env);
+    const note = set && (await accessNote(db, account, set.tokenHash));
+    const missingAccess = !!note?.refusedAt;
     // Without the one to read its mailbox, email still goes out.
     const cantSend =
       missingAccess &&
       account === "sending" &&
-      ((row.scopes.length > 0 && !row.scopes.includes(SEND_SCOPE)) ||
-        stops.some((s) => s.service === account && s.reason === "permission"));
-    const own = stopOf(account);
+      stops.some((s) => s.service === account && s.reason === "permission");
+    // Before its first use, what's noted is about the access it had before.
+    const own = note ? stopOf(account) : undefined;
     // As when Google ended its access, and the way out is the same.
     const signInRefused = own?.reason === "sign-in" ? own.since : null;
-    const state = !row
+    const state = !set
       ? "never"
-      : !keyWorks || client
+      : client
         ? "not-working"
-        : row.brokenAt || signInRefused
+        : note?.brokenAt || signInRefused
           ? "broken"
-          : !canReadToken(row.refreshToken, env)
-            ? "unreadable"
-            : wrong
-              ? "wrong-account"
-              : // Without the permission to send, a limit on sending says nothing.
-                own && !(cantSend && isLimit(own.reason))
-                ? isLimit(own.reason)
-                  ? "paused"
-                  : "refused"
-                : "connected";
-    // One that needs connecting again is that first, whatever else it met.
+          : // Without the permission to send, a limit on sending says nothing.
+            own && !(cantSend && isLimit(own.reason))
+            ? isLimit(own.reason)
+              ? "paused"
+              : "refused"
+            : "connected";
+    // One that needs new access is that first, whatever else it met.
     const stopped =
       state === "not-working"
         ? client
         : state === "refused" || state === "paused"
           ? own
           : undefined;
-    // Counted for one that works, too: what was held while it couldn't be used
-    // stays held until the next delivery.
-    // Email waits for a sending account that was never connected as well.
-    const waiting =
-      row || account === "sending" ? await countWaiting(db, account) : 0;
     return {
       account,
-      address,
+      address: set?.email ?? null,
       state,
       ...(stopped && { stopped }),
-      connectedAs: row?.email ?? null,
-      connectedAt: row?.connectedAt ?? null,
-      connectedBy:
-        row?.firstName != null && row.lastName != null
-          ? memberName({
-              firstName: row.firstName,
-              preferredFirstName: row.preferredFirstName,
-              lastName: row.lastName,
-            })
-          : null,
-      brokenAt: row?.brokenAt ?? (row ? signInRefused : null),
+      brokenAt: note?.brokenAt ?? signInRefused,
       missingAccess,
       ...(cantSend && { cantSend }),
-      waiting,
+      // Counted for one that works, too: what was held while it couldn't be
+      // used stays held until the next delivery.
+      waiting: await countWaiting(db, account),
     };
   };
-  const [sending, calendar, files] = await Promise.all([
-    status("sending"),
-    status("calendar"),
-    status("files"),
+  const [sending, calendar, files] = await allIn(db, [
+    () => status("sending"),
+    () => status("calendar"),
+    () => status("files"),
   ]);
   return { sending, calendar, files };
 }

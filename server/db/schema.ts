@@ -136,8 +136,8 @@ export const accounts = pgTable(
     image: text("image"),
     // Better Auth's two-step plugin field.
     twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
-    // The system admin login: outside the chapter's roles, made and reset only
-    // by the recovery command (scripts/recover.ts).
+    // No longer read or written: system admins have their own accounts. Kept
+    // until no running version of HQ uses it.
     isSystemAdmin: boolean("is_system_admin").notNull().default(false),
     // "Record my visits": whether PostHog records this member's visits. On
     // until the member turns it off.
@@ -167,9 +167,6 @@ export const accounts = pgTable(
   (t) => [
     // Better Auth looks emails up in lower case; one account per email, whatever its case.
     uniqueIndex("user_email_unique").on(sql`lower(${t.email})`),
-    uniqueIndex("user_one_system_admin")
-      .on(t.isSystemAdmin)
-      .where(sql`${t.isSystemAdmin}`),
   ],
 );
 
@@ -265,6 +262,140 @@ export const verifications = pgTable(
       .$defaultFn(now),
   },
   (t) => [index("verification_identifier_idx").on(t.identifier)],
+);
+
+// The system admins' own sign-in: a second Better Auth (server/system-auth.ts)
+// on tables of its own, so a system admin is never a member account. The same
+// email can be both, each with its own password, two-step sign-in and
+// sessions, and neither login can open the other's.
+
+export const systemAdmins = pgTable(
+  "system_admins",
+  {
+    id: text("id").primaryKey(),
+    // Better Auth asks for a name; it's the email, since nothing shows it.
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+    emailVerified: boolean("email_verified").notNull().default(false),
+    image: text("image"),
+    // Better Auth's two-step plugin field. No system page opens until it's on.
+    twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
+    // Who added them; null when the recovery command made them.
+    addedBySystemAdminId: text("added_by_system_admin_id").references(
+      (): AnyPgColumn => systemAdmins.id,
+      { onDelete: "set null" },
+    ),
+    // The link they set their password from: only its hash, and until when.
+    // Null once used, and for a login the recovery command made.
+    setupLinkHash: text("setup_link_hash"),
+    setupLinkExpiresAt: timestamp("setup_link_expires_at", {
+      withTimezone: true,
+    }),
+    lastSignedInAt: timestamp("last_signed_in_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    uniqueIndex("system_admins_email_unique").on(sql`lower(${t.email})`),
+    uniqueIndex("system_admins_setup_link_unique").on(t.setupLinkHash),
+  ],
+);
+
+export const systemAdminSessions = pgTable(
+  "system_admin_sessions",
+  {
+    id: text("id").primaryKey(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    token: text("token").notNull().unique(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    userId: text("user_id")
+      .notNull()
+      .references(() => systemAdmins.id, { onDelete: "cascade" }),
+  },
+  (t) => [index("system_admin_sessions_user_id_idx").on(t.userId)],
+);
+
+/** A system admin's password hash, in the "credential" row. */
+export const systemAdminSignInMethods = pgTable(
+  "system_admin_sign_in_methods",
+  {
+    id: text("id").primaryKey(),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => systemAdmins.id, { onDelete: "cascade" }),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: timestamp("access_token_expires_at", {
+      withTimezone: true,
+    }),
+    refreshTokenExpiresAt: timestamp("refresh_token_expires_at", {
+      withTimezone: true,
+    }),
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("system_admin_sign_in_methods_user_id_idx").on(t.userId)],
+);
+
+/** A system admin's authenticator secret and backup codes, encrypted by Better Auth. */
+export const systemAdminTwoFactors = pgTable(
+  "system_admin_two_factors",
+  {
+    id: text("id").primaryKey(),
+    secret: text("secret").notNull(),
+    backupCodes: text("backup_codes").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => systemAdmins.id, { onDelete: "cascade" }),
+    verified: boolean("verified").notNull().default(true),
+    failedVerificationCount: integer("failed_verification_count")
+      .notNull()
+      .default(0),
+    lockedUntil: timestamp("locked_until", { withTimezone: true }),
+    // When the authenticator app was set up or last changed, for Settings.
+    setUpAt: timestamp("set_up_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    index("system_admin_two_factors_user_id_idx").on(t.userId),
+    index("system_admin_two_factors_secret_idx").on(t.secret),
+  ],
+);
+
+/** Better Auth's short-lived values for the system admins' sign-in, such as a sign-in waiting for its code. */
+export const systemAdminVerifications = pgTable(
+  "system_admin_verifications",
+  {
+    id: text("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [index("system_admin_verifications_identifier_idx").on(t.identifier)],
 );
 
 /** Sign-in attempt counts, kept in the database so every server shares them. */
@@ -613,6 +744,10 @@ export const auditLog = pgTable(
     // before this column; those with no member read as the system admin, as
     // they did then.
     actorKind: text("actor_kind", { enum: ACTOR_KINDS }),
+    // Which system admin, by their email then: words, not a link, so the entry
+    // still names them once they're removed. Null for everyone else, and on
+    // entries from when there was one system admin.
+    actorName: text("actor_name"),
     action: text("action").notNull(),
     summary: text("summary").notNull(),
     recordType: text("record_type").notNull(),
@@ -636,6 +771,10 @@ export const auditLog = pgTable(
     check(
       "audit_log_actor_matches",
       sql`${t.actorKind} is null or (${t.actorKind} = 'member') = (${t.actorMemberId} is not null)`,
+    ),
+    check(
+      "audit_log_actor_name",
+      sql`${t.actorName} is null or ${t.actorKind} = 'system-admin'`,
     ),
   ],
 );
@@ -792,8 +931,36 @@ export const jobCalls = pgTable("job_calls", {
 // `account`.
 
 /**
- * One row per HQ Google account, made when an admin connects it. The refresh
- * token is encrypted (server/google/tokens.ts) and never leaves the server.
+ * What Google has said about the access each of HQ's own accounts has. The
+ * access itself is in the environment (server/google/accounts.ts). One row for
+ * each token since its first use, so a new one starts afresh, and a server
+ * still running with the old one can't say the new one ended.
+ */
+export const googleAccess = pgTable(
+  "google_access",
+  {
+    account: text("account").notNull(),
+    // SHA-256 of the client and the refresh token. Never the token.
+    tokenHash: text("token_hash").notNull(),
+    // Set when Google ended it. HQ makes no calls with it again, and the
+    // account's outbox rows wait for a new one.
+    brokenAt: timestamp("broken_at", { withTimezone: true }),
+    // Set when Google first refused a call for want of a permission.
+    refusedAt: timestamp("refused_at", { withTimezone: true }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.account, t.tokenHash] }),
+    check(
+      "google_access_account",
+      sql`${t.account} in ('sending', 'calendar', 'files')`,
+    ),
+  ],
+);
+
+/**
+ * Where the version before this one kept the accounts' access, encrypted.
+ * Nothing reads or writes it now. It stays until no server runs that version,
+ * and the release after this one drops it.
  */
 export const googleConnections = pgTable(
   "google_connections",

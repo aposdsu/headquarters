@@ -9,8 +9,12 @@ import type { Request } from "./first-try.ts";
 // each one says who made it: a member by id, or which kind of non-member.
 // An entry is never left to say "no member" and have the screen guess who.
 
-/** Who made a change: a member, or someone who isn't one. */
-export type AuditActor = { memberId: string } | Exclude<ActorKind, "member">;
+/**
+ * Who made a change: a member, a system admin by their email, or someone else
+ * who isn't a member. "system-admin" alone is for code that doesn't know which.
+ */
+export type AuditActor =
+  { memberId: string } | { systemAdmin: string } | Exclude<ActorKind, "member">;
 
 export type AuditRecord = {
   action: string;
@@ -31,7 +35,13 @@ export async function recordAudit(
     at,
     ...(typeof actor === "string"
       ? { actorKind: actor, actorMemberId: null }
-      : { actorKind: "member" as const, actorMemberId: actor.memberId }),
+      : "systemAdmin" in actor
+        ? {
+            actorKind: "system-admin" as const,
+            actorMemberId: null,
+            actorName: actor.systemAdmin,
+          }
+        : { actorKind: "member" as const, actorMemberId: actor.memberId }),
     ...entry,
   };
   if (request) {

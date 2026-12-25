@@ -14,7 +14,7 @@
 //     checkBackupAge(errors)({ db, qstash }): unchanged signature. Still
 //       reports an overdue backup to error tracking, and now also queues
 //       outbox work (never calling Gmail itself) for one email to each of:
-//       every account with is_system_admin, and the chapter setting
+//       every system admin, and the chapter setting
 //       `advisorEmail` (skipped when unset). Overdue means the newest backup
 //       finished more than 48 hours ago, or there is none. At most one email
 //       per recipient per chapter-local day while overdue; a new day while
@@ -23,10 +23,10 @@
 //       The outbox handlers for that work, handed to processOutbox(). They
 //       send through server/email/send.ts sendEmails(), passing `google`.
 //   server/jobs/handlers.ts wires `...backupOverdueHandlers()` into `handlers`.
-import { randomBytes } from "node:crypto";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 import { featureSource, jobWorkSource } from "./job-work-source.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -151,7 +151,6 @@ async function world(
   const { createTestDb } = await load("@root/tests/support/db.ts");
   const s = await load("@root/server/db/schema.ts");
   const outbox = await load("@root/server/jobs/outbox.ts");
-  const tokens = await load("@root/server/google/tokens.ts");
   const mod = await load("@root/server/backups.ts");
   clock.pinClock(NOW);
   const t = await createTestDb();
@@ -171,16 +170,21 @@ async function world(
     await db
       .insert(s.featureSwitches)
       .values({ name: "backup-overdue-email", state: switchState });
-  const account = (id: string, email: string, isSystemAdmin: boolean) =>
-    db
-      .insert(s.accounts)
-      .values({ id, name: id, email, emailVerified: true, isSystemAdmin });
-  await account("a1", ADMIN, true);
-  await account("a2", OTHER, false);
+  await db.insert(s.systemAdmins).values({
+    id: "a1",
+    name: "a1",
+    email: ADMIN,
+    emailVerified: true,
+    twoFactorEnabled: true,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
+  await db
+    .insert(s.accounts)
+    .values({ id: "a2", name: "a2", email: OTHER, emailVerified: true });
   await db
     .insert(s.chapterSettings)
     .values([
-      { name: "sendingEmail", value: SENDING },
       { name: "contactEmail", value: "contact@example.test" },
       ...(opts.advisor === null
         ? []
@@ -189,20 +193,13 @@ async function world(
 
   // Deliberately no backup secrets: only Google's own are present.
   const env = {
-    GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
     GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
   };
-  await tokens.saveGoogleConnection(
-    db,
-    {
-      account: "sending",
-      email: SENDING,
-      refreshToken: "1//0g-refresh-token",
-      scopes: ["https://www.googleapis.com/auth/gmail.send"],
-    },
-    env,
-  );
+  const setting = accountSetting("sending", SENDING, "1//0g-refresh-token");
+  Object.assign(env, setting);
+  // Pages and actions read the server's own environment.
+  for (const [name, value] of Object.entries(setting)) vi.stubEnv(name, value);
 
   const google = createFakeGoogle();
   google.respond(SEND, { status: 200, json: { id: "m1", threadId: "t1" } });

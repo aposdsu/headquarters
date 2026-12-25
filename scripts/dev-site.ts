@@ -154,7 +154,7 @@ export async function waitForDevSite(
   const bypass = need(
     env,
     "VERCEL_BYPASS_SECRET",
-    "Add it to the GitHub environment `dev-site`, so this can open the dev site.",
+    "Add it to the GitHub environment `dev`, so this can open the dev site.",
   );
   let seen = "";
   for (let i = 0; i < tries; i++) {
@@ -250,7 +250,7 @@ const hookIn = (env: Env) =>
   need(
     env,
     "DEPLOY_HOOK_URL",
-    "Make a deploy hook for the branch live in Vercel, and add it to the GitHub environment `dev-site`.",
+    "Make a deploy hook for the branch live in Vercel, and add it to the GitHub environment `dev`.",
   );
 
 /** Has Vercel build the branch `live`, and waits until members get it. */

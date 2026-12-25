@@ -69,7 +69,7 @@ A person with an HQ account (any account type, including alumni) who holds the a
 The record of every change made in HQ: who made it (or "a developer", for a command), what they did, to which record, and when. It keeps the record's name but never passwords, tokens or other personal details. Read by people with "See the audit log".
 
 **System admin**:
-A separate login, outside the chapter's roles, used to set up the app and recover access. It also changes **Feature switches**.
+Someone who sets up and runs the app, with an account of their own apart from the members' (the same email can be both, each with its own password), signing in at `/system/sign-in`, always with two-step sign-in. Outside the chapter's roles. There can be several: one adds another on the System admins page. HQ's warnings, such as an overdue backup or a usage alert, go to each. They also change **Feature switches**.
 
 **Feature switch**:
 Hides one feature that's still being built until it's ready: off, on for some people (groups such as **Testers**, **Positions**, **Account types** or individual members), or on for everyone. Changed by the **System admin**, and by an **Admin** only if the system admin gives them "Change feature switches". Not for features a chapter turns on or off for good: those are chapter settings.

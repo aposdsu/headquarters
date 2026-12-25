@@ -33,6 +33,7 @@ import {
   type ActorKind,
   type Kind,
 } from "./audit-kinds.ts";
+import { allIn } from "./in-turn.ts";
 
 // Reading the audit log. Like an action it checks who is asking, the
 // `audit-log` switch and the permission, but it changes nothing and writes no
@@ -85,6 +86,8 @@ export type AuditEntry = {
   at: Date;
   actorMemberId: string | null;
   actorKind: ActorKind;
+  /** Which system admin made it, by email, when one did and it says. */
+  actorName: string | null;
   summary: string;
   recordType: string;
   recordId: string;
@@ -144,33 +147,35 @@ export async function listAuditLog(
   const filter = and(...where);
 
   const limit = q.upTo ?? q.pageSize;
-  const [entries, counted] = await Promise.all([
-    db
-      .select({
-        id: auditLog.id,
-        at: auditLog.at,
-        actorMemberId: auditLog.actorMemberId,
-        actorKind: auditLog.actorKind,
-        summary: auditLog.summary,
-        recordType: auditLog.recordType,
-        recordId: auditLog.recordId,
-        // A member by the name they have now, so entries from before a
-        // correction don't keep the old one.
-        recordName: sql<string>`coalesce(${memberNameSql}, ${auditLog.recordName})`,
-      })
-      .from(auditLog)
-      .leftJoin(
-        members,
-        and(
-          eq(auditLog.recordType, "member"),
-          sql`${members.id}::text = ${auditLog.recordId}`,
-        ),
-      )
-      .where(filter)
-      .orderBy(desc(auditLog.at), desc(auditLog.id))
-      .limit(limit)
-      .offset(q.upTo ? 0 : (q.page - 1) * q.pageSize),
-    db.select({ total: count() }).from(auditLog).where(filter),
+  const [entries, counted] = await allIn(db, [
+    async () =>
+      db
+        .select({
+          id: auditLog.id,
+          at: auditLog.at,
+          actorMemberId: auditLog.actorMemberId,
+          actorKind: auditLog.actorKind,
+          actorName: auditLog.actorName,
+          summary: auditLog.summary,
+          recordType: auditLog.recordType,
+          recordId: auditLog.recordId,
+          // A member by the name they have now, so entries from before a
+          // correction don't keep the old one.
+          recordName: sql<string>`coalesce(${memberNameSql}, ${auditLog.recordName})`,
+        })
+        .from(auditLog)
+        .leftJoin(
+          members,
+          and(
+            eq(auditLog.recordType, "member"),
+            sql`${members.id}::text = ${auditLog.recordId}`,
+          ),
+        )
+        .where(filter)
+        .orderBy(desc(auditLog.at), desc(auditLog.id))
+        .limit(limit)
+        .offset(q.upTo ? 0 : (q.page - 1) * q.pageSize),
+    async () => db.select({ total: count() }).from(auditLog).where(filter),
   ]);
   return {
     ok: true,

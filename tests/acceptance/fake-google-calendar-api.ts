@@ -49,7 +49,7 @@
 // gives the same result every time, and tidying tidied text changes nothing.
 // What a test puts in with `edit` or `put` is kept as given.
 import { createHash } from "node:crypto";
-import { GOOGLE_ACCOUNTS } from "../../server/google/connect.ts";
+import { GOOGLE_ACCOUNTS } from "../../server/google/accounts.ts";
 import {
   allows,
   INSUFFICIENT,

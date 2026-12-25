@@ -32,10 +32,10 @@
 //   the address, is listed by listInvitations (server/invitations.ts) with
 //   state "not-sent" and notSentReason "not-delivered". The fake's copy in
 //   Sent has every header of the email HQ sent, as Gmail's does.
-import { randomBytes } from "node:crypto";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 import { createFakeQstash, qstashRequest } from "./fake-qstash.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 async function load(specifier: string): Promise<any> {
   const target = specifier.startsWith("@root/")
@@ -222,7 +222,6 @@ async function world() {
   const { createTestDb } = await load("@root/tests/support/db.ts");
   const s = await load("@root/server/db/schema.ts");
   const outbox = await load("@root/server/jobs/outbox.ts");
-  const tokens = await load("@root/server/google/tokens.ts");
   const send = await load("@root/server/email/send.ts");
   const bounces = await load("@root/server/email/bounces.ts");
   const members = await load("@root/server/actions/members.ts");
@@ -249,28 +248,18 @@ async function world() {
   const ok = await changeChapterSettings(
     db,
     { memberId: admin.id },
-    { name: "Delta Chapter", sendingEmail: SENDING },
+    { name: "Delta Chapter" },
   );
   expect(ok.ok).toBe(true);
 
   const env = {
-    GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
     GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
   };
-  await tokens.saveGoogleConnection(
-    db,
-    {
-      account: "sending",
-      email: SENDING,
-      refreshToken: "1//0g-refresh-token",
-      scopes: [
-        "https://www.googleapis.com/auth/gmail.send",
-        "https://www.googleapis.com/auth/gmail.readonly",
-      ],
-    },
-    env,
-  );
+  const setting = accountSetting("sending", SENDING, "1//0g-refresh-token");
+  Object.assign(env, setting);
+  // Pages and actions read the server's own environment.
+  for (const [name, value] of Object.entries(setting)) vi.stubEnv(name, value);
 
   // The sending account's mailbox.
   const google = createFakeGoogle();

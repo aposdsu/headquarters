@@ -29,6 +29,7 @@ import {
   type Access,
 } from "./permissions/check.ts";
 import { holdersOf } from "./permissions/last-admin.ts";
+import { allIn } from "./in-turn.ts";
 
 // Suggested events: who approves them, what waits for them, and telling them.
 // Approving and declining are in server/actions/event-suggestions.ts. A
@@ -230,12 +231,14 @@ export async function listSuggestions(
       ),
     )
     .orderBy(asc(eventCredits.position));
-  const [requirementsOf, names] = await Promise.all([
-    requirementsById(db, [...new Set(credits.map((c) => c.requirementId))]),
-    suggesterNames(
-      db,
-      theirs.flatMap((e) => (e.byId ? [e.byId] : [])),
-    ),
+  const [requirementsOf, names] = await allIn(db, [
+    async () =>
+      requirementsById(db, [...new Set(credits.map((c) => c.requirementId))]),
+    async () =>
+      suggesterNames(
+        db,
+        theirs.flatMap((e) => (e.byId ? [e.byId] : [])),
+      ),
   ]);
   return theirs.map(({ byId, ...e }) => ({
     id: e.id,

@@ -26,7 +26,7 @@ To read a calendar it didn't create, the calendar account needs one more permiss
 
 ## Decision
 
-- **Permission:** add `calendar.events.readonly` to `calendar@app.aposdsu.org` in the internal project, once Kingsley agrees. An admin reconnects the calendar account once on HQ's Google connection screen to grant it. Members' permissions and the external project don't change.
+- **Permission:** add `calendar.events.readonly` to `calendar@app.aposdsu.org` in the internal project, once Kingsley agrees. It's among the permissions `pnpm google-account calendar` asks for. Members' permissions and the external project don't change.
 - **Which calendars:** any Google calendar the calendar account can read: a public one, or one shared with `calendar@app.aposdsu.org` with "See all event details". The officer pastes its calendar ID, its public link, its embed code or its iCal address, and HQ takes the calendar ID from it. HQ never asks anyone for a password or a secret iCal address.
 - **What HQ keeps:** one record per subscribed calendar (the calendar ID, its name in Google, its name in HQ, its color, who can see it, and the sync token) and a copy of its events from 30 days ago to 6 months ahead: title, times, place, description and the event's Google link. Guests, attachments and reminders aren't read.
 - **When HQ reads it:**

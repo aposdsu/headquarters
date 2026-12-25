@@ -1,5 +1,10 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Browser, type Page } from "@playwright/test";
+import { eq } from "drizzle-orm";
+import { getDb } from "@/server/db/index.ts";
+import { systemAdmins } from "@/server/db/schema.ts";
 import { SEED_PASSWORD } from "@/server/db/seed.ts";
+import { recoverSystemAdmin } from "@/server/recovery.ts";
+import { systemSessionCookies } from "../support/auth";
 
 // What the browser tests of the mocks of Google share: signing in to HQ, and
 // allowing it something on the mock's consent page.
@@ -31,47 +36,26 @@ export async function allow(
   await page.waitForURL((url) => !/^\/(test|api)\//.test(url.pathname));
 }
 
-export const connected = (scope: Page | Locator) =>
-  scope.getByText("Connected", { exact: true });
+/** The mocks' list of HQ's own accounts, and who gave it access. */
+export const ownAccounts = (page: Page) =>
+  page.getByRole("region", { name: "Google sign-in" });
 
-/**
- * Connects one of HQ's own accounts on the mock's consent page, naming it
- * first, unless that's done already.
- */
-export async function connectAccount(
-  page: Page,
-  name: "Calendar account" | "Files account",
-  address: string,
-): Promise<void> {
-  const row = await namedAccount(page, name, address);
-  const connect = row.getByRole("button", {
-    name: /^(Continue with Google|Reconnect)$/,
-  });
-  await expect(connected(row).or(connect).first()).toBeVisible();
-  if (await connected(row).isVisible()) return;
-  await connect.click();
-  await allow(page, address);
-  await expect(connected(row)).toBeVisible();
-}
-
-/** Names HQ's calendar account, unless it's named already. Answers its row. */
-export const calendarAccount = (page: Page, address: string) =>
-  namedAccount(page, "Calendar account", address);
-
-async function namedAccount(
-  page: Page,
-  name: string,
-  address: string,
-): Promise<Locator> {
-  await page.goto("/settings/chapter/google");
-  const field = page.getByRole("textbox", { name, exact: true });
-  await expect(field).toBeVisible();
-  if ((await field.inputValue()) !== address) {
-    await field.fill(address);
-    await page.getByRole("button", { name: "Save changes" }).click();
-  }
-  return page
-    .getByRole("region", { name: "HQ's Google accounts" })
-    .getByRole("listitem")
-    .filter({ hasText: address });
+/** The page of a system admin, who has two-step sign-in set up. */
+export async function systemAdmin(browser: Browser, baseURL?: string) {
+  const db = getDb();
+  const [existing] = await db
+    .select({ email: systemAdmins.email })
+    .from(systemAdmins)
+    .orderBy(systemAdmins.createdAt)
+    .limit(1);
+  const { email } =
+    existing ??
+    (await recoverSystemAdmin(db, { email: "system-admin@example.test" }));
+  await db
+    .update(systemAdmins)
+    .set({ twoFactorEnabled: true })
+    .where(eq(systemAdmins.email, email));
+  const context = await browser.newContext({ baseURL });
+  await context.addCookies(await systemSessionCookies(db, email));
+  return context.newPage();
 }

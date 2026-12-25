@@ -17,7 +17,7 @@
 //       100 CU-hours = 360,000 CU-seconds; the month runs from
 //       consumption_period_start (UTC) to the same time a calendar month later.
 //       Sends (by queueing outbox work, never calling Gmail itself) one email
-//       to each of: every account with is_system_admin, and the chapter setting
+//       to each of: every system admin, and the chapter setting
 //       `advisorEmail` (chapter_settings row, name "advisorEmail"; skipped when
 //       unset), when
 //         - usage first reaches 50% of the month's hours, and again at 80%
@@ -66,12 +66,12 @@
 //       transfer: 4 of 5 GB used this month (80%).".
 //   server/jobs/handlers.ts wires both in: `handlers` includes
 //   databaseHoursHandlers(...) and `dailyTasks` calls checkDatabaseHours(...).
-import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 import { createFakeQstash, qstashRequest } from "./fake-qstash.ts";
 import { expectAlertLayout, readMessage } from "./mail-reading.ts";
 import { jobWorkSource } from "./job-work-source.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -113,22 +113,26 @@ async function world(
   const { createTestDb } = await load("@root/tests/support/db.ts");
   const s = await load("@root/server/db/schema.ts");
   const outbox = await load("@root/server/jobs/outbox.ts");
-  const tokens = await load("@root/server/google/tokens.ts");
   const mod = await load("@root/server/database-hours.ts");
   const t = await createTestDb();
   open.push(t);
   const db = t.db;
 
-  const account = (id: string, email: string, isSystemAdmin: boolean) =>
-    db
-      .insert(s.accounts)
-      .values({ id, name: id, email, emailVerified: true, isSystemAdmin });
-  await account("a1", ADMIN, true);
-  await account("a2", OTHER, false);
+  await db.insert(s.systemAdmins).values({
+    id: "a1",
+    name: "a1",
+    email: ADMIN,
+    emailVerified: true,
+    twoFactorEnabled: true,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
+  await db
+    .insert(s.accounts)
+    .values({ id: "a2", name: "a2", email: OTHER, emailVerified: true });
   await db
     .insert(s.chapterSettings)
     .values([
-      { name: "sendingEmail", value: SENDING },
       { name: "contactEmail", value: "contact@example.test" },
       ...(opts.advisor === null
         ? []
@@ -137,22 +141,15 @@ async function world(
     ]);
 
   const env = {
-    GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
     GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
     NEON_API_KEY: "neon-key-abc",
     NEON_PROJECT_ID: "proj-test-123",
   };
-  await tokens.saveGoogleConnection(
-    db,
-    {
-      account: "sending",
-      email: SENDING,
-      refreshToken: "1//0g-refresh-token",
-      scopes: ["https://www.googleapis.com/auth/gmail.send"],
-    },
-    env,
-  );
+  const setting = accountSetting("sending", SENDING, "1//0g-refresh-token");
+  Object.assign(env, setting);
+  // Pages and actions read the server's own environment.
+  for (const [name, value] of Object.entries(setting)) vi.stubEnv(name, value);
 
   // Gmail: the real fake, recording each message it accepted.
   const google = createFakeGoogle();

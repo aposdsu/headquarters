@@ -24,6 +24,9 @@ import { inOrder, type ScreenPart, type Tools } from "./part";
 /** Clear of the screen's edges. */
 const EDGE = 8;
 
+/** The id of what holds a menu with this one, and the reactions over it. */
+const aroundOf = (menuId: string) => `${menuId}-around`;
+
 type At = { chat: ChatView; message: MessageView; mine: boolean };
 
 const optionsOf = (parts: readonly ScreenPart[], at: At, tools: Tools) =>
@@ -76,7 +79,8 @@ export function useMessageOptions(
   const held = useRef<{ x: number; y: number; timer: number } | null>(null);
   /** This press opened the options, so letting go of it does nothing more. */
   const opened = useRef(false);
-  const tappedAt = useRef(-Infinity);
+  /** The last tap on the message, unless it was the second of a double tap. */
+  const tapped = useRef<{ time: number; x: number; y: number } | null>(null);
   const has = at !== null && optionsOf(parts, at, tools).length > 0;
 
   function openFrom(from: HTMLElement | null) {
@@ -87,23 +91,42 @@ export function useMessageOptions(
     if (held.current) clearTimeout(held.current.timer);
     held.current = null;
   }
+  const isSecond = (e: MouseEvent) =>
+    tapped.current !== null && e.timeStamp - tapped.current.time < DOUBLE_MS;
+  function tap(e: MouseEvent) {
+    const twice = isSecond(e);
+    tapped.current = twice
+      ? null
+      : { time: e.timeStamp, x: e.clientX, y: e.clientY };
+    if (twice && at && !at.message.gone)
+      for (const part of parts) part.onDoubleTap?.({ ...at, ...tools });
+    onTap();
+  }
+  /**
+   * The first tap adds a line under the message, which can bring its Options
+   * button under the finger. A second tap in the same place is still the
+   * message's; one that went to the button is the button's.
+   */
+  function isMovedUnder(e: MouseEvent) {
+    const from = tapped.current;
+    if (!from || !isControl(e.target) || !isSecond(e)) return false;
+    return Math.hypot(e.clientX - from.x, e.clientY - from.y) <= STILL_PX;
+  }
   return {
     has,
     row: {
       onClickCapture(e: MouseEvent) {
-        if (!opened.current) return;
+        const isMoved = isMovedUnder(e);
+        if (!opened.current && !isMoved) return;
         opened.current = false;
         e.preventDefault();
         e.stopPropagation();
+        if (isMoved) tap(e);
       },
       onClick(e: MouseEvent) {
         if (isControl(e.target)) return;
         if (!window.matchMedia("(pointer: coarse)").matches) return;
-        const twice = e.timeStamp - tappedAt.current < DOUBLE_MS;
-        tappedAt.current = twice ? -Infinity : e.timeStamp;
-        if (twice && at && !at.message.gone)
-          for (const part of parts) part.onDoubleTap?.({ ...at, ...tools });
-        onTap();
+        tap(e);
       },
       onPointerDown(e: PointerEvent) {
         letGo();
@@ -135,9 +158,9 @@ export function useMessageOptions(
     button: {
       "aria-haspopup": "dialog",
       "aria-expanded": open,
-      // Also while it's closed: a dialog that one of the options opens finds the
-      // button by this, to give the focus back to once it closes.
-      "aria-controls": menuId,
+      // Also while it's closed: a dialog that one of the options or reactions
+      // opens finds the button by this, to give the focus back to once it closes.
+      "aria-controls": `${menuId} ${aroundOf(menuId)}`,
       onClick: (e: MouseEvent<HTMLElement>) => openFrom(e.currentTarget),
     } as const,
     view: open && at && (
@@ -209,6 +232,7 @@ function MessageOptions({
         <DialogPrimitive.Overlay className="fixed inset-0 z-40 animate-in bg-canvas/90 duration-150 fade-in-0 motion-reduce:animate-none pointer-fine:bg-transparent" />
         <DialogPrimitive.Content
           ref={content}
+          id={aroundOf(id)}
           aria-label="Message options"
           aria-describedby={undefined}
           className="fixed inset-0 z-40 outline-none"

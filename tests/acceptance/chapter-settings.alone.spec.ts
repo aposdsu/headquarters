@@ -15,6 +15,7 @@ import {
   setPositions,
 } from "./setup-checklist-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { SERVER_ACCOUNTS } from "../support/google-accounts";
 
 // Settings, Chapter, "Treasurer and President" (/settings/chapter/positions),
 // and the confirmation the setup step shares with it once setup is finished.
@@ -334,8 +335,8 @@ const NOT_AN_ADDRESS = "Enter an email address, like name@example.com.";
 
 const replyField = (page: Page) =>
   page.getByRole("textbox", { name: /^Address for replies/ });
-const nobodyReads = (sending: string) =>
-  `Replies go to ${sending}, where nobody may read them.`;
+const NOBODY_READS =
+  "Replies go to the account HQ sends from, where nobody may read them.";
 const saveGeneral = (page: Page) =>
   press(page.getByRole("button", { name: "Save changes" }));
 
@@ -377,7 +378,7 @@ async function entriesHolding(address: string) {
 }
 
 /**
- * Runs a test with a sending account of its own and this address for replies,
+ * Runs a test with this address for replies and the servers' sending account,
  * holding the chapter settings to itself, and puts them back after.
  */
 async function withAddresses(
@@ -388,14 +389,10 @@ async function withAddresses(
   const letGo = await holdChapterSettings(testInfo, "exclusive");
   try {
     const putBack = await keepGeneralSettings();
-    const sendingBefore = await savedSetting("sendingEmail");
     try {
-      const sending = `notifications-${tag()}@example.org`;
-      await setSetting("sendingEmail", sending);
       await setSetting("contactEmail", contact);
-      await run(sending);
+      await run(SERVER_ACCOUNTS.sending);
     } finally {
-      await setSetting("sendingEmail", sendingBefore);
       await putBack();
     }
   } finally {
@@ -403,7 +400,7 @@ async function withAddresses(
   }
 }
 
-test("Confirm an admin saves an address for replies after the name, the toast names it and it stays after a reload, clearing it says where replies go instead, and the audit log records both without any address", async ({
+test("Confirm an admin saves an address for replies after the name, the toast names it and it stays after a reload, clearing it says replies go to the sending account without naming it, and the audit log records both without any address", async ({
   context,
   page,
 }, testInfo) => {
@@ -428,11 +425,13 @@ test("Confirm an admin saves an address for replies after the name, the toast na
       await top(page.getByLabel("Name", { exact: true })),
     );
     expect(fieldTop).toBeLessThan(await top(page.getByLabel("Time zone")));
-    await expect(page.getByText(nobodyReads(sending))).toBeVisible();
+    await expect(page.getByText(NOBODY_READS)).toBeVisible();
+    // HQ's own addresses aren't shown in the app.
+    await expect(page.getByText(sending)).toHaveCount(0);
     await shot(page, testInfo, "reply-address-empty");
 
     await field.fill(address);
-    await expect(page.getByText(nobodyReads(sending))).toHaveCount(0);
+    await expect(page.getByText(NOBODY_READS)).toHaveCount(0);
     await saveGeneral(page);
     await expect(
       page.getByText(`Saved. Replies go to ${address}.`, { exact: true }),
@@ -440,16 +439,15 @@ test("Confirm an admin saves an address for replies after the name, the toast na
     await shot(page, testInfo, "reply-address-saved");
     await page.reload();
     await expect(field).toHaveValue(address);
-    await expect(page.getByText(nobodyReads(sending))).toHaveCount(0);
+    await expect(page.getByText(NOBODY_READS)).toHaveCount(0);
     const entries = await addressEntries();
     expect(entries.at(-1)).toBe("Changed the address for replies");
 
     await field.fill("");
-    await expect(page.getByText(nobodyReads(sending))).toBeVisible();
+    await expect(page.getByText(NOBODY_READS)).toBeVisible();
     await saveGeneral(page);
-    await expect(
-      page.getByText(`Saved. Replies go to ${sending}.`, { exact: true }),
-    ).toBeVisible();
+    await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+    await expect(page.getByText(sending)).toHaveCount(0);
     await page.reload();
     await expect(field).toHaveValue("");
     expect(await savedSetting("contactEmail")).toBeNull();

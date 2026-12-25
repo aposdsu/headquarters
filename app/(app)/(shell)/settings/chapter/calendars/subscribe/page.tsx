@@ -2,6 +2,7 @@ import { getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
+import { googleAddress } from "@/server/google/accounts";
 import { getRequestAccess } from "@/server/request";
 import { NoPermission } from "../../../frame";
 import { loadCalendarFormData } from "../form-data";
@@ -17,7 +18,7 @@ export default async function SubscribePage() {
   const settings = await getChapterSettings(db);
   return (
     <FindCalendar
-      shareWith={settings.calendarEmail ?? ""}
+      shareWith={googleAddress("calendar")}
       data={await loadCalendarFormData(db, access)}
       timeZone={settings.timeZone}
     />

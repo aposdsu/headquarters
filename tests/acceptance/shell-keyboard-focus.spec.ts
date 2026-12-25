@@ -990,10 +990,6 @@ test("Confirm moving along the text editor's toolbar with the arrow keys on a ph
 }, testInfo) => {
   onlyIn("phone");
   const sender = await officerWith("email-a-group");
-  // The e2e chapter has no sending address, which New email shows.
-  await getDb().$client.query(
-    "insert into chapter_settings (name, value) values ('sendingEmail', 'notifications@example.test') on conflict (name) do nothing",
-  );
   await signIn(context, sender.email);
 
   const failures: string[] = [];

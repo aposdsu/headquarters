@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { ElementHandle, Page, Request, Route } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
-import { accounts, sessions } from "../../server/db/schema.ts";
+import { systemAdminSessions, systemAdmins } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { baseURL } from "../support/ports";
 import { expect } from "../support/test";
@@ -74,13 +74,16 @@ const caused = (page: Page, kind: string) =>
   );
 
 /** Signs in as the system admin and opens the Error check page. */
-async function onErrorCheck(page: Page, body: () => Promise<void>) {
-  await asSystemAdmin(page, async () => {
+async function onErrorCheck(
+  page: Page,
+  body: (admin: { id: string; email: string }) => Promise<void>,
+) {
+  await asSystemAdmin(page, async (admin) => {
     await page.goto(PATH);
     await expect(
       page.getByRole("heading", { level: 1, name: "Error check" }),
     ).toBeVisible();
-    await body();
+    await body(admin);
   });
 }
 
@@ -107,25 +110,21 @@ const post = (page: Page, kind: string) =>
     maxRedirects: 0,
   });
 
-async function setTwoStepDone(done: boolean) {
+async function setTwoStepDone(id: string, done: boolean) {
   await getDb()
-    .update(accounts)
+    .update(systemAdmins)
     .set({ twoFactorEnabled: done })
-    .where(eq(accounts.isSystemAdmin, true));
+    .where(eq(systemAdmins.id, id));
 }
 
 /** Ends every session the system admin has, as the recovery command does. */
-async function endSystemAdminSessions() {
-  const db = getDb();
-  const [login] = await db
-    .select({ id: accounts.id })
-    .from(accounts)
-    .where(eq(accounts.isSystemAdmin, true));
-  await db.delete(sessions).where(eq(sessions.userId, login!.id));
+async function endSystemAdminSessions(id: string) {
+  await getDb()
+    .delete(systemAdminSessions)
+    .where(eq(systemAdminSessions.userId, id));
 }
 
 test.beforeEach(() => {
-  // Each test may wait its turn for the one system admin login.
   test.setTimeout(180_000);
 });
 
@@ -317,7 +316,7 @@ async function expectRefused(page: Page, who: string, signedOut = false) {
 test("Confirm signed out, members, admins with either system grant and a system admin without two-step done are refused the Error check pages and route", async ({
   page,
 }) => {
-  await asSystemAdmin(page, async () => {
+  await asSystemAdmin(page, async (admin) => {
     // The same requests do work for the system admin, so a refusal below is
     // about who is asking.
     const own = await page.request.get(PATH);
@@ -326,7 +325,7 @@ test("Confirm signed out, members, admins with either system grant and a system 
     for (const words of [...BUTTONS, INTRO]) expect(body).toContain(words);
     expect((await post(page, "nonsense")).status()).toBe(400);
 
-    await setTwoStepDone(false);
+    await setTwoStepDone(admin.id, false);
     try {
       for (const kind of ["route", "background", "nonsense"])
         expect(
@@ -352,7 +351,7 @@ test("Confirm signed out, members, admins with either system grant and a system 
         ).toHaveCount(0);
       }
     } finally {
-      await setTwoStepDone(true);
+      await setTwoStepDone(admin.id, true);
     }
   });
 
@@ -384,7 +383,7 @@ test("Confirm the form action refuses a replay of the system admin's request by 
     lastName: `ErrorCheck${randomUUID().slice(0, 6)}`,
     signIn: true,
   });
-  await onErrorCheck(page, async () => {
+  await onErrorCheck(page, async (admin) => {
     const sent = page.waitForRequest(actionPost);
     await click(button(page, "Cause a form action error"));
     const request = await sent;
@@ -425,11 +424,11 @@ test("Confirm the form action refuses a replay of the system admin's request by 
           `a member, to ${path}`,
         ).toBeLessThan(500);
 
-      await setTwoStepDone(false);
+      await setTwoStepDone(admin.id, false);
       try {
         expect(await replay(page), "system admin in setup").toBeLessThan(500);
       } finally {
-        await setTwoStepDone(true);
+        await setTwoStepDone(admin.id, true);
       }
     } finally {
       await signedOut.close();
@@ -616,7 +615,7 @@ for (const { name, kind, path, wrong } of SERVER_BUTTONS) {
 test("Confirm a form action the server refuses sends the login back to sign in, and never says Error caused, the earlier one gone too", async ({
   page,
 }, testInfo) => {
-  await onErrorCheck(page, async () => {
+  await onErrorCheck(page, async (admin) => {
     const errors = uncaught(page);
     // Notes any "Error caused." that appears, however briefly, since the page
     // is about to be left.
@@ -649,7 +648,7 @@ test("Confirm a form action the server refuses sends the login back to sign in, 
 
     // The page is still open, but the system admin is now back in setup, so
     // the action does nothing.
-    await setTwoStepDone(false);
+    await setTwoStepDone(admin.id, false);
     try {
       const answered = page.waitForResponse((r) => actionPost(r.request()));
       await click(button(page, "Cause a form action error"));
@@ -663,7 +662,7 @@ test("Confirm a form action the server refuses sends the login back to sign in, 
       expect(said).toEqual([]);
       expect(errors).toEqual([]);
     } finally {
-      await setTwoStepDone(true);
+      await setTwoStepDone(admin.id, true);
     }
   });
 });
@@ -671,7 +670,7 @@ test("Confirm a form action the server refuses sends the login back to sign in, 
 test("Confirm a form action pressed after the session ended says it couldn't cause the error, on the same page, and takes the earlier Error caused away", async ({
   page,
 }, testInfo) => {
-  await onErrorCheck(page, async () => {
+  await onErrorCheck(page, async (admin) => {
     const errors = uncaught(page);
     const handles = await allButtons(page);
     await click(button(page, "Cause a form action error"));
@@ -680,7 +679,7 @@ test("Confirm a form action pressed after the session ended says it couldn't cau
 
     // The page is still open and the browser still sends its cookie, but the
     // session behind it is gone.
-    await endSystemAdminSessions();
+    await endSystemAdminSessions(admin.id);
     const sent = page.waitForResponse((r) => actionPost(r.request()));
     await click(button(page, "Cause a form action error"));
     const answered = await sent;

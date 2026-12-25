@@ -1,5 +1,6 @@
 "use client";
 
+import { SmilePlus } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
@@ -16,6 +17,7 @@ import {
 } from "../changing/model";
 import { PersonPhoto } from "../chat-photo";
 import { useMessages, useModel } from "../context";
+import { EmojiDialog } from "../emoji/choose";
 import type { MessagesModel } from "../model";
 import type { ScreenPart } from "../part";
 import { shortName } from "../words";
@@ -34,8 +36,22 @@ function useReactions({ id, reactions }: MessageView) {
   return waiting === undefined ? reactions : withYours(reactions, me, waiting);
 }
 
+/** Any emoji at all, after "More emoji". */
+function AnyEmoji({ message }: { message: MessageView }) {
+  const { model, me, nav } = useMessages();
+  return (
+    <EmojiDialog
+      title="React"
+      onChoose={(emoji) => {
+        nav.closeSheet();
+        void changingOf(model).react(message, me, emoji);
+      }}
+    />
+  );
+}
+
 function Quick({ chat, message, close }: At & { close: () => void }) {
-  const { model, me } = useMessages();
+  const { model, me, showSheet } = useMessages();
   const yours = yoursIn(useReactions(message), me);
   if (!canReact(chat, model)) return null;
   return (
@@ -62,6 +78,18 @@ function Quick({ chat, message, close }: At & { close: () => void }) {
           {emoji}
         </button>
       ))}
+      <button
+        type="button"
+        aria-label="More emoji"
+        aria-haspopup="dialog"
+        onClick={() => {
+          close();
+          showSheet({ Whole: () => <AnyEmoji message={message} /> });
+        }}
+        className="flex size-11 shrink-0 items-center justify-center rounded-full text-fg-muted focus-inside hover:bg-control-hover"
+      >
+        <SmilePlus aria-hidden className="size-5.5" />
+      </button>
     </div>
   );
 }

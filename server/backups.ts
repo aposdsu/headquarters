@@ -4,13 +4,15 @@ import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday, formatChapterTime } from "./chapter-time.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
-import { accounts, backups, chapterSettings } from "./db/schema.ts";
+import { backups, chapterSettings } from "./db/schema.ts";
 import { sendEmails, type Email } from "./email/send.ts";
 import type { ErrorClient } from "./errors.ts";
 import { isOn } from "./features/check.ts";
 import type { GoogleDeps } from "./google/client.ts";
 import type { DailyTask } from "./jobs/handlers.ts";
 import { deliverSoon, queueSideEffect, type Handlers } from "./jobs/outbox.ts";
+import { systemAdminAddresses } from "./system-admins.ts";
+import { allIn } from "./in-turn.ts";
 
 // The nightly backup runs in GitHub Actions (.github/workflows/backup.yml),
 // which can skip scheduled runs, so the daily sweep checks it happened.
@@ -54,19 +56,17 @@ function composeMessage(newest: Date | null, timeZone: string) {
 
 /** The system admins and the advisor, each address once. */
 async function recipients(db: Database): Promise<string[]> {
-  const [admins, advisor] = await Promise.all([
-    db
-      .select({ email: accounts.email })
-      .from(accounts)
-      .where(eq(accounts.isSystemAdmin, true)),
-    db
-      .select({ value: chapterSettings.value })
-      .from(chapterSettings)
-      .where(eq(chapterSettings.name, "advisorEmail")),
+  const [admins, advisor] = await allIn(db, [
+    async () => systemAdminAddresses(db),
+    async () =>
+      db
+        .select({ value: chapterSettings.value })
+        .from(chapterSettings)
+        .where(eq(chapterSettings.name, "advisorEmail")),
   ]);
   return [
     ...new Set(
-      [...admins.map((a) => a.email), ...advisor.map((a) => a.value)]
+      [...admins, ...advisor.map((a) => a.value)]
         .map((a) => a.trim())
         .filter(Boolean),
     ),

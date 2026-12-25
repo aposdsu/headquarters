@@ -10,6 +10,7 @@ import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { createAccount } from "../../server/accounts.ts";
 import { getDb } from "../../server/db/index.ts";
+import { setAccess } from "../support/google-accounts";
 import { members } from "../../server/db/schema.ts";
 import { grantOnly, markBounced } from "./invitations-helpers";
 import { connectSending } from "./sending-account-helpers";
@@ -29,18 +30,10 @@ test.afterEach(async () => {
   if (process.env.DATABASE_URL) await emailWorks();
 });
 
-/** The sending account connected, with nothing noted against it. */
+/** The sending account working, with nothing noted against it. */
 async function emailWorks() {
   await clearNotes();
   await connectSending();
-}
-
-/** As before anyone has connected the sending account. */
-async function neverConnected() {
-  await clearNotes();
-  await getDb().$client.query(
-    "delete from google_connections where account = 'sending'",
-  );
 }
 
 async function clearNotes() {
@@ -73,9 +66,7 @@ async function gmailFull() {
 /** Google ended HQ's access to the sending account. */
 async function accountStopped() {
   await emailWorks();
-  await getDb().$client.query(
-    "update google_connections set broken_at = now() where account = 'sending'",
-  );
+  await setAccess(getDb(), "sending", { brokenAt: new Date() });
 }
 
 /** An officer who may force a reset, and a member who signs in with a password. */
@@ -215,17 +206,6 @@ const cannot = [
     shotName: "force-reset-gmail-full",
   },
   {
-    when: "no sending account was ever connected",
-    set: neverConnected,
-    first: STOPPED,
-    second: stoppedSecond,
-    toast: (name: string) =>
-      `Password reset. ${name} can't sign in until HQ can send email again.`,
-    shotName: "force-reset-never-connected",
-    // One state is enough to show the two notices together.
-    withBouncing: true,
-  },
-  {
     when: "Google ended HQ's access to the sending account",
     set: accountStopped,
     first: STOPPED,
@@ -233,6 +213,8 @@ const cannot = [
     toast: (name: string) =>
       `Password reset. ${name} can't sign in until HQ can send email again.`,
     shotName: "force-reset-account-stopped",
+    // One state is enough to show the two notices together.
+    withBouncing: true,
   },
 ];
 

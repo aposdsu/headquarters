@@ -2,6 +2,7 @@ import { and, isNotNull, isNull, sum } from "drizzle-orm";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { storedFiles, unrecordedFiles } from "../db/schema.ts";
+import { messagesSpace } from "../messages/space.ts";
 import { listKeys } from "./client.ts";
 
 /**
@@ -38,7 +39,10 @@ export async function getUnrecordedFiles(db: Database): Promise<string[]> {
   return rows.map((r) => r.key);
 }
 
-/** Bytes HQ keeps in R2, for the System page's storage meter. */
+/**
+ * Bytes HQ keeps in R2, for the System page's storage meter. Those of messages
+ * have no record here: the messages service counts them itself.
+ */
 export async function getStorageUsed(db: Database): Promise<number> {
   const [row] = await db
     .select({ bytes: sum(storedFiles.size) })
@@ -46,5 +50,6 @@ export async function getStorageUsed(db: Database): Promise<number> {
     .where(
       and(isNotNull(storedFiles.confirmedAt), isNull(storedFiles.deletedAt)),
     );
-  return Number(row?.bytes ?? 0);
+  const { usedBytes } = await messagesSpace(db);
+  return Number(row?.bytes ?? 0) + (usedBytes ?? 0);
 }

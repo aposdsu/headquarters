@@ -14,12 +14,11 @@ erDiagram
     feature_switch_audience }o--o| positions : ""
     feature_switch_audience }o--o| account_types : ""
     feature_switch_audience }o--o| members : ""
-    members |o--o{ google_connections : connected
 ```
 
 ### Tables
 
-**`audit_log`**: one entry per action, in the action's transaction. Key: `at`, `actor_kind` (member, system-admin, developer, hq; a member's entry names the member, any other names none), `actor_member_id` (`on delete restrict`), `action`, `summary` (words only, never input or personal details), `record_type`/`record_id`/`record_name`, and `request_id`/`request_hash` (the ID a form sent to make something new, and a keyed hash of what it sent; unique per action, null for everything else and for entries from before, and never shown). Append only, with one exception: when something is made again after being deleted, those two move from the older entry to the newest.
+**`audit_log`**: one entry per action, in the action's transaction. Key: `at`, `actor_kind` (member, system-admin, developer, hq; a member's entry names the member, any other names none), `actor_member_id` (`on delete restrict`), `actor_name` (which system admin, by email, on a system admin's entry that knows; null otherwise), `action`, `summary` (words only, never input or personal details), `record_type`/`record_id`/`record_name`, and `request_id`/`request_hash` (the ID a form sent to make something new, and a keyed hash of what it sent; unique per action, null for everything else and for entries from before, and never shown). Append only, with one exception: when something is made again after being deleted, those two move from the older entry to the newest.
 
 **`feature_switch`**: one row per feature still being built: `state` off, some or everyone, `changed_at`, `changed_by_member_id`. No row: off in production, on elsewhere.
 
@@ -33,7 +32,9 @@ erDiagram
 
 **`job_calls`**: QStash calls per UTC day, for the System page.
 
-**`google_connections`**: HQ's own Google accounts (`account` 'sending', 'calendar' or 'files'), with the encrypted refresh token, scopes, who connected it, `broken_at` when Google revoked it, and `refused_at` when Google first refused a call for a permission it doesn't have. The address each must be signed in as is a `chapter_settings` row (`sendingEmail`, `calendarEmail`, `filesEmail`), saved by `google-connection.set-addresses`; a connection made as another address isn't used, and its work waits.
+**`google_access`**: what Google said about each value in `GOOGLE_SENDING_ACCOUNT`, `GOOGLE_CALENDAR_ACCOUNT` and `GOOGLE_FILES_ACCOUNT`: `broken_at` when it ended the access, `refused_at` when it first refused a call for a permission the access doesn't have. The row's key is a fingerprint of the access, so a new value starts clean, and the access itself is never stored. A value gets its row once Google has answered about it.
+
+**`google_connections`**: not read anymore. It held the access when accounts were connected in the app, and stays for one release so the version before can run. The settings `sendingEmail`, `calendarEmail` and `filesEmail` stay as long.
 
 **`backups`**: each nightly backup that reached the bucket, inserted by the backup workflow.
 
