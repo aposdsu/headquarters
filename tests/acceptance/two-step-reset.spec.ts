@@ -336,7 +336,7 @@ test("Confirm the system admin resets two-step sign-in for someone who can chang
       ).toBeVisible();
       await expect(
         main.getByText(
-          "They aren't admins, but a role or position lets them change permissions, so only you can reset their two-step sign-in. People who haven't set it up aren't listed.",
+          "They aren't admins, but a role or position lets them change permissions, so only a system admin can reset their two-step sign-in.",
         ),
       ).toBeVisible();
       await expect(main.getByText(notSetUp.name)).toHaveCount(0);

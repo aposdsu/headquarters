@@ -107,8 +107,9 @@ test("Confirm only a signed-in system admin opens the System admins page, and it
     await expect(rowFor(page, me.email)).toContainText(YOU);
     // Someone who is set up needs no label.
     await expect(rowFor(page, me.email)).not.toContainText(NOT_SET_UP);
-    await expect(rowFor(page, waiting.email)).not.toContainText(YOU);
-    await expect(rowFor(page, waiting.email)).toContainText(NOT_SET_UP);
+    // Someone not set up yet shows by name, with no email line.
+    await expect(rowFor(page, waiting.fullName!)).not.toContainText(YOU);
+    await expect(rowFor(page, waiting.fullName!)).toContainText(NOT_SET_UP);
     // Only other system admins have a menu; there are no Reset or Remove buttons.
     await expect(
       page.getByRole("button", { name: `More for ${waiting.fullName}` }),
@@ -159,17 +160,17 @@ test("Confirm adding a system admin shows a setup link that the new person uses 
     );
     await expect(sent.getByText(LINK_LINE)).toBeVisible();
     await expect(sent.getByRole("button", { name: COPY_LINK })).toBeVisible();
-    await expect(
-      page.getByText(
-        "Added. They show as Not set up yet until they use the link.",
-      ),
-    ).toBeVisible();
     const link = (await page.locator("body").innerText()).match(
       /https?:\/\/\S+\/system\/set-up\/[\w-]+/,
     )?.[0];
     expect(link, "the setup link is shown as text").toBeTruthy();
     await shot(page, testInfo, "setup-link");
     await click(sent.getByRole("button", { name: "Done" }));
+    await expect(
+      page.getByText(
+        "Added. They show as Not set up yet until they use the link.",
+      ),
+    ).toBeVisible();
     await expect(rowFor(page, email)).toContainText(NOT_SET_UP);
 
     // Their own browser: the link, then a password.
@@ -324,8 +325,20 @@ async function lookOf(target: Locator): Promise<Look> {
   return { box, ...style };
 }
 
-function expectSameLook(a: Look, b: Look, what: string, sizes = true) {
-  expect(a.box.x, `${what}: left edge`).toBeCloseTo(b.box.x, 0);
+function expectSameLook(
+  a: Look,
+  b: Look,
+  what: string,
+  sizes = true,
+  // A button sits against the right edge, so its words set its left edge.
+  edge: "left" | "right" = "left",
+) {
+  if (edge === "right")
+    expect(a.box.x + a.box.width, `${what}: right edge`).toBeCloseTo(
+      b.box.x + b.box.width,
+      0,
+    );
+  else expect(a.box.x, `${what}: left edge`).toBeCloseTo(b.box.x, 0);
   if (sizes) {
     expect(a.box.width, `${what}: width`).toBeCloseTo(b.box.width, 0);
     expect(a.box.height, `${what}: height`).toBeCloseTo(b.box.height, 0);
@@ -404,6 +417,7 @@ test("Confirm the Add a system admin dialog is the same kind as Add an admin's (
   const me = await makeSystemAdmin();
   try {
     await signInSystemAdmin(context, me.email);
+    await markConfirmed(me.id);
     await page.goto(ADMINS);
     await click(page.getByRole("button", { name: ADD_ADMIN, exact: true }));
     const adminDialog = page.getByRole("dialog");
@@ -473,6 +487,7 @@ test("Confirm the setup link's copy button copies the link and says Copied, and 
   try {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await signInSystemAdmin(context, me.email);
+    await markConfirmed(me.id);
     await page.goto(PAGE);
     await click(page.getByRole("button", { name: ADD_BUTTON }));
     const dialog = page.getByRole("dialog");
@@ -550,7 +565,7 @@ test("Confirm a system admin's row has their name, email and a small line with s
     await expect(theirs).toContainText(
       /System admin since Sep 2, 2026 · Added by Morgan Firstlast/,
     );
-    const pending = rowFor(page, waiting.email);
+    const pending = rowFor(page, waiting.fullName!);
     await expect(pending).toContainText(NOT_SET_UP);
     await expect(pending).toContainText(
       /Added \w{3} \d{1,2}(, \d{4})? by Morgan Firstlast · Their setup link works until \w{3} \d{1,2}/,
@@ -581,13 +596,14 @@ test("Confirm another system admin's menu holds Reset password and two-step sign
       .where(eq(systemAdmins.id, waiting.id));
     await signInSystemAdmin(context, me.email);
     await page.goto(PAGE);
-    const names = async () =>
-      page.getByRole("menu").getByRole("menuitem").allInnerTexts();
+    // A menu that has closed can still be in the page for a moment.
+    const open = page.locator('[role="menu"][data-state="open"]');
+    const names = async () => open.getByRole("menuitem").allInnerTexts();
 
     await click(
       page.getByRole("button", { name: `More for ${other.fullName}` }),
     );
-    await expect(page.getByRole("menu")).toBeVisible();
+    await expect(open).toBeVisible();
     expect((await names()).map((n) => n.trim())).toEqual([
       "Reset password and two-step sign-in…",
       "Remove system admin…",
@@ -596,9 +612,9 @@ test("Confirm another system admin's menu holds Reset password and two-step sign
     await page.keyboard.press("Escape");
 
     await click(
-      page.getByRole("button", { name: `More for ${waiting.email}` }),
+      page.getByRole("button", { name: `More for ${waiting.fullName}` }),
     );
-    await expect(page.getByRole("menu")).toBeVisible();
+    await expect(open).toBeVisible();
     expect((await names()).map((n) => n.trim())).toEqual([
       "Make a new setup link…",
       "Remove system admin…",
@@ -669,7 +685,7 @@ test("Confirm Admins and System admins are one page with different people: the s
       ADMINS_LINE,
       "Riley Nguyen",
       ADD_ADMIN,
-      /^Admins\s*\d+$/,
+      /^Admins$/,
     );
     await shot(page, testInfo, "admins-page");
     const systemAdmins = await read(
@@ -678,11 +694,11 @@ test("Confirm Admins and System admins are one page with different people: the s
       SYSTEM_ADMINS_LINE,
       other.fullName!,
       ADD_BUTTON,
-      /^System admins\s*\d+$/,
+      /^System admins$/,
     );
     await shot(page, testInfo, "system-admins-page");
 
-    expectSameLook(admins.title, systemAdmins.title, "title");
+    expectSameLook(admins.title, systemAdmins.title, "title", false);
     expect(admins.title.box.y, "title's place").toBeCloseTo(
       systemAdmins.title.box.y,
       0,
@@ -697,7 +713,13 @@ test("Confirm Admins and System admins are one page with different people: the s
       systemAdmins.words.box.y,
       0,
     );
-    expectSameLook(admins.button, systemAdmins.button, "main button", false);
+    expectSameLook(
+      admins.button,
+      systemAdmins.button,
+      "main button",
+      false,
+      "right",
+    );
     expect(admins.button.box.y, "main button's place").toBeCloseTo(
       systemAdmins.button.box.y,
       0,
@@ -713,7 +735,12 @@ test("Confirm Admins and System admins are one page with different people: the s
       "box heading",
       false,
     );
-    expectSameLook(admins.row, systemAdmins.row, "row");
+    // A named system admin's row carries their email too, so it is taller.
+    expectSameLook(admins.row, systemAdmins.row, "row", false);
+    expect(admins.row.box.width, "row width").toBeCloseTo(
+      systemAdmins.row.box.width,
+      0,
+    );
     expectSameLook(admins.name, systemAdmins.name, "name", false);
     expect(admins.nameInset, "name's distance from the row's edge").toBe(
       systemAdmins.nameInset,

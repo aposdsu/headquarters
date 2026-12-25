@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import { systemAdmins } from "../../server/db/schema.ts";
@@ -93,6 +94,11 @@ async function openAudit(
 }
 
 // --- Your account -------------------------------------------------------------------
+
+// A member with no session is shown the sign-in screen at the address they
+// asked for, so being signed in is told by that heading, not the address.
+const signInHeading = (page: Page) =>
+  page.getByRole("heading", { level: 1, name: /^Sign in to / });
 
 test("Confirm Settings > Your account, reached from the account menu, holds everything about the system admin's own login, and their own row on System admins has no menu", async ({
   page,
@@ -618,7 +624,7 @@ test("Confirm an admin's menu on Admins has Force password reset, which asks fir
     await signIn(theirs, target.email);
     const theirPage = await theirs.newPage();
     await theirPage.goto("/");
-    await expect(theirPage).not.toHaveURL(/sign-in/);
+    await expect(signInHeading(theirPage)).toHaveCount(0);
 
     await signInSystemAdmin(context, me.email);
     await page.goto("/system/admins");
@@ -644,7 +650,7 @@ test("Confirm an admin's menu on Admins has Force password reset, which asks fir
     await click(dialog.getByRole("button", { name: "Cancel" }));
     await expect(dialog).toBeHidden();
     await theirPage.goto("/");
-    await expect(theirPage).not.toHaveURL(/sign-in/);
+    await expect(signInHeading(theirPage)).toHaveCount(0);
 
     await openMore(page, target.full);
     await click(force);
@@ -659,7 +665,7 @@ test("Confirm an admin's menu on Admins has Force password reset, which asks fir
     await shot(page, testInfo, "force-password-reset-done");
 
     await theirPage.goto("/");
-    await expect(theirPage).toHaveURL(/sign-in/);
+    await expect(signInHeading(theirPage)).toBeVisible();
     await expect
       .poll(
         async () => (await emailsFor(target.accountId, target.email)).length,
@@ -845,7 +851,7 @@ test("Confirm resetting another system admin asks Confirm it's you first for an 
     await shot(page, testInfo, "reset-setup-link");
     await click(page.getByRole("button", { name: "Done" }));
 
-    await expect(rowFor(page, target.email).first()).toContainText(
+    await expect(rowFor(page, target.fullName!).first()).toContainText(
       "Not set up yet",
     );
     expect(await sessionsOf(target.id)).toBe(0);
