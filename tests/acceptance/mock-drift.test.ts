@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, expect, test } from "vitest";
+import { parse } from "yaml";
 
 // The weekly check of what HQ relies on against what each service
 // publishes. Run offline: descriptions come from a folder, never the network.
@@ -426,6 +427,16 @@ test("Confirm the weekly workflow runs only on a schedule or by hand, and never 
   const ci = readFileSync(".github/workflows/ci.yml", "utf8");
   expect(ci).not.toMatch(/mock-drift/);
   expect(ci).not.toMatch(/^\s*schedule:/m);
+});
+
+test("Confirm the weekly workflow file is valid YAML and every step's run is a string", () => {
+  const doc = parse(
+    readFileSync(".github/workflows/mock-drift.yml", "utf8"),
+  ) as { jobs: Record<string, { steps: { run?: unknown }[] }> };
+  const steps = Object.values(doc.jobs).flatMap((j) => j.steps);
+  expect(steps.length).toBeGreaterThan(0);
+  for (const step of steps)
+    if ("run" in step) expect(typeof step.run).toBe("string");
 });
 
 test("Confirm the real list of what HQ relies on names every service and points at pages and examples that exist", () => {
