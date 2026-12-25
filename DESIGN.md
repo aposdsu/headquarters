@@ -1515,8 +1515,8 @@ The checklist walks a new chapter's admins through setup. Each step links to the
 
 **System page**
 - **Shell:** the system admin login's (see The shell).
-- **Header:** the page title "System". Then the summary (System page: email, jobs, storage and Google › Problems), and under it "Checked at 9:41 AM. Last backup 6 hours ago." in small `fg-muted`, with a small default "Refresh" button (`rotate-ccw`) 12px after the line, or under it when the line wraps. The numbers are read when the page opens and when the button is pressed, never on a timer, so the page never wakes the database by itself. While reading, the button says "Refreshing…" and is disabled; then the time changes and the toast says "Usage numbers refreshed."
-- **Get started** (a new copy of the app), under the "Checked at" line, above Limits: a box "Get started", aside "0 of 4 done" in small `fg-muted`, with four link rows in this order, each with its icon, its number and name in item title type, and a line in small `fg-muted`:
+- **Header:** the page title "System", with "Checked at 9:41 AM. Last backup 6 hours ago." in small `fg-muted` under it, and a default "Refresh" (`rotate-ccw`; phones, the icon button) on the right. It rechecks the whole page, problems included, so it's in the page's header, never among the boxes. It's there for one moment: someone has just fixed a problem at the service and wants to see it clear. The page checks when it opens and when the button is pressed, never on a timer, so it never wakes the database by itself. While checking, the button says "Refreshing…" and is disabled; then the time changes, and a screen reader hears it. Then the summary (System page: email, jobs, storage and Google › Problems).
+- **Get started** (a new copy of the app), under the header, above Limits: a box "Get started", aside "0 of 4 done" in small `fg-muted`, with four link rows in this order, each with its icon, its number and name in item title type, and a line in small `fg-muted`:
   1. "Give the app its name and logo" (`image`), "Members see it in the menu, on the sign-in page and in emails." Opens Settings › Name and logo.
   2. "Invite the first admin" (`shield`), "An admin sets up the chapter: its terms, members and permissions." Opens Admins.
   3. "Turn features on" (`toggle-right`), "All 49 are off in a new copy, so members see nothing yet." (the number of switches there are). Opens Feature switches.
@@ -3131,29 +3131,63 @@ Redesigned 2026-12-25 as one page: every feature in its area, several changed at
 
 ### Audit log
 
-Designed 2026-12-04: the list page pattern, with a table on desktop and rows on tablets and phones. "Audit log" (`scroll-text`) in the Admin group, for people with "See the audit log" (admins). Address `/admin/audit`, with the search, filters and sort in the query string so a view can be shared.
+"Audit log" (`scroll-text`) in the Admin group, for people with "See the audit log" (admins), at `/admin/audit`; the system admins' own is at `/system/audit`. The search, filters, sort, grouping and open entry are in the query string, so a view can be sent to someone.
 
-**What it's for.** People open it with one of three questions, and each has its own way in: **what changed just before this broke** (Dates, and Date sorted either way), **what did this person do** (Person), and **what happened to this thing** (the search, and sorting by Record).
+**Who it's for.** Administrators working something out, not members reading news. They arrive with one of four questions, and each has its own way in:
 
-- **Header:** the page title "Audit log", then a small `fg-muted` line: "Every change in HQ. Times are Pacific time." (the chapter's time zone).
-- **Search,** "Search changes": finds a word in the change's sentence, the person's name, the record's name or its type, as it's typed. It's how to follow one member, event or setting through everything that happened to it.
-- **Filters:** three selects. **Person:** "All people", then each person with a change, with "System admin", "HQ" and "A developer" as choices too; typing finds a name in a long list. **Type:** "All types", then each type of record: in the chapter's log Sign-ups and attendance, Credit, Events, Members and profiles, Permissions and positions, Money, Messages (while it's switched on), Settings, Sign-in and security; in the system admins' log Settings, Feature switches, Admins, System admins, Stored files. **Dates:** "Any time", Today, Last 7 days, Last 30 days, This term, "Choose dates…", which shows "From" and "To" date fields beside it, or under it in the phone's filter panel, as the blog's Date filter does (Kingsley, 2026-12-09: never a dialog over the filter sheet).
-  - **Desktop:** one row, 32px tall, 8px apart: the search (up to 320px), Person 180px, Type 160px, Dates 150px. "Clear filters" follows while anything is set. What doesn't fit wraps.
-  - **Tablets and phones:** the search, then a Sort icon button (`arrow-up-down`) and "Filter" with its counter, as on Stored files. Filter opens "Filter the audit log", a dialog on tablets and a sheet on phones, with "Clear all" and a green "Show 38 changes" filling the rest of the footer. Chips under the row: "Person **Priya Raman**", "Type **Events**", "Dates **Last 7 days**".
-- **Sorting** (Components › Table › Sortable headers): Date, Person, Type and Record. It starts on Date, newest first, since the latest change is the likeliest cause; Date's second press gives oldest first, to read what happened in order. The others start A to Z, and rows that tie stay newest first. Change doesn't sort: sentences in alphabetical order answer nothing. Tablets and phones: Sort opens a dialog or sheet with the four.
-- **Desktop table** in a box: **Date** ("Mar 15, 9:41 AM", tabular, never wraps), **Person** (24px avatar and name), **Type** ("Term"), **Change** (a sentence, wrapping), **Record** (the record's name as a link). It isn't used on tablets, where five columns squeeze the sentence, the part people came to read, into a strip.
-  - **When it doesn't fit** (enlarged text), it scrolls sideways inside its box with no sticky column, unlike other tables: Date doesn't say what a row is about, and holding it in place would take room from the sentence that does.
-- **Rows, on tablets and phones:** a 32px avatar, then the sentence with the person's name in 600 ("**Priya Raman** changed Spring 2027's last day from May 14 to May 8."), the record's name in it as plain 600 text, and a small `fg-muted` line: "Mar 15, 9:41 AM · Term". The whole row is a link row to the record, with a chevron, so the tap target is the 44px row rather than a word inside a sentence. A deleted record's row isn't a link and has no chevron.
-- **The sentences** name the change and, for settings and dates, the old and new values: "approved Jordan Lee's attendance at Beach cleanup", "changed Maya Chen's status to Active", "gave Hannah Park the admin role". They never show passwords, codes, or the values of private profile fields: "changed Jordan Lee's home address".
-- **Who isn't a member:** a system admin shows by name, with the `shield` square: in the table, "Morgan Ellis" with "System admin" after it in small `fg-muted`; in a row, "Morgan Ellis, system admin, turned on the jobs alert at 80%." (one who hasn't given a name yet, by their email). Entries recorded before system admins had names stay "System admin". Changes HQ made itself (late fees, sweeps, closing a transition) as "HQ" with the `cog` square, and changes a developer made with a command (a feature switch, the recovery command) as "A developer" with the `user-cog` square.
-- **The sentence never names who made the change.** It starts with the verb, because the Person column or the name in 600 before it (rows) already says who: "**A developer** turned Blog on for everyone.", never "A developer A developer turned…". Entries written before this rule that start with the actor's words show without them.
-- **A deleted record:** its name without a link, and its type with ", deleted": "File, deleted".
-- **The system admins' log** (`/system/audit`, `scroll-text` in their menu) is this page with only the app's own changes: settings, feature switches, admins, system admins and stored files, whoever made them. Its line under the title: "Every change to the app's settings, feature switches, admins, system admins and stored files. Times are Pacific time. Changes inside the chapter are in the chapter's own audit log."  Nearly everyone in it is a system admin, so that isn't repeated on every row: only the exception is marked, "Admin" or "A developer". Each entry gives the old and new value of what changed ("changed photo quality from 85 to 80"). It never holds a password, a code, a key, a setup link, a message's text or a member's contact details.
-- **More entries:** desktop, pagination under the box ("1–50 of 2,184"), up to 100 a page (no All: the log grows every year). Tablets and phones, "50 of 2,184" and "Show 50 more" under the box (rule B of How a list loads more).
-- **States:** loading, the header row and 5 skeleton rows (tablets and phones, 3 skeleton rows); nothing yet, "Nothing has been recorded yet."; nothing found, `search` icon, "No changes match", "Try another word, or fewer filters." with "Clear filters"; failed, the page failed flash.
+| Question | Way in |
+|---|---|
+| What changed just before this broke? | Time, newest first; Dates |
+| What did this person do? | Person filter; Filter by person in an entry |
+| What happened to this thing? | Search; Filter by record and "Other changes to" in an entry |
+| Can I show someone? | Copy link; Download CSV |
+
+That's why it's a dense table and not a feed: they scan many entries for the odd one, then read that one whole.
+
+- **Header:** the title, a small `fg-muted` line saying what's in it ("Every change in HQ. Pacific time."), and a default "Download CSV" (`download`; phones, the icon button). It acts on the whole page, so it's in the header.
+- **The toolbar,** one row on desktop: the search ("Search", every part of an entry), then the selects Person, Action, Type and Dates, and on the far right "View". The selects say what's in the list; View says how it's laid out, so it stands apart.
+  - Their first choices: "All people", "All actions", "All types", "Any time". Person also has "System admin", "HQ" and "A developer". Action: Added, Changed, Deleted, Removed, Reset, Approved. Type lists only types the viewer's switched-on features have. Dates: Today, Last 7 days, Last 30 days, This term, "Choose dates…" (From and To in a row under the toolbar; in the filter panel on tablets and phones, never a dialog over it).
+  - **Tablets:** the search, View, and "Filter" with its counter opening "Filter the audit log". **Phones:** the search, a Sort icon button and Filter. Chips under the row name each filter that's on.
+- **The count,** small `fg-muted`, over the table: "64 changes", or "3 changes match · Clear filters".
+- **The table.** One line an entry and **one kind of data a column**, so a column can be scanned, sorted and compared. What changed is never a sentence here: a sentence holds the action, the field and both values at once, so nothing lines up and each has to be read.
+
+| Column | Holds | Sorts | Shown |
+|---|---|---|---|
+| Time | "Mar 15, 9:12 AM", tabular; the year too when it isn't this one | Newest first | Always |
+| Person | The name only, no picture: faces help find a friend, not a change | A to Z | To start |
+| Role | Admin, System admin, Developer, App, Member | No | From View |
+| Action | One verb: Changed | A to Z | Always |
+| Type | Setting, Feature switch, Term | A to Z | From View |
+| Record | The thing changed: Uploads, Blog, Hannah Park | A to Z | To start |
+| Field | The part of it that changed: Photo quality | No | To start |
+| Before | The old value, `fg-muted` | No | To start |
+| After | The new value | No | To start |
+
+  - It starts on Time, newest first, since the latest change is the likeliest cause. Rows that tie stay newest first. Values don't sort: 80 and "Off" have no order between them.
+  - A cell with nothing to say is blank, never a dash. A value cut short with "…" is whole in the entry, and on hover.
+  - **Kept out of the table,** because they matter for one entry and never for scanning: seconds, the time zone, the entry's ID, and a link to the record. They're in the entry.
+  - **Tablets** show Time, Person, Action, Record and Field at 44px a row, for a finger.
+- **View** (`columns-3`), a menu that stays open while things are chosen, remembered for each person:
+  - **Row height:** Compact (32px, to start) or Comfortable (44px, the app's usual table). Desktop only.
+  - **Group by:** None (to start), Day, Person or Record. Each group has a header row with its count, and the groups come in the table's order. The column it's grouped by goes, since the header row says it.
+  - **Columns:** each one but Time and Action, ticked while it shows (tablets: Person, Record and Field).
+- **One entry.** Pressing a row opens it in the details panel, with the list still usable beside it: no backdrop, and pressing another row changes the panel. "Copy link" stands where "Open full page" does elsewhere, since an entry has no page. Up and Down step through the list as it's filtered and sorted. On phones it's a sheet.
+  - Its title says the change ("Changed Uploads: Photo quality"). Then a box: Time with the year, seconds and zone, Person, Role, Action, Type, Record (a link to it; "(deleted)" and no link once it's gone), Field, Before, After and Entry ID (mono).
+  - **"Other changes to Uploads":** a row each, opening that entry; none, "None."
+  - The footer: "Filter by person" and "Filter by record", which close it and narrow the list.
+- **Never kept:** passwords, codes, keys, setup links, a message's text, and members' contact details. The entry says the field changed; the columns are blank, and in the entry Before and After say "Not kept, to protect it". An entry from before values were kept has blank columns too.
+- **Phones:** a row each, no picture: "Uploads: Photo quality" in item title type, "Changed: 85 → **80**", then "Morgan Ellis · Mar 15, 9:12 AM" in small `fg-muted`.
+- **Download CSV** has every entry that matches the search and filters, not only this page, with all nine columns, the entry ID, and the time in full with its zone. The toast: "Downloaded audit-log-2027-03-15.csv." The download is itself recorded, since it takes the chapter's history out of the app.
+- **Who isn't a member:** a system admin shows by name (by email until they give one; entries from before system admins had names say "System admin"), changes HQ made itself as "HQ", and a command run by a developer as "A developer".
+- **The system admins' log** is this page with only the app's own changes, whoever made them. Its line: "Changes to settings, feature switches, admins, system admins and stored files. The chapter's own changes are in its audit log. Pacific time."
+- **More entries:** pagination under the table, 50 to start and up to 100 a page (no All: the log grows every year). Phones, "Show 50 more".
+- **States:** loading, the header row and 8 skeleton rows (phones, 5); nothing yet, "Nothing has been recorded yet."; nothing found, `search` icon, "No changes match", "Try another word, or fewer filters." and "Clear filters"; failed, the page failed flash.
+
+**Left out, and why:** a chart over the table (Okta and Cloudflare have one for thousands of events an hour; this log gets a few a day, so it would be flat) and live updates (each check wakes the database and spends its free hours; opening the page reads the latest).
 
 **Don't**
-- Don't let a row open an edit form. The log only reads; the record link opens the record.
+- Don't let an entry be edited or deleted, by anyone. A log that can be changed proves nothing.
+- Don't put two kinds of data in one column, or add a second line to a row.
 - Don't show times in the device's zone. The log is the chapter's record.
 
 ### HQ's Google accounts
@@ -3272,7 +3306,7 @@ A push that's refused isn't sent later: the notification is in HQ, and that's th
 
 Designed 2026-12-04, rebuilt 2026-12-25: the page answers three questions in the order a system admin asks them. Is anything broken, and what do I do? What could stop next? What changed last? Its parts, top to bottom:
 1. **Problems,** or "No problems found" (below).
-2. **The check line,** small `fg-muted`: "Checked at 9:41 AM. Last backup 6 hours ago.", then a small default "Refresh" (`rotate-ccw`). Before the first backup: "No backup yet: the first one runs tonight at 3:00 AM." While a backup is overdue the line leaves it out, since Problems says it.
+2. **The check line,** small `fg-muted`, under the page title with Refresh on its right (System page › Header): "Checked at 9:41 AM. Last backup 6 hours ago.". Before the first backup: "No backup yet: the first one runs tonight at 3:00 AM." While a backup is overdue the line leaves it out, since Problems says it.
 3. **What's broken,** full width, only while it is: a box for each of Google accounts, Background jobs, Push notifications and Jobs that keep failing, holding the steps that fix it.
 4. **Limits,** aside "Closest first": one box with a Meter for each limit, sorted by how close it is. One on pace to run out, or paused, comes first; the rest by percent used.
    - **Database hours** and **Data transfer,** each with its own reset date.
@@ -5916,7 +5950,7 @@ Used for the decision on each person when closing an event, for view switches (S
 ### Table (shadcn `Table`)
 - **Placement:** inside a box, so the header row is `canvas-subtle`.
 - **Header cells:** label type, 600, `fg-muted`, 36px tall, sticky on scroll.
-- **Body rows:** 44px tall, 8px 16px padding, `border-muted` between rows, `control-hover` on hover when the row opens something.
+- **Body rows:** 44px tall, 8px 16px padding (Compact, desktop only, for a log people scan rather than read: 32px, 0 12px, one line, header row too), `border-muted` between rows, `control-hover` on hover when the row opens something.
 - **Alignment:** numbers right-aligned in tabular figures, everything else left-aligned.
 - **Sortable headers:** a button with an arrow-up-down icon. The sorted column shows arrow-up or arrow-down and `fg-default`. Each column's first press sorts the way people read it first (names A to Z, dates and PNM classes newest first, numbers largest first); pressing the sorted header again reverses it. The header cell carries `aria-sort`. In a right-aligned column the button sits at the cell's right edge. A rank column (Leaderboards) never sorts: it states standing, whatever the order (Kingsley, 2026-12-08). On phones and tablets the button keeps a 44px tap area, and so does a header row's "Select all" checkbox.
 - **Selected rows** (bulk actions): a checkbox column on the left. While anything is selected, a bar replaces the box header: "3 selected", then the actions. On phones and tablets each row's checkbox has a 44×44px tap area, and a name that links to a profile fills its cell's height, so neither is a 20px strip.
@@ -6088,6 +6122,7 @@ Modelled on Steam's news window at launch. An announcement with "Show a pop-up w
 - **Body:** the row's page, arranged as on phones (the panel is phone-narrow), scrolling on its own, 16px padding. The panel has no way back, so a page whose title doesn't name its record ("Close event") names it in the line under the title. The page's primary action, which phones put in the sticky action bar, sits in a footer pinned to the panel's bottom (12px 16px padding, a top border).
 - **The open row** keeps a `control-hover` background while its panel is open, so it's clear what's open. Up and Down move it.
 - **Its own address:** the panel adds the row to the list's address (`/members?member=pr`), so the back button closes it and a shared link opens it.
+- **Beside the list** (the audit log): no backdrop, because the entry is read against the others. The list stays usable and pressing another row changes the panel.
 - **Closing:** Escape, the x, the backdrop or the back button. Focus goes back to the row that opened it. Up and Down keep focus on the button pressed.
 
 ### Dialog and sheet (shadcn `Dialog` and `Sheet`)

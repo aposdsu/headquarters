@@ -572,66 +572,100 @@
     var w = auditWho(id, size); if (!st.sys) return w;
     return id.indexOf('sys:') === 0 ? [w[0], w[1]] : /^(app|dev)$/.test(id) ? w : [w[0], w[1], 'Admin'];
   }
-  // The log answers: what changed just before it broke (dates, newest or oldest first), what did this person do (Person),
-  // and what happened to this thing (search, and sorting by Record).
+  // Each entry is also kept in parts, one kind of data to a column: [action, field, before, after]. By the entry's sentence.
+  var AU_PARTS = { 'changed {r}’s last day from Dec 10 to Dec 17.': ['Changed', 'Last day', 'Dec 10', 'Dec 17'], 'changed {r}’s status to Active.': ['Changed', 'Status', 'Provisional', 'Active'], 'approved Jordan Lee’s attendance at {r}.': ['Approved', 'Jordan Lee’s attendance', 'Waiting', 'Approved'],
+    'added the task {r}.': ['Added', '', '', ''], 'gave {r} the admin role.': ['Added', 'Admin role', '', 'Admin'], 'turned on the jobs alert at 80%.': ['Changed', 'Jobs alert', 'Off', '80%'], 'changed {r}’s home address.': ['Changed', 'Home address', '', ''], 'deleted the event {r}.': ['Deleted', '', '', ''],
+    'changed {r}’s first day from Aug 30 to Aug 24.': ['Changed', 'First day', 'Aug 30', 'Aug 24'], 'added the menu link {r}.': ['Added', '', '', ''], 'granted Event organiser to {r} for Spring 2027.': ['Added', 'Permission', '', 'Event organiser, Spring 2027'], 'added the account type {r}.': ['Added', '', '', ''], 'changed the time zone in {r}.': ['Changed', 'Time zone', 'Mountain', 'Pacific'],
+    'renamed the position {r}.': ['Changed', 'Name', 'PR Chair', 'Publicity'], 'added the profile field {r}.': ['Added', '', '', ''], 'made {r} the executive board.': ['Changed', 'Executive board', 'No', 'Yes'],
+    'changed photo quality from 85 to 80.': ['Changed', 'Photo quality', '85', '80'], 'turned on {r} for Testers and Diego Flores.': ['Changed', 'Visibility', 'Off', 'Testers, Diego Flores'], 'changed the database hours alert from 80% to 50% and 80%.': ['Changed', 'Database hours alert', '80%', '50% and 80%'],
+    'changed the app’s name from Rho Rho App to APO App.': ['Changed', 'App name', 'Rho Rho App', 'APO App'], 'changed two-step sign-in for admins from Optional to Off.': ['Changed', 'Admins', 'Optional', 'Off'], 'reset the password and two-step sign-in of {r}.': ['Reset', 'Password, two-step sign-in', '', ''],
+    'deleted {r} from stored files (4.2 MB).': ['Deleted', '', '', ''], 'changed their password.': ['Changed', 'Password', '', ''], 'turned off {r}.': ['Changed', 'Visibility', 'Everyone', 'Off'] };
+  var AU_SECRET = /^(Home address|Password|Password, two-step sign-in)$/; // changed, but the values are never kept
   var AU_DATES = ['Any time', 'Today', 'Last 7 days', 'Last 30 days', 'This term', 'Choose dates…'], AU_NOW = new Date('Mar 15, 2027 11:59 PM').getTime();
-  var AU_SORTS = [['date', 'Date', 'desc'], ['person', 'Person', 'asc'], ['type', 'Type', 'asc'], ['record', 'Record', 'asc']];
-  var AU_CLEAR = 'rsm:audit:q=|per=|typ=|when=|filtered=|nomatch=|om=|overlay=';
+  // The columns: key, header, width on desktop, first press of its sort ('' doesn't sort). Time and Action always show.
+  var AU_COLS = [['date', 'Time', 150, 'desc'], ['person', 'Person', 116, 'asc'], ['role', 'Role', 112, ''], ['action', 'Action', 88, 'asc'], ['type', 'Type', 118, 'asc'], ['record', 'Record', 150, 'asc'], ['field', 'Field', 150, ''], ['before', 'Before', 116, ''], ['after', 'After', 0, '']];
+  var AU_GROUPS = [['', 'None'], ['day', 'Day'], ['person', 'Person'], ['record', 'Record']];
+  var AU_CLEAR = 'rsm:audit:q=|per=|act=|typ=|when=|filtered=|nomatch=|om=|overlay=';
   function auAt(a) { return new Date(a[4].replace(/, (\d+:)/, ', 2027 $1')).getTime(); }
-  // st: q ; per, typ (names) ; when (an index of AU_DATES) ; sort, dir ; om (the open select) ; overlay: filter | sort
+  // st: q ; per, act, typ (names) ; when (an index of AU_DATES) ; sort, dir ; grp ; den: roomy ; cols (the optional columns shown, comma separated)
+  //     om (the open select) ; overlay: filter | view | sort | entry ; sel (the open entry's index)
   // Frames: st.filtered ; st.nomatch ; st.empty ; st.loading ; st.failed ; st.overlay: dates
   S.audit = function (ctx, st) {
     st = Object.assign({}, st || {});
-    var pick = function (v, list) { return v == null || v === '' ? '' : typeof v === 'string' && v.charAt(0) === ':' ? list[+v.slice(1)] : v; };
-    var d = isD(ctx), tab = !d && !isP(ctx), src = st.sys ? st.rows : AUDIT.concat(AUDIT_PR.filter(function (a) { return AUDIT.indexOf(a) < 0; }));
-    var nameOf = function (a) { return auditWho(a[0], 24)[1]; }, uniq = function (l) { return l.filter(function (x, i) { return l.indexOf(x) === i; }).sort(); };
-    var people = ['All people'].concat(uniq(src.map(nameOf))), types = ['All types'].concat(uniq(src.map(function (a) { return a[3]; })));
+    var d = isD(ctx), p = isP(ctx), sz = d ? null : 'lg', src = st.sys ? st.rows : AUDIT.concat(AUDIT_PR.filter(function (a) { return AUDIT.indexOf(a) < 0; }));
+    var part = function (a) { return AU_PARTS[a[1]] || ['Changed', '', '', '']; }, nameOf = function (a) { return auditWho(a[0], 24)[1]; };
+    var roleOf = function (a) { return a[0] === 'app' ? 'App' : a[0] === 'dev' ? 'Developer' : /^sys/.test(a[0]) ? 'System admin' : /^(pr|df|hp)$/.test(a[0]) ? 'Admin' : 'Member'; };
+    var val = { date: function (a) { return a[4]; }, person: nameOf, role: roleOf, action: function (a) { return part(a)[0]; }, type: function (a) { return a[3]; }, record: function (a) { return a[2]; }, field: function (a) { return part(a)[1]; }, before: function (a) { return part(a)[2]; }, after: function (a) { return part(a)[3]; } };
+    var uniq = function (l) { return l.filter(function (x, i) { return l.indexOf(x) === i; }).sort(); }, opts = function (all, k) { return [all].concat(uniq(src.map(val[k]))); };
+    var people = opts('All people', 'person'), acts = opts('All actions', 'action'), types = opts('All types', 'type');
+    var pick = function (v, list) { v = v == null || v === '' ? '' : typeof v === 'string' && v.charAt(0) === ':' ? list[+v.slice(1)] : v; return v === list[0] ? '' : v; };
     if (st.filtered || st.nomatch) { st.per = st.per || (st.sys ? 'Sam Okafor' : 'Priya Raman'); st.when = st.when || ':2'; }
     if (st.overlay === 'dates') st.when = ':5';
-    var per = pick(st.per, people), typ = pick(st.typ, types), when = pick(st.when, AU_DATES), q = (st.q || '').trim().toLowerCase();
-    if (per === people[0]) per = ''; if (typ === types[0]) typ = ''; if (when === AU_DATES[0]) when = '';
+    var per = pick(st.per, people), act = pick(st.act, acts), typ = pick(st.typ, types), when = pick(st.when, AU_DATES), q = (st.q || '').trim().toLowerCase();
     var days = { Today: 1, 'Last 7 days': 7, 'Last 30 days': 30 }[when], from = days ? AU_NOW - days * 864e5 : 0;
     var rows = st.nomatch ? [] : src.filter(function (a) {
-      return (!per || nameOf(a) === per) && (!typ || a[3] === typ) && auAt(a) >= from && (!q || (nameOf(a) + ' ' + a[1].replace('{r}', a[2]) + ' ' + a[2] + ' ' + a[3]).toLowerCase().indexOf(q) >= 0);
+      return (!per || nameOf(a) === per) && (!act || val.action(a) === act) && (!typ || a[3] === typ) && auAt(a) >= from && (!q || Object.keys(val).map(function (k) { return val[k](a); }).join(' ').toLowerCase().indexOf(q) >= 0);
     });
-    var sort = st.sort || 'date', dir = st.dir || (sort === 'date' ? 'desc' : 'asc'), key = { person: nameOf, type: function (a) { return a[3]; }, record: function (a) { return a[2]; } }[sort];
-    // Rows with the same person, type or record stay newest first.
-    rows.sort(function (a, b) { var t = auAt(b) - auAt(a); if (!key) return dir === 'desc' ? t : -t; var c = key(a).localeCompare(key(b)); return (dir === 'asc' ? c : -c) || t; });
-    var nf = (per ? 1 : 0) + (typ ? 1 : 0) + (when ? 1 : 0), any = nf || q, total = any ? rows.length : st.sys ? 64 : 2184;
-    var head = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Audit log' + (st.testers ? ' ' + U.lbl('', 'Testing') : '') + '</h1><div class="ph-sub">' + (st.sys ? 'Every change to the app’s settings, feature switches, admins, system admins and stored files. Times are Pacific time. Changes inside the chapter are in the chapter’s own audit log.' : 'Every change in HQ. Times are Pacific time.') + '</div></div></div>';
-    var sel = function (k, aria, list, cur, w) { return U.selectBtn({ value: cur || list[0], aria: aria, options: list, cur: cur || list[0], open: st.om === k, act: 'rsm:audit:om=' + (st.om === k ? '' : k), pick: 'rsm:audit:om=|overlay=' + (d ? '' : 'filter') + '|filtered=|nomatch=|' + k + '=', cls: d ? w : '', wrapStyle: d ? '' : 'display:block' }); };
-    var fPer = sel('per', 'Person', people, per, 'ad-f1'), fTyp = sel('typ', 'Type', types, typ, 'ad-f2'), fWhen = sel('when', 'Dates', AU_DATES, when, 'ad-f3');
+    var sort = st.sort || 'date', dir = st.dir || (sort === 'date' ? 'desc' : 'asc'), grp = st.grp || '', dayOf = function (a) { return a[4].split(',')[0]; };
+    // Rows with the same value stay newest first. Grouped, the groups come in the order of their newest change.
+    rows.sort(function (a, b) { var t = auAt(b) - auAt(a); if (sort === 'date') return dir === 'desc' ? t : -t; var c = val[sort](a).localeCompare(val[sort](b)); return (dir === 'asc' ? c : -c) || t; });
+    var gkey = grp === 'day' ? dayOf : grp ? val[grp] : null, groups = gkey ? rows.map(gkey).filter(function (x, i, l) { return l.indexOf(x) === i; }).map(function (g) { return [g, rows.filter(function (a) { return gkey(a) === g; })]; }) : [['', rows]];
+    rows = [].concat.apply([], groups.map(function (g) { return g[1]; }));
+    var nf = [per, act, typ, when].filter(Boolean).length, any = nf || q, total = any ? rows.length : st.sys ? 64 : 2184;
+    var csv = p ? U.btn('', { v: 'icon', icon: 'download', aria: 'Download CSV', size: 'lg', act: 'toast:Downloaded audit-log-2027-03-15.csv.' }) : U.btn('Download CSV', { icon: 'download', size: 'lg', act: 'toast:Downloaded audit-log-2027-03-15.csv.' });
+    var head = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Audit log' + (st.testers ? ' ' + U.lbl('', 'Testing') : '') + '</h1><div class="ph-sub">' + (st.sys ? 'Changes to settings, feature switches, admins, system admins and stored files. The chapter’s own changes are in its audit log.' : 'Every change in HQ.') + ' Pacific time.</div></div>' + (st.empty || st.failed ? '' : csv) + '</div>';
+    var sel = function (k, aria, list, cur) { return U.selectBtn({ value: cur || list[0], aria: aria, options: list, cur: cur || list[0], open: st.om === k, act: 'rsm:audit:om=' + (st.om === k ? '' : k), pick: 'rsm:audit:om=|overlay=' + (d ? '' : 'filter') + '|filtered=|nomatch=|' + k + '=', cls: d ? 'au-sel' : '', wrapStyle: d ? '' : 'display:block' }); };
+    var fPer = sel('per', 'Person', people, per), fAct = sel('act', 'Action', acts, act), fTyp = sel('typ', 'Type', types, typ), fWhen = sel('when', 'Dates', AU_DATES, when);
     var range = when === AU_DATES[5] ? [['From', 'Mar 1, 2027'], ['To', 'Mar 15, 2027']] : null;
-    var search = U.input({ icon: 'search', ph: 'Search changes', aria: 'Search changes', value: st.q || '', live: !!ctx.demo, id: st.sys ? 'au-qs' : 'au-q', clear: !!st.q, clearAct: 'rsm:audit:q=' });
-    var sOpen = st.overlay === 'sort', sortItems = AU_SORTS.map(function (x) { var on = x[0] === sort, next = on ? (dir === 'asc' ? 'desc' : 'asc') : x[2]; return '<a href="#" class="menu-item" role="menuitemradio" aria-checked="' + on + '" data-act="rsm:audit:sort=' + x[0] + '|dir=' + next + '|overlay="><span class="sel-ck">' + (on ? I('check', 16) : '') + '</span><span>' + x[1] + '</span>' + (on ? I(dir === 'asc' ? 'arrow-up' : 'arrow-down', 16, 'cm-dir') : '') + '</a>'; }).join('');
+    var search = U.input({ icon: 'search', ph: d ? 'Search' : 'Search changes', aria: 'Search changes', value: st.q || '', live: !!ctx.demo, id: st.sys ? 'au-qs' : 'au-q', clear: !!st.q, clearAct: 'rsm:audit:q=' });
+    // View: how the table is laid out, never which entries are in it (that's the filters). Kept for each person.
+    var shown = (st.cols == null || st.cols === '' ? 'person,record,field,before,after' : st.cols).split(','), on = function (k) { return k === 'date' || k === 'action' || shown.indexOf(k) >= 0; };
+    var roomy = st.den === 'roomy', vOpen = st.overlay === 'view', keep = '|overlay=view';
+    var mi = function (t, sel1, a, role) { return '<a href="#" class="menu-item" role="' + role + '" aria-checked="' + sel1 + '" data-act="rsm:audit:' + a + keep + '"><span class="sel-ck">' + (sel1 ? I('check', 16) : '') + '</span><span>' + t + '</span></a>'; };
+    var viewMenu = (d ? '<div class="menu-h">Row height</div>' + mi('Compact', !roomy, 'den=', 'menuitemradio') + mi('Comfortable', roomy, 'den=roomy', 'menuitemradio') + '<div class="menu-div"></div>' : '') + '<div class="menu-h">Group by</div>' + AU_GROUPS.map(function (g) { return mi(g[1], grp === g[0], 'grp=' + g[0], 'menuitemradio'); }).join('') +
+      '<div class="menu-div"></div><div class="menu-h">Columns</div>' + AU_COLS.filter(function (c) { return c[0] !== 'date' && c[0] !== 'action' && (d || !/^(before|after|role|type)$/.test(c[0])); }).map(function (c) { var next = on(c[0]) ? shown.filter(function (x) { return x !== c[0]; }) : shown.concat(c[0]); return mi(c[1], on(c[0]), 'cols=' + (next.join(',') || 'none'), 'menuitemcheckbox'); }).join('');
+    var view = '<span class="menu-anchor r au-view">' + U.btn('View', { icon: 'columns-3', size: d ? null : 'lg', act: 'rsm:audit:overlay=' + (vOpen ? '' : 'view') + '|om=' }) + (vOpen ? '<div class="popover menu open-in au-vmenu" role="menu" aria-label="View">' + viewMenu + '</div>' : '') + '</span>';
     var chip = function (k, v, a) { return '<button type="button" class="chip" aria-label="Remove filter: ' + esc(k + ' ' + v) + '" data-act="rsm:audit:filtered=|nomatch=|' + a + '=">' + k + ' <b>' + esc(v) + '</b>' + I('x', 16) + '</button>'; };
-    var filters = d ? '<div class="ad-filters"><div class="ad-f0">' + search + '</div>' + fPer + fTyp + fWhen + (range ? range.map(function (x) { return U.input({ value: x[1], aria: x[0], style: 'width:140px;flex:none' }); }).join('') : '') + (any ? '<a href="#" data-act="' + AU_CLEAR + '">Clear filters</a>' : '') + '</div>'
-      : '<div class="searchrow sf-search">' + search + U.btn('', { v: 'icon', icon: 'arrow-up-down', aria: 'Sort', size: 'lg', cls: 'cm-ib', act: 'rsm:audit:overlay=' + (sOpen ? '' : 'sort') }) + '<button type="button" class="btn lg" aria-haspopup="dialog" data-act="rsm:audit:overlay=filter|om=">' + I('sliders-horizontal', 16) + '<span class="lt">Filter</span>' + (nf ? U.counter(nf) : '') + '</button></div>' +
-        (nf ? '<div class="chips">' + (per ? chip('Person', per, 'per') : '') + (typ ? chip('Type', typ, 'typ') : '') + (when ? chip('Dates', range ? 'Mar 1 to Mar 15' : when, 'when') : '') + '<a href="#" data-act="' + AU_CLEAR + '">Clear filters</a></div>' : '');
-    // A record opens its own page (a member's profile, the event, the term…).
+    var sBtn = p ? U.btn('', { v: 'icon', icon: 'arrow-up-down', aria: 'Sort', size: 'lg', cls: 'cm-ib', act: 'rsm:audit:overlay=sort' }) : view;
+    var filters = d ? '<div class="ad-filters au-bar"><div class="ad-f0">' + search + '</div>' + fPer + fAct + fTyp + fWhen + view + '</div>' + (range ? '<div class="ad-filters au-range">' + range.map(function (x) { return '<span class="t-small muted">' + x[0] + '</span>' + U.input({ value: x[1], aria: x[0], style: 'width:140px;flex:none' }); }).join('') + '</div>' : '')
+      : '<div class="searchrow sf-search">' + search + sBtn + '<button type="button" class="btn lg" aria-haspopup="dialog" data-act="rsm:audit:overlay=filter|om=">' + I('sliders-horizontal', 16) + '<span class="lt">Filter</span>' + (nf ? U.counter(nf) : '') + '</button></div>' +
+        (nf ? '<div class="chips">' + (per ? chip('Person', per, 'per') : '') + (act ? chip('Action', act, 'act') : '') + (typ ? chip('Type', typ, 'typ') : '') + (when ? chip('Dates', range ? 'Mar 1 to Mar 15' : when, 'when') : '') + '<a href="#" data-act="' + AU_CLEAR + '">Clear filters</a></div>' : '');
+    var count = '<div class="au-count t-small muted" role="status">' + (st.loading ? 'Loading…' : total.toLocaleString('en-US') + (total === 1 ? ' change' : ' changes') + (any ? ' match' + (total === 1 ? 'es' : '') + ' · <a href="#" data-act="' + AU_CLEAR + '">Clear filters</a>' : '')) + '</div>';
+    // A record opens its own page (a member's profile, the event, the term…), from the entry.
     var recGo = function (a) { if (st.sys) return a[7]; var m = (D.members || []).filter(function (x) { return U.name(x) === a[2]; })[0]; return a[3] === 'Member' && m ? 'profile:' + m.id : AUDIT_GO[a[3]] || 'home'; };
-    var linkR = function (a) { return a[6] ? '<span>' + esc(a[2]) + '</span>' : '<a href="#" data-go="' + recGo(a) + '">' + esc(a[2]) + '</a>'; };
+    var cur = st.overlay === 'entry' ? src[+st.sel || 0] : null, open = function (a) { return 'rsm:audit:overlay=entry|om=|sel=' + src.indexOf(a); };
     var body;
     if (st.failed) body = failFlash(ctx);
-    else if (st.empty || !rows.length) body = U.box({ body: st.empty ? U.emptyRow('Nothing has been recorded yet.') : U.empty({ icon: 'search', title: 'No changes match', text: 'Try another word, or fewer filters.', btn: U.btn('Clear filters', { size: bsz(ctx), act: AU_CLEAR }) }) });
-    else if (d) {
-      var th = function (k, label, w) { var x = AU_SORTS.filter(function (y) { return y[0] === k; })[0], on = sort === k; return '<th' + (w ? ' style="width:' + w + 'px"' : '') + ' aria-sort="' + (on ? (dir === 'asc' ? 'ascending' : 'descending') : 'none') + '"><button class="sort' + (on ? ' on' : '') + '" type="button" data-act="rsm:audit:sort=' + k + '|dir=' + (on ? (dir === 'asc' ? 'desc' : 'asc') : x[2]) + '">' + label + ' ' + I(on ? (dir === 'asc' ? 'arrow-up' : 'arrow-down') : 'arrow-up-down', 16) + '</button></th>'; };
-      var tr = st.loading ? [1, 2, 3, 4, 5].map(function (i) { return '<tr>' + Array(6).join('<td><span class="skel" style="width:' + [85, 60, 75, 55, 70][i - 1] + '%"></span></td>') + '</tr>'; }).join('')
-        : rows.map(function (a) { var w = auditTag(st, a[0], 24), gone = a[6] ? ', deleted' : ''; return '<tr><td class="nw tnum">' + a[4] + '</td><td><span class="who">' + w[0] + '<span class="nw">' + esc(w[1]) + (w[2] ? ' <span class="t-small muted">' + w[2] + '</span>' : '') + '</span></span></td>' + '<td class="nw">' + esc(a[3]) + gone + '</td>' + '<td>' + esc(a[1].charAt(0).toUpperCase() + a[1].slice(1)).replace('{r}', esc(a[2])) + '</td><td>' + linkR(a) + '</td></tr>'; }).join('');
-      body = U.box({ body: '<div class="tbl-wrap"><table class="tbl ad-audit"><thead><tr>' + th('date', 'Date', 150) + th('person', 'Person', 180) + th('type', 'Type', 140) + '<th>Change</th>' + th('record', 'Record', 190) + '</tr></thead><tbody>' + tr + '</tbody></table></div>' }) +
-        (st.loading ? '' : U.pager({ total: total, noAll: true }));
+    else if (st.empty || !rows.length && !st.loading) body = U.box({ body: st.empty ? U.emptyRow('Nothing has been recorded yet.') : U.empty({ icon: 'search', title: 'No changes match', text: 'Try another word, or fewer filters.', btn: U.btn('Clear filters', { size: bsz(ctx), act: AU_CLEAR }) }) });
+    else if (!p) {
+      var cols = AU_COLS.filter(function (c) { return on(c[0]) && c[0] !== grp && (d || !/^(before|after|role|type)$/.test(c[0])); });
+      var th = function (c) { var x = c[0], o = sort === x, cw = c === cols[cols.length - 1] ? 0 : d ? c[2] : { date: 158, person: 112, action: 92, record: 130 }[x], w = cw ? ' style="width:' + cw + 'px"' : ''; if (!c[3]) return '<th' + w + '>' + c[1] + '</th>'; return '<th' + w + ' aria-sort="' + (o ? (dir === 'asc' ? 'ascending' : 'descending') : 'none') + '"><button class="sort' + (o ? ' on' : '') + '" type="button" data-act="rsm:audit:sort=' + x + '|dir=' + (o ? (dir === 'asc' ? 'desc' : 'asc') : c[3]) + '">' + c[1] + ' ' + I(o ? (dir === 'asc' ? 'arrow-up' : 'arrow-down') : 'arrow-up-down', 16) + '</button></th>'; };
+      var tr = function (a) { return '<tr class="link' + (a === cur ? ' dp-on' : '') + '" data-act="' + open(a) + '">' + cols.map(function (c) { var v = esc(val[c[0]](a)); return '<td' + (c[0] === 'date' ? ' class="tnum"' : '') + ' title="' + v + '">' + (c[0] === 'date' ? '<a href="#" class="au-open" data-act="' + open(a) + '">' + v + '</a>' : c[0] === 'before' ? '<span class="muted">' + v + '</span>' : v) + '</td>'; }).join('') + '</tr>'; };
+      var tb = st.loading ? [1, 2, 3, 4, 5, 6, 7, 8].map(function (i) { return '<tr>' + Array(cols.length + 1).join('<td><span class="skel" style="width:' + [85, 60, 75, 55, 70, 80, 65, 50][i - 1] + '%"></span></td>') + '</tr>'; }).join('')
+        : groups.map(function (g) { return (gkey ? '<tr class="au-grp"><th scope="rowgroup" colspan="' + cols.length + '">' + esc(g[0]) + ' ' + U.counter(g[1].length) + '</th></tr>' : '') + g[1].map(tr).join(''); }).join('');
+      body = count + U.box({ body: '<div class="tbl-wrap"><table class="tbl au-tbl' + (d && !roomy ? ' compact' : '') + '"><thead><tr>' + cols.map(th).join('') + '</tr></thead><tbody>' + tb + '</tbody></table></div>' }) + (st.loading ? '' : U.pager({ total: total, noAll: true }));
     } else {
-      body = U.box({ body: st.loading ? U.skelRows(3) : rows.map(function (a) {
-        // The whole row links to the record (a 44px target); the record's name is plain 600 text. A deleted record's row isn't a link.
-        var w = auditTag(st, a[0], 32), tag = a[6] ? 'div' : 'a';
-        return '<' + tag + ' class="row' + (a[6] ? '' : ' row-link') + '"' + (a[6] ? '' : ' href="#" data-go="' + recGo(a) + '"') + '>' + w[0] + '<div class="row-main"><div><b>' + esc(w[1]) + '</b>' + (w[2] ? ', ' + w[2].toLowerCase() + ',' : '') + ' ' + esc(a[1]).replace('{r}', '<b>' + esc(a[2]) + '</b>') + '</div><div class="row-meta">' + a[4] + ' · ' + esc(a[3]) + (a[6] ? ', deleted' : '') + '</div></div>' + (a[6] ? '' : I('chevron-right', 16, 'chev')) + '</' + tag + '>';
+      // Phones: two lines a row, what changed and then who and when. The entry holds the rest.
+      body = count + U.box({ body: st.loading ? U.skelRows(5) : rows.map(function (a) { var x = part(a);
+        return '<a class="row row-link au-row" href="#" data-act="' + open(a) + '"><div class="row-main"><div class="row-title">' + esc(a[2] + (x[1] ? ': ' + x[1] : '')) + '</div><div class="row-meta au-val">' + esc(x[0]) + (x[2] || x[3] ? ': ' + (x[2] ? esc(x[2]) + ' → ' : '') + '<b>' + esc(x[3]) + '</b>' : '') + '</div><div class="row-meta">' + esc(nameOf(a)) + ' · ' + a[4] + '</div></div>' + I('chevron-right', 16, 'chev') + '</a>';
       }).join('') }) + (st.loading ? '' : U.showMore({ shown: Math.min(50, total), total: total }));
     }
-    var overlay = '', box = function (o) { return tab ? SCR.dialog(ctx, o) : SCR.sheet(ctx, o); };
-    if (!d && sOpen) overlay = box({ title: 'Sort', body: '<div role="menu" aria-label="Sort changes">' + sortItems + '</div>' });
+    var overlay = '', box = function (o) { return !p ? SCR.dialog(ctx, o) : SCR.sheet(ctx, o); };
+    if (cur) {
+      var x = part(cur), n = rows.indexOf(cur), secret = AU_SECRET.test(x[1]), fact = function (k, v) { return v ? '<div class="sum-row"><span class="k">' + k + '</span><span class="au-fv">' + v + '</span></div>' : ''; };
+      var none = '<span class="muted">Not kept, to protect it</span>', earlier = src.filter(function (a) { return a !== cur && a[2] === cur[2]; });
+      var info = U.box({ body: fact('Time', cur[4].replace(/, (\d+:\d+)/, ', 2027, $1:08') + (auAt(cur) < new Date('Mar 14, 2027 2:00 AM').getTime() ? ' PST' : ' PDT')) + fact('Person', esc(nameOf(cur))) + fact('Role', roleOf(cur)) + fact('Action', x[0]) + fact('Type', esc(cur[3])) + fact('Record', cur[6] ? esc(cur[2]) + ' <span class="muted">(deleted)</span>' : '<a href="#" data-go="' + recGo(cur) + '">' + esc(cur[2]) + '</a>') + fact('Field', esc(x[1])) +
+        (secret ? fact('Before', none) + fact('After', none) : fact('Before', esc(x[2])) + fact('After', x[3] ? '<b>' + esc(x[3]) + '</b>' : '')) + fact('Entry ID', '<span class="t-mono">au_' + (8412 - src.indexOf(cur)) + '</span>') });
+      var hist = '<div style="height:16px"></div>' + U.box({ title: 'Other changes to ' + cur[2], body: earlier.length ? earlier.map(function (a) { var y = part(a); return U.row({ title: esc(y[0] + (y[1] ? ': ' + y[1] : '')), meta: esc(nameOf(a)) + ' · ' + a[4], link: true, act: open(a) }); }).join('') : U.emptyRow('None.') });
+      var foot = U.btn('Filter by person', { size: sz, act: 'rsm:audit:overlay=|filtered=|per=' + nameOf(cur) }) + U.btn('Filter by record', { size: sz, act: 'rsm:audit:overlay=|q=' + cur[2] });
+      var eb = '<h2 class="t-section" style="margin-bottom:12px">' + esc(x[0] + ' ' + cur[2] + (x[1] ? ': ' + x[1] : '')) + '</h2>' + info + hist;
+      overlay = p ? SCR.sheet(ctx, { title: 'Change', body: eb, foot: foot, stack: true }) : SCR.detailsPanel(ctx, { title: 'Change', body: eb, foot: foot, beside: true, pos: n >= 0 ? (n + 1) + ' of ' + total.toLocaleString('en-US') : '', first: n <= 0, last: n >= rows.length - 1, prevAct: n > 0 ? open(rows[n - 1]) : '', nextAct: n < rows.length - 1 ? open(rows[n + 1]) : '' });
+    }
+    if (vOpen) overlay = '<div class="backdrop clear" data-act="close-overlay"></div>';
+    if (p && st.overlay === 'sort') overlay = SCR.sheet(ctx, { title: 'Sort', body: '<div role="menu" aria-label="Sort changes">' + AU_COLS.filter(function (c) { return c[3]; }).map(function (c) { var o = c[0] === sort; return '<a href="#" class="menu-item" role="menuitemradio" aria-checked="' + o + '" data-act="rsm:audit:sort=' + c[0] + '|dir=' + (o ? (dir === 'asc' ? 'desc' : 'asc') : c[3]) + '|overlay="><span class="sel-ck">' + (o ? I('check', 16) : '') + '</span><span>' + c[1] + '</span>' + (o ? I(dir === 'asc' ? 'arrow-up' : 'arrow-down', 16, 'cm-dir') : '') + '</a>'; }).join('') + '</div>' });
     if (!d && (st.overlay === 'filter' || st.overlay === 'dates')) {
       var fl = function (label, c) { return '<div class="field"><div class="f-label">' + label + '</div>' + c + '</div>'; };
-      var inner = fl('Person', fPer) + fl('Type', fTyp) + fl('Dates', fWhen) + (range ? '<div class="ad-dates" style="margin-top:16px">' + range.map(function (x) { return U.field({ label: x[0], inp: { value: x[1] } }); }).join('') + '</div>' : '');
+      var inner = fl('Person', fPer) + fl('Action', fAct) + fl('Type', fTyp) + fl('Dates', fWhen) + (range ? '<div class="ad-dates" style="margin-top:16px">' + range.map(function (y) { return U.field({ label: y[0], inp: { value: y[1] } }); }).join('') + '</div>' : '');
       overlay = box({ title: 'Filter the audit log', body: '<div class="ad-dlgform">' + inner + '</div>', foot: U.btn('Clear all', { v: 'invisible', size: 'lg', act: AU_CLEAR }) + U.btn('Show ' + total.toLocaleString('en-US') + (total === 1 ? ' change' : ' changes'), { v: 'primary', size: 'lg', cls: 'grow', act: 'rsm:audit:overlay=|om=', attrs: { style: 'flex:1' } }) });
     }
     return { nav: 'audit', width: d ? 'wide' : '', body: head + filters + body, overlay: overlay, toast: st.toast };
@@ -722,7 +756,7 @@
     var grid = broken + (isD(ctx) && recent ? '<div class="ad-syscols">' + limitBox + recent + '</div>' : '<div class="stack">' + limitBox + recent + '</div>');
     // A backup that ran is a fact in the line under the title; one that didn't is a problem above it.
     var bk = st.overdue ? '' : st.firstDay ? ' No backup yet: the first one runs tonight at 3:00 AM.' : ' Last backup 6 hours ago.';
-    return { sys: sysadmin, nav: 'system', body: '<h1 class="t-page ad-syst">System</h1>' + (summary ? '<div class="ad-sum">' + summary + '</div>' : '') + '<p class="t-small muted" style="margin:4px 0 16px">Checked at 9:41 AM.' + bk + ' <a href="#" data-act="toast:Read again.">Refresh</a></p>' + grid, banner: !sysadmin && gb && gb !== 'limit' ? gWarn(gd ? 'down' : gb === 'unread' ? 'sendunread' : gb === 'blocked' ? 'blocked' : 'send') : !sysadmin && st.jobsStopped ? gWarn('late') : !sysadmin && st.push && st.push !== 'some' ? gWarn(st.push === 'refused' ? 'pushsome' : 'push') : '', toast: st.toast };
+    return { sys: sysadmin, nav: 'system', body: '<div class="ph ad-sysh"><div style="flex:1;min-width:0"><h1 class="t-page">System</h1><div class="ph-sub" role="status">Checked at ' + (st.readAt || '9:41 AM') + '.' + bk + '</div></div>' + (isP(ctx) ? U.btn('', { v: 'icon', icon: 'rotate-ccw', aria: st.reading ? 'Refreshing' : 'Refresh', size: 'lg', loading: st.reading, act: sysadmin ? 'sa:refresh' : 'toast:Refreshed.' }) : U.btn('Refresh', { size: 'lg', icon: 'rotate-ccw', loading: st.reading, loadingText: 'Refreshing…', act: sysadmin ? 'sa:refresh' : 'toast:Refreshed.' })) + '</div>' + (summary ? '<div class="ad-sum">' + summary + '</div>' : '') + (st.start || '') + (summary || st.start ? '' : '<div style="height:16px"></div>') + grid, banner: !sysadmin && gb && gb !== 'limit' ? gWarn(gd ? 'down' : gb === 'unread' ? 'sendunread' : gb === 'blocked' ? 'blocked' : 'send') : !sysadmin && st.jobsStopped ? gWarn('late') : !sysadmin && st.push && st.push !== 'some' ? gWarn(st.push === 'refused' ? 'pushsome' : 'push') : '', toast: st.toast };
   };
 
   /* ================= System admin: Settings › Alerts, Uploads, Two-step sign-in, Messages (js/sysadmin.js puts them in its Settings) ================= */

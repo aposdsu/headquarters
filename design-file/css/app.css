@@ -1420,8 +1420,19 @@
 .app-ui.sz-desktop .ad-filters .inp { height: 32px; }
 .app-ui .ad-f0 { flex: 1 1 220px; max-width: 320px; } .app-ui .ad-f1 { width: 180px; } .app-ui .ad-f2 { width: 160px; } .app-ui .ad-f3 { width: 150px; }
 .app-ui .ad-filters + .chips { margin: -4px 0 16px; }
-.app-ui .ad-audit td { vertical-align: top; padding-top: 12px; padding-bottom: 12px; height: auto; }
-.app-ui .ad-audit .who { white-space: nowrap; }
+.app-ui .au-bar .sel-anchor { position: relative; } .app-ui .au-sel { width: 122px; } .app-ui .au-bar .au-view { margin-left: auto; } .app-ui .au-range { margin-top: -8px; }
+.app-ui .au-bar .sel-menu, .app-ui .au-vmenu { max-height: 460px; overflow-y: auto; } .app-ui .au-vmenu { width: 208px; }
+.app-ui .au-count { margin: 0 0 8px; }
+/* The audit log's table: one line a row, one kind of data a column; what's cut short is whole in the entry and on hover. */
+.app-ui .au-tbl { table-layout: fixed; }
+.app-ui .au-tbl th, .app-ui .au-tbl td { padding-left: 12px; padding-right: 12px; }
+.app-ui .au-tbl td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-ui .au-tbl.compact th, .app-ui .au-tbl.compact td { height: 32px; padding-top: 0; padding-bottom: 0; }
+.app-ui .au-tbl .au-open { color: inherit; text-decoration: none; }
+.app-ui .au-tbl .au-grp th { position: static; height: 32px; color: var(--fg-default); border-top: 1px solid var(--border-default); }
+.app-ui .au-fv { text-align: right; overflow-wrap: anywhere; }
+.app-ui .au-row .au-val { color: var(--fg-default); }
+.app-ui .dpanel.beside { box-shadow: -8px 0 24px rgba(31,35,40,.12); }
 .app-ui .ad-sw td { vertical-align: middle; height: auto; padding-top: 10px; padding-bottom: 10px; }
 .app-ui .ad-more { display: flex; justify-content: center; margin-top: 16px; }
 .app-ui .ta.ad-ta { min-height: calc(var(--lh-input) * 5 + 16px); white-space: normal; }

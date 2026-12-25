@@ -113,14 +113,10 @@
     var own = rsOf('system'); for (var k0 in own) st[k0] = own[k0]; st.member = false; st.newCopy = fresh(); if (r.firstDay) { st.clean = true; st.firstDay = true; } // nothing stored yet, so no file lacks a record
     // A new copy has used almost nothing: a few compute hours, no email or jobs today, storage near empty, no backup yet.
     if (fresh()) D.meters[0].items = [{ name: 'Database hours', state: 'ok', pct: 2, fig: '1.6 of 100 hours', note: 'Resets Apr 1', aria: 'Database hours, 1.6 of 100 used, within limit' }, { name: 'Data transfer', state: 'ok', pct: 0, fig: '0.02 of 5 GB', note: 'Resets Apr 1', aria: 'Data transfer, 0.02 of 5 GB used, within limit' }];
-    if (!fresh()) st.recent = recentBox(ctx);
-    try { p = reuse(SCR.S.system(ctx, st)); } finally { D.meters[0].items = keep; }
     // The numbers are read once, when the page opens: no timer, so it never wakes the database by itself.
-    var at = r.readAt || '9:41 AM';
-    p.body = p.body.replace(/<p class="t-small muted" style="margin:4px 0 16px">Checked at 9:41 AM\.([\s\S]*?) <a[\s\S]*?<\/p>/,
-      '<div class="sam-asof"><span class="t-small muted" role="status">Checked at ' + at + '.$1</span>' + U.btn(r.reading ? 'Refreshing…' : 'Refresh', { size: 'sm', icon: 'rotate-ccw', loading: r.reading, loadingText: 'Refreshing…', act: 'sa:refresh' }) + '</div>');
-    // Get started sits under the header (the title and the "Usage numbers as of" line), above the meters.
-    if (fresh()) { var ae = p.body.indexOf('<div class="sam-asof">'), ce = ae < 0 ? -1 : p.body.indexOf('</div>', p.body.indexOf('</button>', ae)); if (ce > 0) p.body = p.body.slice(0, ce + 6) + getStarted(ctx) + p.body.slice(ce + 6); }
+    st.readAt = r.readAt; st.reading = r.reading;
+    if (fresh()) st.start = getStarted(ctx); else st.recent = recentBox(ctx);
+    try { p = reuse(SCR.S.system(ctx, st)); } finally { D.meters[0].items = keep; }
     return wrap(ctx, p, 'sam:system');
   }
   // The latest changes to the app itself: when something breaks, what changed last is the first thing to rule out.
@@ -765,7 +761,7 @@
       case 'wrong2': r.wrongNext = true; h.toast('The next code you confirm is wrong, to show it.'); h.render(); return true;
       case 'done': r.overlay = null; h.toast(a); h.render(); return true;
       case 'back': r.overlay = null; h.go('sam:set.account', { force: true }); h.toast(a); return true;
-      case 'refresh': r.reading = true; h.render(); setTimeout(function () { r.reading = false; r.readAt = '9:52 AM'; h.toast('Usage numbers refreshed.'); h.render(); }, 900); return true;
+      case 'refresh': r.reading = true; h.render(); setTimeout(function () { r.reading = false; r.readAt = '9:52 AM'; h.render(); }, 900); return true;
       case 'f': r.f = a; h.render(); return true;
       case 'fmenu': r.fmenu = !r.fmenu; h.render(); return true;
       case 'fpick': r.f = ['all', 'off', 'some', 'on'][+a] || 'all'; r.fmenu = false; h.render(); return true;
@@ -836,7 +832,6 @@
     '.app-ui .sam-letter{display:inline-flex;align-items:center;justify-content:center;width:var(--s);height:var(--s);color:#fff;font-weight:600;line-height:1;background:var(--chapter,#003087);border-radius:calc(var(--s)*0.21)}',
     '.app-ui .sam-logo{display:inline-flex;flex:none;width:var(--s);height:var(--s)}.app-ui .sam-logo svg,.app-ui .sam-logo>*{width:100%;height:100%}',
     '.app-ui .ad-clear{display:flex;gap:8px;align-items:flex-start}.app-ui .ad-clear>svg{color:var(--success-fg);margin-top:2px;flex:none}.app-ui .ad-look li+li{margin-top:12px}.app-ui .ad-broken{margin-bottom:24px}',
-    '.app-ui .sam-asof{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:4px 0 16px}',
     '.app-ui .sam-svcl{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:8px}.app-ui.sz-phone .sam-svcl a,.app-ui.sz-tablet .sam-svcl a{display:inline-flex;align-items:center;min-height:44px}.app-ui.sz-phone .sam-svcl,.app-ui.sz-tablet .sam-svcl{margin-top:0}',
     '.app-ui .sam-rt{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}',
     '.app-ui .sam-fsbar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 16px;margin:0 0 16px}.app-ui .sam-q{flex:1 1 280px;max-width:420px}.app-ui .sam-ftabs{flex:1 1 auto}',

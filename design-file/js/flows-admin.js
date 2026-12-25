@@ -289,12 +289,13 @@
         { label: 'Testing label', steps: [st('reports-testers', {}, 'A Testing label', 'Reports, on for some people only, has it after its title. Nav items get no label.', null, null, D)] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-audit', title: 'Reading the audit log', who: ['Admin'], ref: 'Audit log',
-      intro: 'Every change in HQ, newest first, in the chapter’s time zone. The log only reads: the record link opens the record.',
+      intro: 'Every change in HQ, in the chapter’s time zone: find one, read it against the others, and follow a person or a record through the rest. The log only reads.',
       lanes: [
         { label: 'Filtering', steps: [
-          st('audit', {}, 'Audit log', 'Date, person, change and record.', 'Picks Priya Raman in Person and Last 7 days in Dates', null, d('au')),
+          st('audit', {}, 'Audit log', 'One line an entry, one kind of data a column.', 'Picks Priya Raman in Person and Last 7 days in Dates', null, d('au')),
           st('audit', { filtered: true }, 'Filtered', 'Only what Priya changed, newest first.', 'Taps <b>Clear filters</b>', 'Clear filters', D),
           st('audit', {}, 'Every change', null, null, null, D)] },
+        { label: 'Reading one entry', from: 'au', act: 'Taps a row', steps: [st('audit', { overlay: 'entry', sel: 0 }, 'The entry', 'All of it, beside the list, with the other changes to the same record.', 'Taps <b>Filter by record</b>', 'Filter by record', D), st('audit', { q: 'Fall 2027' }, 'Every change to Fall 2027', null, null, null, D)] },
         { label: 'Choosing dates', from: 'au', act: 'Picks <b>Choose dates…</b> in Dates', steps: [st('audit', { overlay: 'dates' }, 'Choose dates', null, 'Taps <b>Show changes</b>', 'Show changes', D)] },
         { label: 'Nothing matches', from: 'au', act: 'Sets filters', steps: [st('audit', { nomatch: true }, 'Nothing matches these filters', null, 'Taps <b>Clear filters</b>', 'Clear filters', D), st('audit', {}, 'Every change', null, null, null, D)] },
         { label: 'The page didn’t load', steps: [st('audit', { failed: true }, 'Failed to load', null, 'Taps <b>Try again</b>', 'Try again', D), st('audit', { loading: true }, 'Loading', null, null, null, D), st('audit', {}, 'Loaded', null, null, null, D)] },
