@@ -21,6 +21,7 @@ import {
   Banknote,
   Settings,
   Shield,
+  Upload,
   Users,
 } from "lucide-react";
 import Link from "next/link";
@@ -44,6 +45,7 @@ const GROUP_ICONS = {
   settings: Settings,
   "panel-left": PanelLeft,
   "link-2": Link2,
+  upload: Upload,
   users: Users,
   "id-card": IdCard,
   "calendar-range": CalendarRange,
