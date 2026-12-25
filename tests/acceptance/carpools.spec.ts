@@ -23,7 +23,7 @@ import { answerDiscard, expectNoDialog } from "./discard-helpers";
 //
 // What the tests expect that the design gives no exact accessible name for:
 // - the event page's row is a link whose name starts with "Carpools";
-// - the "…" icon button on the driver's own box is named "Car options";
+// - the "…" icon button on the driver's own box is named "Options for your car";
 // - the sheet or dialog is a role "dialog" named "Offer to drive", with the
 //   fields "Seats for riders", "Leaving from" and "Leaving at".
 
@@ -174,7 +174,7 @@ test("Confirm once an event is cancelled its Carpools page shows the cars, says 
         ),
       ).toBeVisible();
       await expect(MAIN(p.page).getByText(`${d.name}'s car`)).toBeVisible();
-      for (const name of ["Offer to drive", "Take a seat", "Car options"]) {
+      for (const name of ["Offer to drive", "Take a seat", "Options for your car"]) {
         await expect(control(p.page, name)).toHaveCount(0);
       }
     }
@@ -320,7 +320,7 @@ test("Confirm when a driver stops driving their rider is told and has no seat, a
     const [stopper, keeper] = ridingWith === d.name ? [d, other] : [other, d];
 
     await stopper.page.goto(`/events/${ev.id}/carpools`);
-    await click(control(stopper.page, "Car options"));
+    await click(control(stopper.page, "Options for your car"));
     await click(stopper.page.getByRole("menuitem", { name: "Stop driving…" }));
     await expect(stopper.page.getByText("Stop driving?")).toBeVisible();
     await expect(
