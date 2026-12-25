@@ -170,9 +170,9 @@ test("Confirm an officer changes a member's sign-in email from the profile menu:
     theirPage.getByText(`You sign in with ${address} now.`),
   ).toBeVisible();
   await expect(
-    theirPage.getByRole("link", { name: "Continue to APO App" }).or(
-      theirPage.getByRole("button", { name: "Continue to APO App" }),
-    ),
+    theirPage
+      .getByRole("link", { name: "Continue to APO App" })
+      .or(theirPage.getByRole("button", { name: "Continue to APO App" })),
   ).toBeVisible();
   await theirs.close();
 });

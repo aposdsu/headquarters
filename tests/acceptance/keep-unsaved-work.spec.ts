@@ -790,11 +790,7 @@ test("Confirm Edit profile for a member whose account was deleted meanwhile keep
   await deleteAccountByOfficer(member.id);
   await pressRenewing(page, button(page, "Save changes"));
 
-  await expectWhyAtTop(
-    page,
-    "This member was removed.",
-    preferredName(page),
-  );
+  await expectWhyAtTop(page, "This member was removed.", preferredName(page));
   await expect(preferredName(page)).toHaveValue(typed);
   expect(
     await sql("select id from members where preferred_first_name = $1", [

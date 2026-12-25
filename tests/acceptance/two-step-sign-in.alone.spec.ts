@@ -1134,9 +1134,12 @@ test("Confirm after 5 wrong codes the step ends with a danger flash, a Back to s
       }
     }
     await expect(
-      m.getByText("Too many wrong codes. Sign in again, then enter your code.", {
-        exact: true,
-      }),
+      m.getByText(
+        "Too many wrong codes. Sign in again, then enter your code.",
+        {
+          exact: true,
+        },
+      ),
     ).toBeVisible();
     await expect(stepHeading(m)).toBeFocused();
     await expect(m.getByLabel("Code", { exact: true })).toHaveCount(0);

@@ -417,10 +417,7 @@ export const changeMemberEmail = defineAction({
         throw new InvalidInput("email", "That's already their email.");
       }
       if (await addressTaken(tx, input.email, target.id)) {
-        throw new InvalidInput(
-          "email",
-          "Another account uses that address.",
-        );
+        throw new InvalidInput("email", "Another account uses that address.");
       }
       if (same) {
         await matchRecordToSignIn(tx, target.id, target.accountEmail);
