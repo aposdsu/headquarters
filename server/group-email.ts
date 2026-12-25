@@ -35,6 +35,7 @@ import { memberInitials, memberName, shownFirstName } from "./members/name.ts";
 import { filterSchema, listSavedFilters } from "./members/saved-filters.ts";
 import { can, type Access } from "./permissions/check.ts";
 import { loadPositionNames } from "./position-names.ts";
+import { allIn, mapIn } from "./in-turn.ts";
 
 // The email an officer sends to a chosen group: who an audience covers, what
 // was sent and to whom it couldn't go. Sending is in actions/group-email.ts,
@@ -174,18 +175,19 @@ export async function groupEmailPreview(
 
 /** What New email needs: the picker's rows, and who it comes from and goes back to. */
 export async function groupEmailForm(db: Database, access: Access) {
-  const [choices, settings, [me]] = await Promise.all([
-    groupEmailChoices(db, access),
-    getChapterSettings(db),
-    db
-      .select({
-        firstName: members.firstName,
-        preferredFirstName: members.preferredFirstName,
-        lastName: members.lastName,
-        email: members.email,
-      })
-      .from(members)
-      .where(eq(members.id, access.memberId)),
+  const [choices, settings, [me]] = await allIn(db, [
+    async () => groupEmailChoices(db, access),
+    async () => getChapterSettings(db),
+    async () =>
+      db
+        .select({
+          firstName: members.firstName,
+          preferredFirstName: members.preferredFirstName,
+          lastName: members.lastName,
+          email: members.email,
+        })
+        .from(members)
+        .where(eq(members.id, access.memberId)),
   ]);
   return {
     choices,
@@ -223,8 +225,10 @@ export async function groupEmailChoices(
 ): Promise<GroupChoice[]> {
   const reach = await audienceReader(db, ...(await heldThroughBreaks(db)));
   const none = { accountTypeIds: [], groupIds: [], positionIds: [] };
-  const saved = await Promise.all(
-    (await listSavedFilters(db, access)).map(async (f) => ({
+  const saved = await mapIn(
+    db,
+    await listSavedFilters(db, access),
+    async (f) => ({
       id: f.id,
       kind: "saved-filter" as const,
       name: f.name,
@@ -232,7 +236,7 @@ export async function groupEmailChoices(
       members: (await filterMembers(db, access, filterSchema.parse(f.filter)))
         .length,
       chain: [],
-    })),
+    }),
   );
   const types = (await typesInOrder(db)).filter((t) => !t.deleted);
   const liveGroups = await db
@@ -407,9 +411,9 @@ async function sentEmails(
     .limit(limit ?? Number.MAX_SAFE_INTEGER)
     .offset(offset ?? 0);
   const emailIds = rows.map((r) => r.id);
-  const [to, sent] = await Promise.all([
-    audienceLines(db, emailIds),
-    sentCounts(db, emailIds),
+  const [to, sent] = await allIn(db, [
+    async () => audienceLines(db, emailIds),
+    async () => sentCounts(db, emailIds),
   ]);
   return rows.map((r) => {
     // Empty when the sender's account was deleted.

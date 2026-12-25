@@ -39,6 +39,7 @@ import {
 } from "./term-start.ts";
 import { loadPositionNames } from "./position-names.ts";
 import { termToCopy } from "./term-source.ts";
+import { allIn } from "./in-turn.ts";
 
 // What carries over to a term, for the page where officers review it before it
 // starts and see it afterwards. Before, it's worked out by the same code that
@@ -242,13 +243,13 @@ async function willCarryOver(
 ): Promise<CarryOver> {
   const choices = await loadChoices(db, term.id);
   const [holders, given, { reviewed, moved }, layout, types, called] =
-    await Promise.all([
-      decideHolders(db, term, from, choices),
-      decideGrants(db, term, from, choices),
-      saves(db, start),
-      loadLayout(db, term.id),
-      listAccountTypes(db),
-      loadPositionNames(db, { deleted: false }),
+    await allIn(db, [
+      async () => decideHolders(db, term, from, choices),
+      async () => decideGrants(db, term, from, choices),
+      async () => saves(db, start),
+      async () => loadLayout(db, term.id),
+      async () => listAccountTypes(db),
+      async () => loadPositionNames(db, { deleted: false }),
     ]);
   const typeName = new Map(types.map((t) => [t.id, t.name]));
   const stillHeld = await db
@@ -339,34 +340,37 @@ const holderKind = (grant: typeof grants.$inferSelect) =>
 
 /** The groups and live positions in the chapter's order, and who's named in the term. */
 async function loadLayout(db: Database, termId: string) {
-  const [groupRows, positionRows, named] = await Promise.all([
-    db
-      .select({
-        id: groups.id,
-        name: groups.name,
-        isExecutiveBoard: groups.isExecutiveBoard,
-      })
-      .from(groups)
-      .where(isNull(groups.deletedAt))
-      .orderBy(desc(groups.isExecutiveBoard), asc(groups.name)),
-    db
-      .select({
-        id: positions.id,
-        name: positions.name,
-        groupId: positions.groupId,
-      })
-      .from(positions)
-      .where(isNull(positions.deletedAt))
-      .orderBy(asc(positions.name)),
-    db
-      .select({
-        positionId: positionHolders.positionId,
-        member: memberNameColumns,
-      })
-      .from(positionHolders)
-      .innerJoin(members, eq(members.id, positionHolders.memberId))
-      .where(and(eq(positionHolders.termId, termId), inChapter))
-      .orderBy(asc(members.lastName), asc(members.id)),
+  const [groupRows, positionRows, named] = await allIn(db, [
+    async () =>
+      db
+        .select({
+          id: groups.id,
+          name: groups.name,
+          isExecutiveBoard: groups.isExecutiveBoard,
+        })
+        .from(groups)
+        .where(isNull(groups.deletedAt))
+        .orderBy(desc(groups.isExecutiveBoard), asc(groups.name)),
+    async () =>
+      db
+        .select({
+          id: positions.id,
+          name: positions.name,
+          groupId: positions.groupId,
+        })
+        .from(positions)
+        .where(isNull(positions.deletedAt))
+        .orderBy(asc(positions.name)),
+    async () =>
+      db
+        .select({
+          positionId: positionHolders.positionId,
+          member: memberNameColumns,
+        })
+        .from(positionHolders)
+        .innerJoin(members, eq(members.id, positionHolders.memberId))
+        .where(and(eq(positionHolders.termId, termId), inChapter))
+        .orderBy(asc(members.lastName), asc(members.id)),
   ]);
   const byPosition = new Map<string, string[]>();
   for (const { positionId, member } of named) {
@@ -382,9 +386,9 @@ async function requirementRows(
   termId: string,
   carries: (requirementId: string) => boolean | undefined,
 ): Promise<RequirementRow[]> {
-  const [rows, amounts] = await Promise.all([
-    listRequirements(db, termId),
-    termTargets(db, termId),
+  const [rows, amounts] = await allIn(db, [
+    async () => listRequirements(db, termId),
+    async () => termTargets(db, termId),
   ]);
   return rows.flatMap((r) => {
     const carry = carries(r.id);
@@ -407,19 +411,26 @@ async function statusesGoingIn(
 ): Promise<CarryOver["statuses"]> {
   const set = alias(memberAccountTypes, "already_set");
   const had = alias(memberAccountTypes, "had_before");
-  const [everyone, types] = await Promise.all([
-    db
-      .select({
-        ...memberNameColumns,
-        set: set.accountTypeId,
-        had: had.accountTypeId,
-      })
-      .from(members)
-      .leftJoin(set, and(eq(set.memberId, members.id), eq(set.termId, term.id)))
-      .leftJoin(had, and(eq(had.memberId, members.id), eq(had.termId, from.id)))
-      .where(inChapter)
-      .orderBy(asc(members.lastName), asc(members.id)),
-    listAccountTypes(db),
+  const [everyone, types] = await allIn(db, [
+    async () =>
+      db
+        .select({
+          ...memberNameColumns,
+          set: set.accountTypeId,
+          had: had.accountTypeId,
+        })
+        .from(members)
+        .leftJoin(
+          set,
+          and(eq(set.memberId, members.id), eq(set.termId, term.id)),
+        )
+        .leftJoin(
+          had,
+          and(eq(had.memberId, members.id), eq(had.termId, from.id)),
+        )
+        .where(inChapter)
+        .orderBy(asc(members.lastName), asc(members.id)),
+    async () => listAccountTypes(db),
   ]);
   const going = everyone.map((m) => ({
     id: m.id,
@@ -454,44 +465,46 @@ async function carriedOver(
     layout,
     now,
     called,
-  ] = await Promise.all([
-    db
-      .select({
-        positionId: positions.id,
-        position: positions.name,
-        groupId: positions.groupId,
-        member: memberNameColumns,
-        carry: termStartChoices.carry,
-      })
-      .from(termStartChoices)
-      .innerJoin(positions, eq(positions.id, termStartChoices.positionId))
-      .innerJoin(members, eq(members.id, termStartChoices.memberId))
-      .where(eq(termStartChoices.termId, term.id))
-      .orderBy(asc(positions.name), asc(members.lastName), asc(members.id)),
-    db
-      .select({
-        grant: grants,
-        role: roles.name,
-        group: groups.name,
-        positionId: positions.id,
-        accountType: accountTypes.name,
-        member: memberNameColumns,
-        carry: termStartChoices.carry,
-      })
-      .from(termStartChoices)
-      .innerJoin(grants, eq(grants.id, termStartChoices.grantId))
-      .innerJoin(roles, eq(roles.id, grants.roleId))
-      .leftJoin(groups, eq(groups.id, grants.groupId))
-      .leftJoin(positions, eq(positions.id, grants.positionId))
-      .leftJoin(accountTypes, eq(accountTypes.id, grants.accountTypeId))
-      .leftJoin(members, eq(members.id, grants.memberId))
-      .where(eq(termStartChoices.termId, term.id))
-      .orderBy(asc(roles.name), asc(grants.id)),
-    loadChoices(db, term.id),
-    saves(db, start),
-    loadLayout(db, term.id),
-    statusesGoingIn(db, term, term),
-    loadPositionNames(db),
+  ] = await allIn(db, [
+    async () =>
+      db
+        .select({
+          positionId: positions.id,
+          position: positions.name,
+          groupId: positions.groupId,
+          member: memberNameColumns,
+          carry: termStartChoices.carry,
+        })
+        .from(termStartChoices)
+        .innerJoin(positions, eq(positions.id, termStartChoices.positionId))
+        .innerJoin(members, eq(members.id, termStartChoices.memberId))
+        .where(eq(termStartChoices.termId, term.id))
+        .orderBy(asc(positions.name), asc(members.lastName), asc(members.id)),
+    async () =>
+      db
+        .select({
+          grant: grants,
+          role: roles.name,
+          group: groups.name,
+          positionId: positions.id,
+          accountType: accountTypes.name,
+          member: memberNameColumns,
+          carry: termStartChoices.carry,
+        })
+        .from(termStartChoices)
+        .innerJoin(grants, eq(grants.id, termStartChoices.grantId))
+        .innerJoin(roles, eq(roles.id, grants.roleId))
+        .leftJoin(groups, eq(groups.id, grants.groupId))
+        .leftJoin(positions, eq(positions.id, grants.positionId))
+        .leftJoin(accountTypes, eq(accountTypes.id, grants.accountTypeId))
+        .leftJoin(members, eq(members.id, grants.memberId))
+        .where(eq(termStartChoices.termId, term.id))
+        .orderBy(asc(roles.name), asc(grants.id)),
+    async () => loadChoices(db, term.id),
+    async () => saves(db, start),
+    async () => loadLayout(db, term.id),
+    async () => statusesGoingIn(db, term, term),
+    async () => loadPositionNames(db),
   ]);
   return {
     term,

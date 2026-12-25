@@ -25,6 +25,7 @@ import { fileAnswersOf, type Answers } from "../task-form-model.ts";
 import { TASK_SUBMISSION } from "../task-uploads.ts";
 import { getStorageUsed } from "./check.ts";
 import { STORED_FILE_KINDS, SYSTEM_ADMIN_DELETE_REASON } from "./files.ts";
+import { allIn } from "../in-turn.ts";
 
 // Everything HQ keeps in R2, for the system admin's Stored files page: each
 // stored file with what it belongs to and whether that still uses it, the
@@ -112,12 +113,12 @@ export async function listStoredFiles(
   db: Database,
   { deleted = false }: { deleted?: boolean } = {},
 ): Promise<StoredFilesView> {
-  const [files, unrecorded, nightly, settings, usedBytes] = await Promise.all([
-    db.select().from(storedFiles),
-    db.select().from(unrecordedFiles),
-    db.select().from(backups),
-    getChapterSettings(db),
-    getStorageUsed(db),
+  const [files, unrecorded, nightly, settings, usedBytes] = await allIn(db, [
+    async () => db.select().from(storedFiles),
+    async () => db.select().from(unrecordedFiles),
+    async () => db.select().from(backups),
+    async () => getChapterSettings(db),
+    async () => getStorageUsed(db),
   ]);
 
   const eventIds = files
@@ -149,72 +150,77 @@ export async function listStoredFiles(
     .filter((id): id is string => !!id && uuid.test(id));
   const orFormer = await loadNamesOrFormer(db, people);
   const [eventRows, attached, memberRows, uploaders, sharedRows, sentRows] =
-    await Promise.all([
-      eventIds.length
-        ? db
-            .select({
-              id: events.id,
-              title: events.title,
-              startsAt: events.startsAt,
-              description: events.description,
-            })
-            .from(events)
-            .where(
-              inArray(
-                events.id,
-                [...new Set(eventIds)].filter((id) => uuid.test(id)),
-              ),
-            )
-        : [],
-      files.some((f) => f.kind === "event-file")
-        ? db
-            .select({
-              storedFileId: eventFiles.storedFileId,
-              name: eventFiles.name,
-            })
-            .from(eventFiles)
-        : [],
-      memberIds.length
-        ? db
-            .select({ id: members.id })
-            .from(members)
-            .where(
-              inArray(
-                members.id,
-                [...new Set(memberIds)].filter((id) => uuid.test(id)),
-              ),
-            )
-        : [],
-      loadMemberNames(db, people),
-      sharedIds.length
-        ? db
-            .select({
-              id: sharedFiles.id,
-              name: sharedFiles.name,
-              slug: sharedFiles.slug,
-              thumbnailFileId: sharedFiles.thumbnailFileId,
-            })
-            .from(sharedFiles)
-            .where(
-              inArray(
-                sharedFiles.id,
-                [...new Set(sharedIds)].filter((id) => uuid.test(id)),
-              ),
-            )
-        : [],
-      taskIds.length
-        ? db
-            .select({
-              taskId: tasks.id,
-              title: tasks.title,
-              memberId: taskSubmissions.memberId,
-              answers: taskSubmissions.answers,
-            })
-            .from(tasks)
-            .leftJoin(taskSubmissions, eq(taskSubmissions.taskId, tasks.id))
-            // As text, so one odd id can't fail the whole list.
-            .where(inArray(sql`${tasks.id}::text`, [...new Set(taskIds)]))
-        : [],
+    await allIn(db, [
+      async () =>
+        eventIds.length
+          ? db
+              .select({
+                id: events.id,
+                title: events.title,
+                startsAt: events.startsAt,
+                description: events.description,
+              })
+              .from(events)
+              .where(
+                inArray(
+                  events.id,
+                  [...new Set(eventIds)].filter((id) => uuid.test(id)),
+                ),
+              )
+          : [],
+      async () =>
+        files.some((f) => f.kind === "event-file")
+          ? db
+              .select({
+                storedFileId: eventFiles.storedFileId,
+                name: eventFiles.name,
+              })
+              .from(eventFiles)
+          : [],
+      async () =>
+        memberIds.length
+          ? db
+              .select({ id: members.id })
+              .from(members)
+              .where(
+                inArray(
+                  members.id,
+                  [...new Set(memberIds)].filter((id) => uuid.test(id)),
+                ),
+              )
+          : [],
+      async () => loadMemberNames(db, people),
+      async () =>
+        sharedIds.length
+          ? db
+              .select({
+                id: sharedFiles.id,
+                name: sharedFiles.name,
+                slug: sharedFiles.slug,
+                thumbnailFileId: sharedFiles.thumbnailFileId,
+              })
+              .from(sharedFiles)
+              .where(
+                inArray(
+                  sharedFiles.id,
+                  [...new Set(sharedIds)].filter((id) => uuid.test(id)),
+                ),
+              )
+          : [],
+      async () =>
+        taskIds.length
+          ? db
+              .select({
+                taskId: tasks.id,
+                title: tasks.title,
+                memberId: taskSubmissions.memberId,
+                answers: taskSubmissions.answers,
+              })
+              .from(tasks)
+              .leftJoin(taskSubmissions, eq(taskSubmissions.taskId, tasks.id))
+              // As text, so one odd id can't fail the whole list.
+              .where(inArray(sql`${tasks.id}::text`, [...new Set(taskIds)]))
+          : [],
     ]);
   const sharedById = new Map(sharedRows.map((r) => [r.id, r]));
   const eventsById = new Map(eventRows.map((e) => [e.id, e]));

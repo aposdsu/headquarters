@@ -22,6 +22,7 @@ import { sendNotificationToMembers } from "./notifications/send.ts";
 import { can, loadAccess, type Access } from "./permissions/check.ts";
 import { refusePicker } from "./shared-files/check.ts";
 import { driveFileId } from "./shared-files/drive.ts";
+import { mapIn } from "./in-turn.ts";
 
 // An event's minutes: a Google Doc in the chapter's Drive, linked on the
 // event's page. HQ keeps the link, never the document. Only members who can
@@ -104,12 +105,11 @@ export async function whoHearsOfMinutes(
       .from(members)
       .where(isNull(members.removedAt))
   ).map((m) => m.id);
-  const forEveryone = await Promise.all(
-    MINUTES_FEATURES.map(
-      async (feature) =>
-        forcedSwitch(feature) ??
-        (await switchState(db, feature)) === "everyone",
-    ),
+  const forEveryone = await mapIn(
+    db,
+    MINUTES_FEATURES,
+    async (feature) =>
+      forcedSwitch(feature) ?? (await switchState(db, feature)) === "everyone",
   );
   if (
     forEveryone.every(Boolean) &&

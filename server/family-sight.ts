@@ -11,6 +11,7 @@ import {
 import { isOn } from "./features/check.ts";
 import { can, loadAccess, type Access } from "./permissions/check.ts";
 import { termForToday } from "./terms.ts";
+import { allIn } from "./in-turn.ts";
 
 // Who may see families, and lines with every big and little. The one place
 // that decides it: whatever shows any of them asks here, on the server, and
@@ -62,7 +63,10 @@ export async function pnmSightFor(
   ) {
     return null;
   }
-  const [shown, types] = await Promise.all([whatPnmsSee(db), pnmTypes(db)]);
+  const [shown, types] = await allIn(db, [
+    async () => whatPnmsSee(db),
+    async () => pnmTypes(db),
+  ]);
   return { ...shown, statuses: types.map((t) => t.name) };
 }
 
@@ -128,9 +132,9 @@ async function isPnm(db: Database, memberId: string): Promise<boolean> {
     .where(eq(memberAccountTypes.memberId, memberId))
     .orderBy(asc(terms.startsOn));
   if (statuses.length === 0) return false;
-  const [term, { timeZone }] = await Promise.all([
-    termForToday(db),
-    getChapterSettings(db),
+  const [term, { timeZone }] = await allIn(db, [
+    async () => termForToday(db),
+    async () => getChapterSettings(db),
   ]);
   const today = chapterToday(timeZone);
   const status =

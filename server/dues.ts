@@ -32,6 +32,7 @@ import { dayThatCounts, termForToday } from "./terms.ts";
 import { chargeLabel, dueDay } from "../lib/due-label.ts";
 import { resolveTargets, type TargetRow } from "../lib/targets.ts";
 import { dayDate } from "../lib/term-dates.ts";
+import { allIn } from "./in-turn.ts";
 
 export { addLateFees, getLateFees } from "./late-fees.ts";
 
@@ -167,11 +168,12 @@ export async function loadUsualDues(
   db: Database,
   rebased?: Rebased,
 ): Promise<Map<string, Map<string, TargetRow>>> {
-  const [saved, amounts] = await Promise.all([
-    db
-      .select({ id: accountTypes.id, buildsOnId: accountTypes.buildsOnId })
-      .from(accountTypes),
-    db.select().from(duesAmounts),
+  const [saved, amounts] = await allIn(db, [
+    async () =>
+      db
+        .select({ id: accountTypes.id, buildsOnId: accountTypes.buildsOnId })
+        .from(accountTypes),
+    async () => db.select().from(duesAmounts),
   ]);
   const types = saved.map((t) => (t.id === rebased?.id ? rebased : t));
   const own = new Map<string, Map<string, number>>();
@@ -210,101 +212,105 @@ export async function loadAccounts(
     ? inArray(members.id, [...memberIds])
     : isNull(members.removedAt);
 
-  const [settings, usual, dues, feeRows, payments, late] = await Promise.all([
-    getChapterSettings(db),
-    loadUsualDues(db, rebased),
-    db
-      .select({
-        memberId: memberAccountTypes.memberId,
-        accountTypeId: memberAccountTypes.accountTypeId,
-        termId: terms.id,
-        termName: terms.name,
-        ownCents: memberDues.cents,
-        // Read only for money officers, so it never leaves the database for
-        // anyone else.
-        note: notes ? memberDues.note : sql<null>`null`,
-        changedAt: memberDues.changedAt,
-        changedBy: notes
-          ? sql<
-              string | null
-            >`(select ${memberNameSql} from ${members} where ${members.id} = ${memberDues.changedByMemberId})`
-          : sql<null>`null`,
-        dueOn: duesTerms.dueOn,
-        setAt: duesTerms.setAt,
-        accountType: accountTypes.pluralName,
-        accountTypeName: accountTypes.name,
-        deletedAt: members.deletedAt,
-        changedById: memberDues.changedByMemberId,
-      })
-      .from(memberAccountTypes)
-      .innerJoin(members, eq(members.id, memberAccountTypes.memberId))
-      .innerJoin(duesTerms, eq(duesTerms.termId, memberAccountTypes.termId))
-      .innerJoin(terms, eq(terms.id, duesTerms.termId))
-      .innerJoin(
-        accountTypes,
-        eq(accountTypes.id, memberAccountTypes.accountTypeId),
-      )
-      .leftJoin(
-        memberDues,
-        and(
-          eq(memberDues.memberId, memberAccountTypes.memberId),
-          eq(memberDues.termId, memberAccountTypes.termId),
-        ),
-      )
-      .where(forMembers),
-    db
-      .select({
-        memberId: memberFees.memberId,
-        feeId: fees.id,
-        name: fees.name,
-        cents: memberFees.cents,
-        dueOn: fees.dueOn,
-        createdAt: fees.createdAt,
-        termId: fees.termId,
-      })
-      .from(memberFees)
-      .innerJoin(fees, eq(fees.id, memberFees.feeId))
-      .innerJoin(members, eq(members.id, memberFees.memberId))
-      .where(forMembers),
-    db
-      .select({
-        memberId: duesPayments.memberId,
-        id: duesPayments.id,
-        amountCents: duesPayments.cents,
-        paidOn: duesPayments.paidOn,
-        note: duesPayments.note,
-        recordedAt: duesPayments.recordedAt,
-        recordedBy: sql<
-          string | null
-        >`(select ${memberNameSql} from ${members} where ${members.id} = ${duesPayments.recordedByMemberId})`,
-        duesTermId: duesPayments.duesTermId,
-        feeId: duesPayments.feeId,
-        lateFeeTermId: duesPayments.lateFeeTermId,
-        // The charge's name, read here so a payment still names it when the
-        // charge no longer applies to the member.
-        chargeName: sql<string | null>`case
+  const [settings, usual, dues, feeRows, payments, late] = await allIn(db, [
+    async () => getChapterSettings(db),
+    async () => loadUsualDues(db, rebased),
+    async () =>
+      db
+        .select({
+          memberId: memberAccountTypes.memberId,
+          accountTypeId: memberAccountTypes.accountTypeId,
+          termId: terms.id,
+          termName: terms.name,
+          ownCents: memberDues.cents,
+          // Read only for money officers, so it never leaves the database for
+          // anyone else.
+          note: notes ? memberDues.note : sql<null>`null`,
+          changedAt: memberDues.changedAt,
+          changedBy: notes
+            ? sql<
+                string | null
+              >`(select ${memberNameSql} from ${members} where ${members.id} = ${memberDues.changedByMemberId})`
+            : sql<null>`null`,
+          dueOn: duesTerms.dueOn,
+          setAt: duesTerms.setAt,
+          accountType: accountTypes.pluralName,
+          accountTypeName: accountTypes.name,
+          deletedAt: members.deletedAt,
+          changedById: memberDues.changedByMemberId,
+        })
+        .from(memberAccountTypes)
+        .innerJoin(members, eq(members.id, memberAccountTypes.memberId))
+        .innerJoin(duesTerms, eq(duesTerms.termId, memberAccountTypes.termId))
+        .innerJoin(terms, eq(terms.id, duesTerms.termId))
+        .innerJoin(
+          accountTypes,
+          eq(accountTypes.id, memberAccountTypes.accountTypeId),
+        )
+        .leftJoin(
+          memberDues,
+          and(
+            eq(memberDues.memberId, memberAccountTypes.memberId),
+            eq(memberDues.termId, memberAccountTypes.termId),
+          ),
+        )
+        .where(forMembers),
+    async () =>
+      db
+        .select({
+          memberId: memberFees.memberId,
+          feeId: fees.id,
+          name: fees.name,
+          cents: memberFees.cents,
+          dueOn: fees.dueOn,
+          createdAt: fees.createdAt,
+          termId: fees.termId,
+        })
+        .from(memberFees)
+        .innerJoin(fees, eq(fees.id, memberFees.feeId))
+        .innerJoin(members, eq(members.id, memberFees.memberId))
+        .where(forMembers),
+    async () =>
+      db
+        .select({
+          memberId: duesPayments.memberId,
+          id: duesPayments.id,
+          amountCents: duesPayments.cents,
+          paidOn: duesPayments.paidOn,
+          note: duesPayments.note,
+          recordedAt: duesPayments.recordedAt,
+          recordedBy: sql<
+            string | null
+          >`(select ${memberNameSql} from ${members} where ${members.id} = ${duesPayments.recordedByMemberId})`,
+          duesTermId: duesPayments.duesTermId,
+          feeId: duesPayments.feeId,
+          lateFeeTermId: duesPayments.lateFeeTermId,
+          // The charge's name, read here so a payment still names it when the
+          // charge no longer applies to the member.
+          chargeName: sql<string | null>`case
           when ${duesPayments.duesTermId} is not null then (select ${terms.name} || ' dues' from ${terms} where ${terms.id} = ${duesPayments.duesTermId})
           when ${duesPayments.feeId} is not null then (select ${fees.name} from ${fees} where ${fees.id} = ${duesPayments.feeId})
           when ${duesPayments.lateFeeTermId} is not null then 'Late fee'
         end`,
-      })
-      .from(duesPayments)
-      .innerJoin(members, eq(members.id, duesPayments.memberId))
-      .where(forMembers),
-    db
-      .select({
-        memberId: lateFees.memberId,
-        termId: lateFees.termId,
-        termName: terms.name,
-        cents: lateFees.cents,
-        dueOn: lateFees.dueOn,
-        unpaidBy: lateFees.unpaidBy,
-        addedAt: lateFees.addedAt,
-      })
-      .from(lateFees)
-      .innerJoin(members, eq(members.id, lateFees.memberId))
-      .innerJoin(terms, eq(terms.id, lateFees.termId))
-      .where(forMembers),
+        })
+        .from(duesPayments)
+        .innerJoin(members, eq(members.id, duesPayments.memberId))
+        .where(forMembers),
+    async () =>
+      db
+        .select({
+          memberId: lateFees.memberId,
+          termId: lateFees.termId,
+          termName: terms.name,
+          cents: lateFees.cents,
+          dueOn: lateFees.dueOn,
+          unpaidBy: lateFees.unpaidBy,
+          addedAt: lateFees.addedAt,
+        })
+        .from(lateFees)
+        .innerJoin(members, eq(members.id, lateFees.memberId))
+        .innerJoin(terms, eq(terms.id, lateFees.termId))
+        .where(forMembers),
   ]);
 
   const accounts = new Map<
@@ -609,7 +615,10 @@ export async function isEarlierTerm(
   db: Database,
   termId: string,
 ): Promise<boolean> {
-  const [all, now] = await Promise.all([listMoneyTerms(db), termForToday(db)]);
+  const [all, now] = await allIn(db, [
+    async () => listMoneyTerms(db),
+    async () => termForToday(db),
+  ]);
   const at = (id: string | undefined) => all.findIndex((t) => t.id === id);
   return at(termId) < (now ? at(now.id) : all.length - 1);
 }
@@ -730,10 +739,10 @@ export async function loadOwesTable(
   db: Database,
   termId: string,
 ): Promise<OwesRow[]> {
-  const [people, accounts, { timeZone }] = await Promise.all([
-    loadTermPeople(db, termId),
-    loadAccounts(db),
-    getChapterSettings(db),
+  const [people, accounts, { timeZone }] = await allIn(db, [
+    async () => loadTermPeople(db, termId),
+    async () => loadAccounts(db),
+    async () => getChapterSettings(db),
   ]);
   return owesRows(people, accounts, {
     termId,
@@ -836,12 +845,15 @@ export async function whoOwesReport(
   termId: string,
   { paidUp = false }: { paidUp?: boolean } = {},
 ): Promise<WhoOwesRow[]> {
-  const [people, accounts, orders, onlyTerm, { timeZone }] = await Promise.all([
-    loadTermPeople(db, termId),
-    loadAccounts(db, undefined, { notes: can(access, "manage-dues-and-fees") }),
-    storeOrdersOwed(db, access),
-    isEarlierTerm(db, termId),
-    getChapterSettings(db),
+  const [people, accounts, orders, onlyTerm, { timeZone }] = await allIn(db, [
+    async () => loadTermPeople(db, termId),
+    async () =>
+      loadAccounts(db, undefined, {
+        notes: can(access, "manage-dues-and-fees"),
+      }),
+    async () => storeOrdersOwed(db, access),
+    async () => isEarlierTerm(db, termId),
+    async () => getChapterSettings(db),
   ]);
   const today = chapterToday(timeZone);
   const counts = (c: { termId: string }) => !onlyTerm || c.termId === termId;
@@ -984,35 +996,37 @@ async function paidTowardFees(
 
 /** The Dues and fees tab: a term's dues per account type, its one-off fees and its totals. */
 export async function loadDuesAndFees(db: Database, termId: string) {
-  const [[due], types, usual, feeRows, accounts, settings] = await Promise.all([
-    db.select().from(duesTerms).where(eq(duesTerms.termId, termId)),
-    db
-      .select({
-        id: accountTypes.id,
-        name: accountTypes.name,
-        pluralName: accountTypes.pluralName,
-        buildsOnId: accountTypes.buildsOnId,
-      })
-      .from(accountTypes)
-      .where(isNull(accountTypes.deletedAt))
-      .orderBy(accountTypes.sortOrder, accountTypes.name),
-    loadUsualDues(db),
-    db
-      .select({
-        id: fees.id,
-        name: fees.name,
-        dueOn: fees.dueOn,
-        createdAt: fees.createdAt,
-        cents: memberFees.cents,
-        deletedAt: members.deletedAt,
-      })
-      .from(fees)
-      .innerJoin(memberFees, eq(memberFees.feeId, fees.id))
-      .innerJoin(members, eq(members.id, memberFees.memberId))
-      .where(eq(fees.termId, termId))
-      .orderBy(fees.createdAt),
-    loadAccounts(db),
-    getChapterSettings(db),
+  const [[due], types, usual, feeRows, accounts, settings] = await allIn(db, [
+    async () => db.select().from(duesTerms).where(eq(duesTerms.termId, termId)),
+    async () =>
+      db
+        .select({
+          id: accountTypes.id,
+          name: accountTypes.name,
+          pluralName: accountTypes.pluralName,
+          buildsOnId: accountTypes.buildsOnId,
+        })
+        .from(accountTypes)
+        .where(isNull(accountTypes.deletedAt))
+        .orderBy(accountTypes.sortOrder, accountTypes.name),
+    async () => loadUsualDues(db),
+    async () =>
+      db
+        .select({
+          id: fees.id,
+          name: fees.name,
+          dueOn: fees.dueOn,
+          createdAt: fees.createdAt,
+          cents: memberFees.cents,
+          deletedAt: members.deletedAt,
+        })
+        .from(fees)
+        .innerJoin(memberFees, eq(memberFees.feeId, fees.id))
+        .innerJoin(members, eq(members.id, memberFees.memberId))
+        .where(eq(fees.termId, termId))
+        .orderBy(fees.createdAt),
+    async () => loadAccounts(db),
+    async () => getChapterSettings(db),
   ]);
   const amounts = usual.get(termId);
   const plural = new Map(types.map((t) => [t.id, t.pluralName || t.name]));

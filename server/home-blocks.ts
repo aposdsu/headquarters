@@ -10,6 +10,7 @@ import { ALWAYS_SHOWN } from "./menu.ts";
 import { getMenuSettings } from "./menu-settings.ts";
 import type { Access } from "./permissions/check.ts";
 import { getPreference, type PreferenceValue } from "./preferences.ts";
+import { allIn } from "./in-turn.ts";
 
 export { HOME_BLOCKS, type HomeBlockId } from "./home-block-list.ts";
 
@@ -61,9 +62,9 @@ export async function homeBlocks(
   db: Database,
   access: Access,
 ): Promise<HomeBlock[]> {
-  const [customizing, menu] = await Promise.all([
-    isOn(db, "home-page", access),
-    getMenuSettings(db),
+  const [customizing, menu] = await allIn(db, [
+    async () => isOn(db, "home-page", access),
+    async () => getMenuSettings(db),
   ]);
   const available: HomeBlockId[] = [];
   for (const { id, feature, page } of HOME_BLOCKS) {

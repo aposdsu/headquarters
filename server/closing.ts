@@ -44,6 +44,7 @@ import { amountOf, tellCreditChanged } from "./notifications/credit.ts";
 import { termOnDay } from "./terms.ts";
 import { signDownload } from "./storage/client.ts";
 import type { RequirementColor } from "../lib/requirement-colors.ts";
+import { allIn } from "./in-turn.ts";
 
 // Who can close an event, and who can approve a close when the chapter asks
 // for a second approval. Everything about closing asks these two.
@@ -208,12 +209,14 @@ export async function listEventsToClose(
         )
         .orderBy(asc(eventCredits.position))
     : [];
-  const [requirementsOf, names] = await Promise.all([
-    requirementsById(db, [...new Set(credits.map((c) => c.requirementId))]),
-    loadMemberNames(
-      db,
-      toApprove.flatMap((e) => (e.closedById ? [e.closedById] : [])),
-    ),
+  const [requirementsOf, names] = await allIn(db, [
+    async () =>
+      requirementsById(db, [...new Set(credits.map((c) => c.requirementId))]),
+    async () =>
+      loadMemberNames(
+        db,
+        toApprove.flatMap((e) => (e.closedById ? [e.closedById] : [])),
+      ),
   ]);
   const creditOf = (eventId: string) =>
     credits.flatMap((c) => {

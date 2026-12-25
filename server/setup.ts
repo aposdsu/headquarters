@@ -31,6 +31,7 @@ import {
   officersTerm,
 } from "../lib/term-changes.ts";
 import { timeZoneSummary } from "../lib/time-zones.ts";
+import { allIn } from "./in-turn.ts";
 
 // The setup checklist (/setup): what a new chapter still has to set up, and
 // the permissions finishing it gives. A step is done when HQ can see what it
@@ -130,9 +131,9 @@ export async function leaders(
   president: Named | null;
 }> {
   const all = groups ?? (await listGroups(db, null));
-  const [treasurerId, presidentId] = await Promise.all([
-    row(db, TREASURER_ROW),
-    row(db, PRESIDENT_ROW),
+  const [treasurerId, presidentId] = await allIn(db, [
+    async () => row(db, TREASURER_ROW),
+    async () => row(db, PRESIDENT_ROW),
   ]);
   const board = all.find((g) => g.isExecutiveBoard);
   const positions = all.flatMap((g) => g.positions);
@@ -208,20 +209,21 @@ export async function setupProgress(db: Database): Promise<SetupProgress> {
     [invited],
     [roleCount],
     roleChanges,
-  ] = await Promise.all([
-    getChapterSettings(db),
-    row(db, "name"),
-    row(db, FINISHED_ROW),
-    listTerms(db),
-    listAccountTypes(db),
-    listGroups(db, null),
-    db.select({ n: count() }).from(invitations),
-    db.select({ n: count() }).from(roles),
-    db
-      .select({ id: auditLog.id })
-      .from(auditLog)
-      .where(inArray(auditLog.action, ROLE_CHANGES))
-      .limit(1),
+  ] = await allIn(db, [
+    async () => getChapterSettings(db),
+    async () => row(db, "name"),
+    async () => row(db, FINISHED_ROW),
+    async () => listTerms(db),
+    async () => listAccountTypes(db),
+    async () => listGroups(db, null),
+    async () => db.select({ n: count() }).from(invitations),
+    async () => db.select({ n: count() }).from(roles),
+    async () =>
+      db
+        .select({ id: auditLog.id })
+        .from(auditLog)
+        .where(inArray(auditLog.action, ROLE_CHANGES))
+        .limit(1),
   ]);
   const { board, treasurer } = await leaders(db, groups);
   // The Testers group comes with HQ, so an empty one isn't the chapter's own.
@@ -430,9 +432,9 @@ export type TermToReady = {
  * soonest first.
  */
 export async function termsToReady(db: Database): Promise<TermToReady[]> {
-  const [{ timeZone }, terms] = await Promise.all([
-    getChapterSettings(db),
-    listTerms(db),
+  const [{ timeZone }, terms] = await allIn(db, [
+    async () => getChapterSettings(db),
+    async () => listTerms(db),
   ]);
   const today = chapterToday(timeZone);
   const running = terms.find((t) => includesDay(t, today));

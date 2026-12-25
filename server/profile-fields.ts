@@ -12,6 +12,7 @@ import {
 import { memberName } from "./members/name.ts";
 import { can, loadAccess, type Access } from "./permissions/check.ts";
 import { loadPositionNames } from "./position-names.ts";
+import { allIn } from "./in-turn.ts";
 
 // The fields a profile shows and who may see each answer. Every check here
 // runs on the server: an answer the viewer may not see is left out of what's
@@ -50,12 +51,14 @@ export const ALWAYS_ASKED = ["name", "phone", "email"];
 
 /** Every profile field, in the order profiles show them. */
 export async function listProfileFields(db: Database): Promise<ProfileField[]> {
-  const [rows, termNames] = await Promise.all([
-    db
-      .select()
-      .from(profileFields)
-      .orderBy(asc(profileFields.sortOrder), asc(profileFields.name)),
-    db.select({ name: terms.name }).from(terms).orderBy(asc(terms.startsOn)),
+  const [rows, termNames] = await allIn(db, [
+    async () =>
+      db
+        .select()
+        .from(profileFields)
+        .orderBy(asc(profileFields.sortOrder), asc(profileFields.name)),
+    async () =>
+      db.select({ name: terms.name }).from(terms).orderBy(asc(terms.startsOn)),
   ]);
   return rows.map((f) => ({
     id: f.id,
@@ -189,29 +192,31 @@ export async function loadShownFields(
   viewer: ProfileViewer,
   memberId: string,
 ): Promise<ShownField[] | null> {
-  const [[member], fields, answers] = await Promise.all([
-    db
-      .select({
-        firstName: members.firstName,
-        preferredFirstName: members.preferredFirstName,
-        lastName: members.lastName,
-        pronouns: members.pronouns,
-        phone: members.phone,
-        email: members.email,
-        birthdayMonth: members.birthdayMonth,
-        birthdayDay: members.birthdayDay,
-      })
-      .from(members)
-      .where(eq(members.id, memberId)),
-    listProfileFields(db),
-    db
-      .select({
-        fieldId: profileAnswers.fieldId,
-        value: profileAnswers.value,
-        visibility: profileAnswers.visibility,
-      })
-      .from(profileAnswers)
-      .where(eq(profileAnswers.memberId, memberId)),
+  const [[member], fields, answers] = await allIn(db, [
+    async () =>
+      db
+        .select({
+          firstName: members.firstName,
+          preferredFirstName: members.preferredFirstName,
+          lastName: members.lastName,
+          pronouns: members.pronouns,
+          phone: members.phone,
+          email: members.email,
+          birthdayMonth: members.birthdayMonth,
+          birthdayDay: members.birthdayDay,
+        })
+        .from(members)
+        .where(eq(members.id, memberId)),
+    async () => listProfileFields(db),
+    async () =>
+      db
+        .select({
+          fieldId: profileAnswers.fieldId,
+          value: profileAnswers.value,
+          visibility: profileAnswers.visibility,
+        })
+        .from(profileAnswers)
+        .where(eq(profileAnswers.memberId, memberId)),
   ]);
   if (!member) return null;
   const byField = new Map(answers.map((a) => [a.fieldId, a]));
@@ -294,20 +299,22 @@ export async function audienceNames(
 ): Promise<Record<string, string>> {
   const some = fields.filter((f) => f.shownTo === "some");
   if (!some.length) return {};
-  const [types, groupRows, positionNames] = await Promise.all([
-    db
-      .select({
-        id: accountTypes.id,
-        name: accountTypes.pluralName,
-        single: accountTypes.name,
-      })
-      .from(accountTypes)
-      .where(isNull(accountTypes.deletedAt)),
-    db
-      .select({ id: groups.id, name: groups.name })
-      .from(groups)
-      .where(isNull(groups.deletedAt)),
-    loadPositionNames(db, { deleted: false }),
+  const [types, groupRows, positionNames] = await allIn(db, [
+    async () =>
+      db
+        .select({
+          id: accountTypes.id,
+          name: accountTypes.pluralName,
+          single: accountTypes.name,
+        })
+        .from(accountTypes)
+        .where(isNull(accountTypes.deletedAt)),
+    async () =>
+      db
+        .select({ id: groups.id, name: groups.name })
+        .from(groups)
+        .where(isNull(groups.deletedAt)),
+    async () => loadPositionNames(db, { deleted: false }),
   ]);
   const name = new Map([
     ...types.map((t) => [t.id, t.name || t.single] as const),

@@ -35,6 +35,7 @@ import {
   memberTargets,
   targetsOf,
 } from "./requirements.ts";
+import { allIn } from "./in-turn.ts";
 
 // A member's progress on each requirement, worked out from their credits
 // every time it's read: nothing is stored, so adding or deleting a credit
@@ -157,16 +158,17 @@ type Given = {
  * zone: null until they start.
  */
 async function termWindow(db: Database, termId: string) {
-  const [allTerms, { timeZone, progressSoFar }] = await Promise.all([
-    db
-      .select({
-        id: terms.id,
-        startsOn: terms.startsOn,
-        endsOn: terms.endsOn,
-        requirementsStartOn: terms.requirementsStartOn,
-      })
-      .from(terms),
-    getChapterSettings(db),
+  const [allTerms, { timeZone, progressSoFar }] = await allIn(db, [
+    async () =>
+      db
+        .select({
+          id: terms.id,
+          startsOn: terms.startsOn,
+          endsOn: terms.endsOn,
+          requirementsStartOn: terms.requirementsStartOn,
+        })
+        .from(terms),
+    async () => getChapterSettings(db),
   ]);
   const term = allTerms.find((t) => t.id === termId);
   if (!term) return null;
@@ -401,9 +403,9 @@ export async function percentageProgress(
   requirementId: string,
   termId: string,
 ) {
-  const [w, owed] = await Promise.all([
-    termWindow(db, termId),
-    effectiveTarget(db, requirementId, termId, memberId),
+  const [w, owed] = await allIn(db, [
+    async () => termWindow(db, termId),
+    async () => effectiveTarget(db, requirementId, termId, memberId),
   ]);
   const t = w
     ? (
@@ -458,44 +460,47 @@ export async function memberProgress(
   db: Database,
   where: { memberId: string; termId: string },
 ): Promise<ProgressRow[]> {
-  const [w, shown] = await Promise.all([
-    termWindow(db, where.termId),
-    listRequirements(db, where.termId),
+  const [w, shown] = await allIn(db, [
+    async () => termWindow(db, where.termId),
+    async () => listRequirements(db, where.termId),
   ]);
   if (!w || shown.length === 0) return [];
 
-  const [owed, given, toCome] = await Promise.all([
-    memberTargets(
-      db,
-      shown.map((r) => r.id),
-      where.termId,
-      where.memberId,
-    ),
-    db
-      .select({
-        requirementId: credits.requirementId,
-        termId: credits.termId,
-        amount: credits.amount,
-        createdAt: credits.createdAt,
-        source: credits.source,
-      })
-      .from(credits)
-      .where(
-        and(
-          eq(credits.memberId, where.memberId),
-          inArray(
-            credits.requirementId,
-            shown.map((r) => r.id),
-          ),
-          inArray(credits.termId, w.upTo),
-        ),
+  const [owed, given, toCome] = await allIn(db, [
+    async () =>
+      memberTargets(
+        db,
+        shown.map((r) => r.id),
+        where.termId,
+        where.memberId,
       ),
-    uncountedCredit(
-      db,
-      w,
-      shown.flatMap((r) => (r.kind === "percentage" ? [] : r.id)),
-      [where.memberId],
-    ),
+    async () =>
+      db
+        .select({
+          requirementId: credits.requirementId,
+          termId: credits.termId,
+          amount: credits.amount,
+          createdAt: credits.createdAt,
+          source: credits.source,
+        })
+        .from(credits)
+        .where(
+          and(
+            eq(credits.memberId, where.memberId),
+            inArray(
+              credits.requirementId,
+              shown.map((r) => r.id),
+            ),
+            inArray(credits.termId, w.upTo),
+          ),
+        ),
+    async () =>
+      uncountedCredit(
+        db,
+        w,
+        shown.flatMap((r) => (r.kind === "percentage" ? [] : r.id)),
+        [where.memberId],
+      ),
   ]);
   // Every percentage requirement they owe, read at once.
   const recordsOf = await attendanceRecords(
@@ -653,26 +658,28 @@ export async function requirementsProgress(
 ): Promise<Map<string, RequirementProgressRow[]>> {
   const result = new Map<string, RequirementProgressRow[]>();
   if (where.requirementIds.length === 0) return result;
-  const [w, set, owedOf, given] = await Promise.all([
-    termWindow(db, where.termId),
-    listRequirements(db, where.termId),
-    targetsOf(db, where.requirementIds, where.termId, undefined, as),
-    db
-      .select({
-        requirementId: credits.requirementId,
-        memberId: credits.memberId,
-        termId: credits.termId,
-        amount: credits.amount,
-        createdAt: credits.createdAt,
-        source: credits.source,
-      })
-      .from(credits)
-      .where(
-        and(
-          inArray(credits.requirementId, [...where.requirementIds]),
-          inChapter(db, credits.memberId),
+  const [w, set, owedOf, given] = await allIn(db, [
+    async () => termWindow(db, where.termId),
+    async () => listRequirements(db, where.termId),
+    async () =>
+      targetsOf(db, where.requirementIds, where.termId, undefined, as),
+    async () =>
+      db
+        .select({
+          requirementId: credits.requirementId,
+          memberId: credits.memberId,
+          termId: credits.termId,
+          amount: credits.amount,
+          createdAt: credits.createdAt,
+          source: credits.source,
+        })
+        .from(credits)
+        .where(
+          and(
+            inArray(credits.requirementId, [...where.requirementIds]),
+            inChapter(db, credits.memberId),
+          ),
         ),
-      ),
   ]);
   if (!w) return result;
   const shown = set
@@ -812,27 +819,29 @@ export async function progressReport(
   const ids = [
     ...new Set(standings.flatMap((rows) => rows.map((s) => s.memberId))),
   ];
-  const [people, types, accounts] = await Promise.all([
-    ids.length === 0
-      ? []
-      : db
-          .select({
-            ...memberNameColumns,
-            accountTypeId: memberAccountTypes.accountTypeId,
-          })
-          .from(members)
-          .leftJoin(
-            memberAccountTypes,
-            and(
-              eq(memberAccountTypes.memberId, members.id),
-              eq(memberAccountTypes.termId, termId),
-            ),
-          )
-          .where(and(inArray(members.id, ids), isNull(members.removedAt))),
-    chapterTypes(db),
-    can(access, "manage-dues-and-fees") && ids.length > 0
-      ? loadAccounts(db, ids)
-      : null,
+  const [people, types, accounts] = await allIn(db, [
+    async () =>
+      ids.length === 0
+        ? []
+        : db
+            .select({
+              ...memberNameColumns,
+              accountTypeId: memberAccountTypes.accountTypeId,
+            })
+            .from(members)
+            .leftJoin(
+              memberAccountTypes,
+              and(
+                eq(memberAccountTypes.memberId, members.id),
+                eq(memberAccountTypes.termId, termId),
+              ),
+            )
+            .where(and(inArray(members.id, ids), isNull(members.removedAt))),
+    async () => chapterTypes(db),
+    async () =>
+      can(access, "manage-dues-and-fees") && ids.length > 0
+        ? loadAccounts(db, ids)
+        : null,
   ]);
   const typeName = new Map(types.map((t) => [t.id, t.name]));
 

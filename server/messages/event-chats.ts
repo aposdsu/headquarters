@@ -43,6 +43,7 @@ import {
   queueEventFollow,
 } from "./queue.ts";
 import { callMessages } from "./service.ts";
+import { mapIn } from "../in-turn.ts";
 
 // The chats of events: one for an event, or for all of a repeating one's dates.
 // The organiser and chairs run it, and people signed up join it themselves.
@@ -387,12 +388,10 @@ export async function makeEventChats(
         }));
   if (making.length === 0) return;
 
-  const running = await Promise.all(
-    making.map(async (one) =>
-      whoRuns(
-        tx,
-        one.dates.filter((date) => !date.suggested),
-      ),
+  const running = await mapIn(tx, [...making], async (one) =>
+    whoRuns(
+      tx,
+      one.dates.filter((date) => !date.suggested),
     ),
   );
   const everyone = [...new Set(running.flatMap((ids) => [...ids]))];

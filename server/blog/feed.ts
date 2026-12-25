@@ -12,6 +12,7 @@ import {
   listMonths,
   type PostCard,
 } from "./read.ts";
+import { allIn } from "../in-turn.ts";
 
 // The Blog's feed as its page and its endless list ask for it.
 
@@ -23,7 +24,10 @@ export type FeedBatch = {
 
 /** This term, and the one before it. */
 async function termsNow(db: Database) {
-  const [all, now] = await Promise.all([listTerms(db), termForToday(db)]);
+  const [all, now] = await allIn(db, [
+    async () => listTerms(db),
+    async () => termForToday(db),
+  ]);
   const at = all.findIndex((t) => t.id === now?.id);
   return at < 0
     ? { current: undefined, last: undefined }
@@ -66,12 +70,12 @@ export async function loadFeed(
 
 /** What the Filter panel and the Archive box offer. */
 export async function loadFeedChoices(db: Database) {
-  const [categories, authors, months, terms, { timeZone }] = await Promise.all([
-    listCategories(db),
-    listAuthors(db),
-    listMonths(db),
-    termsNow(db),
-    getChapterSettings(db),
+  const [categories, authors, months, terms, { timeZone }] = await allIn(db, [
+    async () => listCategories(db),
+    async () => listAuthors(db),
+    async () => listMonths(db),
+    async () => termsNow(db),
+    async () => getChapterSettings(db),
   ]);
   return {
     categories,

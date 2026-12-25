@@ -11,6 +11,7 @@ import {
   whoCanSee,
   type ProfileField,
 } from "./profile-fields.ts";
+import { allIn } from "./in-turn.ts";
 
 // What a new member fills in before they reach HQ, in steps: about them,
 // their contact details, then the fields the chapter requires, if any.
@@ -100,12 +101,16 @@ export async function loadOnboarding(
   if (!row) return null;
   const { member, email } = row;
   if (!member.onboardingStep) return null;
-  const [fields, answers] = await Promise.all([
-    detailFields(db),
-    db
-      .select({ fieldId: profileAnswers.fieldId, value: profileAnswers.value })
-      .from(profileAnswers)
-      .where(eq(profileAnswers.memberId, memberId)),
+  const [fields, answers] = await allIn(db, [
+    async () => detailFields(db),
+    async () =>
+      db
+        .select({
+          fieldId: profileAnswers.fieldId,
+          value: profileAnswers.value,
+        })
+        .from(profileAnswers)
+        .where(eq(profileAnswers.memberId, memberId)),
   ]);
   const answered = new Map(answers.map((a) => [a.fieldId, a.value]));
   const birthday =

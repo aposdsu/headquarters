@@ -81,6 +81,7 @@ import {
   InvalidInput,
   NotFound,
 } from "./define.ts";
+import { allIn } from "../in-turn.ts";
 
 // Chapter calendars that aren't a requirement's, such as a meetings
 // calendar, and who can see each one. A requirement's own calendar comes and
@@ -762,29 +763,33 @@ export const setCalendarEditors = defineAction({
       ids("groupId"),
       ids("memberId"),
     ];
-    const found = await Promise.all([
-      roleIds.length ? tx.$count(roles, inArray(roles.id, roleIds)) : 0,
-      positionIds.length
-        ? tx.$count(
-            positions,
-            and(
-              inArray(positions.id, positionIds),
-              isNull(positions.deletedAt),
-            ),
-          )
-        : 0,
-      groupIds.length
-        ? tx.$count(
-            groups,
-            and(inArray(groups.id, groupIds), isNull(groups.deletedAt)),
-          )
-        : 0,
-      memberIds.length
-        ? tx.$count(
-            members,
-            and(inArray(members.id, memberIds), isNull(members.removedAt)),
-          )
-        : 0,
+    const found = await allIn(tx, [
+      async () =>
+        roleIds.length ? tx.$count(roles, inArray(roles.id, roleIds)) : 0,
+      async () =>
+        positionIds.length
+          ? tx.$count(
+              positions,
+              and(
+                inArray(positions.id, positionIds),
+                isNull(positions.deletedAt),
+              ),
+            )
+          : 0,
+      async () =>
+        groupIds.length
+          ? tx.$count(
+              groups,
+              and(inArray(groups.id, groupIds), isNull(groups.deletedAt)),
+            )
+          : 0,
+      async () =>
+        memberIds.length
+          ? tx.$count(
+              members,
+              and(inArray(members.id, memberIds), isNull(members.removedAt)),
+            )
+          : 0,
     ]);
     if (
       found.reduce((a, b) => a + b, 0) !==
