@@ -66,7 +66,7 @@ window.DEMO = (function () {
     ['Requirements, credit and tasks', [['Manage requirements', 'requirements'], ['New requirement', 'req-form'], ['Edit a requirement', 'req-form-edit'], ['One requirement: progress, credit, targets', 'req'], ['One member on a requirement', 'req-member'], ['Percentage targets', 'req-pct'], ['Chapter settings: Requirements', 'req-settings'], ['Requirements', 'tasks'], ['A task to tick off', 'task'], ['New task', 'task-new'], ['Who’s done (officers)', 'task-members'], ['Leaderboards', 'leaderboards']]],
     ['Members and access', [['Membership', 'members'], ['A member’s profile (officer)', 'profile:jl'], ['Edit someone’s profile', 'mprofile-edit'], ['Graduation order', 'stages'], ['Profile fields', 'profile-fields'], ['A profile field', 'profile-field'], ['Set a new password (after a reset)', 'reset-page'], ['Change sign-in email: the emails', 'email-change-mail'], ['Change sign-in email: the link', 'email-changed']]],
     ['Chapter and system admin', [['Chapter settings', 'chapter'], ['Chapter settings: General', 'ch-general'], ['Chapter settings: Menu', 'ch-menu'], ['Chapter settings: Terms', 'ch-terms'], ['Chapter settings: What carries over to a new term', 'ch-start'], ['Chapter settings: Account types', 'ch-types'], ['Chapter settings: Profile fields', 'profile-fields'],['Chapter settings: Calendars', 'ch-calendars'], ['Chapter settings: New calendar', 'ch-calendar'], ['Chapter settings: Add subscribed calendar', 'ch-subscribe'], ['Chapter settings: Subscribed calendar', 'ch-subcal'], ['Audit log', 'audit'], ['Help', 'help'], ['Report a bug', 'bug']]],
-    ['System admin login', [['System page', 'sys:system'], ['Stored files', 'sys:files'], ['Admins', 'sys:admins'], ['Feature switches', 'sys:switches'], ['A feature switch', 'sys:fswitch:blog'], ['Settings', 'sys:sysset']]],
+    ['System admin login', [['Sign in', 'sys:signin'], ['System page', 'sys:system'], ['Stored files', 'sys:files'], ['Admins', 'sys:admins'], ['System admins', 'sys:sysadmins'], ['Feature switches', 'sys:switches'], ['A feature switch (its page on phones)', 'sys:sw.blog'], ['Settings', 'sys:settings'], ['Name and logo', 'sys:set.name']]],
     ['APOonline features', [['New event: volunteering and extra credit (People)', 'event-form'], ['Event: Volunteer to chair', 'ev-volunteer'], ['Close event: chair and driver credit', 'close:p1'], ['Your settings: This week’s events', 'set-notifications'], ['The Sunday email', 'week-email'], ['Leaderboards: grouped by PNM class', 'lb-classes'], ['Groups and positions: empty positions', 'groups'], ['Assign positions', 'groups-assign'], ['Profile fields: National ID, Graduation class', 'profile-fields'], ['Edit profile', 'profile-edit']]]
   ];
   var PLACEHOLDER = {
@@ -119,12 +119,12 @@ window.DEMO = (function () {
       case 'blog-post': st = evMerge({}, S.rs['blog-post'], true); st.id = p.id; break; // blog.js: one post (go() resets its state for another post)
       case 'blog-editor': st = evMerge({}, S.rs['blog-editor'], true); st.id = p.id || ''; break;
       case 'blog-author': st = evMerge({}, S.rs['blog-author'], true); st.id = p.id; break; // an author's page // a new post, or blog-editor:<id> to edit one
-      case 'fswitch': st = evMerge({}, S.rs.fswitch, true); st.id = p.id; break; // one feature switch
       case 'closing': st = evMerge({ p1closed: S.closed }, S.rs.closing); break;
       case 'close': st = { id: 'p1', extra: true, decisions: S.decisions, overlay: ov === 'confirm' || ov === 'credit' || ov === 'menu' ? ov : null }; break;
       case 'import': st = { step: S.imp.step, file: S.imp.file, tab: S.imp.tab }; break;
       case 'event-form': st = evMerge({}, S.rs['event-form']); break;
       case 'chapter': st = {}; break;
+      case 'sam': st = window.SAM ? SAM.state(S, p.id) : {}; break; // the system admin's pages (js/sysadmin.js)
       case 'system': st = { member: S.role !== 'sysadmin' }; break;
       case 'signin': st = { error: S.signinError, loading: S.loading === 'signin' }; break;
       case 'twostep': st = { backup: S.backup }; break;
@@ -144,7 +144,7 @@ window.DEMO = (function () {
     window.HQ_PG = S.pg && S.pg.route === r ? S.pg : null;
     var page; try { page = fn(ctx, st); } finally { window.HQ_PG = null; }
     if (ov === 'more') page.overlay = SCR.moreSheet(ctx, page);
-    if (ov === 'account') page.overlay = SCR.accountMenu(ctx); // the bell has no menu: it opens the notifications page
+    if (ov === 'account') page.overlay = page.acct || SCR.accountMenu(ctx); // the bell has no menu: it opens the notifications page
     if (ov === 'search') page.overlay = SCR.searchOverlay(ctx, S.srch); // Components › Search
     if (ov === 'bug' && window.ADMIN) page.overlay = window.ADMIN.bugDialog(ctx, S.rs.bug || {});
     if (ov === 'ask' && S.ask) page.overlay = askDialog(ctx); // a control's confirmation (ask: acts)
@@ -195,9 +195,9 @@ window.DEMO = (function () {
     noteEl.innerHTML = '<div class="toast" role="status" style="align-items:flex-start">' + I('info', 16) + '<div style="flex:1"><b>Demo note.</b> ' + S.note.html + '</div>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Dismiss note', act: 'demo-note-close', size: 'md' }) + '</div>';
   }
   function renderPanel() {
-    var cur = S.route + (S.params.id ? ':' + S.params.id : '');
-    panel.innerHTML = '<div class="gh" style="padding-top:8px">Placeholder data</div><p class="t-small muted" style="padding:0 8px">Every name, number and date is made up. Click through the app, or jump straight to a screen:</p>' +
-      JUMPS.map(function (g) { return '<div class="gh">' + g[0] + '</div>' + g[1].map(function (j) { var on = j[1] === cur || (j[1] === 'sys:system' && S.role === 'sysadmin'); return '<a href="#" class="nav-item' + (on ? ' cur' : '') + '" data-act="jump:' + j[1] + '"><span>' + esc(j[0]) + '</span></a>'; }).join(''); }).join('') +
+    var cur = S.route === 'sam' ? 'sys:' + S.params.id : S.route + (S.params.id ? ':' + S.params.id : '');
+    panel.innerHTML = (window.SAM ? SAM.panel(S) : '') + '<div class="gh" style="padding-top:8px">Placeholder data</div><p class="t-small muted" style="padding:0 8px">Every name, number and date is made up. Click through the app, or jump straight to a screen:</p>' +
+      JUMPS.map(function (g) { return '<div class="gh">' + g[0] + '</div>' + g[1].map(function (j) { var on = j[1] === cur; return '<a href="#" class="nav-item' + (on ? ' cur' : '') + '" data-act="jump:' + j[1] + '"><span>' + esc(j[0]) + '</span></a>'; }).join(''); }).join('') +
       '<div class="gh">Demo</div><a href="#" class="nav-item" data-act="demo-reset">' + I('rotate-ccw', 16) + '<span>Start over</span></a>';
   }
 
@@ -206,12 +206,13 @@ window.DEMO = (function () {
      Back and Forward step through the screens like real pages and a copied link opens the same screen. */
   function key(route, params) { return route + (params && params.id ? ':' + params.id : ''); }
   // The system admin's Stored files is /system/files: its address is sys:files, though the demo's route is stored-files (files is Shared files).
-  function hashOf() { return '#demo/' + (S.role === 'sysadmin' && S.route !== 'signin' ? 'sys:' : '') + (S.route === 'stored-files' ? 'files' : key(S.route, S.params)); }
+  function hashOf() { if (S.route === 'sam') return '#demo/sys:' + S.params.id; return '#demo/' + (S.role === 'sysadmin' && S.route !== 'signin' ? 'sys:' : '') + (S.route === 'stored-files' ? 'files' : key(S.route, S.params)); }
   // The screens an address may open: the jump list's, plus each one this visit has put in the address.
   var KNOWN = [];
   function knowTarget(t) { if (KNOWN.indexOf(t) < 0) KNOWN.push(t); }
   function knownTarget(t) { var i = KNOWN.indexOf(t); return i >= 0 ? KNOWN[i] : null; }
   JUMPS.forEach(function (g) { g[1].forEach(function (j) { knowTarget(j[1]); }); });
+  if (window.SAM) SAM.targets().forEach(knowTarget); // every system admin page opens by address (sys:<page>)
   knowTarget('roster-check'); // the old Roster check address: Reports › Profiles
   function syncHash(replace) {
     var h = hashOf();
@@ -252,7 +253,7 @@ window.DEMO = (function () {
     if (qa) knowTarget(qa[3]); // a QA scenario can name a screen the jump list doesn't (a Busy member's profile)
     var target = knownTarget(asked) || knownTarget(asked.replace(/^sys:/, '')) || 'home';
     var top = S.stack[S.stack.length - 1];
-    go(target, { fromHash: true, replace: !!(qs && qs.has('fresh')), pop: !!top && key(top.route, top.params) === target.replace(/^sys:/, '') });
+    go(target, { fromHash: true, replace: !!(qs && qs.has('fresh')), pop: !!top && (key(top.route, top.params) === target.replace(/^sys:/, '') || key(top.route, top.params) === target.replace(/^sys:/, 'sam:')) });
     if (target !== asked) syncHash(true); // an unknown address shows Home, and says so
     after();
     return true;
@@ -264,6 +265,7 @@ window.DEMO = (function () {
   function rsClear(r, v) { var o = rsOf(r); if (o) o.overlay = v === undefined ? null : v; }
   function go(target, opt) {
     opt = opt || {};
+    if (window.SAM && !opt.force && SAM.guard(S, String(target))) { if (opt.fromHash) syncHash(true); render(true); return; }
     // The officer table with unsaved cells asks first (Members and access › The officer table › Editing; Table › Editable cells).
     if (S.route === 'members' && S.rs.members && S.rs.members.chg && String(target).split(':')[0] !== 'members' && !opt.force) { S.pending = target; S.rs.members.overlay = 'leave'; if (opt.fromHash) syncHash(true); render(true); return; }
     var parts = String(target).split(':'), r = parts[0], id = parts[1];
@@ -284,9 +286,13 @@ window.DEMO = (function () {
     if (r === 'search' && !S.rs.search) S.rs.search = { q: window.TD ? TD.get('search.q', 'an') : 'an' }; // the jump list's Search results page: a search to start from
     if ((r === 'messages' || r === 'msg-report') && (!S.rs[r] || S.rs[r].id !== (id || ''))) S.rs[r] = { id: id || '' }; // a conversation's own state
     if ((r === 'blog-post' || r === 'blog-editor') && (!S.rs[r] || S.rs[r].id !== (id || ''))) S.rs[r] = { id: id || '' }; // a post's own state (an open menu, a dialog, the editor's fields)
+    var viaSys = r === 'sys';
     if (r === 'sys') { S.role = 'sysadmin'; r = id; id = parts[2]; if (!opt.fromHash) S.stack = []; }
+    // The system admin's pages (js/sysadmin.js) are one route, sam:<page>; sys:<page> and the older addresses open them.
+    if (window.SAM && r !== 'sam' && (viaSys || (S.role === 'sysadmin' && r !== 'signin' && r !== 'help'))) { var sp = SAM.page(r, id); if (sp) { r = 'sam'; id = sp; } }
+    if (r === 'sam') S.role = 'sysadmin';
     if (S.role === 'sysadmin' && r === 'files') r = 'stored-files'; // the system admin's Stored files, not Shared files
-    else if (S.role === 'sysadmin' && ['system', 'stored-files', 'admins', 'switches', 'fswitch', 'sysset', 'ss-alerts', 'ss-alert', 'ss-alert-off', 'ss-uploads', 'ss-twostep', 'ss-messages', 'help', 'signin'].indexOf(r) < 0) S.role = 'officer';
+    else if (S.role === 'sysadmin' && ['system', 'stored-files', 'admins', 'switches', 'fswitch', 'sysset', 'ss-alerts', 'ss-alert', 'ss-alert-off', 'ss-uploads', 'ss-twostep', 'ss-messages', 'help', 'signin', 'sam'].indexOf(r) < 0) S.role = 'officer';
     if (r === 'signin') { S.role = 'officer'; }
     if (opt.pop) S.stack.pop();
     else if (!opt.replace) S.stack.push({ route: S.route, params: S.params });
@@ -305,7 +311,8 @@ window.DEMO = (function () {
   }
   // In-app back (the app bar's back button) goes to the parent like a link: a new history entry, so Back returns here.
   function back() {
-    if (S.route === 'stored-files') { go('sys:system'); return; } // Stored files' way back is always its parent, the System page
+    var top = S.stack[S.stack.length - 1]; if (window.SAM && top && SAM.guard(S, top.route + (top.params && top.params.id ? ':' + top.params.id : ''))) { render(true); return; } // Back with unsaved changes asks first
+    if (S.route === 'stored-files' || (S.route === 'sam' && S.params.id === 'files')) { go('sys:system'); return; } // Stored files' way back is always its parent, the System page
     var prev = S.stack.pop();
     if (!prev) { go('home', { replace: true }); return; }
     S.route = prev.route; S.params = prev.params; S.overlay = null; S.note = null;
@@ -408,7 +415,7 @@ window.DEMO = (function () {
      "Add size" and "Add option" add an empty row; the crop slider's zoom buttons zoom; a failed box's "Try again" loads it. */
   // An attribute value made safe inside a [aria-label="…"] selector (quotes and backslashes).
   function dxQ(v) { return window.CSS && CSS.escape ? CSS.escape(v) : String(v).replace(/[\\"]/g, '\\$&'); }
-  var DX_OFF = ['roster', 'members', 'roster-check']; // being redesigned separately
+  var DX_OFF = ['roster', 'members', 'roster-check', 'sam']; // being redesigned separately; the system admin's pages have their own acts (js/sysadmin.js)
   var DX_DROP = '.chosen, .fe-opt, .rq-part, .file-row, .mb-stage, .rp-col, .ev-size, tr, .row';
   var DX_MOVE = '.mb-stage, .rp-col, .chosen, .row, tr, .box';
   function dxState() { var k = key(S.route, S.params); S.dx = S.dx || {}; return S.dx[k] || (S.dx[k] = { drop: [], moves: [], more: false, sort: null, clear: [], segs: {}, fill: [], adds: [], zoom: 0 }); }
@@ -574,6 +581,7 @@ window.DEMO = (function () {
       // Messages (messages.js): msg:<command>[:<value>]
       case 'msg': if (window.MSGS && window.MSGS.act(S, v, { go: go, toast: toast, render: function () { render(true); } })) return; break;
       // The chapter blog (blog.js): blog:<command>[:<value>]
+      case 'sa': if (window.SAM && window.SAM.act(S, v, { go: go, toast: toast, render: function (k) { render(k !== false); }, el: el, setData: setData, act: act })) return; break;
       case 'blog': if (window.BLOG && window.BLOG.act(S, v, { go: go, toast: toast, render: function () { render(true); } })) return; break;
       // A row opens the details panel (tablet and desktop): panel:<page>:<row id>; Up and Down send the next row's.
       case 'panel': { var pi = v.indexOf(':'); S.panel = { route: v.slice(0, pi), id: v.slice(pi + 1) }; if (S.panel.route === 'notifications') S.nt.read[S.panel.id] = true; break; }
@@ -791,6 +799,7 @@ window.DEMO = (function () {
   }
   function onInput(e) {
     if (e.target.id === 'roster-q') { S.q = e.target.value; render(true); }
+    if (window.SAM && SAM.input(S, e.target)) { render(true); return; }
     if (e.target.id === 'srch-q') { S.srch.q = e.target.value; S.srch.sel = 0; S.srch.all = null; render(true); }
   }
   // Search with the keyboard: the arrow keys move the selection, Enter opens it (Components › Search).
@@ -903,7 +912,7 @@ window.DEMO = (function () {
       device.addEventListener('dragend', function () { if (dragKey) { dragKey = null; render(true); } });
       // The browser's Back and Forward move between the demo's screens.
       window.addEventListener('popstate', function () { if (/^#demo\//.test(location.hash)) fromHash(); });
-      panel.addEventListener('click', function (e) { var t = e.target.closest('[data-act]'); if (!t) return; e.preventDefault(); var a = t.getAttribute('data-act'); if (a === 'demo-reset') { var keep = { size: S.size, theme: S.theme }; S = fresh(); S.size = keep.size; S.theme = keep.theme; syncHash(false); render(false); return; } if (a === 'jump:ev:edit-form' || a === 'jump:event-form') { S.rs['event-form'] = a === 'jump:ev:edit-form' ? { mode: 'edit' } : {}; S.overlay = null; if (window.EVENTS && window.EVENTS.resetForm) window.EVENTS.resetForm(); } if (a === 'jump:ev:edit-form') { document.querySelector('#vw').classList.remove('left-open'); go('event-form'); return; } if (a.indexOf('jump:') === 0) { document.querySelector('#vw').classList.remove('left-open'); go(a.slice(5)); } });
+      panel.addEventListener('click', function (e) { var t = e.target.closest('[data-act]'); if (!t) return; e.preventDefault(); var a = t.getAttribute('data-act'); if (a.indexOf('sa:') === 0) { act(a, t); return; } if (a === 'demo-reset') { var keep = { size: S.size, theme: S.theme }; S = fresh(); S.size = keep.size; S.theme = keep.theme; syncHash(false); render(false); return; } if (a === 'jump:ev:edit-form' || a === 'jump:event-form') { S.rs['event-form'] = a === 'jump:ev:edit-form' ? { mode: 'edit' } : {}; S.overlay = null; if (window.EVENTS && window.EVENTS.resetForm) window.EVENTS.resetForm(); } if (a === 'jump:ev:edit-form') { document.querySelector('#vw').classList.remove('left-open'); go('event-form'); return; } if (a.indexOf('jump:') === 0) { document.querySelector('#vw').classList.remove('left-open'); go(a.slice(5)); } });
       window.addEventListener('resize', fitDevice);
       if (window.ResizeObserver) new ResizeObserver(fitDevice).observe(stage);
       mounted = true;

@@ -44,9 +44,8 @@ window.U = (function () {
     return pos ? lbl('', pos) : '';
   }
   function counter(n) { return '<span class="counter"><span class="lt">' + esc(n) + '</span></span>'; }
-  // The drawn HQ monogram (DESIGN.md › Logo mark and app icon), 68% of the square at these sizes.
-  var MONO = '<svg viewBox="0 0 512 512" aria-hidden="true"><g fill="currentColor" transform="translate(256 256) scale(1.36) translate(-256 -256)"><path d="M127 196H151V245H199V196H223V316H199V267H151V316H127Z"/><path fill-rule="evenodd" d="M249 256a63.5 63.5 0 1 0 127 0a63.5 63.5 0 1 0-127 0ZM274 256a38.5 38.5 0 1 0 77 0a38.5 38.5 0 1 0-77 0Z"/><path d="M334.8 271.2L382.8 319.2L365.2 336.8L317.2 288.8Z"/></g></svg>';
-  function mark(size) { return '<span class="mark' + (size && size !== 28 ? ' s' + size : '') + '" aria-hidden="true">' + MONO + '</span>'; }
+  // The letter mark (DESIGN.md › Logo mark and app icon): the app name's first letter on the chapter color, until a logo is uploaded.
+  function mark(size) { var n = window.DATA && DATA.chapter && DATA.chapter.app || 'App'; return '<span class="mark' + (size && size !== 28 ? ' s' + size : '') + '" aria-hidden="true"><span class="lt">' + esc((n.trim()[0] || 'A').toUpperCase()) + '</span></span>'; }
 
   // btn('Sign up', {v:'primary', size:'bar', icon:'calendar', act:'signup'})
   function btn(text, o) {

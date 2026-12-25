@@ -26,7 +26,7 @@ window.SCR = (function () {
       '<p class="set-prof">Your name, pronouns and photo are on your profile. <a href="#" data-go="profile-edit">Edit profile</a></p></nav>';
   }
   var TABS = MEMBER_NAV.slice(0, 4).concat([['more', 'More', 'menu']]);
-  var SYS_NAV = [['system', 'System', 'gauge'], ['admins', 'Admins', 'shield'], ['switches', 'Feature switches', 'toggle-right'], ['sysset', 'Settings', 'settings']];
+  var SYS_NAV = [['sam:system', 'System', 'gauge'], ['sam:admins', 'Admins', 'shield'], ['sam:sysadmins', 'System admins', 'key-round'], ['sam:switches', 'Feature switches', 'toggle-right'], ['sam:settings', 'Settings', 'settings']]; // js/sysadmin.js draws these pages
   var ME = function () { return D.member(D.me); };
   var isD = function (ctx) { return ctx.size === 'desktop'; };
 
@@ -36,15 +36,15 @@ window.SCR = (function () {
     // A detail page keeps its back button on the left and has no centred mark, so a long parent name never runs into it.
     if (ctx.size === 'phone') {
       var pl = p.back ? '<a class="back" href="#" data-act="back">' + I('chevron-left', 20) + '<span>' + esc(p.back) + '</span></a>'
-        : '<button type="button" class="ibtn ab-menu" aria-label="Open menu" aria-haspopup="dialog" data-act="more">' + I('panel-left', 20) + '</button><a class="ab-mark" href="#" data-go="' + (p.sys ? 'system' : 'home') + '" aria-label="' + esc(D.chapter.app) + ', home">' + U.mark(28) + '</a>';
-      return '<header class="appbar phone">' + pl + '<div class="end">' + curBell(U.bell(p.sys ? 0 : ctx.unread == null ? 3 : ctx.unread), p) +
-        '<span class="av-btn" role="button" tabindex="0" aria-label="Account menu" data-act="account">' + (p.sys ? U.av(null, 32, { icon: 'shield' }) : U.av(p.me || ME(), 32)) + '</span></div></header>';
+        : '<button type="button" class="ibtn ab-menu" aria-label="Open menu" aria-haspopup="dialog" data-act="more">' + I('panel-left', 20) + '</button><a class="ab-mark" href="#" data-go="' + (p.sys ? (p.sysHome || 'system') : 'home') + '" aria-label="' + esc(p.appName || D.chapter.app) + ', home">' + (p.mark ? p.mark(28) : U.mark(28)) + '</a>';
+      return '<header class="appbar phone">' + pl + '<div class="end">' + (p.sysMe ? '' : curBell(U.bell(p.sys ? 0 : ctx.unread == null ? 3 : ctx.unread), p)) +
+        '<span class="av-btn" role="button" tabindex="0" aria-label="Account menu" data-act="account">' + (p.sys ? (p.sysMe ? U.av(p.sysMe, 32) : U.av(null, 32, { icon: 'shield' })) : U.av(p.me || ME(), 32)) + '</span></div></header>';
     }
     var left = p.back
       ? '<a class="back" href="#" data-act="back">' + I('chevron-left', 20) + '<span>' + esc(p.back) + '</span></a>'
-      : '<a class="home" href="#" data-go="' + (p.sys ? 'system' : 'home') + '">' + U.mark(28) + '<span class="appname">' + esc(D.chapter.app) + '</span></a>';
-    return '<header class="appbar">' + left + '<div class="end">' + (p.sys ? '' : srchBtn('sq-btn')) + curBell(U.bell(p.sys ? 0 : ctx.unread == null ? 3 : ctx.unread), p) +
-      '<span class="av-btn" role="button" tabindex="0" aria-label="Account menu" data-act="account">' + (p.sys ? U.av(null, 32, { icon: 'shield' }) : U.av(p.me || ME(), 32)) + '</span></div></header>';
+      : '<a class="home" href="#" data-go="' + (p.sys ? (p.sysHome || 'system') : 'home') + '">' + (p.mark ? p.mark(28) : U.mark(28)) + '<span class="appname">' + esc(p.appName || D.chapter.app) + '</span></a>';
+    return '<header class="appbar">' + left + '<div class="end">' + (p.sys ? '' : srchBtn('sq-btn')) + (p.sysMe ? '' : curBell(U.bell(p.sys ? 0 : ctx.unread == null ? 3 : ctx.unread), p)) +
+      '<span class="av-btn" role="button" tabindex="0" aria-label="Account menu" data-act="account">' + (p.sys ? (p.sysMe ? U.av(p.sysMe, 32) : U.av(null, 32, { icon: 'shield' })) : U.av(p.me || ME(), 32)) + '</span></div></header>';
   }
   // Search (DESIGN.md › Components › Search): a bordered square in the app bar, an invisible icon button in the sidebar.
   function srchBtn(cls) { return '<button type="button" class="' + cls + '" aria-label="Search" data-act="search">' + I('search', 16) + '</button>'; }
@@ -67,13 +67,13 @@ window.SCR = (function () {
   function msgLabel(ctx, t) { var n = t[0] === 'messages' ? MSGS.unread(ctx) : 0; return n ? ' aria-label="Messages, ' + n + ' unread"' : ''; }
   function msgIcon(ctx, t) { var n = t[0] === 'messages' ? MSGS.unread(ctx) : 0; return n ? '<span class="tb-ic">' + I(t[2], 24) + '<span class="badge" aria-hidden="true"><span class="lt">' + n + '</span></span></span>' : I(t[2], 24); }
   function tabbar(ctx, p) {
-    var items = p.sys ? SYS_NAV : tabsFor(ctx).filter(function (t) { return t[0] !== 'more'; }), cur = p.sys ? p.nav : tabKey(p.nav, ctx);
+    var items = p.sys ? (p.sysNav || SYS_NAV) : tabsFor(ctx).filter(function (t) { return t[0] !== 'more'; }), cur = p.sys ? p.nav : tabKey(p.nav, ctx);
     return '<nav class="tabbar' + (items.length === 4 ? ' four' : items.length === 3 ? ' three' : '') + '" aria-label="Main">' + items.map(function (t) {
       return '<a href="#" class="tb-item' + (t[0] === cur ? ' cur' : '') + '" ' + (t[0] === 'more' ? 'data-act="more"' : 'data-go="' + t[0] + '"') + (t[0] === cur ? ' aria-current="page"' : '') + ' title="' + t[1] + '"' + msgLabel(ctx, t) + '>' + msgIcon(ctx, t) + '<span class="tb-lbl">' + t[1] + '</span></a>';
     }).join('') + '</nav>';
   }
   function rail(ctx, p) {
-    var items = p.sys ? SYS_NAV : tabsFor(ctx), cur = p.sys ? p.nav : tabKey(p.nav, ctx);
+    var items = p.sys ? (p.sysNav || SYS_NAV) : tabsFor(ctx), cur = p.sys ? p.nav : tabKey(p.nav, ctx);
     return '<nav class="rail" aria-label="Main">' + items.map(function (t) {
       return '<a href="#" class="rail-item' + (t[0] === cur ? ' cur' : '') + (t[1].length > 14 ? ' two' : '') + '" ' + (t[0] === 'more' ? 'data-act="more"' : 'data-go="' + t[0] + '"') + msgLabel(ctx, t) + '>' + msgIcon(ctx, t) + '<span>' + t[1] + '</span></a>';
     }).join('') + '</nav>';
@@ -95,7 +95,7 @@ window.SCR = (function () {
   function sbTools(ctx, p) {
     var n = p.sys ? 0 : ctx.unread == null ? 3 : ctx.unread;
     var setCur = !!p.yours || p.nav === 'chapter';
-    return '<div class="sb-tools">' + (p.sys ? '' : srchBtn('ibtn')) + curBell(U.bell(n), p) +
+    return '<div class="sb-tools">' + (p.sys ? '' : srchBtn('ibtn')) + (p.sysMe ? '' : curBell(U.bell(n), p)) +
       (p.sys ? '' : '<button type="button" class="ibtn' + (setCur ? ' cur' : '') + '" aria-label="Settings" data-go="settings"' + (setCur ? ' aria-current="page"' : '') + '>' + I('settings', 16) + '</button>') +
       '<button type="button" class="ibtn" aria-label="Collapse sidebar" data-act="nav-collapse">' + I('panel-left-close', 16) + '</button>' + '</div>';
   }
@@ -120,23 +120,23 @@ window.SCR = (function () {
   function miniItem(t, cur) { return '<a href="#" class="sbm-item' + (t[0] === cur ? ' cur' : '') + '" data-go="' + t[0] + '" aria-label="' + esc(t[1]) + '"' + (t[0] === cur ? ' aria-current="page"' : '') + '>' + I(t[2], 16) + '</a>'; }
   function miniStrip(ctx, p) {
     var cur = navKey(p.nav), n = p.sys ? 0 : ctx.unread == null ? 3 : ctx.unread, me = p.me || ME();
-    var tools = '<button type="button" class="ibtn" aria-label="Expand sidebar" data-act="nav-pin">' + I('panel-left-open', 16) + '</button>' + srchBtn('ibtn') + curBell(U.bell(n), p) +
+    var tools = '<button type="button" class="ibtn" aria-label="Expand sidebar" data-act="nav-pin">' + I('panel-left-open', 16) + '</button>' + srchBtn('ibtn') + (p.sysMe ? '' : curBell(U.bell(n), p)) +
       (p.sys ? '' : '<button type="button" class="ibtn' + (p.yours || p.nav === 'chapter' ? ' cur' : '') + '" aria-label="Settings" data-go="settings">' + I('settings', 16) + '</button>');
-    var groups = p.sys ? [SYS_NAV] : [memberNav(ctx), chapterNav(ctx)].concat(showOfficer(ctx) ? [officerNav(ctx)] : []).concat(showAdmin(ctx) ? [adminNav(ctx)] : []).concat([D.links.map(function (l, i) { return ['link' + i, l, 'external-link']; })]).filter(function (g) { return g.length; });
+    var groups = p.sys ? [p.sysNav || SYS_NAV] : [memberNav(ctx), chapterNav(ctx)].concat(showOfficer(ctx) ? [officerNav(ctx)] : []).concat(showAdmin(ctx) ? [adminNav(ctx)] : []).concat([D.links.map(function (l, i) { return ['link' + i, l, 'external-link']; })]).filter(function (g) { return g.length; });
     var nav = groups.map(function (g) { return g.map(function (t) { return miniItem(t, cur); }).join(''); }).join('<div class="sbm-div" role="separator"></div>');
-    var foot = p.sys ? miniItem(['help', 'Help', 'circle-help'], cur) + miniItem(['signout', 'Sign out', 'log-out'], cur)
+    var foot = p.sys && p.sysMe ? miniItem([p.sysHelp || 'help', 'Help', 'circle-help'], cur) + '<div class="sbm-div" role="separator"></div><button type="button" class="sbm-acct" data-act="account" aria-haspopup="menu" aria-label="Account menu, ' + esc(U.name(p.sysMe)) + '">' + U.av(p.sysMe, 24) + '</button>' : p.sys ? miniItem(['help', 'Help', 'circle-help'], cur) + miniItem(['signout', 'Sign out', 'log-out'], cur)
       : miniItem(['help', 'Help', 'circle-help'], cur) + miniItem(['bug', 'Report a bug', 'bug'], cur) + '<div class="sbm-div" role="separator"></div>' +
         '<button type="button" class="sbm-acct' + (ctx.acctOpen ? ' is-open' : '') + '" data-act="account" aria-haspopup="menu" aria-expanded="' + (ctx.acctOpen ? 'true' : 'false') + '" aria-label="Account menu, ' + esc(U.name(me)) + '">' + U.av(me, 24) + '</button>';
-    return '<aside class="sidebar mini" aria-label="Main"><div class="sbm-top"><a class="sbm-home" href="#" data-go="' + (p.sys ? 'system' : 'home') + '" aria-label="Home">' + U.mark(32) + '</a></div>' +
+    return '<aside class="sidebar mini" aria-label="Main"><div class="sbm-top"><a class="sbm-home" href="#" data-go="' + (p.sys ? (p.sysHome || 'system') : 'home') + '" aria-label="Home">' + (p.mark ? p.mark(32) : U.mark(32)) + '</a></div>' +
       '<div class="sbm-tools">' + tools + '</div><div class="sbm-nav">' + nav + '</div><div class="sbm-foot">' + foot + '</div></aside>';
   }
   function fullSidebar(ctx, p) {
     var cur = navKey(p.nav), open = ctx.acctOpen && !ctx.navMini;
-    var h = '<aside class="sidebar" aria-label="Main"><div class="sb-top"><a class="sb-home" href="#" data-go="' + (p.sys ? 'system' : 'home') + '">' + U.mark(32) + '<span class="appname">' + esc(D.chapter.app) + '</span></a>' +
+    var h = '<aside class="sidebar" aria-label="Main"><div class="sb-top"><a class="sb-home" href="#" data-go="' + (p.sys ? (p.sysHome || 'system') : 'home') + '">' + (p.mark ? p.mark(32) : U.mark(32)) + '<span class="appname">' + esc(p.appName || D.chapter.app) + '</span></a>' +
       sbTools(ctx, p) + '</div><div class="sb-nav">';
     if (p.sys) {
-      h += '<div class="sb-group">' + SYS_NAV.map(function (t) { return navItem(t, cur); }).join('') + '</div></div><div class="sb-foot">' +
-        navItem(['help', 'Help', 'circle-help'], cur) + navItem(['signout', 'Sign out', 'log-out'], cur) + '</div></aside>';
+      h += '<div class="sb-group">' + (p.sysNav || SYS_NAV).map(function (t) { return navItem(t, cur); }).join('') + '</div></div><div class="sb-foot">' +
+        (p.sysMe ? navItem([p.sysHelp || 'help', 'Help', 'circle-help'], cur) + '<div class="sb-div" role="separator"></div>' + '<button type="button" class="acct-btn' + (open ? ' is-open' : '') + '" data-act="account" aria-haspopup="menu" aria-expanded="' + (open ? 'true' : 'false') + '" aria-label="Account menu, ' + esc(U.name(p.sysMe)) + '">' + U.av(p.sysMe, 24) + '<span class="acct-name">' + esc(U.name(p.sysMe)) + '</span>' + I('chevrons-up-down', 16) + '</button>' : navItem(['help', 'Help', 'circle-help'], cur) + navItem(['signout', 'Sign out', 'log-out'], cur)) + '</div></aside>';
       return h;
     }
     h += '<div class="sb-group">' + memberNav(ctx).map(function (t) { return navItem(t, cur); }).join('') + '</div>';
@@ -211,7 +211,7 @@ window.SCR = (function () {
   function pageWidth(id, r) { if (r && r.width === 'wide') r.width = 'full'; if (r && !r.width && (FULL.indexOf(id) >= 0 || /class="cal-(week|day|tg-head)/.test(r.body || ''))) r.width = 'full'; return r; }
   var FULL = ['home', 'roster', 'reqs', 'audit', 'close', 'report', 'members', 'store-orders', 'roster-check'];
   function shell(ctx, p) {
-    var cls = 'app-ui app t-' + ctx.theme + ' sz-' + ctx.size + (ctx.viewport ? ' viewport' : '');
+    var cls = 'app-ui app t-' + ctx.theme + ' sz-' + ctx.size + (ctx.viewport ? ' viewport' : '') + (p.shellCls ? ' ' + p.shellCls : '');
     var style = ctx.viewport ? ' style="--vh:' + (ctx.vh || VH[ctx.size]) + 'px"' : ' style="min-height:' + VH[ctx.size] + 'px"';
     var ov = (p.overlay || '') + (p.toast ? toastSlot(ctx, p) : '');
     // A bare page (no shell) can still have a sticky action bar on phones and tablets (onboarding): pinned to the bottom of the screen.
@@ -1335,10 +1335,10 @@ window.SCR = (function () {
   function drawer(ctx, p) {
     var cur = navKey(p.nav || ''), it = function (t) { return '<a href="#" class="nav-item' + (t[0] === cur ? ' cur' : '') + '" data-go="' + t[0] + '"' + (t[0] === cur ? ' aria-current="page"' : '') + '>' + I(t[2], 16) + '<span>' + t[1] + '</span>' + (t[3] ? U.counter(t[3]) : '') + '</a>'; };
     var grp = function (h, list) { return list.length ? '<div class="sb-group">' + (h ? '<div class="gh">' + h + '</div>' : '') + list.map(it).join('') + '</div>' : ''; };
-    var body = p.sys ? grp('', SYS_NAV) : grp('', memberNav(ctx)) + grp('Chapter', chapterNav(ctx)) + (showOfficer(ctx) ? grp('Officer', officerNav(ctx)) : '') + (showAdmin(ctx) ? grp('Admin', adminNav(ctx)) : '') +
+    var body = p.sys ? grp('', p.sysNav || SYS_NAV) : grp('', memberNav(ctx)) + grp('Chapter', chapterNav(ctx)) + (showOfficer(ctx) ? grp('Officer', officerNav(ctx)) : '') + (showAdmin(ctx) ? grp('Admin', adminNav(ctx)) : '') +
       grp('Links', D.links.map(function (l, i) { return ['link' + i, l, 'external-link']; }));
-    var foot = '<div class="sb-group">' + [['settings', 'Settings', 'settings'], ['help', 'Help', 'circle-help'], ['bug', 'Report a bug', 'bug'], ['signin', 'Sign out', 'log-out']].map(it).join('') + '</div>';
-    return '<div class="backdrop" data-act="close-overlay"></div><div class="sheet left drawer open-in" role="dialog" aria-modal="true" aria-label="Menu"><div class="dr-h"><a class="home" href="#" data-go="' + (p.sys ? 'system' : 'home') + '">' + U.mark(28) + '<span class="appname">' + esc(D.chapter.app) + '</span></a>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Close menu', act: 'close-overlay' }) + '</div>' +
+    var foot = '<div class="sb-group">' + (p.sysFoot || [['settings', 'Settings', 'settings'], ['help', 'Help', 'circle-help'], ['bug', 'Report a bug', 'bug'], ['signin', 'Sign out', 'log-out']]).map(it).join('') + '</div>';
+    return '<div class="backdrop" data-act="close-overlay"></div><div class="sheet left drawer open-in" role="dialog" aria-modal="true" aria-label="Menu"><div class="dr-h"><a class="home" href="#" data-go="' + (p.sys ? (p.sysHome || 'system') : 'home') + '">' + (p.mark ? p.mark(28) : U.mark(28)) + '<span class="appname">' + esc(p.appName || D.chapter.app) + '</span></a>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Close menu', act: 'close-overlay' }) + '</div>' +
       '<div class="dlg-b"><button type="button" class="more-search" data-act="search">' + I('search', 16) + '<span>Search</span></button>' + body + '<div class="menu-div"></div>' + foot + '</div></div>';
   }
 
