@@ -1,9 +1,8 @@
 // Helpers for the system admin name specs. Not a test file.
 //
 // Assumptions the build must meet:
-// - A system admin with no name yet (the helper that makes one in
-//   system-page-helpers.ts stores only an email, as admins from before names
-//   were) is asked "What's your name?" the first time a system page opens,
+// - A system admin with no name yet (makeSystemAdmin(email, { unnamed: true })
+//   in system-page-helpers.ts, as admins from before names were) is asked "What's your name?" the first time a system page opens,
 //   with "First name" and "Last name" and a "Continue" button.
 // - The account button in the menu (the avatar on phones) has the person's name
 //   in its accessible name, and opens a menu that holds their email, the words

@@ -59,7 +59,6 @@ test("Confirm a new system admin chooses their first and last name with their pa
   });
   try {
     await signInSystemAdmin(context, me.email);
-    await giveName(page, "Morgan", madeUpLastName());
     await page.goto("/system/system-admins");
     await click(
       page.getByRole("button", { name: "Add a system admin" }).first(),
@@ -116,7 +115,7 @@ test("Confirm a system admin from before names is asked for their name once, the
   context,
 }, testInfo) => {
   test.skip(isPhone(page), "A desktop form");
-  const me = await makeSystemAdmin();
+  const me = await makeSystemAdmin(undefined, { unnamed: true });
   const first = "Priya";
   const last = madeUpLastName();
   try {
@@ -149,13 +148,15 @@ test("Confirm the menu shows the system admin's name and initials, and the accou
   page,
   context,
 }, testInfo) => {
-  const me = await makeSystemAdmin();
   const first = "Morgan";
   const last = madeUpLastName();
   const full = `${first} ${last}`;
+  const me = await makeSystemAdmin(undefined, {
+    firstName: first,
+    lastName: last,
+  });
   try {
     await signInSystemAdmin(context, me.email);
-    await giveName(page, first, last);
     for (const path of [
       "/system",
       "/system/system-admins",
@@ -195,12 +196,15 @@ test("Confirm a system admin changes their name in Your account, the menu and th
   page,
   context,
 }, testInfo) => {
-  const me = await makeSystemAdmin();
   const last = madeUpLastName();
   const newLast = madeUpLastName();
+  const me = await makeSystemAdmin(undefined, {
+    firstName: "Morgan",
+    lastName: last,
+  });
   try {
     await signInSystemAdmin(context, me.email);
-    await giveName(page, "Morgan", last);
+    await page.goto("/system");
     await click(accountButton(page, `Morgan ${last}`));
     await click(page.getByRole("menuitem", { name: "Your account" }));
 
@@ -238,16 +242,18 @@ test("Confirm the System admins page gives each row the name and the email, show
   context,
 }, testInfo) => {
   test.skip(isPhone(page), "A desktop table");
-  const named = await makeSystemAdmin();
-  const unnamed = await makeSystemAdmin();
+  const last = madeUpLastName();
+  const named = await makeSystemAdmin(undefined, {
+    firstName: "Sam",
+    lastName: last,
+  });
+  const unnamed = await makeSystemAdmin(undefined, { unnamed: true });
   const other = await context.browser()!.newContext({
     baseURL: testInfo.project.use.baseURL,
     viewport: page.viewportSize(),
   });
-  const last = madeUpLastName();
   try {
     await signInSystemAdmin(context, named.email);
-    await giveName(page, "Sam", last);
     await page.goto("/system/system-admins");
 
     const mine = rowFor(page, named.email);
@@ -289,17 +295,19 @@ test("Confirm an admin a system admin added says Added by their name and system 
   test.setTimeout(90_000);
   const lock = await getDb().$client.connect();
   await lock.query("select pg_advisory_lock($1)", [ADMINS_LOCK]);
-  const me = await makeSystemAdmin();
+  const first = "Morgan";
+  const last = madeUpLastName();
+  const me = await makeSystemAdmin(undefined, {
+    firstName: first,
+    lastName: last,
+  });
   const person = await makeMember({
     lastName: madeUpLastName().replace("Ellis", "Added"),
     signIn: true,
   });
-  const first = "Morgan";
-  const last = madeUpLastName();
   const added = new RegExp(`Added by ${first} ${last}, system admin`);
   try {
     await signInSystemAdmin(context, me.email);
-    await giveName(page, first, last);
     await page.goto("/system/admins");
     await click(page.getByRole("button", { name: "Add an admin" }).first());
     const dialog = page.getByRole("dialog");

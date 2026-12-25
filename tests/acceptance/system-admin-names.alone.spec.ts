@@ -12,7 +12,7 @@ import {
   removeSystemAdminRow,
   signInSystemAdmin,
 } from "./system-page-helpers";
-import { giveName, madeUpLastName } from "./system-admin-names-helpers";
+import { madeUpLastName } from "./system-admin-names-helpers";
 
 // What a system admin changes is written with their name and the words
 // "system admin": in a feature switch's history and in the audit log. These
@@ -24,14 +24,16 @@ test("Confirm a feature switch's history and the audit log name the system admin
   context,
 }, testInfo) => {
   test.setTimeout(90_000);
-  const me = await makeSystemAdmin();
   const first = "Morgan";
   const last = madeUpLastName();
   const full = `${first} ${last}`;
+  const me = await makeSystemAdmin(undefined, {
+    firstName: first,
+    lastName: last,
+  });
   await clearSwitch("requirements");
   try {
     await signInSystemAdmin(context, me.email);
-    await giveName(page, first, last);
 
     await page.goto("/system/feature-switches/requirements");
     await click(radio(page, "Some people"));
