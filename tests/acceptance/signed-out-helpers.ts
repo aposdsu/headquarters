@@ -20,12 +20,12 @@ import { click, control, isPhone } from "./shell-helpers";
 export const PASSWORD = "a-long-made-up-password-for-tests";
 export const SIGNED_OUT = "You're signed out";
 export const SIGNED_OUT_TEXT =
-  "Your session ended, so this wasn't saved. Sign in again and you come back here with what you typed.";
+  "Your session ended, so this wasn't saved. Sign in again and HQ brings you back here with what you typed.";
 export const DOWNLOAD_REFUSED_TEXT =
-  "Your session ended, so the file didn't download. Sign in again and you come back here to download it.";
+  "Your session ended, so the file didn't download. Sign in again and HQ brings you back here to download it.";
 
 export const COPY_REFUSED_TEXT =
-  "Your session ended, so nothing was copied. Sign in again and you come back here to try again.";
+  "Your session ended, so nothing was copied. Sign in again and HQ brings you back here to try again.";
 
 export const tag = () => randomUUID().replace(/-/g, "").slice(0, 8);
 
