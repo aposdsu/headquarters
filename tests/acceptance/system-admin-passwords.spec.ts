@@ -656,7 +656,10 @@ test("Confirm an admin's menu on Admins has Force password reset, which asks fir
     await shot(page, testInfo, "force-password-reset-done");
 
     await theirPage.goto("/");
-    await expect(theirPage).toHaveURL(/sign-in/);
+    // Signed out, the app shows the sign-in screen at "/" itself.
+    await expect(
+      theirPage.getByRole("heading", { name: "Sign in to APO App" }),
+    ).toBeVisible();
     await expect
       .poll(
         async () => (await emailsFor(target.accountId, target.email)).length,
