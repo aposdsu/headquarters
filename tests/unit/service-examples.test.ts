@@ -1,13 +1,13 @@
 import { generateKeyPairSync } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import installation from "../../docs/services/examples/github/installation.json";
-import gitHubError from "../../docs/services/examples/github/error.json";
-import issueFiled from "../../docs/services/examples/github/issue-filed.json";
-import filedWithoutLabel from "../../docs/services/examples/github/issue-filed-without-its-label.json";
-import installationToken from "../../docs/services/examples/github/token.json";
-import neonError from "../../docs/services/examples/neon/error.json";
-import nearlyUsed from "../../docs/services/examples/neon/project-transfer-nearly-used.json";
-import neonProject from "../../docs/services/examples/neon/project.json";
+import installation from "../../server/mocks/answers/github/installation.json";
+import gitHubError from "../../server/mocks/answers/github/error.json";
+import issueFiled from "../../server/mocks/answers/github/issue-filed.json";
+import filedWithoutLabel from "../../server/mocks/answers/github/issue-filed-without-its-label.json";
+import installationToken from "../../server/mocks/answers/github/token.json";
+import neonError from "../../server/mocks/answers/neon/error.json";
+import nearlyUsed from "../../server/mocks/answers/neon/project-transfer-nearly-used.json";
+import neonProject from "../../server/mocks/answers/neon/project.json";
 import { readUsage } from "@/server/database-hours.ts";
 import { fileBugIssue } from "@/server/github.ts";
 

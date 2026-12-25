@@ -1,17 +1,19 @@
 import { sign } from "node:crypto";
 import { now } from "./clock.ts";
+import { outsideFetch } from "./mocks/outside.ts";
 
 // The chapter's GitHub App, used to file bug reports. A token is made for each
 // report with the app's private key and lasts an hour; nothing is stored.
 
 type Env = Record<string, string | undefined>;
 
-/** GitHub, or the fake one a server running test pages points at. */
-function apiUrl(env: Env): string {
-  return env.APP_TEST_PAGES === "1" && env.GITHUB_TEST_URL
+/** The fake GitHub a server running test pages points at, if it has one. */
+const testAddress = (env: Env) =>
+  env.APP_TEST_PAGES === "1" && env.GITHUB_TEST_URL
     ? env.GITHUB_TEST_URL.replace(/\/$/, "")
-    : "https://api.github.com";
-}
+    : null;
+
+const apiUrl = (env: Env) => testAddress(env) ?? "https://api.github.com";
 
 /** Where reports are filed, as "owner/name". */
 function repository(env: Env): string {
@@ -54,17 +56,20 @@ export async function fileBugIssue(
   // transaction.
   const signal = AbortSignal.timeout(10_000);
   const call = async <T>(path: string, token: string, body?: object) => {
-    const response = await fetch(`${apiUrl(env)}${path}`, {
-      method: body ? "POST" : "GET",
-      headers: {
-        accept: "application/vnd.github+json",
-        authorization: `Bearer ${token}`,
-        "user-agent": "headquarters",
-        "x-github-api-version": "2022-11-28",
+    const response = await (testAddress(env) ? fetch : outsideFetch)(
+      `${apiUrl(env)}${path}`,
+      {
+        method: body ? "POST" : "GET",
+        headers: {
+          accept: "application/vnd.github+json",
+          authorization: `Bearer ${token}`,
+          "user-agent": "headquarters",
+          "x-github-api-version": "2022-11-28",
+        },
+        body: body && JSON.stringify(body),
+        signal,
       },
-      body: body && JSON.stringify(body),
-      signal,
-    });
+    );
     if (!response.ok) {
       throw new Error(`GitHub answered ${response.status} to ${path}.`);
     }

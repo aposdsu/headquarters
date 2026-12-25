@@ -5,6 +5,8 @@
 import http from "node:http";
 import https from "node:https";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import inSharedDrive from "../../server/mocks/answers/drive/file-in-a-shared-drive.json";
+import inSomeonesDrive from "../../server/mocks/answers/drive/file-in-someones-drive.json";
 import {
   cancelSharedFileUpload,
   finishSharedFileUpload,
@@ -472,5 +474,70 @@ describe("the mock of Google Drive", () => {
       await w.mocks.setFailure("drive", failure);
       expect(await startUpload(w.db, file), failure).toBe(problem);
     }
+  });
+});
+
+describe("the mock's answers and the examples the documentation shows", () => {
+  /** The same field names, each holding the same kind of value. */
+  const shapeOf = (value: unknown): unknown =>
+    Array.isArray(value)
+      ? value.map(shapeOf)
+      : value && typeof value === "object"
+        ? Object.fromEntries(
+            Object.entries(value)
+              .sort(([a], [b]) => a.localeCompare(b))
+              .map(([key, inner]) => [key, shapeOf(inner)]),
+          )
+        : typeof value;
+
+  /** A file read with the fields the example shows. */
+  const read = async (
+    w: Awaited<ReturnType<typeof world>>,
+    id: string,
+    token: string,
+    fields: string,
+  ) => {
+    const url = new URL(`${API}/${id}`);
+    url.searchParams.set("fields", fields);
+    url.searchParams.set("supportsAllDrives", "true");
+    const answer = await w.mocks.fetch(url, {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(answer.status).toBe(200);
+    return await answer.json();
+  };
+
+  it("Confirm a file in a shared drive is answered with the fields of the example file-in-a-shared-drive.json, and no owner", async () => {
+    const w = await world();
+    const token = await w.signIn(MEMBER);
+    const id = await w.pick(token, "Chapter files", "FOLDERS");
+    const answer = await read(
+      w,
+      id,
+      token,
+      "name,mimeType,driveId,createdTime,modifiedTime,trashed",
+    );
+    expect(shapeOf(answer)).toEqual(shapeOf(inSharedDrive));
+    expect(Object.keys(answer).sort()).toEqual(
+      Object.keys(inSharedDrive).sort(),
+    );
+    expect(answer).not.toHaveProperty("owners");
+  });
+
+  it("Confirm a file in someone's drive is answered with the fields of the example file-in-someones-drive.json, and no drive", async () => {
+    const w = await world();
+    const token = await w.signIn(ACCOUNT);
+    const id = await w.pick(token, "Handbook.pdf");
+    const answer = await read(
+      w,
+      id,
+      token,
+      "name,mimeType,owners(emailAddress),createdTime,modifiedTime,trashed",
+    );
+    expect(shapeOf(answer)).toEqual(shapeOf(inSomeonesDrive));
+    expect(Object.keys(answer).sort()).toEqual(
+      Object.keys(inSomeonesDrive).sort(),
+    );
+    expect(answer).not.toHaveProperty("driveId");
   });
 });
