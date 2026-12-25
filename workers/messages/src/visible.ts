@@ -5,6 +5,7 @@ import type {
   period,
 } from "../../../lib/messages/contract.ts";
 import { mayRead, outSince } from "../../../lib/messages/may.ts";
+import { unwrittenOf } from "./unwritten.ts";
 
 /** A person's place in a chat, now or in the past. */
 export type Seat = Pick<ChatPerson, "inChat" | "isAdmin" | "lets">;
@@ -119,8 +120,10 @@ const WHERE = `(chat_id = ? AND n > ? AND n <= ? AND EXISTS (
   SELECT 1 FROM json_each(?) WHERE sent_at >= value ->> 'from'
     AND (value ->> 'until' IS NULL OR sent_at < value ->> 'until')))`;
 
-function placeFrom(memberId: string, row: SeatRow): Visible {
+function placeFrom(sql: SqlStorage, memberId: string, row: SeatRow): Visible {
   const chatId = row.chat_id;
+  // What they've read since it was written, which isn't in the row yet.
+  const read = unwrittenOf(sql)?.overlay(memberId, chatId);
   const periods = JSON.parse(row.periods) as z.infer<typeof period>[];
   // A chat they deleted for themselves starts after what was there then.
   const after = Math.max(row.after_n, row.cleared_n ?? 0);
@@ -137,15 +140,15 @@ function placeFrom(memberId: string, row: SeatRow): Visible {
     kept: row.kept === null ? null : (JSON.parse(row.kept) as Kept),
     since: Math.max(0, ...periods.map(({ from }) => from)),
     outSince: outSince(periods),
-    readTo: row.read_n,
+    readTo: read?.n ?? row.read_n,
     emailedTo: row.emailed_n,
     arranged: {
       pinnedAt: row.pinned_at,
       mutedUntil: row.muted_until,
       mentionsThrough: row.mentions_through === 1,
-      archivedN: row.archived_n,
+      archivedN: read ? read.archivedN : row.archived_n,
       clearedN: row.cleared_n,
-      markedUnread: row.marked_unread === 1,
+      markedUnread: read ? false : row.marked_unread === 1,
     },
     showsSeen: row.show_seen === 1,
     blocked: new Set(
@@ -186,7 +189,7 @@ export function visible(
   chatId: string,
 ): Visible | null {
   const [row] = sql.exec<SeatRow>(`${SEATS} AND chat_id = ?`, memberId, chatId);
-  return row ? placeFrom(memberId, row) : null;
+  return row ? placeFrom(sql, memberId, row) : null;
 }
 
 /** Someone's place in every chat they're in, or were. */
@@ -194,4 +197,4 @@ export const placesOf = (sql: SqlStorage, memberId: string): Visible[] =>
   sql
     .exec<SeatRow>(SEATS, memberId)
     .toArray()
-    .map((row) => placeFrom(memberId, row));
+    .map((row) => placeFrom(sql, memberId, row));

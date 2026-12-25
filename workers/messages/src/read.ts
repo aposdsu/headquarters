@@ -1,3 +1,5 @@
+import { chargeWrite } from "./counting.ts";
+import { unwrittenOf } from "./unwritten.ts";
 import type { Chapter } from "./part.ts";
 import { tellSeen } from "./presence.ts";
 import { knowsOf } from "./unseen.ts";
@@ -16,16 +18,24 @@ export function markRead(chapter: Chapter, place: Visible, n: number): void {
     markedUnread: false,
     archivedN: isArchived(chapter.sql, place) ? place.arranged.archivedN : null,
   };
-  // The waits between pushes start over too, in the same row.
-  chapter.sql.exec(
-    `UPDATE seats SET read_n = ?, marked_unread = 0, archived_n = ?,
-       push_step = 0
-     WHERE member_id = ? AND chat_id = ?`,
-    n,
-    arranged.archivedN,
-    memberId,
-    chatId,
-  );
+  // Written a moment later, with whatever else is read meanwhile, and only once
+  // what this command did is kept.
+  const unwritten = unwrittenOf(chapter.sql);
+  if (unwritten) {
+    chargeWrite(chapter.sql);
+    chapter.afterKept(() =>
+      unwritten.note(memberId, chatId, { n, archivedN: arranged.archivedN }),
+    );
+  } else
+    chapter.sql.exec(
+      `UPDATE seats SET read_n = ?, marked_unread = 0, archived_n = ?,
+         push_step = 0
+       WHERE member_id = ? AND chat_id = ?`,
+      n,
+      arranged.archivedN,
+      memberId,
+      chatId,
+    );
   if (!knowsOf(chapter.sql, place)) return;
   chapter.tell(memberId, {
     type: "changed",
