@@ -276,7 +276,7 @@
       intro: 'Each feature still being built is Off, on for some people, or on for everyone. Changes wait until they’re saved, all together. Admins can only change them once a system admin gives them “Change feature switches” on Admins.',
       lanes: [
         { label: 'Several at once', steps: [st('sam', { page: 'switches' }, 'Feature switches', 'Every feature by area; the column says what each state means.', 'Ticks Blog, Store and Subscribed calendars', null, SA),
-          st('sam', { page: 'switches', sel: { blog: true, store: true, 'subscribed-calendars': true } }, '3 selected', 'The bulk bar sticks to the top of the list.', 'Taps <b>Turn on for everyone</b>', 'Turn on for everyone', sa('fs')),
+          st('sam', { page: 'switches', sel: { blog: true, store: true, 'subscribed-calendars': true } }, '3 selected', 'The column changes all three, with the same choices as one feature.', 'Picks <b>Everyone</b>', 'Everyone', sa('fs')),
           st('sam', { page: 'switches', chg: { blog: 'all', store: 'all', 'subscribed-calendars': 'all' } }, 'Not saved', 'A bar marks each changed row; Save stays at the bottom of the page.', 'Taps <b>Save 3 changes</b>', 'Save 3 changes', SAL),
           st('sam', { page: 'switches', chg: { blog: 'all', store: 'all', 'subscribed-calendars': 'all' }, overlay: 'save' }, 'Save these 3 changes?', 'Each change listed.', 'Taps <b>Save 3 changes</b>', 'Save 3 changes', SAL),
           st('sam', { page: 'switches', toast: 'Saved 3 changes. They reach members within a minute.' }, 'Saved', null, null, null, SA)] },

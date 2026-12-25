@@ -13,7 +13,7 @@
   /* ---------- State: the demo's in S.rs.sam (so close-overlay and Escape work as everywhere else); a frame's is its own ---------- */
   var Sref = null, CUR = null;
   function R() { if (CUR) return CUR; Sref.rs.sam = Sref.rs.sam || {}; var r = Sref.rs.sam; return fill(r); }
-  function fill(r) { if (!r.saved) r.saved = {}; if (!r.chg) r.chg = ''; if (!r.sel) r.sel = {}; if (!r.hist) r.hist = {}; return r; }
+  function fill(r) { if (!r.saved) r.saved = {}; if (!r.chg) r.chg = ''; if (!r.sel) r.sel = {}; if (!r.ppl) r.ppl = {}; if (!r.hist) r.hist = {}; return r; }
   // A reused screen's own state: the demo's S.rs[key], or what a frame passed in rs.
   function rsOf(k) { return CUR ? (CUR.rs && CUR.rs[k]) || {} : Sref.rs[k] || {}; }
   function chg() { var r = R(); return r.chg && typeof r.chg === 'object' ? r.chg : {}; }
@@ -322,9 +322,14 @@
     'calendar-adding': []
   };
   function savedOf(n) { var r = R(); if (r.saved[n]) return r.saved[n]; if (fresh()) return 'off'; return START[n] || 'all'; }
+  // The people chosen for a feature. r.ppl: features given the same people together.
+  var TESTERS = [['g', 'Testers', '6 people']];
+  function someOf(n) { return R().ppl[n] ? TESTERS : SOME[n] || TESTERS; }
+  function someN(n) { return R().ppl[n] ? '6 people' : SOME_N[n] || '6 people'; }
+  function dropPpl(r) { Object.keys(chg()).forEach(function (k) { delete r.ppl[k]; }); }
   function nowOf(n) { var c = chg(); return c[n] || savedOf(n); }
   function histOf(n) { var r = R(); var base = fresh() ? [] : HIST0[n] || []; return (r.hist[n] || []).concat(base); }
-  function who2(n) { var s = nowOf(n); return s === 'some' ? (R().nobody === n ? 'Nobody chosen' : SOME_N[n] || '6 people') : ''; }
+  function who2(n) { var s = nowOf(n); return s === 'some' ? (R().nobody === n ? 'Nobody chosen' : someN(n)) : ''; }
   function stateLbl(n) {
     var s = nowOf(n);
     return s === 'all' ? '<span class="t-small muted">Everyone</span>' : s === 'some' ? U.lbl('accent', who2(n) || 'Some people') : U.lbl('', 'Off');
@@ -360,7 +365,7 @@
       (isP(ctx) ? '' : U.tabs([{ t: 'All', n: c.all, cur: (r.f || 'all') === 'all', act: 'sa:f:all' }, { t: 'Off', n: c.off, cur: r.f === 'off', act: 'sa:f:off' }, { t: 'Some people', n: c.some, cur: r.f === 'some', act: 'sa:f:some' }, { t: 'Everyone', n: c.on, cur: r.f === 'on', act: 'sa:f:on' }], 'sam-ftabs') + '</div>');
     var bulk = sel.length ? '<div class="bulk-bar sam-bulk" role="region" aria-label="Selected features">' + cb(true, 'Clear selection', 'sa:clear') + '<b>' + sel.length + ' selected</b>' +
       (sel.length > list.filter(function (s) { return r.sel[s[0]]; }).length ? '<span class="muted t-small">' + (sel.length - list.filter(function (s) { return r.sel[s[0]]; }).length) + ' not shown</span>' : '') + '<span style="flex:1"></span>' +
-      U.btn('Turn on for everyone', { size: 'sm', act: 'sa:bulk:all' }) + U.btn('Turn off', { size: 'sm', act: 'sa:bulk:off' }) + U.btn('Clear', { v: 'invisible', size: 'sm', act: 'sa:clear' }) + '</div>' : '';
+      (d ? '' : U.btn('Change visibility', { size: 'sm', act: 'sa:ov:many' })) + U.btn('Clear', { v: 'invisible', size: 'sm', act: 'sa:clear' }) + '</div>' : '';
     var groups = AREAS.map(function (a) {
       var items = list.filter(function (s) { return s[3] === a[0]; }); if (!items.length) return '';
       var allSel = items.every(function (s) { return r.sel[s[0]]; }), some = !allSel && items.some(function (s) { return r.sel[s[0]]; });
@@ -371,8 +376,8 @@
     if (!list.length) groups = U.box({ body: U.empty({ icon: 'search', title: 'No features match', text: 'Try another word, or show All.' }) });
     var n = nChg(), bar = n ? saveBar(ctx, n) : '';
     var main = tools + (bulk ? '<div class="sam-sticky">' + bulk + '</div>' : '') + '<div class="sam-areas">' + groups + '</div>';
-    // Desktop: the chosen feature beside the list. One is always chosen, so nothing opens, closes or moves the list. Tablets and phones: its own page.
-    var boxes = d ? featureBoxes(ctx, r, chosen(r)) : [];
+    // Desktop: beside the list, whatever is being changed: the ticked features, or the chosen one. Tablets and phones: its own page.
+    var boxes = d ? (sel.length > 1 ? manyBoxes(ctx, r, sel) : featureBoxes(ctx, r, sel[0] || chosen(r))) : [];
     var p = { body: h + '<div class="sam-sum">' + SCR.summaryCols(ctx, main, boxes, !d, 'Chosen feature') + '</div>', width: 'full', actionBar: n ? bar : null, deskBar: true, overlay: swOverlay(ctx, r) };
     wrap(ctx, p, 'sam:switches'); if (n) p.shellCls += ' sam-hasbar';
     return p;
@@ -392,27 +397,45 @@
     var n = s[0], d = isD(ctx), on = !!r.sel[n], v = nowOf(n), nr = NOT_READY[n];
     var meta = esc(s[2]) + (nr ? '<div class="sam-nr">' + I('clock', 16) + '<span>Not ready: ' + esc(nr) + '</span></div>' : '');
     var status = '<div class="sam-st">' + stateLbl(n) + '</div>';
-    var open = d ? 'sa:panel:' + n : 'go:sam:sw.' + n; // desktop: the summary column; tablets and phones: its own page
-    return '<div class="row sam-row' + (on ? ' sel' : '') + (d && chosen(r) === n ? ' dp-on' : '') + (chg()[n] ? ' sam-chg' : '') + '">' + cb(on, 'Select ' + s[1], 'sa:sel:' + n) +
+    // While anything is ticked, pressing a row ticks or unticks it, so only the ticked features are being changed.
+    var picking = Object.keys(r.sel).some(function (k) { return r.sel[k]; });
+    var open = picking ? 'sa:sel:' + n : d ? 'sa:panel:' + n : 'go:sam:sw.' + n; // desktop: the summary column; tablets and phones: its own page
+    return '<div class="row sam-row' + (on ? ' sel' : '') + (d && !picking && chosen(r) === n ? ' dp-on' : '') + (chg()[n] ? ' sam-chg' : '') + '">' + cb(on, 'Select ' + s[1], 'sa:sel:' + n) +
       '<a href="#" class="row-main sam-open" data-act="' + open + '"><div class="row-title">' + esc(s[1]) + '</div><div class="row-meta">' + meta + '</div>' + (d ? '' : status) + changedSr(n) + '</a>' +
-      (d ? status : '') + (d ? I('chevron-right', 16, 'chev') : '') + '</div>';
+      (d ? status : '') + (d && !picking ? I('chevron-right', 16, 'chev') : '') + '</div>';
   }
   function saveBar(ctx, n) {
     var d = isD(ctx);
     return '<span class="sam-barn" role="status"><b>' + n + (isP(ctx) ? '' : n === 1 ? ' change' : ' changes') + ' not saved</b></span><span class="grow"></span>' +
       U.btn('Cancel', { v: 'invisible', size: d ? 'md' : 'bar', act: 'sa:ov:discard' }) + U.btn(n === 1 ? 'Save change' : 'Save ' + n + ' changes', { v: 'primary', size: d ? 'md' : 'bar', act: 'sa:ov:save' });
   }
+  // Visibility, the one control for one feature or several: the same three choices, words and people chooser.
+  function visField(ctx, names) {
+    var many = names.length > 1, able = names.filter(function (n) { return !NOT_READY[n]; }), held = names.filter(function (n) { return NOT_READY[n]; });
+    var vals = (able.length ? able : names).map(nowOf), v = vals.every(function (x) { return x === vals[0]; }) ? vals[0] : '', act = function (x) { return many ? 'sa:setsel:' + x : 'sa:set:' + names[0] + ':' + x; };
+    var it = many ? 'them' : 'it', its = many ? 'Their' : 'Its', stuck = !able.length && v === 'off';
+    var opts = [['off', 'Off', 'Nobody has ' + it + '. ' + its + ' pages say “Page not found”. Nothing in ' + it + ' is deleted.'], ['some', 'Some people', 'Only the people and groups you choose, to try ' + it + ' first.'], ['all', 'Everyone', 'Every member whose permissions allow ' + it + '.']];
+    var key = function (n) { return someOf(n).map(function (x) { return x[1]; }).join(); }, same = able.every(function (n) { return key(n) === key(able[0]); });
+    var add = { icon: 'search', ph: 'Add a person or group' }, none = !many && R().nobody === names[0], n0 = able[0] || names[0], ppl = '';
+    if (v === 'some') ppl = '<div class="sam-ppl">' + (none ? U.field({ label: 'People and groups', input: U.input({ icon: 'search', ph: 'Add a person or group', state: 'error', aria: 'Add a person or group' }), err: 'Choose at least one person, group, position or account type.' })
+      : many && !same ? '<p class="t-small muted" style="margin-bottom:8px">Each has its own people now.</p>' + U.btn('Use the same people', { size: 'sm', act: 'sa:setsel:some' })
+      : U.input(add) + someOf(n0).map(function (x) {
+        return x[0] === 'g' ? U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: x[1], meta: 'Group · ' + x[2], act: 'toast:Removed. Save changes to keep it.' }) : U.chosen({ lead: U.av(who(x[1]), 32), name: U.name(who(x[1])), meta: x[2], act: 'toast:Removed. Save changes to keep it.' });
+      }).join('') + '<p class="t-small muted" style="margin-top:8px">' + esc(someN(n0)) + ' see ' + it + '. <a href="#" data-act="sa:ov:seewho:' + n0 + '">See who</a></p>') + '</div>';
+    var radios = opts.map(function (o) { return stuck && o[0] !== 'off' ? '<label class="check-row locked"><span class="rb" role="radio" aria-checked="false" aria-disabled="true"></span><span><span>' + o[1] + '</span><div class="row-meta">' + o[2] + '</div></span></label>' : U.radio(v === o[0], o[1], o[2], act(o[0])) + (o[0] === 'some' ? ppl : ''); }).join('');
+    var mixed = many && !v ? '<div class="f-hint">Now: ' + ['all', 'some', 'off'].map(function (x) { var k = vals.filter(function (y) { return y === x; }).length; return k ? k + ' ' + WORD[x] : ''; }).filter(Boolean).join(', ') + '. Picking one sets all of them.</div>' : '';
+    var wait = held.length ? '<p class="t-small muted" style="margin-top:8px">' + (many ? esc(held.map(function (n) { return BY[n][1]; }).join(', ')) + ' isn’t ready, so it stays Off. ' : 'Not ready: ') + esc(NOT_READY[held[0]]) + '</p>' : '';
+    return '<div class="field" style="margin-top:8px"><div class="f-label">Visibility</div>' + mixed + '<div role="radiogroup" aria-label="Visibility of ' + (many ? names.length + ' features' : esc(BY[names[0]][1])) + '">' + radios + '</div>' + wait + '</div>';
+  }
+  // Several ticked: the column changes them together, so nothing else is open beside the list.
+  function manyBoxes(ctx, r, names) {
+    return [U.box({ title: names.length + ' features', cls: 'sam-fbox', body: '<div class="sum-pad"><p class="t-small muted">' + names.map(function (n) { return esc(BY[n][1]); }).join(', ') + '</p>' + visField(ctx, names) + '</div>' })];
+  }
   // The details: who sees it, choosing some people, and its history. In the summary column on desktop; on tablets and phones its own page.
   function detail(ctx, r, n, o) {
     var s = BY[n], v = nowOf(n), nr = NOT_READY[n], d = isD(ctx);
-    var opts = [['off', 'Off', 'Nobody has it. Its pages say “Page not found”. Nothing in it is deleted.'], ['some', 'Some people', 'Only the people and groups you choose, to try it first.'], ['all', 'Everyone', 'Every member whose permissions allow it.']];
-    var none = R().nobody === n; // Some people with everyone removed: it can't be saved like that
-    var ppl = v !== 'some' ? '' : none ? '<div class="sam-ppl">' + U.field({ label: 'People and groups', input: U.input({ icon: 'search', ph: 'Add a person or group', state: 'error', aria: 'Add a person or group' }), err: 'Choose at least one person, group, position or account type.' }) + '</div>' : '<div class="sam-ppl">' + U.input({ icon: 'search', ph: 'Add a person or group' }) + (SOME[n] || [['g', 'Testers', '6 people']]).map(function (x) {
-      return x[0] === 'g' ? U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: x[1], meta: 'Group · ' + x[2], act: 'toast:Removed. Save changes to keep it.' }) : U.chosen({ lead: U.av(who(x[1]), 32), name: U.name(who(x[1])), meta: x[2], act: 'toast:Removed. Save changes to keep it.' });
-    }).join('') + '<p class="t-small muted" style="margin-top:8px">' + esc(SOME_N[n] || '6 people') + ' see it. <a href="#" data-act="sa:ov:seewho:' + n + '">See who</a></p></div>';
-    var radios = opts.map(function (o) { return o[0] === 'all' && nr && v === 'off' ? '<label class="check-row locked"><span class="rb" role="radio" aria-checked="false" aria-disabled="true"></span><span><span>Everyone</span><div class="row-meta">Not ready: ' + esc(nr) + '</div></span></label>' : U.radio(v === o[0], o[1], o[2], 'sa:set:' + n + ':' + o[0]) + (o[0] === 'some' ? ppl : ''); }).join('');
     var hist = histOf(n), HN = r.histAll === n ? 13 : 3; // the last three, then ten more at a time
-    var whoF = '<div class="field" style="margin-top:8px"><div class="f-label">Visibility</div><div role="radiogroup" aria-label="Who sees ' + esc(s[1]) + '">' + radios + '</div></div>';
+    var whoF = visField(ctx, [n]);
     var hrow = function (t) { var i = t.lastIndexOf(' · '); return U.row({ title: esc(i > 0 ? t.slice(0, i) : t), meta: i > 0 ? esc(t.slice(i + 3)) : '' }); };
     var histRows = hist.length ? hist.slice(0, HN).map(hrow).join('') : U.emptyRow('Not changed yet.');
     var more = hist.length > HN ? U.showMore({ shown: HN, total: hist.length, step: 10, act: 'sa:morehist' }) : '';
@@ -422,7 +445,7 @@
     if (o && o.parts) return { covers: esc(s[2]), who: whoF, hist: histRows, more: more, ready: ready };
     var hb = U.box({ title: 'History', body: histRows }) + more;
     return '<h2 class="t-section">' + esc(s[1]) + '</h2><p class="t-small muted" style="margin:4px 0 16px">' + esc(s[2]) + '</p>' +
-      '<div class="field" style="margin-top:8px"><div class="f-label">Visibility</div><div role="radiogroup" aria-label="Who sees ' + esc(s[1]) + '">' + radios + '</div></div>' + ready +
+      whoF + ready +
       '<div style="height:16px"></div>' + hb + (d ? '' : '');
   }
   function swPage(ctx, r, n) {
@@ -432,9 +455,13 @@
   }
   function swOverlay(ctx, r) {
     var o = r.overlay, c = chg(), keys = Object.keys(c);
+    if (o === 'many') {
+      var ns = Object.keys(r.sel).filter(function (k) { return r.sel[k]; }), mb = '<p class="t-small muted">' + ns.map(function (n) { return esc(BY[n][1]); }).join(', ') + '</p>' + visField(ctx, ns), t = ns.length === 1 ? BY[ns[0]][1] : ns.length + ' features', done = U.btn('Done', { act: 'close-overlay', size: isP(ctx) ? 'lg' : bsz(ctx) });
+      return isP(ctx) ? SCR.sheet(ctx, { title: t, body: mb, foot: done, stack: true }) : SCR.dialog(ctx, { title: t, body: mb, foot: done });
+    }
     if (o === 'seewho') {
       // Everyone the chosen people and groups reach, each person once, A to Z.
-      var ids = ['df', 'en', 'gl', 'hp', 'jl', 'mc', 'sg'].slice(0, parseInt(SOME_N[r.who] || '6', 10)), list = ids.map(function (id) { return who(id); }).filter(Boolean).sort(function (x, y) { return U.name(x).localeCompare(U.name(y)); });
+      var ids = ['df', 'en', 'gl', 'hp', 'jl', 'mc', 'sg'].slice(0, parseInt(someN(r.who), 10)), list = ids.map(function (id) { return who(id); }).filter(Boolean).sort(function (x, y) { return U.name(x).localeCompare(U.name(y)); });
       var body = '<p class="t-small muted" style="margin:0 0 8px">' + list.length + ' people</p>' + list.map(function (m) { return U.row({ lead: U.av(m, 32), title: esc(U.name(m)) }); }).join('');
       var close = U.btn('Close', { act: 'close-overlay', size: isP(ctx) ? 'lg' : bsz(ctx) });
       return isP(ctx) ? SCR.sheet(ctx, { title: 'Visibility', body: body, foot: close, stack: true }) : SCR.dialog(ctx, { title: 'Visibility', body: body, foot: close });
@@ -447,7 +474,7 @@
     if (o === 'save') {
       var nb = keys.filter(function (k) { return r.nobody === k && c[k] === 'some'; });
       var nr = keys.filter(function (k) { return NOT_READY[k] && c[k] !== 'off'; }), ok = keys.filter(function (k) { return nr.indexOf(k) < 0 && nb.indexOf(k) < 0; });
-      var line = function (k) { return '<li><b>' + esc(BY[k][1]) + '</b>: ' + WORD[savedOf(k)] + ' to ' + WORD[c[k]] + (c[k] === 'some' ? ' (' + esc(SOME_N[k] || '6 people') + ')' : '') + '</li>'; };
+      var line = function (k) { return '<li><b>' + esc(BY[k][1]) + '</b>: ' + WORD[savedOf(k)] + (savedOf(k) === 'some' && c[k] === 'some' ? ' (' + esc(SOME_N[k] || '6 people') + ')' : '') + ' to ' + WORD[c[k]] + (c[k] === 'some' ? ' (' + esc(someN(k)) + ')' : '') + '</li>'; };
       var body = '<p>' + (ok.length === 1 ? 'This changes who sees 1 feature, within a minute:' : 'This changes who sees ' + ok.length + ' features, within a minute:') + '</p><ul class="sam-list">' + ok.map(line).join('') + '</ul>';
       if (ok.some(function (k) { return c[k] === 'off'; })) body += '<p class="t-small muted" style="margin-top:8px">Features turned off disappear for members within a minute. Nothing in them is deleted.' + (ok.indexOf('two-step-sign-in') >= 0 && c['two-step-sign-in'] === 'off' ? ' Members sign in with only their password or Google within a minute. What they set up is kept.' : '') + '</p>';
       if (nb.length) body = U.flash('danger', BY[nb[0]][1] + ' can’t be saved yet: choose at least one person for it, or pick Off or Everyone.') + '<ul class="sam-list" style="margin-top:12px"><li><b>' + esc(BY[nb[0]][1]) + '</b>: ' + WORD[savedOf(nb[0])] + ' to Some people</li></ul><div style="height:8px"></div>' + body;
@@ -740,11 +767,12 @@
       case 'sel': r.sel[a] = !r.sel[a]; h.render(); return true;
       case 'selarea': { var items = shown(r).filter(function (s) { return s[3] === a; }), all = items.every(function (s) { return r.sel[s[0]]; }); items.forEach(function (s) { r.sel[s[0]] = !all; }); h.render(); return true; }
       case 'clear': r.sel = {}; h.render(); return true;
-      case 'bulk': { var c = chg(), n = 0, skip = []; Object.keys(r.sel).forEach(function (x) { if (!r.sel[x]) return; if (a !== 'off' && NOT_READY[x]) { skip.push(BY[x][1]); return; } if (savedOf(x) === a) delete c[x]; else c[x] = a; n++; }); r.chg = c; r.sel = {}; h.toast(n + (n === 1 ? ' feature' : ' features') + (a === 'off' ? ' set to Off.' : ' set to Everyone.') + (skip.length ? ' ' + skip.join(', ') + ' isn’t ready, so it stays off.' : ' Save changes to apply.')); h.render(); return true; }
+      // Several at once: the ticks stay, so the control goes on showing what they have now. One that isn't ready stays Off.
+      case 'setsel': { var c = chg(); Object.keys(r.sel).forEach(function (x) { if (!r.sel[x] || (a !== 'off' && NOT_READY[x])) return; var other = a === 'some' && someOf(x) !== TESTERS && SOME[x] && SOME[x].length > 1; if (a === 'some') r.ppl[x] = true; else delete r.ppl[x]; if (savedOf(x) === a && !other) delete c[x]; else c[x] = a; }); r.chg = c; h.render(); return true; }
       case 'set': { var sp2 = a.split(':'), c3 = chg(); if (savedOf(sp2[0]) === sp2[1]) delete c3[sp2[0]]; else c3[sp2[0]] = sp2[1]; r.chg = c3; h.render(); return true; }
       case 'morehist': r.histAll = chosen(r) || r.histAll; if (S.params.id && S.params.id.indexOf('sw.') === 0) r.histAll = S.params.id.slice(3); h.render(); return true;
       case 'panel': r.panel = a || null; S.overlay = null; h.render(); return true;
-      case 'discard': r.chg = ''; r.overlay = null; h.toast('Changes discarded.'); h.render(); return true;
+      case 'discard': dropPpl(r); r.chg = ''; r.overlay = null; h.toast('Changes discarded.'); h.render(); return true;
       case 'termq': r.termQ = a; h.render(); return true;
       case 'save': {
         var c4 = chg(), keys = Object.keys(c4).filter(function (x) { return !(NOT_READY[x] && c4[x] !== 'off') && !(r.nobody === x && c4[x] === 'some'); });
@@ -753,7 +781,7 @@
         keys.forEach(function (x) { r.saved[x] = c4[x]; (r.hist[x] = r.hist[x] || []).unshift('Morgan Ellis, system admin, ' + (c4[x] === 'off' ? 'turned it off' : c4[x] === 'all' ? 'turned it on for everyone' : 'turned it on for some people') + (x === 'start-a-term' && c4[x] === 'all' ? (r.termQ !== 'no' ? ', carrying over Fall 2027 and leaving Spring 2027 as it is' : ', carrying over no terms') : '') + ' · Today, 9:44 AM'); delete c4[x]; });
         r.chg = Object.keys(c4).length ? c4 : ''; r.overlay = null; h.toast(keys.length === 1 ? 'Saved. It changes for members within a minute.' : 'Saved ' + keys.length + ' changes. They reach members within a minute.'); h.render(); return true;
       }
-      case 'leave': { var t = S.pending; S.pending = null; r.chg = ''; r.nameDirty = false; r.appName = null; r.overlay = null; h.go(t || 'sam:system', { force: true }); return true; }
+      case 'leave': { var t = S.pending; S.pending = null; dropPpl(r); r.chg = ''; r.nameDirty = false; r.appName = null; r.overlay = null; h.go(t || 'sam:system', { force: true }); return true; }
       case 'logo': r.logo = a; r.nameDirty = true; h.render(); return true;
       case 'savename': if (r.appName != null && r.appName.trim()) r.appSaved = r.appName.trim(); r.appName = null; r.nameDirty = false; (r.started = r.started || {}).name = true; h.toast('Saved. The menu and browser tab show it now.'); h.render(); return true;
       case 'tfpw': r.tfPw = true; h.render(); return true;
