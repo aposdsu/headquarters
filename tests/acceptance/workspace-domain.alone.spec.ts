@@ -99,7 +99,7 @@ const accountBox = (page: Page) =>
 const settingsLink = (scope: Page | Locator) =>
   scope.getByRole("link", { name: "Go to Settings" });
 
-const NEEDS_DOMAIN = "Set the chapter's Google Workspace domain first.";
+const NEEDS_DOMAIN = "Add the chapter's Google Workspace domain first, in Settings, under General.";
 const NEEDS_ADMIN =
   "The chapter's Google Workspace domain isn't set yet. An admin sets it in Settings.";
 const NO_ACCOUNT = "No chapter Google account for this position.";
