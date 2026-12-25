@@ -1031,7 +1031,7 @@ function FormBody({
   const outsideLine = showsOutside
     ? "When you save, people outside the chapter can see its title, time, place and description too, on the chapter's public Google calendar."
     : publicInGoogle && !keptOff && seeSome
-      ? `This only hides it in HQ. People outside the chapter can still see its title, time, place and description on the chapter's public Google calendar.${canHideOutside ? " To hide it there too, choose a calendar only some people can see." : ""}`
+      ? `This only hides it in the app. People outside the chapter can still see its title, time, place and description on the chapter's public Google calendar.${canHideOutside ? " To hide it there too, choose a calendar only some people can see." : ""}`
       : null;
   // Its main requirement's calendar has to be one they can edit, unless a
   // saved event stays where it is.

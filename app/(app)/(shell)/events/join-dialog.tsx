@@ -87,7 +87,7 @@ export function JoinDialog({
             />
           ) : (
             <p>
-              When a spot opens, you get it at once and HQ tells you. If you
+              When a spot opens, you get it at once and the app tells you. If you
               can&apos;t go anymore, leave the waiting list.
             </p>
           )}

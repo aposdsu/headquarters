@@ -228,8 +228,8 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
           title="Cancel this event?"
           description={
             <>
-              It stays in HQ, marked cancelled, and never counts toward
-              anyone&apos;s progress. Everyone signed up is told in HQ, and by
+              It stays in the app, marked cancelled, and never counts toward
+              anyone&apos;s progress. Everyone signed up is told in the app, and by
               email unless they&apos;ve turned that email off.
               {cancelInfo.creditTaken && (
                 <span className="mt-2 block">{cancelInfo.creditTaken}</span>
@@ -276,7 +276,7 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
           description={
             event.suggested
               ? "This can't be undone. Nobody else was told about it."
-              : "This can't be undone. HQ deletes its sign-up list, files and check-ins. Members signed up get a notification."
+              : "This can't be undone. The app deletes its sign-up list, files and check-ins. Members signed up get a notification."
           }
           footer={
             <>
@@ -293,7 +293,7 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
           {!event.cancelled && event.cancellable && (
             <div className="mt-4">
               <p className={cn("text-fg-muted", TYPE.small)}>
-                To keep it in HQ and email everyone signed up, cancel it
+                To keep it in the app and email everyone signed up, cancel it
                 instead.
               </p>
               <button
@@ -375,7 +375,7 @@ function DeleteChanges({ info }: { info: DeleteInfo }) {
           },
           {
             icon: <Bell aria-hidden />,
-            text: `${plural(info.members, "member gets", "members get")} a notification in HQ`,
+            text: `${plural(info.members, "member gets", "members get")} a notification in the app`,
             under: "And by email or push, if they turned it on.",
           },
         ]

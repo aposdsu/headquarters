@@ -836,7 +836,7 @@ async function waitingList(
                 : closesSoon(event, at)
                   ? "Sign-ups lock soon, so the next spot is yours at once."
                   : list[waiting.place - 1]?.askFirst && settings.askFirst
-                    ? "HQ asks you first when a spot opens."
+                    ? "The app asks you first when a spot opens."
                     : "You get the next spot at once.",
             }
           : { kind: "none", nextPlace: list.length + 1 },

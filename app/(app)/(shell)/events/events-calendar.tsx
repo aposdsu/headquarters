@@ -155,7 +155,7 @@ type Props = {
 const cantRead = (google: Props["google"]) =>
   google === "failed" || google === "access-ended";
 const CANT_TELL =
-  "HQ can't tell what fits until it can read your Google Calendar.";
+  "The app can't tell what fits until it can read your Google Calendar.";
 
 const whyLine = (requirement: string) =>
   `You're behind on ${requirement}, so ${requirement} events come first.`;
@@ -1125,7 +1125,7 @@ function FilterBody({
       />
       {(
         [
-          ["HQ calendars", calendars.filter((c) => !c.subscribed)],
+          ["Calendars in the app", calendars.filter((c) => !c.subscribed)],
           ["Subscribed calendars", calendars.filter((c) => c.subscribed)],
         ] as const
       ).map(
@@ -2943,7 +2943,7 @@ function SubscribedPopover({
         />
       )}
       <p className={cn(SMALL, "mt-3 text-fg-muted")}>
-        This event isn&apos;t run in HQ, so there&apos;s nothing to sign up for
+        This event isn&apos;t run in the app, so there&apos;s nothing to sign up for
         here.
       </p>
       {entry.link && (
