@@ -39,11 +39,11 @@ export function UpcomingEventsBox() {
   return (
     <EventsBox
       title="My upcoming events"
+      failed="Couldn't load your upcoming events."
       pick={(events) => events.signedUp}
       empty={
         <MutedRow>
           <span className="flex flex-1 flex-wrap items-center justify-between gap-2">
-            {/* Placeholder copy, not yet worded by the designer. */}
             You&rsquo;re not signed up for anything.
             <Link href="/events" className={buttonClass("default")}>
               Browse events
@@ -59,6 +59,7 @@ export function EventsToSignUpBox() {
   return (
     <EventsBox
       title="Events you can sign up for"
+      failed="Couldn't load events you can sign up for."
       pick={(events) => events.open}
       empty={<MutedRow>No events open for sign-up.</MutedRow>}
       withSpots
@@ -68,11 +69,14 @@ export function EventsToSignUpBox() {
 
 async function EventsBox({
   title,
+  failed,
   pick,
   empty,
   withSpots = false,
 }: {
   title: string;
+  /** The flash when the events can't be read. */
+  failed: string;
   pick: (events: {
     signedUp: HomeEventList;
     open: HomeEventList;
@@ -90,8 +94,7 @@ async function EventsBox({
       <Box title={title}>
         <li className="p-4">
           <Flash variant="danger" action={<TryAgain />}>
-            {/* Placeholder copy, not yet worded by the designer. */}
-            Couldn&rsquo;t load events.
+            {failed}
           </Flash>
         </li>
       </Box>

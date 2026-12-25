@@ -26,12 +26,13 @@ export const WRONG_CODE =
   "That code didn't work. Try the newest code in the app.";
 export const TOO_MANY = "Too many tries. Try again in a few minutes.";
 const TOO_MANY_CODES = "Too many wrong codes. Wait 15 minutes and try again.";
-// Placeholder copy, not yet worded by the designer.
 export const OFFLINE = "Couldn't sign in. Check your connection and try again.";
 const WRONG_EMAILED = "That code isn't right. Check the email and try again.";
-// Placeholder copy, not yet worded by the designer: the step lasts 10 minutes
-// and allows 5 tries.
-const SIGN_IN_AGAIN = "Sign in again to get a new code.";
+// The sign-in's step lasts 10 minutes and allows 5 tries.
+export const TIMED_OUT =
+  "Your sign-in timed out. Sign in again, then enter your code.";
+const TRIES_USED_UP =
+  "Too many wrong codes. Sign in again, then enter your code.";
 const EXPIRED_EMAILED = "That code has expired. Send another code.";
 /** Seconds between emailed codes. */
 const RESEND_SECONDS = 60;
@@ -86,6 +87,8 @@ type Checked =
       flash?: string;
       /** The sign-in's step ran out: sign in again. */
       expired?: boolean;
+      /** The sign-in's step had too many wrong codes: sign in again. */
+      triesUsedUp?: boolean;
       /** An emailed code ran out or had too many tries: send another. */
       codeExpired?: boolean;
       wrong?: boolean;
@@ -112,15 +115,23 @@ export async function checkCode(
   );
   if (answer.ok) return { ok: true };
   if (answer.status === 429) return { ok: false, flash: TOO_MANY_CODES };
-  const general = failure(answer.status);
-  if (general) return { ok: false, flash: general };
+  // The connection is named only when no answer came back.
+  if (answer.status === 0) {
+    return {
+      ok: false,
+      flash: "Couldn't check the code. Check your connection and try again.",
+    };
+  }
+  if (answer.status >= 500) {
+    return { ok: false, flash: "Couldn't check the code. Try again." };
+  }
   if (answer.code === "INVALID_TWO_FACTOR_COOKIE") {
     return { ok: false, expired: true };
   }
   if (answer.code === "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE") {
     return path.endsWith("-otp")
       ? { ok: false, codeExpired: true }
-      : { ok: false, expired: true };
+      : { ok: false, triesUsedUp: true };
   }
   if (answer.code === "OTP_HAS_EXPIRED")
     return { ok: false, codeExpired: true };
@@ -287,8 +298,7 @@ export function codeLine({ mode, emailed }: CodeState, to?: string) {
       : notSentLine(emailed, to);
   }
   return mode === "backup"
-    ? // Placeholder copy, not yet worded by the designer.
-      "Enter one of your backup codes."
+    ? "Enter one of your backup codes."
     : "Enter the 6-digit code from your authenticator app.";
 }
 
@@ -367,7 +377,7 @@ function WayIn({
     const answer = await sendCode(codesUsedUp(methods));
     sending.current = false;
     setTried(true);
-    if (answer === "expired") return onExpired(SIGN_IN_AGAIN);
+    if (answer === "expired") return onExpired(TIMED_OUT);
     if (typeof answer === "object") {
       onFlash(answer.flash);
       return onEmailed?.("failed");
@@ -403,8 +413,8 @@ function WayIn({
       return;
     }
     setBusy(false);
-    if (result.expired) {
-      onExpired(SIGN_IN_AGAIN);
+    if (result.expired || result.triesUsedUp) {
+      onExpired(result.expired ? TIMED_OUT : TRIES_USED_UP);
       return;
     }
     onFlash(result.flash);
@@ -418,7 +428,6 @@ function WayIn({
 
   const links: { label: string; to: CodeMode }[] = [];
   if (mode !== "app" && methods.app) {
-    // Placeholder copy, not yet worded by the designer.
     links.push({ label: "Use your authenticator app", to: "app" });
   }
   if (mode !== "backup")
@@ -449,7 +458,6 @@ function WayIn({
         {mode === "email" &&
           (tried || emailed !== "sending") &&
           (wait > 0 ? (
-            // Placeholder copy, not yet worded by the designer.
             <p className="text-fg-muted">Send another code in {clock(wait)}</p>
           ) : (
             <button
@@ -771,7 +779,13 @@ export function SignOutLink({
       member ? await pushDeviceHeader() : {},
       base,
     );
-    if (!ended.ok) return onFlash(OFFLINE);
+    if (!ended.ok) {
+      return onFlash(
+        ended.status === 0
+          ? "Couldn't sign out. Check your connection and try again."
+          : "Couldn't sign out. Try again.",
+      );
+    }
     if (member) await forgetMember();
     else forgetSystemAdmin();
     onSignedOut();

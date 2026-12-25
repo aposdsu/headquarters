@@ -1019,7 +1019,12 @@ test("Confirm asking for an emailed code after the code step has run out says to
     );
     await click(askByEmail(m));
     await expect(
-      m.getByText("Sign in again to get a new code.", { exact: true }),
+      m.getByText(
+        "Your sign-in timed out. Sign in again, then enter your code.",
+        {
+          exact: true,
+        },
+      ),
     ).toBeVisible();
     await expect(stepHeading(m)).toBeFocused();
     await expect(m.getByText(/Couldn't send the code/)).toHaveCount(0);
@@ -1029,6 +1034,44 @@ test("Confirm asking for an emailed code after the code step has run out says to
         .or(m.getByRole("link", { name: "Back to sign in" })),
     );
     await expect(m.getByRole("heading", { name: SIGN_IN })).toBeVisible();
+  });
+});
+
+test("Confirm a code the app couldn't check says to try again, one with no answer says to check the connection, and the step stays", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await atCodeStep(page, browser, baseURL!, async (m) => {
+    const check = "**/api/auth/two-factor/verify-totp";
+    const code = m.getByLabel("Code", { exact: true });
+
+    await m.route(check, (route) =>
+      route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({ message: "Internal Server Error" }),
+      }),
+    );
+    await code.fill("123456");
+    await click(m.getByRole("button", { name: "Verify" }));
+    await expect(
+      m.getByText("Couldn't check the code. Try again.", { exact: true }),
+    ).toBeVisible();
+    await expect(m.getByText(BAD_CODE)).toHaveCount(0);
+    await expect(stepHeading(m)).toBeVisible();
+
+    await m.unroute(check);
+    await m.route(check, (route) => route.abort());
+    await code.fill("123456");
+    await click(m.getByRole("button", { name: "Verify" }));
+    await expect(
+      m.getByText(
+        "Couldn't check the code. Check your connection and try again.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(stepHeading(m)).toBeVisible();
   });
 });
 
