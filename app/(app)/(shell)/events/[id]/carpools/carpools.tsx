@@ -315,8 +315,11 @@ function DriverMenu({ eventId, car }: { eventId: string; car: CarView }) {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          {/* Placeholder name, not yet worded by the designer. */}
-          <Button size="icon" variant="invisible" aria-label="Car options">
+          <Button
+            size="icon"
+            variant="invisible"
+            aria-label="Options for your car"
+          >
             <Ellipsis aria-hidden />
           </Button>
         </DropdownMenuTrigger>
