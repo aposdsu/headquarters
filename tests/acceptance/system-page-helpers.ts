@@ -310,3 +310,62 @@ export async function asSystemAdmin(
     await removeSystemAdminRow(admin.id);
   }
 }
+
+/**
+ * Runs `body` with no member holding the admin role, as in a new copy of the
+ * app, and puts every admin row back afterwards, failed or not. Holds the lock
+ * the Admins tab's tests hold, so none of them runs meanwhile. Only for a spec
+ * that runs alone, since the role is chapter-wide.
+ */
+export async function withoutAdmins(body: () => Promise<void>) {
+  const lock = await takeLock(ADMINS_LOCK);
+  const { $client } = getDb();
+  const saved = (await $client.query("select * from admins")).rows as Record<
+    string,
+    unknown
+  >[];
+  try {
+    await $client.query("truncate table admins");
+    await body();
+  } finally {
+    await $client.query("truncate table admins");
+    for (const row of saved) {
+      const columns = Object.keys(row);
+      await $client.query(
+        `insert into admins (${columns.map((c) => `"${c}"`).join(", ")}) values (${columns.map((_, i) => `$${i + 1}`).join(", ")})`,
+        columns.map((c) => row[c]),
+      );
+    }
+    await lock.release();
+  }
+}
+
+const NAME_SETTINGS = "('name', 'logoFileKey')";
+
+/**
+ * Runs `body` with the chapter's name and logo as a new copy has them (no row
+ * for either), and puts the rows back afterwards, failed or not.
+ */
+export async function withDefaultNameAndLogo(body: () => Promise<void>) {
+  const { $client } = getDb();
+  const saved = (
+    await $client.query(
+      `select name, value from chapter_settings where name in ${NAME_SETTINGS}`,
+    )
+  ).rows as { name: string; value: string }[];
+  const clear = () =>
+    $client.query(
+      `delete from chapter_settings where name in ${NAME_SETTINGS}`,
+    );
+  try {
+    await clear();
+    await body();
+  } finally {
+    await clear();
+    for (const row of saved)
+      await $client.query(
+        "insert into chapter_settings (name, value) values ($1, $2)",
+        [row.name, row.value],
+      );
+  }
+}

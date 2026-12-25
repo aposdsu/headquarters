@@ -60,8 +60,13 @@ test("Confirm a new system admin chooses their first and last name with their pa
   try {
     await signInSystemAdmin(context, me.email);
     await page.goto("/system/system-admins");
-    await page.getByLabel("Email").fill(email);
-    await click(page.getByRole("button", { name: "Add", exact: true }));
+    await click(page.getByRole("button", { name: "Add a system admin" }));
+    await page.getByRole("dialog").getByLabel("Email").fill(email);
+    await click(
+      page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Add system admin" }),
+    );
     await expect(page.getByText(email).first()).toBeVisible();
     const link = (await page.locator("body").innerText()).match(
       /https?:\/\/\S+\/system\/set-up\/[\w-]+/,

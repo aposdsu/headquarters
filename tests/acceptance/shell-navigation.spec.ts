@@ -41,6 +41,11 @@ import {
   openFilter as openEventsFilter,
 } from "./events-calendar-helpers";
 import { sidewaysScroll } from "./layout-helpers";
+import {
+  makeSystemAdmin,
+  removeSystemAdminRow,
+  signInSystemAdmin,
+} from "./system-page-helpers";
 import { officerWith } from "./officer-table-helpers";
 import { makeAccountType, makeMember, tag } from "./roster-helpers";
 import {
@@ -1593,4 +1598,256 @@ test("Confirm opening a record that has gone since the list was drawn puts focus
   await drawn(page);
   await shot(page, testInfo, "focus-on-gone-heading");
   await expect(gone).toBeFocused();
+});
+
+// Items in every menu sit 4px apart, so the current page's background and the
+// one under the pointer never touch: the sidebar, its collapsed strip, the
+// phone's menu, the tablet's More and the tablet's rail, for members and for
+// the system admin, with Help and Report a bug included. A menu longer than
+// the window still scrolls to its last item.
+
+const MENU_TABLET = { width: 834, height: 1100 };
+const MENU_DESKTOP = { width: 1280, height: 800 };
+const MENU_GAP = 4;
+
+/** The space between two stacked items' backgrounds. */
+async function gapBetween(upper: Locator, lower: Locator) {
+  await expect(upper).toBeVisible();
+  await expect(lower).toBeVisible();
+  const a = (await upper.boundingBox())!;
+  const b = (await lower.boundingBox())!;
+  return b.y - (a.y + a.height);
+}
+
+/** The pair is 4px apart (a pixel either way), with the pointer on the lower one. */
+async function expectGap(upper: Locator, lower: Locator, what: string) {
+  await lower.hover();
+  const gap = await gapBetween(upper, lower);
+  expect(
+    Math.abs(gap - MENU_GAP),
+    `${what}: ${gap}px apart`,
+  ).toBeLessThanOrEqual(1);
+}
+
+const menuItem = (scope: Locator, name: string) =>
+  scope.getByRole("link", { name, exact: true }).first();
+
+/** Help is a link and Report a bug a button, there while bug reports are on. */
+async function expectHelpGap(scope: Locator, what: string) {
+  const report = scope.getByRole("button", {
+    name: "Report a bug",
+    exact: true,
+  });
+  if ((await report.count()) === 0) return;
+  await expectGap(
+    menuItem(scope, "Help"),
+    report,
+    `${what}: Help and Report a bug`,
+  );
+}
+
+test("Confirm the sidebar's items sit 4px apart with one current and the next hovered, Help and Report a bug too", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "The sidebar is a desktop menu");
+  await signIn(context, SEEDED.exec);
+  await page.goto("/events");
+  const menu = page.getByRole("navigation", { name: "Menu" });
+  await expect(menuItem(menu, "Events")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expectGap(
+    menuItem(menu, "Events"),
+    menuItem(menu, "Requirements"),
+    "Events and Requirements",
+  );
+  await shot(page, testInfo, "sidebar-spacing");
+  await expectHelpGap(menu, "the sidebar");
+});
+
+test("Confirm the collapsed strip's items sit 4px apart with one current and the next hovered, Help and Report a bug too", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "The strip is a desktop menu");
+  await signIn(context, SEEDED.exec);
+  await page.goto("/events");
+  await click(page.getByRole("button", { name: "Collapse sidebar" }));
+  await expect(
+    page.getByRole("button", { name: "Expand sidebar" }),
+  ).toBeVisible();
+  const strip = page.getByRole("navigation", { name: "Menu" });
+  await expectGap(
+    menuItem(strip, "Events"),
+    menuItem(strip, "Requirements"),
+    "Events and Requirements in the strip",
+  );
+  await shot(page, testInfo, "strip-spacing");
+  await expectHelpGap(strip, "the strip");
+});
+
+test("Confirm the phone's menu items sit 4px apart with one current and the next hovered, Help and Report a bug too", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "The menu drawer is a phone's");
+  await signIn(context, SEEDED.exec);
+  await page.goto("/events");
+  await click(page.getByRole("button", { name: "Open menu" }));
+  const drawer = page.getByRole("dialog").first();
+  await expect(drawer).toBeVisible();
+  await expect(menuItem(drawer, "Events")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expectGap(
+    menuItem(drawer, "Events"),
+    menuItem(drawer, "Requirements"),
+    "Events and Requirements in the drawer",
+  );
+  await shot(page, testInfo, "drawer-spacing");
+  await expectHelpGap(drawer, "the drawer");
+});
+
+test("Confirm the tablet's More items sit 4px apart, Help and Report a bug too", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Opened at tablet width on the desktop project");
+  await page.setViewportSize(MENU_TABLET);
+  await signIn(context, SEEDED.exec);
+  await page.goto("/events");
+  await click(
+    control(page.getByRole("navigation", { name: "Main pages" }), "More"),
+  );
+  const sheet = page.getByRole("dialog").first();
+  await expect(sheet).toBeVisible();
+  await expectGap(
+    menuItem(sheet, "Members"),
+    menuItem(sheet, "Leaderboards"),
+    "Members and Leaderboards in More",
+  );
+  await shot(page, testInfo, "more-spacing");
+  await expectHelpGap(sheet, "More");
+});
+
+test("Confirm the system admin's menu items sit 4px apart in the sidebar, the strip, the phone's menu and the tablet's rail", async ({
+  context,
+  page,
+}, testInfo) => {
+  const me = await makeSystemAdmin();
+  try {
+    await signInSystemAdmin(context, me.email);
+    if (isPhone(page)) {
+      await page.goto("/system");
+      await click(page.getByRole("button", { name: "Open menu" }));
+      const drawer = page.getByRole("dialog").first();
+      await expect(menuItem(drawer, "System")).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      await expectGap(
+        menuItem(drawer, "System"),
+        menuItem(drawer, "Admins"),
+        "System and Admins in the system admin's drawer",
+      );
+      await shot(page, testInfo, "system-admin-drawer-spacing");
+      return;
+    }
+    await page.setViewportSize(MENU_DESKTOP);
+    await page.goto("/system");
+    const menu = page.getByRole("navigation", { name: "Menu" });
+    await expect(menuItem(menu, "System")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expectGap(
+      menuItem(menu, "System"),
+      menuItem(menu, "Admins"),
+      "System and Admins in the system admin's sidebar",
+    );
+    await expectHelpGap(menu, "the system admin's sidebar");
+    await shot(page, testInfo, "system-admin-sidebar-spacing");
+
+    await click(page.getByRole("button", { name: "Collapse sidebar" }));
+    const strip = page.getByRole("navigation", { name: "Menu" });
+    await expectGap(
+      menuItem(strip, "System"),
+      menuItem(strip, "Admins"),
+      "System and Admins in the system admin's strip",
+    );
+
+    await page.setViewportSize(MENU_TABLET);
+    await page.goto("/system");
+    const rail = page.getByRole("navigation", { name: "Main pages" });
+    await expectGap(
+      menuItem(rail, "System"),
+      menuItem(rail, "Admins"),
+      "System and Admins in the system admin's rail",
+    );
+    await shot(page, testInfo, "system-admin-rail-spacing");
+  } finally {
+    await removeSystemAdminRow(me.id);
+  }
+});
+
+/**
+ * Scrolls whatever scrolls inside `menu` to the end, then says whether the
+ * menu's last control is wholly on screen and not covered by anything.
+ */
+async function lastControlReachable(menu: Locator) {
+  return menu.evaluate(async (root) => {
+    const controls = [
+      ...root.querySelectorAll<HTMLElement>("a[href], button"),
+    ].filter((el) => el.getClientRects().length > 0);
+    const last = controls[controls.length - 1];
+    if (!last) return "the menu has no controls";
+    for (const el of [root, ...root.querySelectorAll<HTMLElement>("*")]) {
+      const overflow = getComputedStyle(el).overflowY;
+      if (
+        (overflow === "auto" || overflow === "scroll") &&
+        el.scrollHeight > el.clientHeight
+      )
+        el.scrollTop = el.scrollHeight;
+    }
+    await new Promise((done) => requestAnimationFrame(() => done(null)));
+    const r = last.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > window.innerHeight + 1)
+      return `the last control is at ${Math.round(r.top)} to ${Math.round(r.bottom)} in a ${window.innerHeight}px window`;
+    const at = document.elementFromPoint(
+      r.left + r.width / 2,
+      r.top + r.height / 2,
+    );
+    if (!at || !last.contains(at)) return "something covers the last control";
+    return "reachable";
+  });
+}
+
+test("Confirm a sidebar longer than a short window still scrolls to its last item", async ({
+  context,
+  page,
+}) => {
+  test.skip(isPhone(page), "The sidebar is a desktop menu");
+  await page.setViewportSize({ width: 1280, height: 360 });
+  await signIn(context, SEEDED.admin);
+  await page.goto("/events");
+  const menu = page.getByRole("navigation", { name: "Menu" });
+  await expect(menuItem(menu, "Events")).toBeAttached();
+  expect(await lastControlReachable(menu)).toBe("reachable");
+});
+
+test("Confirm the phone's menu longer than a short window still scrolls to its last item", async ({
+  context,
+  page,
+}) => {
+  test.skip(!isPhone(page), "The menu drawer is a phone's");
+  await page.setViewportSize({ width: 390, height: 360 });
+  await signIn(context, SEEDED.admin);
+  await page.goto("/events");
+  await click(page.getByRole("button", { name: "Open menu" }));
+  const drawer = page.getByRole("dialog").first();
+  await expect(drawer).toBeVisible();
+  expect(await lastControlReachable(drawer)).toBe("reachable");
 });

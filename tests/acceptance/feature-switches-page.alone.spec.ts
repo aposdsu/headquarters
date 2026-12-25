@@ -264,7 +264,7 @@ test("Confirm an admin finds no Feature switches until the system admin adds the
       ).toBeVisible();
       await pick(
         page,
-        who.getByRole("combobox", { name: "Add an admin" }),
+        who.getByRole("combobox", { name: "Find an admin by name" }),
         admin.lastName,
         new RegExp(admin.lastName),
       );
@@ -576,7 +576,7 @@ test("Confirm the chosen switch admins run the box's full width while the search
       "the x sits at the box's right edge",
     ).toBeLessThanOrEqual(17);
     const field = (await who
-      .getByRole("combobox", { name: "Add an admin" })
+      .getByRole("combobox", { name: "Find an admin by name" })
       .boundingBox())!;
     expect(field.width).toBeCloseTo(640, 0);
   });
