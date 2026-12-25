@@ -1,16 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Browser, type Page } from "@playwright/test";
-import { eq } from "drizzle-orm";
-import { getDb } from "@/server/db/index.ts";
-import { accounts } from "@/server/db/schema.ts";
+import { expect, test, type Page } from "@playwright/test";
 import { seedMembers } from "@/server/db/seed.ts";
-import { recoverSystemAdmin } from "@/server/recovery.ts";
-import { signIn as makeSession } from "../support/auth";
-import { connectAccount, signIn } from "./google";
+import { signIn, systemAdmin } from "./google";
 
 // Photos and files with no outside account: the browser sends each to HQ's own
 // address where a mock stands in for R2 or Google Drive, and the file picker is
-// the mock's. It connects an account and saves files of the made-up chapter, so
+// the mock's. It saves files of the made-up chapter, so
 // it runs on a throwaway copy and never on the dev site itself.
 
 const ADMIN = "riley.nguyen@example.test";
@@ -18,25 +13,6 @@ const HQ_FILES = "hq-files@example.test";
 
 const drive = (page: Page) =>
   page.getByRole("region", { name: "Google Drive" });
-
-/** The page of the system admin, who has two-step sign-in set up. */
-async function systemAdmin(browser: Browser, baseURL?: string) {
-  const db = getDb();
-  const [existing] = await db
-    .select({ email: accounts.email })
-    .from(accounts)
-    .where(eq(accounts.isSystemAdmin, true));
-  const { email } =
-    existing ??
-    (await recoverSystemAdmin(db, { email: "system-admin@example.test" }));
-  await db
-    .update(accounts)
-    .set({ twoFactorEnabled: true })
-    .where(eq(accounts.email, email));
-  const context = await browser.newContext({ baseURL });
-  await makeSession(context, email);
-  return context.newPage();
-}
 
 /** Signs in on the mock's window and picks a file there. */
 async function pick(page: Page, account: string, file: string) {
@@ -112,7 +88,6 @@ test("Confirm a folder is picked for uploads, and a file sent there is added, sh
   test.setTimeout(300_000);
   const name = `Bylaws ${randomUUID().slice(0, 8)}`;
   await signIn(page, ADMIN);
-  await connectAccount(page, "Files account", HQ_FILES);
 
   const system = await systemAdmin(browser, baseURL);
   try {
@@ -120,7 +95,9 @@ test("Confirm a folder is picked for uploads, and a file sent there is added, sh
     const uploads = system.getByRole("region", { name: "Shared file uploads" });
     await uploads.getByRole("button", { name: "Choose folder…" }).click();
     await pick(system, HQ_FILES, "HQ uploads");
-    await expect(uploads.getByText(`as ${HQ_FILES}`)).toBeVisible();
+    // The page names no account's address: the folder shows as set up.
+    await expect(uploads.getByText("In the HQ shared drive")).toBeVisible();
+    await expect(uploads.getByText("Not set up yet.")).toBeHidden();
   } finally {
     await system.context().close();
   }

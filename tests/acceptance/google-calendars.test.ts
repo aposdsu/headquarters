@@ -83,7 +83,6 @@
 //     summary = title; start and end = { dateTime: RFC 3339 with an offset }
 //     (or { date } for an all-day event); guestsCanInviteOthers: false
 //   - a cancelled event is deleted, or status "cancelled"
-import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -97,6 +96,7 @@ import {
   googleWorld,
   saveSwitches,
 } from "./google-world-helpers.ts";
+import { accountSetting, setAccess } from "../support/google-accounts.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -140,13 +140,13 @@ const ADDING = "https://www.googleapis.com/auth/calendar.events.owned";
 async function world({ switchOn = true, adding = true } = {}) {
   (await load("@root/server/clock.ts")).pinClock(PINNED);
   const env = {
-    GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
     GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
     GOOGLE_MEMBERS_CLIENT_ID: "members-client-id",
     GOOGLE_MEMBERS_CLIENT_SECRET: "members-client-secret",
     BETTER_AUTH_SECRET: BETTER_AUTH_SECRET,
     BETTER_AUTH_URL: "https://hq.example.test",
+    ...accountSetting("calendar", "calendar@example.test", CALENDAR_REFRESH),
   };
   for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
   const api: FakeCalendarApi = createFakeCalendarApi();
@@ -201,18 +201,8 @@ async function world({ switchOn = true, adding = true } = {}) {
   (await load("@root/server/features/check.ts")).clearSwitchCache();
 
   const tokens = await load("@root/server/google/tokens.ts");
-  const connect = () =>
-    tokens.saveGoogleConnection(
-      db,
-      {
-        account: "calendar",
-        email: "calendar@example.test",
-        refreshToken: CALENDAR_REFRESH,
-        scopes: ["https://www.googleapis.com/auth/calendar"],
-      },
-      env,
-    );
-  await connect();
+  /** Puts right whatever Google has said about the calendar account. */
+  const connect = () => setAccess(db, "calendar", {}, env);
 
   const reqActions = await load("@root/server/actions/requirements.ts");
   const calActions = await load("@root/server/actions/calendars.ts");
@@ -703,7 +693,7 @@ describe("The daily sweep", () => {
 });
 
 describe("A broken calendar connection", () => {
-  it("Confirm changes wait in the outbox while the calendar account's connection is broken and go out in order after it's reconnected", async () => {
+  it("Confirm changes wait in the outbox while the calendar account's access has ended and go out in order after it's put right", async () => {
     const w = await world();
     const { stored } = await (
       await load("@root/server/google/tokens.ts")
@@ -1333,28 +1323,14 @@ describe("Moving an event with only the permissions the app asks its calendar ac
   beforeEach(saveSwitches);
   afterEach(closeWorlds);
 
-  const ADDRESS = "calendar@example.test";
-
   /**
    * An event with a guest, in Google on the Service calendar, then moved in HQ
    * to the Meetings one. Nothing of the move has been delivered.
    */
   async function movedInHq() {
     const w = await googleWorld();
-    const { GOOGLE_ACCOUNTS } = await load("@root/server/google/connect.ts");
+    const { GOOGLE_ACCOUNTS } = await load("@root/server/google/accounts.ts");
     const asked: string[] = GOOGLE_ACCOUNTS.calendar.scopes;
-    const { saveGoogleConnection } = await load(
-      "@root/server/google/tokens.ts",
-    );
-    await w.db
-      .insert(w.s.chapterSettings)
-      .values({ name: "calendarEmail", value: ADDRESS });
-    await saveGoogleConnection(w.db, {
-      account: "calendar",
-      email: ADDRESS,
-      refreshToken: CALENDAR_REFRESH,
-      scopes: asked,
-    });
     await w.must(
       w.actions.createRequirement(w.db, w.admin.as, {
         name: "Meetings",
@@ -1390,7 +1366,7 @@ describe("Moving an event with only the permissions the app asks its calendar ac
     return { ...w, id, asked, pending, calendarStatus, moves };
   }
 
-  it("Confirm a move Google refuses for want of a permission leaves the event where it was, waiting, with the calendar account needing to be reconnected", async () => {
+  it("Confirm a move Google refuses for want of a permission leaves the event where it was, waiting, with the calendar account needing a permission", async () => {
     const w = await movedInHq();
 
     await w.deliver();
@@ -1407,24 +1383,21 @@ describe("Moving an event with only the permissions the app asks its calendar ac
     });
   });
 
-  it("Confirm connecting the calendar account again with the wider permission lets the waiting move through", async () => {
+  it("Confirm a new value for the calendar account with the wider permission lets the waiting move through", async () => {
     const w = await movedInHq();
     await w.deliver();
     expect((await w.calendarStatus()).missingAccess).toBe(true);
 
     const wider = [...w.asked, ADDING];
     w.api.grant(wider);
-    const { connectGoogleAccount } = await load(
-      "@root/server/actions/google-connection.ts",
-    );
-    await w.must(
-      connectGoogleAccount(w.db, w.admin.as, {
-        account: "calendar",
-        email: ADDRESS,
-        refreshToken: "calendar-refresh-token-2",
-        scopes: wider,
-      }),
-    );
+    for (const [name, value] of Object.entries(
+      accountSetting(
+        "calendar",
+        "calendar@example.test",
+        "calendar-refresh-token-2",
+      ),
+    ))
+      vi.stubEnv(name, value);
     await w.deliver();
 
     expect(w.onChapter(w.id)?.calendar).toBe("Meetings");

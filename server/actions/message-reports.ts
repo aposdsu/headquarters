@@ -335,6 +335,39 @@ export const reportAfter = defineRead({
     ),
 });
 
+export type ReportFileAddress = {
+  id: string;
+  /** Null when the service has no copy, or none yet. */
+  address: { show: string; download: string } | null;
+};
+
+/**
+ * Where the report's own copies of these files are, for a while. Asked for only
+ * once someone chooses to see one.
+ */
+export const reportFiles = defineRead({
+  input: oneReport.extend({ fileIds: z.array(uuid).min(1).max(200) }),
+  permission: "any-member",
+  feature: FEATURE,
+  run: async ({ db, actor, input }): Promise<ReportFileAddress[]> => {
+    const report = await theirReport(db, actor.memberId, input.reportId);
+    const { files } = await ask(
+      "report-links",
+      report.id,
+      { fileIds: input.fileIds },
+      "Couldn't load it. Try again.",
+    );
+    const { address } = messagesService()!;
+    return files.map(({ id, addresses }) => ({
+      id,
+      address: addresses && {
+        show: address + addresses.full,
+        download: address + addresses.download,
+      },
+    }));
+  },
+});
+
 /** Closes a report, and tells whoever sent it that someone looked. Closing one that's closed already changes nothing. */
 export const closeReport = defineAction({
   name: "message-reports.close",

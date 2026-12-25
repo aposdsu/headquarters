@@ -15,6 +15,7 @@ import { getDb } from "@/server/db";
 import { calendars } from "@/server/db/schema";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
+import { googleAddress } from "@/server/google/accounts";
 import { getRequestAccess } from "@/server/request";
 import { NoPermission } from "../../../../frame";
 import { CalendarForm } from "../../calendar-form";
@@ -42,7 +43,7 @@ export default async function SubscribedCalendarPage({
   const calendar = row && (await getCalendar(db, id));
   if (!row || !calendar) notFound();
   const data = await loadCalendarFormData(db, access);
-  const { timeZone, calendarEmail } = await getChapterSettings(db);
+  const { timeZone } = await getChapterSettings(db);
   const googleName = row.googleName ?? row.name;
   const day = row.readAt
     ? formatChapterTime(row.readAt, timeZone, "EEE, MMM d")
@@ -90,7 +91,7 @@ export default async function SubscribedCalendarPage({
         <CantRead
           calendarId={id}
           name={row.name}
-          shareWith={calendarEmail ?? ""}
+          shareWith={googleAddress("calendar")}
           lastRead={day}
         />
       )}

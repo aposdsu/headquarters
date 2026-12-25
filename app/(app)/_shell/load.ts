@@ -24,7 +24,6 @@ import {
 import { isOn, testingFeatures } from "@/server/features/check";
 import { refreshBusyTimesIfStale } from "@/server/google/busy-times";
 import { FEATURES, type Feature } from "@/server/features/list";
-import { mayManageGoogle } from "@/server/google/guard";
 import type { GoogleWarning } from "@/server/google/warning";
 import { buildMenu, SYSTEM_MENU, type MenuGroup } from "@/server/menu";
 import { seesAnyBudget } from "@/server/budgets";
@@ -77,7 +76,7 @@ export type Shell = {
   collapsed: boolean;
   /** A new member who hasn't finished onboarding, which comes before the app. */
   onboarding?: true;
-  /** The admins' warning, for someone who can reconnect Google; null if nothing is broken. */
+  /** The admins' warning; null for anyone else and while nothing is broken. */
   googleWarning: GoogleWarning | null;
   /** Announcement banners live for this member now, latest first. */
   banners: BannerView[];
@@ -193,7 +192,7 @@ export async function loadShell(): Promise<Shell | null> {
     collapsed: cookieStore.get(SIDEBAR_COOKIE)?.value === "collapsed",
     ...(member.onboardingStep &&
       (await invitationsOpen(db)) && { onboarding: true as const }),
-    googleWarning: (await mayManageGoogle(db, access))
+    googleWarning: access.isAdmin
       ? await adminsWarning(db, { push: on.has("push-notifications") })
       : null,
     banners,

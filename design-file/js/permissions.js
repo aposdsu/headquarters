@@ -81,7 +81,7 @@
     ['Requirements and tasks', ['Set requirements', 'Add credit by hand', 'Create tasks', 'Approve form answers']], // 2026-12-09: tasks are set on Manage requirements
     ['Money', ['Manage dues and fees', 'Manage the ledger', 'Manage the store']], // 2026-12-17: the store is its own permission
     ['Telling people things', ['Post announcements', 'Publish blog posts', 'Email a group', 'Manage shared files', 'Manage chapter chats']], // 2026-12-08: Post announcements (was Send); Publish blog posts (built in milestone 4)
-    ['Chapter', ['View reports', 'Manage groups and positions', 'Change permissions', 'See the audit log', 'Change chapter settings', 'Change term dates', 'Change the menu', 'Manage HQ’s Google connection']]
+    ['Chapter', ['View reports', 'Manage groups and positions', 'Change permissions', 'See the audit log', 'Change chapter settings', 'Change term dates', 'Change the menu']]
   ];
   // A short line under a permission whose name alone doesn't say enough (the role form).
   var PERM_HINTS = { 'Edit all calendars': 'Every calendar’s events, and who edits each one, without being listed as an editor. Also approves or declines suggested events.', 'Suggest events (needs approval)': 'Their events wait in the Closing queue until an editor of the calendar approves them.', 'Download CSVs': 'Every Download CSV in HQ, on top of the page’s own permission.', 'Manage the store': 'The store’s items and orders. It doesn’t show anyone’s dues.' };

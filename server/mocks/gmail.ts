@@ -16,11 +16,7 @@ import accepted from "./answers/gmail/send-accepted.json";
 import { json, loseAnswer, neverAnswer } from "./failures.ts";
 import { allows, type GoogleSignIn } from "./google-sign-in.ts";
 import { headerOf, linksIn, parseEmail, textOf } from "./mime.ts";
-import {
-  connectSendingAccount,
-  isSendingAccountConnected,
-} from "./sending-account.ts";
-import { SENDING_ADDRESS } from "./settings.ts";
+import { OWN_ACCOUNTS } from "./settings.ts";
 import { kept, type Store } from "./store.ts";
 
 // The mock Gmail: the mailbox of HQ's sending account. The mock Google sign-in
@@ -333,11 +329,6 @@ export function createGmail(
   return {
     answer: mailbox,
 
-    /** Connects HQ's sending account, which also puts back one whose access ended. */
-    connect: async () => connectSendingAccount(await store.tables(), env),
-    isConnected: async () =>
-      isSendingAccountConnected(await store.tables(), env),
-
     /** The ways an email can fail to arrive. */
     bounces: BOUNCES,
     linksIn: ({ html }: Pick<InboxEmail, "html">) => linksIn(html),
@@ -408,7 +399,7 @@ function noticeAbout(
   return [
     `Authentication-Results: mx.google.com; dkim=pass header.i=@googlemail.com; dmarc=pass header.from=googlemail.com`,
     `From: Mail Delivery Subsystem <mailer-daemon@googlemail.com>`,
-    `To: ${SENDING_ADDRESS}`,
+    `To: ${OWN_ACCOUNTS.sending.email}`,
     `Subject: Delivery Status Notification (Failure)`,
     `Date: ${when}`,
     `Message-ID: <${boundary}@mx.google.com>`,

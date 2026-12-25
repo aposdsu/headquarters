@@ -36,6 +36,7 @@
 //                                         as {id, title, description, iCalUID, start, end}
 // An event in /__fake/set may also carry id, description and iCalUID; Google
 // reads give them back.
+//   POST /__fake/ended     {address, ended} while ended, Google refuses the address's refresh tokens
 //   POST /__fake/grant     {address, scopes} what HQ's internal client holds for that account
 // A call by the internal client needs the permission Google asks for it, or gets Google's 403. It holds what
 // was asked for on the consent screen; for a token a test stored without one, what the app asks its own
@@ -172,13 +173,15 @@ type Grant = { address: string; client: string };
 const accessClients = new Map<string, string>(); // access token -> client
 const refreshTokens = new Map<string, Grant>();
 const revokedTokens = new Set<string>();
+/** Addresses whose refresh tokens are refused until /__fake/ended says otherwise. */
+const endedAddresses = new Set<string>();
 const accessScopes = new Map<string, string[]>(); // the internal client's access tokens
 const consented = new Map<string, string[]>(); // refresh token -> asked for at consent
 const grants = new Map<string, string[]>(); // address -> set by /__fake/grant
 
 /** Everything the app asks any of its own accounts for. */
 async function askedByTheApp(): Promise<string[]> {
-  const { GOOGLE_ACCOUNTS } = await import("../../server/google/connect.ts");
+  const { GOOGLE_ACCOUNTS } = await import("../../server/google/accounts.ts");
   return Object.values(GOOGLE_ACCOUNTS).flatMap((a) => a.scopes);
 }
 
@@ -776,6 +779,14 @@ const server = createServer(async (req, res) => {
       account(address).mode = mode;
       return send(res, 200, {});
     }
+    if (path === "/__fake/ended" && method === "POST") {
+      const { address, ended } = JSON.parse(await readBody(req));
+      if (ended) endedAddresses.add(address);
+      else endedAddresses.delete(address);
+      for (const [token, owner] of accessTokens)
+        if (owner === address) accessTokens.delete(token);
+      return send(res, 200, {});
+    }
     if (path === "/__fake/grant" && method === "POST") {
       const { address, scopes } = JSON.parse(await readBody(req));
       grants.set(address, scopes);
@@ -938,7 +949,11 @@ const server = createServer(async (req, res) => {
           /^refresh-(.+)$/.exec(refresh)?.[1];
         if (address && !refreshTokens.has(refresh))
           refreshTokens.set(refresh, { address, client: clientId ?? "" });
-        if (!address || revokedTokens.has(refresh))
+        if (
+          !address ||
+          revokedTokens.has(refresh) ||
+          endedAddresses.has(address)
+        )
           return send(res, 400, {
             error: "invalid_grant",
             error_description: "Token has been expired or revoked.",

@@ -6,7 +6,7 @@ import type { EmailLimit } from "../email/limit.ts";
 import { isLimit } from "../stopped.ts";
 import type { AccountStatus } from "./status.ts";
 
-// What the Google connection and System pages say about an account Google
+// What the System page says about an account Google
 // refuses, or that is at a limit. The wording is the designer's.
 
 export type StoppedWords = {
@@ -47,7 +47,6 @@ function nextSweep(timeZone: string): Date {
 }
 
 const ASK = "Whoever manages the chapter's Google Workspace can";
-const NO_USE = "Reconnecting won't help.";
 
 export function stoppedWords(
   { reason, since, emails }: NonNullable<AccountStatus["stopped"]>,
@@ -57,7 +56,7 @@ export function stoppedWords(
   const notWorking = (why: string, can: string, canTry = true) => ({
     label: "Not working" as const,
     line: `${why} ${refused}`,
-    help: `${ASK} ${can} ${NO_USE}`,
+    help: `${ASK} ${can}`,
     canTry,
   });
   if (isLimit(reason)) {

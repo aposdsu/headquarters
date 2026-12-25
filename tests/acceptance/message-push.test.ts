@@ -22,7 +22,6 @@ import {
   signInMethods,
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
-import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { dailyTasks, handlers } from "@/server/jobs/handlers.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import { sendMember } from "@/server/messages/jobs.ts";
@@ -32,6 +31,7 @@ import { loadAccess } from "@/server/permissions/check.ts";
 import { createTestDb } from "../support/db.ts";
 import { createFakeGoogle } from "./fake-google.ts";
 import { readMessage } from "./mail-reading.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 // A route that must not touch the database finds none.
 const app = vi.hoisted(() => ({ db: undefined as unknown, asked: 0 }));
@@ -83,10 +83,6 @@ beforeEach(() => {
   vi.stubEnv("VAPID_PUBLIC_KEY", keys.publicKey);
   vi.stubEnv("VAPID_PRIVATE_KEY", keys.privateKey);
   vi.stubEnv("CHAPTER_CONTACT_EMAIL", "contact@example.test");
-  vi.stubEnv(
-    "GOOGLE_TOKEN_ENCRYPTION_KEY",
-    Buffer.alloc(32, 7).toString("base64"),
-  );
   vi.stubEnv("GOOGLE_INTERNAL_CLIENT_ID", "internal-client-id");
   vi.stubEnv("GOOGLE_INTERNAL_CLIENT_SECRET", "internal-client-secret");
   sendPush.mockReset();
@@ -253,16 +249,17 @@ async function world() {
   );
   clearSwitchCache();
   await db.insert(chapterSettings).values([
-    { name: "sendingEmail", value: "notifications@example.test" },
     { name: "contactEmail", value: "contact@example.test" },
     { name: "timeZone", value: "America/Los_Angeles" },
   ]);
-  await saveGoogleConnection(db, {
-    account: "sending",
-    email: "notifications@example.test",
-    refreshToken: "1//0g-refresh-token",
-    scopes: ["https://www.googleapis.com/auth/gmail.send"],
-  });
+  Object.assign(
+    process.env,
+    accountSetting(
+      "sending",
+      "notifications@example.test",
+      "1//0g-refresh-token",
+    ),
+  );
 
   /** What the service would answer, and what HQ asked and told it. */
   const service = {

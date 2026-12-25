@@ -253,7 +253,7 @@ window.SPEC = (function () {
       cell('Danger', U.flash('danger', 'Incorrect email or password.'), 420),
       cell('Success (rare; prefer a toast)', U.flash('success', 'Your calendar is connected.'), 420),
       cell('Dismissable', U.flash('info', 'Your profile is missing a phone number.', null, { dismiss: true }), 420),
-      cell('Not a flash: an admin-wide warning is a banner, full width under the page header, with no x', U.banner('attention', '<b>HQ can’t send email.</b> Google ended its access to the sending account. 37 emails are waiting. <a href="#">Reconnect</a>'), 520)]);
+      cell('Not a flash: an admin-wide warning is a banner, full width under the page header, with no x', U.banner('attention', '<b>HQ can’t send email.</b> Google ended its access to the sending account. 37 emails are waiting. Ask the system admin to fix it. The System page tells them how.'), 520)]);
   };
 
   C.toast = function (ctx) {

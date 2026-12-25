@@ -12,7 +12,6 @@
 //   server/calendars.ts         queueEventSync queues one "google-event" outbox
 //                               row ({ eventId } in its payload) for an event
 //   server/jobs/handlers.ts     `handlers`, which carry the rows out to Google
-import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -20,6 +19,7 @@ import {
   createFakeCalendarApi,
   type FakeCalendarApi,
 } from "./fake-google-calendar-api.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -70,9 +70,13 @@ const FIVE_TUESDAYS = {
 async function world() {
   (await load("@root/server/clock.ts")).pinClock(PINNED);
   const env = {
-    GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
     GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
+    ...accountSetting(
+      "calendar",
+      "calendar@example.test",
+      "calendar-refresh-token",
+    ),
     BETTER_AUTH_SECRET: "test-secret-for-series-0123456789abcdef0123456789",
     BETTER_AUTH_URL: "https://hq.example.test",
   };
@@ -116,19 +120,6 @@ async function world() {
   for (const name of ["requirements", "events", "google-calendars"])
     await insert(s.featureSwitches, { name, state: "everyone" });
   (await load("@root/server/features/check.ts")).clearSwitchCache();
-
-  await (
-    await load("@root/server/google/tokens.ts")
-  ).saveGoogleConnection(
-    db,
-    {
-      account: "calendar",
-      email: "calendar@example.test",
-      refreshToken: "calendar-refresh-token",
-      scopes: ["https://www.googleapis.com/auth/calendar"],
-    },
-    env,
-  );
 
   const reqActions = await load("@root/server/actions/requirements.ts");
   const calActions = await load("@root/server/actions/calendars.ts");

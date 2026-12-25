@@ -59,10 +59,9 @@ const RECORD = [
   "server/term-review.ts › loadReviewRows",
   "server/term-review.ts › saves",
   "server/transitions.ts › loadTransition",
-  // Who removed someone, added an admin or connected Google may be gone since.
+  // Who removed someone, or added an admin may be gone since.
   "server/members/removal.ts › listRemoved",
   "server/roles.ts › listAdmins",
-  "server/google/status.ts › loadGoogleStatus",
 ];
 
 /** Only names people who are still in the chapter, or removed but not deleted. */

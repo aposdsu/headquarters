@@ -28,22 +28,23 @@ import {
 } from "@/server/db/schema.ts";
 import { startEmailChange } from "@/server/email-change.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
+import type { GoogleAccount } from "@/server/google/accounts.ts";
 import { askAgain } from "@/server/google/ask-again.ts";
 import { calendarShareHandlers } from "@/server/google/calendar-share.ts";
 import { CALENDAR_PROVIDER } from "@/server/google/member-calendar.ts";
 import { loadGoogleStatus } from "@/server/google/status.ts";
-import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { removalImpact } from "@/server/members/removal-impact.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import { createTestDb } from "../support/db.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 // What the acceptance tests don't reach: requests Google refuses and that are
 // tried again later, double presses, and who a private calendar's screen is for.
 
 const EMAIL = "sam@example.com";
 const env = {
-  GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
+  ...accountSetting("calendar", "calendar@hq.test"),
   GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
   GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
 };
@@ -153,16 +154,6 @@ beforeEach(async () => {
     })
     .returning();
   calendarId = calendar!.id;
-  await saveGoogleConnection(
-    t.db,
-    {
-      account: "calendar",
-      email: "calendar@hq.test",
-      refreshToken: "refresh-token",
-      scopes: ["https://www.googleapis.com/auth/calendar"],
-    },
-    env,
-  );
 });
 afterEach(async () => {
   vi.unstubAllEnvs();
@@ -383,6 +374,11 @@ const connect = (id: string, userId: string, email: string) =>
 const chapterSetting = (name: string, value: string) =>
   t.db.insert(chapterSettings).values({ name, value });
 
+async function ownAccount(account: GoogleAccount, email: string) {
+  for (const [name, value] of Object.entries(accountSetting(account, email)))
+    vi.stubEnv(name, value);
+}
+
 /** Each way HQ, the chapter or someone staying can still need an address. */
 const NEEDED: [string, (address: string) => Promise<unknown>][] = [
   [
@@ -403,17 +399,8 @@ const NEEDED: [string, (address: string) => Promise<unknown>][] = [
     async (a) => vi.stubEnv("CHAPTER_CONTACT_EMAIL", a),
   ],
   ["the advisor's address", (a) => chapterSetting("advisorEmail", a)],
-  ["the sending address", (a) => chapterSetting("sendingEmail", a)],
-  ["the files address", (a) => chapterSetting("filesEmail", a)],
-  [
-    "the account HQ sends from",
-    (email) =>
-      saveGoogleConnection(
-        t.db,
-        { account: "sending", email, refreshToken: "r", scopes: [] },
-        env,
-      ),
-  ],
+  ["the account HQ sends from", (a) => ownAccount("sending", a)],
+  ["the account HQ uploads files as", (a) => ownAccount("files", a)],
   [
     "a Google account another member connected, such as the same person added again",
     async (email) => {

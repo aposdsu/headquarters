@@ -115,6 +115,11 @@ describe("The list of switches off at launch", () => {
         ).toBeGreaterThan(0);
     }
   });
+
+  it("Confirm private messages are on at launch", async () => {
+    expect(await featureNames()).toContain("messages");
+    expect(Object.keys(launchList().off)).not.toContain("messages");
+  });
 });
 
 describe("Turning the list into a run's settings", () => {
@@ -357,6 +362,24 @@ describe("The launch check workflow", () => {
     expect(jobs).not.toBe("");
     expect(jobs).not.toMatch(/^ {2}ci:/m);
     expect(jobs).not.toMatch(/^ {4}name:\s*["']?ci["']?\s*$/m);
+  });
+
+  it("Confirm the launch check runs the messages service as the merge queue's end-to-end job does", () => {
+    /** Whether the e2e job starts the service, and the commands it runs. */
+    const service = (file: string) => {
+      const job =
+        read(file)
+          .replace(/^ *#.*$/gm, "")
+          .match(/^ {2}e2e:\n((?:(?: {3}.*)?\n)*)/m)?.[1] ?? "";
+      return {
+        on: job.match(/^ +E2E_MESSAGES:\s*(.+?)\s*$/m)?.[1],
+        commands: job.match(/\bfor key in (.+?); do/)?.[1].split(/\s+/),
+      };
+    };
+    const queue = service(".github/workflows/ci.yml");
+    expect(queue.on).toBe('"1"');
+    expect(queue.commands).toContain("messages_install");
+    expect(service(FILE)).toEqual(queue);
   });
 
   it("Confirm the launch check shares no concurrency group with ci and has its own Postgres written out", () => {

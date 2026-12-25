@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
+import { setAccess } from "../support/google-accounts";
 import { makeInviter, markSent, memberRow, tag } from "./invitations-helpers";
 import {
   chooseFile,
@@ -274,10 +275,7 @@ test("Confirm the import's last step says HQ can't send email, and that the invi
     name: `Held Up${i}${t}`,
     email: `held-up-${i}-${t}@example.test`,
   }));
-  // None has been connected, as far as HQ can tell.
-  await getDb().$client.query(
-    "delete from google_connections where account = 'sending'",
-  );
+  await setAccess(getDb(), "sending", { brokenAt: new Date() });
   await signIn(context, officer.email);
   try {
     await importThroughTheScreens(page, people);
@@ -291,6 +289,7 @@ test("Confirm the import's last step says HQ can't send email, and that the invi
     ).toHaveCount(0);
     await shot(page, testInfo, "people-imported-email-stopped");
   } finally {
+    await setAccess(getDb(), "sending");
     // Nothing is left waiting for the account.
     for (const { email } of people) {
       const [made] = await memberRow(email);

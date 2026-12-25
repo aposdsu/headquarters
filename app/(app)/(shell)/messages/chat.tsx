@@ -69,7 +69,7 @@ export function Chat({
   /** Every message's time shows, while the chat is swiped. */
   times: boolean;
 }) {
-  const { model, nav } = useMessages();
+  const { model, nav, parts } = useMessages();
   const room = useModel((state) => state.rooms[chatId]);
   const chat = useModel((state) => state.chats[chatId]);
 
@@ -95,29 +95,39 @@ export function Chat({
     );
   }
   const load = room?.load ?? "loading";
+  const cover =
+    chat && parts.find((part) => part.covers?.sheet === nav.sheet)?.covers;
+  const reached = open && !cover;
   return (
-    <>
-      <Header chat={chat} open={open} />
-      <ConnectionBand over="chat" />
-      {load === "failed" ? (
-        <CouldNotLoad
-          what="this chat"
-          onRetry={() => {
-            model.reconnect();
-            model.open(chatId);
-          }}
-        />
-      ) : load === "closed" ? (
-        <Nothing title={RESTORING.title}>{RESTORING.next}</Nothing>
-      ) : load !== "ready" || !chat || !room ? (
-        <div className="flex-1">
-          <SkeletonBubbles />
-          <StillLoading slow={load === "slow"} what="Loading messages…" />
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      {cover && (
+        <div className="absolute inset-0 z-10 flex flex-col">
+          <cover.Show chat={chat} />
         </div>
-      ) : (
-        <Talk chat={chat} room={room} open={open} times={times} />
       )}
-    </>
+      <div inert={Boolean(cover)} className="contents">
+        <Header chat={chat} open={reached} />
+        <ConnectionBand over="chat" />
+        {load === "failed" ? (
+          <CouldNotLoad
+            what="this chat"
+            onRetry={() => {
+              model.reconnect();
+              model.open(chatId);
+            }}
+          />
+        ) : load === "closed" ? (
+          <Nothing title={RESTORING.title}>{RESTORING.next}</Nothing>
+        ) : load !== "ready" || !chat || !room ? (
+          <div className="flex-1">
+            <SkeletonBubbles />
+            <StillLoading slow={load === "slow"} what="Loading messages…" />
+          </div>
+        ) : (
+          <Talk chat={chat} room={room} open={reached} times={times} />
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -408,11 +418,11 @@ function Talk({
         if (event.type !== "message" || event.item.chatId !== chatId) return;
         const { item } = event;
         if (item.kind !== "message" || item.from === me || item.hidden) return;
-        if (place.current.atEnd && looking()) return;
+        if (place.current.atEnd && open && looking()) return;
         model.markNew(chatId, item.id);
         if (!place.current.atEnd) setArrived((some) => [...some, item.id]);
       }),
-    [model, chatId, me],
+    [model, chatId, me, open],
   );
 
   const hideDay = useRef<ReturnType<typeof setTimeout>>(undefined);

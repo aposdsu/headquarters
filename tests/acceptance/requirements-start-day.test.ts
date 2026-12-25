@@ -2,11 +2,11 @@
 // Acceptance tests for the day a term's requirements start: nobody is behind
 // before officers choose it, or before it arrives. Server side, on Vitest +
 // PGlite with Gmail faked (fake-google.ts) and QStash faked (fake-qstash.ts).
-import { randomBytes } from "node:crypto";
 import Papa from "papaparse";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 import { createFakeQstash, qstashRequest } from "./fake-qstash.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 vi.setConfig({ testTimeout: 180_000, hookTimeout: 120_000 });
 
@@ -79,7 +79,6 @@ async function world({
     (await db.insert(table).values(values).returning())[0];
 
   await db.insert(s.chapterSettings).values([
-    { name: "sendingEmail", value: SENDING },
     { name: "contactEmail", value: "contact@example.test" },
     { name: "timeZone", value: "America/Los_Angeles" },
   ]);
@@ -216,22 +215,13 @@ async function world({
   const routes = await load("@root/server/jobs/routes.ts");
   const jobs = await load("@root/server/jobs/handlers.ts");
   const env = {
-    GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
     GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
   };
-  await (
-    await load("@root/server/google/tokens.ts")
-  ).saveGoogleConnection(
-    db,
-    {
-      account: "sending",
-      email: SENDING,
-      refreshToken: "1//0g-refresh-token",
-      scopes: ["https://www.googleapis.com/auth/gmail.send"],
-    },
-    env,
-  );
+  const setting = accountSetting("sending", SENDING, "1//0g-refresh-token");
+  Object.assign(env, setting);
+  // Pages and actions read the server's own environment.
+  for (const [name, value] of Object.entries(setting)) vi.stubEnv(name, value);
   const google = createFakeGoogle();
   google.respond(SEND, { status: 200, json: { id: "m1", threadId: "t1" } });
   const qstash = createFakeQstash();

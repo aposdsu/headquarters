@@ -19,7 +19,11 @@ import type { Visible } from "../visible.ts";
 const PAGE = LIMITS.messagesAtATime;
 
 /** The number of a message they may read, by its id. */
-function numberOf(sql: SqlStorage, place: Visible, messageId: string): number {
+export function numberOf(
+  sql: SqlStorage,
+  place: Visible,
+  messageId: string,
+): number {
   const [found] = sql.exec<{ n: number }>(
     `SELECT n FROM messages WHERE id = ? AND ${place.where}`,
     messageId,

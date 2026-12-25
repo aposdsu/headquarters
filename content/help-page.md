@@ -98,6 +98,28 @@ To leave, open the group's details and choose **Leave group**. Anyone in the gro
 
 The chapter can have chats for everyone, a committee or a position. The app can add you and take you out as your groups, positions and account type change. In some of these chats, only certain people can write.
 
+### Event chats
+
+An event can have a chat. Its organiser turns on **Make a chat for this event** in the event's form. A repeating event can have one chat for all its dates or one for each date.
+
+Once you've signed up, choose **Join chat** on the event's page, and **Open chat** after that. You see everything said in it so far. To leave, open the chat's details and choose **Leave chat**: you stay signed up. Cancelling your sign-up takes you out of the chat. A week after the event, the chat moves to your archive, unless you pinned it.
+
+### Photos and files
+
+Choose **+** next to the message box, then **Photos** or **File**. On a computer you can also drop them on the chat. You can send photos, PDFs, and Word, Excel and PowerPoint files, up to 10 in a message and 30 a day. A file can be up to 10 MB. Photos are made smaller before they're sent, which also removes where they were taken.
+
+HQ doesn't check files for viruses. Only open ones from people you trust.
+
+A chat's details have a **Media** tab with its photos, links and files.
+
+### Links
+
+When you put a link in a message, a preview of the page shows above the box before you send it. To send only the link, close the preview with its **X**. If the link is to a Google file that only some people can open, HQ tells you, so you can share the file first.
+
+### Polls
+
+Choose **+**, then **Poll**, or type **/poll** and your question. Add up to 10 options, tick **People can choose more than one** if you like, and choose **Send poll**. Everyone in the chat can see who voted for what, with **See who voted**. To close a poll you sent, open its menu and choose **End poll**.
+
 ### Muting, pinning, archiving and deleting
 
 Each chat in your list has a menu with these:
@@ -126,6 +148,14 @@ The executive board and admins can also turn off sending for one person. If that
 ### Settings
 
 To choose whether new messages reach you by push or email, go to **Settings**, then **Notifications**, and find **Someone messages you**. The email comes at most once a day, in the morning, if you haven't opened the message. People you blocked are listed in **Settings**, under **Privacy**.
+
+Under **Privacy**, in **Messages**, you can also choose:
+
+- **Show when I've seen a message or I'm typing.** Groups of more than 20 people never show it.
+- **Show when I'm online:** a green dot while you have HQ open, for people you share a one-to-one chat or a chat of up to 20 with. HQ keeps no record of it.
+- **Join an event's chat when I sign up.**
+
+Turning off the first two hides the same thing from you for other people.
 
 <!-- /messages -->
 ## Reporting a bug {#report-a-bug}

@@ -449,8 +449,11 @@ jobs:
     needs: [changes, e2e-plan]
     if: needs.e2e-plan.outputs.shards != '[]'
     runs-on: ubuntu-24.04
-    # A runner gets up to 300 tests, at most about 13 minutes with the build.
-    timeout-minutes: 25
+    # A runner gets up to 300 tests, but Playwright splits them by count, not
+    # by time: in one run a shard of the slowest specs took 26 minutes with the
+    # build (16 tests a minute side by side, under 5 a minute alone) while
+    # another took 12.
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:

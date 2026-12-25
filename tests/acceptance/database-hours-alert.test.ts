@@ -66,12 +66,12 @@
 //       transfer: 4 of 5 GB used this month (80%).".
 //   server/jobs/handlers.ts wires both in: `handlers` includes
 //   databaseHoursHandlers(...) and `dailyTasks` calls checkDatabaseHours(...).
-import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 import { createFakeQstash, qstashRequest } from "./fake-qstash.ts";
 import { expectAlertLayout, readMessage } from "./mail-reading.ts";
 import { jobWorkSource } from "./job-work-source.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -113,7 +113,6 @@ async function world(
   const { createTestDb } = await load("@root/tests/support/db.ts");
   const s = await load("@root/server/db/schema.ts");
   const outbox = await load("@root/server/jobs/outbox.ts");
-  const tokens = await load("@root/server/google/tokens.ts");
   const mod = await load("@root/server/database-hours.ts");
   const t = await createTestDb();
   open.push(t);
@@ -128,7 +127,6 @@ async function world(
   await db
     .insert(s.chapterSettings)
     .values([
-      { name: "sendingEmail", value: SENDING },
       { name: "contactEmail", value: "contact@example.test" },
       ...(opts.advisor === null
         ? []
@@ -137,22 +135,15 @@ async function world(
     ]);
 
   const env = {
-    GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
     GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
     NEON_API_KEY: "neon-key-abc",
     NEON_PROJECT_ID: "proj-test-123",
   };
-  await tokens.saveGoogleConnection(
-    db,
-    {
-      account: "sending",
-      email: SENDING,
-      refreshToken: "1//0g-refresh-token",
-      scopes: ["https://www.googleapis.com/auth/gmail.send"],
-    },
-    env,
-  );
+  const setting = accountSetting("sending", SENDING, "1//0g-refresh-token");
+  Object.assign(env, setting);
+  // Pages and actions read the server's own environment.
+  for (const [name, value] of Object.entries(setting)) vi.stubEnv(name, value);
 
   // Gmail: the real fake, recording each message it accepted.
   const google = createFakeGoogle();

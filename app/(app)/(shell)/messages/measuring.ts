@@ -241,6 +241,9 @@ function watched(
     get state() {
       return connection.state;
     },
+    get address() {
+      return connection.address;
+    },
     send(command) {
       quietly(() => {
         noteCommand(command);

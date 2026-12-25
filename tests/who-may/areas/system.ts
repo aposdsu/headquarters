@@ -185,6 +185,7 @@ export default {
   })),
   "/system/settings/actions.saveMessages": systemAdmin(() => ({
     mostPeople: 40,
+    spaceGb: 5,
   })),
   "/system/settings/actions.saveUploadFolder": systemAdmin(
     () => ({ folderId: "made-up-folder" }),
@@ -282,7 +283,9 @@ export default {
     service: "gmail",
     answer: "refused",
   }),
-  "/test/mocks/actions.connectSending": mocksPage("connectSending"),
+  "/test/mocks/actions.putBack": mocksPage("putBack", {
+    account: "sending",
+  }),
   "/test/mocks/actions.bounceEmail": mocksPage("bounceEmail", {
     id: "made-up",
     why: "blocked",

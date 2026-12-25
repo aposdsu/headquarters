@@ -27,11 +27,12 @@
 //   and the footer's "Turn off these emails" goes to <BETTER_AUTH_URL>/unsubscribe/<token>.
 // An email is queued only when the member has that kind's email on, and the
 // choice is checked again when it's sent.
-import { randomBytes, randomUUID } from "node:crypto";
-import { afterEach, describe, expect, it } from "vitest";
+import { randomUUID } from "node:crypto";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 import { jobWorkSource } from "./job-work-source.ts";
 import { acceptInvitation } from "./accept-invitation.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -310,7 +311,6 @@ function parts(raw: string) {
 
 async function emailWorld() {
   const w = await world();
-  const tokens = await load("@root/server/google/tokens.ts");
   const outbox = await load("@root/server/jobs/outbox.ts");
   const { changeChapterSettings } = await load(
     "@root/server/actions/chapter-settings.ts",
@@ -326,28 +326,24 @@ async function emailWorld() {
     {
       name: "APO",
       contactEmail: "contact@example.test",
-      sendingEmail: "notifications@example.test",
       senderName: null,
     },
   );
   expect(changed.ok).toBe(true);
   const env = {
-    GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
     GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
     BETTER_AUTH_URL: APP_URL,
     BETTER_AUTH_SECRET: SECRET,
   };
-  await tokens.saveGoogleConnection(
-    w.db,
-    {
-      account: "sending",
-      email: "notifications@example.test",
-      refreshToken: "1//0g-refresh-token",
-      scopes: ["https://www.googleapis.com/auth/gmail.send"],
-    },
-    env,
+  const setting = accountSetting(
+    "sending",
+    "notifications@example.test",
+    "1//0g-refresh-token",
   );
+  Object.assign(env, setting);
+  // Pages and actions read the server's own environment.
+  for (const [name, value] of Object.entries(setting)) vi.stubEnv(name, value);
   const google = createFakeGoogle();
   google.respond(SEND, { status: 200, json: { id: "m1", threadId: "t1" } });
   const { createNotificationEmailHandler } = await load(

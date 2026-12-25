@@ -17,19 +17,25 @@ export const MessagesForm = startsAfresh(OpenMessagesForm);
 
 function OpenMessagesForm({
   mostPeople,
+  spaceGb,
+  used,
 }: {
   /** Null is everyone in the chapter. */
   mostPeople: number | null;
+  spaceGb: number;
+  /** What photos and files take, in words; null when that's not known. */
+  used: string | null;
 }) {
   const router = useRouter();
   const [limit, setLimit] = useState<"everyone" | "number">(
     mostPeople === null ? "everyone" : "number",
   );
   const [people, setPeople] = useState(String(mostPeople ?? ""));
+  const [space, setSpace] = useState(String(spaceGb));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const leaving = useAskBeforeLeaving({
-    typed: [limit, people],
+    typed: [limit, people, space],
     showsSaved: true,
     saving: busy,
   });
@@ -42,6 +48,7 @@ function OpenMessagesForm({
     const result = await saveSettings(
       saveMessages({
         mostPeople: limit === "everyone" ? null : toNumber(people),
+        spaceGb: toNumber(space),
       }),
     );
     setErrors(result.errors);
@@ -86,6 +93,20 @@ function OpenMessagesForm({
       <p className={cn("text-fg-muted", TYPE.small)}>
         Groups that are already bigger keep everyone, but nobody can be added.
       </p>
+      <div>
+        <NumberField
+          id="spaceGb"
+          label="Space for photos and files"
+          suffix="GB"
+          hint="They share HQ's file storage: 10 GB is free, and more costs about 2 cents per GB a month. When the space runs out, members can still send text."
+          value={space}
+          onChange={setSpace}
+          error={errors.spaceGb}
+        />
+        {used && (
+          <p className={cn("mt-1 text-fg-muted", TYPE.small)}>{used} used.</p>
+        )}
+      </div>
       <FormButtons
         submit="Save changes"
         busyLabel="Saving…"

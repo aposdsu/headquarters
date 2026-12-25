@@ -38,11 +38,11 @@
 //   last term    2026-08-24 .. 2026-12-18
 //   current term 2027-01-19 .. 2027-05-14
 // "Today" is pinned to 2027-02-10 (20:00 UTC).
-import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 import { acceptInvitation } from "./accept-invitation.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 async function load(specifier: string): Promise<any> {
   const target = specifier.startsWith("@root/")
@@ -60,7 +60,7 @@ const APP_URL = "https://hq.example.test";
 const ENV_KEYS = [
   "APP_SWITCHES",
   "BETTER_AUTH_URL",
-  "GOOGLE_TOKEN_ENCRYPTION_KEY",
+  "GOOGLE_SENDING_ACCOUNT",
   "GOOGLE_INTERNAL_CLIENT_ID",
   "GOOGLE_INTERNAL_CLIENT_SECRET",
 ] as const;
@@ -74,7 +74,6 @@ beforeEach(() => {
   savedEnv = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
   delete process.env.APP_SWITCHES;
   process.env.BETTER_AUTH_URL = APP_URL;
-  process.env.GOOGLE_TOKEN_ENCRYPTION_KEY = randomBytes(32).toString("base64");
   process.env.GOOGLE_INTERNAL_CLIENT_ID = "internal-client-id";
   process.env.GOOGLE_INTERNAL_CLIENT_SECRET = "internal-client-secret";
 });
@@ -184,7 +183,6 @@ async function world() {
   const { createTestDb } = await load("@root/tests/support/db.ts");
   const s = await load("@root/server/db/schema.ts");
   const outbox = await load("@root/server/jobs/outbox.ts");
-  const tokens = await load("@root/server/google/tokens.ts");
   const actions = await load("@root/server/actions/invitations.ts");
   const lib = await load("@root/server/invitations.ts");
   const real = await load("@root/server/jobs/handlers.ts");
@@ -247,20 +245,13 @@ async function world() {
     {
       name: "APO",
       contactEmail: "contact@example.test",
-      sendingEmail: SENDING,
       senderName: null,
     },
   );
   expect(changed.ok, JSON.stringify(changed)).toBe(true);
-  await tokens.saveGoogleConnection(
-    db,
-    {
-      account: "sending",
-      email: SENDING,
-      refreshToken: "1//0g-refresh-token",
-      scopes: ["https://www.googleapis.com/auth/gmail.send"],
-    },
+  Object.assign(
     process.env,
+    accountSetting("sending", SENDING, "1//0g-refresh-token"),
   );
   // Setting the chapter up wrote audit entries; the tests count only their own.
   await db.delete(s.auditLog);

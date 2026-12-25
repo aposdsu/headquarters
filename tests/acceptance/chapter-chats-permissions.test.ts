@@ -616,6 +616,65 @@ describe("What each setting lets each kind of person do", () => {
     },
   );
 
+  it("Confirm a chat's photo is saved by whoever the setting for editing lets, with a gray line, who set it, an audit entry, and the service told", async () => {
+    const w = await world();
+    const c = await cast(w);
+    const { admin, byGroup, manager } = c.people;
+    const save = (who: typeof admin, photoFileId: string | null) =>
+      saveChapterChatDetails(w.db, who.actor, {
+        chatId: c.chatId,
+        photoFileId,
+      });
+    const entries = () => w.entries("chapter-chats.save-details");
+    const lines = () =>
+      w.service.held
+        .lines(c.chatId)
+        .filter((line) => line.what === "photographed");
+    const before = await w.chatRow(c.chatId);
+    const photo = randomUUID();
+
+    expect(await save(byGroup, photo)).toMatchObject({
+      ok: false,
+      error: "forbidden",
+    });
+    expect(await save(manager, photo)).toMatchObject({
+      ok: false,
+      error: "not-found",
+    });
+    expect((await save(admin, "not-a-file")).ok).toBe(false);
+    expect(await w.chatRow(c.chatId)).toEqual(before);
+    expect(await entries()).toEqual([]);
+
+    await w.done(save(admin, photo));
+    expect(await w.chatRow(c.chatId)).toMatchObject({
+      photoFileId: photo,
+      name: before.name,
+      detailsSet: { photo: { memberId: admin.id, at: expect.any(String) } },
+    });
+    expect(w.service.held.chat(c.chatId)!.photo).toBe(photo);
+    expect(lines()).toEqual([
+      expect.objectContaining({ byMemberId: admin.id }),
+    ]);
+    expect(await entries()).toMatchObject([
+      { actorMemberId: admin.id, recordId: c.chatId },
+    ]);
+
+    // Left out, it stays.
+    await w.done(
+      saveChapterChatDetails(w.db, admin.actor, {
+        chatId: c.chatId,
+        name: "Renamed",
+      }),
+    );
+    expect((await w.chatRow(c.chatId)).photoFileId).toBe(photo);
+
+    await w.done(w.set(w.officer, c.chatId, "edit", "everyone", c.some));
+    await w.done(save(byGroup, null));
+    expect((await w.chatRow(c.chatId)).photoFileId).toBeNull();
+    expect(w.service.held.chat(c.chatId)!.photo).toBeNull();
+    expect(lines()).toHaveLength(2);
+  });
+
   it("Confirm each setting is kept apart, and pinning's is saved", async () => {
     const w = await world();
     const c = await cast(w);

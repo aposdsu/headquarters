@@ -7,7 +7,8 @@ import {
 } from "node:crypto";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { now } from "../clock.ts";
-import { GOOGLE_ACCOUNTS } from "../google/connect.ts";
+import { GOOGLE_ACCOUNT_IDS, GOOGLE_ACCOUNTS } from "../google/accounts.ts";
+import { RETURN_ADDRESS } from "../google/approval.ts";
 import { googleConsentUrl } from "../google/urls.ts";
 import invalidToken from "./answers/calendar/error-401-invalid-token.json";
 import down from "./answers/calendar/error-500.json";
@@ -19,7 +20,7 @@ import claims from "./answers/google-sign-in/id-token-claims.json";
 import tokenOk from "./answers/google-sign-in/token-ok.json";
 import { json, loseAnswer, neverAnswer, type FailureOf } from "./failures.ts";
 import { consentId, type Consent, CONSENT, type Project } from "./consents.ts";
-import { isMadeUpAddress, REFRESH_TOKEN, SENDING_ADDRESS } from "./settings.ts";
+import { isMadeUpAddress, OWN_ACCOUNTS } from "./settings.ts";
 import { kept, type Store } from "./store.ts";
 
 // The mock of signing in with Google and of giving HQ access to an account: the
@@ -109,9 +110,9 @@ const MEMBERS = [
   { name: "Someone Else", email: "someone.else@example.test" },
 ];
 const HQS_OWN = [
-  { name: "HQ Sending", email: SENDING_ADDRESS },
-  { name: "HQ Calendar", email: "hq-calendar@example.test" },
-  { name: "HQ Files", email: "hq-files@example.test" },
+  { name: "HQ Sending", email: OWN_ACCOUNTS.sending.email },
+  { name: "HQ Calendar", email: OWN_ACCOUNTS.calendar.email },
+  { name: "HQ Files", email: OWN_ACCOUNTS.files.email },
 ];
 
 export type { Project } from "./consents.ts";
@@ -172,7 +173,7 @@ export function createGoogleSignIn(store: Store, env: Env) {
       app: "HQ, for one of its own accounts",
       id: env.GOOGLE_INTERNAL_CLIENT_ID,
       secret: env.GOOGLE_INTERNAL_CLIENT_SECRET,
-      backTo: ["/api/google/callback"],
+      backTo: [RETURN_ADDRESS],
     },
     members: {
       app: "HQ, for its members",
@@ -346,10 +347,21 @@ export function createGoogleSignIn(store: Store, env: Env) {
       UNUSED_DAYS,
     );
 
+  /** HQ's own accounts have given it all it needs, though nobody was asked. */
+  function fromTheStart(project: Project, email: string): Consent | null {
+    const account = GOOGLE_ACCOUNT_IDS.find(
+      (id) => OWN_ACCOUNTS[id].email === email,
+    );
+    if (project !== "internal" || !account) return null;
+    const { scopes } = GOOGLE_ACCOUNTS[account];
+    return { id: "from-the-start", project, email, scopes };
+  }
+
   /** What the person has given the project, unless they've ended it. */
   async function consentOf(project: Project, email: string) {
     const row = await find<Consent>(CONSENT, consentId(project, email));
-    return row && isLive(row.data) ? row.data : null;
+    const consent = row?.data ?? fromTheStart(project, email);
+    return consent && isLive(consent) ? consent : null;
   }
 
   async function find<T>(kind: string, id: string) {
@@ -369,26 +381,20 @@ export function createGoogleSignIn(store: Store, env: Env) {
     return (await consentOf(project, email))?.id === consent ? row : null;
   }
 
-  /**
-   * The account the dev site starts with: its one refresh token works until
-   * someone ends its access, though nobody went through the consent page.
-   */
-  async function sendingAccount(): Promise<Given | null> {
-    const id = consentId("internal", SENDING_ADDRESS);
-    if (!(await find(CONSENT, id)))
-      await keepConsent({
-        id: random(),
-        project: "internal",
-        email: SENDING_ADDRESS,
-        scopes: GMAIL_SCOPES,
-      });
-    const consent = await consentOf("internal", SENDING_ADDRESS);
+  /** What the refresh token of one of HQ's own accounts was given for. */
+  async function ownAccount(token: string): Promise<Given | null> {
+    const account = GOOGLE_ACCOUNT_IDS.find(
+      (id) => OWN_ACCOUNTS[id].refreshToken === token,
+    );
+    if (!account) return null;
+    const { email } = OWN_ACCOUNTS[account];
+    const consent = await consentOf("internal", email);
     return (
       consent && {
         consent: consent.id,
         project: "internal",
-        email: SENDING_ADDRESS,
-        scopes: GMAIL_SCOPES,
+        email,
+        scopes: GOOGLE_ACCOUNTS[account].scopes,
       }
     );
   }
@@ -397,7 +403,9 @@ export function createGoogleSignIn(store: Store, env: Env) {
   const accessOf = (request: Request) => accessWith(bearer(request));
 
   async function accessWith(token: string): Promise<Given | null> {
-    if (token === tokenOk.access_token) return sendingAccount();
+    // The example answer's own.
+    if (token === tokenOk.access_token)
+      return ownAccount(OWN_ACCOUNTS.sending.refreshToken);
     const row = await given(ACCESS, token);
     const lastsUntil = (row?.at.getTime() ?? 0) + tokenOk.expires_in * 1000;
     return row && lastsUntil > now().getTime() ? row.data : null;
@@ -506,13 +514,13 @@ export function createGoogleSignIn(store: Store, env: Env) {
   }
 
   async function refresh(project: Project, token: string): Promise<Response> {
-    const isFixed = token === REFRESH_TOKEN;
-    const row = isFixed ? null : await given(REFRESH, token);
+    const own = await ownAccount(token);
+    const row = await given(REFRESH, token);
     // Using it counts as new, so this is how long nobody has.
     const isUnused =
       row !== null &&
       row.at.getTime() + UNUSED_DAYS * DAY_MS <= now().getTime();
-    const to = isFixed ? await sendingAccount() : isUnused ? null : row?.data;
+    const to = own ?? (isUnused ? null : row?.data);
     if (!to || to.project !== project) return json(400, accessEnded);
     const { scopes } = to;
     // A service says how signing in to it fails.
@@ -547,12 +555,12 @@ export function createGoogleSignIn(store: Store, env: Env) {
     )
       return json(400, accessEnded);
     // Using it keeps it and the consent from running out.
-    if (!isFixed) await store.keep(REFRESH, token, now(), to, UNUSED_DAYS);
+    if (!own) await store.keep(REFRESH, token, now(), to, UNUSED_DAYS);
     const consent = await consentOf(project, to.email);
     if (consent) await keepConsent(consent);
     return json(200, {
       ...tokenOk,
-      access_token: isFixed ? tokenOk.access_token : await newAccessToken(to),
+      access_token: await newAccessToken(to),
       scope: scopes.join(" "),
     });
   }
@@ -628,9 +636,8 @@ export function createGoogleSignIn(store: Store, env: Env) {
     if (failure === "slow") return neverAnswer(request);
     const token = new URLSearchParams(await request.text()).get("token") ?? "";
     const to =
-      token === REFRESH_TOKEN
-        ? await sendingAccount()
-        : ((await given(REFRESH, token)) ?? (await given(ACCESS, token)))?.data;
+      (await ownAccount(token)) ??
+      ((await given(REFRESH, token)) ?? (await given(ACCESS, token)))?.data;
     if (!to) return json(400, nothingToEnd);
     await end(to.project, to.email, failure === "ends-late" ? MINUTE_MS : 0);
     return failure === "answer-lost" ? loseAnswer() : json(200, {});
@@ -668,8 +675,15 @@ export function createGoogleSignIn(store: Store, env: Env) {
         .from(kept)
         .where(eq(kept.kind, CONSENT))
         .orderBy(asc(kept.id));
-      return rows
-        .map(({ data }) => data as Consent)
+      const noted = rows.map(({ data }) => data as Consent);
+      const others = GOOGLE_ACCOUNT_IDS.flatMap((id) => {
+        const { email } = OWN_ACCOUNTS[id];
+        const isNoted = noted.some(
+          (c) => c.project === "internal" && c.email === email,
+        );
+        return isNoted ? [] : [fromTheStart("internal", email)!];
+      });
+      return [...others, ...noted]
         .filter(isLive)
         .map(({ project, email, scopes }) => ({ project, email, scopes }));
     },

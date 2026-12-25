@@ -172,8 +172,10 @@ function onlineFor({ sql, connections }: Chapter, memberId: string): string[] {
     .map((one) => connections.attached(one))
     .filter(isShown)
     .map((tab) => tab.memberId);
-  const shown = eachOther(sql, memberId, new Set(online), "show_online");
-  return inSmallChatWith(sql, memberId, shown, "member").sort();
+  // Those it shares a small chat with first: they're few, and each one asked
+  // about after that is a row read.
+  const near = inSmallChatWith(sql, memberId, [...new Set(online)], "member");
+  return eachOther(sql, memberId, near, "show_online").sort();
 }
 
 const everyoneOnline = (memberIds: readonly string[]): EventOf<"online"> => ({
@@ -186,8 +188,9 @@ const everyoneOnline = (memberIds: readonly string[]): EventOf<"online"> => ({
 function tellOnline(chapter: Chapter, memberId: string, online: boolean): void {
   const { sql, send } = chapter;
   const tabs = watching(chapter);
-  const shown = eachOther(sql, memberId, tabs.keys(), "show_online");
-  for (const id of inSmallChatWith(sql, memberId, shown, "others"))
+  // As above: the few in a small chat with them first, then their settings.
+  const near = inSmallChatWith(sql, memberId, [...tabs.keys()], "others");
+  for (const id of eachOther(sql, memberId, near, "show_online"))
     for (const to of tabs.get(id)!)
       send(to, {
         type: "online",

@@ -1,10 +1,9 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { adminsWarning } from "@/server/admins-warning.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   chapterSettings,
-  googleConnections,
   invitations,
   members,
   outbox,
@@ -13,26 +12,32 @@ import { sendEmails } from "@/server/email/send.ts";
 import { sendingState } from "@/server/email/state.ts";
 import { GoogleConnectionBroken } from "@/server/google/client.ts";
 import { loadGoogleStatus } from "@/server/google/status.ts";
-import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { googleWarning } from "@/server/google/warning.ts";
 import { invitationExpiry } from "@/server/invitations.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import { createTestDb } from "../support/db.ts";
+import { accountSetting, setAccess } from "../support/google-accounts.ts";
 
-// Email that waits because no sending account was ever connected, or the
-// chapter hasn't said which it is: whoever sent some, and the admins, are told.
+// Email that waits because the sending account isn't set up: whoever sent some,
+// and the admins, are told.
 
-const env = {
-  GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
+const CLIENT = {
   GOOGLE_INTERNAL_CLIENT_ID: "id",
   GOOGLE_INTERNAL_CLIENT_SECRET: "secret",
 };
 const KIND = "invite-email";
 const DECEMBER = new Date("2026-12-23T20:00:00Z");
 
+const ASK = "Ask the system admin to fix it. The System page tells them how.";
+
+let env: Record<string, string>;
 let t: Awaited<ReturnType<typeof createTestDb>>;
 beforeEach(async () => {
+  env = { ...CLIENT };
   t = await createTestDb();
+  await t.db
+    .insert(chapterSettings)
+    .values({ name: "timeZone", value: "America/Los_Angeles" });
   pinClock(new Date("2027-01-01T08:00:00Z"));
 });
 afterEach(async () => {
@@ -40,22 +45,13 @@ afterEach(async () => {
   await t.close();
 });
 
-const setAddress = () =>
-  t.db.insert(chapterSettings).values([
-    { name: "sendingEmail", value: "notifications@example.test" },
-    { name: "timeZone", value: "America/Los_Angeles" },
-  ]);
-const connect = () =>
-  saveGoogleConnection(
-    t.db,
-    {
-      account: "sending",
-      email: "notifications@example.test",
-      refreshToken: "r",
-      scopes: [],
-    },
+const setUp = () =>
+  void Object.assign(
     env,
+    accountSetting("sending", "notifications@example.test"),
   );
+const endAccess = () =>
+  setAccess(t.db, "sending", { brokenAt: new Date() }, env);
 const queue = (count: number) =>
   t.db.insert(outbox).values(
     Array.from({ length: count }, (_, i) => ({
@@ -130,25 +126,23 @@ const status = (sending: object, calendar: object = {}, files: object = {}) =>
 
 it("warns before the day that held invitations won't go, until it's put right", async () => {
   pinClock(DECEMBER);
-  await setAddress();
   const said = () => adminsWarning(t.db, { push: false, env });
   expect(await said()).toBeNull();
   await hold(1);
   expect(await said()).toEqual({
     lead: "HQ can't send email yet.",
-    text: "1 invitation is due to go out on January 1. It won't until the sending account is connected.",
-    link: "Connect it",
+    text: `1 invitation is due to go out on January 1. It won't until the sending account is set up. ${ASK}`,
   });
   await hold(2);
   expect((await said())!.text).toBe(
-    "3 invitations are due to go out on January 1. They won't until the sending account is connected.",
+    `3 invitations are due to go out on January 1. They won't until the sending account is set up. ${ASK}`,
   );
-  await connect();
+  setUp();
   expect(await said()).toBeNull();
-  await t.db.update(googleConnections).set({ brokenAt: new Date() });
+  await endAccess();
   expect(await said()).toEqual({
     lead: "HQ can't send email.",
-    text: "Google ended its access to the sending account. 3 invitations are due to go out on January 1, and won't until this is fixed.",
+    text: `Google ended its access to the sending account. 3 invitations are due to go out on January 1, and won't until this is fixed. ${ASK}`,
   });
 });
 
@@ -159,25 +153,25 @@ it("says what's due beside whatever else is wrong", () => {
   const text = (...accounts: Parameters<typeof status>) =>
     googleWarning(status(...accounts), due)?.text;
   expect(text({ state: "broken", waiting: 37 })).toBe(
-    "Google ended its access to the sending account. 37 emails are waiting, and 600 invitations are due to go out on January 1.",
+    `Google ended its access to the sending account. 37 emails are waiting, and 600 invitations are due to go out on January 1. ${ASK}`,
   );
   expect(text({ state: "never", waiting: 37 })).toBe(
-    "The sending account isn't connected. 37 emails are waiting, and 600 invitations are due to go out on January 1.",
+    `The sending account isn't set up. 37 emails are waiting, and 600 invitations are due to go out on January 1. ${ASK}`,
   );
   expect(text({ state: "broken" }, { state: "broken" })).toBe(
-    `Email and calendar changes are waiting until it's reconnected. ${wont}`,
+    `Email and calendar changes are waiting until it's fixed. ${wont} ${ASK}`,
   );
   expect(text({ state: "not-working" })).toBe(
     `Calendar changes and uploads to shared files have stopped too. Ask the system admin to fix it. The System page tells them how. ${wont}`,
   );
   // Email works, so they go; and a limit of Gmail's clears by itself.
   expect(text({}, { state: "broken" })).toBe(
-    "Google ended its access to the calendar account.",
+    `Google ended its access to the calendar account. ${ASK}`,
   );
   expect(text({ state: "paused" })).toBeUndefined();
 });
 
-it("says the sending account isn't set up beside two others that lost their connection", () => {
+it("says the sending account isn't set up beside two others that lost their access", () => {
   const both = (waiting: number, state = "broken") =>
     googleWarning(
       status({ state: "never", waiting }, { state }, { state: "broken" }),
@@ -186,22 +180,21 @@ it("says the sending account isn't set up beside two others that lost their conn
   const lost = "Google ended its access to 2 of HQ's accounts.";
   expect(both(0)).toEqual({
     lead: "HQ lost its Google connection.",
-    text: `${lost} 600 invitations are due to go out on January 1. They won't until the sending account is connected.`,
+    text: `${lost} 600 invitations are due to go out on January 1. They won't until the sending account is set up. ${ASK}`,
   });
   expect(both(37)!.text).toBe(
-    `${lost} The sending account isn't connected. 37 emails are waiting, and 600 invitations are due to go out on January 1.`,
+    `${lost} The sending account isn't set up. 37 emails are waiting, and 600 invitations are due to go out on January 1. ${ASK}`,
   );
   expect(both(0, "refused")).toEqual({
     lead: "HQ lost its Google connection.",
-    text: "2 of HQ's accounts aren't working. 600 invitations are due to go out on January 1. They won't until the sending account is connected.",
-    link: "See why",
+    text: `2 of HQ's accounts aren't working. 600 invitations are due to go out on January 1. They won't until the sending account is set up. ${ASK}`,
   });
   // Nothing needs it, so only what was lost is said.
   expect(
     googleWarning(
       status({ state: "never" }, { state: "broken" }, { state: "broken" }),
     )!.text,
-  ).toBe(lost);
+  ).toBe(`${lost} ${ASK}`);
 });
 
 it("mentions the calendar account beside a sending account that isn't set up", () => {
@@ -211,26 +204,24 @@ it("mentions the calendar account beside a sending account that isn't set up", (
     ),
   ).toEqual({
     lead: "HQ can't send email.",
-    text: "The sending account isn't connected. 2 emails are waiting. Google ended its access to the calendar account. 5 changes are waiting.",
-    link: "Connect it",
+    text: `The sending account isn't set up. 2 emails are waiting. Google ended its access to the calendar account. 5 changes are waiting. ${ASK}`,
   });
 });
 
 const warning = async () => googleWarning(await loadGoogleStatus(t.db, env));
 
 it.each([
-  ["never connected", async () => {}],
+  ["not set up", async () => {}],
   [
-    "disconnected by Google",
+    "whose access Google ended",
     async () => {
-      await connect();
-      await t.db.update(googleConnections).set({ brokenAt: new Date() });
+      setUp();
+      await endAccess();
     },
   ],
 ])(
   "counts each person an email waits for, with an account %s",
   async (_, before) => {
-    await setAddress();
     await before();
     const waits = { lastError: new GoogleConnectionBroken("sending").message };
     const person = () => ({ invitationId: randomUUID(), token: "t" });
@@ -258,29 +249,21 @@ it.each([
   },
 );
 
-it.each([
-  ["no account was ever connected", setAddress, connect],
-  ["no sending address is set", connect, setAddress],
-])(
-  "says email isn't going out while %s, until it's put right",
-  async (_, before, putRight) => {
-    await before();
-    // Nothing needs it yet, so nobody is asked to do anything.
-    expect(await warning()).toBeNull();
-    expect(await sendingState(t.db, env)).toBe("stopped");
+it("says email isn't going out while the sending account isn't set up, until it is", async () => {
+  // Nothing needs it yet, so nobody is asked to do anything.
+  expect(await warning()).toBeNull();
+  expect(await sendingState(t.db, env)).toBe("stopped");
 
-    await queue(3);
-    expect(await deliver()).toMatchObject({ processed: 0, failed: 0 });
-    expect(await sendingState(t.db, env)).toBe("stopped");
-    expect(await warning()).toEqual({
-      lead: "HQ can't send email.",
-      text: "The sending account isn't connected. 3 emails are waiting.",
-      link: "Connect it",
-    });
+  await queue(3);
+  expect(await deliver()).toMatchObject({ processed: 0, failed: 0 });
+  expect(await sendingState(t.db, env)).toBe("stopped");
+  expect(await warning()).toEqual({
+    lead: "HQ can't send email.",
+    text: `The sending account isn't set up. 3 emails are waiting. ${ASK}`,
+  });
 
-    await putRight();
-    expect(await sendingState(t.db, env)).toBe("works");
-    expect(await deliver()).toMatchObject({ processed: 3, failed: 0 });
-    expect(await warning()).toBeNull();
-  },
-);
+  setUp();
+  expect(await sendingState(t.db, env)).toBe("works");
+  expect(await deliver()).toMatchObject({ processed: 3, failed: 0 });
+  expect(await warning()).toBeNull();
+});

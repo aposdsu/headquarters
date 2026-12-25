@@ -1,7 +1,8 @@
-import type {
-  Command,
-  CommandType,
-  Refusal,
+import {
+  LIMITS,
+  type Command,
+  type CommandType,
+  type Refusal,
 } from "../../../lib/messages/contract.ts";
 import { nextReset } from "../../../lib/messages/reset.ts";
 import type { Connections } from "./connections.ts";
@@ -14,7 +15,7 @@ const DAY = 24 * 60 * MINUTE;
 /** Things sent over one connection in a minute, whatever they are. */
 export const MOST_A_MINUTE = 120;
 
-type Kind = "messages" | "changes" | "searches" | "links" | "looks";
+type Kind = "messages" | "changes" | "searches" | "links" | "looks" | "files";
 const MOST: Record<Kind, { minute: number; day: number; why: Refusal }> = {
   messages: { minute: 30, day: 500, why: "day-limit" },
   changes: { minute: 30, day: 500, why: "day-limit" },
@@ -22,7 +23,14 @@ const MOST: Record<Kind, { minute: number; day: number; why: Refusal }> = {
   links: { minute: Infinity, day: 100, why: "links-day-limit" },
   // They write nothing, but each reads up to about 250 rows.
   looks: { minute: Infinity, day: 2_000, why: "too-fast" },
+  files: {
+    minute: Infinity,
+    day: LIMITS.filesADay,
+    why: "files-day-limit",
+  },
 };
+/** Rows that a member's searches may read in a day. One of a big chat reads 20,000. */
+const SEARCHED_ROWS = 300_000;
 const KINDS = Object.keys(MOST) as Kind[];
 
 /** What each command counts as. Null for what costs little. */
@@ -43,8 +51,8 @@ const COUNTED: Record<CommandType, Kind | null> = {
   mark: "changes",
   search: "searches",
   "read-link": "links",
-  // Files have a limit of their own, by how many and how big they are.
-  attach: null,
+  // The files in it have a limit of their own as well.
+  attach: "changes",
   list: "looks",
   open: "looks",
   voters: "looks",
@@ -55,7 +63,7 @@ const COUNTED: Record<CommandType, Kind | null> = {
   // Never refused: past the limit, nobody is told of it.
   visible: "looks",
   links: null,
-  media: null,
+  media: "looks",
   typing: null,
 };
 
@@ -80,6 +88,9 @@ export type Counts = {
   /** How many things in all today, and at how many it was last saved. */
   all: number;
   saved: number;
+  /** The rows their searches read today, and at how many it was last saved. */
+  searched: number;
+  searchedSaved: number;
 } & Record<Kind, Tally>;
 /** Rows written in chats through one connection that aren't saved yet. */
 export type Unsaved = { day: number; rows: Record<string, number> };
@@ -90,17 +101,27 @@ const nothing = (day: number): Counts => ({
   day,
   all: 0,
   saved: 0,
+  searched: 0,
+  searchedSaved: 0,
   messages: none(),
   changes: none(),
   searches: none(),
   links: none(),
   looks: none(),
+  files: none(),
 });
 
 /** The same counts on a later day: a minute goes on over midnight. */
 function onDay(counts: Counts, day: number): Counts {
   if (counts.day >= day) return counts;
-  const next: Counts = { ...counts, day, all: 0, saved: 0 };
+  const next: Counts = {
+    ...counts,
+    day,
+    all: 0,
+    saved: 0,
+    searched: 0,
+    searchedSaved: 0,
+  };
   for (const kind of KINDS) next[kind] = { ...counts[kind], today: 0 };
   return next;
 }
@@ -132,15 +153,21 @@ export class Limits {
   }
 
   /** Refuses a command from someone, or in a chat, that's at a limit. */
-  check(memberId: string, command: Command): void {
+  check(memberId: string, command: Command, files = 0): void {
+    if (
+      files > 0 &&
+      this.countsOf(memberId).files.today + files > MOST.files.day
+    )
+      throw new Refused(MOST.files.why, nextReset(Date.now()));
     const kind = COUNTED[command.type];
     if (!kind || command.type === "visible") return;
     const now = Date.now();
-    const { today: soFar, from, inMinute } = this.countsOf(memberId)[kind];
+    const counts = this.countsOf(memberId);
+    const { today: soFar, from, inMinute } = counts[kind];
     const { minute, day, why } = MOST[kind];
     const writes = kind === "messages" || kind === "changes";
     const refusal =
-      soFar >= day
+      soFar >= day || (kind === "searches" && !this.maySearch(counts))
         ? new Refused(why, why === "too-fast" ? undefined : nextReset(now))
         : now - from < MINUTE && inMinute >= minute
           ? new Refused("too-fast")
@@ -157,8 +184,32 @@ export class Limits {
     return this.countsOf(memberId).looks.today < MOST.looks.day;
   }
 
+  /**
+   * Counts rows that a search read, and says whether it may read more. The
+   * connection has to be open: they're kept on it until the next thing is
+   * saved, or it closes.
+   */
+  mayReadOn(connection: WebSocket, rows: number): boolean {
+    const { memberId } = this.connections.attached(connection);
+    const counts = this.countsOf(memberId);
+    const next = { ...counts, searched: counts.searched + rows };
+    this.members.set(memberId, next);
+    this.connections.update(connection, { counts: next });
+    return this.maySearch(next);
+  }
+
+  private maySearch({ searched }: Counts): boolean {
+    return searched < SEARCHED_ROWS;
+  }
+
   /** Counts a command that was done, and the rows it wrote. */
-  count(connection: WebSocket, command: Command, rows: number): void {
+  count(
+    connection: WebSocket,
+    command: Command,
+    rows: number,
+    /** How many files it asked a place for. */
+    files = 0,
+  ): void {
     if (rows > 0 && "chatId" in command)
       this.countRows(connection, command.chatId, rows);
     const kind = COUNTED[command.type];
@@ -184,6 +235,9 @@ export class Limits {
           inMinute: sameMinute ? tally.inMinute + 1 : 1,
         }),
       },
+      ...(files > 0 && {
+        files: { ...counts.files, today: counts.files.today + files },
+      }),
     };
     if (next.all - next.saved >= SAVE_EVERY) this.save(memberId, next);
     this.members.set(memberId, next);
@@ -197,12 +251,15 @@ export class Limits {
   leaving(connection: WebSocket): void {
     try {
       const { memberId, unsaved } = this.connections.attached(connection);
-      const counts = this.countsOf(memberId);
+      const counts = this.countsOf(memberId, connection);
       const [other] = this.connections
         .of(memberId)
         .filter((one) => one !== connection);
       if (other) this.connections.update(other, { counts });
-      else if (counts.all > counts.saved) {
+      else if (
+        counts.all > counts.saved ||
+        counts.searched > counts.searchedSaved
+      ) {
         const next = { ...counts };
         this.save(memberId, next);
         this.members.set(memberId, next);
@@ -227,8 +284,11 @@ export class Limits {
 
   // ---- Members ----
 
-  /** What someone has done today, from wherever the newest count is. */
-  private countsOf(memberId: string): Counts {
+  /**
+   * What someone has done today, from wherever the newest count is. That can be
+   * a connection that's closing, which isn't among theirs any more.
+   */
+  private countsOf(memberId: string, closing?: WebSocket): Counts {
     const day = today();
     const known = this.members.get(memberId);
     if (known) return onDay(known, day);
@@ -239,12 +299,12 @@ export class Limits {
     const newest = [
       row?.counts ? (JSON.parse(row.counts) as Counts) : null,
       // The object may have slept, or it was put here as another one closed.
-      ...this.connections
-        .of(memberId)
-        .map((one) => this.connections.attached(one).counts),
+      ...[...this.connections.of(memberId), ...(closing ? [closing] : [])].map(
+        (one) => this.connections.attached(one).counts,
+      ),
     ]
       .filter((one) => one != null)
-      .sort((a, b) => b.day - a.day || b.all - a.all)
+      .sort((a, b) => b.day - a.day || b.all - a.all || b.searched - a.searched)
       .at(0);
     // What was saved before a kind was added doesn't have it.
     const counts = onDay({ ...nothing(day), ...newest }, day);
@@ -254,6 +314,7 @@ export class Limits {
 
   private save(memberId: string, counts: Counts): void {
     counts.saved = counts.all;
+    counts.searchedSaved = counts.searched;
     this.sql.exec(
       "UPDATE members SET counts = ? WHERE id = ?",
       JSON.stringify(counts),

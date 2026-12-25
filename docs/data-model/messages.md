@@ -63,9 +63,9 @@ Delete: hard, by the daily check: 12 months after `emptied_at`, or once `read_on
 All in feature `messages`.
 
 - **messages** · any-member, checked in `run`, in a file for each feature so they're built side by side: `messages.start-chat` (`messages.ts`); `messages.add-people`, `.remove-person`, `.leave`, `.set-admin`, `.save-details` (name, description, photo; `message-groups.ts`); `messages.join-event-chat` (`event-chats.ts`); `messages.block`, `.unblock` (`message-blocks.ts`); `messages.report` (`message-reports.ts`). **They write no audit entry,** because it would show officers who talks to whom.
-- **chapter chats** (`chapter-chats.ts`): `chapter-chats.create` · manage-chapter-chats. `chapter-chats.set-people`, `.set-permission`, `.set-earlier`, `.set-admin`, `.delete` · in run: someone in that chat who's a group admin, or manage-chapter-chats. `chapter-chats.save-details` · in run: someone in that chat its edit permission lets. Each writes an audit entry, shown under the kind "Messages". `chapter-chats.undo-delete` · in run: whoever deleted it, within 10 minutes; refused for the whole chapter's chat if another has been made since. `chatSettings(db, access, chatId)` is the one read a holder outside the chat gets, and it has nothing from the Worker.
+- **chapter chats** (`chapter-chats.ts`): `chapter-chats.create` · manage-chapter-chats. `chapter-chats.set-people`, `.set-permission`, `.set-earlier`, `.set-admin`, `.delete` · in run: someone in that chat who's a group admin, or manage-chapter-chats. `chapter-chats.save-details` (name, description, photo) · in run: someone in that chat its edit permission lets. Each writes an audit entry, shown under the kind "Messages". `chapter-chats.undo-delete` · in run: whoever deleted it, within 10 minutes; refused for the whole chapter's chat if another has been made since. `chatSettings(db, access, chatId)` is the one read a holder outside the chat gets, and it has nothing from the Worker.
 - **message reports** (`message-reports.ts`): `message-reports.open`, `.close`, `.reopen`, `.remove-message`, `.turn-off-sending`, `.turn-on-sending` · the executive board and admins, checked in `run`. Each writes an audit entry, without message text. All but turning sending off or on name nobody and link to nothing, and the audit log and its download leave them out for the member the report is about.
-- **message settings** (`message-settings.ts`): `message-settings.save({ mostPeople })`, null for everyone in the chapter · the system admin only. It writes an audit entry.
+- **message settings** (`message-settings.ts`): `message-settings.save({ mostPeople, spaceGb })`, `mostPeople` null for everyone in the chapter and `spaceGb` from 1 to 100, the space for photos and files · the system admin only. It writes an audit entry.
 - **Changed elsewhere:** `events.create` and `events.update` make an event's chat, `events.sign-up` joins it for members who chose that, and `events.cancel-sign-up` takes them out, both through `followEventChats` (Keeping chats in step).
 
 ### Keeping chats in step
@@ -77,7 +77,9 @@ All in feature `messages`.
 
 ### Photos and files
 
-They're in the private bucket `app-messages-files`, which only the Worker reaches, and have **no `stored_files` row**: like backups, they're an exception to "every object in R2 has a row". The Worker holds the record. Their total size is added to HQ's file storage meter once a day.
+They're in the private bucket `app-messages-files`, which only the Worker reaches, and have **no `stored_files` row**: like backups, they're an exception to "every object in R2 has a row". The Worker holds the record. Their total size is added to HQ's file storage meter once a day: the check saves what the Worker answers under `messages:files-used`, so nothing is asked while someone looks at the meter.
+
+Where they are: `c/{chat}/{file}`, a photo's small copy at `…/s`, a report's copies at `r/{report}/{file}`, and anything deleted at `k/…`, where no address leads. A browser is only ever given signed paths, each good for one thing with one file until a set time.
 
 ### In the Worker
 
@@ -85,15 +87,21 @@ They're in the private bucket `app-messages-files`, which only the Worker reache
 
 | Table | One row for | Key |
 |---|---|---|
-| `members` | A member's state from HQ: name, version, may use, may send, Seen, online, blocked ids, push devices and which of them are gone; today's counts | member |
+| `members` | A member's state from HQ: name, version, may use, may send, Seen, online, blocked ids, push devices and which of them are gone; today's counts, with the rows their searches read | member |
 | `ended` | When a member's access last ended, so nothing from before then opens a connection. Its own table, because access can end for someone HQ has said nothing else about. A row goes after 13 hours, when no pass from before it still works | member |
 | `chats` | A chat's state from HQ: version, kind, name, description, photo, whether it's the whole chapter's, its event, until when it can only be read and why, how many people are in it now, the number of its newest message if that one was erased (so it's never used again), who started it, and whether a message there was ever erased; the rows written there today, for its limit; the people in it now, saved as one list the first time it's needed and cleared by any change to one of them; the pinned message; before when it isn't looked at for pushes; whether it's closed for a restore | chat |
 | `seats` | A person's place in a chat, now or in the past: whether they're in it, how they left, group admin, what HQ's permissions let them do, the periods they can read (all from HQ), the message numbers around those, how the chat looked when they went (all they're told of it after that), read up to, marked unread, muted until, mentions through a mute, pinned, archived at, cleared up to, last pushed and how many times since they read it, emailed up to. Also indexed by chat | member and chat |
-| `messages` | A message or a gray line: its id (unique), sender, text, sent, edited, deleted and removed times, the id it replies to, mentions (JSON: member id, start, length, and `quiet` for one an edit added, which tells nobody), card, poll, silent. Those with mentions also have an index by chat and number | chat and number |
+| `messages` | A message or a gray line: its id (unique), sender, text, sent, edited, deleted and removed times, the id it replies to, mentions (JSON: member id, start, length, and `quiet` for one an edit added, which tells nobody), card, poll, silent, and whether it holds photos, other files or both. Those with mentions, with a website in their text, with photos and with other files each have an index of their own by chat and number, so a message with none of them costs no row more | chat and number |
 | `reactions` | One reaction. Also indexed by member | chat, message and member |
 | `votes` | All that one person chooses in a poll: the options by position (JSON) and when. One row for each person and not for each option, so a vote that moves is one write and nobody is counted twice after a restore. Also indexed by member | chat, message and member |
 | `earlier_wording` | An edit's earlier text and mentions | chat, message and time |
-| `files` | A photo, file or link, for messages and the Media page | chat, message and position |
+| `uploads` | A place asked for, until its message is sent: the file as it was described, who asked, how much of it is stored, whether it's for a chat's own photo, and how often it was tried again. Erased with its file after a day | file |
+| `files` | A photo, file or link, for messages and the Media page: its kind, name, type, sizes, and where it is ('here', 'leaving' while it's moved away, 'unknown' after a restore until it's been looked for). Its id is unique. A link has one only when its card has a picture, after the files, erased once it's 90 days old | chat, message and position |
+| `chat_photos` | A chat's own photo, and an old one until it's erased | chat and file |
+| `report_files` | A copy a report keeps, and whether it's been made | report and file |
+| `erasing` | A file to erase from the bucket, once no report still waits for its copy | where it is in the bucket |
+| `space` | How many bytes all of it takes. Kept in a row because the object forgets what's in memory each time it sleeps; counted again once a day from the bucket's own list | one row |
+| `read_links` | What a page gave to whoever pasted its address, its picture's id included, until their message is sent or 10 minutes are over | member and address |
 | `due` | Something for the alarm, and how often it was tried | time, kind and what |
 | `erased_members` | An account erased: its id and when, kept 60 days so neither a restore nor a late state from HQ brings anything back. The service keeps no row in `members` or `seats` for a deleted account | member |
 | `erased_chats` | A chat HQ deleted: its id and when, kept 60 days so a restore can't bring it back | chat |

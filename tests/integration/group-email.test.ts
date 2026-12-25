@@ -7,7 +7,6 @@ import {
   accountTypes,
   chapterSettings,
   featureSwitches,
-  googleConnections,
   grants,
   groupEmailAudiences,
   groupEmails,
@@ -31,9 +30,9 @@ import {
   type Covered,
 } from "@/server/group-email.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
-import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { noteStopped } from "@/server/stopped.ts";
 import { createTestDb } from "../support/db.ts";
+import { accountSetting, setAccess } from "../support/google-accounts.ts";
 
 // Runs after sending has looked for an earlier try and before it saves, where
 // the first of two tries sent together lands.
@@ -377,7 +376,14 @@ it("lists nobody for an email sent before who was skipped was kept", async () =>
   expect(page.skipped).toEqual([]);
 });
 
-it("says a waiting email can't go out while the sending account is connected as another address or lost its access", async () => {
+function useAccount() {
+  vi.stubEnv("GOOGLE_INTERNAL_CLIENT_ID", "id");
+  vi.stubEnv("GOOGLE_INTERNAL_CLIENT_SECRET", "secret");
+  const setting = accountSetting("sending", "sending@example.test");
+  for (const [name, value] of Object.entries(setting)) vi.stubEnv(name, value);
+}
+
+it("says a waiting email can't go out while the sending account isn't set up or lost its access", async () => {
   const id = randomUUID();
   await t.db.insert(groupEmails).values({
     id,
@@ -387,16 +393,6 @@ it("says a waiting email can't go out while the sending account is connected as 
     recipientCount: 2,
     skippedBounced: 0,
   });
-  await t.db
-    .insert(chapterSettings)
-    .values({ name: "sendingEmail", value: "new@example.test" });
-  vi.stubEnv("GOOGLE_TOKEN_ENCRYPTION_KEY", randomBytes(32).toString("base64"));
-  await saveGoogleConnection(t.db, {
-    account: "sending",
-    email: "old@example.test",
-    refreshToken: "refresh-old",
-    scopes: [],
-  });
   const cantSend = async () =>
     (await getGroupEmail(
       t.db,
@@ -405,10 +401,10 @@ it("says a waiting email can't go out while the sending account is connected as 
     ))!.cantSend;
   expect(await cantSend()).toBe(true);
 
-  await t.db.update(googleConnections).set({ email: "New@example.test" });
+  useAccount();
   expect(await cantSend()).toBe(false);
 
-  await t.db.update(googleConnections).set({ brokenAt: NOW });
+  await setAccess(t.db, "sending", { brokenAt: NOW }, process.env);
   expect(await cantSend()).toBe(true);
 });
 
@@ -425,14 +421,7 @@ it("says HQ tries again while Gmail's limit lasts, but not once the account lack
   await t.db
     .insert(outbox)
     .values({ key: `group-email:${id}`, kind: "group-email", payload: { id } });
-  vi.stubEnv("GOOGLE_TOKEN_ENCRYPTION_KEY", randomBytes(32).toString("base64"));
-  const email = "sending@example.test";
-  await saveGoogleConnection(t.db, {
-    account: "sending",
-    email,
-    refreshToken: "refresh",
-    scopes: [],
-  });
+  useAccount();
   await holdEmails(t.db, { kind: "sending", retryAt: null });
   const shown = async () =>
     (await getGroupEmail(
@@ -446,6 +435,6 @@ it("says HQ tries again while Gmail's limit lasts, but not once the account lack
   });
 
   await noteStopped(t.db, "sending", "permission");
-  await t.db.update(googleConnections).set({ refusedAt: NOW });
+  await setAccess(t.db, "sending", { refusedAt: NOW }, process.env);
   expect(await shown()).toMatchObject({ cantSend: true, heldUntil: null });
 });

@@ -8,6 +8,7 @@ import {
   STATUS_PATH,
   type MessagesEvent,
 } from "../../../lib/messages/contract.ts";
+import { isFilePath, type Copy } from "../../../lib/messages/files.ts";
 import { pauseEnds } from "../../../lib/messages/reset.ts";
 import {
   checkCall,
@@ -17,9 +18,10 @@ import {
   type Secrets,
 } from "../../../lib/messages/sign.ts";
 import { isDailyLimit } from "./daily-limit.ts";
+import { beforeSending, fileRequest } from "./files.ts";
 import { logFailure } from "./log.ts";
 import { askWhereToMeasure, learnWhereToMeasure } from "./measure.ts";
-import { PAUSED_HEADER, WHO_HEADER } from "./object.ts";
+import { PAUSED_HEADER, WHO_HEADER, type Who } from "./object.ts";
 import { answered, learned, pausedStatus, statusNow } from "./status.ts";
 
 export { ChapterMessages } from "./object.ts";
@@ -94,12 +96,15 @@ async function connect(request: Request, env: Settings): Promise<Response> {
       Date.now(),
     ));
   if (!who) return refuse(401);
+  const service = new URL(request.url).origin;
   // A request of our own: nothing the browser sent goes further.
   const opened = await orPaused(() =>
     chapter(env).fetch("https://chapter/connect", {
       headers: {
         Upgrade: "websocket",
-        [WHO_HEADER]: encodeURIComponent(JSON.stringify(who)),
+        [WHO_HEADER]: encodeURIComponent(
+          JSON.stringify({ ...who, service } satisfies Who),
+        ),
       },
     }),
   );
@@ -149,6 +154,26 @@ async function answerCall(
   return Response.json(done.answer);
 }
 
+function answerFile(
+  request: Request,
+  env: Settings,
+  url: URL,
+): Response | Promise<Response> {
+  if (request.method === "OPTIONS") return beforeSending();
+  const upload =
+    (does: "takes" | "stored") => async (id: string, copy: Copy) => {
+      const said = await chapter(env).upload(does, id, copy);
+      if (typeof said === "object") throw new Error("Messages are paused");
+      return said;
+    };
+  return fileRequest(request, url, {
+    bucket: env.FILES,
+    secrets: secretsOf(env),
+    use: upload("takes"),
+    stored: upload("stored"),
+  });
+}
+
 export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
@@ -168,6 +193,7 @@ export default {
       }
       if (request.method === "GET" && url.pathname === CONNECT_PATH)
         return await connect(request, env);
+      if (isFilePath(url.pathname)) return await answerFile(request, env, url);
       return await answerCall(request, env, url);
     } catch (error) {
       logFailure("request", error);

@@ -10,7 +10,7 @@ export default part({
       ...askedInChat,
       text: z
         .string()
-        .max(200)
+        .max(100)
         .refine((text) => text.trim().length >= 2, {
           error: "a search has two letters or more",
         }),

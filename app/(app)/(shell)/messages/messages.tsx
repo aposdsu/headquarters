@@ -259,7 +259,7 @@ function Panes() {
   const shown = wide ? chatId : (chatId ?? visit.chatId);
 
   useDrag(chatPane, {
-    enabled: !wide && chatId !== null && !about,
+    enabled: !wide && chatId !== null && !about && nav.sheet === null,
     onBack: nav.up,
     onSwiping: setChatSwiping,
     onTimes: setTimes,
