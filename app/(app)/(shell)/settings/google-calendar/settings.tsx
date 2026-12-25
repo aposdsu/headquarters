@@ -371,11 +371,11 @@ function SignedUpEvents({
           ) : (
             // Connected before HQ added events, or adding unticked on
             // Google's screen: Google is asked again for just that.
-            // Placeholder copy, not yet worded by the designer.
             <div className="flex flex-col items-start gap-3 px-4 py-3">
               <p>
-                HQ can&apos;t add events to your Google Calendar yet. Allow it
-                on Google&apos;s screen.
+                The app can&apos;t add events to your Google Calendar yet.
+                Choose Allow adding events, then allow it on Google&apos;s
+                screen.
               </p>
               <form action={connectGoogleCalendar}>
                 <ConnectButton size="small">Allow adding events</ConnectButton>

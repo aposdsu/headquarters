@@ -21,7 +21,7 @@ import { timeZoneQuestion } from "@/lib/time-zone-question";
 import { US_TIME_ZONES } from "@/lib/time-zones";
 import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, failedText } from "@/lib/utils";
 import { onChapterColor } from "@/lib/chapter-color";
 import { DOMAIN, DOMAIN_ERROR, normalizeDomain } from "@/lib/workspace-domain";
 import {
@@ -262,9 +262,8 @@ function OpenGeneralForm({
         } else if (question) setZoneQuestion({ open: true, ...question });
         else goOn = true;
       }
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save your changes. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't save your changes."));
     }
     setSaving(false);
     if (goOn) askAboutDomain();
@@ -344,9 +343,8 @@ function OpenGeneralForm({
       } else {
         throw new Error(result.error);
       }
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save your changes. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't save your changes."));
     } finally {
       setSaving(false);
     }

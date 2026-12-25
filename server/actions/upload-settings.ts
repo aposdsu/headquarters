@@ -56,7 +56,6 @@ const input = z
       5 * MB,
       "Enter a cap of 5 MB or less. Bigger images fail on phones.",
     );
-    // Placeholder copy, not yet worded by the designer.
     check(
       "documentCapBytes",
       settings.documentCapBytes,

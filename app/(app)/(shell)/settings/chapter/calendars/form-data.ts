@@ -175,7 +175,6 @@ export async function loadEditorChoices(
       id: r.id,
       name: r.name,
       initials: "",
-      // Placeholder copy, not yet worded by the designer.
       detail: "Role",
       kind: "role" as const,
     })),

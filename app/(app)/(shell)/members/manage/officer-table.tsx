@@ -41,7 +41,7 @@ import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { DESKTOP, TABLET_UP, useMedia } from "@/lib/use-media";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, failedText } from "@/lib/utils";
 import {
   changedCells,
   CONDITIONS,
@@ -263,9 +263,8 @@ export function OfficerTableView({
         toast.success(`Link sent to ${address}.`);
       }
       return result;
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save. Your changes are still here. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't save the changes."));
       return null;
     } finally {
       setSaving(false);
@@ -325,10 +324,9 @@ export function OfficerTableView({
             a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
         ),
       );
-    } catch {
+    } catch (error) {
       // The dialog stays open with the name, so there's something to retry.
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save the filter. Try again.");
+      toast.error(failedText(error, "Couldn't save the filter."));
     } finally {
       setSavingFilter(false);
     }

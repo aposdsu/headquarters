@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { TYPE } from "@/components/ui/type";
 import { sameOrder, whenSavedOrderChanges, withSent } from "@/lib/saved-order";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, failedText } from "@/lib/utils";
 import type { AccountTypeRow } from "@/server/account-types";
 import type { GraduationOrder } from "@/server/graduation";
 import { saveGraduationOrder } from "../../actions";
@@ -110,9 +110,8 @@ function OrderForm({ types, saved }: Props) {
       leaving.saved();
       setBehind(false);
       showLatest();
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save your changes. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't save your changes."));
     } finally {
       setSaving(false);
     }

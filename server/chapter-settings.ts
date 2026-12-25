@@ -61,7 +61,6 @@ export type ChapterSettings = {
 };
 
 export const CHAPTER_SETTING_DEFAULTS: Readonly<ChapterSettings> = {
-  // Placeholder copy, not yet worded by the designer.
   name: "Chapter",
   timeZone: "UTC",
   // The app's default text color: neutral until the chapter picks its color.
@@ -151,10 +150,9 @@ export const chapterSettingsSchema = z.object({
   chairCredit: z.boolean(),
   behindEmailDays: z
     .number()
-    // Placeholder copy, not yet worded by the designer.
-    .int("Enter a whole number of days.")
-    .min(1, "Enter at least 1 day.")
-    .max(60, "Enter 60 days or fewer."),
+    .int("Enter a whole number of days, like 7.")
+    .min(1, "Enter a number of days from 1 to 60, like 7.")
+    .max(60, "Enter a number of days from 1 to 60, like 7."),
   progressSoFar: z.boolean(),
   closeTaskTo: z.enum(CLOSE_TASK_TO),
   showEndedPositions: z.boolean(),

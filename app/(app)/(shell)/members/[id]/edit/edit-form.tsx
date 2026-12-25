@@ -23,7 +23,7 @@ import { TYPE } from "@/components/ui/type";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useRefusedSave } from "@/components/refused-save";
 import { useRefusedField } from "@/components/use-refused-field";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, failedText } from "@/lib/utils";
 import { useOnLeave } from "@/lib/use-on-leave";
 import { saveProfile } from "../../actions";
 import {
@@ -195,7 +195,6 @@ function OpenEditProfileForm({
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
-    // Placeholder copy, not yet worded by the designer.
     if (birthdayField && !month !== !day) {
       show({ [birthdayField.id]: "Choose both the month and the day." });
       return;
@@ -262,9 +261,8 @@ function OpenEditProfileForm({
       } else {
         throw new Error(result.error);
       }
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save your changes. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't save your changes."));
     }
     setSaving(false);
   }

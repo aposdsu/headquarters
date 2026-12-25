@@ -19,7 +19,7 @@ import { SearchField } from "@/components/ui/search-field";
 import { focusField } from "@/lib/focus-field";
 import { saidKeptFirst } from "@/lib/kept-first";
 import { keySaved } from "@/lib/kept-rows";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, failedText } from "@/lib/utils";
 import type { Choices } from "@/server/free-time";
 import type {
   Audience,
@@ -180,9 +180,8 @@ function OpenFieldForm({
       } else {
         throw new Error(result.error);
       }
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save your changes. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't save your changes."));
     } finally {
       setSaving(false);
     }
@@ -353,7 +352,6 @@ function OpenFieldForm({
           name="whoEdits"
           value={whoEdits}
           disabled={locked || importOnly}
-          // Placeholder copy, not yet worded by the designer.
           hint={importOnly ? "Only the APOonline import fills it." : undefined}
           onChange={(v) => setWhoEdits(v as typeof whoEdits)}
           options={[
@@ -372,7 +370,7 @@ function OpenFieldForm({
           onCheckedChange={setAsked}
           detail={
             ALWAYS_ASKED.includes(editing?.key ?? "")
-              ? "HQ always asks for this."
+              ? "The app always asks for this."
               : "New members fill it in before they reach HQ. Officers see who's missing it in Reports."
           }
         >

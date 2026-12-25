@@ -100,7 +100,6 @@ async function replaceLinks(
   const ids = wanted.map((w) => w.memberId);
   if (ids.includes(memberId)) throw new InvalidInput(side, ownBig);
   if (new Set(ids).size !== ids.length) {
-    // Placeholder copy, not yet worded by the designer.
     throw new InvalidInput(side, "Each member can be added once.");
   }
   const people = await names(tx, [memberId, ...ids]);
@@ -233,10 +232,9 @@ async function checkFamilyName(tx: Database, value: string, self?: string) {
     .from(families)
     .where(sql`lower(${families.name}) = lower(${value})`);
   if (taken && taken.id !== self) {
-    // Placeholder copy, not yet worded by the designer.
     throw new InvalidInput(
       "name",
-      `There's already a family called ${taken.name}.`,
+      `There's already a family called ${taken.name}. Enter a different name.`,
     );
   }
 }
@@ -277,7 +275,6 @@ async function setLines(tx: Database, familyId: string, wanted: string[]) {
     if (found.length !== ids.length) throw new NotFound("That member");
     const tree = rules(await allLinks(tx));
     if (ids.some((id) => tree.primaryBig(id) !== null)) {
-      // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput(
         "lineIds",
         "Choose members who start a line: they have no official big.",

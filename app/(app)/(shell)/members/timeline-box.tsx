@@ -17,7 +17,7 @@ import { StatusLabel } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
 import { heldDates } from "@/lib/held-dates";
 import { saidKeptFirst } from "@/lib/kept-first";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, failedText } from "@/lib/utils";
 import type {
   TimelineEntry,
   TimelineTerm,
@@ -295,9 +295,8 @@ function AddNoteDialog({
         date: result.fieldErrors.date?.[0],
         note: result.fieldErrors.note?.[0],
       });
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't add the note. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't add the note."));
     }
     setSaving(false);
   }
@@ -383,9 +382,8 @@ function DeleteNoteDialog({
       toast.success("Note deleted.");
       onClose();
       return;
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't delete the note. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't delete the note."));
     }
     setSaving(false);
   }

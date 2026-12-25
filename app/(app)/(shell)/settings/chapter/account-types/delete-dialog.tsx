@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { RefusalFlash, refusalOf } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
-import { within15s } from "@/lib/utils";
+import { within15s, failedText } from "@/lib/utils";
 import {
   deleteRefusal,
   type AccountTypeRow,
@@ -63,7 +63,6 @@ export function DeleteAccountTypeDialog({
     try {
       const result = await within15s(removeAccountType({ id: type.id }));
       if (result.ok) {
-        // Placeholder copy, not yet worded by the designer.
         toast.success("Account type deleted.");
         onDeleted();
         close();
@@ -72,11 +71,10 @@ export function DeleteAccountTypeDialog({
       } else if (result.error === "invalid-input") {
         setLate(result.fieldErrors.id?.[0] ?? "It can't be deleted now.");
       } else {
-        // Placeholder copy, not yet worded by the designer.
         toast.error("Couldn't delete the account type. Try again.");
       }
-    } catch {
-      toast.error("Couldn't delete the account type. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't delete the account type."));
     } finally {
       setSaving(false);
     }

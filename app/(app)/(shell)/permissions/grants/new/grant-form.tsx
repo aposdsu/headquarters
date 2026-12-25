@@ -11,7 +11,7 @@ import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, failedText } from "@/lib/utils";
 import { useOnLeave } from "@/lib/use-on-leave";
 import { plural } from "../../../groups/parts";
 import { FormButtons } from "../../../members/form-buttons";
@@ -138,9 +138,8 @@ function OpenGrantForm({
       } else {
         throw new Error(result.error);
       }
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't grant the role. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't grant the role."));
     }
     setSaving(false);
   }
@@ -149,7 +148,6 @@ function OpenGrantForm({
     <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
       {leaving.question}
       {question}
-      {/* Placeholder copy, not yet worded by the designer. */}
       <NeedsJavaScript>
         Granting a role needs JavaScript. Turn it on in your browser to grant
         it.
@@ -163,7 +161,6 @@ function OpenGrantForm({
               onChange={(e) => setRoleId(e.target.value)}
               className={fieldClass(errors.roleId)}
             >
-              {/* Placeholder copy, not yet worded by the designer. */}
               <option value="">Choose a role</option>
               {roles.map((r) => (
                 <option key={r.id} value={r.id}>
@@ -220,15 +217,14 @@ function OpenGrantForm({
         </Field>
       </div>
       {roles.length === 0 && (
-        // Placeholder copy, not yet worded by the designer.
         <p className={cn("mt-4 text-fg-muted", TYPE.small)}>
           Make a role first, on the Roles tab.
         </p>
       )}
       {terms.length === 0 && (
-        // Placeholder copy, not yet worded by the designer.
         <p className={cn("mt-4 text-fg-muted", TYPE.small)}>
-          Add a term first: every grant lasts one term.
+          Every grant lasts one term, so add a term first, in Settings, under
+          Terms.
         </p>
       )}
       <FormButtons
