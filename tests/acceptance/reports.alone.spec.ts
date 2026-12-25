@@ -43,9 +43,12 @@ const phonesButton = (page: import("@playwright/test").Page) =>
   page.getByRole("button", { name: "Copy phones", exact: true });
 
 // Every page here lists a whole table of members and each load is followed by
-// an accessibility scan, so the tests get three times the usual time.
+// an accessibility scan. In CI the table holds every member that earlier specs
+// left in the shared database, so one load and scan measured from 10 seconds
+// to over 90, and a test that opens the page three times needs far more than
+// three times the usual time.
 test.beforeEach(() => {
-  test.slow();
+  test.setTimeout(240_000);
 });
 
 // What each field was before a test made it private, put back after the test
@@ -72,6 +75,9 @@ async function whilePrivate(key: "phone" | "email", body: () => Promise<void>) {
     );
     before.set(key, row!.visibility);
   }
+  // Kept here because a timeout runs the cleanup above, which empties `before`
+  // while the body is still going.
+  const original = before.get(key)!;
   await query(
     "update profile_fields set visibility = 'private' where key = $1",
     [key],
@@ -81,7 +87,7 @@ async function whilePrivate(key: "phone" | "email", body: () => Promise<void>) {
   } finally {
     await query("update profile_fields set visibility = $2 where key = $1", [
       key,
-      before.get(key)!,
+      original,
     ]);
   }
 }

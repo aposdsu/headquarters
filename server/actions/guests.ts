@@ -31,7 +31,6 @@ import { eventRefusal } from "./event-refusal.ts";
 
 const FEATURE = "guests";
 
-// Placeholder copy, not yet worded by the designer.
 const EVENT_FULL =
   "The event is full. Raise the attendance limit to add guests.";
 const EVENT_CANCELLED = "This event was cancelled.";
@@ -59,7 +58,6 @@ async function editable(
 const name = z
   .string()
   .trim()
-  // Placeholder copy, not yet worded by the designer.
   .min(1, "Enter a name.")
   .max(200, "Keep the name to 200 characters.");
 

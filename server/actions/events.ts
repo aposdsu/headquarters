@@ -497,7 +497,6 @@ async function checkChairCredits(
       throw new InvalidInput(`${field}.requirementId`, "Choose a requirement.");
     }
     if (requirement.kind === "percentage") {
-      // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput(
         `${field}.requirementId`,
         "A percentage can't be given as credit. Choose another requirement.",
@@ -508,16 +507,14 @@ async function checkChairCredits(
         `${field}.requirementId`,
         term
           ? `${requirement.name} isn't set for ${term.name}. Choose another requirement.`
-          : // Placeholder copy, not yet worded by the designer.
-            `${requirement.name} isn't set for the event's term. Choose another requirement.`,
+          : `${requirement.name} isn't set for the event's term. Choose another requirement.`,
       );
     }
     const key = `${row.memberId}:${row.requirementId}`;
     if (seen.has(key)) {
-      // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput(
         `${field}.requirementId`,
-        `This chair already has ${requirement.name} credit.`,
+        `This chair already has ${requirement.name} credit. Choose another requirement.`,
       );
     }
     seen.add(key);
@@ -553,7 +550,6 @@ async function audiences(
 ) {
   const { whoCanSee, whoCanSignUp } = input;
   const empty = (a: EventAudience) => audienceKeys(a).length === 0;
-  // Placeholder copy, not yet worded by the designer.
   if (!kept.see && whoCanSee !== "everyone" && empty(whoCanSee)) {
     throw new InvalidInput("whoCanSee", "Choose who can see it.");
   }
@@ -649,8 +645,10 @@ async function requireChoices(
       throw new NotFound("A choice in who can see or sign up");
     }
     if (found.some((r) => r.gone)) {
-      // Placeholder copy, not yet worded by the designer.
-      throw new InvalidInput(field, "A choice here was removed. Choose again.");
+      throw new InvalidInput(
+        field,
+        "Something you chose here was deleted. Choose again.",
+      );
     }
   }
 }
@@ -1686,8 +1684,11 @@ const chairCreditKey = (
 
 /** A cancelled event takes no sign-ups, volunteers or notes, and what was there stays. */
 function refuseIfCancelled(event: Pick<EventDetail, "cancelled">) {
-  // Placeholder copy, not yet worded by the designer.
-  if (event.cancelled) throw new InvalidInput("", "This event was cancelled.");
+  if (event.cancelled)
+    throw new InvalidInput(
+      "",
+      "This event was cancelled, so it can't be changed.",
+    );
 }
 
 export const volunteerToChair = defineAction({
@@ -1717,8 +1718,10 @@ export const volunteerToChair = defineAction({
       throw new Forbidden();
     }
     if (!hasRoomToVolunteer(event)) {
-      // Placeholder copy, not yet worded by the designer.
-      throw new InvalidInput("", "There's no room for another chair.");
+      throw new InvalidInput(
+        "",
+        "All the chair spots are taken. Ask the organiser to add more.",
+      );
     }
     await tx
       .insert(eventSignUps)
@@ -1786,7 +1789,6 @@ async function openForSignUps(
   }
   if (window.state === "not-open") {
     const { timeZone } = await getChapterSettings(tx);
-    // Placeholder copy, not yet worded by the designer.
     throw new InvalidInput(
       "",
       `Sign-ups open ${formatChapterTime(window.opensAt, timeZone, "EEE, MMM d 'at' h:mm a")}.`,
@@ -1869,7 +1871,6 @@ export const signUpForEvent = defineAction({
     // The event's row is locked and the count read under it, so two members
     // after the last spot can't both take it.
     if (isFull(event)) {
-      // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput("", "This event is full.");
     }
     const values = {
@@ -1946,9 +1947,8 @@ const attendanceFields = z
     summary: z
       .string()
       .trim()
-      // Placeholder copy, not yet worded by the designer.
       .min(1, "Say what you did.")
-      .max(500, "Keep it to 500 characters.")
+      .max(500, "Keep what you did to 500 characters or fewer.")
       .optional(),
     arrived: clockTime.optional(),
     left: clockTime.optional(),
@@ -1960,10 +1960,9 @@ const attendanceFields = z
         ? !times
         : v.arrived !== undefined && v.left !== undefined;
     if (!complete) {
-      // Placeholder copy, not yet worded by the designer.
       ctx.addIssue({
         code: "custom",
-        message: "Send a summary, or the times you arrived and left.",
+        message: "Enter a summary, or the times you arrived and left.",
       });
     }
   });
@@ -2003,8 +2002,10 @@ export const submitAttendance = defineAction({
       throw new Forbidden();
     }
     if (now() < event.ends) {
-      // Placeholder copy, not yet worded by the designer.
-      throw new InvalidInput("", "Send attendance once the event has ended.");
+      throw new InvalidInput(
+        "",
+        "The event hasn't ended yet. Send attendance once it has.",
+      );
     }
     // Earlier on the clock is only right on an event that runs past midnight.
     const { arrived, left } = input;
@@ -2070,7 +2071,6 @@ export const saveSignUpNote = defineAction({
         ),
       )
       .returning({ memberId: eventSignUps.memberId });
-    // Placeholder copy, not yet worded by the designer.
     if (!saved.length)
       throw new InvalidInput("", "Sign up first, then add a note.");
     return event;
@@ -2171,7 +2171,6 @@ export const cancelEvent = defineAction({
     const at = now();
     const late = (await getChapterSettings(tx)).cancelAfterStart;
     if (!late && !event.cancelled && event.starts <= at) {
-      // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput("", "It has started, so it can't be cancelled.");
     }
     const open = dates.filter(
@@ -2388,7 +2387,6 @@ export const deleteEvent = defineAction({
             },
           ],
           href: null,
-          // Placeholder copy, not yet worded by the designer.
           email: { subject: `${date.title} on ${day} was deleted` },
         });
       }
@@ -2464,10 +2462,9 @@ async function forLinking(tx: Database, actor: Actor, ids: string[]) {
     .from(events)
     .where(inArray(events.id, sorted));
   if (parts.some((p) => p.closedAt)) {
-    // Placeholder copy, not yet worded by the designer.
     throw new InvalidInput(
       "",
-      "A part of this set has closed, so its parts can't change.",
+      "One of these linked events has closed, so the links can't change.",
     );
   }
   return parts;
@@ -2507,7 +2504,6 @@ export const linkEvents = defineAction({
         .for("update");
       if (!set) throw new NotFound("That set of linked events");
     }
-    // Placeholder copy, not yet worded by the designer.
     if (parts.length < 2) {
       throw new InvalidInput("eventIds", "Choose another event to link.");
     }
