@@ -173,7 +173,7 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
       <div className="flex flex-col gap-2">
         {officerButtons}
         <div className={cn("text-fg-muted", TYPE.small)}>
-          <p>HQ keeps this task in step with {task.termName} dues.</p>
+          <p>The app keeps this task in step with {task.termName} dues.</p>
           {seesDues && (
             <Link
               href={`/money?tab=dues-and-fees${moneyTerm ? `&term=${moneyTerm.slug}` : ""}`}

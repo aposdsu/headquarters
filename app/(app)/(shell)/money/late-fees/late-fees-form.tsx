@@ -159,7 +159,7 @@ function OpenLateFeesForm({
           <Field
             id="late-fee-grace"
             label="Grace period"
-            hint="HQ adds the fee the day after the grace period ends."
+            hint="The app adds the fee the day after the grace period ends."
             error={errors.graceDays}
           >
             {(props) => (
