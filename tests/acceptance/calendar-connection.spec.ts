@@ -344,7 +344,7 @@ test("Confirm when Google is down the Events page says the calendar couldn't be 
 /**
  * For a connected member whose Google Calendar HQ can't read (Events says so
  * with `flash`): after they choose Fits your free time, List, Month and the
- * large screen's box each say The app can't tell what fits, nothing offers to
+ * large screen's box each say the app can't tell what fits, nothing offers to
  * connect, and an event they could otherwise sign up for isn't listed.
  */
 async function expectCantTellWhatFits(
@@ -385,7 +385,7 @@ async function expectCantTellWhatFits(
   }
 }
 
-test("Confirm when Google is down, Fits your free time tells a connected member The app can't tell what fits, in List, Month and its box, and doesn't ask them to connect", async ({
+test("Confirm when Google is down, Fits your free time tells a connected member the app can't tell what fits, in List, Month and its box, and doesn't ask them to connect", async ({
   page,
   context,
 }, info) => {
@@ -409,7 +409,7 @@ test("Confirm when Google is down, Fits your free time tells a connected member 
   );
 });
 
-test("Confirm when Google access has ended, Fits your free time tells the member The app can't tell what fits, in List, Month and its box, and doesn't ask them to connect", async ({
+test("Confirm when Google access has ended, Fits your free time tells the member the app can't tell what fits, in List, Month and its box, and doesn't ask them to connect", async ({
   page,
   context,
 }, info) => {
