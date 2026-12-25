@@ -193,7 +193,7 @@ window.U = (function () {
   }
   // When invitations just made go out, on the last step of an import or an update. mail: 'paused' (Gmail takes no more for now) | 'stopped' (HQ can't send email)
   function goOutLine(mail) {
-    return mail === 'paused' ? 'Gmail isn’t taking more email from the app for now. HQ sends the invitations by itself, within a day or so. You don’t need to resend any.'
+    return mail === 'paused' ? 'Gmail isn’t taking more email from the app for now. The app sends the invitations by itself, within a day or so. You don’t need to resend any.'
       : mail === 'stopped' ? 'HQ can’t send email right now. The invitations go out by themselves once an admin fixes it. You don’t need to resend any.'
       : 'Invitations go out over the next few minutes.';
   }
