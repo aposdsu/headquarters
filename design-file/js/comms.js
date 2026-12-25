@@ -188,7 +188,7 @@
     var d = isD(ctx), two = ctx.size !== 'phone', s = st.state || 'sent', sending = s !== 'sent', e = EMAILS[0];
     var sub = '<div class="t-small muted" style="margin-top:4px">Sent by <b style="color:var(--fg-default)">' + esc(SENDER.name) + '</b> · Mon, Mar 15 at 4:12 PM</div>';
     var lbl = '<div class="labels" style="margin-top:8px">' + (sending ? U.lbl('attention', 'Sending') : U.lbl('success', 'Sent')) + '</div>';
-    var flash = s === 'limit' ? U.flash('attention', 'Gmail isn’t taking more email from HQ for now.', 'HQ tries again at 3:15 PM, and sends the other 42 once Gmail takes them. Nobody gets a second copy.')
+    var flash = s === 'limit' ? U.flash('attention', 'Gmail isn’t taking more email from the app for now.', 'The app tries again at 3:15 PM, and sends the other 42 once Gmail takes them. Nobody gets a second copy.')
       : s === 'nogmail' ? U.flash('attention', 'HQ can’t reach Gmail right now.', 'It keeps trying and sends the rest once email works again. Admins see this on the System page.')
       : st.already ? U.flash('attention', 'Your first try did go out.', 'What you changed after it wasn’t sent.') : '';
     var sentFact = sending

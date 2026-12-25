@@ -381,7 +381,7 @@
         content = term + U.box({ body: GRANTS.map(function (g) { return U.row({ lead: grantLead(g, 32), title: esc(g[0]), meta: esc(grantTo(g) + ' · ' + g[3]), link: true, act: rs('permissions', 'overlay', 'grant') }); }).join('') });
       }
     } else {
-      var admins = st.only ? [['df', 'Dec 10, 2026', 'the system admin']] : [['df', 'Dec 10, 2026', 'the system admin'], ['pr', 'Dec 10, 2026', 'the system admin'], ['hp', 'Mar 13, 2027', 'Priya Raman']]; // the same three as the system admin's Admins page
+      var admins = st.only ? [['df', 'Dec 10, 2026', 'Morgan Ellis, system admin']] : [['df', 'Dec 10, 2026', 'Morgan Ellis, system admin'], ['pr', 'Dec 10, 2026', 'Morgan Ellis, system admin'], ['hp', 'Mar 13, 2027', 'Priya Raman']]; // the same three as the system admin's Admins page
       content = U.box({ title: 'Admins', counter: admins.length, body: '<div class="pm-note t-small muted">Admins can change everyone’s permissions. The role has no term, and hand-overs never change it.</div>' +
         admins.map(function (x) { return U.row({ lead: U.av(x[0], 32), title: esc(nm(x[0])), meta: 'Admin since ' + x[1] + ' · added by ' + x[2], right: st.only ? '' : U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + nm(x[0]), size: bsz(ctx), act: rs('permissions', 'overlay', x[0] === 'df' ? 'lastadmin' : 'remove-admin') }) }); }).join('') }) +
         (st.only ? '<p class="t-small muted" style="margin-top:8px">Diego Flores is the only admin. Add another admin before removing them.</p>' : '');
