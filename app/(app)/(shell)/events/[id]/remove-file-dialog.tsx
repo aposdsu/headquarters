@@ -19,8 +19,7 @@ export async function removeSavedLink(
   file: EventFile,
   onChange?: (present: boolean) => void,
 ) {
-  // Placeholder copy, not yet worded by the designer.
-  const failed = "Couldn't remove the link. Try again.";
+  const failed = `Couldn't remove ${file.name}. Try again.`;
   try {
     const result = await within15s(
       removeFileFromEvent({ eventId, id: file.id }),
@@ -65,8 +64,7 @@ export function RemoveFileDialog({
 
   async function remove(target: EventFile) {
     setSaving(true);
-    // Placeholder copy, not yet worded by the designer.
-    const failed = "Couldn't remove the file. Try again.";
+    const failed = `Couldn't remove ${target.name}. Try again.`;
     try {
       const result = await within15s(
         removeFileFromEvent({ eventId, id: target.id }),

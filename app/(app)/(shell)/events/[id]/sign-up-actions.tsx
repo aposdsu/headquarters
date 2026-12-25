@@ -203,10 +203,8 @@ export function SignUpActions({
       () => cancelSignUp({ id }),
       () => {
         setJustDid(false);
-        // Placeholder copy, not yet worded by the designer.
         toast.success("Sign-up cancelled.");
       },
-      // Placeholder copy, not yet worded by the designer.
       "Couldn't cancel your sign-up. Check your connection and try again.",
     );
 
@@ -215,7 +213,6 @@ export function SignUpActions({
       "leave",
       () => leaveWaitingList({ eventId: id }),
       () => {},
-      // Placeholder copy, not yet worded by the designer.
       "Couldn't take you off the waiting list. Check your connection and try again.",
     );
   const doAccept = () =>
@@ -226,15 +223,13 @@ export function SignUpActions({
         setJustDid(true);
         toast.success("You're signed up.");
       },
-      // Placeholder copy, not yet worded by the designer.
-      "Couldn't take the spot. Check your connection and try again.",
+      "Couldn't accept the spot. Check your connection and try again.",
     );
   const doDecline = () =>
     run(
       "decline",
       () => declineHeldSpot({ eventId: id }),
       () => toast.success("Declined. The spot went to the next person."),
-      // Placeholder copy, not yet worded by the designer.
       "Couldn't decline the spot. Check your connection and try again.",
     );
 
@@ -450,7 +445,6 @@ export function SignUpActions({
       </Button>
     );
   } else if (state.full) {
-    // Placeholder copy, not yet worded by the designer.
     status = (
       <Status icon={<Users aria-hidden className="text-fg-muted" />}>
         This event is full
@@ -541,8 +535,6 @@ export function SignUpActions({
     <>
       <Dialog open={confirmCancel} onOpenChange={setConfirmCancel}>
         <DialogContent
-          // Placeholder copy, not yet worded by the designer, except the
-          // sentence about riders.
           title="Cancel your sign-up?"
           description={
             riders === 1
