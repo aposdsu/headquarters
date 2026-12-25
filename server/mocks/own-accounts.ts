@@ -9,6 +9,7 @@ import { getGoogleConnection } from "../google/tokens.ts";
 import { CONSENT, consentId } from "./consents.ts";
 import type { GoogleSignIn } from "./google-sign-in.ts";
 import { kept, type Store } from "./store.ts";
+import { mapInTurn } from "../in-turn.ts";
 
 type Env = Record<string, string | undefined>;
 
@@ -27,19 +28,17 @@ export const createOwnAccounts = (
     const given = (await google.connected()).filter(
       ({ project }) => project === "internal",
     );
-    return Promise.all(
-      GOOGLE_ACCOUNT_IDS.map(async (account) => {
-        const connection = await getGoogleConnection(db, account, env);
-        const email = connection?.email ?? null;
-        return {
-          account,
-          email,
-          works:
-            connection?.status === "connected" &&
-            given.some((g) => g.email === email),
-        };
-      }),
-    );
+    return mapInTurn(GOOGLE_ACCOUNT_IDS, async (account) => {
+      const connection = await getGoogleConnection(db, account, env);
+      const email = connection?.email ?? null;
+      return {
+        account,
+        email,
+        works:
+          connection?.status === "connected" &&
+          given.some((g) => g.email === email),
+      };
+    });
   },
 
   /**
