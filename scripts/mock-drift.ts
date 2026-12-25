@@ -19,6 +19,8 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { parse } from "yaml";
 
+// A service's description has whatever shape that service publishes.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = any;
 
 export type Reliance = {
@@ -84,7 +86,8 @@ function fieldsOf(doc: Json, schema: Json, kind: Kind, depth = 0): Json {
   const node = deref(doc, schema, kind);
   if (!node || typeof node !== "object" || depth > 8) return out;
   Object.assign(out, node.properties ?? {});
-  if (node.items) Object.assign(out, fieldsOf(doc, node.items, kind, depth + 1));
+  if (node.items)
+    Object.assign(out, fieldsOf(doc, node.items, kind, depth + 1));
   for (const key of ["allOf", "oneOf", "anyOf"] as const)
     for (const part of node[key] ?? [])
       Object.assign(out, fieldsOf(doc, part, kind, depth + 1));
