@@ -243,11 +243,14 @@ describe("Fits your free time without the member's Google Calendar", () => {
     ["failed", "month"],
     ["access-ended", "list"],
     ["access-ended", "month"],
-  ] as const)("says the app can't tell while it's %s, in %s", (google, view) => {
-    const html = draw(google, view);
-    expect(count(html, cantTell)).toBe(2);
-    expect(html).not.toContain("Connect Google Calendar");
-  });
+  ] as const)(
+    "says the app can't tell while it's %s, in %s",
+    (google, view) => {
+      const html = draw(google, view);
+      expect(count(html, cantTell)).toBe(2);
+      expect(html).not.toContain("Connect Google Calendar");
+    },
+  );
 
   it.each(["list", "month"] as const)(
     "invites a member who never connected, in %s",
