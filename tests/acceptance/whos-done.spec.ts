@@ -245,7 +245,9 @@ test("Confirm each empty tab says so in its own words", async ({
 
   await page.goto(`/tasks/${done}/members`);
   await click(tab(page, "Not yet due"));
-  await expect(main(page).getByText("No one has time left to do it.")).toBeVisible();
+  await expect(
+    main(page).getByText("No one has time left to do it."),
+  ).toBeVisible();
 });
 
 test("Confirm Download CSV on the Overdue tab gives a file of exactly the members shown, named for the task, the tab and today, says Downloaded, and a search narrows the file", async ({
