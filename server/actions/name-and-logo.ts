@@ -90,7 +90,9 @@ export const saveNameAndLogo = defineSystemAction({
     if (input.logoFileId !== undefined) {
       await replaceChapterLogo(
         tx,
-        input.logoFileId && (await confirmed(tx, input.logoFileId, input)),
+        input.logoFileId === null
+          ? null
+          : await confirmed(tx, input.logoFileId, input),
         null,
       );
       changed.push(CHAPTER_SETTING_LABELS.logoFileKey);
