@@ -277,10 +277,8 @@ export async function loadGoogleStatus(
       waiting,
     };
   };
-  const [sending, calendar, files] = await Promise.all([
-    status("sending"),
-    status("calendar"),
-    status("files"),
-  ]);
+  const sending = await status("sending");
+  const calendar = await status("calendar");
+  const files = await status("files");
   return { sending, calendar, files };
 }
