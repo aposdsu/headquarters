@@ -233,6 +233,8 @@ export type ActionOptions = {
   askFirst?: boolean;
   /** The addresses it asked about that are right: one corrected since is asked about again. */
   checked?: readonly CheckedAddress[];
+  /** For a system action, the signed-in system admin's email, so its audit entry names them. */
+  by?: string;
 };
 
 type Refusal = Exclude<ActionResult<never>, { ok: true }>;
@@ -355,10 +357,10 @@ export type SystemActionSpec<S extends z.ZodType, T> = Pick<
 };
 
 /**
- * An action for the system admin login, which is no member, so it has no
- * permissions to check and its audit entries record the system admin as who
- * made the change. Its caller must have checked the visit is the
- * system admin's (systemAdminVisit) first.
+ * An action for a system admin, who is no member, so it has no permissions to
+ * check and its audit entries record the system admin (`options.by`) as who
+ * made the change. Its caller must have checked the visit is a system
+ * admin's (systemAdminVisit) first.
  */
 export function defineSystemAction<S extends z.ZodType, T>(
   spec: SystemActionSpec<S, T>,
@@ -374,7 +376,7 @@ export function defineSystemAction<S extends z.ZodType, T>(
     return perform(
       db,
       spec,
-      "system-admin",
+      options?.by ? { systemAdmin: options.by } : "system-admin",
       input,
       (tx) => spec.run({ tx, input }),
       spec.permissionGiversCheck && options?.askFirst
@@ -435,6 +437,7 @@ async function perform<S extends z.ZodType, T>(
         request &&
         !entries.length &&
         typeof actor === "object" &&
+        "memberId" in actor &&
         (await sentSomethingElse(tx, spec.name, actor.memberId, request));
       return { data: result, keptFirst };
     });

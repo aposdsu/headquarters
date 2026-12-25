@@ -2,11 +2,11 @@ import { randomUUID } from "node:crypto";
 import { symmetricEncrypt } from "better-auth/crypto";
 import { asc, eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SYSTEM_LOGIN, SYSTEM_LOGIN_HEADER } from "@/lib/sign-in.ts";
 import { createAccount } from "@/server/accounts.ts";
 import { requestEmailChange } from "@/server/actions/email-change.ts";
 import { forcePasswordReset } from "@/server/actions/members.ts";
 import { createAuth } from "@/server/auth.ts";
+import { createSystemAuth } from "@/server/system-auth.ts";
 import { tryOwnPassword } from "@/server/own-password.ts";
 import { now, pinClock, unpinClock } from "@/server/clock.ts";
 import {
@@ -18,6 +18,8 @@ import {
   rateLimits,
   sessions,
   signInMethods,
+  systemAdmins,
+  systemAdminTwoFactors,
   twoFactors,
   verifications,
 } from "@/server/db/schema.ts";
@@ -57,6 +59,20 @@ afterEach(async () => {
 
 const wait = (ms: number) => pinClock(new Date(now().getTime() + ms));
 
+/** The same, to the system admins' own Better Auth. */
+const postSystem = (path: string, body: unknown, from = ROOM, cookie = "") =>
+  createSystemAuth(t.db).handler(
+    new Request(`${BASE}/api/system-auth${path}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: BASE,
+        "x-forwarded-for": from,
+        cookie,
+      },
+      body: JSON.stringify(body),
+    }),
+  );
 const post = (path: string, body: unknown, from = ROOM, cookie = "") =>
   auth.handler(
     new Request(`${BASE}/api/auth${path}`, {
@@ -272,27 +288,17 @@ describe("Guessing a password", () => {
     });
   });
 
-  it("starts again for the system admin login the recovery command resets", async () => {
+  it("starts again for a system admin the recovery command resets, and never holds up the member with that email", async () => {
     const made = await recoverSystemAdmin(t.db, {
       email: "admin@example.test",
     });
     const enter = async (password: string) =>
-      (
-        await auth.handler(
-          new Request(`${BASE}/api/auth/sign-in/email`, {
-            method: "POST",
-            headers: {
-              "content-type": "application/json",
-              origin: BASE,
-              "x-forwarded-for": ROOM,
-              [SYSTEM_LOGIN_HEADER]: SYSTEM_LOGIN,
-            },
-            body: JSON.stringify({ email: made.email, password }),
-          }),
-        )
-      ).status;
+      (await postSystem("/sign-in/email", { email: made.email, password }))
+        .status;
     for (let i = 0; i < 10; i++) await enter("guess");
     expect(await enter(made.password)).toBe(429);
+    // The members' login counts its own wrong passwords for the address.
+    expect(await signIn(made.email, "guess")).toBe(401);
     const { password } = await recoverSystemAdmin(t.db, { reset: true });
     expect(await enter(password)).toBe(200);
   });
@@ -701,31 +707,20 @@ describe("Two-step codes", () => {
 
   it("emails none for the system admin's login", async () => {
     await atCodeStep();
-    const { email, password, accountId } = await recoverSystemAdmin(t.db, {
+    const { email, password, systemAdminId } = await recoverSystemAdmin(t.db, {
       email: "system@example.test",
     });
-    await t.db.insert(twoFactors).values({
+    await t.db.insert(systemAdminTwoFactors).values({
       id: "system",
-      userId: accountId,
+      userId: systemAdminId,
       secret: "made-up",
       backupCodes: "made-up",
     });
-    await t.db.update(accounts).set({ twoFactorEnabled: true });
-    const waiting = await auth.handler(
-      new Request(`${BASE}/api/auth/sign-in/email`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          origin: BASE,
-          "x-forwarded-for": ROOM,
-          [SYSTEM_LOGIN_HEADER]: SYSTEM_LOGIN,
-        },
-        body: JSON.stringify({ email, password }),
-      }),
-    );
+    await t.db.update(systemAdmins).set({ twoFactorEnabled: true });
+    const waiting = await postSystem("/sign-in/email", { email, password });
     expect(waiting.status).toBe(200);
     expect(
-      (await post("/two-factor/send-otp", {}, ROOM, cookiesFrom(waiting)))
+      (await postSystem("/two-factor/send-otp", {}, ROOM, cookiesFrom(waiting)))
         .status,
     ).toBe(404);
   });

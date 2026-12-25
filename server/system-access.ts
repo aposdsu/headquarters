@@ -43,20 +43,15 @@ export const memberChangesSwitches = (db: Database, memberId: string) =>
   adminHolds(db, memberId, CHANGE_FEATURE_SWITCHES);
 
 /**
- * Whether an account may open the System page: the system admin login, or an
- * admin the system admin gave "see the System page". Taking the admin role
- * away takes the page away too, whatever grant rows remain.
+ * Whether a member's account may open the System page: an admin the system
+ * admin gave "see the System page". Taking the admin role away takes the page
+ * away too, whatever grant rows remain. System admins sign in apart, and
+ * open it through their own session.
  */
 export async function canSeeSystemPage(
   db: Database,
   accountId: string,
 ): Promise<boolean> {
-  const [account] = await db
-    .select({ isSystemAdmin: accounts.isSystemAdmin })
-    .from(accounts)
-    .where(eq(accounts.id, accountId));
-  if (!account) return false;
-  if (account.isSystemAdmin) return true;
   const [member] = await db
     .select({ id: members.id })
     .from(members)

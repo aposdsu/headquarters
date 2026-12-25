@@ -72,6 +72,28 @@ export async function endOtherSessions(
 }
 
 /**
+ * Better Auth's after hook: once two-step sign-in is set up, every other
+ * session the account has ends. They were started with only the password (on
+ * another device, say, before setup finished), so they mustn't become full
+ * sessions now that it's on. Setup is the one code check made while signed
+ * in: Better Auth has looked the request's session up by now, and a sign-in's
+ * check has none, whatever cookies the browser still holds.
+ */
+export async function endPasswordOnlySessions(db: Database, ctx: HookContext) {
+  // With only emailed codes, setup checks one of those instead.
+  if (
+    ctx.path !== "/two-factor/verify-totp" &&
+    ctx.path !== "/two-factor/verify-otp"
+  )
+    return;
+  const made = ctx.context.newSession;
+  if (!made || !ctx.context.session) return;
+  // A wrong code can still renew the session, which looks like a new one.
+  if (isAPIError(ctx.context.returned)) return;
+  await endOtherSessions(db, ctx, made);
+}
+
+/**
  * Better Auth's after hook: changing the password signs the other devices out.
  * Better Auth has deleted their sessions by then, and this stops what goes
  * with them.

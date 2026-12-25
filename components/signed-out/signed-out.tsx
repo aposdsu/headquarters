@@ -72,7 +72,11 @@ export function SignedOut({
   }, [owner, signIn]);
 
   useEffect(
-    () => onSignOutElsewhere(() => window.location.replace(signIn)),
+    () =>
+      onSignOutElsewhere(
+        () => window.location.replace(signIn),
+        signIn === "/system/sign-in" ? "system" : "member",
+      ),
     [signIn],
   );
 

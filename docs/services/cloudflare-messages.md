@@ -23,8 +23,8 @@ For the whole Cloudflare account, and they start over at 00:00 UTC: 4 PM in San 
 
 | Limit | Amount | At the limit |
 |---|---|---|
-| Requests to the object | See Cloudflare's page [W2]. Opening a connection and an alarm count as one each. Messages coming in count as one for every 20, going out nothing | Its calls "may fail with an error" [W2] |
-| Rows written | 100,000 a day. Deleting counts, and so does each alarm set [W2] | The same |
+| Requests to the object | See Cloudflare's page [W2]. Opening a connection and an alarm count as one each. Messages coming in count as one for every 20 on the bill, going out nothing | Its calls "may fail with an error" [W2] |
+| Rows written | 100,000 a day. Deleting counts, and so does each alarm set [W2] | Calls and writes to the object fail with a 503, `Error: Exceeded allowed rows read or written in Durable Objects free tier.`, until 00:00 UTC. See "What was seen at a limit" |
 | Rows read | 5 million a day [W2] | The same |
 | Time awake | 13,000 GB-seconds a day [W2] | The same |
 | Stored | 5 GB in all, and 1 GB in one object [W1] | Writing fails with `SQLITE_FULL`. Reading and deleting still work [W1] |
@@ -33,6 +33,17 @@ For the whole Cloudflare account, and they start over at 00:00 UTC: 4 PM in San 
 | One object | About 1,000 requests a second [W1] | "Overloaded" |
 
 There's no bill on the free plan. **What a member notices at a daily limit:** by the design, "Messages are paused until 5:00 PM." The rest of HQ isn't affected.
+
+### What was seen at a limit
+
+Measured on 2026-12-24 Pacific (2026-12-25 UTC) on a throwaway copy ([limits run](https://github.com/aposdsu/headquarters/actions/runs/51693270985), [error while blocked](https://github.com/aposdsu/headquarters/actions/runs/51710129502)).
+
+- **It comes late.** About 184,000 rows were written for the day against 100,000 and every write was answered until about 00:24 UTC. Cloudflare's email came at 02:32 UTC.
+- **What stops isn't settled.** The email says requests that write rows return errors. The error run got a 503 for a call that runs no SQL and for a write alike, and its connection was the Worker's own pause socket, so reading and starting the object weren't shown.
+- **HQ is told.** HQ's own call to the Worker got 503 with `{"ok":false,"pausedUntil":...}`, the time of the next 00:00 UTC.
+- **Cloudflare emails the account** with the reset time: "Service requests are temporarily blocked. You have exceeded the daily Durable Objects free tier limit of 100,000 rows_written. Durable Objects requests that incur rows_written will return errors until the limit resets on 2026-12-26 at 00:00:00 UTC."
+- **It resets at 00:00 UTC,** which is 4 PM Pacific in winter.
+- **WebSocket messages and the cut-off:** 110,000 small messages over 100 connections were all answered, but so was everything past the row limit for a while, so this doesn't show how the cut-off counts them. Still to find out.
 
 ## How it fails
 
@@ -106,10 +117,10 @@ A link's card means the service visits an address that a member typed. **HQ:** `
 
 ## Unknown
 
+- Whether the free plan's cut-off also counts 20 messages as one, or only the bill does. The limits run was inconclusive: the cut-off comes late. *Find out:* a run that stops writing at the limit and counts what came in before it.
+- Whether reading, and starting the object, still work past the rows limit. *Find out:* ask the object for a read while the block is on, from a run that reaches it.
 - What `CF-Worker` holds for a Worker on `workers.dev`, which has no zone of its own. Every site a member links to can read it, so it matters whether it names HQ or the chapter. *Find out:* on the previews' copy, send a link to a page that shows the headers it was asked with, before messages are on for everyone, and write the answer here.
 - The names of the fields for rows and run time, the unit of the run time, whether `durableObjectsStorageGroups` covers objects that store in SQLite, and whether its rows are one for each class, to be added up. Cloudflare's page says to ask the API for its own schema [W19]. *Find out:* ask it, with the token, once there is one. Until then the rows may read "Couldn't read", and run time and stored always do.
-- Whether the free plan's cut-off also counts 20 messages as one, or only the bill does. Cloudflare says the rule is for billing. *Find out:* the load test.
-- The exact error at a daily limit. *Find out:* the same test.
 - Whether Cloudflare counts a secret as changed when a deploy sends the same value again. If so, going back only prints a question it answers itself. *Find out:* the first go-back, on the previews' copy.
 - Whether exporting an object's data works on the free plan. Cloudflare's page names no plan. *Find out:* "The first try" in `docs/runbooks/restore-a-chat.md`.
 

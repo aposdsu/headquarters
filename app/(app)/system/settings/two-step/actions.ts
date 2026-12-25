@@ -4,7 +4,6 @@ import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import type { ActionResult } from "@/server/actions/define";
 import { saveTwoStepSettingsAsSystemAdmin } from "@/server/actions/two-step";
-import { getAuth } from "@/server/auth";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
 import { systemAdminVisit } from "@/server/system-admin";
@@ -16,12 +15,14 @@ import { systemAdminVisit } from "@/server/system-admin";
  */
 export async function saveTwoStep(input: unknown): Promise<ActionResult<void>> {
   const db = getDb();
-  const visit = await systemAdminVisit(await headers(), db, getAuth());
+  const visit = await systemAdminVisit(await headers(), db);
   if (visit.status !== "ready") return { ok: false, error: "not-signed-in" };
   if (!(await isOn(db, "two-step-sign-in", null))) {
     return { ok: false, error: "not-found" };
   }
-  const result = await saveTwoStepSettingsAsSystemAdmin(db, input);
+  const result = await saveTwoStepSettingsAsSystemAdmin(db, input, {
+    by: visit.email,
+  });
   if (result.ok) refresh();
   return result;
 }
