@@ -233,7 +233,7 @@ function OpenFieldForm({
           label="Name"
           hint={
             builtIn
-              ? "Built into HQ, so it can't be renamed or deleted."
+              ? "This field comes with the app, so it can't be renamed or deleted."
               : undefined
           }
           error={errors.name}

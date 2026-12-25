@@ -1063,7 +1063,10 @@ test("Confirm a busy button keeps keyboard focus while a dialog's details load a
 
   details.fail();
   await expect(
-    page.getByText("Couldn't open that. Try again.", { exact: true }),
+    page.getByText(
+      "Couldn't check what deleting this calendar changes. Try again.",
+      { exact: true },
+    ),
   ).toBeVisible();
   await expect(opener).not.toHaveAttribute("aria-busy", "true");
   await drawn(page);
@@ -1104,9 +1107,12 @@ test("Confirm a form saves once however its busy save button is pressed again, a
 
   saves.fail();
   await expect(
-    page.getByText("Couldn't save. Reload the page and try again.", {
-      exact: true,
-    }),
+    page.getByText(
+      "Couldn't save the change. Someone may have changed the tree since you opened it. Reload the page and try again.",
+      {
+        exact: true,
+      },
+    ),
   ).toBeVisible();
   await expect(save).not.toHaveAttribute("aria-busy", "true");
   await drawn(page);
@@ -1320,9 +1326,12 @@ for (const scheme of ["light", "dark"] as const)
 
     saves.fail();
     await expect(
-      page.getByText("Couldn't save. Reload the page and try again.", {
-        exact: true,
-      }),
+      page.getByText(
+        "Couldn't save the change. Someone may have changed the tree since you opened it. Reload the page and try again.",
+        {
+          exact: true,
+        },
+      ),
     ).toBeVisible();
   });
 

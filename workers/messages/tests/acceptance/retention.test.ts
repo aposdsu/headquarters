@@ -266,6 +266,64 @@ describe("A message 12 months old", () => {
     );
   });
 
+  it("Confirm an old message's reactions, earlier wording and votes go with it after the alarm, and a newer message keeps its own", async () => {
+    startClock();
+    const writer = person("Made Up Writer");
+    const reader = person("Made Up Reader");
+    const chatId = await newChat([writer, reader], { name: "Made Up Mixed" });
+    const tab = await connect(writer);
+    const theirs = await connect(reader);
+    const old = await say(tab, chatId, "Old words, first wording");
+    const oldPoll = await ask(tab, chatId, "An old question?", ["Yes", "No"]);
+    await done(tab, editTo(chatId, old.id, "Old words, second wording"));
+    await done(theirs, reactWith(chatId, old.id, "👍"));
+    await done(theirs, vote(chatId, oldPoll.id, [0]));
+    closeTabs();
+
+    // Three days later, so it's 364 days old when the others are 367.
+    clock(3 * DAY);
+    const newer = await connect(writer);
+    const fresh = await say(newer, chatId, "Newer words, first wording");
+    await done(newer, editTo(chatId, fresh.id, "Newer words, second wording"));
+    await done(await connect(reader), reactWith(chatId, fresh.id, "😂"));
+    const freshPoll = await ask(newer, chatId, "A newer question?", [
+      "Yes",
+      "No",
+    ]);
+    await done(await connect(reader), vote(chatId, freshPoll.id, [1]));
+    closeTabs();
+
+    const before = await everything();
+    expect(before.reactions, "both reactions are held").toHaveLength(2);
+    expect(before.earlier_wording, "both earlier wordings").toHaveLength(2);
+    expect(before.votes, "both votes are held").toHaveLength(2);
+
+    clock(367 * DAY);
+    await alarms();
+
+    const tables = await everything();
+    const gone = JSON.stringify([
+      tables.reactions,
+      tables.earlier_wording,
+      tables.votes,
+    ]);
+    expect(gone).not.toContain(old.id);
+    expect(gone).not.toContain(oldPoll.id);
+    expect(gone).not.toContain(old.text);
+    expect(tables.reactions).toHaveLength(1);
+    expect(tables.earlier_wording).toHaveLength(1);
+    expect(tables.votes, "only the newer poll's vote stays").toHaveLength(1);
+    expect(JSON.stringify(tables.votes)).toContain(freshPoll.id);
+    expect(JSON.stringify(tables.reactions)).toContain(fresh.id);
+    expect(JSON.stringify(tables.earlier_wording)).toContain(fresh.text);
+    expect(
+      await shownIn(await connect(reader), chatId, fresh.id),
+    ).toMatchObject({
+      text: "Newer words, second wording",
+      reactions: [by("😂", reader)],
+    });
+  });
+
   it("Confirm a few hundred old messages are all gone after the alarm has run over several days, and newer ones stay", async () => {
     startClock();
     const writers = [1, 2, 3, 4].map((i) => person(`Made Up Writer ${i}`));
