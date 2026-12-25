@@ -140,9 +140,15 @@ describe("loadAccess inside a transaction", () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (client as any).transaction = (callback: (tx: any) => Promise<unknown>) =>
       real((inner) => {
+        // The driver's query and exec are overloaded, so a counting wrapper
+        // can't be typed against them; treat them as plain async functions here.
+        const wrapped = inner as unknown as Record<
+          "query" | "exec",
+          (...args: unknown[]) => Promise<unknown>
+        >;
         for (const method of ["query", "exec"] as const) {
-          const original = inner[method].bind(inner);
-          inner[method] = async (...args: unknown[]) => {
+          const original = wrapped[method].bind(inner);
+          wrapped[method] = async (...args: unknown[]) => {
             inFlight++;
             total++;
             widest = Math.max(widest, inFlight);
