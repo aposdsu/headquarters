@@ -28,7 +28,7 @@ import {
 import { money } from "@/lib/money";
 import { dayDate, shortDate } from "@/lib/term-dates";
 import { TABLET_UP, useMedia } from "@/lib/use-media";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, couldnt } from "@/lib/utils";
 import { ShowMore, TablePages } from "../list-paging";
 import { TablePanel } from "../members/manage/table-panel";
 import { downloadLedger } from "./actions";
@@ -151,8 +151,8 @@ export function Ledger({
       a.click();
       URL.revokeObjectURL(url);
       toast.success(`Downloaded ${r.data.fileName}.`);
-    } catch {
-      toast.error("Couldn't download the ledger. Try again.");
+    } catch (error) {
+      toast.error(couldnt("download the ledger", error));
     }
     setDownloading(false);
   }

@@ -605,7 +605,9 @@ test("Confirm a task saved with its answer lost, then changed and saved again, s
   const create = page.getByRole("button", { name: "Create task" });
   await create.click();
   await expect(
-    page.getByText("Couldn't save the task. Try again."),
+    page.getByText(
+      "Couldn't save the task. Check your connection and try again.",
+    ),
   ).toBeVisible();
   expect(lost.lost, "the answer to the save was lost").toBe(1);
 

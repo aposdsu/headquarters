@@ -9,7 +9,6 @@ export function seenBy(b: EditedBudget): string {
     b.execBoardCanSee && "the executive board",
     people > 0 && `${people} more`,
   ].filter(Boolean) as string[];
-  // Placeholder copy, not yet worded by the designer.
   if (!parts.length) return "nobody else";
   return parts.length === 1
     ? parts[0]!
