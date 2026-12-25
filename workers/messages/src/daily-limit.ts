@@ -1,9 +1,10 @@
 /**
- * What Cloudflare says when a daily limit of the free plan is reached, such as
- * "Exceeded allowed duration in Durable Objects free tier." Its documentation
- * gives no text, so this is what others have reported, and nobody has seen it
- * here yet. If it turns out to say something else, this is the only place to
- * change: until then members see the usual errors in place of the pause.
+ * What Cloudflare says when a daily limit of the free plan is reached. Seen on
+ * Cloudflare when rows were over the limit: "Exceeded allowed rows read or
+ * written in Durable Objects free tier." Others have reported the same
+ * sentence about "duration". If it ever says something else, this is the only
+ * place to change: until then members see the usual errors in place of the
+ * pause.
  *
  * Only what starts again each day: storage that's full doesn't.
  */
