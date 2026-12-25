@@ -224,6 +224,7 @@ test("Confirm Remove asks first, removes the system admin and ends their session
     await expect(dialog).toBeVisible();
     await shot(page, testInfo, "remove-asks");
     await click(dialog.getByRole("button", { name: "Remove" }));
+    await expect(dialog).toBeHidden({ timeout: 20_000 });
     await expect(rowFor(page, other.email)).toHaveCount(0);
 
     await theirs.goto("/system");
