@@ -104,7 +104,7 @@ const request = defineAction({
     const held = !same && (await ownEmailHeld(tx, member.twoStepResetAt));
     if (held) throw new InvalidInput("email", held);
     if (await addressTaken(tx, input.email, member.id)) {
-      throw new InvalidInput("email", "Another HQ account uses that address.");
+      throw new InvalidInput("email", "Another account uses that address.");
     }
     if (!(await isOwnPassword(tx, member.accountId, input.password))) {
       throw new InvalidInput("password", "That's not your password.");

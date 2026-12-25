@@ -796,7 +796,7 @@ export const setCalendarEditors = defineAction({
       roleIds.length + positionIds.length + groupIds.length + memberIds.length
     ) {
       // Placeholder copy, not yet worded by the designer.
-      throw new InvalidInput("editors", "Some of them aren't in HQ anymore.");
+      throw new InvalidInput("editors", "Some of them were removed.");
     }
     await tx
       .delete(calendarEditors)
