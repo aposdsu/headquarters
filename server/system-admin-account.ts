@@ -435,11 +435,12 @@ export async function finishTwoStepAgain(
     };
     const secret = await opened(key, sealedSecret);
     if (!checkTotp(secret, String(input.code).trim())) {
+      // Too many wrong codes for this key: start again from the password.
       if (tries + 1 >= NEW_APP_TRIES) {
         await tx
           .delete(systemAdminVerifications)
           .where(eq(systemAdminVerifications.id, pending.id));
-        return { ok: false, error: "expired" } as const;
+        return { ok: false, error: "too-many" } as const;
       }
       await tx
         .update(systemAdminVerifications)
