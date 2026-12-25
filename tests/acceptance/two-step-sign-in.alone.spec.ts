@@ -1019,12 +1019,9 @@ test("Confirm asking for an emailed code after the code step has run out says to
     );
     await click(askByEmail(m));
     await expect(
-      m.getByText(
-        "Your sign-in timed out. Sign in again, then enter your code.",
-        {
-          exact: true,
-        },
-      ),
+      m.getByText("Your sign-in timed out. Sign in again, then enter your code.", {
+        exact: true,
+      }),
     ).toBeVisible();
     await expect(stepHeading(m)).toBeFocused();
     await expect(m.getByText(/Couldn't send the code/)).toHaveCount(0);
