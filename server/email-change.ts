@@ -341,9 +341,7 @@ export async function findEmailChangeByToken(
   return { ...read(row), memberId: row.identifier.slice(PREFIX.length) };
 }
 
-// The emails. The designer has worded the ones for an officer's change; the
-// member's own change and the "changed" email to the old address are
-// placeholder copy, not yet worded by the designer.
+// The emails: the link to confirm the new address, and the notices to the old one.
 
 const Confirm = z.object({
   memberId: z.uuid(),
@@ -416,12 +414,12 @@ export function sendConfirmEmail(send = sendEmails): Handler {
         member.accountId !== null &&
         (await hasGoogleSignIn(db, member.accountId));
       const intro = officer
-        ? `${officer} changed the email you sign in to ${app} with to this address. Confirm it to start using it.`
-        : `You asked to sign in to ${app} with this address. Confirm it to start using it.`;
+        ? `${officer} asked to change your ${app} sign-in email to this address. Confirm it to start using it.`
+        : `You asked to change your ${app} sign-in email to this address. Confirm it to start using it.`;
       const lines = [`Hi ${member.first},`, intro];
       if (google) {
         lines.push(
-          "Confirming disconnects Google sign-in, because a connected Google account must use your HQ email. You can connect a Google account that uses this address afterwards.",
+          "Confirming disconnects Google sign-in, because a connected Google account must use your sign-in email. You can connect a Google account that uses this address afterwards.",
         );
       }
       const until = formatChapterTime(
@@ -473,7 +471,7 @@ export function sendNoticeEmail(send = sendEmails): Handler {
           text: `${lines.join("\n\n")}\n`,
           html: paragraphs(lines),
           footer: escapeHtml(
-            "HQ sends this to your old address so a change you didn't ask for doesn't go unnoticed.",
+            "This goes to your old address so a change you didn't ask for doesn't go unnoticed.",
           ),
         },
       ],
@@ -547,7 +545,7 @@ export async function queueInvitationMoved(
 /**
  * Tells the old address when the new invitation goes out, so one held until HQ
  * opens holds this too, and says where it goes by then: nothing, when it's back
- * at the old address. Placeholder copy, not yet worded by the designer.
+ * at the old address.
  */
 export function sendInvitationMovedEmail(send = sendEmails): Handler {
   return async ({ payload, db }) => {
@@ -572,7 +570,7 @@ export function sendInvitationMovedEmail(send = sendEmails): Handler {
       (await recipient(db, byMemberId))?.name ?? "A chapter officer";
     const lines = [
       `Hi ${member.first},`,
-      `${officer} changed the address your invitation to join ${app} goes to, to ${maskEmail(address)}. The link sent to this address no longer works.`,
+      `${officer} changed where your invitation to join ${app} goes. It now goes to ${maskEmail(address)}, and the link sent to this address no longer works.`,
       "If you didn't expect this, talk to an officer.",
     ];
     await send({
@@ -586,7 +584,7 @@ export function sendInvitationMovedEmail(send = sendEmails): Handler {
           text: `${lines.join("\n\n")}\n`,
           html: paragraphs(lines),
           footer: escapeHtml(
-            "HQ sends this to your old address so a change you didn't ask for doesn't go unnoticed.",
+            "This goes to your old address so a change you didn't ask for doesn't go unnoticed.",
           ),
         },
       ],
@@ -619,7 +617,7 @@ export function sendChangedEmail(send = sendEmails): Handler {
     const app = appName(await getChapterSettings(db));
     const lines = [
       `Hi ${member.first},`,
-      `You now sign in to ${app} with ${maskEmail(newEmail)}, and members see it as your contact email.`,
+      `Your ${app} sign-in email is now ${maskEmail(newEmail)}, and members see it as your contact email. You can't sign in with this address anymore.`,
       "If you didn't expect this, talk to an officer.",
     ];
     await send({
@@ -633,7 +631,7 @@ export function sendChangedEmail(send = sendEmails): Handler {
           text: `${lines.join("\n\n")}\n`,
           html: paragraphs(lines),
           footer: escapeHtml(
-            "HQ sends this to your old address so a change you didn't ask for doesn't go unnoticed.",
+            "This goes to your old address so a change you didn't ask for doesn't go unnoticed.",
           ),
         },
       ],

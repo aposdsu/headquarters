@@ -1,6 +1,6 @@
 import { TZDate } from "@date-fns/tz";
 import { and, eq } from "drizzle-orm";
-import { getChapterSettings } from "./chapter-settings.ts";
+import { appName, getChapterSettings } from "./chapter-settings.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import { events } from "./db/schema.ts";
@@ -12,9 +12,8 @@ import { eventLink } from "./google/member-copies.ts";
 // save the event themselves, from a one-event iCalendar file or from Google's
 // own new-event page. HQ calls nothing and can't change the copy afterwards.
 
-// Placeholder copy, not yet worded by the designer.
-const description = (eventId: string) =>
-  `Cancel in HQ, not here: ${eventLink(eventId)}`;
+const description = (eventId: string, app: string) =>
+  `Deleting this doesn't cancel your sign-up. Cancel it in ${app}: ${eventLink(eventId)}`;
 
 async function load(db: Database, eventId: string) {
   const [event] = await db
@@ -22,8 +21,8 @@ async function load(db: Database, eventId: string) {
     .from(events)
     .where(and(eq(events.id, eventId), notSuggested));
   if (!event) return null;
-  const { timeZone } = await getChapterSettings(db);
-  return { event, timeZone };
+  const settings = await getChapterSettings(db);
+  return { event, timeZone: settings.timeZone, app: appName(settings) };
 }
 
 /** 20270302T220000Z, the UTC form both formats take. */
@@ -77,7 +76,7 @@ export async function eventIcs(
 ): Promise<{ filename: string; text: string } | null> {
   const found = await load(db, eventId);
   if (!found) return null;
-  const { event, timeZone } = found;
+  const { event, timeZone, app } = found;
   const when = event.allDay
     ? [
         `DTSTART;VALUE=DATE:${localDay(event.startsAt, timeZone)}`,
@@ -96,7 +95,7 @@ export async function eventIcs(
     ...when,
     `SUMMARY:${text(event.title)}`,
     ...(place ? [`LOCATION:${text(place)}`] : []),
-    `DESCRIPTION:${text(description(event.id))}`,
+    `DESCRIPTION:${text(description(event.id, app))}`,
     `URL:${eventLink(event.id)}`,
     "END:VEVENT",
     "END:VCALENDAR",
@@ -119,7 +118,7 @@ export async function googleTemplateUrl(
 ): Promise<string | null> {
   const found = await load(db, eventId);
   if (!found) return null;
-  const { event, timeZone } = found;
+  const { event, timeZone, app } = found;
   const dates = event.allDay
     ? `${localDay(event.startsAt, timeZone)}/${localDay(event.endsAt, timeZone)}`
     : `${utc(event.startsAt)}/${utc(event.endsAt)}`;
@@ -127,7 +126,7 @@ export async function googleTemplateUrl(
     action: "TEMPLATE",
     text: event.title,
     dates,
-    details: description(event.id),
+    details: description(event.id, app),
   });
   const place = event.locations.map((l) => l.text).join(", ");
   if (place) params.set("location", place);

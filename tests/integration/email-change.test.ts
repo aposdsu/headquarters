@@ -222,7 +222,7 @@ it("takes the address they sign in with when their record has another, with no l
 
 const NOW = Date.parse("2027-02-10T20:00:00Z");
 const CANT =
-  /^Only someone who can change permissions can change .+'s email\.$/;
+  /^Only someone who can change permissions can change (.+)'s email, because \1 will be able to change them\. Ask an admin to do it\.$/;
 
 /** Terms made once each, so a test can name one that hasn't started. */
 async function makeTerm(name: string, startsOn: string, endsOn: string) {
@@ -364,7 +364,7 @@ it("tells the old address when an invitation that went out moves", async () => {
   })({ payload: row!.payload, db: t.db, step: async (_n, run) => run() });
   expect(sent).toHaveLength(1);
   expect(sent[0]!.to.address.toLowerCase()).toBe("pat@example.test");
-  expect(sent[0]!.text).toContain("admin Lee changed the address");
+  expect(sent[0]!.text).toContain("admin Lee changed where your invitation");
   expect(sent[0]!.text).not.toContain("elsewhere@example.test");
 });
 

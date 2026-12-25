@@ -15,6 +15,7 @@ import { Flash } from "@/components/ui/flash";
 import { Counter } from "@/components/ui/label";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { TYPE } from "@/components/ui/type";
+import { useShell } from "@/app/(app)/_shell/nav";
 import { isEmailAddress } from "@/lib/guests";
 import { isSignedOut } from "@/lib/signed-out";
 import { cn, saved, within15s } from "@/lib/utils";
@@ -132,8 +133,7 @@ export function ShareCalendar({
       toast.error(
         result?.error === "forbidden"
           ? REFUSED
-          : // Placeholder copy, not yet worded by the designer.
-            "Couldn't stop sharing. Try again.",
+          : `Couldn't stop sharing with ${email}. Try again.`,
       );
     }
   }
@@ -216,8 +216,7 @@ export function ShareCalendar({
                   </Button>
                 }
               >
-                {/* Placeholder copy, not yet worded by the designer. */}
-                Couldn&apos;t load who this calendar is shared with.
+                Couldn&apos;t load who {calendar.name} is shared with.
               </Flash>
             ) : sharing.public ? (
               <Subscribe
@@ -299,6 +298,7 @@ function Subscribe({
   sharing: Sharing;
   onAddingOff: () => void;
 }) {
+  const { appName } = useShell();
   const [saving, setSaving] = useState(false);
   const { addresses } = sharing;
 
@@ -310,7 +310,9 @@ function Subscribe({
       toast.error("Couldn't save. Try again.");
       return;
     }
-    toast.success("Saved. HQ no longer adds the events you sign up for.");
+    toast.success(
+      `Saved. ${appName} no longer adds the events you sign up for.`,
+    );
     onAddingOff();
   }
 
@@ -319,10 +321,8 @@ function Subscribe({
       <h3 className={TYPE.sectionTitle}>Subscribe</h3>
       {!addresses ? (
         <p className={cn("text-fg-muted", TYPE.small)}>
-          {sharing.opening
-            ? "HQ is still opening this calendar in Google. Its links show here when it's ready."
-            : // Placeholder copy, not yet worded by the designer.
-              "HQ is still making this calendar in Google. Its addresses show here once it's there."}
+          {appName} is still setting up this calendar in Google. Its links show
+          here when it&apos;s ready.
         </p>
       ) : (
         <>
