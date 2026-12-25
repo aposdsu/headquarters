@@ -654,10 +654,8 @@ async function moveUp(tx: Database, eventId: string): Promise<string[]> {
       : event.attendanceLimit - event.spotsTaken - held;
   if (room <= 0) return [];
 
-  const [settings, { timeZone }] = await Promise.all([
-    getWaitlistSettings(tx),
-    getChapterSettings(tx),
-  ]);
+  const settings = await getWaitlistSettings(tx);
+  const { timeZone } = await getChapterSettings(tx);
   const asking = settings.askFirst && !closesSoon(event, at);
   const moved: string[] = [];
   for (const entry of list) {

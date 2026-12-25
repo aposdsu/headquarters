@@ -898,21 +898,19 @@ async function adjusted(
   requirementId: string,
   memberId: string,
 ): Promise<Adjusted> {
-  const [[r], [m]] = await Promise.all([
-    tx
-      .select({ id: requirements.id, name: requirements.name })
-      .from(requirements)
-      .where(eq(requirements.id, requirementId)),
-    tx
-      .select({
-        firstName: members.firstName,
-        preferredFirstName: members.preferredFirstName,
-        lastName: members.lastName,
-      })
-      .from(members)
-      .where(and(eq(members.id, memberId), isNull(members.removedAt)))
-      .for("share"),
-  ]);
+  const [r] = await tx
+    .select({ id: requirements.id, name: requirements.name })
+    .from(requirements)
+    .where(eq(requirements.id, requirementId));
+  const [m] = await tx
+    .select({
+      firstName: members.firstName,
+      preferredFirstName: members.preferredFirstName,
+      lastName: members.lastName,
+    })
+    .from(members)
+    .where(and(eq(members.id, memberId), isNull(members.removedAt)))
+    .for("share");
   if (!m) throw new NotFound("That member");
   return { id: r!.id, name: r!.name, memberName: memberName(m) };
 }

@@ -761,10 +761,10 @@ export const setCalendarEditors = defineAction({
       ids("groupId"),
       ids("memberId"),
     ];
-    const found = await Promise.all([
-      roleIds.length ? tx.$count(roles, inArray(roles.id, roleIds)) : 0,
+    const found = [
+      roleIds.length ? await tx.$count(roles, inArray(roles.id, roleIds)) : 0,
       positionIds.length
-        ? tx.$count(
+        ? await tx.$count(
             positions,
             and(
               inArray(positions.id, positionIds),
@@ -773,18 +773,18 @@ export const setCalendarEditors = defineAction({
           )
         : 0,
       groupIds.length
-        ? tx.$count(
+        ? await tx.$count(
             groups,
             and(inArray(groups.id, groupIds), isNull(groups.deletedAt)),
           )
         : 0,
       memberIds.length
-        ? tx.$count(
+        ? await tx.$count(
             members,
             and(inArray(members.id, memberIds), isNull(members.removedAt)),
           )
         : 0,
-    ]);
+    ];
     if (
       found.reduce((a, b) => a + b, 0) !==
       roleIds.length + positionIds.length + groupIds.length + memberIds.length

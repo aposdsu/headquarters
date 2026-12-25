@@ -387,14 +387,15 @@ export async function makeEventChats(
         }));
   if (making.length === 0) return;
 
-  const running = await Promise.all(
-    making.map(async (one) =>
-      whoRuns(
+  const running: Awaited<ReturnType<typeof whoRuns>>[] = [];
+  for (const one of making) {
+    running.push(
+      await whoRuns(
         tx,
         one.dates.filter((date) => !date.suggested),
       ),
-    ),
-  );
+    );
+  }
   const everyone = [...new Set(running.flatMap((ids) => [...ids]))];
   const held = await holdFree(tx, everyone);
   await lockPeople(tx);

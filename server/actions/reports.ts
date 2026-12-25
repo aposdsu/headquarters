@@ -86,10 +86,11 @@ export const downloadMemberDetails = defineAction({
   run: async ({ tx, actor }) => {
     const access = await loadAccess(tx, actor.memberId);
     if (!can(access, "view-reports")) throw new Forbidden();
-    const [details, { timeZone }] = await Promise.all([
-      loadMemberDetails(tx, await profileViewer(tx, access)),
-      getChapterSettings(tx),
-    ]);
+    const details = await loadMemberDetails(
+      tx,
+      await profileViewer(tx, access),
+    );
+    const { timeZone } = await getChapterSettings(tx);
     return {
       fileName: `members-${chapterToday(timeZone)}.csv`,
       csv: toCsv([details.columns, ...details.rows.map((r) => r.cells)]),

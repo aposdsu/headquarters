@@ -987,13 +987,11 @@ export const downloadWhoOwes = defineAction({
       .where(eq(terms.id, input.termId));
     if (!term) throw new NotFound("That term");
     const filters = input.filters ?? {};
-    const [rows, onlyTerm, storeOn] = await Promise.all([
-      whoOwesReport(tx, access, input.termId, {
-        paidUp: (filters.show ?? "owe") !== "owe",
-      }),
-      isEarlierTerm(tx, input.termId),
-      isOn(tx, "store", access),
-    ]);
+    const rows = await whoOwesReport(tx, access, input.termId, {
+      paidUp: (filters.show ?? "owe") !== "owe",
+    });
+    const onlyTerm = await isEarlierTerm(tx, input.termId);
+    const storeOn = await isOn(tx, "store", access);
     // An order isn't from any term, so an earlier term's file has none.
     const store = storeOn && !onlyTerm;
     return {

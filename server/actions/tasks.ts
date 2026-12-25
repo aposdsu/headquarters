@@ -505,10 +505,8 @@ async function whosDoneFile(
   { tab, search }: z.output<typeof downloadInput>["filter"],
   more?: { columns: string[]; cells: (memberId: string) => string[] },
 ) {
-  const [rows, { timeZone }] = await Promise.all([
-    whosDone(tx, task),
-    getChapterSettings(tx),
-  ]);
+  const rows = await whosDone(tx, task);
+  const { timeZone } = await getChapterSettings(tx);
   const slug = task.title
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
@@ -1596,10 +1594,8 @@ export const downloadSubmissions = defineAction({
     ) {
       throw new Forbidden();
     }
-    const [{ questions }, submissions] = await Promise.all([
-      loadForm(tx, task.id),
-      listSubmissions(tx, access, task.id),
-    ]);
+    const { questions } = await loadForm(tx, task.id);
+    const submissions = await listSubmissions(tx, access, task.id);
     const sent = new Map<string, Submission>(
       submissions?.map((s) => [s.memberId, s]),
     );

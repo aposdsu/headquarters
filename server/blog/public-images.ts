@@ -69,7 +69,8 @@ export async function syncPublicImages(
           and(inArray(storedFiles.id, missing), isNull(storedFiles.deletedAt)),
         )
     : [];
-  const made = await Promise.all(originals.map((f) => copy(tx, postId, f)));
+  const made: ([string, string] | null)[] = [];
+  for (const f of originals) made.push(await copy(tx, postId, f));
   const publicImages = Object.fromEntries([
     ...kept,
     ...made.filter((m) => m !== null),
@@ -95,7 +96,5 @@ export async function removePublicCopies(
     .select()
     .from(storedFiles)
     .where(and(inArray(storedFiles.key, keys), isNull(storedFiles.deletedAt)));
-  await Promise.all(
-    files.map((f) => removeStoredFile(tx, f, by, "No longer public")),
-  );
+  for (const f of files) await removeStoredFile(tx, f, by, "No longer public");
 }

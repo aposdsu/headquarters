@@ -27,6 +27,22 @@ const eslintConfig = defineConfig([
     },
   },
   {
+    // A transaction has a single connection, which the pg library queues
+    // requests on today and version 9 refuses.
+    files: ["server/**"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            'CallExpression[callee.object.name="Promise"][callee.property.name=/^(all|allSettled|race|any)$/]:has(Identifier[name="tx"])',
+          message:
+            "Inside a transaction, ask for one thing at a time: await each query in turn instead of Promise.all.",
+        },
+      ],
+    },
+  },
+  {
     // components/ui/button.tsx names a size for each width, so a size set beside
     // one of its buttons loses to that at every width it doesn't name itself.
     files: ["app/**/*.tsx", "components/**/*.tsx"],

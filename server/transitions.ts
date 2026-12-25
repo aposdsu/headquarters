@@ -411,11 +411,14 @@ export async function lockTransition(
     )
     .for("update", { of: positionTransitions });
   if (!row) return null;
-  const [people, done, called] = await Promise.all([
-    peopleIn(tx, row.positionId, row.fromTermId, row.toTermId),
-    stepsDone(tx, row.id).then((s) => new Set(s.keys())),
-    loadPositionNames(tx),
-  ]);
+  const people = await peopleIn(
+    tx,
+    row.positionId,
+    row.fromTermId,
+    row.toTermId,
+  );
+  const done = new Set((await stepsDone(tx, row.id)).keys());
+  const called = await loadPositionNames(tx);
   return {
     ...row,
     positionName: called.get(row.positionId)!,
