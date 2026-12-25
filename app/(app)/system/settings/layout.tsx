@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import type { ReactNode } from "react";
 import { alertsSummary } from "@/lib/alerts";
 import { twoStepSummary } from "@/lib/two-step";
+import { appName, getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
 import { savedGroupLimit } from "@/server/messages/chats";
 import { getAlertSettings, shownMeters } from "@/server/meter-alerts";
@@ -17,16 +18,28 @@ export async function systemSettingsGroups(): Promise<FrameGroup[]> {
   // Read when the page is served, not when it is built.
   await connection();
   const db = getDb();
-  const [alerts, meters, uploads, twoStep, mostPeople] = await Promise.all([
-    getAlertSettings(db),
-    shownMeters(db),
-    getUploadSettings(db),
-    getTwoStepSettings(db),
-    savedGroupLimit(db),
-  ]);
+  const [settings, alerts, meters, uploads, twoStep, mostPeople] =
+    await Promise.all([
+      getChapterSettings(db),
+      getAlertSettings(db),
+      shownMeters(db),
+      getUploadSettings(db),
+      getTwoStepSettings(db),
+      savedGroupLimit(db),
+    ]);
+  const theApp = "The app" as const;
   return [
     {
+      slug: "name-and-logo",
+      section: theApp,
+      label: "Name and logo",
+      href: "/system/settings/name-and-logo",
+      icon: "image",
+      summary: `${appName(settings)} · ${settings.logoFileKey ? "your logo" : "the letter mark"}`,
+    },
+    {
       slug: "alerts",
+      section: theApp,
       label: "Alerts",
       href: "/system/settings/alerts",
       icon: "bell",
@@ -34,6 +47,7 @@ export async function systemSettingsGroups(): Promise<FrameGroup[]> {
     },
     {
       slug: "uploads",
+      section: theApp,
       label: "Uploads",
       href: "/system/settings/uploads",
       icon: "image",
@@ -41,6 +55,7 @@ export async function systemSettingsGroups(): Promise<FrameGroup[]> {
     },
     {
       slug: "two-step",
+      section: theApp,
       label: "Two-step sign-in",
       href: "/system/settings/two-step",
       icon: "key-round",
@@ -51,6 +66,7 @@ export async function systemSettingsGroups(): Promise<FrameGroup[]> {
       ? [
           {
             slug: "messages",
+            section: theApp,
             label: "Messages",
             href: "/system/settings/messages",
             icon: "message-square" as const,

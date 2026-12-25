@@ -1,28 +1,34 @@
 "use client";
 
-import { CircleAlert, Upload } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { CircleAlert } from "lucide-react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
+import {
+  COLOR,
+  COLOR_ERROR,
+  ColorField,
+  LogoField,
+  useLogo,
+} from "@/components/logo-and-color-fields";
 import { LogoMark } from "@/components/logo-mark";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useRefusedSave } from "@/components/refused-save";
-import { Button, wrapsLabel } from "@/components/ui/button";
-import { Field, FieldError, fieldClass } from "@/components/ui/field";
+import { Button } from "@/components/ui/button";
+import { Field, fieldClass } from "@/components/ui/field";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { TYPE } from "@/components/ui/type";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
-import { fullAppName } from "@/lib/app-name";
-import { prepareLogo } from "@/lib/prepare-logo";
+import { appNameError } from "@/lib/app-name";
 import { looksLikeEmail } from "@/lib/sign-in";
 import { timeZoneQuestion } from "@/lib/time-zone-question";
 import { US_TIME_ZONES } from "@/lib/time-zones";
 import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
 import { cn, within15s } from "@/lib/utils";
-import { onChapterColor } from "@/lib/chapter-color";
+import { markColors } from "@/lib/chapter-color";
 import { DOMAIN, DOMAIN_ERROR, normalizeDomain } from "@/lib/workspace-domain";
 import {
   readTimeZoneChange,
@@ -30,12 +36,12 @@ import {
   startLogoUpload,
 } from "../../actions";
 
-// Settings › Chapter › General: name, address for replies, time zone, logo,
-// color and Google Workspace domain. The logo uploads as soon as it's chosen and is kept only
-// when the form is saved, so Cancel keeps the old one.
+// Settings › Chapter › General: the app's name, address for replies, time
+// zone, logo, color and Google Workspace domain. The name, logo and color are
+// the same saved values as the system admin's Name and logo.
 
 type Fields = {
-  name: string;
+  appName: string;
   /** Where replies to HQ's emails go; empty for the sending account. */
   contactEmail: string;
   timeZone: string;
@@ -46,34 +52,23 @@ type Fields = {
 };
 type Errors = Partial<Record<keyof Fields | "logo", string>>;
 
-/** The logo as the form has it: unchanged, a new upload, or removed. */
-type Logo =
-  | { kind: "saved" }
-  | { kind: "new"; fileId: string; preview: string; notSquare: boolean }
-  | { kind: "removed" };
-
-type Upload =
-  | { state: "idle" }
-  | { state: "uploading" }
-  | { state: "failed"; file: File }
-  | { state: "refused"; reason: string };
-
-const COLOR = /^#[0-9a-f]{6}$/i;
 // Stored files belong to a record; the chapter's settings have no id of
 // their own, so the logo belongs to the nil id.
 const CHAPTER = "00000000-0000-0000-0000-000000000000";
 
-function check({ name, contactEmail, color, workspaceDomain }: Fields): Errors {
+function check({
+  appName,
+  contactEmail,
+  color,
+  workspaceDomain,
+}: Fields): Errors {
   const errors: Errors = {};
-  const trimmed = name.trim();
-  if (!trimmed) errors.name = "Enter the chapter's name.";
-  else if (trimmed.length > 24) {
-    errors.name = "Keep the name to 24 characters or fewer.";
-  }
+  const nameError = appNameError(appName);
+  if (nameError) errors.appName = nameError;
   if (contactEmail.trim() && !looksLikeEmail(contactEmail.trim())) {
     errors.contactEmail = "Enter an email address, like name@example.com.";
   }
-  if (!COLOR.test(color.trim())) errors.color = "Enter a color like #003087.";
+  if (!COLOR.test(color.trim())) errors.color = COLOR_ERROR;
   const domain = normalizeDomain(workspaceDomain);
   if (workspaceDomain.trim() && !DOMAIN.test(domain)) {
     errors.workspaceDomain = DOMAIN_ERROR;
@@ -101,8 +96,15 @@ function OpenGeneralForm({
   const [fields, setFields] = useState(saved);
   const [errors, setErrors] = useState<Errors>({});
   const [checked, setChecked] = useState(false);
-  const [logo, setLogo] = useState<Logo>({ kind: "saved" });
-  const [upload, setUpload] = useState<Upload>({ state: "idle" });
+  const logo = useLogo(logoUrl, (size) =>
+    startLogoUpload({
+      kind: "logo",
+      contentType: "image/png",
+      size,
+      belongsToType: "chapter-settings",
+      belongsToId: CHAPTER,
+    }),
+  );
   const [saving, setSaving] = useState(false);
   const { keep, showLatest } = useKeptPage();
   const { refuse, clear, why } = useRefusedSave();
@@ -112,8 +114,6 @@ function OpenGeneralForm({
   const [showEnded, setShowEnded] = useState(saved.showEndedPositions);
   /** The time zone as this page last loaded or saved it. */
   const [timeZone, setTimeZone] = useState(saved.timeZone);
-  const [confirmRemove, setConfirmRemove] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
   const [confirmDomain, setConfirmDomain] = useState(false);
   const [zoneQuestion, setZoneQuestion] = useState({
     open: false,
@@ -122,15 +122,14 @@ function OpenGeneralForm({
   });
   const domain = normalizeDomain(fields.workspaceDomain);
   const typed = {
-    name: fields.name.trim(),
+    appName: fields.appName.trim(),
     contactEmail: fields.contactEmail.trim(),
     timeZone: fields.timeZone,
     color: fields.color.trim(),
     domain,
     progressSoFar: fields.progressSoFar,
     showEndedPositions: fields.showEndedPositions,
-    logo:
-      logo.kind === "new" ? logo.fileId : logo.kind === "removed" ? "" : null,
+    logo: logo.saving().logoFileId,
   };
   const leaving = useAskBeforeLeaving({ typed, showsSaved: true, saving });
 
@@ -153,66 +152,16 @@ function OpenGeneralForm({
       if (checked) setErrors((e) => ({ ...check(next), logo: e.logo }));
     };
 
-  const previewUrl =
-    logo.kind === "new" ? logo.preview : logo.kind === "saved" ? logoUrl : null;
-  const hasLogo = previewUrl !== null;
   const color = COLOR.test(fields.color.trim())
     ? fields.color.trim()
     : saved.color;
-  const uploading = upload.state === "uploading";
-
-  async function sendLogo(file: File) {
-    setUpload({ state: "uploading" });
-    const prepared = await prepareLogo(file);
-    if (!prepared.ok) {
-      setUpload({ state: "refused", reason: prepared.reason });
-      return;
-    }
-    try {
-      const link = await within15s(
-        startLogoUpload({
-          kind: "logo",
-          contentType: "image/png",
-          size: prepared.blob.size,
-          belongsToType: "chapter-settings",
-          belongsToId: CHAPTER,
-        }),
-        { read: true },
-      );
-      if (!link.ok) {
-        const reason =
-          link.error === "invalid-input" ? link.fieldErrors.size?.[0] : null;
-        setUpload(
-          reason ? { state: "refused", reason } : { state: "failed", file },
-        );
-        return;
-      }
-      const put = await fetch(link.data.url, {
-        method: "PUT",
-        body: prepared.blob,
-        headers: { "content-type": "image/png" },
-        signal: AbortSignal.timeout(15_000),
-      });
-      if (!put.ok) throw new Error(`Upload answered ${put.status}.`);
-      if (logo.kind === "new") URL.revokeObjectURL(logo.preview);
-      setLogo({
-        kind: "new",
-        fileId: link.data.fileId,
-        preview: URL.createObjectURL(prepared.blob),
-        notSquare: prepared.notSquare,
-      });
-      setUpload({ state: "idle" });
-    } catch {
-      setUpload({ state: "failed", file });
-    }
-  }
+  const { uploading, previewUrl } = logo;
 
   function cancel() {
     setFields(saved);
     setErrors({});
     setChecked(false);
-    setLogo({ kind: "saved" });
-    setUpload({ state: "idle" });
+    logo.reset();
     clear();
     showLatest();
   }
@@ -224,7 +173,7 @@ function OpenGeneralForm({
     setChecked(true);
     setErrors(found);
     const first = (
-      ["name", "contactEmail", "color", "workspaceDomain"] as const
+      ["appName", "contactEmail", "color", "workspaceDomain"] as const
     ).find((k) => found[k]);
     if (first) {
       const id = first === "workspaceDomain" ? "workspace-domain" : first;
@@ -287,7 +236,7 @@ function OpenGeneralForm({
     try {
       const result = await within15s(
         saveGeneral({
-          name: fields.name.trim(),
+          appName: fields.appName.trim(),
           contactEmail: contactEmail || null,
           // Only a new one, so a page left open doesn't take back someone else's.
           ...(fields.timeZone !== timeZone && { timeZone: fields.timeZone }),
@@ -297,19 +246,18 @@ function OpenGeneralForm({
             showEndedPositions: fields.showEndedPositions,
           }),
           ...(requirements && { progressSoFar: fields.progressSoFar }),
-          ...(logo.kind === "new" && { logoFileId: logo.fileId }),
-          ...(logo.kind === "removed" && { logoFileId: null }),
+          ...logo.saving(),
         }),
       );
       if (result.ok) {
-        leaving.saved({ ...typed, logo: null });
+        leaving.saved({ ...typed, logo: undefined });
         showLatest();
         setFields((current) => ({
           ...current,
           contactEmail,
           workspaceDomain: domain,
         }));
-        setLogo({ kind: "saved" });
+        logo.reset();
         setChecked(false);
         // Named, so a slip in the address shows.
         toast.success(
@@ -325,7 +273,7 @@ function OpenGeneralForm({
       } else if (result.error === "invalid-input") {
         const f = result.fieldErrors;
         setErrors({
-          name: f.name?.[0],
+          appName: f.appName?.[0],
           contactEmail: f.contactEmail?.[0],
           timeZone: f.timeZone?.[0],
           color: f.color?.[0],
@@ -333,7 +281,7 @@ function OpenGeneralForm({
           logo: f.fileId?.[0],
         });
         const wrong = [
-          f.name && "name",
+          f.appName && "appName",
           f.contactEmail && "contactEmail",
           f.timeZone && "timeZone",
           f.fileId && "logo",
@@ -382,18 +330,18 @@ function OpenGeneralForm({
       {why}
       <div className="flex flex-col gap-4">
         <Field
-          id="name"
-          label="Name"
-          hint={`HQ calls itself "${fullAppName(fields.name.trim() || "…")}" in the app bar and in emails. Keep it short so it fits the app bar. The sign-in page changes the next time HQ is updated.`}
-          error={errors.name}
+          id="appName"
+          label="App name"
+          hint="What members call the app. It shows in the menu, on the sign-in page, in every email and in the browser tab. The system admin can change it too."
+          error={errors.appName}
         >
           {(props) => (
             <input
               {...props}
-              value={fields.name}
-              onChange={(e) => set("name")(e.target.value)}
+              value={fields.appName}
+              onChange={(e) => set("appName")(e.target.value)}
               autoComplete="off"
-              className={fieldClass(errors.name)}
+              className={fieldClass(errors.appName)}
             />
           )}
         </Field>
@@ -458,76 +406,42 @@ function OpenGeneralForm({
         </Field>
 
         <LogoField
-          previewUrl={previewUrl}
-          hasLogo={hasLogo}
-          notSquare={logo.kind === "new" && logo.notSquare}
-          upload={upload}
+          logo={logo}
+          name={fields.appName}
+          color={color}
+          hint="A PNG with a transparent background, at least 512 × 512 pixels."
+          status={(has) => (has ? "Your chapter's logo" : "Using the letter mark")}
           error={errors.logo}
-          fileInput={fileInput}
-          onChoose={(file) => {
-            setErrors((e) => ({ ...e, logo: undefined }));
-            void sendLogo(file);
-          }}
-          onRemove={() => setConfirmRemove(true)}
+          onChoose={() => setErrors((e) => ({ ...e, logo: undefined }))}
         />
 
-        <Field
-          id="color"
+        <ColorField
           label="Chapter color"
           hint="Used only for the logo mark, the app icon and the installed app's opening screen."
+          value={fields.color}
+          shown={color}
           error={errors.color}
-        >
-          {(props) => (
-            <div className="flex items-center gap-2">
-              <label className="relative flex size-11 shrink-0 items-center justify-center lg:size-10 pointer-coarse:size-11">
-                {/* Placeholder copy. Kept apart from "Chapter color" so the hex field is that field's only label. */}
-                <span className="sr-only">Open the color picker</span>
-                <input
-                  type="color"
-                  value={color.toLowerCase()}
-                  onChange={(e) => set("color")(e.target.value.toUpperCase())}
-                  className="peer absolute inset-0 size-full cursor-pointer opacity-0"
-                />
-                <span
-                  aria-hidden
-                  className="size-10 rounded-md border border-border-field outline-offset-2 outline-(--focus-ring) peer-focus-visible:outline-2"
-                  style={{ backgroundColor: color }}
-                />
-              </label>
-              <input
-                {...props}
-                value={fields.color}
-                onChange={(e) => set("color")(e.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-                className={cn(fieldClass(errors.color), "w-34 min-w-0")}
-              />
-            </div>
-          )}
-        </Field>
+          onChange={set("color")}
+        />
         <div>
           <div className="flex min-h-14 items-center gap-2 rounded-md border border-border-default bg-canvas-subtle px-3">
-            <span
-              className="contents"
-              style={
-                {
-                  "--chapter": color,
-                  "--on-chapter": onChapterColor(color),
-                } as React.CSSProperties
-              }
-            >
-              <LogoMark className="size-7" logoUrl={previewUrl} />
+            <span className="contents" style={markColors(color)}>
+              <LogoMark
+                className="size-7"
+                name={fields.appName}
+                logoUrl={previewUrl}
+              />
             </span>
             <span className="min-w-0 flex-1 truncate font-semibold">
-              {fullAppName(fields.name.trim() || "…")}
+              {fields.appName.trim() || "…"}
             </span>
             <span className="text-[0.8125rem] leading-4.5 text-fg-muted lg:text-xs">
               Preview
             </span>
           </div>
           <p className="mt-1 text-[0.8125rem] leading-4.5 text-fg-muted md:text-sm md:leading-5 lg:text-xs lg:leading-4.5">
-            HQ puts white or dark letters on the color, whichever is easier to
-            read.
+            The app puts white or dark letters on the color, whichever is
+            easier to read.
           </p>
         </div>
 
@@ -649,126 +563,6 @@ function OpenGeneralForm({
         />
       </Dialog>
 
-      <Dialog open={confirmRemove} onOpenChange={setConfirmRemove}>
-        <DialogContent
-          title="Remove the logo?"
-          description="HQ shows the placeholder mark until you upload another."
-          footer={
-            <>
-              <DialogClose asChild>
-                <Button>Cancel</Button>
-              </DialogClose>
-              <Button
-                variant="danger"
-                onClick={() => {
-                  setLogo({ kind: "removed" });
-                  setUpload({ state: "idle" });
-                  setConfirmRemove(false);
-                }}
-              >
-                Remove logo
-              </Button>
-            </>
-          }
-        />
-      </Dialog>
     </form>
-  );
-}
-
-/** The logo preview, with Upload logo and Remove logo and the upload's states. */
-function LogoField({
-  previewUrl,
-  hasLogo,
-  notSquare,
-  upload,
-  error,
-  fileInput,
-  onChoose,
-  onRemove,
-}: {
-  previewUrl: string | null;
-  hasLogo: boolean;
-  notSquare: boolean;
-  upload: Upload;
-  error?: string;
-  fileInput: React.RefObject<HTMLInputElement | null>;
-  onChoose: (file: File) => void;
-  onRemove: () => void;
-}) {
-  const hintId = useId();
-  const message =
-    upload.state === "refused"
-      ? upload.reason
-      : upload.state === "failed"
-        ? "Couldn't upload."
-        : error;
-  return (
-    <div id="logo" role="group" aria-labelledby={`${hintId}-label`}>
-      <p id={`${hintId}-label`} className="font-semibold">
-        Logo
-      </p>
-      <p id={hintId} className={cn("mt-1 text-fg-muted", TYPE.small)}>
-        A PNG with a transparent background, at least 512 × 512 pixels.
-      </p>
-      <div className="mt-2 flex items-start gap-3">
-        <div className="flex size-[72px] shrink-0 items-center justify-center rounded-md border border-border-default bg-canvas-subtle">
-          <LogoMark className="size-12" logoUrl={previewUrl} />
-        </div>
-        <div className="flex min-w-0 flex-col items-start gap-1">
-          <div className="flex flex-wrap gap-2">
-            <Button
-              busy={upload.state === "uploading"}
-              onClick={() => fileInput.current?.click()}
-              aria-describedby={message ? `${hintId} ${hintId}-error` : hintId}
-              className={wrapsLabel}
-            >
-              {upload.state !== "uploading" && <Upload aria-hidden />}
-              {upload.state === "uploading" ? "Uploading…" : "Upload logo"}
-            </Button>
-            {hasLogo && (
-              <Button variant="danger-outline" size="small" onClick={onRemove}>
-                Remove logo
-              </Button>
-            )}
-          </div>
-          <p className={cn("text-fg-muted", TYPE.small)}>
-            {/* Placeholder copy: HQ doesn't keep an uploaded file's name. */}
-            {hasLogo ? "Your chapter's logo" : "Using the placeholder mark"}
-          </p>
-          {notSquare && (
-            <p className={cn("text-fg-muted", TYPE.small)}>
-              Your logo isn&apos;t square, so HQ fits it inside the square.
-            </p>
-          )}
-        </div>
-      </div>
-      <input
-        ref={fileInput}
-        type="file"
-        accept="image/png"
-        aria-label="Logo file"
-        className="hidden"
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          e.target.value = "";
-          if (file) onChoose(file);
-        }}
-      />
-      {message && (
-        <div role="alert">
-          <FieldError id={`${hintId}-error`}>{message}</FieldError>
-          {upload.state === "failed" && (
-            <Button
-              size="small"
-              className="mt-2"
-              onClick={() => onChoose(upload.file)}
-            >
-              Try again
-            </Button>
-          )}
-        </div>
-      )}
-    </div>
   );
 }

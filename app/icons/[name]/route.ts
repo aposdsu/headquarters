@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { markLetter } from "@/lib/app-name";
 import {
   appLook,
   drawIcon,
@@ -7,8 +8,8 @@ import {
   logoData,
 } from "@/server/app-icons";
 
-// The app's icons, made from chapter settings: the chapter's color and logo,
-// or the HQ monogram when there is no logo. Each address carries the look's version (?v=), so a new logo or
+// The app's icons, made from chapter settings: the chapter's logo, or the
+// letter mark (the app name's first letter on the chapter color) without one. Each address carries the look's version (?v=), so a new logo or
 // color gets new addresses and phones fetch it instead of keeping the old one.
 // An address without the current version sends the browser to the one with it.
 export async function GET(
@@ -29,11 +30,15 @@ export async function GET(
       },
     });
   }
-  // ponytail: the monochrome icon is always the monogram. ImageResponse can't
+  // ponytail: the monochrome icon is always the letter. ImageResponse can't
   // yet cut a logo's shape out reliably (its CSS mask lands misplaced).
   const logo =
     look.logoFileKey && ICONS[name].kind !== "monochrome"
       ? await logoData(look.logoFileKey)
       : null;
-  return drawIcon(name, look.color, logo);
+  return drawIcon(
+    name,
+    { color: look.color, letter: markLetter(look.name) },
+    logo,
+  );
 }

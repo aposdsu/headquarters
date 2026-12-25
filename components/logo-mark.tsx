@@ -1,13 +1,17 @@
+import { markLetter } from "@/lib/app-name";
 import { cn } from "@/lib/utils";
 
-// The chapter's mark: its uploaded logo
-// on white, or until there is one the placeholder: the monogram at 68% on the
-// chapter color, which comes from the --chapter and --on-chapter variables.
+// The app's mark: the chapter's uploaded logo on white, or until there is one
+// the letter mark, the app name's first letter on the chapter color, which
+// comes from the --chapter and --on-chapter variables.
 export function LogoMark({
   className,
+  name,
   logoUrl = null,
 }: {
   className: string;
+  /** The app's name, whose first letter the letter mark shows. */
+  name: string;
   logoUrl?: string | null;
 }) {
   if (logoUrl) {
@@ -20,21 +24,26 @@ export function LogoMark({
     );
   }
   return (
+    <span
+      aria-hidden="true"
+      className={cn("logo-mark logo-letter shrink-0", className)}
+    >
+      <span>{markLetter(name)}</span>
+    </span>
+  );
+}
+
+/**
+ * The mark on pages made in advance, which don't read the app's name or logo
+ * themselves: the server draws it from them (app/icons), so it changes when
+ * they're saved.
+ */
+export function PageMark({ className }: { className: string }) {
+  return (
     <span className={cn("logo-mark shrink-0", className)}>
-      <svg viewBox="0 0 512 512" aria-hidden="true" className="size-full">
-        <rect width="512" height="512" style={{ fill: "var(--chapter)" }} />
-        <g
-          style={{ fill: "var(--on-chapter)" }}
-          transform="translate(256 256) scale(1.36) translate(-256 -256)"
-        >
-          <path d="M127 196H151V245H199V196H223V316H199V267H151V316H127Z" />
-          <path
-            fillRule="evenodd"
-            d="M249 256a63.5 63.5 0 1 0 127 0a63.5 63.5 0 1 0-127 0ZM274 256a38.5 38.5 0 1 0 77 0a38.5 38.5 0 1 0-77 0Z"
-          />
-          <path d="M334.8 271.2L382.8 319.2L365.2 336.8L317.2 288.8Z" />
-        </g>
-      </svg>
+      {/* Drawn by the server, at an address that changes with the look. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/icons/mark-96.png" alt="" className="size-full" />
     </span>
   );
 }

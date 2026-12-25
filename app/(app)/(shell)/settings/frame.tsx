@@ -61,15 +61,15 @@ const GROUP_ICONS = {
 };
 
 /**
- * A group in the sub-navigation. The system admin's Settings has no You or
- * Chapter headings, so its groups have no section.
+ * A group in the sub-navigation, under its heading: a member's You or
+ * Chapter, or the system admin's The app.
  */
 export type FrameGroup = Pick<
   SettingsGroup,
   "label" | "href" | "summary" | "tone" | "pushEndpoints"
 > & {
   slug: string;
-  section?: SettingsGroup["section"];
+  section?: SettingsGroup["section"] | "The app";
   icon: keyof typeof GROUP_ICONS;
 };
 
@@ -91,9 +91,13 @@ const FORM_PAGES: Record<string, string> = {
   "/system/settings/alerts/messages": "Messages",
 };
 
-/** The groups under their headings, You before Chapter, leaving out empty ones. */
+/** A heading's id: "The app" is `settings-the-app`. */
+const sectionId = (section: string) =>
+  `settings-${section.toLowerCase().replaceAll(" ", "-")}`;
+
+/** The groups under their headings, You first, leaving out empty ones. */
 function bySection(groups: FrameGroup[]) {
-  return ([undefined, "You", "Chapter"] as const)
+  return ([undefined, "You", "The app", "Chapter"] as const)
     .map((section) => ({
       section,
       groups: groups.filter((g) => g.section === section),
@@ -218,12 +222,12 @@ export function SettingsList({
       {bySection(all).map(({ section, groups }) => (
         <section
           key={section ?? ""}
-          aria-labelledby={section && `settings-${section}`}
+          aria-labelledby={section && sectionId(section)}
           aria-label={section ? undefined : "Settings"}
         >
           {section && (
             <h2
-              id={`settings-${section}`}
+              id={sectionId(section)}
               className="mt-2 mb-2 text-[0.8125rem] leading-4.5 font-semibold text-fg-muted"
             >
               {section}

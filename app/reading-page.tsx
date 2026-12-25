@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { LogoMark } from "@/components/logo-mark";
+import { PageMark } from "@/components/logo-mark";
 import { readingPage } from "@/lib/reading-page";
 
 // Shared layout for the plain reading pages (About, Privacy notice, Help).
@@ -40,7 +40,7 @@ export function ReadingPage({
           href="/"
           className="flex min-h-11 items-center gap-2 text-base font-semibold"
         >
-          <LogoMark className="size-7" />
+          <PageMark className="size-7" />
           {appName}
         </Link>
         <Link href="/" className="flex min-h-11 items-center text-link">

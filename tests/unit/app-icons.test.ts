@@ -1,4 +1,4 @@
-// The installed app's icons (server/app-icons.tsx): each is a PNG of its size, with the monogram or a logo.
+// The installed app's icons (server/app-icons.tsx): each is a PNG of its size, with the letter mark or a logo.
 
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -6,7 +6,7 @@ import {
   ICONS,
   type IconName,
   logoData,
-  monogramSvg,
+  letterStyle,
 } from "../../server/app-icons.tsx";
 import { resetStorage, setStorage } from "../../server/storage/client.ts";
 
@@ -16,26 +16,35 @@ async function png(response: Response) {
   return { w: b.readUInt32BE(16), h: b.readUInt32BE(20), bytes: b };
 }
 
+const blue = { color: "#003087", letter: "A" };
+
 describe("drawIcon", () => {
   for (const [name, { size }] of Object.entries(ICONS)) {
     it(`draws ${name} as a ${size}px PNG`, async () => {
-      const icon = await png(drawIcon(name as IconName, "#003087", null));
+      const icon = await png(drawIcon(name as IconName, blue, null));
       expect([icon.w, icon.h]).toEqual([size, size]);
     });
   }
 
-  it("fits an uploaded logo instead of the monogram", async () => {
-    const logo = (await png(drawIcon("any-192.png", "#FFC72C", null))).bytes;
+  it("fits an uploaded logo instead of the letter mark", async () => {
+    const gold = { color: "#FFC72C", letter: "A" };
+    const logo = (await png(drawIcon("any-192.png", gold, null))).bytes;
     const src = `data:image/png;base64,${logo.toString("base64")}`;
-    const withLogo = await png(drawIcon("maskable-512.png", "#003087", src));
-    const monogram = await png(drawIcon("maskable-512.png", "#003087", null));
+    const withLogo = await png(drawIcon("maskable-512.png", blue, src));
+    const letter = await png(drawIcon("maskable-512.png", blue, null));
     expect([withLogo.w, withLogo.h]).toEqual([512, 512]);
-    expect(withLogo.bytes.equals(monogram.bytes)).toBe(false);
+    expect(withLogo.bytes.equals(letter.bytes)).toBe(false);
+  });
+
+  it("draws the name's own letter", async () => {
+    const a = await png(drawIcon("any-192.png", blue, null));
+    const z = await png(drawIcon("any-192.png", { ...blue, letter: "Z" }, null));
+    expect(a.bytes.equals(z.bytes)).toBe(false);
   });
 
   it("caches each icon for good, since its address changes with the look", () => {
     expect(
-      drawIcon("favicon-32.png", "#003087", null).headers.get("cache-control"),
+      drawIcon("favicon-32.png", blue, null).headers.get("cache-control"),
     ).toContain("immutable");
   });
 });
@@ -62,11 +71,11 @@ describe("logoData", () => {
     expect(src).toBe(
       `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`,
     );
-    const icon = await png(drawIcon("any-192.png", "#003087", src));
+    const icon = await png(drawIcon("any-192.png", blue, src));
     const blank = await png(
       drawIcon(
         "any-192.png",
-        "#003087",
+        blue,
         src.replace(
           /,.*/,
           `,${Buffer.from(svg.replace("#FF0000", "#FFFFFF")).toString("base64")}`,
@@ -85,20 +94,32 @@ describe("logoData", () => {
   });
 });
 
-describe("monogramSvg", () => {
-  it("picks the monogram color that reads on the chapter color", () => {
-    expect(monogramSvg("any-512.png", "#003087")).toContain('fill="#FFFFFF"');
-    expect(monogramSvg("any-512.png", "#FFC72C")).toContain('fill="#1F2328"');
+describe("letterStyle", () => {
+  it("picks the letter color that reads on the chapter color", () => {
+    expect(letterStyle("any-512.png", "#003087").color).toBe("#FFFFFF");
+    expect(letterStyle("any-512.png", "#FFC72C").color).toBe("#1F2328");
   });
 
   it("draws the monochrome icon white on nothing", () => {
-    const svg = monogramSvg("monochrome-512.png", "#FFC72C");
-    expect(svg).not.toContain("<rect");
-    expect(svg).toContain('fill="#FFFFFF"');
+    expect(letterStyle("monochrome-512.png", "#FFC72C")).toMatchObject({
+      background: "transparent",
+      color: "#FFFFFF",
+    });
   });
 
   it("rounds the any icon's corners and leaves the maskable one square", () => {
-    expect(monogramSvg("any-512.png", "#003087")).toContain('rx="102.4"');
-    expect(monogramSvg("maskable-512.png", "#003087")).toContain('rx="0"');
+    expect(letterStyle("any-512.png", "#003087").borderRadius).toBe(102.4);
+    expect(letterStyle("maskable-512.png", "#003087").borderRadius).toBe(0);
+    expect(letterStyle("favicon-16.png", "#003087").borderRadius).toBe(3);
+  });
+
+  it("sizes the letter at half the icon, 56% on the favicon and page mark, and 11px bold at 16px", () => {
+    expect(letterStyle("any-512.png", "#003087").fontSize).toBe(256);
+    expect(letterStyle("favicon-32.png", "#003087").fontSize).toBeCloseTo(17.92);
+    expect(letterStyle("mark-96.png", "#003087").fontSize).toBeCloseTo(53.76);
+    expect(letterStyle("favicon-16.png", "#003087")).toMatchObject({
+      fontSize: 11,
+      fontWeight: 700,
+    });
   });
 });

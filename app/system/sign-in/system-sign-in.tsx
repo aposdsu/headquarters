@@ -56,7 +56,14 @@ function nextPage(): string {
 // A full load, so the system admin's pages read the new session.
 const open = () => window.location.replace(nextPage());
 
-export function SystemSignIn({ heading }: { heading: string }) {
+export function SystemSignIn({
+  heading,
+  mark,
+}: {
+  heading: React.ReactNode;
+  /** The saved logo mark (SavedMark). */
+  mark: React.ReactNode;
+}) {
   const [step, setStep] = useState<Step>({ name: "password" });
   const [flash, setFlash] = useState<React.ReactNode>();
   const first = useRef(true);
@@ -94,7 +101,7 @@ export function SystemSignIn({ heading }: { heading: string }) {
 
   return (
     <AuthPath value={SYSTEM_AUTH_PATH}>
-      <AuthScreen heading={screen.heading} line={screen.line}>
+      <AuthScreen heading={screen.heading} line={screen.line} mark={mark}>
         {flash && (
           <Flash variant="danger" className="mt-4">
             {flash}
