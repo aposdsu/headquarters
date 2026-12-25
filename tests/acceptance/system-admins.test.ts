@@ -209,6 +209,25 @@ describe("Adding and resetting a system admin", () => {
     const row = (await w.rows()).find((r: { id: string }) => r.id === b);
     expect(row.twoFactorEnabled).toBe(false);
   });
+
+  it("Confirm resetting a system admin from the System admins page writes an audit entry naming who did it and to whom, without the link", async () => {
+    const w = await world();
+    const a = await w.admin("a@example.test");
+    const b = await w.admin("b@example.test");
+    const done = await w.resetSystemAdmin(w.db, a, { id: b });
+    expect(done.ok).toBe(true);
+    const entries = await w.db.select().from(w.s.auditLog);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      actorKind: "system-admin",
+      actorName: "a@example.test",
+      action: "system-admins.reset",
+      recordType: "system-admin",
+      recordId: b,
+      recordName: "b@example.test",
+    });
+    expect(JSON.stringify(entries[0])).not.toContain(done.data.link);
+  });
 });
 
 describe("Who is emailed as a system admin", () => {
