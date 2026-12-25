@@ -40,7 +40,9 @@ describe("lint on several queries at once inside a transaction", () => {
     );
     const found = errors.filter((m) => m.ruleId === "no-restricted-syntax");
     expect(found.length).toBeGreaterThan(0);
-    expect(found[0].message).toMatch(/await .*(one after another|in turn)|one (thing at a time|after another)/i);
+    expect(found[0].message).toMatch(
+      /await .*(one after another|in turn)|one (thing at a time|after another)/i,
+    );
   });
 
   it.each(["allSettled", "race", "any"])(
@@ -56,7 +58,9 @@ describe("lint on several queries at once inside a transaction", () => {
         errors.some(
           (m) =>
             m.ruleId === "no-restricted-syntax" &&
-            /await .*(one after another|in turn)|one (thing at a time|after another)/i.test(m.message),
+            /await .*(one after another|in turn)|one (thing at a time|after another)/i.test(
+              m.message,
+            ),
         ),
       ).toBe(true);
     },
@@ -73,7 +77,9 @@ describe("lint on several queries at once inside a transaction", () => {
       errors.filter(
         (m) =>
           m.ruleId === "no-restricted-syntax" &&
-          /await .*(one after another|in turn)|one (thing at a time|after another)/i.test(m.message),
+          /await .*(one after another|in turn)|one (thing at a time|after another)/i.test(
+            m.message,
+          ),
       ),
     ).toEqual([]);
   });
@@ -89,7 +95,9 @@ describe("lint on several queries at once inside a transaction", () => {
       errors.filter(
         (m) =>
           m.ruleId === "no-restricted-syntax" &&
-          /await .*(one after another|in turn)|one (thing at a time|after another)/i.test(m.message),
+          /await .*(one after another|in turn)|one (thing at a time|after another)/i.test(
+            m.message,
+          ),
       ),
     ).toEqual([]);
   });
@@ -118,7 +126,11 @@ describe("loadAccess inside a transaction", () => {
       .returning();
     const [member] = await db
       .insert(s.members)
-      .values({ firstName: "Gina", lastName: "Rivera", email: "g@example.test" })
+      .values({
+        firstName: "Gina",
+        lastName: "Rivera",
+        email: "g@example.test",
+      })
       .returning();
     const [role] = await db
       .insert(s.roles)
