@@ -6,7 +6,7 @@ import { accounts, members, sessions, signInMethods } from "../db/schema.ts";
 import { queueGoogleCalendarEmail } from "../email/google-calendar.ts";
 import { queueGoogleSignInEmail } from "../email/google-sign-in.ts";
 import { forgetGoogleCalendar } from "../actions/google-calendar.ts";
-import { transactionThenDeliver } from "../jobs/outbox.ts";
+import { queueSideEffect, transactionThenDeliver } from "../jobs/outbox.ts";
 import { CALENDAR_PROVIDER } from "./member-calendar.ts";
 import { ADDING_SCOPE, addingSwitchedOn, granted } from "./member-copies.ts";
 import { SIGN_IN_PROVIDER } from "./sign-in.ts";
@@ -137,14 +137,29 @@ async function forgetCalendar(tx: Database, accountId: string) {
       { id: member.id, accountId },
       { mayReconnect: true },
     );
-  } else {
-    await tx
-      .delete(signInMethods)
-      .where(
-        and(
-          eq(signInMethods.userId, accountId),
-          eq(signInMethods.providerId, CALENDAR_PROVIDER),
-        ),
-      );
+    return;
+  }
+  // An account without a member keeps nothing else of it.
+  const gone = await tx
+    .delete(signInMethods)
+    .where(
+      and(
+        eq(signInMethods.userId, accountId),
+        eq(signInMethods.providerId, CALENDAR_PROVIDER),
+      ),
+    )
+    .returning({
+      id: signInMethods.id,
+      refreshToken: signInMethods.refreshToken,
+      accessToken: signInMethods.accessToken,
+    });
+  for (const connection of gone) {
+    const token = connection.refreshToken ?? connection.accessToken;
+    if (!token) continue;
+    await queueSideEffect(tx, {
+      key: `google-calendar-revoke:${connection.id}`,
+      kind: "google-calendar-revoke",
+      payload: { connectionId: connection.id, token },
+    });
   }
 }
