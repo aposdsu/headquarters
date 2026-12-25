@@ -49,12 +49,10 @@ export function SetUpForm({
   const [checked, setChecked] = useState(false);
   const [failed, setFailed] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const inputs = {
-    firstName: useRef<HTMLInputElement>(null),
-    lastName: useRef<HTMLInputElement>(null),
-    password: useRef<HTMLInputElement>(null),
-    confirm: useRef<HTMLInputElement>(null),
-  };
+  const firstInput = useRef<HTMLInputElement>(null);
+  const lastInput = useRef<HTMLInputElement>(null);
+  const passwordInput = useRef<HTMLInputElement>(null);
+  const confirmInput = useRef<HTMLInputElement>(null);
 
   const change = (next: Fields) => {
     setFields(next);
@@ -67,11 +65,16 @@ export function SetUpForm({
     const found = check(fields);
     setChecked(true);
     setErrors(found);
-    const wrong = (Object.keys(inputs) as (keyof typeof inputs)[]).find(
-      (key) => found[key],
-    );
+    const wrong = (
+      [
+        [found.firstName, firstInput],
+        [found.lastName, lastInput],
+        [found.password, passwordInput],
+        [found.confirm, confirmInput],
+      ] as const
+    ).find(([error]) => error);
     if (wrong) {
-      inputs[wrong].current?.focus();
+      wrong[1].current?.focus();
       return;
     }
     setBusy(true);
@@ -132,8 +135,8 @@ export function SetUpForm({
             values={fields}
             errors={errors}
             onChange={(next) => change({ ...fields, ...next })}
-            firstRef={inputs.firstName}
-            lastRef={inputs.lastName}
+            firstRef={firstInput}
+            lastRef={lastInput}
           />
           <p className={cn("text-fg-muted", TYPE.small)}>
             Other system admins see it, and so does the audit log next to what
@@ -149,7 +152,7 @@ export function SetUpForm({
           {(props) => (
             <input
               {...props}
-              ref={inputs.password}
+              ref={passwordInput}
               type="password"
               autoComplete="new-password"
               value={fields.password}
@@ -166,7 +169,7 @@ export function SetUpForm({
           {(props) => (
             <input
               {...props}
-              ref={inputs.confirm}
+              ref={confirmInput}
               type="password"
               autoComplete="new-password"
               value={fields.confirm}

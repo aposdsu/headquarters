@@ -71,6 +71,10 @@ const NOT_A_MEMBER: Record<
 };
 const box = "overflow-hidden rounded-md border border-border-default bg-canvas";
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+/** A named system admin's phone row starts the sentence its summary ends. */
+const continuesSentence = (who: Row["who"]) =>
+  who.kind === "system-admin" && Boolean(who.name);
 
 function Who({ who, size }: { who: Row["who"]; size: 24 | 32 }) {
   if (who.kind === "member") {
@@ -320,7 +324,7 @@ export function AuditView({
                     <Who who={r.who} size={32} />
                   </span>
                   <span className="mt-1 block">
-                    {r.summary}{" "}
+                    {continuesSentence(r.who) ? lower(r.summary) : r.summary}{" "}
                     <span className="font-semibold">{r.recordName}</span>
                   </span>
                   <span className={cn("mt-1 block text-fg-muted", TYPE.small)}>
