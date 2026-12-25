@@ -183,7 +183,7 @@ const copyReported = defineRead({
   feature: FEATURE,
   run: async ({ db, actor, input }) => {
     const sent = await sentAlready(db, actor.memberId, input);
-    if (sent) return { sent, messages: [] };
+    if (sent) return { sent, messages: [], photoId: null };
     const [place] = await db
       .select({ id: chatMembers.id })
       .from(chatMembers)
@@ -199,6 +199,7 @@ const copyReported = defineRead({
       input.messageId === null
         ? await groupDetails(db, actor.memberId, input.chatId)
         : null;
+    const photoId = details?.photo?.value ?? null;
     const { found, messages } = await ask(
       "report",
       input.chatId,
@@ -206,23 +207,27 @@ const copyReported = defineRead({
         reportId: input.id,
         messageId: input.messageId,
         reporterId: actor.memberId,
-        photoId: details?.photo?.value ?? null,
+        photoId,
       },
       NOT_SENT,
     );
     if (!found) throw new NotFound("That message");
-    if (input.messageId === null) return { sent: null, messages: [] };
+    if (input.messageId === null) return { sent: null, messages: [], photoId };
     const reported = messages.at(-1);
     if (reported?.id !== input.messageId) throw new InvalidInput("", NOT_SENT);
     // Nobody reports themselves.
     if (reported.from === actor.memberId) throw new NotFound("That message");
-    return { sent: null, messages };
+    return { sent: null, messages, photoId: null };
   },
 });
 
 const saveReport = defineAction({
   name: "messages.report",
-  input: reportInput.extend({ messages: z.array(reportedMessage).max(11) }),
+  input: reportInput.extend({
+    messages: z.array(reportedMessage).max(11),
+    /** The group photo the service copied, from the step before. */
+    photoId: z.string().nullable(),
+  }),
   permission: "any-member",
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
@@ -231,6 +236,9 @@ const saveReport = defineAction({
       ? await groupDetails(tx, actor.memberId, input.chatId)
       : null;
     if (group && !details) throw new NotFound("That group");
+    // A photo changed since the copy was made would show as unavailable.
+    if (details?.photo && details.photo.value !== input.photoId)
+      delete details.photo;
     const report = tx
       .insert(messageReports)
       .values({
@@ -272,9 +280,9 @@ export const reportMessage: Action<{ id: string; existing: boolean }> = async (
 ) => {
   const copied = await copyReported(db, actor, input);
   if (!copied.ok) return copied;
-  const { sent, messages } = copied.data;
+  const { sent, messages, photoId } = copied.data;
   if (sent) return { ok: true, data: sent };
-  return saveReport(db, actor, { ...(input as object), messages });
+  return saveReport(db, actor, { ...(input as object), messages, photoId });
 };
 
 // ---- What the executive board and admins do ----
