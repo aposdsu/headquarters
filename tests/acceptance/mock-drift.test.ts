@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 
-// #824: the weekly check of what HQ relies on against what each service
+// The weekly check of what HQ relies on against what each service
 // publishes. Run offline: descriptions come from a folder, never the network.
 
 const folders: string[] = [];
@@ -483,4 +483,48 @@ test("Confirm a service with no description is due for a reread after its set ti
   const notYet = reread("2026-12-01", 90, "2026-12-24");
   expect(notYet.report!.rereads).toEqual([]);
   expect(notYet.report!.tickets).toEqual([]);
+});
+
+test("Confirm an error status HQ handles is found missing from an OpenAPI description, and kinds that list no errors ignore it", () => {
+  const ok = run({
+    manifest: manifestFor([gmailRelies, { ...githubRelies, errors: ["201"] }]),
+    descriptions: same,
+  });
+  expect(ok.report!.findings).toEqual([]);
+
+  const missing = run({
+    manifest: manifestFor([
+      gmailRelies,
+      { ...githubRelies, errors: ["201", "422"] },
+    ]),
+    descriptions: same,
+  });
+  expect(missing.report!.findings).toHaveLength(1);
+  expect(missing.report!.findings[0].service).toBe("github");
+  expect(missing.report!.findings[0].what).toContain("422");
+  expect(missing.report!.findings[0].what).toContain(
+    "/repos/{owner}/{repo}/issues",
+  );
+
+  const discoveryWithErrors = run({
+    manifest: manifestFor([{ ...gmailRelies, errors: ["404", "429"] }]),
+    descriptions: same,
+  });
+  expect(discoveryWithErrors.report!.findings).toEqual([]);
+});
+
+test("Confirm a page with no Last checked line is due for a reread today", () => {
+  const { report } = run({
+    manifest: {
+      services: [],
+      rereads: [
+        { name: "helper", page: "docs/services/helper.md", everyDays: 90 },
+      ],
+    },
+    files: { "docs/services/helper.md": "# Helper\n\nNo date here.\n" },
+    today: "2026-12-24",
+  });
+  expect(report!.rereads).toHaveLength(1);
+  expect(report!.rereads[0].service).toBe("helper");
+  expect(report!.rereads[0].dueSince).toBe("2026-12-24");
 });
