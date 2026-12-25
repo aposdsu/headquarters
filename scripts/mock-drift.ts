@@ -205,6 +205,17 @@ function findRequest(
   return null;
 }
 
+/** Every key of an example as a dotted name, objects inside lists included. */
+function keyPaths(value: Json, prefix = ""): string[] {
+  if (Array.isArray(value))
+    return [...new Set(value.flatMap((item) => keyPaths(item, prefix)))];
+  if (!value || typeof value !== "object") return [];
+  return Object.entries<Json>(value).flatMap(([key, child]) => {
+    const name = prefix ? `${prefix}.${key}` : key;
+    return [name, ...keyPaths(child, name)];
+  });
+}
+
 function checkService(service: Service, doc: Json, root: string): string[] {
   const { kind } = service.description;
   const found: string[] = [];
@@ -247,7 +258,7 @@ function checkService(service: Service, doc: Json, root: string): string[] {
       );
       for (const part of need.exampleAt?.split(".").filter(Boolean) ?? [])
         example = example?.[part];
-      for (const key of Object.keys(example ?? {}))
+      for (const key of keyPaths(example))
         if (!request.reads(key))
           found.push(
             `the example \`${need.example}\` has \`${key}\`, which the answer to \`${label}\` no longer has`,
