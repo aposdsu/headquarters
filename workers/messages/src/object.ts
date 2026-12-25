@@ -100,6 +100,12 @@ const KEEPS_READS = new Set<string>([
   "newer",
   "read",
   "visible",
+  "typing",
+  "search",
+  "voters",
+  "links",
+  "media",
+  "read-link",
 ]);
 
 /** Every chat in the chapter. There's one of these, named "chapter". */
@@ -328,7 +334,7 @@ export class ChapterMessages extends DurableObject<Env> {
    */
   private writeReads(only?: string): void {
     if (only === undefined) {
-      clearTimeout(this.writeTimer);
+      clearTimeout(this.writeTimer ?? null);
       this.writeTimer = undefined;
     }
     if (!this.unwritten.waiting) return;

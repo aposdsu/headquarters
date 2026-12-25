@@ -37,9 +37,8 @@ export class Unwritten {
     const moves = [...this.moves.values()].filter(
       ({ member }) => only === undefined || member === only,
     );
-    for (const { member, chat } of moves)
-      this.moves.delete(`${member}\0${chat}`);
-    for (const { member, chat, n, archivedN } of moves)
+    // Each leaves memory only once it's written, so one that fails keeps the rest.
+    for (const { member, chat, n, archivedN } of moves) {
       this.sql.exec(
         `UPDATE seats SET read_n = ?1, marked_unread = 0, archived_n = ?2,
            push_step = 0
@@ -51,6 +50,8 @@ export class Unwritten {
         member,
         chat,
       );
+      this.moves.delete(`${member}\0${chat}`);
+    }
   }
 }
 

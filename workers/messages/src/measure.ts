@@ -16,6 +16,7 @@ export type Where =
   | "send to a connection"
   | "close a connection"
   | "tell that a connection closed"
+  | "keep how far people have read"
   | "keep the counts of a connection"
   | "alarm"
   | "work on files"
