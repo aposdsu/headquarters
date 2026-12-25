@@ -3568,14 +3568,29 @@ A part that answers none of these is left out. A new part says in this file whic
 - **"Your name"** once, after signing in, for a system admin added before names were asked: "System admins now show by name, so others know who changed what. You'll only be asked once.", "First name", "Last name", a full-width green "Continue". Until they answer, the System admins page and history show their email.
 - **The very first system admin** is still made with the recovery command, since there's nobody to add them (the README's Recovering the system admin login). With no system admin able to sign in, the same command recovers the login.
 
-**Services** (`/system/services`; settings-form width): every service the app runs on. A system admin comes here to fix something, to check whether the fault is the service's own, or to hand the app over, so each row answers all three.
-- **Lead:** "What the app runs on, and the account that opens each one. The passwords are in the chapter's password manager, never here."
-- **Four boxes:** Running the app (Vercel, Neon, Upstash QStash), Domain, files and messages (the domain, then Cloudflare), Google (Google Workspace, Google Cloud, Google Search Console), Code and errors (GitHub, PostHog). The ones that stop the app come first.
-- **A row:** the service's name in item title type, what it does for the app, then "If it's down:" and what stops, both in small `fg-muted`: "Starts background jobs, such as reminders, on time.", "If it's down: reminders and other timed work run late." Then three links in small type, 16px apart (44px tall on phones and tablets), each opening in a new tab and read out with the service's name: **Dashboard**, where it's fixed; **Status**, the service's own page for whether it's down for everyone; and **Guide**, how the app uses it. One with no status page leaves that link out.
-- **The account** (Kingsley, 2026-12-25), under what stops: "Account: **services@app.aposdsu.org** · Edit", with "Also has access: …" in `fg-muted` when someone else can get in. Without it, the first thing a new system admin does in an emergency is guess which login to use. None entered: "Account: not recorded" in `attention-fg`, since that's a gap to close before handover.
-  - **"Edit"** opens "Account for Vercel" (a sheet on phones): "Account" ("The email that signs in to it. Never its password.") and "Others with access" (Optional, "So someone can still get in if the main account can't."), green "Save". It's edited here because it changes at every handover, and it's recorded in Logs.
-- **The domain** has its own row, since losing it takes the app and the chapter's email down together: "Domain (aposdsu.org)", with where it's registered and the date it's paid until.
-- A service added to the app gets its row here in the same change. The code's address comes from the app's settings, since each chapter runs its own copy.
+**Services** (`/system/services`): one place to see every service the app runs on, so nobody signs in to ten dashboards to find out which one is the trouble (Kingsley, 2026-12-25).
+- **Header:** "Services", "Everything the app runs on, checked at 9:41 AM. The passwords are in the chapter's password manager, never here." and "Refresh", as System's.
+- **A table on desktop,** one line a service: **Service**, **Status**, **Usage** (the one number that matters most: "71.3 of 100 hours", in `danger-fg` 600 when it's running out), **Latest activity**, **Time** and **Account**. The ones that stop the app come first: Vercel, Neon, Upstash QStash, the domain, Cloudflare, Google Workspace, Google Cloud, Google Search Console, GitHub, PostHog. A cell with nothing to say is blank. A row opens the service's page.
+- **Tablets and phones:** boxes of rows (Running the app; Domain, files and messages; Google; Code and errors): the name, the number, what it does, and a label only when something is wrong.
+- **Status:** "Working" in plain `fg-muted`; "Problem", an attention label, when the service's own status page reports one; "Didn't answer", a danger label, when it didn't answer us. Only trouble has a color.
+
+**A service's page** (`/system/services/neon`; back "Services"): the detail page, two columns on desktop.
+- **Header:** its name, what it does for the app, when it was checked, and "Refresh".
+- **Left: "Usage",** each number against its limit with a bar, or alone when it has none; then **what it did lately** under the service's own word (Vercel "Deployments", Neon "Operations", QStash "Deliveries", Cloudflare "Account changes", GitHub "Runs"), newest first, with a label only on what failed.
+- **PostHog** starts with "People a day", a bar a day for 13 days with its number over it, then "Most opened pages, last 7 days". Counts only, never names.
+- **Right: "Details":** Status, "If it's down" and what stops, **Account** with "Edit" and "Also has access: …", **Source** (where the numbers come from), then the links **Dashboard**, **Status page** and **Guide**, each in a new tab. What the app can't show or change is one press away.
+- **The account** is there because the first thing a new system admin does in an emergency is guess which login to use. "Not recorded" in `attention-fg` marks a gap to close before handover. "Edit" opens "Account for Vercel" (a sheet on phones): "Account" ("The email that signs in to it. Never its password.") and "Others with access" (Optional, "So someone can still get in if the main account can't."), green "Save". It changes at every handover, so it's edited here, and recorded in Logs.
+- **The domain** has its own row, since losing it takes the app and the chapter's email down together: the date it's paid until, and whether it renews by itself.
+- **A service that reports a problem:** an attention flash, "Cloudflare reports a problem.", "It may not affect the app." and a link to its status page.
+- **No numbers to read:** "This service has no numbers the app can read. Its dashboard has more."
+- **Didn't answer:** the last numbers go, with "Neon didn't answer. The rest of this page still works." and "Try again". One service failing never empties the others.
+- **No key yet** (a new copy of the app): "The app has no key to read Neon yet." and a link to the guide that says how to make one.
+
+**Rules for both**
+- **Read only.** Nothing here changes a service, and each key can only read wherever the service offers that. A stolen system admin login must not be able to switch off the database.
+- **Read when the page opens and on Refresh,** never on a timer, and kept for 5 minutes, so looking doesn't use up the limits it shows or wake the database.
+- **No service's own dashboard is embedded.** PostHog's can be, but on the free plan its link opens for anyone who has it, and ten different-looking frames answer nothing at a glance.
+- A service added to the app gets its row and page here in the same change. The code's address comes from the app's settings, since each chapter runs its own copy.
 
 **Logs** (`/system/logs`, `scroll-text`): everything the app records, in one place, for system admins.
 

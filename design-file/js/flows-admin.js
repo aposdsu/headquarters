@@ -393,7 +393,8 @@
         { label: 'From the problem', steps: [
           st('sam', { page: 'system' }, 'System', 'Database hours run out Mar 24, and who it affects.', 'Taps <b>Open Neon</b>: Neon opens in a new tab', 'Open Neon', SA)] },
         { label: 'When System shows none', steps: [
-          st('sam', { page: 'services' }, 'Services', 'What each service does, and what stops without it.', 'Taps <b>Status</b>: the service’s own status page opens', 'Status', SA),
+          st('sam', { page: 'services' }, 'Services', 'Every service’s status, usage and latest activity.', 'Taps <b>Cloudflare</b>', null, SA),
+          st('sam', { page: 'svc.cloudflare' }, 'Cloudflare', 'Its numbers, what happened there lately, what stops without it, and which account opens it.', null, null, SA),
           st('sam', { page: 'log', rs: { audit: { tab: 'errors', overlay: 'entry', sel: 0 } } }, 'Logs, Errors', 'What went wrong, how often, and what changed just before it started.', 'Fixes it, then taps <b>Mark as fixed</b>', 'Mark as fixed', SA),
           st('sam', { page: 'help' }, 'Help', 'Common jobs, then the documentation for when something breaks.', null, null, SA)] }
       ] },

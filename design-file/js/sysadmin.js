@@ -648,8 +648,8 @@
       ['Neon', 'The database: members, events, money, every record.', 'nobody can use the app.', 'https://console.neon.tech', 'https://neonstatus.com', 'docs/services/neon.md', SVC],
       ['Upstash QStash', 'Starts background jobs, such as reminders, on time.', 'reminders and other timed work run late.', 'https://console.upstash.com/qstash', 'https://status.upstash.com', 'docs/services/qstash.md', SVC]]],
     ['Domain, files and messages', [
-      ['Domain (aposdsu.org)', 'The app’s web address, and the chapter’s email addresses. Registered at Cloudflare and paid until May 24, 2029.', 'nobody can reach the app, and email to the chapter stops.', 'https://dash.cloudflare.com/?to=/:account/domains', 'https://www.cloudflarestatus.com', 'docs/accounts.md', ''],
-      ['Cloudflare', 'Keeps photos, uploads and backups, and carries private messages. Its dashboard also counts messages’ run time and storage, which the app can’t read.', 'photos and files don’t load, and private messages stop.', 'https://dash.cloudflare.com', 'https://www.cloudflarestatus.com', 'docs/services/r2.md', SVC, 'morgan.ellis@example.com']]],
+      ['aposdsu.org', 'The domain: the app’s web address, and the chapter’s email addresses. Registered at Cloudflare and paid until May 24, 2029.', 'nobody can reach the app, and email to the chapter stops.', 'https://dash.cloudflare.com/?to=/:account/domains', 'https://www.cloudflarestatus.com', 'docs/accounts.md', ''],
+      ['Cloudflare', 'Keeps photos, uploads and backups, and carries private messages.', 'photos and files don’t load, and private messages stop.', 'https://dash.cloudflare.com', 'https://www.cloudflarestatus.com', 'docs/services/r2.md', SVC, 'morgan.ellis@example.com']]],
     ['Google', [
       ['Google Workspace', 'Holds the accounts the app uses for email, calendars and shared files.', 'emails and calendar changes wait, and shared files can’t be uploaded.', 'https://admin.google.com', 'https://www.google.com/appsstatus/dashboard/', 'docs/services/gmail.md', ''],
       ['Google Cloud', 'Lets the app use Gmail, Calendar, Drive and Google sign-in.', 'the same, and nobody can sign in with Google. Passwords still work.', 'https://console.cloud.google.com', 'https://status.cloud.google.com', 'docs/services/google-sign-in.md', SVC, 'morgan.ellis@aposdsu.org'],
@@ -659,14 +659,51 @@
       ['PostHog', 'Records errors and how members use the app.', 'members notice nothing, but new errors aren’t recorded.', 'https://us.posthog.com', 'https://www.posthogstatus.com', 'docs/services/posthog.md', SVC, 'morgan.ellis@example.com']]]
   ];
   function out(t, href, aria) { return '<a href="' + href + '" target="_blank" rel="noopener" aria-label="' + esc(aria || t) + ', opens in a new tab">' + t + '</a>'; }
+  /* Each service's live side, read from its own API when the page opens and on Refresh: [key, status, the figure that matters most, latest activity, its time].
+     n: numbers [name, figure, percent of a limit or null, note]. a: activity [status, what, time, detail]. chart: days of use. */
+  var LIVE = {
+    'Vercel': { k: 'vercel', s: 'Working', fig: 'Version from Mar 14, 4:58 PM', last: 'New version live', at: 'Mar 14, 4:58 PM', n: [['Live version', 'Mar 14, 4:58 PM', null, 'Commit f499f54']], at2: 'Deployments', a: [['Done', 'New version live', 'Mar 14, 4:58 PM', 'f499f54'], ['Done', 'New version live', 'Mar 11, 2:10 PM', '171ea61'], ['Failed', 'New version didn’t build', 'Mar 11, 1:52 PM', '3afab98'], ['Done', 'New version live', 'Mar 9, 10:20 AM', '9e03fd4']], src: 'GitHub’s record of each deployment. Vercel’s own dashboard has the day’s count and the last hour of logs' },
+    'Neon': { k: 'neon', s: 'Working', fig: '71.3 of 100 hours', bad: true, last: 'Database woke', at: 'Mar 15, 9:40 AM', n: [['Database hours', '71.3 of 100', 71, 'Runs out Mar 24 at this pace.', true], ['Data transfer', '1.2 of 5 GB', 24, 'Resets Apr 1'], ['Storage', '0.31 of 1 GB', 31, '']], at2: 'Operations', a: [['Done', 'Database woke', 'Mar 15, 9:40 AM', '0.4 seconds'], ['Done', 'Database slept', 'Mar 15, 9:21 AM', ''], ['Done', 'Database woke', 'Mar 15, 9:05 AM', '0.5 seconds']], src: 'Neon’s API' },
+    'Upstash QStash': { k: 'qstash', s: 'Working', fig: '46 of 1,000 messages today', last: 'Delivered', at: 'Mar 15, 9:30 AM', n: [['Messages today', '46 of 1,000', 5, 'Starts again at midnight UTC'], ['Undelivered', '1', null, 'Kept for 3 days']], at2: 'Deliveries', a: [['Done', 'Deliver waiting work', 'Mar 15, 9:30 AM', '1 try'], ['Failed', 'Deliver waiting work', 'Mar 14, 6:05 PM', '3 tries'], ['Done', 'Daily check', 'Mar 14, 6:00 AM', '1 try']], src: 'Upstash’s API, which keeps 3 days' },
+    'aposdsu.org': { k: 'domain', s: 'Working', fig: 'Paid until May 24, 2029', last: '', at: '', n: [['Paid until', 'May 24, 2029', null, ''], ['Automatic renewal', 'On', null, '']], at2: '', a: [], src: 'Cloudflare’s API' },
+    'Cloudflare': { k: 'cloudflare', s: 'Problem', fig: '0.6 of 10 GB stored', last: 'Token created', at: 'Mar 12, 1:15 PM', n: [['Files stored', '0.6 of 10 GB', 6, 'Backups aren’t counted'], ['Message requests today', '2,310 of 100,000', 2, ''], ['Rows written today', '1,904 of 100,000', 2, ''], ['Message errors today', '0', null, '']], at2: 'Account changes', a: [['Done', 'Token created', 'Mar 12, 1:15 PM', 'services@app.aposdsu.org'], ['Done', 'Bucket settings changed', 'Mar 2, 11:08 AM', 'services@app.aposdsu.org']], src: 'Cloudflare’s API' },
+    'Google Workspace': { k: 'workspace', s: 'Working', fig: '120 of 2,000 emails today', last: 'Email sent', at: 'Mar 15, 9:38 AM', n: [['Emails today', '120 of 2,000', 6, 'Counted since midnight'], ['Sending account', 'Working', null, 'notifications@app.aposdsu.org'], ['Calendar account', 'Working', null, 'calendar@app.aposdsu.org'], ['Files account', 'Working', null, 'files@app.aposdsu.org']], at2: '', a: [], src: 'The app’s own records, and a check of each account' },
+    'Google Cloud': { k: 'gcloud', s: 'Working', fig: '', last: '', at: '', n: [], at2: '', a: [], src: 'Google’s status page' },
+    'Google Search Console': { k: 'console', s: '', fig: '', last: '', at: '', n: [], at2: '', a: [], src: '' },
+    'GitHub': { k: 'github', s: 'Working', fig: '2 open bug reports', last: 'Backup finished', at: 'Mar 15, 3:04 AM', n: [['Last backup', '6 hours ago', null, '182 MB'], ['Open bug reports', '2', null, '']], at2: 'Runs', a: [['Done', 'Nightly backup', 'Mar 15, 3:04 AM', '4 minutes'], ['Done', 'Nightly backup', 'Mar 14, 3:04 AM', '4 minutes'], ['Failed', 'Tests', 'Mar 13, 8:47 PM', '11 minutes']], src: 'GitHub’s API' },
+    'PostHog': { k: 'posthog', s: 'Working', fig: '41 people yesterday', last: 'Error recorded', at: 'Mar 15, 8:51 AM', n: [['People yesterday', '41', null, 'Of 212 members'], ['People this week', '96', null, ''], ['Errors this month', '23 of 100,000', 1, '']], chart: [['Mar 2', 22], ['Mar 3', 31], ['Mar 4', 28], ['Mar 5', 35], ['Mar 6', 19], ['Mar 7', 14], ['Mar 8', 26], ['Mar 9', 38], ['Mar 10', 33], ['Mar 11', 30], ['Mar 12', 44], ['Mar 13', 27], ['Mar 14', 41]], at2: 'Most opened pages, last 7 days', a: [['', 'Events', '', '412 visits'], ['', 'Home', '', '388 visits'], ['', 'My progress', '', '141 visits'], ['', 'Members', '', '96 visits']], src: 'PostHog’s API. Counts only: it never says who' }
+  };
+  var SVCS = {}; SERVICES.forEach(function (g) { g[1].forEach(function (x) { SVCS[LIVE[x[0]].k] = x; }); });
+  function svcSt(s) { return s === 'Working' || s === 'Done' ? '<span class="muted">' + s + '</span>' : s ? U.lbl(/^(Failed|Didn’t answer)$/.test(s) ? 'danger' : 'attention', s) : ''; }
+  function svcLinks(x) { return out('Dashboard', x[3], x[0] + ' dashboard') + (x[4] ? out('Status page', x[4], x[0] + ' status page') : '') + out('Guide', DOC + x[5], x[0] + ' guide'); }
+  function svcAcct(x) { return (x[6] ? '<b>' + x[6] + '</b>' : '<span class="ad-attn">Not recorded</span>') + ' · <a href="#" data-act="sa:ov:svcacct:' + x[0] + '" aria-label="Edit the account for ' + x[0] + '">Edit</a>' + (x[7] ? '<div class="muted">Also has access: ' + x[7] + '</div>' : ''); }
+  function svcHead(ctx, title, sub, r) {
+    var b = isP(ctx) ? U.btn('', { v: 'icon', icon: 'rotate-ccw', aria: 'Refresh', size: 'lg', loading: r.reading, act: 'sa:refresh' }) : U.btn('Refresh', { size: 'lg', icon: 'rotate-ccw', loading: r.reading, loadingText: 'Refreshing…', act: 'sa:refresh' });
+    return '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">' + esc(title) + '</h1><div class="ph-sub">' + sub + '</div></div>' + b + '</div>';
+  }
   function services(ctx) {
-    var lead = 'What the app runs on, and the account that opens each one. The passwords are in the chapter’s password manager, never here.', r = R();
-    return wrap(ctx, { width: 'form', overlay: r.overlay === 'svcacct' ? accountDlg(ctx, r.who) : '', body: head(ctx, 'Services', lead) + SERVICES.map(function (g) {
-      return U.box({ title: g[0], body: g[1].map(function (x) {
-        return '<div class="row sam-svc"><div class="row-main"><h3 class="row-title">' + x[0] + '</h3><div class="row-meta">' + x[1] + '</div><div class="row-meta">If it’s down: ' + x[2] + '</div><div class="sam-acct t-small">' + (x[6] ? 'Account: <b>' + x[6] + '</b>' + (x[7] ? '<span class="muted"> · Also has access: ' + x[7] + '</span>' : '') : '<span class="ad-attn">Account: not recorded</span>') + ' · <a href="#" data-act="sa:ov:svcacct:' + x[0] + '" aria-label="Edit the account for ' + x[0] + '">Edit</a></div>' +
-          '<div class="sam-svcl t-small">' + out('Dashboard', x[3], x[0] + ' dashboard') + (x[4] ? out('Status', x[4], x[0] + ' status') : '') + out('Guide', DOC + x[5], x[0] + ' guide') + '</div></div></div>';
-      }).join('') });
-    }).join(gap) }, 'sam:services');
+    var r = R(), h = svcHead(ctx, 'Services', 'Everything the app runs on, checked at ' + (r.readAt || '9:41 AM') + '. The passwords are in the chapter’s password manager, never here.', r), all = [].concat.apply([], SERVICES.map(function (g) { return g[1]; }));
+    var ov = r.overlay === 'svcacct' ? accountDlg(ctx, r.who) : '';
+    if (!isD(ctx)) return wrap(ctx, { overlay: ov, body: h + SERVICES.map(function (g) { return U.box({ title: g[0], body: g[1].map(function (x) { var l = LIVE[x[0]]; return U.row({ title: x[0], meta: (l.fig ? '<span' + (l.bad ? ' class="ad-bad"' : '') + '>' + l.fig + '</span><br>' : '') + x[1], right: l.s === 'Working' ? '' : svcSt(l.s), link: true, go: 'sam:svc.' + l.k }); }).join('') }); }).join(gap) }, 'sam:services');
+    return wrap(ctx, { width: 'wide', overlay: ov, body: h + U.box({ body: '<div class="tbl-wrap"><table class="tbl au-tbl sam-svct"><thead><tr><th style="width:186px">Service</th><th style="width:96px">Status</th><th style="width:216px">Usage</th><th style="width:134px">Latest activity</th><th style="width:150px">Time</th><th>Account</th></tr></thead><tbody>' + all.map(function (x) {
+      var l = LIVE[x[0]], go = 'go:sam:svc.' + l.k;
+      return '<tr class="link" data-act="' + go + '"><td><a href="#" class="au-open" data-act="' + go + '"><b>' + x[0] + '</b></a></td><td>' + svcSt(l.s) + '</td><td' + (l.bad ? ' class="ad-bad"' : '') + '>' + l.fig + '</td><td>' + l.last + '</td><td class="tnum">' + l.at + '</td><td title="' + (x[6] || '') + '">' + (x[6] || '<span class="ad-attn">Not recorded</span>') + '</td></tr>';
+    }).join('') + '</tbody></table></div>' }) }, 'sam:services');
+  }
+  // One service: how it's doing, what it did lately, and what someone needs when it breaks.
+  function service(ctx, key) {
+    var r = R(), x = SVCS[key]; if (!x) return services(ctx);
+    var l = LIVE[x[0]], fact = function (k, v) { return '<div class="sum-row"><span class="k">' + k + '</span><span class="au-fv">' + v + '</span></div>'; };
+    var nums = l.n.length ? U.box({ title: 'Usage', body: l.n.map(function (m) {
+      return '<div class="row" style="display:block"><div class="prog-top"><span class="row-title">' + m[0] + '</span><span class="tnum' + (m[4] ? ' ad-bad' : '') + '">' + m[1] + '</span></div>' + (m[2] != null ? '<div class="pbar meter" role="meter" aria-valuenow="' + m[2] + '" aria-valuemin="0" aria-valuemax="100" aria-label="' + m[0] + '" aria-valuetext="' + m[1] + '"><i style="width:' + Math.max(m[2], 1) + '%' + (m[4] ? ';background:var(--danger-emphasis,#cf222e)' : '') + '"></i></div>' : '') + (m[3] ? '<div class="row-meta">' + m[3] + '</div>' : '') + '</div>'; }).join('') }) : '';
+    var max = l.chart ? Math.max.apply(null, l.chart.map(function (c) { return c[1]; })) : 0;
+    var chart = l.chart ? U.box({ title: 'People a day', aside: 'Last 13 days', body: '<div class="sam-bars" role="img" aria-label="People a day, from 14 to 44, 41 yesterday">' + l.chart.map(function (c) { return '<span title="' + c[0] + ': ' + c[1] + ' people"><em>' + c[1] + '</em><i style="height:' + Math.round(c[1] / max * 96) + 'px"></i></span>'; }).join('') + '</div><div class="sam-barx t-small muted"><span>' + l.chart[0][0] + '</span><span>' + l.chart[l.chart.length - 1][0] + '</span></div>' }) + gap : '';
+    var act = l.a.length ? U.box({ title: l.at2, body: l.a.map(function (a) { return U.row({ title: a[1], meta: [a[2], a[3]].filter(Boolean).join(' · '), right: a[0] === 'Done' ? '' : svcSt(a[0]) }); }).join('') }) : '';
+    var none = !nums && !act ? U.box({ body: U.emptyRow(l.s ? 'This service has no numbers the app can read. Its dashboard has more.' : 'Nothing to watch here. It only proves who owns the domain.') }) : '';
+    var left = chart + nums + (nums && act ? gap : '') + act + none;
+    var side = U.box({ title: 'Details', body: (l.s ? fact('Status', svcSt(l.s)) : '') + '<div class="row" style="display:block"><div class="row-meta">If it’s down</div><div class="t-small">' + x[2].charAt(0).toUpperCase() + x[2].slice(1) + '</div></div><div class="row" style="display:block"><div class="row-meta">Account</div><div class="t-small sam-acct">' + svcAcct(x) + '</div></div>' + (l.src ? '<div class="row" style="display:block"><div class="row-meta">Source</div><div class="t-small">' + l.src + '.</div></div>' : '') + '<div class="row"><div class="sam-svcl t-small" style="margin-top:0">' + svcLinks(x) + '</div></div>' });
+    var warn = l.s === 'Problem' ? U.flash('attention', x[0] + ' reports a problem.', 'It may not affect the app. ' + out('Read it on their status page', x[4], x[0] + ' status page')) + '<div style="height:16px"></div>' : '';
+    return wrap(ctx, { back: 'Services', backGo: 'sam:services', overlay: r.overlay === 'svcacct' ? accountDlg(ctx, r.who) : '', body: svcHead(ctx, x[0], x[1] + ' Checked at ' + (r.readAt || '9:41 AM') + '.', r) + warn + (isD(ctx) ? '<div class="ad-syscols"><div>' + left + '</div>' + side + '</div>' : left + gap + side) }, 'sam:services');
   }
   // Who can open a service changes at every handover, so it's edited here rather than in the code.
   function accountDlg(ctx, name) {
@@ -749,6 +786,7 @@
   };
   function page(ctx, r, pg) {
     pg = pg || 'system';
+    if (pg.indexOf('svc.') === 0) return service(ctx, pg.slice(4));
     if (pg.indexOf('sw.') === 0) return BY[pg.slice(3)] ? swPage(ctx, r, pg.slice(3)) : switches(ctx, r);
     switch (pg) {
       case 'system': return system(ctx, r);
@@ -862,6 +900,7 @@
     '.app-ui .sam-letter{display:inline-flex;align-items:center;justify-content:center;width:var(--s);height:var(--s);color:#fff;font-weight:600;line-height:1;background:var(--chapter,#003087);border-radius:calc(var(--s)*0.21)}',
     '.app-ui .sam-logo{display:inline-flex;flex:none;width:var(--s);height:var(--s)}.app-ui .sam-logo svg,.app-ui .sam-logo>*{width:100%;height:100%}',
     '.app-ui .ad-clear{display:flex;gap:8px;align-items:flex-start}.app-ui .ad-clear>svg{color:var(--success-fg);margin-top:2px;flex:none}.app-ui .ad-look li+li{margin-top:12px}.app-ui .ad-broken{margin-bottom:24px}',
+    '.app-ui .sam-bars{display:flex;align-items:flex-end;gap:8px;padding:16px 16px 0}.app-ui .sam-bars span{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px}.app-ui .sam-bars i{width:100%;max-width:32px;background:var(--accent-emphasis,#0969da);border-radius:4px 4px 0 0}.app-ui .sam-bars em{font-style:normal;font-size:12px;color:var(--fg-muted)}.app-ui .sam-barx{display:flex;justify-content:space-between;padding:4px 16px 16px}',
     '.app-ui .sam-acct{margin-top:4px;overflow-wrap:anywhere}',
     '.app-ui .sam-svcl{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:8px}.app-ui.sz-phone .sam-svcl a,.app-ui.sz-tablet .sam-svcl a{display:inline-flex;align-items:center;min-height:44px}.app-ui.sz-phone .sam-svcl,.app-ui.sz-tablet .sam-svcl{margin-top:0}',
     '.app-ui .sam-rt{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}',
@@ -891,7 +930,7 @@
   ].join('\n');
   document.head.appendChild(css);
 
-  var PAGES = ['signin', 'setup', 'askname', 'system', 'files', 'admins', 'sysadmins', 'switches', 'log', 'settings', 'set.account', 'set.password', 'set.tf', 'set.codes', 'set.name', 'set.alerts', 'set.uploads', 'set.tsrules', 'set.messages', 'services', 'help'].concat(SW.map(function (s) { return 'sw.' + s[0]; }));
+  var PAGES = ['signin', 'setup', 'askname', 'system', 'files', 'admins', 'sysadmins', 'switches', 'log', 'settings', 'set.account', 'set.password', 'set.tf', 'set.codes', 'set.name', 'set.alerts', 'set.uploads', 'set.tsrules', 'set.messages', 'services', 'help'].concat(SW.map(function (s) { return 'sw.' + s[0]; }), Object.keys(SVCS).map(function (k) { return 'svc.' + k; }));
     // The demo's older addresses for these pages (sys:fswitch:blog, sys:sysset, sys:ss-alerts) open the page that replaced them.
   var OLD = { 'stored-files': 'files', sysset: 'settings', 'ss-alerts': 'set.alerts', 'ss-alert': 'set.alerts', 'ss-alert-off': 'set.alerts', 'ss-uploads': 'set.uploads', 'ss-twostep': 'set.tsrules', 'ss-messages': 'set.messages' };
   function pageOf(r, id) { if (r === 'fswitch') return BY[id] ? 'sw.' + id : 'switches'; if (OLD[r]) return OLD[r]; return PAGES.indexOf(r) >= 0 ? r : null; }
