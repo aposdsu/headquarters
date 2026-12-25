@@ -41,7 +41,7 @@ export function LogoMark({
 export function PageMark({ className }: { className: string }) {
   return (
     <span className={cn("logo-mark shrink-0", className)}>
-      {/* Drawn by the server, at an address that changes with the look. */}
+      {/* Drawn by the server, at a fixed address that redirects to the saved look. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/icons/mark-96.png" alt="" className="size-full" />
     </span>

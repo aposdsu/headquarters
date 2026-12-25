@@ -6,7 +6,10 @@ let saved: Promise<string | null> | undefined;
 
 /** The saved name, read once per page load from the install manifest. */
 function savedName(): Promise<string | null> {
-  saved ??= fetch("/manifest.webmanifest", { cache: "no-store" })
+  saved ??= fetch("/manifest.webmanifest", {
+    cache: "no-store",
+    signal: AbortSignal.timeout(8000),
+  })
     .then((response) => (response.ok ? response.json() : null))
     .then((manifest: { name?: unknown } | null) =>
       typeof manifest?.name === "string" ? manifest.name : null,
