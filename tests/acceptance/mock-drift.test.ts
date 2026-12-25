@@ -583,3 +583,45 @@ test("Confirm a named error HQ handles is found missing from a botocore descript
   expect(missing.report!.findings[0].what).toContain("NoSuchBucket");
   expect(missing.report!.findings[0].what).toContain("GET /{Bucket}/{Key+}");
 });
+
+test("Confirm an example key one level down, inside an object and inside an object in a list, is found when the description lacks it", () => {
+  const nested = structuredClone(discovery) as typeof discovery;
+  (nested.schemas.ListResponse.properties as Record<string, unknown>).meta = {
+    type: "object",
+    properties: { total: { type: "integer" } },
+  };
+  const manifest = () =>
+    manifestFor([
+      {
+        ...gmailRelies,
+        reads: ["messages", "nextPageToken", "meta"],
+        example: "tests/examples/list.json",
+        exampleAt: "body",
+      },
+    ]);
+  const files = (body: object) => ({
+    "tests/examples/list.json": JSON.stringify({ body }),
+  });
+
+  const clean = run({
+    manifest: manifest(),
+    descriptions: { gmail: nested },
+    files: files({
+      messages: [{ id: "1", threadId: "t" }],
+      meta: { total: 1 },
+    }),
+  });
+  expect(clean.report!.findings).toEqual([]);
+
+  const { report } = run({
+    manifest: manifest(),
+    descriptions: { gmail: nested },
+    files: files({
+      messages: [{ id: "1", madeUpInList: true }],
+      meta: { total: 1, madeUpInObject: true },
+    }),
+  });
+  const all = report!.findings.map((f) => f.what).join("\n");
+  expect(all).toContain("madeUpInObject");
+  expect(all).toContain("madeUpInList");
+});
