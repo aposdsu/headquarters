@@ -634,8 +634,8 @@ describe("the groups-and-positions feature switch", () => {
 //     switch. An address outside the chapter's Google Workspace domain (the
 //     chapter setting workspaceDomain; none set means nothing is inside it) is
 //     { ok: false, error: "invalid-input", fieldErrors: { email: [message] } }
-//     with the message "Use an @example.org address. HQ can't use accounts
-//     outside the chapter's Google Workspace." and nothing is saved.
+//     with the message "Use an @example.org address. Accounts outside the
+//     chapter's Google Workspace don't work here." and nothing is saved.
 
 describe("permissions across terms", () => {
   afterEach(async () => {
