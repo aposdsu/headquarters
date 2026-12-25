@@ -64,7 +64,7 @@ export default {
       "CREATE INDEX reactions_by_member ON reactions (member_id)",
   },
   commands: { react },
-  fill({ sql }, { chatId, blocked, outSince }, messages) {
+  fill({ sql }, { chatId, blocked, outSince }, messages, once) {
     const shown = new Map(
       messages.filter((one) => !one.gone).map((one) => [one.id, one]),
     );
@@ -72,21 +72,27 @@ export default {
     // Each as its own value: as one, SQLite reads a row more for each. A query
     // takes 100 at most, and no page has as many messages.
     const ids = [...shown.keys()];
-    const rows = sql.exec<{
-      message_id: string;
-      member_id: string;
-      emoji: string;
-    }>(
-      `SELECT message_id, member_id, emoji FROM reactions
-       WHERE chat_id = ? AND message_id IN (${ids.map(() => "?").join()})
-         AND at < ?
-       ORDER BY at`,
-      chatId,
-      ...ids,
-      outSince ?? Number.MAX_SAFE_INTEGER,
+    // Read once for everyone told of a change: who went before a reaction, and
+    // who blocked whoever made it, is told apart below.
+    const rows = once(`reactions ${chatId} ${ids.join()}`, () =>
+      sql
+        .exec<{
+          message_id: string;
+          member_id: string;
+          emoji: string;
+          at: number;
+        }>(
+          `SELECT message_id, member_id, emoji, at FROM reactions
+           WHERE chat_id = ? AND message_id IN (${ids.map(() => "?").join()})
+           ORDER BY at`,
+          chatId,
+          ...ids,
+        )
+        .toArray(),
     );
-    for (const { message_id, member_id, emoji } of rows) {
-      if (blocked.has(member_id)) continue;
+    const until = outSince ?? Number.MAX_SAFE_INTEGER;
+    for (const { message_id, member_id, emoji, at } of rows) {
+      if (at >= until || blocked.has(member_id)) continue;
       const { reactions } = shown.get(message_id)!;
       const same = reactions.find((one) => one.emoji === emoji);
       if (same) same.memberIds.push(member_id);

@@ -12,5 +12,7 @@ export type Usage = {
   /** Times the alarm was set, which is a row written each, and times it ran. */
   alarms: number;
   alarmRuns: number;
+  /** Messages that came in over connections. */
+  received: number;
 };
 export type Failure = { name: string; message: string };

@@ -109,7 +109,8 @@ export default async function AuditLogPage({
     .orderBy(asc(memberNameSql));
   const names = new Map(people.map((m) => [m.id, m]));
   const whoMade = (e: (typeof result.data.entries)[number]): Row["who"] => {
-    if (e.actorKind !== "member") return { kind: e.actorKind };
+    if (e.actorKind !== "member")
+      return { kind: e.actorKind, name: e.actorName };
     // A member with entries can't be deleted, so every member entry has one.
     const m = e.actorMemberId ? names.get(e.actorMemberId) : undefined;
     if (!m) throw new Error(`Audit entry ${e.id} names no member.`);

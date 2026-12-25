@@ -1,9 +1,8 @@
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { getAuth } from "./auth.ts";
 import { getDb, type Database } from "./db/index.ts";
-import { getRequestActor } from "./request.ts";
+import { getActor } from "./actions/actor.ts";
 import { systemAdminVisit } from "./system-admin.ts";
 import {
   isSwitchesPath,
@@ -16,10 +15,14 @@ import {
 // doesn't run again when a page is fetched on its own, as a client-side
 // navigation does, so a page can't count on it.
 
-/** What the visit is, as systemAdminVisit tells it, with the member's id. */
+/**
+ * What the visit is: a system admin's, as systemAdminVisit tells it, or else
+ * a member's, with their id, when this browser has a member signed in.
+ */
 export type SystemVisit = {
   status: "ready" | "setup" | "member" | "signed-out";
-  /** The system admin login's email, once it's signed in. */
+  /** The signed-in system admin's id and email. */
+  id?: string;
   email?: string;
   memberId?: string | null;
 };
@@ -55,9 +58,13 @@ export async function systemPageAccess(
  * layouts and the page ask.
  */
 export const requestVisit = cache(async (): Promise<SystemVisit> => {
-  const visit = await systemAdminVisit(await headers(), getDb(), getAuth());
-  if (visit.status !== "member") return visit;
-  return { ...visit, memberId: (await getRequestActor())?.memberId ?? null };
+  const requestHeaders = await headers();
+  const visit = await systemAdminVisit(requestHeaders, getDb());
+  if (visit.status !== "signed-out") return visit;
+  // Not the shell's getRequestActor: nobody signed in here goes to the
+  // system admins' sign-in, not the members'.
+  const memberId = (await getActor(requestHeaders, getDb()))?.memberId;
+  return memberId ? { status: "member", memberId } : visit;
 });
 
 /**

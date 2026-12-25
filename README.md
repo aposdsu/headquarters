@@ -33,7 +33,7 @@ Private messages run in a small service of their own on Cloudflare (`workers/mes
 | `pnpm --dir workers/messages load` | The load test: 150 people and 10 messages a second for 5 minutes, then pass or fail with the numbers. Add `--seconds 60` for a shorter look |
 | `pnpm --dir workers/messages browsers` | Connects to it from Chromium, Firefox and WebKit. Downloads them the first time |
 
-CI runs these when the service or `lib/messages/` changed, and always in the merge queue.
+CI runs these when the service or `lib/messages/` changed, and in the merge queue for every change but a docs-only one.
 
 ### Database
 
@@ -47,16 +47,16 @@ On your own computer these use the development database from `.env.local` (`docs
 
 ### Recovering the system admin login
 
-When nobody can sign in as the system admin, someone with the production database's address runs the recovery command from their own computer (`docs/adr/0012`). It doesn't read `.env.local`, so it only touches the database you name:
+System admins add, reset and remove each other on the System admins page. When nobody can sign in as one, someone with the production database's address runs the recovery command from their own computer (`docs/adr/0012`). It doesn't read `.env.local`, so it only touches the database you name:
 
 | Command | What it does |
 |---|---|
-| `pnpm recover --email <address>` | Creates the system admin login, when there isn't one. The email can't belong to a chapter account |
-| `pnpm recover --reset` | Resets the system admin login after a lost password or authenticator: new password, two-step sign-in removed, every session signed out |
+| `pnpm recover --email <address>` | Creates the first system admin, when there's none. The email may also be a member's: the two are separate logins, and the member's is never touched |
+| `pnpm recover --reset --email <address>` | Resets that system admin after a lost password or authenticator: new password, two-step sign-in removed, every session signed out. With only one system admin, `--email` can be left out |
 | `pnpm recover --first-member --first-name <name> --last-name <name> --email <address>` | Adds a new chapter's first member, as an admin, and prints a link where they set their password. Only while HQ has never had a member |
 | `pnpm recover --first-member --new-link` | Prints a new link when theirs was lost or ran out, until they've joined. The old one stops working |
 
-Set `DATABASE_URL` to the database's address in the same terminal first (PowerShell: `$env:DATABASE_URL = "<address>"`; macOS or Linux: `export DATABASE_URL="<address>"`). Without it the command stops and changes nothing. It prints a one-time password once; the system admin signs in with it and must set up an authenticator app before going any further. Each run adds an entry to the audit log saying the recovery command made the change.
+Set `DATABASE_URL` to the database's address in the same terminal first (PowerShell: `$env:DATABASE_URL = "<address>"`; macOS or Linux: `export DATABASE_URL="<address>"`). Without it the command stops and changes nothing. It prints a one-time password once; the system admin signs in with it at `/system/sign-in` and must set up an authenticator app before going any further. Each run adds an entry to the audit log saying the recovery command made the change.
 
 The first member's two commands also need `BETTER_AUTH_URL`, set to HQ's own address, so the link leads there. The link works once, for 7 days, and only while the Invitations feature switch is on. It isn't emailed: HQ can't send email until an admin has connected the sending account. The member starts with no status, and adds the chapter's terms and statuses from the setup checklist.
 

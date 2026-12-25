@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { draftKey } from "@/lib/drafts";
-import { forgetMember } from "@/lib/leave";
+import { draftKey, SYSTEM_ADMIN_OWNER } from "@/lib/drafts";
+import {
+  forgetMember,
+  forgetSystemAdmin,
+  onSignOutElsewhere,
+} from "@/lib/leave";
 import { startBrowserPostHog } from "@/lib/posthog";
 import { keepSkinTone } from "@/lib/messages/skin-tone";
 import { createWindowState } from "@/lib/messages/window";
@@ -126,4 +130,45 @@ test("has PostHog take the next visit for someone new, its device ID too", async
   pushOn(async () => true);
   await forgetMember();
   expect(posthog.reset).toHaveBeenCalledWith(true);
+});
+
+const SYSTEM_DRAFT = draftKey("task-form-draft", SYSTEM_ADMIN_OWNER, "t1");
+
+test("a member signing out leaves a system admin's drafts", async () => {
+  localStorage.setItem(SYSTEM_DRAFT, "Theirs");
+  await forgetMember();
+  expect(localStorage.getItem(DRAFT)).toBeNull();
+  expect(localStorage.getItem(SYSTEM_DRAFT)).toBe("Theirs");
+});
+
+test("a system admin signing out drops only their own drafts", () => {
+  localStorage.setItem(SYSTEM_DRAFT, "Theirs");
+  forgetSystemAdmin();
+  expect(localStorage.getItem(SYSTEM_DRAFT)).toBeNull();
+  expect(localStorage.getItem(DRAFT)).toBe("Private");
+});
+
+test("each login's tabs leave only when that login signs out elsewhere", () => {
+  const listeners: ((event: StorageEvent) => void)[] = [];
+  vi.stubGlobal("window", {
+    addEventListener: (_: string, listen: (event: StorageEvent) => void) =>
+      listeners.push(listen),
+    removeEventListener: () => {},
+  });
+  const memberLeft = vi.fn();
+  const systemLeft = vi.fn();
+  onSignOutElsewhere(memberLeft);
+  onSignOutElsewhere(systemLeft, "system");
+  const signedOut = (key: string) => {
+    for (const listen of listeners)
+      listen({ key, newValue: "1" } as StorageEvent);
+  };
+
+  signedOut("hq:signed-out");
+  expect(memberLeft).toHaveBeenCalledTimes(1);
+  expect(systemLeft).not.toHaveBeenCalled();
+
+  signedOut("hq:system-signed-out");
+  expect(systemLeft).toHaveBeenCalledTimes(1);
+  expect(memberLeft).toHaveBeenCalledTimes(1);
 });

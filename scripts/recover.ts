@@ -1,9 +1,12 @@
-// Creates or resets the system admin login when nobody can get in, and adds a
-// new chapter's first member. Run from a computer with the production
+// Creates the first system admin or resets one when nobody can get in, and
+// adds a new chapter's first member. Run from a computer with the production
 // database's address:
-//   pnpm recover --email <address>   creates the login
-//   pnpm recover --reset             resets its password and two-step sign-in
+//   pnpm recover --email <address>           creates the first system admin
+//   pnpm recover --reset --email <address>   resets that system admin's
+//                                            password and two-step sign-in
+//   pnpm recover --reset                     the same, while there's only one
 // Prints a password once. Two-step sign-in is set up at the next sign-in.
+// More system admins are added from the System admins page.
 //
 //   pnpm recover --first-member --first-name <name> --last-name <name> --email <address>
 //                                    adds the first member, as an admin
@@ -97,13 +100,13 @@ async function systemAdmin() {
   const result = await recoverSystemAdmin(db, values);
   console.log(
     result.created
-      ? "Created the system admin login."
-      : "Reset the system admin login. Its sessions were signed out.",
+      ? "Created the first system admin."
+      : "Reset the system admin. Their sessions were signed out.",
   );
   console.log(`Email: ${result.email}`);
   console.log(`One-time password: ${result.password}`);
   console.log(
-    "It's shown only now. Two-step sign-in must be set up at the next sign-in.",
+    "It's shown only now. Sign in at /system/sign-in, where two-step sign-in must be set up.",
   );
 }
 

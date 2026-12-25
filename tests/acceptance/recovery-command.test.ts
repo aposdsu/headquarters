@@ -4,7 +4,7 @@
 // test that needs it, with a plain "cannot find" message.
 //
 // "Two-step sign-in must be set up at first sign-in" means the system admin
-// account has twoFactorEnabled = false and no twoFactors row.
+// has twoFactorEnabled = false and no systemAdminTwoFactors row.
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { eq } from "drizzle-orm";
@@ -45,6 +45,14 @@ async function world() {
   const recover = (o: { email?: string; reset?: boolean }) =>
     recoverSystemAdmin(db, o);
   const accountsRows = async () => db.select().from(s.accounts);
+  const adminRows = async () => db.select().from(s.systemAdmins);
+  const adminMethodFor = async (id: string) =>
+    (
+      await db
+        .select()
+        .from(s.systemAdminSignInMethods)
+        .where(eq(s.systemAdminSignInMethods.userId, id))
+    ).find((m: { providerId: string }) => m.providerId === "credential");
   const methodFor = async (id: string) =>
     (
       await db
@@ -59,6 +67,10 @@ async function world() {
       await db.select().from(s.signInMethods),
       await db.select().from(s.twoFactors),
       await db.select().from(s.sessions),
+      await db.select().from(s.systemAdmins),
+      await db.select().from(s.systemAdminSignInMethods),
+      await db.select().from(s.systemAdminTwoFactors),
+      await db.select().from(s.systemAdminSessions),
       await db.select().from(s.auditLog),
     ]);
   return {
@@ -68,30 +80,32 @@ async function world() {
     RecoveryError,
     verifyPassword,
     accountsRows,
+    adminRows,
+    adminMethodFor,
     methodFor,
     audit,
     snapshot,
   };
 }
 
-/** Create the admin, then give it two-step sign-in and a session, as if in use. */
+/** Create the system admin, then give it two-step sign-in and a session, as if in use. */
 async function adminInUse(w: Awaited<ReturnType<typeof world>>) {
   const first = await w.recover({ email: "Admin@Example.test" });
   const now = new Date();
-  await w.db.insert(w.s.twoFactors).values({
+  await w.db.insert(w.s.systemAdminTwoFactors).values({
     id: "tf1",
     secret: "enc-secret",
     backupCodes: "enc-codes",
-    userId: first.accountId,
+    userId: first.systemAdminId,
   });
   await w.db
-    .update(w.s.accounts)
+    .update(w.s.systemAdmins)
     .set({ twoFactorEnabled: true })
-    .where(eq(w.s.accounts.id, first.accountId));
-  await w.db.insert(w.s.sessions).values({
+    .where(eq(w.s.systemAdmins.id, first.systemAdminId));
+  await w.db.insert(w.s.systemAdminSessions).values({
     id: "sess1",
     token: "tok1",
-    userId: first.accountId,
+    userId: first.systemAdminId,
     expiresAt: new Date(now.getTime() + 86_400_000),
     createdAt: now,
     updatedAt: now,
@@ -100,7 +114,7 @@ async function adminInUse(w: Awaited<ReturnType<typeof world>>) {
 }
 
 describe("Recovery command", () => {
-  it("creates the system admin login when none exists, with a one-time password and two-step sign-in still to set up", async () => {
+  it("creates the first system admin when none exists, with a one-time password and two-step sign-in still to set up, and no member account", async () => {
     const w = await world();
     const r = await w.recover({ email: "Admin@Example.test" });
 
@@ -108,17 +122,18 @@ describe("Recovery command", () => {
     expect(r.email).toBe("admin@example.test");
     expect(r.password.length).toBeGreaterThanOrEqual(12);
 
-    const rows = await w.accountsRows();
+    const rows = await w.adminRows();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
-      id: r.accountId,
+      id: r.systemAdminId,
       email: "admin@example.test",
-      isSystemAdmin: true,
       twoFactorEnabled: false,
+      addedBySystemAdminId: null,
     });
-    expect(await w.db.select().from(w.s.twoFactors)).toHaveLength(0);
+    expect(await w.accountsRows()).toHaveLength(0);
+    expect(await w.db.select().from(w.s.systemAdminTwoFactors)).toHaveLength(0);
 
-    const method = await w.methodFor(r.accountId);
+    const method = await w.adminMethodFor(r.systemAdminId);
     expect(method).toBeTruthy();
     expect(
       await w.verifyPassword({ hash: method.password, password: r.password }),
@@ -131,31 +146,31 @@ describe("Recovery command", () => {
   it("refuses to create without an email, changing nothing", async () => {
     const w = await world();
     await expect(w.recover({})).rejects.toBeInstanceOf(w.RecoveryError);
-    expect(await w.accountsRows()).toHaveLength(0);
+    expect(await w.adminRows()).toHaveLength(0);
     expect(await w.audit()).toHaveLength(0);
   });
 
-  it("refuses when a system admin login exists and reset is not asked for, changing nothing", async () => {
+  it("refuses when a system admin exists and reset is not asked for, saying how to add or reset one, changing nothing", async () => {
     const w = await world();
     await adminInUse(w);
     const before = await w.snapshot();
-    await expect(
-      w.recover({ email: "other@example.test" }),
-    ).rejects.toBeInstanceOf(w.RecoveryError);
+    await expect(w.recover({ email: "other@example.test" })).rejects.toThrow(
+      "System admins already exist. Add one from the System admins page, or reset one with --reset --email <address>.",
+    );
     await expect(w.recover({})).rejects.toBeInstanceOf(w.RecoveryError);
     expect(await w.snapshot()).toBe(before);
   });
 
-  it("with reset, gives a new password and sends two-step sign-in and sessions back to scratch", async () => {
+  it("with reset and the email, gives that system admin a new password and sends two-step sign-in and sessions back to scratch", async () => {
     const w = await world();
     const first = await adminInUse(w);
-    const r = await w.recover({ reset: true });
+    const r = await w.recover({ reset: true, email: "ADMIN@example.test" });
 
     expect(r.created).toBe(false);
-    expect(r.accountId).toBe(first.accountId);
+    expect(r.systemAdminId).toBe(first.systemAdminId);
     expect(r.password).not.toBe(first.password);
 
-    const method = await w.methodFor(first.accountId);
+    const method = await w.adminMethodFor(first.systemAdminId);
     expect(
       await w.verifyPassword({ hash: method.password, password: r.password }),
     ).toBe(true);
@@ -166,20 +181,101 @@ describe("Recovery command", () => {
       }),
     ).toBe(false);
 
-    const [account] = await w.accountsRows();
-    expect(account.twoFactorEnabled).toBe(false);
-    expect(account.isSystemAdmin).toBe(true);
-    expect(await w.db.select().from(w.s.twoFactors)).toHaveLength(0);
-    expect(await w.db.select().from(w.s.sessions)).toHaveLength(0);
+    const [admin] = await w.adminRows();
+    expect(admin.twoFactorEnabled).toBe(false);
+    expect(await w.db.select().from(w.s.systemAdminTwoFactors)).toHaveLength(0);
+    expect(await w.db.select().from(w.s.systemAdminSessions)).toHaveLength(0);
   });
 
-  it("refuses to reset when no system admin login exists, changing nothing", async () => {
+  it("with reset and no email, resets the only system admin, and refuses when there are two", async () => {
     const w = await world();
+    const first = await adminInUse(w);
+    const r = await w.recover({ reset: true });
+    expect(r.systemAdminId).toBe(first.systemAdminId);
+
+    const now = new Date();
+    await w.db.insert(w.s.systemAdmins).values({
+      id: "second",
+      name: "second",
+      email: "second@example.test",
+      emailVerified: true,
+      twoFactorEnabled: true,
+      createdAt: now,
+      updatedAt: now,
+    });
     const before = await w.snapshot();
+    await expect(w.recover({ reset: true })).rejects.toBeInstanceOf(
+      w.RecoveryError,
+    );
+    expect(await w.snapshot()).toBe(before);
+  });
+
+  it("with reset, touches only the one asked for", async () => {
+    const w = await world();
+    const first = await adminInUse(w);
+    const now = new Date();
+    await w.db.insert(w.s.systemAdmins).values({
+      id: "second",
+      name: "second",
+      email: "second@example.test",
+      emailVerified: true,
+      twoFactorEnabled: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await w.db.insert(w.s.systemAdminSessions).values({
+      id: "sess2",
+      token: "tok2",
+      userId: "second",
+      expiresAt: new Date(now.getTime() + 86_400_000),
+      createdAt: now,
+      updatedAt: now,
+    });
+    await w.recover({ reset: true, email: "second@example.test" });
+    const rows = await w.adminRows();
+    const byId = (id: string) => rows.find((r: { id: string }) => r.id === id);
+    expect(byId("second").twoFactorEnabled).toBe(false);
+    expect(byId(first.systemAdminId).twoFactorEnabled).toBe(true);
+    const left = await w.db.select().from(w.s.systemAdminSessions);
+    expect(left.map((x: { id: string }) => x.id)).toEqual(["sess1"]);
+  });
+
+  it("refuses to reset an email no system admin has, or when none exists, changing nothing", async () => {
+    const w = await world();
+    const empty = await w.snapshot();
     await expect(
       w.recover({ reset: true, email: "admin@example.test" }),
     ).rejects.toBeInstanceOf(w.RecoveryError);
+    expect(await w.snapshot()).toBe(empty);
+
+    await adminInUse(w);
+    const before = await w.snapshot();
+    await expect(
+      w.recover({ reset: true, email: "nobody@example.test" }),
+    ).rejects.toBeInstanceOf(w.RecoveryError);
     expect(await w.snapshot()).toBe(before);
+  });
+
+  it("never touches a member who has the same email, on creating or on resetting", async () => {
+    const w = await world();
+    const { createAccount } = await load("@root/server/accounts.ts");
+    await createAccount(w.db, {
+      email: "admin@example.test",
+      password: "a-long-made-up-password-for-tests",
+      name: "Pat Member",
+    });
+    const members = async () =>
+      JSON.stringify([
+        await w.db.select().from(w.s.accounts),
+        await w.db.select().from(w.s.signInMethods),
+        await w.db.select().from(w.s.twoFactors),
+        await w.db.select().from(w.s.sessions),
+      ]);
+    const before = await members();
+    await w.recover({ email: "admin@example.test" });
+    await w.recover({ reset: true, email: "admin@example.test" });
+    expect(await members()).toBe(before);
+    expect(await w.adminRows()).toHaveLength(1);
   });
 
   it("writes one audit entry for a creation, saying the recovery command did it and when", async () => {
@@ -188,15 +284,13 @@ describe("Recovery command", () => {
     const rows = await w.audit();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
+      actorKind: "developer",
       actorMemberId: null,
       action: "system-admin.create",
-      recordType: "account",
-      recordId: r.accountId,
-      recordName: "System admin",
+      recordId: r.systemAdminId,
     });
     expect(rows[0].summary).toMatch(/recovery command/i);
     expect(rows[0].summary).not.toContain(r.password);
-    expect(rows[0].summary).not.toContain("admin@example.test");
     expect(new Date(rows[0].at).getTime()).toBe(PINNED.getTime());
   });
 
@@ -210,10 +304,9 @@ describe("Recovery command", () => {
     expect(await w.audit()).toHaveLength(2);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
+      actorKind: "developer",
       actorMemberId: null,
-      recordType: "account",
-      recordId: r.accountId,
-      recordName: "System admin",
+      recordId: r.systemAdminId,
     });
     expect(rows[0].summary).toMatch(/recovery command/i);
     expect(rows[0].summary).not.toContain(r.password);
@@ -277,6 +370,7 @@ async function firstMemberWorld() {
       w.s.admins,
       w.s.invitations,
       w.s.accounts,
+      w.s.systemAdmins,
       w.s.signInMethods,
       w.s.outbox,
       w.s.auditLog,
@@ -359,7 +453,7 @@ describe("Adding the first member", () => {
     ]) {
       expect(await w.rows(table)).toHaveLength(0);
     }
-    expect(await w.accountsRows()).toHaveLength(1);
+    expect(await w.accountsRows()).toHaveLength(0);
 
     const entries = await w.audit();
     expect(entries).toHaveLength(entriesBefore + 1);
@@ -378,7 +472,7 @@ describe("Adding the first member", () => {
       await w.verifyPassword({ hash: method.password, password: PASSWORD }),
     ).toBe(true);
     expect((await w.accept(made.memberId, made.link)).ok).toBe(false);
-    expect(await w.accountsRows()).toHaveLength(2);
+    expect(await w.accountsRows()).toHaveLength(1);
     await w.refused(w.renew, "they've joined");
   });
 
@@ -417,7 +511,7 @@ describe("Adding the first member", () => {
     expect(await w.audit()).toHaveLength(1);
   });
 
-  it("refuses a missing or blank name, a missing or wrong email and the system admin login's email, changing nothing", async () => {
+  it("refuses a missing or blank name, a missing or wrong email, changing nothing", async () => {
     const w = await firstMemberWorld();
     await w.recover({ email: "admin@example.test" });
     const cases: [string, Partial<typeof PERSON>][] = [
@@ -427,7 +521,6 @@ describe("Adding the first member", () => {
       ["blank last name", { ...PERSON, lastName: "" }],
       ["no email", { ...PERSON, email: undefined }],
       ["not an email", { ...PERSON, email: "jordan.example.test" }],
-      ["system admin's email", { ...PERSON, email: "ADMIN@Example.test" }],
     ];
     for (const [why, person] of cases) {
       await w.refused(() => w.add(person), why);

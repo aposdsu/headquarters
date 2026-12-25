@@ -167,8 +167,10 @@ const AT_ONCE = 10;
 export async function deleteStoredFiles(
   db: Database,
   raw: unknown,
+  /** Which system admin, by email, for the audit log. */
+  by?: string,
 ): Promise<ActionResult<{ count: number; bytes: number }>> {
-  const result = await deleteRecords(db, raw);
+  const result = await deleteRecords(db, raw, { by });
   if (!result.ok) return result;
   const { objects, count, bytes } = result.data;
   for (let i = 0; i < objects.length; i += AT_ONCE) {

@@ -94,7 +94,7 @@ async function mayUseTwoStep(db: Database, ctx: HookContext) {
     case "/two-factor/disable": {
       const session = await getSessionFromCtx(ctx);
       const rule = session && (await twoStepRule(db, session.user.id));
-      if (!rule || rule.systemAdmin || rule.level !== "optional") {
+      if (!rule || rule.level !== "optional") {
         throw notFound();
       }
       return;
@@ -128,7 +128,7 @@ export const SETUP_PATH = "/two-step/setup";
  * only emailed codes they're the one way in.
  */
 async function mayEmailCodes(db: Database, id: string, rule: TwoStepRule) {
-  if (rule.level === "off" || rule.systemAdmin) return false;
+  if (rule.level === "off") return false;
   if (!(await hasAuthenticatorApp(db, id))) return rule.email || rule.setUp;
   if (!rule.email) return false;
   const [account] = await db
@@ -151,7 +151,7 @@ export async function twoStepAfterPassword(db: Database, ctx: HookContext) {
   const made = ctx.context.newSession;
   if (!made) return;
   const rule = await twoStepRule(db, made.user.id);
-  if (!rule || rule.systemAdmin) return;
+  if (!rule) return;
   if (made.user.twoFactorEnabled) {
     if (rule.level !== "off") return;
     ctx.context.setNewSession({
@@ -307,7 +307,7 @@ export function hqTwoStep(db: Database) {
         async (ctx) => {
           const { session, user } = ctx.context.session;
           const rule = await twoStepRule(db, user.id);
-          if (!rule || rule.systemAdmin || rule.level === "off" || rule.setUp) {
+          if (!rule || rule.level === "off" || rule.setUp) {
             throw notFound();
           }
           const signingIn =
@@ -377,7 +377,7 @@ export function hqTwoStep(db: Database) {
         async (ctx) => {
           const { user } = ctx.context.session;
           const rule = await twoStepRule(db, user.id);
-          if (!rule || rule.systemAdmin || rule.level === "off" || !rule.app) {
+          if (!rule || rule.level === "off" || !rule.app) {
             throw notFound();
           }
           if (!rule.setUp) throw notFound();

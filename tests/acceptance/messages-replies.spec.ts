@@ -155,6 +155,11 @@ async function options(page: Page, words: string) {
   const target = said(page, words).first();
   if (isPhone(page)) await hold(page, target);
   else {
+    // A toast such as "Pinned for everyone" can sit over the newest message,
+    // and the right-click would land on the toast instead. A toast under the
+    // pointer never times out, so the pointer leaves it first.
+    await page.mouse.move(0, 0);
+    await toastsGone(page);
     await outline(target);
     await target.click({ button: "right" });
   }
@@ -384,8 +389,8 @@ test("Confirm a quote of something said while you were out of the group says it'
 test("Confirm pinning puts the message in the bar with who wrote it, replaces the last one and unpins, each with Undo", async ({
   page,
 }, testInfo) => {
-  // A phone waits out an Undo toast before the next press.
-  test.slow(isPhone(page));
+  // Each press waits out an Undo toast before it.
+  test.slow();
   const pinned = "Pinned for everyone in the chat.";
   const replaced = "Pinned for everyone, in place of the last one.";
   const unpinned = "Unpinned for everyone.";
@@ -470,8 +475,8 @@ test("Confirm tapping the pinned message goes to it, however old", async ({
 test("Confirm deleting the pinned message takes it out of the bar", async ({
   page,
 }) => {
-  // A phone waits out an Undo toast before the next press.
-  test.slow(isPhone(page));
+  // Each press waits out an Undo toast before it.
+  test.slow();
   await open(page, { chat: "jl" });
   await send(page, "Jordan Lee", "Meet by the pier");
   await choose(page, "Meet by the pier", "Pin for everyone");
@@ -494,8 +499,8 @@ test("Confirm deleting the pinned message takes it out of the bar", async ({
 test("Confirm a quote, the pinned bar and the reply above the box have no accessibility problems in light and dark", async ({
   page,
 }, testInfo) => {
-  // A phone waits out an Undo toast before the next press.
-  test.slow(isPhone(page));
+  // Each press waits out an Undo toast before it.
+  test.slow();
   await open(page, { chat: "jl" });
   await receive(page, "jl", "jl", "Bring sunscreen");
   await choose(page, "Bring sunscreen", "Reply");

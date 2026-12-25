@@ -2,13 +2,11 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { getActor } from "./actions/actor.ts";
-import { getAuth } from "./auth.ts";
 import { getDb } from "./db/index.ts";
 import { isSignedInPath } from "./menu.ts";
 import { PATH_HEADER } from "./path-header.ts";
 import { loadAccess } from "./permissions/check.ts";
 import { profileViewer } from "./profile-fields.ts";
-import { systemAdminVisit } from "./system-admin.ts";
 
 // Who is asking, read once per page render however many times the page and
 // its feature switch check ask (React's per-request cache). An action is its
@@ -40,16 +38,15 @@ function isShellPage(requestHeaders: Headers): boolean {
 }
 
 /**
- * Sends someone with no member away from the app shell: the system admin to
- * its own pages, anyone else to sign in, then back to the page they opened.
+ * Sends someone with no member away from the app shell, to sign in, then back
+ * to the page they opened. A system admin signed in on this browser is no
+ * member, so they're sent to sign in too.
  * The proxy already does this for a visitor with no session cookie; this is
  * for a cookie whose session has ended, which /session-ended clears before
  * sign-in opens (no loop between the two).
  */
 export async function leaveShell(): Promise<never> {
   const requestHeaders = await headers();
-  const { status } = await systemAdminVisit(requestHeaders, getDb(), getAuth());
-  if (status === "ready" || status === "setup") redirect("/system");
   const params = new URLSearchParams({
     next: requestHeaders.get(PATH_HEADER) ?? "/",
   });

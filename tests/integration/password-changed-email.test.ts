@@ -384,9 +384,13 @@ it("sends nothing for an account made with its password, or by the recovery comm
   expect(await rows()).toEqual([]);
 });
 
-it("tells the system admin's login to run the recovery command", async () => {
+it("tells an account with no member to run the recovery command", async () => {
   const email = "system@example.test";
-  const { accountId } = await recoverSystemAdmin(t.db, { email });
+  const { id: accountId } = await createAccount(t.db, {
+    email,
+    password: "a-long-made-up-password",
+    name: "System admin",
+  });
   pinClock(AT);
   await queuePasswordChangedEmail(
     t.db,

@@ -14,7 +14,7 @@
 //     checkBackupAge(errors)({ db, qstash }): unchanged signature. Still
 //       reports an overdue backup to error tracking, and now also queues
 //       outbox work (never calling Gmail itself) for one email to each of:
-//       every account with is_system_admin, and the chapter setting
+//       every system admin, and the chapter setting
 //       `advisorEmail` (skipped when unset). Overdue means the newest backup
 //       finished more than 48 hours ago, or there is none. At most one email
 //       per recipient per chapter-local day while overdue; a new day while
@@ -170,12 +170,18 @@ async function world(
     await db
       .insert(s.featureSwitches)
       .values({ name: "backup-overdue-email", state: switchState });
-  const account = (id: string, email: string, isSystemAdmin: boolean) =>
-    db
-      .insert(s.accounts)
-      .values({ id, name: id, email, emailVerified: true, isSystemAdmin });
-  await account("a1", ADMIN, true);
-  await account("a2", OTHER, false);
+  await db.insert(s.systemAdmins).values({
+    id: "a1",
+    name: "a1",
+    email: ADMIN,
+    emailVerified: true,
+    twoFactorEnabled: true,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
+  await db
+    .insert(s.accounts)
+    .values({ id: "a2", name: "a2", email: OTHER, emailVerified: true });
   await db
     .insert(s.chapterSettings)
     .values([

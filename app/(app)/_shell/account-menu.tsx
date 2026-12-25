@@ -114,7 +114,9 @@ export function AccountMenu({
             <DropdownMenuSeparator />
           </>
         )}
-        <DropdownMenuItem onSelect={() => void signOut({ to })}>
+        <DropdownMenuItem
+          onSelect={() => void signOut({ to, system: systemAdmin })}
+        >
           <LogOut aria-hidden />
           Sign out
         </DropdownMenuItem>

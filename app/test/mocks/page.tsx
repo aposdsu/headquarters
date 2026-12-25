@@ -41,6 +41,8 @@ export default async function MocksPage() {
     mocks.membersCalendars.copies(),
   ]);
   const at = (time: Date) => time.toISOString().slice(0, 19).replace("T", " ");
+  const issues = await mocks.github.issues();
+  const posthogRequests = (await mocks.posthog.sent()).length;
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-8 p-4">
       <h1 className="text-xl font-semibold">Mocks</h1>
@@ -203,6 +205,36 @@ export default async function MocksPage() {
         set={await mocks.failure("drive")}
       >
         <Drive mock={mocks.drive} />
+      </Service>
+      <Service
+        service="github"
+        name="GitHub bug reports"
+        set={await mocks.failure("github")}
+      >
+        <h3 className="font-semibold">Issues filed</h3>
+        {issues.length === 0 && <p>None yet.</p>}
+        <ul aria-label="Issues filed" className="flex flex-col gap-1">
+          {issues.map((issue) => (
+            <li key={issue.number}>
+              #{issue.number} {issue.title}
+              {issue.labels.length > 0 && ` (${issue.labels.join(", ")})`}
+            </li>
+          ))}
+        </ul>
+      </Service>
+      <Service
+        service="neon"
+        name="Neon's usage"
+        set={await mocks.failure("neon")}
+      >
+        <p>Times HQ has asked: {await mocks.neon.reads()}</p>
+      </Service>
+      <Service
+        service="posthog"
+        name="PostHog"
+        set={await mocks.failure("posthog")}
+      >
+        <p>Requests taken: {posthogRequests}</p>
       </Service>
     </main>
   );

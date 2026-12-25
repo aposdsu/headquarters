@@ -1,8 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { and, eq, isNull, like } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { hashPassword } from "better-auth/crypto";
 import { z } from "zod";
-import { createAccount } from "./accounts.ts";
 import { lockLastAdminCheck } from "./actions/define.ts";
 import { recordAudit } from "./audit-record.ts";
 import { now } from "./clock.ts";
@@ -12,21 +11,19 @@ import {
   admins,
   invitations,
   members,
-  signInMethods,
-  twoFactors,
-  verifications,
+  systemAdmins,
+  systemAdminSignInMethods,
 } from "./db/schema.ts";
 import { invitationLink, newLink } from "./invitations.ts";
 import { memberName, memberNameColumns } from "./members/name.ts";
-import { endSessions } from "./sessions.ts";
-import { forgetWrongPasswords } from "./sign-in-limits.ts";
+import { clearSignIn } from "./system-admins.ts";
 
-// The recovery command (scripts/recover.ts): creates or resets
-// the system admin login when nobody can get in. Either way the login has a
-// new password and must set up two-step sign-in at its next sign-in.
+// The recovery command (scripts/recover.ts): creates the first system admin,
+// or resets one, when nobody can get in. Either way it has a new password and
+// must set up two-step sign-in at its next sign-in.
 //
-// It also adds a new chapter's first member, as an admin. That login isn't a
-// member, and only a member can add, invite or import one. The command gives
+// It also adds a new chapter's first member, as an admin. A system admin isn't
+// a member, and only a member can add, invite or import one. The command gives
 // the link itself, since HQ can't send email until an admin has connected it.
 
 /** A refusal for the person running the command. Nothing was changed. */
@@ -37,137 +34,133 @@ export class RecoveryError extends Error {
   }
 }
 
-const NAME = "System admin";
-
+/**
+ * Makes the first system admin, or resets the one named, when nobody can get
+ * in. Either way it has a new one-time password, shown once, and sets up
+ * two-step sign-in at its next sign-in. With system admins already there, the
+ * others are added from the System admins page. A member with the same email
+ * is never touched: the two are separate logins.
+ */
 export async function recoverSystemAdmin(
   db: Database,
   options: { email?: string; reset?: boolean },
 ): Promise<{
-  accountId: string;
+  systemAdminId: string;
   email: string;
   password: string;
   created: boolean;
 }> {
   // Shown once by the command and never stored: only its hash is saved.
   const password = randomBytes(18).toString("base64url");
+  const typed = options.email?.trim().toLowerCase();
 
   return db.transaction(async (tx) => {
-    const [existing] = await tx
-      .select({ id: accounts.id, email: accounts.email })
-      .from(accounts)
-      .where(eq(accounts.isSystemAdmin, true));
+    // The page's changes take the same turn, so none lands halfway through.
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext('last-system-admin'))`,
+    );
+    const existing = await tx
+      .select({ id: systemAdmins.id, email: systemAdmins.email })
+      .from(systemAdmins);
     const at = now();
 
     if (options.reset) {
-      if (options.email !== undefined) {
+      if (!existing.length) {
         throw new RecoveryError(
-          "A reset keeps the login's email. Run it again without --email.",
+          "There's no system admin to reset. Run it without --reset, with --email <address>, to create the first one.",
         );
       }
-      if (!existing) {
+      const named = typed
+        ? existing.find((a) => a.email.toLowerCase() === typed)
+        : existing.length === 1
+          ? existing[0]
+          : undefined;
+      if (!named) {
         throw new RecoveryError(
-          "There's no system admin login to reset. Run it without --reset to create one.",
+          typed
+            ? "No system admin has that email. Check it, or run it with --reset --email <address> for one that does."
+            : "There's more than one system admin. Name the one to reset with --email <address>.",
         );
       }
-      const { id } = existing;
-      // A new password, two-step sign-in to set up again, and everyone using
-      // the old login signed out, including anyone holding a reset link.
+      // A new password, two-step sign-in to set up again, any setup link
+      // ended, and everyone using the old login signed out.
+      await clearSignIn(tx, named.id, named.email);
       await tx
-        .delete(signInMethods)
-        .where(
-          and(
-            eq(signInMethods.userId, id),
-            eq(signInMethods.providerId, "credential"),
-          ),
-        );
-      await tx.insert(signInMethods).values({
-        id: crypto.randomUUID(),
-        accountId: id,
-        providerId: "credential",
-        userId: id,
-        password: await hashPassword(password),
-        createdAt: at,
-        updatedAt: at,
-      });
-      await tx.delete(twoFactors).where(eq(twoFactors.userId, id));
-      await endSessions(tx, id);
-      await forgetWrongPasswords(tx, existing.email);
-      await tx
-        .delete(verifications)
-        .where(
-          and(
-            like(verifications.identifier, "reset-password:%"),
-            eq(verifications.value, id),
-          ),
-        );
-      await tx
-        .update(accounts)
-        .set({ twoFactorEnabled: false, updatedAt: at })
-        .where(eq(accounts.id, id));
+        .update(systemAdmins)
+        .set({ setupLinkHash: null, setupLinkExpiresAt: null, updatedAt: at })
+        .where(eq(systemAdmins.id, named.id));
+      await setPassword(tx, named.id, password, at);
       await recordAudit(
         tx,
         "developer",
         {
           action: "system-admin.reset",
           summary:
-            "The recovery command reset the system admin login's password and two-step sign-in",
-          recordType: "account",
-          recordId: id,
-          recordName: NAME,
+            "The recovery command reset a system admin's password and two-step sign-in",
+          recordType: "system-admin",
+          recordId: named.id,
+          recordName: named.email,
         },
         at,
       );
-      return { accountId: id, email: existing.email, password, created: false };
+      return {
+        systemAdminId: named.id,
+        email: named.email,
+        password,
+        created: false,
+      };
     }
 
-    if (existing) {
+    if (existing.length) {
       throw new RecoveryError(
-        "A system admin login already exists. Run it with --reset to reset its password and two-step sign-in.",
+        "System admins already exist. Add one from the System admins page, or reset one with --reset --email <address>.",
       );
     }
-    const email = z.email().safeParse(options.email?.trim());
+    const email = z.email().safeParse(typed);
     if (!email.success) {
       throw new RecoveryError(
-        "Give the system admin login's email with --email <address>.",
+        "Give the first system admin's email with --email <address>.",
       );
     }
-    const [taken] = await tx
-      .select({ id: accounts.id })
-      .from(accounts)
-      .where(eq(accounts.email, email.data.toLowerCase()));
-    if (taken) {
-      // The system admin login is separate from chapter accounts.
-      throw new RecoveryError(
-        "A chapter account already uses that email. Use an email of its own.",
-      );
-    }
-    const { id } = await createAccount(tx, {
+    const id = crypto.randomUUID();
+    await tx.insert(systemAdmins).values({
+      id,
+      name: email.data,
       email: email.data,
-      password,
-      name: NAME,
+      createdAt: at,
+      updatedAt: at,
     });
-    await tx
-      .update(accounts)
-      .set({ isSystemAdmin: true })
-      .where(eq(accounts.id, id));
+    await setPassword(tx, id, password, at);
     await recordAudit(
       tx,
       "developer",
       {
         action: "system-admin.create",
-        summary: "The recovery command created the system admin login",
-        recordType: "account",
+        summary: "The recovery command created the first system admin",
+        recordType: "system-admin",
         recordId: id,
-        recordName: NAME,
+        recordName: email.data,
       },
       at,
     );
-    return {
-      accountId: id,
-      email: email.data.toLowerCase(),
-      password,
-      created: true,
-    };
+    return { systemAdminId: id, email: email.data, password, created: true };
+  });
+}
+
+async function setPassword(
+  tx: Database,
+  id: string,
+  password: string,
+  at: Date,
+) {
+  await tx.insert(systemAdminSignInMethods).values({
+    id: crypto.randomUUID(),
+    accountId: id,
+    providerId: "credential",
+    userId: id,
+    password: await hashPassword(password),
+    createdAt: at,
+    updatedAt: at,
   });
 }
 
@@ -226,7 +219,7 @@ export async function addFirstMember(
       .where(eq(accounts.email, email.toLowerCase()));
     if (taken) {
       throw new RecoveryError(
-        "The system admin login uses that email. Give the member's own.",
+        "A member's sign-in with that email is left in the database with no member. Give another email, or delete that row from the user table first.",
       );
     }
     const [member] = await tx

@@ -2,17 +2,25 @@
 
 import type { ReactNode } from "react";
 import { toast } from "sonner";
-import { forgetMember, leaveFor } from "@/lib/leave";
+import { forgetMember, forgetSystemAdmin, leaveFor } from "@/lib/leave";
 import { pushDeviceHeader } from "@/lib/push-device";
-import { signOutAction } from "./sign-out-action";
+import { MEMBER_AUTH_PATH, SYSTEM_AUTH_PATH } from "@/lib/sign-in";
+import { signOutAction, systemSignOutAction } from "./sign-out-action";
 
-/** Ends the session with Better Auth, then opens the sign-in screen at `to`. */
+/**
+ * Ends the session with Better Auth, then opens the sign-in screen at `to`.
+ * `system` signs a system admin out with their own Better Auth, which leaves
+ * a member signed in on this browser as they were, with what they typed and
+ * their push.
+ */
 export async function signOut({
   to = "/",
   onFail,
-}: { to?: string; onFail?: () => void } = {}) {
-  const device = await pushDeviceHeader();
-  const ended = await fetch("/api/auth/sign-out", {
+  system = false,
+}: { to?: string; onFail?: () => void; system?: boolean } = {}) {
+  const device = system ? {} : await pushDeviceHeader();
+  const base = system ? SYSTEM_AUTH_PATH : MEMBER_AUTH_PATH;
+  const ended = await fetch(`${base}/sign-out`, {
     method: "POST",
     headers: { ...device, "content-type": "application/json" },
     body: "{}",
@@ -30,7 +38,8 @@ export async function signOut({
     });
     return;
   }
-  await forgetMember();
+  if (system) forgetSystemAdmin();
+  else await forgetMember();
   leaveFor(() => window.location.replace(to));
 }
 
@@ -38,20 +47,22 @@ export async function signOut({
 export function SignOutForm({
   to,
   onFail,
+  system,
   className,
   children,
 }: {
   to?: string;
   onFail?: () => void;
+  system?: boolean;
   className: string;
   children: ReactNode;
 }) {
   return (
     <form
-      action={signOutAction}
+      action={system ? systemSignOutAction : signOutAction}
       onSubmit={(e) => {
         e.preventDefault();
-        void signOut({ to, onFail });
+        void signOut({ to, onFail, system });
       }}
     >
       <button type="submit" className={className}>

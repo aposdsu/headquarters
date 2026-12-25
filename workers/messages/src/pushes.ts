@@ -8,6 +8,7 @@ import { logFailure } from "./log.ts";
 import { toldBy } from "./mentions.ts";
 import type { Chapter } from "./part.ts";
 import { isClosed } from "./restoring.ts";
+import { unwrittenOf } from "./unwritten.ts";
 import { peopleIn, type MessageRow } from "./view.ts";
 import { FOR_GOOD, visible, type Visible } from "./visible.ts";
 
@@ -171,6 +172,9 @@ function whoIsOwed(
   now: number,
 ): { owed: OwedNews[]; next: number | null } {
   const { sql } = chapter;
+  // How far people have read may still be waiting in memory: they're not
+  // pushed about what they have read.
+  unwrittenOf(sql)?.write();
   const news = new Map<string, { doneTo: number; messages: Loud[] }>();
   let next: number | null = null;
   const seats = sql.exec<Seat>(
@@ -363,6 +367,8 @@ async function sendAll(
   const reached = owed.filter(({ devices }) =>
     devices.some((one) => !untried.has(one.endpoint)),
   );
+  // Reading that came while HQ was asked is written before it's compared.
+  unwrittenOf(sql)?.write();
   for (const { memberId, doneTo } of reached)
     sql.exec(
       // Not for someone who has read it meanwhile, whose waits start over.

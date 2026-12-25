@@ -22,6 +22,7 @@ export class ChapterMessages extends Chapter {
     unreadTo100: 0,
     alarms: 0,
     alarmRuns: 0,
+    received: 0,
   };
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -96,6 +97,14 @@ export class ChapterMessages extends Chapter {
   async alarm(): Promise<void> {
     this.used.alarmRuns += 1;
     await super.alarm();
+  }
+
+  async webSocketMessage(
+    connection: WebSocket,
+    sent: string | ArrayBuffer,
+  ): Promise<void> {
+    this.used.received += 1;
+    return super.webSocketMessage(connection, sent);
   }
 
   /** Puts made-up messages in a chat, for a search to go through. */

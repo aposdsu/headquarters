@@ -1,7 +1,6 @@
 import { eq, like } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PUSH_DEVICE_HEADER } from "@/lib/push-device.ts";
-import { SYSTEM_LOGIN, SYSTEM_LOGIN_HEADER } from "@/lib/sign-in.ts";
 import { createAccount } from "@/server/accounts.ts";
 import { confirmEmailChange } from "@/server/actions/email-change.ts";
 import {
@@ -28,7 +27,6 @@ import {
 import { CONFIRM_KIND } from "@/server/email-change.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { SIGN_IN_PROVIDER } from "@/server/google/sign-in.ts";
-import { recoverSystemAdmin } from "@/server/recovery.ts";
 import { totpCode } from "@/server/totp.ts";
 import { saveTwoStepSettings } from "@/server/two-step.ts";
 import { createTestDb } from "../support/db.ts";
@@ -44,7 +42,6 @@ vi.setConfig({ testTimeout: 120_000 });
 const BASE = "http://localhost:3000";
 const PASSWORD = "a-long-made-up-password";
 const NEW_PASSWORD = "another-long-made-up-password";
-const SYSTEM = { [SYSTEM_LOGIN_HEADER]: SYSTEM_LOGIN };
 
 type Browser = {
   cookies: Map<string, string>;
@@ -505,21 +502,4 @@ it("signing out ends that browser's session and push only", async () => {
   expect((await post("/sign-out", {}, pat.here)).status).toBe(200);
   await left(pat, [pat.elsewhere]);
   expect(cookiesOf(pat.here)).toEqual([]);
-});
-
-it("the system admin's setup keeps the browser that did it, and the recovery command ends them all", async () => {
-  const admin = await recoverSystemAdmin(t.db, {
-    email: "system@example.test",
-  });
-  const who = { id: bystander.id, accountId: admin.accountId };
-  const here = await signIn({ email: admin.email }, admin.password, SYSTEM);
-  await signIn({ email: admin.email }, admin.password, SYSTEM);
-  const code = await startTwoStep(here, "/two-factor/enable", admin.password);
-  expect((await verify(here, code())).status).toBe(200);
-  const everyones = [bystander.here, bystander.elsewhere];
-  await left(who, [here], everyones);
-  expect(cookiesOf(here)).toEqual(SIGNED_IN);
-
-  await recoverSystemAdmin(t.db, { reset: true });
-  await left(who, [], everyones);
 });

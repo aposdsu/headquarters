@@ -492,8 +492,12 @@ describe("No secrets in the entry", () => {
         // in it can be read back. No screen is given either.
         "request_id",
         "request_hash",
+        // The acting system admin's email, kept only on a system admin's own
+        // entry so the log says which admin made a change.
+        "actor_name",
       ].sort(),
     );
+    expect(rows[0].actor_name).toBeNull();
     expect(rows[0].request_hash).toMatch(/^[0-9a-f]{64}$/);
     const text = JSON.stringify(rows[0]);
     for (const secret of Object.values(SECRETS)) {

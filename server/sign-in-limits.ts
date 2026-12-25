@@ -83,9 +83,17 @@ const field = (ctx: HookContext, name: string) => {
 // The network's own limit comes first in each list: once it's reached, an
 // address that was only made up leaves no row behind.
 
+/**
+ * Which sign-in is counted: a member's, or a system admin's at its own page.
+ * The same email can have both, and one's wrong passwords never hold up the other.
+ */
+export type Login = "member" | "system";
+const passwordKey = (email: string, login: Login) =>
+  `${login === "system" ? "system-" : ""}password|${typed(email)}`;
+
 /** Wrong passwords. Someone on one network can't use up another's tries. */
-function signingIn(ctx: HookContext, email: string): Limit[] {
-  const account = `password|${typed(email)}`;
+function signingIn(ctx: HookContext, email: string, login: Login): Limit[] {
+  const account = passwordKey(email, login);
   const from = network(ctx);
   const seconds = 10 * MINUTE;
   return [
@@ -173,12 +181,16 @@ async function take(db: Database, limits: Limit[]): Promise<void> {
 }
 
 /** Better Auth's before hook, ahead of anything that looks an account up. */
-export async function takeSignInTry(db: Database, ctx: HookContext) {
+export async function takeSignInTry(
+  db: Database,
+  ctx: HookContext,
+  login: Login = "member",
+) {
   // HQ's own call, such as an officer's reset, is nobody's try.
   if (!ctx.request) return;
   const email = field(ctx, "email");
   if (ctx.path === "/sign-in/email") {
-    if (email !== undefined) await take(db, signingIn(ctx, email));
+    if (email !== undefined) await take(db, signingIn(ctx, email, login));
   } else if (ctx.path === "/request-password-reset") {
     if (email !== undefined) await take(db, askingForReset(ctx, email));
   } else if (asksForPassword(ctx)) {
@@ -248,7 +260,11 @@ export async function forgetCodesForNewPassword(
  * Better Auth's after hook: only wrong passwords and codes count, and only
  * changes of password that weren't refused.
  */
-export async function giveSignInTryBack(db: Database, ctx: HookContext) {
+export async function giveSignInTryBack(
+  db: Database,
+  ctx: HookContext,
+  login: Login = "member",
+) {
   if (!ctx.request) return;
   if (isAPIError(ctx.context.returned)) {
     const session =
@@ -258,7 +274,8 @@ export async function giveSignInTryBack(db: Database, ctx: HookContext) {
   }
   if (ctx.path === "/sign-in/email") {
     const email = field(ctx, "email");
-    if (email !== undefined) await giveTriesBack(db, signingIn(ctx, email));
+    if (email !== undefined)
+      await giveTriesBack(db, signingIn(ctx, email, login));
     return;
   }
   const code = checksCode(ctx.path);
@@ -271,8 +288,12 @@ export async function giveSignInTryBack(db: Database, ctx: HookContext) {
 }
 
 /** For a new or reset password: nobody else's tries hold its owner up. */
-export async function forgetWrongPasswords(db: Database, email: string) {
+export async function forgetWrongPasswords(
+  db: Database,
+  email: string,
+  login: Login = "member",
+) {
   await db
     .delete(rateLimits)
-    .where(like(rateLimits.key, `password|${typed(email)}|%`));
+    .where(like(rateLimits.key, `${passwordKey(email, login)}|%`));
 }

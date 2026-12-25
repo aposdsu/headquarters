@@ -13,6 +13,7 @@ import {
   PUBLIC_ICAL_URL,
 } from "./chapter-calendars.ts";
 import { createDrive } from "./drive.ts";
+import { createGitHub } from "./github.ts";
 import { createGmail, GMAIL_URL } from "./gmail.ts";
 import {
   createGoogleSignIn,
@@ -20,7 +21,9 @@ import {
   SIGN_IN_URLS,
 } from "./google-sign-in.ts";
 import { CALENDAR_URL, createMembersCalendars } from "./members-calendars.ts";
+import { createNeon } from "./neon.ts";
 import { createOwnAccounts } from "./own-accounts.ts";
+import { createPostHog } from "./posthog.ts";
 import { createPush, isPushAddress } from "./push.ts";
 import { createQStash } from "./qstash.ts";
 import { createR2 } from "./r2.ts";
@@ -79,6 +82,9 @@ export function createMocks({
   const push = createPush(store, env);
   const r2 = createR2(store, env);
   const drive = createDrive(store, env, googleSignIn);
+  const github = createGitHub(store, env);
+  const neon = createNeon(store, env);
+  const posthog = createPostHog(store);
 
   function answer(request: Request): Promise<Response> {
     const { url } = request;
@@ -96,6 +102,9 @@ export function createMocks({
     if (isPushAddress(url)) return push.answer(request);
     if (r2.has(url)) return r2.answer(request);
     if (drive.has(url)) return drive.answer(request);
+    if (github.has(url)) return github.answer(request);
+    if (neon.has(url)) return neon.answer(request);
+    if (posthog.has(url)) return posthog.answer(request);
     throw new Error(
       `There's no mock for ${new URL(url).host} yet, and this server never calls a real service.`,
     );
@@ -104,8 +113,16 @@ export function createMocks({
   /** In place of the global one, for every call to an outside service. */
   const mockFetch: typeof fetch = async (input, init) => {
     const request = new Request(input, init);
+    // Wait on the caller's own signal, not the copy the Request made of it: the
+    // copy follows the caller's through a weak link, so once nothing else holds
+    // the Request the abort never reaches it and the wait never ends.
+    const callers =
+      init?.signal ?? (input instanceof Request ? input.signal : undefined);
     // Whatever the mock is doing, the caller stops waiting when it said it would.
-    return Promise.race([answer(request), neverAnswer(request)]);
+    return Promise.race([
+      answer(request),
+      neverAnswer(request, callers ?? request.signal),
+    ]);
   };
 
   /**
@@ -158,6 +175,9 @@ export function createMocks({
     push,
     r2,
     drive,
+    github,
+    neon,
+    posthog,
     settled: qstash.settled,
 
     /** Sets what a service answers: a failure for the next `times` calls or until changed, or null. */
