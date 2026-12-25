@@ -76,7 +76,10 @@ export function AddSystemAdmin() {
           setOpen(true);
         }}
       />
-      <Dialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
+      <Dialog
+        open={open && !asking}
+        onOpenChange={(next) => !busy && setOpen(next)}
+      >
         <DialogContent
           title="Add a system admin"
           onInteractOutside={(e) => busy && e.preventDefault()}
