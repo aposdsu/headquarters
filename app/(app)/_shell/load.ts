@@ -202,9 +202,9 @@ export async function loadShell(): Promise<Shell | null> {
 
 /** The system admin's shell, for its pages under /system. */
 export async function loadSystemShell(who: {
-  name?: string;
-  initials?: string;
-  email?: string;
+  name: string;
+  initials: string;
+  email: string;
 }): Promise<Shell> {
   const [settings, cookieStore] = await Promise.all([
     getChapterSettings(getDb()),
@@ -223,11 +223,7 @@ export async function loadSystemShell(who: {
     bugReports: false,
     announcements: false,
     blog: false,
-    member: {
-      name: who.name ?? "",
-      initials: who.initials ?? "",
-      email: who.email ?? "",
-    },
+    member: { name: who.name, initials: who.initials, email: who.email },
     notifications: null,
     collapsed: cookieStore.get(SIDEBAR_COOKIE)?.value === "collapsed",
     googleWarning: null,

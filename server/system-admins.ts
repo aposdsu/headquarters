@@ -22,9 +22,10 @@ import { endSystemAdminSessions } from "./system-admin.ts";
 
 // Adding, resetting and removing system admins, from the System admins page.
 // Each is done by a signed-in system admin, named in its audit entry by their
-// name then (their email until they've given one). A new or reset system admin gets a link to set their own password,
-// shown to whoever added them, so it works before HQ can send email. Two-step
-// sign-in is then set up at their first sign-in.
+// name then (their email until they've given one). A new or reset system
+// admin gets a link to give their name and set their own password, shown to
+// whoever added them, so it works before HQ can send email. Two-step sign-in
+// is then set up at their first sign-in.
 
 /** How long a setup link works. */
 export const SETUP_LINK_DAYS = 7;
@@ -347,21 +348,6 @@ export async function listSystemAdmins(
     email: r.email,
     setUp: r.setUp,
   }));
-}
-
-/** A system admin's own first and last name, as they gave it ("" before). */
-export async function systemAdminOwnName(
-  db: Database,
-  id: string,
-): Promise<{ firstName: string; lastName: string }> {
-  const [row] = await db
-    .select({
-      firstName: systemAdmins.firstName,
-      lastName: systemAdmins.lastName,
-    })
-    .from(systemAdmins)
-    .where(eq(systemAdmins.id, id));
-  return { firstName: row?.firstName ?? "", lastName: row?.lastName ?? "" };
 }
 
 /**

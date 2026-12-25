@@ -27,10 +27,13 @@ export default async function SystemLayout({
   const visit = await requestVisit();
   if (visit.status === "member")
     return <ChapterAdminVisit visit={visit}>{children}</ChapterAdminVisit>;
-  if (visit.status !== "ready" || !visit.email) redirect("/system/sign-in");
+  const { status, email, name, initials } = visit;
+  if (status !== "ready" || !email || !name || !initials) {
+    redirect("/system/sign-in");
+  }
   if (!visit.named) redirect("/system/your-name");
   return (
-    <AppShell shell={await loadSystemShell(visit)}>
+    <AppShell shell={await loadSystemShell({ name, initials, email })}>
       <NeverArrived />
       {children}
       <SignedOut owner={SYSTEM_ADMIN_OWNER} signIn="/system/sign-in" />

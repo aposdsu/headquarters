@@ -28,6 +28,8 @@ export type SystemVisit = {
   name?: string;
   initials?: string;
   named?: boolean;
+  firstName?: string | null;
+  lastName?: string | null;
   memberId?: string | null;
 };
 

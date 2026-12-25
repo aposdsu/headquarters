@@ -1,6 +1,3 @@
-import { connection } from "next/server";
-import { getDb } from "@/server/db";
-import { systemAdminOwnName } from "@/server/system-admins";
 import { requestVisit, requireSystemPage } from "@/server/system-page-access";
 import { YourName } from "./your-name";
 
@@ -8,7 +5,10 @@ import { YourName } from "./your-name";
 export const instant = false;
 export default async function YourAccountPage() {
   await requireSystemPage("/system/settings/account");
-  await connection();
-  const visit = await requestVisit();
-  return <YourName saved={await systemAdminOwnName(getDb(), visit.id ?? "")} />;
+  const { firstName, lastName } = await requestVisit();
+  return (
+    <YourName
+      saved={{ firstName: firstName ?? "", lastName: lastName ?? "" }}
+    />
+  );
 }

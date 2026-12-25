@@ -81,6 +81,9 @@ export type SystemAdminVisit = {
   initials?: string;
   /** Whether they've given their name yet; they're asked once if not. */
   named?: boolean;
+  /** The name as they gave it, for them to change. */
+  firstName?: string | null;
+  lastName?: string | null;
 };
 
 /**
@@ -114,6 +117,8 @@ export async function systemAdminVisit(
     name: systemAdminName(admin),
     initials: systemAdminInitials(admin),
     named: hasName(admin),
+    firstName: admin.firstName,
+    lastName: admin.lastName,
   };
 }
 
