@@ -151,7 +151,9 @@ function OpenNameAndLogoForm({
           name={fields.appName}
           color={color}
           hint="A square PNG with a transparent background, at least 512 × 512 pixels. Without one, the app shows the first letter of its name on the color below."
-          status={(has) => (has ? "Your chapter's logo" : "Using the letter mark")}
+          status={(has) =>
+            has ? "Your chapter's logo" : "Using the letter mark"
+          }
           error={errors.logo}
           onChoose={() => setErrors((e) => ({ ...e, logo: undefined }))}
         />
@@ -199,7 +201,11 @@ function OpenNameAndLogoForm({
             title="Menu, sign-in page and browser tab"
             when="At once, the next time a page opens."
           />
-          <WhenRow icon={Mail} title="Emails" when="From the next email sent." />
+          <WhenRow
+            icon={Mail}
+            title="Emails"
+            when="From the next email sent."
+          />
           <WhenRow
             icon={Smartphone}
             title="Installed app's icon"

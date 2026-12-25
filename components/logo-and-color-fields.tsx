@@ -83,7 +83,11 @@ export function useLogo(savedUrl: string | null, start: StartLogoUpload) {
   }
 
   const previewUrl =
-    logo.kind === "new" ? logo.preview : logo.kind === "saved" ? savedUrl : null;
+    logo.kind === "new"
+      ? logo.preview
+      : logo.kind === "saved"
+        ? savedUrl
+        : null;
   return {
     logo,
     upload,

@@ -410,7 +410,9 @@ function OpenGeneralForm({
           name={fields.appName}
           color={color}
           hint="A PNG with a transparent background, at least 512 × 512 pixels."
-          status={(has) => (has ? "Your chapter's logo" : "Using the letter mark")}
+          status={(has) =>
+            has ? "Your chapter's logo" : "Using the letter mark"
+          }
           error={errors.logo}
           onChoose={() => setErrors((e) => ({ ...e, logo: undefined }))}
         />
@@ -440,8 +442,8 @@ function OpenGeneralForm({
             </span>
           </div>
           <p className="mt-1 text-[0.8125rem] leading-4.5 text-fg-muted md:text-sm md:leading-5 lg:text-xs lg:leading-4.5">
-            The app puts white or dark letters on the color, whichever is
-            easier to read.
+            The app puts white or dark letters on the color, whichever is easier
+            to read.
           </p>
         </div>
 
@@ -562,7 +564,6 @@ function OpenGeneralForm({
           }
         />
       </Dialog>
-
     </form>
   );
 }

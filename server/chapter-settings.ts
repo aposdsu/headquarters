@@ -195,7 +195,10 @@ export const getChapterSettings = cache(async function getChapterSettings(
   }
   // Saved before the app's name was typed whole, the chapter's name came
   // first and "App" after it.
-  if (!rows.some((r) => r.name === "appName") && rows.some((r) => r.name === "name")) {
+  if (
+    !rows.some((r) => r.name === "appName") &&
+    rows.some((r) => r.name === "name")
+  ) {
     settings.appName = `${settings.name} App`;
   }
   return settings;

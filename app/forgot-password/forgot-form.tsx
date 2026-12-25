@@ -106,9 +106,18 @@ export function ForgotForm({ app }: { app: React.ReactNode }) {
       <AuthScreen
         heading={stopped ? "HQ can't send email right now" : "Check your email"}
         line={
-          stopped
-            ? <>{whose} may still come. It works for 1 hour from when you asked. If it doesn&apos;t come, try again later, or ask an officer for help.</>
-            : <>{whose} to set a new password is on its way. It works for 1 hour from when you asked.</>
+          stopped ? (
+            <>
+              {whose} may still come. It works for 1 hour from when you asked.
+              If it doesn&apos;t come, try again later, or ask an officer for
+              help.
+            </>
+          ) : (
+            <>
+              {whose} to set a new password is on its way. It works for 1 hour
+              from when you asked.
+            </>
+          )
         }
       >
         {asked.email === "paused" && <EmailPausedLine />}

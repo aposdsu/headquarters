@@ -38,7 +38,9 @@ describe("drawIcon", () => {
 
   it("draws the name's own letter", async () => {
     const a = await png(drawIcon("any-192.png", blue, null));
-    const z = await png(drawIcon("any-192.png", { ...blue, letter: "Z" }, null));
+    const z = await png(
+      drawIcon("any-192.png", { ...blue, letter: "Z" }, null),
+    );
     expect(a.bytes.equals(z.bytes)).toBe(false);
   });
 
@@ -115,7 +117,9 @@ describe("letterStyle", () => {
 
   it("sizes the letter at half the icon, 56% on the favicon and page mark, and 11px bold at 16px", () => {
     expect(letterStyle("any-512.png", "#003087").fontSize).toBe(256);
-    expect(letterStyle("favicon-32.png", "#003087").fontSize).toBeCloseTo(17.92);
+    expect(letterStyle("favicon-32.png", "#003087").fontSize).toBeCloseTo(
+      17.92,
+    );
     expect(letterStyle("mark-96.png", "#003087").fontSize).toBeCloseTo(53.76);
     expect(letterStyle("favicon-16.png", "#003087")).toMatchObject({
       fontSize: 11,
