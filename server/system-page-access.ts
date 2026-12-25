@@ -24,6 +24,7 @@ export type SystemVisit = {
   /** The signed-in system admin's id and email. */
   id?: string;
   email?: string;
+  sessionId?: string;
   /** How they're named, as systemAdminVisit gives it. */
   name?: string;
   initials?: string;

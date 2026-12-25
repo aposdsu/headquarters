@@ -126,8 +126,18 @@ export const ownPassword = (accountId: string): Limit => ({
   seconds: 10 * MINUTE,
 });
 
+/**
+ * Wrong passwords for one system admin's address, from every network: the
+ * sign-in page's own count, which their other screens asking for it share.
+ */
+export const systemAdminPasswordTries = (email: string): Limit => ({
+  key: `${passwordKey(email, "system")}|`,
+  max: 30,
+  seconds: 10 * MINUTE,
+});
+
 /** Changing a password with the current one. Only changes that went through count. */
-const passwordChange = (accountId: string): Limit => ({
+export const passwordChange = (accountId: string): Limit => ({
   key: `password-change-today|${accountId}`,
   max: 10,
   seconds: LONGEST_SECONDS,

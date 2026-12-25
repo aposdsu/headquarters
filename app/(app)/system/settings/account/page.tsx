@@ -1,14 +1,38 @@
+import { getChapterSettings } from "@/server/chapter-settings";
+import { formatChapterTime } from "@/server/chapter-time";
+import { getDb } from "@/server/db";
+import { ownSignIn, systemSealKey } from "@/server/system-admin-account";
 import { requestVisit, requireSystemPage } from "@/server/system-page-access";
+import { SigningIn } from "./signing-in";
 import { YourName } from "./your-name";
 
-// The system admin's own account: the name they show by.
+// The system admin's own account: the name they show by, and everything
+// about how they sign in. Nowhere else changes it.
 export const instant = false;
 export default async function YourAccountPage() {
   await requireSystemPage("/system/settings/account");
-  const { firstName, lastName } = await requestVisit();
+  const { id, firstName, lastName } = await requestVisit();
+  const db = getDb();
+  const [signIn, { timeZone }] = await Promise.all([
+    id ? ownSignIn(db, id, await systemSealKey()) : null,
+    getChapterSettings(db),
+  ]);
   return (
-    <YourName
-      saved={{ firstName: firstName ?? "", lastName: lastName ?? "" }}
-    />
+    <div className="flex flex-col gap-4 lg:gap-6">
+      <YourName
+        saved={{ firstName: firstName ?? "", lastName: lastName ?? "" }}
+      />
+      {signIn && (
+        <SigningIn
+          email={signIn.email}
+          passwordChanged={
+            signIn.passwordChangedAt
+              ? `Changed ${formatChapterTime(signIn.passwordChangedAt, timeZone, "MMM d, yyyy")}`
+              : null
+          }
+          codesLeft={signIn.backupCodesLeft}
+        />
+      )}
+    </div>
   );
 }

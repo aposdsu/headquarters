@@ -224,7 +224,8 @@ async function askAfterGoogle(db: Database, ctx: HookContext) {
   );
 }
 
-function newBackupCodes() {
+/** New backup codes, in the form Better Auth makes them. */
+export function newBackupCodes() {
   return Array.from({ length: BACKUP_CODE_COUNT }, () => {
     const code = generateRandomString(10, "a-z", "0-9", "A-Z");
     return `${code.slice(0, 5)}-${code.slice(5)}`;
