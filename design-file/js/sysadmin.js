@@ -112,12 +112,13 @@
     var st = {}, keep = D.meters[0].items, p;
     var own = rsOf('system'); for (var k0 in own) st[k0] = own[k0]; st.member = false; if (r.firstDay) st.clean = true; // nothing stored yet, so no file lacks a record
     // A new copy has used almost nothing: a few compute hours, no email or jobs today, storage near empty, no backup yet.
-    if (fresh()) D.meters[0].items = [{ name: 'Database hours', state: 'ok', pct: 2, fig: '1.6 of 100 hours', note: 'Resets Apr 1', aria: 'Database hours, 1.6 of 100 used, within limit' }, { name: 'Storage', state: 'ok', pct: 3, fig: '0.01 of 0.5 GB', note: 'No monthly reset', aria: 'Storage, 0.01 of 0.5 GB used, within limit' }, { name: 'Data transfer', state: 'ok', pct: 0, fig: '0.02 of 5 GB', note: 'Resets Apr 1', aria: 'Data transfer, 0.02 of 5 GB used, within limit' }];
+    if (fresh()) D.meters[0].items = [{ name: 'Database hours', state: 'ok', pct: 2, fig: '1.6 of 100 hours', note: 'Resets Apr 1', aria: 'Database hours, 1.6 of 100 used, within limit' }, { name: 'Data transfer', state: 'ok', pct: 0, fig: '0.02 of 5 GB', note: 'Resets Apr 1', aria: 'Data transfer, 0.02 of 5 GB used, within limit' }];
+    if (!fresh()) st.recent = recentBox(ctx);
     try { p = reuse(SCR.S.system(ctx, st)); } finally { D.meters[0].items = keep; }
     if (fresh()) {
       var swapM = function (from, to) { p.body = p.body.split(U.meterRow(from)).join(U.meterRow(to)); };
       swapM({ name: 'Emails sent today', state: 'ok', pct: 6, fig: '120 of 2,000', note: 'Counted since midnight', aria: 'Emails sent today, 120 of 2,000, within limit' }, { name: 'Emails sent today', state: 'ok', pct: 0, fig: '0 of 2,000', note: 'Counted since midnight', aria: 'Emails sent today, 0 of 2,000, within limit' });
-      swapM({ name: 'Jobs run today', state: 'ok', pct: 4, fig: '40 of 1,000', note: 'Resets at 4:00 PM', aria: 'Jobs run today, 40 of 1,000, within limit' }, { name: 'Jobs run today', state: 'ok', pct: 0, fig: '2 of 1,000', note: 'Resets at 4:00 PM', aria: 'Jobs run today, 2 of 1,000, within limit' });
+      swapM({ name: 'Jobs run today', state: 'ok', pct: 4, fig: '40 of 1,000', note: 'Resets at 5:00 PM', aria: 'Jobs run today, 40 of 1,000, within limit' }, { name: 'Jobs run today', state: 'ok', pct: 0, fig: '2 of 1,000', note: 'Resets at 5:00 PM', aria: 'Jobs run today, 2 of 1,000, within limit' });
       var sfm = window.TD ? TD.get('stored.meter', { fig: '1.4 of 10 GB', pct: 14 }) : { fig: '1.4 of 10 GB', pct: 14 }; // the System page's own figure
       // Its first day, before anything is stored or the first nightly backup has run (a frame: firstDay).
       if (r.firstDay) {
@@ -128,10 +129,17 @@
     // The numbers are read once, when the page opens: no timer, so it never wakes the database by itself.
     var at = r.readAt || '9:41 AM';
     p.body = p.body.replace(/<p class="t-small muted" style="margin:4px 0 16px">Read when you opened this page[\s\S]*?<\/p>/,
-      '<div class="sam-asof"><span class="t-small muted" role="status">Usage numbers as of ' + at + '. They don’t update on their own.</span>' + U.btn(r.reading ? 'Refreshing…' : 'Refresh numbers', { size: 'sm', icon: 'rotate-ccw', loading: r.reading, loadingText: 'Refreshing…', act: 'sa:refresh' }) + '</div>');
+      '<div class="sam-asof"><span class="t-small muted" role="status">Checked at ' + at + '. This page doesn’t update on its own.</span>' + U.btn(r.reading ? 'Refreshing…' : 'Refresh', { size: 'sm', icon: 'rotate-ccw', loading: r.reading, loadingText: 'Refreshing…', act: 'sa:refresh' }) + '</div>');
     // Get started sits under the header (the title and the "Usage numbers as of" line), above the meters.
     if (fresh()) { var ae = p.body.indexOf('<div class="sam-asof">'), ce = ae < 0 ? -1 : p.body.indexOf('</div>', p.body.indexOf('</button>', ae)); if (ce > 0) p.body = p.body.slice(0, ce + 6) + getStarted(ctx) + p.body.slice(ce + 6); }
     return wrap(ctx, p, 'sam:system');
+  }
+  // The latest changes to the app itself: when something breaks, what changed last is the first thing to rule out.
+  function recentBox(ctx) {
+    return U.box({ title: 'Recent changes', body: LOG.slice(0, isD(ctx) ? 5 : 3).map(function (a) {
+      var by = a[0].indexOf('sys:') === 0 ? a[0].slice(4) : a[0] === 'dev' ? 'A developer' : U.name(who(a[0]));
+      return U.row({ title: esc(by + ' ' + a[1].replace('{r}', a[2]).replace(/\.$/, '')), meta: a[4], link: !a[6], go: a[7] });
+    }).join('') + '<div class="row"><a href="#" data-go="sam:log">See all changes</a></div>' });
   }
   // A new copy of the app: what to do first, in order. Each row goes to the page that does it.
   function getStarted(ctx) {
@@ -724,6 +732,7 @@
   css.textContent = [
     '.app-ui .sam-letter{display:inline-flex;align-items:center;justify-content:center;width:var(--s);height:var(--s);color:#fff;font-weight:600;line-height:1;background:var(--chapter,#003087);border-radius:calc(var(--s)*0.21)}',
     '.app-ui .sam-logo{display:inline-flex;flex:none;width:var(--s);height:var(--s)}.app-ui .sam-logo svg,.app-ui .sam-logo>*{width:100%;height:100%}',
+    '.app-ui .ad-syst{margin-bottom:16px}.app-ui .ad-clear{display:flex;gap:8px;align-items:flex-start}.app-ui .ad-clear>svg{color:var(--success-fg);margin-top:2px;flex:none}.app-ui .ad-look li+li{margin-top:12px}.app-ui .ad-broken{margin-bottom:24px}',
     '.app-ui .sam-asof{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:4px 0 16px}',
     '.app-ui .sam-rt{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}',
     '.app-ui .sam-fsbar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 16px;margin:0 0 16px}.app-ui .sam-q{flex:1 1 280px;max-width:420px}.app-ui .sam-ftabs{flex:1 1 auto}',

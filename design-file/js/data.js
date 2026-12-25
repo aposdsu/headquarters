@@ -279,7 +279,6 @@ window.DATA = (function () {
     meters: [
       { box: 'Database', plan: 'Neon free plan', items: [
         { name: 'Database hours', state: 'out', pct: 71, fig: '71.3 of 100 hours', note: 'Runs out Mar 24 at this pace', cost: 'The paid plan would cost about $6.40 for the rest of March.', aria: 'Database hours, 71.3 of 100 used, runs out early' },
-        { name: 'Storage', state: 'ok', pct: 36, fig: '0.18 of 0.5 GB', note: 'No monthly reset', aria: 'Storage, 0.18 of 0.5 GB used, within limit' },
         { name: 'Data transfer', state: 'ok', pct: 24, fig: '1.2 of 5 GB', note: 'Resets Apr 1', aria: 'Data transfer, 1.2 of 5 GB used, within limit' } ] },
       { box: 'Hosting', plan: 'Vercel Hobby plan', items: [
         { name: 'Function time', state: 'ok', pct: 12, fig: '12 of 100 GB-hours', note: 'Resets Apr 1', aria: 'Function time, 12 of 100 used, within limit' },
