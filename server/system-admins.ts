@@ -368,8 +368,22 @@ export async function saveSystemAdminName(
       fieldErrors: fieldProblems(fields.error),
     };
   }
-  return asSystemAdmin(db, id, async (tx, _before, at) => {
+  return asSystemAdmin(db, id, async (tx, _actor, at) => {
     const name = systemAdminName({ ...fields.data, email: "" });
+    const [before] = await tx
+      .select({
+        firstName: systemAdmins.firstName,
+        lastName: systemAdmins.lastName,
+      })
+      .from(systemAdmins)
+      .where(eq(systemAdmins.id, id));
+    // The same name again changes nothing, so it isn't recorded either.
+    if (
+      before?.firstName === fields.data.firstName &&
+      before.lastName === fields.data.lastName
+    ) {
+      return { name };
+    }
     await tx
       .update(systemAdmins)
       .set({ ...fields.data, updatedAt: at })
@@ -423,6 +437,8 @@ const newPassword = z
   .min(MIN_PASSWORD_LENGTH)
   .max(MAX_PASSWORD_LENGTH);
 
+const setUpInput = systemAdminNameInput.extend({ password: newPassword });
+
 /**
  * Sets a system admin's name and password from their setup link, once: the
  * link stops working. Two-step sign-in is set up at the sign-in that follows.
@@ -436,25 +452,21 @@ export async function setUpFromLink(
   | { ok: false; error: "expired" | "password" }
   | { ok: false; error: "name"; fieldErrors: Record<string, string[]> }
 > {
-  const { password, ...name } = (input ?? {}) as Record<string, unknown>;
-  const named = systemAdminNameInput.safeParse(name);
-  if (!named.success) {
-    return {
-      ok: false,
-      error: "name",
-      fieldErrors: fieldProblems(named.error),
-    };
+  const fields = setUpInput.safeParse(input);
+  if (!fields.success) {
+    const problems = fieldProblems(fields.error);
+    if (problems.password) return { ok: false, error: "password" };
+    return { ok: false, error: "name", fieldErrors: problems };
   }
-  const chosen = newPassword.safeParse(password);
-  if (!chosen.success) return { ok: false, error: "password" };
-  const hash = await hashPassword(chosen.data);
+  const { password, ...name } = fields.data;
+  const hash = await hashPassword(password);
   return db.transaction(async (tx) => {
     const at = now();
     // Taken in one step, so two sends of the same link can't both use it.
     const [admin] = await tx
       .update(systemAdmins)
       .set({
-        ...named.data,
+        ...name,
         setupLinkHash: null,
         setupLinkExpiresAt: null,
         updatedAt: at,
