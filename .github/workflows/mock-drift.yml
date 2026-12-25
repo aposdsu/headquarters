@@ -38,10 +38,13 @@ jobs:
       - name: Read the titles of the tickets already open
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh issue list --state open --search "Mock check: in:title" --limit 200 --json title --jq '[.[].title]' > existing.json
+        run: >-
+          gh issue list --state open --search "Mock check: in:title" --limit 200 --json title --jq '[.[].title]' > existing.json
       - name: Compare
         shell: bash
-        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/mock-drift.ts --existing existing.json --out mock-drift-report.json | tee "$GITHUB_STEP_SUMMARY"
+        run: |
+          set -o pipefail
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/mock-drift.ts --existing existing.json --out mock-drift-report.json | tee "$GITHUB_STEP_SUMMARY"
       - name: Open a ticket for each new difference
         env:
           GH_TOKEN: ${{ github.token }}
