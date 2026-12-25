@@ -5,7 +5,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { pinClock, unpinClock } from "../../server/clock.ts";
 import { checkDatabaseHours, readUsage } from "../../server/database-hours.ts";
-import { accounts, chapterSettings, outbox } from "../../server/db/schema.ts";
+import {
+  chapterSettings,
+  outbox,
+  systemAdmins,
+} from "../../server/db/schema.ts";
 import { FAILURES } from "../../server/mocks/failures.ts";
 import { createMocks, type Mocks } from "../../server/mocks/index.ts";
 import { mockSettings } from "../../server/mocks/settings.ts";
@@ -62,15 +66,16 @@ async function world() {
   vi.stubGlobal("fetch", network);
   vi.spyOn(console, "error").mockImplementation(() => {});
 
-  await db.insert(accounts).values([
-    {
-      id: "a1",
-      name: "a1",
-      email: ADMIN,
-      emailVerified: true,
-      isSystemAdmin: true,
-    },
-  ]);
+  const now = new Date();
+  await db.insert(systemAdmins).values({
+    id: "a1",
+    name: "a1",
+    email: ADMIN,
+    emailVerified: true,
+    twoFactorEnabled: true,
+    createdAt: now,
+    updatedAt: now,
+  });
   await db.insert(chapterSettings).values([
     { name: "sendingEmail", value: "notifications@example.test" },
     { name: "contactEmail", value: "contact@example.test" },
