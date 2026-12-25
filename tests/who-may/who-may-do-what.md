@@ -21,22 +21,30 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /settings/google-calendar/actions.connectGoogleCalendar | Everyone signed in |
 | /system/admins/actions.allowSwitches | System admin |
 | /system/admins/actions.dropAdmin | System admin |
+| /system/admins/actions.forceReset | System admin |
 | /system/admins/actions.makeAdmin | System admin |
 | /system/admins/actions.resetTwoStep | System admin |
 | /system/admins/actions.stopSwitches | System admin |
 | /system/error-check/actions.throwInAction | System admin |
 | /system/feature-switches/actions.save | The system admin, and an admin they let change feature switches |
 | /system/files/actions.deleteFiles | System admin |
-| /system/set-up/[token]/actions.setPassword | Whoever has the link a system admin passed on; no sign-in |
+| /system/set-up/[token]/actions.setUp | Whoever has the link a system admin passed on; no sign-in |
+| /system/settings/account/actions.changePassword | System admin, their own login |
+| /system/settings/account/actions.finishAgain | System admin, their own login |
+| /system/settings/account/actions.newCodes | System admin, their own login |
+| /system/settings/account/actions.startAgain | System admin, their own login |
 | /system/settings/actions.saveAdvisor | System admin |
 | /system/settings/actions.saveAlert | System admin |
 | /system/settings/actions.saveMessages | System admin |
 | /system/settings/actions.saveUploadFolder | System admin |
 | /system/settings/actions.saveUploads | System admin |
 | /system/settings/two-step/actions.saveTwoStep | System admin |
-| /system/system-admins/actions.add | System admin |
-| /system/system-admins/actions.remove | System admin |
-| /system/system-admins/actions.reset | System admin |
+| /system/system-admins/actions.add | System admin, after Confirm it's you |
+| /system/system-admins/actions.confirm | System admin |
+| /system/system-admins/actions.newLink | System admin, after Confirm it's you |
+| /system/system-admins/actions.remove | System admin, after Confirm it's you |
+| /system/system-admins/actions.reset | System admin, after Confirm it's you |
+| /system/your-name/actions.saveYourName | System admin |
 | /test/mocks/actions.addToOthers | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.answerAsGuest | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.bounceEmail | Anyone on the dev site or a computer with mocks, and nobody in the live app |
@@ -295,6 +303,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | members.changeMemberEmail | Force a password reset for someone else who signs in and can't change permissions; Edit member details for someone with no account |
 | members.deleteAccount | Delete an account, but not themself |
 | members.describeRemoval | Remove members, and Delete an account |
+| members.forceAdminPasswordResetAsSystemAdmin | System admin |
 | members.forcePasswordReset | Force a password reset |
 | members.markEmailWorking | Manage the roster |
 | members.removeMember | Remove members, but not themself |

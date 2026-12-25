@@ -1,6 +1,6 @@
 "use client";
 
-import { Ellipsis, Plus, Shield, ShieldOff } from "lucide-react";
+import { Ellipsis, KeyRound, Plus, Shield, ShieldOff } from "lucide-react";
 import { useId, useState, type ComponentProps } from "react";
 import { toast } from "sonner";
 import { useAddressCheck } from "@/components/address-check";
@@ -12,6 +12,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Flash } from "@/components/ui/flash";
@@ -199,6 +200,7 @@ export function AdminsBox({
   last,
   remove,
   resetTwoStep,
+  forceReset,
   hint,
 }: {
   variant: Variant;
@@ -207,9 +209,12 @@ export function AdminsBox({
   last: string | null;
   remove: Change;
   resetTwoStep?: ComponentProps<typeof ResetTwoStepDialog>["reset"];
+  /** The system admin's Force password reset, while that feature is on. */
+  forceReset?: Change;
   hint?: string;
 }) {
   const [removing, setRemoving] = useState<AdminItem | null>(null);
+  const [forcing, setForcing] = useState<AdminItem | null>(null);
   const [refusing, setRefusing] = useState<AdminItem | null>(null);
   const [resetting, setResetting] = useState<string | null>(null);
   const only = admins.find((a) => a.memberId === last);
@@ -246,12 +251,19 @@ export function AdminsBox({
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
+                  {forceReset && (
+                    <DropdownMenuItem onSelect={() => setForcing(a)}>
+                      <KeyRound aria-hidden />
+                      Force password reset…
+                    </DropdownMenuItem>
+                  )}
                   {a.twoStep && (
                     <DropdownMenuItem onSelect={() => setResetting(a.memberId)}>
                       <ShieldOff aria-hidden />
                       Reset two-step sign-in…
                     </DropdownMenuItem>
                   )}
+                  {(forceReset || a.twoStep) && <DropdownMenuSeparator />}
                   <DropdownMenuItem
                     onSelect={() =>
                       a === only ? setRefusing(a) : setRemoving(a)
@@ -293,6 +305,13 @@ export function AdminsBox({
         remove={remove}
         onClose={() => setRemoving(null)}
       />
+      {forceReset && (
+        <ForceReset
+          admin={forcing}
+          reset={forceReset}
+          onClose={() => setForcing(null)}
+        />
+      )}
       <Dialog
         open={refusing !== null}
         onOpenChange={(o) => !o && setRefusing(null)}
@@ -323,6 +342,80 @@ function NoAdmins() {
         Add the first admin. They set up the chapter from there.
       </p>
     </li>
+  );
+}
+
+/** The system admin's Force password reset, with its confirmation. */
+function ForceReset({
+  admin,
+  reset,
+  onClose,
+}: {
+  admin: AdminItem | null;
+  reset: Change;
+  onClose: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function confirm(a: AdminItem) {
+    if (busy) return;
+    setBusy(true);
+    // Placeholder copy, not yet worded by the designer.
+    const failed = "Couldn't force a password reset. Try again.";
+    try {
+      const result = await within15s(reset({ memberId: a.memberId }));
+      if (result.ok) {
+        setError(null);
+        onClose();
+        toast.success(`${a.name} was signed out and emailed a link.`);
+      } else {
+        setError(refusal(result) ?? failed);
+      }
+    } catch {
+      setError(failed);
+    }
+    setBusy(false);
+  }
+
+  return (
+    <Dialog
+      open={admin !== null}
+      onOpenChange={(o) => {
+        if (o || busy) return;
+        setError(null);
+        onClose();
+      }}
+    >
+      {admin && (
+        <DialogContent
+          title={`Make ${admin.name} choose a new password?`}
+          description="They're signed out everywhere and emailed a link to choose a new one. They can't sign in until they do."
+          onInteractOutside={(e) => busy && e.preventDefault()}
+          onEscapeKeyDown={(e) => busy && e.preventDefault()}
+          footer={
+            <>
+              <DialogClose asChild>
+                <Button disabled={busy}>Cancel</Button>
+              </DialogClose>
+              <Button
+                variant="danger"
+                busy={busy}
+                onClick={() => void confirm(admin)}
+              >
+                Force password reset
+              </Button>
+            </>
+          }
+        >
+          {error && (
+            <Flash variant="danger" className="whitespace-pre-line">
+              {error}
+            </Flash>
+          )}
+        </DialogContent>
+      )}
+    </Dialog>
   );
 }
 

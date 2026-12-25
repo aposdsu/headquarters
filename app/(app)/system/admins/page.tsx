@@ -1,4 +1,5 @@
 import { TYPE } from "@/components/ui/type";
+import { bySystemAdmin } from "@/lib/system-admin-name";
 import { cn } from "@/lib/utils";
 import { connection } from "next/server";
 import { getChapterSettings } from "@/server/chapter-settings";
@@ -14,7 +15,7 @@ import { listAdmins } from "@/server/roles";
 import { twoStepResetOffer, withTwoStep } from "@/server/two-step";
 import { AddAdmin, AdminsBox } from "../../(shell)/permissions/admins";
 import { Page } from "../../_shell/page-frame";
-import { dropAdmin, makeAdmin, resetTwoStep } from "./actions";
+import { dropAdmin, forceReset, makeAdmin, resetTwoStep } from "./actions";
 import { OtherResets } from "./others";
 import { SwitchAdmins } from "./switch-admins";
 import { requireSystemPage } from "@/server/system-page-access";
@@ -56,7 +57,8 @@ export default async function AdminsPage() {
   const ids = new Set(admins.map((a) => a.memberId));
   // Whose two-step sign-in only the system admin can reset: the admins, and
   // anyone else who can change permissions.
-  const holders = (await isOn(db, "force-password-reset", null))
+  const resets = await isOn(db, "force-password-reset", null);
+  const holders = resets
     ? [...(await permissionGivers(db, await withTwoStep(db)))]
     : [];
   const names = await loadMemberNames(db, holders);
@@ -106,11 +108,12 @@ export default async function AdminsPage() {
           memberId: a.memberId,
           name: a.name,
           initials: a.initials,
-          meta: `Admin since ${formatChapterTime(a.addedAt, timeZone, "MMM d")} · Added by ${a.addedBy?.name ?? "System admin"}`,
+          meta: `Admin since ${formatChapterTime(a.addedAt, timeZone, "MMM d")} · Added by ${a.addedBy?.name ?? bySystemAdmin(a.addedBySystemAdmin)}`,
         }))}
         last={can.size === 1 && ids.has([...can][0]) ? [...can][0] : null}
         remove={dropAdmin}
         resetTwoStep={resetTwoStep}
+        forceReset={resets ? forceReset : undefined}
       />
       <OtherResets people={others} />
       <SwitchAdmins

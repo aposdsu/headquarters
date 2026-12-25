@@ -21,6 +21,7 @@ import {
   Banknote,
   Settings,
   Shield,
+  User,
   Users,
 } from "lucide-react";
 import Link from "next/link";
@@ -58,18 +59,19 @@ const GROUP_ICONS = {
   banknote: Banknote,
   briefcase: Briefcase,
   newspaper: Newspaper,
+  user: User,
 };
 
 /**
- * A group in the sub-navigation. The system admin's Settings has no You or
- * Chapter headings, so its groups have no section.
+ * A group in the sub-navigation, under its heading. The system admin's
+ * Settings has You and The app instead of You and Chapter.
  */
 export type FrameGroup = Pick<
   SettingsGroup,
   "label" | "href" | "summary" | "tone" | "pushEndpoints"
 > & {
   slug: string;
-  section?: SettingsGroup["section"];
+  section?: SettingsGroup["section"] | "The app";
   icon: keyof typeof GROUP_ICONS;
 };
 
@@ -83,6 +85,9 @@ const FORM_PAGES: Record<string, string> = {
   "/settings/account/two-step": "Set up two-step sign-in",
   "/settings/account/two-step/change": "Change authenticator app",
   "/settings/account/two-step/codes": "Save your new backup codes",
+  "/system/settings/account/password": "Change password",
+  "/system/settings/account/two-step": "Set up two-step sign-in again",
+  "/system/settings/account/codes": "New backup codes",
   "/system/settings/two-step": "Two-step sign-in",
   "/system/settings/alerts/database-hours": "Database hours",
   "/system/settings/alerts/emails": "Emails sent today",
@@ -91,9 +96,9 @@ const FORM_PAGES: Record<string, string> = {
   "/system/settings/alerts/messages": "Messages",
 };
 
-/** The groups under their headings, You before Chapter, leaving out empty ones. */
+/** The groups under their headings, You first, leaving out empty ones. */
 function bySection(groups: FrameGroup[]) {
-  return ([undefined, "You", "Chapter"] as const)
+  return ([undefined, "You", "Chapter", "The app"] as const)
     .map((section) => ({
       section,
       groups: groups.filter((g) => g.section === section),
@@ -110,11 +115,9 @@ export function SettingsFrame({
 }) {
   const pathname = usePathname();
   const onList = pathname === "/settings" || pathname === "/system/settings";
-  // The system admin's list has no group beside it.
+  // Tablet and desktop open the first group beside the list.
   const current = onList
-    ? pathname === "/settings"
-      ? groups[0]
-      : undefined
+    ? groups[0]
     : groups.find(
         (g) => pathname === g.href || pathname.startsWith(`${g.href}/`),
       );
@@ -200,21 +203,9 @@ export function SettingsFrame({
 }
 
 /** Phones: the groups as link rows under their heading (`/settings`). */
-export function SettingsList({
-  groups: all,
-  everyWidth = false,
-}: {
-  groups: FrameGroup[];
-  /** Shown on tablet and desktop too, as the system admin's Settings is. */
-  everyWidth?: boolean;
-}) {
+export function SettingsList({ groups: all }: { groups: FrameGroup[] }) {
   return (
-    <div
-      className={cn(
-        "flex flex-col gap-6",
-        !everyWidth && "settings-menu:hidden",
-      )}
-    >
+    <div className="flex flex-col gap-6 settings-menu:hidden">
       {bySection(all).map(({ section, groups }) => (
         <section
           key={section ?? ""}

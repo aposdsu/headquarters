@@ -2,6 +2,7 @@ import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { StatusLabel } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
+import { bySystemAdmin } from "@/lib/system-admin-name";
 import { cn } from "@/lib/utils";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
@@ -207,6 +208,14 @@ function RoleRow({
  * permissions when that's one admin (their row offers nothing), and everyone
  * with an HQ account who isn't an admin yet, for Add an admin.
  */
+/** Who added an admin. One a system admin added before it was recorded which says "the system admin". */
+function addedBy(a: AdminRow): string {
+  if (a.addedBy) return a.addedBy.name;
+  return a.addedBySystemAdmin
+    ? bySystemAdmin(a.addedBySystemAdmin)
+    : "the system admin";
+}
+
 async function adminsTabData(db: ReturnType<typeof getDb>, admins: AdminRow[]) {
   const viewer = await getRequestViewer();
   const [can, everyone, { timeZone }] = await Promise.all([
@@ -220,7 +229,7 @@ async function adminsTabData(db: ReturnType<typeof getDb>, admins: AdminRow[]) {
       memberId: a.memberId,
       name: a.name,
       initials: a.initials,
-      meta: `Admin since ${formatChapterTime(a.addedAt, timeZone, "MMM d, yyyy")} · added by ${a.addedBy?.name ?? "the system admin"}`,
+      meta: `Admin since ${formatChapterTime(a.addedAt, timeZone, "MMM d, yyyy")} · added by ${addedBy(a)}`,
     })),
     last: can.size === 1 && ids.has([...can][0]) ? [...can][0] : null,
     people: everyone.filter((m) => !ids.has(m.id)),

@@ -226,25 +226,57 @@ export async function signInMember(
 
 // --- the system admin login -------------------------------------------------------
 
+/** Letters only, so a made-up name is its own on every screen. */
+function lettersOnly() {
+  return randomUUID()
+    .replace(/[^0-9a-f]/g, "")
+    .slice(0, 8)
+    .replace(/\d/g, (d) => "ghijklmnop"[Number(d)]);
+}
+
+export type SystemAdminOptions = {
+  /** An admin from before names were: no first or last name, asked once on opening a system page. */
+  unnamed?: boolean;
+  firstName?: string;
+  lastName?: string;
+};
+
 /**
  * Makes a system admin with a fresh email and two-step sign-in already set up
- * (the system pages open for nothing less). Nothing is shared, so tests that make
- * their own run side by side.
+ * (the system pages open for nothing less). By default they already have a first
+ * and last name, so the pages open straight away; pass `{ unnamed: true }` for
+ * one from before names. Nothing is shared, so tests that make their own run
+ * side by side.
  */
-export async function makeSystemAdmin(email?: string) {
+export async function makeSystemAdmin(
+  email?: string,
+  opts: SystemAdminOptions = {},
+) {
   const address = email ?? `system-${randomUUID().slice(0, 8)}@example.test`;
   const id = randomUUID();
   const now = new Date();
+  const firstName = opts.unnamed ? null : (opts.firstName ?? "Test");
+  const lastName = opts.unnamed
+    ? null
+    : (opts.lastName ?? `Admin${lettersOnly()}`);
   await getDb().insert(systemAdmins).values({
     id,
     name: address,
+    firstName,
+    lastName,
     email: address,
     emailVerified: true,
     twoFactorEnabled: true,
     createdAt: now,
     updatedAt: now,
   });
-  return { id, email: address };
+  return {
+    id,
+    email: address,
+    firstName,
+    lastName,
+    fullName: firstName ? `${firstName} ${lastName}` : null,
+  };
 }
 
 /** Takes a test's system admin away again, with its sessions. */
@@ -266,7 +298,7 @@ export async function signInSystemAdmin(
  */
 export async function asSystemAdmin(
   page: Page,
-  body: (admin: { id: string; email: string }) => Promise<void>,
+  body: (admin: Awaited<ReturnType<typeof makeSystemAdmin>>) => Promise<void>,
 ) {
   const admin = await makeSystemAdmin();
   try {
@@ -276,5 +308,23 @@ export async function asSystemAdmin(
     await body(admin);
   } finally {
     await removeSystemAdminRow(admin.id);
+  }
+}
+
+/**
+ * Runs `read` with the browser at phone width, then puts the size back. The
+ * Settings page lists its groups with summary lines only on a phone; a tablet
+ * or computer opens Your account beside the sub-navigation.
+ */
+export async function atPhoneWidth<T>(
+  page: Page,
+  read: () => Promise<T>,
+): Promise<T> {
+  const before = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  try {
+    return await read();
+  } finally {
+    if (before) await page.setViewportSize(before);
   }
 }

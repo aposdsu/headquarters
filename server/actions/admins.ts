@@ -33,13 +33,18 @@ async function nameOf(tx: Database, memberId: string) {
 async function give(
   tx: Database,
   memberId: string,
-  addedByMemberId: string | null,
+  by: { memberId: string } | { systemAdmin: string | null },
 ): Promise<Changed> {
   await refuseDeleted(tx, [memberId]);
   const name = await nameOf(tx, memberId);
   const made = await tx
     .insert(admins)
-    .values({ memberId, addedByMemberId })
+    .values({
+      memberId,
+      ...("memberId" in by
+        ? { addedByMemberId: by.memberId }
+        : { addedBySystemAdmin: by.systemAdmin }),
+    })
     .onConflictDoNothing()
     .returning({ memberId: admins.memberId });
   return { id: memberId, name, changed: made.length > 0 };
@@ -81,7 +86,8 @@ export const addAdmin = defineAction({
   permission: "change-permissions",
   feature: "roles-and-grants",
   permissionGiversCheck: true,
-  run: ({ tx, actor, input }) => give(tx, input.memberId, actor.memberId),
+  run: ({ tx, actor, input }) =>
+    give(tx, input.memberId, { memberId: actor.memberId }),
   audit: audit(GAVE),
 });
 
@@ -100,7 +106,7 @@ export const addAdminAsSystemAdmin = defineSystemAction({
   name: "admins.add",
   input,
   permissionGiversCheck: true,
-  run: ({ tx, input }) => give(tx, input.memberId, null),
+  run: ({ tx, input, by }) => give(tx, input.memberId, { systemAdmin: by }),
   audit: audit(GAVE),
 });
 

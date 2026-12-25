@@ -4,7 +4,16 @@ import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import { systemAdmins } from "../../server/db/schema.ts";
 import { checkAccessibility, expect, test } from "../support/test";
-import { SEEDED, click, shot } from "./shell-helpers";
+import { SEEDED, click, isPhone, shot } from "./shell-helpers";
+import {
+  codeAfter,
+  confirmDialog,
+  fillConfirmCode,
+  makeSignInAdmin,
+  markConfirmed,
+  openMore,
+  signInAndSetUp,
+} from "./system-admin-passwords-helpers";
 import {
   makeSystemAdmin,
   removeSystemAdminRow,
@@ -24,10 +33,10 @@ const SET_UP = "Set up"; // placeholder
 const ADD_HEADING = "Add a system admin"; // placeholder
 const COPY_LINK = "Copy link"; // placeholder
 const LINK_LINE = /Send this link to them\. It works once, until .+\./; // placeholder
-const SET_PASSWORD_HEADING = "Set your password"; // placeholder
-const SET_PASSWORD_BUTTON = "Set password"; // placeholder
+const SET_PASSWORD_HEADING = "Set up your account";
+const SET_PASSWORD_BUTTON = "Set up account";
 const EXPIRED =
-  "This link has expired or was already used. Ask another system admin for a new one."; // placeholder
+  "This setup link has expired or was already used. Ask the system admin who added you for a new one.";
 const PASSWORD = "a-long-made-up-password-for-tests";
 
 function base32Decode(text: string): Buffer {
@@ -88,14 +97,19 @@ test("Confirm only a signed-in system admin opens the System admins page, and it
     await expect(rowFor(page, me.email)).toContainText(SET_UP);
     await expect(rowFor(page, waiting.email)).not.toContainText(YOU);
     await expect(rowFor(page, waiting.email)).toContainText(NOT_SET_UP);
-    for (const email of [me.email, waiting.email]) {
-      await expect(
-        rowFor(page, email).getByRole("button", { name: "Reset" }),
-      ).toBeVisible();
-      await expect(
-        rowFor(page, email).getByRole("button", { name: "Remove" }),
-      ).toBeVisible();
-    }
+    // Only other system admins have a menu; there are no Reset or Remove buttons.
+    await expect(
+      page.getByRole("button", { name: `More for ${waiting.fullName}` }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: `More for ${me.fullName}` }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Reset", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Remove", exact: true }),
+    ).toHaveCount(0);
     await checkAccessibility(page);
     await shot(page, testInfo, "system-admins");
   } finally {
@@ -116,6 +130,7 @@ test("Confirm adding a system admin shows a setup link that the new person uses 
   });
   try {
     await signInSystemAdmin(context, me.email);
+    await markConfirmed(me.id);
     await page.goto(PAGE);
     await expect(
       page.getByRole("heading", { name: ADD_HEADING }),
@@ -138,6 +153,8 @@ test("Confirm adding a system admin shows a setup link that the new person uses 
     await expect(
       theirs.getByRole("heading", { name: SET_PASSWORD_HEADING }),
     ).toBeVisible();
+    await theirs.getByLabel("First name").fill("Nia");
+    await theirs.getByLabel("Last name").fill("Setup");
     await theirs.getByLabel("New password", { exact: true }).fill(PASSWORD);
     await theirs.getByLabel("Confirm new password").fill(PASSWORD);
     await click(theirs.getByRole("button", { name: SET_PASSWORD_BUTTON }));
@@ -190,6 +207,7 @@ test("Confirm adding an email that already has a system admin is refused on the 
   const me = await makeSystemAdmin();
   try {
     await signInSystemAdmin(context, me.email);
+    await markConfirmed(me.id);
     await page.goto(PAGE);
     await page.getByLabel("Email").fill(me.email.toUpperCase());
     await click(page.getByRole("button", { name: "Add", exact: true }));
@@ -200,31 +218,37 @@ test("Confirm adding an email that already has a system admin is refused on the 
   }
 });
 
-test("Confirm Remove asks first, removes the system admin and ends their sessions", async ({
+test("Confirm Remove system admin asks Confirm it's you, then asks first, removes the system admin and ends their sessions", async ({
   page,
   context,
 }, testInfo) => {
-  const me = await makeSystemAdmin();
+  test.skip(isPhone(page), "A desktop screen");
+  test.setTimeout(120_000);
+  const me = await makeSignInAdmin();
   const other = await makeSystemAdmin();
   const otherContext = await context.browser()!.newContext({
     baseURL: testInfo.project.use.baseURL,
   });
   try {
-    await signInSystemAdmin(context, me.email);
+    const auth = await signInAndSetUp(page, me);
     await signInSystemAdmin(otherContext, other.email);
     const theirs = await otherContext.newPage();
     await theirs.goto("/system");
     await expect(theirs).toHaveURL(/\/system$/);
 
     await page.goto(PAGE);
-    await click(
-      rowFor(page, other.email).getByRole("button", { name: "Remove" }),
-    );
+    await openMore(page, other.fullName!);
+    await click(page.getByRole("menuitem", { name: "Remove system admin…" }));
+    await expect(confirmDialog(page)).toBeVisible();
+    const right = await codeAfter(auth.secret, auth.counter);
+    await fillConfirmCode(page, right.code);
     const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(other.fullName!);
     await shot(page, testInfo, "remove-asks");
-    await click(dialog.getByRole("button", { name: "Remove" }));
-    await expect(dialog).toBeHidden({ timeout: 20_000 });
+    await click(dialog.getByRole("button", { name: "Remove system admin" }));
+    await expect(
+      page.getByText(`${other.fullName} was removed.`),
+    ).toBeVisible();
     await expect(rowFor(page, other.email)).toHaveCount(0);
 
     await theirs.goto("/system");
@@ -236,38 +260,5 @@ test("Confirm Remove asks first, removes the system admin and ends their session
   }
 });
 
-test("Confirm Reset asks first, signs the system admin out everywhere and shows a new setup link", async ({
-  page,
-  context,
-}, testInfo) => {
-  const me = await makeSystemAdmin();
-  const other = await makeSystemAdmin();
-  const otherContext = await context.browser()!.newContext({
-    baseURL: testInfo.project.use.baseURL,
-  });
-  try {
-    await signInSystemAdmin(context, me.email);
-    await signInSystemAdmin(otherContext, other.email);
-    const theirs = await otherContext.newPage();
-    await theirs.goto("/system");
-    await expect(theirs).toHaveURL(/\/system$/);
-
-    await page.goto(PAGE);
-    await click(
-      rowFor(page, other.email).getByRole("button", { name: "Reset" }),
-    );
-    const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeVisible();
-    await click(dialog.getByRole("button", { name: "Reset" }));
-    await expect(page.getByText(LINK_LINE)).toBeVisible();
-    await expect(rowFor(page, other.email)).toContainText(NOT_SET_UP);
-    await shot(page, testInfo, "reset-link");
-
-    await theirs.goto("/system");
-    await expect(theirs).toHaveURL(/\/system\/sign-in/);
-  } finally {
-    await otherContext.close();
-    await removeSystemAdminRow(me.id);
-    await removeSystemAdminRow(other.id);
-  }
-});
+// Resetting another system admin (Confirm it's you, then the question, the
+// sessions ended and the setup link) is covered in full by system-admin-passwords.spec.ts.

@@ -141,6 +141,7 @@ const byEmailLink = (as: "param" | "input"): Line => {
 
 /** The system admin the visit is, as the test's mock of it says, and another. */
 const ASKING_SYSTEM_ADMIN = "who-may-system-admin";
+const ASKING_SESSION = "who-may-system-admin-session";
 const OTHER_SYSTEM_ADMIN = "who-may-other-system-admin";
 const systemAdmins = (w: World) =>
   w.db.insert(w.tables.systemAdmins).values(
@@ -153,6 +154,54 @@ const systemAdmins = (w: World) =>
   );
 const okAnswer = (answer: unknown) =>
   (answer as { ok?: boolean } | null)?.ok === true;
+
+/** The asking system admin's session, as Better Auth keeps it. */
+const askingSession = (w: World) => {
+  const at = now();
+  return w.db.insert(w.tables.systemAdminSessions).values({
+    id: ASKING_SESSION,
+    token: "who-may-system-admin-token",
+    userId: ASKING_SYSTEM_ADMIN,
+    createdAt: at,
+    updatedAt: at,
+    expiresAt: new Date(at.getTime() + 60 * 60 * 1000),
+  });
+};
+
+/** Confirm it's you, done in the asking session a moment ago. */
+const confirmed = (w: World) =>
+  w.db.insert(w.tables.systemAdminVerifications).values({
+    id: "who-may-confirmed",
+    identifier: `confirmed-it-is-you-${ASKING_SESSION}`,
+    value: ASKING_SYSTEM_ADMIN,
+    expiresAt: new Date(now().getTime() + 15 * 60 * 1000),
+  });
+
+/**
+ * Adding a system admin or changing another one's sign-in: only after Confirm
+ * it's you in this session, so the system admin without it is refused too.
+ */
+const afterConfirmItsYou = (
+  input: (w: World) => unknown,
+  given: (w: World) => Promise<unknown> = systemAdmins,
+) =>
+  systemAdmin(input, {
+    who: "System admin, after Confirm it's you",
+    given,
+    allowed: [{ as: "system-admin", given: confirmed }],
+    refused: ["system-admin", "admin", "plain", "signed-out"],
+    saysYes: okAnswer,
+  });
+
+/** Let in to their own sign-in: anything but being told they're signed out. */
+const letInToOwn = (answer: unknown) =>
+  (answer as { error?: string } | null)?.error !== "signed-out";
+const ownSignIn = (input: (w: World) => unknown) =>
+  systemAdmin(input, {
+    who: "System admin, their own login",
+    given: systemAdmins,
+    saysYes: letInToOwn,
+  });
 
 /** A new system admin's link, as the System admins page gives it. */
 const SETUP_TOKEN = "who-may-setup-token";
@@ -168,9 +217,12 @@ const setUpLink: Line = {
     }),
   input: () => SETUP_TOKEN,
   call: async (_w, _asker, token) => {
-    const { setPassword } =
-      await import("@/app/system/set-up/[token]/actions.ts");
-    return setPassword(token as string, "a-long-made-up-password");
+    const { setUp } = await import("@/app/system/set-up/[token]/actions.ts");
+    return setUp(token as string, {
+      firstName: "Jamie",
+      lastName: "Ross",
+      password: "a-long-made-up-password",
+    });
   },
   allowed: ["signed-out"],
   refused: [{ as: "plain", input: () => `${SETUP_TOKEN}x` }],
@@ -179,19 +231,57 @@ const setUpLink: Line = {
 
 export default {
   "/system/admins/actions.makeAdmin": systemAdmin(about("plain")),
-  "/system/system-admins/actions.add": systemAdmin(
-    () => ({ email: "new-system-admin@example.test" }),
+  "/system/system-admins/actions.add": afterConfirmItsYou(() => ({
+    email: "new-system-admin@example.test",
+  })),
+  "/system/system-admins/actions.reset": afterConfirmItsYou(() => ({
+    id: OTHER_SYSTEM_ADMIN,
+  })),
+  "/system/system-admins/actions.remove": afterConfirmItsYou(() => ({
+    id: OTHER_SYSTEM_ADMIN,
+  })),
+  "/system/system-admins/actions.newLink": afterConfirmItsYou(
+    () => ({ id: "who-may-new-system-admin" }),
+    async (w) => {
+      await systemAdmins(w);
+      await w.db.insert(w.tables.systemAdmins).values({
+        id: "who-may-new-system-admin",
+        name: "new-system-admin@example.test",
+        email: "new-system-admin@example.test",
+      });
+    },
+  ),
+  // A wrong code: still let in, since only a system admin is told it's wrong.
+  "/system/system-admins/actions.confirm": systemAdmin(
+    () => ({ code: "000000", kind: "app" }),
+    {
+      given: async (w) => {
+        await systemAdmins(w);
+        await askingSession(w);
+      },
+      saysYes: (answer) =>
+        (answer as { error?: string } | null)?.error === "wrong",
+    },
+  ),
+  "/system/settings/account/actions.changePassword": ownSignIn(() => ({
+    current: "not-the-password",
+    password: "a-long-made-up-password",
+  })),
+  "/system/settings/account/actions.startAgain": ownSignIn(() => ({
+    password: "not-the-password",
+  })),
+  "/system/settings/account/actions.finishAgain": ownSignIn(() => ({
+    code: "000000",
+  })),
+  "/system/settings/account/actions.newCodes": ownSignIn(() => ({
+    password: "not-the-password",
+    code: "000000",
+  })),
+  "/system/set-up/[token]/actions.setUp": setUpLink,
+  "/system/your-name/actions.saveYourName": systemAdmin(
+    () => ({ firstName: "Jamie", lastName: "Ross" }),
     { given: systemAdmins, saysYes: okAnswer },
   ),
-  "/system/system-admins/actions.reset": systemAdmin(
-    () => ({ id: OTHER_SYSTEM_ADMIN }),
-    { given: systemAdmins, saysYes: okAnswer },
-  ),
-  "/system/system-admins/actions.remove": systemAdmin(
-    () => ({ id: OTHER_SYSTEM_ADMIN }),
-    { given: systemAdmins, saysYes: okAnswer },
-  ),
-  "/system/set-up/[token]/actions.setPassword": setUpLink,
   "/system/admins/actions.dropAdmin": systemAdmin(about("other"), {
     given: (w) =>
       w.db.insert(w.tables.admins).values({ memberId: w.people.other }),
@@ -205,6 +295,21 @@ export default {
       }),
   }),
   "/system/admins/actions.resetTwoStep": systemAdmin(about("admin")),
+  "/system/admins/actions.forceReset": systemAdmin(about("admin"), {
+    // Only someone with a password can be made to choose a new one.
+    given: (w) => {
+      const userId = w.accountOf.get(w.people.admin)!;
+      return w.db.insert(w.tables.signInMethods).values({
+        id: "who-may-admin-password",
+        userId,
+        accountId: userId,
+        providerId: "credential",
+        password: "made-up-hash",
+        createdAt: w.hours(-1),
+        updatedAt: w.hours(-1),
+      });
+    },
+  }),
   "/system/error-check/actions.throwInAction": systemAdmin(() => undefined, {
     call: async () => {
       const { throwInAction } =

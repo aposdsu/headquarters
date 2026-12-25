@@ -1,5 +1,5 @@
 import { expect, type Browser, type Page } from "@playwright/test";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { getDb } from "@/server/db/index.ts";
 import { systemAdmins } from "@/server/db/schema.ts";
 import { SEED_PASSWORD } from "@/server/db/seed.ts";
@@ -51,9 +51,15 @@ export async function systemAdmin(browser: Browser, baseURL?: string) {
   const { email } =
     existing ??
     (await recoverSystemAdmin(db, { email: "system-admin@example.test" }));
+  // A system admin with no name is asked for one before any system page, so
+  // one without gets a made-up name; a name already given is kept.
   await db
     .update(systemAdmins)
-    .set({ twoFactorEnabled: true })
+    .set({
+      twoFactorEnabled: true,
+      firstName: sql`coalesce(${systemAdmins.firstName}, 'Morgan')`,
+      lastName: sql`coalesce(${systemAdmins.lastName}, 'Ellis')`,
+    })
     .where(eq(systemAdmins.email, email));
   const context = await browser.newContext({ baseURL });
   await context.addCookies(await systemSessionCookies(db, email));
