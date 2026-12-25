@@ -3626,3 +3626,5 @@
 /* Assign positions: who holds a position now, when someone else changed it meanwhile (DESIGN.md › Assign positions) */
 .app-ui .pm-heldnow { display: flex; gap: 4px; align-items: flex-start; margin-top: 8px; color: var(--attention-fg); }
 .app-ui .pm-heldnow .i { flex: none; margin-top: calc((var(--lh-small) - 12px) / 2); }
+/* Menu items sit 4px apart in every menu, so the current item's background and the hovered one's never touch. */
+.app-ui .sb-group .nav-item + .nav-item, .app-ui .sb-foot .nav-item + .nav-item, .app-ui .drawer .nav-item + .nav-item, .app-ui .sbm-item + .sbm-item, .app-ui .more-list .menu-item + .menu-item { margin-top: 4px; }

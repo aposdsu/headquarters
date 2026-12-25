@@ -75,7 +75,7 @@
     p.sys = true; p.sysNav = NAV; p.nav = cur; p.sysMe = ME; p.sysHome = 'sam:system'; p.sysHelp = 'sam:help';
     p.mark = function (size, o) { var keep = CUR; CUR = r; try { return mark(size, o); } finally { CUR = keep; } }; // the shell draws it after this returns
     p.sysFoot = [['sam:help', 'Help', 'circle-help'], ['sam:set.account', 'Your account', 'user'], ['sam:signin', 'Sign out', 'log-out']];
-    p.acct = acct(ctx); p.shellCls = 'sam-gap'; p.appName = APP();
+    p.acct = acct(ctx); p.shellCls = ''; p.appName = APP();
     if (r.toast) { p.toast = U.toast(r.toast); r.toast = null; }
     return p;
   }
@@ -434,7 +434,7 @@
       if (!ok.length) return confirmIt(ctx, { title: 'Nothing can be saved yet', text: '', extra: body, go: 'Close', green: true, act: 'close-overlay' });
       return confirmIt(ctx, { title: ok.length === 1 ? 'Save this change?' : 'Save these ' + ok.length + ' changes?', extra: body, go: ok.length === 1 ? 'Save change' : 'Save ' + ok.length + ' changes', green: true, act: 'sa:save', cls: 'sam-wide' });
     }
-    if (o === 'failed') return confirmIt(ctx, { title: 'Private messages wasn’t saved', text: 'The connection dropped while it was saving. The other 2 changes were saved. Private messages is still Off, and its change is still here to save again.', go: 'Try again', green: true, act: 'sa:ov:save', cancel: 'Close' });
+    if (o === 'failed') { var nf = keys.length; return confirmIt(ctx, { title: 'Nothing was saved', text: 'Private messages couldn’t be saved, so ' + (nf === 1 ? 'its change wasn’t either' : 'none of the ' + nf + ' changes were') + '. ' + (nf === 1 ? 'It’s' : 'They’re all') + ' still here to save again.', go: 'Try again', green: true, act: 'sa:ov:save', cancel: 'Close' }); }
     return '';
   }
 
@@ -625,7 +625,8 @@
       case 'termq': r.termQ = a; h.render(); return true;
       case 'save': {
         var c4 = chg(), keys = Object.keys(c4).filter(function (x) { return !(NOT_READY[x] && c4[x] !== 'off'); });
-        if (r.failNext && keys.indexOf('messages') >= 0) { r.failNext = false; keys.forEach(function (x) { if (x === 'messages') return; r.saved[x] = c4[x]; (r.hist[x] = r.hist[x] || []).unshift('Morgan Ellis, system admin, set it to ' + WORD[c4[x]] + ' · Today, 9:44 AM'); delete c4[x]; }); r.chg = c4; r.overlay = 'failed'; h.render(); return true; }
+        // The changes save together or not at all: one that fails leaves every change as it was, still to save.
+        if (r.failNext && keys.indexOf('messages') >= 0) { r.failNext = false; r.overlay = 'failed'; h.render(); return true; }
         keys.forEach(function (x) { var from = savedOf(x); r.saved[x] = c4[x]; (r.hist[x] = r.hist[x] || []).unshift('Morgan Ellis, system admin, ' + (c4[x] === 'off' ? 'turned it off' : c4[x] === 'all' ? 'turned it on for everyone' : 'turned it on for some people') + (x === 'start-a-term' && c4[x] === 'all' ? (r.termQ !== 'no' ? ', carrying over Fall 2027 and leaving Spring 2027 as it is' : ', carrying over no terms') : '') + ' (was ' + WORD[from] + ') · Today, 9:44 AM'); delete c4[x]; });
         r.chg = Object.keys(c4).length ? c4 : ''; r.overlay = null; h.toast(keys.length === 1 ? 'Saved. It changes for members within a minute.' : 'Saved ' + keys.length + ' changes. They reach members within a minute.'); h.render(); return true;
       }
@@ -672,12 +673,11 @@
       '<a href="#" class="nav-item" data-act="sa:wrong2">' + I('circle-alert', 16) + '<span>Make the next code wrong</span></a>';
   }
 
-  // The area's own small parts: the letter mark, the red "Not saved" dot, the sticky bars, the 4px gap between menu items.
+  // The area's own small parts: the letter mark, the red "Not saved" dot and the sticky bars.
   var css = document.createElement('style');
   css.textContent = [
     '.app-ui .sam-letter{display:inline-flex;align-items:center;justify-content:center;width:var(--s);height:var(--s);color:#fff;font-weight:600;line-height:1;background:var(--chapter,#003087);border-radius:calc(var(--s)*0.21)}',
     '.app-ui .sam-logo{display:inline-flex;flex:none;width:var(--s);height:var(--s)}.app-ui .sam-logo svg,.app-ui .sam-logo>*{width:100%;height:100%}',
-    '.app-ui.sam-gap .sb-group .nav-item+.nav-item,.app-ui.sam-gap .sb-foot .nav-item+.nav-item,.app-ui.sam-gap .drawer .nav-item+.nav-item{margin-top:4px}.app-ui.sam-gap .sbm-item+.sbm-item{margin-top:4px}',
     '.app-ui .sam-asof{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:4px 0 16px}',
     '.app-ui .sam-rt{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}',
     '.app-ui .sam-fsbar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 16px;margin:0 0 16px}.app-ui .sam-q{flex:1 1 280px;max-width:420px}.app-ui .sam-ftabs{flex:1 1 auto}',
