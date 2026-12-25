@@ -768,7 +768,7 @@ describe("permissions across terms", () => {
 
 describe("a position's chapter Google account", () => {
   const MESSAGE =
-    "Use an @example.org address. HQ can't use accounts outside the chapter's Google Workspace.";
+    "Use an @example.org address. Accounts outside the chapter's Google Workspace don't work here.";
 
   async function accountWorld(domain: string | null = "example.org") {
     const w = await world();
