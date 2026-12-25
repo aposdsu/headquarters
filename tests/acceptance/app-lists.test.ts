@@ -67,7 +67,7 @@ function sourceFiles(folder: string): string[] {
 }
 
 type Before = {
-  features: { name: string; paths: string[] }[];
+  features: { name: string; paths: string[]; covers: string }[];
   menu: unknown;
   buildMenu: Record<string, unknown>;
   menuPageGroups: Record<string, unknown>;
@@ -134,7 +134,7 @@ describe("Feature switches are the same list as before", () => {
       });
     const byName = (a: { name: string }, b: { name: string }) =>
       a.name.localeCompare(b.name);
-    const then = before.features.map((f: { name: string; covers: string }) =>
+    const then = before.features.map((f) =>
       reworded.includes(f.name)
         ? { ...f, covers: f.covers.replace(/\bHQ\b/g, "the app") }
         : f,
