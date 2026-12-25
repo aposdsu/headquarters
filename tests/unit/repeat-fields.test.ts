@@ -19,7 +19,7 @@ const wrong = (state: RepeatState, start: string) => {
 describe("The field a wrong repeat is about", () => {
   it("Confirm a date on a day it doesn't repeat on is about the repeat", () => {
     expect(wrong(tuesdays, "2027-03-10")).toEqual({
-      error: expect.stringMatching(/^Start on one of the days/),
+      error: expect.stringMatching(/^The first event is on .+, which isn't one of the days it repeats on\./),
       at: "event-repeat",
     });
   });

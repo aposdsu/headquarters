@@ -350,7 +350,7 @@ test("Confirm choosing a group deleted since the form opened puts focus on Who c
   await expectClearOfBar(
     page,
     form.see,
-    page.getByText("A choice here was removed. Choose again."),
+    page.getByText("Something you chose here was deleted. Choose again."),
   );
 });
 
