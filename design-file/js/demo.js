@@ -141,7 +141,7 @@ window.DEMO = (function () {
     // Only a screen SCR.S really has: the address can name anything.
     var fn = Object.prototype.hasOwnProperty.call(SCR.S, fnName) && typeof SCR.S[fnName] === 'function' ? SCR.S[fnName] : SCR.S.placeholder;
     // Every paginated table's Rows per page: the current page's own choice (U.pager reads it while the page draws).
-    window.HQ_PG = S.pg && S.pg.route === r ? S.pg : null;
+    window.HQ_PG = S.pg && S.pg.route === r ? S.pg : S.pers && S.pers[r] ? { per: S.pers[r] } : null; // each table keeps its rows per page, after leaving and signing out too
     var page; try { page = fn(ctx, st); } finally { window.HQ_PG = null; }
     if (ov === 'more') page.overlay = SCR.moreSheet(ctx, page);
     if (ov === 'account') page.overlay = page.acct || SCR.accountMenu(ctx); // the bell has no menu: it opens the notifications page
@@ -292,7 +292,7 @@ window.DEMO = (function () {
     if (window.SAM && r !== 'sam' && (viaSys || (S.role === 'sysadmin' && r !== 'signin' && r !== 'help'))) { var sp = SAM.page(r, id); if (sp) { r = 'sam'; id = sp; } }
     if (r === 'sam') S.role = 'sysadmin';
     if (S.role === 'sysadmin' && r === 'files') r = 'stored-files'; // the system admin's Stored files, not Shared files
-    else if (S.role === 'sysadmin' && ['system', 'stored-files', 'admins', 'switches', 'fswitch', 'sysset', 'ss-alerts', 'ss-alert', 'ss-alert-off', 'ss-uploads', 'ss-twostep', 'ss-messages', 'help', 'signin', 'sam'].indexOf(r) < 0) S.role = 'officer';
+    else if (S.role === 'sysadmin' && ['system', 'stored-files', 'admins', 'switches', 'fswitch', 'sysset', 'ss-alerts', 'ss-uploads', 'ss-twostep', 'ss-messages', 'help', 'signin', 'sam'].indexOf(r) < 0) S.role = 'officer';
     if (r === 'signin') { S.role = 'officer'; }
     if (opt.pop) S.stack.pop();
     else if (!opt.replace) S.stack.push({ route: S.route, params: S.params });
@@ -764,8 +764,8 @@ window.DEMO = (function () {
       // rsm:<route>:k=v|k=v sets several keys at once; toast=<text> shows a toast; leaving a route closes its overlay.
       case 'rsm': { var mi = v.indexOf(':'), mr = v.slice(0, mi), mt = null; if (mr === '__proto__' || mr === 'constructor' || mr === 'prototype') break; S.rs[mr] = S.rs[mr] || {}; v.slice(mi + 1).split('|').forEach(function (pair) { var q = pair.indexOf('='), mk = pair.slice(0, q), mv = pair.slice(q + 1); if (mk === '__proto__' || mk === 'constructor' || mk === 'prototype') return; if (mk === 'toast') mt = mv; else S.rs[mr][mk] = mv === 'true' ? true : mv === 'false' ? false : mv; if (mk === 'overlay') S.overlay = null; }); if (mt) toast(mt); if (S.route !== mr) { rsClear(S.route, ''); go(mr); return; } break; }
       // pg:open | pg:per:<n> | pg:prev | pg:next — pagination under any table (ui.js › pager). The demo draws each table's first page.
-      case 'pg': { if (!S.pg || S.pg.route !== S.route) S.pg = { route: S.route, open: false, per: 50 };
-        if (v === 'open') S.pg.open = !S.pg.open; else if (v.indexOf('per:') === 0) { S.pg.per = [25, 50, 100, 'All'][+v.slice(4)]; S.pg.open = false; } else { S.note = { html: 'The demo draws the first page of each table.' }; renderNote(); return; } break; }
+      case 'pg': { if (!S.pg || S.pg.route !== S.route) S.pg = { route: S.route, open: false, per: S.pers && S.pers[S.route] || 50 };
+        if (v === 'open') S.pg.open = !S.pg.open; else if (/^(per|long):/.test(v)) { S.pg.per = (v.charAt(0) === 'l' ? [50, 100, 250, 500] : [25, 50, 100, 'All'])[+v.split(':')[1]]; S.pg.open = false; (S.pers = S.pers || {})[S.route] = S.pg.per; } else { S.note = { html: 'The demo draws the first page of each table.' }; renderNote(); return; } break; }
       case 'ci-sheet': S.overlay = 'ci-sheet'; break;
       case 'caldodisconnect': S.gc = 'none'; S.overlay = null; toast('Disconnected.'); break;
       default:

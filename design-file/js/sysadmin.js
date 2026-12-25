@@ -58,9 +58,9 @@
   }
 
   /* ---------- The menu: seven pages; Help and the account button at the foot ---------- */
-  var NAV = [['sam:system', 'System', 'gauge'], ['sam:services', 'Services', 'server'], ['sam:switches', 'Feature switches', 'toggle-right'], ['sam:admins', 'Admins', 'shield'], ['sam:sysadmins', 'System admins', 'key-round'], ['sam:log', 'Audit log', 'scroll-text'], ['sam:settings', 'Settings', 'settings']];
+  var NAV = [['sam:system', 'System', 'gauge'], ['sam:services', 'Services', 'server'], ['sam:switches', 'Feature switches', 'toggle-right'], ['sam:admins', 'Admins', 'shield'], ['sam:sysadmins', 'System admins', 'key-round'], ['sam:log', 'Logs', 'scroll-text'], ['sam:settings', 'Settings', 'settings']];
   // A phone's bar holds five: what helps when something is wrong, then Settings. The menu button has all seven.
-  var TABS = NAV.filter(function (t) { return t[0] !== 'sam:log' && t[0] !== 'sam:sysadmins'; });
+  var TABS = NAV.filter(function (t) { return t[0] !== 'sam:admins' && t[0] !== 'sam:sysadmins'; });
   // The account menu: their name, email and "System admin", then Your account and Sign out.
   function acct(ctx) {
     var items = '<div class="menu-who"><div class="row-title">' + esc(nm(ME)) + '</div><div class="row-meta">' + esc(ME.email) + '</div><div class="row-meta">System admin</div></div><div class="menu-div"></div>' +
@@ -68,7 +68,7 @@
     var pos = isD(ctx) ? (ctx.navMini ? 'left:8px' : 'left:16px') + ';bottom:60px' : 'top:60px;right:12px';
     return '<div class="backdrop clear" data-act="close-overlay"></div><div class="popover menu acct-menu open-in' + (isD(ctx) ? ' up' : '') + '" style="' + pos + '" role="menu" aria-label="Account">' + items + '</div>';
   }
-  var GO = { 'stored-files': 'sam:files', files: 'sam:files', 'ss-alerts': 'sam:set.alerts', 'ss-alert': 'sam:set.alert', 'ss-alert-off': 'sam:set.alertoff', 'ss-uploads': 'sam:set.uploads', 'ss-twostep': 'sam:set.tsrules', 'ss-messages': 'sam:set.messages', sysset: 'sam:settings', system: 'sam:system', admins: 'sam:admins', switches: 'sam:switches', help: 'sam:help', signin: 'sam:signin' };
+  var GO = { 'stored-files': 'sam:files', files: 'sam:files', 'ss-alerts': 'sam:set.alerts', 'ss-uploads': 'sam:set.uploads', 'ss-twostep': 'sam:set.tsrules', 'ss-messages': 'sam:set.messages', sysset: 'sam:settings', system: 'sam:system', admins: 'sam:admins', switches: 'sam:switches', help: 'sam:help', signin: 'sam:signin' };
   // A screen reused from admin.js: its links and its own state changes stay inside this area.
   function reuse(p) {
     var fix = function (h) {
@@ -115,7 +115,7 @@
     if (fresh()) D.meters[0].items = [{ name: 'Database hours', state: 'ok', pct: 2, fig: '1.6 of 100 hours', note: 'Resets Apr 1', aria: 'Database hours, 1.6 of 100 used, within limit' }, { name: 'Data transfer', state: 'ok', pct: 0, fig: '0.02 of 5 GB', note: 'Resets Apr 1', aria: 'Data transfer, 0.02 of 5 GB used, within limit' }];
     // The numbers are read once, when the page opens: no timer, so it never wakes the database by itself.
     st.readAt = r.readAt; st.reading = r.reading;
-    if (fresh()) st.start = getStarted(ctx); else st.recent = recentBox(ctx);
+    if (fresh()) st.start = getStarted(ctx); else st.recent = (isD(ctx) ? '<div class="stack">' : '') + errorsBox() + recentBox(ctx) + (isD(ctx) ? '</div>' : '');
     try { p = reuse(SCR.S.system(ctx, st)); } finally { D.meters[0].items = keep; }
     return wrap(ctx, p, 'sam:system');
   }
@@ -123,8 +123,13 @@
   function recentBox(ctx) {
     return U.box({ title: 'Recent changes', body: LOG.slice(0, isD(ctx) ? 5 : 3).map(function (a) {
       var by = a[0].indexOf('sys:') === 0 ? a[0].slice(4) : a[0] === 'dev' ? 'A developer' : U.name(who(a[0]));
-      return U.row({ title: esc(by + ' ' + a[1].replace('{r}', a[2]).replace(/\.$/, '')), meta: a[4], link: !a[6], go: a[7] });
-    }).join('') + '<div class="row"><a href="#" data-go="sam:log">See all changes</a></div>' });
+      return U.row({ title: esc(by + ' ' + a[1].replace('{r}', a[2]).replace(/\.$/, '')), meta: a[4], link: !!a[7] && !a[6], go: a[7] });
+    }).join('') + '<div class="row"><a href="#" data-act="rsm:audit:tab=changes|q=|overlay=" data-go="sam:log">See all changes</a></div>' });
+  }
+  // Errors nobody has marked as fixed: someone says "it's broken", and this says whether the app saw it too.
+  function errorsBox() {
+    var l = OTHER.filter(function (a) { return a[8].k === 'errors' && a[8].s === 'Open'; });
+    return U.box({ title: 'Open errors', counter: l.length, body: l.slice(0, 3).map(function (a) { return U.row({ title: esc(a[8].p[1]), meta: esc(a[2]) + ' · ' + a[8].n + (a[8].n === 1 ? ' time' : ' times') + ', last ' + a[4], link: true, act: 'sa:errs' }); }).join('') + '<div class="row"><a href="#" data-act="sa:errs">See all errors</a></div>' });
   }
   // A new copy of the app: what to do first, in order. Each row goes to the page that does it.
   function getStarted(ctx) {
@@ -159,17 +164,9 @@
     var box1 = list.length ? U.box({ head: '<h2 class="t-section">Admins</h2>' + U.counter(list.length), cls: 'ad-relbox' + (r.overlay === 'amenu' ? ' ad-open' : ''), body: rows })
       : U.box({ title: 'Admins', body: U.empty({ icon: 'shield', title: 'No admins yet', text: 'The first admin sets up the chapter: its terms, members and permissions. Invite them by email; they join as a member and are an admin from the start.', btn: U.btn('Invite the first admin', { v: 'primary', size: bsz(ctx), act: 'sa:ov:first' }) }) });
     if (fresh()) return h.replace(U.btn('Add an admin', { v: 'primary', size: 'lg', act: 'sa:ov:add' }), '') + box1;
-    var pick = function (label, list2, emptyText) {
-      return '<div class="row" style="display:block;border-top:0;padding-top:0"><div class="ad-w640">' + U.input({ icon: 'search', ph: 'Find an admin by name', aria: 'Find an admin by name' }) + '</div></div>' +
-        (list2.length ? list2.map(function (id) { return U.chosen({ lead: U.av(who(id), d ? 24 : 32), name: U.name(who(id)), meta: 'Admin', act: 'toast:Saved.' }); }).join('') : U.emptyRow(emptyText));
-    };
-    // One box for what some admins can do beyond the rest, so the page answers "who can do what" in one place.
-    var grant = function (t, about) { return '<div class="row"><div class="row-main"><h3 class="row-title">' + t + '</h3><div class="row-meta">' + about + '</div></div></div>'; };
-    var extra = U.box({ title: 'Extra access', aside: 'For some admins only', body: grant('System page', 'They can look at it from their Admin menu, but can’t change anything.') + pick('see', ['pr'], 'No admins chosen. Only system admins see it.') +
-      grant('Feature switches', 'They can turn features on and off, as you can.') + pick('sw', [], 'No admins chosen. Only system admins change them.') });
     var others = U.box({ title: 'Permission managers', counter: 2, body: '<div class="row"><p class="t-small muted">They aren’t admins, but their position lets them change permissions. Admins can’t reset two-step sign-in for them, so you do it here.</p></div>' +
       [['am', 'President'], ['mb', 'Treasurer']].map(function (x) { var id = x[0]; var b = U.btn('Reset two-step sign-in…', { size: isP(ctx) ? 'md' : 'sm', act: 'sa:ov:reset2:' + id }); return U.row({ lead: U.av(who(id), d ? 32 : 40), title: esc(U.name(who(id))), meta: 'Their role comes from being ' + x[1], extra: isP(ctx) ? '<div style="margin-top:8px">' + b + '</div>' : '', right: isP(ctx) ? '' : b }); }).join('') });
-    return h + box1 + gap + extra + gap + others;
+    return h + box1 + gap + others;
   }
   function sysadminsBody(ctx, r) {
     var d = isD(ctx), list = fresh() ? SYSADMINS.slice(0, 1) : SYSADMINS;
@@ -216,7 +213,7 @@
     }
     if (o === 'sadd') {
       var sb = U.field({ label: 'Email', inp: { value: r.err === 'bad' ? 'jamie.ross@' : r.err === 'dup' ? 'sam.okafor@example.org' : 'jamie.ross@example.org', type: 'email', live: true, aria: 'Email', state: r.err ? 'error' : '' }, err: r.err === 'bad' ? 'Enter an email address, like name@example.com.' : r.err === 'dup' ? 'That’s already a system admin.' : null }) +
-        '<p class="t-small muted" style="margin-top:12px">They can turn features on and off, change every setting, and add or remove admins and system admins, you included. You get a setup link to send them yourself.</p>';
+        '<p class="t-small muted" style="margin-top:12px">They can turn features on and off, change every setting, and add or remove admins and system admins, you included. You get a setup link to send them yourself. Every system admin gets an email about it.</p>';
       return modal('Add a system admin', sb, U.btn('Add system admin', { v: 'primary', size: bsz(ctx), act: 'sa:ov:slinknew' }));
     }
     if (o === 'slinknew' || o === 'slinkdone') {
@@ -246,8 +243,8 @@
     if (o === 'sreset' || o === 'sremove' || o === 'slink') {
       var a = SYSADMINS.filter(function (x) { return x.id === w; })[0]; var n2 = nm(a);
       if (o === 'slink') return confirmIt(ctx, { title: 'Make a new setup link for ' + n2 + '?', text: 'The link you sent before stops working.', go: 'Make new link', green: true, act: 'sa:ov:slinkdone:' + a.id });
-      if (o === 'sreset') return confirmIt(ctx, { title: 'Reset ' + n2 + '’s password and two-step sign-in?', text: 'Both stop working and they’re signed out everywhere now. You get a setup link to send them, and they can’t sign in until they use it. Do this only once you’re sure it’s them asking.', go: 'Reset sign-in', act: 'sa:ov:slinkdone:' + a.id });
-      return confirmIt(ctx, { title: 'Remove ' + n2 + ' as a system admin?', text: 'They’re signed out everywhere now and can’t sign in again. What they changed stays, with their name in the audit log.', go: 'Remove system admin', act: 'sa:done:' + n2 + ' was removed.' });
+      if (o === 'sreset') return confirmIt(ctx, { title: 'Reset ' + n2 + '’s password and two-step sign-in?', text: 'Both stop working and they’re signed out everywhere now. You get a setup link to send them, and they can’t sign in until they use it. Do this only once you’re sure it’s them asking. Every system admin gets an email about it.', go: 'Reset sign-in', act: 'sa:ov:slinkdone:' + a.id });
+      return confirmIt(ctx, { title: 'Remove ' + n2 + ' as a system admin?', text: 'They’re signed out everywhere now and can’t sign in again. What they changed stays, with their name in the logs. Every system admin gets an email about it.', go: 'Remove system admin', act: 'sa:done:' + n2 + ' was removed.' });
     }
     return '';
   }
@@ -494,10 +491,11 @@
 
   /* ================= Audit log: the chapter's own page and parts (admin.js), with the system admin area's changes only ================= */
   var LOG = [
-    ['sys:Morgan Ellis', 'changed photo quality from 85 to 80.', 'Uploads', 'Setting', 'Mar 15, 9:12 AM', 0, 0, 'sam:set.uploads'],
+    ['sys:Morgan Ellis', 'changed the largest document from 25 MB to 10 MB.', 'Uploads', 'Setting', 'Mar 15, 9:12 AM', 0, 0, 'sam:set.uploads'],
+    ['dev', 'updated {r} to a new version.', 'the app', 'App version', 'Mar 14, 4:58 PM', 0, 0, ''],
     ['sys:Sam Okafor', 'turned on {r} for Testers and Diego Flores.', 'Blog', 'Feature switch', 'Mar 14, 4:10 PM', 0, 0, 'sam:sw.blog'],
     ['sys:Sam Okafor', 'gave {r} the admin role.', 'Hannah Park', 'Admin', 'Mar 13, 4:22 PM', 0, 0, 'sam:admins'],
-    ['sys:Morgan Ellis', 'changed the database hours alert from 80% to 50% and 80%.', 'Alerts', 'Setting', 'Mar 13, 10:03 AM', 0, 0, 'sam:set.alerts'],
+    ['sys:Morgan Ellis', 'added Priya Raman to the alerts.', 'Alerts', 'Setting', 'Mar 13, 10:03 AM', 0, 0, 'sam:set.alerts'],
     ['pr', 'changed the app’s name from Rho Rho App to APO App.', 'Name and logo', 'Setting', 'Mar 12, 2:05 PM', 0, 0, 'sam:set.name'],
     ['sys:Sam Okafor', 'changed two-step sign-in for admins from Optional to Off.', 'Two-step sign-in', 'Setting', 'Mar 11, 11:30 AM', 0, 0, 'sam:set.tsrules'],
     ['sys:Morgan Ellis', 'reset the password and two-step sign-in of {r}.', 'Rachel Tan', 'System admin', 'Mar 10, 3:47 PM', 0, 0, 'sam:sysadmins'],
@@ -505,9 +503,33 @@
     ['sys:Rachel Tan', 'changed their password.', 'Rachel Tan', 'System admin', 'Mar 8, 6:15 PM', 0, 0, 'sam:sysadmins'],
     ['dev', 'turned off {r}.', 'Private messages', 'Feature switch', 'Mar 7, 9:02 AM', 0, 0, 'sam:sw.messages']
   ];
+  // Everything else that happens in the app: [person, '', record, type, time, 0, 0, '', { k: kind, s: status, p: [action, detail], n, first, id, facts }].
+  var OTHER = [
+    ['', '', 'Event page', '', 'Mar 15, 8:51 AM', 0, 0, '', { k: 'errors', s: 'Open', p: ['', 'The sign-up list didn’t load'], n: 12, first: 'Mar 14, 5:02 PM', id: 'er_0231', facts: [['App version', 'Mar 14, 4:58 PM'], ['Page', '/events/[id]']] }],
+    ['', '', 'Shared files', '', 'Mar 14, 9:18 PM', 0, 0, '', { k: 'errors', s: 'Open', p: ['', 'Google Drive took too long to answer'], n: 3, first: 'Mar 14, 9:11 PM', id: 'er_0230', facts: [['App version', 'Mar 14, 4:58 PM'], ['Page', '/files']] }],
+    ['', '', 'Member progress', '', 'Mar 9, 2:40 PM', 0, 0, '', { k: 'errors', s: 'Fixed', p: ['', 'The report ran out of time'], n: 7, first: 'Mar 8, 7:25 PM', id: 'er_0228', facts: [['Marked as fixed', 'Sam Okafor, Mar 10, 9:05 AM'], ['Page', '/reports/member-progress']] }],
+    ['app', '', 'Backup', '', 'Mar 15, 3:04 AM', 0, 0, '', { k: 'jobs', s: 'Done', p: ['Ran', '182 MB saved'], n: 1, id: 'jb_7731', facts: [['Took', '4 minutes']] }],
+    ['app', '', 'Event reminders', '', 'Mar 15, 8:00 AM', 0, 0, '', { k: 'jobs', s: 'Done', p: ['Ran', '2 events, 38 members'], n: 1, id: 'jb_7734', facts: [['Took', '6 seconds']] }],
+    ['app', '', 'Calendar update', '', 'Mar 14, 6:05 PM', 0, 0, '', { k: 'jobs', s: 'Failed', p: ['Ran', 'Google Calendar refused it'], n: 5, id: 'jb_7722', facts: [['Event', 'Park cleanup at Balboa'], ['Next try', 'None: it stopped after 5']] }],
+    ['app', '', 'Event reminder', '', 'Mar 15, 8:00 AM', 0, 0, '', { k: 'emails', s: 'Sent', p: ['Sent', ''], n: 38, id: 'em_4410' }],
+    ['pr', '', 'Group email', '', 'Mar 14, 7:30 PM', 0, 0, '', { k: 'emails', s: 'Sent', p: ['Sent', ''], n: 74, id: 'em_4409' }],
+    ['app', '', 'Invitation', '', 'Mar 13, 1:16 PM', 0, 0, '', { k: 'emails', s: 'Failed', p: ['Sent', 'The address doesn’t exist'], n: 1, id: 'em_4401' }],
+    ['sys:Morgan Ellis', '', '', '', 'Mar 15, 9:05 AM', 0, 0, '', { k: 'signins', s: 'Succeeded', p: ['Signed in', 'Chrome on a Mac'], id: 'si_0146' }],
+    ['sys:Sam Okafor', '', '', '', 'Mar 14, 4:07 PM', 0, 0, '', { k: 'signins', s: 'Succeeded', p: ['Signed in', 'Safari on an iPhone'], id: 'si_0145' }],
+    ['sys:Sam Okafor', '', '', '', 'Mar 14, 4:06 PM', 0, 0, '', { k: 'signins', s: 'Failed', p: ['Wrong code', 'Safari on an iPhone'], id: 'si_0144' }],
+    ['sys:Rachel Tan', '', '', '', 'Mar 10, 3:31 PM', 0, 0, '', { k: 'signins', s: 'Locked out', p: ['Wrong password', 'Edge on Windows'], id: 'si_0139', facts: [['Lasted', '10 minutes']] }]
+  ];
+  var ABOUT = {
+    all: 'Everything the app records: changes, errors, sign-ins, emails and jobs.',
+    changes: 'Every change to the app and the chapter, with who made it. Kept for good.',
+    errors: 'What went wrong in the app. The same error is one line, counted. Kept for 90 days after it was last seen.',
+    signins: 'System admins’ sign-ins, and the tries that failed. Kept for 12 months.',
+    emails: 'Emails the app sent, or couldn’t. Never the addresses or what they said. Kept for 90 days.',
+    jobs: 'Work the app does by itself: reminders, calendar updates and backups. Kept for 90 days.'
+  };
   function log(ctx, r) {
     var st = {}, own = rsOf('audit'); for (var k in own) st[k] = own[k];
-    st.sys = true; st.rows = LOG; if (fresh()) st.empty = true;
+    st.sys = true; st.log = true; st.about = ABOUT; st.rows = LOG.concat(OTHER); if (fresh()) st.empty = true;
     return wrap(ctx, reuse(SCR.S.audit(ctx, st)), 'sam:log');
   }
 
@@ -618,31 +640,40 @@
   /* ================= Help, signing in, setting up ================= */
   /* Services: everything the app runs on. A system admin comes here to fix something, to check whether the fault is the service's own, or to hand the app over. */
   var REPO = 'https://github.com/aposdsu/headquarters', DOC = REPO + '/blob/main/';
-  // [name, what it does for the app, what stops when it's down, dashboard, status page, our guide]
+  // [name, what it does for the app, what stops when it's down, dashboard, status page, our guide, account, others with access]
+  var SVC = 'services@app.aposdsu.org';
   var SERVICES = [
     ['Running the app', [
-      ['Vercel', 'Runs the app and holds its keys and settings.', 'the app doesn’t open. Nothing is lost.', 'https://vercel.com/dashboard', 'https://www.vercel-status.com', 'docs/services/vercel.md'],
-      ['Neon', 'The database: members, events, money, every record.', 'nobody can use the app.', 'https://console.neon.tech', 'https://neonstatus.com', 'docs/services/neon.md'],
-      ['Upstash QStash', 'Starts background jobs, such as reminders, on time.', 'reminders and other timed work run late.', 'https://console.upstash.com/qstash', 'https://status.upstash.com', 'docs/services/qstash.md']]],
-    ['Files and messages', [
-      ['Cloudflare', 'Keeps photos, uploads and backups, and carries private messages. Its dashboard also counts messages’ run time and storage, which the app can’t read.', 'photos and files don’t load, and private messages stop.', 'https://dash.cloudflare.com', 'https://www.cloudflarestatus.com', 'docs/services/r2.md']]],
+      ['Vercel', 'Runs the app and holds its keys and settings.', 'the app doesn’t open. Nothing is lost.', 'https://vercel.com/dashboard', 'https://www.vercel-status.com', 'docs/services/vercel.md', 'morgan.ellis@example.com'],
+      ['Neon', 'The database: members, events, money, every record.', 'nobody can use the app.', 'https://console.neon.tech', 'https://neonstatus.com', 'docs/services/neon.md', SVC],
+      ['Upstash QStash', 'Starts background jobs, such as reminders, on time.', 'reminders and other timed work run late.', 'https://console.upstash.com/qstash', 'https://status.upstash.com', 'docs/services/qstash.md', SVC]]],
+    ['Domain, files and messages', [
+      ['Domain (aposdsu.org)', 'The app’s web address, and the chapter’s email addresses. Registered at Cloudflare and paid until May 24, 2029.', 'nobody can reach the app, and email to the chapter stops.', 'https://dash.cloudflare.com/?to=/:account/domains', 'https://www.cloudflarestatus.com', 'docs/accounts.md', ''],
+      ['Cloudflare', 'Keeps photos, uploads and backups, and carries private messages. Its dashboard also counts messages’ run time and storage, which the app can’t read.', 'photos and files don’t load, and private messages stop.', 'https://dash.cloudflare.com', 'https://www.cloudflarestatus.com', 'docs/services/r2.md', SVC, 'morgan.ellis@example.com']]],
     ['Google', [
-      ['Google Workspace', 'Holds the accounts the app uses for email, calendars and shared files.', 'emails and calendar changes wait, and shared files can’t be uploaded.', 'https://admin.google.com', 'https://www.google.com/appsstatus/dashboard/', 'docs/services/gmail.md'],
-      ['Google Cloud', 'Lets the app use Gmail, Calendar, Drive and Google sign-in.', 'the same, and nobody can sign in with Google. Passwords still work.', 'https://console.cloud.google.com', 'https://status.cloud.google.com', 'docs/services/google-sign-in.md'],
-      ['Google Search Console', 'Proves to Google that the chapter owns the app’s web address.', 'nothing stops.', 'https://search.google.com/search-console', '', 'docs/setup-accounts.md#8-google-search-console-proof-the-chapter-owns-its-domain']]],
+      ['Google Workspace', 'Holds the accounts the app uses for email, calendars and shared files.', 'emails and calendar changes wait, and shared files can’t be uploaded.', 'https://admin.google.com', 'https://www.google.com/appsstatus/dashboard/', 'docs/services/gmail.md', ''],
+      ['Google Cloud', 'Lets the app use Gmail, Calendar, Drive and Google sign-in.', 'the same, and nobody can sign in with Google. Passwords still work.', 'https://console.cloud.google.com', 'https://status.cloud.google.com', 'docs/services/google-sign-in.md', SVC, 'morgan.ellis@aposdsu.org'],
+      ['Google Search Console', 'Proves to Google that the chapter owns the app’s web address.', 'nothing stops.', 'https://search.google.com/search-console', '', 'docs/setup-accounts.md#8-google-search-console-proof-the-chapter-owns-its-domain', SVC]]],
     ['Code and errors', [
-      ['GitHub', 'Keeps the app’s code, runs the nightly backup and receives bug reports.', 'updates, backups and bug reports stop. The app keeps running.', REPO, 'https://www.githubstatus.com', 'docs/services/github-actions.md'],
-      ['PostHog', 'Records errors and how members use the app.', 'members notice nothing, but new errors aren’t recorded.', 'https://us.posthog.com', 'https://www.posthogstatus.com', 'docs/services/posthog.md']]]
+      ['GitHub', 'Keeps the app’s code, runs the nightly backup and receives bug reports.', 'updates, backups and bug reports stop. The app keeps running.', REPO, 'https://www.githubstatus.com', 'docs/services/github-actions.md', SVC],
+      ['PostHog', 'Records errors and how members use the app.', 'members notice nothing, but new errors aren’t recorded.', 'https://us.posthog.com', 'https://www.posthogstatus.com', 'docs/services/posthog.md', SVC, 'morgan.ellis@example.com']]]
   ];
   function out(t, href, aria) { return '<a href="' + href + '" target="_blank" rel="noopener" aria-label="' + esc(aria || t) + ', opens in a new tab">' + t + '</a>'; }
   function services(ctx) {
-    var lead = 'What the app runs on. One login, the services account, opens all of these except Vercel, which is on its owner’s own account. The passwords are in the chapter’s password manager.';
-    return wrap(ctx, { width: 'form', body: head(ctx, 'Services', lead) + SERVICES.map(function (g) {
+    var lead = 'What the app runs on, and the account that opens each one. The passwords are in the chapter’s password manager, never here.', r = R();
+    return wrap(ctx, { width: 'form', overlay: r.overlay === 'svcacct' ? accountDlg(ctx, r.who) : '', body: head(ctx, 'Services', lead) + SERVICES.map(function (g) {
       return U.box({ title: g[0], body: g[1].map(function (x) {
-        return '<div class="row sam-svc"><div class="row-main"><h3 class="row-title">' + x[0] + '</h3><div class="row-meta">' + x[1] + '</div><div class="row-meta">If it’s down: ' + x[2] + '</div>' +
+        return '<div class="row sam-svc"><div class="row-main"><h3 class="row-title">' + x[0] + '</h3><div class="row-meta">' + x[1] + '</div><div class="row-meta">If it’s down: ' + x[2] + '</div><div class="sam-acct t-small">' + (x[6] ? 'Account: <b>' + x[6] + '</b>' + (x[7] ? '<span class="muted"> · Also has access: ' + x[7] + '</span>' : '') : '<span class="ad-attn">Account: not recorded</span>') + ' · <a href="#" data-act="sa:ov:svcacct:' + x[0] + '" aria-label="Edit the account for ' + x[0] + '">Edit</a></div>' +
           '<div class="sam-svcl t-small">' + out('Dashboard', x[3], x[0] + ' dashboard') + (x[4] ? out('Status', x[4], x[0] + ' status') : '') + out('Guide', DOC + x[5], x[0] + ' guide') + '</div></div></div>';
       }).join('') });
     }).join(gap) }, 'sam:services');
+  }
+  // Who can open a service changes at every handover, so it's edited here rather than in the code.
+  function accountDlg(ctx, name) {
+    var x = null; SERVICES.forEach(function (g) { g[1].forEach(function (y) { if (y[0] === name) x = y; }); }); if (!x) return '';
+    var body = U.field({ label: 'Account', hint: 'The email that signs in to it. Never its password.', inp: { value: x[6], ph: 'name@example.com' } }) + U.field({ label: 'Others with access', opt: true, hint: 'So someone can still get in if the main account can’t.', inp: { value: x[7] || '', ph: 'name@example.com' } });
+    var go = U.btn('Save', { v: 'primary', size: bsz(ctx), act: 'sa:done:Saved.' }), no = U.btn('Cancel', { act: 'close-overlay', size: bsz(ctx) }), t = 'Account for ' + name;
+    return isP(ctx) ? SCR.sheet(ctx, { title: t, body: body, foot: go + no, stack: true }) : SCR.dialog(ctx, { title: t, body: body, foot: no + go });
   }
   // Help for this area only: a system admin keeps the app running, lets the right people in and hands it over. A member's help answers none of that.
   var DOCS = [
@@ -670,11 +701,11 @@
   function help(ctx) {
     var go = function (t, to) { return '<a href="#" data-go="sam:' + to + '">' + t + '</a>'; };
     var H = [
-      ['Something is broken', 'Open ' + go('System', 'system') + '. Problems are at the top, with who they affect and where to fix them. If it shows none, check Recent changes there, then the status links on ' + go('Services', 'services') + '.'],
+      ['Something is broken', 'Open ' + go('System', 'system') + '. Problems are at the top, with who they affect and where to fix them. If it shows none, check Open errors and Recent changes there, then the status links on ' + go('Services', 'services') + '.'],
       ['One feature isn’t working', 'Turn it off in ' + go('Feature switches', 'switches') + ' until it’s fixed. Members stop seeing it within a minute, and nothing in it is deleted.'],
       ['An admin can’t sign in', 'On ' + go('Admins', 'admins') + ', open the menu on their row. Reset two-step sign-in if they lost their phone, or force a password reset if someone else may know their password. Make sure it’s really them asking.'],
       ['A system admin can’t sign in', 'On ' + go('System admins', 'sysadmins') + ', reset their sign-in and send them the setup link.'],
-      ['Something changed and you don’t know why', go('Audit log', 'log') + ' lists every change to the app, with who made it and when. Changes inside the chapter are in the chapter’s own audit log.'],
+      ['Something changed and you don’t know why', go('Logs', 'log') + ' has every change, with who made it and when, beside the errors, emails and jobs from the same time.'],
       ['Handing the app over', 'Add the new person on ' + go('System admins', 'sysadmins') + '. Once they’ve signed in, follow ' + out('Accounts and handover', DOC + 'docs/accounts.md') + ', then remove whoever is leaving.']];
     var jobs = U.box({ title: 'Common jobs', body: H.map(function (x) { return '<div class="row"><div class="row-main"><h3 class="row-title">' + x[0] + '</h3><p class="t-small" style="margin-top:4px">' + x[1] + '</p></div></div>'; }).join('') });
     var docs = DOCS.map(function (g) {
@@ -733,8 +764,6 @@
       case 'set.codes': return codes(ctx, r);
       case 'set.name': return nameLogo(ctx, r);
       case 'set.alerts': return reused(ctx, 'alerts', 'ssAlerts', 'ss-alerts', { noMsgs: savedOf('messages') === 'off' }); // Messages' alert goes with its feature
-      case 'set.alert': return reused(ctx, 'alerts', 'ssAlert', 'ss-alert');
-      case 'set.alertoff': return reused(ctx, 'alerts', 'ssAlertOff', 'ss-alert-off');
       case 'set.uploads': return reused(ctx, 'uploads', 'ssUploads', 'ss-uploads');
       case 'set.tsrules': return reused(ctx, 'tsrules', 'ssTwostep', 'ss-twostep');
       case 'set.messages': return reused(ctx, 'messages', 'ssMessages', 'ss-messages');
@@ -751,6 +780,7 @@
   function act(S, v, h) {
     Sref = S; var r = R(), p = v.split(':'), k = p[0], a = p.slice(1).join(':');
     switch (k) {
+      case 'errs': S.rs.audit = { tab: 'errors' }; r.overlay = null; h.go('sam:log'); return true;
       case 'ov': { var q = a.split(':'); r.overlay = q[0] || null; if (q[1]) r.who = q[1];
         // Adding a system admin, or changing another's sign-in, asks for a code first, once per 15 minutes.
         if (/^(sadd|sreset|sremove|slink|myemail)$/.test(r.overlay) && !r.sudoOk) { r.sudoNext = r.overlay; r.overlay = 'sudo'; r.sudoErr = false; r.sudoBackup = false; }
@@ -832,6 +862,7 @@
     '.app-ui .sam-letter{display:inline-flex;align-items:center;justify-content:center;width:var(--s);height:var(--s);color:#fff;font-weight:600;line-height:1;background:var(--chapter,#003087);border-radius:calc(var(--s)*0.21)}',
     '.app-ui .sam-logo{display:inline-flex;flex:none;width:var(--s);height:var(--s)}.app-ui .sam-logo svg,.app-ui .sam-logo>*{width:100%;height:100%}',
     '.app-ui .ad-clear{display:flex;gap:8px;align-items:flex-start}.app-ui .ad-clear>svg{color:var(--success-fg);margin-top:2px;flex:none}.app-ui .ad-look li+li{margin-top:12px}.app-ui .ad-broken{margin-bottom:24px}',
+    '.app-ui .sam-acct{margin-top:4px;overflow-wrap:anywhere}',
     '.app-ui .sam-svcl{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:8px}.app-ui.sz-phone .sam-svcl a,.app-ui.sz-tablet .sam-svcl a{display:inline-flex;align-items:center;min-height:44px}.app-ui.sz-phone .sam-svcl,.app-ui.sz-tablet .sam-svcl{margin-top:0}',
     '.app-ui .sam-rt{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}',
     '.app-ui .sam-fsbar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 16px;margin:0 0 16px}.app-ui .sam-q{flex:1 1 280px;max-width:420px}.app-ui .sam-ftabs{flex:1 1 auto}',
@@ -860,9 +891,9 @@
   ].join('\n');
   document.head.appendChild(css);
 
-  var PAGES = ['signin', 'setup', 'askname', 'system', 'files', 'admins', 'sysadmins', 'switches', 'log', 'settings', 'set.account', 'set.password', 'set.tf', 'set.codes', 'set.name', 'set.alerts', 'set.alert', 'set.alertoff', 'set.uploads', 'set.tsrules', 'set.messages', 'services', 'help'].concat(SW.map(function (s) { return 'sw.' + s[0]; }));
+  var PAGES = ['signin', 'setup', 'askname', 'system', 'files', 'admins', 'sysadmins', 'switches', 'log', 'settings', 'set.account', 'set.password', 'set.tf', 'set.codes', 'set.name', 'set.alerts', 'set.uploads', 'set.tsrules', 'set.messages', 'services', 'help'].concat(SW.map(function (s) { return 'sw.' + s[0]; }));
     // The demo's older addresses for these pages (sys:fswitch:blog, sys:sysset, sys:ss-alerts) open the page that replaced them.
-  var OLD = { 'stored-files': 'files', sysset: 'settings', 'ss-alerts': 'set.alerts', 'ss-alert': 'set.alert', 'ss-alert-off': 'set.alertoff', 'ss-uploads': 'set.uploads', 'ss-twostep': 'set.tsrules', 'ss-messages': 'set.messages' };
+  var OLD = { 'stored-files': 'files', sysset: 'settings', 'ss-alerts': 'set.alerts', 'ss-alert': 'set.alerts', 'ss-alert-off': 'set.alerts', 'ss-uploads': 'set.uploads', 'ss-twostep': 'set.tsrules', 'ss-messages': 'set.messages' };
   function pageOf(r, id) { if (r === 'fswitch') return BY[id] ? 'sw.' + id : 'switches'; if (OLD[r]) return OLD[r]; return PAGES.indexOf(r) >= 0 ? r : null; }
   window.SAM = { targets: function () { return PAGES.map(function (p) { return 'sys:' + p; }).concat(Object.keys(OLD).map(function (k) { return 'sys:' + k; }), SW.map(function (s) { return 'sys:fswitch:' + s[0]; })); }, page: pageOf, act: act, guard: guard, input: input, state: state, panel: panelHtml };
 })();

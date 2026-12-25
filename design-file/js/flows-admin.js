@@ -162,8 +162,7 @@
           st('sam', { page: 'system', rs: { system: { ok: true, gbroken: true } } }, 'System page', 'Names the command to run and the setting to change.', 'Runs the command, saves the new value on Vercel and redeploys', null, at(SA, 600)),
           st('sam', { page: 'system', rs: { system: { ok: true } } }, 'Connected', 'Opening the page tries the new access. The waiting emails go out.', null, null, at(SA, 600))] },
         { label: 'The calendar account', steps: [st('google-warn', { which: 'cal' }, 'HQ can’t update calendars', '5 changes are waiting.', null, null, D)] },
-        { label: 'The sending and calendar accounts', steps: [st('google-warn', { which: 'both' }, 'HQ lost its Google connection', null, null, null, D)] },
-        { label: 'An admin given the System page', steps: [st('system', { ok: true, member: true, gbroken: true }, 'System page, for an admin', 'The row says the system admin can fix it.', null, null, at(D, 600))] }
+        { label: 'The sending and calendar accounts', steps: [st('google-warn', { which: 'both' }, 'HQ lost its Google connection', null, null, null, D)] }
       ] },
 
     /* ---------- Groups, positions and permissions ---------- */
@@ -272,8 +271,8 @@
       ] },
 
     /* ---------- Feature switches (the system admin's; Kingsley, 2026-12-09) and the audit log ---------- */
-    { page: 'Chapter and system admin', id: 'adm-switches', title: 'Switching on features still being built', who: ['System admin', 'Admin given “Change feature switches”', 'Tester'], ref: 'Feature switches',
-      intro: 'Each feature still being built is Off, on for some people, or on for everyone. Changes wait until they’re saved, all together. Admins can only change them once a system admin gives them “Change feature switches” on Admins.',
+    { page: 'Chapter and system admin', id: 'adm-switches', title: 'Switching on features still being built', who: ['System admin', 'Tester'], ref: 'Feature switches',
+      intro: 'Each feature still being built is Off, on for some people, or on for everyone. Changes wait until they’re saved, all together. Only system admins can change them.',
       lanes: [
         { label: 'Several at once', steps: [st('sam', { page: 'switches' }, 'Feature switches', 'Every feature by area; the column says what each state means.', 'Ticks Blog, Store and Subscribed calendars', null, SA),
           st('sam', { page: 'switches', sel: { blog: true, store: true, 'subscribed-calendars': true } }, '3 selected', 'The column changes all three, with the same choices as one feature.', 'Picks <b>Everyone</b>', 'Everyone', sa('fs')),
@@ -303,7 +302,7 @@
       ] },
 
     /* ---------- The system admin ---------- */
-    { page: 'Chapter and system admin', id: 'adm-system', title: 'Checking the System page', who: ['System admin', 'Admin given the System page'], ref: 'System page; System page: email, jobs, storage and Google',
+    { page: 'Chapter and system admin', id: 'adm-system', title: 'Checking the System page', who: ['System admin'], ref: 'System page; System page: email, jobs, storage and Google',
       intro: 'The system admin’s login has its own seven pages. System reads each service when it opens and on Refresh, never on a timer. Problems come first, with who they affect and where to fix them.',
       lanes: [
         { label: 'Reading the numbers', steps: [
@@ -312,8 +311,7 @@
           st('sam', { page: 'system' }, 'Read', null, null, null, SA)] },
         { label: 'Something needs attention', from: 'sy', act: 'Opens it on a bad day', steps: [st('sam', { page: 'system', rs: { system: { emailOut: true, near: true, gbroken: true } } }, 'Several problems', 'The top names each one, worst first, with who it affects, what to do, and a link to the service that fixes it.', null, null, SA)] },
         { label: 'A service didn’t answer', from: 'sy', act: 'Opens the page', steps: [st('sam', { page: 'system', rs: { system: { fail: true } } }, 'Gmail didn’t answer', 'The other meters still show.', 'Taps <b>Try again</b>', 'Try again', SA)] },
-        { label: 'No backup for 48 hours', from: 'sy', act: 'Opens the page', steps: [st('sam', { page: 'system', rs: { system: { overdue: true } } }, 'Backup overdue', 'A problem at the top: the last backup finished 54 hours ago.', null, null, SA)] },
-        { label: 'An admin given the System page', steps: [st('system', { member: true, gbroken: true }, 'System, in the Admin group', 'They see the numbers but can’t change the system admin’s settings.', null, null, D)] }
+        { label: 'No backup for 48 hours', from: 'sy', act: 'Opens the page', steps: [st('sam', { page: 'system', rs: { system: { overdue: true } } }, 'Backup overdue', 'A problem at the top: the last backup finished 54 hours ago.', null, null, SA)] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-sys-files', title: 'Freeing up storage', who: ['System admin'], ref: 'Stored files (system admin); System page: email, jobs, storage and Google',
       intro: 'Every file HQ keeps in R2 has a record, so the system admin sees what each file belongs to before deleting it. Current profile photos, the logo and backups can’t be deleted here.',
@@ -361,19 +359,14 @@
         { label: 'A wrong code', steps: [st('sam', { page: 'sysadmins', overlay: 'sudo', who: 'so', sudoErr: true }, 'That code didn’t work', 'Nothing changes; it counts toward the sign-in limit.', null, null, SA)] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-sys-alerts', title: 'Alerts and upload settings', who: ['System admin'], ref: 'System admin › Settings › Alerts; Uploads',
-      intro: 'HQ checks the System page’s numbers once a day and emails the people chosen when one passes a level. Levels and upload values save with the button, never as they’re typed.',
+      intro: 'HQ checks the System page’s numbers once a day and emails the people chosen before a limit is reached. Values save with the button, never as they’re typed.',
       lanes: [
-        { label: 'Changing an alert', steps: [
-          st('sam', { page: 'set.alerts' }, 'Alerts', 'One row per meter, on or off.', 'Taps <b>Database hours</b>', 'Database hours', SA),
-          st('sam', { page: 'set.alert' }, 'Database hours', 'Two levels, and who gets it.', 'Taps <b>Save changes</b>', 'Save changes', end(sa('al'), '“Saved.”'))] },
-        { label: 'Second level lower than the first', from: 'al', act: 'Taps <b>Save changes</b>', steps: [st('sam', { page: 'set.alert', rs: { 'ss-alert': { err: 'order' } } }, 'Refused', '“Make the second level higher than the first.”', null, null, SA)] },
-        { label: 'A level over 100', from: 'al', act: 'Taps <b>Save changes</b>', steps: [st('sam', { page: 'set.alert', rs: { 'ss-alert': { err: 'level' } } }, 'Refused', '“Enter a level from 1 to 100.”', null, null, SA)] },
-        { label: 'Nobody chosen', from: 'al', act: 'Taps <b>Save changes</b>', steps: [st('sam', { page: 'set.alert', rs: { 'ss-alert': { err: 'nobody' } } }, 'Refused', '“Choose at least one person.”', null, null, SA)] },
-        { label: 'An alert that’s off', steps: [st('sam', { page: 'set.alert', rs: { 'ss-alert': { off: true } } }, 'Jobs run today', 'The fields are disabled until Send this alert is ticked.', null, null, SA)] },
+        { label: 'Choosing who gets the alerts', steps: [
+          st('sam', { page: 'set.alerts' }, 'Alerts', 'Every alert is always on; only who gets them is chosen.', 'Adds Priya Raman, then taps <b>Save changes</b>', 'Save changes', end(sa('al'), '“Saved.”'))] },
+        { label: 'A wrong advisor address', from: 'al', act: 'Taps <b>Save changes</b>', steps: [st('sam', { page: 'set.alerts', rs: { 'ss-alerts': { err: 'bad' } } }, 'Refused', '“Enter an email address, like name@example.com.”', null, null, SA)] },
         { label: 'Uploads', steps: [
-          st('sam', { page: 'set.uploads' }, 'Uploads', 'Photos, graphics and file size limits, each with its default. Changes apply to new uploads only.', 'Taps <b>Save changes</b>', 'Save changes', end(at(sa('ul'), 340), '“Saved.”'))] },
-        { label: 'Quality under 50', from: 'ul', act: 'Taps <b>Save changes</b>', steps: [st('sam', { page: 'set.uploads', rs: { 'ss-uploads': { err: 'quality' } } }, 'Refused', '“Enter a quality from 50 to 100.”', null, null, SA)] },
-        { label: 'An image cap over 5 MB', from: 'ul', act: 'Taps <b>Save changes</b>', steps: [st('sam', { page: 'set.uploads', rs: { 'ss-uploads': { err: 'cap' } } }, 'Refused', '“Enter a cap of 5 MB or less. Bigger images fail on phones.”', null, null, at(SA, 220))] },
+          st('sam', { page: 'set.uploads' }, 'Uploads', 'The largest document, and the folder shared files go to.', 'Taps <b>Save changes</b>', 'Save changes', end(sa('ul'), '“Saved.”'))] },
+        { label: 'A document size over 100 MB', from: 'ul', act: 'Taps <b>Save changes</b>', steps: [st('sam', { page: 'set.uploads', rs: { 'ss-uploads': { err: 'cap' } } }, 'Refused', '“Enter a size from 1 to 100 MB.”', null, null, SA)] },
         { label: 'Choosing where shared file uploads go', steps: [
           st('sam', { page: 'set.uploads', rs: { 'ss-uploads': { folder: 'none' } } }, 'Not set up yet', 'Uploads to shared files are off until a folder is chosen.', 'Taps <b>Choose folder…</b>, picks a folder in Google’s picker', 'Choose folder', at(SA, 520)),
           st('sam', { page: 'set.uploads', rs: { 'ss-uploads': { toast: U.toast('Saved.') } } }, 'The chosen folder', 'Saved at once, with no Save button.', null, null, at(SA, 520))] },
@@ -401,6 +394,7 @@
           st('sam', { page: 'system' }, 'System', 'Database hours run out Mar 24, and who it affects.', 'Taps <b>Open Neon</b>: Neon opens in a new tab', 'Open Neon', SA)] },
         { label: 'When System shows none', steps: [
           st('sam', { page: 'services' }, 'Services', 'What each service does, and what stops without it.', 'Taps <b>Status</b>: the service’s own status page opens', 'Status', SA),
+          st('sam', { page: 'log', rs: { audit: { tab: 'errors', overlay: 'entry', sel: 0 } } }, 'Logs, Errors', 'What went wrong, how often, and what changed just before it started.', 'Fixes it, then taps <b>Mark as fixed</b>', 'Mark as fixed', SA),
           st('sam', { page: 'help' }, 'Help', 'Common jobs, then the documentation for when something breaks.', null, null, SA)] }
       ] },
 

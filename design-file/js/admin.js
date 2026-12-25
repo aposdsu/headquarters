@@ -552,7 +552,7 @@
   /* ================= Audit log ================= */
   var AUDIT = [['pr', 'changed {r}’s last day from Dec 10 to Dec 17.', 'Fall 2027', 'Term', 'Mar 15, 9:41 AM'], ['df', 'changed {r}’s status to Active.', 'Maya Chen', 'Member', 'Mar 15, 9:12 AM'],
     ['mc', 'approved Jordan Lee’s attendance at {r}.', 'Park cleanup at Balboa', 'Event', 'Mar 14, 6:05 PM'], ['app', 'added the task {r}.', 'Close Blood drive volunteers', 'Task', 'Mar 14, 9:00 AM'],
-    ['pr', 'gave {r} the admin role.', 'Hannah Park', 'Member', 'Mar 13, 4:22 PM'], ['sys', 'turned on the jobs alert at 80%.', 'Alerts', 'System setting', 'Mar 13, 10:03 AM', true],
+    ['pr', 'gave {r} the admin role.', 'Hannah Park', 'Member', 'Mar 13, 4:22 PM'], ['sys', 'changed the alerts’ recipients.', 'Alerts', 'System setting', 'Mar 13, 10:03 AM', true],
     ['jl', 'changed {r}’s home address.', 'Jordan Lee', 'Member', 'Mar 12, 8:47 PM'], ['am', 'deleted the event {r}.', 'Bake sale', 'Event', 'Mar 12, 3:30 PM', false, true]];
   // Filtered to Priya Raman, last 7 days: her two rows above and more of her changes, newest first (38 in all; the newest 10 drawn).
   var AUDIT_PR = [AUDIT[0], ['pr', 'changed {r}’s first day from Aug 30 to Aug 24.', 'Fall 2027', 'Term', 'Mar 15, 9:30 AM'], ['pr', 'added the menu link {r}.', 'Service hour form', 'Menu link', 'Mar 14, 5:12 PM'],
@@ -574,79 +574,97 @@
   }
   // Each entry is also kept in parts, one kind of data to a column: [action, field, before, after]. By the entry's sentence.
   var AU_PARTS = { 'changed {r}’s last day from Dec 10 to Dec 17.': ['Changed', 'Last day', 'Dec 10', 'Dec 17'], 'changed {r}’s status to Active.': ['Changed', 'Status', 'Provisional', 'Active'], 'approved Jordan Lee’s attendance at {r}.': ['Approved', 'Jordan Lee’s attendance', 'Waiting', 'Approved'],
-    'added the task {r}.': ['Added', '', '', ''], 'gave {r} the admin role.': ['Added', 'Admin role', '', 'Admin'], 'turned on the jobs alert at 80%.': ['Changed', 'Jobs alert', 'Off', '80%'], 'changed {r}’s home address.': ['Changed', 'Home address', '', ''], 'deleted the event {r}.': ['Deleted', '', '', ''],
+    'added the task {r}.': ['Added', '', '', ''], 'gave {r} the admin role.': ['Added', 'Admin role', '', 'Admin'], 'changed the alerts’ recipients.': ['Added', 'Recipient', '', 'Priya Raman'], 'changed {r}’s home address.': ['Changed', 'Home address', '', ''], 'deleted the event {r}.': ['Deleted', '', '', ''],
     'changed {r}’s first day from Aug 30 to Aug 24.': ['Changed', 'First day', 'Aug 30', 'Aug 24'], 'added the menu link {r}.': ['Added', '', '', ''], 'granted Event organiser to {r} for Spring 2027.': ['Added', 'Permission', '', 'Event organiser, Spring 2027'], 'added the account type {r}.': ['Added', '', '', ''], 'changed the time zone in {r}.': ['Changed', 'Time zone', 'Mountain', 'Pacific'],
     'renamed the position {r}.': ['Changed', 'Name', 'PR Chair', 'Publicity'], 'added the profile field {r}.': ['Added', '', '', ''], 'made {r} the executive board.': ['Changed', 'Executive board', 'No', 'Yes'],
-    'changed photo quality from 85 to 80.': ['Changed', 'Photo quality', '85', '80'], 'turned on {r} for Testers and Diego Flores.': ['Changed', 'Visibility', 'Off', 'Testers, Diego Flores'], 'changed the database hours alert from 80% to 50% and 80%.': ['Changed', 'Database hours alert', '80%', '50% and 80%'],
+    'changed the largest document from 25 MB to 10 MB.': ['Changed', 'Document size', '25 MB', '10 MB'], 'turned on {r} for Testers and Diego Flores.': ['Changed', 'Visibility', 'Off', 'Testers, Diego Flores'], 'added Priya Raman to the alerts.': ['Added', 'Recipient', '', 'Priya Raman'],
     'changed the app’s name from Rho Rho App to APO App.': ['Changed', 'App name', 'Rho Rho App', 'APO App'], 'changed two-step sign-in for admins from Optional to Off.': ['Changed', 'Admins', 'Optional', 'Off'], 'reset the password and two-step sign-in of {r}.': ['Reset', 'Password, two-step sign-in', '', ''],
-    'deleted {r} from stored files (4.2 MB).': ['Deleted', '', '', ''], 'changed their password.': ['Changed', 'Password', '', ''], 'turned off {r}.': ['Changed', 'Visibility', 'Everyone', 'Off'] };
+    'deleted {r} from stored files (4.2 MB).': ['Deleted', '', '', ''], 'changed their password.': ['Changed', 'Password', '', ''], 'turned off {r}.': ['Changed', 'Visibility', 'Everyone', 'Off'], 'updated {r} to a new version.': ['Changed', 'Version', 'Mar 11, 2:10 PM', 'Mar 14, 4:58 PM'] };
   var AU_SECRET = /^(Home address|Password|Password, two-step sign-in)$/; // changed, but the values are never kept
   var AU_DATES = ['Any time', 'Today', 'Last 7 days', 'Last 30 days', 'This term', 'Choose dates…'], AU_NOW = new Date('Mar 15, 2027 11:59 PM').getTime();
   // The columns: key, header, width on desktop, first press of its sort ('' doesn't sort). Time and Action always show.
   var AU_COLS = [['date', 'Time', 150, 'desc'], ['person', 'Person', 116, 'asc'], ['role', 'Role', 112, ''], ['action', 'Action', 88, 'asc'], ['type', 'Type', 118, 'asc'], ['record', 'Record', 150, 'asc'], ['field', 'Field', 150, ''], ['before', 'Before', 116, ''], ['after', 'After', 0, '']];
+  // The system admins' Logs page (js/sysadmin.js) draws every kind of entry with this same table. Each tab has the columns its kind needs.
+  // An entry that isn't a change carries its own parts in a[8]: { k: errors | signins | emails | jobs, s: status, p: [action, detail], n, first, id, facts }.
+  var LG_COLS = {
+    all: [['date', 'Time', 150, 'desc'], ['status', 'Status', 104, 'asc'], ['kind', 'Kind', 84, 'asc'], ['person', 'Person', 116, 'asc'], ['action', 'Action', 116, 'asc'], ['record', 'Record', 160, 'asc'], ['field', 'Detail', 0, '']],
+    errors: [['date', 'Last seen', 150, 'desc'], ['status', 'Status', 104, 'asc'], ['times', 'Times', 80, 'desc'], ['record', 'Location', 180, 'asc'], ['field', 'Error', 0, ''], ['first', 'First seen', 150, '']],
+    signins: [['date', 'Time', 150, 'desc'], ['status', 'Status', 104, 'asc'], ['person', 'Person', 140, 'asc'], ['action', 'Action', 130, 'asc'], ['field', 'Device', 0, '']],
+    emails: [['date', 'Time', 150, 'desc'], ['status', 'Status', 104, 'asc'], ['record', 'Email', 220, 'asc'], ['times', 'Recipients', 110, 'desc'], ['field', 'Detail', 0, '']],
+    jobs: [['date', 'Time', 150, 'desc'], ['status', 'Status', 104, 'asc'], ['record', 'Job', 220, 'asc'], ['times', 'Tries', 80, 'desc'], ['field', 'Detail', 0, '']]
+  };
+  var LG_TABS = [['all', 'All', 'entries', 'entry', 5082], ['changes', 'Changes', 'changes', 'change', 2248], ['errors', 'Errors', 'errors', 'error', 23], ['signins', 'Sign-ins', 'sign-ins', 'sign-in', 46], ['emails', 'Emails', 'emails', 'email', 812], ['jobs', 'Jobs', 'jobs', 'job', 1953]];
+  var LG_KIND = { changes: 'Change', errors: 'Error', signins: 'Sign-in', emails: 'Email', jobs: 'Job' }, LG_BAD = /^(Open|Failed|Locked out)$/;
   var AU_GROUPS = [['', 'None'], ['day', 'Day'], ['person', 'Person'], ['record', 'Record']];
-  var AU_CLEAR = 'rsm:audit:q=|per=|act=|typ=|when=|filtered=|nomatch=|om=|overlay=';
+  var AU_CLEAR = 'rsm:audit:q=|per=|act=|typ=|sta=|when=|filtered=|nomatch=|om=|overlay=';
   function auAt(a) { return new Date(a[4].replace(/, (\d+:)/, ', 2027 $1')).getTime(); }
   // st: q ; per, act, typ (names) ; when (an index of AU_DATES) ; sort, dir ; grp ; den: roomy ; cols (the optional columns shown, comma separated)
   //     om (the open select) ; overlay: filter | view | sort | entry ; sel (the open entry's index)
   // Frames: st.filtered ; st.nomatch ; st.empty ; st.loading ; st.failed ; st.overlay: dates
   S.audit = function (ctx, st) {
     st = Object.assign({}, st || {});
-    var d = isD(ctx), p = isP(ctx), sz = d ? null : 'lg', src = st.sys ? st.rows : AUDIT.concat(AUDIT_PR.filter(function (a) { return AUDIT.indexOf(a) < 0; }));
-    var part = function (a) { return AU_PARTS[a[1]] || ['Changed', '', '', '']; }, nameOf = function (a) { return auditWho(a[0], 24)[1]; };
+    var d = isD(ctx), p = isP(ctx), sz = d ? null : 'lg', LT = st.log ? LG_TABS.filter(function (t) { return t[0] === (st.tab || 'all'); })[0] || LG_TABS[0] : null, tab = LT ? LT[0] : 'changes', chg = tab === 'changes', kindOf = function (a) { return a[8] ? a[8].k : 'changes'; };
+    var COLS = chg ? AU_COLS : LG_COLS[tab], W = LT ? [LT[2], LT[3]] : ['changes', 'change'], cap = function (t) { return t.charAt(0).toUpperCase() + t.slice(1); };
+    // Logs holds the chapter's own changes too, once each: the system admins' list already has the ones they share.
+    var all0 = st.log ? st.rows.concat(AUDIT.filter(function (a) { return !st.rows.some(function (b) { return b[4] === a[4]; }); })) : null;
+    var src = st.log ? all0.filter(function (a) { return tab === 'all' || kindOf(a) === tab; }) : st.sys ? st.rows : AUDIT.concat(AUDIT_PR.filter(function (a) { return AUDIT.indexOf(a) < 0; }));
+    var part = function (a) { return a[8] ? [a[8].p[0], a[8].p[1], '', ''] : AU_PARTS[a[1]] || ['Changed', '', '', '']; }, nameOf = function (a) { return a[0] === '' ? '' : st.log && a[0] === 'app' ? 'App' : auditWho(a[0], 24)[1]; };
     var roleOf = function (a) { return a[0] === 'app' ? 'App' : a[0] === 'dev' ? 'Developer' : /^sys/.test(a[0]) ? 'System admin' : /^(pr|df|hp)$/.test(a[0]) ? 'Admin' : 'Member'; };
-    var val = { date: function (a) { return a[4]; }, person: nameOf, role: roleOf, action: function (a) { return part(a)[0]; }, type: function (a) { return a[3]; }, record: function (a) { return a[2]; }, field: function (a) { return part(a)[1]; }, before: function (a) { return part(a)[2]; }, after: function (a) { return part(a)[3]; } };
+    var val = { date: function (a) { return a[4]; }, person: nameOf, role: roleOf, action: function (a) { return part(a)[0]; }, type: function (a) { return a[3]; }, record: function (a) { return a[2]; }, field: function (a) { return part(a)[1]; }, before: function (a) { return part(a)[2]; }, after: function (a) { return part(a)[3]; }, status: function (a) { return a[8] ? a[8].s : ''; }, kind: function (a) { return LG_KIND[kindOf(a)]; }, times: function (a) { return a[8] && a[8].n != null ? String(a[8].n) : ''; }, first: function (a) { return a[8] && a[8].first || ''; } };
     var uniq = function (l) { return l.filter(function (x, i) { return l.indexOf(x) === i; }).sort(); }, opts = function (all, k) { return [all].concat(uniq(src.map(val[k]))); };
-    var people = opts('All people', 'person'), acts = opts('All actions', 'action'), types = opts('All types', 'type');
+    var people = opts('All people', 'person'), acts = opts('All actions', 'action'), types = opts('All types', 'type'), stats = ['Any status'].concat(src.some(function (a) { return LG_BAD.test(val.status(a)); }) ? ['Problems'] : [], uniq(src.map(val.status).filter(Boolean)));
     var pick = function (v, list) { v = v == null || v === '' ? '' : typeof v === 'string' && v.charAt(0) === ':' ? list[+v.slice(1)] : v; return v === list[0] ? '' : v; };
     if (st.filtered || st.nomatch) { st.per = st.per || (st.sys ? 'Sam Okafor' : 'Priya Raman'); st.when = st.when || ':2'; }
     if (st.overlay === 'dates') st.when = ':5';
-    var per = pick(st.per, people), act = pick(st.act, acts), typ = pick(st.typ, types), when = pick(st.when, AU_DATES), q = (st.q || '').trim().toLowerCase();
+    var per = pick(st.per, people), act = pick(st.act, acts), typ = pick(st.typ, types), sta = pick(st.sta, stats), when = pick(st.when, AU_DATES), q = (st.q || '').trim().toLowerCase();
     var days = { Today: 1, 'Last 7 days': 7, 'Last 30 days': 30 }[when], from = days ? AU_NOW - days * 864e5 : 0;
     var rows = st.nomatch ? [] : src.filter(function (a) {
-      return (!per || nameOf(a) === per) && (!act || val.action(a) === act) && (!typ || a[3] === typ) && auAt(a) >= from && (!q || Object.keys(val).map(function (k) { return val[k](a); }).join(' ').toLowerCase().indexOf(q) >= 0);
+      return (!per || nameOf(a) === per) && (!act || val.action(a) === act) && (!typ || a[3] === typ) && (!sta || (sta === 'Problems' ? LG_BAD.test(val.status(a)) : val.status(a) === sta)) && auAt(a) >= from && (!q || Object.keys(val).map(function (k) { return val[k](a); }).join(' ').toLowerCase().indexOf(q) >= 0);
     });
     var sort = st.sort || 'date', dir = st.dir || (sort === 'date' ? 'desc' : 'asc'), grp = st.grp || '', dayOf = function (a) { return a[4].split(',')[0]; };
     // Rows with the same value stay newest first. Grouped, the groups come in the order of their newest change.
-    rows.sort(function (a, b) { var t = auAt(b) - auAt(a); if (sort === 'date') return dir === 'desc' ? t : -t; var c = val[sort](a).localeCompare(val[sort](b)); return (dir === 'asc' ? c : -c) || t; });
+    rows.sort(function (a, b) { var t = auAt(b) - auAt(a); if (sort === 'date') return dir === 'desc' ? t : -t; var c = sort === 'times' ? +val.times(a) - +val.times(b) : val[sort](a).localeCompare(val[sort](b)); return (dir === 'asc' ? c : -c) || t; });
     var gkey = grp === 'day' ? dayOf : grp ? val[grp] : null, groups = gkey ? rows.map(gkey).filter(function (x, i, l) { return l.indexOf(x) === i; }).map(function (g) { return [g, rows.filter(function (a) { return gkey(a) === g; })]; }) : [['', rows]];
     rows = [].concat.apply([], groups.map(function (g) { return g[1]; }));
-    var nf = [per, act, typ, when].filter(Boolean).length, any = nf || q, total = any ? rows.length : st.sys ? 64 : 2184;
-    var csv = p ? U.btn('', { v: 'icon', icon: 'download', aria: 'Download CSV', size: 'lg', act: 'toast:Downloaded audit-log-2027-03-15.csv.' }) : U.btn('Download CSV', { icon: 'download', size: 'lg', act: 'toast:Downloaded audit-log-2027-03-15.csv.' });
-    var head = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Audit log' + (st.testers ? ' ' + U.lbl('', 'Testing') : '') + '</h1><div class="ph-sub">' + (st.sys ? 'Changes to settings, feature switches, admins, system admins and stored files. The chapter’s own changes are in its audit log.' : 'Every change in HQ.') + ' Pacific time.</div></div>' + (st.empty || st.failed ? '' : csv) + '</div>';
+    var nf = [per, act, typ, sta, when].filter(Boolean).length, any = nf || q, total = any ? rows.length : LT ? LT[4] : st.sys ? 64 : 2184;
+    var csv = p ? U.btn('', { v: 'icon', icon: 'download', aria: 'Download CSV', size: 'lg', act: 'toast:Downloaded ' + (LT ? 'logs-' + tab : 'audit-log') + '-2027-03-15.csv.' }) : U.btn('Download CSV', { icon: 'download', size: 'lg', act: 'toast:Downloaded ' + (LT ? 'logs-' + tab : 'audit-log') + '-2027-03-15.csv.' });
+    var head = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">' + (LT ? 'Logs' : 'Audit log') + (st.testers ? ' ' + U.lbl('', 'Testing') : '') + '</h1><div class="ph-sub">' + (LT ? st.about[tab] : 'Every change in HQ.') + ' Pacific time.</div></div>' + (st.empty || st.failed ? '' : csv) + '</div>';
     var sel = function (k, aria, list, cur) { return U.selectBtn({ value: cur || list[0], aria: aria, options: list, cur: cur || list[0], open: st.om === k, act: 'rsm:audit:om=' + (st.om === k ? '' : k), pick: 'rsm:audit:om=|overlay=' + (d ? '' : 'filter') + '|filtered=|nomatch=|' + k + '=', cls: d ? 'au-sel' : '', wrapStyle: d ? '' : 'display:block' }); };
-    var fPer = sel('per', 'Person', people, per), fAct = sel('act', 'Action', acts, act), fTyp = sel('typ', 'Type', types, typ), fWhen = sel('when', 'Dates', AU_DATES, when);
+    var fPer = sel('per', 'Person', people, per), fAct = sel('act', 'Action', acts, act), fTyp = sel('typ', 'Type', types, typ), fWhen = sel('when', 'Dates', AU_DATES, when), fSta = sel('sta', 'Status', stats, sta);
+    var FS = chg ? [['Person', fPer], ['Action', fAct], ['Type', fTyp], ['Dates', fWhen]] : [['Status', fSta]].concat(tab === 'all' || tab === 'signins' ? [['Person', fPer]] : [], [['Dates', fWhen]]);
     var range = when === AU_DATES[5] ? [['From', 'Mar 1, 2027'], ['To', 'Mar 15, 2027']] : null;
-    var search = U.input({ icon: 'search', ph: d ? 'Search' : 'Search changes', aria: 'Search changes', value: st.q || '', live: !!ctx.demo, id: st.sys ? 'au-qs' : 'au-q', clear: !!st.q, clearAct: 'rsm:audit:q=' });
+    var search = U.input({ icon: 'search', ph: d ? 'Search' : 'Search ' + W[0], aria: 'Search ' + W[0], value: st.q || '', live: !!ctx.demo, id: st.sys ? 'au-qs' : 'au-q', clear: !!st.q, clearAct: 'rsm:audit:q=' });
     // View: how the table is laid out, never which entries are in it (that's the filters). Kept for each person.
-    var shown = (st.cols == null || st.cols === '' ? 'person,record,field,before,after' : st.cols).split(','), on = function (k) { return k === 'date' || k === 'action' || shown.indexOf(k) >= 0; };
+    var shown = (st.cols == null || st.cols === '' ? chg ? 'person,record,field,before,after' : COLS.map(function (c) { return c[0]; }).join(',') : st.cols).split(','), on = function (k) { return k === 'date' || k === (chg ? 'action' : 'status') || shown.indexOf(k) >= 0; }, narrow = function (k) { return d || !/^(before|after|role|type|first)$/.test(k) && !(tab === 'all' && k === 'kind'); };
     var roomy = st.den === 'roomy', vOpen = st.overlay === 'view', keep = '|overlay=view';
     var mi = function (t, sel1, a, role) { return '<a href="#" class="menu-item" role="' + role + '" aria-checked="' + sel1 + '" data-act="rsm:audit:' + a + keep + '"><span class="sel-ck">' + (sel1 ? I('check', 16) : '') + '</span><span>' + t + '</span></a>'; };
-    var viewMenu = (d ? '<div class="menu-h">Row height</div>' + mi('Compact', !roomy, 'den=', 'menuitemradio') + mi('Comfortable', roomy, 'den=roomy', 'menuitemradio') + '<div class="menu-div"></div>' : '') + '<div class="menu-h">Group by</div>' + AU_GROUPS.map(function (g) { return mi(g[1], grp === g[0], 'grp=' + g[0], 'menuitemradio'); }).join('') +
-      '<div class="menu-div"></div><div class="menu-h">Columns</div>' + AU_COLS.filter(function (c) { return c[0] !== 'date' && c[0] !== 'action' && (d || !/^(before|after|role|type)$/.test(c[0])); }).map(function (c) { var next = on(c[0]) ? shown.filter(function (x) { return x !== c[0]; }) : shown.concat(c[0]); return mi(c[1], on(c[0]), 'cols=' + (next.join(',') || 'none'), 'menuitemcheckbox'); }).join('');
+    var viewMenu = (d ? '<div class="menu-h">Row height</div>' + mi('Compact', !roomy, 'den=', 'menuitemradio') + mi('Comfortable', roomy, 'den=roomy', 'menuitemradio') + '<div class="menu-div"></div>' : '') + '<div class="menu-h">Group by</div>' + AU_GROUPS.filter(function (g) { return !g[0] || g[0] === 'day' || COLS.some(function (c) { return c[0] === g[0]; }); }).map(function (g) { g = [g[0], g[0] === 'record' ? COLS.filter(function (c) { return c[0] === 'record'; })[0][1] : g[1]]; return mi(g[1], grp === g[0], 'grp=' + g[0], 'menuitemradio'); }).join('') +
+      '<div class="menu-div"></div><div class="menu-h">Columns</div>' + COLS.filter(function (c) { return c[0] !== 'date' && c[0] !== (chg ? 'action' : 'status') && narrow(c[0]); }).map(function (c) { var next = on(c[0]) ? shown.filter(function (x) { return x !== c[0]; }) : shown.concat(c[0]); return mi(c[1], on(c[0]), 'cols=' + (next.join(',') || 'none'), 'menuitemcheckbox'); }).join('');
     var view = '<span class="menu-anchor r au-view">' + U.btn('View', { icon: 'columns-3', size: d ? null : 'lg', act: 'rsm:audit:overlay=' + (vOpen ? '' : 'view') + '|om=' }) + (vOpen ? '<div class="popover menu open-in au-vmenu" role="menu" aria-label="View">' + viewMenu + '</div>' : '') + '</span>';
     var chip = function (k, v, a) { return '<button type="button" class="chip" aria-label="Remove filter: ' + esc(k + ' ' + v) + '" data-act="rsm:audit:filtered=|nomatch=|' + a + '=">' + k + ' <b>' + esc(v) + '</b>' + I('x', 16) + '</button>'; };
     var sBtn = p ? U.btn('', { v: 'icon', icon: 'arrow-up-down', aria: 'Sort', size: 'lg', cls: 'cm-ib', act: 'rsm:audit:overlay=sort' }) : view;
-    var filters = d ? '<div class="ad-filters au-bar"><div class="ad-f0">' + search + '</div>' + fPer + fAct + fTyp + fWhen + view + '</div>' + (range ? '<div class="ad-filters au-range">' + range.map(function (x) { return '<span class="t-small muted">' + x[0] + '</span>' + U.input({ value: x[1], aria: x[0], style: 'width:140px;flex:none' }); }).join('') + '</div>' : '')
+    var filters = d ? '<div class="ad-filters au-bar"><div class="ad-f0">' + search + '</div>' + FS.map(function (x) { return x[1]; }).join('') + view + '</div>' + (range ? '<div class="ad-filters au-range">' + range.map(function (x) { return '<span class="t-small muted">' + x[0] + '</span>' + U.input({ value: x[1], aria: x[0], style: 'width:140px;flex:none' }); }).join('') + '</div>' : '')
       : '<div class="searchrow sf-search">' + search + sBtn + '<button type="button" class="btn lg" aria-haspopup="dialog" data-act="rsm:audit:overlay=filter|om=">' + I('sliders-horizontal', 16) + '<span class="lt">Filter</span>' + (nf ? U.counter(nf) : '') + '</button></div>' +
-        (nf ? '<div class="chips">' + (per ? chip('Person', per, 'per') : '') + (act ? chip('Action', act, 'act') : '') + (typ ? chip('Type', typ, 'typ') : '') + (when ? chip('Dates', range ? 'Mar 1 to Mar 15' : when, 'when') : '') + '<a href="#" data-act="' + AU_CLEAR + '">Clear filters</a></div>' : '');
-    var count = '<div class="au-count t-small muted" role="status">' + (st.loading ? 'Loading…' : total.toLocaleString('en-US') + (total === 1 ? ' change' : ' changes') + (any ? ' match' + (total === 1 ? 'es' : '') + ' · <a href="#" data-act="' + AU_CLEAR + '">Clear filters</a>' : '')) + '</div>';
+        (nf ? '<div class="chips">' + (per ? chip('Person', per, 'per') : '') + (act ? chip('Action', act, 'act') : '') + (typ ? chip('Type', typ, 'typ') : '') + (sta ? chip('Status', sta, 'sta') : '') + (when ? chip('Dates', range ? 'Mar 1 to Mar 15' : when, 'when') : '') + '<a href="#" data-act="' + AU_CLEAR + '">Clear filters</a></div>' : '');
+    var count = '<div class="au-count t-small muted" role="status">' + (st.loading ? 'Loading…' : total.toLocaleString('en-US') + ' ' + W[total === 1 ? 1 : 0] + (any ? ' match' + (total === 1 ? 'es' : '') + ' · <a href="#" data-act="' + AU_CLEAR + '">Clear filters</a>' : '')) + '</div>';
     // A record opens its own page (a member's profile, the event, the term…), from the entry.
-    var recGo = function (a) { if (st.sys) return a[7]; var m = (D.members || []).filter(function (x) { return U.name(x) === a[2]; })[0]; return a[3] === 'Member' && m ? 'profile:' + m.id : AUDIT_GO[a[3]] || 'home'; };
+    var recGo = function (a) { if (st.sys) return a[7] || ''; var m = (D.members || []).filter(function (x) { return U.name(x) === a[2]; })[0]; return a[3] === 'Member' && m ? 'profile:' + m.id : AUDIT_GO[a[3]] || 'home'; };
     var cur = st.overlay === 'entry' ? src[+st.sel || 0] : null, open = function (a) { return 'rsm:audit:overlay=entry|om=|sel=' + src.indexOf(a); };
     var body;
     if (st.failed) body = failFlash(ctx);
-    else if (st.empty || !rows.length && !st.loading) body = U.box({ body: st.empty ? U.emptyRow('Nothing has been recorded yet.') : U.empty({ icon: 'search', title: 'No changes match', text: 'Try another word, or fewer filters.', btn: U.btn('Clear filters', { size: bsz(ctx), act: AU_CLEAR }) }) });
+    else if (st.empty || !rows.length && !st.loading) body = U.box({ body: st.empty ? U.emptyRow('Nothing has been recorded yet.') : U.empty({ icon: 'search', title: 'No ' + W[0] + ' match', text: 'Try another word, or fewer filters.', btn: U.btn('Clear filters', { size: bsz(ctx), act: AU_CLEAR }) }) });
     else if (!p) {
-      var cols = AU_COLS.filter(function (c) { return on(c[0]) && c[0] !== grp && (d || !/^(before|after|role|type)$/.test(c[0])); });
-      var th = function (c) { var x = c[0], o = sort === x, cw = c === cols[cols.length - 1] ? 0 : d ? c[2] : { date: 158, person: 112, action: 92, record: 130 }[x], w = cw ? ' style="width:' + cw + 'px"' : ''; if (!c[3]) return '<th' + w + '>' + c[1] + '</th>'; return '<th' + w + ' aria-sort="' + (o ? (dir === 'asc' ? 'ascending' : 'descending') : 'none') + '"><button class="sort' + (o ? ' on' : '') + '" type="button" data-act="rsm:audit:sort=' + x + '|dir=' + (o ? (dir === 'asc' ? 'desc' : 'asc') : c[3]) + '">' + c[1] + ' ' + I(o ? (dir === 'asc' ? 'arrow-up' : 'arrow-down') : 'arrow-up-down', 16) + '</button></th>'; };
-      var tr = function (a) { return '<tr class="link' + (a === cur ? ' dp-on' : '') + '" data-act="' + open(a) + '">' + cols.map(function (c) { var v = esc(val[c[0]](a)); return '<td' + (c[0] === 'date' ? ' class="tnum"' : '') + ' title="' + v + '">' + (c[0] === 'date' ? '<a href="#" class="au-open" data-act="' + open(a) + '">' + v + '</a>' : c[0] === 'before' ? '<span class="muted">' + v + '</span>' : v) + '</td>'; }).join('') + '</tr>'; };
+      var cols = COLS.filter(function (c) { return on(c[0]) && c[0] !== grp && narrow(c[0]); });
+      var cell = { date: function (v, a) { return '<a href="#" class="au-open" data-act="' + open(a) + '">' + v + '</a>'; }, before: function (v) { return '<span class="muted">' + v + '</span>'; }, status: function (v) { return LG_BAD.test(v) ? U.lbl('danger', v) : v === 'Waiting' ? U.lbl('attention', v) : '<span class="muted">' + v + '</span>'; } };
+      var th = function (c) { var x = c[0], o = sort === x, cw = chg && c === cols[cols.length - 1] ? 0 : d ? c[2] : chg ? { date: 158, person: 112, action: 92, record: 130 }[x] : c[2] && Math.min(c[2], 158), w = cw ? ' style="width:' + cw + 'px"' : ''; if (!c[3]) return '<th' + w + '>' + c[1] + '</th>'; return '<th' + w + ' aria-sort="' + (o ? (dir === 'asc' ? 'ascending' : 'descending') : 'none') + '"><button class="sort' + (o ? ' on' : '') + '" type="button" data-act="rsm:audit:sort=' + x + '|dir=' + (o ? (dir === 'asc' ? 'desc' : 'asc') : c[3]) + '">' + c[1] + ' ' + I(o ? (dir === 'asc' ? 'arrow-up' : 'arrow-down') : 'arrow-up-down', 16) + '</button></th>'; };
+      var tr = function (a) { return '<tr class="link' + (a === cur ? ' dp-on' : '') + '" data-act="' + open(a) + '">' + cols.map(function (c) { var v = esc(val[c[0]](a)); return '<td' + (/^(date|times|first)$/.test(c[0]) ? ' class="tnum"' : '') + ' title="' + v + '">' + (cell[c[0]] ? cell[c[0]](v, a) : v) + '</td>'; }).join('') + '</tr>'; };
       var tb = st.loading ? [1, 2, 3, 4, 5, 6, 7, 8].map(function (i) { return '<tr>' + Array(cols.length + 1).join('<td><span class="skel" style="width:' + [85, 60, 75, 55, 70, 80, 65, 50][i - 1] + '%"></span></td>') + '</tr>'; }).join('')
         : groups.map(function (g) { return (gkey ? '<tr class="au-grp"><th scope="rowgroup" colspan="' + cols.length + '">' + esc(g[0]) + ' ' + U.counter(g[1].length) + '</th></tr>' : '') + g[1].map(tr).join(''); }).join('');
       body = count + U.box({ body: '<div class="tbl-wrap"><table class="tbl au-tbl' + (d && !roomy ? ' compact' : '') + '"><thead><tr>' + cols.map(th).join('') + '</tr></thead><tbody>' + tb + '</tbody></table></div>' }) + (st.loading ? '' : U.pager({ total: total, noAll: true }));
     } else {
       // Phones: two lines a row, what changed and then who and when. The entry holds the rest.
       body = count + U.box({ body: st.loading ? U.skelRows(5) : rows.map(function (a) { var x = part(a);
+        if (a[8]) return '<a class="row row-link au-row" href="#" data-act="' + open(a) + '"><div class="row-main"><div class="row-title">' + esc(a[2] || x[0]) + '</div><div class="row-meta au-val">' + (LG_BAD.test(a[8].s) ? '<b class="ad-bad">' + a[8].s + '</b>' : a[8].s) + (x[1] ? ' · ' + esc(x[1]) : '') + '</div><div class="row-meta">' + (nameOf(a) ? esc(nameOf(a)) + ' · ' : '') + a[4] + '</div></div>' + I('chevron-right', 16, 'chev') + '</a>';
         return '<a class="row row-link au-row" href="#" data-act="' + open(a) + '"><div class="row-main"><div class="row-title">' + esc(a[2] + (x[1] ? ': ' + x[1] : '')) + '</div><div class="row-meta au-val">' + esc(x[0]) + (x[2] || x[3] ? ': ' + (x[2] ? esc(x[2]) + ' → ' : '') + '<b>' + esc(x[3]) + '</b>' : '') + '</div><div class="row-meta">' + esc(nameOf(a)) + ' · ' + a[4] + '</div></div>' + I('chevron-right', 16, 'chev') + '</a>';
       }).join('') }) + (st.loading ? '' : U.showMore({ shown: Math.min(50, total), total: total }));
     }
@@ -654,22 +672,35 @@
     if (cur) {
       var x = part(cur), n = rows.indexOf(cur), secret = AU_SECRET.test(x[1]), fact = function (k, v) { return v ? '<div class="sum-row"><span class="k">' + k + '</span><span class="au-fv">' + v + '</span></div>' : ''; };
       var none = '<span class="muted">Not kept, to protect it</span>', earlier = src.filter(function (a) { return a !== cur && a[2] === cur[2]; });
-      var info = U.box({ body: fact('Time', cur[4].replace(/, (\d+:\d+)/, ', 2027, $1:08') + (auAt(cur) < new Date('Mar 14, 2027 2:00 AM').getTime() ? ' PST' : ' PDT')) + fact('Person', esc(nameOf(cur))) + fact('Role', roleOf(cur)) + fact('Action', x[0]) + fact('Type', esc(cur[3])) + fact('Record', cur[6] ? esc(cur[2]) + ' <span class="muted">(deleted)</span>' : '<a href="#" data-go="' + recGo(cur) + '">' + esc(cur[2]) + '</a>') + fact('Field', esc(x[1])) +
+      var info = U.box({ body: fact('Time', cur[4].replace(/, (\d+:\d+)/, ', 2027, $1:08') + (auAt(cur) < new Date('Mar 14, 2027 2:00 AM').getTime() ? ' PST' : ' PDT')) + fact('Person', esc(nameOf(cur))) + fact('Role', roleOf(cur)) + fact('Action', x[0]) + fact('Type', esc(cur[3])) + fact('Record', cur[6] ? esc(cur[2]) + ' <span class="muted">(deleted)</span>' : !recGo(cur) ? esc(cur[2]) : '<a href="#" data-go="' + recGo(cur) + '">' + esc(cur[2]) + '</a>') + fact('Field', esc(x[1])) +
         (secret ? fact('Before', none) + fact('After', none) : fact('Before', esc(x[2])) + fact('After', x[3] ? '<b>' + esc(x[3]) + '</b>' : '')) + fact('Entry ID', '<span class="t-mono">au_' + (8412 - src.indexOf(cur)) + '</span>') });
       var hist = '<div style="height:16px"></div>' + U.box({ title: 'Other changes to ' + cur[2], body: earlier.length ? earlier.map(function (a) { var y = part(a); return U.row({ title: esc(y[0] + (y[1] ? ': ' + y[1] : '')), meta: esc(nameOf(a)) + ' · ' + a[4], link: true, act: open(a) }); }).join('') : U.emptyRow('None.') });
       var foot = U.btn('Filter by person', { size: sz, act: 'rsm:audit:overlay=|filtered=|per=' + nameOf(cur) }) + U.btn('Filter by record', { size: sz, act: 'rsm:audit:overlay=|q=' + cur[2] });
       var eb = '<h2 class="t-section" style="margin-bottom:12px">' + esc(x[0] + ' ' + cur[2] + (x[1] ? ': ' + x[1] : '')) + '</h2>' + info + hist;
       overlay = p ? SCR.sheet(ctx, { title: 'Change', body: eb, foot: foot, stack: true }) : SCR.detailsPanel(ctx, { title: 'Change', body: eb, foot: foot, beside: true, pos: n >= 0 ? (n + 1) + ' of ' + total.toLocaleString('en-US') : '', first: n <= 0, last: n >= rows.length - 1, prevAct: n > 0 ? open(rows[n - 1]) : '', nextAct: n < rows.length - 1 ? open(rows[n + 1]) : '' });
     }
+    if (cur && cur[8]) overlay = lgEntry(ctx, { a: cur, all: all0, rows: rows, total: total, open: open, nameOf: nameOf, part: part, tab: tab, fixed: st.fixed, sz: sz });
     if (vOpen) overlay = '<div class="backdrop clear" data-act="close-overlay"></div>';
-    if (p && st.overlay === 'sort') overlay = SCR.sheet(ctx, { title: 'Sort', body: '<div role="menu" aria-label="Sort changes">' + AU_COLS.filter(function (c) { return c[3]; }).map(function (c) { var o = c[0] === sort; return '<a href="#" class="menu-item" role="menuitemradio" aria-checked="' + o + '" data-act="rsm:audit:sort=' + c[0] + '|dir=' + (o ? (dir === 'asc' ? 'desc' : 'asc') : c[3]) + '|overlay="><span class="sel-ck">' + (o ? I('check', 16) : '') + '</span><span>' + c[1] + '</span>' + (o ? I(dir === 'asc' ? 'arrow-up' : 'arrow-down', 16, 'cm-dir') : '') + '</a>'; }).join('') + '</div>' });
+    if (p && st.overlay === 'sort') overlay = SCR.sheet(ctx, { title: 'Sort', body: '<div role="menu" aria-label="Sort ' + W[0] + '">' + COLS.filter(function (c) { return c[3]; }).map(function (c) { var o = c[0] === sort; return '<a href="#" class="menu-item" role="menuitemradio" aria-checked="' + o + '" data-act="rsm:audit:sort=' + c[0] + '|dir=' + (o ? (dir === 'asc' ? 'desc' : 'asc') : c[3]) + '|overlay="><span class="sel-ck">' + (o ? I('check', 16) : '') + '</span><span>' + c[1] + '</span>' + (o ? I(dir === 'asc' ? 'arrow-up' : 'arrow-down', 16, 'cm-dir') : '') + '</a>'; }).join('') + '</div>' });
     if (!d && (st.overlay === 'filter' || st.overlay === 'dates')) {
       var fl = function (label, c) { return '<div class="field"><div class="f-label">' + label + '</div>' + c + '</div>'; };
-      var inner = fl('Person', fPer) + fl('Action', fAct) + fl('Type', fTyp) + fl('Dates', fWhen) + (range ? '<div class="ad-dates" style="margin-top:16px">' + range.map(function (y) { return U.field({ label: y[0], inp: { value: y[1] } }); }).join('') + '</div>' : '');
-      overlay = box({ title: 'Filter the audit log', body: '<div class="ad-dlgform">' + inner + '</div>', foot: U.btn('Clear all', { v: 'invisible', size: 'lg', act: AU_CLEAR }) + U.btn('Show ' + total.toLocaleString('en-US') + (total === 1 ? ' change' : ' changes'), { v: 'primary', size: 'lg', cls: 'grow', act: 'rsm:audit:overlay=|om=', attrs: { style: 'flex:1' } }) });
+      var inner = FS.map(function (x) { return fl(x[0], x[1]); }).join('') + (range ? '<div class="ad-dates" style="margin-top:16px">' + range.map(function (y) { return U.field({ label: y[0], inp: { value: y[1] } }); }).join('') + '</div>' : '');
+      overlay = box({ title: LT ? 'Filter ' + (tab === 'all' ? 'the logs' : W[0]) : 'Filter the audit log', body: '<div class="ad-dlgform">' + inner + '</div>', foot: U.btn('Clear all', { v: 'invisible', size: 'lg', act: AU_CLEAR }) + U.btn('Show ' + total.toLocaleString('en-US') + ' ' + W[total === 1 ? 1 : 0], { v: 'primary', size: 'lg', cls: 'grow', act: 'rsm:audit:overlay=|om=', attrs: { style: 'flex:1' } }) });
     }
-    return { nav: 'audit', width: d ? 'wide' : '', body: head + filters + body, overlay: overlay, toast: st.toast };
+    return { nav: 'audit', width: d ? 'wide' : '', body: head + (LT ? U.tabs(LG_TABS.map(function (t) { return { t: t[1], cur: t[0] === tab, act: AU_CLEAR + '|tab=' + t[0] + '|sort=|dir=|grp=|cols=|sel=' }; }), 'au-tabs') : '') + filters + body, overlay: overlay, toast: st.toast };
   };
+  // One entry that isn't a change: its facts, and for a problem what changed before it began.
+  function lgEntry(ctx, o) {
+    var a = o.a, e = a[8], p = isP(ctx), n = o.rows.indexOf(a), fact = function (k, v) { return v ? '<div class="sum-row"><span class="k">' + k + '</span><span class="au-fv">' + v + '</span></div>' : ''; };
+    var full = function (t) { return t.replace(/, (\d+:\d+)/, ', 2027, $1:08') + (new Date(t.replace(/, (\d+:)/, ', 2027 $1')).getTime() < new Date('Mar 14, 2027 2:00 AM').getTime() ? ' PST' : ' PDT'); };
+    var err = e.k === 'errors', st1 = err && o.fixed === a[2] ? 'Fixed' : e.s, bad = LG_BAD.test(st1);
+    var info = U.box({ body: fact('Status', bad ? U.lbl('danger', st1) : esc(st1)) + (err ? fact('Last seen', full(a[4])) + fact('First seen', full(e.first)) + fact('Times', String(e.n)) : fact('Time', full(a[4]))) + fact('Person', esc(o.nameOf(a))) + (err ? '' : fact('Action', esc(e.p[0]))) + fact(err ? 'Location' : e.k === 'emails' ? 'Email' : 'Job', e.k === 'signins' ? '' : esc(a[2])) + fact(err ? 'Error' : e.k === 'signins' ? 'Device' : 'Detail', esc(e.p[1])) + (e.k === 'emails' ? fact('Recipients', String(e.n)) : e.k === 'jobs' ? fact('Tries', String(e.n)) : '') + (e.facts || []).map(function (x) { return fact(x[0], esc(x[1])); }).join('') + fact('Entry ID', '<span class="t-mono">' + e.id + '</span>') });
+    var since = new Date((e.first || a[4]).replace(/, (\d+:)/, ', 2027 $1')).getTime(), before = LG_BAD.test(e.s) && e.k !== 'signins' ? o.all.filter(function (x) { return !x[8] && auAt(x) < since; }).sort(function (x, y) { return auAt(y) - auAt(x); }).slice(0, 3) : null;
+    var prior = before ? '<div style="height:16px"></div>' + U.box({ title: 'Changes before it started', body: before.map(function (x) { var y = o.part(x); return U.row({ title: esc(y[0] + ' ' + x[2] + (y[1] ? ': ' + y[1] : '')), meta: esc(o.nameOf(x)) + ' · ' + x[4], link: true, act: 'rsm:audit:tab=changes|overlay=|sort=|dir=|grp=|cols=|sta=|per=|q=' + x[2] }); }).join('') }) : '';
+    var foot = err ? (st1 === 'Fixed' ? U.btn('Reopen', { size: o.sz, act: 'rsm:audit:fixed=|toast=Reopened.' }) : U.btn('Mark as fixed', { size: o.sz, act: 'rsm:audit:fixed=' + a[2] + '|toast=Marked as fixed. It reopens if it happens again.' })) + U.btn('Open in PostHog', { size: o.sz, icon: 'external-link', act: 'toast:Opens PostHog in a new tab.' }) : '';
+    var body = '<h2 class="t-section" style="margin-bottom:12px">' + esc(err ? e.p[1] : a[2] || e.p[0]) + '</h2>' + info + prior, t = LG_KIND[e.k];
+    return p ? SCR.sheet(ctx, { title: t, body: body, foot: foot, stack: true }) : SCR.detailsPanel(ctx, { title: t, body: body, foot: foot, beside: true, pos: n >= 0 ? (n + 1) + ' of ' + o.total.toLocaleString('en-US') : '', first: n <= 0, last: n >= o.rows.length - 1, prevAct: n > 0 ? o.open(o.rows[n - 1]) : '', nextAct: n < o.rows.length - 1 ? o.open(o.rows[n + 1]) : '' });
+  }
 
   /* ================= System page boxes ================= */
   function nearRow(mt) {
@@ -760,52 +791,35 @@
   };
 
   /* ================= System admin: Settings › Alerts, Uploads, Two-step sign-in, Messages (js/sysadmin.js puts them in its Settings) ================= */
-  var ALERTS = [['Database hours', 'At 50% and 80% · System admins, Advisor', true, 'At the limit, the app stops for everyone until the 1st.'], ['Emails sent today', '', false, 'At the limit, emails wait and go out later.'], ['Jobs run today', '', false, 'Past the limit, reminders and other timed work can run late.'], ['Files stored', '', false, 'Past the limit, storage starts to cost money.'], ['Messages', 'At 60% and 80% · System admins, Advisor', true, 'At the limit, private messages stop until the next day.']];
+  // Every alert is always on, at fixed levels: nobody has a reason to miss one, so only who gets them is chosen.
+  var ALERTS = [['Database hours', 'At 50%, at 80%, and when the month is on pace to run out', 'At the limit, the app stops for everyone until the 1st.'], ['Data transfer', 'At 50%, at 80%, and when the month is on pace to run out', 'At the limit, the app stops for everyone until the 1st.'], ['Emails sent today', 'At 80%', 'At the limit, emails wait and go out later.'], ['Jobs run today', 'At 80%', 'Past the limit, reminders and other timed work can run late.'], ['Files stored', 'At 80%', 'Past the limit, storage starts to cost money.'], ['Messages', 'At 60% and 80%', 'At the limit, private messages stop until the next day.'], ['Backup', 'When the last one is over 48 hours old', 'Without a recent backup, lost data can’t be put back.']];
+  // st.err: 'bad' (the advisor's address)
   S.ssAlerts = function (ctx, st) {
-    st = st || {};
-    var box = U.box({ title: 'Usage alerts', body: ALERTS.filter(function (a) { return a[0] !== 'Messages' || !st.noMsgs; }).map(function (a, i) { return U.row({ title: a[0], meta: a[3] + (a[1] ? '<br>' + a[1] : ''), right: a[2] ? U.lbl('success', 'On') : U.lbl('', 'Off'), link: true, go: a[2] ? 'ss-alert' : 'ss-alert-off' }); }).join('') });
-    // The advisor's address, for the alerts sent to them. A default Save: it's a second box, not the page's main act.
-    box += '<div style="margin-top:24px">' + U.box({ title: 'Advisor', body: '<div style="padding:16px">' + U.field({ label: 'Advisor email', opt: true, hint: 'The chapter’s advisor doesn’t need an account here. This address gets the alerts you send to the advisor, and an email when a backup is late if that feature is on.', inp: { value: 'advisor@example.org' } }) +
-      '<div style="margin-top:12px">' + U.btn('Save', { size: bsz(ctx), act: 'toast:Saved.' }) + '</div></div>' }) + '</div>';
-    return frame(ctx, SYS, 'alerts', 'Alerts', box, { lead: 'The app runs on free plans, and each has a limit. An alert emails the people you choose when usage passes a level you set. The numbers are checked once a day, so a sudden jump can reach the limit first.', toast: st.toast });
+    st = st || {}; var d = isD(ctx);
+    var who = '<div class="field" style="margin-top:0"><div class="f-label">Recipients</div><div class="f-hint">Every system admin always gets them, so an alert never goes only to someone who has left.</div>' +
+      U.input({ icon: 'search', ph: 'Add an admin or member', aria: 'Add an admin or member' }) + '<div style="margin-top:8px">' + U.box({ body: U.chosen({ lead: U.av(D.member('pr'), d ? 24 : 32), name: 'Priya Raman', meta: 'Admin', act: 'toast:Removed. Save to keep it.' }) }) + '</div></div>' +
+      U.field({ label: 'Advisor email', opt: true, hint: 'For the chapter’s advisor, who doesn’t need an account here.', inp: { value: st.err ? 'advisor@example' : 'advisor@example.org', state: st.err ? 'error' : '' }, err: st.err ? 'Enter an email address, like name@example.com.' : null });
+    var box = '<div style="margin-top:32px">' + U.box({ title: 'Alerts', aside: 'Always on', body: ALERTS.filter(function (a) { return a[0] !== 'Messages' || !st.noMsgs; }).map(function (a) { return U.row({ title: a[0], meta: a[1] + '<br>' + a[2] }); }).join('') }) + '</div>';
+    var b = saveBtns(ctx, 'Save changes', 'Saving…', false, 'sysset', 'toast:Saved.');
+    return frame(ctx, SYS, 'alerts', 'Alerts', '<div class="form ad-form">' + who + '</div>' + (isD(ctx) ? '' : '') + box, { lead: 'The app runs on free plans, and each has a limit. An email goes out before one is reached, so there’s time to act. The numbers are checked once a day.', bar: b.bar, deskFoot: b.deskFoot, toast: st.toast });
   };
-  // One alert. st.off (the jobs alert, off) ; st.err: level | order | nobody
-  S.ssAlert = function (ctx, st) {
-    st = st || {};
-    var off = !!st.off, e = st.err, dis = off ? 'disabled' : '';
-    var name = off ? 'Jobs run today' : 'Database hours';
-    var lv1 = e === 'level' ? '120' : off ? '80' : '50', lv2 = e === 'order' ? '40' : off ? '' : '80';
-    var form = '<div class="field" style="margin-top:0">' + U.check(!off, 'Send this alert', off ? null : 'The database can be awake 100 hours a month and send out 5 GB. When either runs out, the app stops for everyone until the 1st. This alert watches both.', off ? 'rs:ss-alert-off:off:false' : null) + '</div>' +
-      '<div class="ad-levels">' + U.field({ label: 'First alert', hint: 'Percent of the limit.', inp: { value: lv1, suffix: '%', state: e === 'level' ? 'error' : dis, cls: 'ad-num' } }) + U.field({ label: 'Second alert', opt: true, hint: 'A last warning.', inp: { value: lv2, suffix: '%', state: e === 'order' ? 'error' : dis, cls: 'ad-num' } }) + '</div>' +
-      (e === 'level' ? '<div class="f-err">' + I('circle-alert', 16) + '<span>Enter a level from 1 to 100.</span></div>' : e === 'order' ? '<div class="f-err">' + I('circle-alert', 16) + '<span>Make the second level higher than the first.</span></div>' : '') +
-      (off ? '' : '<div class="field">' + U.check(true, 'Early warning', 'Also emails when the month is on pace to run out, before either percent is reached.') + '</div>') +
-      '<div class="field' + (off ? ' ad-dis' : '') + '"><div class="f-label">Recipients</div>' + U.check(!off && e !== 'nobody', 'System admins', 'Everyone on the System admins page.') + U.check(!off && e !== 'nobody', 'The advisor', 'advisor@example.org') + '<div style="margin-top:8px">' + U.input({ icon: 'search', ph: 'Add people', state: dis }) + '</div>' +
-      (e === 'nobody' ? '<div class="f-err">' + I('circle-alert', 16) + '<span>Choose at least one person.</span></div>' : '') + '</div>' +
-      '';
-    var b = saveBtns(ctx, 'Save changes', 'Saving…', false, 'ss-alerts', off ? 'toast:Saved.' : 'rs:ss-alert:err:order');
-    return frame(ctx, SYS, 'alerts', name, '<div class="form ad-form">' + form + '</div>', { back: 'Alerts', bar: b.bar, deskFoot: b.deskFoot, toast: st.toast });
-  };
-  S.ssAlertOff = function (ctx, st) { st = st || {}; return S.ssAlert(ctx, { off: st.off !== false, err: st.err, toast: st.toast }); };
 
-  // Uploads. st.err: quality | cap ; st.folder: 'none' (shared file uploads not set up) ; st.overlay: 'folder' (Google's folder picker, not drawn)
+  // Uploads. Photo quality and size aren't here: the app sets them, since nobody can judge a number like 80. st.err: cap ; st.folder: 'none' (shared file uploads not set up) ; st.overlay: 'folder' (Google's folder picker, not drawn)
   // st.files: 'none' (HQ can't use its files account): no Choose folder…, since the picker opens as that account.
   S.ssUploads = function (ctx, st) {
     st = st || {};
     var e = st.err, num = function (label, v, suffix, hint, err, cls) { return U.field({ label: label, hint: hint, inp: { value: v, suffix: suffix, state: err ? 'error' : '', cls: cls || 'ad-num' }, err: err }); };
     var sec = function (t, inner, first, about) { return '<div class="form-section' + (first ? ' ad-first' : '') + '"><h3 class="t-section">' + t + '</h3>' + (about ? '<p class="t-small muted" style="margin:4px 0 16px">' + about + '</p>' : '') + inner + '</div>'; };
-    var form = sec('Photos', num('Quality', e === 'quality' ? '40' : '80', null, '50 to 100. Higher looks sharper but takes more space. Default: 80.', e === 'quality' ? 'Enter a quality from 50 to 100.' : null) + num('Maximum dimensions', '1,600', 'px', 'The longest side. Bigger photos are shrunk to fit. Default: 1,600, about as wide as a laptop screen. Check-in photos are always 1,280 and profile photos 512.', null, 'ad-num w'), true, 'Pictures taken with a camera.') +
-      sec('Graphics', num('Quality', '92', null, '50 to 100. Too low and small text looks fuzzy. Default: 92.') + num('Maximum dimensions', '2,048', 'px', 'The longest side. Bigger images are shrunk to fit. Default: 2,048.', null, 'ad-num w'), false, 'Flyers, screenshots and other images with words in them. They’re kept sharper than photos so the words stay readable.') +
-      sec('File size limits', num('Images', e === 'cap' ? '8' : '2', 'MB', 'Checked after shrinking, so most photos pass. Default: 2 MB, at most 5.', e === 'cap' ? 'Enter a cap of 5 MB or less. Bigger images fail on phones.' : null) + num('Documents', '10', 'MB', 'PDFs and other files aren’t shrunk. Default: 10 MB.'), false, 'Anything bigger is refused, and the member is told why.') +
+    var form = sec('Documents', num('Maximum size', e === 'cap' ? '200' : '10', 'MB', 'For PDFs and other files that aren’t images. Anything bigger is refused, and the member is told why. Default: 10 MB, at most 100.', e === 'cap' ? 'Enter a size from 1 to 100 MB.' : null), true) +
       // Where uploaded shared files go: chosen once in Google's picker, signed in as HQ's files account. Saved at once.
       sec('Shared files folder', (st.files === 'none' ? U.box({ body: U.fact('folder', 'Chapter files', 'The app’s files account isn’t working, so uploads to shared files are off. The System page tells you how to fix it.', { bad: true }) })
         : (st.folder === 'again' ? '<p class="ad-attn">The app has a new files account. Uploads to shared files are off until you choose the folder again.</p>' : st.folder === 'none' ? '<p class="ad-attn">Not set up yet. Uploads to shared files are off until you choose a folder.</p>'
         : U.box({ body: U.fact('folder', 'Chapter files', 'In the chapter’s Google shared drive') })) +
-        '<div style="margin-top:8px">' + U.btn('Choose folder…', { size: 'sm', act: 'rs:ss-uploads:overlay:folder' }) + '</div>'), false, 'The Google Drive folder that files go into when an officer adds them to Shared files. Choosing another doesn’t move what’s already there.') +
-      '<p class="t-small muted" style="margin-top:24px"><a href="#" data-act="toast:Defaults filled in. Save to use them.">Reset to defaults</a></p>';
-    var b = saveBtns(ctx, 'Save changes', 'Saving…', false, 'sysset', 'rs:ss-uploads:err:quality');
+        '<div style="margin-top:8px">' + U.btn('Choose folder…', { size: 'sm', act: 'rs:ss-uploads:overlay:folder' }) + '</div>'), false, 'The Google Drive folder that files go into when an officer adds them to Shared files. Choosing another doesn’t move what’s already there.');
+    var b = saveBtns(ctx, 'Save changes', 'Saving…', false, 'sysset', 'toast:Saved.');
     var picker = st.overlay === 'folder' ? '<div class="backdrop"></div><div class="cm-google open-in" role="img" aria-label="Google’s own screen opens here"><div class="nd"><div class="t-section" style="color:var(--fg-default)">Google’s folder picker</div><p style="margin-top:8px">Google’s own screen opens here, signed in as files@app.aposdsu.org, to choose the folder uploads go to. HQ draws nothing of its own while it’s open.</p><div class="btn-row" style="justify-content:center;margin-top:16px">' +
       U.btn('Demo: pick a folder', { act: 'rsm:ss-uploads:overlay=|folder=set|toast=Saved.' }) + U.btn('Demo: close it', { act: 'rs:ss-uploads:overlay:' }) + '</div></div></div>' : '';
-    return frame(ctx, SYS, 'uploads', 'Uploads', '<div class="form ad-form">' + form + '</div>', { lead: 'The app shrinks images on the member’s phone before they upload, so pages load quickly and storage doesn’t fill up. The defaults suit most chapters. Changes apply to new uploads only.', bar: b.bar, deskFoot: b.deskFoot, toast: st.toast, overlay: picker });
+    return frame(ctx, SYS, 'uploads', 'Uploads', '<div class="form ad-form">' + form + '</div>', { lead: 'What members can upload, and where shared files go. Images are always shrunk on the member’s phone first, so they need no setting.', bar: b.bar, deskFoot: b.deskFoot, toast: st.toast, overlay: picker });
   };
 
   // Two-step sign-in (Kingsley, 2026-12-04: Off, Optional or Required). st.admins / st.everyone: off | optional | required ; st.overlay: require | turnoff ; st.switchOff ; st.noKind
@@ -1114,7 +1128,7 @@
     var chip = function (k, v, act) { return '<button type="button" class="chip" aria-label="Remove filter: ' + esc(k + ' ' + v) + '" data-act="' + act + '">' + esc(k) + ' <b>' + esc(v) + '</b>' + I('x', 16) + '</button>'; };
     var chips = (st.kind ? chip('Kind', SF_KIND[st.kind][1], 'rsm:' + SF + ':kind=|sel=') : '') + (st.status ? chip('Status', SF_STATUS[st.status][1], 'rsm:' + SF + ':status=|sel=') : '') + (st.before ? chip('Uploaded before', sfDay(st.before), 'rsm:' + SF + ':before=|sel=') : '');
     if (chips) chips = '<div class="chips">' + chips + '<a href="#" data-act="' + SF_CLEAR + '">Clear filters</a></div>';
-    // The rows: all that match, sorted; a page of them on desktop (Rows per page: 25, 50 or 100, no All), 50 then Show 50 more on phones and tablets.
+    // The rows: all that match, sorted; a page of them on desktop (Rows per page: 50, 100, 250 or 500, no All), 50 then Show 50 more on phones and tablets.
     var all = sfRows(st), flagged = !!(nf || st.q);
     var g = window.HQ_PG || {}, per = g.per === 'All' ? 100 : +(g.per || 50);
     var rows = rowsView ? all.slice(0, st.more ? 100 : 50) : all.slice(0, per);
@@ -1183,7 +1197,7 @@
   window.ADMIN_SF = { twelve: SF_TWELVE };
 
   var NAMES = { 'stored-files': 'storedFiles', 'ch-general': 'chGeneral', 'ch-links': 'chLinks', 'ch-menu': 'chMenu', stages: 'stages', 'ch-terms': 'chTerms', 'ch-term': 'chTerm', 'ch-start': 'chStart', 'ch-types': 'chTypes', 'ch-type': 'chType', 'ch-fields': 'chFields', 'ch-checkin': 'chCheckin', 'ch-money': 'chMoney', 'ch-events': 'chEvents', 'ch-positions': 'chPositions',
-    'google-warn': 'googleWarn', 'ss-alerts': 'ssAlerts', 'ss-alert': 'ssAlert', 'ss-alert-off': 'ssAlertOff', 'ss-uploads': 'ssUploads', 'ss-twostep': 'ssTwostep', 'ss-messages': 'ssMessages', 'chapter-group': 'chapterGroup' };
+    'google-warn': 'googleWarn', 'ss-alerts': 'ssAlerts', 'ss-uploads': 'ssUploads', 'ss-twostep': 'ssTwostep', 'ss-messages': 'ssMessages', 'chapter-group': 'chapterGroup' };
   for (var k in NAMES) S[k] = S[NAMES[k]];
 })();
 

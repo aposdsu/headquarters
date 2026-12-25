@@ -314,16 +314,16 @@ window.U = (function () {
      pager({ from, to, total, per (25 | 50 | 100), noAll (a list that grows every year: stops at 100), open (Rows per page list open), openAct, pickAct, prevAct, nextAct, prevDisabled, nextDisabled }) */
   // With no o.to, the page holds `per` rows. In the demo, window.HQ_PG ({ open, per }) is the current page's own choice (demo.js), so
   // every paginated table opens its Rows per page list and keeps the number chosen.
-  var PER = ['25', '50', '100', 'All']; // All (Kingsley, 2026-12-08): the whole list on one page
+  var PER = ['25', '50', '100', 'All'], PER_LONG = ['50', '100', '250', '500']; // All (Kingsley, 2026-12-08): the whole list on one page
   function pager(o) {
     o = o || {};
     var g = window.HQ_PG || {};
-    var want = o.per || g.per, all = want === 'All' && !o.noAll, per = all ? Infinity : want === 'All' ? 100 : +(want || 50), fmt = function (n) { return Number(n).toLocaleString('en-US'); };
+    var want = o.per || g.per, all = want === 'All' && !o.noAll, per = all ? Infinity : want === 'All' ? 500 : +(want || 50), fmt = function (n) { return Number(n).toLocaleString('en-US'); };
     if (o.to == null) o.to = Math.min((o.from || 1) - 1 + per, o.total || 0);
     var open = o.open != null ? o.open : !!g.open;
     var first = o.prevDisabled != null ? o.prevDisabled : (o.from || 1) <= 1, last = o.nextDisabled != null ? o.nextDisabled : (o.to || 0) >= (o.total || 0);
     return '<div class="pager pg">' +
-      '<div class="pg-per"><span>Rows per page</span>' + selectBtn({ value: all ? 'All' : String(per), aria: 'Rows per page', act: o.openAct || 'pg:open', open: open, options: o.noAll ? PER.slice(0, 3) : PER, cur: all ? 'All' : String(per), pick: o.pickAct || 'pg:per', up: true, cls: 'pg-sel' }) + '</div>' +
+      '<div class="pg-per"><span>Rows per page</span>' + selectBtn({ value: all ? 'All' : String(per), aria: 'Rows per page', act: o.openAct || 'pg:open', open: open, options: o.noAll ? PER_LONG : PER, cur: all ? 'All' : String(per), pick: o.pickAct || (o.noAll ? 'pg:long' : 'pg:per'), up: true, cls: 'pg-sel' }) + '</div>' +
       '<div class="pg-nav"><span class="tnum">' + fmt(o.from || 1) + '–' + fmt(o.to) + ' of ' + fmt(o.total) + '</span><span class="pg-btns">' +
       btn('Previous', { disabled: first, act: first ? null : o.prevAct || 'pg:prev' }) + btn('Next', { disabled: last, act: last ? null : o.nextAct || 'pg:next' }) + '</span></div></div>';
   }
