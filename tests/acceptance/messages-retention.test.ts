@@ -384,6 +384,33 @@ describe("Deleting an account", () => {
     expect(await waiting()).toEqual([]);
   });
 
+  it("Confirm once the account job has run, the others in a chat with the deleted member see Former member and none of their name", async () => {
+    const { pat, ana, ben, theirs, remove } = await aboutToGo();
+    const [group, direct] = theirs as [string, string];
+    expect(
+      service.held.chat(group)?.people.find((one) => one.memberId === pat.id)
+        ?.name,
+      "named while they have an account",
+    ).toBe(pat.name);
+
+    await remove();
+    await deliver();
+
+    for (const chatId of [group, direct]) {
+      const chat = service.held.chat(chatId)!;
+      const them = chat.people.find((one) => one.memberId === pat.id);
+      expect(them?.name, "what the others see").toBe("Former member");
+      expect(JSON.stringify(chat)).not.toContain(pat.name);
+      expect(JSON.stringify(chat)).not.toContain("Quentin");
+    }
+    const others = service.held
+      .chat(group)!
+      .people.filter((one) => one.memberId !== pat.id)
+      .map((one) => one.name)
+      .sort();
+    expect(others).toEqual([ana.name, ben.name].sort());
+  });
+
   it("Confirm HQ keeps asking the service to erase an account while there's more to erase, and stops once it's done", async () => {
     const { pat, remove } = await aboutToGo();
     let more = 3;
