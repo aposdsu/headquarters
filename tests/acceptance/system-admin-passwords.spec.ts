@@ -4,10 +4,18 @@ import { systemAdmins } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { expect } from "../support/test";
 import { accountButton } from "./system-admin-names-helpers";
-import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import {
+  SEEDED,
+  click,
+  isPhone,
+  needsDatabase,
+  openMenu,
+  shot,
+} from "./shell-helpers";
 import {
   NEW_PASSWORD,
   PASSWORD,
+  SETTINGS,
   SYSTEM_ADMINS,
   adminRow,
   auditEntry,
@@ -52,6 +60,8 @@ const BAD_CONFIRM_BACKUP =
 const TEN_WRONG =
   "After 10 wrong codes in a row, every code is refused for 15 minutes, as at sign-in.";
 const TOO_MANY_CODES = "Too many wrong codes. Wait 15 minutes and try again.";
+const TOO_MANY_AGAIN =
+  "Too many wrong codes. Enter your password to start again.";
 const TOO_MANY_TRIES = "Too many tries. Try again in a few minutes.";
 const LINK = /https?:\/\/\S+\/system\/set-up\/[\w-]+/;
 const EXPIRED =
@@ -131,6 +141,74 @@ test("Confirm Settings > Your account, reached from the account menu, holds ever
   } finally {
     await removeSystemAdminRow(me.id);
     await removeSystemAdminRow(other.id);
+  }
+});
+
+test("Confirm on a computer Settings opens Your account beside the settings sub-navigation, with Your account as the current page", async ({
+  page,
+  context,
+}, testInfo) => {
+  test.skip(isPhone(page), "A computer screen");
+  const me = await makeSystemAdmin();
+  try {
+    await signInSystemAdmin(context, me.email);
+    await page.goto(SETTINGS);
+    await expect(
+      page.getByText("Signing in", { exact: true }).first(),
+    ).toBeVisible();
+    const sub = page
+      .getByRole("navigation")
+      .filter({ has: page.getByRole("link", { name: "Your account" }) })
+      .filter({ has: page.getByRole("link", { name: /^Uploads/ }) })
+      .first();
+    await expect(sub).toBeVisible();
+    await expect(
+      sub.getByRole("link", { name: "Your account" }),
+    ).toHaveAttribute("aria-current", "page");
+    await expect(
+      sub.getByRole("link", { name: /^Uploads/ }),
+    ).not.toHaveAttribute("aria-current", "page");
+    await shot(page, testInfo, "settings-opens-your-account");
+  } finally {
+    await removeSystemAdminRow(me.id);
+  }
+});
+
+test("Confirm on a phone the menu drawer lists Your account after Help, and it opens Settings > Your account", async ({
+  page,
+  context,
+}, testInfo) => {
+  test.skip(!isPhone(page), "A phone screen");
+  const me = await makeSystemAdmin();
+  try {
+    await signInSystemAdmin(context, me.email);
+    await page.goto("/system");
+    const drawer = await openMenu(page);
+    const top = async (name: string) =>
+      (await drawer
+        .getByRole("link", { name, exact: true })
+        .or(drawer.getByRole("button", { name, exact: true }))
+        .first()
+        .boundingBox())!.y;
+    const help = await top("Help");
+    const account = await top("Your account");
+    const signOut = await top("Sign out");
+    expect(account).toBeGreaterThan(help);
+    expect(signOut).toBeGreaterThan(account);
+    await shot(page, testInfo, "drawer-your-account");
+
+    await click(
+      drawer
+        .getByRole("link", { name: "Your account", exact: true })
+        .or(drawer.getByRole("button", { name: "Your account", exact: true }))
+        .first(),
+    );
+    await expect(page).toHaveURL(/\/system\/settings/);
+    await expect(
+      page.getByText("Signing in", { exact: true }).first(),
+    ).toBeVisible();
+  } finally {
+    await removeSystemAdminRow(me.id);
   }
 });
 
@@ -389,6 +467,39 @@ test("Confirm setting up two-step sign-in again needs the password first, makes 
     } finally {
       await ctx.close();
     }
+  } finally {
+    await removeSystemAdminRow(me.id);
+  }
+});
+
+test("Confirm five wrong codes for the new key in Set up two-step sign-in again go back to the password step with the too-many-codes message", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "A desktop screen");
+  test.setTimeout(180_000);
+  const me = await makeSignInAdmin();
+  try {
+    await signInAndSetUp(page, me);
+    await openYourAccount(page);
+    await click(page.getByRole("button", { name: "Set up again" }));
+    await page.getByLabel("Password", { exact: true }).fill(me.password);
+    await click(page.getByRole("button", { name: "Continue" }));
+    await expect(
+      page.getByText("Enter the 6-digit code the app shows."),
+    ).toBeVisible();
+    const secret = await readKey(page);
+    for (let i = 0; i < 5; i++) {
+      await expect(page.getByText(TOO_MANY_AGAIN)).toHaveCount(0);
+      await enterCode(page, wrongCodeFor(secret));
+      if (i < 4)
+        await expect(
+          page.getByText("That code didn't work.", { exact: false }),
+        ).toBeVisible();
+    }
+    await expect(page.getByText(TOO_MANY_AGAIN)).toBeVisible();
+    await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("Code", { exact: true })).toHaveCount(0);
+    await shot(page, testInfo, "set-up-again-too-many");
   } finally {
     await removeSystemAdminRow(me.id);
   }

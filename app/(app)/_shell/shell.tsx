@@ -818,6 +818,17 @@ function AccountGroup({
           <CircleQuestionMark aria-hidden className={icon} />
           Help
         </Link>
+        {/* The system admin's own account is a page of their Settings. */}
+        {systemAdmin && (
+          <Link
+            href="/system/settings/account"
+            className={item}
+            onClick={onClose}
+          >
+            <User aria-hidden className={icon} />
+            Your account
+          </Link>
+        )}
         {bugReports && reportBug && (
           <button
             type="button"

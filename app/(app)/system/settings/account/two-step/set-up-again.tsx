@@ -24,26 +24,52 @@ type Step =
   | { at: "app"; uri: string }
   | { at: "codes"; codes: string[] };
 
+// Placeholder copy: five wrong codes for the new key start again from the
+// password.
+const CODES_RAN_OUT =
+  "Too many wrong codes. Enter your password to start again.";
+
 export function SetUpAgain() {
   const [step, setStep] = useState<Step>({ at: "password" });
+  // Why it went back to the password, when it did.
+  const [again, setAgain] = useState<string>();
   if (step.at === "password")
-    return <PasswordStep onDone={(uri) => setStep({ at: "app", uri })} />;
+    return (
+      <PasswordStep
+        flash={again}
+        onDone={(uri) => {
+          setAgain(undefined);
+          setStep({ at: "app", uri });
+        }}
+      />
+    );
   if (step.at === "app")
     return (
       <AppStep
         uri={step.uri}
         onDone={(codes) => setStep({ at: "codes", codes })}
+        onTooMany={() => {
+          setAgain(CODES_RAN_OUT);
+          setStep({ at: "password" });
+        }}
         onExpired={() => setStep({ at: "password" })}
       />
     );
   return <SaveNewCodes codes={step.codes} />;
 }
 
-function PasswordStep({ onDone }: { onDone: (uri: string) => void }) {
+function PasswordStep({
+  flash: shown,
+  onDone,
+}: {
+  /** A flash it opens with. */
+  flash?: string;
+  onDone: (uri: string) => void;
+}) {
   const back = useBackToAccount();
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string>();
-  const [flash, setFlash] = useState<string>();
+  const [flash, setFlash] = useState(shown);
   const [busy, setBusy] = useState(false);
 
   async function submit(event: FormEvent) {
@@ -104,10 +130,12 @@ function PasswordStep({ onDone }: { onDone: (uri: string) => void }) {
 function AppStep({
   uri,
   onDone,
+  onTooMany,
   onExpired,
 }: {
   uri: string;
   onDone: (codes: string[]) => void;
+  onTooMany: () => void;
   onExpired: () => void;
 }) {
   const back = useBackToAccount();
@@ -129,6 +157,7 @@ function AppStep({
       input.current?.focus();
       return;
     }
+    if (answer?.error === "too-many") return onTooMany();
     if (answer?.error === "expired") {
       // Placeholder copy, not yet worded by the designer.
       toast.error("That took too long. Enter your password to start again.");

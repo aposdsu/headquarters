@@ -144,7 +144,7 @@ const AS_IT_HAPPENS = [
   "server/actions/members.ts › changeMemberEmail",
   "server/actions/members.ts › deleteAccount",
   "server/actions/members.ts › followNewName",
-  "server/actions/members.ts › forcePasswordReset",
+  "server/actions/members.ts › forceReset",
   "server/actions/members.ts › removeMember",
   "server/actions/members.ts › removeMemberPhoto",
   "server/actions/members.ts › restoreMember",

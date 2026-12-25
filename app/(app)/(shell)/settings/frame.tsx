@@ -115,11 +115,9 @@ export function SettingsFrame({
 }) {
   const pathname = usePathname();
   const onList = pathname === "/settings" || pathname === "/system/settings";
-  // The system admin's list has no group beside it.
+  // Tablet and desktop open the first group beside the list.
   const current = onList
-    ? pathname === "/settings"
-      ? groups[0]
-      : undefined
+    ? groups[0]
     : groups.find(
         (g) => pathname === g.href || pathname.startsWith(`${g.href}/`),
       );
@@ -205,21 +203,9 @@ export function SettingsFrame({
 }
 
 /** Phones: the groups as link rows under their heading (`/settings`). */
-export function SettingsList({
-  groups: all,
-  everyWidth = false,
-}: {
-  groups: FrameGroup[];
-  /** Shown on tablet and desktop too, as the system admin's Settings is. */
-  everyWidth?: boolean;
-}) {
+export function SettingsList({ groups: all }: { groups: FrameGroup[] }) {
   return (
-    <div
-      className={cn(
-        "flex flex-col gap-6",
-        !everyWidth && "settings-menu:hidden",
-      )}
-    >
+    <div className="flex flex-col gap-6 settings-menu:hidden">
       {bySection(all).map(({ section, groups }) => (
         <section
           key={section ?? ""}

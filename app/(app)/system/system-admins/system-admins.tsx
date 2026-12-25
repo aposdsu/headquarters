@@ -93,10 +93,6 @@ function sureWords(a: SystemAdminItem, what: What) {
   }
 }
 
-/** Whether Confirm it's you, done until `until`, still holds now. */
-const stillConfirmed = (until: string | null) =>
-  until !== null && new Date(until).getTime() > Date.now();
-
 const RUN = { reset, link: newLink, remove } satisfies Record<
   What,
   (input: { id: string }) => Promise<unknown>
@@ -120,7 +116,12 @@ export function SystemAdmins({
 
   /** Confirm it's you first, unless this session did in the last 15 minutes. */
   function choose(admin: SystemAdminItem, what: What) {
-    setAsking({ admin, what, step: stillConfirmed(until) ? "sure" : "code" });
+    setAsking({
+      admin,
+      what, // The server says whether Confirm it's you still holds: one that ran
+      // out since is answered "not-confirmed", which asks for the code.
+      step: until ? "sure" : "code",
+    });
   }
 
   async function run() {
