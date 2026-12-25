@@ -1019,6 +1019,16 @@ Every screen is one of these. Each pattern's phone, tablet and desktop rules are
   - attendance sent: `clock` in `attention-fg`, "Attendance sent", "Waiting for approval" under it, then default "Edit attendance".
   Before signing up there's no box: just the green "Sign up". Tablets keep the action in the sticky bar, with the same status line.
 - **The sign-up list on tablet and desktop** (Kingsley, 2026-12-09, replacing the 2026-12-08 box that filled the screen and scrolled inside): as on phones, everyone signed up, never "Show more", in the page: the box is as tall as its rows, with no maximum height and no scrolling inside it, and the page scrolls. Files and Photos follow under it.
+- **Wording of the placeholders: signing up** (2026-12-25; Wording of messages). On the event page, and in the popover on the Events page (where "Couldn't save. Try again." is also replaced, by the same sentences). Each failure has the answered form ("Try again.") and the no-answer form ("Check your connection and try again."):
+  - Sign up: "Couldn't sign you up." Cancel: "Couldn't cancel your sign-up." Done: "Sign-up cancelled." (kept).
+  - Waiting list: "Couldn't join the waiting list." (was "Couldn't put you on the waiting list."), "Couldn't take you off the waiting list." (kept).
+  - Held spot: "Couldn't accept the spot." (was "Couldn't take the spot." on the event page; the popover already says it), "Couldn't decline the spot." (kept). Done: "You're signed up." and "Declined. The spot went to the next person." (kept).
+  - **Full, with no waiting list:** the status "This event is full" (kept, no full stop, as the other statuses).
+  - **Cancel your sign-up?** (when driving a carpool) is kept: title, "Your 1 rider is told and loses their seat." / "Your 3 riders are told and lose their seat.", "Keep sign-up" and a danger "Cancel sign-up".
+  - **Before sign-ups open:** the line "Sign-ups open Tue, Mar 16 at 9:00 AM." with a full stop, as the server's refusal has it. The popover's count with no limit: "8 signed up." (kept).
+  - **Refused by the server:** "This event was cancelled, so it can't be changed."; "This event is full." when there is no waiting list and "This event is full. Join the waiting list instead." when there is one; "Sign-ups open Tue, Mar 16 at 9:00 AM." (kept); "It has started, so it can't be cancelled." (kept).
+  - **Repeating events** (the form's "Repeat"): "Enter a whole number, like 2." (kept, here and on the event form's own numbers), "Choose when the series ends." (kept), "Choose an end date after the event's date." (kept); "A series needs at least 2 events." (kept); a start day that isn't a repeat day: "The first event is on Tuesday, which isn't one of the days it repeats on. Change the date or the days." (day name in full); too many: "A series can have at most 52 events. Choose an earlier end." (the limit is the number in the code).
+  - **Add to calendar:** the note saved in the member's own calendar reads "Deleting this doesn't cancel your sign-up. Cancel it in APO App: {link}" (the app name from settings; replaces "Cancel in HQ, not here: {link}").
 
 **Members (phone)**
 - **Page title** "Members" (called Roster until Kingsley, 2026-12-08).
@@ -1573,12 +1583,25 @@ The checklist walks a new chapter's admins through setup. Each step links to the
   - **Reopen…** asks first: "Reopen this event?", "It goes back to waiting to be closed, with the decisions kept. Priya Raman is told.", a green "Reopen" (nothing is lost) and a default "Cancel". Toast: "Reopened."
 - **On the event page** while it waits: the organiser's and chairs' bar holds the same status line as the Close event page, with "Open closing" (default) to reach it. A member on the list sees their own status line as `clock` in `attention-fg`, "Closed, waiting for approval", with "Your hours and credit count once the close is approved." under it (on phones and tablets an info flash above the facts), and their progress doesn't count it yet.
 - **A closed event:** a done "Closed" label under its title. Reopening is rare and takes credit away, so it never takes the primary place (Sticky action bar › Not for something destructive): the sticky bar (phone and tablet) and the top of the desktop right column hold the done "Closed" label with "Closed Sat, Mar 13 by Priya Raman" in small `fg-muted` beside it (under it on desktop). The danger outline "Reopen event…" goes where Delete goes (Page patterns › Detail page): at its natural width under the page's last box on phones and tablets, and as the last of the right column's secondary actions on desktop. Its confirmation says "This removes the credit closing gave to 18 members. Credit added by hand stays."
+- **Wording of the placeholders** (2026-12-25; Wording of messages). Each failure has the answered form ("Try again.") and the no-answer form ("Check your connection and try again."):
+  - **A decision on a row:** "Couldn't save the decision for Maya Chen." The bulk button: "Couldn't approve the people who checked in." (replaces "Couldn't save that.")
+  - **Changing credit after someone else decided:** "Alex Kim marked Maya Chen Rejected, so their credit wasn't changed. Reload the page to see the latest." (the word is the decision's, "Approved", "Rejected" or "Excused"; "Someone" when the name can't be found), and with no decision at all: "Maya Chen has no decision now, so their credit wasn't changed. Decide first, then change the credit."
+  - **Close this event?** and its two descriptions are kept as they are. Done: "Closed. It's waiting for approval." and "Closed." (kept). Failed: "Couldn't close the event." (kept).
+  - **Approving:** "Approved. Members have their credit." (kept). Failed: "Couldn't approve the event." (was "Couldn't approve it.")
+  - **Reopening:** "Couldn't reopen the event." (kept).
+  - **The check-in photo's button:** `aria-label` "View Maya Chen's check-in photo".
+  - **No one on the list:** "No one signed up or checked in." (kept).
+  - **A row's line:** "Signed up, didn't check in" (kept) and, for a chair who didn't sign up, "Chair, didn't sign up" (was "Chair, not signed up").
+  - **Refused by the server:** "That person isn't on the list." becomes "That person isn't on this event's list. Reload the page to see the list."; closing too early, "This event hasn't ended yet. Close it once it's over."; reopening an open event, "This event isn't closed, so there's nothing to reopen."; approving one, "This event isn't closed, so there's nothing to approve."
 
 **Linked events on the event form**
 - A form section, "Linked events" (2026-12-18: no percentage shares; each part gives its own credit), with the hint "Members get the credit for every part once they've attended them all. Excused counts as attended." (a part that's been deleted no longer counts)
 - While the event is the only part, the section holds only the hint and "Add an event": a single part isn't a link yet, so there's no box.
 - With two parts or more, a box with one row per part: the title and date (this event's date line ends "· This event", and it can't be removed) and an x icon button. There is no share field, no total and no error: each part's own "Credit for attending" is its share of the set's credit.
 - "Add an event" (a default button with the plus icon) opens the event picker, choosing one.
+- **Wording of the placeholders** (2026-12-25; Wording of messages):
+  - **Saving the event worked but the links didn't:** "Saved, but the linked events didn't change. Try again." (kept; with no answer, "...didn't change. Check your connection and try again.").
+  - **Adding an image to the description failed:** "Couldn't add the image. Try again." (kept; no answer: "Couldn't add the image. Check your connection and try again.").
 
 **Announcements**
 - **Announcement channels** (Kingsley, 2026-12-08: "announcements can also have an option specifically just for executive board, while announcements can only be posted by executive board or chair positions to create those urgent messages or warnings on top of the page, or if it's super urgent, it could be a modal when users first log in"; refined the same day). Every announcement shows in Announcements and on home. Two optional extras reach further, each with its own time window: a **banner** at the top of every page (Components › Banner) and a **pop-up** when members open HQ (Components › Announcement pop-ups). The audience decides who it reaches, and it can be scheduled.
@@ -1899,6 +1922,11 @@ Designed 2026-12-04. Members check in by scanning a QR code on the organiser's p
 - "How near counts", a select: "About 300 feet", "About 800 feet" (to start), "About 1,600 feet" (100, 250 and 500 meters). The hint: "Phones indoors can be up to 1,000 feet off."
 - A checkbox, "Let people check in without signing up", off to start, hint "They're added to the list when they check in." A checkbox, not a switch, because it saves with the form's "Save changes" (Page patterns › Settings: switches save at once).
 - With no way left on, the event page doesn't offer check-in, and a line under the checkboxes says so: "With all of these off, members can't check in themselves. Organisers mark who came when they close the event."
+- **Wording of the placeholders** (2026-12-25; Wording of messages):
+  - **The organiser's screen before and after the window:** heading "Check-in hasn't opened", line "It opens at 1:30 PM. You can still check people in by hand." (both kept), and the page's subtitle "Check-in opens at 1:30 PM" / "Check-in closed at 3:30 PM" (kept, with no full stop).
+  - **Asking the phone for its location:** "Finding this phone's location…" with "Members check in by being near this phone. Allow location when your browser asks." (kept). When the browser refuses: the heading "Couldn't get this phone's location" (was "HQ couldn't get this phone's location"), with "Members check in by being near this phone. Allow location for this site in your browser's settings, then reload this page." (kept).
+  - **Nobody yet:** "No one has checked in yet." (was "Nobody has checked in yet.", as the rest of the app says "No one").
+  - **Checking someone in by hand failed:** "Couldn't check in Maya Chen. Try again." (toast; with no answer, "Check your connection and try again.")
 
 ### Forms for tasks
 
@@ -3750,6 +3778,10 @@ Designed 2026-12-04; rebuilt after Google Calendar's own form on 2026-12-08 (Kin
 - **Phone:** one column at full width: the top, the tabs, the tab's content, then the right column's sections; pickers open their sheet; the sticky save bar holds "Create event" and "Cancel".
 - **Tablet:** the phone's order in the form's column (it stops at 640px), with the sticky bar at the bottom. Buttons in the form keep their natural width: "Add file" sits left-aligned under its files, as "Add credit" does.
 - **Desktop:** the two columns under the full-width top; the buttons are in the header row.
+- **Wording of the placeholders** (2026-12-25; Wording of messages):
+  - **Chair credit, a requirement that can't take it** (the option's reason, under the select): "A percentage can't be given as credit" (kept) and "Not set for Spring 2027" (the term's name, kept); when the date is in no term, "Not set for this event's term" (was "Not set for this term"). When the form refuses, the field's message adds what to do: "A percentage can't be given as credit. Choose another requirement." and "Service isn't set for Spring 2027. Choose another requirement." (kept; the server says the same).
+  - **Who can see it, left empty:** "Choose who can see it." (kept). Who can sign up: "Choose who can sign up." (kept).
+  - **A whole number** (chairs, attendance limit, repeat): "Enter a whole number, like 2." (kept).
 
 #### Suggested events (Kingsley, 2026-12-09)
 
@@ -3851,6 +3883,27 @@ The organiser, the event's chairs and admins see the member's event page (Layout
   - A danger "Delete event" ("Deleting…") and a default "Cancel". Afterwards the Events page and the toast "Deleted. Everyone signed up was notified." (just "Deleted." when nobody was).
   - **The notification** (Layout › Bell and notifications): `trash-2` icon, "**Beach cleanup at Mission Bay** on Thu, Mar 18 was deleted. You're no longer signed up.", with no link, since the event is gone. It always shows in HQ. Email and push follow the member's choice for a new kind in the Events group of Settings › Notifications, "An event you signed up for is deleted", which starts with push and email on, as the cancelled kind does. Guests and members who weren't signed up get nothing from HQ; Google sends guests its own cancellation.
 - **Who sees what:** a member who isn't the organiser, a chair or an admin never sees these controls, and the server refuses them anyway (the error toast "You can't change this event.").
+- **Wording of the placeholders** (2026-12-25; Wording of messages). Every "Couldn't {action}" below has two forms: "Try again." when the app answered and said no, and "Check your connection and try again." when no answer came back (offline, or 15 seconds). The engineer tells them apart as the sign-in page does.
+  - **Before the cancel or delete dialog opens:** "Couldn't load that. Try again." becomes "Couldn't check who this affects. Try again." (toast). Cancelling: "Couldn't cancel the event. Try again." (kept). Deleting: "Couldn't delete the event. Try again."
+  - **Add guests:** "Not an email address." (kept, as Several email addresses has it), "Couldn't add the guests. Try again." (kept), "The event is full. Raise the attendance limit to add guests." (kept; the server says the same).
+  - **A guest's answer** ("Couldn't save. Try again."): "Couldn't save Maya Chen's answer. Try again."
+  - **Files:** adding "Couldn't add the file. Try again." (kept). Removing names the thing: "Couldn't remove {name}. Try again." in place of "Couldn't remove the link." and "Couldn't remove the file."; Shared files has the same row.
+  - **Copy contacts:** "Couldn't copy. Try again." (kept; the contacts aren't on the screen to select).
+  - **Editing the sign-up or waiting list by hand:** adding one person, "Couldn't add Maya Chen to the list."; several, "Couldn't add 3 people to the list."; removing, "Couldn't take Maya Chen off the list." and "Couldn't take 3 people off the list." (the old "Couldn't add them" and "Couldn't take them off the list" name nobody).
+  - **Refused by the server** (actions and their reasons, kept short and followed by what to do):
+    - Cancelled: "This event was cancelled, so it can't be changed." (in the closing actions, "so it can't be closed."). Closed list: "This event is closed, so the list can't change."
+    - Credit for a chair: "A percentage can't be given as credit. Choose another requirement." (kept); a requirement the term doesn't use: "Service isn't set for Spring 2027. Choose another requirement." and, when the date is in no term, "Service isn't set for the event's term. Choose another requirement." (kept); the same requirement twice: "This chair already has Service credit. Choose another requirement."
+    - "Choose who can see it." (kept; the form says it too).
+    - A choice deleted since the form opened: "Something you chose here was deleted. Choose again." (replaces "A choice here was removed. Choose again.").
+    - No room for another chair: "All the chair spots are taken. Ask the organiser to add more."
+    - Linking: "Choose another event to link." (kept); a closed part: "One of these linked events has closed, so the links can't change."
+    - Files: "That upload isn't finished. Try again." and "Check the link again, then add it." (both kept).
+  - **After deleting a calendar, the audience left empty:** the sentence "nobody chosen, since everything chosen was deleted" reads "nobody chosen, since everything that was chosen was deleted."
+  - **The email to everyone signed up when an event is cancelled:** footer "You got this email because you were signed up for this event." (was "...because you were signed up.").
+  - **An event deleted:** the email subject "Beach cleanup on Sat, Mar 13 was deleted" (kept).
+  - **Taken off the list by an organiser** (notification and email): "Alex Kim took you off the list for Beach cleanup on Sat, Mar 13." ("An organiser" when the name can't be found; kept), subject "You're off the list for Beach cleanup, Sat, Mar 13" (kept).
+  - **The reminder email's place:** "at {place}", "on {service}" for a call link, "online" for a link to no known service (kept).
+  - **Refused when the list is closed or the spot isn't held** (waiting list): "This spot isn't held for you anymore. Reload the page to see where you stand." and "No spot is held for you. Reload the page to see where you stand."
 
 ### Notes, attendance and the closing queue
 
@@ -3887,6 +3940,10 @@ The organiser, the event's chairs and admins see the member's event page (Layout
   - **Phone and tablet:** one box, "Waiting to be closed" with a counter. Each row is a link to the Close event page: the title, then "Ended Sat, Mar 13 · waiting 2 days · 8 on the list · 1 sent attendance" (the last part only when someone has sent attendance, so the closer knows there are claims to read), then the label line: a danger "Overdue" first once it has waited more than 7 days (the chapter's goal is a week), then the credit labels.
   - **Desktop:** a table in the box: Event (title, a link), Ended ("Sat, Mar 13"), Waiting (right-aligned, "2 days"; more than 7 is `danger-fg` 600 with the "Overdue" label before it), On the list (right-aligned), Sent attendance (right-aligned), Credit (the labels). Rows are 44px; the whole row opens the Close event page.
   - **States:** loading is the header plus 3 skeleton rows (a table: its header plus 5); empty is the box's row "No events waiting to be closed." (Empty state); failed is the one-box flash "Couldn't load the closing queue." with "Try again". A closed event leaves the list the next time it loads.
+- **Wording of the placeholders** (2026-12-25; Wording of messages):
+  - **Submit attendance:** the segmented control's accessible name "Summary or times" becomes "How to send your attendance". No answer came back: "Couldn't send your attendance. Check your connection and try again." (kept); the app answered but failed: "Couldn't send your attendance. Try again."
+  - **Refused by the server:** "Say what you did." (kept); a summary over 500: "Keep what you did to 500 characters or fewer."; neither a summary nor times: "Enter a summary, or the times you arrived and left."; before the end: "The event hasn't ended yet. Send attendance once it has."; a note without a sign-up: "Sign up first, then add a note." (kept).
+  - **The closing queue:** "under a day" stays for a wait of 0 days, then "1 day", "2 days". Everything else in the queue is as designed above.
 
 ### Carpools
 
@@ -3906,6 +3963,12 @@ Behind the `carpools` switch. With it off, the event page has no Carpools row.
 - **Once the event is cancelled or closed,** the cars stay to be read, with no buttons, under an info flash: "This event was cancelled, so its carpools can't be changed." or "This event is closed, so its carpools can't be changed." With no cars, the empty state is only "No one offered to drive".
 - **Offering twice** (from a second tab): "You're already driving, so nothing was saved. Use Change seats on your car."
 - **States:** no cars is the whole-page empty state with the `car` icon, "No one's driving yet", "Offer to drive and others can take a seat.", and "Offer to drive" (signed-up members only). Loading is 2 box skeletons. The last seat taken a moment earlier: the error toast "That seat was just taken." and the box shows "Full".
+- **Wording of the placeholders** (2026-12-25; Wording of messages):
+  - A failed save names the action, so "Couldn't save. Try again." goes: "Offer to drive" and "Change seats" say "Couldn't save the carpool. Try again.", "Take a seat" says "Couldn't take the seat. Try again.", leaving says "Couldn't leave the car. Try again.", stopping says "Couldn't stop driving. Try again." When no answer came back, each ends "Check your connection and try again." instead of "Try again."
+  - Toasts kept as they are: "You left the car.", "Saved." (changing seats; the Done pattern), "You stopped driving.". The date line "Leaving at 1:30 PM" stays too.
+  - Stop driving, with no riders: the confirmation's sentence stays "No one is riding with you."
+  - Refused by the server: "You're already in a car." becomes "You're already in a car. Leave it before you take another seat." and a note that's too long, "Keep the place to 200 characters or fewer." Kept: "Leave your car before you offer to drive.", "Enter at least 1 seat.", "Enter 20 seats or fewer.", "You're already driving, so nothing was saved. Use Change seats on your car."
+  - **The rider whose driver stopped is told** (notification and email): "Jordan Lee stopped driving to Beach cleanup, so you don't have a seat." (the driver and the event in bold, as now), email subject "Your carpool to Beach cleanup is off". The old subject "You don't have a seat to Beach cleanup" goes.
 
 ### Sharing calendars and events
 
@@ -3932,6 +3995,10 @@ Behind the `calendar-sharing` switch. With the same steps and wording as Google 
   - **Buttons:** people who can share get a footer with a default "Close" and a green "Share with 2 people" (the count of addresses typed; disabled with none; "Sharing…" while it saves; toast "Shared with 2 people."). Everyone else gets no footer.
   - **Errors:** a wrong address stays in the list (see Several email addresses). Google failing: a danger flash at the top of the sheet's body, above both sections, "Google didn't share the calendar. Try again.", and the addresses stay.
 - **No permission:** the server refuses "share calendars" actions with the error toast "You can't share this calendar."
+- **Wording of the placeholders** (2026-12-25; Wording of messages):
+  - Stopping a share failed: "Couldn't stop sharing with sam@example.com. Try again." (the address, as in the x button's `aria-label`).
+  - "Shared with" didn't load: the flash names the calendar: "Couldn't load who Service calendar is shared with.", with "Try again" (Error states).
+  - Google hasn't made the calendar yet: one sentence in both places that show it, "APO App is still setting up this calendar in Google. Its links show here when it's ready." (the app name from settings; replaces "HQ is still opening this calendar in Google" and "HQ is still making this calendar in Google. Its addresses show here once it's there.").
 
 **Don't (events):**
 - Don't put Close event anywhere before the event has ended, or show it to people who can't close the event.
@@ -6170,8 +6237,8 @@ The small messages a form, a button or a list needs, worded one way everywhere, 
 | Signing up, and the waiting list | Couldn't accept the spot. Try again. / Couldn't decline the spot. Try again. / Couldn't join the waiting list. Try again. / Couldn't take you off the waiting list. Try again. / Couldn't cancel your sign-up. Try again. Cancelling while driving a carpool: Cancel your sign-up?, with "Keep sign-up" and a danger "Cancel sign-up" |
 | A choice on the event form that's been deleted since | Something you chose here was deleted. Choose again. |
 | Google Calendar settings, before HQ may add events | HQ needs your permission to add events to your Google Calendar. From an event: HQ needs your permission first. In Google Calendar settings, choose Allow adding events. |
-| Sharing a calendar Google hasn't made yet | HQ is still setting up this calendar in Google. Its links show here when it's ready. |
-| The note in an event saved with "Add to calendar" | Deleting this doesn't cancel your sign-up. Cancel it in HQ: {link} |
+| Sharing a calendar Google hasn't made yet | APO App is still setting up this calendar in Google. Its links show here when it's ready. |
+| The note in an event saved with "Add to calendar" | Deleting this doesn't cancel your sign-up. Cancel it in APO App: {link} |
 | Carpools | Couldn't save the carpool. Try again. / Couldn't take the seat. Try again. / Couldn't leave the car. Try again. |
 | A guest's answer | Couldn't save {name}'s answer. Try again. |
 | Shared files | Couldn't rename {name}. Try again. / Couldn't move {name}. Try again. / Couldn't remove {name}. Try again. |
