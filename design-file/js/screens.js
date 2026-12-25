@@ -26,7 +26,7 @@ window.SCR = (function () {
       '<p class="set-prof">Your name, pronouns and photo are on your profile. <a href="#" data-go="profile-edit">Edit profile</a></p></nav>';
   }
   var TABS = MEMBER_NAV.slice(0, 4).concat([['more', 'More', 'menu']]);
-  var SYS_NAV = [['sam:system', 'System', 'gauge'], ['sam:admins', 'Admins', 'shield'], ['sam:sysadmins', 'System admins', 'key-round'], ['sam:switches', 'Feature switches', 'toggle-right'], ['sam:log', 'Audit log', 'scroll-text'], ['sam:services', 'Services', 'server'], ['sam:settings', 'Settings', 'settings']]; // js/sysadmin.js draws these pages
+  var SYS_NAV = [['sam:system', 'System', 'gauge'], ['sam:services', 'Services', 'server'], ['sam:switches', 'Feature switches', 'toggle-right'], ['sam:admins', 'Admins', 'shield'], ['sam:sysadmins', 'System admins', 'key-round'], ['sam:log', 'Audit log', 'scroll-text'], ['sam:settings', 'Settings', 'settings']]; // js/sysadmin.js draws these pages
   var ME = function () { return D.member(D.me); };
   var isD = function (ctx) { return ctx.size === 'desktop'; };
 

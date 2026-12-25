@@ -34,7 +34,7 @@
        announcements are hidden), inSetup (setup isn't finished: the admin's home shows the setup box).
      Files and the blog (comms.js, admin.js, blog.js): files.shared (Shared files' list), stored.files / stored.kinds (Stored files'
        records and By kind, as admin.js's SF_FILES and SF_KINDS), stored.extra (records added in front of Typical's), stored.meter
-       ({ fig, pct, norec }: the System page's File storage; from 80% it says Near the limit), blog.older (the feed's next batch),
+       ({ fig, pct, norec }: Files stored on the System page; from 80% its note turns amber), blog.older (the feed's next batch),
        blog.months (the archive), blog.extra ({ id: { tags, views, likes, edited } }), blog.comments ({ id: [comments] }), blog.coff
        ({ id: true }: comments off), blog.featured (a post id), blog.per (the endless feed's batch size), blog.sched (scheduled posts in Your drafts). DATA keys blog, blogCats.
      Requirements, tasks and money (requirements.js, money.js): reqs.list (the officer's Requirements list, as REQS), req.stats
@@ -549,7 +549,7 @@ window.TD = (function () {
   });
   /* ---------- Shared files, Stored files, the blog ---------- */
   // Busy: 80 shared files (thumbnails, previews, Previous and Next through many); 2,000 stored files at 86% (8.6 of 10 GB, so
-  // the meter says Near the limit); 60 blog posts in 12 categories, a featured post, loading 20 at a time.
+  // the meter's note turns amber); 60 blog posts in 12 categories, a featured post, loading 20 at a time.
   define('busy', 'files', function (H) {
     var base = (window.COMMS && COMMS.FILES) || [], r = rng(31), out = base.slice();
     var KINDS = [['doc', 'doc'], ['sheet', 'sheet'], ['slides', 'slides'], ['pdf', 'pdf'], ['image', 'poster'], ['web', 'web'], ['pdf', 'pdf2'], ['other', null]];

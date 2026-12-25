@@ -58,8 +58,9 @@
   }
 
   /* ---------- The menu: seven pages; Help and the account button at the foot ---------- */
-  var NAV = [['sam:system', 'System', 'gauge'], ['sam:admins', 'Admins', 'shield'], ['sam:sysadmins', 'System admins', 'key-round'], ['sam:switches', 'Feature switches', 'toggle-right'], ['sam:log', 'Audit log', 'scroll-text'], ['sam:services', 'Services', 'server'], ['sam:settings', 'Settings', 'settings']];
-  var TABS = NAV.filter(function (t) { return t[0] !== 'sam:log' && t[0] !== 'sam:services'; }); // a phone's bar holds five; the other two are in its menu and in Settings
+  var NAV = [['sam:system', 'System', 'gauge'], ['sam:services', 'Services', 'server'], ['sam:switches', 'Feature switches', 'toggle-right'], ['sam:admins', 'Admins', 'shield'], ['sam:sysadmins', 'System admins', 'key-round'], ['sam:log', 'Audit log', 'scroll-text'], ['sam:settings', 'Settings', 'settings']];
+  // A phone's bar holds five: what helps when something is wrong, then Settings. The menu button has all seven.
+  var TABS = NAV.filter(function (t) { return t[0] !== 'sam:log' && t[0] !== 'sam:sysadmins'; });
   // The account menu: their name, email and "System admin", then Your account and Sign out.
   function acct(ctx) {
     var items = '<div class="menu-who"><div class="row-title">' + esc(nm(ME)) + '</div><div class="row-meta">' + esc(ME.email) + '</div><div class="row-meta">System admin</div></div><div class="menu-div"></div>' +
@@ -109,26 +110,15 @@
   /* ================= System ================= */
   function system(ctx, r) {
     var st = {}, keep = D.meters[0].items, p;
-    var own = rsOf('system'); for (var k0 in own) st[k0] = own[k0]; st.member = false; if (r.firstDay) st.clean = true; // nothing stored yet, so no file lacks a record
+    var own = rsOf('system'); for (var k0 in own) st[k0] = own[k0]; st.member = false; st.newCopy = fresh(); if (r.firstDay) { st.clean = true; st.firstDay = true; } // nothing stored yet, so no file lacks a record
     // A new copy has used almost nothing: a few compute hours, no email or jobs today, storage near empty, no backup yet.
     if (fresh()) D.meters[0].items = [{ name: 'Database hours', state: 'ok', pct: 2, fig: '1.6 of 100 hours', note: 'Resets Apr 1', aria: 'Database hours, 1.6 of 100 used, within limit' }, { name: 'Data transfer', state: 'ok', pct: 0, fig: '0.02 of 5 GB', note: 'Resets Apr 1', aria: 'Data transfer, 0.02 of 5 GB used, within limit' }];
     if (!fresh()) st.recent = recentBox(ctx);
     try { p = reuse(SCR.S.system(ctx, st)); } finally { D.meters[0].items = keep; }
-    if (fresh()) {
-      var swapM = function (from, to) { p.body = p.body.split(U.meterRow(from)).join(U.meterRow(to)); };
-      swapM({ name: 'Emails sent today', state: 'ok', pct: 6, fig: '120 of 2,000', note: 'Counted since midnight', aria: 'Emails sent today, 120 of 2,000, within limit' }, { name: 'Emails sent today', state: 'ok', pct: 0, fig: '0 of 2,000', note: 'Counted since midnight', aria: 'Emails sent today, 0 of 2,000, within limit' });
-      swapM({ name: 'Jobs run today', state: 'ok', pct: 4, fig: '40 of 1,000', note: 'Resets at 5:00 PM', aria: 'Jobs run today, 40 of 1,000, within limit' }, { name: 'Jobs run today', state: 'ok', pct: 0, fig: '2 of 1,000', note: 'Resets at 5:00 PM', aria: 'Jobs run today, 2 of 1,000, within limit' });
-      var sfm = window.TD ? TD.get('stored.meter', { fig: '589 MB of 10 GB', pct: 6 }) : { fig: '589 MB of 10 GB', pct: 6 }; // the System page's own figure
-      // Its first day, before anything is stored or the first nightly backup has run (a frame: firstDay).
-      if (r.firstDay) {
-        swapM({ name: 'Files stored', state: 'ok', pct: sfm.pct, fig: sfm.fig, note: 'No monthly reset', aria: 'Files stored, ' + sfm.fig + ', within limit' }, { name: 'Files stored', state: 'ok', pct: 0, fig: '0 KB of 10 GB', note: 'No monthly reset', aria: 'Files stored, 0 KB of 10 GB, within limit' });
-        p.body = p.body.split(U.fact('archive', 'Last backup Mon, Mar 15, 3:12 AM', '6 hours ago', { bad: undefined, tail: '' })).join(U.fact('archive', 'No backup yet', 'The first one runs tonight at 3:00 AM.'));
-      }
-    }
     // The numbers are read once, when the page opens: no timer, so it never wakes the database by itself.
     var at = r.readAt || '9:41 AM';
-    p.body = p.body.replace(/<p class="t-small muted" style="margin:4px 0 16px">Read when you opened this page[\s\S]*?<\/p>/,
-      '<div class="sam-asof"><span class="t-small muted" role="status">Checked at ' + at + '. This page doesn’t update on its own.</span>' + U.btn(r.reading ? 'Refreshing…' : 'Refresh', { size: 'sm', icon: 'rotate-ccw', loading: r.reading, loadingText: 'Refreshing…', act: 'sa:refresh' }) + '</div>');
+    p.body = p.body.replace(/<p class="t-small muted" style="margin:4px 0 16px">Checked at 9:41 AM\.([\s\S]*?) <a[\s\S]*?<\/p>/,
+      '<div class="sam-asof"><span class="t-small muted" role="status">Checked at ' + at + '.$1</span>' + U.btn(r.reading ? 'Refreshing…' : 'Refresh', { size: 'sm', icon: 'rotate-ccw', loading: r.reading, loadingText: 'Refreshing…', act: 'sa:refresh' }) + '</div>');
     // Get started sits under the header (the title and the "Usage numbers as of" line), above the meters.
     if (fresh()) { var ae = p.body.indexOf('<div class="sam-asof">'), ce = ae < 0 ? -1 : p.body.indexOf('</div>', p.body.indexOf('</button>', ae)); if (ce > 0) p.body = p.body.slice(0, ce + 6) + getStarted(ctx) + p.body.slice(ce + 6); }
     return wrap(ctx, p, 'sam:system');
@@ -522,7 +512,6 @@
       return U.box({ body: setItems(g).map(function (it) { var s = SUM[it[0]]; return U.row({ lead: '<span class="set-ic">' + I(it[2], 16) + '</span>', title: it[1], meta: typeof s === 'function' ? s() : s, link: true, go: it[3] }); }).join('') });
     }).join('');
     // The phone's bar holds five pages, so the audit log and Services are reached here as well as in the menu.
-    body += gap + U.box({ body: U.row({ lead: '<span class="set-ic">' + I('scroll-text', 16) + '</span>', title: 'Audit log', meta: 'Who changed what, and when.', link: true, go: 'sam:log' }) + U.row({ lead: '<span class="set-ic">' + I('server', 16) + '</span>', title: 'Services', meta: 'What the app runs on, and where to fix it.', link: true, go: 'sam:services' }) });
     return wrap(ctx, { width: 'form', body: body }, 'sam:settings');
   }
   function account(ctx, r) {
@@ -608,7 +597,7 @@
       ['Neon', 'The database: members, events, money, every record.', 'nobody can use the app.', 'https://console.neon.tech', 'https://neonstatus.com', 'docs/services/neon.md'],
       ['Upstash QStash', 'Starts background jobs, such as reminders, on time.', 'reminders and other timed work run late.', 'https://console.upstash.com/qstash', 'https://status.upstash.com', 'docs/services/qstash.md']]],
     ['Files and messages', [
-      ['Cloudflare', 'Keeps photos, uploads and backups, and carries private messages.', 'photos and files don’t load, and private messages stop.', 'https://dash.cloudflare.com', 'https://www.cloudflarestatus.com', 'docs/services/r2.md']]],
+      ['Cloudflare', 'Keeps photos, uploads and backups, and carries private messages. Its dashboard also counts messages’ run time and storage, which the app can’t read.', 'photos and files don’t load, and private messages stop.', 'https://dash.cloudflare.com', 'https://www.cloudflarestatus.com', 'docs/services/r2.md']]],
     ['Google', [
       ['Google Workspace', 'Holds the accounts the app uses for email, calendars and shared files.', 'emails and calendar changes wait, and shared files can’t be uploaded.', 'https://admin.google.com', 'https://www.google.com/appsstatus/dashboard/', 'docs/services/gmail.md'],
       ['Google Cloud', 'Lets the app use Gmail, Calendar, Drive and Google sign-in.', 'the same, and nobody can sign in with Google. Passwords still work.', 'https://console.cloud.google.com', 'https://status.cloud.google.com', 'docs/services/google-sign-in.md'],

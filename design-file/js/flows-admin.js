@@ -306,19 +306,19 @@
       intro: 'The system admin’s login has its own seven pages. System reads each service when it opens and on Refresh, never on a timer. Problems come first, with who they affect and where to fix them.',
       lanes: [
         { label: 'Reading the numbers', steps: [
-          st('sam', { page: 'system' }, 'System', 'Problems first, then recent changes, limits and backups.', 'Taps <b>Refresh</b>', 'Refresh', sa('sy')),
+          st('sam', { page: 'system' }, 'System', 'Problems first, then the limits, closest first, and recent changes.', 'Taps <b>Refresh</b>', 'Refresh', sa('sy')),
           st('sam', { page: 'system', rs: { system: { loading: true } } }, 'Reading', 'Each meter reads on its own.', null, null, SA),
           st('sam', { page: 'system' }, 'Read', null, null, null, SA)] },
-        { label: 'Something needs attention', from: 'sy', act: 'Opens it on a bad day', steps: [st('sam', { page: 'system', rs: { system: { emailOut: true, near: true, gbroken: true } } }, 'Runs out early, near the limit, disconnected', 'The top names each one, worst first, with who it affects, what to do, and a link to the service that fixes it.', null, null, SA)] },
+        { label: 'Something needs attention', from: 'sy', act: 'Opens it on a bad day', steps: [st('sam', { page: 'system', rs: { system: { emailOut: true, near: true, gbroken: true } } }, 'Several problems', 'The top names each one, worst first, with who it affects, what to do, and a link to the service that fixes it.', null, null, SA)] },
         { label: 'A service didn’t answer', from: 'sy', act: 'Opens the page', steps: [st('sam', { page: 'system', rs: { system: { fail: true } } }, 'Gmail didn’t answer', 'The other meters still show.', 'Taps <b>Try again</b>', 'Try again', SA)] },
-        { label: 'No backup for 48 hours', from: 'sy', act: 'Opens the page', steps: [st('sam', { page: 'system', rs: { system: { overdue: true } } }, 'Backup overdue', 'The Backups box: the last backup was 54 hours ago.', null, null, SA)] },
+        { label: 'No backup for 48 hours', from: 'sy', act: 'Opens the page', steps: [st('sam', { page: 'system', rs: { system: { overdue: true } } }, 'Backup overdue', 'A problem at the top: the last backup finished 54 hours ago.', null, null, SA)] },
         { label: 'An admin given the System page', steps: [st('system', { member: true, gbroken: true }, 'System, in the Admin group', 'They see the numbers but can’t change the system admin’s settings.', null, null, D)] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-sys-files', title: 'Freeing up storage', who: ['System admin'], ref: 'Stored files (system admin); System page: email, jobs, storage and Google',
       intro: 'Every file HQ keeps in R2 has a record, so the system admin sees what each file belongs to before deleting it. Current profile photos, the logo and backups can’t be deleted here.',
       lanes: [
         { label: 'Clearing old event files', steps: [
-          st('sam', { page: 'system' }, 'System', 'The File storage box ends with Stored files.', 'Taps <b>Stored files</b>', 'Stored files', at(SA, 300)),
+          st('sam', { page: 'system' }, 'System', 'Files stored, under Limits, ends with a link to Stored files.', 'Taps <b>Stored files</b>', 'Stored files', at(SA, 300)),
           st('sam', { page: 'files' }, 'Stored files', 'Biggest first. By kind shows where the space goes.', 'Ticks the old event files and what’s not in use', null, sa('sl')),
           st('sam', { page: 'files', rs: { 'stored-files': { sel: 'cd,bs,bfl,cf,cm,bm,bcf,bw,srf,mx,hf,ob' } } }, '12 selected', 'The bulk bar replaces the box header.', 'Taps <b>Delete 12 files…</b>', 'Delete 12 files…', SA),
           st('sam', { page: 'files', rs: { 'stored-files': { sel: 'cd,bs,bfl,cf,cm,bm,bcf,bw,srf,mx,hf,ob', overlay: 'delN' } } }, 'Delete 12 files?', 'Changes: 8 from 3 past events, 4 not in use.', 'Taps <b>Delete 12 files</b>', 'Delete 12 files', SAL),

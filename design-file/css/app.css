@@ -2051,7 +2051,7 @@
 .app-ui .ad-look { margin-top: 4px; padding-left: 0; list-style: none; }
 .app-ui .ad-look li + li { margin-top: 2px; }
 .app-ui .ad-syscols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: start; }
-.app-ui .ad-syscols + .box { margin-top: 24px; }
+.app-ui .ad-syscols > .box { margin-top: 0; }
 .app-ui .ad-popu { position: absolute; left: 0; top: calc(100% + 4px); width: 280px; max-width: 280px; font-weight: 400; white-space: normal; }
 /* Help inside the app shell: the 720px reading column on the page's left edge; phones list "On this page" as 44px link rows */
 .app-ui .reading.ad-help { margin: 0; padding: 0; }
@@ -2866,8 +2866,6 @@
 .app-ui .sf-bulk .cb { margin-right: 4px; }
 /* System page: the File storage box's last row when files have no record; the event page's line where a deleted file was */
 /* attention-subtle-fg: attention-fg is 4.33:1 on the link row's hover. */
-.app-ui .ad-norec { align-items: center; color: var(--attention-subtle-fg); }
-.app-ui .ad-norec:hover { color: var(--attention-subtle-fg); }
 .app-ui .ev-freed { min-height: 0; padding-top: 12px; padding-bottom: 12px; }
 
 /* 2026-12-08: audience and link previews */
