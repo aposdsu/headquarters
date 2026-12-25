@@ -29,6 +29,7 @@ import {
 import { isOnForAnyone } from "./features/check.ts";
 import type { GoogleDeps } from "./google/client.ts";
 import type { DailyTask } from "./jobs/handlers.ts";
+import { systemAdminAddresses } from "./system-admins.ts";
 import { deliverSoon, queueSideEffect, type Handlers } from "./jobs/outbox.ts";
 import { appUrl } from "./jobs/qstash.ts";
 import {
@@ -101,11 +102,7 @@ export async function dropFromAlerts(tx: Database, memberId: string) {
 /** The addresses the system admin and the advisor get email at. */
 export async function ownerAddresses(db: Database) {
   const [admins, advisor] = await allIn(db, [
-    async () =>
-      db
-        .select({ email: accounts.email })
-        .from(accounts)
-        .where(eq(accounts.isSystemAdmin, true)),
+    async () => systemAdminAddresses(db),
     async () =>
       db
         .select({ value: chapterSettings.value })
@@ -113,7 +110,7 @@ export async function ownerAddresses(db: Database) {
         .where(eq(chapterSettings.name, "advisorEmail")),
   ]);
   return {
-    me: admins.map((a) => a.email),
+    me: admins,
     advisor: advisor.map((a) => a.value),
   };
 }

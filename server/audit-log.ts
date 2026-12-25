@@ -86,6 +86,8 @@ export type AuditEntry = {
   at: Date;
   actorMemberId: string | null;
   actorKind: ActorKind;
+  /** Which system admin made it, by email, when one did and it says. */
+  actorName: string | null;
   summary: string;
   recordType: string;
   recordId: string;
@@ -153,6 +155,7 @@ export async function listAuditLog(
           at: auditLog.at,
           actorMemberId: auditLog.actorMemberId,
           actorKind: auditLog.actorKind,
+          actorName: auditLog.actorName,
           summary: auditLog.summary,
           recordType: auditLog.recordType,
           recordId: auditLog.recordId,

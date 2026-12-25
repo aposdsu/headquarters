@@ -1,10 +1,10 @@
 import { expect, type Browser, type Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/server/db/index.ts";
-import { accounts } from "@/server/db/schema.ts";
+import { systemAdmins } from "@/server/db/schema.ts";
 import { SEED_PASSWORD } from "@/server/db/seed.ts";
 import { recoverSystemAdmin } from "@/server/recovery.ts";
-import { signIn as makeSession } from "../support/auth";
+import { systemSessionCookies } from "../support/auth";
 
 // What the browser tests of the mocks of Google share: signing in to HQ, and
 // allowing it something on the mock's consent page.
@@ -40,21 +40,22 @@ export async function allow(
 export const ownAccounts = (page: Page) =>
   page.getByRole("region", { name: "Google sign-in" });
 
-/** The page of the system admin, who has two-step sign-in set up. */
+/** The page of a system admin, who has two-step sign-in set up. */
 export async function systemAdmin(browser: Browser, baseURL?: string) {
   const db = getDb();
   const [existing] = await db
-    .select({ email: accounts.email })
-    .from(accounts)
-    .where(eq(accounts.isSystemAdmin, true));
+    .select({ email: systemAdmins.email })
+    .from(systemAdmins)
+    .orderBy(systemAdmins.createdAt)
+    .limit(1);
   const { email } =
     existing ??
     (await recoverSystemAdmin(db, { email: "system-admin@example.test" }));
   await db
-    .update(accounts)
+    .update(systemAdmins)
     .set({ twoFactorEnabled: true })
-    .where(eq(accounts.email, email));
+    .where(eq(systemAdmins.email, email));
   const context = await browser.newContext({ baseURL });
-  await makeSession(context, email);
+  await context.addCookies(await systemSessionCookies(db, email));
   return context.newPage();
 }

@@ -38,6 +38,7 @@ import { messageUsage } from "./messages/usage.ts";
 import { outsideFetch } from "./mocks/outside.ts";
 import { loadPushStatus } from "./notifications/push-refusals.ts";
 import { getStorageUsed, getUnrecordedFiles } from "./storage/check.ts";
+import { allIn } from "./in-turn.ts";
 
 // What the System page shows, read when it opens and never in the background.
 
@@ -251,20 +252,18 @@ export function startSystemPage(deps: Deps) {
     refusedAt: await errorsRefusedAt(db),
   })).then((r) => r ?? { read: false as const });
 
-  const all = Promise.all([
-    zoneRead,
-    timeZone,
-    database,
-    emails,
-    jobs,
-    storage,
-    unrecordedFiles,
-    google,
-    backups,
-    messages,
-    push,
-    errors,
-  ]).then((readings) => {
+  const all = allIn(database, [async () => zoneRead,
+async () => timeZone,
+async () => database,
+async () => emails,
+async () => jobs,
+async () => storage,
+async () => unrecordedFiles,
+async () => google,
+async () => backups,
+async () => messages,
+async () => push,
+async () => errors]).then((readings) => {
     const [
       zoneRead,
       timeZone,

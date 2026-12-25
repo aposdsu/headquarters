@@ -5,6 +5,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | What | Who may do it |
 | --- | --- |
 | /_shell/sign-out-action.signOutAction | No sign-in |
+| /_shell/sign-out-action.systemSignOutAction | No sign-in |
 | /_shell/try-now-action.tryServiceNow | An admin who may see the System page, and the system admin |
 | /announcements/actions.linkPreview | Everyone signed in |
 | /announcements/actions.reachOf | Post announcements; an executive-board one only for its poster, the executive board and admins |
@@ -26,12 +27,16 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /system/error-check/actions.throwInAction | System admin |
 | /system/feature-switches/actions.save | The system admin, and an admin they let change feature switches |
 | /system/files/actions.deleteFiles | System admin |
+| /system/set-up/[token]/actions.setPassword | Whoever has the link a system admin passed on; no sign-in |
 | /system/settings/actions.saveAdvisor | System admin |
 | /system/settings/actions.saveAlert | System admin |
 | /system/settings/actions.saveMessages | System admin |
 | /system/settings/actions.saveUploadFolder | System admin |
 | /system/settings/actions.saveUploads | System admin |
 | /system/settings/two-step/actions.saveTwoStep | System admin |
+| /system/system-admins/actions.add | System admin |
+| /system/system-admins/actions.remove | System admin |
+| /system/system-admins/actions.reset | System admin |
 | /test/mocks/actions.addToOthers | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.answerAsGuest | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.bounceEmail | Anyone on the dev site or a computer with mocks, and nobody in the live app |
@@ -61,6 +66,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | GET /api/notifications | Everyone signed in |
 | GET /api/search | Everyone signed in |
 | GET /api/shared-files/picture | Everyone signed in |
+| GET /api/system-auth/[...all] | No sign-in |
 | GET /api/version | No sign-in |
 | GET /blog-public/feed.xml | No sign-in |
 | GET /blog-public/media/[name] | No sign-in |
@@ -93,6 +99,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | POST /api/messages/restored | The workflow that restores a chat, by its signature; no sign-in |
 | POST /api/messages/token | Everyone signed in |
 | POST /api/shared-files/check | Manage shared files |
+| POST /api/system-auth/[...all] | No sign-in |
 | POST /test/mocks/google/decide | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | POST /test/mocks/picker | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | POST /unsubscribe/[token]/one-click | Whoever has the link from the email; no sign-in |

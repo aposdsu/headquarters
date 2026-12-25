@@ -155,12 +155,14 @@ async function world({ switchState = "everyone", token = true } = {}) {
     state: switchState,
   });
   (await load("@root/server/features/check.ts")).clearSwitchCache();
-  await db.insert(s.accounts).values({
+  await db.insert(s.systemAdmins).values({
     id: "a1",
     name: "a1",
     email: ADMIN,
     emailVerified: true,
-    isSystemAdmin: true,
+    twoFactorEnabled: true,
+    createdAt: new Date(),
+    updatedAt: new Date(),
   });
   await db
     .insert(s.chapterSettings)

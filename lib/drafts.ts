@@ -12,6 +12,13 @@ const KINDS = [
   "blog-finished",
 ] as const;
 
+/**
+ * Whose drafts a system admin's are. They're apart from members': a member
+ * signing out in this browser leaves them, and a system admin signing out
+ * deletes only them.
+ */
+export const SYSTEM_ADMIN_OWNER = "system-admin";
+
 type Store = Pick<Storage, "removeItem" | "key" | "length">;
 
 /** Where a draft is kept: its kind, whose it is, then what it's for. */
@@ -21,6 +28,17 @@ export function draftKey(
   ...about: string[]
 ): string {
   return [kind, memberId, ...about].join(":");
+}
+
+/** Deletes `owner`'s drafts in the store, and nobody else's. */
+export function dropOwnDrafts(store: Store, owner: string) {
+  const keys = Array.from({ length: store.length }, (_, i) => store.key(i));
+  for (const key of keys) {
+    const [kind, member] = key?.split(":") ?? [];
+    if (KINDS.some((k) => k === kind) && member === owner) {
+      store.removeItem(key!);
+    }
+  }
 }
 
 /** Deletes every draft in the store, whoever's it is, except `owner`'s if given. */

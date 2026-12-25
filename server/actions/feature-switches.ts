@@ -239,6 +239,8 @@ export async function saveSwitchFor(
   db: Database,
   who: Actor | "system-admin" | null,
   input: unknown,
+  /** Which system admin, by email, for the audit log. */
+  by?: string,
 ): Promise<ActionResult<Saved> & { terms?: SwitchOnTerm[] }> {
   if (!who) return { ok: false, error: "not-signed-in" };
   if (
@@ -249,7 +251,7 @@ export async function saveSwitchFor(
   }
   const result =
     who === "system-admin"
-      ? await saveSwitchAsSystemAdmin(db, input)
+      ? await saveSwitchAsSystemAdmin(db, input, { by })
       : await saveSwitch(db, who, input);
   return !result.ok &&
     result.error === "invalid-input" &&

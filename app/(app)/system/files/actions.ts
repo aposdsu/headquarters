@@ -3,7 +3,6 @@
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { deleteStoredFiles } from "@/server/actions/stored-files";
-import { getAuth } from "@/server/auth";
 import { getDb } from "@/server/db";
 import { systemAdminVisit } from "@/server/system-admin";
 
@@ -16,11 +15,11 @@ export async function deleteFiles(input: {
   keys: string[];
 }) {
   const db = getDb();
-  const visit = await systemAdminVisit(await headers(), db, getAuth());
+  const visit = await systemAdminVisit(await headers(), db);
   if (visit.status !== "ready") {
     return { ok: false as const, error: "not-signed-in" as const };
   }
-  const result = await deleteStoredFiles(db, input);
+  const result = await deleteStoredFiles(db, input, visit.email);
   if (result.ok) refresh();
   return result;
 }
