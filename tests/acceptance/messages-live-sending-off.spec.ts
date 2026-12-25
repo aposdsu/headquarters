@@ -25,13 +25,7 @@ import {
   shown,
 } from "./messages-live-helpers";
 import { makeReport, removeReports } from "./message-reports-helpers";
-import {
-  SEEDED,
-  click,
-  isPhone,
-  needsDatabase,
-  shot,
-} from "./shell-helpers";
+import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 needsDatabase();
 test.use({ actionTimeout: 20_000 });
