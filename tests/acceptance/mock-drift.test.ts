@@ -528,3 +528,47 @@ test("Confirm a page with no Last checked line is due for a reread today", () =>
   expect(report!.rereads[0].service).toBe("helper");
   expect(report!.rereads[0].dueSince).toBe("2026-12-24");
 });
+
+test("Confirm a named error HQ handles is found missing from a botocore description, and a listed one is not", () => {
+  const manifest = (errors: string[]) => ({
+    services: [
+      {
+        name: "r2",
+        page: "docs/services/gmail.md",
+        description: { url: "https://x.test/b", kind: "botocore" },
+        relies: [
+          {
+            what: "get",
+            method: "GET",
+            path: "/{Bucket}/{Key+}",
+            errors,
+          },
+        ],
+      },
+    ],
+    rereads: [],
+  });
+  const descriptions = {
+    r2: {
+      operations: {
+        GetObject: {
+          http: { method: "GET", requestUri: "/{Bucket}/{Key+}" },
+          errors: [{ shape: "NoSuchKey" }],
+        },
+      },
+      shapes: {},
+    },
+  };
+
+  const listed = run({ manifest: manifest(["NoSuchKey"]), descriptions });
+  expect(listed.report!.findings).toEqual([]);
+
+  const missing = run({
+    manifest: manifest(["NoSuchKey", "NoSuchBucket"]),
+    descriptions,
+  });
+  expect(missing.report!.findings).toHaveLength(1);
+  expect(missing.report!.findings[0].service).toBe("r2");
+  expect(missing.report!.findings[0].what).toContain("NoSuchBucket");
+  expect(missing.report!.findings[0].what).toContain("GET /{Bucket}/{Key+}");
+});
