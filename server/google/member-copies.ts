@@ -70,7 +70,9 @@ export async function addingSwitchedOn(db: Database): Promise<boolean> {
 
 type Connection = NonNullable<Awaited<ReturnType<typeof connectionRow>>>;
 
-const granted = (row: Connection) => (row.scope ?? "").split(/[ ,]/);
+/** The permissions a connection's Google account granted. */
+export const granted = (row: Pick<Connection, "scope">) =>
+  (row.scope ?? "").split(/[ ,]/);
 
 async function addingRow(db: Database, memberId: string) {
   const [row] = await db

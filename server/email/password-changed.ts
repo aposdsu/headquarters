@@ -17,6 +17,7 @@ import {
   shownFirstName,
 } from "../members/name.ts";
 import { hasGoogleSignIn } from "../email-change.ts";
+import { CALENDAR_PROVIDER } from "../google/member-calendar.ts";
 import type { HookContext } from "../sessions.ts";
 import { forgetResetLinks, NO_LINK_EMAIL } from "./password-reset.ts";
 import { escapeHtml, link, sendEmails } from "./send.ts";
@@ -36,6 +37,8 @@ const Payload = z.object({
   first: z.boolean(),
   /** Setting it disconnected Google sign-in. */
   googleEnded: z.boolean().default(false),
+  /** Setting it disconnected Google Calendar. */
+  calendarEnded: z.boolean().default(false),
   at: z.iso.datetime(),
   // The address the account had at the change. Read later instead, it could be
   // one whoever is taking the account over has moved it to.
@@ -49,7 +52,11 @@ const jobKey = (memberId: string | null, changeId: string) =>
 export async function queuePasswordChangedEmail(
   tx: Database,
   account: { id: string; email: string },
-  { first, googleEnded }: { first: boolean; googleEnded: boolean },
+  {
+    first,
+    googleEnded,
+    calendarEnded,
+  }: { first: boolean; googleEnded: boolean; calendarEnded: boolean },
 ) {
   const [member] = await tx
     .select({ id: members.id })
@@ -65,6 +72,7 @@ export async function queuePasswordChangedEmail(
       memberId,
       first,
       googleEnded,
+      calendarEnded,
       at: now().toISOString(),
       to: account.email,
     },
@@ -114,16 +122,29 @@ export async function tellOfNewPassword(
     await queuePasswordChangedEmail(tx, user, {
       first: had === 0,
       googleEnded: fromLink && (await hasGoogleSignIn(tx, user.id)),
+      calendarEnded: fromLink && (await hasGoogleCalendar(tx, user.id)),
     });
     await forgetResetLinks(tx, user.id);
   });
+}
+
+/** Whether the account has a Google Calendar connected. */
+async function hasGoogleCalendar(tx: Database, accountId: string) {
+  const connected = await tx.$count(
+    signInMethods,
+    and(
+      eq(signInMethods.userId, accountId),
+      eq(signInMethods.providerId, CALENDAR_PROVIDER),
+    ),
+  );
+  return connected > 0;
 }
 
 export function sendPasswordChangedEmail(
   send: typeof sendEmails = sendEmails,
 ): Handler {
   return async ({ payload, db }) => {
-    const { changeId, memberId, first, googleEnded, at, to } =
+    const { changeId, memberId, first, googleEnded, calendarEnded, at, to } =
       Payload.parse(payload);
     const [member] = memberId
       ? await db
@@ -140,7 +161,22 @@ export function sendPasswordChangedEmail(
       "EEE, MMM d 'at' h:mm a",
     );
     const greeting = member ? `Hi ${shownFirstName(member)},` : "Hi,";
-    const google = googleEnded ? ", and Google sign-in was disconnected" : "";
+    const google =
+      googleEnded && calendarEnded
+        ? ", and Google sign-in and Google Calendar were disconnected"
+        : googleEnded
+          ? ", and Google sign-in was disconnected"
+          : calendarEnded
+            ? ", and Google Calendar was disconnected"
+            : "";
+    const connectAgain =
+      googleEnded && calendarEnded
+        ? "You can connect them again in Settings, under Account and Google Calendar."
+        : googleEnded
+          ? "You can connect Google again in Settings, under Account."
+          : calendarEnded
+            ? "You can connect Google Calendar again in Settings, under Google Calendar."
+            : null;
     const happened = first
       ? `A password was set for your ${app} account on ${when}${google}.`
       : `Your password was changed on ${when}${google}.`;
@@ -151,12 +187,7 @@ export function sendPasswordChangedEmail(
       ? {
           what: `${happened}${first ? signsIn : ""} If that wasn't you, reset it now:`,
           link: appUrl("/forgot-password"),
-          after: [
-            NO_LINK_EMAIL,
-            ...(googleEnded
-              ? ["You can connect Google again in Settings, under Account."]
-              : []),
-          ],
+          after: [NO_LINK_EMAIL, ...(connectAgain ? [connectAgain] : [])],
         }
       : // The system admin's login has no name, and only the recovery command
         // gives it a new password.

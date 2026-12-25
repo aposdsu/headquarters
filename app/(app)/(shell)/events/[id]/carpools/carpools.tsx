@@ -41,15 +41,20 @@ export type CarView = {
   riders: Person[];
 };
 
-// Placeholder copy, not yet worded by the designer.
-const FAILED = "Couldn't save. Try again.";
+const SAVE_FAILED = "Couldn't save the carpool. Try again.";
+const SEAT_FAILED = "Couldn't take the seat. Try again.";
+const LEAVE_FAILED = "Couldn't leave the car. Try again.";
+const STOP_FAILED = "Couldn't stop driving. Try again.";
 
 type Result =
   | { ok: true }
   | { ok: false; error: string; fieldErrors?: Record<string, string[]> };
 
 /** Runs an action: true when it saved, otherwise its message as a toast. */
-async function run(call: () => Promise<Result>): Promise<boolean> {
+async function run(
+  call: () => Promise<Result>,
+  failed: string,
+): Promise<boolean> {
   try {
     const r = await within15s(call());
     if (r.ok) return true;
@@ -57,9 +62,9 @@ async function run(call: () => Promise<Result>): Promise<boolean> {
       r.error === "invalid-input" && r.fieldErrors
         ? Object.values(r.fieldErrors).flat()[0]
         : null;
-    toast.error(message ?? FAILED);
+    toast.error(message ?? failed);
   } catch {
-    toast.error(FAILED);
+    toast.error(failed);
   }
   return false;
 }
@@ -91,9 +96,13 @@ export function Carpools({
     (c) => c.driver.id === viewer || c.riders.some((r) => r.id === viewer),
   );
 
-  async function act(call: () => Promise<Result>, done: string) {
+  async function act(
+    call: () => Promise<Result>,
+    done: string,
+    failed: string,
+  ) {
     setBusy(true);
-    const saved = await run(call);
+    const saved = await run(call, failed);
     if (saved) toast.success(done);
     // A seat taken a moment earlier shows as Full once the page reloads.
     router.refresh();
@@ -120,7 +129,6 @@ export function Carpools({
         <div className="flex flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
           <Car aria-hidden className="size-6 text-fg-muted" />
           <h2 className="text-base leading-6 font-semibold">
-            {/* Placeholder copy for the first, not yet worded by the designer. */}
             {over ? "No one offered to drive" : "No one's driving yet"}
           </h2>
           {!over && (
@@ -149,8 +157,8 @@ export function Carpools({
             onClick={() =>
               void act(
                 () => leave({ eventId }),
-                // Placeholder copy, not yet worded by the designer.
                 "You left the car.",
+                LEAVE_FAILED,
               )
             }
           />
@@ -165,6 +173,7 @@ export function Carpools({
                 void act(
                   () => take({ eventId, driverId: car.driver.id }),
                   `You're riding with ${car.driver.name}.`,
+                  SEAT_FAILED,
                 )
               }
             />
@@ -306,8 +315,11 @@ function DriverMenu({ eventId, car }: { eventId: string; car: CarView }) {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          {/* Placeholder name, not yet worded by the designer. */}
-          <Button size="icon" variant="invisible" aria-label="Car options">
+          <Button
+            size="icon"
+            variant="invisible"
+            aria-label="Options for your car"
+          >
             <Ellipsis aria-hidden />
           </Button>
         </DropdownMenuTrigger>
@@ -379,8 +391,7 @@ function CarForm({
       if (r.ok) {
         toast.success(
           car
-            ? // Placeholder copy, not yet worded by the designer.
-              "Saved."
+            ? "Saved."
             : `You're driving. ${seatWords(n)} ${n === 1 ? "is" : "are"} open.`,
         );
         onOpenChange(false);
@@ -391,12 +402,12 @@ function CarForm({
         onOpenChange(false);
         router.refresh();
       } else if (r.error === "invalid-input") {
-        setError(Object.values(r.fieldErrors ?? {}).flat()[0] ?? FAILED);
+        setError(Object.values(r.fieldErrors ?? {}).flat()[0] ?? SAVE_FAILED);
       } else {
-        toast.error(FAILED);
+        toast.error(SAVE_FAILED);
       }
     } catch {
-      toast.error(FAILED);
+      toast.error(SAVE_FAILED);
     } finally {
       setSaving(false);
     }
@@ -481,16 +492,14 @@ function StopDriving({
   const [saving, setSaving] = useState(false);
   const told: ReactNode =
     riders === 0
-      ? // Placeholder copy, not yet worded by the designer.
-        "No one is riding with you."
+      ? "No one is riding with you."
       : riders === 1
         ? "Your 1 rider is told and loses their seat."
         : `Your ${riders} riders are told and lose their seat.`;
 
   async function confirm() {
     setSaving(true);
-    if (await run(() => stop({ eventId }))) {
-      // Placeholder copy, not yet worded by the designer.
+    if (await run(() => stop({ eventId }), STOP_FAILED)) {
       toast.success("You stopped driving.");
       onOpenChange(false);
     }
