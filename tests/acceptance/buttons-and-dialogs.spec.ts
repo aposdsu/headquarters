@@ -1064,7 +1064,7 @@ test("Confirm a busy button keeps keyboard focus while a dialog's details load a
   details.fail();
   await expect(
     page.getByText(
-      "Couldn't check what deleting this calendar changes. Try again.",
+      "Couldn't check what deleting this calendar changes. Check your connection and try again.",
       { exact: true },
     ),
   ).toBeVisible();
