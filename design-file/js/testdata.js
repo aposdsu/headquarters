@@ -40,9 +40,9 @@
      Requirements, tasks and money (requirements.js, money.js): reqs.list (the officer's Requirements list, as REQS), req.stats
        ({ members, behind, met, credits, week }: Service's figures; members 0 is "No one owes Service"), req.prog (its progress rows,
        as PROG), req.credit (its Credit tab, as CREDIT), tasks.done / tasks.closed / tasks.managing (the other Tasks tabs), taskMembers
-       ({ rows, counts: { all, overdue, waiting, done } }: Who's done), lb.reqs (the boards; none: no requirements yet), reqForm.st /
+       ({ rows, counts: { all, overdue, waiting, done } }: Completion), lb.reqs (the boards; none: no requirements yet), reqForm.st /
        reqForm.edit (the requirement form's starting state: typed { type: text }, capTyped, errors), owe.hist / owe.due (What I owe's
-       History and Due dates), money.owers (Who owes what, as OWERS), money.counts ({ paid, all }), money.sum (its summary column),
+       History and Due dates), money.owers (Balances, as OWERS), money.counts ({ paid, all }), money.sum (its summary column),
        money.none (nothing set up: every Money tab's empty state), money.paidFull. DATA key calColors (Busy's 12 requirements).
      Dotted keys: tasks.todo (requirements.js), owe.items / owe.total (money.js), files.shared (comms.js),
        setup.done (milestone1.js, the home setup box), notifications.page (notifications shown before "load more"),
@@ -445,7 +445,7 @@ window.TD = (function () {
       .map(function (x, i) { return { id: 'm-b' + i, how: x[3], title: x[0], meta: x[1], st: x[2], go: x[3] === 'auto' ? 'task-members-dues' : 'task-members' }; });
     var TMS = ['overdue', 'sentback', 'overdue', 'waiting', 'waiting', 'overdue', 'done', 'done', 'done', 'done', 'done', 'done'];
     var tmRows = others.slice(100, 100 + TMS.length).map(function (m, i) { return [m.id, TMS[i], TMS[i] === 'done' ? 'Mar ' + (3 + i) : null]; });
-    // Who owes what: 60 members, largest first.
+    // Balances: 60 members, largest first.
     var owers = others.slice(0, 60).map(function (m, i) {
       var pnm = m.type === 'Potential New Member', late = i < 9, dues = late ? 170 : pnm ? 120 : [85, 85, 45, 0][i % 4], fees = late ? 10 + (i % 2) * 40 : [40, 0, 10, 50][i % 4], store = [0, 35, 0, 28, 0][i % 5];
       return [m.id, pnm ? 'Potential New Member' : 'Active', dues, fees, store, late ? 'Fri, Oct 16, 2026' : i % 3 ? 'Fri, Mar 19' : 'Fri, Mar 26', late ? 'danger' : i % 3 ? 'attention' : ''];

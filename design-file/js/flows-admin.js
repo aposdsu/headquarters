@@ -131,7 +131,7 @@
           st('profile-field', { id: 'major' }, 'Major', 'Who sees it, who edits it, and whether onboarding asks for it.', 'Taps <b>Save field</b>', 'Save field', d('pfm')),
           st('profile-fields', { toast: 'Saved.' }, 'Saved', '“Saved.”', null, null, D)] },
         { label: 'A choice from a list', from: 'pfm', act: 'Picks <b>Choice from a list</b> in Kind', steps: [st('profile-field', { id: 'major', choice: true }, 'Options', 'One field per option, and Add option.', null, null, D)] },
-        { label: 'Who can see it', from: 'pfm', act: 'Opens <b>Who can see it</b>', steps: [
+        { label: 'Visibility', from: 'pfm', act: 'Opens <b>Visibility</b>', steps: [
           st('profile-field', { id: 'major', seeOpen: true }, 'The list', 'Every member, Only some people…, Officers, Private.', 'Picks <b>Only some people…</b>', 'Only some people', D),
           st('profile-field', { id: 'major', see: 'some' }, 'The picker', 'Account types, groups and positions. Officers who manage members always see every field.', null, null, D)] },
         { label: 'A built-in field', from: 'pf', act: 'Taps <b>Birth year</b>', steps: [st('profile-field', { id: 'birth' }, 'Birth year', 'Its name and kind are read only, and it can’t be deleted. Private, and each member chooses.', null, null, D)] },
@@ -321,7 +321,7 @@
           st('sam', { page: 'system' }, 'System', 'The File storage box has a Stored files link.', 'Taps <b>Stored files</b>', 'Stored files', at(SA, 300)),
           st('sam', { page: 'files' }, 'Stored files', 'Biggest first. By kind shows where the space goes.', 'Ticks the old event files and what’s not in use', null, sa('sl')),
           st('sam', { page: 'files', rs: { 'stored-files': { sel: 'cd,bs,bfl,cf,cm,bm,bcf,bw,srf,mx,hf,ob' } } }, '12 selected', 'The bulk bar replaces the box header.', 'Taps <b>Delete 12 files…</b>', 'Delete 12 files…', SA),
-          st('sam', { page: 'files', rs: { 'stored-files': { sel: 'cd,bs,bfl,cf,cm,bm,bcf,bw,srf,mx,hf,ob', overlay: 'delN' } } }, 'Delete 12 files?', 'What changes: 8 from 3 past events, 4 not in use.', 'Taps <b>Delete 12 files</b>', 'Delete 12 files', SAL),
+          st('sam', { page: 'files', rs: { 'stored-files': { sel: 'cd,bs,bfl,cf,cm,bm,bcf,bw,srf,mx,hf,ob', overlay: 'delN' } } }, 'Delete 12 files?', 'Changes: 8 from 3 past events, 4 not in use.', 'Taps <b>Delete 12 files</b>', 'Delete 12 files', SAL),
           st('sam', { page: 'files', rs: { 'stored-files': { sel: 'cd,bs,bfl,cf,cm,bm,bcf,bw,srf,mx,hf,ob', overlay: 'delN', busy: true } } }, 'Deleting…', null, null, null, SA),
           st('sam', { page: 'files', rs: { 'stored-files': { gone: 'cd,bs,bfl,cf,cm,bm,bcf,bw,srf,mx,hf,ob', toast: U.toast('Deleted 12 files. 38 MB freed.') } } }, 'Deleted', '“Deleted 12 files. 38 MB freed.” The meter and By kind shrink; each deletion is in the audit log.', null, null, SA)] },
         { label: 'One file still in use', from: 'sl', act: 'Searches “Beach cleanup”', steps: [

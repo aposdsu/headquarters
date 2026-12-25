@@ -210,7 +210,7 @@
     var given = function (g) { return GRANTS.filter(function (x) { return x[1] === 'Group' && x[2] === g.name; }).map(function (x) { return x[0]; }).join(' and '); };
     var lost = gt && to !== from ? given(g0) : '', got = gt && to !== from ? given(gt) : '';
     var chg = [lost ? 'Loses ' + lost + '.' : '', got ? 'Gets ' + got + '.' : ''].filter(Boolean).join(' ');
-    var aff = !execMove && !chg ? '' : U.box({ body: pos[1].length ? pos[1].map(function (id) { return U.row({ lead: U.av(id, 32), title: esc(nm(id)) + (!execMove ? '' : gt.exec ? ' becomes an officer' : ' stops being an officer'), meta: chg || null }); }).join('') : U.row({ title: 'Whoever holds it next', meta: chg }) }) + '<div style="height:16px"></div>';
+    var aff = !execMove && !chg ? '' : U.box({ body: pos[1].length ? pos[1].map(function (id) { return U.row({ lead: U.av(id, 32), title: esc(nm(id)) + (!execMove ? '' : gt.exec ? ' becomes an officer' : ' stops being an officer'), meta: chg || null }); }).join('') : U.row({ title: 'Next holder', meta: chg }) }) + '<div style="height:16px"></div>';
     var body = aff + '<div class="box pm-mvlist" role="radiogroup" aria-label="Group">' + rows + '</div>' +
       '<p class="t-small muted" style="margin-top:8px">It moves from ' + TERM + ' on. Past terms keep it in ' + esc(g0.name) + ', so their records and who was an officer then don’t change. Its holders, its own roles and overrides, and its history stay with it. Roles given to the group don’t.</p>';
     return SCR.modal(ctx, { title: 'Move ' + name, body: body, foot: foot(ctx, function (sz) { return U.btn('Move position', { v: 'primary', size: sz, disabled: !to, act: 'rsm:' + route + ':overlay=|mvto=|moved=' + key + '>' + to }); }), stack: true });
@@ -293,7 +293,7 @@
       : '<div class="row-empty">No chapter Google account for this position.</div>' + (admin ? '<div class="pm-pad" style="padding-top:0">' + U.btn('Set an account', { size: bsz(ctx), act: rs('position', 'overlay', 'account-new') }) + '</div>' : '');
     var acctBox = U.box({ title: 'Position account', body: acctBody, cls: 'pm-acct' });
     var ovs = st.overrides === 'none' ? [] : [['Close events', 'Taken away', 'minus', 'Mar 2'], ['Email a group', 'Added', 'plus', 'Feb 18']];
-    var permBox = U.box({ title: 'What this position can do', body: '<div class="pick-h">From roles</div>' +
+    var permBox = U.box({ title: 'Position permissions', body: '<div class="pick-h">From roles</div>' +
       U.row({ title: 'Executive board', meta: 'Group: Executive Board · ' + TERM, link: admin, act: admin ? rs('role', 'id', 'executive') : null }) +
       U.row({ title: 'Event organiser', meta: 'Group: Executive Board · ' + TERM, link: admin, act: admin ? rs('role', 'id', 'organiser') : null }) +
       U.row({ title: 'Treasurer money', meta: 'Position: Treasurer · ' + TERM, link: admin, act: admin ? rs('role', 'id', 'money') : null }) +
@@ -336,7 +336,7 @@
     if (o === 'override' || o === 'override-chosen' || o === 'override-err' || o === 'override-last') {
       var chosen = o !== 'override' && o !== 'override-err', last = o === 'override-last';
       var b = U.field({ label: 'Permission', inp: { value: chosen ? (last ? 'Change permissions' : 'Close events') : '', ph: 'Choose a permission', select: true, state: o === 'override-err' ? 'error' : '' }, err: o === 'override-err' ? 'Choose a permission.' : null }) +
-        '<div class="field"><div class="f-label">What it does</div>' + U.segs([['Add it', 'plus'], ['Take it away', 'minus']], chosen ? 1 : -1, { alwaysIcon: true, aria: 'What it does' }) +
+        '<div class="field"><div class="f-label">Effect</div>' + U.segs([['Add it', 'plus'], ['Take it away', 'minus']], chosen ? 1 : -1, { alwaysIcon: true, aria: 'Effect' }) +
         (o === 'override-err' ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose whether it adds or takes away.</span></div>' : '') + '</div>' +
         (chosen && !last ? '<p class="t-small muted" style="margin-top:8px">Treasurer’s 2 holders won’t be able to close events, even though Executive Board’s role gives it. This stays for whoever holds Treasurer next, until someone removes it.</p>' : '') +
         (last ? '<div style="margin-top:16px">' + lastAdminFlash('Maya Chen') + '</div>' : ''); // the one this position's holders would lose

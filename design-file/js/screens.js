@@ -762,7 +762,7 @@ window.SCR = (function () {
     if (st.overlay === 'waitsheet') {
       // A freed spot goes straight to the next person (Kingsley, 2026-12-17). Only while the chapter lets members choose
       // (st.choose; Chapter settings › Events) does the sheet offer Ask me first.
-      overlay = modal(ctx, { title: 'Join waiting list', body: '<p>You’d be 4th in line.</p>' + (st.choose ? '<div class="f-label" style="margin-top:16px">When a spot opens</div><div class="radios">' +
+      overlay = modal(ctx, { title: 'Join waiting list', body: '<p>You’d be 4th in line.</p>' + (st.choose ? '<div class="f-label" style="margin-top:16px">Spot offers</div><div class="radios">' +
         U.radio(st.ask !== true, 'Move me in at once', 'You get the spot and a notification.', 'wait-auto') + U.radio(st.ask === true, 'Ask me first', 'HQ holds the spot for you for 3 hours, counting only 8 AM to 10 PM. In the last 3 hours before sign-ups lock, you’re moved in at once.', 'wait-ask') + '</div>'
         : '<p style="margin-top:8px">When a spot opens, you get it at once and HQ tells you. If you can’t go anymore, leave the waiting list.</p>'),
         foot: isD(ctx) ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Join waiting list', { v: 'primary', act: 'join-wait' }) : U.btn('Join waiting list', { v: 'primary', size: 'lg', act: 'join-wait' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }), stack: true });
@@ -824,7 +824,7 @@ window.SCR = (function () {
     var nOf = function (k) { return D.counts[k] != null ? D.counts[k] : everyone.filter(function (x) { return k === 'Officers' ? !!x.pos : x.type === k; }).length; };
     var people = everyone.filter(function (x) { return tab === 'Officers' ? !!x.pos : x.type === tab; });
     if (st.emptyType) { people = []; var nOf1 = nOf; nOf = function (k) { return k === tab ? 0 : nOf1(k); }; } // a type with nobody this term
-    // st.asPnm: the directory as a PNM sees it while What PNMs see hides families (no Family filter) and lines (no Family tree).
+    // st.asPnm: the directory as a PNM sees it while PNM visibility hides families (no Family filter) and lines (no Family tree).
     var pnm = !!st.asPnm, famOn = !pnm || !!st.pnmFam, linesOn = !pnm || !!st.pnmLines;
     var hit = function (x) { return (U.name(x) + ' ' + x.pos + ' ' + x.cls).toLowerCase().indexOf(q.toLowerCase()) >= 0; };
     if (q) people = people.filter(hit);
@@ -1024,7 +1024,7 @@ window.SCR = (function () {
   // Manage only: st.tab posted | scheduled ; st.amenu (a row's "…" open: its key) ; st.overlay delete | delsched (st.del: its key) ;
   // st.gone (keys deleted) ; st.edited (a key just edited: "· Edited") ; st.pins (pinned keys, comma-separated)
   // Who a posted announcement reached, on its row: what was chosen first, then the account types a chosen one brings with it, up to
-  // three names, then "and 3 more" (DESIGN.md › Announcements › Who it's for, on the row). others: groups and so on, by name.
+  // three names, then "and 3 more" (DESIGN.md › Announcements › Audience, on the row). others: groups and so on, by name.
   function postedTypes(list, others) {
     var ids = String(list == null ? 'act' : list).split(',').filter(Boolean), out = [], add = function (id) { if (out.indexOf(id) < 0) out.push(id); };
     var own = U.ATYPES.map(function (t) { return t[0]; }).filter(function (id) { return ids.indexOf(id) >= 0 && !U.atAbove(id).some(function (o) { return ids.indexOf(o) >= 0; }); });
@@ -1086,7 +1086,7 @@ window.SCR = (function () {
   S.announcements = function (ctx, st) { return annPage(ctx, st, false); };
   S['ann-manage'] = function (ctx, st) { return annPage(ctx, st, true); };
   /* 2026-12-08: audience and link previews (DESIGN.md › Announcements › The form; Components › Link preview card).
-     Who it's for: st.aud all (to start) | types | other; st.types the ticked account types, comma-separated (Actives to start);
+     Audience: st.aud all (to start) | types | other; st.types the ticked account types, comma-separated (Actives to start);
      st.audOpen the select's list. Text: a textarea whose links pasted alone get cards under it (ui.js does the pasting and keeps
      the demo's text in window.HQ_ANN). st.lp draws a state: loading | drive | min (a private Drive file) | x | web | video |
      none (no preview) | removed (Backspace straight after) | four (three cards and a fourth plain link). */
@@ -1116,7 +1116,7 @@ window.SCR = (function () {
     else if (aud === 'other') after = '<div class="ann-other">' + U.input({ icon: 'search', ph: 'Search people, groups and positions' }) +
       '<div class="box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: 'Service committee', meta: 'Group · 6 members' }) + U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: 'Executive Board', meta: 'Group · 9 members' }) +
       '</div><div class="t-small muted ann-cover">Covers 13 members</div></div>';
-    return U.descSelect({ label: 'Who it’s for', id: 'ann-aud', options: [['all', 'Everyone', 'Covers all 615 members.'], ['exec', 'Executive board', 'Only this term’s executive board and the admins see it. Covers 11 members.'], ['types', 'Some account types', 'Choose which account types. Types that build on them are included.'], ['other', 'Something else…', 'Groups, positions or single members.']],
+    return U.descSelect({ label: 'Audience', id: 'ann-aud', options: [['all', 'Everyone', 'Covers all 615 members.'], ['exec', 'Executive board', 'Only this term’s executive board and the admins see it. Covers 11 members.'], ['types', 'Some account types', 'Choose which account types. Types that build on them are included.'], ['other', 'Something else…', 'Groups, positions or single members.']],
       cur: aud, open: !!st.audOpen, act: 'rs:' + R + ':audOpen:' + !st.audOpen, pick: 'rsm:' + R + ':audOpen=false|aud=', w: isD(ctx) ? 320 : 0, after: after });
   }
   var ANN_TEXT = 'Spring formal tickets are on sale until Fri, Mar 26. What I owe says how to pay for yours.';
@@ -1400,7 +1400,7 @@ window.SCR = (function () {
     var box;
     if (isD(ctx)) {
       box = U.box({ head: '<h2 class="t-section">Attendance</h2>' + U.counter(rows.length) + (wait ? '' : '<span class="t-small muted">' + undecided + ' to decide</span>'), aside: approveAll,
-        body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Member</th><th>What happened</th><th>Credit</th><th>Decision</th><th style="width:48px"><span style="position:absolute;width:1px;height:1px;overflow:hidden">Actions</span></th></tr></thead><tbody>' + rows.map(function (r) { var i = r.i;
+        body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Member</th><th>Sign-up and check-in</th><th>Credit</th><th>Decision</th><th style="width:48px"><span style="position:absolute;width:1px;height:1px;overflow:hidden">Actions</span></th></tr></thead><tbody>' + rows.map(function (r) { var i = r.i;
           return '<tr><td><span class="who">' + U.av(r.m, 24) + (XC[r.a.id] ? '<span class="xc-who"><span class="strong nw">' + esc(U.name(r.m)) + '</span>' + xc(r) + '</span>' : '<span class="strong nw">' + esc(U.name(r.m)) + you(r) + '</span>') + '</span></td><td class="t-small muted">' + (r.a.photo ? '<span class="cl-what">' + photoB(r) + esc(r.a.what) + '</span>' : what(r)) + '</td><td class="nw">' + (r.a.changed ? '<span style="color:var(--attention-fg)">' + esc(r.a.changed) + '</span>' : esc(e.credit.join(', '))) + '</td><td>' + dec(r, { act: 'decide' + i, aria: 'Decision for ' + U.name(r.m), style: 'width:300px' }) + '</td><td>' + more(r, { size: 'md' }) + '</td></tr>';
         }).join('') + '</tbody></table></div>' });
     } else if (ctx.size === 'tablet') {

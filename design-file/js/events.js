@@ -362,11 +362,11 @@
     var wk = '<div class="hm-wk on-canvas">' + U.btn('', { v: 'icon', icon: 'chevron-left', aria: 'Previous week', size: 'md', act: 'ev:fweek:-1', disabled: ws <= TODAY - wdOf(TODAY) }) + '<span class="hm-wk-t">' + shortDay(ws) + ' – ' + (dtOf(ws).getUTCMonth() === dtOf(ws + 6).getUTCMonth() ? dtOf(ws + 6).getUTCDate() : shortDay(ws + 6)) + '</span>' +
       U.btn('This week', { size: 'sm', act: 'ev:fweek:0', disabled: ws === TODAY - wdOf(TODAY) }) + U.btn('', { v: 'icon', icon: 'chevron-right', aria: 'Next week', size: 'md', act: 'ev:fweek:1', disabled: ws >= TODAY - wdOf(TODAY) + 49 }) + '</div>';
     // Nobody who can sign up has connected Google Calendar (test data: Edge cases): the box's empty state, no counts (Free time › States).
-    if (st.nobodyConnected) return '<p class="t-small muted evf-findlead">Who can sign up: <b>' + (f.signup === 'some' ? 'Actives' : 'Everyone who can see it') + '</b> · ' + aud + ' members</p>' +
-      '<section class="box evf-hmbox"><div class="box-h"><h3 class="t-section">When they’re free</h3></div>' + wk + U.empty({ icon: 'calendar-x', title: 'No calendars connected', text: 'None of these ' + aud + ' members have connected Google Calendar. The map shows as soon as one does.' }) + '</section>';
-    var head = '<div class="box-h"><h3 class="t-section">When they’re free</h3><div class="aside">' + conn + ' of ' + aud + ' connected' + (d ? ' · counts only' : '') + '</div></div>';
+    if (st.nobodyConnected) return '<p class="t-small muted evf-findlead">Sign-up access: <b>' + (f.signup === 'some' ? 'Actives' : 'Everyone who can see it') + '</b> · ' + aud + ' members</p>' +
+      '<section class="box evf-hmbox"><div class="box-h"><h3 class="t-section">Availability</h3></div>' + wk + U.empty({ icon: 'calendar-x', title: 'No calendars connected', text: 'None of these ' + aud + ' members have connected Google Calendar. The map shows as soon as one does.' }) + '</section>';
+    var head = '<div class="box-h"><h3 class="t-section">Availability</h3><div class="aside">' + conn + ' of ' + aud + ' connected' + (d ? ' · counts only' : '') + '</div></div>';
     var more = d ? '' : '<div class="hm-more">' + U.btn(st.allHours ? 'Show fewer hours' : 'Show all hours', { size: 'lg', act: 'ev:set:allHours:' + (st.allHours ? '' : '1') }) + '</div>';
-    return '<p class="t-small muted evf-findlead">Who can sign up: <b>' + (f.signup === 'some' ? 'Actives' : 'Everyone who can see it') + '</b> · ' + aud + ' members</p>' +
+    return '<p class="t-small muted evf-findlead">Sign-up access: <b>' + (f.signup === 'some' ? 'Actives' : 'Everyone who can see it') + '</b> · ' + aud + ' members</p>' +
       '<section class="box evf-hmbox">' + head + wk + '<div class="hm">' + g + '</div>' + more + '<div class="hm-legend">Fewer free' + [0, 1, 2, 3, 4].map(function (i) { return '<i class="l' + i + '"></i>'; }).join('') + 'More free<span style="flex:1"></span>Pacific time</div></section>' +
       '<p class="t-small muted" style="margin-top:8px">Click or drag across the map to pick the time. Drag the outlined time to move it, or its top or bottom edge to change how long it is. The date and time above change with it.</p>';
   }
@@ -419,7 +419,7 @@
     var ends = function (inSheet) {
       var by = st.endsBy || 'on', bad = serr && !inSheet;
       return '<div class="evf-ends">' + radios('Ends', ['<div class="check-row ev-endrow"><span data-act="ev:set:endsBy:on" class="rb' + (by === 'on' ? ' on' : '') + '" role="radio" aria-checked="' + (by === 'on') + '" aria-label="On a date"></span><span>On</span>' + dateCtl(ctx, st, inSheet ? 'dend2' : 'dend', bad ? 16 : f.dend, { aria: 'Last date', err: bad }) + '</div>' + (bad ? '<div class="f-err ev-enderr">' + I('circle-alert', 16) + '<span>Choose an end date after the event’s date.</span></div>' : ''),
-        '<div class="check-row ev-endrow"><span data-act="ev:set:endsBy:after" class="rb' + (by === 'after' ? ' on' : '') + '" role="radio" aria-checked="' + (by === 'after') + '" aria-label="After a number of events"></span><span>After</span>' + liveIn('endsN', f.endsN, { w: 72, cls: 'ev-num', aria: 'How many events', num: true }) + '<span class="muted">events</span></div>']) +
+        '<div class="check-row ev-endrow"><span data-act="ev:set:endsBy:after" class="rb' + (by === 'after' ? ' on' : '') + '" role="radio" aria-checked="' + (by === 'after') + '" aria-label="After a number of events"></span><span>After</span>' + liveIn('endsN', f.endsN, { w: 72, cls: 'ev-num', aria: 'Number of events', num: true }) + '<span class="muted">events</span></div>']) +
         (inSheet || bad ? '' : '<div class="t-small muted" style="margin-top:8px">' + (f.rep === 'rule' ? 'Every 2 weeks on Tuesday and Thursday, 8 events, until Thu, May 6.' : f.rep === 'day' ? 'Every day, 8 events, until ' + dayLbl(f.ds + 7) + '.' : f.rep === 'month' ? 'Every month, 8 events, until ' + dayLbl(f.ds + 7 * 35) + '.' : 'Every ' + WDL[wdOf(f.ds)] + ', 8 events, until ' + dayLbl(f.ds + 49) + '.') + '</div>') + '</div>';
     };
     var opts = '<div class="evf-opts">' + U.check(!!f.allDay, 'All day', null, 'ev:fallday') + selCtl(ctx, st, 'rep', repItems(f), f.rep, { aria: 'Repeat', cls: 'evf-rep' }) + '</div>';
@@ -498,8 +498,8 @@
     };
     var signPick = !someSign ? '' : st.audErr ? '<div class="ev-sub">' + U.input({ icon: 'search', ph: 'Search account types, groups and positions', state: 'error' }) + '<div class="box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, d ? 24 : 32, { icon: 'users' }), name: 'Actives', meta: AUD[0][2], meta2: AUD[0][3] }) + U.chosen({ lead: '<span class="av sq s' + (d ? 24 : 32) + ' ev-bad" aria-hidden="true">' + I('circle-alert', 16) + '</span>', name: 'PNMs', meta: 'Account type · 84 members', meta2: 'Includes ' + U.atNames(U.atInclude('pnm'), 3), err: 'PNMs can’t see this event. Add them to who can see it first.' }) + '</div></div>' : picker([AUD[0]], 'Covers 63 members');
     var org = D.member(f.organiser);
-    var side = sec('Who can see and sign up', calCtl + fld('Who can see it', selCtl(ctx, st, 'see', [[calLimit ? 'Everyone who can see ' + f.cal : 'Everyone in the chapter', 'all'], ['Only some people', 'some']], f.see, { aria: 'Who can see it', help: someSee ? (calLimit ? 'Only the people you choose from the executive board.' : 'Only the account types, groups and positions you choose.') : calLimit ? 'Covers 11 members.' : 'Every member can see it and its details.' }) + seeNote) + (someSee ? picker(AUD, 'Covers 66 members') : '') +
-        fld('Who can sign up', selCtl(ctx, st, 'signup', [['Everyone who can see it', 'all'], ['Only some people', 'some']], f.signup, { aria: 'Who can sign up', help: someSign ? 'Others can see the event but can’t sign up.' : 'Anyone who can see it can sign up. Covers ' + (calLimit ? '11' : 'all 615') + ' members.' })) + signPick) +
+    var side = sec('Visibility and sign-up', calCtl + fld('Visibility', selCtl(ctx, st, 'see', [[calLimit ? 'Everyone who can see ' + f.cal : 'Everyone in the chapter', 'all'], ['Only some people', 'some']], f.see, { aria: 'Visibility', help: someSee ? (calLimit ? 'Only the people you choose from the executive board.' : 'Only the account types, groups and positions you choose.') : calLimit ? 'Covers 11 members.' : 'Every member can see it and its details.' }) + seeNote) + (someSee ? picker(AUD, 'Covers 66 members') : '') +
+        fld('Sign-up access', selCtl(ctx, st, 'signup', [['Everyone who can see it', 'all'], ['Only some people', 'some']], f.signup, { aria: 'Sign-up access', help: someSign ? 'Others can see the event but can’t sign up.' : 'Anyone who can see it can sign up. Covers ' + (calLimit ? '11' : 'all 615') + ' members.' })) + signPick) +
       sec('Organiser and chairs', fld('Organiser', st.orgClear ? U.input({ icon: 'search', ph: 'Search members' }) : '<div class="inp ev-one">' + U.av(org, 24) + '<span class="v"><span class="vt">' + esc(U.name(org)) + '</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear organiser', size: 'md', cls: 'clear', act: 'ev:set:orgClear:true' }) + '</div>') +
         fld('Event chairs', U.input({ icon: 'search', ph: 'Search members' }) + (f.chairs.length ? '<div class="box" style="margin-top:8px">' + f.chairs.map(function (c) { return U.chosen({ lead: U.av(D.member(c), d ? 24 : 32), name: U.name(D.member(c)), meta: 'Member', act: 'ev:fchairrm:' + c }); }).join('') + '</div>' : ''),
           { opt: true, hint: st.chairsEdit ? 'Chairs can edit the event, run check-in, add guests and close it.' : 'Chairs run check-in, add guests and close the event.' }) + peopleExtras(ctx, st)) +
@@ -520,7 +520,7 @@
     if (errEnd) probs.push(['#evf-e', 'Ends: enter an end time after the start time.']);
     if (serr && f.rep !== 'none') probs.push(['#', 'Ends: choose an end date after the event’s date.']);
     if (cerr) probs.push(['#ev-checkin', 'Check-in closes: check-in has to be open for at least 30 minutes. Choose a later time.']);
-    if (st.audErr && someSign) probs.push(['#', 'Who can sign up: PNMs can’t see this event.']);
+    if (st.audErr && someSign) probs.push(['#', 'Sign-up access: PNMs can’t see this event.']);
     var errN = probs.length;
     var errFlash = st.errors && errN > 1 ? U.flash('danger', 'Fix ' + errN + ' problems before saving.', probs.map(function (x) { return '<a href="' + x[0] + '" class="ul">' + esc(x[1]) + '</a>'; }).join('<br>')) + '<div style="height:16px"></div>' : '';
     // Two people editing (DESIGN.md › Components › Forms). st.clash: two | own | latest | chosen
@@ -870,15 +870,15 @@
         var edit = my === 'signed', over = !!st.noteOver, text = over ? 'I’ll be about 15 minutes late because my lab runs until 1:45 and the 2:00 bus from campus usually gets to the cove around 2:20. I can stay until the end to help carry the bags back to the van, and I’ll bring my own gloves.' : edit ? (st.note || 'I’ll be 15 minutes late.') : '';
         var all = st.noteWho === 'all';
         return SCR.modal(ctx, { title: edit ? 'Edit note' : 'Sign up with a note', body: U.field({ label: 'Note', input: ta(text, 'For example, I’ll be 15 minutes late.', over ? 'error' : 'focus') + '<div class="t-small tnum ev-count' + (over ? ' ev-cbad' : ' muted') + '">' + text.length + ' of 200</div>', err: over ? 'Keep the note to 200 characters.' : null }) +
-          '<div style="margin-top:16px">' + radios('Who sees it', [U.radio(!all, 'Only the organisers', 'The organiser and the event’s chairs.', 'ev:set:noteWho:org'), U.radio(all, 'Everyone on the list', 'Everyone signed up, and the organisers.', 'ev:set:noteWho:all')]) + '</div>',
+          '<div style="margin-top:16px">' + radios('Visibility', [U.radio(!all, 'Only the organisers', 'The organiser and the event’s chairs.', 'ev:set:noteWho:org'), U.radio(all, 'Everyone on the list', 'Everyone signed up, and the organisers.', 'ev:set:noteWho:all')]) + '</div>',
           foot: foot(ctx, edit ? green('Save note', 'ev:notesave') : green('Sign up', 'ev:notesignup'), cancelBtn()), stack: true });
       }
       case 'attend': case 'attendedit': {
         var times = st.attendMode === 'times', closedNow = !!st.attendClosed;
         var b = (closedNow ? U.flash('danger', 'This event was closed, so attendance can’t be sent. Ask the organiser.') + '<div style="height:16px"></div>' : '') +
-          '<p class="t-small muted">Whoever closes the event reads this and decides. You get your credit once they approve it.</p><div style="margin-top:16px">' + U.segs([['Summary', null, ''], ['Times', null, '']], times ? 1 : 0, { aria: 'How to report it', act: 'ev:attendmode' }) + '</div><div style="margin-top:16px">' +
+          '<p class="t-small muted">Whoever closes the event reads this and decides. You get your credit once they approve it.</p><div style="margin-top:16px">' + U.segs([['Summary', null, ''], ['Times', null, '']], times ? 1 : 0, { aria: 'Attendance method', act: 'ev:attendmode' }) + '</div><div style="margin-top:16px">' +
           (times ? two(U.field({ label: 'Arrived', inp: { value: '10:00 AM' } }), U.field({ label: 'Left', inp: { value: '1:00 PM' } })) + '<div class="t-small muted" style="margin-top:8px">Times are Pacific</div>'
-            : U.field({ label: 'What you did', input: ta(ov === 'attendedit' ? 'Came at 10 and sorted cans until noon.' : '', 'For example, came at 10 and sorted cans until noon.', 'focus') })) + '</div>';
+            : U.field({ label: 'Attendance summary', input: ta(ov === 'attendedit' ? 'Came at 10 and sorted cans until noon.' : '', 'For example, came at 10 and sorted cans until noon.', 'focus') })) + '</div>';
         return SCR.modal(ctx, { title: 'Submit attendance', body: b, foot: foot(ctx, green(ov === 'attendedit' ? 'Save changes' : 'Submit attendance', 'ev:attendsent', { disabled: closedNow }), cancelBtn()), stack: true });
       }
       case 'share': {
@@ -930,7 +930,7 @@
         var chosenL = isFull ? '' : '<div class="box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, 32, { icon: 'mail' }), name: 'sam.rivera@gmail.com', meta: 'Email' }) + U.chosen({ lead: '<span class="av s32" aria-hidden="true"><span class="lt">DO</span></span>', name: 'Dana Ortiz', meta: 'Name only' }) +
           (st.gAdded ? (byName ? U.chosen({ lead: '<span class="av s32" aria-hidden="true"><span class="lt">RN</span></span>', name: 'Riley Nguyen', meta: 'Name only' }) : U.chosen({ lead: U.av(null, 32, { icon: 'mail' }), name: 'riley.nguyen@gmail.com', meta: 'Email' })) : '') + '</div>' + (st.guestsOver ? '<div class="f-err">' + I('circle-alert', 16) + '<span>Only 1 spot is left. Remove a guest or raise the attendance limit.</span></div>' : '<div class="t-small muted" style="margin-top:8px">6 spots left.</div>');
         var b3 = (isFull ? U.flash('attention', 'The event is full. Raise the attendance limit to add guests.', '<a href="#" class="ul" data-act="ev:edit">Edit event</a>') + '<div style="height:16px"></div>' : '') +
-          U.segs([['By email', null, ''], ['By name only', null, '']], byName ? 1 : 0, { aria: 'How to add them', act: 'ev:guestmode' }) + '<div style="margin-top:16px">' + fld + '</div>' + chosenL;
+          U.segs([['By email', null, ''], ['By name only', null, '']], byName ? 1 : 0, { aria: 'Adding method', act: 'ev:guestmode' }) + '<div style="margin-top:16px">' + fld + '</div>' + chosenL;
         return SCR.modal(ctx, { title: 'Add guests', body: b3, foot: foot(ctx, green(isFull ? 'Add guests' : 'Add 2 guests', 'ev:guestsadded', { disabled: isFull }), cancelBtn()), stack: true });
       }
       case 'removeguest':
@@ -1026,7 +1026,7 @@
         : '<div class="row" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px' + (p ? '' : ';min-height:64px') + '">' + circle + '<div style="flex:1;min-width:0;display:grid;gap:8px">' + bar('55%') + bar('35%') + '</div>' + block(p ? '100%' : '300px', 40) + '</div>';
     }
     return { nav: 'closing', back: 'Event', width: d ? 'wide' : '', body: '<div class="ph c"><div style="flex:1;min-width:0"><h1 class="t-page">Close event</h1><div class="ph-sub" style="padding:4px 0">' + bar('240px') + '</div></div></div>' +
-      U.box({ title: 'Attendance', body: d ? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Member</th><th>What happened</th><th>Credit</th><th>Decision</th></tr></thead><tbody>' + s + '</tbody></table></div>' : s }) };
+      U.box({ title: 'Attendance', body: d ? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Member</th><th>Sign-up and check-in</th><th>Credit</th><th>Decision</th></tr></thead><tbody>' + s + '</tbody></table></div>' : s }) };
   }
   S.close = function (ctx, st) {
     st = st || {};

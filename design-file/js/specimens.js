@@ -244,7 +244,7 @@ window.SPEC = (function () {
     var save = ph ? '<div class="sheet-static"><div class="grab"></div><div class="dlg-h"><h2 class="t-section">Save this filter</h2>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Close' }) + '</div><div class="dlg-b">' + U.field({ label: 'Name', inp: { value: 'Behind on service' } }) + '</div><div class="dlg-f stack-btns" style="flex-direction:column">' + U.btn('Save filter', { v: 'primary', size: 'lg', full: true }) + U.btn('Cancel', { size: 'lg', full: true }) + '</div></div>'
       : '<div class="dialog-static">' + '<div class="dlg-h"><h2 class="t-section">Save this filter</h2>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Close', size: 'md' }) + '</div><div class="dlg-b">' + U.field({ label: 'Name', inp: { value: 'Behind on service' } }) + '</div><div class="dlg-f">' + U.btn('Cancel', { size: isD(ctx) ? null : 'lg' }) + U.btn('Save filter', { v: 'primary', size: isD(ctx) ? null : 'lg' }) + '</div></div>';
     return grid([cell('Filter button with a counter, and chips', '<div class="searchrow" style="margin:0 0 16px">' + U.input({ icon: 'search', ph: 'Search members' }) + btnF + '</div>' + chips, 460),
-      cell(d ? 'The panel: a 360px popover under the button' + (isD(ctx) ? '' : ' (tablet: 40px fields)') : 'The panel: a sheet (its footer is the one that doesn’t stack)', shellP, 380), cell('Copying contacts (Reports; Who owes what has emails only)', copy, 420), cell('Save this filter (Membership’s officer table)', save, 400)]);
+      cell(d ? 'The panel: a 360px popover under the button' + (isD(ctx) ? '' : ' (tablet: 40px fields)') : 'The panel: a sheet (its footer is the one that doesn’t stack)', shellP, 380), cell('Copying contacts (Reports; Balances has emails only)', copy, 420), cell('Save this filter (Membership’s officer table)', save, 400)]);
   };
 
   C.flash = function (ctx) {
@@ -342,7 +342,7 @@ window.SPEC = (function () {
       ['Event files', 'No files yet.', 'None: the upload field is right there'],
       ['Closing list', 'Nobody signed up or checked in.', ''],
       ['Reports, Overview, no requirements', 'No requirements yet', 'Set requirements (with that permission)'],
-      ['Reports, Who’s behind', 'No one is behind.', ''],
+      ['Reports, Members behind', 'No one is behind.', ''],
       ['Reports, Member progress, no requirements', 'No requirements yet', ''],
       ['Reports, Missing fields', 'Every profile has the fields your chapter asks for.', ''],
       ['Reports, Email bounces', 'No emails are bouncing.', ''],
