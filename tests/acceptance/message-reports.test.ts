@@ -663,6 +663,7 @@ describe("What a report keeps", () => {
       reportId: id,
       messageId,
       reporterId: ana.id,
+      photoId: null,
     });
   });
 });
@@ -746,6 +747,80 @@ describe("Reporting a group", () => {
     expect(details.name).toMatchObject({ value: "A rude name" });
     expect(details.description ?? null).toBeNull();
     expect(details.photo ?? null).toBeNull();
+  });
+});
+
+describe("Reporting a group's photo to the service", () => {
+  /** The photo id the one call to the service for this report carried. */
+  const sentPhoto = (w: World, reportId: string) => {
+    const body = unsent(w)
+      .map((c) => JSON.parse(c.body) as Record<string, unknown>)
+      .find((b) => b.reportId === reportId);
+    expect(body, "a call for this report").toBeDefined();
+    expect(body!, "the call names a photo, or says none").toHaveProperty(
+      "photoId",
+    );
+    return body!.photoId;
+  };
+
+  it("Confirm a report about a group sends the id of the photo the report lists, for someone still in it", async () => {
+    const w = await world();
+    const g = await describedGroup(w);
+    await g.describe();
+
+    const id = await w.reported(g.ana, g.chatId, null);
+
+    expect((await w.rowOf(id))!.groupDetails!.photo).toMatchObject({
+      value: g.photo,
+    });
+    expect(sentPhoto(w, id)).toBe(g.photo);
+  });
+
+  it("Confirm someone who left a group after its photo was set sends that photo's id with their report", async () => {
+    const w = await world();
+    const g = await describedGroup(w);
+    await g.describe();
+    await w.change(g.chatId, {
+      remove: { memberIds: [g.ben.id], how: "left" },
+      by: g.ben.id,
+    });
+
+    const id = await w.reported(g.ben, g.chatId, null);
+
+    expect((await w.rowOf(id))!.groupDetails!.photo).toMatchObject({
+      value: g.photo,
+    });
+    expect(sentPhoto(w, id)).toBe(g.photo);
+  });
+
+  it("Confirm someone who left before a group's photo was set sends no photo id, and neither does a group with no photo", async () => {
+    const w = await world();
+    const g = await describedGroup(w);
+    await w.change(g.chatId, {
+      remove: { memberIds: [g.ben.id], how: "left" },
+      by: g.ben.id,
+    });
+    await g.describe();
+
+    const late = await w.reported(g.ben, g.chatId, null);
+    expect(sentPhoto(w, late)).toBeNull();
+
+    const bare = await w.start(g.ana, [g.ben, g.cal], "Another group");
+    const none = await w.reported(g.ana, bare, null);
+    expect(sentPhoto(w, none)).toBeNull();
+  });
+
+  it("Confirm a report about a message sends no photo id even when its group has a photo", async () => {
+    const w = await world();
+    const g = await describedGroup(w);
+    await g.describe();
+    const messageId = await w.say(g.ben, g.chatId, "Something unkind");
+
+    const id = await w.reported(g.ana, g.chatId, messageId);
+
+    const body = JSON.parse(unsent(w)[0]!.body) as Record<string, unknown>;
+    expect(body.reportId).toBe(id);
+    expect(body.photoId).toBeNull();
   });
 });
 
