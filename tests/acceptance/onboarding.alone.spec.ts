@@ -29,10 +29,13 @@ changingFieldsTest.beforeEach(async ({ context }) => {
   });
 });
 
+const lowerFirst = (name: string) => name[0]!.toLowerCase() + name.slice(1);
+
 changingFieldsTest(
-  "Confirm onboarding asks for every field the chapter asks during onboarding, with a birthday as Month and Day, and won't finish until each is filled in",
+  "Confirm onboarding asks for every field the chapter asks during onboarding, with a birthday as Month and Day, and won't finish until each is filled in, naming each empty one",
   async ({ page }, testInfo) => {
     const major = await makeField("Major", { askDuringOnboarding: true });
+    const sdsuId = await makeField("SDSU ID", { askDuringOnboarding: true });
     await askForBirthday();
     const invited = await invitePerson();
     await acceptInvitation(page, invited.link);
@@ -49,19 +52,33 @@ changingFieldsTest(
     await expect(page.getByText("Step 3 of 3")).toBeVisible();
     await expect(buttonOrLink(page, "Back")).toBeVisible();
     const majorField = field(page, new RegExp(`^${major.name}`));
+    const sdsuIdField = field(page, new RegExp(`^${sdsuId.name}`));
     const month = page.getByLabel("Month", { exact: true });
     const day = page.getByLabel("Day", { exact: true });
     // Asked on the earlier steps, so not again here.
     for (const asked of [firstName(page), phone(page), email(page)])
       await expect(asked).toHaveCount(0);
 
-    await click(button(page, "Go to HQ"));
+    await click(button(page, "Go to APO App"));
     await expect(majorField).toHaveAttribute("aria-invalid", "true");
     await expect(month).toHaveAttribute("aria-invalid", "true");
+    // An ordinary first word is lowercased; a name in capitals is kept as it is.
+    await expect(
+      page.getByText(`Enter your ${lowerFirst(major.name)}.`, { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(`Enter your ${sdsuId.name}.`, { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Choose the month and day of your birthday.", {
+        exact: true,
+      }),
+    ).toBeVisible();
     await expectStep(page, "details");
 
     await majorField.fill("Marine biology");
-    await click(button(page, "Go to HQ"));
+    await sdsuIdField.fill("825000111");
+    await click(button(page, "Go to APO App"));
     await expect(month).toHaveAttribute("aria-invalid", "true");
     await expectStep(page, "details");
     expect((await memberState(invited.memberId)).onboarding_step).toBe(3);
@@ -69,7 +86,7 @@ changingFieldsTest(
     await month.selectOption({ label: "March" });
     await day.selectOption({ label: "18" });
     await shot(page, testInfo, "onboarding-chapter-details");
-    await click(button(page, "Go to HQ"));
+    await click(button(page, "Go to APO App"));
     await expect(heading(page, "Home")).toBeVisible();
 
     expect(await memberState(invited.memberId)).toMatchObject({
@@ -111,9 +128,9 @@ changingFieldsTest(
     if (isPhone(page)) {
       expect(await uncovered(input), "hidden before saving").toBe(false);
     }
-    await click(button(page, "Go to HQ"));
+    await click(button(page, "Go to APO App"));
 
-    const message = page.getByText(`Enter your ${major.name.toLowerCase()}.`);
+    const message = page.getByText(`Enter your ${lowerFirst(major.name)}.`);
     await expect
       .poll(() => uncovered(message), { message: "the message is on screen" })
       .toBe(true);

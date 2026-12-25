@@ -85,15 +85,19 @@ test("Confirm opening an invitation link and setting a password makes the person
   ).not.toHaveLength(0);
 });
 
-test("Confirm the invitation page refuses a password shorter than 8 or longer than 128 characters and makes no account until it fits", async ({
+test("Confirm the invitation page refuses a password shorter than 8 or longer than 128 characters, saying which, and makes no account until it fits", async ({
   page,
 }) => {
   const invited = await invitePerson();
   await openLink(page, invited.link);
-  for (const bad of ["seven77", "x".repeat(129)]) {
+  for (const [bad, says] of [
+    ["seven77", "Use at least 8 characters."],
+    ["x".repeat(129), "Keep the password to 128 characters or fewer."],
+  ] as const) {
     await passwordField(page).fill(bad);
     await click(createAccountButton(page));
     await expect(passwordField(page)).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByText(says, { exact: true })).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`${invited.link}$`));
     expect(await accountsFor(invited.email)).toHaveLength(0);
   }
@@ -158,7 +162,7 @@ test("Confirm onboarding asks for names and pronouns, then phone, saves them wit
   await expect(email(page)).toBeDisabled();
   await phone(page).fill("(619) 555-0134");
   await shot(page, testInfo, "onboarding-contact");
-  await click(button(page, "Go to HQ"));
+  await click(button(page, "Go to APO App"));
 
   await expect(heading(page, "Home")).toBeVisible();
   await expect(page).toHaveURL(/^https?:\/\/[^/]+\/$/);
@@ -195,7 +199,7 @@ test("Confirm the Contact step shows the invited email read only, as the one to 
   await shot(page, testInfo, "onboarding-contact-email");
 
   await phone(page).fill("(619) 555-0134");
-  await click(button(page, "Go to HQ"));
+  await click(button(page, "Go to APO App"));
   await expect(heading(page, "Home")).toBeVisible();
   expect((await memberState(invited.memberId)).email).toBe(shown);
 
@@ -227,7 +231,7 @@ test("Confirm middle name, preferred first name and pronouns can be left empty, 
   await expectStep(page, "contact");
 
   await phone(page).fill("");
-  await click(button(page, "Go to HQ"));
+  await click(button(page, "Go to APO App"));
   await expect(phone(page)).toHaveAttribute("aria-invalid", "true");
   await shot(page, testInfo, "onboarding-required-empty");
   await expectStep(page, "contact");
@@ -235,7 +239,7 @@ test("Confirm middle name, preferred first name and pronouns can be left empty, 
   expect((await memberState(invited.memberId)).onboarding_step).toBe(2);
 
   await phone(page).fill("(619) 555-0134");
-  await click(button(page, "Go to HQ"));
+  await click(button(page, "Go to APO App"));
   await expect(heading(page, "Home")).toBeVisible();
   expect(await memberState(invited.memberId)).toMatchObject({
     middle_name: null,
