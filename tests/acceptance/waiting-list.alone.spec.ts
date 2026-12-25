@@ -182,7 +182,7 @@ test("Confirm while the setting is on the joining dialog asks when a spot opens,
     await click(d.getByRole("button", { name: "Join waiting list" }));
     await expect(page.getByText("You're 1st in line.").first()).toBeVisible();
     await expect(
-      visible(page.getByText("HQ asks you first when a spot opens.")),
+      visible(page.getByText("The app asks you first when a spot opens.")),
     ).toBeVisible();
     const [row] = await getDb()
       .select()

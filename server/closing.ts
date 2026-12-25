@@ -584,8 +584,7 @@ export async function getClosingList(
           : `Sent attendance: ${twelveHour(attendance.arrived!)}–${twelveHour(attendance.left!)}`
         : signedUpIds.has(memberId)
           ? "Signed up, didn't check in"
-          : // Placeholder copy, not yet worded by the designer.
-            "Chair, not signed up";
+          : "Chair, didn't sign up";
     return [
       {
         memberId,

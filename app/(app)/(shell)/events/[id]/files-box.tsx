@@ -199,7 +199,6 @@ export function FilesBox({
             }}
             checkLink={checkEventLink}
             onAdd={async (added) => {
-              // Placeholder copy, not yet worded by the designer.
               const failed = "Couldn't add the file. Try again.";
               try {
                 const result = await within15s(
