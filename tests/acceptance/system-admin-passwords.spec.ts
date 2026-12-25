@@ -727,6 +727,7 @@ test("Confirm each other system admin's menu says what it does, with Reset passw
     ).toHaveCount(0);
     await shot(page, testInfo, "system-admin-menu");
     await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
 
     await click(
       rowFor(page, waiting.email)
