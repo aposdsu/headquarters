@@ -12,7 +12,7 @@ import {
   MIN_PASSWORD_LENGTH,
   TOO_LONG,
 } from "@/lib/new-password";
-import { within15s } from "@/lib/utils";
+import { noAnswer, within15s } from "@/lib/utils";
 import { accept } from "./actions";
 
 export function AcceptForm({ token, email }: { token: string; email: string }) {
@@ -56,10 +56,11 @@ export function AcceptForm({ token, email }: { token: string; email: string }) {
       } else {
         setFailed("Couldn't create your account. Try again.");
       }
-    } catch {
-      // No answer came back, so the connection is named.
+    } catch (error) {
       setFailed(
-        "Couldn't create your account. Check your connection and try again.",
+        noAnswer(error)
+          ? "Couldn't create your account. Check your connection and try again."
+          : "Couldn't create your account. Try again.",
       );
     }
     setBusy(false);

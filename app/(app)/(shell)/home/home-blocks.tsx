@@ -13,7 +13,7 @@ import {
 import { toast } from "sonner";
 import { buttonClass } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
-import { cn, within15s } from "@/lib/utils";
+import { cn, noAnswer, within15s } from "@/lib/utils";
 import type { HomeBlock, HomeBlockId } from "@/server/home-blocks";
 import { useHomeColumns } from "../../_shell/side-column-room";
 import { saveHomeBlocks } from "./actions";
@@ -115,9 +115,12 @@ export function HomeBlocks({
         const result = await within15s(saveHomeBlocks(toValue(next)));
         if (result.ok) saved.current = next;
         else didNotSave(`Couldn't ${change}. Try again.`);
-      } catch {
-        // No answer came back, so the connection is named.
-        didNotSave(`Couldn't ${change}. Check your connection and try again.`);
+      } catch (error) {
+        didNotSave(
+          noAnswer(error)
+            ? `Couldn't ${change}. Check your connection and try again.`
+            : `Couldn't ${change}. Try again.`,
+        );
       } finally {
         waiting.current -= 1;
         // Once the last change is saved, load the blocks it now shows.

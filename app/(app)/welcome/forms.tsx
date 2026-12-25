@@ -7,7 +7,7 @@ import { EarlyForm } from "@/components/early-form";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Toaster } from "@/components/ui/toaster";
 import { missingAnswer } from "@/lib/missing-answer";
-import { cn, within15s } from "@/lib/utils";
+import { cn, noAnswer, within15s } from "@/lib/utils";
 import {
   daysIn,
   FieldByKind,
@@ -70,10 +70,11 @@ function useStep(nextPath: string) {
       } else {
         toast.error("Couldn't save your details. Try again.");
       }
-    } catch {
-      // No answer came back, so the connection is named.
+    } catch (error) {
       toast.error(
-        "Couldn't save your details. Check your connection and try again.",
+        noAnswer(error)
+          ? "Couldn't save your details. Check your connection and try again."
+          : "Couldn't save your details. Try again.",
       );
     }
     setBusy(false);
