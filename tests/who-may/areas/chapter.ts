@@ -308,6 +308,25 @@ export default {
       "only:change-permissions",
     ],
   },
+  "feature-switches.saveSwitches": {
+    who: "an admin the system admin lets change feature switches",
+    given: (w) =>
+      w.db.insert(w.tables.systemGrants).values(
+        // Without the admin role, it lets them do nothing.
+        [w.people.admin, w.people.other].map((memberId) => ({
+          memberId,
+          permission: "change-feature-switches",
+        })),
+      ),
+    input: () => ({ changes: [{ name: "carpools", state: "off" }] }),
+    allowed: ["admin"],
+    refused: [
+      "plain",
+      "other",
+      "only:change-chapter-settings",
+      "only:change-permissions",
+    ],
+  },
   "/system/feature-switches/actions.save": {
     who: "the system admin, and an admin they let change feature switches",
     input: () => ({ name: "carpools", state: "off" }),
