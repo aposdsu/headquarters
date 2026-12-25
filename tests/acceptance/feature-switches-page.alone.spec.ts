@@ -48,7 +48,7 @@ import { seedGroups, seedPositions, seedTerms } from "../../server/db/seed.ts";
 
 const LIST = "/system/feature-switches";
 const at = (name: string) => `${LIST}/${name}`;
-const BOX = "Who can change feature switches";
+const BOX = "Who else can change feature switches";
 
 test("Confirm the system admin sees every switch in the code's order with what it covers, who sees it and who last changed it", async ({
   page,
@@ -256,11 +256,11 @@ test("Confirm an admin finds no Feature switches until the system admin adds the
       const who = box(page, BOX);
       await expect(
         who.getByText(
-          "These admins find Feature switches in their Admin menu and can turn features still being built on or off.",
+          "These admins find Feature switches in their Admin menu and can turn features on or off, as you can.",
         ),
       ).toBeVisible();
       await expect(
-        who.getByText("Only you can change feature switches."),
+        who.getByText("Only system admins can change feature switches."),
       ).toBeVisible();
       await pick(
         page,
@@ -295,7 +295,7 @@ test("Confirm an admin finds no Feature switches until the system admin adds the
 
       await click(who.getByRole("button", { name: `Remove ${admin.name}` }));
       await expect(
-        who.getByText("Only you can change feature switches."),
+        who.getByText("Only system admins can change feature switches."),
       ).toBeVisible();
       await own.goto("/");
       menu = await openMenu(own);
