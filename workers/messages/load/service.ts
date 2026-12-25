@@ -63,8 +63,11 @@ function talkTo(
         callPath(name, about),
         JSON.stringify(body),
       );
+      // What came back is what says why: a pause, an error page, or nothing.
       if (!answer.ok)
-        throw new Error(`The call "${name}" was answered ${answer.status}.`);
+        throw new Error(
+          `The call "${name}" was answered ${answer.status}: ${(await answer.text()).slice(0, 500) || "nothing"}`,
+        );
       await answer.arrayBuffer();
     },
     async ask(what) {
