@@ -239,7 +239,7 @@ export async function saveSwitchFor(
   db: Database,
   who: Actor | "system-admin" | null,
   input: unknown,
-  /** Which system admin, by email, for the audit log. */
+  /** Which system admin, by the name the audit log records. */
   by?: string,
 ): Promise<ActionResult<Saved> & { terms?: SwitchOnTerm[] }> {
   if (!who) return { ok: false, error: "not-signed-in" };

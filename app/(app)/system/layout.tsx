@@ -16,7 +16,8 @@ import { SYSTEM_ADMIN_OWNER } from "@/lib/drafts";
 
 // The system admin's pages, in its own shell. Only the system admin with
 // two-step sign-in done gets in; until it's set up, its session goes back to
-// its sign-in page, and to a chapter account these pages don't exist.
+// its sign-in page, and to a chapter account these pages don't exist. One who
+// hasn't given their name is asked for it first, once.
 export const instant = false;
 export default async function SystemLayout({
   children,
@@ -27,8 +28,9 @@ export default async function SystemLayout({
   if (visit.status === "member")
     return <ChapterAdminVisit visit={visit}>{children}</ChapterAdminVisit>;
   if (visit.status !== "ready" || !visit.email) redirect("/system/sign-in");
+  if (!visit.named) redirect("/system/your-name");
   return (
-    <AppShell shell={await loadSystemShell(visit.email)}>
+    <AppShell shell={await loadSystemShell(visit)}>
       <NeverArrived />
       {children}
       <SignedOut owner={SYSTEM_ADMIN_OWNER} signIn="/system/sign-in" />

@@ -21,6 +21,7 @@ import {
   Banknote,
   Settings,
   Shield,
+  User,
   Users,
 } from "lucide-react";
 import Link from "next/link";
@@ -58,18 +59,19 @@ const GROUP_ICONS = {
   banknote: Banknote,
   briefcase: Briefcase,
   newspaper: Newspaper,
+  user: User,
 };
 
 /**
- * A group in the sub-navigation. The system admin's Settings has no You or
- * Chapter headings, so its groups have no section.
+ * A group in the sub-navigation, under its heading. The system admin's
+ * Settings has You and The app instead of You and Chapter.
  */
 export type FrameGroup = Pick<
   SettingsGroup,
   "label" | "href" | "summary" | "tone" | "pushEndpoints"
 > & {
   slug: string;
-  section?: SettingsGroup["section"];
+  section?: SettingsGroup["section"] | "The app";
   icon: keyof typeof GROUP_ICONS;
 };
 
@@ -91,9 +93,9 @@ const FORM_PAGES: Record<string, string> = {
   "/system/settings/alerts/messages": "Messages",
 };
 
-/** The groups under their headings, You before Chapter, leaving out empty ones. */
+/** The groups under their headings, You first, leaving out empty ones. */
 function bySection(groups: FrameGroup[]) {
-  return ([undefined, "You", "Chapter"] as const)
+  return ([undefined, "You", "Chapter", "The app"] as const)
     .map((section) => ({
       section,
       groups: groups.filter((g) => g.section === section),

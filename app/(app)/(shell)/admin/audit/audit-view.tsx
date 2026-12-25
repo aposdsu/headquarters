@@ -19,6 +19,7 @@ import { DateFilter } from "@/components/ui/date-filter";
 import { fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { useHydrated, useMedia, TABLET_UP } from "@/lib/use-media";
+import { bySystemAdmin } from "@/lib/system-admin-name";
 import { cn } from "@/lib/utils";
 import { DATE_CHOICES, type ActorKind } from "@/server/audit-kinds";
 
@@ -31,7 +32,10 @@ export type Row = {
   /** The member who made the change, or who did if no member did. */
   who:
     | { kind: "member"; name: string; initials: string }
-    /** `name`: which system admin, by email, on entries that say. */
+    /**
+     * `name`: which system admin, by their name then (or their email, before
+     * they gave one), on entries that say.
+     */
     | { kind: Exclude<ActorKind, "member">; name?: string | null };
   summary: string;
   recordKind: string;
@@ -78,7 +82,23 @@ function Who({ who, size }: { who: Row["who"]; size: 24 | 32 }) {
     );
   }
   const { name: kindName, Icon } = NOT_A_MEMBER[who.kind];
-  const name = who.name ?? kindName;
+  // A named system admin says what they are: after the name in the table, and
+  // in the sentence on phones.
+  const name =
+    who.kind === "system-admin" && who.name ? (
+      size === 24 ? (
+        <>
+          {who.name}{" "}
+          <span className={cn("font-normal text-fg-muted", TYPE.small)}>
+            System admin
+          </span>
+        </>
+      ) : (
+        bySystemAdmin(who.name)
+      )
+    ) : (
+      (who.name ?? kindName)
+    );
   return (
     <>
       <span

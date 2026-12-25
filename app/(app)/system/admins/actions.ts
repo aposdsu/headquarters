@@ -38,7 +38,7 @@ async function asSystemAdmin<T>(
   if (feature && !(await isOn(db, feature, null))) {
     return { ok: false, error: "not-found" };
   }
-  const result = await action(db, input, { ...options, by: visit.email });
+  const result = await action(db, input, { ...options, by: visit.name });
   if (result.ok) refresh();
   return result;
 }

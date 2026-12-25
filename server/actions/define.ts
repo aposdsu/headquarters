@@ -233,7 +233,7 @@ export type ActionOptions = {
   askFirst?: boolean;
   /** The addresses it asked about that are right: one corrected since is asked about again. */
   checked?: readonly CheckedAddress[];
-  /** For a system action, the signed-in system admin's email, so its audit entry names them. */
+  /** For a system action, the signed-in system admin's name (systemAdminVisit), so its audit entry names them. */
   by?: string;
 };
 
@@ -353,7 +353,12 @@ export type SystemActionSpec<S extends z.ZodType, T> = Pick<
   ActionSpec<S, T>,
   "name" | "input" | "audit" | "lastAdminCheck" | "permissionGiversCheck"
 > & {
-  run: (ctx: { tx: Database; input: z.output<S> }) => Promise<T>;
+  /** `by`: the system admin's name, as its audit entry records it. */
+  run: (ctx: {
+    tx: Database;
+    input: z.output<S>;
+    by: string | null;
+  }) => Promise<T>;
 };
 
 /**
@@ -378,7 +383,7 @@ export function defineSystemAction<S extends z.ZodType, T>(
       spec,
       options?.by ? { systemAdmin: options.by } : "system-admin",
       input,
-      (tx) => spec.run({ tx, input }),
+      (tx) => spec.run({ tx, input, by: options?.by ?? null }),
       spec.permissionGiversCheck && options?.askFirst
         ? async (tx, work) => {
             await lockLastAdminCheck(tx);
