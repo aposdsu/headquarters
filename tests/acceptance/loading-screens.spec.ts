@@ -449,7 +449,9 @@ test("Confirm with JavaScript the two-step sign-in step shows no note", async ({
 
   // Nothing is waiting for a code here, so the step asks for a new sign-in.
   await expect(
-    page.getByText("Sign in again to get a new code."),
+    page.getByText(
+      "Your sign-in timed out. Sign in again, then enter your code.",
+    ),
   ).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Back to sign in" }),
