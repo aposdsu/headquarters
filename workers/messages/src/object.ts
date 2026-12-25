@@ -18,7 +18,7 @@ import {
   signPass,
   type SignIn,
 } from "../../../lib/messages/sign.ts";
-import { Connections, isOpen } from "./connections.ts";
+import { Connections, type Attached, isOpen } from "./connections.ts";
 import { rowsWritten, watched, type Cursor } from "./counting.ts";
 import { isDailyLimit } from "./daily-limit.ts";
 import { Due } from "./due.ts";
@@ -342,7 +342,10 @@ export class ChapterMessages extends DurableObject<Env> {
 
   /** What a connection leaves behind when it closes. */
   private leaving(connection: WebSocket): void {
-    this.writeReads(this.connections.attached(connection).memberId);
+    // A connection that never finished opening has nothing attached.
+    this.writeReads(
+      (this.connections.attached(connection) as Attached | null)?.memberId,
+    );
     this.limits.leaving(connection);
     try {
       gone(
