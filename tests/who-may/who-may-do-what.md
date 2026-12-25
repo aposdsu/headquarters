@@ -27,7 +27,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /system/error-check/actions.throwInAction | System admin |
 | /system/feature-switches/actions.save | The system admin, and an admin they let change feature switches |
 | /system/files/actions.deleteFiles | System admin |
-| /system/set-up/[token]/actions.setPassword | Whoever has the link a system admin passed on; no sign-in |
+| /system/set-up/[token]/actions.setUp | Whoever has the link a system admin passed on; no sign-in |
 | /system/settings/actions.saveAdvisor | System admin |
 | /system/settings/actions.saveAlert | System admin |
 | /system/settings/actions.saveMessages | System admin |
@@ -37,6 +37,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /system/system-admins/actions.add | System admin |
 | /system/system-admins/actions.remove | System admin |
 | /system/system-admins/actions.reset | System admin |
+| /system/your-name/actions.saveYourName | System admin |
 | /test/mocks/actions.addToOthers | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.answerAsGuest | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.bounceEmail | Anyone on the dev site or a computer with mocks, and nobody in the live app |

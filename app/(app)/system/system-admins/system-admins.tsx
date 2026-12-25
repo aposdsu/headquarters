@@ -74,14 +74,22 @@ export function SystemAdmins({
             key={a.id}
             className="flex min-h-14 flex-col items-start gap-2 border-t border-border-muted px-4 py-3 first:border-t-0 md:flex-row md:items-center"
           >
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-              <span className={cn("max-w-full truncate", TYPE.itemTitle)}>
-                {a.email}
-              </span>
-              {a.id === you && <StatusLabel>You</StatusLabel>}
-              <StatusLabel variant={a.setUp ? "success" : "attention"}>
-                {a.setUp ? "Set up" : "Not set up yet"}
-              </StatusLabel>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={cn("max-w-full truncate", TYPE.itemTitle)}>
+                  {a.name}
+                </span>
+                {a.id === you && <StatusLabel>You</StatusLabel>}
+                <StatusLabel variant={a.setUp ? "success" : "attention"}>
+                  {a.setUp ? "Set up" : "Not set up yet"}
+                </StatusLabel>
+              </div>
+              {/* Until they give a name, the email is their name above. */}
+              {a.name !== a.email && (
+                <p className={cn("truncate text-fg-muted", TYPE.small)}>
+                  {a.email}
+                </p>
+              )}
             </div>
             <div className="flex gap-2">
               <Button
@@ -111,8 +119,8 @@ export function SystemAdmins({
         <ConfirmDialog
           title={
             asking.what === "reset"
-              ? `Reset ${asking.admin.email}?`
-              : `Remove ${asking.admin.email}?`
+              ? `Reset ${asking.admin.name}?`
+              : `Remove ${asking.admin.name}?`
           }
           action={asking.what === "reset" ? "Reset" : "Remove"}
           danger

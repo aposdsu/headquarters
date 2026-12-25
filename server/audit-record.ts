@@ -10,8 +10,8 @@ import type { Request } from "./first-try.ts";
 // An entry is never left to say "no member" and have the screen guess who.
 
 /**
- * Who made a change: a member, a system admin by their email, or someone else
- * who isn't a member. "system-admin" alone is for code that doesn't know which.
+ * Who made a change: a member, a system admin by their name then (their email
+ * until they've given one), or someone else who isn't a member. "system-admin" alone is for code that doesn't know which.
  */
 export type AuditActor =
   { memberId: string } | { systemAdmin: string } | Exclude<ActorKind, "member">;
