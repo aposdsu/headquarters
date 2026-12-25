@@ -94,9 +94,13 @@ describe("A push for a message read while the alarm is busy", () => {
       device(),
       device(),
     ];
-    const chatOne = await newChat([jordan, first], {}, {
-      [first.memberId]: pushed(firstPhone),
-    });
+    const chatOne = await newChat(
+      [jordan, first],
+      {},
+      {
+        [first.memberId]: pushed(firstPhone),
+      },
+    );
     const chatTwo = await newChat(
       [jordan, reader, other],
       {},
