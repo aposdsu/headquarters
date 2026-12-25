@@ -20,9 +20,15 @@ import {
   adminRow,
   auditEntry,
   codeAfter,
+  addDialog,
+  addSystemAdmin,
   confirmDialog,
+  setupLinkDialog,
   emailsFor,
   fillConfirmCode,
+  giveMemberPassword,
+  expireConfirmation,
+  markConfirmed,
   madeUpLastName,
   makeAdminMember,
   makeAdminWithPassword,
@@ -605,6 +611,8 @@ test("Confirm an admin's menu on Admins has Force password reset, which asks fir
   const baseURL = testInfo.project.use.baseURL;
   const me = await makeAdminWithPassword();
   const target = await makeAdminMember();
+  // Only someone with a password can be made to choose a new one.
+  await giveMemberPassword(target.accountId);
   const theirs = await browser.newContext({ baseURL });
   try {
     await signIn(theirs, target.email);
@@ -935,21 +943,19 @@ test("Confirm a backup code works for Confirm it's you and a wrong one is refuse
       })
       .toBeGreaterThan(0);
 
-    // Confirmed: the next change goes straight to its own question.
-    // The button opens a dialog with the email field; nothing is asked first.
-    await click(page.getByRole("button", { name: "Add a system admin" }));
-    await page.getByRole("dialog").getByLabel("Email").fill(newcomer);
-    await click(
-      page
-        .getByRole("dialog")
-        .getByRole("button", { name: "Add system admin" }),
-    );
+    // Confirmed: Add goes straight through with nothing asked, and the setup
+    // link is shown to send.
+    await addSystemAdmin(page, newcomer);
+    const shown = setupLinkDialog(page);
+    await expect(shown).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "Send them their setup link" }),
+      shown.getByRole("button", { name: "Copy setup link" }),
     ).toBeVisible();
-    const first = (await page.locator("body").innerText()).match(LINK)?.[0];
+    await expect(confirmDialog(page)).toHaveCount(0);
+    const first = (await shown.innerText()).match(LINK)?.[0];
     expect(first).toBeTruthy();
-    await click(page.getByRole("button", { name: "Done" }));
+    await click(shown.getByRole("button", { name: "Done" }));
+    await expect(shown).toBeHidden();
 
     await click(
       rowFor(page, newcomer)
@@ -993,9 +999,139 @@ test("Confirm a backup code works for Confirm it's you and a wrong one is refuse
   }
 });
 
+test("Confirm adding a system admin asks Confirm it's you first when this session hasn't confirmed lately, a wrong code or Cancel adds nobody, the right code adds them at once and shows the setup link, and once confirmed Add asks nothing", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "A desktop screen");
+  test.setTimeout(240_000);
+  const me = await makeSignInAdmin();
+  const first = `new-${madeUpLastName().toLowerCase()}@example.test`;
+  const second = `new-${madeUpLastName().toLowerCase()}@example.test`;
+  const added = async (email: string) =>
+    (
+      await getDb()
+        .select()
+        .from(systemAdmins)
+        .where(eq(systemAdmins.email, email))
+    ).length;
+  try {
+    const auth = await signInAndSetUp(page, me);
+    await page.goto(SYSTEM_ADMINS);
+
+    // Not confirmed yet: Add asks for a code first.
+    await addSystemAdmin(page, first);
+    const dialog = confirmDialog(page);
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel("6-digit code")).toBeFocused();
+    await expect(dialog.getByLabel(/password/i)).toHaveCount(0);
+    await shot(page, testInfo, "add-asks-confirm-its-you");
+    expect(await added(first)).toBe(0);
+
+    // A wrong code adds nobody.
+    const wrong = postDone(page);
+    await fillConfirmCode(page, wrongCodeFor(auth.secret));
+    await wrong;
+    await expect(dialog.getByText(BAD_CONFIRM_CODE)).toBeVisible();
+    expect(await added(first)).toBe(0);
+
+    // Cancel adds nobody either.
+    await click(dialog.getByRole("button", { name: "Cancel" }));
+    await expect(dialog).toBeHidden();
+    await expect(rowFor(page, first)).toHaveCount(0);
+    expect(await added(first)).toBe(0);
+
+    // The right code adds them straight away: no "are you sure" step.
+    // The Add dialog is still open with the email typed.
+    await click(
+      addDialog(page).getByRole("button", { name: "Add system admin" }),
+    );
+    await expect(dialog).toBeVisible();
+    const right = await codeAfter(auth.secret, auth.counter);
+    await fillConfirmCode(page, right.code);
+    const shown = setupLinkDialog(page);
+    await expect(shown).toBeVisible();
+    await expect(shown).toContainText(first);
+    await expect(
+      shown.getByRole("button", { name: "Copy setup link" }),
+    ).toBeVisible();
+    await expect(confirmDialog(page)).toHaveCount(0);
+    await click(shown.getByRole("button", { name: "Done" }));
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(rowFor(page, first).first()).toContainText("Not set up yet");
+    expect(await added(first)).toBe(1);
+    await shot(page, testInfo, "add-after-confirm");
+
+    // Confirmed in the last 15 minutes: the next Add asks nothing.
+    await addSystemAdmin(page, second);
+    await expect(setupLinkDialog(page)).toContainText(second);
+    await expect(confirmDialog(page)).toHaveCount(0);
+    expect(await added(second)).toBe(1);
+  } finally {
+    await removeSystemAdminRow(me.id);
+    await getDb().delete(systemAdmins).where(eq(systemAdmins.email, first));
+    await getDb().delete(systemAdmins).where(eq(systemAdmins.email, second));
+  }
+});
+
+test("Confirm Add asks for the code again when the server no longer holds the confirmation the page thought it had, and adds them once the right code is given", async ({
+  page,
+}) => {
+  test.skip(isPhone(page), "A desktop screen");
+  test.setTimeout(240_000);
+  const me = await makeSignInAdmin();
+  const email = `new-${madeUpLastName().toLowerCase()}@example.test`;
+  const added = async () =>
+    (
+      await getDb()
+        .select()
+        .from(systemAdmins)
+        .where(eq(systemAdmins.email, email))
+    ).length;
+  try {
+    const auth = await signInAndSetUp(page, me);
+    await page.goto(SYSTEM_ADMINS);
+    // Confirm through another change, so the page believes it is confirmed.
+    const other = await makeSystemAdmin(undefined, {
+      firstName: "Lee",
+      lastName: madeUpLastName(),
+    });
+    try {
+      await page.reload();
+      await openMore(page, other.fullName!);
+      await click(page.getByRole("menuitem", { name: "Remove system admin…" }));
+      const right = await codeAfter(auth.secret, auth.counter);
+      await fillConfirmCode(page, right.code);
+      await click(
+        page
+          .getByRole("dialog")
+          .getByRole("button", { name: "Remove system admin" }),
+      );
+      await expect(
+        page.getByText(`${other.fullName} was removed.`),
+      ).toBeVisible();
+
+      // The 15 minutes run out behind the page's back.
+      await expireConfirmation(me.id);
+      await addSystemAdmin(page, email);
+      await expect(confirmDialog(page)).toBeVisible();
+      expect(await added()).toBe(0);
+
+      const again = await codeAfter(auth.secret, right.counter);
+      await fillConfirmCode(page, again.code);
+      await expect(setupLinkDialog(page)).toContainText(email);
+      expect(await added()).toBe(1);
+    } finally {
+      await removeSystemAdminRow(other.id);
+    }
+  } finally {
+    await removeSystemAdminRow(me.id);
+    await getDb().delete(systemAdmins).where(eq(systemAdmins.email, email));
+  }
+});
+
 test("Confirm ten wrong codes in a row in Confirm it's you close the dialog with the too-many-codes message, count toward the sign-in limit so even the right code is then refused, and change nothing", async ({
   page,
-  context,
+  browser,
 }, testInfo) => {
   test.skip(isPhone(page), "A desktop screen");
   test.setTimeout(240_000);
@@ -1004,10 +1140,14 @@ test("Confirm ten wrong codes in a row in Confirm it's you close the dialog with
     firstName: "Sam",
     lastName: madeUpLastName(),
   });
+  // Their own browser: signing them in on the page's would make the page them.
+  const theirs = await browser.newContext({
+    baseURL: testInfo.project.use.baseURL,
+  });
   try {
     const auth = await signInAndSetUp(page, me);
     // A session of theirs, which a reset would end.
-    await signInSystemAdmin(context, target.email);
+    await signInSystemAdmin(theirs, target.email);
     expect(await sessionsOf(target.id)).toBe(1);
     await page.goto(SYSTEM_ADMINS);
     await openMore(page, target.fullName!);
@@ -1047,6 +1187,7 @@ test("Confirm ten wrong codes in a row in Confirm it's you close the dialog with
     expect(await sessionsOf(target.id)).toBe(1);
     expect((await adminRow(target.id))?.twoFactorEnabled).toBe(true);
   } finally {
+    await theirs.close();
     await removeSystemAdminRow(me.id);
     await removeSystemAdminRow(target.id);
   }

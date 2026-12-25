@@ -39,7 +39,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /system/settings/actions.saveUploadFolder | System admin |
 | /system/settings/actions.saveUploads | System admin |
 | /system/settings/two-step/actions.saveTwoStep | System admin |
-| /system/system-admins/actions.add | System admin |
+| /system/system-admins/actions.add | System admin, after Confirm it's you |
 | /system/system-admins/actions.confirm | System admin |
 | /system/system-admins/actions.newLink | System admin, after Confirm it's you |
 | /system/system-admins/actions.remove | System admin, after Confirm it's you |

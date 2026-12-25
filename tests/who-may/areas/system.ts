@@ -178,10 +178,10 @@ const confirmed = (w: World) =>
   });
 
 /**
- * Changing another system admin's sign-in: only after Confirm it's you in this
- * session, so the system admin without it is refused too.
+ * Adding a system admin or changing another one's sign-in: only after Confirm
+ * it's you in this session, so the system admin without it is refused too.
  */
-const otherSystemAdmin = (
+const afterConfirmItsYou = (
   input: (w: World) => unknown,
   given: (w: World) => Promise<unknown> = systemAdmins,
 ) =>
@@ -231,17 +231,16 @@ const setUpLink: Line = {
 
 export default {
   "/system/admins/actions.makeAdmin": systemAdmin(about("plain")),
-  "/system/system-admins/actions.add": systemAdmin(
-    () => ({ email: "new-system-admin@example.test" }),
-    { given: systemAdmins, saysYes: okAnswer },
-  ),
-  "/system/system-admins/actions.reset": otherSystemAdmin(() => ({
+  "/system/system-admins/actions.add": afterConfirmItsYou(() => ({
+    email: "new-system-admin@example.test",
+  })),
+  "/system/system-admins/actions.reset": afterConfirmItsYou(() => ({
     id: OTHER_SYSTEM_ADMIN,
   })),
-  "/system/system-admins/actions.remove": otherSystemAdmin(() => ({
+  "/system/system-admins/actions.remove": afterConfirmItsYou(() => ({
     id: OTHER_SYSTEM_ADMIN,
   })),
-  "/system/system-admins/actions.newLink": otherSystemAdmin(
+  "/system/system-admins/actions.newLink": afterConfirmItsYou(
     () => ({ id: "who-may-new-system-admin" }),
     async (w) => {
       await systemAdmins(w);

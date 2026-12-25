@@ -24,10 +24,10 @@ import {
 
 // The System admins page's Server Actions. Each checks the visit is a system
 // admin's, with two-step sign-in done, and names them as who made the change.
-// Resetting, removing or making a new setup link changes someone else's
-// sign-in, so each also needs Confirm it's you from this session in the last
-// 15 minutes: anyone at an unlocked computer could otherwise lock the others
-// out.
+// Adding someone, resetting, removing or making a new setup link each also
+// needs Confirm it's you from this session in the last 15 minutes: anyone at
+// an unlocked computer could otherwise lock the others out, or add a login of
+// their own that passes it with their own code.
 
 /** An action's answer, or Confirm it's you first. */
 export type OtherSystemAdminResult<T> =
@@ -45,12 +45,11 @@ async function acting(db: Database): Promise<Acting | null> {
 async function asSystemAdmin<T, R>(
   work: (db: Database, by: Acting) => Promise<ActionResult<T>>,
   answer: (data: T, timeZone: string) => R,
-  { confirmed }: { confirmed: boolean },
 ): Promise<OtherSystemAdminResult<R>> {
   const db = getDb();
   const by = await acting(db);
   if (!by) return { ok: false, error: "not-signed-in" };
-  if (confirmed && !(await confirmedUntil(db, by))) {
+  if (!(await confirmedUntil(db, by))) {
     return { ok: false, error: "not-confirmed" };
   }
   // Read first: once the change is saved, a link that failed to show would be
@@ -69,28 +68,19 @@ const shown = (made: SetupLink, timeZone: string): ShownLink => ({
   until: formatChapterTime(made.expiresAt, timeZone, "MMM d 'at' h:mm a"),
 });
 
-const CONFIRMED = { confirmed: true };
-
 export const add = async (input: { email: string }) =>
-  asSystemAdmin((db, by) => addSystemAdmin(db, by.id, input), shown, {
-    confirmed: false,
-  });
+  asSystemAdmin((db, by) => addSystemAdmin(db, by.id, input), shown);
 
 export const reset = async (input: { id: string }) =>
-  asSystemAdmin(
-    (db, by) => resetSystemAdmin(db, by.id, input),
-    shown,
-    CONFIRMED,
-  );
+  asSystemAdmin((db, by) => resetSystemAdmin(db, by.id, input), shown);
 
 export const newLink = async (input: { id: string }) =>
-  asSystemAdmin((db, by) => renewSetupLink(db, by.id, input), shown, CONFIRMED);
+  asSystemAdmin((db, by) => renewSetupLink(db, by.id, input), shown);
 
 export const remove = async (input: { id: string }) =>
   asSystemAdmin(
     (db, by) => removeSystemAdmin(db, by.id, input),
     (removed) => ({ name: removed.name }),
-    CONFIRMED,
   );
 
 export type ConfirmResult =

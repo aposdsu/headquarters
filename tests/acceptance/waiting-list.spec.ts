@@ -237,7 +237,7 @@ test("Confirm a member of a full event sees how many are waiting, joins the wait
     await expect(d.getByText("You'd be 2nd in line.")).toBeVisible();
     await expect(
       d.getByText(
-        "When a spot opens, you get it at once and HQ tells you. If you can't go anymore, leave the waiting list.",
+        "When a spot opens, you get it at once and the app tells you. If you can't go anymore, leave the waiting list.",
       ),
     ).toBeVisible();
     // The chapter hasn't let members choose, so there is nothing to choose.

@@ -19,6 +19,7 @@ import {
   queueCatchUp,
   queueMemberCopy,
 } from "../google/member-copies.ts";
+import { recordAudit } from "../audit-record.ts";
 import type { Database } from "../db/index.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
@@ -71,7 +72,8 @@ export const setGoogleCalendarShown = defineAction({
 /**
  * Deletes everything HQ kept about a member's Google Calendar and queues
  * revoking HQ's access with Google (server/google/revoke.ts), inside the
- * caller's transaction. With nothing connected it changes nothing.
+ * caller's transaction, and says whether a calendar was connected. With
+ * nothing connected it changes nothing.
  *
  * When the Google account may be connected again (`mayReconnect`), the queued
  * work holds its id until it's done, so a new connection is left alone. The id
@@ -82,7 +84,7 @@ export async function forgetGoogleCalendar(
   tx: Database,
   member: { id: string; accountId: string | null },
   { mayReconnect = false } = {},
-) {
+): Promise<boolean> {
   const removed = member.accountId
     ? await tx
         .delete(signInMethods)
@@ -141,6 +143,37 @@ export async function forgetGoogleCalendar(
       })
       .where(sql`${outbox.payload}->>'disconnectedBy' = ${member.id}`);
   }
+  return removed.length > 0;
+}
+
+/**
+ * A new password set from a reset link disconnects the account's Google
+ * Calendar, as the member's own Disconnect does, inside the caller's
+ * transaction, and notes it in the audit log as theirs.
+ */
+export async function endGoogleCalendar(tx: Database, accountId: string) {
+  const [member] = await tx
+    .select({ id: members.id })
+    .from(members)
+    .where(eq(members.accountId, accountId));
+  if (!member) return;
+  const ended = await forgetGoogleCalendar(
+    tx,
+    { id: member.id, accountId },
+    { mayReconnect: true },
+  );
+  if (!ended) return;
+  await recordAudit(
+    tx,
+    { memberId: member.id },
+    {
+      action: "google-calendar.disconnect",
+      summary: "Disconnected Google Calendar by setting a new password",
+      recordType: "member",
+      recordId: member.id,
+      recordName: "Google Calendar",
+    },
+  );
 }
 
 /** The member disconnects their own Google Calendar. */

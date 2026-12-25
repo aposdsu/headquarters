@@ -10,6 +10,7 @@ import {
   confirmDialog,
   fillConfirmCode,
   makeSignInAdmin,
+  markConfirmed,
   openMore,
   signInAndSetUp,
 } from "./system-admin-passwords-helpers";
@@ -141,6 +142,7 @@ test("Confirm adding a system admin shows a setup link that the new person uses 
   });
   try {
     await signInSystemAdmin(context, me.email);
+    await markConfirmed(me.id);
     await page.goto(PAGE);
     await click(page.getByRole("button", { name: ADD_BUTTON }));
     await page.getByRole("dialog").getByLabel("Email").fill(email);
@@ -229,6 +231,7 @@ test("Confirm adding an email that already has a system admin is refused on the 
   const me = await makeSystemAdmin();
   try {
     await signInSystemAdmin(context, me.email);
+    await markConfirmed(me.id);
     await page.goto(PAGE);
     await click(page.getByRole("button", { name: ADD_BUTTON }));
     const dialog = page.getByRole("dialog");

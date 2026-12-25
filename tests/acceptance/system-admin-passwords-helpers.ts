@@ -14,14 +14,17 @@
 import { createHmac, randomUUID } from "node:crypto";
 import type { Browser, Locator, Page } from "@playwright/test";
 import { hashPassword } from "better-auth/crypto";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, like, sql } from "drizzle-orm";
 import pg from "pg";
 import { getDb } from "../../server/db/index.ts";
 import {
   accounts,
   admins,
   outbox,
+  signInMethods,
+  systemAdminSessions,
   systemAdminSignInMethods,
+  systemAdminVerifications,
   systemAdmins,
 } from "../../server/db/schema.ts";
 import { expect } from "../support/test";
@@ -386,4 +389,78 @@ export function auditEntry(page: Page, ...texts: string[]): Locator {
   let rows = page.getByRole("main").getByRole("row");
   for (const t of texts) rows = rows.filter({ hasText: t });
   return rows.first();
+}
+
+/** A password for a member's sign-in, as an admin member who chose one has. */
+export async function giveMemberPassword(accountId: string) {
+  const now = new Date();
+  await getDb()
+    .insert(signInMethods)
+    .values({
+      id: randomUUID(),
+      accountId,
+      providerId: "credential",
+      userId: accountId,
+      password: await hashPassword(PASSWORD),
+      createdAt: now,
+      updatedAt: now,
+    });
+}
+
+/**
+ * Records that every session this system admin has just passed Confirm it's
+ * you, for tests whose subject is something else (such as what the new person
+ * sees). Call it after signing the browser in with `signInSystemAdmin`.
+ */
+export async function markConfirmed(adminId: string) {
+  const db = getDb();
+  const sessions = await db
+    .select({ id: systemAdminSessions.id })
+    .from(systemAdminSessions)
+    .where(eq(systemAdminSessions.userId, adminId));
+  expect(sessions.length, "a session to confirm").toBeGreaterThan(0);
+  const at = new Date();
+  for (const s of sessions) {
+    const identifier = `confirmed-it-is-you-${s.id}`;
+    await db
+      .delete(systemAdminVerifications)
+      .where(eq(systemAdminVerifications.identifier, identifier));
+    await db.insert(systemAdminVerifications).values({
+      id: randomUUID(),
+      identifier,
+      value: adminId,
+      expiresAt: new Date(at.getTime() + 15 * 60 * 1000),
+      createdAt: at,
+      updatedAt: at,
+    });
+  }
+}
+
+/** Lets the confirmation run out on the server, as 15 minutes passing does. */
+export async function expireConfirmation(adminId: string) {
+  await getDb()
+    .update(systemAdminVerifications)
+    .set({ expiresAt: new Date(Date.now() - 60_000) })
+    .where(
+      and(
+        eq(systemAdminVerifications.value, adminId),
+        like(systemAdminVerifications.identifier, "confirmed-it-is-you-%"),
+      ),
+    );
+}
+
+// --- adding a system admin: the page's button, its dialog, then the link ---------
+
+export const addDialog = (page: Page) =>
+  page.getByRole("dialog", { name: "Add a system admin" });
+
+export const setupLinkDialog = (page: Page) =>
+  page.getByRole("dialog", { name: "Send them their setup link" });
+
+/** Opens "Add a system admin", types the email and presses Add system admin. */
+export async function addSystemAdmin(page: Page, email: string) {
+  await click(page.getByRole("button", { name: "Add a system admin" }));
+  const dialog = addDialog(page);
+  await dialog.getByLabel("Email").fill(email);
+  await click(dialog.getByRole("button", { name: "Add system admin" }));
 }

@@ -12,6 +12,7 @@ import {
   removeSystemAdminRow,
   signInSystemAdmin,
 } from "./system-page-helpers";
+import { markConfirmed } from "./system-admin-passwords-helpers";
 import {
   ASK,
   accountButton,
@@ -59,6 +60,7 @@ test("Confirm a new system admin chooses their first and last name with their pa
   });
   try {
     await signInSystemAdmin(context, me.email);
+    await markConfirmed(me.id);
     await page.goto("/system/system-admins");
     await click(page.getByRole("button", { name: "Add a system admin" }));
     await page.getByRole("dialog").getByLabel("Email").fill(email);
