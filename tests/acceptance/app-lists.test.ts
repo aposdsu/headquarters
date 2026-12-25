@@ -67,7 +67,7 @@ function sourceFiles(folder: string): string[] {
 }
 
 type Before = {
-  features: { name: string; paths: string[]; covers: string }[];
+  features: { name: string; paths: string[] }[];
   menu: unknown;
   buildMenu: Record<string, unknown>;
   menuPageGroups: Record<string, unknown>;
@@ -110,36 +110,13 @@ const asBefore = (x: unknown) =>
   );
 
 describe("Feature switches are the same list as before", () => {
-  it("Confirm the feature switches are the same switches with the same fields, whatever their order", async () => {
+  it("Confirm the feature switches are the same switches with the same fields in the same order", async () => {
     const { FEATURES } = await load("@root/server/features/list.ts");
     // Switches added since the lists moved are pinned by their own tests.
     const added = ["calendar-sharing", "start-a-term"];
-    // The page now groups them by area, so the order, "area" and "notReady"
-    // are pinned by the Feature switches page tests; here every switch keeps
-    // its name, label, paths and signed-out flag, and its description, except
-    // that four now say "the app" where they said "HQ".
-    const reworded = [
-      "notifications",
-      "push-notifications",
-      "google-calendars",
-      "apoonline-import",
-    ];
-    const now = plain(FEATURES)
-      .filter((f: { name: string }) => !added.includes(f.name))
-      .map((f: Record<string, unknown>) => {
-        const rest = { ...f };
-        delete rest.area;
-        delete rest.notReady;
-        return rest;
-      });
-    const byName = (a: { name: string }, b: { name: string }) =>
-      a.name.localeCompare(b.name);
-    const then = before.features.map((f) =>
-      reworded.includes(f.name)
-        ? { ...f, covers: f.covers.replace(/\bHQ\b/g, "the app") }
-        : f,
-    );
-    expect([...now].sort(byName)).toEqual([...then].sort(byName));
+    expect(
+      plain(FEATURES).filter((f: { name: string }) => !added.includes(f.name)),
+    ).toEqual(before.features);
   });
 
   it("Confirm each feature still finds its paths, signed-out reach and names", async () => {
@@ -163,14 +140,12 @@ describe("Feature switches are the same list as before", () => {
     const signedOut = (FEATURES as { name: string; signedOut?: true }[])
       .filter((f) => f.signedOut)
       .map((f) => f.name);
-    expect([...signedOut].sort()).toEqual(
-      [
-        "force-password-reset",
-        "two-step-sign-in",
-        "invitations",
-        "check-in",
-      ].sort(),
-    );
+    expect(signedOut).toEqual([
+      "force-password-reset",
+      "two-step-sign-in",
+      "invitations",
+      "check-in",
+    ]);
     for (const name of signedOut) expect(reachedSignedOut(name)).toBe(true);
     expect(reachedSignedOut("audit-log")).toBe(false);
   });
