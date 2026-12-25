@@ -32,7 +32,7 @@ async function makeTemplate(): Promise<PGlite> {
 /**
  * A transaction has one connection, and version 9 of pg refuses a second
  * query started while one is unfinished. Make the stand-in refuse it too, with
- * the caller's stack, so a query asked for in parallel fails the test that ran it.
+ * both queries, so one asked for in parallel fails the test that ran it.
  */
 function oneQueryAtATime(client: PGliteInterface): void {
   const real = client.transaction.bind(client);
@@ -48,13 +48,13 @@ function oneQueryAtATime(client: PGliteInterface): void {
       for (const method of ["query", "exec"] as const) {
         const original = wrapped[method].bind(tx);
         wrapped[method] = async (...args: unknown[]) => {
-          const caller = new Error().stack?.split("\n").slice(2, 8).join("\n");
+          const asked = String(args[0]).replace(/\s+/g, " ").slice(0, 160);
           if (running !== null) {
             throw new Error(
-              `A query was started on a transaction while another had not finished.\nRunning:\n${running}\nStarted by:\n${caller}`,
+              `A query was started on a transaction while another had not finished.\nRunning: ${running}\nStarted: ${asked}`,
             );
           }
-          running = caller ?? "";
+          running = asked;
           try {
             return await original(...args);
           } finally {
