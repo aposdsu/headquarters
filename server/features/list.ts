@@ -6,8 +6,24 @@
 
 import entries from "./entries/index.generated.ts";
 
+/** The boxes the Feature switches page groups the switches into, in its order. */
+export const AREAS = [
+  { key: "sign-in", label: "Sign-in and accounts" },
+  { key: "members", label: "Members and roles" },
+  { key: "terms", label: "Terms and requirements" },
+  { key: "events", label: "Events and calendars" },
+  { key: "money", label: "Money and the store" },
+  { key: "news", label: "News, messages and files" },
+  { key: "reports", label: "Reports" },
+  { key: "running", label: "Running the app" },
+] as const;
+
+export type Area = (typeof AREAS)[number]["key"];
+
 type Entry = {
   readonly name: string;
+  /** The box it's listed in on the Feature switches page. */
+  readonly area: Area;
   /** The feature's name on the Feature switches page. */
   readonly label: string;
   /** What it covers, under the name. */
@@ -26,12 +42,18 @@ type Entry = {
    * switch for them too (it skips the read for other signed-out requests).
    */
   readonly signedOut?: true;
+  /**
+   * Set while the feature can't work yet, whatever its switch says, with why
+   * in members' words. It can't be turned on for anyone until it's removed.
+   */
+  readonly notReady?: string;
 };
 
 /** One switch's file under ./entries/: its default export. */
 export type FeatureEntry = Entry & {
   /**
-   * Where the Feature switches page lists it: lower first, ties by name.
+   * Where the Feature switches page lists it in its area: lower first, ties
+   * by name.
    * Leave gaps so a switch can go between two others.
    */
   readonly order: number;

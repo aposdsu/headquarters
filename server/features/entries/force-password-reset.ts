@@ -1,7 +1,8 @@
 import type { FeatureEntry } from "../list.ts";
 
 export default {
-  order: 70,
+  order: 30,
+  area: "sign-in",
   name: "force-password-reset",
   label: "Force password reset",
   covers: "Making a member choose a new password at their next sign-in",

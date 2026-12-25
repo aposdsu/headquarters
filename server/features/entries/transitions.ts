@@ -1,7 +1,8 @@
 import type { FeatureEntry } from "../list.ts";
 
 export default {
-  order: 220,
+  order: 140,
+  area: "members",
   name: "transitions",
   label: "Transitions",
   // Placeholder copy, not yet worded by the designer.

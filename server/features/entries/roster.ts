@@ -1,7 +1,8 @@
 import type { FeatureEntry } from "../list.ts";
 
 export default {
-  order: 170,
+  order: 50,
+  area: "members",
   name: "roster",
   label: "Members",
   covers: "The Members page, profiles, and the chapter's profile fields",
