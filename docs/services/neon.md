@@ -68,7 +68,7 @@ The month's compute and the data sent out each have an amount [N2], and this is 
 
 **These numbers lag, and Neon says they're "not intended for billing or metering"** [N1]. The exact ones come from another request, which free plans can't use.
 
-Neon's example: `examples/neon/project.json`.
+Neon's example: `server/mocks/answers/neon/project.json`.
 
 **Asking doesn't wake the database** [N3]. Neon says that of its other usage requests, and this one goes to the same place. **Unknown** for this one. *Find out:* ask while it sleeps, and look in the console.
 

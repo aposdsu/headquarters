@@ -1,7 +1,7 @@
 // Acceptance tests for the database-hours alert, which warns about the
 // database's compute hours and, in emails of its own, its data transfer. No screen, so
 // these are Vitest integration tests (PGlite). The fakes are the edges HQ
-// doesn't own: Neon's project details API (below) and Gmail (fake-google.ts).
+// doesn't own: Neon's project details API (the mock Neon, server/mocks/neon.ts) and Gmail (fake-google.ts).
 // Project modules are loaded with load() so a missing module fails only the
 // test that needs it. The email has a set subject, first line, second line about
 // the pace, link to the System page and closing line.
@@ -93,7 +93,6 @@ afterEach(async () => {
 });
 
 const SEND = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
-const NEON_URL = "https://console.neon.tech/api/v2/projects/proj-test-123";
 const SENDING = "notifications@example.test";
 const ADMIN = "sysadmin@example.test";
 const ADVISOR = "advisor@example.test";
@@ -156,23 +155,26 @@ async function world(
     return response;
   }) as typeof globalThis.fetch;
 
-  // Neon: answers what the test set with usage() or failWith().
-  const neonCalls: { url: string; auth: string | null }[] = [];
-  let reply: () => Response | Promise<Response> = () => {
-    throw new Error("the test set no Neon usage");
-  };
-  const neonFetch = (async (url: string, init?: RequestInit) => {
-    neonCalls.push({
-      url: String(url),
-      auth: new Headers(init?.headers).get("authorization"),
-    });
-    return reply();
-  }) as typeof globalThis.fetch;
+  // Neon: the mock, answering what the test set with usage() or failWith().
+  const { createMocks } = await load("@root/server/mocks/index.ts");
+  const mocks = createMocks({
+    db: () => db,
+    env,
+    callHQ: async () => new Response(null, { status: 200 }),
+    pause: async () => {},
+  });
+  open.push({ close: mocks.settled });
+  // What the test told the mock, which the next read waits for.
+  let told: Promise<unknown> = Promise.resolve();
 
   const reported: unknown[] = [];
   const errors = { captureException: (e: unknown) => void reported.push(e) };
 
-  const task = mod.checkDatabaseHours({ errors, fetch: neonFetch, env });
+  const check = mod.checkDatabaseHours({ errors, fetch: mocks.fetch, env });
+  const task = async (deps: unknown) => {
+    await told;
+    return check(deps);
+  };
   const handlers = mod.databaseHoursHandlers({
     google: { fetch: gmailFetch, sleep: async () => {}, env },
   });
@@ -182,29 +184,22 @@ async function world(
     s,
     clock,
     reported,
-    neonCalls,
+    mocks,
     handlers,
     task,
     env,
     usage(u: Usage) {
-      reply = () =>
-        new Response(
-          JSON.stringify({
-            project: {
-              id: "proj-test-123",
-              compute_time_seconds: CU_HOURS(u.hours),
-              data_transfer_bytes: u.transferBytes ?? 1_000_000,
-              consumption_period_start: u.periodStart,
-            },
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        );
+      told = told.then(() =>
+        mocks.neon.setUsage({
+          hours: u.hours,
+          transferBytes: u.transferBytes ?? 1_000_000,
+          periodStart: new Date(u.periodStart),
+        }),
+      );
     },
-    failWith(r: Response | Error) {
-      reply = () => {
-        if (r instanceof Error) throw r;
-        return r;
-      };
+    /** Neon fails as the mock plays the named failure. */
+    failWith(failure: string) {
+      told = told.then(() => mocks.setFailure("neon", failure));
     },
     /** The sweep at `at`: the daily task, then the outbox delivers what it queued. */
     async sweep(at: string) {
@@ -238,9 +233,8 @@ describe("Database-hours alert", () => {
     w.usage({ hours: 55, periodStart: FEB });
     await w.sweep("2027-02-15T00:00:00Z");
 
-    expect(w.neonCalls).toHaveLength(1);
-    expect(w.neonCalls[0].url).toBe(NEON_URL);
-    expect(w.neonCalls[0].auth).toBe("Bearer neon-key-abc");
+    // The mock answers only the project and key HQ was given.
+    expect(await w.mocks.neon.reads()).toBe(1);
     expect(w.sentTo()).toEqual(BOTH);
     for (const m of w.sent()) {
       expect(m.text).toMatch(/\b55(\.\d+)?\b/);
@@ -375,10 +369,10 @@ describe("Database-hours alert", () => {
 
   it("Confirm each kind of Neon failure is reported once and the task still resolves", async () => {
     for (const failure of [
-      new Response("Bad gateway", { status: 502 }),
-      new Response("Forbidden", { status: 403 }),
-      new Response("not json", { status: 200 }),
-      new Error("connect ETIMEDOUT"),
+      "down",
+      "key-refused",
+      "broken-answer",
+      "answer-lost",
     ]) {
       const w = await world();
       w.clock.pinClock(new Date("2027-02-20T12:00:00Z"));
@@ -393,7 +387,7 @@ describe("Database-hours alert", () => {
     const w = await world();
     const { handleSweep } = await load("@root/app/api/jobs/sweep/route.ts");
     w.clock.pinClock(new Date("2027-02-20T12:00:00Z"));
-    w.failWith(new Response("Bad gateway", { status: 502 }));
+    w.failWith("down");
     const ran: string[] = [];
     const res: Response = await handleSweep(qstashRequest("/api/jobs/sweep"), {
       db: w.db,

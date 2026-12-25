@@ -42,6 +42,9 @@ import {
 import { readGuestAnswers } from "../../server/guest-answers.ts";
 import { handlers } from "../../server/jobs/handlers.ts";
 import { processOutbox } from "../../server/jobs/outbox.ts";
+import notAnswered from "../../server/mocks/answers/calendar/event-guest-has-not-answered.json";
+import saidYes from "../../server/mocks/answers/calendar/event-guest-said-yes.json";
+import whoCanRead from "../../server/mocks/answers/calendar/who-can-read-it.json";
 import { createMocks, type Mocks } from "../../server/mocks/index.ts";
 import { mockSettings } from "../../server/mocks/settings.ts";
 import { createTestDb } from "../support/db.ts";
@@ -753,5 +756,87 @@ describe("the mock of calendars other people share", () => {
         )
       ).status,
     ).toBe(404);
+  });
+});
+
+describe("the mock's answers and the examples the documentation shows", () => {
+  /** The same field names, each holding the same kind of value. */
+  const shapeOf = (value: unknown): unknown =>
+    Array.isArray(value)
+      ? value.map(shapeOf)
+      : value && typeof value === "object"
+        ? Object.fromEntries(
+            Object.entries(value)
+              .sort(([a], [b]) => a.localeCompare(b))
+              .map(([key, inner]) => [key, shapeOf(inner)]),
+          )
+        : typeof value;
+  const names = (value: object) => Object.keys(value).sort();
+
+  it("Confirm an event with a guest who hasn't answered, and then one who said yes, has the fields of the examples event-guest-has-not-answered.json and event-guest-said-yes.json", async () => {
+    const w = await world();
+    const { googleId } = await w.eventWithGuest();
+    const { on } = await w.holding(googleId);
+    const path = `/calendars/${at(on.id)}/events/${googleId}`;
+
+    const before = await w.call(path);
+    expect(before.status).toBe(200);
+    const guest = before.json.attendees.find(
+      (a: { email: string }) => a.email === GUEST,
+    );
+    expect(guest.responseStatus).toBe(notAnswered.attendees[0].responseStatus);
+    expect(names(before.json)).toEqual(
+      expect.arrayContaining(names(notAnswered)),
+    );
+    expect(shapeOf(guest)).toMatchObject(
+      shapeOf(notAnswered.attendees[0]) as object,
+    );
+    expect(shapeOf({ ...before.json, attendees: [guest] })).toMatchObject(
+      shapeOf(notAnswered) as object,
+    );
+
+    await w.mocks.chapterCalendars.answerAs({
+      calendarId: on.id,
+      eventId: googleId,
+      email: GUEST,
+      answer: "accepted",
+    });
+    const after = await w.call(path);
+    const said = after.json.attendees.find(
+      (a: { email: string }) => a.email === GUEST,
+    );
+    expect(said.responseStatus).toBe(saidYes.attendees[0].responseStatus);
+    expect(shapeOf({ ...after.json, attendees: [said] })).toMatchObject(
+      shapeOf(saidYes) as object,
+    );
+    // Only the guest's answer, and what that changes, differs between them.
+    expect(names(saidYes)).toEqual(names(notAnswered));
+  });
+
+  it("Confirm the rules of who can read a calendar, as the mock answers them, have the fields of the example who-can-read-it.json", async () => {
+    const w = await world();
+    const id = await w.calendar("Socials");
+    const googleId = await w.googleCalendarOf(id);
+    w.done(
+      await shareCalendar(w.db, w.actor, {
+        calendarId: id,
+        email: whoCanRead.items[1].scope.value,
+      }),
+    );
+    await w.deliver();
+
+    const listed = await w.call(`/calendars/${at(googleId)}/acl`);
+    expect(listed.status).toBe(200);
+    expect(names(listed.json)).toEqual(
+      expect.arrayContaining(names(whoCanRead)),
+    );
+    for (const example of whoCanRead.items) {
+      const found = listed.json.items.find(
+        (rule: { id: string }) => rule.id === example.id,
+      );
+      expect(found, `no rule ${example.id}`).toBeDefined();
+      expect(found).toMatchObject(example);
+      expect(shapeOf(found)).toEqual(shapeOf(example));
+    }
   });
 });

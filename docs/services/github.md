@@ -51,7 +51,7 @@ Four requests, 10 seconds for all of them, while the member waits:
 | 400 | Broken JSON, or a version that doesn't exist [H4] | Fix it | The same | The same |
 | 500, 503, or nothing for 10 seconds | GitHub's own trouble. It stops a request itself after 10 seconds [H4] | Try later | The same | The same |
 
-**Example answers** are in `examples/github/`, shortened to the fields HQ reads. `examples/README.md` says which are GitHub's own.
+**Example answers** are in `server/mocks/answers/github/`, shortened to the fields HQ reads. `examples/README.md` says which are GitHub's own.
 
 **About "What a person notices":** read from the code of HQ's screens, not seen running.
 
