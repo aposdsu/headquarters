@@ -418,9 +418,7 @@ describe("On the test database", () => {
         subject,
         text: `Hi Jordan,\n\n${happened} If that wasn't you, reset it now:\n${BASE}/forgot-password\n\nIf the email with the link doesn't come, talk to an officer.\n\n${last}\n`,
       });
-      expect(sent[0]!.html).toMatch(
-        new RegExp(`<p>${last.replace(/\./g, "\\.")}</p>$`),
-      );
+      expect(sent[0]!.html.endsWith(`<p>${last}</p>`)).toBe(true);
     },
   );
 
