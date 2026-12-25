@@ -1,7 +1,7 @@
 // The app's name, typed whole, as chapter settings read it, and the system
 // admin's Name and logo save, which changes the same values as General.
 
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { saveNameAndLogo } from "@/server/actions/name-and-logo.ts";
 import { appName, getChapterSettings } from "@/server/chapter-settings.ts";
 import { auditLog, chapterSettings, storedFiles } from "@/server/db/schema.ts";
@@ -9,9 +9,12 @@ import { createTestDb } from "../support/db.ts";
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
 beforeEach(async () => {
+  // A copy whose hosting doesn't name the chapter.
+  vi.stubEnv("CHAPTER_NAME", "");
   t = await createTestDb();
 });
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await t.close();
 });
 
@@ -19,6 +22,15 @@ const by = { by: "morgan@example.test" };
 
 it("names a new copy Chapter App", async () => {
   expect(appName(await getChapterSettings(t.db))).toBe("Chapter App");
+});
+
+it("names a new copy after the chapter's name set with the hosting, until a name is saved", async () => {
+  vi.stubEnv("CHAPTER_NAME", "APO");
+  expect(appName(await getChapterSettings(t.db))).toBe("APO App");
+  await t.db
+    .insert(chapterSettings)
+    .values({ name: "appName", value: "Quill Society" });
+  expect(appName(await getChapterSettings(t.db))).toBe("Quill Society");
 });
 
 it("reads a chapter's name saved before the whole name was typed as that name and App", async () => {

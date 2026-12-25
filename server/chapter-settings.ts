@@ -193,13 +193,15 @@ export const getChapterSettings = cache(async function getChapterSettings(
           ? Number(value)
           : value;
   }
-  // Saved before the app's name was typed whole, the chapter's name came
-  // first and "App" after it.
-  if (
-    !rows.some((r) => r.name === "appName") &&
-    rows.some((r) => r.name === "name")
-  ) {
-    settings.appName = `${settings.name} App`;
+  if (!rows.some((r) => r.name === "appName")) {
+    // Saved before the app's name was typed whole, the chapter's name came
+    // first and "App" after it. Until either is saved, the chapter's name
+    // set with the hosting names it, as the pages made in advance do, so the
+    // sign-in page keeps the name Google's sign-in screen shows.
+    const chapter = rows.some((r) => r.name === "name")
+      ? settings.name
+      : process.env.CHAPTER_NAME?.trim();
+    if (chapter) settings.appName = `${chapter} App`;
   }
   return settings;
 });
