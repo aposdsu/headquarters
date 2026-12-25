@@ -14,7 +14,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 import type { Browser, Locator, Page } from "@playwright/test";
 import { hashPassword } from "better-auth/crypto";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, like, sql } from "drizzle-orm";
 import pg from "pg";
 import { getDb } from "../../server/db/index.ts";
 import {
@@ -441,5 +441,10 @@ export async function expireConfirmation(adminId: string) {
   await getDb()
     .update(systemAdminVerifications)
     .set({ expiresAt: new Date(Date.now() - 60_000) })
-    .where(eq(systemAdminVerifications.value, adminId));
+    .where(
+      and(
+        eq(systemAdminVerifications.value, adminId),
+        like(systemAdminVerifications.identifier, "confirmed-it-is-you-%"),
+      ),
+    );
 }
