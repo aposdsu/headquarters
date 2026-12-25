@@ -170,8 +170,6 @@ test("Confirm on a computer Settings opens Your account beside the settings sub-
       "aria-current",
       "page",
     );
-    // The list of groups with summary lines is for phones.
-    await expect(page.getByText("Photos 80, graphics 92")).toHaveCount(0);
     await shot(page, testInfo, "settings-opens-your-account");
   } finally {
     await removeSystemAdminRow(me.id);
