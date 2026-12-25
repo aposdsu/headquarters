@@ -8,19 +8,17 @@ import {
   codeLine,
   CodeStep,
   firstMode,
-  OFFLINE,
   openCode,
+  TIMED_OUT,
   type CodeMethods,
   type CodeState,
 } from "@/components/two-step";
+import { Button } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { FORGOT_EMAIL_KEY, localPath } from "@/lib/sign-in";
 import { useQuery } from "@/lib/use-query";
 import { cn } from "@/lib/utils";
-
-// Placeholder copy, not yet worded by the designer: the step lasts 10 minutes.
-const EXPIRED = "Sign in again to get a new code.";
 
 type State =
   | { name: "loading" }
@@ -30,6 +28,8 @@ type State =
       message: string;
       /** The code step was open, and has gone. */
       ranOut?: true;
+      /** The step didn't load, so loading the page again may bring it. */
+      reload?: true;
     };
 
 export function TwoStepSignIn() {
@@ -44,16 +44,28 @@ export function TwoStepSignIn() {
     })
       .then(async (res) => {
         if (res.status === 401) {
-          setState({ name: "ended", message: EXPIRED });
+          setState({ name: "ended", message: TIMED_OUT });
           return;
         }
-        if (!res.ok) throw new Error(String(res.status));
+        if (!res.ok) {
+          setState({
+            name: "ended",
+            message: "Couldn't load two-step sign-in. Try again.",
+            reload: true,
+          });
+          return;
+        }
         const methods = (await res.json()) as CodeMethods;
         setState({ name: "code", methods, step: openCode(firstMode(methods)) });
       })
       .catch(() => {
         if (!controller.signal.aborted) {
-          setState({ name: "ended", message: OFFLINE });
+          setState({
+            name: "ended",
+            message:
+              "Couldn't load two-step sign-in. Check your connection and try again.",
+            reload: true,
+          });
         }
       });
     return () => controller.abort();
@@ -128,9 +140,15 @@ export function TwoStepSignIn() {
           </p>
         </>
       )}
+      {state.name === "ended" && state.reload && (
+        <div className="mt-4">
+          <Button size="page" onClick={() => window.location.reload()}>
+            Try again
+          </Button>
+        </div>
+      )}
       {state.name === "ended" && (
         <p className={cn("mt-4 text-center", TYPE.small)}>
-          {/* Placeholder copy, not yet worded by the designer. */}
           <Link href="/" className={authLinkClass}>
             Back to sign in
           </Link>

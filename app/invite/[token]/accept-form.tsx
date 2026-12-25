@@ -7,7 +7,11 @@ import { EarlyForm } from "@/components/early-form";
 import { Button } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
-import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/lib/new-password";
+import {
+  MAX_PASSWORD_LENGTH,
+  MIN_PASSWORD_LENGTH,
+  TOO_LONG,
+} from "@/lib/new-password";
 import { within15s } from "@/lib/utils";
 import { accept } from "./actions";
 
@@ -25,8 +29,7 @@ export function AcceptForm({ token, email }: { token: string; email: string }) {
       password.length < MIN_PASSWORD_LENGTH
         ? "Use at least 8 characters."
         : password.length > MAX_PASSWORD_LENGTH
-          ? // Placeholder copy, not yet worded by the designer.
-            "Use 128 characters or fewer."
+          ? TOO_LONG
           : undefined;
     setError(wrong);
     if (wrong) {
@@ -48,10 +51,13 @@ export function AcceptForm({ token, email }: { token: string; email: string }) {
         window.location.reload();
         return;
       }
-      if (result.error !== "invalid-input") throw new Error(result.error);
-      setError(result.fieldErrors.password?.[0]);
+      if (result.error === "invalid-input") {
+        setError(result.fieldErrors.password?.[0]);
+      } else {
+        setFailed("Couldn't create your account. Try again.");
+      }
     } catch {
-      // Placeholder copy, not yet worded by the designer.
+      // No answer came back, so the connection is named.
       setFailed(
         "Couldn't create your account. Check your connection and try again.",
       );

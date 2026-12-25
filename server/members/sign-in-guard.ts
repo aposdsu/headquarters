@@ -69,9 +69,8 @@ export async function firstEmailRefused(
     : onlyGivers(member.firstName);
 }
 
-// Placeholder copy, not yet worded by the designer.
 export const onlyGivers = (firstName: string) =>
-  `Only someone who can change permissions can change ${firstName}'s email.`;
+  `Only someone who can change permissions can change ${firstName}'s email, because ${firstName} will be able to change them. Ask an admin to do it.`;
 
 /** How long a two-step reset and a new sign-in email are kept apart. */
 const APART_MS = 24 * 60 * 60 * 1000;

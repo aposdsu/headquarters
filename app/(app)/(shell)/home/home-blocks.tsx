@@ -72,6 +72,15 @@ export function HomeBlocks({
   const [seen, setSeen] = useState(keyOf(fromServer));
   const [saving, setSaving] = useState(false);
   const [open, setOpen] = useState(false);
+  // A change that didn't save says so in the dialog while it's open, and in a
+  // toast once it has closed.
+  const [failed, setFailed] = useState<string>();
+  const isOpen = useRef(false);
+  const openDialog = (now: boolean) => {
+    isOpen.current = now;
+    setOpen(now);
+    if (!now) setFailed(undefined);
+  };
   const wide = useWide();
   const columns = useHomeColumns();
   // Saves go one after another, so the last change is the one that's kept.
@@ -91,19 +100,24 @@ export function HomeBlocks({
     saved.current = fromServer;
   }, [fromServer]);
 
-  function save(next: HomeBlock[]) {
+  function save(next: HomeBlock[], change: string) {
     setBlocks(next);
+    setFailed(undefined);
     setSaving(true);
     waiting.current += 1;
     queue.current = queue.current.then(async () => {
+      const didNotSave = (message: string) => {
+        setBlocks(saved.current);
+        if (isOpen.current) setFailed(message);
+        else toast.error(message);
+      };
       try {
         const result = await within15s(saveHomeBlocks(toValue(next)));
-        if (!result.ok) throw new Error(result.error);
-        saved.current = next;
+        if (result.ok) saved.current = next;
+        else didNotSave(`Couldn't ${change}. Try again.`);
       } catch {
-        setBlocks(saved.current);
-        // Placeholder copy, not yet worded by the designer.
-        toast.error("Couldn't save your home page. Try again.");
+        // No answer came back, so the connection is named.
+        didNotSave(`Couldn't ${change}. Check your connection and try again.`);
       } finally {
         waiting.current -= 1;
         // Once the last change is saved, load the blocks it now shows.
@@ -127,14 +141,14 @@ export function HomeBlocks({
       <button
         type="button"
         aria-label="Customize home"
-        onClick={() => setOpen(true)}
+        onClick={() => openDialog(true)}
         className={buttonClass("default", "icon", "md:hidden")}
       >
         <LayoutGrid aria-hidden />
       </button>
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => openDialog(true)}
         className={buttonClass("default", "control", "max-md:hidden")}
       >
         <LayoutGrid aria-hidden />
@@ -142,11 +156,12 @@ export function HomeBlocks({
       </button>
       <CustomizeHome
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={openDialog}
         blocks={blocks}
         onPreview={setBlocks}
         onSave={save}
-        onReset={() => save(startingOrder)}
+        onReset={() => save(startingOrder, "reset to the starting order")}
+        failed={failed}
       />
     </>
   );

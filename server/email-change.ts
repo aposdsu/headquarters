@@ -421,7 +421,7 @@ export function sendConfirmEmail(send = sendEmails): Handler {
       const lines = [`Hi ${member.first},`, intro];
       if (google) {
         lines.push(
-          "Confirming disconnects Google sign-in, because a connected Google account must use your HQ email. You can connect a Google account that uses this address afterwards.",
+          `Confirming disconnects Google sign-in, because a connected Google account must use your ${app} email. You can connect a Google account that uses this address afterwards.`,
         );
       }
       const until = formatChapterTime(
@@ -473,7 +473,7 @@ export function sendNoticeEmail(send = sendEmails): Handler {
           text: `${lines.join("\n\n")}\n`,
           html: paragraphs(lines),
           footer: escapeHtml(
-            "HQ sends this to your old address so a change you didn't ask for doesn't go unnoticed.",
+            "This goes to your old address so a change you didn't ask for doesn't go unnoticed.",
           ),
         },
       ],
@@ -547,7 +547,7 @@ export async function queueInvitationMoved(
 /**
  * Tells the old address when the new invitation goes out, so one held until HQ
  * opens holds this too, and says where it goes by then: nothing, when it's back
- * at the old address. Placeholder copy, not yet worded by the designer.
+ * at the old address.
  */
 export function sendInvitationMovedEmail(send = sendEmails): Handler {
   return async ({ payload, db }) => {
@@ -572,7 +572,7 @@ export function sendInvitationMovedEmail(send = sendEmails): Handler {
       (await recipient(db, byMemberId))?.name ?? "A chapter officer";
     const lines = [
       `Hi ${member.first},`,
-      `${officer} changed the address your invitation to join ${app} goes to, to ${maskEmail(address)}. The link sent to this address no longer works.`,
+      `${officer} changed where your invitation to join ${app} goes. It now goes to ${maskEmail(address)}, and the link sent to this address no longer works.`,
       "If you didn't expect this, talk to an officer.",
     ];
     await send({
@@ -586,7 +586,7 @@ export function sendInvitationMovedEmail(send = sendEmails): Handler {
           text: `${lines.join("\n\n")}\n`,
           html: paragraphs(lines),
           footer: escapeHtml(
-            "HQ sends this to your old address so a change you didn't ask for doesn't go unnoticed.",
+            "This goes to your old address so a change you didn't ask for doesn't go unnoticed.",
           ),
         },
       ],
@@ -633,7 +633,7 @@ export function sendChangedEmail(send = sendEmails): Handler {
           text: `${lines.join("\n\n")}\n`,
           html: paragraphs(lines),
           footer: escapeHtml(
-            "HQ sends this to your old address so a change you didn't ask for doesn't go unnoticed.",
+            "This goes to your old address so a change you didn't ask for doesn't go unnoticed.",
           ),
         },
       ],
