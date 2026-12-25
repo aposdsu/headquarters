@@ -1,15 +1,17 @@
 // Reading up to a message, catching up after being away, and what a member
 // blocked.
 import { evictDurableObject } from "cloudflare:test";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   chapter,
   connect,
+  everything,
   inObject,
   person,
   putMember,
   sendCommand,
   uuid,
+  type Person,
   type Tab,
 } from "./service.ts";
 import {
@@ -63,6 +65,17 @@ async function rowsWrittenBy(run: () => Promise<unknown>): Promise<number> {
   });
 }
 
+/** How far a member's row says they've read in a chat. */
+async function savedRead(who: Person, chatId: string): Promise<number> {
+  const seats = (await everything()).seats as {
+    member_id: string;
+    chat_id: string;
+    read_n: number;
+  }[];
+  return seats.find((r) => r.member_id === who.memberId && r.chat_id === chatId)!
+    .read_n;
+}
+
 /** A member with two tabs and two messages they haven't read. */
 async function twoUnread() {
   startClock();
@@ -81,7 +94,7 @@ async function twoUnread() {
   const first = await say(writer, chatId, "Are you coming");
   await say(writer, chatId, "Let me know");
   expect(await unreadOf(laptop, chatId)).toBe(2);
-  return { chatId, otherChat, writer, phone, laptop, first };
+  return { me, b, chatId, otherChat, writer, phone, laptop, first };
 }
 
 /** Nothing was marked read, and no tab was told anything had changed. */
@@ -150,11 +163,16 @@ describe("Reading up to a message", () => {
   });
 
   it("Confirm sending from the tab that has the chat open marks it read up to that message, on every tab", async () => {
-    const { chatId, writer, phone, laptop } = await twoUnread();
+    const { chatId, writer, phone, laptop, me } = await twoUnread();
     await openChat(phone, chatId);
 
-    const clearing = await rowsWrittenBy(() => say(phone, chatId, "On my way"));
-    expect(clearing, "the message, and how far they've read").toBe(3);
+    let cleared!: Said;
+    const clearing = await rowsWrittenBy(async () => {
+      cleared = await say(phone, chatId, "On my way");
+    });
+    expect(clearing, "the message and its index; how far they've read waits").toBe(
+      2,
+    );
 
     for (const tab of [phone, laptop]) {
       await tab.next(
@@ -168,6 +186,12 @@ describe("Reading up to a message", () => {
 
     const again = await rowsWrittenBy(() => say(phone, chatId, "Nearly there"));
     expect(again, "nothing was unread").toBe(2);
+    // The position is kept, and written once the member's tab closes.
+    await say(phone, chatId, "Last one");
+    phone.socket.close(1000);
+    await vi.waitFor(async () =>
+      expect(await savedRead(me, chatId)).toBe(cleared.n),
+    );
     expect((await openChat(laptop, chatId)).firstUnread).toBeNull();
 
     const next = await say(writer, chatId, "Great");
@@ -360,5 +384,136 @@ describe("Someone they blocked", () => {
     expect(hiddenOf(after.items)).toEqual(marked.map(([id]) => [id, true]));
     expect(after.chat.you.unread).toBe(0);
     expect((await list(tab)).unread).toBe(0);
+  });
+});
+
+describe("Reading on and on", () => {
+  /** A chat with five messages unread by the member, who has two tabs. */
+  async function fiveUnread() {
+    startClock();
+    const [me, b, c] = [person("Made Up Reader"), person("Made Up B"), person("Made Up C")];
+    const chatId = await newChat([me, b, c]);
+    const writer = await connect(b);
+    const bystander = await connect(c);
+    const phone = await connect(me);
+    const laptop = await connect(me);
+    const said: Said[] = [];
+    for (let i = 0; i < 5; i += 1) said.push(await say(writer, chatId, `Message ${i}`));
+    expect(await unreadOf(phone, chatId)).toBe(5);
+    return { me, chatId, writer, bystander, phone, laptop, said };
+  }
+
+  const mark = (tab: Tab, chatId: string, unread: boolean) =>
+    tab.ask({ type: "mark", requestId: uuid(), chatIds: [chatId], unread, upTo: Date.now() });
+
+  it("Confirm a second device sees the latest position at once after the first reads on several times, and others' counts don't change", async () => {
+    const { me, chatId, bystander, phone, laptop, said } = await fiveUnread();
+    for (const one of said.slice(0, 4)) await read(phone, chatId, one.id);
+
+    expect(await unreadOf(laptop, chatId)).toBe(1);
+    const listed = await list(await connect(me));
+    expect(listed.chats.find((c) => c.chatId === chatId)!.you.unread).toBe(1);
+    expect(listed.unread).toBe(1);
+    expect((await openChat(laptop, chatId)).firstUnread).toBe(said[4].id);
+    expect(await unreadOf(bystander, chatId)).toBe(5);
+  });
+
+  it("Confirm reading several times in a row ends at the last position in the row once the last tab closes, and after a sleep the count is the same", async () => {
+    const { me, chatId, bystander, phone, laptop, said } = await fiveUnread();
+    for (const one of said.slice(0, 4)) await read(phone, chatId, one.id);
+
+    phone.socket.close(1000);
+    laptop.socket.close(1000);
+    await vi.waitFor(async () =>
+      expect(await savedRead(me, chatId)).toBe(said[3].n),
+    );
+
+    await evictDurableObject(chapter());
+    const later = await connect(me);
+    expect(await unreadOf(later, chatId)).toBe(1);
+    expect((await list(later)).unread).toBe(1);
+    expect(await unreadOf(bystander, chatId)).toBe(5);
+  });
+
+  it("Confirm a delayed older read never moves the position back or raises the count", async () => {
+    const { me, chatId, phone, laptop, said } = await fiveUnread();
+    await read(phone, chatId, said[3].id);
+    await read(phone, chatId, said[1].id);
+    expect(await unreadOf(laptop, chatId)).toBe(1);
+
+    phone.socket.close(1000);
+    laptop.socket.close(1000);
+    await vi.waitFor(async () =>
+      expect(await savedRead(me, chatId)).toBe(said[3].n),
+    );
+    await evictDurableObject(chapter());
+    expect(await unreadOf(await connect(me), chatId)).toBe(1);
+  });
+
+  it("Confirm marking a chat unread right after reading is not undone by the pending position", async () => {
+    const { me, chatId, phone, said } = await fiveUnread();
+    await read(phone, chatId, said[4].id);
+    expect(await mark(phone, chatId, true)).toMatchObject({ type: "done" });
+
+    phone.socket.close(1000);
+    await vi.waitFor(async () =>
+      expect(await savedRead(me, chatId)).toBe(said[4].n),
+    );
+    await evictDurableObject(chapter());
+    const later = await connect(me);
+    const row = (await list(later)).chats.find((c) => c.chatId === chatId)!;
+    expect(row.you.markedUnread).toBe(true);
+    expect((await list(later)).unread).toBe(1);
+  });
+
+  it("Confirm archiving or muting right after reading keeps what was asked and the position", async () => {
+    const { me, chatId, phone, said } = await fiveUnread();
+    await read(phone, chatId, said[2].id);
+    expect(
+      await phone.ask({ type: "archive", requestId: uuid(), chatId, archived: true }),
+    ).toMatchObject({ type: "done" });
+    expect(
+      await phone.ask({
+        type: "mute",
+        requestId: uuid(),
+        chatId,
+        until: "for-good",
+        mentions: false,
+      }),
+    ).toMatchObject({ type: "done" });
+
+    phone.socket.close(1000);
+    await vi.waitFor(async () =>
+      expect(await savedRead(me, chatId)).toBe(said[2].n),
+    );
+    await evictDurableObject(chapter());
+    const later = await connect(me);
+    expect(await list(later)).toMatchObject({ archived: 1, archivedUnread: 1 });
+    const opened = await openChat(later, chatId);
+    expect(opened.chat.you).toMatchObject({
+      archived: true,
+      mutedUntil: "for-good",
+      unread: 2,
+    });
+  });
+
+  it("Confirm read receipts go out at once to the others in the chat", async () => {
+    const { chatId, writer, phone, said } = await fiveUnread();
+    for (const tab of [writer, phone])
+      await tab.ask({
+        type: "visible",
+        requestId: uuid(),
+        visible: true,
+        messages: true,
+      });
+    await openChat(writer, chatId);
+    await openChat(phone, chatId);
+    await writer.caughtUp();
+    const from = writer.events.length;
+    await read(phone, chatId, said[4].id);
+    await writer.caughtUp();
+    expect(
+      writer.events.slice(from).filter((e) => e.type === "seen"),
+    ).toMatchObject([{ chatId, seen: [{ messageId: said[4].id }] }]);
   });
 });
