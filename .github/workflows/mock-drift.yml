@@ -51,7 +51,7 @@ jobs:
           for i in $(seq 0 $((count - 1))); do
             title="$(jq -r ".tickets[$i].title" mock-drift-report.json)"
             jq -r ".tickets[$i].body" mock-drift-report.json > body.md
-            gh issue create --title "$title" --body-file body.md
+            gh issue create --title "$title" --body-file body.md --label no-milestone
           done
       - name: Say which descriptions couldn't be read
         run: |
