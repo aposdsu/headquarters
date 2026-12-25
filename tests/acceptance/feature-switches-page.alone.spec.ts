@@ -20,6 +20,7 @@ import {
   box,
   browserWouldAsk,
   bulk,
+  clearAudit,
   clearSwitch,
   confirmSave,
   dialog,
@@ -350,6 +351,7 @@ test("Confirm a switch saved the way it already was gets no history line, and on
 }) => {
   await seedStates(() => "everyone");
   await clearSwitch("audit-log");
+  await clearAudit("audit-log");
   await signInSwitchAdmin(context);
   const before = await auditCount("audit-log");
   await page.goto(LIST);

@@ -349,6 +349,13 @@ export async function auditCount(name: string) {
   return (rows[0] as { n: number }).n;
 }
 
+/** Removes a feature's history, as if it had never been changed. */
+export const clearAudit = (name: string) =>
+  getDb().$client.query(
+    "delete from audit_log where record_type = 'feature-switch' and record_id = $1",
+    [name],
+  );
+
 /** Whether leaving now would be stopped by the browser's own question. */
 export const browserWouldAsk = (page: Page) =>
   page.evaluate(() => {
