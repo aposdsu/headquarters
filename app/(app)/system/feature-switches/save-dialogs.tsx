@@ -1,0 +1,311 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { Flash } from "@/components/ui/flash";
+import { TYPE } from "@/components/ui/type";
+import { cn } from "@/lib/utils";
+import type { SwitchOnTerm } from "@/server/term-start";
+import type { BoardSwitch } from "./board-data";
+import { WORD, changesCount, people, saveLabel } from "./board-words";
+import type { Draft } from "./drafts";
+import { NotSavedLine } from "./feature-details";
+import { TermsBox } from "./term-rows";
+import {
+  questionWords,
+  settledBefore,
+  stopWords,
+  type Ticks,
+} from "./term-words";
+
+export const START_A_TERM = "start-a-term";
+const TWO_STEP = "two-step-sign-in";
+
+/** One change on its way to being saved, with how many people each side reaches. */
+export type Pending = {
+  s: BoardSwitch;
+  draft: Draft;
+  /** Who Some people reaches now, when that's the saved state. */
+  savedReach?: number;
+  /** Who Some people would reach, when that's the new state. */
+  draftReach?: number;
+};
+
+const blocked = (p: Pending) =>
+  (p.s.notReady !== null && p.draft.state !== "off") ||
+  (p.draft.state === "some" && p.draft.chosen.length === 0);
+
+/** The changes a save sends: those that can be saved. */
+export const sendable = (list: Pending[]) => list.filter((p) => !blocked(p));
+
+/** Whether this save turns "Start a new term" on for everyone, which asks about the terms. */
+export const asksAboutTerms = (list: Pending[]) =>
+  sendable(list).some(
+    (p) =>
+      p.s.name === START_A_TERM &&
+      p.draft.state === "everyone" &&
+      p.s.state !== "everyone",
+  );
+
+function side(state: Draft["state"], reach?: number) {
+  return state === "some" && reach !== undefined
+    ? `${WORD.some} (${people(reach)})`
+    : WORD[state];
+}
+
+/** "Save these 2 changes?": every change, what it means, and the terms question. */
+export function SaveQuestion({
+  open,
+  list,
+  terms,
+  ticks,
+  onTick,
+  termsChanged,
+  busy,
+  onSave,
+  onClose,
+}: {
+  open: boolean;
+  list: Pending[];
+  terms: SwitchOnTerm[];
+  ticks: Ticks;
+  onTick: (id: string, ticked: boolean) => void;
+  /** What the server said when the terms changed while this was open. */
+  termsChanged: string | null;
+  busy: boolean;
+  onSave: () => void;
+  onClose: () => void;
+}) {
+  const changedNotice = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (termsChanged) changedNotice.current?.focus();
+  }, [termsChanged]);
+  const ok = sendable(list);
+  const nobody = list.filter(
+    (p) => p.draft.state === "some" && p.draft.chosen.length === 0,
+  );
+  const notReady = list.filter(
+    (p) => p.s.notReady !== null && p.draft.state !== "off",
+  );
+  const n = ok.length;
+  const offs = ok.filter((p) => p.draft.state === "off");
+  const term = ok.find((p) => p.s.name === START_A_TERM);
+  const stops =
+    term && term.s.state === "everyone" && term.draft.state !== "everyone";
+  const asks = asksAboutTerms(list);
+  const words = asks ? questionWords(terms) : null;
+  const title =
+    n === 0
+      ? "Nothing can be saved yet"
+      : n === 1
+        ? "Save this change?"
+        : `Save these ${n} changes?`;
+  const button = nobody.length
+    ? `Save the other ${n}`
+    : busy
+      ? "Saving…"
+      : saveLabel(n);
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !busy) onClose();
+      }}
+    >
+      {open && (
+        <DialogContent
+          title={title}
+          className="lg:max-w-[560px]"
+          changed={false}
+          hideX={n === 0}
+          description={
+            n > 0
+              ? `This changes who sees ${n === 1 ? "1 feature" : `${n} features`}, within a minute:`
+              : undefined
+          }
+          footer={
+            n === 0 ? (
+              <DialogClose asChild>
+                <Button>Close</Button>
+              </DialogClose>
+            ) : (
+              <>
+                <DialogClose asChild>
+                  <Button disabled={busy}>Cancel</Button>
+                </DialogClose>
+                <Button variant="primary" busy={busy} onClick={onSave}>
+                  {button}
+                </Button>
+              </>
+            )
+          }
+        >
+          <div className="flex flex-col gap-3">
+            {termsChanged && (
+              <Flash
+                ref={changedNotice}
+                tabIndex={-1}
+                variant="danger"
+                className="focus-inside"
+              >
+                <span className="block font-semibold">{termsChanged}</span>
+                <span className="block">
+                  What&apos;s below is the latest. Check what&apos;s ticked
+                  before you save.
+                </span>
+              </Flash>
+            )}
+            {nobody.map((p) => (
+              <div key={p.s.name} className="flex flex-col gap-2">
+                <Flash variant="danger">
+                  {`${p.s.label} can't be saved yet: choose at least one person for it, or pick Off or Everyone.`}
+                </Flash>
+                <p>
+                  <strong className="font-semibold">{p.s.label}</strong>
+                  <NotSavedLine s={p.s} draft={p.draft} />
+                </p>
+              </div>
+            ))}
+            {n > 0 && (
+              <ul className="flex flex-col gap-1">
+                {ok.map((p) => (
+                  <li key={p.s.name}>
+                    <strong className="font-semibold">{p.s.label}</strong>
+                    {`: ${side(p.s.state, p.savedReach)} to ${side(p.draft.state, p.draftReach)}`}
+                    {stops && p === term && (
+                      <span className="block text-attention-fg">
+                        {stopWords(terms)}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {notReady.map((p) => (
+              <Flash key={p.s.name} variant="attention">
+                <span className="block font-semibold">{`${p.s.label} stays off.`}</span>
+                <span className="block">{p.s.notReady}</span>
+              </Flash>
+            ))}
+            {offs.length > 0 && (
+              <p className={cn("text-fg-muted", TYPE.small)}>
+                Features turned off disappear for members within a minute.
+                Nothing in them is deleted.
+              </p>
+            )}
+            {offs.some((p) => p.s.name === TWO_STEP) && (
+              <p className={cn("text-fg-muted", TYPE.small)}>
+                Members sign in with only their password or Google within a
+                minute. What they set up is kept.
+              </p>
+            )}
+            {asks && words && (
+              <section aria-label="Start a new term: your terms">
+                <h3 className={TYPE.sectionTitle}>
+                  {settledBefore(terms)
+                    ? "What was chosen for your terms"
+                    : "Start a new term: your terms"}
+                </h3>
+                <p className={cn("mt-1 mb-3 text-fg-muted", TYPE.small)}>
+                  {[words.before, words.after].filter(Boolean).join(" ")}
+                </p>
+                {terms.length > 0 && (
+                  <TermsBox
+                    title="Your terms"
+                    terms={terms}
+                    choose={{ ticks, onTick }}
+                  />
+                )}
+              </section>
+            )}
+          </div>
+        </DialogContent>
+      )}
+    </Dialog>
+  );
+}
+
+/** "Nothing was saved": the changes went together, so none of them did. */
+export function NothingSaved({
+  failed,
+  onRetry,
+  onClose,
+  busy,
+}: {
+  failed: { label: string | null; count: number } | null;
+  onRetry: () => void;
+  onClose: () => void;
+  busy: boolean;
+}) {
+  const words = !failed
+    ? ""
+    : failed.label === null
+      ? // Placeholder copy, not yet worded by the designer: a save that
+        // failed without naming a feature, such as a lost connection.
+        `The app couldn't save them, so none of the ${changesCount(failed.count)} were. They're all still here to save again.`
+      : failed.count === 1
+        ? `${failed.label} couldn't be saved, so its change wasn't either. It's still here to save again.`
+        : `${failed.label} couldn't be saved, so none of the ${failed.count} changes were. They're all still here to save again.`;
+  return (
+    <Dialog open={failed !== null} onOpenChange={(open) => !open && onClose()}>
+      {failed && (
+        <DialogContent
+          title="Nothing was saved"
+          description={words}
+          changed={false}
+          hideX
+          footer={
+            <>
+              <DialogClose asChild>
+                <Button disabled={busy}>Close</Button>
+              </DialogClose>
+              <Button variant="primary" busy={busy} onClick={onRetry}>
+                {busy ? "Saving…" : "Try again"}
+              </Button>
+            </>
+          }
+        />
+      )}
+    </Dialog>
+  );
+}
+
+/** "Cancel these 2 changes?" */
+export function CancelQuestion({
+  open,
+  count,
+  onCancel,
+  onClose,
+}: {
+  open: boolean;
+  count: number;
+  onCancel: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      {open && (
+        <DialogContent
+          title={
+            count === 1
+              ? "Cancel this change?"
+              : `Cancel these ${count} changes?`
+          }
+          description="Every feature goes back to who sees it now."
+          changed={false}
+          footer={
+            <>
+              <DialogClose asChild>
+                <Button>Keep editing</Button>
+              </DialogClose>
+              <Button variant="danger" onClick={onCancel}>
+                Cancel changes
+              </Button>
+            </>
+          }
+        />
+      )}
+    </Dialog>
+  );
+}

@@ -1,7 +1,8 @@
 import type { FeatureEntry } from "../list.ts";
 
 export default {
-  order: 370,
+  order: 400,
+  area: "news",
   name: "group-email",
   label: "Group email",
   // Placeholder copy, not yet worded by the designer.

@@ -1,7 +1,8 @@
 import type { FeatureEntry } from "../list.ts";
 
 export default {
-  order: 105,
+  order: 150,
+  area: "terms",
   name: "start-a-term",
   label: "Start a new term",
   covers:

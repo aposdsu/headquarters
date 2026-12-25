@@ -1,7 +1,8 @@
 import type { FeatureEntry } from "../list.ts";
 
 export default {
-  order: 440,
+  order: 390,
+  area: "news",
   name: "messages",
   label: "Private messages",
   covers: "Messages between members, and Message reports",

@@ -84,50 +84,58 @@ export async function loadSwitches(db: Database) {
     db,
     rows.flatMap((r) => r.changedByMemberId ?? []),
   );
-  return mapIn(db, FEATURES, async ({ name, label, covers }) => {
-    const row = rows.find((r) => r.name === name);
-    const state = row?.state ?? defaultState();
-    let changed: { on: string; by: string } | null = null;
-    if (row?.changedAt) {
-      const member = row.changedByMemberId
-        ? names.get(row.changedByMemberId)
-        : undefined;
-      // With no member on the row, the log says which of the two it was.
-      const logged = log.find((c) => c.name === name)?.who;
-      changed = {
-        on: formatChapterTime(row.changedAt, timeZone, "MMM d"),
-        by:
-          member?.name ??
-          (logged?.kind === "system-admin" ? logged.name : "a developer"),
+  return mapIn(
+    db,
+    FEATURES,
+    async ({ name, label, covers, area, notReady }) => {
+      const row = rows.find((r) => r.name === name);
+      const state = row?.state ?? defaultState();
+      let changed: { on: string; by: string } | null = null;
+      if (row?.changedAt) {
+        const member = row.changedByMemberId
+          ? names.get(row.changedByMemberId)
+          : undefined;
+        // With no member on the row, the log says which of the two it was.
+        const logged = log.find((c) => c.name === name)?.who;
+        changed = {
+          on: formatChapterTime(row.changedAt, timeZone, "MMM d"),
+          by:
+            member?.name ??
+            (logged?.kind === "system-admin" ? logged.name : "a developer"),
+        };
+      }
+      const ready =
+        state === "everyone" &&
+        row?.changedAt &&
+        now().getTime() - row.changedAt.getTime() >= READY_AFTER_DAYS * DAY_MS;
+      return {
+        name,
+        label,
+        covers,
+        area,
+        notReady: notReady ?? null,
+        state,
+        audience: audience.filter((a) => a.switchName === name),
+        reach:
+          state === "some" ? (await listReach(db, name)).length : undefined,
+        changed,
+        everyoneSince: ready ? changed!.on : null,
       };
-    }
-    const ready =
-      state === "everyone" &&
-      row?.changedAt &&
-      now().getTime() - row.changedAt.getTime() >= READY_AFTER_DAYS * DAY_MS;
-    return {
-      name,
-      label,
-      covers,
-      state,
-      audience: audience.filter((a) => a.switchName === name),
-      reach: state === "some" ? (await listReach(db, name)).length : undefined,
-      changed,
-      everyoneSince: ready ? changed!.on : null,
-    };
-  });
+    },
+  );
 }
 
 export type SwitchView = Awaited<ReturnType<typeof loadSwitches>>[number];
 
-/** One switch's changes, newest first. */
-export async function loadChanges(db: Database, name: Feature) {
+/** One switch's changes, or every switch's, newest first. */
+export async function loadChanges(db: Database, name?: Feature) {
   const [log, { timeZone }] = await allIn(db, [
     async () => changeLog(db, name),
     async () => getChapterSettings(db),
   ]);
-  return log.map(({ id, who, what, at }) => ({
+  return log.map(({ id, name, who, what, at }) => ({
     id,
+    name,
     who,
     what,
     when: formatChapterTime(at, timeZone, "MMM d, h:mm a"),

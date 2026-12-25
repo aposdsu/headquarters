@@ -3,7 +3,7 @@ import { z } from "zod";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { admins, featureSwitches, systemGrants } from "../db/schema.ts";
-import { clearSwitchCache } from "../features/check.ts";
+import { clearSwitchCache, defaultState } from "../features/check.ts";
 import { FEATURES, type Feature } from "../features/list.ts";
 import { loadAudience, storeSwitch, type Target } from "../features/store.ts";
 import { loadMemberNames } from "../members/name.ts";
@@ -21,7 +21,11 @@ import {
   defineAction,
   defineSystemAction,
   Forbidden,
+  InvalidInput,
   NotFound,
+  parse,
+  type Action,
+  type ActionOptions,
   type ActionResult,
   type Actor,
   type AuditEntry,
@@ -33,7 +37,7 @@ import {
 
 const ids = z.array(z.uuid()).max(500).default([]);
 
-const input = z
+const change = z
   .object({
     name: z.enum(FEATURES.map((f) => f.name) as [Feature, ...Feature[]]),
     state: z.enum(["off", "some", "everyone"]),
@@ -51,21 +55,37 @@ const input = z
       })
       .optional(),
   })
+  .strict();
+
+type Change = z.output<typeof change>;
+
+const nobodyChosen = (c: Change) =>
+  c.state === "some" &&
+  c.groupIds.length +
+    c.positionIds.length +
+    c.accountTypeIds.length +
+    c.memberIds.length ===
+    0;
+
+const NOBODY = "Choose at least one person, group, position or account type.";
+
+/** One change sent alone, checked for nobody chosen with the field's words. */
+const alone = change.refine((c) => !nobodyChosen(c), NOBODY);
+
+/** Several switches, saved together or not at all. */
+const changes = z
+  .object({ changes: z.array(change).min(1).max(FEATURES.length) })
   .strict()
   .refine(
-    (s) =>
-      s.state !== "some" ||
-      s.groupIds.length +
-        s.positionIds.length +
-        s.accountTypeIds.length +
-        s.memberIds.length >
-        0,
-    "Choose at least one person, group, position or account type.",
+    ({ changes }) =>
+      new Set(changes.map((c) => c.name)).size === changes.length,
+    "Each feature can be changed only once in a save.",
   );
 
 type Saved = { name: Feature; summary: string | null };
 
-const labelOf = (name: Feature) => FEATURES.find((f) => f.name === name)!.label;
+const entryOf = (name: Feature) => FEATURES.find((f) => f.name === name)!;
+const labelOf = (name: Feature) => entryOf(name).label;
 
 const key = (targets: Target[]) =>
   [...new Set(targets.map((t) => `${t.kind}:${t.id}`))].sort().join();
@@ -85,7 +105,7 @@ function choiceMade({ carry, leave }: { carry: string[]; leave: string[] }) {
 
 async function save(
   tx: Database,
-  { name, state, terms: aboutTerms, ...chosen }: z.output<typeof input>,
+  { name, state, terms: aboutTerms, ...chosen }: Change,
   memberId: string | null,
 ): Promise<Saved> {
   const of = (kind: Target["kind"], list: string[]) =>
@@ -101,9 +121,9 @@ async function save(
     .from(featureSwitches)
     .where(eq(featureSwitches.name, name));
   // Saving what's already there records nothing, and keeps the date a switch
-  // has been on for everyone since.
+  // has been on for everyone since. One never saved is at its default.
   if (
-    row?.state === state &&
+    (row?.state ?? defaultState()) === state &&
     (state !== "some" || key(await loadAudience(tx, name)) === key(targets))
   ) {
     return { name, summary: null };
@@ -123,7 +143,33 @@ async function save(
   return { name, summary: `Turned ${labelOf(name)} ${on}` };
 }
 
-function audit(_input: unknown, { name, summary }: Saved): AuditEntry | null {
+/**
+ * Saves each change in turn, in the one transaction. One that can't be saved
+ * undoes them all, and its message names it, keyed by the switch's name.
+ */
+async function saveAll(
+  tx: Database,
+  list: Change[],
+  memberId: string | null,
+): Promise<Saved[]> {
+  const saved: Saved[] = [];
+  for (const c of list) {
+    const { label, notReady } = entryOf(c.name);
+    if (notReady && c.state !== "off") {
+      throw new InvalidInput(c.name, `${label} stays off. ${notReady}`);
+    }
+    if (nobodyChosen(c)) {
+      throw new InvalidInput(
+        c.name,
+        `${label} can't be saved yet: choose at least one person for it, or pick Off or Everyone.`,
+      );
+    }
+    saved.push(await save(tx, c, memberId));
+  }
+  return saved;
+}
+
+function entry({ name, summary }: Saved): AuditEntry | null {
   if (!summary) return null;
   return {
     summary,
@@ -132,6 +178,9 @@ function audit(_input: unknown, { name, summary }: Saved): AuditEntry | null {
     recordName: labelOf(name),
   };
 }
+
+const auditAll = (_input: unknown, saved: Saved[]) =>
+  saved.flatMap((s) => entry(s) ?? []);
 
 /** The server that saved reads the switch again at once; others within a minute. */
 const forgetting =
@@ -142,34 +191,75 @@ const forgetting =
     return result;
   };
 
-export const saveSwitch = forgetting(
+export const saveSwitches = forgetting(
   defineAction({
     name: "feature-switches.change",
-    input,
+    input: changes,
     permission: "any-member",
     // Turning on "Start a new term" can start one, which carries over what last
-    // term's holders had. That's HQ's own work, allowed by whoever turns it on.
-    // Anything else added here that writes them has to be checked.
+    // term's holders had. That's the app's own work, allowed by whoever turns
+    // it on. Anything else added here that writes them has to be checked.
     permissionGiversCheck: false,
     run: async ({ tx, actor, input }) => {
       if (!(await memberChangesSwitches(tx, actor.memberId))) {
         throw new Forbidden();
       }
-      return save(tx, input, actor.memberId);
+      return saveAll(tx, input.changes, actor.memberId);
     },
-    audit,
+    audit: auditAll,
   }),
 );
 
-export const saveSwitchAsSystemAdmin = forgetting(
+export const saveSwitchesAsSystemAdmin = forgetting(
   defineSystemAction({
     name: "feature-switches.change",
-    input,
+    input: changes,
     run: ({ tx, input }) =>
-      keepingAccessInStep(tx, () => save(tx, input, null)),
-    audit,
+      keepingAccessInStep(tx, () => saveAll(tx, input.changes, null)),
+    audit: auditAll,
   }),
 );
+
+/**
+ * One change's answer: what it saved, or, when what was sent is wrong, the
+ * errors by field, as a save of one switch has always answered.
+ */
+function answerFor(
+  result: ActionResult<Saved[]>,
+  input: unknown,
+): ActionResult<Saved> {
+  if (result.ok) return { ...result, data: result.data[0] };
+  if (result.error === "invalid-input" && !result.fieldErrors.terms) {
+    const own = parse(alone, input);
+    if (!own.ok) return own;
+  }
+  return result;
+}
+
+/** One switch, saved the way several are. */
+export async function saveSwitch(
+  db: Database,
+  actor: Actor | null,
+  input: unknown,
+  options?: ActionOptions,
+): Promise<ActionResult<Saved>> {
+  return answerFor(
+    await saveSwitches(db, actor, { changes: [input] }, options),
+    input,
+  );
+}
+
+/** One switch, saved the way several are, as the system admin. */
+export async function saveSwitchAsSystemAdmin(
+  db: Database,
+  input: unknown,
+  options?: ActionOptions,
+): Promise<ActionResult<Saved>> {
+  return answerFor(
+    await saveSwitchesAsSystemAdmin(db, { changes: [input] }, options),
+    input,
+  );
+}
 
 const person = z.object({ memberId: z.uuid() }).strict();
 type Granted = { id: string; name: string; changed: boolean };
@@ -229,33 +319,50 @@ export const removeSwitchChangesAsSystemAdmin = defineSystemAction({
   audit: granted("Stopped them changing feature switches"),
 });
 
-/**
- * Saves a switch for whoever is asking: the system admin, or a member with the
- * grant. When the terms it asks about have changed since they were shown, it
- * answers with them as they are now. Anyone else is refused before anything
- * they sent is read.
- */
-export async function saveSwitchFor(
+type SystemAction<T> = (
   db: Database,
-  who: Actor | "system-admin" | null,
   input: unknown,
-  /** Which system admin, by email, for the audit log. */
-  by?: string,
-): Promise<ActionResult<Saved> & { terms?: SwitchOnTerm[] }> {
-  if (!who) return { ok: false, error: "not-signed-in" };
-  if (
-    who !== "system-admin" &&
-    !(await memberChangesSwitches(db, who.memberId))
-  ) {
-    return { ok: false, error: "forbidden" };
-  }
-  const result =
-    who === "system-admin"
-      ? await saveSwitchAsSystemAdmin(db, input, { by })
-      : await saveSwitch(db, who, input);
-  return !result.ok &&
-    result.error === "invalid-input" &&
-    result.fieldErrors.terms
-    ? { ...result, terms: await termsAtSwitchOn(db) }
-    : result;
-}
+  options?: ActionOptions,
+) => Promise<ActionResult<T>>;
+
+/**
+ * Saves for whoever is asking: the system admin, or a member with the grant.
+ * When the terms it asks about have changed since they were shown, it answers
+ * with them as they are now. Anyone else is refused before anything they sent
+ * is read.
+ */
+const forWhoever =
+  <T>(asMember: Action<T>, asSystemAdmin: SystemAction<T>) =>
+  async (
+    db: Database,
+    who: Actor | "system-admin" | null,
+    input: unknown,
+    /** Which system admin, by email, for the audit log. */
+    by?: string,
+  ): Promise<ActionResult<T> & { terms?: SwitchOnTerm[] }> => {
+    if (!who) return { ok: false, error: "not-signed-in" };
+    if (
+      who !== "system-admin" &&
+      !(await memberChangesSwitches(db, who.memberId))
+    ) {
+      return { ok: false, error: "forbidden" };
+    }
+    const result =
+      who === "system-admin"
+        ? await asSystemAdmin(db, input, { by })
+        : await asMember(db, who, input);
+    return !result.ok &&
+      result.error === "invalid-input" &&
+      result.fieldErrors.terms
+      ? { ...result, terms: await termsAtSwitchOn(db) }
+      : result;
+  };
+
+/** One switch. */
+export const saveSwitchFor = forWhoever(saveSwitch, saveSwitchAsSystemAdmin);
+
+/** Several switches, all of them or none. */
+export const saveSwitchesFor = forWhoever(
+  saveSwitches,
+  saveSwitchesAsSystemAdmin,
+);

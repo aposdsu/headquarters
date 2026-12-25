@@ -4,19 +4,29 @@
 //
 // The interface these tests build to, in server/actions/feature-switches.ts:
 //
-//   saveSwitch(db, { memberId }, input)   for an admin the system admin gave
-//       "Change feature switches"; anyone else is refused.
-//   saveSwitchAsSystemAdmin(db, input)    the same change for the system admin
-//       login (defineSystemAction).
-//     input: { name, state: "off" | "some" | "everyone", groupIds?,
-//              positionIds?, accountTypeIds?, memberIds? }
-//     "some" with nobody chosen is { ok: false, error: "invalid-input" }.
-//     One audit entry: action "feature-switches.change", recordType
-//     "feature-switch", recordId the switch's name.
-//   allowSwitchChangesAsSystemAdmin(db, { memberId }) and
-//   removeSwitchChangesAsSystemAdmin(db, { memberId })
-//       give and take "Change feature switches" (a row in system_grants). Only
-//       an admin can be given it.
+//   saveSwitchesFor(db, who, input, by?)   saves several switches in one
+//       transaction, all or none, for the system admin ("system-admin"), or an
+//       admin the system admin gave "Change feature switches" ({ memberId });
+//       anyone else is refused ("forbidden", or "not-signed-in" for null) and
+//       nothing is read from the input.
+//     input: { changes: Change[] } (1 to 100)
+//     Change: { name, state: "off" | "some" | "everyone", groupIds?,
+//               positionIds?, accountTypeIds?, memberIds?, terms? }, the same
+//               shape saveSwitch takes today. "terms" is the answer to Start a
+//               new term's question and is read only for that switch.
+//     ok: { ok: true, data: { saved: { name, summary: string | null }[] } }
+//     refused: { ok: false, error: "invalid-input", fieldErrors } where the
+//       messages name the feature's label; when the terms question is stale,
+//       fieldErrors.terms is set and `terms` is the latest list, as
+//       saveSwitchFor answers today.
+//     One audit entry per switch that really changed (action
+//     "feature-switches.change", recordType "feature-switch", recordId the
+//     switch's name). A switch saved the way it already is, including one with
+//     no row saved as "off", writes no row and no entry.
+//   A switch entry in server/features/entries/*.ts may carry
+//       notReady: "<why>"   (FEATURES then has it too). The server refuses
+//       "some" and "everyone" for it, naming its label, and still accepts
+//       "off".
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 async function load(specifier: string): Promise<any> {
@@ -207,6 +217,7 @@ describe("saving a switch", () => {
     // Someone else stays an admin, so removing this one is allowed.
     await w.admin();
     const plain = await w.member();
+    await w.insert(w.s.featureSwitches, { name: FEATURE, state: "off" });
     const change = (state: string) =>
       w.actions.saveSwitch(
         w.db,
@@ -247,5 +258,252 @@ describe("saving a switch", () => {
     ).toMatchObject({ ok: true });
     expect((await change("off")).ok).toBe(false);
     expect(await w.audits()).toHaveLength(1);
+  });
+});
+
+describe("saving several switches together", () => {
+  // Outside production a switch with no row is already Everyone, so only
+  // Off is a change for one that was never stored.
+  const A = "calendar-reading";
+  const B = "roster";
+  const C = "audit-log";
+  const everyone = (name: string) => ({ name, state: "everyone" });
+
+  it("Confirm several switches saved together all change, and each has its own audit entry", async () => {
+    process.env.VERCEL_ENV = "production";
+    const w = await world();
+    const member = await w.member();
+    await w.insert(w.s.featureSwitches, { name: A, state: "off" });
+    const result = await w.actions.saveSwitchesFor(w.db, "system-admin", {
+      changes: [everyone(A), everyone(B), { name: C, state: "off" }],
+    });
+    expect(result).toMatchObject({ ok: true });
+    const rows = (await w.db.select().from(w.s.featureSwitches)) as any[];
+    const state = (n: string) => rows.find((r) => r.name === n)?.state;
+    expect(state(A)).toBe("everyone");
+    expect(state(B)).toBe("everyone");
+    expect(state(C)).toBeUndefined();
+    w.clock.pinClock(new Date(Date.parse(PINNED) + 61_000));
+    expect(await w.sees(member.id)).toBe(true);
+
+    const audits = await w.audits();
+    // In production C was never stored, so it was already off.
+    expect(audits.map((a: any) => a.recordId).sort()).toEqual([A, B].sort());
+    for (const a of audits) {
+      expect(a).toMatchObject({ recordType: "feature-switch" });
+    }
+  });
+
+  it("Confirm when one can't be saved none change, nothing is written to the audit log, and the message names it", async () => {
+    const w = await world();
+    await w.insert(w.s.featureSwitches, { name: A, state: "off" });
+    const before = await w.stored();
+    const result = await w.actions.saveSwitchesFor(w.db, "system-admin", {
+      changes: [
+        everyone(A),
+        { name: B, state: "some", groupIds: [] },
+        everyone(C),
+      ],
+    });
+    expect(result).toMatchObject({ ok: false, error: "invalid-input" });
+    const { FEATURES } = await load("@root/server/features/list.ts");
+    const label = FEATURES.find((f: any) => f.name === B).label;
+    expect(JSON.stringify(result.fieldErrors)).toContain(label);
+    expect(await w.stored()).toBe(before);
+  });
+
+  it("Confirm a switch saved the way it already is adds no audit entry, and a never-stored one saved as its default adds none either", async () => {
+    // In production a never-stored switch is Off.
+    process.env.VERCEL_ENV = "production";
+    const w = await world();
+    await w.insert(w.s.featureSwitches, { name: A, state: "everyone" });
+    const first = await w.actions.saveSwitchesFor(w.db, "system-admin", {
+      changes: [everyone(A), { name: B, state: "off" }],
+    });
+    expect(first).toMatchObject({ ok: true });
+    expect(await w.audits()).toHaveLength(0);
+
+    const second = await w.actions.saveSwitchesFor(w.db, "system-admin", {
+      changes: [everyone(A), { name: B, state: "off" }, everyone(C)],
+    });
+    expect(second).toMatchObject({ ok: true });
+    const audits = await w.audits();
+    expect(audits).toHaveLength(1);
+    expect(audits[0].recordId).toBe(C);
+  });
+
+  it("Confirm outside production a never-stored switch saved as Everyone adds no row or audit entry, and saved as Off does", async () => {
+    const w = await world();
+    const first = await w.actions.saveSwitchesFor(w.db, "system-admin", {
+      changes: [everyone(B)],
+    });
+    expect(first).toMatchObject({ ok: true });
+    expect(await w.audits()).toHaveLength(0);
+    expect(await w.db.select().from(w.s.featureSwitches)).toHaveLength(0);
+
+    await w.actions.saveSwitchesFor(w.db, "system-admin", {
+      changes: [{ name: B, state: "off" }],
+    });
+    const audits = await w.audits();
+    expect(audits).toHaveLength(1);
+    expect(audits[0].recordId).toBe(B);
+  });
+
+  it("Confirm saving Some people with the same people it already has adds no audit entry", async () => {
+    const w = await world();
+    const m = await w.member();
+    const some = { name: A, state: "some", memberIds: [m.id] };
+    await w.actions.saveSwitchesFor(w.db, "system-admin", { changes: [some] });
+    expect(await w.audits()).toHaveLength(1);
+    await w.actions.saveSwitchesFor(w.db, "system-admin", { changes: [some] });
+    expect(await w.audits()).toHaveLength(1);
+  });
+
+  it("Confirm an admin given Change feature switches can save several, and an admin without it, a member and nobody can't, with nothing changed", async () => {
+    const w = await world();
+    const granted = await w.admin();
+    const plain = await w.admin();
+    const member = await w.member();
+    await w.actions.allowSwitchChangesAsSystemAdmin(w.db, {
+      memberId: granted.id,
+    });
+    await w.insert(w.s.featureSwitches, { name: A, state: "off" });
+    await w.insert(w.s.featureSwitches, { name: B, state: "off" });
+    const input = { changes: [everyone(A), everyone(B)] };
+    const before = await w.stored();
+    for (const who of [{ memberId: plain.id }, { memberId: member.id }]) {
+      const result = await w.actions.saveSwitchesFor(w.db, who, input);
+      expect(result).toMatchObject({ ok: false, error: "forbidden" });
+    }
+    expect(await w.actions.saveSwitchesFor(w.db, null, input)).toMatchObject({
+      ok: false,
+      error: "not-signed-in",
+    });
+    expect(await w.stored()).toBe(before);
+
+    expect(
+      await w.actions.saveSwitchesFor(w.db, { memberId: granted.id }, input),
+    ).toMatchObject({ ok: true });
+    const audits = await w.audits();
+    expect(audits).toHaveLength(2);
+    for (const a of audits) expect(a.actorMemberId).toBe(granted.id);
+  });
+
+  it("Confirm a switch name outside the list, or an empty list of changes, is refused and changes nothing", async () => {
+    const w = await world();
+    const before = await w.stored();
+    for (const changes of [[], [everyone(A), everyone("not-a-feature")]]) {
+      const result = await w.actions.saveSwitchesFor(w.db, "system-admin", {
+        changes,
+      });
+      expect(result).toMatchObject({ ok: false, error: "invalid-input" });
+    }
+    expect(await w.stored()).toBe(before);
+  });
+});
+
+describe("a feature that isn't ready", () => {
+  async function notReadyFeature() {
+    const { FEATURES } = await load("@root/server/features/list.ts");
+    return FEATURES.find((f: any) => f.notReady) as
+      { name: string; label: string; notReady: string } | undefined;
+  }
+
+  it("Confirm at least one switch is marked not ready in the code, with its reason", async () => {
+    const feature = await notReadyFeature();
+    expect(feature, "a switch with notReady set").toBeTruthy();
+    expect(typeof feature!.notReady).toBe("string");
+    expect(feature!.notReady.length).toBeGreaterThan(10);
+  });
+
+  it("Confirm Some people and Everyone are refused for it with its name in the message, the rest don't save, and Off is accepted", async () => {
+    const w = await world();
+    const feature = (await notReadyFeature())!;
+    const m = await w.member();
+    const before = await w.stored();
+    for (const change of [
+      { name: feature.name, state: "everyone" },
+      { name: feature.name, state: "some", memberIds: [m.id] },
+    ]) {
+      const result = await w.actions.saveSwitchesFor(w.db, "system-admin", {
+        changes: [{ name: "roster", state: "everyone" }, change],
+      });
+      expect(result).toMatchObject({ ok: false, error: "invalid-input" });
+      expect(JSON.stringify(result.fieldErrors)).toContain(feature.label);
+    }
+    expect(await w.stored()).toBe(before);
+
+    const off = await w.actions.saveSwitchesFor(w.db, "system-admin", {
+      changes: [
+        { name: "roster", state: "everyone" },
+        { name: feature.name, state: "off" },
+      ],
+    });
+    expect(off).toMatchObject({ ok: true });
+  });
+
+  it("Confirm the three descriptions that said HQ say the app", async () => {
+    const { FEATURES } = await load("@root/server/features/list.ts");
+    for (const name of [
+      "notifications",
+      "push-notifications",
+      "google-calendars",
+    ]) {
+      const covers = FEATURES.find((f: any) => f.name === name).covers;
+      expect(covers, name).not.toMatch(/\bHQ\b/);
+      expect(covers, name).toMatch(/\bthe app\b/i);
+    }
+  });
+});
+
+describe("Start a new term saved with other switches", () => {
+  it("Confirm its terms question is still answered when it is saved with others, and a stale answer saves none of them", async () => {
+    const w = await world();
+    await w.insert(w.s.terms, {
+      name: "Fall 2027",
+      startsOn: "2027-08-23",
+      endsOn: "2027-12-17",
+    });
+    for (const name of ["roster", "start-a-term"]) {
+      await w.insert(w.s.featureSwitches, { name, state: "off" });
+    }
+    const before = await w.stored();
+    const stale = await w.actions.saveSwitchesFor(w.db, "system-admin", {
+      changes: [
+        { name: "roster", state: "everyone" },
+        {
+          name: "start-a-term",
+          state: "everyone",
+          terms: { carry: [], leave: [] },
+        },
+      ],
+    });
+    expect(stale).toMatchObject({ ok: false, error: "invalid-input" });
+    expect(stale.fieldErrors.terms).toBeTruthy();
+    expect(Array.isArray(stale.terms)).toBe(true);
+    expect(await w.stored()).toBe(before);
+
+    const fall = ((await w.db.select().from(w.s.terms)) as any[]).find(
+      (t) => t.name === "Fall 2027",
+    );
+    const ok = await w.actions.saveSwitchesFor(w.db, "system-admin", {
+      changes: [
+        { name: "roster", state: "everyone" },
+        {
+          name: "start-a-term",
+          state: "everyone",
+          terms: { carry: [], leave: [fall.id] },
+        },
+      ],
+    });
+    expect(ok).toMatchObject({ ok: true });
+    const starts = (await w.db.select().from(w.s.termStarts)) as any[];
+    expect(starts.find((t) => t.termId === fall.id)).toMatchObject({
+      leftAloneBecause: "chosen",
+    });
+    expect((await w.audits()).map((a: any) => a.recordId).sort()).toEqual([
+      "roster",
+      "start-a-term",
+    ]);
   });
 });
