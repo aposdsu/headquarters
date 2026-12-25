@@ -20,11 +20,13 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /settings/account/password/actions.setFirstPassword | The member themself, while they have none |
 | /settings/google-calendar/actions.connectGoogleCalendar | Everyone signed in |
 | /system/admins/actions.allowSwitches | System admin |
+| /system/admins/actions.allowSystemPage | System admin |
 | /system/admins/actions.dropAdmin | System admin |
 | /system/admins/actions.forceReset | System admin |
 | /system/admins/actions.makeAdmin | System admin |
 | /system/admins/actions.resetTwoStep | System admin |
 | /system/admins/actions.stopSwitches | System admin |
+| /system/admins/actions.stopSystemPage | System admin |
 | /system/error-check/actions.throwInAction | System admin |
 | /system/feature-switches/actions.save | The system admin, and an admin they let change feature switches |
 | /system/files/actions.deleteFiles | System admin |
@@ -249,8 +251,6 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | family-tree.setLittles | Edit the family tree |
 | family-tree.setWhatPnmsSee | Manage families |
 | family-tree.updateFamily | Manage families |
-| feature-switches.allowSwitchChangesAsSystemAdmin | System admin |
-| feature-switches.removeSwitchChangesAsSystemAdmin | System admin |
 | feature-switches.saveSwitch | An admin the system admin lets change feature switches |
 | feature-switches.saveSwitchAsSystemAdmin | System admin |
 | files.confirmUpload | The member who uploaded it |
@@ -426,6 +426,10 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | store.setVenmoAccount | Change chapter settings |
 | store.updateStoreItem | Manage the store |
 | stored-files.deleteRecords | System admin |
+| system-grants.allowSwitchChangesAsSystemAdmin | System admin |
+| system-grants.allowSystemPageAsSystemAdmin | System admin |
+| system-grants.removeSwitchChangesAsSystemAdmin | System admin |
+| system-grants.removeSystemPageAsSystemAdmin | System admin |
 | tasks.approveSubmission | Approve form answers |
 | tasks.countAudience | Create tasks |
 | tasks.createTask | Create tasks |
