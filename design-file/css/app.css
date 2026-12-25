@@ -3640,3 +3640,16 @@
 /* Menu items sit 4px apart in every menu, so the current item's background and the hovered one's never touch. */
 .app-ui .sb-group .nav-item + .nav-item, .app-ui .sb-foot .nav-item + .nav-item, .app-ui .drawer .nav-item + .nav-item, .app-ui .sbm-item + .sbm-item, .app-ui .more-list .menu-item + .menu-item { margin-top: 4px; }
 .app-ui .rail-item.rail-foot { margin-top: auto; } /* Help sits at the foot of the system admin's rail */
+
+/* A menu item with pages under it: the name and the arrow are separate targets; its pages sit 24px in, under the name. */
+.app-ui .nav-tree { position: relative; }
+.app-ui .nav-tree .nav-item { padding-right: 40px; }
+.app-ui .nav-tog { position: absolute; right: 0; top: 0; width: 32px; height: 100%; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--fg-muted); cursor: pointer; }
+.app-ui .nav-tog:hover { background: var(--control-hover); color: var(--fg-default); }
+.app-ui .nav-tog:focus-visible { outline: 2px solid var(--accent-emphasis, #0969da); outline-offset: -2px; }
+.app-ui .drawer .nav-tog { width: 44px; }
+.app-ui .drawer .nav-tree .nav-item { padding-right: 52px; }
+.app-ui .nav-kids { padding-left: 24px; margin-top: 4px; }
+.app-ui .nav-kids .nav-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-ui .nav-kids .nav-item .i { flex: none; }
+.app-ui .sb-group .nav-tree + .nav-item, .app-ui .nav-kids + .nav-item, .app-ui .nav-item + .nav-tree { margin-top: 4px; }

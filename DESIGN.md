@@ -752,7 +752,7 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
 - No bottom bar and no sticky action bar. Primary actions sit in the page header or the detail page's right column.
 
 **The system admin login** (redesigned 2026-12-25 with the system admin's pages: System admin)
-- The system admin isn't a chapter member, so its login has its own menu of seven pages: System (`gauge`), Services (`server`), Feature switches (`toggle-right`), Admins (`shield`), System admins (`key-round`), Logs (`scroll-text`) and Settings (`settings`). The order is the area's purpose (System admin › What the area is for): find what's broken, see whose fault it is, turn a broken feature off, then people, the record, and settings. There can be several system admins; where this file says "the system admin", it means any of them.
+- The system admin isn't a chapter member, so its login has its own menu of seven pages: System (`gauge`), Services (`server`, which opens to list each service; see System admin › Services in the menu), Feature switches (`toggle-right`), Admins (`shield`), System admins (`key-round`), Logs (`scroll-text`) and Settings (`settings`). The order is the area's purpose (System admin › What the area is for): find what's broken, see whose fault it is, turn a broken feature off, then people, the record, and settings. There can be several system admins; where this file says "the system admin", it means any of them.
 - **Desktop:** the seven in the sidebar, 4px apart. At the bottom, Help (`circle-help`), a divider, then the account button: the person's avatar and name ("Morgan Ellis") with `chevrons-up-down`, built as a member's. The mini strip has Help and the avatar alone.
 - **Tablet:** the seven in the rail. "System admins" and "Feature switches" are wider than the rail's 96px, so each takes two lines, centred, in a 76px item, with the same space above and below as the 64px ones. Help at the rail's foot. The account button is the avatar on the right of the app bar, as a member's, with no bell or Search beside it.
 - **Phone:** a five-tab bottom bar with the same icons and names: System, Services, Feature switches, Logs and Settings. A bar holds five, and these are what someone needs away from a computer: what's wrong, whose fault it is, turning a feature off, and what went wrong or changed. Admins and System admins are in the drawer, never in Settings, since they aren't settings. The app bar is a member's: the menu button, the app's mark in the middle, and the person's avatar on the right, which opens the account menu. The menu button opens the drawer with the seven, then Help, Your account and Sign out.
@@ -1515,7 +1515,7 @@ The checklist walks a new chapter's admins through setup. Each step links to the
 
 **System page**
 - **Shell:** the system admin login's (see The shell).
-- **Header:** the page title "System", with "Checked at 9:41 AM. Last backup 6 hours ago." in small `fg-muted` under it, and a default "Refresh" (`rotate-ccw`; phones, the icon button) on the right. It rechecks the whole page, problems included, so it's in the page's header, never among the boxes. It's there for one moment: someone has just fixed a problem at the service and wants to see it clear. The page checks when it opens and when the button is pressed, never on a timer, so it never wakes the database by itself. While checking, the button says "Refreshing…" and is disabled; then the time changes, and a screen reader hears it. Then the summary (System page: email, jobs, storage and Google › Problems).
+- **Header:** the page title "System", with "Checked at 9:41 AM. Last backup 6 hours ago." in small `fg-muted` under it, and a default "Refresh" (`rotate-ccw`; phones, the icon button) on the right. It rechecks the whole page, problems included, so it's in the page's header, never among the boxes. It's there for one moment: someone has just fixed a problem at the service and wants to see it clear. The page checks by itself every time it's opened (Services › Rules for both), and again when the button is pressed. While checking, the line says "Checking now.", and the button says "Refreshing…" and is disabled; then the time changes, and a screen reader hears it. Then the summary (System page: email, jobs, storage and Google › Problems).
 - **Get started** (a new copy of the app), under the header, above Limits: a box "Get started", aside "0 of 4 done" in small `fg-muted`, with four link rows in this order, each with its icon, its number and name in item title type, and a line in small `fg-muted`:
   1. "Give the app its name and logo" (`image`), "Members see it in the menu, on the sign-in page and in emails." Opens Settings › Name and logo.
   2. "Invite the first admin" (`shield`), "An admin sets up the chapter: its terms, members and permissions." Opens Admins.
@@ -3385,7 +3385,7 @@ Designed 2026-12-04, rebuilt 2026-12-25: the page answers three questions in the
 - A meter appears only once its service is built (brief), so the list grows row by row.
 
 **Don't**
-- Don't read these counts in the background or on a timer. The page reads them when it opens and on "Refresh".
+- Don't read these counts in the background or on a timer. The page reads them every time it's opened and on "Refresh".
 - Don't color a meter green because it's low. Using something isn't good or bad.
 
 ### Stored files (system admin)
@@ -3574,6 +3574,14 @@ A part that answers none of these is left out. A new part says in this file whic
 - **Tablets and phones:** boxes of rows (Running the app; Domain, files and messages; Google; Code and errors): the name, the number, what it does, and a label only when something is wrong.
 - **Status:** "Working" in plain `fg-muted`; "Problem", an attention label, when the service's own status page reports one; "Didn't answer", a danger label, when it didn't answer us. Only trouble has a color.
 
+**Services in the menu** (Kingsley, 2026-12-25): Services opens to show every service under it, so one is a press away from any page.
+- **The name opens the Services page; the arrow at the row's right end** (`chevron-right`, `chevron-down` when open) shows or hides the list. They're separate targets, so looking at the list never leaves the page you're on. The arrow is a 32px button (44px in the drawer) with `aria-expanded`, labelled "Show each of the services" or "Hide each of the services".
+- **The list:** a nav item for each service, 24px in, in the Services page's order, each with its own logo at 16px. A long name is cut short with an ellipsis.
+- **The logos are one color,** `fg-muted`, and `fg-default` on the current page, like every icon in the menu: ten brand colors would shout over the pages that matter and some vanish in dark mode. They're Simple Icons' shapes, kept as files in the app. The domain has no logo, so it's `globe`; Google Workspace has Google's G. The Services table shows the same logo before each name.
+- **Open or closed:** open the first time someone is on Services or a service's page, closed elsewhere. Once they press the arrow, their choice is kept in that browser, as the collapsed sidebar is.
+- **The current page** is the service. While the list is closed, Services is marked instead.
+- **Where:** the desktop sidebar and the phone's drawer. The collapsed strip, the tablet's rail and the phone's bar have no room for a list, so Services there opens the page.
+
 **A service's page** (`/system/services/neon`; back "Services"): the detail page, two columns on desktop.
 - **Header:** its name, what it does for the app, when it was checked, and "Refresh".
 - **Left: "Usage",** each number against its limit with a bar, or alone when it has none; then **what it did lately** under the service's own word (Vercel "Deployments", Neon "Operations", QStash "Deliveries", Cloudflare "Account changes", GitHub "Runs"), newest first, with a label only on what failed.
@@ -3588,7 +3596,11 @@ A part that answers none of these is left out. A new part says in this file whic
 
 **Rules for both**
 - **Read only.** Nothing here changes a service, and each key can only read wherever the service offers that. A stolen system admin login must not be able to switch off the database.
-- **Read when the page opens and on Refresh,** never on a timer, and kept for 5 minutes, so looking doesn't use up the limits it shows or wake the database.
+- **Fresh on every visit** (Kingsley, 2026-12-25). Opening System, Services or a service's page reads that page's services again, with nothing to press, and so does coming back to the tab after more than a minute away. A page reads only the services it shows.
+  - **The last numbers show at once,** with "Checking now." where the time goes, and each is replaced as its service answers. Nothing goes blank, moves or waits for the slowest one.
+  - **Refresh stays** for someone already on the page who has just fixed something.
+  - **Not on a timer.** A page left open all day would use up the limits it's showing.
+  - **The one exception:** a service read in the last 30 seconds isn't asked again by a visit, so pressing through the menu doesn't use up its limit. Refresh always asks.
 - **No service's own dashboard is embedded.** PostHog's can be, but on the free plan its link opens for anyone who has it, and ten different-looking frames answer nothing at a glance.
 - A service added to the app gets its row and page here in the same change. The code's address comes from the app's settings, since each chapter runs its own copy.
 

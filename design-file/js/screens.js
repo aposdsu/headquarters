@@ -89,7 +89,15 @@ window.SCR = (function () {
   function officerNav(ctx) { var h = hiddenKeys(ctx), list = byOrder(OFFICER_NAV, ctx.menu && ctx.menu.oorder).concat(msgsOn(ctx) ? [['msg-reports', 'Message reports', 'flag']] : []).filter(function (t) { return h.indexOf(t[0]) < 0; }); return ctx.role === 'money-only' ? list.filter(function (t) { return t[0] === 'money'; }) : ctx.role === 'admin-only' ? list.filter(function (t) { return t[0] === 'members' || t[0] === 'groups'; }) : list; }
   // The Setup checklist comes first in the Admin group while setup is going on, and moves to the end once it's finished.
   function adminNav(ctx) { return ctx.inSetup ? ADMIN_NAV : ADMIN_NAV.slice(1).concat([ADMIN_NAV[0]]); }
+  // An item with pages under it (t[4] {open, act, items, cur}): the name opens its page, the arrow shows or hides the list.
+  // Closed, the item itself is marked for a page inside it, so there's always one marked.
+  function navTree(t, cur, one) {
+    var k = t[4], here = k.cur && k.open ? '' : cur;
+    return '<div class="nav-tree">' + one(t.slice(0, 4), here) + '<button type="button" class="nav-tog" data-act="' + k.act + '" aria-expanded="' + !!k.open + '" aria-label="' + (k.open ? 'Hide ' : 'Show ') + 'each of the ' + t[1].toLowerCase() + '">' + I(k.open ? 'chevron-down' : 'chevron-right', 16) + '</button></div>' +
+      (k.open ? '<div class="nav-kids" role="group" aria-label="' + t[1] + '">' + k.items.map(function (x) { return one(x, k.cur); }).join('') + '</div>' : '');
+  }
   function navItem(t, cur) {
+    if (t[4]) return navTree(t, cur, navItem);
     return '<a href="#" class="nav-item' + (t[0] === cur ? ' cur' : '') + '" data-go="' + t[0] + '"' + (t[0] === cur ? ' aria-current="page"' : '') + '>' + I(t[2], 16) + '<span>' + t[1] + '</span>' + (t[3] ? U.counter(t[3]) : '') + '</a>';
   }
   // Desktop (DESIGN.md › The shell › Desktop): everything about the member lives in the sidebar. The top row holds the
@@ -1339,7 +1347,7 @@ window.SCR = (function () {
   // Phones: the menu drawer (Kingsley, 2026-12-09), the desktop sidebar's contents in a panel from the left. Its header carries the app's
   // name (the app bar shows only the mark), then Search, then every page by group with the current one marked, then the account items.
   function drawer(ctx, p) {
-    var cur = navKey(p.nav || ''), it = function (t) { return '<a href="#" class="nav-item' + (t[0] === cur ? ' cur' : '') + '" data-go="' + t[0] + '"' + (t[0] === cur ? ' aria-current="page"' : '') + '>' + I(t[2], 16) + '<span>' + t[1] + '</span>' + (t[3] ? U.counter(t[3]) : '') + '</a>'; };
+    var cur = navKey(p.nav || ''), it = function (t, c) { if (t[4]) return navTree(t, cur, it); c = typeof c === 'string' ? c : cur; return '<a href="#" class="nav-item' + (t[0] === c ? ' cur' : '') + '" data-go="' + t[0] + '"' + (t[0] === c ? ' aria-current="page"' : '') + '>' + I(t[2], 16) + '<span>' + t[1] + '</span>' + (t[3] ? U.counter(t[3]) : '') + '</a>'; };
     var grp = function (h, list) { return list.length ? '<div class="sb-group">' + (h ? '<div class="gh">' + h + '</div>' : '') + list.map(it).join('') + '</div>' : ''; };
     var body = p.sys ? grp('', p.sysNav || SYS_NAV) : grp('', memberNav(ctx)) + grp('Chapter', chapterNav(ctx)) + (showOfficer(ctx) ? grp('Officer', officerNav(ctx)) : '') + (showAdmin(ctx) ? grp('Admin', adminNav(ctx)) : '') +
       grp('Links', D.links.map(function (l, i) { return ['link' + i, l, 'external-link']; }));
