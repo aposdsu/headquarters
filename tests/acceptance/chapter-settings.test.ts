@@ -132,9 +132,9 @@ describe("Defaults", () => {
       "@root/server/chapter-settings.ts",
     );
     expect(CHAPTER_SETTING_DEFAULTS.appName).toBe("Chapter App");
-    expect(
-      appName({ ...CHAPTER_SETTING_DEFAULTS, appName: "Delta Hub" }),
-    ).toBe("Delta Hub");
+    expect(appName({ ...CHAPTER_SETTING_DEFAULTS, appName: "Delta Hub" })).toBe(
+      "Delta Hub",
+    );
     expect(appName(CHAPTER_SETTING_DEFAULTS)).toBe("Chapter App");
   });
 

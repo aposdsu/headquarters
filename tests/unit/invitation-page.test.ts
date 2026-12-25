@@ -9,6 +9,9 @@ const read = vi.hoisted(() => vi.fn<() => Promise<InvitationLink>>());
 vi.mock("next/server", () => ({ connection: async () => {} }));
 vi.mock("next/navigation", () => ({ notFound: () => {} }));
 vi.mock("@/server/db", () => ({ getDb: () => ({}) }));
+vi.mock("@/server/app-icons", () => ({
+  appLook: async () => ({ name: "Chapter App" }),
+}));
 vi.mock("@/server/onboarding", () => ({ invitationsOpen: async () => true }));
 vi.mock("@/server/invitations", () => ({ readInvitationLink: read }));
 // Its server action reaches the database.

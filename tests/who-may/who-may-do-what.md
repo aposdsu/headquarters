@@ -31,8 +31,10 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /system/settings/actions.saveAdvisor | System admin |
 | /system/settings/actions.saveAlert | System admin |
 | /system/settings/actions.saveMessages | System admin |
+| /system/settings/actions.saveNameAndLogoSettings | System admin |
 | /system/settings/actions.saveUploadFolder | System admin |
 | /system/settings/actions.saveUploads | System admin |
+| /system/settings/actions.startNameAndLogoUpload | System admin |
 | /system/settings/two-step/actions.saveTwoStep | System admin |
 | /system/system-admins/actions.add | System admin |
 | /system/system-admins/actions.remove | System admin |
@@ -332,6 +334,8 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | message-reports.turnOnSending | The executive board and admins, never for themselves |
 | message-settings.saveMessageSettings | System admin |
 | messages.start | Everyone signed in |
+| name-and-logo.saveNameAndLogo | System admin |
+| name-and-logo.startSystemLogoUpload | System admin |
 | notification-settings.setNotificationChoice | Everyone signed in |
 | notifications.actOnNotification | The member it was sent to |
 | notifications.markNotificationsRead | The member they were sent to |

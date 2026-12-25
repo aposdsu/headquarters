@@ -16,7 +16,6 @@ export function AuthScreen({
   heading,
   line,
   icon,
-  mark,
   children,
 }: {
   heading: ReactNode;
@@ -24,8 +23,6 @@ export function AuthScreen({
   line?: ReactNode;
   /** A result's 48px icon, in place of the logo mark. */
   icon?: ReactNode;
-  /** The logo mark, where the page reads the saved one (SavedMark). */
-  mark?: ReactNode;
   children?: ReactNode;
 }) {
   return (
@@ -36,7 +33,7 @@ export function AuthScreen({
             {icon}
           </span>
         ) : (
-          (mark ?? <PageMark className="mx-auto block size-12" />)
+          <PageMark className="mx-auto block size-12" />
         )}
         <h1
           id="page-title"

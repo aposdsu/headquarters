@@ -20,7 +20,7 @@ export const CLOSE_TASK_TO = [
 ] as const;
 
 export type ChapterSettings = {
-  /** The chapter's short name, as in "APO's app" in an invitation. */
+  /** The chapter's short name, as in "[name]'s app" in an invitation. */
   name: string;
   /**
    * The app's whole name, as members see it: in the menu, on the sign-in

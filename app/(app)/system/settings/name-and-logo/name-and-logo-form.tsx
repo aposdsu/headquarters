@@ -269,7 +269,7 @@ function PreviewTile({
             <img src={logoUrl} alt="" className="size-14 object-contain" />
           ) : (
             <span
-              className="text-[34px] leading-none font-semibold"
+              className="text-[2.125rem] leading-none font-semibold"
               style={{ color: onChapterColor(color) }}
             >
               {markLetter(name)}
