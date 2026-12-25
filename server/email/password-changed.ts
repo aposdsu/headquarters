@@ -187,10 +187,7 @@ export function sendPasswordChangedEmail(
       ? {
           what: `${happened}${first ? signsIn : ""} If that wasn't you, reset it now:`,
           link: appUrl("/forgot-password"),
-          after: [
-            NO_LINK_EMAIL,
-            ...(connectAgain ? [connectAgain] : []),
-          ],
+          after: [NO_LINK_EMAIL, ...(connectAgain ? [connectAgain] : [])],
         }
       : // The system admin's login has no name, and only the recovery command
         // gives it a new password.
