@@ -126,10 +126,15 @@ describe("Feature switches are the same list as before", () => {
     ];
     const now = plain(FEATURES)
       .filter((f: { name: string }) => !added.includes(f.name))
-      .map(({ area, notReady, ...rest }: any) => rest);
+      .map((f: Record<string, unknown>) => {
+        const rest = { ...f };
+        delete rest.area;
+        delete rest.notReady;
+        return rest;
+      });
     const byName = (a: { name: string }, b: { name: string }) =>
       a.name.localeCompare(b.name);
-    const then = before.features.map((f: any) =>
+    const then = before.features.map((f: { name: string; covers: string }) =>
       reworded.includes(f.name)
         ? { ...f, covers: f.covers.replace(/\bHQ\b/g, "the app") }
         : f,
@@ -159,7 +164,12 @@ describe("Feature switches are the same list as before", () => {
       .filter((f) => f.signedOut)
       .map((f) => f.name);
     expect([...signedOut].sort()).toEqual(
-      ["force-password-reset", "two-step-sign-in", "invitations", "check-in"].sort(),
+      [
+        "force-password-reset",
+        "two-step-sign-in",
+        "invitations",
+        "check-in",
+      ].sort(),
     );
     for (const name of signedOut) expect(reachedSignedOut(name)).toBe(true);
     expect(reachedSignedOut("audit-log")).toBe(false);
