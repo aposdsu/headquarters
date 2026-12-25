@@ -12,7 +12,8 @@ const doc = readFileSync(
 function stage4Steps(): string[] {
   const start = doc.indexOf("### Stage 4: one squash before launch");
   expect(start, "build-plan.md has the Stage 4 section").toBeGreaterThanOrEqual(0);
-  const rest = doc.slice(start + 1);
+  const eol = doc.indexOf("\n", start);
+  const rest = eol < 0 ? "" : doc.slice(eol + 1);
   const next = rest.search(/^#{2,3} /m);
   const section = next < 0 ? rest : rest.slice(0, next);
   return section.split("\n").filter((l) => /^\d+\.\s/.test(l));
