@@ -364,7 +364,7 @@ it("tells the old address when an invitation that went out moves", async () => {
   })({ payload: row!.payload, db: t.db, step: async (_n, run) => run() });
   expect(sent).toHaveLength(1);
   expect(sent[0]!.to.address.toLowerCase()).toBe("pat@example.test");
-  expect(sent[0]!.text).toContain("admin Lee changed the address");
+  expect(sent[0]!.text).toContain("admin Lee changed where your invitation");
   expect(sent[0]!.text).not.toContain("elsewhere@example.test");
 });
 
