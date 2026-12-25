@@ -1418,7 +1418,7 @@
 .app-ui .ad-p { margin-bottom: 12px; }
 .app-ui .ad-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 16px 0; }
 .app-ui.sz-desktop .ad-filters .inp { height: 32px; }
-.app-ui .ad-f1 { width: 240px; } .app-ui .ad-f2 { width: 200px; } .app-ui .ad-f3 { width: 160px; }
+.app-ui .ad-f0 { flex: 1 1 220px; max-width: 320px; } .app-ui .ad-f1 { width: 180px; } .app-ui .ad-f2 { width: 160px; } .app-ui .ad-f3 { width: 150px; }
 .app-ui .ad-filters + .chips { margin: -4px 0 16px; }
 .app-ui .ad-audit td { vertical-align: top; padding-top: 12px; padding-bottom: 12px; height: auto; }
 .app-ui .ad-audit .who { white-space: nowrap; }

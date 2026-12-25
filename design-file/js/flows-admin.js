@@ -292,8 +292,8 @@
       intro: 'Every change in HQ, newest first, in the chapter’s time zone. The log only reads: the record link opens the record.',
       lanes: [
         { label: 'Filtering', steps: [
-          st('audit', {}, 'Audit log', 'Date, person, change and record.', 'Picks Priya Raman in Person and Last 7 days in Dates (not ringed: they’re a search field and a select, not buttons)', null, d('au')),
-          st('audit', { filtered: true }, 'Filtered', '38 changes.', 'Taps <b>Clear filters</b>', 'Clear filters', D),
+          st('audit', {}, 'Audit log', 'Date, person, change and record.', 'Picks Priya Raman in Person and Last 7 days in Dates', null, d('au')),
+          st('audit', { filtered: true }, 'Filtered', 'Only what Priya changed, newest first.', 'Taps <b>Clear filters</b>', 'Clear filters', D),
           st('audit', {}, 'Every change', null, null, null, D)] },
         { label: 'Choosing dates', from: 'au', act: 'Picks <b>Choose dates…</b> in Dates', steps: [st('audit', { overlay: 'dates' }, 'Choose dates', null, 'Taps <b>Show changes</b>', 'Show changes', D)] },
         { label: 'Nothing matches', from: 'au', act: 'Sets filters', steps: [st('audit', { nomatch: true }, 'Nothing matches these filters', null, 'Taps <b>Clear filters</b>', 'Clear filters', D), st('audit', {}, 'Every change', null, null, null, D)] },
