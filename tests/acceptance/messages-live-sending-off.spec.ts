@@ -6,7 +6,8 @@
 // Assumed: the plus button opens "Add to your message" with a "Poll" button,
 // and the poll sheet has "Question", fields named "Option" and "Send poll". A
 // poll's choices are radio buttons, checkboxes or buttons named by their words.
-// Reacting is a button whose name starts with "React".
+// A message's options (press and hold on a phone, a right-click on a computer)
+// show a "Copy" item, and while the member may react, a "React 👍" control.
 import type { Locator, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
@@ -24,7 +25,13 @@ import {
   shown,
 } from "./messages-live-helpers";
 import { makeReport, removeReports } from "./message-reports-helpers";
-import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
+import {
+  SEEDED,
+  click,
+  isPhone,
+  needsDatabase,
+  shot,
+} from "./shell-helpers";
 
 needsDatabase();
 test.use({ actionTimeout: 20_000 });
@@ -66,8 +73,45 @@ const choosing = (page: Page, option: string): Locator =>
     .getByRole("radio", { name: new RegExp(option) })
     .or(log(page).getByRole("checkbox", { name: new RegExp(option) }))
     .or(log(page).getByRole("button", { name: new RegExp(option) }));
-const reacting = (page: Page): Locator =>
-  log(page).getByRole("button", { name: /^React/ });
+
+const copy = (page: Page) =>
+  page.getByRole("menuitem", { name: "Copy", exact: true });
+const thumbsUp = (page: Page): Locator => {
+  const named = { name: "React 👍", exact: true };
+  return page
+    .getByRole("menuitem", named)
+    .or(page.getByRole("menuitemradio", named))
+    .or(page.getByRole("button", named));
+};
+
+/** A message's options: press and hold on a phone, a right-click on a computer. */
+async function openOptions(page: Page, words: string) {
+  const target = said(page, words);
+  await target.scrollIntoViewIfNeeded();
+  if (isPhone(page)) {
+    const at = (await target.boundingBox())!;
+    const point = { x: at.x + 12, y: at.y + at.height / 2 };
+    const touches = await page.context().newCDPSession(page);
+    await touches.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [point],
+    });
+    await expect(copy(page)).toBeVisible();
+    await touches.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await touches.detach();
+  } else {
+    await target.click({ button: "right" });
+  }
+  await expect(copy(page)).toBeVisible();
+}
+
+async function closeOptions(page: Page) {
+  await page.keyboard.press("Escape");
+  await expect(copy(page)).toHaveCount(0);
+}
 
 /** None of these can be used: they're not there, or they're disabled. */
 async function expectNoneUsable(controls: Locator, what: string) {
@@ -109,6 +153,9 @@ test("Confirm turning off sending from a report replaces a member's open box wit
   await expect(log(mine.page).getByText(question)).toBeVisible();
   await expect(box(mine.page, friend.name)).toBeVisible();
   await expect(shown(mine.page, OFF_LINE)).toHaveCount(0);
+  await openOptions(mine.page, reply);
+  await expect(thumbsUp(mine.page)).toBeEnabled();
+  await closeOptions(mine.page);
 
   // An officer turns it off from a report about this member.
   const report = await makeReport({
@@ -137,7 +184,10 @@ test("Confirm turning off sending from a report replaces a member's open box wit
   await expect(log(mine.page).getByText(question)).toBeVisible();
   await expectNoneUsable(choosing(mine.page, "Cheese"), "choosing Cheese");
   await expectNoneUsable(choosing(mine.page, "Mushroom"), "choosing Mushroom");
-  await expectNoneUsable(reacting(mine.page), "reacting to a message");
+  await openOptions(mine.page, reply);
+  await expect(thumbsUp(mine.page)).toHaveCount(0);
+  await shot(mine.page, testInfo, "sending-off-options");
+  await closeOptions(mine.page);
   await shot(mine.page, testInfo, "sending-off-open-chat");
 
   // They still read: what the friend writes now arrives.
