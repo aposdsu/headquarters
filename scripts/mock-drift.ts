@@ -196,13 +196,24 @@ function findRequest(
     return {
       scopes: null,
       sends: (name) => name in input,
-      reads: (name) => name.split(".")[0] in output,
+      reads: (name) => hasMember(doc, output, name.split(".")),
       // Named errors, such as NoSuchKey, not statuses.
       hasError: (name) =>
         (op.errors ?? []).some((e: { shape: string }) => e.shape === name),
     };
   }
   return null;
+}
+
+/** Whether a dotted name is a member of a botocore structure, through lists. Maps accept any name. */
+function hasMember(doc: Json, members: Json, parts: string[]): boolean {
+  const next = members?.[parts[0]];
+  if (next === undefined) return false;
+  if (parts.length === 1) return true;
+  let shape = doc.shapes?.[next.shape];
+  while (shape?.type === "list") shape = doc.shapes?.[shape.member?.shape];
+  if (shape?.type === "map") return true;
+  return hasMember(doc, shape?.members, parts.slice(1));
 }
 
 /** Every key of an example as a dotted name, objects inside lists included. */
