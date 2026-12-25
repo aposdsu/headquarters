@@ -84,6 +84,7 @@ async function report(
     reportId: uuid(),
     messageId,
     reporterId: reporter.memberId,
+    photoId: null,
   };
   return answerTo(
     await signed("POST", callPath("report", chatId), body),
