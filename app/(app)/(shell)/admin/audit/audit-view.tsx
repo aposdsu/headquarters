@@ -83,7 +83,7 @@ function Who({ who, size }: { who: Row["who"]; size: 24 | 32 }) {
   }
   const { name: kindName, Icon } = NOT_A_MEMBER[who.kind];
   // A named system admin says what they are: after the name in the table, and
-  // in the sentence on phones.
+  // on phones as the start of the sentence the next line finishes.
   const name =
     who.kind === "system-admin" && who.name ? (
       size === 24 ? (
@@ -94,7 +94,7 @@ function Who({ who, size }: { who: Row["who"]; size: 24 | 32 }) {
           </span>
         </>
       ) : (
-        bySystemAdmin(who.name)
+        `${bySystemAdmin(who.name)}, `
       )
     ) : (
       (who.name ?? kindName)
