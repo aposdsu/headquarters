@@ -142,7 +142,9 @@ it("costs a chapter of 70 in one big chat few rows, and writes none", async () =
   expect(costs.typingInBig.read).toBeLessThan(10);
   // With what reading always read: its own chat, for its own tabs.
   expect(reading.read).toBeLessThan(50);
-  expect(reading.written).toBe(1);
+  // How far they've read is kept a moment before it's written, so reading on
+  // is one row however often.
+  expect(reading.written).toBe(0);
 });
 
 it("stops telling people of each other once their chat is too big or one is taken out", async () => {

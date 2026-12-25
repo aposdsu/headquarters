@@ -63,6 +63,8 @@ export interface Chapter {
   signFile(grant: FileGrant): string;
   /** Makes one of the signed calls HQ answers. Throws when it isn't answered well. */
   askHq<N extends CallName>(name: N, body: CallBody<N>): Promise<CallAnswer<N>>;
+  /** Does this once what the command did is kept, and not if it isn't. */
+  afterKept(act: () => void): void;
   /** Sends to one connection. */
   send(to: WebSocket, event: MessagesEvent): void;
   /** Sends to every connection of one member. */
