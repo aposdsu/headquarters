@@ -2966,7 +2966,7 @@ Redesigned 2026-12-25 as one page: every feature in its area, several changed at
 - **Developers** can also change a switch with a command, for when nobody can sign in (the feature switches decision record).
 
 **Where it is:** "Feature switches" (`toggle-right`), `/system/feature-switches`.
-- In the system admin's menu, after System admins (The shell › The system admin login).
+- In the system admin's menu, after Services (The shell › The system admin login).
 - For an admin given it: "Feature switches" in the Admin group, after System (More on phones, the sidebar on desktop). The page is the same, in the member's shell.
 - **A feature's own page,** `/system/feature-switches/{name}`, is for tablets and phones. On desktop that address opens the list with the feature chosen.
 
