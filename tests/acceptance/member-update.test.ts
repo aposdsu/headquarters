@@ -1254,7 +1254,9 @@ describe("The sign-ins of people who can change permissions", () => {
       const seen = await w.preview(w.lister, input);
       expect(seen.skipped).toEqual(
         skippedFor(
-          "Only someone who can change permissions can change Nia's email.",
+          expect.stringMatching(
+            /^Only someone who can change permissions can change Nia's email, because Nia will be able to change them\.\s+Ask an admin to do it\.$/,
+          ),
         ),
       );
       expect(seen.members).toEqual([]);
