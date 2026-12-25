@@ -212,7 +212,8 @@ export async function openProgress(page: Page, search?: string, term?: string) {
   await page.waitForFunction(
     (text) =>
       [...document.querySelectorAll("main tr")].filter(
-        (row) => !(row.textContent ?? "").includes(text),
+        (row) =>
+          !(row.textContent ?? "").toLowerCase().includes(text.toLowerCase()),
       ).length <= 2 && document.querySelectorAll("main tr").length > 0,
     search,
   );
