@@ -24,6 +24,11 @@ type Step =
   | { at: "app"; uri: string }
   | { at: "codes"; codes: string[] };
 
+// Placeholder copy: five wrong codes for the new key start again from the
+// password.
+const CODES_RAN_OUT =
+  "Too many wrong codes. Enter your password to start again.";
+
 export function SetUpAgain() {
   const [step, setStep] = useState<Step>({ at: "password" });
   // Why it went back to the password, when it did.
@@ -44,7 +49,7 @@ export function SetUpAgain() {
         uri={step.uri}
         onDone={(codes) => setStep({ at: "codes", codes })}
         onTooMany={() => {
-          setAgain(TOO_MANY);
+          setAgain(CODES_RAN_OUT);
           setStep({ at: "password" });
         }}
         onExpired={() => setStep({ at: "password" })}

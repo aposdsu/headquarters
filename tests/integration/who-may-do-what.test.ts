@@ -119,6 +119,7 @@ vi.mock("@/server/system-admin.ts", async (original) => ({
           id: "who-may-system-admin",
           email: "who-may-system-admin@example.test",
           sessionId: "who-may-system-admin-session",
+          name: "Who May",
         }
       : { status: "signed-out" },
 }));

@@ -181,7 +181,10 @@ const confirmed = (w: World) =>
  * Changing another system admin's sign-in: only after Confirm it's you in this
  * session, so the system admin without it is refused too.
  */
-const otherSystemAdmin = (input: (w: World) => unknown, given = systemAdmins) =>
+const otherSystemAdmin = (
+  input: (w: World) => unknown,
+  given: (w: World) => Promise<unknown> = systemAdmins,
+) =>
   systemAdmin(input, {
     who: "System admin, after Confirm it's you",
     given,
