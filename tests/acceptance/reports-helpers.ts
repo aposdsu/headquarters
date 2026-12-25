@@ -206,18 +206,21 @@ export async function openProgress(page: Page, search?: string, term?: string) {
     return;
   }
   await searchField(page).fill(search);
-  // Every row left but the heading and the totals row holds the search. The
-  // rows are counted inside the page, so the wait doesn't build the
-  // accessibility tree of a table that is still full.
-  await page.waitForFunction(
-    (text) =>
-      [...document.querySelectorAll("main tr")].filter(
-        (row) =>
-          !(row.textContent ?? "").toLowerCase().includes(text.toLowerCase()),
-      ).length <= 2 && document.querySelectorAll("main tr").length > 0,
-    search,
-  );
-  await expect(main(page).getByRole("table")).toBeVisible();
+  // Every row left but the heading and the totals row holds the search, or the
+  // table is gone because nobody matches. The rows are counted inside the page,
+  // so the wait doesn't build the accessibility tree of a table that is still
+  // full.
+  await page.waitForFunction((text) => {
+    const rows = [...document.querySelectorAll("main tr")];
+    const unmatched = rows.filter(
+      (row) =>
+        !(row.textContent ?? "").toLowerCase().includes(text.toLowerCase()),
+    );
+    const nobody = (document.querySelector("main")?.textContent ?? "").includes(
+      "Nothing matches these filters.",
+    );
+    return unmatched.length <= 2 && (rows.length > 0 || nobody);
+  }, search);
 }
 
 /**
