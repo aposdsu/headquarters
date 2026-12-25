@@ -37,7 +37,7 @@ const eslintConfig = defineConfig([
           selector:
             'CallExpression[callee.object.name="Promise"][callee.property.name=/^(all|allSettled|race|any)$/]:has(Identifier[name=/^(tx|db)$/])',
           message:
-            "Inside a transaction, ask for one thing at a time: await each query in turn instead of Promise.all.",
+            "Inside a transaction, ask for one thing at a time: use allIn or mapIn from server/in-turn.ts, which run in turn on a transaction and together on the pool, instead of Promise.all.",
         },
       ],
     },
