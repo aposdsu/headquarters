@@ -172,7 +172,8 @@
   --s: 28px; width: var(--s); height: var(--s); flex: none;
   display: inline-grid; place-items: center; border-radius: 6px;
   background: var(--chapter); color: var(--on-chapter);
-  font-weight: 600; font-size: calc(var(--s) * 0.43); line-height: 1; letter-spacing: 0;
+  font-weight: 600; font-size: calc(var(--s) * 0.56); line-height: 1; letter-spacing: 0;
+  border-radius: calc(var(--s) * 0.21);
   box-shadow: inset 0 0 0 1px var(--outline-inner);
 }
 .app-ui .mark.s32 { --s: 32px; } .app-ui .mark.s48 { --s: 48px; } .app-ui .mark.s72 { --s: 72px; }
@@ -3625,3 +3626,6 @@
 /* Assign positions: who holds a position now, when someone else changed it meanwhile (DESIGN.md › Assign positions) */
 .app-ui .pm-heldnow { display: flex; gap: 4px; align-items: flex-start; margin-top: 8px; color: var(--attention-fg); }
 .app-ui .pm-heldnow .i { flex: none; margin-top: calc((var(--lh-small) - 12px) / 2); }
+/* Menu items sit 4px apart in every menu, so the current item's background and the hovered one's never touch. */
+.app-ui .sb-group .nav-item + .nav-item, .app-ui .sb-foot .nav-item + .nav-item, .app-ui .drawer .nav-item + .nav-item, .app-ui .sbm-item + .sbm-item, .app-ui .more-list .menu-item + .menu-item { margin-top: 4px; }
+.app-ui .rail-item.rail-foot { margin-top: auto; } /* Help sits at the foot of the system admin's rail */

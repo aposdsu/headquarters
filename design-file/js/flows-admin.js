@@ -19,14 +19,14 @@
       intro: 'The gear opens Settings, and General is the first group under Chapter. The name and logo change the app bar at once, after Save changes.',
       lanes: [
         { label: 'Uploading a logo', steps: [
-          st('chapter', {}, 'Settings › General', 'The placeholder mark shows until a logo is uploaded.', 'Taps <b>Upload logo</b>, chooses a PNG', 'Upload logo', d('gen')),
+          st('chapter', {}, 'Settings › General', 'The letter mark shows until a logo is uploaded.', 'Taps <b>Upload logo</b>, chooses a PNG', 'Upload logo', d('gen')),
           st('ch-general', { logo: 'uploading' }, 'Uploading', 'Save changes waits until the upload ends.', null, null, D),
           st('ch-general', { logo: 'uploaded' }, 'A logo uploaded', 'Kept as a 512-pixel PNG.', 'Taps <b>Save changes</b>', 'Save changes', end(at(d('up'), 120), '“Saved.” The app bar changes at once.'))] },
         { label: 'Not a PNG', from: 'gen', act: 'Chooses a JPG', steps: [st('ch-general', { logo: 'notpng' }, 'Choose a PNG file', 'PNGs keep the logo’s transparent background.', null, null, D)] },
         { label: 'Smaller than 512 × 512', from: 'gen', act: 'Chooses a small PNG', steps: [st('ch-general', { logo: 'small' }, 'Logo too small', '“This logo is 300 × 300 pixels.”', null, null, D)] },
         { label: 'Not square', from: 'gen', act: 'Chooses a wide PNG', steps: [st('ch-general', { logo: 'notsquare' }, 'Fitted inside the square', 'HQ says so under the preview.', null, null, D)] },
         { label: 'Name too long, or a wrong color', from: 'gen', act: 'Taps <b>Save changes</b>', steps: [st('ch-general', { nameErr: 'long', badColor: true }, 'Two field errors', 'At most 24 characters; a color like #003087.', null, null, D)] },
-        { label: 'Removing the logo', from: 'up', act: 'Taps <b>Remove logo</b>', steps: [st('ch-general', { logo: 'uploaded', overlay: 'rmlogo' }, 'Remove the logo?', 'HQ shows the placeholder mark until another is uploaded.', 'Taps <b>Remove logo</b>', 'Remove logo', DL), st('ch-general', {}, 'The placeholder mark', null, null, null, D)] }
+        { label: 'Removing the logo', from: 'up', act: 'Taps <b>Remove logo</b>', steps: [st('ch-general', { logo: 'uploaded', overlay: 'rmlogo' }, 'Remove the logo?', 'The app shows the letter mark until another is uploaded.', 'Taps <b>Remove logo</b>', 'Remove logo', DL), st('ch-general', {}, 'The letter mark', null, null, null, D)] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-links', title: 'Changing the menu', who: ['Admin'], ref: 'Chapter settings › Menu',
       intro: 'Which pages everyone’s menu shows, in what order, and the chapter’s own links (decided 2026-12-06; groups, Kingsley 2026-12-08). Pages move and hide within their group: Your pages, Chapter, Officer. Home is always first; on phones this group is the tabs at the bottom. Each change saves on its own.',
@@ -159,8 +159,8 @@
       lanes: [
         { label: 'The sending account', steps: [
           st('google-warn', { which: 'send' }, 'The admins’ warning', 'On every page, for admins. Never sent by email.', null, null, D),
-          st('system', { ok: true, gbroken: true }, 'System page', 'Names the command to run and the setting to change.', 'Runs the command, saves the new value on Vercel and redeploys', null, at(SA, 600)),
-          st('system', { ok: true }, 'Connected', 'Opening the page tries the new access. The waiting emails go out.', null, null, at(SA, 600))] },
+          st('sam', { page: 'system', rs: { system: { ok: true, gbroken: true } } }, 'System page', 'Names the command to run and the setting to change.', 'Runs the command, saves the new value on Vercel and redeploys', null, at(SA, 600)),
+          st('sam', { page: 'system', rs: { system: { ok: true } } }, 'Connected', 'Opening the page tries the new access. The waiting emails go out.', null, null, at(SA, 600))] },
         { label: 'The calendar account', steps: [st('google-warn', { which: 'cal' }, 'HQ can’t update calendars', '5 changes are waiting.', null, null, D)] },
         { label: 'The sending and calendar accounts', steps: [st('google-warn', { which: 'both' }, 'HQ lost its Google connection', null, null, null, D)] },
         { label: 'An admin given the System page', steps: [st('system', { ok: true, member: true, gbroken: true }, 'System page, for an admin', 'The row says the system admin can fix it.', null, null, at(D, 600))] }
@@ -272,15 +272,20 @@
       ] },
 
     /* ---------- Feature switches (the system admin's; Kingsley, 2026-12-09) and the audit log ---------- */
-    { page: 'Chapter and system admin', id: 'adm-switches', title: 'Switching on a feature still being built', who: ['System admin', 'Tester'], ref: 'Feature switches',
-      intro: 'Each feature still being built is Off, on for some people, or on for everyone. Admins can only change them once the system admin gives them “Change feature switches”.',
+    { page: 'Chapter and system admin', id: 'adm-switches', title: 'Switching on features still being built', who: ['System admin', 'Admin given “Change feature switches”', 'Tester'], ref: 'Feature switches',
+      intro: 'Each feature still being built is Off, on for some people, or on for everyone. Changes wait until they’re saved, all together. Admins can only change them once a system admin gives them “Change feature switches” on Admins.',
       lanes: [
-        { label: 'On for some people', steps: [st('switches', {}, 'Feature switches', 'Every switch, with who sees it.', 'Taps <b>Blog</b>', 'Blog', SA),
-          st('fswitch', { id: 'blog' }, 'Blog', 'Some people: Testers and Diego Flores.', 'Taps <b>See who</b>', 'See who', sa('blog')),
-          st('fswitch', { id: 'blog', overlay: 'who' }, '7 people see Blog', 'Everyone it reaches, each person once.', null, null, SA)] },
-        { label: 'On for everyone', from: 'blog', act: 'Picks <b>Everyone</b>', steps: [st('fswitch', { id: 'blog', state: 2 }, 'Everyone picked', 'Nothing changes until it’s saved.', 'Taps <b>Save changes</b>', 'Save changes', SA),
-          st('fswitch', { id: 'blog', state: 2, overlay: 'everyone' }, 'Turn on Blog for everyone?', 'Every member sees it within a minute.', 'Taps <b>Turn on for everyone</b>', 'Turn on for everyone', SA)] },
-        { label: 'Giving an admin the page', steps: [st('admins', {}, 'Admins', 'Nobody but the system admin can change switches to start.', 'Adds Priya Raman under Who can change feature switches', null, at(SA, 420)), st('admins', { swOn: true, toast: U.toast('Saved.', 'ok') }, 'Saved', 'Priya finds Feature switches in her Admin menu.', null, null, at(SA, 420))] },
+        { label: 'Several at once', steps: [st('sam', { page: 'switches' }, 'Feature switches', 'Every feature by area; the totals in the summary column.', 'Ticks Blog, Store and Subscribed calendars', null, SA),
+          st('sam', { page: 'switches', sel: { blog: true, store: true, 'subscribed-calendars': true } }, '3 selected', 'The bulk bar sticks to the top of the list.', 'Taps <b>Turn on for everyone</b>', 'Turn on for everyone', sa('fs')),
+          st('sam', { page: 'switches', chg: { blog: 'all', store: 'all', 'subscribed-calendars': 'all' } }, 'Not saved', 'Each row says what changes; the Not saved box comes first in the column.', 'Taps <b>Save 3 changes</b>', 'Save 3 changes', SAL),
+          st('sam', { page: 'switches', chg: { blog: 'all', store: 'all', 'subscribed-calendars': 'all' }, overlay: 'save' }, 'Save these 3 changes?', 'Each change listed.', 'Taps <b>Save 3 changes</b>', 'Save 3 changes', SAL),
+          st('sam', { page: 'switches', toast: 'Saved 3 changes. They reach members within a minute.' }, 'Saved', null, null, null, SA)] },
+        { label: 'One feature', from: 'fs', act: 'Taps <b>Blog</b>', steps: [st('sam', { page: 'switches', panel: 'blog' }, 'Blog, in the summary column', 'Who sees it, the people chosen, and its history.', 'Picks <b>Everyone</b>', 'Everyone', SAL),
+          st('sam', { page: 'switches', panel: 'blog', chg: { blog: 'all' } }, 'Not saved', 'Saved with the rest, from the Not saved box.', null, null, SA)] },
+        { label: 'On a phone', steps: [st('sam', { page: 'switches' }, 'Feature switches', 'The totals above the list; a row opens its own page.', 'Taps <b>Blog</b>', null, { size: 'phone', role: 'sysadmin' }),
+          st('sam', { page: 'sw.blog', chg: { blog: 'all' } }, 'Blog', 'Changed: the bar at the bottom saves it.', null, null, { size: 'phone', role: 'sysadmin' })] },
+        { label: 'A feature that isn’t ready', steps: [st('sam', { page: 'switches', chg: { 'calendar-adding': 'all', blog: 'all' }, overlay: 'save' }, 'It stays off', 'The save question says why; the others save.', null, null, SA)] },
+        { label: 'Leaving with changes', steps: [st('sam', { page: 'switches', chg: { blog: 'all' }, overlay: 'leave' }, 'Leave without saving?', null, null, null, SA)] },
         { label: 'What testers see', steps: [st('reports-testers', {}, 'A Testing label', 'Reports, on for some people only, has it after its title. Nav items get no label.', null, null, D)] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-audit', title: 'Reading the audit log', who: ['Admin'], ref: 'Audit log',
@@ -301,83 +306,90 @@
       intro: 'The system admin’s login has only System, Admins, Feature switches and Settings. The page reads each service when it opens and on Read again, never on a timer.',
       lanes: [
         { label: 'Reading the numbers', steps: [
-          st('system', {}, 'System', 'Database, email, jobs, storage, Google, backups.', 'Taps <b>Read again</b>', 'Read again', sa('sy')),
-          st('system', { loading: true }, 'Reading', 'Each meter reads on its own.', null, null, SA),
-          st('system', {}, 'Read', null, null, null, SA)] },
-        { label: 'Something needs attention', from: 'sy', act: 'Opens it on a bad day', steps: [st('system', { emailOut: true, near: true, gbroken: true }, 'Runs out early, near the limit, disconnected', 'The flash at the top names each one, and each links to its box.', null, null, SA)] },
-        { label: 'A service didn’t answer', from: 'sy', act: 'Opens the page', steps: [st('system', { fail: true }, 'Gmail didn’t answer', 'The other meters still show.', 'Taps <b>Try again</b>', 'Try again', SA)] },
-        { label: 'No backup for 48 hours', from: 'sy', act: 'Opens the page', steps: [st('system', { overdue: true }, 'Backup overdue', 'The Backups box: the last backup was 54 hours ago.', null, null, SA)] },
+          st('sam', { page: 'system' }, 'System', 'Database, email, jobs, storage, Google, backups.', 'Taps <b>Read again</b>', 'Read again', sa('sy')),
+          st('sam', { page: 'system', rs: { system: { loading: true } } }, 'Reading', 'Each meter reads on its own.', null, null, SA),
+          st('sam', { page: 'system' }, 'Read', null, null, null, SA)] },
+        { label: 'Something needs attention', from: 'sy', act: 'Opens it on a bad day', steps: [st('sam', { page: 'system', rs: { system: { emailOut: true, near: true, gbroken: true } } }, 'Runs out early, near the limit, disconnected', 'The flash at the top names each one, and each links to its box.', null, null, SA)] },
+        { label: 'A service didn’t answer', from: 'sy', act: 'Opens the page', steps: [st('sam', { page: 'system', rs: { system: { fail: true } } }, 'Gmail didn’t answer', 'The other meters still show.', 'Taps <b>Try again</b>', 'Try again', SA)] },
+        { label: 'No backup for 48 hours', from: 'sy', act: 'Opens the page', steps: [st('sam', { page: 'system', rs: { system: { overdue: true } } }, 'Backup overdue', 'The Backups box: the last backup was 54 hours ago.', null, null, SA)] },
         { label: 'An admin given the System page', steps: [st('system', { member: true, gbroken: true }, 'System, in the Admin group', 'They see the numbers but can’t change the system admin’s settings.', null, null, D)] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-sys-files', title: 'Freeing up storage', who: ['System admin'], ref: 'Stored files (system admin); System page: email, jobs, storage and Google',
       intro: 'Every file HQ keeps in R2 has a record, so the system admin sees what each file belongs to before deleting it. Current profile photos, the logo and backups can’t be deleted here.',
       lanes: [
         { label: 'Clearing old event files', steps: [
-          st('system', {}, 'System', 'The File storage box has a Stored files link.', 'Taps <b>Stored files</b>', 'Stored files', at(SA, 300)),
-          st('stored-files', {}, 'Stored files', 'Biggest first. By kind shows where the space goes.', 'Ticks the old event files and what’s not in use', null, sa('sl')),
-          st('stored-files', { sel: 'cd,bs,bfl,cf,cm,bm,bcf,bw,srf,mx,hf,ob' }, '12 selected', 'The bulk bar replaces the box header.', 'Taps <b>Delete 12 files…</b>', 'Delete 12 files…', SA),
-          st('stored-files', { sel: 'cd,bs,bfl,cf,cm,bm,bcf,bw,srf,mx,hf,ob', overlay: 'delN' }, 'Delete 12 files?', 'What changes: 8 from 3 past events, 4 not in use.', 'Taps <b>Delete 12 files</b>', 'Delete 12 files', SAL),
-          st('stored-files', { sel: 'cd,bs,bfl,cf,cm,bm,bcf,bw,srf,mx,hf,ob', overlay: 'delN', busy: true }, 'Deleting…', null, null, null, SA),
-          st('stored-files', { gone: 'cd,bs,bfl,cf,cm,bm,bcf,bw,srf,mx,hf,ob', toast: U.toast('Deleted 12 files. 38 MB freed.') }, 'Deleted', '“Deleted 12 files. 38 MB freed.” The meter and By kind shrink; each deletion is in the audit log.', null, null, SA)] },
+          st('sam', { page: 'system' }, 'System', 'The File storage box has a Stored files link.', 'Taps <b>Stored files</b>', 'Stored files', at(SA, 300)),
+          st('sam', { page: 'files' }, 'Stored files', 'Biggest first. By kind shows where the space goes.', 'Ticks the old event files and what’s not in use', null, sa('sl')),
+          st('sam', { page: 'files', rs: { 'stored-files': { sel: 'cd,bs,bfl,cf,cm,bm,bcf,bw,srf,mx,hf,ob' } } }, '12 selected', 'The bulk bar replaces the box header.', 'Taps <b>Delete 12 files…</b>', 'Delete 12 files…', SA),
+          st('sam', { page: 'files', rs: { 'stored-files': { sel: 'cd,bs,bfl,cf,cm,bm,bcf,bw,srf,mx,hf,ob', overlay: 'delN' } } }, 'Delete 12 files?', 'What changes: 8 from 3 past events, 4 not in use.', 'Taps <b>Delete 12 files</b>', 'Delete 12 files', SAL),
+          st('sam', { page: 'files', rs: { 'stored-files': { sel: 'cd,bs,bfl,cf,cm,bm,bcf,bw,srf,mx,hf,ob', overlay: 'delN', busy: true } } }, 'Deleting…', null, null, null, SA),
+          st('sam', { page: 'files', rs: { 'stored-files': { gone: 'cd,bs,bfl,cf,cm,bm,bcf,bw,srf,mx,hf,ob', toast: U.toast('Deleted 12 files. 38 MB freed.') } } }, 'Deleted', '“Deleted 12 files. 38 MB freed.” The meter and By kind shrink; each deletion is in the audit log.', null, null, SA)] },
         { label: 'One file still in use', from: 'sl', act: 'Searches “Beach cleanup”', steps: [
-          st('stored-files', { q: 'Beach cleanup' }, 'Beach cleanup flyer.png', 'In use: it belongs to Beach cleanup at Mission Bay.', 'Taps <b>…</b>', 'More for Beach cleanup flyer.png', SA),
-          st('stored-files', { q: 'Beach cleanup', overlay: 'menu', who: 'bf' }, 'Its … menu', null, 'Taps <b>Delete file…</b>', 'Delete file…', SA),
-          st('stored-files', { q: 'Beach cleanup', overlay: 'del1', who: 'bf' }, 'Delete Beach cleanup flyer.png?', '“It disappears from Beach cleanup at Mission Bay, Thu, Mar 18.”', 'Taps <b>Delete file</b>', 'Delete file', SAL),
+          st('sam', { page: 'files', rs: { 'stored-files': { q: 'Beach cleanup' } } }, 'Beach cleanup flyer.png', 'In use: it belongs to Beach cleanup at Mission Bay.', 'Taps <b>…</b>', 'More for Beach cleanup flyer.png', SA),
+          st('sam', { page: 'files', rs: { 'stored-files': { q: 'Beach cleanup', overlay: 'menu', who: 'bf' } } }, 'Its … menu', null, 'Taps <b>Delete file…</b>', 'Delete file…', SA),
+          st('sam', { page: 'files', rs: { 'stored-files': { q: 'Beach cleanup', overlay: 'del1', who: 'bf' } } }, 'Delete Beach cleanup flyer.png?', '“It disappears from Beach cleanup at Mission Bay, Thu, Mar 18.”', 'Taps <b>Delete file</b>', 'Delete file', SAL),
           st('ev-org', { freed: 'Beach cleanup flyer.png' }, 'The event page', '“Removed to save space Mar 15” where the file was.', null, null, at(D, 1150))] },
         { label: 'Files HQ has no record of', steps: [
-          st('system', {}, 'System', 'The daily check found 3 files in R2 with no record.', 'Taps <b>3 files in R2 that HQ has no record of</b>', '3 files in R2 that HQ has no record of', at(SA, 300)),
-          st('stored-files', { status: 'norec' }, 'No record', 'Uploads that never finished, or something added outside HQ.', null, null, SA)] },
+          st('sam', { page: 'system' }, 'System', 'The daily check found 3 files in R2 with no record.', 'Taps <b>3 files in R2 that HQ has no record of</b>', '3 files in R2 that HQ has no record of', at(SA, 300)),
+          st('sam', { page: 'files', rs: { 'stored-files': { status: 'norec' } } }, 'No record', 'Uploads that never finished, or something added outside HQ.', null, null, SA)] },
         { label: 'A photo someone is using', steps: [
-          st('stored-files', { kind: 'photo', tip: 'ak' }, 'Profile photos', 'A current photo’s checkbox is disabled: “Remove it from the profile.” Its … menu has only Open.', null, null, SA)] },
+          st('sam', { page: 'files', rs: { 'stored-files': { kind: 'photo', tip: 'ak' } } }, 'Profile photos', 'A current photo’s checkbox is disabled: “Remove it from the profile.” Its … menu has only Open.', null, null, SA)] },
         { label: 'What went, and when', steps: [
-          st('stored-files', { showDel: true, sort: 'up', dir: 'desc' }, 'Show deleted', 'Each record stays, marked who deleted it and when.', null, null, SA)] }
+          st('sam', { page: 'files', rs: { 'stored-files': { showDel: true, sort: 'up', dir: 'desc' } } }, 'Show deleted', 'Each record stays, marked who deleted it and when.', null, null, SA)] }
       ] },
-    { page: 'Chapter and system admin', id: 'adm-sys-admins', title: 'Adding and removing admins as the system admin', who: ['System admin'], ref: 'System admin: Admins and Settings › Admins',
-      intro: 'The system admin adds the chapter’s first admin, who sets the chapter up from there. HQ always keeps at least one admin.',
+    { page: 'Chapter and system admin', id: 'adm-sys-admins', title: 'Admins and system admins', who: ['System admin'], ref: 'System admin › Admins; System admins; Confirm it’s you',
+      intro: 'A system admin adds the chapter’s first admin, who sets the chapter up from there. The chapter always keeps at least one admin. Changing another system admin’s sign-in asks for a code first.',
       lanes: [
         { label: 'Adding an admin', steps: [
-          st('admins', {}, 'Admins', 'Also who can see the System page, and who can change feature switches.', 'Taps <b>Add an admin</b>', 'Add an admin', sa('sa')),
-          st('admins', { overlay: 'add' }, 'Add an admin', 'Anyone with an HQ account, alumni too.', 'Taps <b>Add admin</b>', 'Add admin', end(SAL, '“Jordan Lee is an admin.”'))] },
+          st('sam', { page: 'admins' }, 'Admins', 'Also who else sees the System page and changes feature switches.', 'Taps <b>Add an admin</b>', 'Add an admin', sa('sa')),
+          st('sam', { page: 'admins', overlay: 'add' }, 'Add an admin', 'Only members can be admins.', 'Taps <b>Add admin</b>', 'Add admin', end(SAL, '“Jordan Lee is an admin.”'))] },
         { label: 'Removing an admin', from: 'sa', act: 'Taps <b>…</b> by Priya Raman', steps: [
-          st('admins', { overlay: 'menu' }, 'An admin’s menu', null, 'Taps <b>Remove admin role…</b>', 'Remove admin role…', SA),
-          st('admins', { overlay: 'remove' }, 'Remove Priya Raman’s admin role?', 'Roles that come from positions stay.', 'Taps <b>Remove admin role</b>', 'Remove admin role', SA)] },
-        { label: 'The last admin', steps: [
-          st('admins', { one: true, overlay: 'menu' }, 'One admin', 'Priya Raman’s menu, opened from … by her name.', 'Taps <b>Remove admin role…</b>', 'Remove admin role…', SA),
-          st('admins', { one: true, overlay: 'last' }, 'Priya Raman is the only admin', '“Add another admin first.” Only a Close button.', null, null, SA)] },
-        { label: 'A new copy of HQ', steps: [st('admins', { empty: true }, 'No admins yet', null, 'Taps <b>Add an admin</b>', 'Add an admin', SA), st('admins', { empty: true, overlay: 'add' }, 'Add an admin', null, null, null, SA)] }
+          st('sam', { page: 'admins', overlay: 'amenu', who: 'pr' }, 'An admin’s menu', null, 'Taps <b>Remove admin role…</b>', 'Remove admin role…', SA),
+          st('sam', { page: 'admins', overlay: 'aremove', who: 'pr' }, 'Remove Priya Raman’s admin role?', 'Roles that come from positions stay.', 'Taps <b>Remove admin role</b>', 'Remove admin role', SAL)] },
+        { label: 'The only admin', steps: [st('sam', { page: 'admins', one: true, overlay: 'aremove', who: 'pr' }, 'Priya Raman is the only admin', '“Add another admin first.” Only a Close button.', null, null, SA)] },
+        { label: 'A new copy of the app', steps: [st('sam', { page: 'admins', fresh: true }, 'No admins yet', null, 'Taps <b>Invite the first admin</b>', 'Invite the first admin', SAL), st('sam', { page: 'admins', fresh: true, overlay: 'first' }, 'Invite the first admin', 'They join as a member and are an admin from the start.', null, null, SA)] },
+        { label: 'Adding a system admin', steps: [
+          st('sam', { page: 'sysadmins' }, 'System admins', 'Names, emails, and who added whom.', 'Taps <b>Add a system admin</b>', 'Add a system admin', sa('ss')),
+          st('sam', { page: 'sysadmins', overlay: 'sadd' }, 'Add a system admin', null, 'Taps <b>Add system admin</b>', 'Add system admin', SAL),
+          st('sam', { page: 'sysadmins', overlay: 'slinknew', who: 'jr' }, 'Send them their setup link', 'Shown once; it works once, for 7 days.', null, null, SA)] },
+        { label: 'Resetting another system admin', from: 'ss', act: 'Taps <b>…</b> by Sam Okafor, then <b>Reset password and two-step sign-in…</b>', steps: [
+          st('sam', { page: 'sysadmins', overlay: 'sudo', who: 'so', sudoNext: 'sreset' }, 'Confirm it’s you', 'A code from their own authenticator app, once per 15 minutes.', 'Types the code, taps <b>Confirm</b>', 'Confirm', SAL),
+          st('sam', { page: 'sysadmins', overlay: 'sreset', who: 'so', sudoOk: true }, 'Reset Sam Okafor’s password and two-step sign-in?', null, 'Taps <b>Reset</b>', 'Reset', SAL),
+          st('sam', { page: 'sysadmins', overlay: 'slinkdone', who: 'so' }, 'Send them their setup link', null, null, null, SA)] },
+        { label: 'A wrong code', steps: [st('sam', { page: 'sysadmins', overlay: 'sudo', who: 'so', sudoErr: true }, 'That code didn’t work', 'Nothing changes; it counts toward the sign-in limit.', null, null, SA)] }
       ] },
-    { page: 'Chapter and system admin', id: 'adm-sys-alerts', title: 'Alerts and upload settings', who: ['System admin'], ref: 'System admin: Admins and Settings › Alerts; Uploads',
+    { page: 'Chapter and system admin', id: 'adm-sys-alerts', title: 'Alerts and upload settings', who: ['System admin'], ref: 'System admin › Settings › Alerts; Uploads',
       intro: 'HQ checks the System page’s numbers once a day and emails the people chosen when one passes a level. Levels and upload values save with the button, never as they’re typed.',
       lanes: [
         { label: 'Changing an alert', steps: [
-          st('ss-alerts', {}, 'Alerts', 'One row per meter, on or off.', 'Taps <b>Database hours</b>', 'Database hours', SA),
-          st('ss-alert', {}, 'Database hours', 'Two levels, and who gets it.', 'Taps <b>Save changes</b>', 'Save changes', end(sa('al'), '“Saved.”'))] },
-        { label: 'Second level lower than the first', from: 'al', act: 'Taps <b>Save changes</b>', steps: [st('ss-alert', { err: 'order' }, 'Refused', '“Make the second level higher than the first.”', null, null, SA)] },
-        { label: 'A level over 100', from: 'al', act: 'Taps <b>Save changes</b>', steps: [st('ss-alert', { err: 'level' }, 'Refused', '“Enter a level from 1 to 100.”', null, null, SA)] },
-        { label: 'Nobody chosen', from: 'al', act: 'Taps <b>Save changes</b>', steps: [st('ss-alert', { err: 'nobody' }, 'Refused', '“Choose at least one person.”', null, null, SA)] },
-        { label: 'An alert that’s off', steps: [st('ss-alert', { off: true }, 'Jobs run today', 'The fields are disabled until Send this alert is ticked.', null, null, SA)] },
+          st('sam', { page: 'set.alerts' }, 'Alerts', 'One row per meter, on or off.', 'Taps <b>Database hours</b>', 'Database hours', SA),
+          st('sam', { page: 'set.alert' }, 'Database hours', 'Two levels, and who gets it.', 'Taps <b>Save changes</b>', 'Save changes', end(sa('al'), '“Saved.”'))] },
+        { label: 'Second level lower than the first', from: 'al', act: 'Taps <b>Save changes</b>', steps: [st('sam', { page: 'set.alert', rs: { 'ss-alert': { err: 'order' } } }, 'Refused', '“Make the second level higher than the first.”', null, null, SA)] },
+        { label: 'A level over 100', from: 'al', act: 'Taps <b>Save changes</b>', steps: [st('sam', { page: 'set.alert', rs: { 'ss-alert': { err: 'level' } } }, 'Refused', '“Enter a level from 1 to 100.”', null, null, SA)] },
+        { label: 'Nobody chosen', from: 'al', act: 'Taps <b>Save changes</b>', steps: [st('sam', { page: 'set.alert', rs: { 'ss-alert': { err: 'nobody' } } }, 'Refused', '“Choose at least one person.”', null, null, SA)] },
+        { label: 'An alert that’s off', steps: [st('sam', { page: 'set.alert', rs: { 'ss-alert': { off: true } } }, 'Jobs run today', 'The fields are disabled until Send this alert is ticked.', null, null, SA)] },
         { label: 'Uploads', steps: [
-          st('ss-uploads', {}, 'Uploads', 'Photos, graphics and size caps. Changes apply to new uploads only.', 'Taps <b>Save changes</b>', 'Save changes', end(at(sa('ul'), 340), '“Saved.”'))] },
-        { label: 'Quality under 50', from: 'ul', act: 'Taps <b>Save changes</b>', steps: [st('ss-uploads', { err: 'quality' }, 'Refused', '“Enter a quality from 50 to 100.”', null, null, SA)] },
-        { label: 'An image cap over 5 MB', from: 'ul', act: 'Taps <b>Save changes</b>', steps: [st('ss-uploads', { err: 'cap' }, 'Refused', '“Enter a cap of 5 MB or less. Bigger images fail on phones.”', null, null, at(SA, 220))] },
+          st('sam', { page: 'set.uploads' }, 'Uploads', 'Photos, graphics and size caps. Changes apply to new uploads only.', 'Taps <b>Save changes</b>', 'Save changes', end(at(sa('ul'), 340), '“Saved.”'))] },
+        { label: 'Quality under 50', from: 'ul', act: 'Taps <b>Save changes</b>', steps: [st('sam', { page: 'set.uploads', rs: { 'ss-uploads': { err: 'quality' } } }, 'Refused', '“Enter a quality from 50 to 100.”', null, null, SA)] },
+        { label: 'An image cap over 5 MB', from: 'ul', act: 'Taps <b>Save changes</b>', steps: [st('sam', { page: 'set.uploads', rs: { 'ss-uploads': { err: 'cap' } } }, 'Refused', '“Enter a cap of 5 MB or less. Bigger images fail on phones.”', null, null, at(SA, 220))] },
         { label: 'Choosing where shared file uploads go', steps: [
-          st('ss-uploads', { folder: 'none' }, 'Not set up yet', 'Uploads to shared files are off until a folder is chosen.', 'Taps <b>Choose folder…</b>, picks a folder in Google’s picker', 'Choose folder', at(SA, 520)),
-          st('ss-uploads', { toast: U.toast('Saved.') }, 'HQ shared files', 'Saved at once, with no Save button.', null, null, at(SA, 520))] },
+          st('sam', { page: 'set.uploads', rs: { 'ss-uploads': { folder: 'none' } } }, 'Not set up yet', 'Uploads to shared files are off until a folder is chosen.', 'Taps <b>Choose folder…</b>, picks a folder in Google’s picker', 'Choose folder', at(SA, 520)),
+          st('sam', { page: 'set.uploads', rs: { 'ss-uploads': { toast: U.toast('Saved.') } } }, 'HQ shared files', 'Saved at once, with no Save button.', null, null, at(SA, 520))] },
         { label: 'HQ’s files account isn’t working', steps: [
-          st('ss-uploads', { files: 'none' }, 'Not working', 'No Choose folder…: Google’s picker opens as that account. The System page says how to fix it.', null, null, at(SA, 520))] }
+          st('sam', { page: 'set.uploads', rs: { 'ss-uploads': { files: 'none' } } }, 'Not working', 'No Choose folder…: Google’s picker opens as that account. The System page says how to fix it.', null, null, at(SA, 520))] }
       ] },
-    { page: 'Chapter and system admin', id: 'adm-sys-twostep', title: 'Setting two-step sign-in', who: ['System admin'], ref: 'System admin: Admins and Settings › Two-step sign-in',
+    { page: 'Chapter and system admin', id: 'adm-sys-twostep', title: 'Setting two-step sign-in', who: ['System admin'], ref: 'System admin › Settings › Two-step sign-in',
       intro: 'For admins and for everyone, each Off, Optional or Required. Admins never get less than everyone. The system admin’s own two-step sign-in is always on.',
       lanes: [
         { label: 'Requiring it for everyone', steps: [
-          st('ss-twostep', {}, 'Off for admins and members', null, 'Picks Required for everyone, taps <b>Save changes</b>', 'Save changes', sa('ts')),
-          st('ss-twostep', { everyone: 'required', overlay: 'require' }, 'Require two-step sign-in for everyone?', 'The 71 members who haven’t set it up are signed out, and set it up when they sign in again.', 'Taps <b>Require it</b>', 'Require it', SA),
-          st('ss-twostep', { everyone: 'required' }, 'Required for everyone', 'For admins shows Required, disabled: “Included in Everyone.”', null, null, SA)] },
-        { label: 'Optional for everyone', from: 'ts', act: 'Picks Optional for everyone', steps: [st('ss-twostep', { everyone: 'optional' }, 'Optional for everyone', 'For admins can’t be Off.', null, null, SA)] },
-        { label: 'Required for admins only', from: 'ts', act: 'Picks Required for admins', steps: [st('ss-twostep', { admins: 'required', everyone: 'optional' }, 'Required for admins, optional for members', null, null, null, SA)] },
-        { label: 'No kind allowed', from: 'ts', act: 'Unticks both kinds, saves', steps: [st('ss-twostep', { noKind: true }, 'Refused', '“Choose at least one kind.”', null, null, SA)] },
-        { label: 'Turning it off while people use it', steps: [st('ss-twostep', { overlay: 'turnoff' }, 'Turn off two-step sign-in for everyone?', 'HQ stops asking them for a code. What they set up is kept, in case it’s turned back on.', 'Taps <b>Turn it off</b>', 'Turn it off', SA)] },
-        { label: 'Its feature switch is off', steps: [st('ss-twostep', { switchOff: true }, 'Waiting for its feature switch', 'The fields are disabled until HQ’s developers switch it on.', null, null, SA)] }
+          st('sam', { page: 'set.tsrules' }, 'Off for admins and members', null, 'Picks Required for everyone, taps <b>Save changes</b>', 'Save changes', sa('ts')),
+          st('sam', { page: 'set.tsrules', rs: { 'ss-twostep': { everyone: 'required', overlay: 'require' } } }, 'Require two-step sign-in for everyone?', 'The 71 members who haven’t set it up are signed out, and set it up when they sign in again.', 'Taps <b>Require it</b>', 'Require it', SA),
+          st('sam', { page: 'set.tsrules', rs: { 'ss-twostep': { everyone: 'required' } } }, 'Required for everyone', 'For admins shows Required, disabled: “Included in Everyone.”', null, null, SA)] },
+        { label: 'Optional for everyone', from: 'ts', act: 'Picks Optional for everyone', steps: [st('sam', { page: 'set.tsrules', rs: { 'ss-twostep': { everyone: 'optional' } } }, 'Optional for everyone', 'For admins can’t be Off.', null, null, SA)] },
+        { label: 'Required for admins only', from: 'ts', act: 'Picks Required for admins', steps: [st('sam', { page: 'set.tsrules', rs: { 'ss-twostep': { admins: 'required', everyone: 'optional' } } }, 'Required for admins, optional for members', null, null, null, SA)] },
+        { label: 'No kind allowed', from: 'ts', act: 'Unticks both kinds, saves', steps: [st('sam', { page: 'set.tsrules', rs: { 'ss-twostep': { noKind: true } } }, 'Refused', '“Choose at least one kind.”', null, null, SA)] },
+        { label: 'Turning it off while people use it', steps: [st('sam', { page: 'set.tsrules', rs: { 'ss-twostep': { overlay: 'turnoff' } } }, 'Turn off two-step sign-in for everyone?', 'The app stops asking them for a code. What they set up is kept, in case it’s turned back on.', 'Taps <b>Turn it off</b>', 'Turn it off', SA)] },
+        { label: 'Its feature switch is off', steps: [st('sam', { page: 'set.tsrules', rs: { 'ss-twostep': { switchOff: true } } }, 'Waiting for its feature switch', 'The fields are disabled until HQ’s developers switch it on.', null, null, SA)] }
       ] },
 
     /* ---------- Help, and a bug report that goes wrong ---------- */
