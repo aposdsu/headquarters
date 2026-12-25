@@ -1,6 +1,7 @@
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import type { Database } from "./db/index.ts";
 import { accounts, admins, members, systemGrants } from "./db/schema.ts";
+import { loadMemberNames } from "./members/name.ts";
 
 /** What the system admin can give an admin on top of the admin role. */
 export const SEE_THE_SYSTEM_PAGE = "see-the-system-page";
@@ -11,6 +12,9 @@ export const isSwitchesPath = (pathname: string) =>
   pathname.startsWith("/system/feature-switches/");
 
 export const CHANGE_FEATURE_SWITCHES = "change-feature-switches";
+
+/** Every grant the system admin can give, which taking the admin role ends. */
+export const SYSTEM_GRANTS = [SEE_THE_SYSTEM_PAGE, CHANGE_FEATURE_SWITCHES];
 
 /**
  * Whether a member is an admin the system admin gave this. Taking the admin
@@ -72,4 +76,22 @@ export async function canChangeSwitches(
     .from(members)
     .where(eq(members.accountId, accountId));
   return member ? memberChangesSwitches(db, member.id) : false;
+}
+
+/** The admins who have a grant, the longest-standing first. */
+export async function loadGrantedAdmins(db: Database, permission: string) {
+  const rows = await db
+    .select({ memberId: admins.memberId })
+    .from(admins)
+    .innerJoin(systemGrants, eq(systemGrants.memberId, admins.memberId))
+    .where(eq(systemGrants.permission, permission))
+    .orderBy(asc(admins.addedAt));
+  const names = await loadMemberNames(
+    db,
+    rows.map((r) => r.memberId),
+  );
+  return rows.map(({ memberId }) => {
+    const { name, initials } = names.get(memberId)!;
+    return { memberId, name, initials };
+  });
 }

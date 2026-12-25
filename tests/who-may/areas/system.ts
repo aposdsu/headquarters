@@ -211,6 +211,14 @@ export default {
         permission: "change-feature-switches",
       }),
   }),
+  "/system/admins/actions.allowSystemPage": systemAdmin(about("admin")),
+  "/system/admins/actions.stopSystemPage": systemAdmin(about("admin"), {
+    given: (w) =>
+      w.db.insert(w.tables.systemGrants).values({
+        memberId: w.people.admin,
+        permission: "see-the-system-page",
+      }),
+  }),
   "/system/admins/actions.resetTwoStep": systemAdmin(about("admin")),
   "/system/error-check/actions.throwInAction": systemAdmin(() => undefined, {
     call: async () => {

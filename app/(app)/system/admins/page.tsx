@@ -1,6 +1,4 @@
-import { TYPE } from "@/components/ui/type";
 import { bySystemAdmin } from "@/lib/system-admin-name";
-import { cn } from "@/lib/utils";
 import { connection } from "next/server";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
@@ -13,12 +11,23 @@ import { permissionGivers } from "@/server/members/sign-in-guard";
 import { whoCanChangePermissions } from "@/server/permissions/last-admin";
 import { listAdmins } from "@/server/roles";
 import { twoStepResetOffer, withTwoStep } from "@/server/two-step";
-import { AddAdmin, AdminsBox } from "../../(shell)/permissions/admins";
-import { Page } from "../../_shell/page-frame";
-import { dropAdmin, forceReset, makeAdmin, resetTwoStep } from "./actions";
-import { OtherResets } from "./others";
-import { SwitchAdmins } from "./switch-admins";
+import { loadGrantedAdmins, SEE_THE_SYSTEM_PAGE } from "@/server/system-access";
 import { requireSystemPage } from "@/server/system-page-access";
+import { AdminsBox } from "../../(shell)/permissions/admins";
+import { Page } from "../../_shell/page-frame";
+import { PeopleLine } from "../people";
+import {
+  allowSwitches,
+  allowSystemPage,
+  dropAdmin,
+  forceReset,
+  resetTwoStep,
+  stopSwitches,
+  stopSystemPage,
+} from "./actions";
+import { AddAnAdmin } from "./add-an-admin";
+import { GrantAdmins } from "./grant-admins";
+import { OtherResets } from "./others";
 
 // The system admin's Admins page: who has the admin role, and adding and
 // removing it, which is how a new chapter gets its first admins. The system
@@ -45,15 +54,15 @@ export default async function AdminsPage() {
   if (!(await isOn(db, "roles-and-grants", null))) {
     return <Page title="Admins" width="list" />;
   }
-  const [admins, can, everyone, { timeZone }, switchAdmins] = await Promise.all(
-    [
+  const [admins, can, everyone, { timeZone }, switchAdmins, pageAdmins] =
+    await Promise.all([
       listAdmins(db),
       whoCanChangePermissions(db),
       pickerMembers(db, OUTSIDER),
       getChapterSettings(db),
       loadSwitchAdmins(db),
-    ],
-  );
+      loadGrantedAdmins(db, SEE_THE_SYSTEM_PAGE),
+    ]);
   const ids = new Set(admins.map((a) => a.memberId));
   // Whose two-step sign-in only the system admin can reset: the admins, and
   // anyone else who can change permissions.
@@ -75,32 +84,32 @@ export default async function AdminsPage() {
       : [];
   });
   const people = everyone.filter((m) => !ids.has(m.id));
-  const add = (phone: boolean) => (
-    <AddAdmin
-      variant="system"
-      people={people}
-      add={makeAdmin}
-      buttonVariant={phone ? "default" : "primary"}
-      iconOnly={phone}
-      className={phone ? "md:hidden" : "max-md:hidden"}
-    />
-  );
+  // A new copy with no members yet: there's nobody to choose, so only the
+  // Admins box, with its empty state.
+  const noMembers = everyone.length === 0;
+  const notChosen = (chosen: { memberId: string }[]) =>
+    admins
+      .filter((a) => !chosen.some((c) => c.memberId === a.memberId))
+      .map((a) => ({
+        id: a.memberId,
+        name: a.name,
+        initials: a.initials,
+        detail: "",
+      }));
 
   return (
     <Page
       title="Admins"
       width="list"
-      actions={
-        <>
-          {add(false)}
-          {add(true)}
-        </>
+      sub={
+        <PeopleLine>
+          Admins are members who can change every permission in the chapter: who
+          runs events, who sees money, who manages members. They don&apos;t need
+          a position, and the role has no term.
+        </PeopleLine>
       }
+      actions={noMembers ? undefined : <AddAnAdmin people={people} />}
     >
-      <p className={cn("mt-2 mb-4 text-fg-muted", TYPE.small)}>
-        Admins can change every permission in HQ. They don&apos;t need a
-        position, and their role has no term.
-      </p>
       <AdminsBox
         variant="system"
         admins={admins.map((a) => ({
@@ -108,25 +117,36 @@ export default async function AdminsPage() {
           memberId: a.memberId,
           name: a.name,
           initials: a.initials,
-          meta: `Admin since ${formatChapterTime(a.addedAt, timeZone, "MMM d")} · Added by ${a.addedBy?.name ?? bySystemAdmin(a.addedBySystemAdmin)}`,
+          meta: `Admin since ${formatChapterTime(a.addedAt, timeZone, "MMM d, yyyy")} · Added by ${a.addedBy?.name ?? bySystemAdmin(a.addedBySystemAdmin)}`,
         }))}
         last={can.size === 1 && ids.has([...can][0]) ? [...can][0] : null}
         remove={dropAdmin}
         resetTwoStep={resetTwoStep}
         forceReset={resets ? forceReset : undefined}
       />
-      <OtherResets people={others} />
-      <SwitchAdmins
-        chosen={switchAdmins}
-        admins={admins
-          .filter((a) => !switchAdmins.some((s) => s.memberId === a.memberId))
-          .map((a) => ({
-            id: a.memberId,
-            name: a.name,
-            initials: a.initials,
-            detail: "",
-          }))}
-      />
+      {!noMembers && (
+        <>
+          <GrantAdmins
+            title="Who else can see the System page"
+            line="These admins find System in their Admin menu. They see the numbers but can't change anything here."
+            empty="Only system admins can see the System page."
+            chosen={pageAdmins}
+            admins={notChosen(pageAdmins)}
+            allow={allowSystemPage}
+            stop={stopSystemPage}
+          />
+          <GrantAdmins
+            title="Who else can change feature switches"
+            line="These admins find Feature switches in their Admin menu and can turn features on or off, as you can."
+            empty="Only system admins can change feature switches."
+            chosen={switchAdmins}
+            admins={notChosen(switchAdmins)}
+            allow={allowSwitches}
+            stop={stopSwitches}
+          />
+          <OtherResets people={others} />
+        </>
+      )}
     </Page>
   );
 }

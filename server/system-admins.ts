@@ -1,12 +1,16 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, count, eq, gt, ne, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { hashPassword } from "better-auth/crypto";
 import { z } from "zod";
 import {
   MAX_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
 } from "../lib/new-password.ts";
-import { systemAdminName } from "../lib/system-admin-name.ts";
+import {
+  systemAdminInitials,
+  systemAdminName,
+} from "../lib/system-admin-name.ts";
 import {
   Forbidden,
   InvalidInput,
@@ -42,8 +46,7 @@ export const SETUP_LINK_DAYS = 7;
 
 export const LAST_SYSTEM_ADMIN =
   "There has to be at least one system admin who can sign in.";
-// Placeholder copy, like the last-admin words.
-const TAKEN = "There's already a system admin with this email.";
+const TAKEN = "That's already a system admin.";
 
 const byId = z.object({ id: z.string().min(1) }).strict();
 const byEmail = z
@@ -206,8 +209,9 @@ export async function addSystemAdmin(
   input: unknown,
 ): Promise<ActionResult<SetupLink>> {
   const fields = parsed(byEmail, input);
-  // Placeholder copy.
-  if (!fields) return invalid("email", "Enter an email address.");
+  if (!fields) {
+    return invalid("email", "Enter an email address, like name@example.com.");
+  }
   const { email } = fields;
   return asSystemAdmin(db, by, async (tx, actorName, at) => {
     const [taken] = await tx
@@ -408,14 +412,23 @@ export type SystemAdminRow = {
   id: string;
   /** Their name, or their email until they've given one. */
   name: string;
+  initials: string;
   email: string;
   setUp: boolean;
+  addedAt: Date;
+  /** Who added them; null for one the recovery command made, or whose adder is gone. */
+  addedBy: string | null;
+  /** The one added before every other. */
+  first: boolean;
+  /** Until when their setup link works, while one is waiting. */
+  linkUntil: Date | null;
 };
 
 /** The System admins page's list, oldest first. */
 export async function listSystemAdmins(
   db: Database,
 ): Promise<SystemAdminRow[]> {
+  const adder = alias(systemAdmins, "adder");
   const rows = await db
     .select({
       id: systemAdmins.id,
@@ -423,14 +436,33 @@ export async function listSystemAdmins(
       firstName: systemAdmins.firstName,
       lastName: systemAdmins.lastName,
       setUp: systemAdmins.twoFactorEnabled,
+      addedAt: systemAdmins.createdAt,
+      linkUntil: systemAdmins.setupLinkExpiresAt,
+      linkHash: systemAdmins.setupLinkHash,
+      adderEmail: adder.email,
+      adderFirstName: adder.firstName,
+      adderLastName: adder.lastName,
     })
     .from(systemAdmins)
+    .leftJoin(adder, eq(adder.id, systemAdmins.addedBySystemAdminId))
     .orderBy(systemAdmins.createdAt, systemAdmins.email);
-  return rows.map((r) => ({
+  return rows.map((r, i) => ({
     id: r.id,
     name: systemAdminName(r),
+    initials: systemAdminInitials(r),
     email: r.email,
     setUp: r.setUp,
+    addedAt: r.addedAt,
+    addedBy:
+      r.adderEmail === null
+        ? null
+        : systemAdminName({
+            email: r.adderEmail,
+            firstName: r.adderFirstName,
+            lastName: r.adderLastName,
+          }),
+    first: i === 0,
+    linkUntil: r.linkHash ? r.linkUntil : null,
   }));
 }
 

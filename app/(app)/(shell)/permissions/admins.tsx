@@ -1,7 +1,7 @@
 "use client";
 
-import { Ellipsis, KeyRound, Plus, Shield, ShieldOff } from "lucide-react";
-import { useId, useState, type ComponentProps } from "react";
+import { KeyRound, Shield, ShieldOff } from "lucide-react";
+import { useId, useState, type ComponentProps, type ReactNode } from "react";
 import { toast } from "sonner";
 import { useAddressCheck } from "@/components/address-check";
 import { PickOne, type PickableMember } from "@/components/member-picker";
@@ -21,6 +21,7 @@ import { cn, within15s } from "@/lib/utils";
 import type { ActionResult } from "@/server/actions/define";
 import type { CheckedAddress } from "@/server/members/address-check";
 import type { TwoStepResetOffer } from "@/server/two-step";
+import { PersonAvatar, PersonRow, RowMenuButton } from "../../system/people";
 import { Box } from "../groups/parts";
 import { ResetTwoStepDialog } from "../members/reset-two-step";
 
@@ -50,7 +51,9 @@ type Variant = "chapter" | "system";
 
 const COPY = {
   chapter: {
+    pickLabel: "Search everyone with an HQ account",
     addHint: "Officers, members and alumni can all be admins.",
+    addLine: null,
     add: "Make admin",
     adding: "Make admin",
     added: (name: string) => `${name} is now an admin.`,
@@ -60,8 +63,10 @@ const COPY = {
     remove: "Remove admin",
   },
   system: {
-    addHint:
-      "They can change every permission until an admin or you remove it.",
+    pickLabel: "Member",
+    addHint: "Only members can be admins.",
+    addLine:
+      "Admins can change every permission in the chapter until you or another admin remove the role.",
     add: "Add admin",
     adding: "Adding…",
     added: (name: string) => `${name} is an admin.`,
@@ -85,15 +90,15 @@ export function AddAdmin({
   add,
   buttonVariant,
   className,
-  iconOnly = false,
+  button,
 }: {
   variant: Variant;
   people: PickableMember[];
   add: Change;
-  buttonVariant: "primary" | "default";
+  buttonVariant?: "primary" | "default";
   className?: string;
-  /** The phone's `plus` icon button on the system admin's page. */
-  iconOnly?: boolean;
+  /** What opens the dialog, in place of the "Add an admin" button. */
+  button?: (open: () => void) => ReactNode;
 }) {
   const copy = COPY[variant];
   const id = useId();
@@ -129,21 +134,21 @@ export function AddAdmin({
     setBusy(false);
   }
 
+  const start = () => {
+    setChosen(null);
+    setError(undefined);
+    setOpen(true);
+  };
+
   return (
     <>
-      <Button
-        variant={buttonVariant}
-        size={iconOnly ? "icon" : undefined}
-        aria-label={iconOnly ? "Add an admin" : undefined}
-        onClick={() => {
-          setChosen(null);
-          setError(undefined);
-          setOpen(true);
-        }}
-        className={className}
-      >
-        {iconOnly ? <Plus aria-hidden /> : "Add an admin"}
-      </Button>
+      {button ? (
+        button(start)
+      ) : (
+        <Button variant={buttonVariant} onClick={start} className={className}>
+          Add an admin
+        </Button>
+      )}
       <Dialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
         <DialogContent
           title="Add an admin"
@@ -169,15 +174,20 @@ export function AddAdmin({
               setChosen(next);
               setError(undefined);
             }}
-            label="Search everyone with an HQ account"
+            label={copy.pickLabel}
             title="Add an admin"
-            placeholder="Search everyone with an HQ account"
+            placeholder={copy.pickLabel}
             noMatch={(s) => `No one matches "${s}".`}
             error={error}
           />
           <p id={`${id}-hint`} className={cn("mt-1 text-fg-muted", TYPE.small)}>
             {copy.addHint}
           </p>
+          {copy.addLine && (
+            <p className={cn("mt-3 text-fg-muted", TYPE.small)}>
+              {copy.addLine}
+            </p>
+          )}
           {question}
           {error && (
             <Flash variant="danger" className="mt-4 whitespace-pre-line">
@@ -225,58 +235,56 @@ export function AdminsBox({
         {hint && (
           <li className={cn("px-4 py-3 text-fg-muted", TYPE.small)}>{hint}</li>
         )}
-        {admins.length === 0 && <NoAdmins />}
+        {admins.length === 0 && <NoAdmins variant={variant} />}
         {admins.map((a) => (
-          <li
+          <PersonRow
             key={a.memberId}
-            className="flex min-h-14 flex-wrap items-center gap-3 border-t border-border-muted px-4 py-2 first:border-0"
-          >
-            <MemberAvatar initials={a.initials} size={32} />
-            <span className="min-w-20 flex-1">
-              <span className={cn("block", TYPE.itemTitle)}>{a.name}</span>
-              <span className={cn("block text-fg-muted", TYPE.small)}>
-                {a.meta}
-              </span>
-            </span>
-            {/* On the Permissions page the only admin's row offers nothing. */}
-            {(variant === "system" || a !== only) && (
-              <DropdownMenu modal={false}>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="invisible"
-                    size="icon"
-                    aria-label={`More for ${a.name}`}
-                  >
-                    <Ellipsis aria-hidden className="text-fg-muted" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  {forceReset && (
-                    <DropdownMenuItem onSelect={() => setForcing(a)}>
-                      <KeyRound aria-hidden />
-                      Force password reset…
-                    </DropdownMenuItem>
-                  )}
-                  {a.twoStep && (
-                    <DropdownMenuItem onSelect={() => setResetting(a.memberId)}>
+            avatar={
+              variant === "system" ? (
+                <PersonAvatar initials={a.initials} />
+              ) : (
+                <MemberAvatar initials={a.initials} size={32} />
+              )
+            }
+            name={a.name}
+            lines={[a.meta]}
+            menu={
+              // On the Permissions page the only admin's row offers nothing.
+              (variant === "system" || a !== only) && (
+                <DropdownMenu modal={false}>
+                  <DropdownMenuTrigger asChild>
+                    <RowMenuButton name={a.name} />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {forceReset && (
+                      <DropdownMenuItem onSelect={() => setForcing(a)}>
+                        <KeyRound aria-hidden />
+                        Force password reset…
+                      </DropdownMenuItem>
+                    )}
+                    {a.twoStep && (
+                      <DropdownMenuItem
+                        onSelect={() => setResetting(a.memberId)}
+                      >
+                        <ShieldOff aria-hidden />
+                        Reset two-step sign-in…
+                      </DropdownMenuItem>
+                    )}
+                    {(forceReset || a.twoStep) && <DropdownMenuSeparator />}
+                    <DropdownMenuItem
+                      onSelect={() =>
+                        a === only ? setRefusing(a) : setRemoving(a)
+                      }
+                      className="text-danger-fg [&_svg]:text-danger-fg"
+                    >
                       <ShieldOff aria-hidden />
-                      Reset two-step sign-in…
+                      Remove admin role…
                     </DropdownMenuItem>
-                  )}
-                  {(forceReset || a.twoStep) && <DropdownMenuSeparator />}
-                  <DropdownMenuItem
-                    onSelect={() =>
-                      a === only ? setRefusing(a) : setRemoving(a)
-                    }
-                    className="text-danger-fg [&_svg]:text-danger-fg"
-                  >
-                    <ShieldOff aria-hidden />
-                    Remove admin role…
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-          </li>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )
+            }
+          />
         ))}
       </Box>
       {variant === "chapter" && only && (
@@ -319,11 +327,11 @@ export function AdminsBox({
         {refusing && (
           <DialogContent
             title={`${refusing.name} is the only admin`}
-            description="HQ needs someone who can change permissions. Add another admin first."
+            description="The chapter needs someone who can change permissions. Add another admin first."
             hideX
             footer={
               <DialogClose asChild>
-                <Button>Close</Button>
+                <Button variant="primary">Close</Button>
               </DialogClose>
             }
           />
@@ -333,13 +341,15 @@ export function AdminsBox({
   );
 }
 
-function NoAdmins() {
+function NoAdmins({ variant }: { variant: Variant }) {
   return (
     <li className="flex flex-col items-center gap-2 p-8 text-center">
       <Shield aria-hidden className="size-6 text-fg-muted" />
       <h3 className="text-base leading-6 font-semibold">No admins yet</h3>
       <p className="text-fg-muted">
-        Add the first admin. They set up the chapter from there.
+        {variant === "system"
+          ? "The first admin sets up the chapter: its terms, members and permissions."
+          : "Add the first admin. They set up the chapter from there."}
       </p>
     </li>
   );
