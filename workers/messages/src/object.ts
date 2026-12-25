@@ -41,6 +41,7 @@ import {
 } from "./storage.ts";
 import { tables } from "./tables.ts";
 import { unseenChat } from "./unseen.ts";
+import { keepReadsOf, Unwritten } from "./unwritten.ts";
 import { mayUse, visible } from "./visible.ts";
 
 /** Who a connection the Worker let through is for. Never passed on from outside. */
@@ -87,11 +88,27 @@ function refusedFor(
     : { type: "refused", requestId, why: "failed" };
 }
 
+/** How long how far someone has read waits in memory, so reading on is one row. */
+const WRITE_READS_AFTER = 3000;
+/** The commands that leave the rows holding how far people have read as they are. */
+const KEEPS_READS = new Set<string>([
+  "send",
+  "list",
+  "open",
+  "leave",
+  "older",
+  "newer",
+  "read",
+  "visible",
+]);
+
 /** Every chat in the chapter. There's one of these, named "chapter". */
 export class ChapterMessages extends DurableObject<Env> {
   private readonly connections: Connections;
   private readonly due: Due;
   private readonly limits: Limits;
+  private readonly unwritten: Unwritten;
+  private writeTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly signFile: Chapter["signFile"];
   /** The day's limit is reached, and nothing works until then. */
   private pausedUntil: number | null = null;
@@ -104,6 +121,8 @@ export class ChapterMessages extends DurableObject<Env> {
     super(ctx, env);
     this.connections = new Connections(ctx);
     this.limits = new Limits(ctx.storage.sql, this.connections);
+    this.unwritten = new Unwritten(ctx.storage.sql);
+    keepReadsOf(ctx.storage.sql, this.unwritten);
     this.signFile = fileSigner(env.MESSAGES_SECRET);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
     const chapter = this.chapter((act) => act());
@@ -236,6 +255,7 @@ export class ChapterMessages extends DurableObject<Env> {
   > {
     const handler = registry.calls.get(name);
     if (!handler) return "unknown";
+    this.writeReads();
     try {
       const paused = await this.paused();
       if (paused !== null) return { pausedUntil: paused };
@@ -259,6 +279,7 @@ export class ChapterMessages extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
+    this.writeReads();
     try {
       await this.due.run();
     } catch (error) {
@@ -299,8 +320,29 @@ export class ChapterMessages extends DurableObject<Env> {
     return null;
   }
 
+  /**
+   * Writes how far people have read that is still only in memory, or only one
+   * person's. Done before
+   * anything else that writes the same rows, when a tab closes and when the
+   * object has other work, and otherwise a moment after the first.
+   */
+  private writeReads(only?: string): void {
+    if (only === undefined) {
+      clearTimeout(this.writeTimer);
+      this.writeTimer = undefined;
+    }
+    if (!this.unwritten.waiting) return;
+    try {
+      this.unwritten.write(only);
+    } catch (error) {
+      logFailure("keep how far people have read", error);
+      if (isDailyLimit(error)) this.pause();
+    }
+  }
+
   /** What a connection leaves behind when it closes. */
   private leaving(connection: WebSocket): void {
+    this.writeReads(this.connections.attached(connection).memberId);
     this.limits.leaving(connection);
     try {
       gone(
@@ -350,6 +392,8 @@ export class ChapterMessages extends DurableObject<Env> {
       }
       const handler = registry.commands.get(command.type);
       if (!handler) throw new Error("Nothing handles this command");
+      // What these do never touches the rows that hold how far people have read.
+      if (!KEEPS_READS.has(command.type)) this.writeReads();
       const files =
         command.type === "attach"
           ? newFilesIn(this.ctx.storage.sql, memberId, command)
@@ -404,12 +448,15 @@ export class ChapterMessages extends DurableObject<Env> {
       run(this.chapter((act) => waiting.push(act), sql)),
     );
     for (const act of waiting) act();
+    if (this.unwritten.waiting && this.writeTimer === undefined)
+      this.writeTimer = setTimeout(() => this.writeReads(), WRITE_READS_AFTER);
     return result;
   }
 
   private chapter(then: Do, sql = this.ctx.storage.sql): Chapter {
     const send = (to: WebSocket, event: MessagesEvent) =>
       then(() => this.connections.send(to, event));
+    const afterKept = (act: () => void) => then(act);
     const close = (connection: WebSocket, code: number) =>
       then(() => {
         this.leaving(connection);
@@ -440,6 +487,7 @@ export class ChapterMessages extends DurableObject<Env> {
       signFile: this.signFile,
       askHq: (name, body) =>
         askHq(sql, { current: this.env.MESSAGES_SECRET }, name, body),
+      afterKept,
       tell: (memberId, event) => {
         for (const to of this.connections.of(memberId)) send(to, event);
       },
