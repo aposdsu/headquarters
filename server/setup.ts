@@ -31,6 +31,7 @@ import {
   officersTerm,
 } from "../lib/term-changes.ts";
 import { timeZoneSummary } from "../lib/time-zones.ts";
+import { allIn } from "./in-turn.ts";
 
 // The setup checklist (/setup): what a new chapter still has to set up, and
 // the permissions finishing it gives. A step is done when HQ can see what it
@@ -130,8 +131,10 @@ export async function leaders(
   president: Named | null;
 }> {
   const all = groups ?? (await listGroups(db, null));
-  const treasurerId = await row(db, TREASURER_ROW);
-  const presidentId = await row(db, PRESIDENT_ROW);
+  const [treasurerId, presidentId] = await allIn(db, [
+    async () => row(db, TREASURER_ROW),
+    async () => row(db, PRESIDENT_ROW),
+  ]);
   const board = all.find((g) => g.isExecutiveBoard);
   const positions = all.flatMap((g) => g.positions);
   const named = (id: string | undefined) => {
@@ -196,19 +199,32 @@ const ROLE_CHANGES = [
 ];
 
 export async function setupProgress(db: Database): Promise<SetupProgress> {
-  const settings = await getChapterSettings(db);
-  const savedName = await row(db, "name");
-  const finishedAt = await row(db, FINISHED_ROW);
-  const terms = await listTerms(db);
-  const types = await listAccountTypes(db);
-  const groups = await listGroups(db, null);
-  const [invited] = await db.select({ n: count() }).from(invitations);
-  const [roleCount] = await db.select({ n: count() }).from(roles);
-  const roleChanges = await db
-    .select({ id: auditLog.id })
-    .from(auditLog)
-    .where(inArray(auditLog.action, ROLE_CHANGES))
-    .limit(1);
+  const [
+    settings,
+    savedName,
+    finishedAt,
+    terms,
+    types,
+    groups,
+    [invited],
+    [roleCount],
+    roleChanges,
+  ] = await allIn(db, [
+    async () => getChapterSettings(db),
+    async () => row(db, "name"),
+    async () => row(db, FINISHED_ROW),
+    async () => listTerms(db),
+    async () => listAccountTypes(db),
+    async () => listGroups(db, null),
+    async () => db.select({ n: count() }).from(invitations),
+    async () => db.select({ n: count() }).from(roles),
+    async () =>
+      db
+        .select({ id: auditLog.id })
+        .from(auditLog)
+        .where(inArray(auditLog.action, ROLE_CHANGES))
+        .limit(1),
+  ]);
   const { board, treasurer } = await leaders(db, groups);
   // The Testers group comes with HQ, so an empty one isn't the chapter's own.
   const own = groups.filter((g) => !g.isTesters || g.positions.length > 0);
@@ -416,8 +432,10 @@ export type TermToReady = {
  * soonest first.
  */
 export async function termsToReady(db: Database): Promise<TermToReady[]> {
-  const { timeZone } = await getChapterSettings(db);
-  const terms = await listTerms(db);
+  const [{ timeZone }, terms] = await allIn(db, [
+    async () => getChapterSettings(db),
+    async () => listTerms(db),
+  ]);
   const today = chapterToday(timeZone);
   const running = terms.find((t) => includesDay(t, today));
   const groups = await listGroups(db, running?.id ?? null);

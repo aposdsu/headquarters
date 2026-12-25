@@ -5,6 +5,7 @@ import { outbox, scheduledJob } from "../db/schema.ts";
 import { logError } from "../log.ts";
 import { clearStopped, noteStopped, stopsOf } from "../stopped.ts";
 import { qstashTakesToken, QStashRefusedToken } from "./qstash.ts";
+import { allIn } from "../in-turn.ts";
 
 // QStash refusing HQ's token (stopped.ts). What someone has just done still
 // goes out, from the server that queued it; work for later waits.
@@ -39,10 +40,13 @@ export async function checkJobs(
 
 /** Work whose time has come and that hasn't been carried out. */
 export async function countJobsWaiting(db: Database): Promise<number> {
-  const due = await db.$count(
-    scheduledJob,
-    and(isNull(scheduledJob.queuedAt), lte(scheduledJob.runAt, now())),
-  );
-  const queued = await db.$count(outbox, isNull(outbox.doneAt));
+  const [due, queued] = await allIn(db, [
+    async () =>
+      db.$count(
+        scheduledJob,
+        and(isNull(scheduledJob.queuedAt), lte(scheduledJob.runAt, now())),
+      ),
+    async () => db.$count(outbox, isNull(outbox.doneAt)),
+  ]);
   return due + queued;
 }

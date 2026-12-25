@@ -11,6 +11,7 @@ import {
 } from "./db/schema.ts";
 import { FEATURES } from "./features/list.ts";
 import { termForToday } from "./terms.ts";
+import { allIn } from "./in-turn.ts";
 
 // The chapter's account types (Chapter settings › Account types): their
 // order, what each builds on, and how many members have each this term.
@@ -50,17 +51,20 @@ export async function memberCounts(
 export async function listAccountTypes(
   db: Database,
 ): Promise<AccountTypeRow[]> {
-  const types = await db
-    .select({
-      id: accountTypes.id,
-      name: accountTypes.name,
-      pluralName: accountTypes.pluralName,
-      buildsOnId: accountTypes.buildsOnId,
-    })
-    .from(accountTypes)
-    .where(isNull(accountTypes.deletedAt))
-    .orderBy(asc(accountTypes.sortOrder), asc(accountTypes.name));
-  const counts = await memberCounts(db);
+  const [types, counts] = await allIn(db, [
+    async () =>
+      db
+        .select({
+          id: accountTypes.id,
+          name: accountTypes.name,
+          pluralName: accountTypes.pluralName,
+          buildsOnId: accountTypes.buildsOnId,
+        })
+        .from(accountTypes)
+        .where(isNull(accountTypes.deletedAt))
+        .orderBy(asc(accountTypes.sortOrder), asc(accountTypes.name)),
+    async () => memberCounts(db),
+  ]);
   const names = new Map(types.map((t) => [t.id, t.name]));
   return types.map((t) => ({
     ...t,
@@ -80,28 +84,32 @@ export type GivenToType = { roles: string[]; switches: string[] };
 export async function givenToAccountTypes(
   db: Database,
 ): Promise<Record<string, GivenToType>> {
-  const given = await db
-    .selectDistinct({ id: grants.accountTypeId, name: roles.name })
-    .from(grants)
-    .innerJoin(roles, eq(roles.id, grants.roleId))
-    .where(isNotNull(grants.accountTypeId))
-    .orderBy(asc(roles.name));
-  const switched = await db
-    .select({
-      id: featureSwitchAudience.accountTypeId,
-      name: featureSwitchAudience.switchName,
-    })
-    .from(featureSwitchAudience)
-    .innerJoin(
-      featureSwitches,
-      eq(featureSwitches.name, featureSwitchAudience.switchName),
-    )
-    .where(
-      and(
-        isNotNull(featureSwitchAudience.accountTypeId),
-        eq(featureSwitches.state, "some"),
-      ),
-    );
+  const [given, switched] = await allIn(db, [
+    async () =>
+      db
+        .selectDistinct({ id: grants.accountTypeId, name: roles.name })
+        .from(grants)
+        .innerJoin(roles, eq(roles.id, grants.roleId))
+        .where(isNotNull(grants.accountTypeId))
+        .orderBy(asc(roles.name)),
+    async () =>
+      db
+        .select({
+          id: featureSwitchAudience.accountTypeId,
+          name: featureSwitchAudience.switchName,
+        })
+        .from(featureSwitchAudience)
+        .innerJoin(
+          featureSwitches,
+          eq(featureSwitches.name, featureSwitchAudience.switchName),
+        )
+        .where(
+          and(
+            isNotNull(featureSwitchAudience.accountTypeId),
+            eq(featureSwitches.state, "some"),
+          ),
+        ),
+  ]);
   const all: Record<string, GivenToType> = {};
   const of = (id: string | null) => (all[id!] ??= { roles: [], switches: [] });
   for (const { id, name } of given) of(id).roles.push(name);

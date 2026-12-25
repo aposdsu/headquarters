@@ -30,6 +30,7 @@ import { listProfileFields } from "./profile-fields.ts";
 import { inChapter, type Kind, listRequirements } from "./requirements.ts";
 import { closesOn, taskToday } from "./tasks.ts";
 import { termForToday } from "./terms.ts";
+import { allIn } from "./in-turn.ts";
 
 // What would change for an account type's members if it built on another type,
 // for the form to say before it's saved: this term, and for dues every term,
@@ -102,16 +103,20 @@ export async function buildsOnChange(
   const after = chainOf(rebased, change.id);
   const on = (feature: Feature) => isOn(db, feature, access);
 
-  const amounts = await on("requirements").then((yes) =>
-    yes ? changedAmounts(db, term.id, change.id, types, rebased) : [],
-  );
-  const dues = await on("dues").then((yes) =>
-    yes
-      ? changedDues(db, term.id, change)
-      : { dues: null, otherDues: [], overpaid: [] },
-  );
-  const roles = await changedRoles(db, term.id, before, after);
-  const meantFor = await changedMeantFor(db, term.id, before, after, on);
+  const [amounts, dues, roles, meantFor] = await allIn(db, [
+    async () =>
+      on("requirements").then((yes) =>
+        yes ? changedAmounts(db, term.id, change.id, types, rebased) : [],
+      ),
+    async () =>
+      on("dues").then((yes) =>
+        yes
+          ? changedDues(db, term.id, change)
+          : { dues: null, otherDues: [], overpaid: [] },
+      ),
+    async () => changedRoles(db, term.id, before, after),
+    async () => changedMeantFor(db, term.id, before, after, on),
+  ]);
   return { members, amounts, ...dues, roles, meantFor };
 }
 
@@ -141,11 +146,14 @@ async function changedAmounts(
   types: Rebased[],
   rebased: Rebased[],
 ): Promise<BuildsOnChange["amounts"]> {
-  const requirements = await listRequirements(db, termId);
-  const targets = await db
-    .select()
-    .from(requirementTargets)
-    .where(eq(requirementTargets.termId, termId));
+  const [requirements, targets] = await allIn(db, [
+    async () => listRequirements(db, termId),
+    async () =>
+      db
+        .select()
+        .from(requirementTargets)
+        .where(eq(requirementTargets.termId, termId)),
+  ]);
   return requirements.flatMap((r) => {
     const own = new Map(
       targets
@@ -166,23 +174,26 @@ async function changedDues(
   termId: string,
   change: Rebased,
 ): Promise<Pick<BuildsOnChange, "dues" | "otherDues" | "overpaid">> {
-  const usual = await loadUsualDues(db);
-  const usualAfter = await loadUsualDues(db, change);
-  const held = await db
-    .select({
-      memberId: memberAccountTypes.memberId,
-      termId: terms.id,
-      term: terms.name,
-    })
-    .from(memberAccountTypes)
-    .innerJoin(terms, eq(terms.id, memberAccountTypes.termId))
-    .where(
-      and(
-        eq(memberAccountTypes.accountTypeId, change.id),
-        inChapter(db, memberAccountTypes.memberId),
-      ),
-    )
-    .orderBy(terms.startsOn);
+  const [usual, usualAfter, held] = await allIn(db, [
+    async () => loadUsualDues(db),
+    async () => loadUsualDues(db, change),
+    async () =>
+      db
+        .select({
+          memberId: memberAccountTypes.memberId,
+          termId: terms.id,
+          term: terms.name,
+        })
+        .from(memberAccountTypes)
+        .innerJoin(terms, eq(terms.id, memberAccountTypes.termId))
+        .where(
+          and(
+            eq(memberAccountTypes.accountTypeId, change.id),
+            inChapter(db, memberAccountTypes.memberId),
+          ),
+        )
+        .orderBy(terms.startsOn),
+  ]);
   const changed = [...new Set(held.map((h) => h.termId))].flatMap((id) => {
     const from = usual.get(id)?.get(change.id)?.amount ?? null;
     const to = usualAfter.get(id)?.get(change.id)?.amount ?? null;
@@ -195,9 +206,11 @@ async function changedDues(
   const ids = [
     ...new Set(changed.flatMap((t) => t.holders.map((h) => h.memberId))),
   ];
-  const accounts = await loadAccounts(db, ids);
-  const accountsAfter = await loadAccounts(db, ids, { rebased: change });
-  const names = await loadMemberNames(db, ids);
+  const [accounts, accountsAfter, names] = await allIn(db, [
+    async () => loadAccounts(db, ids),
+    async () => loadAccounts(db, ids, { rebased: change }),
+    async () => loadMemberNames(db, ids),
+  ]);
   const overpaid = changed.flatMap((t) => {
     const over = (account: Account) =>
       duesOverpaid(account).find((o) => o.termId === t.id)?.cents ?? 0;
@@ -275,24 +288,30 @@ async function changedMeantFor(
       ? (await read()).filter((r) => changes(r.audience)).length
       : 0;
 
-  const posts = await count("announcements", () =>
-    db.select({ audience: announcements.audience }).from(announcements),
-  );
-  const todo = await count("tasks", () => openTasks(db, termId));
-  const coming = await count("events", () =>
-    db
-      .select({ audience: events.whoCanSee })
-      .from(events)
-      .where(and(isNull(events.cancelledAt), gte(events.endsAt, now()))),
-  );
-  const calendars = await count("month-calendar", async () =>
-    [...(await loadCalendarAudiences(db)).values()].map((audience) => ({
-      audience,
-    })),
-  );
-  const fields = await count("roster", async () =>
-    (await listProfileFields(db)).filter((f) => f.visibility === "some"),
-  );
+  const [posts, todo, coming, calendars, fields] = await allIn(db, [
+    async () =>
+      count("announcements", () =>
+        db.select({ audience: announcements.audience }).from(announcements),
+      ),
+    async () => count("tasks", () => openTasks(db, termId)),
+    async () =>
+      count("events", () =>
+        db
+          .select({ audience: events.whoCanSee })
+          .from(events)
+          .where(and(isNull(events.cancelledAt), gte(events.endsAt, now()))),
+      ),
+    async () =>
+      count("month-calendar", async () =>
+        [...(await loadCalendarAudiences(db)).values()].map((audience) => ({
+          audience,
+        })),
+      ),
+    async () =>
+      count("roster", async () =>
+        (await listProfileFields(db)).filter((f) => f.visibility === "some"),
+      ),
+  ]);
   return {
     announcements: posts,
     tasks: todo,

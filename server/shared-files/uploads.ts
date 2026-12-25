@@ -20,6 +20,7 @@ import { googleUrl, mocksPlayGoogle } from "../google/urls.ts";
 import { appUrl } from "../jobs/qstash.ts";
 import { forBrowser, outsideAddress } from "../mocks/browser.ts";
 import { outsideFetch } from "../mocks/outside.ts";
+import { allIn } from "../in-turn.ts";
 
 // Uploading to the chapter's Google Drive as HQ's own files account. HQ's
 // server starts a resumable upload with Google and hands its address to the
@@ -77,8 +78,10 @@ export type UploadSetup =
 
 /** Whether shared files can be uploaded, and if not, what's missing. */
 export async function uploadSetup(db: Database): Promise<UploadSetup> {
-  const settings = await getChapterSettings(db);
-  const connection = await getGoogleConnection(db, "files");
+  const [settings, connection] = await allIn(db, [
+    async () => getChapterSettings(db),
+    async () => getGoogleConnection(db, "files"),
+  ]);
   if (connection?.status !== "connected") {
     return { state: "not-connected", ended: connection !== null };
   }

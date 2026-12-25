@@ -16,6 +16,7 @@ import { loadRoster } from "./members/roster.ts";
 import { isPermission, type Permission } from "./permissions/list.ts";
 import { loadPositionNames } from "./position-names.ts";
 import type { ProfileViewer } from "./profile-fields.ts";
+import { allIn } from "./in-turn.ts";
 
 // What Groups and positions reads. A deleted group or position is left out
 // of everything here; its holders' rows stay, so past terms keep their record.
@@ -41,35 +42,40 @@ export async function listGroups(
   db: Database,
   termId: string | null,
 ): Promise<GroupRow[]> {
-  const groupRows = await db
-    .select({
-      id: groups.id,
-      name: groups.name,
-      isExecutiveBoard: groups.isExecutiveBoard,
-      isTesters: groups.isTesters,
-    })
-    .from(groups)
-    .where(isNull(groups.deletedAt))
-    .orderBy(desc(groups.isExecutiveBoard), asc(groups.name));
-  const positionRows = await db
-    .select({
-      id: positions.id,
-      name: positions.name,
-      groupId: positions.groupId,
-    })
-    .from(positions)
-    .where(isNull(positions.deletedAt))
-    .orderBy(asc(positions.name));
-  const held = await (termId
-    ? db
+  const [groupRows, positionRows, held, called] = await allIn(db, [
+    async () =>
+      db
         .select({
-          positionId: positionHolders.positionId,
-          memberId: positionHolders.memberId,
+          id: groups.id,
+          name: groups.name,
+          isExecutiveBoard: groups.isExecutiveBoard,
+          isTesters: groups.isTesters,
         })
-        .from(positionHolders)
-        .where(eq(positionHolders.termId, termId))
-    : []);
-  const called = await loadPositionNames(db, { deleted: false });
+        .from(groups)
+        .where(isNull(groups.deletedAt))
+        .orderBy(desc(groups.isExecutiveBoard), asc(groups.name)),
+    async () =>
+      db
+        .select({
+          id: positions.id,
+          name: positions.name,
+          groupId: positions.groupId,
+        })
+        .from(positions)
+        .where(isNull(positions.deletedAt))
+        .orderBy(asc(positions.name)),
+    async () =>
+      termId
+        ? db
+            .select({
+              positionId: positionHolders.positionId,
+              memberId: positionHolders.memberId,
+            })
+            .from(positionHolders)
+            .where(eq(positionHolders.termId, termId))
+        : [],
+    async () => loadPositionNames(db, { deleted: false }),
+  ]);
   const holders = Map.groupBy(held, (h) => h.positionId);
   const byGroup = Map.groupBy(positionRows, (p) => p.groupId);
   return groupRows.map((g) => ({
@@ -122,18 +128,21 @@ export async function executiveBoardChange(
   groupId: string,
   termId: string,
 ): Promise<{ stopIds: string[]; startIds: string[] }> {
-  const now = await officerIds(db, termId);
-  const after = await db
-    .selectDistinct({ memberId: positionHolders.memberId })
-    .from(positionHolders)
-    .innerJoin(positions, eq(positions.id, positionHolders.positionId))
-    .where(
-      and(
-        eq(positionHolders.termId, termId),
-        eq(positions.groupId, groupId),
-        isNull(positions.deletedAt),
-      ),
-    );
+  const [now, after] = await allIn(db, [
+    async () => officerIds(db, termId),
+    async () =>
+      db
+        .selectDistinct({ memberId: positionHolders.memberId })
+        .from(positionHolders)
+        .innerJoin(positions, eq(positions.id, positionHolders.positionId))
+        .where(
+          and(
+            eq(positionHolders.termId, termId),
+            eq(positions.groupId, groupId),
+            isNull(positions.deletedAt),
+          ),
+        ),
+  ]);
   const next = new Set(after.map((r) => r.memberId));
   const current = new Set(now);
   return {
@@ -166,31 +175,35 @@ export async function deleteDetail(
     .select({ startsOn: terms.startsOn })
     .from(terms)
     .where(eq(terms.id, termId));
-  const held = await (start
-    ? db
-        .selectDistinct({ memberId: positionHolders.memberId })
-        .from(positionHolders)
-        .innerJoin(terms, eq(terms.id, positionHolders.termId))
+  const [held, granted] = await allIn(db, [
+    async () =>
+      start
+        ? db
+            .selectDistinct({ memberId: positionHolders.memberId })
+            .from(positionHolders)
+            .innerJoin(terms, eq(terms.id, positionHolders.termId))
+            .where(
+              and(
+                inArray(positionHolders.positionId, positionIds),
+                gte(terms.startsOn, start.startsOn),
+              ),
+            )
+        : [],
+    async () =>
+      db
+        .select({ name: roles.name })
+        .from(grants)
+        .innerJoin(roles, eq(roles.id, grants.roleId))
         .where(
-          and(
-            inArray(positionHolders.positionId, positionIds),
-            gte(terms.startsOn, start.startsOn),
-          ),
+          groupId
+            ? or(
+                inArray(grants.positionId, positionIds),
+                eq(grants.groupId, groupId),
+              )
+            : inArray(grants.positionId, positionIds),
         )
-    : []);
-  const granted = await db
-    .select({ name: roles.name })
-    .from(grants)
-    .innerJoin(roles, eq(roles.id, grants.roleId))
-    .where(
-      groupId
-        ? or(
-            inArray(grants.positionId, positionIds),
-            eq(grants.groupId, groupId),
-          )
-        : inArray(grants.positionId, positionIds),
-    )
-    .orderBy(asc(roles.name));
+        .orderBy(asc(roles.name)),
+  ]);
   const names = await loadMemberNames(
     db,
     held.map((h) => h.memberId),
@@ -280,11 +293,14 @@ export async function pickerMembers(
   viewer: ProfileViewer,
   { withoutAccount = false } = {},
 ): Promise<PickerMember[]> {
-  const roster = await loadRoster(db, viewer);
-  const withAccount = await db
-    .select({ id: members.id })
-    .from(members)
-    .where(sql`${members.accountId} is not null`);
+  const [roster, withAccount] = await allIn(db, [
+    async () => loadRoster(db, viewer),
+    async () =>
+      db
+        .select({ id: members.id })
+        .from(members)
+        .where(sql`${members.accountId} is not null`),
+  ]);
   const ids = new Set(withAccount.map((m) => m.id));
   // ponytail: no "Alumni" heading yet: HQ can't tell who's an alum without the
   // graduation order, and never decides from an account type's name.

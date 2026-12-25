@@ -7,6 +7,7 @@ import { getObject, putObject } from "../storage/client.ts";
 import { removeStoredFile } from "../storage/files.ts";
 import { imageIds } from "./fields.ts";
 import { extensionFor, publicImageKey } from "./public-files.ts";
+import { mapIn } from "../in-turn.ts";
 
 /** What a post's stored files belong to: its uploads and their public copies. */
 export const POST_OWNER = "blog-post";
@@ -69,8 +70,7 @@ export async function syncPublicImages(
           and(inArray(storedFiles.id, missing), isNull(storedFiles.deletedAt)),
         )
     : [];
-  const made: ([string, string] | null)[] = [];
-  for (const f of originals) made.push(await copy(tx, postId, f));
+  const made = await mapIn(tx, originals, (f) => copy(tx, postId, f));
   const publicImages = Object.fromEntries([
     ...kept,
     ...made.filter((m) => m !== null),
@@ -96,5 +96,7 @@ export async function removePublicCopies(
     .select()
     .from(storedFiles)
     .where(and(inArray(storedFiles.key, keys), isNull(storedFiles.deletedAt)));
-  for (const f of files) await removeStoredFile(tx, f, by, "No longer public");
+  await mapIn(tx, files, (f) =>
+    removeStoredFile(tx, f, by, "No longer public"),
+  );
 }

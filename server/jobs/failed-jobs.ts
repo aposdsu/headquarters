@@ -3,6 +3,7 @@ import type { Database } from "../db/index.ts";
 import { outbox } from "../db/schema.ts";
 import { DELIVERY_MAX_ATTEMPTS } from "./outbox.ts";
 import { shownError } from "./shown-error.ts";
+import { allIn } from "../in-turn.ts";
 
 const SHOWN = 50;
 
@@ -68,19 +69,22 @@ export async function failedJobs(db: Database) {
       gte(outbox.failures, DELIVERY_MAX_ATTEMPTS),
     ),
   );
-  const total = await db.$count(outbox, failing);
-  const rows = await db
-    .select({
-      id: outbox.id,
-      kind: outbox.kind,
-      queuedAt: outbox.createdAt,
-      failures: outbox.failures,
-      lastError: outbox.lastError,
-    })
-    .from(outbox)
-    .where(failing)
-    .orderBy(asc(outbox.createdAt), asc(outbox.id))
-    .limit(SHOWN);
+  const [total, rows] = await allIn(db, [
+    async () => db.$count(outbox, failing),
+    async () =>
+      db
+        .select({
+          id: outbox.id,
+          kind: outbox.kind,
+          queuedAt: outbox.createdAt,
+          failures: outbox.failures,
+          lastError: outbox.lastError,
+        })
+        .from(outbox)
+        .where(failing)
+        .orderBy(asc(outbox.createdAt), asc(outbox.id))
+        .limit(SHOWN),
+  ]);
   return {
     total,
     jobs: rows.map(({ kind, lastError, ...row }) => ({

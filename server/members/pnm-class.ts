@@ -6,6 +6,7 @@ import {
   pnmClassCorrections,
   terms,
 } from "../db/schema.ts";
+import { allIn } from "../in-turn.ts";
 
 // A PNM class is a term's name ("Fall 2025"). One imported from APOonline is
 // kept as written, so it can name a term HQ doesn't have.
@@ -40,19 +41,26 @@ export async function givenPnmClasses(
   { corrections = true }: { corrections?: boolean } = {},
 ): Promise<Map<string, string | null>> {
   if (!memberIds.length) return new Map();
-  const imported = await db
-    .select({ id: members.id, pnmClass: members.importedPnmClass })
-    .from(members)
-    .where(
-      and(inArray(members.id, memberIds), isNotNull(members.importedPnmClass)),
-    );
-  const corrected = await (corrections
-    ? db
-        .select({ id: pnmClassCorrections.memberId, pnmClass: terms.name })
-        .from(pnmClassCorrections)
-        .leftJoin(terms, eq(terms.id, pnmClassCorrections.termId))
-        .where(inArray(pnmClassCorrections.memberId, memberIds))
-    : []);
+  const [imported, corrected] = await allIn(db, [
+    async () =>
+      db
+        .select({ id: members.id, pnmClass: members.importedPnmClass })
+        .from(members)
+        .where(
+          and(
+            inArray(members.id, memberIds),
+            isNotNull(members.importedPnmClass),
+          ),
+        ),
+    async () =>
+      corrections
+        ? db
+            .select({ id: pnmClassCorrections.memberId, pnmClass: terms.name })
+            .from(pnmClassCorrections)
+            .leftJoin(terms, eq(terms.id, pnmClassCorrections.termId))
+            .where(inArray(pnmClassCorrections.memberId, memberIds))
+        : [],
+  ]);
   return new Map([...imported, ...corrected].map((m) => [m.id, m.pnmClass]));
 }
 
@@ -67,16 +75,19 @@ export async function pnmClasses(
   { corrections = true }: { corrections?: boolean } = {},
 ): Promise<Map<string, string | null>> {
   if (!memberIds.length) return new Map();
-  const first = await db
-    .selectDistinctOn([memberAccountTypes.memberId], {
-      id: memberAccountTypes.memberId,
-      name: terms.name,
-    })
-    .from(memberAccountTypes)
-    .innerJoin(terms, eq(terms.id, memberAccountTypes.termId))
-    .where(inArray(memberAccountTypes.memberId, memberIds))
-    .orderBy(asc(memberAccountTypes.memberId), asc(terms.startsOn));
-  const given = await givenPnmClasses(db, memberIds, { corrections });
+  const [first, given] = await allIn(db, [
+    async () =>
+      db
+        .selectDistinctOn([memberAccountTypes.memberId], {
+          id: memberAccountTypes.memberId,
+          name: terms.name,
+        })
+        .from(memberAccountTypes)
+        .innerJoin(terms, eq(terms.id, memberAccountTypes.termId))
+        .where(inArray(memberAccountTypes.memberId, memberIds))
+        .orderBy(asc(memberAccountTypes.memberId), asc(terms.startsOn)),
+    async () => givenPnmClasses(db, memberIds, { corrections }),
+  ]);
   return new Map([
     ...first.map((f): [string, string] => [f.id, f.name]),
     ...given,
@@ -85,11 +96,14 @@ export async function pnmClasses(
 
 /** One member's class as an officer correcting it sees it. */
 export async function loadPnmClassChoice(db: Database, memberId: string) {
-  const [correction] = await db
-    .select({ termId: pnmClassCorrections.termId })
-    .from(pnmClassCorrections)
-    .where(eq(pnmClassCorrections.memberId, memberId));
-  const workedOut = await pnmClasses(db, [memberId], { corrections: false });
+  const [[correction], workedOut] = await allIn(db, [
+    async () =>
+      db
+        .select({ termId: pnmClassCorrections.termId })
+        .from(pnmClassCorrections)
+        .where(eq(pnmClassCorrections.memberId, memberId)),
+    async () => pnmClasses(db, [memberId], { corrections: false }),
+  ]);
   return {
     /** Null when nobody has corrected it; `termId` null for no class. */
     correction: correction ?? null,

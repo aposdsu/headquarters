@@ -13,6 +13,7 @@ import { termForToday } from "../terms.ts";
 import { MONTHS } from "./table-view.ts";
 import { memberName, memberNameColumns, shownFirstNameSql } from "./name.ts";
 import { loadDetails } from "./roster.ts";
+import { allIn } from "../in-turn.ts";
 
 // The Member details report: every member not removed from the chapter, with
 // the profile fields the viewer may see. What they may not see is left out
@@ -36,20 +37,27 @@ export async function loadMemberDetails(
   db: Database,
   viewer: ProfileViewer,
 ): Promise<MemberDetails> {
-  const term = await termForToday(db);
-  const fields = await listProfileFields(db);
-  const rows = await db
-    .select({
-      ...memberNameColumns,
-      phone: members.phone,
-      email: members.email,
-      birthdayMonth: members.birthdayMonth,
-      birthdayDay: members.birthdayDay,
-    })
-    .from(members)
-    .where(isNull(members.removedAt))
-    .orderBy(asc(shownFirstNameSql), asc(members.lastName), asc(members.id));
-  const answers = await db.select().from(profileAnswers);
+  const [term, fields, rows, answers] = await allIn(db, [
+    async () => termForToday(db),
+    async () => listProfileFields(db),
+    async () =>
+      db
+        .select({
+          ...memberNameColumns,
+          phone: members.phone,
+          email: members.email,
+          birthdayMonth: members.birthdayMonth,
+          birthdayDay: members.birthdayDay,
+        })
+        .from(members)
+        .where(isNull(members.removedAt))
+        .orderBy(
+          asc(shownFirstNameSql),
+          asc(members.lastName),
+          asc(members.id),
+        ),
+    async () => db.select().from(profileAnswers),
+  ]);
   const details = await loadDetails(
     db,
     term,

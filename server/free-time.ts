@@ -35,6 +35,7 @@ import {
   type Access,
 } from "./permissions/check.ts";
 import { loadPositionNames } from "./position-names.ts";
+import { allIn } from "./in-turn.ts";
 
 // The free-time heat map: for each half hour of
 // a week, how many of the chosen people are free, from those who connected a
@@ -58,26 +59,31 @@ export type Choices = {
 
 /** What an officer can choose from. */
 export async function loadChoices(db: Database): Promise<Choices> {
-  const types = await db
-    .select({ id: accountTypes.id, name: accountTypes.name })
-    .from(accountTypes)
-    .orderBy(asc(accountTypes.name));
-  const allGroups = await db
-    .select({ id: groups.id, name: groups.name })
-    .from(groups)
-    .where(isNull(groups.deletedAt))
-    .orderBy(asc(groups.name));
-  const allPositions = await db
-    .select({
-      id: positions.id,
-      name: positions.name,
-      groupName: groups.name,
-    })
-    .from(positions)
-    .innerJoin(groups, eq(groups.id, positions.groupId))
-    .where(isNull(positions.deletedAt))
-    .orderBy(asc(groups.name), asc(positions.name));
-  const called = await loadPositionNames(db, { deleted: false });
+  const [types, allGroups, allPositions, called] = await allIn(db, [
+    async () =>
+      db
+        .select({ id: accountTypes.id, name: accountTypes.name })
+        .from(accountTypes)
+        .orderBy(asc(accountTypes.name)),
+    async () =>
+      db
+        .select({ id: groups.id, name: groups.name })
+        .from(groups)
+        .where(isNull(groups.deletedAt))
+        .orderBy(asc(groups.name)),
+    async () =>
+      db
+        .select({
+          id: positions.id,
+          name: positions.name,
+          groupName: groups.name,
+        })
+        .from(positions)
+        .innerJoin(groups, eq(groups.id, positions.groupId))
+        .where(isNull(positions.deletedAt))
+        .orderBy(asc(groups.name), asc(positions.name)),
+    async () => loadPositionNames(db, { deleted: false }),
+  ]);
   return {
     accountTypes: types,
     groups: allGroups,

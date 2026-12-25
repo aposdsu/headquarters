@@ -19,6 +19,7 @@ import type { NotificationAction } from "./notifications/model.ts";
 import { sendNotificationToMembers } from "./notifications/send.ts";
 import { withNotificationsOn } from "./notifications/switch.ts";
 import { loadAudience } from "./tasks.ts";
+import { allIn } from "./in-turn.ts";
 
 // The reminders about a task: one job 3 days before it's due and one the day
 // after, each telling the members it's for who still have something to do: not
@@ -173,27 +174,27 @@ export function taskReminderHandlers(): Handlers {
         const due = kind === DUE_KIND ? dueWords(task, timeZone) : null;
         // So late that it's overdue, which has its own reminder.
         if (kind === DUE_KIND && !due) return false;
-        const forThem = await reachedMembers(
-          tx,
-          await loadAudience(tx, taskId),
-          task.termId,
-        );
-        const done = await tx
-          .select({ memberId: taskCompletions.memberId })
-          .from(taskCompletions)
-          .where(eq(taskCompletions.taskId, taskId));
-        const waiting =
-          task.how === "form"
-            ? await tx
-                .select({ memberId: taskSubmissions.memberId })
-                .from(taskSubmissions)
-                .where(
-                  and(
-                    eq(taskSubmissions.taskId, taskId),
-                    eq(taskSubmissions.state, "submitted"),
-                  ),
-                )
-            : [];
+        const [forThem, done, waiting] = await allIn(tx, [
+          async () =>
+            reachedMembers(tx, await loadAudience(tx, taskId), task.termId),
+          async () =>
+            tx
+              .select({ memberId: taskCompletions.memberId })
+              .from(taskCompletions)
+              .where(eq(taskCompletions.taskId, taskId)),
+          async () =>
+            task.how === "form"
+              ? tx
+                  .select({ memberId: taskSubmissions.memberId })
+                  .from(taskSubmissions)
+                  .where(
+                    and(
+                      eq(taskSubmissions.taskId, taskId),
+                      eq(taskSubmissions.state, "submitted"),
+                    ),
+                  )
+              : [],
+        ]);
         const finished = new Set([...done, ...waiting].map((d) => d.memberId));
         const memberIds = await withNotificationsOn(
           tx,

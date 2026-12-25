@@ -52,6 +52,7 @@ import {
   NotFound,
   type Actor,
 } from "./define.ts";
+import { allIn } from "../in-turn.ts";
 
 // Dues, recorded payments and one-off fees. The Treasurer (anyone with
 // "Manage dues and fees") sets dues per account type for a term, records
@@ -987,11 +988,14 @@ export const downloadWhoOwes = defineAction({
       .where(eq(terms.id, input.termId));
     if (!term) throw new NotFound("That term");
     const filters = input.filters ?? {};
-    const rows = await whoOwesReport(tx, access, input.termId, {
-      paidUp: (filters.show ?? "owe") !== "owe",
-    });
-    const onlyTerm = await isEarlierTerm(tx, input.termId);
-    const storeOn = await isOn(tx, "store", access);
+    const [rows, onlyTerm, storeOn] = await allIn(tx, [
+      async () =>
+        whoOwesReport(tx, access, input.termId, {
+          paidUp: (filters.show ?? "owe") !== "owe",
+        }),
+      async () => isEarlierTerm(tx, input.termId),
+      async () => isOn(tx, "store", access),
+    ]);
     // An order isn't from any term, so an earlier term's file has none.
     const store = storeOn && !onlyTerm;
     return {

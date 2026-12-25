@@ -19,6 +19,7 @@ import {
 } from "./dues.ts";
 import { chargeLabel } from "../lib/due-label.ts";
 import type { Access } from "./permissions/check.ts";
+import { allIn } from "./in-turn.ts";
 
 // Who owes what for one term: its rows, and the boxes of totals beside them.
 // This term's view counts everything owed whatever term it's from, so an old
@@ -64,13 +65,16 @@ export async function loadWhoOwes(
   access: Access,
   termId: string,
 ): Promise<WhoOwes> {
-  const people = await loadTermPeople(db, termId);
-  const accounts = await loadAccounts(db);
-  const orders = await storeOrdersOwed(db, access);
-  const onlyTerm = await isEarlierTerm(db, termId);
-  const terms = await listMoneyTerms(db);
-  const duesOn = await duesDueOn(db, termId);
-  const { timeZone } = await getChapterSettings(db);
+  const [people, accounts, orders, onlyTerm, terms, duesOn, { timeZone }] =
+    await allIn(db, [
+      async () => loadTermPeople(db, termId),
+      async () => loadAccounts(db),
+      async () => storeOrdersOwed(db, access),
+      async () => isEarlierTerm(db, termId),
+      async () => listMoneyTerms(db),
+      async () => duesDueOn(db, termId),
+      async () => getChapterSettings(db),
+    ]);
   const today = chapterToday(timeZone);
   const counted = onlyTerm ? null : orders;
   const rows = withStoreOrders(

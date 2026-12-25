@@ -31,6 +31,7 @@ import {
   toMemberName,
   type MemberName,
 } from "./name.ts";
+import { allIn } from "../in-turn.ts";
 
 // What the Members page and profiles read. Reading isn't an action:
 // nothing changes and nothing goes in the audit log. Pronouns, phone and email
@@ -69,29 +70,40 @@ export async function loadRoster(
   viewer: ProfileViewer,
 ): Promise<Roster> {
   const term = await termForToday(db);
-  const statuses = await loadStatuses(db);
-  const rows = await db
-    .select({
-      ...memberNameColumns,
-      phone: members.phone,
-      email: members.email,
-    })
-    .from(members)
-    // Members removed from the chapter leave the roster (and every picker
-    // built from it); their names stay on what they did.
-    .where(isNull(members.removedAt))
-    .orderBy(asc(shownFirstNameSql), asc(members.lastName), asc(members.id));
-  const details = await loadDetails(
-    db,
-    term,
-    rows.map((r) => r.id),
-  );
-  const sees = await rosterVisibility(db, viewer);
-  const photos = await loadPhotoUrls(
-    db,
-    rows.map((r) => r.id),
-    "small",
-  );
+  const [statuses, rows] = await allIn(db, [
+    async () => loadStatuses(db),
+    async () =>
+      db
+        .select({
+          ...memberNameColumns,
+          phone: members.phone,
+          email: members.email,
+        })
+        .from(members)
+        // Members removed from the chapter leave the roster (and every picker
+        // built from it); their names stay on what they did.
+        .where(isNull(members.removedAt))
+        .orderBy(
+          asc(shownFirstNameSql),
+          asc(members.lastName),
+          asc(members.id),
+        ),
+  ]);
+  const [details, sees, photos] = await allIn(db, [
+    async () =>
+      loadDetails(
+        db,
+        term,
+        rows.map((r) => r.id),
+      ),
+    async () => rosterVisibility(db, viewer),
+    async () =>
+      loadPhotoUrls(
+        db,
+        rows.map((r) => r.id),
+        "small",
+      ),
+  ]);
   return {
     term,
     statuses,
@@ -224,12 +236,12 @@ export async function loadProfile(
     (viewer.memberId === row.id ||
       can(access, "manage-groups-and-positions")) &&
     (await isOn(db, "groups-and-positions", access));
-  const details = await loadDetails(db, term, [row.id]);
-  const held = await (term
-    ? positionsThisAndNext(db, term, row.id, linked)
-    : []);
-  const fields = await loadShownFields(db, viewer, row.id).then((f) => f ?? []);
-  const photos = await loadPhotoUrls(db, [row.id], "large");
+  const [details, held, fields, photos] = await allIn(db, [
+    async () => loadDetails(db, term, [row.id]),
+    async () => (term ? positionsThisAndNext(db, term, row.id, linked) : []),
+    async () => loadShownFields(db, viewer, row.id).then((f) => f ?? []),
+    async () => loadPhotoUrls(db, [row.id], "large"),
+  ]);
   const shown = new Set(fields.map((f) => f.key));
   const name = toMemberName(row);
   const seesPrivate = viewer.memberId === row.id || viewer.managesRoster;
@@ -276,10 +288,12 @@ async function positionsThisAndNext(
       href: linked ? `/groups/${h.groupId}/positions/${h.positionId}` : null,
     }));
   const from = next && format(parseISO(next.startsOn), "MMM d");
-  return [
-    ...(await held(term.id, term.name)),
-    ...(next ? await held(next.id, `${next.name}, from ${from}`) : []),
-  ];
+  return (
+    await allIn(db, [
+      () => held(term.id, term.name),
+      async () => (next ? held(next.id, `${next.name}, from ${from}`) : []),
+    ])
+  ).flat();
 }
 
 type Details = Pick<
@@ -294,27 +308,30 @@ export async function loadDetails(
   ids: string[],
 ): Promise<(id: string) => Details> {
   if (ids.length === 0) return () => none;
-  const statusRows = await (term
-    ? db
-        .select({
-          memberId: memberAccountTypes.memberId,
-          id: accountTypes.id,
-          name: accountTypes.name,
-        })
-        .from(memberAccountTypes)
-        .innerJoin(
-          accountTypes,
-          eq(accountTypes.id, memberAccountTypes.accountTypeId),
-        )
-        .where(
-          and(
-            eq(memberAccountTypes.termId, term.id),
-            inArray(memberAccountTypes.memberId, ids),
-          ),
-        )
-    : []);
-  const held = await (term ? heldPositions(db, term.id, ids) : []);
-  const classes = await pnmClasses(db, ids);
+  const [statusRows, held, classes] = await allIn(db, [
+    async () =>
+      term
+        ? db
+            .select({
+              memberId: memberAccountTypes.memberId,
+              id: accountTypes.id,
+              name: accountTypes.name,
+            })
+            .from(memberAccountTypes)
+            .innerJoin(
+              accountTypes,
+              eq(accountTypes.id, memberAccountTypes.accountTypeId),
+            )
+            .where(
+              and(
+                eq(memberAccountTypes.termId, term.id),
+                inArray(memberAccountTypes.memberId, ids),
+              ),
+            )
+        : [],
+    async () => (term ? heldPositions(db, term.id, ids) : []),
+    async () => pnmClasses(db, ids),
+  ]);
   const status = new Map(statusRows.map((s) => [s.memberId, s]));
   const holds = Map.groupBy(held, (h) => h.memberId);
   return (id) => {

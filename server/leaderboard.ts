@@ -7,6 +7,7 @@ import { loadMemberNames } from "./members/name.ts";
 import { classStart } from "./members/pnm-class.ts";
 import { loadDetails } from "./members/roster.ts";
 import { listRequirements, type Requirement } from "./requirements.ts";
+import { allIn } from "./in-turn.ts";
 
 // A requirement's leaderboard for one term: every member of the chapter that
 // term, with the credit that counts, worked out when the page loads. Ranking
@@ -40,31 +41,34 @@ export async function loadLeaderboards(
 ): Promise<Map<string, BoardMember[]>> {
   const boards = new Map<string, BoardMember[]>();
   if (requirements.length === 0) return boards;
-  const held = await db
-    .select({ memberId: memberAccountTypes.memberId })
-    .from(memberAccountTypes)
-    .where(eq(memberAccountTypes.termId, termId));
-  const given = await db
-    .select({
-      requirementId: credits.requirementId,
-      memberId: credits.memberId,
-      amount: credits.amount,
-      createdAt: credits.createdAt,
-      source: credits.source,
-    })
-    .from(credits)
-    .where(
-      and(
-        inArray(
-          credits.requirementId,
-          requirements.map((r) => r.id),
+  const [held, given, allTerms] = await allIn(db, [
+    async () =>
+      db
+        .select({ memberId: memberAccountTypes.memberId })
+        .from(memberAccountTypes)
+        .where(eq(memberAccountTypes.termId, termId)),
+    async () =>
+      db
+        .select({
+          requirementId: credits.requirementId,
+          memberId: credits.memberId,
+          amount: credits.amount,
+          createdAt: credits.createdAt,
+          source: credits.source,
+        })
+        .from(credits)
+        .where(
+          and(
+            inArray(
+              credits.requirementId,
+              requirements.map((r) => r.id),
+            ),
+            eq(credits.termId, termId),
+          ),
         ),
-        eq(credits.termId, termId),
-      ),
-    );
-  const allTerms = await db
-    .select({ name: terms.name, startsOn: terms.startsOn })
-    .from(terms);
+    async () =>
+      db.select({ name: terms.name, startsOn: terms.startsOn }).from(terms),
+  ]);
   const wanted = [...new Set([...held, ...given].map((row) => row.memberId))];
   const inChapter = wanted.length
     ? await db
@@ -73,8 +77,10 @@ export async function loadLeaderboards(
         .where(and(inArray(members.id, wanted), isNull(members.removedAt)))
     : [];
   const ids = inChapter.map((m) => m.id);
-  const names = await loadMemberNames(db, ids);
-  const details = await loadDetails(db, null, ids);
+  const [names, details] = await allIn(db, [
+    async () => loadMemberNames(db, ids),
+    async () => loadDetails(db, null, ids),
+  ]);
   const starts = new Map(allTerms.map((t) => [t.name, t.startsOn]));
   const people = ids.map((id) => {
     const pnmClass = details(id).pnmClass;

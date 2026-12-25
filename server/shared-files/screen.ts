@@ -19,6 +19,7 @@ import {
 } from "./list.ts";
 import { pictureSrc } from "./picture-src.ts";
 import { viewerUrl } from "./viewer.ts";
+import { allIn } from "../in-turn.ts";
 
 // Everything the Shared files and Manage shared files pages need for one
 // address: the folders and rows the list holds so far, how many files match,
@@ -113,9 +114,11 @@ export async function loadFilesScreen(
   folder: OpenFolder | null = null,
 ): Promise<FilesScreen> {
   const folderId = folder?.id ?? null;
-  const all = await listSharedFiles(db, { ...address, folderId, memberId });
-  const adders = await sharedFileAdders(db);
-  const tree = await loadFolderTree(db, memberId);
+  const [all, adders, tree] = await allIn(db, [
+    async () => listSharedFiles(db, { ...address, folderId, memberId }),
+    async () => sharedFileAdders(db),
+    async () => loadFolderTree(db, memberId),
+  ]);
   const held = Math.max(address.show, address.page * address.size);
   return {
     folder,

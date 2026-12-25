@@ -47,6 +47,7 @@ import { loadPhotoUrls } from "./members/photos.ts";
 import { can, loadAccess, type Access } from "./permissions/check.ts";
 import { loadPositionNames } from "./position-names.ts";
 import { signDownload } from "./storage/client.ts";
+import { allIn } from "./in-turn.ts";
 
 /** Where an announcement's image is read from, checked for each reader. */
 const imagePath = (id: string) => `/announcements/image/${id}`;
@@ -164,12 +165,12 @@ async function audienceNames(
   db: Database,
   memberIds: readonly string[],
 ): Promise<{ names: Map<string, string>; types: OfferedType[] }> {
-  const types = await typesInOrder(db);
-  const allGroups = await db
-    .select({ id: groups.id, name: groups.name })
-    .from(groups);
-  const allPositions = await loadPositionNames(db);
-  const people = await loadMemberNames(db, memberIds);
+  const [types, allGroups, allPositions, people] = await allIn(db, [
+    async () => typesInOrder(db),
+    async () => db.select({ id: groups.id, name: groups.name }).from(groups),
+    async () => loadPositionNames(db),
+    async () => loadMemberNames(db, memberIds),
+  ]);
   const names = new Map(allPositions);
   for (const g of allGroups) names.set(g.id, g.name);
   for (const [id, m] of people) names.set(id, m.name);
@@ -247,13 +248,16 @@ async function toViews(db: Database, rows: Row[]): Promise<AnnouncementView[]> {
   const audienceMemberIds = rows.flatMap((r) =>
     r.audience.kind === "custom" ? r.audience.memberIds : [],
   );
-  const named = await audienceNames(db, audienceMemberIds);
-  const people = await loadMemberNames(db, posters);
-  const photos = await loadPhotoUrls(db, posters, "small");
-  const previews = await keptPreviews(
-    db,
-    rows.flatMap((r) => r.cardLinks),
-  );
+  const [named, people, photos, previews] = await allIn(db, [
+    async () => audienceNames(db, audienceMemberIds),
+    async () => loadMemberNames(db, posters),
+    async () => loadPhotoUrls(db, posters, "small"),
+    async () =>
+      keptPreviews(
+        db,
+        rows.flatMap((r) => r.cardLinks),
+      ),
+  ]);
   const at = now();
   return rows.map((r) => {
     const poster = people.get(r.postedBy);
@@ -398,12 +402,15 @@ export async function listScheduledAnnouncements(
   db: Database,
   actor: Actor,
 ): Promise<AnnouncementView[]> {
-  const access = await loadAccess(db, actor.memberId);
-  const rows = await db
-    .select()
-    .from(announcements)
-    .where(isNull(announcements.postedAt))
-    .orderBy(asc(announcements.postAt), asc(announcements.id));
+  const [access, rows] = await allIn(db, [
+    async () => loadAccess(db, actor.memberId),
+    async () =>
+      db
+        .select()
+        .from(announcements)
+        .where(isNull(announcements.postedAt))
+        .orderBy(asc(announcements.postAt), asc(announcements.id)),
+  ]);
   return toViews(
     db,
     rows.filter((r) => mayManage(access, r)),
@@ -604,8 +611,10 @@ export async function unseenPopups(
     announcementDismissals.popupSeenAt,
   );
   if (!reached.length) return [];
-  const views = await toViews(db, reached);
-  const { timeZone } = await getChapterSettings(db);
+  const [views, { timeZone }] = await allIn(db, [
+    async () => toViews(db, reached),
+    async () => getChapterSettings(db),
+  ]);
   return views.map((v) => ({
     id: v.id,
     title: v.popup!.title,

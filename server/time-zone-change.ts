@@ -16,6 +16,7 @@ import { moveEventReminders } from "./event-reminders.ts";
 import { notSuggested } from "./events.ts";
 import { moveTaskReminders } from "./task-reminders.ts";
 import { moveTermStarts } from "./term-start.ts";
+import { allIn } from "./in-turn.ts";
 
 // What a new chapter time zone does to what's saved. A timed event keeps the
 // moment it starts, so its clock time moves, and an officer is asked first. So
@@ -36,44 +37,49 @@ export async function movingTimes(
   // Two zones can read the same for part of the year.
   const moves = (time: Date | null) =>
     time !== null && time > at && reads(time, from) !== reads(time, to);
-  const coming = await db
-    .select({ startsAt: events.startsAt })
-    .from(events)
-    .where(
-      and(
-        gt(events.startsAt, at),
-        isNull(events.cancelledAt),
-        eq(events.allDay, false),
-        notSuggested,
-      ),
-    )
-    .orderBy(asc(events.startsAt));
-  const scheduled = await db
-    .select({
-      postAt: announcements.postAt,
-      bannerFrom: announcements.bannerFrom,
-      bannerUntil: announcements.bannerUntil,
-      popupFrom: announcements.popupFrom,
-      popupUntil: announcements.popupUntil,
-    })
-    .from(announcements)
-    .where(
-      or(
-        gt(announcements.postAt, at),
-        gt(announcements.bannerUntil, at),
-        gt(announcements.popupUntil, at),
-      ),
-    );
-  const posts = await // One waiting for approval keeps the time picked for it.
-  db
-    .select({ publishAt: blogPosts.publishAt })
-    .from(blogPosts)
-    .where(
-      and(
-        inArray(blogPosts.state, ["scheduled", "submitted"]),
-        gt(blogPosts.publishAt, at),
-      ),
-    );
+  const [coming, scheduled, posts] = await allIn(db, [
+    async () =>
+      db
+        .select({ startsAt: events.startsAt })
+        .from(events)
+        .where(
+          and(
+            gt(events.startsAt, at),
+            isNull(events.cancelledAt),
+            eq(events.allDay, false),
+            notSuggested,
+          ),
+        )
+        .orderBy(asc(events.startsAt)),
+    async () =>
+      db
+        .select({
+          postAt: announcements.postAt,
+          bannerFrom: announcements.bannerFrom,
+          bannerUntil: announcements.bannerUntil,
+          popupFrom: announcements.popupFrom,
+          popupUntil: announcements.popupUntil,
+        })
+        .from(announcements)
+        .where(
+          or(
+            gt(announcements.postAt, at),
+            gt(announcements.bannerUntil, at),
+            gt(announcements.popupUntil, at),
+          ),
+        ),
+    // One waiting for approval keeps the time picked for it.
+    async () =>
+      db
+        .select({ publishAt: blogPosts.publishAt })
+        .from(blogPosts)
+        .where(
+          and(
+            inArray(blogPosts.state, ["scheduled", "submitted"]),
+            gt(blogPosts.publishAt, at),
+          ),
+        ),
+  ]);
   const moving = coming.filter((e) => moves(e.startsAt));
   const first = moving[0]?.startsAt;
   const day = (zone: string) => reads(first!, zone, "yyyy-MM-dd");

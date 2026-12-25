@@ -18,6 +18,7 @@ import {
 } from "./storage/files.ts";
 import { fileAnswersOf, type Answers } from "./task-form-model.ts";
 import { closesOn, taskToday } from "./tasks.ts";
+import { allIn } from "./in-turn.ts";
 
 // The files members send with a task's form: private to the member and the
 // people who approve answers, and kept only as long as the task needs them.
@@ -203,8 +204,10 @@ export async function readUploads(
 export async function sweepTaskUploads(
   db: Database,
 ): Promise<{ deleted: number }> {
-  const files = await db.select().from(storedFiles).where(live);
-  const today = await taskToday(db);
+  const [files, today] = await allIn(db, [
+    async () => db.select().from(storedFiles).where(live),
+    async () => taskToday(db),
+  ]);
   if (!files.length) return { deleted: 0 };
   const taskIdOf = (belongsToId: string) => belongsToId.split(":")[0]!;
   const rows = await db

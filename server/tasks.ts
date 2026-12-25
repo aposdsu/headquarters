@@ -53,6 +53,7 @@ import {
   type DeleteUploads,
   type UploadInfo,
 } from "./task-uploads.ts";
+import { allIn } from "./in-turn.ts";
 
 // Tasks: what officers ask members to do in a term. Who a task is for and
 // whether it has closed are worked out when it's read, never stored, so a
@@ -210,8 +211,10 @@ export async function listOwnTasks(
   memberId: string,
   where: { termId: string; transitions?: boolean },
 ): Promise<{ todo: OwnTask[]; done: OwnTask[]; closed: OwnTask[] }> {
-  const reach = await rowsReaching(db, memberId, where.termId, taskAudiences);
-  const today = await taskToday(db);
+  const [reach, today] = await allIn(db, [
+    async () => rowsReaching(db, memberId, where.termId, taskAudiences),
+    async () => taskToday(db),
+  ]);
   const rows = await db
     .selectDistinct({
       id: tasks.id,
@@ -381,22 +384,26 @@ export async function taskFrom(
   db: Database,
   task: Task,
 ): Promise<string | null> {
-  if (!task.createdByMemberId) return null;
-  const names = await loadMemberNames(db, [task.createdByMemberId]);
-  const [held] = await db
-    .select({ name: positions.name })
-    .from(positionHolders)
-    .innerJoin(positions, eq(positions.id, positionHolders.positionId))
-    .where(
-      and(
-        eq(positionHolders.memberId, task.createdByMemberId),
-        eq(positionHolders.termId, task.termId),
-        isNull(positions.deletedAt),
-      ),
-    )
-    .orderBy(asc(positions.name))
-    .limit(1);
-  const name = names.get(task.createdByMemberId)?.name;
+  const creator = task.createdByMemberId;
+  if (!creator) return null;
+  const [names, [held]] = await allIn(db, [
+    async () => loadMemberNames(db, [creator]),
+    async () =>
+      db
+        .select({ name: positions.name })
+        .from(positionHolders)
+        .innerJoin(positions, eq(positions.id, positionHolders.positionId))
+        .where(
+          and(
+            eq(positionHolders.memberId, creator),
+            eq(positionHolders.termId, task.termId),
+            isNull(positions.deletedAt),
+          ),
+        )
+        .orderBy(asc(positions.name))
+        .limit(1),
+  ]);
+  const name = names.get(creator)?.name;
   if (!name) return null;
   return held ? `${name}, ${held.name}` : name;
 }
@@ -418,28 +425,31 @@ async function audienceNamer(
     all("positionIds"),
     all("memberIds"),
   ];
-  const types = typeIds.length
-    ? await db
-        .select({
-          id: accountTypes.id,
-          name: accountTypes.name,
-          plural: accountTypes.pluralName,
-        })
-        .from(accountTypes)
-        .where(inArray(accountTypes.id, typeIds))
-        .orderBy(asc(accountTypes.sortOrder), asc(accountTypes.name))
-    : [];
-  const chosenGroups = groupIds.length
-    ? await db
-        .select({ id: groups.id, name: groups.name })
-        .from(groups)
-        .where(inArray(groups.id, groupIds))
-        .orderBy(asc(groups.name))
-    : [];
-  const positionNames = positionIds.length
-    ? await loadPositionNames(db)
-    : new Map<string, string>();
-  const names = await loadMemberNames(db, memberIds);
+  const [types, chosenGroups, positionNames, names] = await allIn(db, [
+    async () =>
+      typeIds.length
+        ? db
+            .select({
+              id: accountTypes.id,
+              name: accountTypes.name,
+              plural: accountTypes.pluralName,
+            })
+            .from(accountTypes)
+            .where(inArray(accountTypes.id, typeIds))
+            .orderBy(asc(accountTypes.sortOrder), asc(accountTypes.name))
+        : [],
+    async () =>
+      groupIds.length
+        ? db
+            .select({ id: groups.id, name: groups.name })
+            .from(groups)
+            .where(inArray(groups.id, groupIds))
+            .orderBy(asc(groups.name))
+        : [],
+    async () =>
+      positionIds.length ? loadPositionNames(db) : new Map<string, string>(),
+    async () => loadMemberNames(db, memberIds),
+  ]);
   return (a) =>
     [
       ...types
@@ -487,40 +497,48 @@ export async function listManagedTasks(
   termId: string,
   which: { setBy: string | null; dues: boolean; forms: boolean },
 ): Promise<ManagedTask[]> {
-  const rows = await db
-    .select({
-      id: tasks.id,
-      title: tasks.title,
-      how: tasks.how,
-      dueOn: tasks.dueOn,
-      endsOn: terms.endsOn,
-    })
-    .from(tasks)
-    .innerJoin(terms, eq(terms.id, tasks.termId))
-    .where(
-      and(
-        eq(tasks.termId, termId),
-        or(
-          which.setBy ? eq(tasks.createdByMemberId, which.setBy) : undefined,
-          which.dues ? eq(tasks.how, "dues") : undefined,
-          which.forms ? eq(tasks.how, "form") : undefined,
+  const [rows, today] = await allIn(db, [
+    async () =>
+      db
+        .select({
+          id: tasks.id,
+          title: tasks.title,
+          how: tasks.how,
+          dueOn: tasks.dueOn,
+          endsOn: terms.endsOn,
+        })
+        .from(tasks)
+        .innerJoin(terms, eq(terms.id, tasks.termId))
+        .where(
+          and(
+            eq(tasks.termId, termId),
+            or(
+              which.setBy
+                ? eq(tasks.createdByMemberId, which.setBy)
+                : undefined,
+              which.dues ? eq(tasks.how, "dues") : undefined,
+              which.forms ? eq(tasks.how, "form") : undefined,
+            ),
+          ),
         ),
-      ),
-    );
-  const today = await taskToday(db);
+    async () => taskToday(db),
+  ]);
   // A few queries for the whole list, however many tasks it has.
   const ids = rows.map((r) => r.id);
-  const byTask = await loadAudiences(db, ids);
-  const cover = await audienceReader(db, termId);
-  const done = await (ids.length
-    ? db
-        .select({
-          taskId: taskCompletions.taskId,
-          memberId: taskCompletions.memberId,
-        })
-        .from(taskCompletions)
-        .where(inArray(taskCompletions.taskId, ids))
-    : []);
+  const [byTask, cover, done] = await allIn(db, [
+    async () => loadAudiences(db, ids),
+    async () => audienceReader(db, termId),
+    async () =>
+      ids.length
+        ? db
+            .select({
+              taskId: taskCompletions.taskId,
+              memberId: taskCompletions.memberId,
+            })
+            .from(taskCompletions)
+            .where(inArray(taskCompletions.taskId, ids))
+        : [],
+  ]);
   const words = await audienceNamer(db, [...byTask.values()]);
   const listed = rows.map((r): ManagedTask => {
     const audience = byTask.get(r.id)!;
@@ -570,38 +588,43 @@ export async function whosDone(db: Database, task: Task): Promise<WhoRow[]> {
     task.termId,
   );
   if (who.length === 0) return [];
-  const names = await loadMemberNames(db, who);
-  const done = await db
-    .select({
-      memberId: taskCompletions.memberId,
-      doneAt: taskCompletions.doneAt,
-    })
-    .from(taskCompletions)
-    .where(eq(taskCompletions.taskId, task.id));
-  const typed = await db
-    .select({
-      memberId: memberAccountTypes.memberId,
-      name: accountTypes.name,
-    })
-    .from(memberAccountTypes)
-    .innerJoin(
-      accountTypes,
-      eq(accountTypes.id, memberAccountTypes.accountTypeId),
-    )
-    .where(
-      and(
-        eq(memberAccountTypes.termId, task.termId),
-        inArray(memberAccountTypes.memberId, who),
-      ),
-    );
-  const submitted = await db
-    .select({
-      memberId: taskSubmissions.memberId,
-      state: taskSubmissions.state,
-    })
-    .from(taskSubmissions)
-    .where(eq(taskSubmissions.taskId, task.id));
-  const today = await taskToday(db);
+  const [names, done, typed, submitted, today] = await allIn(db, [
+    async () => loadMemberNames(db, who),
+    async () =>
+      db
+        .select({
+          memberId: taskCompletions.memberId,
+          doneAt: taskCompletions.doneAt,
+        })
+        .from(taskCompletions)
+        .where(eq(taskCompletions.taskId, task.id)),
+    async () =>
+      db
+        .select({
+          memberId: memberAccountTypes.memberId,
+          name: accountTypes.name,
+        })
+        .from(memberAccountTypes)
+        .innerJoin(
+          accountTypes,
+          eq(accountTypes.id, memberAccountTypes.accountTypeId),
+        )
+        .where(
+          and(
+            eq(memberAccountTypes.termId, task.termId),
+            inArray(memberAccountTypes.memberId, who),
+          ),
+        ),
+    async () =>
+      db
+        .select({
+          memberId: taskSubmissions.memberId,
+          state: taskSubmissions.state,
+        })
+        .from(taskSubmissions)
+        .where(eq(taskSubmissions.taskId, task.id)),
+    async () => taskToday(db),
+  ]);
   const doneBy = new Map(done.map((d) => [d.memberId, d.doneAt]));
   const typeOf = new Map(typed.map((t) => [t.memberId, t.name]));
   const sent = new Map(submitted.map((s) => [s.memberId, s.state]));
@@ -644,16 +667,20 @@ export async function loadForm(
   db: Database,
   taskId: string,
 ): Promise<TaskForm> {
-  const sections = await db
-    .select()
-    .from(taskFormSections)
-    .where(eq(taskFormSections.taskId, taskId))
-    .orderBy(asc(taskFormSections.position));
-  const questions = await db
-    .select()
-    .from(taskQuestions)
-    .where(eq(taskQuestions.taskId, taskId))
-    .orderBy(asc(taskQuestions.position));
+  const [sections, questions] = await allIn(db, [
+    async () =>
+      db
+        .select()
+        .from(taskFormSections)
+        .where(eq(taskFormSections.taskId, taskId))
+        .orderBy(asc(taskFormSections.position)),
+    async () =>
+      db
+        .select()
+        .from(taskQuestions)
+        .where(eq(taskQuestions.taskId, taskId))
+        .orderBy(asc(taskQuestions.position)),
+  ]);
   return {
     sections: sections.map((s) => ({
       id: s.id,
@@ -739,15 +766,19 @@ async function readSubmissions(
     .innerJoin(members, eq(members.id, taskSubmissions.memberId))
     .where(where);
   const rows = found.map(({ row, deletedAt }) => ({ ...row, deletedAt }));
-  const names = await loadMemberNames(db, [
-    ...new Set(
-      rows.flatMap((r) => [r.memberId, r.decidedByMemberId ?? r.memberId]),
-    ),
+  const [names, uploads] = await allIn(db, [
+    async () =>
+      loadMemberNames(db, [
+        ...new Set(
+          rows.flatMap((r) => [r.memberId, r.decidedByMemberId ?? r.memberId]),
+        ),
+      ]),
+    async () =>
+      readUploads(
+        db,
+        rows.map((r) => r.answers as Answers),
+      ),
   ]);
-  const uploads = await readUploads(
-    db,
-    rows.map((r) => r.answers as Answers),
-  );
   const sorting = (id: string) => names.get(id)?.lastName ?? "";
   return rows
     .map((r) => ({
@@ -829,11 +860,14 @@ export async function saveDuesTask(
   term: { id: string; name: string },
   dueOn: string,
 ): Promise<string | null> {
-  const usual = await loadUsualDues(db);
-  const types = await db
-    .select({ id: accountTypes.id })
-    .from(accountTypes)
-    .where(isNull(accountTypes.deletedAt));
+  const [usual, types] = await allIn(db, [
+    async () => loadUsualDues(db),
+    async () =>
+      db
+        .select({ id: accountTypes.id })
+        .from(accountTypes)
+        .where(isNull(accountTypes.deletedAt)),
+  ]);
   const paying = types.filter(
     (t) => (usual.get(term.id)?.get(t.id)?.amount ?? null) !== null,
   );
@@ -893,17 +927,20 @@ export async function syncDuesTasks(
 ): Promise<DuesTaskChange[]> {
   const changes: DuesTaskChange[] = [];
   if (!memberIds.length) return changes;
-  const rows = await db
-    .select({
-      id: tasks.id,
-      termId: tasks.duesTermId,
-      dueOn: tasks.dueOn,
-      endsOn: terms.endsOn,
-    })
-    .from(tasks)
-    .innerJoin(terms, eq(terms.id, tasks.termId))
-    .where(eq(tasks.how, "dues"));
-  const today = await taskToday(db);
+  const [rows, today] = await allIn(db, [
+    async () =>
+      db
+        .select({
+          id: tasks.id,
+          termId: tasks.duesTermId,
+          dueOn: tasks.dueOn,
+          endsOn: terms.endsOn,
+        })
+        .from(tasks)
+        .innerJoin(terms, eq(terms.id, tasks.termId))
+        .where(eq(tasks.how, "dues")),
+    async () => taskToday(db),
+  ]);
   const open = rows.filter(
     (t) => t.id === addedTaskId || today <= closesOn(t.dueOn, t.endsOn),
   );
@@ -957,16 +994,19 @@ export async function openDuesTaskTerms(
   access: Access,
 ): Promise<Set<string>> {
   if (!(await isOn(db, "tasks", access))) return new Set();
-  const rows = await db
-    .select({
-      termId: tasks.duesTermId,
-      dueOn: tasks.dueOn,
-      endsOn: terms.endsOn,
-    })
-    .from(tasks)
-    .innerJoin(terms, eq(terms.id, tasks.termId))
-    .where(eq(tasks.how, "dues"));
-  const today = await taskToday(db);
+  const [rows, today] = await allIn(db, [
+    async () =>
+      db
+        .select({
+          termId: tasks.duesTermId,
+          dueOn: tasks.dueOn,
+          endsOn: terms.endsOn,
+        })
+        .from(tasks)
+        .innerJoin(terms, eq(terms.id, tasks.termId))
+        .where(eq(tasks.how, "dues")),
+    async () => taskToday(db),
+  ]);
   return new Set(
     rows.flatMap((t) =>
       t.termId && today <= closesOn(t.dueOn, t.endsOn) ? [t.termId] : [],

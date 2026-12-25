@@ -15,6 +15,7 @@ import {
 } from "./db/schema.ts";
 import { can, loadAccess } from "./permissions/check.ts";
 import { resolveTargets, type TargetRow } from "../lib/targets.ts";
+import { allIn } from "./in-turn.ts";
 
 // Reading requirements. Changes go through server/actions/requirements.ts.
 
@@ -224,8 +225,10 @@ export async function listTargets(
   requirementId: string,
   termId: string,
 ): Promise<TargetRow[]> {
-  const types = await chapterTypes(db);
-  const own = await ownTargets(db, requirementId, termId);
+  const [types, own] = await allIn(db, [
+    async () => chapterTypes(db),
+    async () => ownTargets(db, requirementId, termId),
+  ]);
   return resolveTargets(types, own);
 }
 
@@ -301,50 +304,55 @@ export async function targetsOf(
   if (ids.length === 0 || (memberIds && memberIds.length === 0)) {
     return new Map(ids.map((id) => [id, new Map()]));
   }
-  const types = await chapterTypes(db);
-  const own = await db
-    .select({
-      requirementId: requirementTargets.requirementId,
-      accountTypeId: requirementTargets.accountTypeId,
-      amount: requirementTargets.amount,
-    })
-    .from(requirementTargets)
-    .where(
-      and(
-        inArray(requirementTargets.requirementId, ids),
-        eq(requirementTargets.termId, termId),
-      ),
-    );
-  const held = await db
-    .select({
-      memberId: memberAccountTypes.memberId,
-      accountTypeId: memberAccountTypes.accountTypeId,
-    })
-    .from(memberAccountTypes)
-    .where(
-      and(
-        eq(memberAccountTypes.termId, termId),
-        memberIds
-          ? inArray(memberAccountTypes.memberId, [...memberIds])
-          : inChapter(db, memberAccountTypes.memberId),
-      ),
-    );
-  const overrides = await db
-    .select({
-      requirementId: requirementOverrides.requirementId,
-      memberId: requirementOverrides.memberId,
-      amount: requirementOverrides.amount,
-    })
-    .from(requirementOverrides)
-    .where(
-      and(
-        inArray(requirementOverrides.requirementId, ids),
-        eq(requirementOverrides.termId, termId),
-        memberIds
-          ? inArray(requirementOverrides.memberId, [...memberIds])
-          : inChapter(db, requirementOverrides.memberId),
-      ),
-    );
+  const [types, own, held, overrides] = await allIn(db, [
+    async () => chapterTypes(db),
+    async () =>
+      db
+        .select({
+          requirementId: requirementTargets.requirementId,
+          accountTypeId: requirementTargets.accountTypeId,
+          amount: requirementTargets.amount,
+        })
+        .from(requirementTargets)
+        .where(
+          and(
+            inArray(requirementTargets.requirementId, ids),
+            eq(requirementTargets.termId, termId),
+          ),
+        ),
+    async () =>
+      db
+        .select({
+          memberId: memberAccountTypes.memberId,
+          accountTypeId: memberAccountTypes.accountTypeId,
+        })
+        .from(memberAccountTypes)
+        .where(
+          and(
+            eq(memberAccountTypes.termId, termId),
+            memberIds
+              ? inArray(memberAccountTypes.memberId, [...memberIds])
+              : inChapter(db, memberAccountTypes.memberId),
+          ),
+        ),
+    async () =>
+      db
+        .select({
+          requirementId: requirementOverrides.requirementId,
+          memberId: requirementOverrides.memberId,
+          amount: requirementOverrides.amount,
+        })
+        .from(requirementOverrides)
+        .where(
+          and(
+            inArray(requirementOverrides.requirementId, ids),
+            eq(requirementOverrides.termId, termId),
+            memberIds
+              ? inArray(requirementOverrides.memberId, [...memberIds])
+              : inChapter(db, requirementOverrides.memberId),
+          ),
+        ),
+  ]);
   return new Map(
     ids.map((id) => {
       const targets = resolveTargets(
@@ -415,26 +423,29 @@ export async function listOverrides(
   termId: string,
   memberId?: string,
 ): Promise<Override[]> {
-  const rows = await db
-    .select({
-      memberId: requirementOverrides.memberId,
-      amount: requirementOverrides.amount,
-      reason: requirementOverrides.reason,
-      setByMemberId: requirementOverrides.setByMemberId,
-      setAt: requirementOverrides.setAt,
-    })
-    .from(requirementOverrides)
-    .where(
-      and(
-        eq(requirementOverrides.requirementId, requirementId),
-        eq(requirementOverrides.termId, termId),
-        memberId
-          ? eq(requirementOverrides.memberId, memberId)
-          : inChapter(db, requirementOverrides.memberId),
-      ),
-    )
-    .orderBy(desc(requirementOverrides.setAt));
-  const access = await loadAccess(db, viewer.memberId);
+  const [rows, access] = await allIn(db, [
+    async () =>
+      db
+        .select({
+          memberId: requirementOverrides.memberId,
+          amount: requirementOverrides.amount,
+          reason: requirementOverrides.reason,
+          setByMemberId: requirementOverrides.setByMemberId,
+          setAt: requirementOverrides.setAt,
+        })
+        .from(requirementOverrides)
+        .where(
+          and(
+            eq(requirementOverrides.requirementId, requirementId),
+            eq(requirementOverrides.termId, termId),
+            memberId
+              ? eq(requirementOverrides.memberId, memberId)
+              : inChapter(db, requirementOverrides.memberId),
+          ),
+        )
+        .orderBy(desc(requirementOverrides.setAt)),
+    async () => loadAccess(db, viewer.memberId),
+  ]);
   if (!can(access, "set-requirements")) {
     return rows.map((r) => ({ memberId: r.memberId, amount: r.amount }));
   }

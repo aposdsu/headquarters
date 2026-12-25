@@ -7,6 +7,7 @@ import { members, sharedFileFolders, sharedFiles } from "../db/schema.ts";
 import { memberInitials, memberName } from "../members/name.ts";
 import type { FilesAddress } from "./address.ts";
 import { everyoneStar, starredBy, type Starred } from "./starred.ts";
+import { allIn } from "../in-turn.ts";
 
 // The folders that group shared files. They're HQ's own: nothing here reads or
 // changes Google Drive. A chapter has tens of folders, so a page reads them
@@ -54,48 +55,52 @@ export async function loadFolderTree(
 ): Promise<FolderTree> {
   const { timeZone } = await getChapterSettings(db);
   const starrer = alias(members, "starrer");
-  const folders = await db
-    .select({
-      id: sharedFileFolders.id,
-      slug: sharedFileFolders.slug,
-      name: sharedFileFolders.name,
-      parentId: sharedFileFolders.parentId,
-      createdAt: sharedFileFolders.createdAt,
-      maker: {
-        firstName: members.firstName,
-        preferredFirstName: members.preferredFirstName,
-        lastName: members.lastName,
-      },
-      starred: starredBy(memberId, { folderId: sharedFileFolders.id }),
-      everyoneAt: sharedFileFolders.starredForEveryoneAt,
-      starrer: {
-        firstName: starrer.firstName,
-        preferredFirstName: starrer.preferredFirstName,
-        lastName: starrer.lastName,
-      },
-    })
-    .from(sharedFileFolders)
-    .leftJoin(members, eq(members.id, sharedFileFolders.createdByMemberId))
-    .leftJoin(
-      starrer,
-      eq(starrer.id, sharedFileFolders.starredForEveryoneByMemberId),
-    )
-    .orderBy(
-      asc(sql`lower(${sharedFileFolders.name})`),
-      asc(sharedFileFolders.id),
-    );
-  const held = await db
-    .select({
-      folderId: sharedFiles.folderId,
-      files: count(),
-      // Being added is a change too, and the only one a link has.
-      updatedAt:
-        sql`max(greatest(${sharedFiles.addedAt}, ${sharedFiles.fileModifiedAt}))`.mapWith(
-          sharedFiles.addedAt,
+  const [folders, held] = await allIn(db, [
+    async () =>
+      db
+        .select({
+          id: sharedFileFolders.id,
+          slug: sharedFileFolders.slug,
+          name: sharedFileFolders.name,
+          parentId: sharedFileFolders.parentId,
+          createdAt: sharedFileFolders.createdAt,
+          maker: {
+            firstName: members.firstName,
+            preferredFirstName: members.preferredFirstName,
+            lastName: members.lastName,
+          },
+          starred: starredBy(memberId, { folderId: sharedFileFolders.id }),
+          everyoneAt: sharedFileFolders.starredForEveryoneAt,
+          starrer: {
+            firstName: starrer.firstName,
+            preferredFirstName: starrer.preferredFirstName,
+            lastName: starrer.lastName,
+          },
+        })
+        .from(sharedFileFolders)
+        .leftJoin(members, eq(members.id, sharedFileFolders.createdByMemberId))
+        .leftJoin(
+          starrer,
+          eq(starrer.id, sharedFileFolders.starredForEveryoneByMemberId),
+        )
+        .orderBy(
+          asc(sql`lower(${sharedFileFolders.name})`),
+          asc(sharedFileFolders.id),
         ),
-    })
-    .from(sharedFiles)
-    .groupBy(sharedFiles.folderId);
+    async () =>
+      db
+        .select({
+          folderId: sharedFiles.folderId,
+          files: count(),
+          // Being added is a change too, and the only one a link has.
+          updatedAt:
+            sql`max(greatest(${sharedFiles.addedAt}, ${sharedFiles.fileModifiedAt}))`.mapWith(
+              sharedFiles.addedAt,
+            ),
+        })
+        .from(sharedFiles)
+        .groupBy(sharedFiles.folderId),
+  ]);
   const inFolder = new Map(held.map((h) => [h.folderId, h]));
 
   const names = new Map(folders.map((f) => [f.id, f.name]));

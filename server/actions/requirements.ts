@@ -50,6 +50,7 @@ import {
 } from "../calendars.ts";
 import { checkCalendarNameFree } from "./calendars.ts";
 import { defineAction, defineRead, InvalidInput, NotFound } from "./define.ts";
+import { allIn } from "../in-turn.ts";
 
 // Manage requirements. A requirement is made for the current term, and only
 // a requirement set for the current term can be changed or deleted.
@@ -478,22 +479,26 @@ export const deleteRequirement = defineAction({
  * the main requirement of, which block deleting it: an event always has one.
  */
 async function eventCounts(db: Database, requirementId: string) {
-  const [all] = await db
-    .select({ n: countDistinct(eventCredits.eventId) })
-    .from(eventCredits)
-    .where(eq(eventCredits.requirementId, requirementId));
-  const [upcoming] = await db
-    .select({ n: count() })
-    .from(eventCredits)
-    .innerJoin(events, eq(events.id, eventCredits.eventId))
-    .where(
-      and(
-        eq(eventCredits.requirementId, requirementId),
-        eq(eventCredits.kind, "attending"),
-        eq(eventCredits.position, 0),
-        gt(events.endsAt, now()),
-      ),
-    );
+  const [[all], [upcoming]] = await allIn(db, [
+    async () =>
+      db
+        .select({ n: countDistinct(eventCredits.eventId) })
+        .from(eventCredits)
+        .where(eq(eventCredits.requirementId, requirementId)),
+    async () =>
+      db
+        .select({ n: count() })
+        .from(eventCredits)
+        .innerJoin(events, eq(events.id, eventCredits.eventId))
+        .where(
+          and(
+            eq(eventCredits.requirementId, requirementId),
+            eq(eventCredits.kind, "attending"),
+            eq(eventCredits.position, 0),
+            gt(events.endsAt, now()),
+          ),
+        ),
+  ]);
   return { events: all!.n, upcomingMainEvents: upcoming!.n };
 }
 
@@ -663,8 +668,10 @@ export const describeTargetChange = defineRead({
       if (error instanceof InvalidInput) return { members: 0, changes: [] };
       throw error;
     }
-    const types = await chapterTypes(db);
-    const before = await ownTargets(db, input.id, term.id);
+    const [types, before] = await allIn(db, [
+      async () => chapterTypes(db),
+      async () => ownTargets(db, input.id, term.id),
+    ]);
     const changed = types.filter((t) =>
       kindChanges
         ? before.has(t.id) || after.has(t.id)
@@ -894,19 +901,23 @@ async function adjusted(
   requirementId: string,
   memberId: string,
 ): Promise<Adjusted> {
-  const [r] = await tx
-    .select({ id: requirements.id, name: requirements.name })
-    .from(requirements)
-    .where(eq(requirements.id, requirementId));
-  const [m] = await tx
-    .select({
-      firstName: members.firstName,
-      preferredFirstName: members.preferredFirstName,
-      lastName: members.lastName,
-    })
-    .from(members)
-    .where(and(eq(members.id, memberId), isNull(members.removedAt)))
-    .for("share");
+  const [[r], [m]] = await allIn(tx, [
+    async () =>
+      tx
+        .select({ id: requirements.id, name: requirements.name })
+        .from(requirements)
+        .where(eq(requirements.id, requirementId)),
+    async () =>
+      tx
+        .select({
+          firstName: members.firstName,
+          preferredFirstName: members.preferredFirstName,
+          lastName: members.lastName,
+        })
+        .from(members)
+        .where(and(eq(members.id, memberId), isNull(members.removedAt)))
+        .for("share"),
+  ]);
   if (!m) throw new NotFound("That member");
   return { id: r!.id, name: r!.name, memberName: memberName(m) };
 }

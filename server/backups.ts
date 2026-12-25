@@ -11,6 +11,7 @@ import { isOn } from "./features/check.ts";
 import type { GoogleDeps } from "./google/client.ts";
 import type { DailyTask } from "./jobs/handlers.ts";
 import { deliverSoon, queueSideEffect, type Handlers } from "./jobs/outbox.ts";
+import { allIn } from "./in-turn.ts";
 
 // The nightly backup runs in GitHub Actions (.github/workflows/backup.yml),
 // which can skip scheduled runs, so the daily sweep checks it happened.
@@ -54,14 +55,18 @@ function composeMessage(newest: Date | null, timeZone: string) {
 
 /** The system admins and the advisor, each address once. */
 async function recipients(db: Database): Promise<string[]> {
-  const admins = await db
-    .select({ email: accounts.email })
-    .from(accounts)
-    .where(eq(accounts.isSystemAdmin, true));
-  const advisor = await db
-    .select({ value: chapterSettings.value })
-    .from(chapterSettings)
-    .where(eq(chapterSettings.name, "advisorEmail"));
+  const [admins, advisor] = await allIn(db, [
+    async () =>
+      db
+        .select({ email: accounts.email })
+        .from(accounts)
+        .where(eq(accounts.isSystemAdmin, true)),
+    async () =>
+      db
+        .select({ value: chapterSettings.value })
+        .from(chapterSettings)
+        .where(eq(chapterSettings.name, "advisorEmail")),
+  ]);
   return [
     ...new Set(
       [...admins.map((a) => a.email), ...advisor.map((a) => a.value)]

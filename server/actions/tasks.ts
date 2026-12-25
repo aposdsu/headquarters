@@ -92,6 +92,7 @@ import {
   NotFound,
 } from "./define.ts";
 import { requestTaskUpload } from "./files.ts";
+import { allIn } from "../in-turn.ts";
 
 // Tasks officers set for members, and members ticking them off. Only people
 // with "Create tasks" make, change or delete them; a member ticks off their
@@ -505,8 +506,10 @@ async function whosDoneFile(
   { tab, search }: z.output<typeof downloadInput>["filter"],
   more?: { columns: string[]; cells: (memberId: string) => string[] },
 ) {
-  const rows = await whosDone(tx, task);
-  const { timeZone } = await getChapterSettings(tx);
+  const [rows, { timeZone }] = await allIn(tx, [
+    async () => whosDone(tx, task),
+    async () => getChapterSettings(tx),
+  ]);
   const slug = task.title
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
@@ -640,10 +643,13 @@ export const describeAudienceChange = defineRead({
       .from(tasks)
       .where(eq(tasks.id, input.id));
     if (!task) throw new NotFound("That task");
-    const before = await loadAudience(db, input.id).then((a) =>
-      reachedMembers(db, a, task.termId),
-    );
-    const after = await reachedMembers(db, input.audience, input.termId);
+    const [before, after] = await allIn(db, [
+      async () =>
+        loadAudience(db, input.id).then((a) =>
+          reachedMembers(db, a, task.termId),
+        ),
+      async () => reachedMembers(db, input.audience, input.termId),
+    ]);
     const gain = after.filter((id) => !before.includes(id));
     const lose = before.filter((id) => !after.includes(id));
     const names = await loadMemberNames(db, [...gain, ...lose]);
@@ -842,15 +848,19 @@ export const describeFormChange = defineRead({
   feature: "form-builder",
   run: async ({ db, input }) => {
     const task = await formTask(db, input.taskId);
-    const saved = await db
-      .select()
-      .from(taskQuestions)
-      .where(eq(taskQuestions.taskId, task.id))
-      .orderBy(taskQuestions.position);
-    const submissions = await db
-      .select({ answers: taskSubmissions.answers })
-      .from(taskSubmissions)
-      .where(eq(taskSubmissions.taskId, task.id));
+    const [saved, submissions] = await allIn(db, [
+      async () =>
+        db
+          .select()
+          .from(taskQuestions)
+          .where(eq(taskQuestions.taskId, task.id))
+          .orderBy(taskQuestions.position),
+      async () =>
+        db
+          .select({ answers: taskSubmissions.answers })
+          .from(taskSubmissions)
+          .where(eq(taskSubmissions.taskId, task.id)),
+    ]);
     const sent = submissions.map((s) => s.answers as Answers);
     const uploads = await readUploads(db, sent);
     const removed = questionsLosingAnswers(saved, input.questions)
@@ -1590,8 +1600,10 @@ export const downloadSubmissions = defineAction({
     ) {
       throw new Forbidden();
     }
-    const { questions } = await loadForm(tx, task.id);
-    const submissions = await listSubmissions(tx, access, task.id);
+    const [{ questions }, submissions] = await allIn(tx, [
+      async () => loadForm(tx, task.id),
+      async () => listSubmissions(tx, access, task.id),
+    ]);
     const sent = new Map<string, Submission>(
       submissions?.map((s) => [s.memberId, s]),
     );

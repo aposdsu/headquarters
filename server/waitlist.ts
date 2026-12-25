@@ -40,6 +40,7 @@ import { slotFor } from "./jobs/slots.ts";
 import { missedOne, reachedOne } from "./notifications/model.ts";
 import { sendNotification } from "./notifications/send.ts";
 import { loadAccess } from "./permissions/check.ts";
+import { allIn } from "./in-turn.ts";
 
 // The waiting list of a full event. A spot that opens goes to the next member
 // waiting, until sign-ups close. When the chapter lets members choose "Ask me
@@ -654,8 +655,10 @@ async function moveUp(tx: Database, eventId: string): Promise<string[]> {
       : event.attendanceLimit - event.spotsTaken - held;
   if (room <= 0) return [];
 
-  const settings = await getWaitlistSettings(tx);
-  const { timeZone } = await getChapterSettings(tx);
+  const [settings, { timeZone }] = await allIn(tx, [
+    async () => getWaitlistSettings(tx),
+    async () => getChapterSettings(tx),
+  ]);
   const asking = settings.askFirst && !closesSoon(event, at);
   const moved: string[] = [];
   for (const entry of list) {

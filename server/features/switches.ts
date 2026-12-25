@@ -24,7 +24,7 @@ import { CHANGE_FEATURE_SWITCHES } from "../system-access.ts";
 import { defaultState, listReach } from "./check.ts";
 import { FEATURES, type Feature } from "./list.ts";
 import { loadAudience, type Kind } from "./store.ts";
-import { mapInTurn } from "../in-turn.ts";
+import { allIn, mapIn } from "../in-turn.ts";
 
 // What the Feature switches pages show.
 
@@ -74,15 +74,17 @@ async function changeLog(db: Database, name?: Feature) {
 
 /** Every switch in the code's order, as the list and its own page show it. */
 export async function loadSwitches(db: Database) {
-  const rows = await db.select().from(featureSwitches);
-  const audience = await loadAudience(db);
-  const log = await changeLog(db);
-  const { timeZone } = await getChapterSettings(db);
+  const [rows, audience, log, { timeZone }] = await allIn(db, [
+    async () => db.select().from(featureSwitches),
+    async () => loadAudience(db),
+    async () => changeLog(db),
+    async () => getChapterSettings(db),
+  ]);
   const names = await loadMemberNames(
     db,
     rows.flatMap((r) => r.changedByMemberId ?? []),
   );
-  return mapInTurn(FEATURES, async ({ name, label, covers }) => {
+  return mapIn(db, FEATURES, async ({ name, label, covers }) => {
     const row = rows.find((r) => r.name === name);
     const state = row?.state ?? defaultState();
     let changed: { on: string; by: string } | null = null;
@@ -120,8 +122,10 @@ export type SwitchView = Awaited<ReturnType<typeof loadSwitches>>[number];
 
 /** One switch's changes, newest first. */
 export async function loadChanges(db: Database, name: Feature) {
-  const log = await changeLog(db, name);
-  const { timeZone } = await getChapterSettings(db);
+  const [log, { timeZone }] = await allIn(db, [
+    async () => changeLog(db, name),
+    async () => getChapterSettings(db),
+  ]);
   return log.map(({ id, who, what, at }) => ({
     id,
     who,
@@ -152,51 +156,66 @@ const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 export async function loadChoices(db: Database) {
   const today = chapterToday((await getChapterSettings(db)).timeZone);
   const termToday = and(lte(terms.startsOn, today), gte(terms.endsOn, today));
-  const allGroups = await db
-    .select({ id: groups.id, name: groups.name })
-    .from(groups)
-    .where(isNull(groups.deletedAt))
-    .orderBy(asc(groups.name));
-  const allPositions = await db
-    .select({ id: positions.id, name: positions.name, group: groups.name })
-    .from(positions)
-    .innerJoin(groups, eq(groups.id, positions.groupId))
-    .where(isNull(positions.deletedAt))
-    .orderBy(asc(positions.name), asc(groups.name));
-  const types = await db
-    .select({ id: accountTypes.id, name: accountTypes.name })
-    .from(accountTypes)
-    .where(isNull(accountTypes.deletedAt))
-    .orderBy(asc(accountTypes.name));
-  const held = await db
-    .select({
-      memberId: positionHolders.memberId,
-      positionId: positions.id,
-      groupId: positions.groupId,
-    })
-    .from(positionHolders)
-    .innerJoin(positions, eq(positions.id, positionHolders.positionId))
-    .innerJoin(terms, eq(terms.id, positionHolders.termId))
-    .where(and(holdsOn(db, today), isNull(positions.deletedAt)));
-  const typed = await db
-    .select({
-      memberId: memberAccountTypes.memberId,
-      accountTypeId: memberAccountTypes.accountTypeId,
-    })
-    .from(memberAccountTypes)
-    .innerJoin(terms, eq(terms.id, memberAccountTypes.termId))
-    .where(termToday);
-  // Nobody's private profile fields: this page shows names and statuses.
-  const roster = await loadRoster(db, {
-    memberId: "",
-    isAdmin: false,
-    onExecutiveBoard: false,
-    managesRoster: false,
-    isOfficer: false,
-    accountTypeIds: [],
-    groupIds: [],
-    positionIds: [],
-  });
+  const [allGroups, allPositions, types, held, typed, roster] = await allIn(
+    db,
+    [
+      async () =>
+        db
+          .select({ id: groups.id, name: groups.name })
+          .from(groups)
+          .where(isNull(groups.deletedAt))
+          .orderBy(asc(groups.name)),
+      async () =>
+        db
+          .select({
+            id: positions.id,
+            name: positions.name,
+            group: groups.name,
+          })
+          .from(positions)
+          .innerJoin(groups, eq(groups.id, positions.groupId))
+          .where(isNull(positions.deletedAt))
+          .orderBy(asc(positions.name), asc(groups.name)),
+      async () =>
+        db
+          .select({ id: accountTypes.id, name: accountTypes.name })
+          .from(accountTypes)
+          .where(isNull(accountTypes.deletedAt))
+          .orderBy(asc(accountTypes.name)),
+      async () =>
+        db
+          .select({
+            memberId: positionHolders.memberId,
+            positionId: positions.id,
+            groupId: positions.groupId,
+          })
+          .from(positionHolders)
+          .innerJoin(positions, eq(positions.id, positionHolders.positionId))
+          .innerJoin(terms, eq(terms.id, positionHolders.termId))
+          .where(and(holdsOn(db, today), isNull(positions.deletedAt))),
+      async () =>
+        db
+          .select({
+            memberId: memberAccountTypes.memberId,
+            accountTypeId: memberAccountTypes.accountTypeId,
+          })
+          .from(memberAccountTypes)
+          .innerJoin(terms, eq(terms.id, memberAccountTypes.termId))
+          .where(termToday),
+      // Nobody's private profile fields: this page shows names and statuses.
+      async () =>
+        loadRoster(db, {
+          memberId: "",
+          isAdmin: false,
+          onExecutiveBoard: false,
+          managesRoster: false,
+          isOfficer: false,
+          accountTypeIds: [],
+          groupIds: [],
+          positionIds: [],
+        }),
+    ],
+  );
   const names = new Map(roster.members.map((m) => [m.id, m.name]));
   const square = (
     kind: Kind,

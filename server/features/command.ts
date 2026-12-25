@@ -15,6 +15,7 @@ import { FEATURES, isFeature } from "./list.ts";
 import { deliverSoon } from "../jobs/outbox.ts";
 import { queueFollow } from "../messages/queue.ts";
 import { loadAudience, storeSwitch, type SwitchState } from "./store.ts";
+import { allIn } from "../in-turn.ts";
 
 // The developers' feature switch command (scripts/switch.ts): lists the
 // switches and changes one when nobody can sign in to the Feature switches
@@ -50,9 +51,11 @@ type Found = { kind: Named; id: string; name: string };
 
 /** Every switch in the code's order, with its state, audience and last change. */
 export async function listSwitches(db: Database): Promise<SwitchRow[]> {
-  const rows = await db.select().from(featureSwitches);
-  const audience = await loadAudience(db);
-  const changers = await db.select(memberNameColumns).from(members);
+  const [rows, audience, changers] = await allIn(db, [
+    async () => db.select().from(featureSwitches),
+    async () => loadAudience(db),
+    async () => db.select(memberNameColumns).from(members),
+  ]);
   const byName = new Map(rows.map((r) => [r.name, r]));
   const changerName = new Map(changers.map((m) => [m.id, memberName(m)]));
   return FEATURES.map((f) => {

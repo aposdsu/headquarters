@@ -18,7 +18,7 @@ import { loadMemberNames, memberName } from "./members/name.ts";
 import { holdsOn } from "./permissions/check.ts";
 import { isPermission, PERMISSIONS } from "./permissions/list.ts";
 import { loadPositionNames } from "./position-names.ts";
-import { mapInTurn } from "./in-turn.ts";
+import { allIn, mapIn } from "./in-turn.ts";
 
 // Roles and grants, read for the Permissions pages. The permission check
 // (permissions/check.ts) reads grants on its own; these say what's stored and
@@ -52,15 +52,19 @@ const inListOrder = (names: string[]) =>
 
 /** Every role by name, with its permissions and how many grants it has in any term. */
 export async function listRoles(db: Database): Promise<RoleRow[]> {
-  const rows = await db
-    .select({ id: roles.id, name: roles.name })
-    .from(roles)
-    .orderBy(asc(roles.name));
-  const perms = await db.select().from(rolePermissions);
-  const counts = await db
-    .select({ roleId: grants.roleId, n: count() })
-    .from(grants)
-    .groupBy(grants.roleId);
+  const [rows, perms, counts] = await allIn(db, [
+    async () =>
+      db
+        .select({ id: roles.id, name: roles.name })
+        .from(roles)
+        .orderBy(asc(roles.name)),
+    async () => db.select().from(rolePermissions),
+    async () =>
+      db
+        .select({ roleId: grants.roleId, n: count() })
+        .from(grants)
+        .groupBy(grants.roleId),
+  ]);
   const byRole = Map.groupBy(perms, (p) => p.roleId);
   const grantsOf = new Map(counts.map((c) => [c.roleId, c.n]));
   return rows.map((r) => ({
@@ -194,31 +198,36 @@ export async function audiences(
 ): Promise<Map<string, string[]>> {
   const [now, on] = await heldToday(db);
   const day = now === termId ? on.day : undefined;
-  const held = await db
-    .select({
-      memberId: positionHolders.memberId,
-      positionId: positionHolders.positionId,
-      groupId: positions.groupId,
-    })
-    .from(positionHolders)
-    .innerJoin(positions, eq(positions.id, positionHolders.positionId))
-    .innerJoin(terms, eq(terms.id, positionHolders.termId))
-    .where(
-      and(
-        day ? holdsOn(db, day) : eq(positionHolders.termId, termId),
-        isNull(positions.deletedAt),
-      ),
-    );
-  const typed = await db
-    .select({
-      memberId: memberAccountTypes.memberId,
-      accountTypeId: memberAccountTypes.accountTypeId,
-    })
-    .from(memberAccountTypes)
-    .where(eq(memberAccountTypes.termId, termId));
-  const types = await db
-    .select({ id: accountTypes.id, buildsOnId: accountTypes.buildsOnId })
-    .from(accountTypes);
+  const [held, typed, types] = await allIn(db, [
+    async () =>
+      db
+        .select({
+          memberId: positionHolders.memberId,
+          positionId: positionHolders.positionId,
+          groupId: positions.groupId,
+        })
+        .from(positionHolders)
+        .innerJoin(positions, eq(positions.id, positionHolders.positionId))
+        .innerJoin(terms, eq(terms.id, positionHolders.termId))
+        .where(
+          and(
+            day ? holdsOn(db, day) : eq(positionHolders.termId, termId),
+            isNull(positions.deletedAt),
+          ),
+        ),
+    async () =>
+      db
+        .select({
+          memberId: memberAccountTypes.memberId,
+          accountTypeId: memberAccountTypes.accountTypeId,
+        })
+        .from(memberAccountTypes)
+        .where(eq(memberAccountTypes.termId, termId)),
+    async () =>
+      db
+        .select({ id: accountTypes.id, buildsOnId: accountTypes.buildsOnId })
+        .from(accountTypes),
+  ]);
   const reach = new Map<string, Set<string>>();
   const add = (key: string, memberId: string) =>
     reach.set(key, (reach.get(key) ?? new Set()).add(memberId));
@@ -246,7 +255,7 @@ export async function coveredCount(
 ): Promise<number> {
   const terms = [...new Set(rows.map((r) => r.termId))];
   const reach = new Map(
-    await mapInTurn(terms, async (t) => [t, await audiences(db, t)] as const),
+    await mapIn(db, terms, async (t) => [t, await audiences(db, t)] as const),
   );
   const people = new Set<string>();
   for (const r of rows) {

@@ -56,7 +56,7 @@ import {
   type Visibility,
 } from "./profile-fields.ts";
 import type { Permission } from "./permissions/list.ts";
-import { mapInTurn } from "./in-turn.ts";
+import { allIn, mapIn } from "./in-turn.ts";
 
 // HQ's Search.
 // It reads, so it isn't an action: nothing changes and nothing goes in the
@@ -151,7 +151,8 @@ export async function search(
     "blog-posts": async () =>
       (await isOn(db, "blog", access)) ? findPosts(db, access, text) : [],
   };
-  return mapInTurn(
+  return mapIn(
+    db,
     SEARCH_TYPES.filter((t) => types.includes(t)),
     async (type) => {
       const found = await finders[type]();
@@ -209,8 +210,10 @@ async function findAnnouncements(
   access: Access,
   text: string,
 ): Promise<Found[]> {
-  const { timeZone } = await getChapterSettings(db);
-  const found = await listAnnouncements(db, access.memberId, { search: text });
+  const [{ timeZone }, found] = await allIn(db, [
+    async () => getChapterSettings(db),
+    async () => listAnnouncements(db, access.memberId, { search: text }),
+  ]);
   return found.map((a) => {
     const postedAt = new Date(a.postedAt!);
     const firstLine = a.text.split("\n")[0]!;
@@ -232,8 +235,10 @@ async function findPosts(
   access: Access,
   text: string,
 ): Promise<Found[]> {
-  const { timeZone } = await getChapterSettings(db);
-  const found = await findBlogPosts(db, access, text);
+  const [{ timeZone }, found] = await allIn(db, [
+    async () => getChapterSettings(db),
+    async () => findBlogPosts(db, access, text),
+  ]);
   return found.map((p) => ({
     key: `blog-post:${p.id}`,
     // Placeholder copy, not yet worded by the designer.
@@ -322,8 +327,10 @@ async function emailVisibility(
   ids: string[],
 ): Promise<(id: string) => boolean> {
   if (!ids.length) return () => false;
-  const viewer = await profileViewer(db, access);
-  const fields = await listProfileFields(db);
+  const [viewer, fields] = await allIn(db, [
+    async () => profileViewer(db, access),
+    async () => listProfileFields(db),
+  ]);
   const email = fields.find((f) => f.key === "email")!;
   const choices = await db
     .select({
@@ -355,49 +362,55 @@ async function findEvents(
   date: string | undefined,
   calendar: string | undefined,
 ): Promise<Found[]> {
-  const rows = await db
-    .select({
-      id: events.id,
-      title: events.title,
-      startsAt: events.startsAt,
-      allDay: events.allDay,
-      whoCanSee: events.whoCanSee,
-      organiserId: events.organiserMemberId,
-      ...suggestionColumns,
-    })
-    .from(events)
-    .where(
-      and(
-        ilike(events.title, containing(text)),
-        calendar
-          ? or(
-              eq(events.calendarId, calendar),
-              and(
-                isNull(events.calendarId),
-                inArray(
-                  events.id,
-                  db
-                    .select({ id: eventCredits.eventId })
-                    .from(eventCredits)
-                    .innerJoin(
-                      calendars,
-                      eq(calendars.requirementId, eventCredits.requirementId),
-                    )
-                    .where(
-                      and(
-                        eq(eventCredits.kind, "attending"),
-                        eq(eventCredits.position, 0),
-                        eq(calendars.id, calendar),
-                      ),
+  const [rows, { timeZone }, window] = await allIn(db, [
+    async () =>
+      db
+        .select({
+          id: events.id,
+          title: events.title,
+          startsAt: events.startsAt,
+          allDay: events.allDay,
+          whoCanSee: events.whoCanSee,
+          organiserId: events.organiserMemberId,
+          ...suggestionColumns,
+        })
+        .from(events)
+        .where(
+          and(
+            ilike(events.title, containing(text)),
+            calendar
+              ? or(
+                  eq(events.calendarId, calendar),
+                  and(
+                    isNull(events.calendarId),
+                    inArray(
+                      events.id,
+                      db
+                        .select({ id: eventCredits.eventId })
+                        .from(eventCredits)
+                        .innerJoin(
+                          calendars,
+                          eq(
+                            calendars.requirementId,
+                            eventCredits.requirementId,
+                          ),
+                        )
+                        .where(
+                          and(
+                            eq(eventCredits.kind, "attending"),
+                            eq(eventCredits.position, 0),
+                            eq(calendars.id, calendar),
+                          ),
+                        ),
                     ),
-                ),
-              ),
-            )
-          : undefined,
-      ),
-    );
-  const { timeZone } = await getChapterSettings(db);
-  const window = await dateWindow(db, date);
+                  ),
+                )
+              : undefined,
+          ),
+        ),
+    async () => getChapterSettings(db),
+    async () => dateWindow(db, date),
+  ]);
   const chairs = rows.length
     ? await db
         .select({
@@ -525,23 +538,32 @@ async function dateWindow(
 }
 
 async function findGroups(db: Database, text: string): Promise<Found[]> {
-  const groupRows = await db
-    .select({ id: groups.id, name: groups.name })
-    .from(groups)
-    .where(and(isNull(groups.deletedAt), ilike(groups.name, containing(text))))
-    .orderBy(asc(groups.name));
-  const positionRows = await db
-    .select({
-      id: positions.id,
-      name: positions.name,
-      groupId: positions.groupId,
-    })
-    .from(positions)
-    .where(
-      and(isNull(positions.deletedAt), ilike(positions.name, containing(text))),
-    )
-    .orderBy(asc(positions.name));
-  const called = await loadPositionNames(db, { deleted: false });
+  const [groupRows, positionRows, called] = await allIn(db, [
+    async () =>
+      db
+        .select({ id: groups.id, name: groups.name })
+        .from(groups)
+        .where(
+          and(isNull(groups.deletedAt), ilike(groups.name, containing(text))),
+        )
+        .orderBy(asc(groups.name)),
+    async () =>
+      db
+        .select({
+          id: positions.id,
+          name: positions.name,
+          groupId: positions.groupId,
+        })
+        .from(positions)
+        .where(
+          and(
+            isNull(positions.deletedAt),
+            ilike(positions.name, containing(text)),
+          ),
+        )
+        .orderBy(asc(positions.name)),
+    async () => loadPositionNames(db, { deleted: false }),
+  ]);
   return [
     ...groupRows.map((g) => ({
       key: `group:${g.id}`,
