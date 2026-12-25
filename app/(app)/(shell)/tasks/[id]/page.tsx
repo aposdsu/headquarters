@@ -154,7 +154,6 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
           className={buttonClass("default", "control", sideButton)}
         >
           <ListChecks aria-hidden />
-          {/* Placeholder copy, not yet worded by the designer. */}
           Edit form
         </Link>
       )}

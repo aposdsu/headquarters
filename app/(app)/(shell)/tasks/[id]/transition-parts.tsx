@@ -19,18 +19,18 @@ import { completeForThem, markStep, tickOff } from "../actions";
 // side's "Tick off my part", and "Complete it for them" for admins and the
 // executive board.
 
-// Placeholder copy, not yet worded by the designer.
-const FAILED = "Couldn't save that. Try again.";
+const FAILED = "Couldn't save the step. Try again.";
+const FAILED_FINISH = "Couldn't finish the hand-over. Try again.";
 const CLOSED = "This hand-over has closed, so it can't be changed.";
 
 /** Shows a refusal's words, or the general failure. */
-function failed(result: ActionResult<unknown>) {
+function failed(result: ActionResult<unknown>, general = FAILED) {
   if (result.ok) return;
-  if (refusalOf(result)) toastRefusal(result, FAILED);
+  if (refusalOf(result)) toastRefusal(result, general);
   else if (result.error === "closed") toast.error(CLOSED);
   else if (result.error === "invalid-input") {
-    toast.error(Object.values(result.fieldErrors).flat()[0] ?? FAILED);
-  } else toast.error(FAILED);
+    toast.error(Object.values(result.fieldErrors).flat()[0] ?? general);
+  } else toast.error(general);
 }
 
 export type StepRow = {
@@ -164,9 +164,9 @@ export function CompleteForThem({
       const result = await within15s(completeForThem({ transitionId }));
       if (result.ok) setOpen(false);
       else if (refusalOf(result)) setRefused(refusalOf(result));
-      else failed(result);
+      else failed(result, FAILED_FINISH);
     } catch {
-      toast.error(FAILED);
+      toast.error(FAILED_FINISH);
     }
     setBusy(false);
   }

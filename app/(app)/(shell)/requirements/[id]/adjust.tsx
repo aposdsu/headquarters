@@ -23,7 +23,6 @@ import type { Adjustment, AdjustMember } from "./adjustments";
 // set requirements only.
 
 const REASON_ERROR = 'Say why, like "Studying abroad until April".';
-// Placeholder copy, not yet worded by the designer.
 const MEMBER_ERROR = "Choose a member.";
 
 type Errors = { member?: string; amount?: string; reason?: string };
@@ -142,7 +141,6 @@ export function AdjustDialog({
         reason: result.fieldErrors.reason?.[0],
       });
     } catch {
-      // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't save the adjustment. Try again.");
     }
     setSaving(false);
@@ -158,14 +156,12 @@ export function AdjustDialog({
       if (!result.ok) throw new Error(result.error);
       toast.success(
         who.base === null
-          ? // Placeholder copy, not yet worded by the designer.
-            `Adjustment removed. ${who.name} doesn't owe ${requirement.name}.`
+          ? `Adjustment removed. ${who.name} doesn't owe ${requirement.name}.`
           : `Adjustment removed. ${who.name} owes ${amountFigure(kind, who.base)} again.`,
       );
       setRemoving(false);
       close();
     } catch {
-      // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't remove the adjustment. Try again.");
       setRemoving(false);
     }
@@ -232,7 +228,6 @@ export function AdjustDialog({
                   value={picked}
                   onChange={pick}
                   label="Member"
-                  // Placeholder copy, not yet worded by the designer.
                   title="Choose a member"
                   error={errors.member}
                 />

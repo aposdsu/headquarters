@@ -99,8 +99,9 @@ export default async function MoneyPage({ searchParams }: Props) {
   if (!term) {
     return (
       <Page title="Money" width="list">
-        {/* Placeholder copy, not yet worded by the designer. */}
-        <p className="text-fg-muted">Add a term first, in Settings › Terms.</p>
+        <p className="text-fg-muted">
+          There&apos;s no term yet. An admin adds one in Settings › Terms.
+        </p>
       </Page>
     );
   }

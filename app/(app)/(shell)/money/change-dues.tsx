@@ -140,7 +140,6 @@ export function ChangeDuesDialog({
         ),
       );
     } catch {
-      // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't change the dues. Try again.");
     }
     setSaving(false);
@@ -287,11 +286,9 @@ export function DuesChangeMenu({
         putBackDues({ memberId: member.id, termId: dues.termId }),
       );
       if (!result.ok) throw new Error(result.error);
-      // Placeholder copy, not yet worded by the designer.
       toast.success(`Put ${member.name}'s ${dues.name} back to ${back}.`);
       setConfirm(false);
     } catch {
-      // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't put the dues back. Try again.");
     }
     setBusy(false);

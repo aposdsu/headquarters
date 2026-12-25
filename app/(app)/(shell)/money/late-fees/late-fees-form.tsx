@@ -23,7 +23,6 @@ import { Confirm } from "../dialogs";
 // amount), then the amount and grace period. Turning them on asks first,
 // since it changes what members owe; turning them off doesn't.
 
-// Placeholder copy, not yet worded by the designer.
 const GRACE_ERROR = "Enter a number of days from 0 to 365, like 7.";
 
 export const LateFeesForm = startsAfresh(OpenLateFeesForm);
@@ -120,7 +119,6 @@ function OpenLateFeesForm({
         graceDays: result.fieldErrors.graceDays?.[0],
       });
     } catch {
-      // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't save the late fees. Try again.");
     }
     setSaving(false);
@@ -229,8 +227,7 @@ function OpenLateFeesForm({
       >
         {dues && !ended && feeOn
           ? `From ${dayDate(feeOn)}, anyone who still owes ${dues.name} dues gets a ${fee} late fee.`
-          : // Placeholder copy, not yet worded by the designer.
-            `From the next dues on, anyone who still owes them after the grace period gets a ${fee} late fee.`}
+          : `From the next dues on, anyone who still owes them after the grace period gets a ${fee} late fee.`}
       </Confirm>
     </form>
   );

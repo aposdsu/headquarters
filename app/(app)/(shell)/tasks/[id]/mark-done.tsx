@@ -11,20 +11,23 @@ import { tick, untick } from "../actions";
 // once done, "Mark as not done".
 
 const CLOSED = "This task has closed, so it can't be changed.";
-// Placeholder copy, not yet worded by the designer.
-const FAILED = "Couldn't change the task. Try again.";
 
 export function MarkDone({ id, done }: { id: string; done: boolean }) {
   const [busy, setBusy] = useState(false);
+
+  // The action taken is the opposite of the task's current state.
+  const failure = done
+    ? "Couldn't mark the task not done. Try again."
+    : "Couldn't mark the task done. Try again.";
 
   async function change() {
     setBusy(true);
     try {
       const result = await within15s((done ? untick : tick)({ id }));
-      if (!result.ok) toast.error(result.error === "closed" ? CLOSED : FAILED);
+      if (!result.ok) toast.error(result.error === "closed" ? CLOSED : failure);
       else if (!done) toast.success("Marked done.");
     } catch {
-      toast.error(FAILED);
+      toast.error(failure);
     }
     setBusy(false);
   }

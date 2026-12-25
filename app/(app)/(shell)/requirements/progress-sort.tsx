@@ -43,8 +43,7 @@ export function ProgressSortMenu({
       if (!result.ok) throw new Error(result.error);
     } catch {
       setChosen(before);
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't change the order. Try again.");
+      toast.error("Couldn't sort the list. Try again.");
     }
   }
 

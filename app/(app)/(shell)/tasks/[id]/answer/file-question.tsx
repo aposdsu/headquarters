@@ -223,7 +223,6 @@ export function FileQuestion({
       </p>
       <p id={`${id}-hint`} className={cn("mt-1 text-fg-muted", TYPE.small)}>
         {q.help && <span className="block">{q.help}</span>}
-        {/* Placeholder copy, not yet worded by the designer. */}
         One image or PDF up to 10 MB. Only you and the people who approve this
         task can see it.
       </p>
@@ -330,7 +329,6 @@ export function FileQuestion({
                     ? `/tasks/${taskId}/files/${value.fileId}`
                     : null
                 }
-                // Placeholder copy, not yet worded by the designer.
                 detail={
                   value.deleted
                     ? "Deleted"

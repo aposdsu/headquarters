@@ -52,7 +52,6 @@ const HOW = {
 };
 
 const PICKER = "Search account types, groups, positions and members";
-// Placeholder copy, not yet worded by the designer.
 const FAILED = "Couldn't save the task. Try again.";
 
 /** The action's audience from the picker's ids. */
@@ -533,11 +532,9 @@ function DeleteTask({
     try {
       const result = await within15s(remove({ id }));
       if (!result.ok) throw new Error(result.error);
-      // Placeholder copy, not yet worded by the designer.
-      toast.success(`Deleted ${title}.`);
+      toast.success("Task deleted.");
       router.push("/requirements?tab=tasks");
     } catch {
-      // Placeholder copy, not yet worded by the designer.
       toast.error(`Couldn't delete ${title}. Try again.`);
       setDeleting(false);
     }
@@ -545,7 +542,6 @@ function DeleteTask({
 
   return (
     <section className="mt-8 border-t border-border-default pt-6">
-      {/* Placeholder copy, not yet worded by the designer. */}
       <h2 className="text-base leading-6 font-semibold">Delete task</h2>
       <Button
         variant="danger-outline"

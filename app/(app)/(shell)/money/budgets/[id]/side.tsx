@@ -12,7 +12,7 @@ import { cn, within15s } from "@/lib/utils";
 import { useOnLeave } from "@/lib/use-on-leave";
 import { actionBar, actionBarButton, sideButton } from "../../../groups/parts";
 import { deleteBudget } from "../../actions";
-import { Confirm, FAILED } from "../../dialogs";
+import { Confirm } from "../../dialogs";
 import { EntryDialog, type BudgetOption } from "../../entry-dialog";
 import {
   BudgetDialog,
@@ -194,12 +194,11 @@ export function BudgetDelete({
     try {
       const result = await within15s(deleteBudget({ budgetId: id }));
       if (!result.ok) throw new Error(result.error);
-      // Placeholder copy, not yet worded by the designer.
       toast.success("Budget deleted.");
       router.push("/money/budgets");
       return;
     } catch {
-      toast.error(FAILED);
+      toast.error("Couldn't delete the budget. Try again.");
     }
     setBusy(false);
   }
@@ -222,8 +221,7 @@ export function BudgetDelete({
         onConfirm={() => void remove()}
       >
         {entries === 0
-          ? // Placeholder copy, not yet worded by the designer.
-            "Nothing has been spent from it."
+          ? "Nothing has been spent from it."
           : entries === 1
             ? "Its 1 entry stays in the ledger, without a budget."
             : `Its ${entries} entries stay in the ledger, without a budget.`}

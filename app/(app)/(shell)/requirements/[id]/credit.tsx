@@ -110,7 +110,6 @@ export function AddCredit({
     event.preventDefault();
     if (saving) return;
     const found = {
-      // Placeholder copy, not yet worded by the designer.
       member: memberId ? undefined : "Choose a member.",
       amount:
         value === null
@@ -159,8 +158,7 @@ export function AddCredit({
         throw new Error(result.error);
       }
     } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't add credit. Try again.");
+      toast.error("Couldn't add the credit. Try again.");
     }
     setSaving(false);
   }
@@ -512,7 +510,6 @@ function DeleteCredit({
       toast.success("Deleted.");
       onDone();
     } catch {
-      // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't delete the credit. Try again.");
     }
     setDeleting(false);

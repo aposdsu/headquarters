@@ -143,7 +143,6 @@ function OpenDuesForm({
       });
       focusRefused(result.fieldErrors.dueOn ? "dues-due" : "dues-refused");
     } catch {
-      // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't save the dues. Try again.");
     }
     setSaving(false);

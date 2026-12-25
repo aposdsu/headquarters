@@ -53,8 +53,12 @@ const EMPTY: Record<TabValue, string> = {
 };
 
 const CLOSED = "This task has closed, so it can't be changed.";
-// Placeholder copy, not yet worded by the designer.
-const FAILED = "Couldn't change the task. Try again.";
+
+function failure(done: boolean) {
+  return done
+    ? "Couldn't mark the task done. Try again."
+    : "Couldn't mark the task not done. Try again.";
+}
 
 export function TaskTabs({
   tasks,
@@ -104,7 +108,7 @@ export function TaskItems({
     try {
       const result = await within15s((done ? tick : untick)({ id: task.id }));
       if (!result.ok) {
-        toast.error(result.error === "closed" ? CLOSED : FAILED);
+        toast.error(result.error === "closed" ? CLOSED : failure(done));
       } else if (done && !undo) {
         toast.success(
           "Marked done.",
@@ -112,7 +116,7 @@ export function TaskItems({
         );
       }
     } catch {
-      toast.error(FAILED);
+      toast.error(failure(done));
     }
     setTicked((t) => {
       const rest = { ...t };

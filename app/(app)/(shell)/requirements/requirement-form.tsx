@@ -284,7 +284,6 @@ function Form({
           return;
         }
       } catch {
-        // Placeholder copy, not yet worded by the designer.
         toast.error("Couldn't save the requirement. Try again.");
         setSaving(false);
         return;
@@ -359,7 +358,6 @@ function Form({
         throw new Error(result.error);
       }
     } catch {
-      // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't save the requirement. Try again.");
     }
     setSaving(false);
@@ -679,7 +677,6 @@ function DeleteSection({ saved, name }: { saved: Saved; name: string }) {
       if (result.ok) setChanges(result.data);
       else if (!refused(result.error)) throw new Error(result.error);
     } catch {
-      // Placeholder copy, not yet worded by the designer.
       toast.error(`Couldn't delete ${name}. Try again.`);
     }
     setLoading(false);
@@ -984,7 +981,6 @@ export function capWords(
 /** What an adjustment made while it was counted this way is in. */
 const UNITS: Record<Kind, string> = {
   hours: "hours",
-  // Placeholder copy, not yet worded by the designer: only hours are.
   count: "counts",
   percentage: "percentages",
   counter: "counts",

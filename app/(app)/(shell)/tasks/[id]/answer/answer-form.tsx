@@ -43,7 +43,6 @@ import { FileQuestion, focusControl } from "./file-question";
 // Answers are kept on this device as they're typed, until they're sent.
 // The editor's preview is this same form, which keeps and sends nothing.
 
-// Placeholder copy, not yet worded by the designer.
 const FAILED = "Couldn't send your answers. Try again.";
 const EMPTY = "Answer this question.";
 const UNTITLED_QUESTION = "Untitled question";

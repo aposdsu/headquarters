@@ -45,10 +45,8 @@ async function run(
   } else if (!result || result.error !== "invalid-input") {
     toast.error(
       result?.error === "closed"
-        ? // Placeholder copy, not yet worded by the designer.
-          "This has changed since you opened it. Check it again."
-        : // Placeholder copy, not yet worded by the designer.
-          "Couldn't save that. Check your connection and try again.",
+        ? "This has changed since you opened it. Reload the page to see it."
+        : "Couldn't save the decision. Check your connection and try again.",
     );
   }
   return result;

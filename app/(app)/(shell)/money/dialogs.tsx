@@ -47,10 +47,7 @@ import {
 // the fields. Every money dialog with fields is the 640px form dialog.
 
 export const WIDE = "md:w-[min(640px,calc(100vw-96px-48px))] lg:w-[640px]";
-// Placeholder copy, not yet worded by the designer.
 const MEMBER_ERROR = "Choose a member.";
-// Placeholder copy, not yet worded by the designer.
-export const FAILED = "Couldn't save. Try again.";
 
 /** A member the dialogs can pick, with what they owe in dues and fees. */
 export type PayableMember = PickableMember & {
@@ -293,6 +290,7 @@ export function PaymentDialog({
                     removed.duesTask === "open"
                       ? "Removed. Their dues task is open again."
                       : "Removed.",
+                  "payment",
                 ),
             ),
           );
@@ -303,7 +301,7 @@ export function PaymentDialog({
       }
       setErrors(refusals(result));
     } catch {
-      toast.error(FAILED);
+      toast.error("Couldn't save the payment. Try again.");
     }
     setSaving(false);
   }
@@ -543,7 +541,6 @@ export function FeeDialog({
     if (saving) return;
     const cents = readMoney(f.amount);
     const found = {
-      // Placeholder copy, not yet worded by the designer.
       name: f.name.trim() ? undefined : "Say what it's for.",
       amount: typeof cents === "object" ? cents.error : undefined,
       members: !fee && !f.chosen.length ? MEMBER_ERROR : undefined,
@@ -593,7 +590,7 @@ export function FeeDialog({
       }
       setErrors(refusals(result));
     } catch {
-      toast.error(FAILED);
+      toast.error("Couldn't save the fee. Try again.");
     }
     setSaving(false);
   }
@@ -620,8 +617,7 @@ export function FeeDialog({
               </DialogClose>
               <Button variant="primary" busy={saving} onClick={() => save()}>
                 {fee
-                  ? // Placeholder copy, not yet worded by the designer.
-                    "Save fee"
+                  ? "Save fee"
                   : count > 1
                     ? `Add fee for ${count} members`
                     : "Add fee"}
@@ -668,8 +664,7 @@ export function FeeDialog({
                 optional
                 hint={
                   fee?.addedEarlier
-                    ? // Placeholder copy, not yet worded by the designer.
-                      "Without one, it was due the day it was added, so it shows as overdue at once."
+                    ? "Without one, it was due the day it was added, so it shows as overdue at once."
                     : "Without one, it's due now, and shows as overdue from tomorrow."
                 }
                 error={errors.dueOn}
@@ -731,8 +726,7 @@ export function FeeDialog({
         >
           {changing > 0
             ? `${changing} ${changing === 1 ? "member" : "members"} will owe ${money(Math.abs(more))} ${more > 0 ? "more" : "less"}.`
-            : // Placeholder copy, not yet worded by the designer.
-              "Nobody will owe more. Everyone who has it has left, and their accounts were deleted."}
+            : "No one will owe more. Everyone who has this fee has left, and their accounts were deleted."}
         </Confirm>
       )}
     </>
@@ -793,6 +787,7 @@ export function Confirm({
 async function removing<T>(
   run: () => Promise<ActionResult<T>>,
   done: string | ((data: T) => string),
+  what: string,
 ): Promise<boolean> {
   try {
     const result = await within15s(run());
@@ -806,8 +801,7 @@ async function removing<T>(
     }
     throw new Error(result.error);
   } catch {
-    // Placeholder copy, not yet worded by the designer.
-    toast.error("Couldn't remove it. Try again.");
+    toast.error(`Couldn't remove the ${what}. Try again.`);
     return false;
   }
 }
@@ -878,6 +872,7 @@ export function PaymentMenu({
             await removing(
               () => removePayment({ paymentId: payment.id }),
               "Removed.",
+              "payment",
             )
           ) {
             setConfirm(false);
@@ -963,7 +958,6 @@ export function FeeMenu({
         busy={busy}
         onConfirm={async () => {
           setBusy(true);
-          // Placeholder copy, not yet worded by the designer.
           if (
             await removing(
               () =>
@@ -972,6 +966,7 @@ export function FeeMenu({
                   memberId: member?.id,
                 }),
               "Fee removed.",
+              "fee",
             )
           ) {
             setConfirm(false);
