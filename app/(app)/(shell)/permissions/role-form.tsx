@@ -14,7 +14,7 @@ import { TYPE } from "@/components/ui/type";
 import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
 import { saidKeptFirst } from "@/lib/kept-first";
-import { cn, within15s, failedText } from "@/lib/utils";
+import { cn, within15s } from "@/lib/utils";
 import { PERMISSIONS } from "@/server/permissions/list";
 import { useOnLeave } from "@/lib/use-on-leave";
 import { Affected, plural } from "../groups/parts";
@@ -134,6 +134,7 @@ function OpenRoleForm({
       );
       if (result.ok) {
         setConfirming(false);
+        // Placeholder copy, not yet worded by the designer.
         if (
           !saidKeptFirst(result, {
             label: "Edit",
@@ -171,11 +172,12 @@ function OpenRoleForm({
       } else {
         throw new Error(result.error);
       }
-    } catch (error) {
+    } catch {
+      // Placeholder copy, not yet worded by the designer.
       toast.error(
         role
-          ? failedText(error, "Couldn't save the role.")
-          : failedText(error, "Couldn't create the role."),
+          ? "Couldn't save the role. Try again."
+          : "Couldn't create the role. Try again.",
       );
     }
     setSaving(false);
@@ -184,6 +186,7 @@ function OpenRoleForm({
   return (
     <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
       {leaving.question}
+      {/* Placeholder copy, not yet worded by the designer. */}
       <NeedsJavaScript>
         Saving a role needs JavaScript. Turn it on in your browser to save it.
       </NeedsJavaScript>
@@ -333,11 +336,12 @@ export function DeleteRole({ role }: { role: RoleFormRole }) {
   async function remove() {
     setSaving(true);
     setRefused(null);
-    const couldnt = "Couldn't delete the role.";
-    const failed = `${couldnt} Try again.`;
+    // Placeholder copy, not yet worded by the designer.
+    const failed = "Couldn't delete the role. Try again.";
     try {
       const result = await within15s(removeRole({ roleId: role.id }));
       if (result.ok || result.error === "not-found") {
+        // Placeholder copy, not yet worded by the designer.
         toast.success("Role deleted.");
         setOpen(false);
         router.push("/permissions");
@@ -346,8 +350,8 @@ export function DeleteRole({ role }: { role: RoleFormRole }) {
       } else {
         toast.error(failed);
       }
-    } catch (error) {
-      toast.error(failedText(error, couldnt));
+    } catch {
+      toast.error(failed);
     } finally {
       setSaving(false);
     }
@@ -357,7 +361,8 @@ export function DeleteRole({ role }: { role: RoleFormRole }) {
   const people = plural(role.covers, "person", "people");
   const description =
     n === 0
-      ? "It isn't granted to anyone, so nobody loses anything."
+      ? // Placeholder copy, not yet worded by the designer.
+        "It isn't granted to anyone, so nobody loses anything."
       : n === 1
         ? `Its 1 grant goes with it, and the ${people} it covers ${role.covers === 1 ? "loses" : "lose"} these permissions on their next action.`
         : `Its ${n} grants go with it, and the ${people} they cover ${role.covers === 1 ? "loses" : "lose"} these permissions on their next action.`;

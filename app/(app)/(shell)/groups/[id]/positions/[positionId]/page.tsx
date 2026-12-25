@@ -267,22 +267,22 @@ export default async function PositionPage({ params }: Props) {
               />
             ) : (
               term && (
+                // Placeholder copy, not yet worded by the designer: the box
+                // can't name a term that doesn't exist yet.
                 <Box title="Next term's holders">
                   <MutedRow>
                     <span>
-                      There&apos;s no next term yet.
-                      {can(access, "change-chapter-settings") ? (
+                      Next term isn&apos;t set up yet.
+                      {can(access, "change-chapter-settings") && (
                         <>
                           {" "}
                           <Link
                             href="/settings/chapter/terms"
                             className="text-link underline"
                           >
-                            Add one in Settings, under Terms
+                            Add it in Settings, under Terms
                           </Link>
                         </>
-                      ) : (
-                        " An admin adds one in Settings, under Terms."
                       )}
                     </span>
                   </MutedRow>
@@ -324,7 +324,8 @@ export default async function PositionPage({ params }: Props) {
                   effect: o.effect,
                   meta: o.setBy
                     ? `Set by ${o.setBy.name}, ${format(o.setAt, "MMM d")}`
-                    : `Set on ${format(o.setAt, "MMM d")}`,
+                    : // Placeholder copy, not yet worded by the designer: whoever set it is gone.
+                      `Set ${format(o.setAt, "MMM d")}`,
                 }))}
                 givenBy={givenBy}
                 editable={changesPermissions}

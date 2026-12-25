@@ -13,7 +13,7 @@ import { Flash } from "@/components/ui/flash";
 import { StatusLabel } from "@/components/ui/label";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { TYPE } from "@/components/ui/type";
-import { cn, failedText, within15s } from "@/lib/utils";
+import { cn, within15s } from "@/lib/utils";
 import { PERMISSIONS } from "@/server/permissions/list";
 import { addOverride, removeOverride } from "../../../actions";
 import { Box, MutedRow } from "../../../parts";
@@ -93,8 +93,8 @@ export function PositionPermissions({
     });
     if (!permission || !effect) return;
     setSaving(true);
-    const couldnt = "Couldn't add the override.";
-    const failed = `${couldnt} Try again.`;
+    // Placeholder copy, not yet worded by the designer.
+    const failed = "Couldn't add the override. Try again.";
     try {
       const result = await within15s(
         addOverride({ positionId, permission, effect }),
@@ -108,40 +108,42 @@ export function PositionPermissions({
           "": f[""]?.[0],
         });
       } else setErrors({ "": failed });
-    } catch (error) {
-      setErrors({ "": failedText(error, couldnt) });
+    } catch {
+      setErrors({ "": failed });
     } finally {
       setSaving(false);
     }
   }
 
   /** Puts a removed override back, from the toast's Undo. */
-  async function undo(o: OverrideRow, couldnt: string) {
-    const failed = `${couldnt} Try again.`;
+  async function undo(o: OverrideRow, failed: string) {
     try {
       const result = await within15s(
         addOverride({ positionId, permission: o.permission, effect: o.effect }),
       );
       if (!result.ok) toastRefusal(result, failed);
-    } catch (error) {
-      toast.error(failedText(error, couldnt));
+    } catch {
+      toast.error(failed);
     }
   }
 
   async function remove(o: OverrideRow) {
     setRemoving(o.id);
-    const couldnt = "Couldn't remove the override.";
-    const failed = `${couldnt} Try again.`;
+    // Placeholder copy, not yet worded by the designer.
+    const failed = "Couldn't remove the override. Try again.";
     try {
       const result = await within15s(removeOverride({ overrideId: o.id }));
       if (result.ok) {
         toast.success(
           "Override removed.",
-          withUndo(() => void undo(o, "Couldn't put the override back.")),
+          withUndo(
+            // Placeholder copy, not yet worded by the designer.
+            () => void undo(o, "Couldn't put the override back. Try again."),
+          ),
         );
       } else toastRefusal(result, failed);
-    } catch (error) {
-      toast.error(failedText(error, couldnt));
+    } catch {
+      toast.error(failed);
     } finally {
       setRemoving(null);
     }
@@ -296,6 +298,7 @@ export function PositionPermissions({
                   onChange={(e) => setPermission(e.target.value)}
                   className={fieldClass(errors.permission)}
                 >
+                  {/* Placeholder copy, not yet worded by the designer. */}
                   <option value="">Choose a permission</option>
                   {HEADINGS.map((h) => (
                     <optgroup key={h} label={h}>

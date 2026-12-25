@@ -10,7 +10,7 @@ import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { saidKeptFirst } from "@/lib/kept-first";
-import { cn, failedText, within15s } from "@/lib/utils";
+import { cn, within15s } from "@/lib/utils";
 import { newPosition, removeGroup } from "../actions";
 import { GroupForm, type BoardChange } from "../group-form";
 import {
@@ -48,8 +48,8 @@ export function NewPosition({ groupId }: { groupId: string }) {
       return;
     }
     setSaving(true);
-    const couldnt = "Couldn't add the position.";
-    const failed = `${couldnt} Try again.`;
+    // Placeholder copy, not yet worded by the designer.
+    const failed = "Couldn't add the position. Try again.";
     try {
       const result = await within15s(newPosition({ id, groupId, name }));
       if (result.ok) {
@@ -61,8 +61,8 @@ export function NewPosition({ groupId }: { groupId: string }) {
       } else {
         toast.error(failed);
       }
-    } catch (error) {
-      toast.error(failedText(error, couldnt));
+    } catch {
+      toast.error(failed);
     } finally {
       setSaving(false);
     }
@@ -171,8 +171,8 @@ export function DeleteGroup({
 
   async function remove() {
     setSaving(true);
-    const couldnt = "Couldn't delete the group.";
-    const failed = `${couldnt} Try again.`;
+    // Placeholder copy, not yet worded by the designer.
+    const failed = "Couldn't delete the group. Try again.";
     try {
       const result = await within15s(removeGroup({ groupId: group.id }));
       if (result.ok) {
@@ -186,8 +186,8 @@ export function DeleteGroup({
       } else {
         toast.error(failed);
       }
-    } catch (error) {
-      toast.error(failedText(error, couldnt));
+    } catch {
+      toast.error(failed);
     } finally {
       setSaving(false);
     }

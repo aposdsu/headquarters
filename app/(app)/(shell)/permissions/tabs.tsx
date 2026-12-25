@@ -11,8 +11,9 @@ import { fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { DESKTOP, useMedia } from "@/lib/use-media";
-import { cn, failedText, within15s } from "@/lib/utils";
+import { cn, within15s } from "@/lib/utils";
 import type { GrantRow } from "@/server/roles";
+import { plural } from "../groups/parts";
 import { dropGrant } from "./actions";
 import { grantLine, HolderAvatar, kindName } from "./parts";
 
@@ -209,12 +210,9 @@ export function GrantsTab({
               </Button>
             }
           >
+            {/* Placeholder copy, not yet worded by the designer. */}
             <p>
-              {opened.covers === 0
-                ? `No member has this role in ${opened.termName} yet.`
-                : opened.covers === 1
-                  ? `1 member has this role in ${opened.termName}.`
-                  : `${opened.covers} members have this role in ${opened.termName}.`}
+              Covers {plural(opened.covers, "member")} in {opened.termName}.
             </p>
           </DialogContent>
         )}
@@ -243,15 +241,15 @@ function RemoveGrant({
   async function remove(g: Grant) {
     setSaving(true);
     setRefused(null);
-    const couldnt = "Couldn't remove the grant.";
-    const failed = `${couldnt} Try again.`;
+    // Placeholder copy, not yet worded by the designer.
+    const failed = "Couldn't remove the grant. Try again.";
     try {
       const result = await within15s(dropGrant({ grantId: g.id }));
       if (result.ok || result.error === "not-found") close();
       else if (refusalOf(result)) setRefused(refusalOf(result));
       else toast.error(failed);
-    } catch (error) {
-      toast.error(failedText(error, couldnt));
+    } catch {
+      toast.error(failed);
     } finally {
       setSaving(false);
     }

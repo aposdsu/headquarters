@@ -63,6 +63,7 @@ export function GroupForm({
           : newGroup({ id, name, isExecutiveBoard: board }),
       );
       if (result.ok) {
+        // Placeholder copy, not yet worded by the designer.
         if (
           !saidKeptFirst(result, {
             label: "Edit",
