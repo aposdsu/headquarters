@@ -55,9 +55,9 @@ test.beforeEach(async ({}, testInfo) => {
 
 test.afterEach(async ({ browser }) => {
   try {
-    await restoreRows?.();
-    await restoreLogo?.();
-    // Whatever row holds the name, saving it again through the app puts it back.
+    // Saving the name again through the app makes the pages that were made in
+    // advance show it again; the rows are put back after, so a name that was
+    // never saved as its own row is not left saved as one.
     if (originalName) {
       const context = await browser.newContext();
       const page = await context.newPage();
@@ -72,6 +72,8 @@ test.afterEach(async ({ browser }) => {
         await context.close();
       }
     }
+    await restoreRows?.();
+    await restoreLogo?.();
   } finally {
     await release?.();
     release = restoreRows = restoreLogo = undefined;
@@ -109,7 +111,8 @@ function transparentPng(size: number) {
 
 const nameField = (page: Page) => page.getByLabel("App name");
 const colorField = (page: Page) =>
-  page.getByRole("textbox", { name: /color/i }).first();
+  // The hex field ("Color", or "Chapter color" on General), not the swatch's picker.
+  page.getByRole("textbox", { name: /^(chapter )?color$/i });
 const saveButton = (page: Page) =>
   page.getByRole("button", { name: "Save changes" });
 
@@ -181,7 +184,10 @@ async function lookAt(page: Page, url: string) {
   expect(res.ok(), `${url} loads`).toBe(true);
   const bytes = (await res.body()).toString("base64");
   return page.evaluate(async (b64) => {
-    const blob = await (await fetch(`data:image/png;base64,${b64}`)).blob();
+    const raw = atob(b64);
+    const blob = new Blob([Uint8Array.from(raw, (c) => c.charCodeAt(0))], {
+      type: "image/png",
+    });
     const bitmap = await createImageBitmap(blob);
     const canvas = document.createElement("canvas");
     canvas.width = bitmap.width;
@@ -253,7 +259,12 @@ test("Confirm system Settings lists Name and logo under The app, and the page sh
 }, testInfo) => {
   await asSystemAdmin(page, async () => {
     await page.goto("/system/settings");
-    await expect(page.getByText("The app", { exact: true })).toBeVisible();
+    await expect(
+      page
+        .getByText("The app", { exact: true })
+        .filter({ visible: true })
+        .first(),
+    ).toBeVisible();
     const link = page
       .getByRole("main")
       .getByRole("link", { name: /^Name and logo/ })
@@ -358,8 +369,14 @@ test("Confirm saving a name shows the whole name, with no App added, on the sign
     // The menu a member sees.
     await signIn(context, SEEDED.admin);
     await page.goto("/");
+    // On a phone the menu opens from the app bar.
+    if (isPhone(page))
+      await click(page.getByRole("button", { name: "Open menu" }));
     await expect(
-      page.getByText("Quill Society", { exact: true }).first(),
+      page
+        .getByText("Quill Society", { exact: true })
+        .filter({ visible: true })
+        .first(),
     ).toBeVisible();
     await shot(page, testInfo, "name-in-menu");
   });
@@ -580,7 +597,7 @@ test("Confirm saving a new name and a new logo each add an audit log entry that 
   context,
   page,
 }, testInfo) => {
-  await asSystemAdmin(page, async () => {
+  await asSystemAdmin(page, async (admin) => {
     await openPage(page);
     const started = new Date();
     await nameField(page).fill("Audited Name");
@@ -588,23 +605,43 @@ test("Confirm saving a new name and a new logo each add an audit log entry that 
     await chooseLogo(page);
     await saveAndSeeToast(page);
 
-    const { rows } = await getDb().$client.query(
-      "select summary, actor_kind from audit_log where at >= $1 order by at",
-      [started],
-    );
-    const entries = rows as { summary: string; actor_kind: string }[];
+    // The first save's toast may still be showing, so wait for the entry itself.
+    const entriesSince = async () => {
+      const { rows } = await getDb().$client.query(
+        "select summary, actor_kind from audit_log where at >= $1 order by at",
+        [started],
+      );
+      return rows as { summary: string; actor_kind: string }[];
+    };
+    await expect
+      .poll(async () =>
+        (await entriesSince()).some((e) => /logo/i.test(e.summary)),
+      )
+      .toBe(true);
+    const entries = await entriesSince();
     expect(entries.length).toBeGreaterThanOrEqual(2);
-    expect(entries.every((e) => e.actor_kind === "system-admin")).toBe(true);
-    expect(entries.some((e) => /name/i.test(e.summary))).toBe(true);
-    expect(entries.some((e) => /logo/i.test(e.summary))).toBe(true);
+    // Other work in the same window (such as deleting the replaced file) may
+    // write entries of its own kind; the name and logo entries are what count.
+    const nameEntries = entries.filter((e) => /name/i.test(e.summary));
+    const logoEntries = entries.filter((e) => /logo/i.test(e.summary));
+    expect(nameEntries.length).toBeGreaterThan(0);
+    expect(logoEntries.length).toBeGreaterThan(0);
+    for (const e of [...nameEntries, ...logoEntries]) {
+      expect(e.actor_kind, e.summary).toBe("system-admin");
+    }
 
     await signIn(context, SEEDED.admin);
     await page.goto("/admin/audit");
     const nameEntry = page
       .getByRole("row")
       .or(page.getByRole("listitem"))
-      .filter({ hasText: /name/i })
-      .filter({ hasText: "System admin" })
+      .filter({ hasText: /app name/i })
+      // The log names a system admin by their sign-in, or as "System admin".
+      .filter({
+        hasText: new RegExp(
+          `System admin|${admin.email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`,
+        ),
+      })
       .first();
     await expect(nameEntry).toBeVisible();
     await shot(page, testInfo, "name-and-logo-audit");
