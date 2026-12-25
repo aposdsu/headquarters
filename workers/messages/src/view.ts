@@ -309,7 +309,7 @@ export function peopleIn(sql: SqlStorage, chatId: string): PersonView[] {
     .exec<PersonRow>(
       `SELECT member_id, name, admin, gone FROM seats
        JOIN members ON members.id = member_id
-       WHERE chat_id = ? AND here = 1`,
+       WHERE chat_id = ? AND here = 1 ORDER BY member_id`,
       chatId,
     )
     .toArray()
@@ -327,18 +327,26 @@ const firstPeople = (
   sql: SqlStorage,
   { chatId, memberId }: Visible,
   kind: string,
+  /** The people saved with the chat, when it has them. */
+  saved: string | null,
 ): PersonView[] =>
-  sql
-    .exec<PersonRow>(
-      `SELECT member_id, name, admin, gone FROM seats
+  // From the saved list, which is in the same order, when there is one. A
+  // one-to-one also counts someone who left, which the list leaves out.
+  saved !== null && kind !== "direct"
+    ? (JSON.parse(saved) as PersonView[])
+        .filter((one) => one.memberId !== memberId)
+        .slice(0, 4)
+    : sql
+        .exec<PersonRow>(
+          `SELECT member_id, name, admin, gone FROM seats
        JOIN members ON members.id = member_id
        WHERE chat_id = ? AND member_id <> ? ${kind === "direct" ? "" : "AND here = 1"}
-       LIMIT 4`,
-      chatId,
-      memberId,
-    )
-    .toArray()
-    .map(personFrom);
+       ORDER BY member_id LIMIT 4`,
+          chatId,
+          memberId,
+        )
+        .toArray()
+        .map(personFrom);
 
 /** Screens say "99+" from here, so nothing is counted past it. */
 const MANY_UNREAD = 100;
@@ -426,12 +434,18 @@ export function lookOf(
   look: Look;
   pinnedId: string | null;
   photoId: string | null;
+  people: string | null;
 } | null {
   const [chat] = sql.exec<
-    ChatRow & { pinned_message: string | null; photo: string | null }
+    ChatRow & {
+      pinned_message: string | null;
+      photo: string | null;
+      people: string | null;
+    }
   >(
     `SELECT kind, name, description, takes_messages, everyone, event,
-       settings, read_only, size, pinned_message, photo FROM chats WHERE id = ?`,
+       settings, read_only, size, pinned_message, photo, people
+     FROM chats WHERE id = ?`,
     chatId,
   );
   return chat
@@ -440,6 +454,7 @@ export function lookOf(
         look: lookFrom(chat),
         pinnedId: chat.pinned_message,
         photoId: chat.photo,
+        people: chat.people,
       }
     : null;
 }
@@ -468,7 +483,7 @@ export function chatFor(
   const { chatId, memberId, seat, arranged, where, values } = place;
   // While it's being restored, it's on the list with nothing of what was said.
   const closed = isClosed(sql, chatId);
-  const { kind, look, pinnedId, photoId } = lookOf(sql, chatId)!;
+  const { kind, look, pinnedId, photoId, people } = lookOf(sql, chatId)!;
   const { may_send } = sql
     .exec<{ may_send: number }>(
       "SELECT may_send FROM members WHERE id = ?",
@@ -492,7 +507,7 @@ export function chatFor(
   // Only a chat with something unread can have a mention that is.
   const mention = closed || unread.count === 0 ? null : mentionedIn(sql, place);
   const shown = seat.inChat
-    ? { ...look, first: firstPeople(sql, place, kind) }
+    ? { ...look, first: firstPeople(sql, place, kind, people) }
     : (place.kept ?? UNKNOWN);
   return {
     chatId,
