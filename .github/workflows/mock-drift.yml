@@ -1,0 +1,61 @@
+name: mock-drift
+
+# Once a week, compares what the mocks and their example answers rely on with
+# the machine-readable description each service publishes (scripts/mock-drift.ts),
+# and opens one ticket for each difference in something HQ uses, and for each
+# service page with no description that is due for a reread. It only downloads
+# public description files: it calls no service and uses no key. It runs on
+# nothing but its schedule, so no pull request or merge waits for it, and a
+# failed run holds nothing up.
+on:
+  schedule:
+    # Mondays, 9:17 am UTC, away from the nightly run and the backup.
+    - cron: "17 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: mock-drift
+  cancel-in-progress: false
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Read the titles of the tickets already open
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh issue list --state open --search "Mock check: in:title" --limit 200 --json title --jq '[.[].title]' > existing.json
+      - name: Compare
+        shell: bash
+        run: |
+          set -o pipefail
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/mock-drift.ts --existing existing.json --out mock-drift-report.json | tee "$GITHUB_STEP_SUMMARY"
+      - name: Open a ticket for each new difference
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          count="$(jq '.tickets | length' mock-drift-report.json)"
+          for i in $(seq 0 $((count - 1))); do
+            title="$(jq -r ".tickets[$i].title" mock-drift-report.json)"
+            jq -r ".tickets[$i].body" mock-drift-report.json > body.md
+            gh issue create --title "$title" --body-file body.md --label no-milestone
+          done
+      - name: Say which descriptions couldn't be read
+        run: |
+          jq -r '.unreachable[] | "::warning::\(.service): its description couldn'"'"'t be read this week, so it wasn'"'"'t compared"' mock-drift-report.json
