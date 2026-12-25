@@ -1,4 +1,8 @@
-import { hashPassword, symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
+import {
+  hashPassword,
+  symmetricDecrypt,
+  symmetricEncrypt,
+} from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import {
@@ -207,9 +211,9 @@ it("sets two-step sign-in up again only once the new app's code is checked, with
   expect(
     await symmetricDecrypt({ key: KEY, data: (await twoStep()).secret }),
   ).toBe(SECRET);
-  expect(
-    await finishTwoStepAgain(t.db, here, { code: "000000" }, KEY),
-  ).toEqual({ ok: false, error: "wrong-code" });
+  expect(await finishTwoStepAgain(t.db, here, { code: "000000" }, KEY)).toEqual(
+    { ok: false, error: "wrong-code" },
+  );
   const [pending] = await t.db.select().from(systemAdminVerifications);
   const { secret: sealed } = JSON.parse(pending!.value) as { secret: string };
   const fresh = await symmetricDecrypt({ key: KEY, data: sealed });

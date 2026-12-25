@@ -85,7 +85,9 @@ export function ChangePasswordForm({ email }: { email: string }) {
     ).catch(() => null);
     setBusy(false);
     if (answer?.ok) {
-      toast.success("Password changed. You were signed out on your other devices.");
+      toast.success(
+        "Password changed. You were signed out on your other devices.",
+      );
       router.push(BACK);
       router.refresh();
       return;
@@ -162,7 +164,12 @@ export function ChangePasswordForm({ email }: { email: string }) {
           hidden
         />
         {field("current", "Current password", "current-password")}
-        {field("password", "New password", "new-password", "At least 8 characters.")}
+        {field(
+          "password",
+          "New password",
+          "new-password",
+          "At least 8 characters.",
+        )}
         {field("confirm", "Confirm new password", "new-password")}
         <p className={cn("text-fg-muted", TYPE.small)}>
           Changing it signs you out on your other devices. Two-step sign-in

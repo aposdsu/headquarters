@@ -219,8 +219,14 @@ export function sendPasswordResetEmail(
   send: typeof sendEmails = sendEmails,
 ): Handler {
   return async ({ payload, db }) => {
-    const { requestId, accountId, url, byMemberId, bySystemAdmin, googleEnded } =
-      Payload.parse(payload);
+    const {
+      requestId,
+      accountId,
+      url,
+      byMemberId,
+      bySystemAdmin,
+      googleEnded,
+    } = Payload.parse(payload);
     if (!url && !byMemberId && !bySystemAdmin) return;
     const key = resetEmailKey(requestId);
     // Where it goes is read, and an officer's link made, in one step, so a new

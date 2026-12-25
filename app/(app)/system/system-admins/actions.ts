@@ -31,8 +31,7 @@ import {
 
 /** An action's answer, or Confirm it's you first. */
 export type OtherSystemAdminResult<T> =
-  | ActionResult<T>
-  | { ok: false; error: "not-confirmed" };
+  ActionResult<T> | { ok: false; error: "not-confirmed" };
 
 export type ShownLink = { email: string; link: string; until: string };
 

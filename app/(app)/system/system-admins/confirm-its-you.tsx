@@ -139,7 +139,6 @@ export function ConfirmItsYou({
               <input
                 {...props}
                 // The dialog opens for this one field.
-                // eslint-disable-next-line jsx-a11y/no-autofocus
                 autoFocus
                 inputMode={kind === "app" ? "numeric" : "text"}
                 autoComplete={kind === "app" ? "one-time-code" : "off"}

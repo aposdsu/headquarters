@@ -85,6 +85,10 @@ function sureWords(a: SystemAdminRow, what: What) {
   }
 }
 
+/** Whether Confirm it's you, done until `until`, still holds now. */
+const stillConfirmed = (until: string | null) =>
+  until !== null && new Date(until).getTime() > Date.now();
+
 const RUN = { reset, link: newLink, remove } satisfies Record<
   What,
   (input: { id: string }) => Promise<unknown>
@@ -109,8 +113,7 @@ export function SystemAdmins({
 
   /** Confirm it's you first, unless this session did in the last 15 minutes. */
   function choose(admin: SystemAdminRow, what: What) {
-    const confirmed = until !== null && new Date(until).getTime() > Date.now();
-    setAsking({ admin, what, step: confirmed ? "sure" : "code" });
+    setAsking({ admin, what, step: stillConfirmed(until) ? "sure" : "code" });
   }
 
   async function run() {
@@ -170,8 +173,8 @@ export function SystemAdmins({
               )}
               {a.id === you && admins.length === 1 && (
                 <p className={cn("text-fg-muted", TYPE.small)}>
-                  You&apos;re the only system admin. Add another, so someone
-                  can sign in if you lose your phone.
+                  You&apos;re the only system admin. Add another, so someone can
+                  sign in if you lose your phone.
                 </p>
               )}
             </div>

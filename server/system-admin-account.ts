@@ -224,7 +224,10 @@ async function them(tx: Database, id: string): Promise<Them | null> {
 
 async function passwordHash(tx: Database, id: string) {
   const [row] = await tx
-    .select({ id: systemAdminSignInMethods.id, hash: systemAdminSignInMethods.password })
+    .select({
+      id: systemAdminSignInMethods.id,
+      hash: systemAdminSignInMethods.password,
+    })
     .from(systemAdminSignInMethods)
     .where(
       and(
@@ -294,7 +297,8 @@ export async function changeOwnSystemPassword(
   if (refused) {
     return {
       ok: false,
-      error: refused.seconds === LONGEST_SECONDS ? "too-many-today" : "too-many",
+      error:
+        refused.seconds === LONGEST_SECONDS ? "too-many-today" : "too-many",
     };
   }
   const hash = await hashPassword(password);
@@ -401,11 +405,7 @@ export type NewCodesAnswer =
   | {
       ok: false;
       error:
-        | "wrong-code"
-        | "wrong-password"
-        | "too-many"
-        | "expired"
-        | "signed-out";
+        "wrong-code" | "wrong-password" | "too-many" | "expired" | "signed-out";
     };
 
 /**

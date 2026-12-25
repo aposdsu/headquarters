@@ -19,7 +19,10 @@ const WRONG_CODE =
 // Placeholder copy, not yet worded by the designer.
 const FAILED = "Couldn't set up two-step sign-in. Try again.";
 
-type Step = { at: "password" } | { at: "app"; uri: string } | { at: "codes"; codes: string[] };
+type Step =
+  | { at: "password" }
+  | { at: "app"; uri: string }
+  | { at: "codes"; codes: string[] };
 
 export function SetUpAgain() {
   const [step, setStep] = useState<Step>({ at: "password" });

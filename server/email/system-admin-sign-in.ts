@@ -99,7 +99,10 @@ export function systemAdminSignInEmail(
         subject: `Your ${app} password was changed`,
         // Placeholder copy: the designed line also points to Forgot password
         // on the system admin sign-in page, which isn't there yet.
-        lines: [greeting, `Your password was changed on ${when}. ${ASK_FOR_RESET}`],
+        lines: [
+          greeting,
+          `Your password was changed on ${when}. ${ASK_FOR_RESET}`,
+        ],
       };
   }
 }

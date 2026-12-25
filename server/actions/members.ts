@@ -643,7 +643,10 @@ async function forceReset(
 }
 
 // The member's name only, never the link.
-const forcedResetAudit = (_input: unknown, member: { id: string; name: string }) => ({
+const forcedResetAudit = (
+  _input: unknown,
+  member: { id: string; name: string },
+) => ({
   summary: "Forced a member's password reset",
   recordType: "member",
   recordId: member.id,
