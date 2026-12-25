@@ -4,6 +4,7 @@ import { switchOn } from "../support/switches";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { changeAudience } from "../support/calendar-audience.ts";
+import { appName, getChapterSettings } from "../../server/chapter-settings.ts";
 import { getDb } from "../../server/db/index.ts";
 import {
   calendarAudiences,
@@ -656,8 +657,7 @@ test("Confirm the share screen of a calendar Google is still opening has no publ
     "Calendar sharing is switched off in this run.",
   );
   const c = await openingCalendar(tag());
-  const waiting =
-    "HQ is still opening this calendar in Google. Its links show here when it's ready.";
+  const waiting = `${appName(await getChapterSettings(getDb()))} is still setting up this calendar in Google. Its links show here when it's ready.`;
   const sheet = page.getByRole("dialog", { name: `Share ${c.name} calendar` });
   const openShare = async () => {
     await page.goto(`${CALENDARS}/${c.id}`);

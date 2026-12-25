@@ -664,7 +664,7 @@ test("Confirm ticking Drove or changing credit for someone another officer has s
   await changeCredit(ev.excuse);
   await expect(
     toasts.getByText(
-      `${secondName} marked ${ev.excuse.name} Rejected, so their credit wasn't changed.`,
+      `${secondName} marked ${ev.excuse.name} Rejected, so their credit wasn't changed. Reload the page to see the latest.`,
     ),
   ).toBeVisible();
   await expect(toasts.getByText("Credit changed.")).toHaveCount(0);
@@ -746,7 +746,7 @@ async function overlappingSaves(browser: Browser, first: "saves" | "fails") {
     ),
   ).toBe(0);
   const failures = page.getByText(
-    "Couldn't save that. Check your connection and try again.",
+    /^Couldn't (save the decision for .+|approve the people who checked in)\. Check your connection and try again\.$/,
   );
   return { ev, page, choice, failures };
 }
@@ -882,7 +882,7 @@ test("Confirm ticking Drove or changing credit on a row shown Approved leaves an
   await changeCredit(ev.excuse);
   await expect(
     toasts.getByText(
-      `${secondName} marked ${ev.excuse.name} Excused, so their credit wasn't changed.`,
+      `${secondName} marked ${ev.excuse.name} Excused, so their credit wasn't changed. Reload the page to see the latest.`,
     ),
   ).toBeVisible();
   await expect(toasts.getByText("Credit changed.")).toHaveCount(0);

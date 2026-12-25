@@ -107,8 +107,7 @@ export function eventCancelledEmail(input: {
     subject,
     text,
     html,
-    // Placeholder copy, not yet worded by the designer.
-    footer: "You got this email because you were signed up.",
+    footer: "You got this email because you were signed up for this event.",
   };
 }
 
