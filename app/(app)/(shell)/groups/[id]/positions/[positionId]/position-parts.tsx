@@ -604,7 +604,8 @@ export function PositionAccount({
     <p className={cn("text-fg-muted", TYPE.small)}>
       {canSetDomain ? (
         <>
-          Set the chapter&apos;s Google Workspace domain first.{" "}
+          Add the chapter&apos;s Google Workspace domain first, in Settings,
+          under General.{" "}
           <Link
             href="/settings/chapter/general#workspace-domain"
             className="text-link underline"

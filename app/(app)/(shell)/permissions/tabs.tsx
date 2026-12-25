@@ -288,12 +288,12 @@ function RemoveGrant({
   );
 }
 
-const unlessOther =
-  "lose its permissions on their next action, unless another grant gives them the same ones.";
+const itsPermissions =
+  "its permissions on their next action, unless another grant gives them the same ones.";
 
 function whoLoses(n: number) {
-  // Placeholder copy for nobody and one person, not yet worded by the designer.
-  if (n === 0) return "It covers nobody right now.";
-  if (n === 1) return `The 1 person it covers will ${unlessOther}`;
-  return `The ${n} people it covers ${unlessOther}`;
+  if (n === 0)
+    return "No member is covered by it, so removing it changes nothing right now.";
+  if (n === 1) return `The 1 member it covers loses ${itsPermissions}`;
+  return `The ${n} members it covers lose ${itsPermissions}`;
 }
