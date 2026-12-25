@@ -341,9 +341,7 @@ export async function findEmailChangeByToken(
   return { ...read(row), memberId: row.identifier.slice(PREFIX.length) };
 }
 
-// The emails. The designer has worded the ones for an officer's change; the
-// member's own change and the "changed" email to the old address are
-// placeholder copy, not yet worded by the designer.
+// The emails: the link to confirm the new address, and the notices to the old one.
 
 const Confirm = z.object({
   memberId: z.uuid(),
@@ -416,12 +414,12 @@ export function sendConfirmEmail(send = sendEmails): Handler {
         member.accountId !== null &&
         (await hasGoogleSignIn(db, member.accountId));
       const intro = officer
-        ? `${officer} changed the email you sign in to ${app} with to this address. Confirm it to start using it.`
-        : `You asked to sign in to ${app} with this address. Confirm it to start using it.`;
+        ? `${officer} asked to change your ${app} sign-in email to this address. Confirm it to start using it.`
+        : `You asked to change your ${app} sign-in email to this address. Confirm it to start using it.`;
       const lines = [`Hi ${member.first},`, intro];
       if (google) {
         lines.push(
-          `Confirming disconnects Google sign-in, because a connected Google account must use your ${app} email. You can connect a Google account that uses this address afterwards.`,
+          "Confirming disconnects Google sign-in, because a connected Google account must use your sign-in email. You can connect a Google account that uses this address afterwards.",
         );
       }
       const until = formatChapterTime(
@@ -619,7 +617,7 @@ export function sendChangedEmail(send = sendEmails): Handler {
     const app = appName(await getChapterSettings(db));
     const lines = [
       `Hi ${member.first},`,
-      `You now sign in to ${app} with ${maskEmail(newEmail)}, and members see it as your contact email.`,
+      `Your ${app} sign-in email is now ${maskEmail(newEmail)}, and members see it as your contact email. You can't sign in with this address anymore.`,
       "If you didn't expect this, talk to an officer.",
     ];
     await send({

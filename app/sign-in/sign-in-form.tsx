@@ -180,7 +180,6 @@ export function SignInForm() {
           )}
         </Field>
         <Button type="submit" variant="primary" busy={busy} size="page">
-          {/* "Signing in…" is placeholder copy. */}
           {busy ? "Signing in…" : "Sign in"}
         </Button>
       </EarlyForm>
