@@ -33,7 +33,7 @@ export async function GetStarted({ db }: { db: Database }) {
       done: s.nameAndLogo,
       name: "Give the app its name and logo",
       line: "Members see it in the menu, on the sign-in page and in emails.",
-      href: "/system/settings/name-and-logo",
+      href: "/system/settings",
       Icon: ImageIcon,
     },
     {
