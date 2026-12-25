@@ -83,7 +83,7 @@
     p.mark = function (size, o) { var keep = CUR; CUR = r; try { return mark(size, o); } finally { CUR = keep; } }; // the shell draws it after this returns
     p.sysFoot = [['sam:help', 'Help', 'circle-help'], ['sam:set.account', 'Your account', 'user'], ['sam:signin', 'Sign out', 'log-out']];
     p.acct = acct(ctx); p.shellCls = ''; p.appName = APP();
-    if (r.toast) { p.toast = U.toast(r.toast); r.toast = null; }
+    if (r.toast) { p.toast = typeof r.toast === 'object' ? U.toast(r.toast.text, r.toast.v === 'danger' ? 'error' : r.toast.v) : U.toast(r.toast); r.toast = null; }
     return p;
   }
 
@@ -203,7 +203,9 @@
       return modal('Add an admin', body, U.btn('Add admin', { v: 'primary', size: bsz(ctx), act: 'sa:done:Jordan Lee is an admin.' }));
     }
     if (o === 'first') {
-      var fb = U.field({ label: 'First name', inp: { value: 'Priya' } }) + U.field({ label: 'Last name', inp: { value: 'Raman' } }) + U.field({ label: 'Email', inp: { value: 'priya.raman@example.edu', type: 'email' } }) +
+      var fe = r.err === 'empty', fd = r.err === 'dup';
+      var fb = U.field({ label: 'First name', inp: { value: fe ? '' : 'Priya', state: fe ? 'error' : '' }, err: fe ? 'Enter their first name.' : null }) + U.field({ label: 'Last name', inp: { value: fe ? '' : 'Raman', state: fe ? 'error' : '' }, err: fe ? 'Enter their last name.' : null }) +
+        U.field({ label: 'Email', inp: { value: fe ? 'priya.raman@' : 'priya.raman@example.edu', type: 'email', state: fe || fd ? 'error' : '' }, err: fe ? 'Enter an email address, like name@example.com.' : fd ? 'There’s already an invitation for that email. It’s on its way to them.' : null }) +
         '<p class="t-small muted" style="margin-top:12px">They get an email to join the chapter. Once they’ve set up their account, they’re its first admin and can invite everyone else.</p>';
       return modal('Invite the first admin', fb, U.btn('Send invitation', { v: 'primary', size: bsz(ctx), act: 'sa:done:Invitation sent to priya.raman@example.edu.' }));
     }
@@ -217,7 +219,7 @@
       return confirmIt(ctx, { title: 'Remove ' + n + '’s admin role?', text: n + ' can no longer change permissions. Roles that come from positions stay.', go: 'Remove admin role', act: 'sa:done:Removed.' });
     }
     if (o === 'sadd') {
-      var sb = U.field({ label: 'Email', inp: { value: 'jamie.ross@example.org', type: 'email', live: true, aria: 'Email' } }) +
+      var sb = U.field({ label: 'Email', inp: { value: r.err === 'bad' ? 'jamie.ross@' : r.err === 'dup' ? 'sam.okafor@example.org' : 'jamie.ross@example.org', type: 'email', live: true, aria: 'Email', state: r.err ? 'error' : '' }, err: r.err === 'bad' ? 'Enter an email address, like name@example.com.' : r.err === 'dup' ? 'That’s already a system admin.' : null }) +
         '<p class="t-small muted" style="margin-top:12px">They’ll be able to see the app’s usage, turn features on and off, and change its settings and admins. You’ll get a setup link to send them yourself.</p>';
       return modal('Add a system admin', sb, U.btn('Add system admin', { v: 'primary', size: bsz(ctx), act: 'sa:ov:slinknew' }));
     }
@@ -232,11 +234,11 @@
     }
     if (o === 'sudo') {
       var bk = r.sudoBackup, err = r.sudoErr;
-      var field = bk ? U.field({ label: 'Backup code', hint: 'One of the codes you saved when you set up two-step sign-in. Each works once.', inp: { live: true, id: 'sam-sudo', mono: true, aria: 'Backup code', autocomplete: 'one-time-code', state: err ? 'error' : 'focus', value: err ? '4f7k-29qx' : '' }, err: err ? 'That backup code didn’t work. Check it, or use your authenticator app.' : null })
-        : U.field({ label: '6-digit code', hint: 'From your authenticator app.', inp: { live: true, id: 'sam-sudo', mono: true, aria: '6-digit code from your authenticator app', autocomplete: 'one-time-code', inputmode: 'numeric', state: err ? 'error' : 'focus', value: err ? '482 913' : '' }, err: err ? 'That code didn’t work. Try the newest code in your app.' : null });
+      var field = bk ? U.field({ label: 'Backup code', hint: 'One of the codes you saved when you set up two-step sign-in. Each works once.', inp: { live: true, id: 'sam-sudo', mono: true, aria: 'Backup code', autocomplete: 'one-time-code', state: err ? 'error' : 'focus', value: err && err !== 'empty' ? '4f7k-29qx' : '' }, err: err === 'empty' ? 'Enter a backup code.' : err === 'used' ? 'That backup code was already used. Each works once.' : err ? 'That backup code didn’t work. Check it, or use your authenticator app.' : null })
+        : U.field({ label: '6-digit code', hint: 'From your authenticator app.', inp: { live: true, id: 'sam-sudo', mono: true, aria: '6-digit code from your authenticator app', autocomplete: 'one-time-code', inputmode: 'numeric', state: err ? 'error' : 'focus', value: err === 'empty' ? '' : err === 'short' ? '482 9' : err ? '482 913' : '' }, err: err === 'empty' ? 'Enter the 6-digit code.' : err === 'short' ? 'Enter all 6 digits.' : err ? 'That code didn’t work. Try the newest code in your app.' : null });
       var body = '<p>Changing another system admin’s sign-in needs a code from your authenticator app first.</p><div style="margin-top:16px">' + field + '</div>' +
         '<p style="margin-top:8px"><a href="#" data-act="sa:sudobk">' + (bk ? 'Use your authenticator app instead' : 'Use a backup code instead') + '</a></p>' +
-        '<p class="t-small muted" style="margin-top:12px">You won’t be asked again for 15 minutes.' + (err ? ' After 5 wrong codes, wait 15 minutes, as at sign-in.' : '') + '</p>';
+        '<p class="t-small muted" style="margin-top:12px">You won’t be asked again for 15 minutes.' + (err === true ? ' After 10 wrong codes in a row, every code is refused for 15 minutes, as at sign-in.' : '') + '</p>';
       var ok = U.btn('Confirm', { v: 'primary', size: bsz(ctx), act: 'sa:sudo' });
       return isP(ctx) ? SCR.sheet(ctx, { title: 'Confirm it’s you', body: body, foot: ok + cancel, stack: true }) : SCR.dialog(ctx, { title: 'Confirm it’s you', body: body, foot: cancel + ok });
     }
@@ -308,6 +310,7 @@
   var BY = {}; SW.forEach(function (s) { BY[s[0]] = s; });
   var START = { 'calendar-reading': 'off', 'calendar-adding': 'off', messages: 'off', 'start-a-term': 'off', 'report-builder': 'off', blog: 'some', 'subscribed-calendars': 'some', store: 'some' };
   var SOME = { blog: [['g', 'Testers', '6 people'], ['m', 'df', 'Admin']], 'subscribed-calendars': [['g', 'Testers', '6 people']], store: [['g', 'Testers', '6 people']] };
+  var READY = { roster: 'Mar 2' }; // on for everyone for 14 days or more
   var SOME_N = { blog: '7 people', 'subscribed-calendars': '6 people', store: '6 people' };
   // Not ready: it can't work yet, whatever the switch says. Turning it on is refused, with the reason.
   var NOT_READY = { 'calendar-adding': 'Google hasn’t approved the calendar permission yet. You can turn it on once it has.' };
@@ -315,13 +318,14 @@
   var HIST0 = {
     blog: ['Morgan Ellis, system admin, turned it on for Testers and Diego Flores · Dec 12, 4:10 PM'],
     messages: ['Sam Okafor, system admin, turned it off · Dec 20, 9:02 AM', 'Morgan Ellis, system admin, turned it on for everyone · Nov 30, 1:15 PM'],
+    roster: (function () { var a = []; for (var i = 0; i < 14; i++) a.push((i % 2 ? 'Sam Okafor' : 'Morgan Ellis') + ', system admin, ' + (i % 2 ? 'turned it off' : 'turned it on for everyone') + ' · ' + ['Mar 2', 'Feb 28', 'Feb 20', 'Feb 14', 'Feb 9', 'Feb 1', 'Jan 26', 'Jan 19', 'Jan 12', 'Jan 5', 'Dec 30', 'Dec 22', 'Dec 15', 'Dec 8'][i] + ', 10:0' + (i % 9) + ' AM'); return a; })(),
     'start-a-term': [],
     'calendar-adding': []
   };
   function savedOf(n) { var r = R(); if (r.saved[n]) return r.saved[n]; if (fresh()) return 'off'; return START[n] || 'all'; }
   function nowOf(n) { var c = chg(); return c[n] || savedOf(n); }
   function histOf(n) { var r = R(); var base = fresh() ? [] : HIST0[n] || []; return (r.hist[n] || []).concat(base); }
-  function who2(n) { var s = nowOf(n); return s === 'some' ? (SOME_N[n] || '6 people') : ''; }
+  function who2(n) { var s = nowOf(n); return s === 'some' ? (R().nobody === n ? 'Nobody chosen' : SOME_N[n] || '6 people') : ''; }
   function stateLbl(n) {
     var s = nowOf(n);
     return s === 'all' ? U.lbl('success', 'Everyone') : s === 'some' ? U.lbl('accent', 'Some people') : U.lbl('', 'Off');
@@ -343,6 +347,15 @@
   function switches(ctx, r) {
     var d = isD(ctx), c = counts(), list = shown(r), sel = Object.keys(r.sel).filter(function (k) { return r.sel[k]; });
     var h = head(ctx, 'Feature switches', 'Who sees each feature. Tick several to change them together, or open one to choose people. Nothing changes until you save.');
+    if (r.loadFailed) { var pf = { body: h + U.flash('danger', 'The app couldn’t load the feature switches. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx), act: 'toast:Loading…' }) + '</div>' }), width: 'full' }; wrap(ctx, pf, 'sam:switches'); return pf; }
+    if (r.loading) {
+      // The toolbar (disabled), two areas of skeleton rows, and the totals as skeleton bars.
+      var sk = isP(ctx) ? 3 : 5, area = function () { return U.box({ head: '<span class="skel" style="width:160px;height:16px"></span>', body: U.skelRows(sk) }); };
+      var tl = '<div class="sam-fsbar"><div class="sam-q">' + U.input({ icon: 'search', ph: 'Search features', aria: 'Search features', state: 'disabled' }) + '</div></div>';
+      var tb = U.box({ title: 'Who sees the features now', body: U.skelRows(4) });
+      var pl = { body: h + '<div class="sam-sum" aria-busy="true">' + SCR.summaryCols(ctx, tl + '<div class="sam-areas">' + area() + '<div style="height:16px"></div>' + area() + '</div>', [tb], false, 'Totals') + '</div>', width: 'full' };
+      wrap(ctx, pl, 'sam:switches'); return pl;
+    }
     if (fresh()) h += U.flash('attention', 'Every feature is off in a new copy of the app.', 'Members see an almost empty app until you turn features on. Start with Members, Events and Requirements.') + '<div style="height:16px"></div>';
     var FL = [['all', 'All', c.all], ['off', 'Off', c.off], ['some', 'Some people', c.some], ['on', 'Everyone', c.on]], fcur = FL.filter(function (x) { return x[0] === (r.f || 'all'); })[0];
     var showSel = U.selectBtn({ value: 'Show: ' + fcur[1] + ' (' + fcur[2] + ')', aria: 'Show', open: r.fmenu, act: 'sa:fmenu', options: FL.map(function (x) { return x[1] + ' (' + x[2] + ')'; }), cur: fcur[1] + ' (' + fcur[2] + ')', pick: 'sa:fpick', wrapStyle: 'display:block' });
@@ -382,7 +395,7 @@
   function featureBoxes(ctx, r, n) {
     var pt = detail(ctx, r, n, { parts: true });
     var close = U.btn('', { v: 'icon', icon: 'x', aria: 'Close, and show the totals', size: 'md', act: 'sa:panel:' });
-    return [U.box({ head: '<h2 class="t-section">' + esc(BY[n][1]) + '</h2>', aside: close, cls: 'sam-fbox', body: '<div class="sum-pad"><p class="t-small muted">' + pt.covers + '</p>' + pt.ns + pt.who + '</div>' }), U.box({ title: 'History', body: pt.hist })];
+    return [U.box({ head: '<h2 class="t-section">' + esc(BY[n][1]) + '</h2>', aside: close, cls: 'sam-fbox', body: '<div class="sum-pad">' + (pt.ready ? '<div style="margin-bottom:12px">' + pt.ready + '</div>' : '') + '<p class="t-small muted">' + pt.covers + '</p>' + pt.ns + pt.who + '</div>' }), U.box({ title: 'History', body: pt.hist }) + pt.more];
   }
   function swRow(ctx, r, s) {
     var n = s[0], d = isD(ctx), on = !!r.sel[n], v = nowOf(n), nr = NOT_READY[n];
@@ -402,16 +415,21 @@
   function detail(ctx, r, n, o) {
     var s = BY[n], v = nowOf(n), nr = NOT_READY[n], d = isD(ctx);
     var opts = [['off', 'Off', 'Nobody sees it. Its pages answer “Page not found.”'], ['some', 'Some people', 'Only the people and groups you choose. Use it to try a feature first.'], ['all', 'Everyone', 'Every member sees it.']];
-    var ppl = v !== 'some' ? '' : '<div class="sam-ppl">' + U.input({ icon: 'search', ph: 'Add a person or group' }) + (SOME[n] || [['g', 'Testers', '6 people']]).map(function (x) {
+    var none = R().nobody === n; // Some people with everyone removed: it can't be saved like that
+    var ppl = v !== 'some' ? '' : none ? '<div class="sam-ppl">' + U.field({ label: 'People who see it', input: U.input({ icon: 'search', ph: 'Add a person or group', state: 'error', aria: 'Add a person or group' }), err: 'Choose at least one person, group, position or account type.' }) + '</div>' : '<div class="sam-ppl">' + U.input({ icon: 'search', ph: 'Add a person or group' }) + (SOME[n] || [['g', 'Testers', '6 people']]).map(function (x) {
       return x[0] === 'g' ? U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: x[1], meta: 'Group · ' + x[2], act: 'toast:Removed. Save changes to keep it.' }) : U.chosen({ lead: U.av(who(x[1]), 32), name: U.name(who(x[1])), meta: x[2], act: 'toast:Removed. Save changes to keep it.' });
     }).join('') + '<p class="t-small muted" style="margin-top:8px">' + esc(SOME_N[n] || '6 people') + ' see it. <a href="#" data-act="sa:ov:seewho:' + n + '">See who</a></p></div>';
     var radios = opts.map(function (o) { return o[0] === 'all' && nr && v === 'off' ? '<label class="check-row locked"><span class="rb" role="radio" aria-checked="false" aria-disabled="true"></span><span><span>Everyone</span><div class="row-meta">Not ready: ' + esc(nr) + '</div></span></label>' : U.radio(v === o[0], o[1], o[2], 'sa:set:' + n + ':' + o[0]) + (o[0] === 'some' ? ppl : ''); }).join('');
     var hist = histOf(n);
     var whoF = '<div class="field" style="margin-top:8px"><div class="f-label">Who sees it</div><div role="radiogroup" aria-label="Who sees ' + esc(s[1]) + '">' + radios + '</div></div>';
-    var histRows = hist.length ? hist.map(function (t) { var i = t.lastIndexOf(' · '); return U.row({ title: esc(i > 0 ? t.slice(0, i) : t), meta: i > 0 ? esc(t.slice(i + 3)) : '' }); }).join('') : U.emptyRow('Not changed yet.');
-    if (o && o.parts) return { covers: esc(s[2]), ns: notSaved(n), who: whoF, hist: histRows };
-    var hb = U.box({ title: 'History', body: hist.length ? hist.map(function (t) { var i = t.lastIndexOf(' · '); return U.row({ title: esc(i > 0 ? t.slice(0, i) : t), meta: i > 0 ? esc(t.slice(i + 3)) : '' }); }).join('') : U.emptyRow('Not changed yet.') });
-    return '<h2 class="t-section">' + esc(s[1]) + '</h2><p class="t-small muted" style="margin:4px 0 16px">' + esc(s[2]) + '</p>' + notSaved(n) +
+    var hrow = function (t) { var i = t.lastIndexOf(' · '); return U.row({ title: esc(i > 0 ? t.slice(0, i) : t), meta: i > 0 ? esc(t.slice(i + 3)) : '' }); };
+    var histRows = hist.length ? hist.slice(0, 10).map(hrow).join('') : U.emptyRow('Not changed yet.');
+    var more = hist.length > 10 ? U.showMore({ shown: 10, total: hist.length, step: 10, act: 'toast:Showing the last ' + (hist.length - 10) + '.' }) : '';
+    // Ready to come out: on for everyone 14 days or more, so a developer can take the switch out.
+    var ready = READY[n] && savedOf(n) === 'all' && !fresh() ? U.flash('info', 'On for everyone since ' + READY[n] + '. A developer can now take this switch out of the app.') : '';
+    if (o && o.parts) return { covers: esc(s[2]), ns: notSaved(n), who: whoF, hist: histRows, more: more, ready: ready };
+    var hb = U.box({ title: 'History', body: histRows }) + more;
+    return ready + '<h2 class="t-section">' + esc(s[1]) + '</h2><p class="t-small muted" style="margin:4px 0 16px">' + esc(s[2]) + '</p>' + notSaved(n) +
       '<div class="field" style="margin-top:8px"><div class="f-label">Who sees it</div><div role="radiogroup" aria-label="Who sees ' + esc(s[1]) + '">' + radios + '</div></div>' +
       '<div style="height:16px"></div>' + hb + (d ? '' : '');
   }
@@ -436,10 +454,12 @@
     }
     if (o === 'discard') return confirmIt(ctx, { title: 'Cancel ' + (keys.length === 1 ? 'this change' : 'these ' + keys.length + ' changes') + '?', text: 'Every feature goes back to who sees it now.', go: 'Cancel changes', act: 'sa:discard', cancel: 'Keep editing' });
     if (o === 'save') {
-      var nr = keys.filter(function (k) { return NOT_READY[k] && c[k] !== 'off'; }), ok = keys.filter(function (k) { return nr.indexOf(k) < 0; });
+      var nb = keys.filter(function (k) { return r.nobody === k && c[k] === 'some'; });
+      var nr = keys.filter(function (k) { return NOT_READY[k] && c[k] !== 'off'; }), ok = keys.filter(function (k) { return nr.indexOf(k) < 0 && nb.indexOf(k) < 0; });
       var line = function (k) { return '<li><b>' + esc(BY[k][1]) + '</b>: ' + WORD[savedOf(k)] + ' to ' + WORD[c[k]] + (c[k] === 'some' ? ' (' + esc(SOME_N[k] || '6 people') + ')' : '') + '</li>'; };
       var body = '<p>' + (ok.length === 1 ? 'This changes who sees 1 feature, within a minute:' : 'This changes who sees ' + ok.length + ' features, within a minute:') + '</p><ul class="sam-list">' + ok.map(line).join('') + '</ul>';
       if (ok.some(function (k) { return c[k] === 'off'; })) body += '<p class="t-small muted" style="margin-top:8px">Features turned off disappear for members within a minute. Nothing in them is deleted.' + (ok.indexOf('two-step-sign-in') >= 0 && c['two-step-sign-in'] === 'off' ? ' Members sign in with only their password or Google within a minute. What they set up is kept.' : '') + '</p>';
+      if (nb.length) body = U.flash('danger', BY[nb[0]][1] + ' can’t be saved yet: choose at least one person for it, or pick Off or Everyone.') + '<ul class="sam-list" style="margin-top:12px"><li><b>' + esc(BY[nb[0]][1]) + '</b>: ' + WORD[savedOf(nb[0])] + ' to Some people <span class="sam-ns"><i class="sam-dot" aria-hidden="true"></i><span>Not saved</span></span></li></ul><div style="height:8px"></div>' + body;
       if (nr.length) body += '<div style="margin-top:12px">' + U.flash('attention', nr.map(function (k) { return BY[k][1]; }).join(', ') + ' stays off.', NOT_READY[nr[0]]) + '</div>';
       // Start a new term turned on for everyone: the terms there are, decided here once (Feature switches › Start a new term).
       if (ok.indexOf('start-a-term') >= 0 && c['start-a-term'] === 'all') { var tick = r.termQ !== 'no';
@@ -447,7 +467,7 @@
           U.check(tick, 'Carry over into Fall 2027', tick ? 'Officers, roles, requirements and statuses from Spring 2027, on Aug 24.' : 'It starts on Aug 24 with only what’s been set up by hand.', 'sa:termq:' + (tick ? 'no' : 'yes')) +
           '<div class="check-row locked"><span class="set-ic">' + I('minus', 16) + '</span><span><span>Spring 2027</span><div class="row-meta">Left as it is: it’s under way</div></span></div></div>'; }
       if (!ok.length) return confirmIt(ctx, { title: 'Nothing can be saved yet', text: '', extra: body, go: 'Close', green: true, act: 'close-overlay' });
-      return confirmIt(ctx, { title: ok.length === 1 ? 'Save this change?' : 'Save these ' + ok.length + ' changes?', extra: body, go: ok.length === 1 ? 'Save change' : 'Save ' + ok.length + ' changes', green: true, act: 'sa:save', cls: 'sam-wide' });
+      return confirmIt(ctx, { title: ok.length === 1 ? 'Save this change?' : 'Save these ' + ok.length + ' changes?', extra: body, go: nb.length ? 'Save the other ' + ok.length : ok.length === 1 ? 'Save change' : 'Save ' + ok.length + ' changes', green: true, act: 'sa:save', cls: 'sam-wide' });
     }
     if (o === 'failed') { var nf = keys.length; return confirmIt(ctx, { title: 'Nothing was saved', text: 'Private messages couldn’t be saved, so ' + (nf === 1 ? 'its change wasn’t either' : 'none of the ' + nf + ' changes were') + '. ' + (nf === 1 ? 'It’s' : 'They’re all') + ' still here to save again.', go: 'Try again', green: true, act: 'sa:ov:save', cancel: 'Close' }); }
     return '';
@@ -494,9 +514,11 @@
     return wrap(ctx, p, 'sam:settings');
   }
   function password(ctx, r) {
-    var f = '<div class="form ad-form">' + U.field({ label: 'Current password', inp: { live: true, type: 'password', autocomplete: 'current-password', aria: 'Current password' } }) +
-      U.field({ label: 'New password', hint: 'At least 8 characters.', inp: { live: true, type: 'password', autocomplete: 'new-password', aria: 'New password' } }) +
-      U.field({ label: 'Confirm new password', inp: { live: true, type: 'password', autocomplete: 'new-password', aria: 'Confirm new password' } }) +
+    var e = r.err, two = e === 'two';
+    var f = '<div class="form ad-form">' + (two ? U.flash('danger', 'Fix 2 problems before saving.') : e === 'tries' ? U.flash('danger', 'Too many tries. Try again in a few minutes.') : '') +
+      U.field({ label: 'Current password', inp: { live: true, type: 'password', autocomplete: 'current-password', aria: 'Current password', state: e === 'current' ? 'error' : '' }, err: e === 'current' ? 'That’s not your current password.' : null }) +
+      U.field({ label: 'New password', hint: 'At least 8 characters.', inp: { live: true, type: 'password', autocomplete: 'new-password', aria: 'New password', state: two ? 'error' : '' }, err: two ? 'Use at least 8 characters.' : null }) +
+      U.field({ label: 'Confirm new password', inp: { live: true, type: 'password', autocomplete: 'new-password', aria: 'Confirm new password', state: two ? 'error' : '' }, err: two ? 'The new passwords don’t match.' : null }) +
       '<p class="t-small muted">Changing it signs you out on your other devices. Two-step sign-in stays as it is.</p></div>';
     var s = saveBtns(ctx, 'Change password', 'sa:back:Password changed. You were signed out on your other devices.', 'sam:set.account');
     return wrap(ctx, frame(ctx, 'account', 'Change password', f, { back: 'Your account', bar: s.bar, deskFoot: s.deskFoot }), 'sam:settings');
@@ -504,17 +526,17 @@
   function twostepAgain(ctx, r) {
     var inner;
     if (!r.tfPw) {
-      inner = '<p style="margin-bottom:16px">To set up two-step sign-in again, enter your password first. Your old authenticator app and backup codes keep working until you finish.</p>' + U.field({ label: 'Password', inp: { live: true, type: 'password', aria: 'Password', autocomplete: 'current-password' } });
+      inner = '<p style="margin-bottom:16px">To set up two-step sign-in again, enter your password first. Your old authenticator app and backup codes keep working until you finish.</p>' + U.field({ label: 'Password', inp: { live: true, type: 'password', aria: 'Password', autocomplete: 'current-password', state: r.err === 'pw' ? 'error' : '' }, err: r.err === 'pw' ? 'That’s not your password.' : null });
       var c = saveBtns(ctx, 'Continue', 'sa:tfpw', 'sam:set.account');
       return wrap(ctx, frame(ctx, 'account', 'Set up two-step sign-in again', U.box({ cls: 'set-pad', body: inner }), { back: 'Your account', bar: c.bar, deskFoot: c.deskFoot }), 'sam:settings');
     }
-    inner = scrub(SCR.S.tfStep1(ctx, { route: 'sam' })) + '<div class="set-div"></div><p style="margin-bottom:16px"><b>2.</b> Enter the 6-digit code the app shows.</p>' + U.field({ label: 'Code', inp: { mono: true } });
+    inner = scrub(SCR.S.tfStep1(ctx, { route: 'sam' })) + '<div class="set-div"></div><p style="margin-bottom:16px"><b>2.</b> Enter the 6-digit code the app shows.</p>' + U.field({ label: 'Code', inp: { mono: true, value: r.err === 'code' ? '305 117' : '', state: r.err === 'code' ? 'error' : '' }, err: r.err === 'code' ? 'That code didn’t work. Check the time on your phone is set automatically, then try the newest code.' : null });
     var v = saveBtns(ctx, 'Verify', 'go:sam:set.codes', 'sam:set.account');
     return wrap(ctx, frame(ctx, 'account', 'Set up two-step sign-in again', U.box({ cls: 'set-pad', body: inner }), { back: 'Your account', bar: v.bar, deskFoot: v.deskFoot }), 'sam:settings');
   }
   function codes(ctx, r) {
     var cs = '<div class="box"><div class="codes t-mono">' + D.backupCodes.map(function (c) { return '<span>' + c + '</span>'; }).join('') + '</div></div>';
-    var inner = (r.tfPw ? '' : '<p style="margin-bottom:16px">' + 'Making new codes needs your password and a code from your authenticator app.' + '</p>' + '<div class="sam-2col">' + U.field({ label: 'Password', inp: { live: true, type: 'password', aria: 'Password' } }) + U.field({ label: 'Code from your app', inp: { mono: true } }) + '</div><div style="margin:12px 0 16px">' + U.btn('Make new codes', { size: bsz(ctx), act: 'sa:tfpw' }) + '</div>');
+    var inner = (r.tfPw ? '' : '<p style="margin-bottom:16px">' + 'Making new codes needs your password and a code from your authenticator app.' + '</p>' + '<div class="sam-2col">' + U.field({ label: 'Password', inp: { live: true, type: 'password', aria: 'Password', state: r.err === 'pw' ? 'error' : '' }, err: r.err === 'pw' ? 'That’s not your password.' : null }) + U.field({ label: 'Code from your app', inp: { mono: true, value: r.err === 'code' ? '305 117' : '', state: r.err === 'code' ? 'error' : '' }, err: r.err === 'code' ? 'That code didn’t work. Try the newest code in your app.' : null }) + '</div><div style="margin:12px 0 16px">' + U.btn('Make new codes', { size: bsz(ctx), act: 'sa:tfpw' }) + '</div>');
     if (r.tfPw) inner = '<p style="margin-bottom:16px">Each code signs you in once if you lose your phone. Your old codes have stopped working. Keep these somewhere safe, like a password manager.</p>' + cs +
       '<div style="display:flex;gap:8px;margin-top:8px">' + U.btn('Copy', { icon: 'copy', act: 'toast:Copied.' }) + U.btn('Download', { icon: 'download', act: 'toast:Saved backup-codes.txt.' }) + '</div><div style="margin-top:8px">' + U.check(!!r.ticked, 'I’ve saved my new backup codes', null, 'sa:tick') + '</div>';
     var done = function (size, cls) { return U.btn('Done', { v: 'primary', size: size, cls: cls, disabled: !r.ticked, act: 'sa:codesdone' }); };
@@ -528,7 +550,7 @@
     var prev = logo === 'uploaded' ? '<span class="logo-prev ad-logo">' + window.M1.logo(48, { k: 0.86, r: 6 / 28 }) + '</span>' : '<span class="logo-prev">' + mark(48, { logo: 'letter', color: color }) + '</span>';
     var logoF = '<div class="field"><div class="f-label">Logo</div><div class="f-hint">A square PNG with a transparent background, at least 512 × 512 pixels. Without one, the app shows the first letter of its name on the color below.</div>' +
       '<div style="display:flex;gap:16px;align-items:center">' + prev + '<div><div class="btn-row">' + U.btn('Upload logo', { icon: 'upload', size: bsz(ctx), act: 'sa:logo:uploaded' }) + (logo === 'uploaded' ? U.btn('Remove logo', { v: 'danger-outline', size: d ? 'sm' : 'md', act: 'sa:logo:letter' }) : '') + '</div><div class="t-small muted" style="margin-top:8px">' + (logo === 'uploaded' ? 'apo-logo.png · 1024 × 1024' : 'No logo: the letter ' + letter() + ' from the app’s name') + '</div></div></div></div>';
-    var colorF = '<div class="field"><div class="f-label">Color</div><div class="f-hint">Behind the logo or letter, on the app icon and on the installed app’s opening screen.</div><div style="display:flex;gap:8px;align-items:center"><label class="swatch ad-swatch" style="background:' + esc(color) + '"><input type="color" class="sr-only" value="' + esc(color) + '" aria-label="Choose a color" data-chcolor></label>' + U.input({ value: color, style: 'width:136px' }) + '</div></div>';
+    var colorF = '<div class="field"><div class="f-label">Color</div><div class="f-hint">Behind the logo or letter, on the app icon and on the installed app’s opening screen.</div><div style="display:flex;gap:8px;align-items:center"><label class="swatch ad-swatch" style="background:' + esc(color) + '"><input type="color" class="sr-only" value="' + esc(color) + '" aria-label="Choose a color" data-chcolor></label>' + U.input({ value: r.err === 'color' ? '#00308' : color, style: 'width:136px', state: r.err === 'color' ? 'error' : '' }) + '</div>' + (r.err === 'color' ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Enter a color like #003087.</span></div>' : '') + '</div>';
     var mk = function (size) { return logo === 'uploaded' ? window.M1.logo(size, { k: 0.86, r: 6 / 28 }) : mark(size, { logo: 'letter', color: color }); };
     var pv = function (theme, label) {
       return '<div class="sam-pv app-ui t-' + theme + '"><div class="t-small muted sam-pvl">' + label + '</div><div class="sam-pvmenu">' + mk(28) + '<span class="appname">' + esc(name || 'App') + '</span></div>' +
@@ -639,7 +661,7 @@
       case 'discard': r.chg = ''; r.overlay = null; h.toast('Changes cancelled.'); h.render(); return true;
       case 'termq': r.termQ = a; h.render(); return true;
       case 'save': {
-        var c4 = chg(), keys = Object.keys(c4).filter(function (x) { return !(NOT_READY[x] && c4[x] !== 'off'); });
+        var c4 = chg(), keys = Object.keys(c4).filter(function (x) { return !(NOT_READY[x] && c4[x] !== 'off') && !(r.nobody === x && c4[x] === 'some'); });
         // The changes save together or not at all: one that fails leaves every change as it was, still to save.
         if (r.failNext && keys.indexOf('messages') >= 0) { r.failNext = false; r.overlay = 'failed'; h.render(); return true; }
         keys.forEach(function (x) { r.saved[x] = c4[x]; (r.hist[x] = r.hist[x] || []).unshift('Morgan Ellis, system admin, ' + (c4[x] === 'off' ? 'turned it off' : c4[x] === 'all' ? 'turned it on for everyone' : 'turned it on for some people') + (x === 'start-a-term' && c4[x] === 'all' ? (r.termQ !== 'no' ? ', carrying over Fall 2027 and leaving Spring 2027 as it is' : ', carrying over no terms') : '') + ' · Today, 9:44 AM'); delete c4[x]; });
