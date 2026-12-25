@@ -15,6 +15,7 @@ import {
   MAX_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
 } from "../lib/new-password.ts";
+import { endGoogleCalendar } from "./actions/google-calendar.ts";
 import { getDb, type Database } from "./db/index.ts";
 import {
   accounts,
@@ -139,8 +140,8 @@ export function authOptions(db: Database) {
       },
       // A new password signs out every device.
       revokeSessionsOnPasswordReset: true,
-      // A new password ends a reset an officer forced, Google sign-in, and
-      // push on the devices it signed out.
+      // A new password ends a reset an officer forced, Google sign-in,
+      // Google Calendar, and push on the devices it signed out.
       onPasswordReset: async ({ user }) => {
         await transactionThenDeliver(db, async (tx) => {
           await tx
@@ -148,6 +149,7 @@ export function authOptions(db: Database) {
             .set({ passwordResetForcedAt: null })
             .where(eq(accounts.id, user.id));
           await endGoogleSignIn(tx, user.id);
+          await endGoogleCalendar(tx, user.id);
           await endSessions(tx, user.id);
           await forgetWrongPasswords(tx, user.email);
           await forgetCodesForNewPassword(tx, user.id);
@@ -234,6 +236,7 @@ export function authOptions(db: Database) {
             await tellOfNewPassword(db, account, ctx);
             return { data: { ...account, idToken: null } };
           },
+          after: (account) => googleConnected(db, account, { updated: true }),
         },
       },
     },

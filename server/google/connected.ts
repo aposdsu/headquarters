@@ -3,26 +3,50 @@ import { and, eq } from "drizzle-orm";
 import { recordAudit } from "../audit-record.ts";
 import type { Database } from "../db/index.ts";
 import { accounts, members, sessions, signInMethods } from "../db/schema.ts";
+import { queueGoogleCalendarEmail } from "../email/google-calendar.ts";
 import { queueGoogleSignInEmail } from "../email/google-sign-in.ts";
-import { transactionThenDeliver } from "../jobs/outbox.ts";
+import { queueSideEffect, transactionThenDeliver } from "../jobs/outbox.ts";
+import { CALENDAR_PROVIDER } from "./member-calendar.ts";
+import { ADDING_SCOPE, addingSwitchedOn, granted } from "./member-copies.ts";
 import { SIGN_IN_PROVIDER } from "./sign-in.ts";
 
+type Saved = {
+  id: string;
+  userId: string;
+  providerId: string;
+  /** The Google account; for Google Calendar, its address. */
+  accountId: string;
+  scope?: string | null;
+};
+
 /**
- * Better Auth's hook after a way of signing in is saved: when it's Google,
- * notes it in the audit log and emails the member. The session it was started
- * from can have ended while they were on Google's screen or as it was saved,
- * by a new password or an officer's reset, and those disconnect Google. So it
- * waits for one being saved, and undoes the connection if the session is gone.
+ * Better Auth's hook after a way of signing in is saved: when it's Google
+ * sign-in or Google Calendar, notes it in the audit log and emails the member.
+ * The session it was started from can have ended while they were on Google's
+ * screen or as it was saved, by a new password or an officer's reset, and
+ * those disconnect Google. So it waits for one being saved, and undoes the
+ * connection if the session is gone.
+ *
+ * Connecting a Google Calendar that is already connected saves over it
+ * (`updated`), and that counts as connecting it again. Signing in with Google
+ * saves over its connection too, which doesn't.
  */
 export async function googleConnected(
   db: Database,
-  saved: { id: string; userId: string; providerId: string },
+  saved: Saved,
+  { updated = false } = {},
 ) {
-  if (saved.providerId !== SIGN_IN_PROVIDER) return;
+  const calendar = saved.providerId === CALENDAR_PROVIDER;
+  if (!calendar && saved.providerId !== SIGN_IN_PROVIDER) return;
+  if (updated && !calendar) return;
   const state = await getOAuthState();
+  // Only a member connecting it from Settings, not HQ renewing its tokens.
+  if (updated && !state?.link) return;
   const startedIn = state?.serverContext?.sessionId;
   const undo = () =>
-    db.delete(signInMethods).where(eq(signInMethods.id, saved.id));
+    calendar
+      ? transactionThenDeliver(db, (tx) => forgetCalendarGrant(tx, saved.id))
+      : db.delete(signInMethods).where(eq(signInMethods.id, saved.id));
   const kept = await transactionThenDeliver(db, async (tx) => {
     const [account] = await tx
       .select({ email: accounts.email })
@@ -49,19 +73,39 @@ export async function googleConnected(
     await recordAudit(
       tx,
       { memberId: member.id },
-      {
-        action: "google-sign-in.connect",
-        summary: "Connected Google sign-in",
-        recordType: "member",
-        recordId: member.id,
-        recordName: "Google sign-in",
-      },
+      calendar
+        ? {
+            action: "google-calendar.connect",
+            summary: "Connected Google Calendar",
+            recordType: "member",
+            recordId: member.id,
+            recordName: "Google Calendar",
+          }
+        : {
+            action: "google-sign-in.connect",
+            summary: "Connected Google sign-in",
+            recordType: "member",
+            recordId: member.id,
+            recordName: "Google sign-in",
+          },
     );
-    await queueGoogleSignInEmail(tx, {
-      memberId: member.id,
-      connected: true,
-      to: account.email,
-    });
+    if (calendar) {
+      await queueGoogleCalendarEmail(tx, {
+        memberId: member.id,
+        to: account.email,
+        googleAccount: saved.accountId,
+        // Asked for only while adding is switched on.
+        adding:
+          (await addingSwitchedOn(tx)) &&
+          granted({ scope: saved.scope ?? null }).includes(ADDING_SCOPE),
+      });
+    } else {
+      await queueGoogleSignInEmail(tx, {
+        memberId: member.id,
+        connected: true,
+        to: account.email,
+      });
+    }
     return true;
   }).catch(async (error: unknown) => {
     // Never connected without the member being told.
@@ -74,5 +118,26 @@ export async function googleConnected(
   back.searchParams.set("error", "unable_to_link_account");
   throw new APIError("FOUND", undefined, {
     Location: `${back.pathname}${back.search}`,
+  });
+}
+
+/**
+ * Deletes a Google Calendar connection that wasn't kept and queues revoking
+ * what Google granted for it, so nothing of it stays with Google either.
+ */
+async function forgetCalendarGrant(tx: Database, id: string) {
+  const [gone] = await tx
+    .delete(signInMethods)
+    .where(eq(signInMethods.id, id))
+    .returning({
+      refreshToken: signInMethods.refreshToken,
+      accessToken: signInMethods.accessToken,
+    });
+  const token = gone?.refreshToken ?? gone?.accessToken;
+  if (!token) return;
+  await queueSideEffect(tx, {
+    key: `google-calendar-revoke:${id}`,
+    kind: "google-calendar-revoke",
+    payload: { connectionId: id, token },
   });
 }
