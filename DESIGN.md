@@ -2584,6 +2584,12 @@ Designed 2026-12-04. Members see what they owe and pay the Treasurer outside HQ,
 - Don't mix store orders into recorded payments. A store order is marked paid in the store; a recorded payment is for one dues or fee charge.
 - Don't spread a payment over several charges, and don't choose its charge for the Treasurer when the member has more than one with something left.
 - Don't put a "Pay" button on What I owe. HQ doesn't take payments.
+- **Wording of the placeholders** (2026-12-25; Wording of messages). Every "Couldn't {action}. Try again." below also has its no-answer form, "Couldn't {action}. Check your connection and try again.", and a failure names its action, never "it" or "that".
+  - **Kept as they are:** "Choose a member.", "Choose a category.", "Say what it's for.", "Say what it was for.", "Choose at least one member.", "Enter a number of days from 0 to 365, like 7.", "Enter more than $0.00.", "Keep the name to 100 characters or fewer.", "Only money out can have a budget.", "Add a term first, in Settings › Terms." (for someone who can add one; otherwise "There's no term yet. An admin adds one in Settings › Terms."), "Budget created.", "Saved.", "Budget deleted.", "Fee removed.", "Save fee", "Any status", "Later terms", "Nothing matches "{search}".", the "Search members and groups" placeholder, "Seen by … nobody else", "Couldn't save the dues.", "Couldn't save the late fees.", "Couldn't change the dues.", "Couldn't put the dues back.", "Nothing has been spent from it.", the late-fee confirmation line and the dues-task lines.
+  - **One shared "Couldn't save. Try again." is gone:** each dialog names its own action. Record or edit payment: "Couldn't save the payment." Add or edit fee: "Couldn't save the fee." Budget dialog: "Couldn't save the budget." Deleting a budget: "Couldn't delete the budget." Ledger entry dialog: "Couldn't save the entry." and, deleting: "Couldn't delete the entry."
+  - **Removing a payment or a fee** (was "Couldn't remove it."): "Couldn't remove the payment." and "Couldn't remove the fee."
+  - **Change fee, when nobody is left to charge:** "No one will owe more. Everyone who has this fee has left, and their accounts were deleted." (was "Nobody will owe more. Everyone who has it has left, …"; "No one", as the rest of the app says).
+  - **Who owes what, nothing owed in a term:** "No one still owes anything from Spring 2027." (was "Nobody …"), and the two lines beside it, "No one owes anything." and "No one has paid up yet."
 
 ### Chapter settings
 "Chapter settings" is this file's name for the Chapter group of Settings. On screen it's always "Settings", with the group's name after it when it helps ("Settings › General"). The permission keeps its name, "Change chapter settings".
@@ -3627,6 +3633,23 @@ The table page pattern. Its way back is "Manage requirements" (Kingsley, 2026-12
 - Don't show the reason for an adjustment to anyone but people with "Set requirements".
 - Don't write "target", "override", "pledge class" or "new member class" on screen.
 - Don't give tasks HQ adds a tick box: they tick themselves off.
+- **Wording of the placeholders: Requirements** (2026-12-25; Wording of messages). Every "Couldn't {action}. Try again." also has its no-answer form, "Couldn't {action}. Check your connection and try again."
+  - **Kept as they are:** "Couldn't save the requirement.", "Couldn't delete {name}.", "Choose a member.", "Couldn't save the adjustment.", "Couldn't remove the adjustment.", "Adjustment removed. Maya Chen doesn't owe {requirement}.", "Couldn't delete the credit.", "The chapter has no account types yet.", "Required amounts can only be set for account types.", and the unit words "hours", "counts" and "percentages".
+  - **No task has a form to approve** (the list for someone who approves forms, not one who makes tasks): "No tasks have a form for you to approve this term." (was "No tasks with a form this term.").
+  - **The progress sort failed:** "Couldn't sort the list. Try again." (was "Couldn't change the order.").
+  - **Adding credit failed:** "Couldn't add the credit. Try again." (was "Couldn't add credit.").
+  - **A member who owes nothing for the requirement,** on their page: "Doesn't owe {requirement name} this term" (was "Doesn't owe it this term").
+  - **Refused by the server:** "Members already have credit for this requirement, so how it's counted can't change." (was "…credit for it…"). Deleting a requirement that upcoming events use: "Upcoming events have this requirement as their main one. Give them another main requirement first." (was "…have it as their main requirement. …").
+- **Wording of the placeholders: Tasks** (2026-12-25; Wording of messages). Failures have both forms, as above.
+  - **Kept as they are:** "Couldn't save the task.", "Couldn't delete {title}.", "Delete task" and "Delete task…", "Couldn't send your answers.", "Couldn't save the form.", "Untitled question", "No answer", "Answers", "Edit form", "Their answers were deleted with their account.", "Deleted", ", after approval" and ", when the task closed" (so "Deleted Mar 3, after approval"), "No one is covered by this task.", "No one is overdue.", "Nothing is waiting for approval.", "No one has done it yet.", "No one matches this search.", "This hand-over has closed, so it can't be changed.", the line saying who on their side ticked a step, "Choose someone who can approve form answers.", "Say what needs to change.", and the File question's hint, "One image or PDF up to 10 MB. Only you and the people who approve this task can see it." (the size is the chapter's upload limit).
+  - **Ticking a task done or not done** (task page and list; was "Couldn't change the task."): "Couldn't mark the task done." or "Couldn't mark the task not done."
+  - **Deleting a task worked:** "Task deleted." (was "Deleted {title}.", which breaks on a long title).
+  - **A hand-over step failed:** "Couldn't save the step." and, for the last step, "Couldn't finish the hand-over." (was "Couldn't save that.").
+  - **Someone's decision on their answers:** "Couldn't save the decision. Check your connection and try again." (no answer came back; was "Couldn't save that. …"). Changed since opened: "This has changed since you opened it. Reload the page to see it." (was "…Check it again.").
+  - **Copying unsent answers failed** (the text is on the screen): "Couldn't copy. Select the text instead."
+  - **The Who's done tab "Not yet due," empty:** "No one has time left to do it." (was "Everyone has done it.", which was wrong when some were overdue).
+  - **A branch's select in the form editor,** its `aria-label`: "After {option}, go to" (was "After {option}").
+  - **Refused by the server:** "Keep it to 500 characters or fewer." and "Keep the title to 200 characters or fewer." (were "Keep it under 500…" and "Keep the title under 200…"); "The app no longer has this file. Choose it again." (was "HQ no longer has this file…").
 
 ### The event form
 
