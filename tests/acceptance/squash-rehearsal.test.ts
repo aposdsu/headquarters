@@ -11,7 +11,9 @@ const doc = readFileSync(
 
 function stage4Steps(): string[] {
   const start = doc.indexOf("### Stage 4: one squash before launch");
-  expect(start, "build-plan.md has the Stage 4 section").toBeGreaterThanOrEqual(0);
+  expect(start, "build-plan.md has the Stage 4 section").toBeGreaterThanOrEqual(
+    0,
+  );
   const eol = doc.indexOf("\n", start);
   const rest = eol < 0 ? "" : doc.slice(eol + 1);
   const next = rest.search(/^#{2,3} /m);
@@ -41,7 +43,13 @@ describe("Squash rehearsal (Stage 4)", () => {
         /mark the baseline applied/i.test(s) &&
         /production/i.test(s),
     );
-    expect(onLive, "a step marks the baseline applied on production").toBeGreaterThanOrEqual(0);
-    expect(rehearsal, "the rehearsal comes before marking production").toBeLessThan(onLive);
+    expect(
+      onLive,
+      "a step marks the baseline applied on production",
+    ).toBeGreaterThanOrEqual(0);
+    expect(
+      rehearsal,
+      "the rehearsal comes before marking production",
+    ).toBeLessThan(onLive);
   });
 });
