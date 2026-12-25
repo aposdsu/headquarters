@@ -384,7 +384,7 @@ An estimate for a busy day, not a measurement: 100 members, 1,600 messages, 1,50
 
 | What fails | What members see | What happens |
 |---|---|---|
-| The object restarts or gets new code | "Reconnecting…", if it takes more than 3 seconds | Every tab reconnects with its pass and catches up. What's due is in a table |
+| The object restarts or gets new code | "Reconnecting…", if it takes more than 3 seconds | Every tab reconnects with its pass and catches up. What's due is in a table. How far someone has read waits up to 3 seconds in memory before it's written, so new code or a crash can lose that much: the unread count comes back for what they read in those seconds, and a push or an email can go out about it. A tab closing, a sleep and every other command write it first |
 | The Worker or Cloudflare is down | "Couldn't reconnect." with Try again. What was typed stays | HQ is unaffected. Its calls wait in the outbox |
 | A daily limit is reached | "Messages are paused until 5:00 PM." | Tabs wait for the reset and ask HQ for nothing. It comes back by itself. HQ's own calls wait too, without counting as failed, and go out when the limit starts again |
 | The object is overloaded | Slow, then "Not sent." with Try again | Same id, so nothing doubles |
