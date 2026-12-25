@@ -337,7 +337,7 @@
         { label: 'What went, and when', steps: [
           st('sam', { page: 'files', rs: { 'stored-files': { showDel: true, sort: 'up', dir: 'desc' } } }, 'Show deleted', 'Each record stays, marked who deleted it and when.', null, null, SA)] }
       ] },
-    { page: 'Chapter and system admin', id: 'adm-sys-admins', title: 'Admins and system admins', who: ['System admin'], ref: 'System admin › Admins; System admins; Confirm it’s you',
+    { page: 'Chapter and system admin', id: 'adm-sys-admins', title: 'Admins and system admins', who: ['System admin'], ref: 'System admin › Admins; System admins; Confirm your identity',
       intro: 'A system admin adds the chapter’s first admin, who sets the chapter up from there. The chapter always keeps at least one admin. Changing another system admin’s sign-in asks for a code first.',
       lanes: [
         { label: 'Adding an admin', steps: [
@@ -353,7 +353,7 @@
           st('sam', { page: 'sysadmins', overlay: 'sadd' }, 'Add a system admin', null, 'Taps <b>Add system admin</b>', 'Add system admin', SAL),
           st('sam', { page: 'sysadmins', overlay: 'slinknew', who: 'jr' }, 'Send them their setup link', 'Shown once; it works once, for 7 days.', null, null, SA)] },
         { label: 'Resetting another system admin', from: 'ss', act: 'Taps <b>…</b> by Sam Okafor, then <b>Reset password and two-step sign-in…</b>', steps: [
-          st('sam', { page: 'sysadmins', overlay: 'sudo', who: 'so', sudoNext: 'sreset' }, 'Confirm it’s you', 'A code from their own authenticator app, once per 15 minutes.', 'Types the code, taps <b>Confirm</b>', 'Confirm', SAL),
+          st('sam', { page: 'sysadmins', overlay: 'sudo', who: 'so', sudoNext: 'sreset' }, 'Confirm your identity', 'A code from their own authenticator app, once per 15 minutes.', 'Types the code, taps <b>Confirm</b>', 'Confirm', SAL),
           st('sam', { page: 'sysadmins', overlay: 'sreset', who: 'so', sudoOk: true }, 'Reset Sam Okafor’s password and two-step sign-in?', null, 'Taps <b>Reset</b>', 'Reset', SAL),
           st('sam', { page: 'sysadmins', overlay: 'slinkdone', who: 'so' }, 'Send them their setup link', null, null, null, SA)] },
         { label: 'A wrong code', steps: [st('sam', { page: 'sysadmins', overlay: 'sudo', who: 'so', sudoErr: true }, 'That code didn’t work', 'Nothing changes; it counts toward the sign-in limit.', null, null, SA)] }
