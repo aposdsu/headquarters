@@ -16,6 +16,8 @@
 //       `${BETTER_AUTH_URL}/confirm-email/<token>`), "email-change-notice" (to
 //       the OLD address at once, only when an officer asked) and
 //       "email-changed" (to the OLD address once the link is opened).
+//     sendConfirmEmail(send), sendNoticeEmail(send), sendChangedEmail(send):
+//       the handlers for those kinds, each passing its email to `send`.
 //   server/actions/email-change.ts
 //     requestEmailChange(db, actor, { email, password }), "account.request-email-change":
 //       the actor's own account. Refusals are invalid-input with
@@ -214,6 +216,25 @@ async function world() {
     ((await db.select().from(s.auditLog)) as any[]).filter(
       (r) => !action || r.action === action,
     );
+  /** The one email a queued row sends, read off its handler without sending. */
+  const emailOf = async (row: any) => {
+    const handler = {
+      "email-change-confirm": lib.sendConfirmEmail,
+      "email-change-notice": lib.sendNoticeEmail,
+      "email-changed": lib.sendChangedEmail,
+    }[row.kind as string];
+    const sent: any[] = [];
+    await handler(async ({ emails }: any) => {
+      sent.push(...emails);
+    })({ payload: row.payload, db, step: (_: string, fn: any) => fn() });
+    expect(sent).toHaveLength(1);
+    return sent[0] as { text: string; footer: string };
+  };
+  /** The app's name, as the emails say it. */
+  const appName = async () => {
+    const cs = await load("@root/server/chapter-settings.ts");
+    return cs.appName(await cs.getChapterSettings(db)) as string;
+  };
   const accountEmail = async (id: string) =>
     (await db.select().from(s.accounts)).find((a: any) => a.id === id).email;
   const memberEmail = async (id: string) =>
@@ -239,6 +260,8 @@ async function world() {
     tokenOf,
     tokens,
     auditRows,
+    emailOf,
+    appName,
     accountEmail,
     memberEmail,
     as: (m: { id: string }) => ({ memberId: m.id }),
@@ -251,6 +274,8 @@ async function world() {
 }
 
 const NEW = "new.address@example.test";
+const OLD_ADDRESS_FOOTER =
+  "This goes to your old address so a change you didn't ask for doesn't go unnoticed.";
 
 describe("A member changes their own sign-in email", () => {
   it("Confirm sending the change queues one link to the new address, shows it as waiting for 7 days, and changes nothing else", async () => {
@@ -300,6 +325,13 @@ describe("A member changes their own sign-in email", () => {
     const m = await w.member();
     await w.request(m, NEW);
     const [token] = await w.tokens(m);
+    const app = await w.appName();
+    const [link] = await w.rowsFor("email-change-confirm", m.id);
+    const asked = await w.emailOf(link);
+    expect(asked.text).toContain(
+      `You asked to change your ${app} sign-in email to this address. Confirm it to start using it.`,
+    );
+    expect(asked.text).not.toContain("disconnects Google");
 
     const r = await w.confirm(token!);
     expect(r).toMatchObject({
@@ -314,9 +346,24 @@ describe("A member changes their own sign-in email", () => {
       400,
     );
     expect(await w.lib.getPendingEmailChange(w.db, m.id)).toBe(null);
-    expect(
-      await w.rowsFor("email-changed", m.accountId, m.id, m.email),
-    ).toHaveLength(1);
+    const changed = await w.rowsFor(
+      "email-changed",
+      m.accountId,
+      m.id,
+      m.email,
+    );
+    expect(changed).toHaveLength(1);
+    const told = await w.emailOf(changed[0]);
+    // The new address is masked, so the old one never sees it spelled out.
+    const [before, after] = told.text
+      .split("\n\n")[1]!
+      .split(/\S*•+\S*@example\.test/);
+    expect(before).toBe(`Your ${app} sign-in email is now `);
+    expect(after).toBe(
+      ", and members see it as your contact email. You can't sign in with this address anymore.",
+    );
+    expect(told.text).not.toContain(NEW);
+    expect(told.footer).toBe(OLD_ADDRESS_FOOTER);
   });
 
   it("Confirm opening the link writes one audit entry for the member with no address in it", async () => {
@@ -510,9 +557,20 @@ describe("An officer changes a member's sign-in email", () => {
     expect(
       await w.rowsFor("email-change-confirm", m.accountId, m.id, NEW),
     ).toHaveLength(1);
-    expect(
-      await w.rowsFor("email-change-notice", m.accountId, m.id, m.email),
-    ).toHaveLength(1);
+    const notice = await w.rowsFor(
+      "email-change-notice",
+      m.accountId,
+      m.id,
+      m.email,
+    );
+    expect(notice).toHaveLength(1);
+    expect((await w.emailOf(notice[0])).footer).toBe(OLD_ADDRESS_FOOTER);
+    const [link] = await w.rowsFor("email-change-confirm", m.id);
+    const asked = await w.emailOf(link);
+    expect(asked.text).toContain(
+      `Pat ${officer.lastName} asked to change your ${await w.appName()} sign-in email to this address. Confirm it to start using it.`,
+    );
+    expect(asked.text).not.toContain("disconnects Google");
     expect(await w.outbox("email-changed")).toHaveLength(0);
     expect(await w.lib.getPendingEmailChange(w.db, m.id)).toMatchObject({
       email: NEW,
@@ -545,8 +603,13 @@ describe("An officer changes a member's sign-in email", () => {
     await w.connectGoogle(m);
     expect((await w.officerChange(officer, m.id, NEW)).ok).toBe(true);
     expect(await w.googleRows(m)).toHaveLength(1);
+    const [token] = await w.tokens(m);
+    const [link] = await w.rowsFor("email-change-confirm", m.id);
+    expect((await w.emailOf(link)).text).toContain(
+      "Confirming disconnects Google sign-in, because a connected Google account must use your sign-in email. You can connect a Google account that uses this address afterwards.",
+    );
 
-    const r = await w.confirm((await w.tokens(m))[0]!);
+    const r = await w.confirm(token!);
     expect(r).toMatchObject({
       ok: true,
       data: { email: NEW, byOfficer: true, googleDisconnected: true },
