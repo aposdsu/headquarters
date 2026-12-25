@@ -1,7 +1,8 @@
 import type { FeatureEntry } from "../list.ts";
 
 export default {
-  order: 90,
+  order: 20,
+  area: "sign-in",
   name: "google-sign-in",
   label: "Google sign-in",
   covers: "Signing in with Google, and connecting a Google account in Settings",

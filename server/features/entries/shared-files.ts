@@ -1,7 +1,8 @@
 import type { FeatureEntry } from "../list.ts";
 
 export default {
-  order: 130,
+  order: 410,
+  area: "news",
   name: "shared-files",
   label: "Shared files",
   covers:

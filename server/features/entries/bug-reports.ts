@@ -1,7 +1,8 @@
 import type { FeatureEntry } from "../list.ts";
 
 export default {
-  order: 30,
+  order: 480,
+  area: "running",
   name: "bug-reports",
   label: "Bug reports",
   covers: "Report a bug in the menu, which posts a public GitHub issue",
