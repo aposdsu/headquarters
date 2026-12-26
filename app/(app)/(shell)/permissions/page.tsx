@@ -100,7 +100,6 @@ export default async function PermissionsPage({
       actions={primary("primary", "max-md:hidden")}
     >
       {primary("default", "mt-4 w-full md:hidden")}
-      {/* Placeholder copy, not yet worded by the designer. */}
       <NeedsJavaScript>
         Changing tabs and terms, making roles and granting them need JavaScript.
         Turn it on in your browser to use them.

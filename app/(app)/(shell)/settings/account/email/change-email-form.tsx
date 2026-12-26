@@ -107,7 +107,6 @@ function OpenChangeEmailForm() {
       </p>
       {failed && (
         <Flash variant="danger" className="mt-4">
-          {/* Placeholder copy, not yet worded by the designer. */}
           Couldn&apos;t send the link. Try again.
         </Flash>
       )}

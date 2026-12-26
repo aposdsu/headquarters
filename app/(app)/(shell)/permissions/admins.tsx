@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, failedText } from "@/lib/utils";
 import type { ActionResult } from "@/server/actions/define";
 import type { CheckedAddress } from "@/server/members/address-check";
 import type { TwoStepResetOffer } from "@/server/two-step";
@@ -105,8 +105,7 @@ export function AddAdmin({
 
   async function save() {
     if (busy) return;
-    // Placeholder copy, not yet worded by the designer.
-    if (!chosen) return setError("Choose someone.");
+    if (!chosen) return setError("Choose a member.");
     setBusy(true);
     try {
       const result = await withCheck((checked) =>
@@ -118,12 +117,10 @@ export function AddAdmin({
         setOpen(false);
         setChosen(null);
       } else {
-        // Placeholder copy, not yet worded by the designer.
         setError(refusal(result) ?? "Couldn't add the admin. Try again.");
       }
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      setError("Couldn't add the admin. Try again.");
+    } catch (error) {
+      setError(failedText(error, "Couldn't add the admin."));
     }
     setBusy(false);
   }
@@ -344,8 +341,8 @@ function RemoveAdmin({
   async function confirm(a: AdminItem) {
     if (busy) return;
     setBusy(true);
-    // Placeholder copy, not yet worded by the designer.
-    const failed = "Couldn't remove the admin role. Try again.";
+    const couldnt = "Couldn't remove the admin role.";
+    const failed = `${couldnt} Try again.`;
     try {
       const result = await within15s(remove({ memberId: a.memberId }));
       if (result.ok || result.error === "not-found") {
@@ -354,8 +351,8 @@ function RemoveAdmin({
       } else {
         setError(refusal(result) ?? failed);
       }
-    } catch {
-      setError(failed);
+    } catch (error) {
+      setError(failedText(error, couldnt));
     }
     setBusy(false);
   }

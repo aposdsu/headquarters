@@ -11,9 +11,8 @@ import { fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { DESKTOP, useMedia } from "@/lib/use-media";
-import { cn, within15s } from "@/lib/utils";
+import { cn, failedText, within15s } from "@/lib/utils";
 import type { GrantRow } from "@/server/roles";
-import { plural } from "../groups/parts";
 import { dropGrant } from "./actions";
 import { grantLine, HolderAvatar, kindName } from "./parts";
 
@@ -210,9 +209,12 @@ export function GrantsTab({
               </Button>
             }
           >
-            {/* Placeholder copy, not yet worded by the designer. */}
             <p>
-              Covers {plural(opened.covers, "member")} in {opened.termName}.
+              {opened.covers === 0
+                ? `No member has this role in ${opened.termName} yet.`
+                : opened.covers === 1
+                  ? `1 member has this role in ${opened.termName}.`
+                  : `${opened.covers} members have this role in ${opened.termName}.`}
             </p>
           </DialogContent>
         )}
@@ -241,15 +243,15 @@ function RemoveGrant({
   async function remove(g: Grant) {
     setSaving(true);
     setRefused(null);
-    // Placeholder copy, not yet worded by the designer.
-    const failed = "Couldn't remove the grant. Try again.";
+    const couldnt = "Couldn't remove the grant.";
+    const failed = `${couldnt} Try again.`;
     try {
       const result = await within15s(dropGrant({ grantId: g.id }));
       if (result.ok || result.error === "not-found") close();
       else if (refusalOf(result)) setRefused(refusalOf(result));
       else toast.error(failed);
-    } catch {
-      toast.error(failed);
+    } catch (error) {
+      toast.error(failedText(error, couldnt));
     } finally {
       setSaving(false);
     }
@@ -286,12 +288,12 @@ function RemoveGrant({
   );
 }
 
-const unlessOther =
-  "lose its permissions on their next action, unless another grant gives them the same ones.";
+const itsPermissions =
+  "its permissions on their next action, unless another grant gives them the same ones.";
 
 function whoLoses(n: number) {
-  // Placeholder copy for nobody and one person, not yet worded by the designer.
-  if (n === 0) return "It covers nobody right now.";
-  if (n === 1) return `The 1 person it covers will ${unlessOther}`;
-  return `The ${n} people it covers ${unlessOther}`;
+  if (n === 0)
+    return "No member is covered by it, so removing it changes nothing right now.";
+  if (n === 1) return `The 1 member it covers loses ${itsPermissions}`;
+  return `The ${n} members it covers lose ${itsPermissions}`;
 }

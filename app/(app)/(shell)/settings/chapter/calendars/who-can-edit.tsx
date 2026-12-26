@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { StatusLabel } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
-import { cn, within15s } from "@/lib/utils";
+import { cn, failedText, within15s } from "@/lib/utils";
 import type { CalendarEditor, EditorKind } from "@/server/calendar-editors";
 import { changeEditors } from "./actions";
 
@@ -62,8 +62,8 @@ export function WhoCanEdit({
 
   const listed = new Set(editors.map((e) => e.id));
   const addable = choices.filter((c) => !listed.has(c.id));
-  // Placeholder copy, not yet worded by the designer.
-  const failed = "Couldn't save who can edit. Try again.";
+  const couldnt = "Couldn't save who can edit.";
+  const failed = `${couldnt} Try again.`;
 
   /** `seen` is the list the change was made to, so only the change is saved. */
   async function save(rows: Row[], seen: Row[] = editors): Promise<boolean> {
@@ -81,8 +81,8 @@ export function WhoCanEdit({
           ? (result.fieldErrors.editors?.[0] ?? failed)
           : failed,
       );
-    } catch {
-      toast.error(failed);
+    } catch (error) {
+      toast.error(failedText(error, couldnt));
     }
     return false;
   }
@@ -270,7 +270,6 @@ export function WhoCanEdit({
             }
             label="Add editors"
             placeholder="Search positions, groups, roles and members"
-            // Placeholder copy, not yet worded by the designer.
             noMatch={(search) => `Nothing matches "${search}".`}
             autoFocus
           />

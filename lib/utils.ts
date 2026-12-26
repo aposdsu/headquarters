@@ -25,6 +25,16 @@ export function noAnswer(error: unknown) {
 }
 
 /**
+ * The failure message for a request that raised `error`: the sentence, then
+ * "Try again." or, when nothing came back, to check the connection first.
+ */
+export function failedText(error: unknown, sentence: string) {
+  return noAnswer(error)
+    ? `${sentence} Check your connection and try again.`
+    : `${sentence} Try again.`;
+}
+
+/**
  * Rejects after 15 seconds, so a request a person waits on ends in the
  * failed state. When the answer is that nobody is signed in, the page asks
  * them to sign in again, unless it's a `background` request the member didn't

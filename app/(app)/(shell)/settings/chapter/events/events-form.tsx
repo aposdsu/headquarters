@@ -17,7 +17,7 @@ import { parseDuration } from "@/lib/duration";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useRefusedSave } from "@/components/refused-save";
 import { useRefusedField } from "@/components/use-refused-field";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, failedText } from "@/lib/utils";
 import { clockOf } from "@/lib/waking-hours";
 import { Affected } from "../../../groups/parts";
 import { saveEvents } from "../../actions";
@@ -174,9 +174,8 @@ function OpenEventsForm({
       leaving.saved();
       showLatest();
       toast.success("Saved.");
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save your changes. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't save your changes."));
     } finally {
       setSaving(false);
       setAsks([]);

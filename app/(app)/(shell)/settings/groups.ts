@@ -218,8 +218,7 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
       icon: "qr-code",
       summary: named.length
         ? named.join(", ").replace(/^./, (c) => c.toUpperCase())
-        : // Placeholder copy, not yet worded by the designer.
-          "Turned off",
+        : "Turned off",
     });
   }
   if ((on("dues") || on("store")) && can(access, "change-chapter-settings")) {

@@ -102,10 +102,9 @@ async function checkGroupName(tx: Database, value: string, self?: string) {
       ),
     );
   if (taken && taken.id !== self) {
-    // Placeholder copy, not yet worded by the designer.
     throw new InvalidInput(
       "name",
-      `There's already a group called ${taken.name}.`,
+      `There's already a group called ${taken.name}. Enter a different name.`,
     );
   }
 }
@@ -231,11 +230,9 @@ export const deleteGroup = defineAction({
       .for("update");
     if (!group) throw new NotFound("That group");
     if (group.isTesters) {
-      // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput("groupId", "The Testers group can't be deleted.");
     }
     if (group.isExecutiveBoard) {
-      // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput(
         "groupId",
         "Mark another group as the executive board first.",
@@ -312,10 +309,9 @@ async function checkPositionName(
       ),
     );
   if (taken && taken.id !== self) {
-    // Placeholder copy, not yet worded by the designer.
     throw new InvalidInput(
       "name",
-      `There's already a position called ${taken.name} in this group.`,
+      `There's already a position called ${taken.name} in this group. Enter a different name.`,
     );
   }
 }
@@ -370,11 +366,10 @@ export const setPositionAccount = defineAction({
         .string()
         .trim()
         .toLowerCase()
-        // Placeholder copy, not yet worded by the designer.
         .pipe(
           z
-            .email("Enter an email address.")
-            .max(254, "Enter an email address."),
+            .email("Enter an email address, like name@example.com.")
+            .max(254, "Enter an email address, like name@example.com."),
         ),
     })
     .strict(),
@@ -385,16 +380,15 @@ export const setPositionAccount = defineAction({
     const position = await livePosition(tx, input.positionId);
     const { workspaceDomain } = await getChapterSettings(tx);
     if (!workspaceDomain) {
-      // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput(
         "email",
-        "Set the chapter's Google Workspace domain in Settings first.",
+        "Add the chapter's Google Workspace domain first, in Settings, under General.",
       );
     }
     if (input.email.split("@").at(-1) !== workspaceDomain) {
       throw new InvalidInput(
         "email",
-        `Use an @${workspaceDomain} address. HQ can't use accounts outside the chapter's Google Workspace.`,
+        `Use an @${workspaceDomain} address. Accounts outside the chapter's Google Workspace don't work here.`,
       );
     }
     await tx

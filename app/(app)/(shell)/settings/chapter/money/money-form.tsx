@@ -8,7 +8,7 @@ import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useRefusedSave } from "@/components/refused-save";
 import { Field, fieldClass } from "@/components/ui/field";
 import { useRefusedField } from "@/components/use-refused-field";
-import { within15s } from "@/lib/utils";
+import { within15s, failedText } from "@/lib/utils";
 import { FormButtons } from "../../../members/form-buttons";
 import { saveVenmo } from "../../actions";
 
@@ -57,9 +57,8 @@ function OpenMoneyForm({ saved }: { saved: string }) {
       } else {
         throw new Error(result.error);
       }
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save your changes. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't save your changes."));
     } finally {
       setSaving(false);
     }

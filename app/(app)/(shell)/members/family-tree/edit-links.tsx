@@ -22,8 +22,8 @@ import { TreeAvatar } from "./person";
 
 type Chosen = { memberId: string; official: boolean };
 
-// Placeholder copy, not yet worded by the designer.
-const failed = "Couldn't save. Reload the page and try again.";
+const failed =
+  "Couldn't save the change. Someone may have changed the tree since you opened it. Reload the page and try again.";
 
 /** "Phoenix family · Ben Carter's line". */
 export const familyAndLine = (index: TreeIndex, id: string) =>

@@ -97,7 +97,8 @@ const savedToast = (page: Page) =>
 
 // ---- A profile field ------------------------------------------------------------
 
-const NOBODY_CHOSEN = /Choose .* who can see it\./;
+const NOBODY_CHOSEN =
+  /Choose who can see it: account types, groups or positions\./;
 const askAtOnboarding = (page: Page) =>
   page.getByRole("checkbox", { name: "Ask for it during onboarding" });
 const fieldName = (page: Page) => page.getByLabel("Name", { exact: true });

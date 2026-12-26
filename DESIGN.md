@@ -1890,6 +1890,7 @@ Designed 2026-12-04 as its own page: the **You** group, for a member's own accou
 - Don't add a Save button to Notifications or Privacy. They save as they change.
 - Don't put a green button on Account. Nothing there is the page's one main action. Green appears on the form pages and dialogs it opens.
 
+- **Wording of Settings › Account and Google Calendar (2026-12-25):** the authenticator app's row reads "Set up on Mar 4" or "Not set up". While the app checks the password in these dialogs, the button reads "Checking…"; while it checks the six-digit code, "Verifying code…". A failed email-change step: "Couldn't send the link again. Try again." and "Couldn't cancel the change. Try again." A failed password: "Couldn't set your password. Try again." and "Couldn't change your password. Try again." Google Calendar settings, before the app may add events: "The app can't add events to your Google Calendar yet." then "Choose Allow adding events, then allow it on Google's screen."
 ### Check-in
 
 Designed 2026-12-04. Members check in by scanning a QR code on the organiser's phone with their own camera app. The code holds an HQ link, so no scanner is built into HQ and no scanning package is needed. If the scan fails, members send a photo. When the event offers it, they can type the code instead (Kingsley, 2026-12-17: the organiser chooses on the event form, The event form › Check-in).
@@ -2354,7 +2355,7 @@ Where HQ already knows (the only admin's row on the Admins tab), it says so befo
 - "Term": a select, current term chosen. Hint: "The grant ends with the term."
 - Green "Grant role", Cancel. Errors: "Choose a role.", "Choose who gets it.", and "Event organiser is already granted to Executive Board for Spring 2027."
 - **Saved:** back to the Grants tab with a toast "Granted Event organiser to Executive Board for Spring 2027."
-- **Removing a grant** (confirmation): "Remove this grant?", "The 9 people it covers lose its permissions on their next action, unless another grant gives them the same ones.", red "Remove grant".
+- **Removing a grant** (confirmation): "Remove this grant?", "The 9 members it covers lose its permissions on their next action, unless another grant gives them the same ones.", red "Remove grant". With one member: "The 1 member it covers loses its permissions on their next action, unless another grant gives them the same ones." With nobody: "No member is covered by it, so removing it changes nothing right now." (2026-12-25; "member", as in the grant's count sentence.)
 
 **Where someone's permissions come from** (`/members/{id}/permissions`)
 - **How to get there:** the Look up a person field on Permissions; a "Permissions" link row in the member profile's facts box (admins, and the member on their own profile).
@@ -2414,6 +2415,7 @@ Where HQ already knows (the only admin's row on the Admins tab), it says so befo
 - Don't show the admin role as a grant with a term, and don't let a hand-over touch it.
 - Don't use red for "Taken away" or green for "Added": overrides aren't good or bad, so their labels are default with an icon.
 
+- **Wording of groups, positions and permissions (2026-12-25):** a refusal says what to do next: "There's already a group called Social. Enter a different name." "Mark another group as the executive board first." "The Testers group can't be deleted." A position's account asks "Enter the account's email address." and, with no workspace domain, "Add the chapter's Google Workspace domain first, in Settings, under General."; a wrong domain: "Use an @{domain} address. Accounts outside the chapter's Google Workspace don't work here." A group's positions list with none: "No group has a position yet. Add one on a group's page." Assigning with no term: "Add a term first, in Settings, under Terms." (for someone who can) or "There's no term yet. An admin adds one in Settings, under Terms." A position that shows what someone loses: "Loses what Treasurer gives them now". An override set by someone who has since left reads "Set on Mar 4". A grant's dialog: "12 members have this role in Fall 2026." (1: "1 member has this role in Fall 2026."; none: "No member has this role in Fall 2026 yet."). On the position page the missing-domain note reads "Add the chapter's Google Workspace domain first, in Settings, under General." (replacing "Set the chapter's Google Workspace domain first."), with the same "Go to Settings" link. Pages that need JavaScript use the note in Components (Without JavaScript).
 ### Money
 
 Designed 2026-12-04. Members see what they owe and pay the Treasurer outside HQ, by cash, Venmo or check. HQ never takes a payment. The Treasurer sets dues, records payments and fees, changes one member's dues when the chapter agrees to, keeps the ledger and gives budgets. Requests to lower someone's dues happen outside HQ (a form), and HQ has no approval step for them (decided 2026-12-04). Every figure is US dollars in whole cents.
@@ -2950,6 +2952,7 @@ Statuses, positions, given roles and requirements are kept term by term, so a ne
 - Don't show a group to someone who can't change anything in it.
 - Don't offer a requirement's calendar on Calendars as something to rename, recolor or delete there: the requirement owns them. And don't call a subscribed calendar "imported" or "external", or let anyone sign up for its events in HQ (Kingsley, 2026-12-09).
 
+- **Wording of Chapter settings (2026-12-25):** every page that waits for Save changes fails with "Couldn't save your changes. Try again." (Wording of messages has the row). Its menu rows name the page or link: "Couldn't move Events. Try again.", "Couldn't hide Events.", "Couldn't show Events.", "Couldn't remove {link name}." Moving, adding and deleting an account type, a category or a profile field fail with "Couldn't move the account type.", "Couldn't put the category back.", "Couldn't delete the field." and so on, always "Try again." The blog address row fails with "Couldn't copy. Select the text instead." Deleting a calendar, before its dialog opens: "Couldn't check what deleting this calendar changes. Try again."; afterwards, "Calendar deleted. Its events moved to their requirements' calendars." when each event goes to its requirement's calendar. Who can see a calendar with nobody chosen reads "Nobody chosen". A role in a calendar's person picker is labelled "Role". Check-in with all three ways off: "With all three off, organisers mark who came when they close the event." A profile field only the import fills: "Only the APOonline import fills it." A field with no answers yet, on delete: "It comes off every profile. Nobody has answered it yet." Days behind on email: "Enter a whole number of days, like 7." or "Enter a number of days from 1 to 60, like 7."
 ### Feature switches
 
 Kingsley, 2026-12-09, replacing the developers-only rule of 2026-12-08: **feature switches hide work that's still being built** until it's ready, so they belong to HQ's developers and the system admins. They are never for features the chapter turns on or off as it likes (the store, leaderboards, or the blog once it's out): those are chapter settings and the Menu's Show switch (Chapter settings › Menu), which admins change. A switch lasts only while its feature is being built and tested.
@@ -4518,6 +4521,7 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
 - Don't offer "Delete note" on someone else's note, not even to admins.
 - Don't switch a member's sign-in email, or disconnect their Google sign-in, before they open the link at the new address.
 
+- **Wording of Members and access (2026-12-25):** the officer table and an officer's edit of a member fail with "Couldn't save the changes. Try again."; the changes stay on the screen. Removing and restoring name the person: "Couldn't remove Jordan Lee. Try again.", "Couldn't restore Jordan Lee. Try again." Deleting an account lists "Blog drafts are deleted" when the member wrote drafts, beside "Blog posts and comments stay" when they wrote posts. What PNMs see: the description stays ("PNMs don't see these until you turn them on. Everyone else always does. PNMs are members whose status is Potential New Member."); with no PNM status, the attention flash reads "The app can't tell which status is for PNMs, so everyone sees these. In Settings, under Account types, name it Potential New Member or put it first in the graduation order." Copying fails with "Couldn't copy. Select the text instead." A profile question with a list of options starts on "Choose an option". Updating from the spreadsheet skips an account that was deleted with "Account deleted" and "This account was deleted, so nothing about it can be changed."
 ### Group email
 
 Designed 2026-12-04 (ADR 0007). An officer with "email members" writes one email to a chosen audience. HQ sends each member their own copy from the app's sending account, with their preferred first name filled in and replies going to the officer. It uses the picker, the chosen list and saved filters from Components.
@@ -6439,7 +6443,7 @@ The small messages a form, a button or a list needs, worded one way everywhere, 
 | Sign in with Google, back without being signed in | You're not signed in. Sign in with your email and password, then connect Google in Settings, under Account. |
 | The confirm-email link, when it doesn't work | You still sign in with your old email. Change it again in Settings, or ask an officer. |
 | Join, for an email that has an account | You already have an account. Sign in instead. |
-| Google Calendar settings, when Google hasn't been asked to let HQ add events | Google hasn't been asked to let HQ add events. Allow it to have events you sign up for added for you. |
+| Google Calendar settings, when Google hasn't been asked to let HQ add events | The app can't add events to your Google Calendar yet. Choose Allow adding events, then allow it on Google's screen. |
 | System admin › Uploads, Google's folder picker | Couldn't open Google's folder picker. Try again. |
 | Deleting a calendar, before the dialog opens | Couldn't check what deleting this calendar changes. Try again. |
 | Cancelling or deleting an event, before the dialog opens | Couldn't check who this affects. Try again. |
@@ -6448,7 +6452,7 @@ The small messages a form, a button or a list needs, worded one way everywhere, 
 | The hand-over task | Couldn't save the step. Try again. / Couldn't finish the hand-over. Try again. |
 | Signing up, and the waiting list | Couldn't accept the spot. Try again. / Couldn't decline the spot. Try again. / Couldn't join the waiting list. Try again. / Couldn't take you off the waiting list. Try again. / Couldn't cancel your sign-up. Try again. Cancelling while driving a carpool: Cancel your sign-up?, with "Keep sign-up" and a danger "Cancel sign-up" |
 | A choice on the event form that's been deleted since | Something you chose here was deleted. Choose again. |
-| Google Calendar settings, before HQ may add events | HQ needs your permission to add events to your Google Calendar. From an event: HQ needs your permission first. In Google Calendar settings, choose Allow adding events. |
+| Google Calendar settings, before HQ may add events | The app needs your permission to add events to your Google Calendar. From an event: The app needs your permission first. In Google Calendar settings, choose Allow adding events. |
 | Sharing a calendar Google hasn't made yet | APO App is still setting up this calendar in Google. Its links show here when it's ready. |
 | The note in an event saved with "Add to calendar" | Deleting this doesn't cancel your sign-up. Cancel it in APO App: {link} |
 | Carpools | Couldn't save the carpool. Try again. / Couldn't take the seat. Try again. / Couldn't leave the car. Try again. |
@@ -6464,6 +6468,16 @@ The small messages a form, a button or a list needs, worded one way everywhere, 
 | Officer table, a row someone else changed | This row can't be changed anymore. Reload the page. |
 | What I owe on a requirement the member doesn't owe (Adjust) | Required now: nothing. |
 | An address HQ doesn't know, or something this member may not see | "This is no longer available", then "It may have been deleted, or you may not be able to see it anymore." and a default "Go to Home". One wording for both, so the page never gives away that something exists |
+| Settings pages, a save that failed (Check-in, Events, General, Money, Positions, Profile fields, Account types' graduation order) | Couldn't save your changes. Try again. Unsaved changes stay marked, and nothing says "Saved" until Save changes has gone through |
+| An officer's edit of a member, the officer table's save | Couldn't save the changes. Try again. |
+| A name already taken (group, position, family) | There's already a {group, position or family} called {name}. Enter a different name. A position's: There's already a position called {name} in this group. Enter a different name. |
+| Who is added to or taken off a position | Added Maya Chen to Treasurer. / Added 3 people to Treasurer. Removed Maya Chen from Treasurer. Failing: Couldn't add Maya Chen. Try again. / Couldn't add the people. Try again. / Couldn't remove Maya Chen. Try again. |
+| Choosing who to make an admin, nothing chosen | Choose a member. |
+| Granting a role with no term yet | Every grant lasts one term, so add a term first, in Settings, under Terms. |
+| A position's page, with no next term | "There's no next term yet." and, for someone who can add one, "Add one in Settings, under Terms" as a link; for anyone else, "An admin adds one in Settings, under Terms." |
+| A setting the app comes with | This field comes with the app, so it can't be renamed or deleted. / Fields that come with the app can't be moved. |
+| A password check that failed on something else | The same sentence as the button: Couldn't change your authenticator app. / Couldn't make new codes. / Couldn't set up two-step sign-in. / Couldn't turn off two-step sign-in. / Couldn't connect Google sign-in. Each ends "Try again." |
+| A choice's select with nothing chosen (a profile question with options) | Choose an option |
 
 ### Family tree diagram
 The family tree's Tree view (see Screens designed so far › Family tree). Laid out the way family trees are drawn on paper and on APOonline: top to bottom, one generation per level.

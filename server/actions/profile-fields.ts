@@ -21,16 +21,11 @@ const fieldInput = z.object({
     .string()
     .trim()
     .min(1, "Give the field a name.")
-    // Placeholder copy, not yet worded by the designer.
     .max(60, "Keep the name to 60 characters or fewer."),
   kind: z.enum(["short-text", "paragraph", "date", "choice"]),
   options: z
     .array(
-      z
-        .string()
-        .trim()
-        // Placeholder copy, not yet worded by the designer.
-        .max(80, "Keep each option to 80 characters or fewer."),
+      z.string().trim().max(80, "Keep each option to 80 characters or fewer."),
     )
     .max(100)
     .optional()
@@ -60,10 +55,9 @@ function audienceOf(input: FieldInput) {
     !audience.groupIds.length &&
     !audience.positionIds.length
   ) {
-    // Placeholder copy, not yet worded by the designer.
     throw new InvalidInput(
       "audience",
-      "Choose the account types, groups or positions who can see it.",
+      "Choose who can see it: account types, groups or positions.",
     );
   }
   return audience;
@@ -73,7 +67,6 @@ function audienceOf(input: FieldInput) {
 function settings(input: FieldInput) {
   const options =
     input.kind === "choice" ? input.options.filter((o) => o !== "") : [];
-  // Placeholder copy, not yet worded by the designer.
   if (input.kind === "choice" && options.length === 0) {
     throw new InvalidInput("options", "Add at least one option.");
   }
@@ -156,11 +149,10 @@ export const editProfileField = defineAction({
       return { id: field.id, name: input.name };
     }
 
-    // Placeholder copy, not yet worded by the designer.
     if (input.name !== field.name || input.kind !== field.kind) {
       throw new InvalidInput(
         "name",
-        "Built into HQ, so it can't be renamed or deleted.",
+        "This field comes with the app, so it can't be renamed or deleted.",
       );
     }
     const sameSettings =
@@ -172,7 +164,10 @@ export const editProfileField = defineAction({
       throw new InvalidInput("visibility", "Every member always sees names.");
     }
     if (ALWAYS_ASKED.includes(field.key!) && !input.askDuringOnboarding) {
-      throw new InvalidInput("askDuringOnboarding", "HQ always asks for this.");
+      throw new InvalidInput(
+        "askDuringOnboarding",
+        "The app always asks for this.",
+      );
     }
     // Only an import fills the APOonline dates, whatever's chosen.
     const whoEdits = field.whoEdits === "nobody" ? "nobody" : input.whoEdits;
@@ -211,8 +206,10 @@ export const moveProfileField = defineAction({
     const at = own.findIndex((f) => f.id === input.id);
     if (at === -1) {
       if (all.some((f) => f.id === input.id)) {
-        // Placeholder copy, not yet worded by the designer.
-        throw new InvalidInput("id", "Built-in fields can't be moved.");
+        throw new InvalidInput(
+          "id",
+          "Fields that come with the app can't be moved.",
+        );
       }
       throw new NotFound("That field");
     }
@@ -249,7 +246,7 @@ export const deleteProfileField = defineAction({
     if (field.builtIn) {
       throw new InvalidInput(
         "id",
-        "Built into HQ, so it can't be renamed or deleted.",
+        "This field comes with the app, so it can't be renamed or deleted.",
       );
     }
     const [{ answerCount }] = await tx

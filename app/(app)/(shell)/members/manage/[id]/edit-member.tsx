@@ -10,7 +10,7 @@ import { Page } from "@/app/(app)/_shell/page-frame";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
-import { within15s } from "@/lib/utils";
+import { within15s, failedText } from "@/lib/utils";
 import {
   changedCells,
   chosenFrom,
@@ -106,9 +106,8 @@ function OpenEditMember({
       setMadeFrom({});
       setFailure(null);
       router.push("/members/manage");
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save. Your changes are still here. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't save the changes."));
     } finally {
       setSaving(false);
     }

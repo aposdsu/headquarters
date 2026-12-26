@@ -54,7 +54,7 @@ export function WhatPnmsSee({
       toast.success(shown ? row.shown : row.hidden);
     } else {
       setSight((s) => ({ ...s, [row.what]: !shown }));
-      toast.error("Couldn't save. Try again.");
+      toast.error("Couldn't save what PNMs see. Try again.");
     }
     setSaving(null);
   }
@@ -63,8 +63,6 @@ export function WhatPnmsSee({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         title="What PNMs see"
-        // Placeholder copy, not yet worded by the designer: the status, and
-        // the notice when there's none.
         description={
           statuses.length > 0 && (
             <span className="text-fg-muted">
@@ -80,9 +78,9 @@ export function WhatPnmsSee({
       >
         {statuses.length === 0 && (
           <Flash variant="attention" className="mb-4">
-            HQ can&apos;t tell which status is for PNMs, so everyone sees these.
-            In Settings, under Account types, name it Potential New Member or
-            put it first in the graduation order.
+            The app can&apos;t tell which status is for PNMs, so everyone sees
+            these. In Settings, under Account types, name it Potential New
+            Member or put it first in the graduation order.
           </Flash>
         )}
         <ul className="overflow-hidden rounded-md border border-border-default bg-canvas">

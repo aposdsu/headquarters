@@ -13,7 +13,8 @@ export const REPLACES = "If you save, your version replaces theirs.";
 
 export const NO_PERMISSION = "You don't have permission to do that.";
 /** The toast for a save that failed for no reason HQ can name. */
-export const FAILED = "Couldn't save your changes. Try again.";
+export const FAILED =
+  /Couldn't save your changes\. (Check your connection and try again|Try again)\./;
 
 export const changedFlash = (page: Page) => page.getByText(CHANGED);
 /** The whole flash that says this, which is what takes focus. */
