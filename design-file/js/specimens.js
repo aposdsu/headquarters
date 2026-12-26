@@ -30,7 +30,7 @@ window.SPEC = (function () {
   };
 
   C.labels = function (ctx) {
-    var words = [['success', ['On pace', 'Approved', 'Paid', 'Sent', 'Accepted', 'Connected', 'On', 'Within budget', 'Checked in', 'Ready', 'Within limit']], ['danger', ['Behind', 'Can’t meet', 'Overdue', 'Sent back', 'Cancelled', 'No longer available', 'Disconnected', 'Wrong account', 'Not working', 'Over budget', 'Runs out early', 'Limit reached', 'Bad email', 'Bad status', 'Bad phone', 'Bad choice', 'Bad date', 'Missing name', 'Duplicate', 'Email bounces']], ['attention', ['Waiting for approval', 'Due soon', 'Waiting list', 'Proposed', 'Sending', 'Expired', 'Near the limit', 'Over the free limit', 'Paused', 'Not paid', 'To review', 'Clash', 'Missing fields', 'Important']], ['done', ['Met', 'Done', 'Closed', 'Picked up', 'Attended']], ['accent', ['Signed up', 'You', 'Current', 'Public', 'Featured']], ['requirement', ['Service 3h', 'Fellowship 1', 'Leadership 1', 'Chapter meetings 1']], ['', ['Treasurer', 'Guest', 'Excused', 'Didn’t attend', 'Full', 'Sign-ups locked', 'No credit', 'Testing', 'Waiting', 'Removed', 'Account deleted', 'Private', 'Required', 'No change', 'This event', 'Not yet due', 'Hand entry off', 'Not connected', 'Off', 'Executive board', 'Built in', 'Admin', 'Next term', 'Not started', 'In progress', 'Hidden', 'No email', 'Couldn’t read', 'Exec board', 'Pinned', 'Scheduled', 'Members only', 'Draft']]];
+    var words = [['success', ['On pace', 'Approved', 'Paid', 'Sent', 'Accepted', 'Connected', 'On', 'Within budget', 'Checked in', 'Ready']], ['danger', ['Behind', 'Can’t meet', 'Overdue', 'Sent back', 'Cancelled', 'No longer available', 'Disconnected', 'Wrong account', 'Not working', 'Over budget', 'Limit reached', 'Bad email', 'Bad status', 'Bad phone', 'Bad choice', 'Bad date', 'Missing name', 'Duplicate', 'Email bounces']], ['attention', ['Waiting for approval', 'Due soon', 'Waiting list', 'Proposed', 'Sending', 'Expired', 'Paused', 'Not paid', 'To review', 'Clash', 'Missing fields', 'Important']], ['done', ['Met', 'Done', 'Closed', 'Picked up', 'Attended']], ['accent', ['Signed up', 'You', 'Current', 'Public', 'Featured']], ['requirement', ['Service 3h', 'Fellowship 1', 'Leadership 1', 'Chapter meetings 1']], ['', ['Treasurer', 'Guest', 'Excused', 'Didn’t attend', 'Full', 'Sign-ups locked', 'No credit', 'Testing', 'Waiting', 'Removed', 'Account deleted', 'Private', 'Required', 'No change', 'This event', 'Not yet due', 'Hand entry off', 'Not connected', 'Off', 'Executive board', 'Built in', 'Admin', 'Next term', 'Not started', 'In progress', 'Hidden', 'No email', 'Couldn’t read', 'Exec board', 'Pinned', 'Scheduled', 'Members only', 'Draft']]];
     return sub('Status label variants and their words') + words.map(function (w) {
       return '<div class="spec-row"><div class="spec-k">' + (w[0] || 'default') + '</div><div class="spec-v labels">' + w[1].map(function (t) { return w[0] === 'requirement' ? U.reqLbl(t) : U.lbl(w[0], t, t === 'Met' ? 'check' : null); }).join('') + '</div></div>';
     }).join('') + sub('Counter') + grid([cell('In a box header', U.box({ title: 'My tasks', counter: 3, body: U.emptyRow('…') }), 300), cell('Values', '<div class="labels">' + U.counter(0) + U.counter(3) + U.counter(52) + U.counter(531) + '</div>', 240)]);
@@ -98,7 +98,7 @@ window.SPEC = (function () {
 
   C.meter = function (ctx) {
     var m = D.meters[0].items, h = D.meters[1].items;
-    return grid([cell('Within limit, Runs out early', U.box({ title: 'Database', aside: 'Neon free plan', body: U.meterRow(m[1]) + U.meterRow(m[0]) }), 440),
+    return grid([cell('Within the limit; running out early', U.box({ title: 'Database', aside: 'Neon free plan', body: U.meterRow(m[1]) + U.meterRow(m[0]) }), 440),
       cell('Couldn’t read', U.box({ title: 'Hosting', aside: 'Vercel Hobby plan', body: U.meterRow(h[1]) }), 440),
       cell('Loading: each meter reads on its own', U.box({ title: 'Database', aside: 'Neon free plan', body: U.meterRow(m[0], true) + U.meterRow(m[1]) }), 440)]);
   };
@@ -244,7 +244,7 @@ window.SPEC = (function () {
     var save = ph ? '<div class="sheet-static"><div class="grab"></div><div class="dlg-h"><h2 class="t-section">Save this filter</h2>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Close' }) + '</div><div class="dlg-b">' + U.field({ label: 'Name', inp: { value: 'Behind on service' } }) + '</div><div class="dlg-f stack-btns" style="flex-direction:column">' + U.btn('Save filter', { v: 'primary', size: 'lg', full: true }) + U.btn('Cancel', { size: 'lg', full: true }) + '</div></div>'
       : '<div class="dialog-static">' + '<div class="dlg-h"><h2 class="t-section">Save this filter</h2>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Close', size: 'md' }) + '</div><div class="dlg-b">' + U.field({ label: 'Name', inp: { value: 'Behind on service' } }) + '</div><div class="dlg-f">' + U.btn('Cancel', { size: isD(ctx) ? null : 'lg' }) + U.btn('Save filter', { v: 'primary', size: isD(ctx) ? null : 'lg' }) + '</div></div>';
     return grid([cell('Filter button with a counter, and chips', '<div class="searchrow" style="margin:0 0 16px">' + U.input({ icon: 'search', ph: 'Search members' }) + btnF + '</div>' + chips, 460),
-      cell(d ? 'The panel: a 360px popover under the button' + (isD(ctx) ? '' : ' (tablet: 40px fields)') : 'The panel: a sheet (its footer is the one that doesn’t stack)', shellP, 380), cell('Copying contacts (Reports; Who owes what has emails only)', copy, 420), cell('Save this filter (Membership’s officer table)', save, 400)]);
+      cell(d ? 'The panel: a 360px popover under the button' + (isD(ctx) ? '' : ' (tablet: 40px fields)') : 'The panel: a sheet (its footer is the one that doesn’t stack)', shellP, 380), cell('Copying contacts (Reports; Balances has emails only)', copy, 420), cell('Save this filter (Membership’s officer table)', save, 400)]);
   };
 
   C.flash = function (ctx) {
@@ -342,7 +342,7 @@ window.SPEC = (function () {
       ['Event files', 'No files yet.', 'None: the upload field is right there'],
       ['Closing list', 'Nobody signed up or checked in.', ''],
       ['Reports, Overview, no requirements', 'No requirements yet', 'Set requirements (with that permission)'],
-      ['Reports, Who’s behind', 'No one is behind.', ''],
+      ['Reports, Members behind', 'No one is behind.', ''],
       ['Reports, Member progress, no requirements', 'No requirements yet', ''],
       ['Reports, Missing fields', 'Every profile has the fields your chapter asks for.', ''],
       ['Reports, Email bounces', 'No emails are bouncing.', ''],

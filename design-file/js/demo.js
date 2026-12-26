@@ -63,7 +63,7 @@ window.DEMO = (function () {
     ['Check-in, forms, store, reports', [['Check-in screen (organiser)', 'checkin-screen'], ['Check-in page (member)', 'checkin-page'], ['Check in with a photo', 'checkin-photo'], ['Form editor', 'form-editor'], ['A task with a form', 'task-form'], ['Fill in the form', 'form-answer'], ['Approve a submission', 'submission'], ['Store', 'store'], ['Store item', 'store-item'], ['Store orders (whoever runs the store)', 'store-orders'], ['Reports', 'reports'], ['A report', 'report'], ['Attendance across events', 'report-attendance'], ['Chapter settings: Check-in', 'chapter-group']]],
     ['Groups, positions, permissions', [['Groups and positions', 'groups'], ['A position (Treasurer)', 'position'], ['Permissions', 'permissions'], ['A role', 'role'], ['Grant a role', 'grant-form'], ['Your permissions', 'my-permissions'], ['Hand-over task', 'handover']]],
     ['Money', [['What I owe', 'owe'], ['Money: who owes what', 'money'], ['A member’s account', 'money-member'], ['Setting dues', 'money-dues-form'], ['Late fees', 'money-late-fees'], ['A budget', 'money-budget']]],
-    ['Requirements, credit and tasks', [['Manage requirements', 'requirements'], ['New requirement', 'req-form'], ['Edit a requirement', 'req-form-edit'], ['One requirement: progress, credit, targets', 'req'], ['One member on a requirement', 'req-member'], ['Percentage targets', 'req-pct'], ['Chapter settings: Requirements', 'req-settings'], ['Requirements', 'tasks'], ['A task to tick off', 'task'], ['New task', 'task-new'], ['Who’s done (officers)', 'task-members'], ['Leaderboards', 'leaderboards']]],
+    ['Requirements, credit and tasks', [['Manage requirements', 'requirements'], ['New requirement', 'req-form'], ['Edit a requirement', 'req-form-edit'], ['One requirement: progress, credit, targets', 'req'], ['One member on a requirement', 'req-member'], ['Percentage targets', 'req-pct'], ['Chapter settings: Requirements', 'req-settings'], ['Requirements', 'tasks'], ['A task to tick off', 'task'], ['New task', 'task-new'], ['Completion (officers)', 'task-members'], ['Leaderboards', 'leaderboards']]],
     ['Members and access', [['Membership', 'members'], ['A member’s profile (officer)', 'profile:jl'], ['Edit someone’s profile', 'mprofile-edit'], ['Graduation order', 'stages'], ['Profile fields', 'profile-fields'], ['A profile field', 'profile-field'], ['Set a new password (after a reset)', 'reset-page'], ['Change sign-in email: the emails', 'email-change-mail'], ['Change sign-in email: the link', 'email-changed']]],
     ['Chapter and system admin', [['Chapter settings', 'chapter'], ['Chapter settings: General', 'ch-general'], ['Chapter settings: Menu', 'ch-menu'], ['Chapter settings: Terms', 'ch-terms'], ['Chapter settings: What carries over to a new term', 'ch-start'], ['Chapter settings: Account types', 'ch-types'], ['Chapter settings: Profile fields', 'profile-fields'],['Chapter settings: Calendars', 'ch-calendars'], ['Chapter settings: New calendar', 'ch-calendar'], ['Chapter settings: Add subscribed calendar', 'ch-subscribe'], ['Chapter settings: Subscribed calendar', 'ch-subcal'], ['Audit log', 'audit'], ['Help', 'help'], ['Report a bug', 'bug']]],
     ['System admin login', [['Sign in', 'sys:signin'], ['System page', 'sys:system'], ['Stored files', 'sys:files'], ['Admins', 'sys:admins'], ['System admins', 'sys:sysadmins'], ['Feature switches', 'sys:switches'], ['A feature switch (its page on phones)', 'sys:sw.blog'], ['Settings', 'sys:settings'], ['Name and logo', 'sys:set.name']]],
@@ -141,7 +141,7 @@ window.DEMO = (function () {
     // Only a screen SCR.S really has: the address can name anything.
     var fn = Object.prototype.hasOwnProperty.call(SCR.S, fnName) && typeof SCR.S[fnName] === 'function' ? SCR.S[fnName] : SCR.S.placeholder;
     // Every paginated table's Rows per page: the current page's own choice (U.pager reads it while the page draws).
-    window.HQ_PG = S.pg && S.pg.route === r ? S.pg : null;
+    window.HQ_PG = S.pg && S.pg.route === r ? S.pg : S.pers && S.pers[r] ? { per: S.pers[r] } : null; // each table keeps its rows per page, after leaving and signing out too
     var page; try { page = fn(ctx, st); } finally { window.HQ_PG = null; }
     if (ov === 'more') page.overlay = SCR.moreSheet(ctx, page);
     if (ov === 'account') page.overlay = page.acct || SCR.accountMenu(ctx); // the bell has no menu: it opens the notifications page
@@ -292,7 +292,7 @@ window.DEMO = (function () {
     if (window.SAM && r !== 'sam' && (viaSys || (S.role === 'sysadmin' && r !== 'signin' && r !== 'help'))) { var sp = SAM.page(r, id); if (sp) { r = 'sam'; id = sp; } }
     if (r === 'sam') S.role = 'sysadmin';
     if (S.role === 'sysadmin' && r === 'files') r = 'stored-files'; // the system admin's Stored files, not Shared files
-    else if (S.role === 'sysadmin' && ['system', 'stored-files', 'admins', 'switches', 'fswitch', 'sysset', 'ss-alerts', 'ss-alert', 'ss-alert-off', 'ss-uploads', 'ss-twostep', 'ss-messages', 'help', 'signin', 'sam'].indexOf(r) < 0) S.role = 'officer';
+    else if (S.role === 'sysadmin' && ['system', 'stored-files', 'admins', 'switches', 'fswitch', 'sysset', 'ss-alerts', 'ss-uploads', 'ss-twostep', 'ss-messages', 'help', 'signin', 'sam'].indexOf(r) < 0) S.role = 'officer';
     if (r === 'signin') { S.role = 'officer'; }
     if (opt.pop) S.stack.pop();
     else if (!opt.replace) S.stack.push({ route: S.route, params: S.params });
@@ -764,8 +764,8 @@ window.DEMO = (function () {
       // rsm:<route>:k=v|k=v sets several keys at once; toast=<text> shows a toast; leaving a route closes its overlay.
       case 'rsm': { var mi = v.indexOf(':'), mr = v.slice(0, mi), mt = null; if (mr === '__proto__' || mr === 'constructor' || mr === 'prototype') break; S.rs[mr] = S.rs[mr] || {}; v.slice(mi + 1).split('|').forEach(function (pair) { var q = pair.indexOf('='), mk = pair.slice(0, q), mv = pair.slice(q + 1); if (mk === '__proto__' || mk === 'constructor' || mk === 'prototype') return; if (mk === 'toast') mt = mv; else S.rs[mr][mk] = mv === 'true' ? true : mv === 'false' ? false : mv; if (mk === 'overlay') S.overlay = null; }); if (mt) toast(mt); if (S.route !== mr) { rsClear(S.route, ''); go(mr); return; } break; }
       // pg:open | pg:per:<n> | pg:prev | pg:next — pagination under any table (ui.js › pager). The demo draws each table's first page.
-      case 'pg': { if (!S.pg || S.pg.route !== S.route) S.pg = { route: S.route, open: false, per: 50 };
-        if (v === 'open') S.pg.open = !S.pg.open; else if (v.indexOf('per:') === 0) { S.pg.per = [25, 50, 100, 'All'][+v.slice(4)]; S.pg.open = false; } else { S.note = { html: 'The demo draws the first page of each table.' }; renderNote(); return; } break; }
+      case 'pg': { if (!S.pg || S.pg.route !== S.route) S.pg = { route: S.route, open: false, per: S.pers && S.pers[S.route] || 50 };
+        if (v === 'open') S.pg.open = !S.pg.open; else if (/^(per|long):/.test(v)) { S.pg.per = (v.charAt(0) === 'l' ? [50, 100, 250, 500] : [25, 50, 100, 'All'])[+v.split(':')[1]]; S.pg.open = false; (S.pers = S.pers || {})[S.route] = S.pg.per; } else { S.note = { html: 'The demo draws the first page of each table.' }; renderNote(); return; } break; }
       case 'ci-sheet': S.overlay = 'ci-sheet'; break;
       case 'caldodisconnect': S.gc = 'none'; S.overlay = null; toast('Disconnected.'); break;
       default:

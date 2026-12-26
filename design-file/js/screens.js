@@ -11,7 +11,7 @@ window.SCR = (function () {
   var CHAPTER_NAV = [['roster', 'Members', 'users'], ['leaderboards', 'Leaderboards', 'list-ordered'], ['files', 'Shared files', 'folder'], ['announcements', 'Announcements', 'megaphone'], ['blog', 'Blog', 'newspaper'], ['store', 'Store', 'shopping-bag']]; // Blog: built in milestone 4 (The chapter blog)
   var TAB_NAMES = {}; // tabs use the page's own name: the phone bar shows icons only until there's room for every name (Kingsley, 2026-12-09)
   var OFFICER_NAV = [['closing', 'Closing queue', 'inbox'], ['free-time', 'Free time', 'calendar-clock'], ['requirements', 'Manage requirements', 'clipboard-list'], ['money', 'Money', 'banknote'], ['reports', 'Reports', 'chart-column'], ['ann-manage', 'Manage announcements', 'square-pen'], ['files-manage', 'Manage shared files', 'folder-cog'], ['members', 'Membership', 'user-plus'], ['groups', 'Groups and positions', 'network']];
-  var ADMIN_NAV = [['setup', 'Setup checklist', 'list-checks'], ['permissions', 'Permissions', 'key-round'], ['audit', 'Audit log', 'scroll-text'], ['system', 'System', 'gauge']]; // Chapter settings is the Chapter group of Settings (Kingsley, 2026-12-07); Feature switches are the system admin's (Kingsley, 2026-12-09); an admin given them finds them after System
+  var ADMIN_NAV = [['setup', 'Setup checklist', 'list-checks'], ['permissions', 'Permissions', 'key-round'], ['audit', 'Audit log', 'scroll-text']]; // Chapter settings is the Chapter group of Settings (Kingsley, 2026-12-07); Feature switches are the system admin's (Kingsley, 2026-12-09); an admin given them finds them after System
   // Settings (DESIGN.md › Settings): one page, a You group for the member's own account and, under it, a Chapter group
   // for anyone who can open at least one chapter group. Each entry: [key, name, icon, demo route].
   var YOU_GROUPS = [['account', 'Account', 'shield', 'set-account'], ['notifications', 'Notifications', 'bell', 'set-notifications'], ['gcal', 'Google Calendar', 'calendar', 'gcal'], ['privacy', 'Privacy', 'eye', 'set-privacy']];
@@ -26,7 +26,7 @@ window.SCR = (function () {
       '<p class="set-prof">Your name, pronouns and photo are on your profile. <a href="#" data-go="profile-edit">Edit profile</a></p></nav>';
   }
   var TABS = MEMBER_NAV.slice(0, 4).concat([['more', 'More', 'menu']]);
-  var SYS_NAV = [['sam:system', 'System', 'gauge'], ['sam:admins', 'Admins', 'shield'], ['sam:sysadmins', 'System admins', 'key-round'], ['sam:switches', 'Feature switches', 'toggle-right'], ['sam:settings', 'Settings', 'settings']]; // js/sysadmin.js draws these pages
+  var SYS_NAV = [['sam:system', 'System', 'gauge'], ['sam:services', 'Services', 'server'], ['sam:switches', 'Feature switches', 'toggle-right'], ['sam:admins', 'Admins', 'shield'], ['sam:sysadmins', 'System admins', 'key-round'], ['sam:log', 'Logs', 'scroll-text'], ['sam:settings', 'Settings', 'settings']]; // js/sysadmin.js draws these pages
   var ME = function () { return D.member(D.me); };
   var isD = function (ctx) { return ctx.size === 'desktop'; };
 
@@ -67,7 +67,7 @@ window.SCR = (function () {
   function msgLabel(ctx, t) { var n = t[0] === 'messages' ? MSGS.unread(ctx) : 0; return n ? ' aria-label="Messages, ' + n + ' unread"' : ''; }
   function msgIcon(ctx, t) { var n = t[0] === 'messages' ? MSGS.unread(ctx) : 0; return n ? '<span class="tb-ic">' + I(t[2], 24) + '<span class="badge" aria-hidden="true"><span class="lt">' + n + '</span></span></span>' : I(t[2], 24); }
   function tabbar(ctx, p) {
-    var items = p.sys ? (p.sysNav || SYS_NAV) : tabsFor(ctx).filter(function (t) { return t[0] !== 'more'; }), cur = p.sys ? p.nav : tabKey(p.nav, ctx);
+    var items = p.sys ? (p.sysTabs || p.sysNav || SYS_NAV) : tabsFor(ctx).filter(function (t) { return t[0] !== 'more'; }), cur = p.sys ? p.nav : tabKey(p.nav, ctx);
     return '<nav class="tabbar' + (items.length === 4 ? ' four' : items.length === 3 ? ' three' : '') + '" aria-label="Main">' + items.map(function (t) {
       return '<a href="#" class="tb-item' + (t[0] === cur ? ' cur' : '') + '" ' + (t[0] === 'more' ? 'data-act="more"' : 'data-go="' + t[0] + '"') + (t[0] === cur ? ' aria-current="page"' : '') + ' title="' + t[1] + '"' + msgLabel(ctx, t) + '>' + msgIcon(ctx, t) + '<span class="tb-lbl">' + t[1] + '</span></a>';
     }).join('') + '</nav>';
@@ -75,7 +75,7 @@ window.SCR = (function () {
   function rail(ctx, p) {
     var items = p.sys ? (p.sysNav || SYS_NAV) : tabsFor(ctx), cur = p.sys ? p.nav : tabKey(p.nav, ctx);
     return '<nav class="rail" aria-label="Main">' + items.map(function (t) {
-      return '<a href="#" class="rail-item' + (t[0] === cur ? ' cur' : '') + (t[1].length > 14 ? ' two' : '') + '" ' + (t[0] === 'more' ? 'data-act="more"' : 'data-go="' + t[0] + '"') + msgLabel(ctx, t) + '>' + msgIcon(ctx, t) + '<span>' + t[1] + '</span></a>';
+      return '<a href="#" class="rail-item' + (t[0] === cur ? ' cur' : '') + (t[1].length > 12 ? ' two' : '') + '" ' + (t[0] === 'more' ? 'data-act="more"' : 'data-go="' + t[0] + '"') + msgLabel(ctx, t) + '>' + msgIcon(ctx, t) + '<span>' + t[1] + '</span></a>';
     }).join('') + (p.sys && p.sysMe ? railHelp(p) : '') + '</nav>';
   }
   // The system admin's rail ends with Help, at its foot; the account button is the avatar in the app bar, as a member's.
@@ -89,7 +89,15 @@ window.SCR = (function () {
   function officerNav(ctx) { var h = hiddenKeys(ctx), list = byOrder(OFFICER_NAV, ctx.menu && ctx.menu.oorder).concat(msgsOn(ctx) ? [['msg-reports', 'Message reports', 'flag']] : []).filter(function (t) { return h.indexOf(t[0]) < 0; }); return ctx.role === 'money-only' ? list.filter(function (t) { return t[0] === 'money'; }) : ctx.role === 'admin-only' ? list.filter(function (t) { return t[0] === 'members' || t[0] === 'groups'; }) : list; }
   // The Setup checklist comes first in the Admin group while setup is going on, and moves to the end once it's finished.
   function adminNav(ctx) { return ctx.inSetup ? ADMIN_NAV : ADMIN_NAV.slice(1).concat([ADMIN_NAV[0]]); }
+  // An item with pages under it (t[4] {open, act, items, cur}): the name opens its page, the arrow shows or hides the list.
+  // Closed, the item itself is marked for a page inside it, so there's always one marked.
+  function navTree(t, cur, one) {
+    var k = t[4], here = k.cur && k.open ? '' : cur;
+    return '<div class="nav-tree">' + one(t.slice(0, 4), here) + '<button type="button" class="nav-tog" data-act="' + k.act + '" aria-expanded="' + !!k.open + '" aria-label="' + (k.open ? 'Hide ' : 'Show ') + 'each of the ' + t[1].toLowerCase() + '">' + I(k.open ? 'chevron-down' : 'chevron-right', 16) + '</button></div>' +
+      (k.open ? '<div class="nav-kids" role="group" aria-label="' + t[1] + '">' + k.items.map(function (x) { return one(x, k.cur); }).join('') + '</div>' : '');
+  }
   function navItem(t, cur) {
+    if (t[4]) return navTree(t, cur, navItem);
     return '<a href="#" class="nav-item' + (t[0] === cur ? ' cur' : '') + '" data-go="' + t[0] + '"' + (t[0] === cur ? ' aria-current="page"' : '') + '>' + I(t[2], 16) + '<span>' + t[1] + '</span>' + (t[3] ? U.counter(t[3]) : '') + '</a>';
   }
   // Desktop (DESIGN.md › The shell › Desktop): everything about the member lives in the sidebar. The top row holds the
@@ -125,7 +133,7 @@ window.SCR = (function () {
   function miniItem(t, cur) { return '<a href="#" class="sbm-item' + (t[0] === cur ? ' cur' : '') + '" data-go="' + t[0] + '" aria-label="' + esc(t[1]) + '"' + (t[0] === cur ? ' aria-current="page"' : '') + '>' + I(t[2], 16) + '</a>'; }
   function miniStrip(ctx, p) {
     var cur = navKey(p.nav), n = p.sys ? 0 : ctx.unread == null ? 3 : ctx.unread, me = p.me || ME();
-    var tools = '<button type="button" class="ibtn" aria-label="Expand sidebar" data-act="nav-pin">' + I('panel-left-open', 16) + '</button>' + srchBtn('ibtn') + (p.sysMe ? '' : curBell(U.bell(n), p)) +
+    var tools = '<button type="button" class="ibtn" aria-label="Expand sidebar" data-act="nav-pin">' + I('panel-left-open', 16) + '</button>' + (p.sys ? '' : srchBtn('ibtn')) + (p.sysMe ? '' : curBell(U.bell(n), p)) +
       (p.sys ? '' : '<button type="button" class="ibtn' + (p.yours || p.nav === 'chapter' ? ' cur' : '') + '" aria-label="Settings" data-go="settings">' + I('settings', 16) + '</button>');
     var groups = p.sys ? [p.sysNav || SYS_NAV] : [memberNav(ctx), chapterNav(ctx)].concat(showOfficer(ctx) ? [officerNav(ctx)] : []).concat(showAdmin(ctx) ? [adminNav(ctx)] : []).concat([D.links.map(function (l, i) { return ['link' + i, l, 'external-link']; })]).filter(function (g) { return g.length; });
     var nav = groups.map(function (g) { return g.map(function (t) { return miniItem(t, cur); }).join(''); }).join('<div class="sbm-div" role="separator"></div>');
@@ -225,7 +233,7 @@ window.SCR = (function () {
     if (msgsOn(ctx)) ov = MSGS.dock(ctx, p) + ov;
     var gflash = p.gflash ? p.gflash : '';
     var main = '<main class="main main-scroll">' + contentWrap(ctx, p) + '</main>';
-    var bar = p.actionBar && !isD(ctx) ? '<div class="actionbar">' + p.actionBar + '</div>' : '';
+    var bar = p.actionBar && (!isD(ctx) || p.deskBar) ? '<div class="actionbar">' + p.actionBar + '</div>' : '';
     if (ctx.size === 'phone') {
       // Form pages hide the tab bar on phones (The shell: their save bar is the way out, Kingsley 2026-12-09).
       return '<div class="' + cls + '"' + style + '>' + (p.noBar ? '' : appbar(ctx, p)) + gflash + main + bar + (formPage(p) || p.noTabs ? '' : tabbar(ctx, p)) + ov + '</div>';
@@ -233,7 +241,7 @@ window.SCR = (function () {
     if (ctx.size === 'tablet') {
       return '<div class="' + cls + '"' + style + '>' + appbar(ctx, p) + gflash + '<div class="body-row">' + rail(ctx, p) + '<div class="main-col">' + main + bar + '</div></div>' + ov + '</div>';
     }
-    return '<div class="' + cls + '"' + style + '><div class="body-row">' + sidebar(ctx, p) + '<div class="main-col">' + gflash + main + '</div></div>' + ov + '</div>';
+    return '<div class="' + cls + '"' + style + '><div class="body-row">' + sidebar(ctx, p) + '<div class="main-col">' + gflash + main + bar + '</div></div>' + ov + '</div>';
   }
   // A form page: its save bar plus a form body (Page patterns › 4. Form page). Detail pages with a sticky action (Sign up) keep the tab bar.
   function formPage(p) { return !!p.actionBar && (p.form || />(Cancel|Back)</.test(p.actionBar) && (p.width === 'form' || /class="(form|evf)[" ]/.test(p.body || ''))); }
@@ -438,8 +446,9 @@ window.SCR = (function () {
   // o: { title, body, foot, full (route), pos 'n of m', first, last }
   function detailsPanel(ctx, o) {
     var sz = isD(ctx) ? 'md' : 'lg';
-    return '<div class="backdrop" data-act="close-overlay"></div><aside class="dpanel" role="dialog" aria-modal="true" aria-label="' + esc(o.title) + '"><div class="dp-h">' +
-      U.btn('Open full page', { v: 'invisible', icon: 'maximize-2', size: sz, go: o.full, cls: 'dp-full' }) + '<span style="flex:1"></span>' +
+    // o.beside: the list stays usable next to the panel, so there's no backdrop (the audit log: reading one entry against the others).
+    return (o.beside ? '' : '<div class="backdrop" data-act="close-overlay"></div>') + '<aside class="dpanel' + (o.beside ? ' beside' : '') + '" role="dialog"' + (o.beside ? '' : ' aria-modal="true"') + ' aria-label="' + esc(o.title) + '"><div class="dp-h">' +
+      (o.full ? U.btn('Open full page', { v: 'invisible', icon: 'maximize-2', size: sz, go: o.full, cls: 'dp-full' }) : U.btn('Copy link', { v: 'invisible', icon: 'link', size: sz, act: 'toast:Copied.', cls: 'dp-full' })) + '<span style="flex:1"></span>' +
       (o.pos ? '<span class="dp-pos">' + esc(o.pos) + '</span>' : '') +
       U.btn('', { v: 'icon', icon: 'chevron-up', aria: 'Previous', size: sz, disabled: !!o.first, act: o.prevAct || 'toast:Previous' }) + U.btn('', { v: 'icon', icon: 'chevron-down', aria: 'Next', size: sz, disabled: !!o.last, act: o.nextAct || 'toast:Next' }) +
       U.btn('', { v: 'icon', icon: 'x', aria: 'Close', size: sz, act: 'close-overlay' }) + '</div><div class="dp-b">' + o.body + '</div>' + (o.foot ? '<div class="dp-f">' + o.foot + '</div>' : '') + '</aside>';
@@ -762,7 +771,7 @@ window.SCR = (function () {
     if (st.overlay === 'waitsheet') {
       // A freed spot goes straight to the next person (Kingsley, 2026-12-17). Only while the chapter lets members choose
       // (st.choose; Chapter settings › Events) does the sheet offer Ask me first.
-      overlay = modal(ctx, { title: 'Join waiting list', body: '<p>You’d be 4th in line.</p>' + (st.choose ? '<div class="f-label" style="margin-top:16px">When a spot opens</div><div class="radios">' +
+      overlay = modal(ctx, { title: 'Join waiting list', body: '<p>You’d be 4th in line.</p>' + (st.choose ? '<div class="f-label" style="margin-top:16px">Spot offers</div><div class="radios">' +
         U.radio(st.ask !== true, 'Move me in at once', 'You get the spot and a notification.', 'wait-auto') + U.radio(st.ask === true, 'Ask me first', 'HQ holds the spot for you for 3 hours, counting only 8 AM to 10 PM. In the last 3 hours before sign-ups lock, you’re moved in at once.', 'wait-ask') + '</div>'
         : '<p style="margin-top:8px">When a spot opens, you get it at once and HQ tells you. If you can’t go anymore, leave the waiting list.</p>'),
         foot: isD(ctx) ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Join waiting list', { v: 'primary', act: 'join-wait' }) : U.btn('Join waiting list', { v: 'primary', size: 'lg', act: 'join-wait' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }), stack: true });
@@ -824,7 +833,7 @@ window.SCR = (function () {
     var nOf = function (k) { return D.counts[k] != null ? D.counts[k] : everyone.filter(function (x) { return k === 'Officers' ? !!x.pos : x.type === k; }).length; };
     var people = everyone.filter(function (x) { return tab === 'Officers' ? !!x.pos : x.type === tab; });
     if (st.emptyType) { people = []; var nOf1 = nOf; nOf = function (k) { return k === tab ? 0 : nOf1(k); }; } // a type with nobody this term
-    // st.asPnm: the directory as a PNM sees it while What PNMs see hides families (no Family filter) and lines (no Family tree).
+    // st.asPnm: the directory as a PNM sees it while PNM visibility hides families (no Family filter) and lines (no Family tree).
     var pnm = !!st.asPnm, famOn = !pnm || !!st.pnmFam, linesOn = !pnm || !!st.pnmLines;
     var hit = function (x) { return (U.name(x) + ' ' + x.pos + ' ' + x.cls).toLowerCase().indexOf(q.toLowerCase()) >= 0; };
     if (q) people = people.filter(hit);
@@ -1024,7 +1033,7 @@ window.SCR = (function () {
   // Manage only: st.tab posted | scheduled ; st.amenu (a row's "…" open: its key) ; st.overlay delete | delsched (st.del: its key) ;
   // st.gone (keys deleted) ; st.edited (a key just edited: "· Edited") ; st.pins (pinned keys, comma-separated)
   // Who a posted announcement reached, on its row: what was chosen first, then the account types a chosen one brings with it, up to
-  // three names, then "and 3 more" (DESIGN.md › Announcements › Who it's for, on the row). others: groups and so on, by name.
+  // three names, then "and 3 more" (DESIGN.md › Announcements › Audience, on the row). others: groups and so on, by name.
   function postedTypes(list, others) {
     var ids = String(list == null ? 'act' : list).split(',').filter(Boolean), out = [], add = function (id) { if (out.indexOf(id) < 0) out.push(id); };
     var own = U.ATYPES.map(function (t) { return t[0]; }).filter(function (id) { return ids.indexOf(id) >= 0 && !U.atAbove(id).some(function (o) { return ids.indexOf(o) >= 0; }); });
@@ -1086,7 +1095,7 @@ window.SCR = (function () {
   S.announcements = function (ctx, st) { return annPage(ctx, st, false); };
   S['ann-manage'] = function (ctx, st) { return annPage(ctx, st, true); };
   /* 2026-12-08: audience and link previews (DESIGN.md › Announcements › The form; Components › Link preview card).
-     Who it's for: st.aud all (to start) | types | other; st.types the ticked account types, comma-separated (Actives to start);
+     Audience: st.aud all (to start) | types | other; st.types the ticked account types, comma-separated (Actives to start);
      st.audOpen the select's list. Text: a textarea whose links pasted alone get cards under it (ui.js does the pasting and keeps
      the demo's text in window.HQ_ANN). st.lp draws a state: loading | drive | min (a private Drive file) | x | web | video |
      none (no preview) | removed (Backspace straight after) | four (three cards and a fourth plain link). */
@@ -1116,7 +1125,7 @@ window.SCR = (function () {
     else if (aud === 'other') after = '<div class="ann-other">' + U.input({ icon: 'search', ph: 'Search people, groups and positions' }) +
       '<div class="box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: 'Service committee', meta: 'Group · 6 members' }) + U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: 'Executive Board', meta: 'Group · 9 members' }) +
       '</div><div class="t-small muted ann-cover">Covers 13 members</div></div>';
-    return U.descSelect({ label: 'Who it’s for', id: 'ann-aud', options: [['all', 'Everyone', 'Covers all 615 members.'], ['exec', 'Executive board', 'Only this term’s executive board and the admins see it. Covers 11 members.'], ['types', 'Some account types', 'Choose which account types. Types that build on them are included.'], ['other', 'Something else…', 'Groups, positions or single members.']],
+    return U.descSelect({ label: 'Audience', id: 'ann-aud', options: [['all', 'Everyone', 'Covers all 615 members.'], ['exec', 'Executive board', 'Only this term’s executive board and the admins see it. Covers 11 members.'], ['types', 'Some account types', 'Choose which account types. Types that build on them are included.'], ['other', 'Something else…', 'Groups, positions or single members.']],
       cur: aud, open: !!st.audOpen, act: 'rs:' + R + ':audOpen:' + !st.audOpen, pick: 'rsm:' + R + ':audOpen=false|aud=', w: isD(ctx) ? 320 : 0, after: after });
   }
   var ANN_TEXT = 'Spring formal tickets are on sale until Fri, Mar 26. What I owe says how to pay for yours.';
@@ -1338,13 +1347,13 @@ window.SCR = (function () {
   // Phones: the menu drawer (Kingsley, 2026-12-09), the desktop sidebar's contents in a panel from the left. Its header carries the app's
   // name (the app bar shows only the mark), then Search, then every page by group with the current one marked, then the account items.
   function drawer(ctx, p) {
-    var cur = navKey(p.nav || ''), it = function (t) { return '<a href="#" class="nav-item' + (t[0] === cur ? ' cur' : '') + '" data-go="' + t[0] + '"' + (t[0] === cur ? ' aria-current="page"' : '') + '>' + I(t[2], 16) + '<span>' + t[1] + '</span>' + (t[3] ? U.counter(t[3]) : '') + '</a>'; };
+    var cur = navKey(p.nav || ''), it = function (t, c) { if (t[4]) return navTree(t, cur, it); c = typeof c === 'string' ? c : cur; return '<a href="#" class="nav-item' + (t[0] === c ? ' cur' : '') + '" data-go="' + t[0] + '"' + (t[0] === c ? ' aria-current="page"' : '') + '>' + I(t[2], 16) + '<span>' + t[1] + '</span>' + (t[3] ? U.counter(t[3]) : '') + '</a>'; };
     var grp = function (h, list) { return list.length ? '<div class="sb-group">' + (h ? '<div class="gh">' + h + '</div>' : '') + list.map(it).join('') + '</div>' : ''; };
     var body = p.sys ? grp('', p.sysNav || SYS_NAV) : grp('', memberNav(ctx)) + grp('Chapter', chapterNav(ctx)) + (showOfficer(ctx) ? grp('Officer', officerNav(ctx)) : '') + (showAdmin(ctx) ? grp('Admin', adminNav(ctx)) : '') +
       grp('Links', D.links.map(function (l, i) { return ['link' + i, l, 'external-link']; }));
     var foot = '<div class="sb-group">' + (p.sysFoot || [['settings', 'Settings', 'settings'], ['help', 'Help', 'circle-help'], ['bug', 'Report a bug', 'bug'], ['signin', 'Sign out', 'log-out']]).map(it).join('') + '</div>';
     return '<div class="backdrop" data-act="close-overlay"></div><div class="sheet left drawer open-in" role="dialog" aria-modal="true" aria-label="Menu"><div class="dr-h"><a class="home" href="#" data-go="' + (p.sys ? (p.sysHome || 'system') : 'home') + '">' + (p.mark ? p.mark(28) : U.mark(28)) + '<span class="appname">' + esc(p.appName || D.chapter.app) + '</span></a>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Close menu', act: 'close-overlay' }) + '</div>' +
-      '<div class="dlg-b"><button type="button" class="more-search" data-act="search">' + I('search', 16) + '<span>Search</span></button>' + body + '<div class="menu-div"></div>' + foot + '</div></div>';
+      '<div class="dlg-b">' + (p.sys ? '' : '<button type="button" class="more-search" data-act="search">' + I('search', 16) + '<span>Search</span></button>') + body + '<div class="menu-div"></div>' + foot + '</div></div>';
   }
 
   S.placeholder = function (ctx, st) {
@@ -1400,7 +1409,7 @@ window.SCR = (function () {
     var box;
     if (isD(ctx)) {
       box = U.box({ head: '<h2 class="t-section">Attendance</h2>' + U.counter(rows.length) + (wait ? '' : '<span class="t-small muted">' + undecided + ' to decide</span>'), aside: approveAll,
-        body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Member</th><th>What happened</th><th>Credit</th><th>Decision</th><th style="width:48px"><span style="position:absolute;width:1px;height:1px;overflow:hidden">Actions</span></th></tr></thead><tbody>' + rows.map(function (r) { var i = r.i;
+        body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Member</th><th>Sign-up and check-in</th><th>Credit</th><th>Decision</th><th style="width:48px"><span style="position:absolute;width:1px;height:1px;overflow:hidden">Actions</span></th></tr></thead><tbody>' + rows.map(function (r) { var i = r.i;
           return '<tr><td><span class="who">' + U.av(r.m, 24) + (XC[r.a.id] ? '<span class="xc-who"><span class="strong nw">' + esc(U.name(r.m)) + '</span>' + xc(r) + '</span>' : '<span class="strong nw">' + esc(U.name(r.m)) + you(r) + '</span>') + '</span></td><td class="t-small muted">' + (r.a.photo ? '<span class="cl-what">' + photoB(r) + esc(r.a.what) + '</span>' : what(r)) + '</td><td class="nw">' + (r.a.changed ? '<span style="color:var(--attention-fg)">' + esc(r.a.changed) + '</span>' : esc(e.credit.join(', '))) + '</td><td>' + dec(r, { act: 'decide' + i, aria: 'Decision for ' + U.name(r.m), style: 'width:300px' }) + '</td><td>' + more(r, { size: 'md' }) + '</td></tr>';
         }).join('') + '</tbody></table></div>' });
     } else if (ctx.size === 'tablet') {

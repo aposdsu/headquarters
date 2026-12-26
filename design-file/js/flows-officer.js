@@ -39,7 +39,7 @@
         { label: 'An upcoming event has it as its main requirement', from: 'fe', act: 'Taps <b>Delete requirement…</b>', steps: [
           st('req-form-edit', { overlay: 'deleteblocked' }, 'Delete blocked', 'Those events need another main requirement first. Delete stays off.', null, null, D)] }
       ] },
-    { page: 'Officer work', id: 'off-req-pct', title: 'How percentage requirements show', who: ['Admin', 'Member'], ref: 'Requirements, credit and tasks › Percentage targets and the “so far” view',
+    { page: 'Officer work', id: 'off-req-pct', title: 'Percentage display', who: ['Admin', 'Member'], ref: 'Requirements, credit and tasks › Percentage targets and the “so far” view',
       intro: 'A chapter setting decides whether members see a percentage requirement over the whole term or as attended so far. The bar fills the same way in both.',
       lanes: [
         { label: 'Including events to come (the default)', steps: [
@@ -110,9 +110,9 @@
         { label: 'They tick it off (the usual way)', steps: [
           st('requirements', { tab: 'tasks' }, 'Manage requirements › Tasks', 'The tasks they set or approve.', 'Taps <b>New task</b>', 'New task', D),
           st('task-new', {}, 'New task', 'Title, term, due date, who it’s for, how it’s done.', 'Taps <b>Create task</b>', 'Create task', W({ id: 'tn', full: true })),
-          st('task', { officer: true }, 'The task', 'Officers see Who’s done and Edit task.', null, null, D)] },
+          st('task', { officer: true }, 'The task', 'Officers see Completion and Edit task.', null, null, D)] },
         { label: 'A form', from: 'tn', act: 'Chooses <b>A form</b>', steps: [
-          st('task-new', { how: 'form' }, 'Who approves', 'Starts on the person making the task.', 'Taps <b>Next: build the form</b>', 'Next: build the form', W({ full: true })),
+          st('task-new', { how: 'form' }, 'Approver', 'Starts on the person making the task.', 'Taps <b>Next: build the form</b>', 'Next: build the form', W({ full: true })),
           st('form-editor', { title: 'Read the chapter bylaws' }, 'The form editor', 'The task’s own questions: has the member read the bylaws, and anything to explain. See “Building a task’s form”.', null, null, D)] },
         { label: 'Something’s missing', from: 'tn', act: 'Taps <b>Create task</b>', steps: [st('task-new', { errors: true }, 'Three problems', 'Title, due date and who it’s for.', null, null, D)] }
       ] },
@@ -127,12 +127,12 @@
         { label: 'A file upload question', steps: [st('form-editor', { mode: 'file' }, 'When files are deleted', 'At the end of the form: after they’re approved (to start), or when the task closes.', null, null, W({ full: true }))] },
         { label: 'Members have already answered', steps: [st('form-editor', { mode: 'answered' }, 'Already answered', 'Changing a question changes it for them too.', null, null, D)] }
       ] },
-    { page: 'Officer work', id: 'off-task-manage', title: 'Who’s done, editing and deleting a task', who: ['Officer who manages the task'], ref: 'Requirements, credit and tasks › Who’s done; The task form; Forms for tasks › Approving',
-      intro: 'Who’s done is filtered by its tabs. A form task’s rows open the submission. Changing who a task is for, or deleting it, asks first.',
+    { page: 'Officer work', id: 'off-task-manage', title: 'Completion, editing and deleting a task', who: ['Officer who manages the task'], ref: 'Requirements, credit and tasks › Completion; The task form; Forms for tasks › Approving',
+      intro: 'Completion is filtered by its tabs. A form task’s rows open the submission. Changing who a task is for, or deleting it, asks first.',
       lanes: [
-        { label: 'Who’s done', steps: [
+        { label: 'Completion', steps: [
           st('requirements', { tab: 'tasks' }, 'Manage requirements › Tasks', 'Each row counts who’s done.', 'Taps the task', 'Sign the risk waiver', D),
-          st('task-members', {}, 'Who’s done', 'All, Done, Waiting for approval, Overdue.', 'Taps <b>Overdue</b>', 'Overdue 3', W({ id: 'wd' })),
+          st('task-members', {}, 'Completion', 'All, Done, Waiting for approval, Overdue.', 'Taps <b>Overdue</b>', 'Overdue 3', W({ id: 'wd' })),
           st('task-members', { tab: 'overdue' }, 'Overdue', null, 'Taps <b>Download CSV</b>', 'Download CSV', D),
           st('task-members', { tab: 'overdue', toast: T('Downloaded sign-the-risk-waiver-overdue-2027-03-15.csv.') }, 'Downloaded', 'Only what’s shown, tab and search applied.', null, null, D)] },
         { label: 'A form waiting for approval', from: 'wd', act: 'Opens Ryan Cooper’s waiting row', steps: [
@@ -193,7 +193,7 @@
         { label: 'Some rows fail', from: 'ru', act: 'Taps <b>Save changes</b>', steps: [st('members', { qBounce: true, edit: '1', chg: 'gl.email', failed: true }, '1 row wasn’t saved', 'Drawn with other rows. The rest save. The failed row keeps its edits.', 'Taps the line, fixes the cell', 'Grace Liu: enter', W({ next: 'Saves again' }))] },
         { label: 'Leaving with changes', from: 'ru', act: 'Taps another page', steps: [st('members', { edit: '1', chg: 'nw.phone', overlay: 'leave' }, 'Leave without saving?', 'Stay keeps the changes.', null, null, D)] },
         { label: 'On a phone', from: 'mt', act: 'Taps a row’s <b>…</b>, then <b>Edit details</b>', steps: [st('members', { overlay: 'editdet', who: 'nw' }, 'Edit Noah Williams', 'Every editable column stacked, bouncing fields first.', null, null, { size: 'phone' })] },
-        { label: 'What PNMs see', act: 'Taps <b>What PNMs see</b>', steps: [st('members', { overlay: 'pnm' }, 'What PNMs see', 'Families, and lines, bigs and littles: hidden from PNMs to start.', 'Turns on <b>Families</b>', null, D), st('members', { overlay: 'pnm', pnmFam: '1', toast: 'PNMs now see families.' }, 'Families shown', 'Saves as it’s flipped.', null, null, D)] }
+        { label: 'PNM visibility', act: 'Taps <b>PNM visibility</b>', steps: [st('members', { overlay: 'pnm' }, 'PNM visibility', 'Families, and lines, bigs and littles: hidden from PNMs to start.', 'Turns on <b>Families</b>', null, D), st('members', { overlay: 'pnm', pnmFam: '1', toast: 'PNMs now see families.' }, 'Families shown', 'Saves as it’s flipped.', null, null, D)] }
       ] },
     { page: 'Officer work', id: 'off-stages', title: 'Setting the graduation order', who: ['Admin'], ref: 'Members and access › Graduation order',
       intro: 'The order Graduate members moves people along, one status at a time. Types left out still exist; they’re just not in the order.',
@@ -201,7 +201,7 @@
         { label: 'Adding an account type', steps: [
           st('stages', {}, 'Settings › Account types', 'Graduation order, under the table.', 'Taps <b>Add an account type</b>', 'Add an account type', W({ full: true })),
           st('stages', { menu: true }, 'Types not in the order', null, 'Picks one. It saves at once', null, W({ full: true, next: 'Saved' }))] },
-        { label: 'Where the order shows: the officer table', steps: [st('members', { sort: 'status', dir: 'asc' }, 'Sorted by Status', 'In the order of the Account types table, alumni last. While editing, the Status select lists the types in the graduation order.', null, null, D)] }
+        { label: 'Sort order in the officer table', steps: [st('members', { sort: 'status', dir: 'asc' }, 'Sorted by Status', 'In the order of the Account types table, alumni last. While editing, the Status select lists the types in the graduation order.', null, null, D)] }
       ] },
     { page: 'Officer work', id: 'off-graduate', title: 'Graduating members', who: ['Officer with “manage members”'], ref: 'Members and access › Graduate members',
       intro: 'Each selected member moves to the next status in the graduation order, for this term or a later one. Earlier terms don’t change.',
