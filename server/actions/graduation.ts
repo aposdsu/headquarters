@@ -28,11 +28,11 @@ async function goneFrom(tx: Database, ids: string[]): Promise<string> {
     .from(accountTypes)
     .where(inArray(accountTypes.id, ids));
   const names = ids.flatMap((id) => rows.find((r) => r.id === id)?.name ?? []);
-  if (!names.length) return "This account type isn't in HQ anymore.";
+  if (!names.length) return "This account type was removed.";
   const listed = new Intl.ListFormat("en-US").format(names);
   return names.length === 1
-    ? `${listed} isn't in HQ anymore. Take it out of the order, then save again.`
-    : `${listed} aren't in HQ anymore. Take them out of the order, then save again.`;
+    ? `${listed} was removed. Take it out of the order, then save again.`
+    : `${listed} were removed. Take them out of the order, then save again.`;
 }
 
 /** Replaces the whole order. */

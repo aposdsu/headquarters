@@ -566,7 +566,7 @@ test("Confirm Treasurer and President keep the picks and say why when the permis
 // ---- The graduation order --------------------------------------------------------
 
 const TYPES = "/settings/chapter/account-types";
-const REFUSED = /Couldn't save|isn't in HQ anymore/;
+const REFUSED = /Couldn't save|was removed/;
 
 /** The order as the Graduation order box lists it. */
 const listed = async (page: Page) =>
@@ -1162,13 +1162,13 @@ test("Confirm a graduation order with account types deleted meanwhile keeps what
   await remove(third.id);
   await pressRenewing(page, save(page));
   await refused(
-    `${third.name} isn't in HQ anymore. Take it out of the order, then save again.`,
+    `${third.name} was removed. Take it out of the order, then save again.`,
   );
 
   await remove(second.id);
   await click(save(page));
   await refused(
-    `${second.name} and ${third.name} aren't in HQ anymore. Take them out of the order, then save again.`,
+    `${second.name} and ${third.name} were removed. Take them out of the order, then save again.`,
   );
   expect(
     await sql(

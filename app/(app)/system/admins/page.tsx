@@ -1,4 +1,5 @@
 import { TYPE } from "@/components/ui/type";
+import { bySystemAdmin } from "@/lib/system-admin-name";
 import { cn } from "@/lib/utils";
 import { connection } from "next/server";
 import { getChapterSettings } from "@/server/chapter-settings";
@@ -106,7 +107,7 @@ export default async function AdminsPage() {
           memberId: a.memberId,
           name: a.name,
           initials: a.initials,
-          meta: `Admin since ${formatChapterTime(a.addedAt, timeZone, "MMM d")} · Added by ${a.addedBy?.name ?? "System admin"}`,
+          meta: `Admin since ${formatChapterTime(a.addedAt, timeZone, "MMM d")} · Added by ${a.addedBy?.name ?? bySystemAdmin(a.addedBySystemAdmin)}`,
         }))}
         last={can.size === 1 && ids.has([...can][0]) ? [...can][0] : null}
         remove={dropAdmin}

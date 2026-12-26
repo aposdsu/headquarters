@@ -241,9 +241,7 @@ export function TransitionTask({
     ? null
     : mine.by?.id === memberId
       ? `You ticked it off.${waitingFor.done ? "" : ` ${waitingFor.text}.`}`
-      : // Placeholder copy, not yet worded by the designer: someone else on
-        // their side ticked it.
-        `${sideLine(h, side, timeZone).text}.${waitingFor.done ? "" : ` ${waitingFor.text}.`}`;
+      : `${sideLine(h, side, timeZone).text}.${waitingFor.done ? "" : ` ${waitingFor.text}.`}`;
 
   const facts = [
     ...h.people.outgoing.map((p) => ["Outgoing", p.name]),

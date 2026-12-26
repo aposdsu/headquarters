@@ -67,3 +67,10 @@ export function saved(
     () => false,
   );
 }
+
+/** What a failed save says: what couldn't be done, and what to try. */
+export function couldnt(what: string, error: unknown) {
+  return noAnswer(error)
+    ? `Couldn't ${what}. Check your connection and try again.`
+    : `Couldn't ${what}. Try again.`;
+}

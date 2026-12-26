@@ -5,7 +5,6 @@ import { SkeletonRows } from "@/components/ui/skeleton";
 // the page keeps the name it has when the person can't open it.
 export default function SubmissionLoading() {
   return (
-    // Placeholder copy, not yet worded by the designer.
     <Page title="Answers" width="list">
       <div
         aria-busy

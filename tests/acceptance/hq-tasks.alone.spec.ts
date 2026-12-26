@@ -68,7 +68,7 @@ test("Confirm an officer chooses who gets the Close task, it's saved, and the ta
 
     await closerPage.reload();
     await expect(closeRow).toContainText(
-      "Added by HQ · Ticks off when it's closed",
+      "Added by the app · Ticks off when it's closed",
     );
     await expect(closeRow).not.toContainText("Someone else then approves it.");
 
@@ -81,7 +81,7 @@ test("Confirm an officer chooses who gets the Close task, it's saved, and the ta
       });
     await closerPage.reload();
     await expect(closeRow).toContainText(
-      "Added by HQ · Ticks off when it's closed. Someone else then approves it.",
+      "Added by the app · Ticks off when it's closed. Someone else then approves it.",
     );
   } finally {
     await restore();

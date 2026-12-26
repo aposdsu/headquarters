@@ -1,6 +1,5 @@
 // Ticking tasks off, the task form, Sort and Who's done need JavaScript, so
 // say so instead of letting a tick or a save do nothing.
-// Placeholder copy, after Manage requirements' notice.
 export function NeedsJavaScript() {
   return (
     <noscript>

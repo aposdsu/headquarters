@@ -344,7 +344,17 @@ export function CodeStep(props: CodeStepProps) {
     open.current = mode;
     focusCode(input);
   }, [mode]);
-  return <WayIn key={mode} {...props} input={input} />;
+  // The step allows 5 wrong codes in all, whichever way in they were typed.
+  const [wrongCodes, setWrongCodes] = useState(0);
+  return (
+    <WayIn
+      key={mode}
+      {...props}
+      input={input}
+      wrongCodes={wrongCodes}
+      setWrongCodes={setWrongCodes}
+    />
+  );
 }
 
 /** One way in. Emailed codes go out when that way is chosen. */
@@ -357,7 +367,13 @@ function WayIn({
   onExpired,
   onEmailed,
   input,
-}: CodeStepProps & { input: CodeInput }) {
+  wrongCodes,
+  setWrongCodes,
+}: CodeStepProps & {
+  input: CodeInput;
+  wrongCodes: number;
+  setWrongCodes: (count: number) => void;
+}) {
   const base = useContext(AuthPath);
   const [code, setCode] = useState("");
   const [error, setError] = useState<string>();
@@ -420,6 +436,11 @@ function WayIn({
     onFlash(result.flash);
     if (result.codeExpired) setError(EXPIRED_EMAILED);
     if (result.wrong) {
+      setWrongCodes(wrongCodes + 1);
+      if (mode !== "email" && wrongCodes + 1 >= 5) {
+        onExpired(TRIES_USED_UP);
+        return;
+      }
       setError(wrongCodeText(mode));
       setCode("");
     }

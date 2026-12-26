@@ -86,7 +86,7 @@ export type AuditEntry = {
   at: Date;
   actorMemberId: string | null;
   actorKind: ActorKind;
-  /** Which system admin made it, by email, when one did and it says. */
+  /** Which system admin made it, by their name then, when one did and it says. */
   actorName: string | null;
   summary: string;
   recordType: string;

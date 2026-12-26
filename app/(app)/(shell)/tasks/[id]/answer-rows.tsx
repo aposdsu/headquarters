@@ -16,7 +16,6 @@ import {
 // then the answer under it. The same rows show answers that were sent and
 // ones that only this device has.
 
-// Placeholder copy, not yet worded by the designer.
 export const NO_ANSWER = "No answer";
 
 /** The questions to list: a question in a section the answers skipped was never asked. */
