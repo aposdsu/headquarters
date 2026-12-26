@@ -13,7 +13,7 @@ import { TYPE } from "@/components/ui/type";
 import { money, moneyText, readMoney } from "@/lib/money";
 import { useRefusedField } from "@/components/use-refused-field";
 import { addDays, dayDate } from "@/lib/term-dates";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, couldnt } from "@/lib/utils";
 import { Affected } from "../../groups/parts";
 import { FormButtons } from "../../members/form-buttons";
 import { setLateFees } from "../actions";
@@ -23,7 +23,6 @@ import { Confirm } from "../dialogs";
 // amount), then the amount and grace period. Turning them on asks first,
 // since it changes what members owe; turning them off doesn't.
 
-// Placeholder copy, not yet worded by the designer.
 const GRACE_ERROR = "Enter a number of days from 0 to 365, like 7.";
 
 export const LateFeesForm = startsAfresh(OpenLateFeesForm);
@@ -119,9 +118,8 @@ function OpenLateFeesForm({
         amount: result.fieldErrors.amount?.[0],
         graceDays: result.fieldErrors.graceDays?.[0],
       });
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save the late fees. Try again.");
+    } catch (error) {
+      toast.error(couldnt("save the late fees", error));
     }
     setSaving(false);
   }
@@ -161,7 +159,7 @@ function OpenLateFeesForm({
           <Field
             id="late-fee-grace"
             label="Grace period"
-            hint="HQ adds the fee the day after the grace period ends."
+            hint="The app adds the fee the day after the grace period ends."
             error={errors.graceDays}
           >
             {(props) => (
@@ -229,8 +227,7 @@ function OpenLateFeesForm({
       >
         {dues && !ended && feeOn
           ? `From ${dayDate(feeOn)}, anyone who still owes ${dues.name} dues gets a ${fee} late fee.`
-          : // Placeholder copy, not yet worded by the designer.
-            `From the next dues on, anyone who still owes them after the grace period gets a ${fee} late fee.`}
+          : `From the next dues on, anyone who still owes them after the grace period gets a ${fee} late fee.`}
       </Confirm>
     </form>
   );

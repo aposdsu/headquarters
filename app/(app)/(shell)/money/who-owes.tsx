@@ -258,7 +258,6 @@ export function WhoOwes({
                     value={status || "all"}
                     onChange={(v) => setStatus(v === "all" ? "" : v)}
                     options={[
-                      // Placeholder copy, not yet worded by the designer.
                       { value: "all", label: "Any status" },
                       ...statuses.map(([id, name]) => ({
                         value: id,
@@ -333,13 +332,12 @@ export function WhoOwes({
                 </>
               ) : show === "owe" ? (
                 onlyTerm ? (
-                  // Placeholder copy, not yet worded by the designer.
-                  `Nobody still owes anything from ${termName}.`
+                  `No one still owes anything from ${termName}.`
                 ) : (
-                  "Nobody owes anything."
+                  "No one owes anything."
                 )
               ) : show === "paid" ? (
-                "Nobody has paid up yet."
+                "No one has paid up yet."
               ) : (
                 "No dues or fees this term yet."
               )}

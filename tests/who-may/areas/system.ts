@@ -168,9 +168,12 @@ const setUpLink: Line = {
     }),
   input: () => SETUP_TOKEN,
   call: async (_w, _asker, token) => {
-    const { setPassword } =
-      await import("@/app/system/set-up/[token]/actions.ts");
-    return setPassword(token as string, "a-long-made-up-password");
+    const { setUp } = await import("@/app/system/set-up/[token]/actions.ts");
+    return setUp(token as string, {
+      firstName: "Jamie",
+      lastName: "Ross",
+      password: "a-long-made-up-password",
+    });
   },
   allowed: ["signed-out"],
   refused: [{ as: "plain", input: () => `${SETUP_TOKEN}x` }],
@@ -191,7 +194,11 @@ export default {
     () => ({ id: OTHER_SYSTEM_ADMIN }),
     { given: systemAdmins, saysYes: okAnswer },
   ),
-  "/system/set-up/[token]/actions.setPassword": setUpLink,
+  "/system/set-up/[token]/actions.setUp": setUpLink,
+  "/system/your-name/actions.saveYourName": systemAdmin(
+    () => ({ firstName: "Jamie", lastName: "Ross" }),
+    { given: systemAdmins, saysYes: okAnswer },
+  ),
   "/system/admins/actions.dropAdmin": systemAdmin(about("other"), {
     given: (w) =>
       w.db.insert(w.tables.admins).values({ memberId: w.people.other }),

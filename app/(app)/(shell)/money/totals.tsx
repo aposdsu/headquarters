@@ -271,7 +271,6 @@ export function OwesTotalsBoxes({
 }) {
   const beyond = [
     { name: "Earlier terms", cents: t.earlierCents },
-    // Placeholder copy, not yet worded by the designer.
     { name: "Later terms", cents: t.laterCents },
     { name: "Store orders", cents: t.storeCents },
   ].filter((r) => r.cents > 0);

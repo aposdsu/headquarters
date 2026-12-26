@@ -71,6 +71,10 @@ async function bigChat(count: number) {
 
 it("reads about one row for each message it goes through, and stops at 50 found", async () => {
   const { chatId, tab } = await bigChat(25_000);
+  // The chapter checks its connections every two minutes by an alarm, which writes two
+  // rows (the one done and the next noted). One falling inside the window is not the
+  // search's doing, so there is none while it is measured.
+  await inObject(({ storage }) => storage.deleteAlarm());
 
   const all = await costOf(() => found(tab, chatId, "zebrawood"));
   expect(all.read).toBeGreaterThan(20_000);

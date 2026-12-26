@@ -24,10 +24,10 @@ const SET_UP = "Set up"; // placeholder
 const ADD_HEADING = "Add a system admin"; // placeholder
 const COPY_LINK = "Copy link"; // placeholder
 const LINK_LINE = /Send this link to them\. It works once, until .+\./; // placeholder
-const SET_PASSWORD_HEADING = "Set your password"; // placeholder
-const SET_PASSWORD_BUTTON = "Set password"; // placeholder
+const SET_PASSWORD_HEADING = "Set up your account";
+const SET_PASSWORD_BUTTON = "Set up account";
 const EXPIRED =
-  "This link has expired or was already used. Ask another system admin for a new one."; // placeholder
+  "This setup link has expired or was already used. Ask the system admin who added you for a new one.";
 const PASSWORD = "a-long-made-up-password-for-tests";
 
 function base32Decode(text: string): Buffer {
@@ -138,6 +138,8 @@ test("Confirm adding a system admin shows a setup link that the new person uses 
     await expect(
       theirs.getByRole("heading", { name: SET_PASSWORD_HEADING }),
     ).toBeVisible();
+    await theirs.getByLabel("First name").fill("Nia");
+    await theirs.getByLabel("Last name").fill("Setup");
     await theirs.getByLabel("New password", { exact: true }).fill(PASSWORD);
     await theirs.getByLabel("Confirm new password").fill(PASSWORD);
     await click(theirs.getByRole("button", { name: SET_PASSWORD_BUTTON }));
@@ -222,6 +224,7 @@ test("Confirm Remove asks first, removes the system admin and ends their session
     );
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(other.fullName!);
     await shot(page, testInfo, "remove-asks");
     await click(dialog.getByRole("button", { name: "Remove" }));
     await expect(dialog).toBeHidden({ timeout: 20_000 });
@@ -258,6 +261,7 @@ test("Confirm Reset asks first, signs the system admin out everywhere and shows 
     );
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(other.fullName!);
     await click(dialog.getByRole("button", { name: "Reset" }));
     await expect(page.getByText(LINK_LINE)).toBeVisible();
     await expect(rowFor(page, other.email)).toContainText(NOT_SET_UP);

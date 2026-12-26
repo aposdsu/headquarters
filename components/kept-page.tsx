@@ -130,7 +130,7 @@ const saysWhy = () =>
 
 /**
  * What happened to the page while it was kept, at the top of its form. `thing`
- * is what the page edits, as in "This requirement isn't in HQ anymore." A
+ * is what the page edits, as in "This requirement was removed." A
  * settings page edits nothing that can be deleted, so it has none. `replaces`
  * is false for a form that saves only what was changed on it.
  *
@@ -197,7 +197,7 @@ export function KeptNotice({
   if (!notice || (notice === "deleted" && !thing)) return null;
   const words = {
     changed: `This has changed since you opened it.${replaces ? " If you save, your version replaces theirs." : ""}`,
-    deleted: `This ${thing} isn't in HQ anymore.`,
+    deleted: `This ${thing} was removed.`,
     "not-allowed": "You don't have permission to do that.",
   }[notice];
   return (

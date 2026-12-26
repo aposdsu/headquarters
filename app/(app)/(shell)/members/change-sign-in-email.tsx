@@ -20,7 +20,7 @@ import { useMarkEmailWorking } from "./mark-email-working";
 
 // An officer changing a member's sign-in email, from the "…" menu on their
 // profile and from Edit profile. Nothing switches until the member opens the
-// link HQ sends to the new address.
+// link sent to the new address.
 
 export type SignInEmail = {
   /** The address they sign in with now. */
@@ -248,8 +248,8 @@ export function ChangeSignInEmailDialog({
             <Flash variant="attention">
               <p>
                 {firstName} signs in with Google. When {firstName} opens the
-                link, HQ disconnects Google sign-in first, because a connected
-                Google account must use the HQ email.
+                link, Google sign-in is disconnected first, because a connected
+                Google account must use the sign-in email.
               </p>
               <p className={cn("text-fg-muted", TYPE.small)}>
                 {firstName} can connect a Google account with the new address

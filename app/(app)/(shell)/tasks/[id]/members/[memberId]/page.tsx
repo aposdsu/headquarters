@@ -35,7 +35,6 @@ export default async function SubmissionPage({
   const access = await getRequestAccess();
   if (!access || !can(access, "approve-form-answers")) {
     return (
-      // Placeholder copy, not yet worded by the designer.
       <Page title="Answers" width="list">
         <NoPermission />
       </Page>
@@ -113,13 +112,11 @@ export default async function SubmissionPage({
         }
         main={
           sent.accountDeleted ? (
-            // Placeholder copy, not yet worded by the designer.
             <p className="rounded-md border border-border-default bg-canvas px-4 py-3 text-fg-muted">
               Their answers were deleted with their account.
             </p>
           ) : (
             <AnswersBox
-              // Placeholder copy, not yet worded by the designer.
               title="Answers"
               sections={form.sections}
               questions={form.questions}

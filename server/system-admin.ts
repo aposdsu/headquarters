@@ -5,6 +5,11 @@ import {
   getSessionFromCtx,
   isAPIError,
 } from "better-auth/api";
+import {
+  hasName,
+  systemAdminInitials,
+  systemAdminName,
+} from "../lib/system-admin-name.ts";
 import type { Database } from "./db/index.ts";
 import {
   systemAdmins,
@@ -68,6 +73,17 @@ export type SystemAdminVisit = {
   /** The signed-in system admin's id and email. */
   id?: string;
   email?: string;
+  /**
+   * How they're named: their first and last name, or their email until they
+   * give one. Their changes are recorded under it.
+   */
+  name?: string;
+  initials?: string;
+  /** Whether they've given their name yet; they're asked once if not. */
+  named?: boolean;
+  /** The name as they gave it, for them to change. */
+  firstName?: string | null;
+  lastName?: string | null;
 };
 
 /**
@@ -87,6 +103,8 @@ export async function systemAdminVisit(
   const [admin] = await db
     .select({
       email: systemAdmins.email,
+      firstName: systemAdmins.firstName,
+      lastName: systemAdmins.lastName,
       twoFactorEnabled: systemAdmins.twoFactorEnabled,
     })
     .from(systemAdmins)
@@ -96,6 +114,11 @@ export async function systemAdminVisit(
     status: admin.twoFactorEnabled ? "ready" : "setup",
     id: session.user.id,
     email: admin.email,
+    name: systemAdminName(admin),
+    initials: systemAdminInitials(admin),
+    named: hasName(admin),
+    firstName: admin.firstName,
+    lastName: admin.lastName,
   };
 }
 

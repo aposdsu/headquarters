@@ -593,7 +593,7 @@
       : closed ? '<p class="measure">Write a paragraph about the service project that meant the most to you this term.</p>'
       : '<p class="measure">Read the chapter bylaws before the retreat. They’re in <a href="#" data-go="files">Shared files</a>, under Chapter documents. Bring one question to the retreat.</p>';
     var note = '';
-    if (kind === 'auto') note = '<div>' + U.flash('info', done ? 'Your dues are paid, so HQ ticked this off.' : 'This ticks itself off once your dues are paid in full.', '<a href="#" data-go="owe">What I owe</a>') + '</div>';
+    if (kind === 'auto') note = '<div>' + U.flash('info', done ? 'Your dues are paid, so the app ticked this off.' : 'This ticks itself off once your dues are paid in full.', '<a href="#" data-go="owe">What I owe</a>') + '</div>';
     if (done && kind !== 'auto') note = '<p class="t-small muted" style="margin-top:16px">You marked it done on Wed, Mar 10.</p>';
     if (closed) note = '<p class="t-small muted" style="margin-top:16px">This task closed on Fri, Dec 18, so it can’t be changed.</p>';
     var green = null;
@@ -602,7 +602,7 @@
     // The dues task follows the term's dues: Completion alone, and in Edit task's place a line saying so (DESIGN.md › A task).
     var auto = kind === 'auto';
     var offBtns = function (v, full) { return officer ? U.btn('Completion', { v: v, icon: 'users', size: bsz(ctx), go: auto ? 'task-members-dues' : 'task-members', full: full }) + (auto ? '' : U.btn('Edit task', { v: v, icon: 'pencil', size: bsz(ctx), go: 'task-edit', full: full })) : ''; };
-    var offLine = officer && auto ? '<p class="t-small muted" style="margin-top:8px">HQ keeps this task in step with Spring 2027 dues.<br><a href="#" data-go="money">Dues and fees</a></p>' : '';
+    var offLine = officer && auto ? '<p class="t-small muted" style="margin-top:8px">The app keeps this task in step with Spring 2027 dues.<br><a href="#" data-go="money">Dues and fees</a></p>' : '';
     if (isD(ctx)) {
       var side = (green ? green('lg') : '') + offBtns('invisible', true) + offLine;
       return { nav: 'tasks', back: 'Requirements', body: side ? '<div class="detail"><div>' + top + instr + note + '</div><div class="side">' + side + '</div></div>' : '<div>' + top + instr + note + '</div>', toast: st.toast }; // one page width: no 720px column

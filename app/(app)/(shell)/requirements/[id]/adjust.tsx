@@ -12,7 +12,7 @@ import { Field, fieldClass } from "@/components/ui/field";
 import { Counter } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
 import { readAmount } from "@/lib/targets";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, couldnt } from "@/lib/utils";
 import type { Kind } from "@/server/requirements";
 import { adjust, unadjust } from "../actions";
 import { amountFigure, amountText } from "../figures";
@@ -23,7 +23,6 @@ import type { Adjustment, AdjustMember } from "./adjustments";
 // set requirements only.
 
 const REASON_ERROR = 'Say why, like "Studying abroad until April".';
-// Placeholder copy, not yet worded by the designer.
 const MEMBER_ERROR = "Choose a member.";
 
 type Errors = { member?: string; amount?: string; reason?: string };
@@ -141,9 +140,8 @@ export function AdjustDialog({
         amount: result.fieldErrors.amount?.[0],
         reason: result.fieldErrors.reason?.[0],
       });
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save the adjustment. Try again.");
+    } catch (error) {
+      toast.error(couldnt("save the adjustment", error));
     }
     setSaving(false);
   }
@@ -158,15 +156,13 @@ export function AdjustDialog({
       if (!result.ok) throw new Error(result.error);
       toast.success(
         who.base === null
-          ? // Placeholder copy, not yet worded by the designer.
-            `Adjustment removed. ${who.name} doesn't owe ${requirement.name}.`
+          ? `Adjustment removed. ${who.name} doesn't owe ${requirement.name}.`
           : `Adjustment removed. ${who.name} owes ${amountFigure(kind, who.base)} again.`,
       );
       setRemoving(false);
       close();
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't remove the adjustment. Try again.");
+    } catch (error) {
+      toast.error(couldnt("remove the adjustment", error));
       setRemoving(false);
     }
   }
@@ -232,7 +228,6 @@ export function AdjustDialog({
                   value={picked}
                   onChange={pick}
                   label="Member"
-                  // Placeholder copy, not yet worded by the designer.
                   title="Choose a member"
                   error={errors.member}
                 />

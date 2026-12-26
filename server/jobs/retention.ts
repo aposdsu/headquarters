@@ -1,10 +1,10 @@
 import { and, inArray, lt } from "drizzle-orm";
-import { subDays } from "date-fns";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { outbox } from "../db/schema.ts";
 
-const KEEP_DAYS = 30;
+/** Thirty days to the millisecond, whatever the machine's time zone and clocks going forward or back. */
+const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
  * Deletes the jobs that sent a notification's email or push, 30 days after they
@@ -31,7 +31,7 @@ export async function deleteFinishedDeliveries(db: Database): Promise<void> {
     .where(
       and(
         inArray(outbox.kind, ["notification-email", "push"]),
-        lt(outbox.doneAt, subDays(now(), KEEP_DAYS)),
+        lt(outbox.doneAt, new Date(now().getTime() - KEEP_MS)),
       ),
     );
 }

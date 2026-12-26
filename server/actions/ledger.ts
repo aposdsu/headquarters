@@ -18,12 +18,9 @@ const FEATURE = "ledger";
 
 const entry = z.object({
   direction: z.enum(["in", "out"], { error: "Choose money in or money out." }),
-  // Placeholder copy, not yet worded by the designer.
   date: z.iso.date("Enter a date."),
   amount,
-  // Placeholder copy, not yet worded by the designer.
   category: z.string().trim().min(1, "Choose a category.").max(60),
-  // Placeholder copy, not yet worded by the designer.
   note: z.string().trim().min(1, "Say what it was for.").max(200),
   // The budget money out was spent from; left out or null, none.
   budgetId: z.uuid().nullish(),
@@ -44,7 +41,6 @@ const values = (input: Entry) => ({
 async function checkBudget(tx: Database, input: Entry) {
   if (!input.budgetId) return;
   if (input.direction !== "out") {
-    // Placeholder copy, not yet worded by the designer.
     throw new InvalidInput("budgetId", "Only money out can have a budget.");
   }
   const [found] = await tx

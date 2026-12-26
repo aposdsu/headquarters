@@ -93,7 +93,7 @@ const PRESSED: Partial<Record<NotificationAction, string>> = {
 
 /** Why "Mark as done" can't work for them anymore. */
 const GONE: Record<NotTickable, string> = {
-  deleted: "This task isn't in HQ anymore.",
+  deleted: "This task was removed.",
   "not-for-you": "This task isn't for you anymore.",
   closed: "This task has closed, so it can't be changed.",
   changed: "This task changed. Open it to see what's left to do.",

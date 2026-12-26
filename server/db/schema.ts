@@ -275,6 +275,11 @@ export const systemAdmins = pgTable(
     id: text("id").primaryKey(),
     // Better Auth asks for a name; it's the email, since nothing shows it.
     name: text("name").notNull(),
+    // The name shown for them, given at setup or asked once after signing in.
+    // Null for one from before names, and for one the recovery command made,
+    // until they give it; until then they show by email.
+    firstName: text("first_name"),
+    lastName: text("last_name"),
     email: text("email").notNull(),
     emailVerified: boolean("email_verified").notNull().default(false),
     image: text("image"),
@@ -694,6 +699,9 @@ export const admins = pgTable("admins", {
     .primaryKey()
     .references(() => members.id, { onDelete: "cascade" }),
   addedByMemberId: uuid("added_by_member_id").references(() => members.id),
+  // The system admin who added them, by name then: words, as the audit log
+  // keeps them. Null when a member added them, and on rows from before.
+  addedBySystemAdmin: text("added_by_system_admin"),
   addedAt: timestamp("added_at", { withTimezone: true })
     .notNull()
     .defaultNow()
@@ -744,9 +752,10 @@ export const auditLog = pgTable(
     // before this column; those with no member read as the system admin, as
     // they did then.
     actorKind: text("actor_kind", { enum: ACTOR_KINDS }),
-    // Which system admin, by their email then: words, not a link, so the entry
-    // still names them once they're removed. Null for everyone else, and on
-    // entries from when there was one system admin.
+    // Which system admin, by their name then (their email, before they gave
+    // one): words, not a link, so the entry still names them once they're
+    // removed or renamed. Null for everyone else, and on entries from when
+    // there was one system admin.
     actorName: text("actor_name"),
     action: text("action").notNull(),
     summary: text("summary").notNull(),

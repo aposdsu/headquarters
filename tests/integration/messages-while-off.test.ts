@@ -293,10 +293,7 @@ it("takes a deleted member's name out even when the service was down and the swi
 
   service.answerCalls("answer");
   await deliver();
-  expect(theirs()).toMatchObject({
-    name: "Former member",
-    gone: "account-deleted",
-  });
+  expect(theirs()).toBeUndefined();
   expect(service.held.member(b)).toBeNull();
 });
 
@@ -325,5 +322,5 @@ it("takes a deleted member's name out of the chats they were in, whatever the sw
   await deliver();
   expect(
     service.held.chat(direct)?.people.find((p) => p.memberId === b),
-  ).toMatchObject({ name: "Former member", gone: "account-deleted" });
+  ).toBeUndefined();
 });
