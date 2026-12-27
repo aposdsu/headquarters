@@ -19,7 +19,8 @@ import { click, needsDatabase, shot } from "./shell-helpers";
 import {
   ACCOUNT,
   PASSWORD,
-  SYSTEM_SETTINGS,
+  TWO_STEP,
+  expectSettingsSummary,
   configure,
   emailedCode,
   emailedCodeCount,
@@ -427,13 +428,7 @@ test("Confirm turning a setting Off asks first, nobody is asked for a code after
       const { backupCodes } = await setUpFromAccount(m);
 
       // Off, with someone who has it set up: HQ asks first.
-      await page.goto(SYSTEM_SETTINGS);
-      await click(
-        page
-          .getByRole("main")
-          .getByRole("link", { name: /Two-step sign-in/ })
-          .first(),
-      );
+      await page.goto(TWO_STEP);
       await choose(page, "For everyone", "Off");
       await choose(page, "For admins", "Off");
       await click(page.getByRole("button", { name: "Save changes" }));
@@ -454,8 +449,7 @@ test("Confirm turning a setting Off asks first, nobody is asked for a code after
       await shot(page, testInfo, "turn-off-confirmation");
       await click(dialog.getByRole("button", { name: "Turn it off" }));
       await expect(dialog).toBeHidden();
-      await page.goto(SYSTEM_SETTINGS);
-      await expect(page.getByText("Off for admins and members")).toBeVisible();
+      await expectSettingsSummary(page, "Off for admins and members");
 
       // Nobody is asked for a code, and the member's box is gone.
       await context.clearCookies();
@@ -466,13 +460,7 @@ test("Confirm turning a setting Off asks first, nobody is asked for a code after
       await context.clearCookies();
 
       // Turning it back on says those who set it up will be asked again.
-      await page.goto(SYSTEM_SETTINGS);
-      await click(
-        page
-          .getByRole("main")
-          .getByRole("link", { name: /Two-step sign-in/ })
-          .first(),
-      );
+      await page.goto(TWO_STEP);
       await choose(page, "For everyone", "Optional");
       await choose(page, "For admins", "Optional");
       await click(page.getByRole("button", { name: "Save changes" }));
@@ -581,13 +569,7 @@ test("Confirm requiring two-step sign-in for everyone warns who has to set it up
       await m.goto("/");
       await expectHome(m);
 
-      await page.goto(SYSTEM_SETTINGS);
-      await click(
-        page
-          .getByRole("main")
-          .getByRole("link", { name: /Two-step sign-in/ })
-          .first(),
-      );
+      await page.goto(TWO_STEP);
       await choose(page, "For everyone", "Required");
       await choose(page, "For admins", "Required");
       await click(page.getByRole("button", { name: "Save changes" }));
@@ -959,13 +941,7 @@ test("Confirm turning two-step sign-in off for members says admins are still ask
         await setUpFromAccount(m);
         await context.close();
 
-        await page.goto(SYSTEM_SETTINGS);
-        await click(
-          page
-            .getByRole("main")
-            .getByRole("link", { name: /Two-step sign-in/ })
-            .first(),
-        );
+        await page.goto(TWO_STEP);
         const dialog = page
           .getByRole("alertdialog")
           .or(page.getByRole("dialog"))
