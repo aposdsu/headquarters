@@ -65,11 +65,8 @@ const FEATURE = "dues";
 
 const DUE_DATE_ERROR = "Enter a due date.";
 const FUTURE_ERROR = "Enter today or an earlier date.";
-// Placeholder copy, not yet worded by the designer.
 const NAME_ERROR = "Say what it's for.";
-// Placeholder copy, not yet worded by the designer.
 const MEMBERS_ERROR = "Choose at least one member.";
-// Placeholder copy, not yet worded by the designer.
 const NO_TERM_ERROR = "Add a term first, in Settings › Terms.";
 
 /** The text typed in a money field, read as whole cents. */
@@ -123,7 +120,6 @@ async function deletedOf(
   return [...(await loadMemberNames(tx, [...gone])).values()];
 }
 
-// Placeholder copy, not yet worded by the designer.
 const nothingNew = (name: string) =>
   `${name}'s account was deleted, so nothing new can be charged to them.`;
 const noHigher = (name: string, cents: number) =>
@@ -876,7 +872,6 @@ export const putBackDues = defineAction({
   }),
 });
 
-// Placeholder copy, not yet worded by the designer.
 const GRACE_ERROR = "Enter a number of days from 0 to 365, like 7.";
 
 /**

@@ -24,7 +24,7 @@ import { Field, fieldClass } from "@/components/ui/field";
 import { Counter } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
 import { TABLET_UP, useMedia } from "@/lib/use-media";
-import { cn, saved, within15s } from "@/lib/utils";
+import { cn, saved, within15s, failedText } from "@/lib/utils";
 import type { getBlogSettings } from "@/server/blog/read";
 import {
   addCategory,
@@ -55,15 +55,12 @@ export function CategoriesBox({ categories }: { categories: Category[] }) {
     if (await saved(moveCategory({ categoryId: id, direction }))) {
       setFocus(`more-${id}`);
       toast.success("Moved.");
-    }
-    // Placeholder copy, not yet worded by the designer.
-    else toast.error("Couldn't move the category. Try again.");
+    } else toast.error("Couldn't move the category. Try again.");
     setBusy(false);
   }
 
   async function undo({ name, sortOrder }: Category) {
     if (await saved(addCategory({ name, sortOrder }))) return;
-    // Placeholder copy, not yet worded by the designer.
     toast.error("Couldn't put the category back. Try again.");
   }
 
@@ -79,9 +76,7 @@ export function CategoriesBox({ categories }: { categories: Category[] }) {
         );
       }
       setOpen(undefined);
-    }
-    // Placeholder copy, not yet worded by the designer.
-    else toast.error("Couldn't delete the category. Try again.");
+    } else toast.error("Couldn't delete the category. Try again.");
     setBusy(false);
   }
 
@@ -243,9 +238,8 @@ function NameDialog({
         result.error === "invalid-input" && result.fieldErrors.name?.[0];
       if (!problem) throw new Error(result.error);
       setError(problem);
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save the category. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't save the category."));
     }
     setBusy(false);
   }

@@ -126,7 +126,7 @@ test("Confirm the system admin turns a switch on for the Testers and whoever hol
   const tester = await makeHolder(TESTERS_GROUP_ID, `Trial ${tag()}`);
   await clearSwitch("requirements");
 
-  await asSystemAdmin(page, async () => {
+  await asSystemAdmin(page, async (admin) => {
     await page.goto(at("requirements"));
     await expectSwitchPage(page, "Requirements");
     await click(radio(page, "Some people"));
@@ -153,7 +153,9 @@ test("Confirm the system admin turns a switch on for the Testers and whoever hol
     ).toBeVisible();
     await expect(
       box(page, "Changes").getByRole("listitem").first(),
-    ).toContainText("System admin turned it on for some people");
+    ).toContainText(
+      `${admin.fullName}, system admin, turned it on for some people`,
+    );
     await click(control(page, "See who"));
     await expect(dialog(page)).toContainText(vp.name);
     await expect(dialog(page)).toContainText(tester.name);

@@ -158,7 +158,8 @@ export default async function MemberAccountPage({ params }: Props) {
                       `${person.name} has paid ${money(o.cents)} more toward ${o.name} than they owe.`,
                   )
                   .join(" ")}{" "}
-                Give it back outside HQ, then change their payments to match.
+                Give it back outside the app, then change their payments to
+                match.
               </Flash>
             )}
           </>

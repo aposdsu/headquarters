@@ -1480,7 +1480,7 @@ test("Confirm a member's account says they've paid more than they owe after a st
     if (!r.ok) throw new Error(`Status change failed: ${JSON.stringify(r)}`);
   };
   const flash = main(page).getByText(
-    `Jordan Over${t} has paid $35.00 more toward Fall 2026 dues than they owe. Give it back outside HQ, then change their payments to match.`,
+    `Jordan Over${t} has paid $35.00 more toward Fall 2026 dues than they owe. Give it back outside the app, then change their payments to match.`,
   );
   const openAccount = async () => {
     await page.goto(`/money/members/${member.id}`);
@@ -1775,7 +1775,7 @@ test("Confirm the dues task is on Manage requirements for an officer who didn't 
   ).toBeVisible();
 });
 
-const KEPT = "HQ keeps this task in step with Fall 2026 dues.";
+const KEPT = "The app keeps this task in step with Fall 2026 dues.";
 const editTaskControl = (page: Page) =>
   page
     .getByRole("link", { name: "Edit task" })
@@ -1783,7 +1783,7 @@ const editTaskControl = (page: Page) =>
 const duesAndFeesLink = (page: Page) =>
   main(page).getByRole("link", { name: "Dues and fees" });
 
-test("Confirm an officer's dues task page has Who's done and, instead of Edit task, says HQ keeps it in step with the term's dues, with a Dues and fees link only for someone with Manage dues and fees", async ({
+test("Confirm an officer's dues task page has Who's done and, instead of Edit task, says the app keeps it in step with the term's dues, with a Dues and fees link only for someone with Manage dues and fees", async ({
   context,
   page,
 }, testInfo) => {

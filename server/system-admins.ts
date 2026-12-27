@@ -6,6 +6,7 @@ import {
   MAX_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
 } from "../lib/new-password.ts";
+import { systemAdminName } from "../lib/system-admin-name.ts";
 import { InvalidInput, NotFound, type ActionResult } from "./actions/define.ts";
 import { recordAudit } from "./audit-record.ts";
 import { now } from "./clock.ts";
@@ -21,9 +22,10 @@ import { endSystemAdminSessions } from "./system-admin.ts";
 
 // Adding, resetting and removing system admins, from the System admins page.
 // Each is done by a signed-in system admin, named in its audit entry by their
-// email. A new or reset system admin gets a link to set their own password,
-// shown to whoever added them, so it works before HQ can send email. Two-step
-// sign-in is then set up at their first sign-in.
+// name then (their email until they've given one). A new or reset system
+// admin gets a link to give their name and set their own password, shown to
+// whoever added them, so it works before HQ can send email. Two-step sign-in
+// is then set up at their first sign-in.
 
 /** How long a setup link works. */
 export const SETUP_LINK_DAYS = 7;
@@ -37,6 +39,31 @@ const byId = z.object({ id: z.string().min(1) }).strict();
 const byEmail = z
   .object({ email: z.string().trim().toLowerCase().pipe(z.email()) })
   .strict();
+
+const nameField = (what: string) =>
+  z
+    .string()
+    .trim()
+    .min(1, `Enter your ${what}.`)
+    .max(50, `Keep your ${what} to 50 characters or fewer.`);
+
+/** A system admin's own first and last name. */
+export const systemAdminNameInput = z
+  .object({
+    firstName: nameField("first name"),
+    lastName: nameField("last name"),
+  })
+  .strict();
+
+/** Each field's first problem, keyed by field, as a form shows them. */
+function fieldProblems(error: z.ZodError): Record<string, string[]> {
+  const problems: Record<string, string[]> = {};
+  for (const issue of error.issues) {
+    const key = String(issue.path[0] ?? "");
+    problems[key] ??= [issue.message];
+  }
+  return problems;
+}
 
 export type SetupLink = {
   id: string;
@@ -62,22 +89,31 @@ function newSetupLink(at: Date) {
 const takeTurn = (tx: Database) =>
   tx.execute(sql`select pg_advisory_xact_lock(hashtext('last-system-admin'))`);
 
-/** The acting system admin's email, or null when they're no longer one. */
-async function actorEmail(tx: Database, by: string) {
+/** The acting system admin's name, or null when they're no longer one. */
+async function actorName(tx: Database, by: string) {
   const [actor] = await tx
-    .select({ email: systemAdmins.email })
+    .select({
+      email: systemAdmins.email,
+      firstName: systemAdmins.firstName,
+      lastName: systemAdmins.lastName,
+    })
     .from(systemAdmins)
     .where(eq(systemAdmins.id, by));
-  return actor?.email ?? null;
+  return actor ? systemAdminName(actor) : null;
 }
 
 async function target(tx: Database, id: string) {
   const [row] = await tx
-    .select({ id: systemAdmins.id, email: systemAdmins.email })
+    .select({
+      id: systemAdmins.id,
+      email: systemAdmins.email,
+      firstName: systemAdmins.firstName,
+      lastName: systemAdmins.lastName,
+    })
     .from(systemAdmins)
     .where(eq(systemAdmins.id, id));
   if (!row) throw new NotFound("That system admin");
-  return row;
+  return { id: row.id, email: row.email, name: systemAdminName(row) };
 }
 
 /** Refuses a change that would leave nobody else with two-step sign-in set up. */
@@ -103,9 +139,9 @@ async function asSystemAdmin<T>(
   try {
     const data = await db.transaction(async (tx) => {
       await takeTurn(tx);
-      const actorName = await actorEmail(tx, by);
-      if (!actorName) throw new SignedOut();
-      return work(tx, actorName, now());
+      const actor = await actorName(tx, by);
+      if (!actor) throw new SignedOut();
+      return work(tx, actor, now());
     });
     return { ok: true, data };
   } catch (error) {
@@ -188,7 +224,7 @@ export async function removeSystemAdmin(
   db: Database,
   by: string,
   input: unknown,
-): Promise<ActionResult<{ id: string; email: string }>> {
+): Promise<ActionResult<{ id: string; email: string; name: string }>> {
   const fields = parsed(byId, input);
   if (!fields) return { ok: false, error: "not-found" };
   return asSystemAdmin(db, by, async (tx, actorName, at) => {
@@ -206,7 +242,7 @@ export async function removeSystemAdmin(
         summary: "Removed a system admin",
         recordType: "system-admin",
         recordId: removed.id,
-        recordName: removed.email,
+        recordName: removed.name,
       },
       at,
     );
@@ -246,11 +282,16 @@ export async function resetSystemAdmin(
         summary: "Reset a system admin's password and two-step sign-in",
         recordType: "system-admin",
         recordId: reset.id,
-        recordName: reset.email,
+        recordName: reset.name,
       },
       at,
     );
-    return { ...reset, link: setup.link, expiresAt: setup.expiresAt };
+    return {
+      id: reset.id,
+      email: reset.email,
+      link: setup.link,
+      expiresAt: setup.expiresAt,
+    };
   });
 }
 
@@ -281,6 +322,8 @@ export async function systemAdminAddresses(db: Database): Promise<string[]> {
 
 export type SystemAdminRow = {
   id: string;
+  /** Their name, or their email until they've given one. */
+  name: string;
   email: string;
   setUp: boolean;
 };
@@ -289,24 +332,96 @@ export type SystemAdminRow = {
 export async function listSystemAdmins(
   db: Database,
 ): Promise<SystemAdminRow[]> {
-  return db
+  const rows = await db
     .select({
       id: systemAdmins.id,
       email: systemAdmins.email,
+      firstName: systemAdmins.firstName,
+      lastName: systemAdmins.lastName,
       setUp: systemAdmins.twoFactorEnabled,
     })
     .from(systemAdmins)
     .orderBy(systemAdmins.createdAt, systemAdmins.email);
+  return rows.map((r) => ({
+    id: r.id,
+    name: systemAdminName(r),
+    email: r.email,
+    setUp: r.setUp,
+  }));
+}
+
+/**
+ * Saves a system admin's own first and last name, from the setup that asks
+ * once or from Settings. They show by it at once, and changes recorded from
+ * now on carry it; ones recorded before keep the name they had then.
+ */
+export async function saveSystemAdminName(
+  db: Database,
+  id: string,
+  input: unknown,
+): Promise<ActionResult<{ name: string }>> {
+  const fields = systemAdminNameInput.safeParse(input);
+  if (!fields.success) {
+    return {
+      ok: false,
+      error: "invalid-input",
+      fieldErrors: fieldProblems(fields.error),
+    };
+  }
+  return asSystemAdmin(db, id, async (tx, _actor, at) => {
+    const name = systemAdminName({ ...fields.data, email: "" });
+    const [before] = await tx
+      .select({
+        firstName: systemAdmins.firstName,
+        lastName: systemAdmins.lastName,
+      })
+      .from(systemAdmins)
+      .where(eq(systemAdmins.id, id));
+    // The same name again changes nothing, so it isn't recorded either.
+    if (
+      before?.firstName === fields.data.firstName &&
+      before.lastName === fields.data.lastName
+    ) {
+      return { name };
+    }
+    await tx
+      .update(systemAdmins)
+      .set({ ...fields.data, updatedAt: at })
+      .where(eq(systemAdmins.id, id));
+    await recordAudit(
+      tx,
+      { systemAdmin: name },
+      {
+        action: "system-admins.set-name",
+        summary: "Set their name",
+        recordType: "system-admin",
+        recordId: id,
+        recordName: name,
+      },
+      at,
+    );
+    return { name };
+  });
 }
 
 /** The system admin a setup link is for, while it still works. */
 export async function setupLinkFor(
   db: Database,
   token: string,
-): Promise<{ id: string; email: string } | null> {
+): Promise<{
+  id: string;
+  email: string;
+  firstName: string | null;
+  lastName: string | null;
+} | null> {
   if (!token) return null;
   const [row] = await db
-    .select({ id: systemAdmins.id, email: systemAdmins.email })
+    .select({
+      id: systemAdmins.id,
+      email: systemAdmins.email,
+      firstName: systemAdmins.firstName,
+      lastName: systemAdmins.lastName,
+    })
     .from(systemAdmins)
     .where(
       and(
@@ -322,27 +437,40 @@ const newPassword = z
   .min(MIN_PASSWORD_LENGTH)
   .max(MAX_PASSWORD_LENGTH);
 
+const setUpInput = systemAdminNameInput.extend({ password: newPassword });
+
 /**
- * Sets a system admin's password from their setup link, once: the link stops
- * working. Two-step sign-in is set up at the sign-in that follows.
+ * Sets a system admin's name and password from their setup link, once: the
+ * link stops working. Two-step sign-in is set up at the sign-in that follows.
  */
-export async function setPasswordFromLink(
+export async function setUpFromLink(
   db: Database,
   token: string,
-  password: unknown,
+  input: unknown,
 ): Promise<
-  { ok: true; email: string } | { ok: false; error: "expired" | "password" }
+  | { ok: true; email: string }
+  | { ok: false; error: "expired" | "password" }
+  | { ok: false; error: "name"; fieldErrors: Record<string, string[]> }
 > {
-  if (!newPassword.safeParse(password).success) {
-    return { ok: false, error: "password" };
+  const fields = setUpInput.safeParse(input);
+  if (!fields.success) {
+    const problems = fieldProblems(fields.error);
+    if (problems.password) return { ok: false, error: "password" };
+    return { ok: false, error: "name", fieldErrors: problems };
   }
-  const hash = await hashPassword(password as string);
+  const { password, ...name } = fields.data;
+  const hash = await hashPassword(password);
   return db.transaction(async (tx) => {
     const at = now();
     // Taken in one step, so two sends of the same link can't both use it.
     const [admin] = await tx
       .update(systemAdmins)
-      .set({ setupLinkHash: null, setupLinkExpiresAt: null, updatedAt: at })
+      .set({
+        ...name,
+        setupLinkHash: null,
+        setupLinkExpiresAt: null,
+        updatedAt: at,
+      })
       .where(
         and(
           eq(systemAdmins.setupLinkHash, hashOf(token)),

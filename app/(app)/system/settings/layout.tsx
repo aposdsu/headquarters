@@ -7,7 +7,7 @@ import { getDb } from "@/server/db";
 import { savedGroupLimit } from "@/server/messages/chats";
 import { getAlertSettings, shownMeters } from "@/server/meter-alerts";
 import { getUploadSettings } from "@/server/storage/files";
-import { requireSystemPage } from "@/server/system-page-access";
+import { requestVisit, requireSystemPage } from "@/server/system-page-access";
 import { getTwoStepSettings } from "@/server/two-step";
 import { SettingsFrame, type FrameGroup } from "../../(shell)/settings/frame";
 
@@ -18,8 +18,9 @@ export async function systemSettingsGroups(): Promise<FrameGroup[]> {
   // Read when the page is served, not when it is built.
   await connection();
   const db = getDb();
-  const [settings, alerts, meters, uploads, twoStep, mostPeople] =
+  const [visit, settings, alerts, meters, uploads, twoStep, mostPeople] =
     await Promise.all([
+      requestVisit(),
       getChapterSettings(db),
       getAlertSettings(db),
       shownMeters(db),
@@ -29,6 +30,15 @@ export async function systemSettingsGroups(): Promise<FrameGroup[]> {
     ]);
   const theApp = "The app" as const;
   return [
+    {
+      slug: "account",
+      section: "You",
+      label: "Your account",
+      href: "/system/settings/account",
+      icon: "user",
+      // Two-step sign-in is always on for a system admin who got this far.
+      summary: `${visit.name} · two-step sign-in on`,
+    },
     {
       slug: "name-and-logo",
       section: theApp,

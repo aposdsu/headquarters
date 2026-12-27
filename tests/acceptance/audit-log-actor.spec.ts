@@ -168,3 +168,38 @@ test("Confirm a change the system admin made still shows System admin as who mad
   await expect(entry.getByText("A developer", { exact: true })).toHaveCount(0);
   await shot(page, testInfo, "audit-log-actor-system-admin");
 });
+
+test("Confirm entries recorded before names stay as recorded: no system admin recorded shows System admin, and one recorded with an email keeps showing that email", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const email = `before-names-${t}@example.test`;
+  const recorded = `Admin recorded ${t}`;
+  const unrecorded = `Admin unrecorded ${t}`;
+  for (const [record, actorName] of [
+    [recorded, email],
+    [unrecorded, null],
+  ] as const)
+    await getDb()
+      .insert(auditLog)
+      .values({
+        at: new Date(),
+        actorMemberId: null,
+        actorKind: "system-admin",
+        actorName,
+        action: "admins.add",
+        summary: `Made an admin ${record}`,
+        recordType: "member",
+        recordId: randomUUID(),
+        recordName: record,
+      });
+  await signIn(context, SEEDED.admin);
+  await page.goto("/admin/audit");
+
+  await expect(row(page, recorded).first()).toContainText(email);
+  const plain = row(page, unrecorded).first();
+  await expect(plain.getByText("System admin", { exact: true })).toBeVisible();
+  await expect(plain).not.toContainText("@");
+  await shot(page, testInfo, "audit-log-before-names");
+});

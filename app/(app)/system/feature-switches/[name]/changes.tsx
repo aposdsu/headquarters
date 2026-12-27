@@ -35,8 +35,8 @@ export function Changes({ changes }: { changes: Change[] }) {
             )}
             <span className="min-w-0">
               <span className="block">
-                <strong className="font-semibold">{c.who.name}</strong> {c.what}
-                .
+                <strong className="font-semibold">{c.who.name}</strong>
+                {c.who.kind === "system-admin" && c.who.named && ","} {c.what}.
               </span>
               <span className={cn("block text-fg-muted", TYPE.small)}>
                 {c.when}

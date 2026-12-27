@@ -31,7 +31,7 @@ import { includedWith, typeLine } from "@/lib/included-types";
 import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
 import { saidKeptFirst } from "@/lib/kept-first";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, failedText } from "@/lib/utils";
 import { plural } from "../../../groups/parts";
 import {
   addCalendar,
@@ -336,10 +336,9 @@ function OpenCalendarForm({
         throw new Error(result.error);
       }
       setChange(null);
-    } catch {
+    } catch (error) {
       setChange(null);
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save the calendar. Try again.");
+      toast.error(failedText(error, "Couldn't save the calendar."));
     } finally {
       setSaving(false);
     }
@@ -370,10 +369,9 @@ function OpenCalendarForm({
       setAllLosing(false);
       setAskedAgain(again);
       setChange(said.data);
-    } catch {
+    } catch (error) {
       setChange(null);
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save the calendar. Try again.");
+      toast.error(failedText(error, "Couldn't save the calendar."));
     } finally {
       setSaving(false);
     }
@@ -404,9 +402,13 @@ function OpenCalendarForm({
       setMoveTo(said.data.everyEventHasRequirement ? "main" : "");
       setErrors((e) => ({ ...e, moveTo: undefined }));
       setDeleting(said.data);
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't open that. Try again.");
+    } catch (error) {
+      toast.error(
+        failedText(
+          error,
+          "Couldn't check what deleting this calendar changes.",
+        ),
+      );
     }
     setAsking(false);
   }
@@ -428,8 +430,7 @@ function OpenCalendarForm({
             ? "Calendar deleted."
             : where
               ? `Calendar deleted. Its events moved to ${where}.`
-              : // Placeholder copy, not yet worded by the designer.
-                "Calendar deleted. Its events moved to their main requirement's calendar.",
+              : "Calendar deleted. Its events moved to their requirements' calendars.",
         );
         router.push(LIST);
       } else if (result.error === "invalid-input") {
@@ -437,9 +438,8 @@ function OpenCalendarForm({
       } else {
         throw new Error(result.error);
       }
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't delete the calendar. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't delete the calendar."));
     } finally {
       setRemoving(false);
     }

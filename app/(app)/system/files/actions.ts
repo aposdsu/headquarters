@@ -19,7 +19,7 @@ export async function deleteFiles(input: {
   if (visit.status !== "ready") {
     return { ok: false as const, error: "not-signed-in" as const };
   }
-  const result = await deleteStoredFiles(db, input, visit.email);
+  const result = await deleteStoredFiles(db, input, visit.name);
   if (result.ok) refresh();
   return result;
 }

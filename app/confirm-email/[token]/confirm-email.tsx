@@ -14,10 +14,10 @@ type Shown =
   | { kind: "opening" }
   | { kind: "changed"; email: string; googleDisconnected: boolean }
   | { kind: "expired" }
-  // HQ didn't answer (offline, or too slow): the link may still work.
+  // No answer came back (offline, or too slow): the link may still work.
   | { kind: "failed" };
 
-export function ConfirmEmail() {
+export function ConfirmEmail({ app }: { app: string }) {
   const router = useRouter();
   const [shown, setShown] = useState<Shown>({ kind: "opening" });
 
@@ -67,7 +67,7 @@ export function ConfirmEmail() {
         }
       >
         <Link href="/" className={buttonClass("primary", "page", "mt-4")}>
-          Continue to HQ
+          Continue to {app}
         </Link>
       </AuthScreen>
     );
@@ -106,7 +106,7 @@ export function ConfirmEmail() {
       {shown.kind === "failed" && (
         <>
           <Flash variant="danger" className="mt-4">
-            HQ didn&apos;t answer. Check your connection and try again.
+            The app didn&apos;t answer. Check your connection and try again.
           </Flash>
           <Button
             type="button"

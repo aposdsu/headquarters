@@ -56,7 +56,7 @@ const MSG = {
   invalid: "Enter an email address, like name@example.com.",
   sameOwn: "That's already your email.",
   sameTheirs: "That's already their email.",
-  taken: "Another HQ account uses that address.",
+  taken: "Another account uses that address.",
   password: "That's not your password.",
   google: "To change it, disconnect Google sign-in first.",
 };

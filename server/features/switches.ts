@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, gte, isNull, lte } from "drizzle-orm";
+import { bySystemAdmin } from "../../lib/system-admin-name.ts";
 import { withoutActor } from "../audit-kinds.ts";
 import { actorKindOf } from "../audit-log.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
@@ -32,13 +33,22 @@ const DAY_MS = 86_400_000;
 /** On for everyone this long, a switch can come out of the code. */
 const READY_AFTER_DAYS = 14;
 
-/** Who made a change: a member, or one of the two that aren't members. */
+/**
+ * Who made a change: a member, or one of the two that aren't members. A
+ * system admin is "Morgan Ellis, system admin" (`named`), or "System admin"
+ * on a change recorded before system admins were told apart.
+ */
 export type Changer =
   | { kind: "member"; name: string; initials: string }
-  | { kind: "system-admin" | "developer"; name: string };
+  | { kind: "system-admin"; name: string; named: boolean }
+  | { kind: "developer"; name: string };
 
-const SYSTEM_ADMIN: Changer = { kind: "system-admin", name: "System admin" };
 const DEVELOPER: Changer = { kind: "developer", name: "A developer" };
+const systemAdmin = (recorded: string | null): Changer => ({
+  kind: "system-admin",
+  name: bySystemAdmin(recorded),
+  named: recorded !== null,
+});
 
 /** The audit log's switch changes, newest first. One switch's, or all. */
 async function changeLog(db: Database, name?: Feature) {
@@ -63,7 +73,7 @@ async function changeLog(db: Database, name?: Feature) {
       ? { kind: "member", name: member.name, initials: member.initials }
       : actorKindOf(r) === "developer"
         ? DEVELOPER
-        : SYSTEM_ADMIN;
+        : systemAdmin(r.actorName);
     // "Turned Blog off" reads "turned it off" on the switch's own page.
     const what = withoutActor(r.summary)
       .replace(`Turned ${r.recordName} `, "turned it ")

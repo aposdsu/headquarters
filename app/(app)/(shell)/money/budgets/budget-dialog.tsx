@@ -20,9 +20,9 @@ import { TYPE } from "@/components/ui/type";
 import { saidKeptFirst } from "@/lib/kept-first";
 import { moneyText, readMoney } from "@/lib/money";
 import { useOnOpen } from "@/lib/use-on-open";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, couldnt } from "@/lib/utils";
 import { createBudget, setBudgetAudience, updateBudget } from "../actions";
-import { FAILED, refusals, WIDE } from "../dialogs";
+import { refusals, WIDE } from "../dialogs";
 
 // New budget, Edit budget and "Who can see this budget". The actions hold
 // every rule; the dialog checks only what it can before sending.
@@ -169,18 +169,15 @@ export function BudgetDialog({
             onClick: () => router.push(`/money/budgets/${f.id}`),
           })
         ) {
-          toast.success(
-            // Placeholder copy, not yet worded by the designer.
-            mode === "new" ? "Budget created." : "Saved.",
-          );
+          toast.success(mode === "new" ? "Budget created." : "Saved.");
         }
         setSaving(false);
         close();
         return;
       }
       setErrors(refusals(result));
-    } catch {
-      toast.error(FAILED);
+    } catch (error) {
+      toast.error(couldnt("save the budget", error));
     }
     setSaving(false);
   }
@@ -259,7 +256,6 @@ export function BudgetDialog({
                     label="Search groups and positions"
                     title="For"
                     placeholder="Search groups and positions"
-                    // Placeholder copy, not yet worded by the designer.
                     noMatch={(s) => `Nothing matches "${s}".`}
                     error={holderError}
                     inDialog
@@ -332,7 +328,6 @@ export function BudgetDialog({
                   onChange={(people) => set({ people })}
                   label="People and groups"
                   title="People and groups"
-                  // Placeholder copy, not yet worded by the designer.
                   placeholder="Search members and groups"
                 />
               </div>

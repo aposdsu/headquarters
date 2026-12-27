@@ -22,6 +22,7 @@ import {
   Settings,
   Shield,
   Upload,
+  User,
   Users,
 } from "lucide-react";
 import Link from "next/link";
@@ -60,11 +61,12 @@ const GROUP_ICONS = {
   banknote: Banknote,
   briefcase: Briefcase,
   newspaper: Newspaper,
+  user: User,
 };
 
 /**
- * A group in the sub-navigation, under its heading: a member's You or
- * Chapter, or the system admin's The app.
+ * A group in the sub-navigation, under its heading. The system admin's
+ * Settings has You and The app instead of You and Chapter.
  */
 export type FrameGroup = Pick<
   SettingsGroup,
@@ -99,7 +101,7 @@ const sectionId = (section: string) =>
 
 /** The groups under their headings, You first, leaving out empty ones. */
 function bySection(groups: FrameGroup[]) {
-  return ([undefined, "You", "The app", "Chapter"] as const)
+  return ([undefined, "You", "Chapter", "The app"] as const)
     .map((section) => ({
       section,
       groups: groups.filter((g) => g.section === section),

@@ -193,20 +193,34 @@ export async function cellAt(
   return row.getByRole("cell").or(row.getByRole("rowheader")).nth(at);
 }
 
-/** Opens Member progress (a term's slug in `?term=`) and types a search, once the table is there. */
+/**
+ * Opens Member progress (a term's slug in `?term=`). With a search, types it as
+ * soon as the search field is there and reads the table once it is narrowed:
+ * waiting for the whole table first, and counting its rows by role while it
+ * still holds every member on record, costs seconds on each load.
+ */
 export async function openProgress(page: Page, search?: string, term?: string) {
   await page.goto(term ? `${PROGRESS}?term=${term}` : PROGRESS);
-  await expect(main(page).getByRole("table")).toBeVisible();
-  if (search) {
-    await searchField(page).fill(search);
-    // Every row left but the heading and the totals row holds the search, so
-    // what's read next is the filtered table.
-    await expect
-      .poll(() =>
-        main(page).getByRole("row").filter({ hasNotText: search }).count(),
-      )
-      .toBeLessThanOrEqual(2);
+  if (!search) {
+    await expect(main(page).getByRole("table")).toBeVisible();
+    return;
   }
+  await searchField(page).fill(search);
+  // Every row left but the heading and the totals row holds the search, or the
+  // table is gone because nobody matches. The rows are counted inside the page,
+  // so the wait doesn't build the accessibility tree of a table that is still
+  // full.
+  await page.waitForFunction((text) => {
+    const rows = [...document.querySelectorAll("main tr")];
+    const unmatched = rows.filter(
+      (row) =>
+        !(row.textContent ?? "").toLowerCase().includes(text.toLowerCase()),
+    );
+    const nobody = (document.querySelector("main")?.textContent ?? "").includes(
+      "Nothing matches these filters.",
+    );
+    return unmatched.length <= 2 && (rows.length > 0 || nobody);
+  }, search);
 }
 
 /**

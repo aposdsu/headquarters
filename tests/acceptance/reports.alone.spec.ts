@@ -43,12 +43,9 @@ const phonesButton = (page: import("@playwright/test").Page) =>
   page.getByRole("button", { name: "Copy phones", exact: true });
 
 // Every page here lists a whole table of members and each load is followed by
-// an accessibility scan. In CI the table holds every member that earlier specs
-// left in the shared database, so one load and scan measured from 10 seconds
-// to over 90, and a test that opens the page three times needs far more than
-// three times the usual time.
+// an accessibility scan, so the tests get three times the usual time.
 test.beforeEach(() => {
-  test.setTimeout(240_000);
+  test.slow();
 });
 
 // What each field was before a test made it private, put back after the test
