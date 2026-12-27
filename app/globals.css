@@ -498,7 +498,22 @@ body {
 .logo-mark {
   position: relative;
   overflow: hidden;
-  border-radius: 6px;
+  /* 6px at 28px. */
+  border-radius: 21%;
+}
+/* The letter mark: the letter at 56% of the square's height, centred. */
+.logo-letter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: size;
+  background: var(--chapter);
+  color: var(--on-chapter);
+  font-weight: 600;
+  line-height: 1;
+}
+.logo-letter > span {
+  font-size: 56cqh;
 }
 .logo-mark::after {
   content: "";
@@ -809,4 +824,25 @@ body {
       }
     }
   }
+}
+
+/* A preview drawn in one theme whatever the device's: the light and dark
+   tiles of Name and logo. */
+.theme-light {
+  color-scheme: light;
+  --canvas: #ffffff;
+  --canvas-subtle: #f6f8fa;
+  --border-default: #d1d9e0;
+  --fg-default: #1f2328;
+  --fg-muted: #59636e;
+  --logo-outline: rgba(31, 35, 40, 0.15);
+}
+.theme-dark {
+  color-scheme: dark;
+  --canvas: #0d1117;
+  --canvas-subtle: #151b23;
+  --border-default: #3d444d;
+  --fg-default: #f0f6fc;
+  --fg-muted: #9198a1;
+  --logo-outline: rgba(255, 255, 255, 0.15);
 }

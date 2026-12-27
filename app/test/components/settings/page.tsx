@@ -111,7 +111,7 @@ export default async function SettingsExamplePage({
         {group === "general" ? (
           <GeneralForm
             saved={{
-              name: "APO",
+              appName: "APO App",
               contactEmail: "",
               timeZone: "America/Los_Angeles",
               color,

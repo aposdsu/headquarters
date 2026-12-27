@@ -892,6 +892,7 @@ const CHECK_IN_ROWS = [
 const EVENT_ROWS = ["cancelAfterStart", "chairsCanEditEvents"];
 const GENERAL_ROWS = [
   "name",
+  "appName",
   "timeZone",
   "color",
   "workspaceDomain",
@@ -919,7 +920,7 @@ async function fillGeneral(page: Page): Promise<Filled> {
   const typed = `replies-${tag()}@example.test`;
   await replies.fill(typed);
   return {
-    firstField: page.getByLabel("Name", { exact: true }),
+    firstField: page.getByLabel("App name", { exact: true }),
     submit: save(page),
     expectKept: () => expect(replies).toHaveValue(typed),
     stored: () => settingRows(GENERAL_ROWS),

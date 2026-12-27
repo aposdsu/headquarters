@@ -262,7 +262,7 @@ function HomeLink({
       aria-label={name ? undefined : `${appName}, home`}
       className={cn("flex min-w-0 items-center gap-2", className)}
     >
-      <LogoMark className={logo} logoUrl={logoUrl} />
+      <LogoMark className={logo} name={appName} logoUrl={logoUrl} />
       {name}
     </Link>
   );

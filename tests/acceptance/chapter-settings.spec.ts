@@ -62,7 +62,7 @@ async function expectNoAccess(page: Page, path: string) {
     [403, 404].includes(res?.status() ?? 0) ||
     /not found|don.t have permission|no permission/.test(text);
   expect(refused, `${path} refuses this member`).toBe(true);
-  await expect(page.getByLabel("Name", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("App name", { exact: true })).toHaveCount(0);
 }
 
 test("Confirm Settings lists the Chapter groups General and Menu for a member who can open them", async ({
@@ -119,7 +119,7 @@ test("Confirm a member with no grants gets no access to the group addresses", as
   await expectNoAccess(page, MENU);
 });
 
-test("Confirm General shows the name, time zone, logo and chapter color fields, and the name's hint follows what is typed", async ({
+test("Confirm General shows the app name, time zone, logo and chapter color fields, and the preview shows the name as typed", async ({
   context,
   page,
 }, testInfo) => {
@@ -128,7 +128,7 @@ test("Confirm General shows the name, time zone, logo and chapter color fields, 
   await expect(
     page.getByRole("heading", { name: "General" }).first(),
   ).toBeVisible();
-  const name = page.getByLabel("Name", { exact: true });
+  const name = page.getByLabel("App name", { exact: true });
   await expect(name).toBeVisible();
   await expect(page.getByLabel("Time zone")).toBeVisible();
   await expect(page.getByRole("button", { name: "Upload logo" })).toBeVisible();
@@ -145,15 +145,18 @@ test("Confirm General shows the name, time zone, logo and chapter color fields, 
   ).toBeVisible();
   await expect(page.getByText("Preview", { exact: true })).toBeVisible();
   await expect(
+    page.getByText(
+      "What members call the app. It shows in the menu, on the sign-in page, in every email and in the browser tab. The system admin can change it too.",
+    ),
+  ).toBeVisible();
+  await expect(
     page.getByRole("button", { name: "Save changes" }),
   ).toBeVisible();
 
   await name.fill("Delta");
-  await expect(
-    page.getByText(
-      'HQ calls itself "Delta App" in the app bar and in emails. Keep it short so it fits the app bar. The sign-in page changes the next time HQ is updated.',
-    ),
-  ).toBeVisible();
+  // The preview strip shows the name as typed, with nothing added.
+  await expect(page.getByText("Delta", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Delta App")).toHaveCount(0);
   await shot(page, testInfo, "settings-general");
 });
 
@@ -206,17 +209,19 @@ test("Confirm General refuses an empty name, a name over 24 characters and a wro
 }) => {
   await signIn(context, SEEDED.admin);
   await page.goto(GENERAL);
-  const name = page.getByLabel("Name", { exact: true });
+  const name = page.getByLabel("App name", { exact: true });
   const save = page.getByRole("button", { name: "Save changes" });
 
   await name.fill("");
   await click(save);
-  await expect(page.getByText("Enter the chapter's name.")).toBeVisible();
+  await expect(page.getByText("Enter the app's name.")).toBeVisible();
 
   await name.fill("x".repeat(25));
   await click(save);
   await expect(
-    page.getByText("Keep the name to 24 characters or fewer."),
+    page.getByText(
+      "Keep the name to 24 characters or fewer, so it fits the menu.",
+    ),
   ).toBeVisible();
 
   await page.getByLabel("Chapter color").fill("red");
