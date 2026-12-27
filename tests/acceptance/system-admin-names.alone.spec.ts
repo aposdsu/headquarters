@@ -1,9 +1,13 @@
 import { signIn } from "../support/auth";
 import { expect } from "../support/test";
 import {
+  askToSave,
+  box,
+  bulk,
   clearSwitch,
-  radio,
-  save,
+  confirmSave,
+  labelOf,
+  openFeature,
   test,
 } from "./feature-switches-page-helpers";
 import { click, isPhone, SEEDED, shot } from "./shell-helpers";
@@ -35,14 +39,16 @@ test("Confirm a feature switch's history and the audit log name the system admin
   try {
     await signInSystemAdmin(context, me.email);
 
-    await page.goto("/system/feature-switches/requirements");
-    await click(radio(page, "Some people"));
-    await save(page);
-    await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+    const label = labelOf("requirements");
+    await page.goto("/system/feature-switches");
+    await bulk(page, [label], "Turn on for everyone");
+    await askToSave(page);
+    await confirmSave(page);
     await page.reload();
-    await expect(
-      page.getByText(new RegExp(`${full}, system admin, turned it on`)),
-    ).toBeVisible();
+    await openFeature(page, label);
+    await expect(box(page, "History")).toContainText(
+      new RegExp(`${full}, system admin, turned it on`),
+    );
     await expect(page.getByText(me.email)).toHaveCount(0);
     await shot(page, testInfo, "switch-history-names-the-system-admin");
 
