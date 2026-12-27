@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
-import { within15s } from "@/lib/utils";
+import { within15s, failedText } from "@/lib/utils";
 import type { BlogImpact } from "@/server/blog/read";
 import { deleteMemberAccount } from "./actions";
 import { keepsCalendarsLine, removalSummary } from "./removal-words";
@@ -98,9 +98,8 @@ export function DeleteDialog({
       toast.success("Account deleted.");
       onOpenChange(false);
       router.push("/members/removed");
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't delete the account. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't delete the account."));
     }
     setBusy(false);
   }
@@ -219,12 +218,7 @@ function BlogChange({ drafts, stays }: BlogImpact) {
   return (
     <Change
       icon={Newspaper}
-      title={
-        stays
-          ? "Blog posts and comments stay"
-          : // Placeholder copy, not yet worded by the designer.
-            "Blog drafts deleted"
-      }
+      title={stays ? "Blog posts and comments stay" : "Blog drafts are deleted"}
       detail={[stays && "Shown as Former member.", gone]
         .filter(Boolean)
         .join(" ")}

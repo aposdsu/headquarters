@@ -88,8 +88,7 @@ export default async function MemberRequirementPage({
                 <p className="mt-1">{adjusted.reason}</p>
               </>
             ) : member.base === null ? (
-              // Placeholder copy, not yet worded by the designer.
-              <p>Doesn&apos;t owe it this term</p>
+              <p>Doesn&apos;t owe {r.name} this term</p>
             ) : (
               <>
                 <p>

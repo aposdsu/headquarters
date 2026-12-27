@@ -16,7 +16,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, couldnt } from "@/lib/utils";
 import type { TaskState } from "@/server/tasks";
 import { tick, untick } from "./actions";
 import { ANSWERS_LABEL, STATE_LABEL } from "./state-label";
@@ -53,8 +53,10 @@ const EMPTY: Record<TabValue, string> = {
 };
 
 const CLOSED = "This task has closed, so it can't be changed.";
-// Placeholder copy, not yet worded by the designer.
-const FAILED = "Couldn't change the task. Try again.";
+
+function what(done: boolean) {
+  return done ? "mark the task done" : "mark the task not done";
+}
 
 export function TaskTabs({
   tasks,
@@ -104,15 +106,17 @@ export function TaskItems({
     try {
       const result = await within15s((done ? tick : untick)({ id: task.id }));
       if (!result.ok) {
-        toast.error(result.error === "closed" ? CLOSED : FAILED);
+        toast.error(
+          result.error === "closed" ? CLOSED : couldnt(what(done), null),
+        );
       } else if (done && !undo) {
         toast.success(
           "Marked done.",
           withUndo(() => void change(task, false, true)),
         );
       }
-    } catch {
-      toast.error(FAILED);
+    } catch (error) {
+      toast.error(couldnt(what(done), error));
     }
     setTicked((t) => {
       const rest = { ...t };

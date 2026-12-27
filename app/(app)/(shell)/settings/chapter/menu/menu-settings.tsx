@@ -23,7 +23,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
-import { cn, within15s } from "@/lib/utils";
+import { cn, failedText, within15s } from "@/lib/utils";
 import { saidKeptFirst } from "@/lib/kept-first";
 import type { MenuLink, MenuPage, MenuPageGroup } from "@/server/menu";
 import {
@@ -46,18 +46,19 @@ const small =
 const itemTitle =
   "text-[0.9375rem] leading-5 font-semibold md:leading-5.5 lg:text-sm lg:leading-5";
 
-// Placeholder copy, not yet worded by the designer.
-const FAILED = "Couldn't save the menu. Try again.";
-
-/** Runs a change, then says so in a toast; errors get the failure toast. */
-async function change(send: () => Promise<Result>, done: string) {
+/** Runs a change, then says so in a toast; errors get the `failed` sentence. */
+async function change(
+  send: () => Promise<Result>,
+  done: string,
+  failed: string,
+) {
   try {
     const result = await within15s(send());
     if (!result.ok) throw new Error(result.error);
     toast.success(done);
     return true;
-  } catch {
-    toast.error(FAILED);
+  } catch (error) {
+    toast.error(failedText(error, failed));
     return false;
   }
 }
@@ -172,17 +173,25 @@ function PageRow({
         ? "Phone tab"
         : null;
 
-  async function run(send: () => Promise<Result>, done: string) {
+  async function run(
+    send: () => Promise<Result>,
+    done: string,
+    failed: string,
+  ) {
     setBusy(true);
-    await change(send, done);
+    await change(send, done, failed);
     setBusy(false);
   }
   const move = (direction: "up" | "down") =>
-    void run(async () => {
-      const result = await movePage({ href: page.href, direction });
-      if (result.ok) onMoved(menuId);
-      return result;
-    }, "Moved.");
+    void run(
+      async () => {
+        const result = await movePage({ href: page.href, direction });
+        if (result.ok) onMoved(menuId);
+        return result;
+      },
+      "Moved.",
+      `Couldn't move ${page.label}.`,
+    );
 
   return (
     <li className={cn(row, "border-border-muted")}>
@@ -205,6 +214,9 @@ function PageRow({
                 void run(
                   () => setPageShown({ href: page.href, shown }),
                   shown ? "Shown in the menu." : "Hidden from the menu.",
+                  shown
+                    ? `Couldn't show ${page.label}.`
+                    : `Couldn't hide ${page.label}.`,
                 )
               }
             />
@@ -343,11 +355,15 @@ function LinkRow({
   const menuId = `more-link-${link.id}`;
   const move = async (direction: "up" | "down") => {
     setBusy(true);
-    await change(async () => {
-      const result = await moveLink({ id: link.id, direction });
-      if (result.ok) onMoved(menuId);
-      return result;
-    }, "Moved.");
+    await change(
+      async () => {
+        const result = await moveLink({ id: link.id, direction });
+        if (result.ok) onMoved(menuId);
+        return result;
+      },
+      "Moved.",
+      `Couldn't move ${link.name}.`,
+    );
     setBusy(false);
   };
   return (
@@ -540,7 +556,7 @@ function LinkForm({
       }
     >
       <form id="link-form" onSubmit={submit} noValidate>
-        {failed && <Flash>{FAILED}</Flash>}
+        {failed && <Flash>Couldn&apos;t save the link. Try again.</Flash>}
         <div className="flex flex-col gap-4">
           <div>
             <label htmlFor="link-name" className="block font-semibold">
@@ -617,8 +633,8 @@ function RemoveDialog({
                   setSaving(true);
                   const ok = await change(
                     () => removeLink({ id: link.id }),
-                    // Placeholder copy, not yet worded by the designer.
                     "Link removed.",
+                    `Couldn't remove ${link.name}.`,
                   );
                   setSaving(false);
                   if (ok) onClose();

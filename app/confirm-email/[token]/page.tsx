@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { staticAppName } from "@/lib/reading-page";
 import { ConfirmEmail } from "./confirm-email";
 
 // Where the link to a new sign-in email leads, in the sign-in layout. Built
@@ -13,5 +14,5 @@ export const metadata: Metadata = {
 };
 
 export default function ConfirmEmailPage() {
-  return <ConfirmEmail />;
+  return <ConfirmEmail app={staticAppName()} />;
 }

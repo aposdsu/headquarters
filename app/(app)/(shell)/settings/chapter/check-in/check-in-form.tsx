@@ -11,7 +11,7 @@ import { CheckboxRow } from "@/components/ui/checkbox";
 import { Field } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, failedText } from "@/lib/utils";
 import type { CheckInSettings, NearMeters } from "@/server/check-in";
 import { saveCheckIn } from "../../actions";
 
@@ -67,9 +67,8 @@ function OpenCheckInForm({ saved }: { saved: CheckInSettings }) {
       leaving.saved();
       showLatest();
       toast.success("Saved.");
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save your changes. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't save your changes."));
     } finally {
       setSaving(false);
     }
@@ -131,8 +130,7 @@ function OpenCheckInForm({ saved }: { saved: CheckInSettings }) {
           </div>
           {!fields.qr && !fields.photo && !fields.typed && (
             <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
-              {/* Placeholder copy, not yet worded by the designer. */}
-              With no way on, organisers check people in when they close the
+              With all three off, organisers mark who came when they close the
               event.
             </p>
           )}

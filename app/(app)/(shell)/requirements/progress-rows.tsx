@@ -188,9 +188,8 @@ export function ProgressRows({
               ) : own ? (
                 <ToSignUp r={r} left={toSignUp} />
               ) : r.neededByNow === null ? null : (
-                // Placeholder copy while behind, not yet worded by the
-                // designer: "Needs 7 of the 8 left" needs the events still
-                // to come, which aren't counted yet.
+                // "Needs 7 of the 8 left" needs the events still to come, which
+                // aren't counted yet.
                 <span className="-my-1 ml-auto flex items-center gap-1">
                   <span
                     className={cn(

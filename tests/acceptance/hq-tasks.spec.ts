@@ -34,10 +34,12 @@ test("Confirm HQ's tasks show as rows with no checkbox that open the event or it
 
   await page.goto("/tasks");
   await expect(submit).toContainText(
-    "Added by HQ · Ticks off when you submit attendance",
+    "Added by the app · Ticks off when you submit attendance",
   );
   await organiserPage.goto("/tasks");
-  await expect(close).toContainText("Added by HQ · Ticks off when it's closed");
+  await expect(close).toContainText(
+    "Added by the app · Ticks off when it's closed",
+  );
   for (const r of [submit, close]) {
     await expect(
       r.getByRole("img", { name: "Done automatically" }),

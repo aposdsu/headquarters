@@ -1,6 +1,5 @@
 // Money's dialogs, menus, filters and the dues form need JavaScript, so say
 // so instead of letting a save do nothing.
-// Placeholder copy, after Events' notice.
 export function NeedsJavaScript() {
   return (
     <noscript>

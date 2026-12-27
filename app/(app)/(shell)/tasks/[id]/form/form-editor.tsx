@@ -34,7 +34,7 @@ import { StatusLabel } from "@/components/ui/status-label";
 import { Switch } from "@/components/ui/switch";
 import { TYPE } from "@/components/ui/type";
 import { focusField } from "@/lib/focus-field";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, couldnt } from "@/lib/utils";
 import {
   canBranch,
   findLoops,
@@ -81,9 +81,6 @@ type Problems = {
   loop?: { message: string; field: string };
 };
 
-// Placeholder copy, not yet worded by the designer.
-const FAILED = "Couldn't save the form. Try again.";
-// Placeholder copy, not yet worded by the designer.
 const UNTITLED = "Untitled question";
 
 type Removed = Extract<
@@ -329,8 +326,8 @@ function OpenFormEditor({
         return;
       }
       throw new Error(result.error);
-    } catch {
-      toast.error(FAILED);
+    } catch (error) {
+      toast.error(couldnt("save the form", error));
     }
     setSaving(false);
   }
@@ -914,8 +911,7 @@ function OpenQuestion({
                   {mayBranch && q.branch && (
                     <GoToSelect
                       id={`${o.key}-goto`}
-                      // Placeholder copy, not yet worded by the designer.
-                      aria-label={`After ${o.label.trim() || `option ${i + 1}`}`}
+                      aria-label={`After ${o.label.trim() || `option ${i + 1}`}, go to`}
                       aria-invalid={
                         problems.loop?.field === `${o.key}-goto` || undefined
                       }

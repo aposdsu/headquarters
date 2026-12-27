@@ -92,8 +92,7 @@ function AppForm({
       </div>
       <FormButtons
         submit="Verify"
-        // Placeholder copy, not yet worded by the designer.
-        busyLabel="Verifying…"
+        busyLabel="Verifying code…"
         busy={busy}
         quiet
         onCancel={() => back()}
@@ -138,8 +137,7 @@ function EmailForm({ to, onVerified }: { to: string; onVerified: () => void }) {
       </div>
       <FormButtons
         submit="Verify"
-        // Placeholder copy, not yet worded by the designer.
-        busyLabel="Verifying…"
+        busyLabel="Verifying code…"
         busy={busy}
         quiet
         onCancel={() => back()}
@@ -157,7 +155,6 @@ export function SetUp() {
     handOver({
       kind: "codes",
       codes: handover.codes,
-      // Placeholder copy, not yet worded by the designer.
       saved: "Two-step sign-in turned on.",
     });
     router.replace("/settings/account/two-step/codes");

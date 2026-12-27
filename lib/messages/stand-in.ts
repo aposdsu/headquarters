@@ -1326,8 +1326,18 @@ export function createStandIn({
       else if (!chat.asTheyLeft.has(memberId))
         chat.asTheyLeft.set(memberId, chat.state);
     }
-    chat.state = state;
+    chat.state = withoutErased(state);
   }
+
+  /** Whose account was erased: no state brings their place back. */
+  const erased = new Set<string>();
+  const withoutErased = (state: ChatState): ChatState =>
+    erased.size === 0
+      ? state
+      : {
+          ...state,
+          people: state.people.filter((p) => !erased.has(p.memberId)),
+        };
 
   /** A message as a report keeps it. */
   const reported = ({
@@ -1458,8 +1468,13 @@ export function createStandIn({
     "files-total": () => ({ bytes: 0 }),
     "delete-member"(_body, id) {
       members.delete(id);
+      erased.add(id);
       for (const tab of tabsOf(id)) end(tab, now());
       for (const chat of chats.values()) {
+        chat.state = withoutErased(chat.state);
+        chat.asTheyLeft.delete(id);
+        for (const [who, was] of chat.asTheyLeft)
+          chat.asTheyLeft.set(who, withoutErased(was));
         chat.items = chat.items.filter(
           (item) => item.kind === "line" || item.from !== id,
         );

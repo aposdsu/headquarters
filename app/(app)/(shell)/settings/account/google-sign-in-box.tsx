@@ -167,6 +167,7 @@ function ConnectButton({
       description="Enter your password, then choose your Google account."
       confirm="Continue"
       busy="Connecting…"
+      failed="Couldn't connect Google sign-in."
       run={async (password) => {
         const answer = await within15s(connectGoogleSignIn(password)).catch(
           () => ({ ok: false, status: 0 }) as const,

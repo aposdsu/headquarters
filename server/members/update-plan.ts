@@ -353,7 +353,6 @@ export async function planMemberUpdate(
       return skip("Unknown HQ ID", `No member has HQ ID ${id.slice(0, 8)}.`);
     }
     if (member.deletedAt) {
-      // Placeholder copy, not yet worded by the designer.
       return skip(
         "Account deleted",
         "This account was deleted, so nothing about it can be changed.",

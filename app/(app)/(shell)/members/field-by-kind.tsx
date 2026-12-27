@@ -58,8 +58,7 @@ export function FieldByKind({
         onChange={(e) => onChange(e.target.value)}
         className={fieldClass(error)}
       >
-        {/* Placeholder copy, not yet worded by the designer. */}
-        <option value="">Choose one</option>
+        <option value="">Choose an option</option>
         {field.options.map((o) => (
           <option key={o} value={o}>
             {o}

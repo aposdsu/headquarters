@@ -41,9 +41,8 @@ const VARIANT: Record<WhoState, "done" | "attention" | "danger" | "default"> = {
 };
 
 const EMPTY: Record<WhoTab, string> = {
-  // Placeholder copy, not yet worded by the designer.
   all: "No one is covered by this task.",
-  "not-yet-due": "Everyone has done it.",
+  "not-yet-due": "No one has time left to do it.",
   overdue: "No one is overdue.",
   "waiting-for-approval": "Nothing is waiting for approval.",
   done: "No one has done it yet.",
@@ -121,10 +120,7 @@ export function WhosDone({
               {shown.length === 0 ? (
                 <tr className="border-t border-border-muted">
                   <td colSpan={4} className="px-4 py-3 text-fg-muted">
-                    {search.trim()
-                      ? // Placeholder copy, not yet worded by the designer.
-                        "No one matches this search."
-                      : EMPTY[tab]}
+                    {search.trim() ? "No one matches this search." : EMPTY[tab]}
                   </td>
                 </tr>
               ) : (
