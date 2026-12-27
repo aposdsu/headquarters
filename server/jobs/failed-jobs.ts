@@ -16,6 +16,7 @@ const NAMES: Partial<Record<string, string>> = {
   "google-calendar-email": "Email about Google Calendar",
   "two-step-code-email": "Two-step sign-in code email",
   "two-step-reset-email": "Email that two-step sign-in was reset",
+  "system-admin-sign-in-email": "Email about a system admin's sign-in",
   "email-change-confirm": "Email to confirm a new address",
   "email-change-notice": "Email that an address is being changed",
   "email-changed": "Email that an address changed",
