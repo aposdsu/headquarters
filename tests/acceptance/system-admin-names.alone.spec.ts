@@ -4,7 +4,7 @@ import {
   askToSave,
   box,
   bulk,
-  clearSwitch,
+  setSwitch,
   confirmSave,
   labelOf,
   openFeature,
@@ -35,7 +35,7 @@ test("Confirm a feature switch's history and the audit log name the system admin
     firstName: first,
     lastName: last,
   });
-  await clearSwitch("requirements");
+  await setSwitch("requirements", "off");
   try {
     await signInSystemAdmin(context, me.email);
 
