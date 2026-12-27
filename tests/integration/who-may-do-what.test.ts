@@ -64,6 +64,7 @@ vi.mock("next/cache", async (original) => ({
   refresh: () => {},
   cacheTag: () => {},
   cacheLife: () => {},
+  updateTag: () => {},
   revalidatePath: () => {},
 }));
 vi.mock("next/headers", () => ({
