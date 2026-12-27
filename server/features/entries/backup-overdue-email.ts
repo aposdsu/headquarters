@@ -1,7 +1,8 @@
 import type { FeatureEntry } from "../list.ts";
 
 export default {
-  order: 20,
+  order: 490,
+  area: "running",
   name: "backup-overdue-email",
   label: "Backup overdue email",
   covers: "The email to the system admin and the advisor when a backup is late",

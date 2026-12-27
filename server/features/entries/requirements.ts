@@ -1,7 +1,8 @@
 import type { FeatureEntry } from "../list.ts";
 
 export default {
-  order: 200,
+  order: 160,
+  area: "terms",
   name: "requirements",
   label: "Requirements",
   covers: "Manage requirements: what members owe each term",

@@ -2,7 +2,7 @@ import { monthDay } from "@/lib/term-changes";
 import type { NothingToCopy, SwitchOnTerm } from "@/server/term-start";
 
 // The words for "Start a new term", whose switch settles which of the terms
-// there are HQ carries over.
+// there are the app carries over.
 
 /** The boxes someone has changed in the question, by the term's id. */
 export type Ticks = Record<string, boolean>;
@@ -30,10 +30,10 @@ export const settledBefore = (terms: SwitchOnTerm[]) =>
 
 /** With no choice for any of them. */
 function leftAsTheyAre(terms: SwitchOnTerm[]): string {
-  if (terms.length > 1) return "HQ leaves these terms as they are:";
+  if (terms.length > 1) return "The app leaves these terms as they are:";
   return terms[0]!.because === "under-way"
-    ? "HQ leaves the term that's under way as it is:"
-    : "HQ leaves this term as it is:";
+    ? "The app leaves the term that's under way as it is:"
+    : "The app leaves this term as it is:";
 }
 
 /** What the question says before the terms, and after them. */
@@ -94,7 +94,7 @@ const counted = (n: number, one: string, many: string) =>
 export function choiceLine(term: SwitchOnTerm, ticked: boolean): string {
   const day = monthDay(term.startsOn);
   if (ticked && term.nothingYet) {
-    return `${nothingYet(term.nothingYet)}. HQ looks again the evening before ${day}.`;
+    return `${nothingYet(term.nothingYet)}. The app looks again the evening before ${day}.`;
   }
   if (ticked) {
     const kept = [
@@ -120,7 +120,7 @@ export function choiceLine(term: SwitchOnTerm, ticked: boolean): string {
 export function stopWords(terms: SwitchOnTerm[]): string {
   const next = terms.find((t) => t.what === "carry" && !t.nothingYet);
   return [
-    "Within a minute, no term starts by itself and no reminders go out.",
+    "No term starts by itself and no reminders go out.",
     ...(next
       ? [
           `${next.name} won't have last term's officers on ${monthDay(next.startsOn)} unless this is back on by then.`,

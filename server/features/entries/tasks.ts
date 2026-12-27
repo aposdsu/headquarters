@@ -1,7 +1,8 @@
 import type { FeatureEntry } from "../list.ts";
 
 export default {
-  order: 210,
+  order: 170,
+  area: "terms",
   name: "tasks",
   label: "Tasks",
   // Placeholder copy, not yet worded by the designer.
