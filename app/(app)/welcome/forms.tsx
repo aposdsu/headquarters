@@ -6,7 +6,8 @@ import { toast } from "sonner";
 import { EarlyForm } from "@/components/early-form";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Toaster } from "@/components/ui/toaster";
-import { cn, within15s } from "@/lib/utils";
+import { missingAnswer } from "@/lib/missing-answer";
+import { cn, noAnswer, within15s } from "@/lib/utils";
 import {
   daysIn,
   FieldByKind,
@@ -30,7 +31,7 @@ type Saved =
       error: "not-signed-in" | "forbidden" | "not-found" | "closed";
     };
 
-/** A step's saving: its errors, and on to `nextPath` or HQ once it's saved. */
+/** A step's saving: its errors, and on to `nextPath` or the app once it's saved. */
 function useStep(nextPath: string) {
   const router = useRouter();
   const [errors, setErrors] = useState<Errors>({});
@@ -67,11 +68,14 @@ function useStep(nextPath: string) {
         // Finished or moved on elsewhere; open wherever they are now.
         return window.location.replace("/welcome");
       } else {
-        throw new Error(result.error);
+        toast.error("Couldn't save your details. Try again.");
       }
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save. Check your connection and try again.");
+    } catch (error) {
+      toast.error(
+        noAnswer(error)
+          ? "Couldn't save your details. Check your connection and try again."
+          : "Couldn't save your details. Try again.",
+      );
     }
     setBusy(false);
   }
@@ -107,7 +111,8 @@ function StepForm({
           nothing. */}
       <noscript>
         <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
-          Joining HQ needs JavaScript. Turn it on in your browser to continue.
+          Joining the app needs JavaScript. Turn it on in your browser to
+          continue.
         </p>
       </noscript>
       <div className="flex flex-col gap-4">{children}</div>
@@ -182,7 +187,6 @@ export function AboutForm({ member }: { member: Member }) {
       onSubmit={() =>
         save(
           {
-            // Placeholder copy, not yet worded by the designer.
             firstName: need(values.firstName, "Enter your first name."),
             lastName: need(values.lastName, "Enter your last name."),
           },
@@ -246,24 +250,26 @@ export function ContactForm({
   member,
   whoSees,
   last,
+  app,
 }: {
   member: Member;
   /** Who sees each, when it isn't every member. */
   whoSees: { phone: string | null; email: string | null };
   /** There's no chapter step after this one. */
   last: boolean;
+  /** The app's name, from the chapter's settings. */
+  app: string;
 }) {
   const { errors, clear, busy, save } = useStep("/welcome/details");
   const [phone, setPhone] = useState(member.phone);
   return (
     <StepForm
-      submit={last ? "Go to HQ" : "Add chapter details"}
+      submit={last ? `Go to ${app}` : "Add chapter details"}
       busy={busy}
       back="/welcome/about"
       onSubmit={() =>
         save(
           {
-            // Placeholder copy, not yet worded by the designer.
             phone: need(phone, "Enter your phone number."),
           },
           () => contact({ phone }),
@@ -318,7 +324,14 @@ type DetailField = {
   value: string;
 };
 
-export function DetailsForm({ fields }: { fields: DetailField[] }) {
+export function DetailsForm({
+  fields,
+  app,
+}: {
+  fields: DetailField[];
+  /** The app's name, from the chapter's settings. */
+  app: string;
+}) {
   const { errors, clear, busy, save } = useStep("/");
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(fields.map((f) => [f.id, f.value])),
@@ -338,18 +351,14 @@ export function DetailsForm({ fields }: { fields: DetailField[] }) {
         month && day ? `${month.padStart(2, "0")}-${day.padStart(2, "0")}` : "";
     }
     const missing = Object.fromEntries(
-      fields.map((f) => [
-        f.id,
-        // Placeholder copy, not yet worded by the designer.
-        need(answers[f.id] ?? "", `Enter your ${f.name.toLowerCase()}.`),
-      ]),
+      fields.map((f) => [f.id, need(answers[f.id] ?? "", missingAnswer(f))]),
     );
     save(missing, () => details({ answers }));
   }
 
   return (
     <StepForm
-      submit="Go to HQ"
+      submit={`Go to ${app}`}
       busy={busy}
       back="/welcome/contact"
       onSubmit={submit}

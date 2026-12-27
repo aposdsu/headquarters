@@ -4,6 +4,7 @@ import {
   acceptInvitation,
   button,
   expectStep,
+  goToAppButton,
   invitePerson,
   phone,
   test,
@@ -57,7 +58,7 @@ test("Confirm a new member's pop-up waits past the onboarding steps and opens on
   await expect(popupWindow(page)).toHaveCount(0);
 
   await phone(page).fill("(619) 555-0134");
-  await click(button(page, "Go to HQ"));
+  await click(await goToAppButton(page));
   await expect(
     popupWindow(page).getByRole("heading", { name: title }),
   ).toBeVisible();

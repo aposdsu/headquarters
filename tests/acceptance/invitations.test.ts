@@ -869,8 +869,10 @@ describe("The invitations feature switch", () => {
 
 type World = Awaited<ReturnType<typeof world>>;
 
-const ONLY_THEY_CAN =
-  "Only someone who can change permissions can change Liam's email.";
+// The two sentences may sit on one line or two, as other permission refusals do.
+const ONLY_THEY_CAN = expect.stringMatching(
+  /^Only someone who can change permissions can change Liam's email, because Liam will be able to change them\.\s+Ask an admin to do it\.$/,
+);
 const MOVED = "invitation-moved";
 const movedRows = async (w: World) =>
   (await w.outboxRows()).filter((r: any) => r.kind === MOVED);
@@ -1012,9 +1014,12 @@ describe("Telling the old address that an invitation has moved", () => {
       expect(notices[0]!.to).toBe("liam.patel@example.test");
       const text = notices[0]!.text.replace(/\s+/g, " ");
       expect(text).toMatch(
-        /Priya Raman changed the address your invitation to join APO App goes to, to \S*•+\S*@example\.test\. The link sent to this address no longer works\./,
+        /Priya Raman changed where your invitation to join APO App goes\. It now goes to \S*•+\S*@example\.test, and the link sent to this address no longer works\./,
       );
       expect(text).toContain("If you didn't expect this, talk to an officer.");
+      expect(text).toContain(
+        "This goes to your old address so a change you didn't ask for doesn't go unnoticed.",
+      );
       expect(text).not.toContain("moved@example.test");
     });
 

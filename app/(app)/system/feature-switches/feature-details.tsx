@@ -207,7 +207,9 @@ const said = ({ who, what }: Change) =>
     ? `${who.name}, admin, ${what}.`
     : who.kind === "developer"
       ? `A developer ${what}.`
-      : `A system admin ${what}.`;
+      : who.named
+        ? `${who.name}, ${what}.`
+        : `A system admin ${what}.`;
 
 /** Every saved change to one feature, newest first, ten rows at a time. */
 export function History({ changes }: { changes: Change[] }) {

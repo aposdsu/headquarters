@@ -28,7 +28,6 @@ type Chosen = {
   problem: string | null;
 };
 
-// Placeholder copy, not yet worded by the designer.
 const NOT_EMAIL = "Not an email address.";
 const FAILED = "Couldn't add the guests. Try again.";
 const FULL = "The event is full. Raise the attendance limit to add guests.";

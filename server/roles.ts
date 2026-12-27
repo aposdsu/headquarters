@@ -273,8 +273,13 @@ export type AdminRow = {
   name: string;
   initials: string;
   addedAt: Date;
-  /** Null when the system admin (or setup) added them. */
+  /** Null when a system admin (or setup) added them. */
   addedBy: { id: string; name: string } | null;
+  /**
+   * The system admin who added them, by their name then. Null when a member
+   * did, and when it wasn't recorded which system admin it was.
+   */
+  addedBySystemAdmin: string | null;
 };
 
 /** Everyone with the admin role, the longest-standing first. */
@@ -283,6 +288,7 @@ export async function listAdmins(db: Database): Promise<AdminRow[]> {
     .select({
       memberId: admins.memberId,
       addedByMemberId: admins.addedByMemberId,
+      addedBySystemAdmin: admins.addedBySystemAdmin,
       addedAt: admins.addedAt,
     })
     .from(admins)
@@ -300,6 +306,7 @@ export async function listAdmins(db: Database): Promise<AdminRow[]> {
       initials: self.initials,
       addedAt: r.addedAt,
       addedBy: by ? { id: by.id, name: by.name } : null,
+      addedBySystemAdmin: r.addedBySystemAdmin,
     };
   });
 }

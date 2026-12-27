@@ -885,14 +885,22 @@ describe("A Home block whose data fails to load", () => {
       },
     });
 
-    for (const [name, title] of [
-      ["UpcomingEventsBox", "My upcoming events"],
-      ["EventsToSignUpBox", "Events you can sign up for"],
+    for (const [name, title, message] of [
+      [
+        "UpcomingEventsBox",
+        "My upcoming events",
+        "Couldn't load your upcoming events.",
+      ],
+      [
+        "EventsToSignUpBox",
+        "Events you can sign up for",
+        "Couldn't load events you can sign up for.",
+      ],
     ] as const) {
       expectFailed(
         await page.show("home/event-blocks.tsx", name),
         title,
-        "Couldn't load events.",
+        message,
       );
     }
     expect(page.homeEvents, "one read shared by both").toHaveBeenCalledTimes(1);

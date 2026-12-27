@@ -147,15 +147,16 @@ function deleteReport(chapter: Chapter, reportId: string): { ok: true } {
 function report(
   chapter: Chapter,
   chatId: string,
-  { reportId, messageId, reporterId }: CallBody<"report">,
+  { reportId, messageId, reporterId, photoId }: CallBody<"report">,
 ): CallAnswer<"report"> {
   const { sql } = chapter;
   const place = visible(sql, reporterId, chatId);
   if (!place) return notFound();
   if (messageId === null) {
     if (!knowsOf(sql, place)) return notFound();
-    // Only as they're shown it: whoever went isn't shown a later one.
-    if (place.seat.inChat)
+    // HQ knows when each photo was set, so which one this reporter saw. One
+    // that's been replaced since is still copied while it's kept.
+    if (photoId !== null)
       copyFiles(
         chapter,
         reportId,
@@ -163,8 +164,9 @@ function report(
         sql
           .exec<FileRow>(
             `SELECT ${FILE_COLUMNS} FROM chat_photos
-             WHERE chat_id = ? AND place = 'here'`,
+             WHERE chat_id = ? AND id = ?`,
             chatId,
+            photoId,
           )
           .toArray(),
       );

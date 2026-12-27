@@ -25,12 +25,10 @@ const name = z
   .string()
   .trim()
   .min(1)
-  // Placeholder copy, not yet worded by the designer.
   .max(100, "Keep the name to 100 characters or fewer.");
 const cents = z
   .number()
   .int()
-  // Placeholder copy, not yet worded by the designer.
   .positive("Enter more than $0.00.")
   .max(100_000_000);
 

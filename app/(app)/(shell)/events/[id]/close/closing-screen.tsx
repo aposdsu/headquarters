@@ -201,8 +201,12 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
       return { ok: true as const, kept };
     }
     setRows(book.settle(sent));
-    // Placeholder copy, not yet worded by the designer.
-    failed(result, "Couldn't save that. Check your connection and try again.");
+    failed(
+      result,
+      changes.length === 1
+        ? `Couldn't save the decision for ${changes[0].row.name}. Check your connection and try again.`
+        : "Couldn't approve the people who checked in. Check your connection and try again.",
+    );
     return { ok: false as const };
   }
 
@@ -437,11 +441,10 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
               return;
             }
             const standing = outcome.kept.get(changing.memberId);
-            // Placeholder copy, not yet worded by the designer.
             toast.error(
               standing
-                ? `${standing.by ?? "Someone"} marked ${changing.name} ${DECISION_WORDS[standing.decision]}, so their credit wasn't changed.`
-                : `${changing.name} has no decision now, so their credit wasn't changed.`,
+                ? `${standing.by ?? "Someone"} marked ${changing.name} ${DECISION_WORDS[standing.decision]}, so their credit wasn't changed. Reload the page to see the latest.`
+                : `${changing.name} has no decision now, so their credit wasn't changed. Decide first, then change the credit.`,
             );
           }}
         />
@@ -451,8 +454,6 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
         onOpenChange={(open) => !open && setAsking(null)}
       >
         <DialogContent
-          // Placeholder copy, not yet worded by the designer, except the
-          // counts and the sentence about the second approval.
           title="Close this event?"
           description={
             data.needsApproval
@@ -473,9 +474,7 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
                     close,
                     data.needsApproval
                       ? "Closed. It's waiting for approval."
-                      : // Placeholder copy, not yet worded by the designer.
-                        "Closed.",
-                    // Placeholder copy, not yet worded by the designer.
+                      : "Closed.",
                     "Couldn't close the event. Check your connection and try again.",
                   )
                 }
@@ -517,8 +516,7 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
                     "approve",
                     approve,
                     "Approved. Members have their credit.",
-                    // Placeholder copy, not yet worded by the designer.
-                    "Couldn't approve it. Check your connection and try again.",
+                    "Couldn't approve the event. Check your connection and try again.",
                   )
                 }
               >
@@ -535,8 +533,7 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
 /** The photo someone checked in with: a small one that opens it full size. */
 function CheckInPhoto({ row, className }: { row: Row; className?: string }) {
   if (!row.checkInPhotoUrl) return null;
-  // Placeholder copy, not yet worded by the designer.
-  const label = `View ${row.name}'s photo`;
+  const label = `View ${row.name}'s check-in photo`;
   return (
     <RadixDialog.Root>
       <RadixDialog.Trigger
@@ -746,7 +743,6 @@ function Attendance({
         </span>
       </div>
       {rows.length === 0 ? (
-        // Placeholder copy, not yet worded by the designer.
         <p className="px-4 py-3 text-fg-muted">
           No one signed up or checked in.
         </p>

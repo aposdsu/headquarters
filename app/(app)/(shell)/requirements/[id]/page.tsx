@@ -314,7 +314,6 @@ async function RequiredAmounts({
           </header>
           <ul>
             {targets.length === 0 && (
-              // Placeholder copy, not yet worded by the designer.
               <li className="px-4 py-3 text-fg-muted">
                 The chapter has no account types yet.
               </li>

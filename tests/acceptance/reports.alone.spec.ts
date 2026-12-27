@@ -72,6 +72,9 @@ async function whilePrivate(key: "phone" | "email", body: () => Promise<void>) {
     );
     before.set(key, row!.visibility);
   }
+  // Kept here because a timeout runs the cleanup above, which empties `before`
+  // while the body is still going.
+  const original = before.get(key)!;
   await query(
     "update profile_fields set visibility = 'private' where key = $1",
     [key],
@@ -81,7 +84,7 @@ async function whilePrivate(key: "phone" | "email", body: () => Promise<void>) {
   } finally {
     await query("update profile_fields set visibility = $2 where key = $1", [
       key,
-      before.get(key)!,
+      original,
     ]);
   }
 }

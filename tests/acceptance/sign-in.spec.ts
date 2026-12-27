@@ -339,6 +339,39 @@ test("Confirm a wrong password shows one message that doesn't say whether the em
   );
 });
 
+test("Confirm a sign-in the app answered but couldn't finish says to try again, one with no answer says to check the connection, and both keep the email typed", async ({
+  page,
+}, testInfo) => {
+  const m = await makeMember();
+  const send = "**/api/auth/sign-in/email";
+  await page.goto("/");
+
+  await page.route(send, (route) =>
+    route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({ message: "Internal Server Error" }),
+    }),
+  );
+  await signInWithForm(page, m.email, PASSWORD);
+  await expect(
+    page.getByText("Couldn't sign in. Try again.", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Incorrect email or password.")).toHaveCount(0);
+  await expect(page.getByLabel("Email")).toHaveValue(m.email);
+  await shot(page, testInfo, "sign-in-failed");
+
+  await page.unroute(send);
+  await page.route(send, (route) => route.abort());
+  await signInWithForm(page, m.email, PASSWORD);
+  await expect(
+    page.getByText("Couldn't sign in. Check your connection and try again.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Email")).toHaveValue(m.email);
+});
+
 // --- forgot and reset -------------------------------------------------------
 
 // A service worker would serve scripts without the page asking the network, so
@@ -464,6 +497,13 @@ test(
     await page.getByLabel("Confirm new password").fill("short");
     await click(page.getByRole("button", { name: "Set password" }));
     await expect(page.getByText("Use at least 8 characters.")).toBeVisible();
+    const tooLong = "x".repeat(129);
+    await page.getByLabel("New password", { exact: true }).fill(tooLong);
+    await page.getByLabel("Confirm new password").fill(tooLong);
+    await click(page.getByRole("button", { name: "Set password" }));
+    await expect(
+      page.getByText("Keep the password to 128 characters or fewer."),
+    ).toBeVisible();
     await page.getByLabel("New password", { exact: true }).fill(NEW_PASSWORD);
     await page
       .getByLabel("Confirm new password")

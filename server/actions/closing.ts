@@ -96,9 +96,11 @@ async function forClosing(tx: Database, actor: Actor, eventId: string) {
   ) {
     throw eventRefusal(access, await getEvent(tx, eventId));
   }
-  // Placeholder copy, not yet worded by the designer.
   if (locked.event.cancelledAt) {
-    throw new InvalidInput("", "This event was cancelled.");
+    throw new InvalidInput(
+      "",
+      "This event was cancelled, so it can't be closed.",
+    );
   }
   if (locked.event.suggestionState) {
     throw new InvalidInput("", NOT_ON_CALENDAR);
@@ -213,9 +215,11 @@ export const saveDecisions = defineAction({
     const { event } = await forClosing(tx, actor, input.eventId);
     if (event.closedAt) throw new Closed("This event");
     const listed = await onTheList(tx, event.id);
-    // Placeholder copy, not yet worded by the designer.
     if (input.decisions.some((d) => !listed.has(d.memberId))) {
-      throw new InvalidInput("decisions", "That person isn't on the list.");
+      throw new InvalidInput(
+        "decisions",
+        "That person isn't on this event's list. Reload the page to see the list.",
+      );
     }
     const rows = await tx
       .select()
@@ -394,9 +398,11 @@ export const closeEvent = defineAction({
     const { event } = await forClosing(tx, actor, input.eventId);
     if (event.closedAt) throw new Closed("This event");
     const at = now();
-    // Placeholder copy, not yet worded by the designer.
     if (at < event.endsAt) {
-      throw new InvalidInput("", "This event hasn't ended yet.");
+      throw new InvalidInput(
+        "",
+        "This event hasn't ended yet. Close it once it's over.",
+      );
     }
     const settings = await getChapterSettings(tx);
     const waiting = settings.closeNeedsApproval;
@@ -470,9 +476,11 @@ export const approveClose = defineAction({
     ) {
       throw eventRefusal(access, await getEvent(tx, event.id));
     }
-    // Placeholder copy, not yet worded by the designer.
     if (!event.closedAt) {
-      throw new InvalidInput("", "This event isn't closed.");
+      throw new InvalidInput(
+        "",
+        "This event isn't closed, so there's nothing to approve.",
+      );
     }
     if (event.closeApprovedAt) throw new Closed("This close");
     const [approved] = await tx
@@ -506,9 +514,11 @@ export const reopenEvent = defineAction({
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
     const { event } = await forClosing(tx, actor, input.eventId);
-    // Placeholder copy, not yet worded by the designer.
     if (!event.closedAt) {
-      throw new InvalidInput("", "This event isn't closed.");
+      throw new InvalidInput(
+        "",
+        "This event isn't closed, so there's nothing to reopen.",
+      );
     }
     const taken = await tx
       .delete(credits)

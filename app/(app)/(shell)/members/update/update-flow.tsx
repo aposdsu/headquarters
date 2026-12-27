@@ -20,7 +20,7 @@ import { StepIndicator } from "@/components/ui/step-indicator";
 import { TYPE } from "@/components/ui/type";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { dayLimitOf, RefusalFlash, refusalOf } from "@/components/refusal";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, failedText } from "@/lib/utils";
 import type { Plan } from "@/server/members/update-plan";
 import { FormButtons } from "../form-buttons";
 import type { EmailState } from "@/server/email/state";
@@ -184,9 +184,8 @@ export function UpdateFlow({
       setNothingUpdated(false);
       setTab("changes");
       go(2);
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't check the file. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't check the file."));
     } finally {
       setChecking(false);
     }
@@ -257,9 +256,8 @@ export function UpdateFlow({
       setFile(null);
       setSheet(null);
       go(3);
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't update the members. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't update the members."));
     } finally {
       setSaving(false);
     }

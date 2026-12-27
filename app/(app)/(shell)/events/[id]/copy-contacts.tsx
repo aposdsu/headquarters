@@ -18,7 +18,6 @@ export function CopyContacts({
   const copy = (values: string[], what: string) =>
     navigator.clipboard.writeText(values.join(", ")).then(
       () => toast.success(`Copied ${values.length} ${what}.`),
-      // Placeholder copy, not yet worded by the designer.
       () => toast.error("Couldn't copy. Try again."),
     );
   return (

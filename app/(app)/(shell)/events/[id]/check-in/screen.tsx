@@ -176,14 +176,12 @@ export function CheckInScreen({
           heading={
             screen.state === "closed"
               ? "Check-in has closed"
-              : // Placeholder copy, not yet worded by the designer.
-                "Check-in hasn't opened"
+              : "Check-in hasn't opened"
           }
           line={
             screen.state === "closed"
               ? `It closed at ${screen.closes}. You can still check people in by hand.`
-              : // Placeholder copy, not yet worded by the designer.
-                `It opens at ${screen.opens}. You can still check people in by hand.`
+              : `It opens at ${screen.opens}. You can still check people in by hand.`
           }
         />
       );
@@ -192,13 +190,11 @@ export function CheckInScreen({
       screen.scanning && !qr ? (
         <Empty
           heading={
-            // Placeholder copy, not yet worded by the designer.
             place !== "refused"
               ? "Finding this phone's location…"
-              : "HQ couldn't get this phone's location"
+              : "Couldn't get this phone's location"
           }
           line={
-            // Placeholder copy, not yet worded by the designer.
             place !== "refused"
               ? "Members check in by being near this phone. Allow location when your browser asks."
               : "Members check in by being near this phone. Allow location for this site in your browser's settings, then reload this page."
@@ -313,8 +309,7 @@ export function CheckInScreen({
           </span>
         </header>
         {rows.length === 0 ? (
-          // Placeholder copy, not yet worded by the designer.
-          <p className="p-4 text-fg-muted">Nobody has checked in yet.</p>
+          <p className="p-4 text-fg-muted">No one has checked in yet.</p>
         ) : (
           <ul className="divide-y divide-border-default">
             {rows.map((r) => (
@@ -457,8 +452,12 @@ function CheckSomeoneIn({
     }
     setBusy(false);
     if (!ok) {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't check them in. Try again.");
+      const people = [...signedUp, ...others].filter((p) => chosen.has(p.id));
+      toast.error(
+        people.length === 1
+          ? `Couldn't check in ${people[0].name}. Try again.`
+          : `Couldn't check in ${chosen.size} people. Try again.`,
+      );
       return;
     }
     toast.success(

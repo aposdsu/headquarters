@@ -155,7 +155,7 @@ type Props = {
 const cantRead = (google: Props["google"]) =>
   google === "failed" || google === "access-ended";
 const CANT_TELL =
-  "HQ can't tell what fits until it can read your Google Calendar.";
+  "The app can't tell what fits until it can read your Google Calendar.";
 
 const whyLine = (requirement: string) =>
   `You're behind on ${requirement}, so ${requirement} events come first.`;
@@ -1125,7 +1125,7 @@ function FilterBody({
       />
       {(
         [
-          ["HQ calendars", calendars.filter((c) => !c.subscribed)],
+          ["Calendars in the app", calendars.filter((c) => !c.subscribed)],
           ["Subscribed calendars", calendars.filter((c) => c.subscribed)],
         ] as const
       ).map(
@@ -2943,8 +2943,8 @@ function SubscribedPopover({
         />
       )}
       <p className={cn(SMALL, "mt-3 text-fg-muted")}>
-        This event isn&apos;t run in HQ, so there&apos;s nothing to sign up for
-        here.
+        This event isn&apos;t run in the app, so there&apos;s nothing to sign up
+        for here.
       </p>
       {entry.link && (
         <div className="mt-4 flex justify-end">
@@ -3033,24 +3033,22 @@ const ACTIONS: Record<
   "sign-up": {
     words: "Sign up",
     run: (id: string) => signUp({ id }),
-    failed: "Couldn't save. Try again.",
+    failed: "Couldn't sign you up. Try again.",
   },
   cancel: {
     words: "Cancel sign-up",
     run: (id: string) => cancelSignUp({ id }),
-    failed: "Couldn't save. Try again.",
+    failed: "Couldn't cancel your sign-up. Try again.",
   },
   accept: {
     words: "Accept spot",
     run: (id: string) => acceptHeldSpot({ eventId: id }),
     done: "You're signed up.",
-    // Placeholder copy, not yet worded by the designer.
     failed: "Couldn't accept the spot. Check your connection and try again.",
   },
   leave: {
     words: "Leave waiting list",
     run: (id: string) => leaveWaitingList({ eventId: id }),
-    // Placeholder copy, not yet worded by the designer.
     failed:
       "Couldn't take you off the waiting list. Check your connection and try again.",
   },
@@ -3137,8 +3135,7 @@ function EventPopover({
                     ? "Sign-ups are locked."
                     : entry.attendanceLimit !== null
                       ? `${spotsOf(entry.spotsTaken, entry.attendanceLimit)} taken.`
-                      : // Placeholder copy, not yet worded by the designer.
-                        `${entry.spotsTaken} signed up.`;
+                      : `${entry.spotsTaken} signed up.`;
   return (
     <Popover.Root open onOpenChange={(open) => !open && onClose()}>
       <Popover.Anchor virtualRef={{ current: anchor }} />

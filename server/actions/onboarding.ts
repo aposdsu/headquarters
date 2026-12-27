@@ -1,6 +1,8 @@
 import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "../auth.ts";
+import { missingAnswer } from "../../lib/missing-answer.ts";
+import { TOO_LONG } from "../../lib/new-password.ts";
 import { createAccount } from "../accounts.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -34,7 +36,7 @@ export const acceptInvitation = defineAction({
     password: z
       .string()
       .min(MIN_PASSWORD_LENGTH, "Use at least 8 characters.")
-      .max(MAX_PASSWORD_LENGTH, "Use 128 characters or fewer."),
+      .max(MAX_PASSWORD_LENGTH, TOO_LONG),
   }),
   permission: "any-member",
   run: async ({ tx, actor, input }) => {
@@ -202,10 +204,7 @@ export const saveDetails = defineAction({
     for (const field of fields) {
       const value = input.answers[field.id];
       if (!value) {
-        throw new InvalidInput(
-          field.id,
-          `Enter your ${field.name.toLowerCase()}.`,
-        );
+        throw new InvalidInput(field.id, missingAnswer(field));
       }
       const problem = checkAnswer(field, value);
       if (problem) throw new InvalidInput(field.id, problem);

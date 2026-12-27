@@ -148,9 +148,11 @@ test("Confirm a built-in field's form shows its name read only, and Name, Contac
   );
   expect(await notEditable(page, "Name")).toBe(true);
   await expect(
-    page.getByText("Built into HQ, so it can't be renamed or deleted."),
+    page.getByText(
+      "This field comes with the app, so it can't be renamed or deleted.",
+    ),
   ).toBeVisible();
-  await expect(page.getByText("HQ always asks for this.")).toBeVisible();
+  await expect(page.getByText("The app always asks for this.")).toBeVisible();
   await expect(
     page.getByRole("checkbox", { name: "Ask for it during onboarding" }),
   ).toBeDisabled();

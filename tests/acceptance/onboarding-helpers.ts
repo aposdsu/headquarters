@@ -17,6 +17,7 @@ import type { Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import { accounts } from "../../server/db/schema.ts";
+import { appName, getChapterSettings } from "../../server/chapter-settings.ts";
 import { newInvitationToken } from "../../server/invitations.ts";
 import { expect, test as base } from "../support/test";
 import {
@@ -177,6 +178,12 @@ export const email = (page: Page) => field(page, /^Email/);
 
 export const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
+/**
+ * The last onboarding step's button. A signed-in page goes by the app name the
+ * chapter has saved in settings, not the one the app was built with.
+ */
+export const goToAppButton = async (page: Page) =>
+  button(page, `Go to ${appName(await getChapterSettings(getDb()))}`);
 /** A button, or a link styled as one. */
 export const buttonOrLink = (page: Page, name: string) =>
   button(page, name).or(page.getByRole("link", { name, exact: true }));

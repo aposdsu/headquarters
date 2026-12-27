@@ -49,6 +49,11 @@ export default part({
         /** Null for a report about the group itself. */
         messageId: messageId.nullable(),
         reporterId: id,
+        /**
+         * The group's photo as the report shows it, which HQ knows the reporter
+         * saw, so it's copied though they've left. Null for a message.
+         */
+        photoId: id.nullable().default(null),
       }),
       /** Oldest first. `found` is false when the reporter can't see the message. */
       answer: z.object({

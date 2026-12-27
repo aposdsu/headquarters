@@ -114,7 +114,6 @@ export default async function CarpoolsPage({
 function leavingLine(from: string | null, at: number | null): string | null {
   if (from && at !== null) return `Leaving from ${from} at ${formatTime(at)}`;
   if (from) return `Leaving from ${from}`;
-  // Placeholder copy, not yet worded by the designer.
   if (at !== null) return `Leaving at ${formatTime(at)}`;
   return null;
 }

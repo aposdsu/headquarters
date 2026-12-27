@@ -13,6 +13,7 @@ const NAMES: Partial<Record<string, string>> = {
   "event-changed-notice": "Notices that an event changed",
   "event-cancelled-email": "Emails that an event is cancelled",
   "google-sign-in-email": "Email about Google sign-in",
+  "google-calendar-email": "Email about Google Calendar",
   "two-step-code-email": "Two-step sign-in code email",
   "two-step-reset-email": "Email that two-step sign-in was reset",
   "email-change-confirm": "Email to confirm a new address",

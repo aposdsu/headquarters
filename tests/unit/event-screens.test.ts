@@ -202,7 +202,7 @@ describe("The hours in Day and Week", () => {
 
 describe("Fits your free time without the member's Google Calendar", () => {
   const cantTell =
-    "HQ can't tell what fits until it can read your Google Calendar.";
+    "The app can't tell what fits until it can read your Google Calendar.";
   const connect = "Connect Google Calendar to see events that fit";
   type Props = ComponentProps<typeof EventsCalendar>;
   const draw = (google: Props["google"], view: Props["view"]) => {
@@ -243,11 +243,14 @@ describe("Fits your free time without the member's Google Calendar", () => {
     ["failed", "month"],
     ["access-ended", "list"],
     ["access-ended", "month"],
-  ] as const)("says HQ can't tell while it's %s, in %s", (google, view) => {
-    const html = draw(google, view);
-    expect(count(html, cantTell)).toBe(2);
-    expect(html).not.toContain("Connect Google Calendar");
-  });
+  ] as const)(
+    "says the app can't tell while it's %s, in %s",
+    (google, view) => {
+      const html = draw(google, view);
+      expect(count(html, cantTell)).toBe(2);
+      expect(html).not.toContain("Connect Google Calendar");
+    },
+  );
 
   it.each(["list", "month"] as const)(
     "invites a member who never connected, in %s",

@@ -1019,10 +1019,130 @@ test("Confirm asking for an emailed code after the code step has run out says to
     );
     await click(askByEmail(m));
     await expect(
-      m.getByText("Sign in again to get a new code.", { exact: true }),
+      m.getByText(
+        "Your sign-in timed out. Sign in again, then enter your code.",
+        {
+          exact: true,
+        },
+      ),
     ).toBeVisible();
     await expect(stepHeading(m)).toBeFocused();
     await expect(m.getByText(/Couldn't send the code/)).toHaveCount(0);
+    await click(
+      m
+        .getByRole("button", { name: "Back to sign in" })
+        .or(m.getByRole("link", { name: "Back to sign in" })),
+    );
+    await expect(m.getByRole("heading", { name: SIGN_IN })).toBeVisible();
+  });
+});
+
+test("Confirm a code the app couldn't check says to try again, one with no answer says to check the connection, and the step stays", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await atCodeStep(page, browser, baseURL!, async (m) => {
+    const check = "**/api/auth/two-factor/verify-totp";
+    const code = m.getByLabel("Code", { exact: true });
+
+    await m.route(check, (route) =>
+      route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({ message: "Internal Server Error" }),
+      }),
+    );
+    await code.fill("123456");
+    await click(m.getByRole("button", { name: "Verify" }));
+    await expect(
+      m.getByText("Couldn't check the code. Try again.", { exact: true }),
+    ).toBeVisible();
+    await expect(m.getByText(BAD_CODE)).toHaveCount(0);
+    await expect(stepHeading(m)).toBeVisible();
+
+    await m.unroute(check);
+    await m.route(check, (route) => route.abort());
+    await code.fill("123456");
+    await click(m.getByRole("button", { name: "Verify" }));
+    await expect(
+      m.getByText(
+        "Couldn't check the code. Check your connection and try again.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(stepHeading(m)).toBeVisible();
+  });
+});
+
+test("Confirm when the step can't load for no answer, it says to check the connection, Try again loads it again and Back to sign in is under it", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const member = await makeMember({ password: true });
+  await asSystemAdmin(page, async () => {
+    const { restore } = await configure(page, {
+      everyone: "Optional",
+      kinds: { authenticator: true, email: true },
+    });
+    try {
+      const { page: m, context } = await memberBrowser(browser, page, baseURL!);
+      await signIn(context, member.email);
+      await setUpFromAccount(m);
+      await context.clearCookies();
+      const challenge = "**/api/auth/two-step/challenge";
+      await m.route(challenge, (route) => route.abort());
+      await submitPassword(m, member.email);
+      await expect(
+        m.getByText(
+          "Couldn't load two-step sign-in. Check your connection and try again.",
+          { exact: true },
+        ),
+      ).toBeVisible();
+      const again = m.getByRole("button", { name: "Try again" });
+      const back = m
+        .getByRole("button", { name: "Back to sign in" })
+        .or(m.getByRole("link", { name: "Back to sign in" }));
+      await expect(again).toBeVisible();
+      await expect(back).toBeVisible();
+      const [a, b] = [await again.boundingBox(), await back.boundingBox()];
+      expect(b!.y).toBeGreaterThan(a!.y);
+
+      await m.unroute(challenge);
+      await click(again);
+      await expect(stepHeading(m)).toBeVisible();
+      await expect(m.getByText(APP_STEP)).toBeVisible();
+      await context.close();
+    } finally {
+      await restore();
+    }
+  });
+});
+
+test("Confirm after 5 wrong codes the step ends with a danger flash, a Back to sign in link and focus on the heading", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await atCodeStep(page, browser, baseURL!, async (m) => {
+    const wrong = ["000000", "111111", "000000", "111111", "000000"];
+    for (const code of wrong) {
+      await enterCode(m, code);
+      if (code !== wrong[wrong.length - 1]) {
+        await expect(m.getByText(BAD_CODE)).toBeVisible();
+      }
+    }
+    await expect(
+      m.getByText(
+        "Too many wrong codes. Sign in again, then enter your code.",
+        {
+          exact: true,
+        },
+      ),
+    ).toBeVisible();
+    await expect(stepHeading(m)).toBeFocused();
+    await expect(m.getByLabel("Code", { exact: true })).toHaveCount(0);
     await click(
       m
         .getByRole("button", { name: "Back to sign in" })

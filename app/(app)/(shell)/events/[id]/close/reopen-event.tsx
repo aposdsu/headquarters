@@ -53,7 +53,6 @@ export function ReopenEvent({
     else
       toast.error(
         (result && !result.ok && result.fieldErrors?.[""]?.[0]) ||
-          // Placeholder copy, not yet worded by the designer.
           "Couldn't reopen the event. Check your connection and try again.",
       );
   }

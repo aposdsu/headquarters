@@ -768,7 +768,8 @@ test("Confirm on a phone a page's save that fails while a dialog nothing has bee
   await expect(dialog).toBeVisible();
   saves.fail();
 
-  const words = "Couldn't save your changes. Try again.";
+  const words =
+    "Couldn't save your changes. Check your connection and try again.";
   const shown = raisedAsToast(page, words);
   await expect(shown).toBeVisible();
   await expect(dialog.getByText(words)).toHaveCount(0);

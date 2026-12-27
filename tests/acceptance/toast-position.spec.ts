@@ -26,7 +26,8 @@ test.beforeEach(({}, testInfo) => {
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 834, height: 1112 };
-const FAILED = "Couldn't save your changes. Try again.";
+const FAILED =
+  "Couldn't save your changes. Check your connection and try again.";
 
 const saveButton = (page: Page) =>
   page.getByRole("button", { name: "Save changes" });

@@ -30,7 +30,7 @@ async function asSystemAdmin(
   const db = getDb();
   const visit = await systemAdminVisit(await headers(), db);
   if (visit.status !== "ready") return { ok: false, error: "not-signed-in" };
-  const result = await action(db, input, { by: visit.email });
+  const result = await action(db, input, { by: visit.name });
   if (result.ok) refresh();
   return result;
 }

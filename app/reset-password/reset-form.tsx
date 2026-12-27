@@ -10,7 +10,7 @@ import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { postAuth } from "@/lib/sign-in";
 import { TYPE } from "@/components/ui/type";
-import { useGoogleSignInOn } from "@/lib/use-google-sign-in-on";
+import { useGoogleSwitches } from "@/lib/use-google-sign-in-on";
 import { useQuery } from "@/lib/use-query";
 import { cn } from "@/lib/utils";
 import { checkNewPassword, type NewPasswordErrors } from "@/lib/new-password";
@@ -21,7 +21,7 @@ import { checkNewPassword, type NewPasswordErrors } from "@/lib/new-password";
 
 export function ResetForm() {
   const query = useQuery();
-  const googleOn = useGoogleSignInOn();
+  const google = useGoogleSwitches();
   const [expired, setExpired] = useState(false);
   const [fields, setFields] = useState({ password: "", confirm: "" });
   const [errors, setErrors] = useState<NewPasswordErrors>({});
@@ -107,10 +107,13 @@ export function ResetForm() {
           : undefined
       }
     >
-      {googleOn && (
+      {(google.signIn || google.calendar) && (
         <p className={cn("mt-1 text-center text-fg-muted", TYPE.small)}>
-          If you sign in with Google, a new password disconnects it. You can
-          connect it again afterwards, in Settings, under Account.
+          {google.signIn && google.calendar
+            ? "A new password disconnects Google sign-in and Google Calendar, if you use them. You can connect them again afterwards, in Settings."
+            : google.signIn
+              ? "If you sign in with Google, a new password disconnects it. You can connect it again afterwards, in Settings, under Account."
+              : "A new password disconnects Google Calendar, if you connected it. You can connect it again afterwards, in Settings, under Google Calendar."}
         </p>
       )}
       {(failed || problems > 1) && (

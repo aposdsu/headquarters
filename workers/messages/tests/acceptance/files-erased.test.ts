@@ -3,7 +3,7 @@
 // account take them, a stored file with no record goes, a report keeps copies
 // of its own, and a restore brings back what the bucket still has.
 import { env } from "cloudflare:workers";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { callPath, readAnswer } from "../../../../lib/messages/contract.ts";
 import { RESTORED_TABLES } from "../../../../lib/messages/parts/restore.ts";
 import { signCall } from "../../../../lib/messages/sign.ts";
@@ -20,14 +20,17 @@ import {
   begin,
   chatOf,
   end,
+  HOUR,
   newChat,
   openChat,
   seat,
   startClock,
+  startClockNow,
   tick,
 } from "./helpers.ts";
 import { deletion, done } from "./changing.ts";
 import {
+  DAY,
   days,
   due,
   expectNo,
@@ -168,6 +171,33 @@ describe("Erasing", () => {
 
     await days(3);
     expect(await keys()).toEqual([`c/${chatId}/${wanted.id}`]);
+  });
+
+  it("Confirm a stored file with no record is kept by the daily count while it's under a day old, and deleted by the next one after that", async () => {
+    // The bucket stamps a file with the real time, so the clock starts from it.
+    vi.useRealTimers();
+    startClockNow();
+    const stray = `c/${uuid()}/${uuid()}`;
+    await env.FILES.put(stray, pdf());
+    // Brings the daily count to now, so each run happens at the age wanted.
+    const countNow = async () => {
+      await inObject((state) => {
+        state.storage.sql.exec(
+          "UPDATE due SET at = ? WHERE kind = ?",
+          Date.now(),
+          "count-files",
+        );
+      });
+      await due();
+    };
+
+    tick(HOUR);
+    await countNow();
+    expect(await keys(), "under a day old").toEqual([stray]);
+
+    tick(DAY);
+    await countNow();
+    expect(await keys(), "over a day old").toEqual([]);
   });
 });
 

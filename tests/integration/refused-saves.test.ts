@@ -58,13 +58,13 @@ it("names the account types to take out of the graduation order, and leaves the 
     return !r.ok && r.error === "invalid-input" ? r.fieldErrors[""] : r;
   };
   expect(await why(honorary, kept)).toEqual([
-    "Honorary isn't in HQ anymore. Take it out of the order, then save again.",
+    "Honorary was removed. Take it out of the order, then save again.",
   ]);
   expect(await why(pledge, kept, honorary)).toEqual([
-    "Pledge and Honorary aren't in HQ anymore. Take them out of the order, then save again.",
+    "Pledge and Honorary were removed. Take them out of the order, then save again.",
   ]);
   expect(await why(kept, crypto.randomUUID())).toEqual([
-    "This account type isn't in HQ anymore.",
+    "This account type was removed.",
   ]);
   const [after] = await t.db
     .select()
@@ -98,7 +98,7 @@ it("says which profile field is gone, and saves none of the answers", async () =
   ).toEqual({
     ok: false,
     error: "invalid-input",
-    fieldErrors: { [gone!.id]: ["This field isn't in HQ anymore."] },
+    fieldErrors: { [gone!.id]: ["This field was removed."] },
   });
   expect(await t.db.select().from(profileAnswers)).toEqual([]);
 });

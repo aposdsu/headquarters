@@ -43,7 +43,6 @@ type Suggested = {
 
 const closePage = (id: string) => `/events/${id}/close`;
 const days = (n: number) =>
-  // Placeholder copy, not yet worded by the designer: under a day.
   n === 0 ? "under a day" : `${n} ${n === 1 ? "day" : "days"}`;
 
 function Labels({

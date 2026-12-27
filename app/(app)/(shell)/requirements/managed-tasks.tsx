@@ -45,8 +45,7 @@ export function ManagedTasks({
         <li className="flex flex-col items-start gap-3 px-4 py-3 text-fg-muted">
           {makesTasks
             ? "You haven't set any tasks this term."
-            : // Placeholder copy, not yet worded by the designer.
-              "No tasks with a form this term."}
+            : "No tasks have a form for you to approve this term."}
           {editable && makesTasks && (
             <Link href="/tasks/new" className={buttonClass()}>
               New task

@@ -17,6 +17,7 @@ import {
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { Flash } from "@/components/ui/flash";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -59,15 +60,21 @@ export function CustomizeHome({
   onPreview,
   onSave,
   onReset,
+  failed,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   blocks: HomeBlock[];
   /** Shows a change on the page without saving it yet. */
   onPreview: (next: HomeBlock[]) => void;
-  /** Shows a change on the page and saves it. */
-  onSave: (next: HomeBlock[]) => void;
+  /**
+   * Shows a change on the page and saves it. `change` names it for the
+   * message when it can't be saved: "move My tasks".
+   */
+  onSave: (next: HomeBlock[], change: string) => void;
   onReset: () => void;
+  /** Why the last change didn't save, while the dialog is open. */
+  failed?: string;
 }) {
   const shown = blocks.filter((b) => b.shown).length;
   const rows = useRef(new Map<HomeBlockId, HTMLElement>());
@@ -90,8 +97,7 @@ export function CustomizeHome({
       event.preventDefault();
       if (lifted?.id === block.id) {
         setLifted(null);
-        onSave(blocks);
-        // Placeholder copy, not yet worded by the designer.
+        onSave(blocks, `move ${block.name}`);
         setSaid(`Put down ${block.name}. ${position(block.id)}`);
       } else {
         setLifted({ id: block.id, from: blocks });
@@ -134,8 +140,9 @@ export function CustomizeHome({
   function drop() {
     if (!drag) return;
     const next = moved(blocks, drag.id, drag.to);
+    const name = blocks.find((b) => b.id === drag.id)?.name;
     setDrag(null);
-    if (next) onSave(next);
+    if (next) onSave(next, `move ${name}`);
   }
 
   function dragging(event: PointerEvent, id: HomeBlockId) {
@@ -168,6 +175,11 @@ export function CustomizeHome({
           </>
         }
       >
+        {failed && (
+          <Flash variant="danger" className="mb-4">
+            {failed}
+          </Flash>
+        )}
         <ul className="overflow-hidden rounded-md border border-border-default">
           {blocks.map((block, index) => {
             const Icon = ICONS[block.id];
@@ -198,7 +210,7 @@ export function CustomizeHome({
                     // Tabbing away puts it down where it is.
                     if (lifted?.id !== block.id) return;
                     setLifted(null);
-                    onSave(blocks);
+                    onSave(blocks, `move ${block.name}`);
                   }}
                   onPointerDown={(event) => {
                     if (event.button !== 0) return;
@@ -243,6 +255,7 @@ export function CustomizeHome({
                       blocks.map((b) =>
                         b.id === block.id ? { ...b, shown: checked } : b,
                       ),
+                      `${checked ? "show" : "hide"} ${block.name}`,
                     )
                   }
                 />
@@ -258,7 +271,7 @@ export function CustomizeHome({
                       <DropdownMenuItem
                         onSelect={() => {
                           const next = moved(blocks, block.id, index - 1);
-                          if (next) onSave(next);
+                          if (next) onSave(next, `move ${block.name}`);
                         }}
                       >
                         <ArrowUp aria-hidden />
@@ -269,7 +282,7 @@ export function CustomizeHome({
                       <DropdownMenuItem
                         onSelect={() => {
                           const next = moved(blocks, block.id, index + 1);
-                          if (next) onSave(next);
+                          if (next) onSave(next, `move ${block.name}`);
                         }}
                       >
                         <ArrowDown aria-hidden />

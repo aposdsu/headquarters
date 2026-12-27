@@ -92,6 +92,11 @@ export function AccountMenu({
           <p className="truncate text-[0.8125rem] leading-4.5 text-fg-muted md:text-sm md:leading-5 lg:text-xs lg:leading-4.5">
             {member.email}
           </p>
+          {systemAdmin && (
+            <p className="text-[0.8125rem] leading-4.5 text-fg-muted md:text-sm md:leading-5 lg:text-xs lg:leading-4.5">
+              System admin
+            </p>
+          )}
         </div>
         <DropdownMenuSeparator />
         {profileOn && (
@@ -102,8 +107,19 @@ export function AccountMenu({
             </Link>
           </DropdownMenuItem>
         )}
-        {/* The system admin's Settings is in its navigation. */}
-        {!systemAdmin && (
+        {/* The system admin's Settings is in its navigation; their own
+            account is one of its pages. */}
+        {systemAdmin ? (
+          <>
+            <DropdownMenuItem asChild>
+              <Link href="/system/settings/account">
+                <User aria-hidden />
+                Your account
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        ) : (
           <>
             <DropdownMenuItem asChild>
               <Link href="/settings">

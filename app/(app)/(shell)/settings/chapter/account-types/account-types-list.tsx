@@ -21,7 +21,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, failedText } from "@/lib/utils";
 import type { AccountTypeRow, GivenToType } from "@/server/account-types";
 import { moveType } from "../../actions";
 import { DeleteAccountTypeDialog, rosterTab } from "./delete-dialog";
@@ -75,9 +75,8 @@ export function AccountTypesList({
       setFocus(`more-${type.id}`);
       showLatest();
       toast.success("Moved.");
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't move the account type. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't move the account type."));
     } finally {
       setBusy(false);
     }

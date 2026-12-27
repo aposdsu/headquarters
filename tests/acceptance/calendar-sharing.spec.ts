@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { createAccount } from "../../server/accounts.ts";
+import { appName, getChapterSettings } from "../../server/chapter-settings.ts";
 import { getDb } from "../../server/db/index.ts";
 import {
   calendarEditors,
@@ -196,7 +197,9 @@ test("Confirm a member whose sign-ups go to Google Calendar is warned that subsc
 
     await clickReady(sheet.getByRole("button", { name: "Turn off adding" }));
     await expect(
-      page.getByText("Saved. HQ no longer adds the events you sign up for."),
+      page.getByText(
+        `Saved. ${appName(await getChapterSettings(getDb()))} no longer adds the events you sign up for.`,
+      ),
     ).toBeVisible();
 
     sheet = await openCalendarSheet(page, calendar.name);

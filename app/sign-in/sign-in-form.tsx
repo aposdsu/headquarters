@@ -101,15 +101,16 @@ export function SignInForm() {
     setPassword("");
     setFailed(
       answer.code === MEMBER_REMOVED
-        ? // Placeholder copy, not yet worded by the designer.
-          "You've been removed from the chapter, so you can't sign in. Ask an officer if this is a mistake."
+        ? "You've been removed from the chapter, so you can't sign in. Ask an officer if this is a mistake."
         : answer.status === 429
           ? // The same wording as the change-password form.
             "Too many tries. Try again in a few minutes."
-          : answer.status === 0 || answer.status >= 500
-            ? // Placeholder copy, not yet worded by the designer.
+          : answer.status === 0
+            ? // The connection is named only when no answer came back.
               "Couldn't sign in. Check your connection and try again."
-            : WRONG,
+            : answer.status >= 500
+              ? "Couldn't sign in. Try again."
+              : WRONG,
     );
     passwordInput.current?.focus();
   }
@@ -179,7 +180,6 @@ export function SignInForm() {
           )}
         </Field>
         <Button type="submit" variant="primary" busy={busy} size="page">
-          {/* "Signing in…" is placeholder copy. */}
           {busy ? "Signing in…" : "Sign in"}
         </Button>
       </EarlyForm>

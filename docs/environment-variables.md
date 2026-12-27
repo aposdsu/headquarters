@@ -72,10 +72,10 @@ Some services need the same value in two places. The table below says where, and
 | [`MESSAGES_URL`](#private-messages-cloudflare-workers) | The messages service's address | Vercel: Production, Preview | No | No, but messages stop |
 | [`MESSAGES_SECRET`](#private-messages-cloudflare-workers) | Password shared by the app and the messages service | Vercel: Production, Preview. GitHub `messages-live` | Yes | No, but messages stop |
 | [`MESSAGES_SECRET_NEXT`](#private-messages-cloudflare-workers) | A second value both sides accept, only while `MESSAGES_SECRET` is being changed: first the new one, then the old one | Vercel: Production. GitHub `messages-live`. Nowhere, the rest of the time | Yes | No |
-| [`MESSAGES_SECRET_DEV`](#private-messages-cloudflare-workers) | GitHub's name for the Preview value of `MESSAGES_SECRET` | GitHub `messages-live` | Yes | No |
+| [`MESSAGES_SECRET_DEV`](#private-messages-cloudflare-workers) | GitHub's name for the Preview value of `MESSAGES_SECRET`. The app never reads it, so it isn't in Vercel | GitHub `messages-live` | Yes | No |
 | [`MESSAGES_SECRET_DEV_NEXT`](#private-messages-cloudflare-workers) | GitHub's name for the Preview value of `MESSAGES_SECRET_NEXT` | GitHub `messages-live`. Nowhere, the rest of the time | Yes | No |
 | [`CLOUDFLARE_DEPLOY_TOKEN`](#private-messages-cloudflare-workers) | Puts the messages service online, and the load test's throwaway copy | GitHub `messages-live` | Yes | No |
-| [`CLOUDFLARE_ANALYTICS_TOKEN`](#private-messages-cloudflare-workers) | Reads how much of Cloudflare's free plan messages use | Not made yet. Vercel: Production | Yes | No |
+| [`CLOUDFLARE_ANALYTICS_TOKEN`](#private-messages-cloudflare-workers) | Reads how much of Cloudflare's free plan messages use | Vercel: Production | Yes | No |
 | [`BACKUP_DATABASE_URL`](#the-nightly-backup) | The database the backup copies | GitHub repository secret | Yes | No, but backups stop |
 | [`BACKUP_PASSPHRASE`](#the-nightly-backup) | Locks and opens every backup | GitHub repository secret, password manager | Yes | No, but backups stop |
 | [`BACKUP_R2_BUCKET`](#the-nightly-backup) | Where backups are kept | GitHub repository secret | No | No, but backups stop |
@@ -437,7 +437,7 @@ gh workflow run messages.yml -f do=go-back
 2. It's shown once. Save it in GitHub › **Settings › Environments › messages-live**, and in **messages-restore** if that's there with the same key.
 3. Run the workflow `messages` with **deploy** to check, then delete the old token.
 
-**Still to come, `CLOUDFLARE_ANALYTICS_TOKEN`:** a token that can only read how much of Cloudflare's free plan is used, with one permission, **Account Analytics: Read**, for account **APOSDSU**. It goes in Vercel's Production. The daily check uses it with `R2_ACCOUNT_ID`. Without it messages work the same, and the System page says it can't read Cloudflare's numbers yet.
+**`CLOUDFLARE_ANALYTICS_TOKEN`** is the Cloudflare token `aposdsu-app-usage`, which can only read how much of Cloudflare's free plan is used, with one permission, **Account Analytics: Read**, for account **APOSDSU**. It's in Vercel's Production. To replace it, make a new token with the same permission, save it in Vercel, redeploy, check that the System page shows Cloudflare's numbers, then delete the old token. The daily check uses it with `R2_ACCOUNT_ID`. Without it messages work the same, and the System page says it can't read Cloudflare's numbers yet.
 
 **Also still to come, the GitHub environment `messages-restore`:** it's for the workflow that puts one damaged chat back: see [the runbook](runbooks/restore-a-chat.md). It holds the same values as `messages-live` under the same names: `CLOUDFLARE_DEPLOY_TOKEN`, `MESSAGES_SECRET` and `MESSAGES_SECRET_DEV`. Only code on `main` can use it, and Kingsley approves each run. When you replace one of these in `messages-live`, replace it here too.
 

@@ -134,7 +134,7 @@ const copyOf = (
   title: ev.title,
   start: `${ev.day}T18:00:00-08:00`,
   end: `${ev.day}T19:00:00-08:00`,
-  description: `Cancel in HQ: ${origin}/events/${ev.id}`,
+  description: `Deleting this doesn't cancel your sign-up. Cancel it in the app: ${origin}/events/${ev.id}`,
 });
 
 const flash = (page: Page, text: string | RegExp) =>

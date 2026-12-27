@@ -23,7 +23,7 @@ import { Flash } from "@/components/ui/flash";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { TYPE } from "@/components/ui/type";
 import { money } from "@/lib/money";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, failedText } from "@/lib/utils";
 import type { RemovalImpact } from "@/server/members/removal-impact";
 import type { LostStatus } from "@/server/members/removal";
 import { removeFromChapter, restore, whatRemovingChanges } from "./actions";
@@ -85,9 +85,8 @@ export function RemoveDialog({
       toast.success(`Removed. ${name} can't sign in.`);
       onOpenChange(false);
       router.refresh();
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't remove them. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, `Couldn't remove ${name}.`));
     }
     setBusy(false);
   }
@@ -401,9 +400,8 @@ export function RestoreButton({
       }
       setOpen(false);
       router.refresh();
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't restore them. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, `Couldn't restore ${name}.`));
     }
     setBusy(false);
   }

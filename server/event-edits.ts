@@ -653,8 +653,7 @@ function nobodyLeft(a: Audience): string {
   return `nobody chosen, since ${
     audienceKeys(a).length === 1
       ? `the ${kind} was`
-      : // Placeholder copy, not yet worded by the designer.
-        "everything chosen was"
+      : "everything that was chosen was"
   } deleted`;
 }
 

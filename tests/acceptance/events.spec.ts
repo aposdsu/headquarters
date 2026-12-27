@@ -2486,7 +2486,7 @@ test.describe("Repeating events", () => {
 //   events" (This event chosen), as "Change which events?" does;
 // - the cancel dialog's box says "3 people are told" and lists the first
 //   people's names; the delete dialog's box has one row per change: "3 members
-//   lose their spot", "3 members get a notification in HQ" (with "And by email
+//   lose their spot", "3 members get a notification in the app" (with "And by email
 //   or push, if they turned it on." under it), "It comes off the Service
 //   calendar in Google" (several: "the Service and Fellowship calendars", with
 //   "Guests get Google's cancellation." under it, only when a date in scope has
@@ -2650,7 +2650,7 @@ test.describe("Cancelling and deleting an event", () => {
     await expect(dialog).toBeVisible();
     await expect(
       dialog.getByText(
-        "It stays in HQ, marked cancelled, and never counts toward anyone's progress. Everyone signed up is told in HQ, and by email unless they've turned that email off.",
+        "It stays in the app, marked cancelled, and never counts toward anyone's progress. Everyone signed up is told in the app, and by email unless they've turned that email off.",
       ),
     ).toBeVisible();
     await expect(dialog.getByLabel("Message")).toBeVisible();
@@ -2810,13 +2810,13 @@ test.describe("Cancelling and deleting an event", () => {
     await expect(dialog).toBeVisible();
     await expect(
       dialog.getByText(
-        "This can't be undone. HQ deletes its sign-up list, files and check-ins. Members signed up get a notification.",
+        "This can't be undone. The app deletes its sign-up list, files and check-ins. Members signed up get a notification.",
       ),
     ).toBeVisible();
     // Only the three still signed up, and only the two files not already gone.
     await expect(dialog.getByText(/3 members.* lose their spot/)).toBeVisible();
     await expect(
-      dialog.getByText("3 members get a notification in HQ"),
+      dialog.getByText("3 members get a notification in the app"),
     ).toBeVisible();
     await expect(
       dialog.getByText("And by email or push, if they turned it on."),
@@ -2824,7 +2824,7 @@ test.describe("Cancelling and deleting an event", () => {
     await expect(dialog.getByText("2 files are deleted")).toBeVisible();
     await expect(
       dialog.getByText(
-        "To keep it in HQ and email everyone signed up, cancel it instead.",
+        "To keep it in the app and email everyone signed up, cancel it instead.",
       ),
     ).toBeVisible();
     await expect(control(dialog, "Cancel it instead")).toBeVisible();
@@ -2870,7 +2870,7 @@ test.describe("Cancelling and deleting an event", () => {
     expect((await read(ev.id)).cancelled).not.toBeNull();
   });
 
-  test("Confirm deleting an event removes it and its list and files, opens the Events page with Deleted. Everyone signed up was notified., and the members who were signed up (not those who had cancelled) get a notification in HQ", async ({
+  test("Confirm deleting an event removes it and its list and files, opens the Events page with Deleted. Everyone signed up was notified., and the members who were signed up (not those who had cancelled) get a notification in the app", async ({
     browser,
     context,
     page,
@@ -2960,7 +2960,7 @@ test.describe("Cancelling and deleting an event", () => {
     ).toBeVisible();
     await expect(dialog.getByText(/(lose|loses) their spot/)).toHaveCount(0);
     await expect(
-      dialog.getByText(/(get|gets) a notification in HQ/),
+      dialog.getByText(/(get|gets) a notification in the app/),
     ).toHaveCount(0);
     await expect(dialog.getByText(/files? (is|are) deleted/)).toHaveCount(0);
     await click(
@@ -4984,10 +4984,10 @@ for (const keep of ["Keep mine", "Use theirs"] as const) {
 // ---- the chapter's public Google calendar -------------------------------------
 
 const HIDES_IN_HQ =
-  "This only hides it in HQ. People outside the chapter can still see its title, time, place and description on the chapter's public Google calendar.";
+  "This only hides it in the app. People outside the chapter can still see its title, time, place and description on the chapter's public Google calendar.";
 const HIDE_THERE_TOO =
   "To hide it there too, choose a calendar only some people can see.";
-const ANY_HIDES_IN_HQ = /This only hides it in HQ\./;
+const ANY_HIDES_IN_APP = /This only hides it in the app\./;
 const KEPT_FROM_OUTSIDE =
   "People outside the chapter can't see it, because it was on a calendar only some people can see.";
 const WILL_BE_SEEN =
@@ -5054,7 +5054,7 @@ const question = (page: Page) =>
     .getByRole("dialog", { name: ASK_TITLE })
     .or(page.getByRole("alertdialog", { name: ASK_TITLE }));
 
-test("Confirm choosing Only some people for an event on a calendar for everyone says it only hides it in HQ and how to hide it outside the chapter too", async ({
+test("Confirm choosing Only some people for an event on a calendar for everyone says it only hides it in the app and how to hide it outside the chapter too", async ({
   context,
   page,
 }, testInfo) => {
@@ -5079,16 +5079,16 @@ test("Confirm choosing Only some people for an event on a calendar for everyone 
 
     await openEdit(page, onOpen);
     await expect(whoCanSee(page)).toContainText("Everyone in the chapter");
-    await expect(MAIN(page).getByText(ANY_HIDES_IN_HQ)).toHaveCount(0);
+    await expect(MAIN(page).getByText(ANY_HIDES_IN_APP)).toHaveCount(0);
     await onlySomePeople(page);
     await expect(formSays(page, whole)).toBeVisible();
     await shot(page, testInfo, "only-hides-in-hq");
     await everyoneInTheChapter(page);
-    await expect(MAIN(page).getByText(ANY_HIDES_IN_HQ)).toHaveCount(0);
+    await expect(MAIN(page).getByText(ANY_HIDES_IN_APP)).toHaveCount(0);
 
     await openEdit(page, onLimited);
     await onlySomePeople(page);
-    await expect(MAIN(page).getByText(ANY_HIDES_IN_HQ)).toHaveCount(0);
+    await expect(MAIN(page).getByText(ANY_HIDES_IN_APP)).toHaveCount(0);
   } finally {
     await c.remove();
   }
@@ -5155,7 +5155,7 @@ test("Confirm an event moved from a calendar for some people to one for everyone
     await expect(formSays(page, KEPT_FROM_OUTSIDE)).toBeVisible();
     await onlySomePeople(page);
     await expect(formSays(page, KEPT_FROM_OUTSIDE)).toBeVisible();
-    await expect(MAIN(page).getByText(ANY_HIDES_IN_HQ)).toHaveCount(0);
+    await expect(MAIN(page).getByText(ANY_HIDES_IN_APP)).toHaveCount(0);
     await shot(page, testInfo, "kept-from-people-outside");
 
     await choose(audienceSelect(page, "Calendar"), c.limited.name);
@@ -5173,7 +5173,7 @@ test("Confirm an event moved from a calendar for some people to one for everyone
     await openEdit(page, id);
     await expect(formSays(page, KEPT_FROM_OUTSIDE)).toBeVisible();
     await onlySomePeople(page);
-    await expect(MAIN(page).getByText(ANY_HIDES_IN_HQ)).toHaveCount(0);
+    await expect(MAIN(page).getByText(ANY_HIDES_IN_APP)).toHaveCount(0);
   } finally {
     await c.remove();
   }
@@ -5286,7 +5286,7 @@ test("Confirm an ordinary event with Everyone in the chapter picked again shows 
     await openEdit(page, id);
     await onlySomePeople(page);
     await everyoneInTheChapter(page);
-    await expect(MAIN(page).getByText(ANY_HIDES_IN_HQ)).toHaveCount(0);
+    await expect(MAIN(page).getByText(ANY_HIDES_IN_APP)).toHaveCount(0);
     await expect(formSays(page, KEPT_FROM_OUTSIDE)).toHaveCount(0);
     await expect(formSays(page, WILL_BE_SEEN)).toHaveCount(0);
 
