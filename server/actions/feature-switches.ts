@@ -218,6 +218,12 @@ export async function saveSwitchAsSystemAdmin(
   );
 }
 
+type SystemAction<T> = (
+  db: Database,
+  input: unknown,
+  options?: ActionOptions,
+) => Promise<ActionResult<T>>;
+
 /**
  * Saves for whoever is asking, who must be a system admin: members, admins
  * included, are refused before anything they sent is read. When the terms it
