@@ -19,7 +19,7 @@ import { fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { SUBJECT_LABELS } from "@/lib/report-builder";
 import { shortDate } from "@/lib/term-dates";
-import { cn, within15s } from "@/lib/utils";
+import { cn, failedText, within15s } from "@/lib/utils";
 import type { SavedReport } from "@/server/report-builder";
 import { remove, rename, save } from "../_builder/actions";
 
@@ -46,8 +46,8 @@ export function SavedReports({ reports }: { reports: SavedReport[] }) {
       if (!result.ok) throw new Error("refused");
       router.refresh();
       return true;
-    } catch {
-      toast.error(failed);
+    } catch (error) {
+      toast.error(failedText(error, failed));
       return false;
     }
   }
@@ -67,8 +67,8 @@ export function SavedReports({ reports }: { reports: SavedReport[] }) {
           shared,
         }),
       shared
-        ? "Couldn't share the report. Try again."
-        : "Couldn't make the report private. Try again.",
+        ? "Couldn't share the report."
+        : "Couldn't make the report private.",
     );
 
   function submitRename() {
@@ -81,7 +81,7 @@ export function SavedReports({ reports }: { reports: SavedReport[] }) {
       if (
         await change(
           () => rename(renaming.id, renaming.name),
-          "Couldn't rename the report. Try again.",
+          "Couldn't rename the report.",
         )
       ) {
         toast.success("Renamed.");
@@ -269,7 +269,7 @@ export function SavedReports({ reports }: { reports: SavedReport[] }) {
                       if (
                         await change(
                           () => remove(deleting.id),
-                          "Couldn't delete the report. Try again.",
+                          "Couldn't delete the report.",
                         )
                       ) {
                         toast.success("Report deleted.");

@@ -44,7 +44,7 @@ export const DEFAULT_COLUMNS: Record<Subject, string[]> = {
  */
 export const READY_MADE = {
   "who-owes-what": {
-    name: "Who owes what",
+    name: "Balances",
     subject: "money",
     columns: ["member", "owes", "next-due", "dues", "fees"],
     // Only those who still owe.
