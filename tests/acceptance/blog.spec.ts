@@ -1070,8 +1070,8 @@ test("Confirm an image's description and caption stay the words typed, in the ed
 
 // Why a picked file can't be an image in a post.
 const NOT_AN_IMAGE = {
-  other: "HQ can't use this kind of file. Choose a PNG or JPG.",
-  video: "HQ can't use videos. Choose a PNG or JPG.",
+  other: "The app can't use this kind of file. Choose a PNG or JPG.",
+  video: "The app can't use videos. Choose a PNG or JPG.",
 };
 
 const PNG_PIXEL =
