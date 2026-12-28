@@ -26,6 +26,25 @@ const row = (page: Page, text: string) =>
     .getByRole(isPhone(page) ? "listitem" : "row")
     .filter({ hasText: text });
 
+/** A row's text under one column, found by the column's place in the header. */
+async function cellOf(page: Page, entry: Locator, column: string) {
+  const heads = (
+    await page
+      .getByRole("main")
+      .getByRole("table")
+      .first()
+      .getByRole("columnheader")
+      .allInnerTexts()
+  ).map((h) => h.trim());
+  const at = heads.findIndex(
+    (h) => h === column || h.startsWith(`${column}\n`),
+  );
+  expect(at, `column ${column} in ${heads.join(", ")}`).toBeGreaterThanOrEqual(
+    0,
+  );
+  return (await entry.getByRole("cell").nth(at).innerText()).trim();
+}
+
 // How often the words appear in everything a row says.
 const timesSaid = async (entry: Locator) =>
   (await entry.innerText()).match(/a developer/gi)?.length ?? 0;
@@ -41,33 +60,29 @@ async function changeWithCommand(context: BrowserContext, page: Page) {
 }
 
 switchTest(
-  "Confirm on a phone a switch changed with the command reads as A developer turned it, with A developer written once",
+  "Confirm on a phone a switch changed with the command reads as A developer once in its row, without the sentence",
   async ({ context, page }, testInfo) => {
     switchTest.skip(!isPhone(page), "The phone's row");
     const entry = await changeWithCommand(context, page);
 
-    await expect(entry).toContainText(
-      /A developer\s*turned Calendar reading on for everyone/i,
-    );
+    await expect(entry).toContainText("A developer");
     expect(await timesSaid(entry)).toBe(1);
+    await expect(entry).not.toContainText(/turned calendar reading on/i);
     await shot(page, testInfo, "audit-log-developer-once");
   },
 );
 
 switchTest(
-  "Confirm on desktop a switch changed with the command shows A developer with its square under Who, and What starts with Turned",
+  "Confirm on desktop a switch changed with the command shows A developer under Person, no avatar, and the sentence is not a column",
   async ({ context, page }, testInfo) => {
     switchTest.skip(isPhone(page), "The desktop table");
     const entry = await changeWithCommand(context, page);
 
-    // When, Who, What, Record.
-    const who = entry.getByRole("cell").nth(1);
-    await expect(who).toHaveText("A developer");
-    // The square is decorative, so only the icon's own name tells which it is.
-    await expect(who.locator("svg.lucide-user-cog")).toBeVisible();
-    await expect(entry.getByRole("cell").nth(2)).toHaveText(
-      /^Turned Calendar reading on for everyone\.?$/,
-    );
+    expect(await cellOf(page, entry, "Person")).toBe("A developer");
+    await expect(
+      entry.getByRole("cell").filter({ has: page.locator("img") }),
+    ).toHaveCount(0);
+    await expect(entry).not.toContainText(/turned calendar reading on/i);
     await shot(page, testInfo, "audit-log-developer-columns");
   },
 );
@@ -90,7 +105,7 @@ async function seed(
   });
 }
 
-test("Confirm an older entry that starts with A developer shows without those words", async ({
+test("Confirm an older entry that starts with A developer keeps its sentence as the entry panel title and shows A developer once in its row", async ({
   context,
   page,
 }, testInfo) => {
@@ -100,11 +115,16 @@ test("Confirm an older entry that starts with A developer shows without those wo
   await page.goto("/admin/audit");
 
   const entry = row(page, label).first();
-  await expect(entry).toContainText(
-    new RegExp(`turned ${label} on for everyone`, "i"),
-  );
-  // Once, as who made the change.
+  await expect(entry).toBeVisible();
+  // Once, as who made the change; the sentence is the entry panel's title.
   expect(await timesSaid(entry)).toBe(1);
+  await expect(entry).not.toContainText(/turned .* on for everyone/i);
+  await click(entry);
+  await expect(
+    page.getByRole("heading", {
+      name: new RegExp(`turned ${label} on for everyone`, "i"),
+    }),
+  ).toBeVisible();
   await shot(page, testInfo, "audit-log-developer-old-entry");
 });
 
