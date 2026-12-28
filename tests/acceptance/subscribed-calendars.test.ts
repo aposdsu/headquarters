@@ -249,7 +249,7 @@ async function world() {
 
 const ID_ERROR =
   "That isn't a Google calendar ID or link. An ID looks like name@group.calendar.google.com.";
-const UNSEEN_ERROR = `HQ can't see this calendar yet. Ask its owner to share it with ${HQ_ADDRESS}, or to make it public, then try again.`;
+const UNSEEN_ERROR = `The app can't see this calendar yet. Ask its owner to share it with ${HQ_ADDRESS}, or to make it public, then try again.`;
 
 describe("Finding a calendar", () => {
   const src = encodeURIComponent(GAMMA);
@@ -308,12 +308,12 @@ describe("Finding a calendar", () => {
     expect(await w.db.select().from(w.s.calendars)).toEqual([]);
   });
 
-  it("Confirm a calendar already in HQ is refused by its name in HQ", async () => {
+  it("Confirm a calendar already in the app is refused by its name in HQ", async () => {
     const w = await world();
     await w.added();
     const r = await w.find(GAMMA);
     expect(r.fieldErrors?.idOrLink).toEqual([
-      "Gamma Omicron is already in HQ.",
+      "Gamma Omicron is already in the app.",
     ]);
   });
 

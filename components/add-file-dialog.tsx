@@ -111,7 +111,7 @@ const PROBLEMS: Record<
     "That page doesn't exist.",
     "Check the link, or ask whoever sent it for a new one.",
   ],
-  unreachable: ["HQ couldn't reach it.", "Check the link and try again."],
+  unreachable: ["The app couldn't reach it.", "Check the link and try again."],
   "not-a-link": [
     "That isn't a link.",
     "Paste a whole address, starting with https://.",

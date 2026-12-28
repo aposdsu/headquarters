@@ -479,7 +479,7 @@ test("Confirm a link that can't be opened says what is wrong and what to do, and
     ],
     [
       `http://news.test/status/500?t=${tag()}`,
-      "HQ couldn't reach it.",
+      "The app couldn't reach it.",
       "Check the link and try again.",
     ],
     [

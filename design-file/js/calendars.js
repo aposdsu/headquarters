@@ -241,11 +241,11 @@
     st = st || {};
     var R = 'ch-subscribe', step = st.step || 'start', found = step === 'found';
     var typed = step === 'start' && !st.err ? '' : st.err === 'bad' ? 'https://www.gammaomicron.org/calendar' : st.err === 'dup' ? SUB.id : 'c_8b14d0f2a6e9@group.calendar.google.com';
-    var fieldErr = { bad: 'That isn’t a Google calendar ID or link. An ID looks like name@group.calendar.google.com.', dup: 'Gamma Omicron is already in HQ.' }[st.err];
+    var fieldErr = { bad: 'That isn’t a Google calendar ID or link. An ID looks like name@group.calendar.google.com.', dup: 'Gamma Omicron is already in the app.' }[st.err];
     var body;
     if (!found) {
       var share = U.box({ title: 'It has to be shared with HQ', body: '<p class="t-small cl-sharep">Ask its owner to make it public, or to share it with HQ’s calendar account with See all event details:</p>' + codeRow(ctx) });
-      var flash = st.err === 'cant' ? U.flash('attention', 'HQ can’t see this calendar yet. Ask its owner to share it with ' + CALA + ', or to make it public, then try again.')
+      var flash = st.err === 'cant' ? U.flash('attention', 'The app can’t see this calendar yet. Ask its owner to share it with ' + CALA + ', or to make it public, then try again.')
         : st.err === 'google' ? U.flash('danger', 'Couldn’t reach Google. Try again.') : '';
       body = '<div class="form ad-form">' + U.field({ label: 'Calendar ID or link', hint: 'The calendar’s owner finds its ID or public link in Google Calendar, in the calendar’s settings, under Integrate calendar. An iCal address or embed code works too.',
         inp: { value: typed, ph: 'name@group.calendar.google.com', state: fieldErr ? 'error' : step === 'start' && !st.err ? 'focus' : '', mono: !!typed }, err: fieldErr || null }) +
