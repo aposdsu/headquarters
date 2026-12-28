@@ -124,10 +124,10 @@ window.U = (function () {
     if (mt.state === 'fail') return '<div class="row" style="display:block"><div class="prog-top"><span class="row-title">' + esc(mt.name) + '</span>' + lbl('', 'Couldn’t read') + '</div>' +
       '<div class="prog-note">' + esc(mt.service) + ' didn’t answer. The rest of this page still works.</div><div style="margin-top:8px">' + btn('Try again', { size: 'sm', act: 'toast:Read again.' }) + '</div></div>';
     var out = mt.state === 'out', paused = mt.state === 'paused'; // paused: Gmail takes no more for now (DESIGN.md › Meter)
-    return '<div class="row" style="display:block"><div class="prog-top"><span class="row-title">' + esc(mt.name) + '</span>' + (out ? lbl('danger', 'Runs out early') : paused ? lbl('attention', 'Paused') : lbl('success', 'Within limit')) + '</div>' +
+    return '<div class="row" style="display:block"><div class="prog-top"><span class="row-title">' + esc(mt.name) + '</span>' + (paused ? lbl('attention', 'Paused') : '') + '</div>' + (mt.what ? '<div class="row-meta mt-what">' + esc(mt.what) + '</div>' : '') +
       '<div class="pbar meter' + (out ? ' out' : '') + '" role="meter" aria-valuenow="' + mt.pct + '" aria-valuemin="0" aria-valuemax="100" aria-valuetext="' + esc(mt.aria) + '"><i style="width:' + mt.pct + '%"></i></div>' +
       '<div class="prog-bot"><span>' + esc(mt.fig) + '</span><span class="need' + (out ? ' bad' : '') + '"' + (paused ? ' style="color:var(--attention-fg);font-weight:600"' : '') + '>' + esc(mt.note) + '</span></div>' +
-      (mt.cost ? '<div class="prog-note">' + esc(mt.cost) + '</div>' : '') + '</div>';
+      (mt.cost ? '<div class="prog-note">' + esc(mt.cost) + '</div>' : '') + (mt.more || '') + '</div>';
   }
 
   function tabs(items, cls) {
@@ -314,16 +314,16 @@ window.U = (function () {
      pager({ from, to, total, per (25 | 50 | 100), noAll (a list that grows every year: stops at 100), open (Rows per page list open), openAct, pickAct, prevAct, nextAct, prevDisabled, nextDisabled }) */
   // With no o.to, the page holds `per` rows. In the demo, window.HQ_PG ({ open, per }) is the current page's own choice (demo.js), so
   // every paginated table opens its Rows per page list and keeps the number chosen.
-  var PER = ['25', '50', '100', 'All']; // All (Kingsley, 2026-12-08): the whole list on one page
+  var PER = ['25', '50', '100', 'All'], PER_LONG = ['50', '100', '250', '500']; // All (Kingsley, 2026-12-08): the whole list on one page
   function pager(o) {
     o = o || {};
     var g = window.HQ_PG || {};
-    var want = o.per || g.per, all = want === 'All' && !o.noAll, per = all ? Infinity : want === 'All' ? 100 : +(want || 50), fmt = function (n) { return Number(n).toLocaleString('en-US'); };
+    var want = o.per || g.per, all = want === 'All' && !o.noAll, per = all ? Infinity : want === 'All' ? 500 : +(want || 50), fmt = function (n) { return Number(n).toLocaleString('en-US'); };
     if (o.to == null) o.to = Math.min((o.from || 1) - 1 + per, o.total || 0);
     var open = o.open != null ? o.open : !!g.open;
     var first = o.prevDisabled != null ? o.prevDisabled : (o.from || 1) <= 1, last = o.nextDisabled != null ? o.nextDisabled : (o.to || 0) >= (o.total || 0);
     return '<div class="pager pg">' +
-      '<div class="pg-per"><span>Rows per page</span>' + selectBtn({ value: all ? 'All' : String(per), aria: 'Rows per page', act: o.openAct || 'pg:open', open: open, options: o.noAll ? PER.slice(0, 3) : PER, cur: all ? 'All' : String(per), pick: o.pickAct || 'pg:per', up: true, cls: 'pg-sel' }) + '</div>' +
+      '<div class="pg-per"><span>Rows per page</span>' + selectBtn({ value: all ? 'All' : String(per), aria: 'Rows per page', act: o.openAct || 'pg:open', open: open, options: o.noAll ? PER_LONG : PER, cur: all ? 'All' : String(per), pick: o.pickAct || (o.noAll ? 'pg:long' : 'pg:per'), up: true, cls: 'pg-sel' }) + '</div>' +
       '<div class="pg-nav"><span class="tnum">' + fmt(o.from || 1) + '–' + fmt(o.to) + ' of ' + fmt(o.total) + '</span><span class="pg-btns">' +
       btn('Previous', { disabled: first, act: first ? null : o.prevAct || 'pg:prev' }) + btn('Next', { disabled: last, act: last ? null : o.nextAct || 'pg:next' }) + '</span></div></div>';
   }

@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Decided by:** tech lead, in the plan review. The client chose the main services before the review (see `docs/brief.md`, Constraints); this record confirms them and settles the rest.
-- **Date:** 2026-12-02
+- **Date:** 2026-12-02, changed 2026-12-25 (photo quality, size and the image limit have no setting)
 
 ## In plain English
 
@@ -83,7 +83,7 @@ Like a social network, HQ never stores an original image. Every image uploaded a
 - The signed upload link accepts only the made-small file's exact size and type, and HQ refuses any image over 2 MB, so nobody can skip the step and upload a large original. Videos aren't accepted.
 - Images are shown straight from R2 at the size they were saved, not through Vercel's image optimisation, which has its own free-plan limit and works poorly with links that expire after an hour.
 - Uploads from iPhones and Android phones are tested in December, including iPhone photos in Apple's HEIC format.
-- **These values are system admin settings** (the client's decision, 2026-12-03). The table above holds the defaults. The system admin can change the quality and longest side for each level (photo and graphic), and the image and document size caps. A change applies to new uploads only; files already stored aren't re-processed. HQ refuses values that would break uploads, such as quality below 50 or an image cap above 5 MB.
+- **These values are fixed in the code** (changed 2026-12-25, the client's decision). From 2026-12-03 until then, the system admin could change the quality and longest side for each level (photo and graphic), and the image and document size caps. Nobody can judge a quality of 80, and a wrong value makes every photo blurry or fills the storage, so the table above is what HQ uses, with the 2 MB image cap. Only the document cap is a system admin setting: 10 MB to start, from 1 to 100 MB. A change applies to new uploads only; files already stored aren't re-processed.
 
 ### Every stored file has a record (client decision, 2026-12-08)
 
@@ -91,7 +91,7 @@ Like a social network, HQ never stores an original image. Every image uploaded a
 - HQ adds and deletes R2 objects only through this table, so nothing is ever deleted by hand in Cloudflare's dashboard. Deleting marks the row deleted (who, when, why) and keeps it, and writes an audit log entry.
 - **Replacing deletes the old file at once:** a new profile photo deletes the previous one, so old profile photos never pile up. A removed photo, check-in photos when their event closes, task uploads after approval, and uploads never confirmed after a day are deleted the same way by the daily sweep. Backups aren't stored files: they're in their own bucket, and R2 deletes them after 30 days (see 0005).
 - **The daily check** lists the bucket and compares it with the table. A file with no record is flagged on the System page, never deleted automatically.
-- **Stored files** (DESIGN.md › Stored files) is the system admin's page over this table: by kind and size, what each file belongs to, "In use", "Not in use" or "No record". Current profile photos and the logo can't be deleted there.
+- **Stored files** (DESIGN.md › Stored files) is the system admin's page over this table: by kind and size, what each file belongs to, "In use", "Not in use" or "Leftover" (called "No record" until 2026-12-25: the words say what it is to someone who doesn't know the table). Current profile photos and the logo can't be deleted there.
 
 ### Performance budget
 

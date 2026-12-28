@@ -298,6 +298,7 @@
 .app-ui .row-labels { margin-top: 8px; } /* Status label › A label line: 8px above */
 
 /* ---------- Progress row and meter ---------- */
+.app-ui .mt-what { margin: 4px 0 8px; }
 .app-ui .prog-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .app-ui .pbar { height: 8px; border-radius: 9999px; background: var(--progress-track); margin: 10px 0 8px; overflow: hidden; }
 .app-ui .pbar > i { display: block; height: 100%; border-radius: 9999px; background: var(--progress-fill); }
@@ -1417,10 +1418,21 @@
 .app-ui .ad-p { margin-bottom: 12px; }
 .app-ui .ad-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 16px 0; }
 .app-ui.sz-desktop .ad-filters .inp { height: 32px; }
-.app-ui .ad-f1 { width: 240px; } .app-ui .ad-f2 { width: 200px; } .app-ui .ad-f3 { width: 160px; }
+.app-ui .ad-f0 { flex: 1 1 220px; max-width: 320px; } .app-ui .ad-f1 { width: 180px; } .app-ui .ad-f2 { width: 160px; } .app-ui .ad-f3 { width: 150px; }
 .app-ui .ad-filters + .chips { margin: -4px 0 16px; }
-.app-ui .ad-audit td { vertical-align: top; padding-top: 12px; padding-bottom: 12px; height: auto; }
-.app-ui .ad-audit .who { white-space: nowrap; }
+.app-ui .au-bar .sel-anchor { position: relative; } .app-ui .au-sel { width: 122px; } .app-ui .au-bar .au-view { margin-left: auto; } .app-ui .au-range { margin-top: -8px; }
+.app-ui .au-bar .sel-menu, .app-ui .au-vmenu { max-height: 460px; overflow-y: auto; } .app-ui .au-vmenu { width: 208px; }
+.app-ui .au-count { margin: 0 0 8px; }
+/* The audit log's table: one line a row, one kind of data a column; what's cut short is whole in the entry and on hover. */
+.app-ui .au-tbl { table-layout: fixed; }
+.app-ui .au-tbl th, .app-ui .au-tbl td { padding-left: 12px; padding-right: 12px; }
+.app-ui .au-tbl td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-ui .au-tbl.compact th, .app-ui .au-tbl.compact td { height: 32px; padding-top: 0; padding-bottom: 0; }
+.app-ui .au-tbl .au-open { color: inherit; text-decoration: none; }
+.app-ui .au-tbl .au-grp th { position: static; height: 32px; color: var(--fg-default); border-top: 1px solid var(--border-default); }
+.app-ui .au-fv { text-align: right; overflow-wrap: anywhere; }
+.app-ui .au-row .au-val { color: var(--fg-default); }
+.app-ui .dpanel.beside { box-shadow: -8px 0 24px rgba(31,35,40,.12); }
 .app-ui .ad-sw td { vertical-align: middle; height: auto; padding-top: 10px; padding-bottom: 10px; }
 .app-ui .ad-more { display: flex; justify-content: center; margin-top: 16px; }
 .app-ui .ta.ad-ta { min-height: calc(var(--lh-input) * 5 + 16px); white-space: normal; }
@@ -2050,7 +2062,7 @@
 .app-ui .ad-look { margin-top: 4px; padding-left: 0; list-style: none; }
 .app-ui .ad-look li + li { margin-top: 2px; }
 .app-ui .ad-syscols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: start; }
-.app-ui .ad-syscols + .box { margin-top: 24px; }
+.app-ui .ad-syscols > .box { margin-top: 0; }
 .app-ui .ad-popu { position: absolute; left: 0; top: calc(100% + 4px); width: 280px; max-width: 280px; font-weight: 400; white-space: normal; }
 /* Help inside the app shell: the 720px reading column on the page's left edge; phones list "On this page" as 44px link rows */
 .app-ui .reading.ad-help { margin: 0; padding: 0; }
@@ -2865,8 +2877,6 @@
 .app-ui .sf-bulk .cb { margin-right: 4px; }
 /* System page: the File storage box's last row when files have no record; the event page's line where a deleted file was */
 /* attention-subtle-fg: attention-fg is 4.33:1 on the link row's hover. */
-.app-ui .ad-norec { align-items: center; color: var(--attention-subtle-fg); }
-.app-ui .ad-norec:hover { color: var(--attention-subtle-fg); }
 .app-ui .ev-freed { min-height: 0; padding-top: 12px; padding-bottom: 12px; }
 
 /* 2026-12-08: audience and link previews */
@@ -3396,7 +3406,8 @@
 /* The tablet rail is 96px so every name fits on one line, "Requirements" and "What I owe" included (Kingsley, 2026-12-09). */
 .app-ui .rail { width: 96px; }
 .app-ui .rail-item { white-space: nowrap; }
-.app-ui .rail-item.two span { white-space: normal; text-align: center; } /* the system admin's "Feature switches": two lines, inside the item */
+.app-ui .rail-item.two { height: 76px; } /* a two-word name on two lines, with the same space above and below as the others */
+.app-ui .rail-item.two span { white-space: normal; text-align: center; }
 
 /* The app bar's bell matches the desktop sidebar's (Kingsley, 2026-12-09): an invisible 32px icon button, its count in a 16px badge over
    the top right corner with a 2px ring in the app bar's colour. The 44px tap area stays. */
@@ -3629,3 +3640,16 @@
 /* Menu items sit 4px apart in every menu, so the current item's background and the hovered one's never touch. */
 .app-ui .sb-group .nav-item + .nav-item, .app-ui .sb-foot .nav-item + .nav-item, .app-ui .drawer .nav-item + .nav-item, .app-ui .sbm-item + .sbm-item, .app-ui .more-list .menu-item + .menu-item { margin-top: 4px; }
 .app-ui .rail-item.rail-foot { margin-top: auto; } /* Help sits at the foot of the system admin's rail */
+
+/* A menu item with pages under it: the name and the arrow are separate targets; its pages sit 24px in, under the name. */
+.app-ui .nav-tree { position: relative; }
+.app-ui .nav-tree .nav-item { padding-right: 40px; }
+.app-ui .nav-tog { position: absolute; right: 0; top: 0; width: 32px; height: 100%; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--fg-muted); cursor: pointer; }
+.app-ui .nav-tog:hover { background: var(--control-hover); color: var(--fg-default); }
+.app-ui .nav-tog:focus-visible { outline: 2px solid var(--accent-emphasis, #0969da); outline-offset: -2px; }
+.app-ui .drawer .nav-tog { width: 44px; }
+.app-ui .drawer .nav-tree .nav-item { padding-right: 52px; }
+.app-ui .nav-kids { padding-left: 24px; margin-top: 4px; }
+.app-ui .nav-kids .nav-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-ui .nav-kids .nav-item .i { flex: none; }
+.app-ui .sb-group .nav-tree + .nav-item, .app-ui .nav-kids + .nav-item, .app-ui .nav-item + .nav-tree { margin-top: 4px; }
