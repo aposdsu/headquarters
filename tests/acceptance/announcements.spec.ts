@@ -1084,7 +1084,9 @@ async function postWithAnswerLost(
   const seen = await loseAnswer(page, text);
   await confirmPost(page);
   await expect(
-    confirmDialog(page).getByText("Couldn't post the announcement. Try again."),
+    confirmDialog(page).getByText(
+      "Couldn't post the announcement. Check your connection and try again.",
+    ),
   ).toBeVisible();
   expect(seen.lost, "the answer to the post was lost").toBe(1);
   await click(
@@ -1116,7 +1118,9 @@ test("Confirm a changed second try at an announcement that had already posted sa
   );
   await expect(toast).toBeVisible();
   await expect(
-    page.getByText("Couldn't post the announcement. Try again."),
+    page.getByText(
+      "Couldn't post the announcement. Check your connection and try again.",
+    ),
   ).toHaveCount(0);
   await expect(page).toHaveURL(/\/announcements\/manage/);
   await expect(
@@ -1159,7 +1163,10 @@ test("Confirm a changed second try at an announcement that had already been sche
     const lost = await loseAnswer(page, text);
     await confirmPost(page);
     await expect(
-      said(page, "Couldn't schedule the announcement. Try again."),
+      said(
+        page,
+        "Couldn't schedule the announcement. Check your connection and try again.",
+      ),
     ).toBeVisible();
     expect(lost.lost, "the answer to the schedule was lost").toBe(1);
     await click(
@@ -1203,7 +1210,9 @@ test("Confirm a second try with the same words at an announcement that had alrea
   await expect(said(page, "Posted.")).toBeVisible();
   await expect(rowOf(page, text)).toBeVisible();
   await expect(
-    page.getByText("Couldn't post the announcement. Try again."),
+    page.getByText(
+      "Couldn't post the announcement. Check your connection and try again.",
+    ),
   ).toHaveCount(0);
   await shot(page, testInfo, "posted-on-second-try");
   expect(await textsPostedBy(poster.id)).toEqual([text]);
@@ -1261,7 +1270,9 @@ test("Confirm a second failed try at an announcement takes the first error away 
   await expectNewMessageEachFailure(
     page,
     text,
-    confirmDialog(page).getByText("Couldn't post the announcement. Try again."),
+    confirmDialog(page).getByText(
+      "Couldn't post the announcement. Check your connection and try again.",
+    ),
     () => confirmPost(page),
   );
   expect(await textsPostedBy(poster.id)).toEqual([]);
@@ -1550,7 +1561,9 @@ test("Confirm after a failed try, leaving and opening a new form starts afresh, 
   const { type } = await makeAudience("Afresh");
   const lost = textOf("Left unsent");
   const sent = textOf("Sent from the next form");
-  const notSaved = page.getByText("Couldn't post the announcement. Try again.");
+  const notSaved = page.getByText(
+    "Couldn't post the announcement. Check your connection and try again.",
+  );
 
   await signIn(context, poster.email);
   await openForm(page);
@@ -1655,7 +1668,7 @@ test("Confirm Post first shows the announcement as members will get it, with who
   );
   await expect(fact(page, "When")).toHaveText("Now");
   await expect(fact(page, "Notified")).toHaveText(
-    "2 members, in HQ, and by push or email if they turned it on",
+    "2 members, in the app, and by push or email if they turned it on",
   );
   await expect(fact(page, "Push")).toHaveCount(0);
   await expect(fact(page, "Email")).toHaveCount(0);
@@ -1716,7 +1729,7 @@ test("Confirm Post first shows the announcement as members will get it, with who
   await setUntil(page, "popup", 2);
   await click(postButton(page));
   await expect(fact(page, "Notified")).toHaveText(
-    "2 members, in HQ and by push whatever they chose, and by email if they turned it on",
+    "2 members, in the app and by push whatever they chose, and by email if they turned it on",
   );
   await expect(dialog.getByText("The banner", { exact: true })).toBeVisible();
   await expect(shown(page).getByText("Banner to check")).toBeVisible();
@@ -1764,7 +1777,7 @@ test("Confirm scheduling and Post now each show the preview first, and leaving i
     await expect(dialog).toHaveAccessibleName("Schedule this for 1 member?");
     await expect(fact(page, "When")).toHaveText(`${dayName(day)}, 9:00 AM`);
     await expect(fact(page, "Notified")).toHaveText(
-      "1 member, in HQ, and by push or email if they turned it on",
+      "1 member, in the app, and by push or email if they turned it on",
     );
     // The pop-up is dated the day it posts, and borrows the announcement's text.
     const popup = shown(page).filter({ hasText: "Pop-up for later" });
