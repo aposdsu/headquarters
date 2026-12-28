@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Counter } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
@@ -20,6 +20,8 @@ export type LogColumn<R> = {
   sorts?: boolean;
   /** The cell's words: one line, cut short with "…" and whole on hover. */
   text: (row: R) => string;
+  /** What the cell shows in place of its words, such as a label; `text` still names it for hover. */
+  render?: (row: R) => ReactNode;
   muted?: boolean;
   /** Tabular figures, for times and numbers. */
   tabular?: boolean;
@@ -177,7 +179,7 @@ export function LogTable<R>({
                           c.tabular && "tabular-nums",
                         )}
                       >
-                        {words}
+                        {c.render ? c.render(row) : words}
                       </td>
                     );
                   })}

@@ -73,6 +73,7 @@ const SYSTEM_PAGES: MenuItem[] = [
   },
   { label: "Admins", href: "/system/admins", icon: "shield" },
   { label: "System admins", href: "/system/system-admins", icon: "key-round" },
+  { label: "Logs", href: "/system/logs", icon: "scroll-text", tab: true },
   { label: "Settings", href: "/system/settings", icon: "settings", tab: true },
 ];
 
