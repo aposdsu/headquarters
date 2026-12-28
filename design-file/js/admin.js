@@ -876,11 +876,9 @@
   };
 
   /* ================= Tooltips: the info button, shown on a form ================= */
-  S.tooltips = function (ctx, st) {
-    st = st || {};
-    var r = S.ssAlert(ctx, { tip: isD(ctx) ? true : ctx.size === 'tablet' ? 'pop' : false }); // tablets are touch: a tap opens the popover under the button
-    if (isP(ctx)) r.overlay = '<div class="backdrop clear" data-act="close-overlay"></div><div class="menu open-in ad-pop" role="dialog" aria-label="About alert levels" style="top:250px;left:16px">HQ checks once a day and emails the people chosen when a meter passes a level.</div>';
-    return r;
+  // A term's info button, open: an adjusted amount on a member's profile (Adjusted and its info button).
+  S.tooltips = function (ctx) {
+    return S.profile(ctx, { id: 'jl', adjTip: true });
   };
 
   /* ================= Report a bug ================= */
