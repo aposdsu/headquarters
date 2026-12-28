@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { fieldEntries } from "../audit-changes.ts";
+import type { AuditChange } from "../audit-record.ts";
 import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { queueRebuild } from "../blog/rebuild.ts";
@@ -345,6 +347,16 @@ export const updateProfile = defineAction({
         throw new InvalidInput(column, "Only officers can change this.");
       }
     }
+    const [was] = await tx
+      .select({
+        preferredFirstName: members.preferredFirstName,
+        pronouns: members.pronouns,
+        phone: members.phone,
+        birthdayMonth: members.birthdayMonth,
+        birthdayDay: members.birthdayDay,
+      })
+      .from(members)
+      .where(notDeleted(memberId));
     const [member] = Object.keys(changes).length
       ? await tx
           .update(members)
@@ -355,15 +367,41 @@ export const updateProfile = defineAction({
           .select(memberNameColumns)
           .from(members)
           .where(notDeleted(memberId));
-    if (!member) throw new NotFound("That member");
-    return { id: member.id, name: memberName(member) };
+    if (!member || !was) throw new NotFound("That member");
+    const differs = (column: keyof typeof was) =>
+      column in changes && (changes[column] ?? null) !== was[column];
+    return {
+      id: member.id,
+      name: memberName(member),
+      changes: [
+        differs("preferredFirstName")
+          ? {
+              field: "Preferred first name",
+              before: was.preferredFirstName,
+              after: fields.preferredFirstName ?? null,
+            }
+          : null,
+        // Contact and personal details are never kept, only that they changed.
+        differs("phone") ? { field: "Phone", withheld: true as const } : null,
+        differs("pronouns")
+          ? { field: "Pronouns", withheld: true as const }
+          : null,
+        differs("birthdayMonth") || differs("birthdayDay")
+          ? { field: "Birthday", withheld: true as const }
+          : null,
+      ],
+    };
   },
-  audit: (_input, member) => ({
-    summary: "Changed a member's profile",
-    recordType: "member",
-    recordId: member.id,
-    recordName: member.name,
-  }),
+  audit: (_input, member) =>
+    fieldEntries(
+      {
+        summary: "Changed a member's profile",
+        recordType: "member",
+        recordId: member.id,
+        recordName: member.name,
+      },
+      member.changes,
+    ),
 });
 
 /**
@@ -551,6 +589,7 @@ export const changeMemberEmail = defineAction({
     recordType: "member",
     recordId: member.id,
     recordName: member.name,
+    change: { field: "Email", withheld: true },
   }),
 });
 
@@ -647,6 +686,8 @@ export const forcePasswordReset = defineAction({
     recordType: "member",
     recordId: member.id,
     recordName: member.name,
+    verb: "reset",
+    change: { field: "Password", withheld: true },
   }),
 });
 
@@ -1053,7 +1094,13 @@ export const saveProfileAnswers = defineAction({
   feature: "roster",
   run: async ({ tx, actor, input }) => {
     const [member] = await tx
-      .select({ ...memberNameColumns, middleName: members.middleName })
+      .select({
+        ...memberNameColumns,
+        middleName: members.middleName,
+        phone: members.phone,
+        birthdayMonth: members.birthdayMonth,
+        birthdayDay: members.birthdayDay,
+      })
       .from(members)
       .where(notDeleted(input.memberId))
       .for("update");
@@ -1121,6 +1168,25 @@ export const saveProfileAnswers = defineAction({
       } else answers.push({ fieldId: id, value });
     }
 
+    const answered = new Map(
+      (
+        await tx
+          .select({
+            fieldId: profileAnswers.fieldId,
+            value: profileAnswers.value,
+          })
+          .from(profileAnswers)
+          .where(eq(profileAnswers.memberId, member.id))
+      ).map((a) => [a.fieldId, a.value]),
+    );
+    const changes = changedDetails(member, onMember, input.preferredFirstName);
+    for (const a of answers) {
+      if ((answered.get(a.fieldId) ?? null) !== a.value) {
+        // A profile field's answer may be anything about them, so it's never kept.
+        changes.push({ field: field(a.fieldId).label, withheld: true });
+      }
+    }
+
     const choices: { fieldId: string; visibility: string }[] = [];
     for (const [id, choice] of Object.entries(input.visibility ?? {})) {
       const f = field(id);
@@ -1161,17 +1227,79 @@ export const saveProfileAnswers = defineAction({
     if (memberName(named!) !== memberName(member)) {
       await followNewName(tx, member.id);
     }
-    return { id: member.id, name: memberName(named!), renamed };
+    return { id: member.id, name: memberName(named!), renamed, changes };
   },
-  audit: (_input, member) => ({
-    summary: member.renamed
-      ? "Changed a member's name"
-      : "Changed a member's profile",
-    recordType: "member",
-    recordId: member.id,
-    recordName: member.name,
-  }),
+  audit: (_input, member) =>
+    fieldEntries(
+      {
+        summary: member.renamed
+          ? "Changed a member's name"
+          : "Changed a member's profile",
+        recordType: "member",
+        recordId: member.id,
+        recordName: member.name,
+      },
+      member.changes,
+    ),
 });
+
+/**
+ * What a profile save changed, as the log keeps it: names with their values,
+ * and contact and personal details only as having changed.
+ */
+function changedDetails(
+  was: {
+    firstName: string;
+    middleName: string | null;
+    lastName: string;
+    preferredFirstName: string | null;
+    pronouns: string | null;
+    phone: string | null;
+    birthdayMonth: number | null;
+    birthdayDay: number | null;
+  },
+  now: Partial<typeof members.$inferInsert>,
+  preferredFirstName: string | null | undefined,
+): AuditChange[] {
+  const changes: AuditChange[] = [];
+  const named = [
+    ["firstName", "First name"],
+    ["middleName", "Middle name"],
+    ["lastName", "Last name"],
+  ] as const;
+  for (const [column, field] of named) {
+    if (now[column] !== undefined && now[column] !== was[column]) {
+      changes.push({ field, before: was[column], after: now[column] ?? null });
+    }
+  }
+  if (
+    preferredFirstName !== undefined &&
+    (preferredFirstName ?? null) !== was.preferredFirstName
+  ) {
+    changes.push({
+      field: "Preferred first name",
+      before: was.preferredFirstName,
+      after: preferredFirstName,
+    });
+  }
+  const withheld = [
+    ["phone", "Phone"],
+    ["pronouns", "Pronouns"],
+  ] as const;
+  for (const [column, field] of withheld) {
+    if (now[column] !== undefined && (now[column] ?? null) !== was[column]) {
+      changes.push({ field, withheld: true });
+    }
+  }
+  if (
+    (now.birthdayMonth !== undefined &&
+      now.birthdayMonth !== was.birthdayMonth) ||
+    (now.birthdayDay !== undefined && now.birthdayDay !== was.birthdayDay)
+  ) {
+    changes.push({ field: "Birthday", withheld: true });
+  }
+  return changes;
+}
 
 /** Deletes a member's current photo files, through their records. */
 async function removePhotoFiles(

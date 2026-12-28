@@ -24,7 +24,7 @@ import type { AnnouncementAudience } from "../../lib/announcements.ts";
 import type { BlogFields, PostState, Readers } from "../../lib/blog.ts";
 import type { ReportedMessage } from "../../lib/messages/parts/reports.ts";
 import type { Repeat } from "../../lib/repeat.ts";
-import { ACTOR_KINDS } from "../audit-kinds.ts";
+import { ACTOR_KINDS, ACTOR_ROLES, AUDIT_VERBS } from "../audit-kinds.ts";
 import { now } from "../clock.ts";
 import type { LinkPreview } from "../links/preview.ts";
 
@@ -310,6 +310,26 @@ export const systemAdmins = pgTable(
     uniqueIndex("system_admins_email_unique").on(sql`lower(${t.email})`),
     uniqueIndex("system_admins_setup_link_unique").on(t.setupLinkHash),
   ],
+);
+
+/**
+ * A system admin's own display choices that follow them to every device,
+ * such as how many rows a table shows. The same as members' preferences.
+ */
+export const systemAdminPreferences = pgTable(
+  "system_admin_preferences",
+  {
+    systemAdminId: text("system_admin_id")
+      .notNull()
+      .references(() => systemAdmins.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    value: jsonb("value").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [primaryKey({ columns: [t.systemAdminId, t.name] })],
 );
 
 export const systemAdminSessions = pgTable(
@@ -729,10 +749,11 @@ export const systemGrants = pgTable(
 );
 
 /**
- * Who changed what, and when. One entry per action, written in the
- * same transaction as the change. It holds the record's id and name and a
- * summary in words, never the action's input, so no password, token or
- * personal detail can end up here.
+ * Who changed what, and when. One entry per action (or per field it changed),
+ * written in the same transaction as the change. It holds the record's id and
+ * name, a summary in words, and the field's old and new values where they're
+ * safe to keep; never the action's input, so no password, token or personal
+ * detail can end up here.
  */
 export const auditLog = pgTable(
   "audit_log",
@@ -757,11 +778,26 @@ export const auditLog = pgTable(
     // removed or renamed. Null for everyone else, and on entries from when
     // there was one system admin.
     actorName: text("actor_name"),
+    // What the maker was then: an admin or a member, or the actor kind's own
+    // role for anyone else. Null on entries from before it was kept.
+    actorRole: text("actor_role", { enum: ACTOR_ROLES }),
     action: text("action").notNull(),
+    // The action in one verb, for its column, sort and filter. Null on
+    // entries from before it was kept; those have only their summary.
+    verb: text("verb", { enum: AUDIT_VERBS }),
     summary: text("summary").notNull(),
     recordType: text("record_type").notNull(),
     recordId: text("record_id").notNull(),
     recordName: text("record_name").notNull(),
+    // The part of the record that changed, and its value before and after,
+    // as words. Null where the change has no one field or no value.
+    field: text("field"),
+    before: text("before"),
+    after: text("after"),
+    // The field held something never kept (a password, code, key, setup
+    // link, a message's text or a member's contact details), so `before` and
+    // `after` are empty on purpose.
+    withheld: boolean("withheld").notNull().default(false),
     // For something new, the id its form sent and a keyed hash of what was
     // sent with it, to tell a retry from a second try that says something
     // else. Never shown, and nothing can be read back from the hash.
@@ -772,6 +808,22 @@ export const auditLog = pgTable(
     uniqueIndex("audit_log_request_unique").on(t.action, t.requestId),
     index("audit_log_at_idx").on(t.at),
     index("audit_log_record_idx").on(t.recordType, t.recordId),
+    // The person, action and type filters, each newest first.
+    index("audit_log_actor_at_idx").on(t.actorMemberId, t.at),
+    index("audit_log_verb_at_idx").on(t.verb, t.at),
+    index("audit_log_record_type_at_idx").on(t.recordType, t.at),
+    check(
+      "audit_log_verb",
+      sql`${t.verb} is null or ${t.verb} in (${sql.raw(AUDIT_VERBS.map((v) => `'${v}'`).join(", "))})`,
+    ),
+    check(
+      "audit_log_actor_role",
+      sql`${t.actorRole} is null or ${t.actorRole} in (${sql.raw(ACTOR_ROLES.map((v) => `'${v}'`).join(", "))})`,
+    ),
+    check(
+      "audit_log_withheld_empty",
+      sql`not ${t.withheld} or (${t.before} is null and ${t.after} is null)`,
+    ),
     check(
       "audit_log_actor_kind",
       sql`${t.actorKind} in ('member', 'system-admin', 'developer', 'hq')`,

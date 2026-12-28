@@ -1,8 +1,8 @@
 import { and, eq } from "drizzle-orm";
-import type { ActorKind } from "./audit-kinds.ts";
+import { verbOf, type ActorKind, type AuditVerb } from "./audit-kinds.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
-import { auditLog } from "./db/schema.ts";
+import { admins, auditLog } from "./db/schema.ts";
 import type { Request } from "./first-try.ts";
 
 // Writing an audit entry. Every change writes its entry through here, so
@@ -16,13 +16,40 @@ import type { Request } from "./first-try.ts";
 export type AuditActor =
   { memberId: string } | { systemAdmin: string } | Exclude<ActorKind, "member">;
 
+/**
+ * The one field a change made, in words. Its values are kept only when
+ * they're safe to: a field that holds a password, code, key, setup link, a
+ * message's text or a member's contact details says it changed and keeps
+ * neither value (`withheld`).
+ */
+export type AuditChange =
+  | { field: string; before?: string | null; after?: string | null }
+  | { field: string; withheld: true };
+
 export type AuditRecord = {
   action: string;
   summary: string;
   recordType: string;
   recordId: string;
   recordName: string;
+  /** The action's verb, when its name doesn't say it. */
+  verb?: AuditVerb;
+  change?: AuditChange;
 };
+
+function changeColumns(change: AuditChange | undefined) {
+  if (!change)
+    return { field: null, before: null, after: null, withheld: false };
+  if ("withheld" in change) {
+    return { field: change.field, before: null, after: null, withheld: true };
+  }
+  return {
+    field: change.field,
+    before: change.before ?? null,
+    after: change.after ?? null,
+    withheld: false,
+  };
+}
 
 export async function recordAudit(
   tx: Database,
@@ -31,18 +58,28 @@ export async function recordAudit(
   at: Date = now(),
   request?: Request | null,
 ): Promise<void> {
+  const { verb, change, ...words } = entry;
   const row = {
     at,
     ...(typeof actor === "string"
-      ? { actorKind: actor, actorMemberId: null }
+      ? { actorKind: actor, actorMemberId: null, actorRole: actor }
       : "systemAdmin" in actor
         ? {
             actorKind: "system-admin" as const,
             actorMemberId: null,
             actorName: actor.systemAdmin,
+            actorRole: "system-admin" as const,
           }
-        : { actorKind: "member" as const, actorMemberId: actor.memberId }),
-    ...entry,
+        : {
+            actorKind: "member" as const,
+            actorMemberId: actor.memberId,
+            actorRole: (await isAdmin(tx, actor.memberId))
+              ? ("admin" as const)
+              : ("member" as const),
+          }),
+    ...words,
+    verb: verb ?? verbOf(entry.action),
+    ...changeColumns(change),
   };
   if (request) {
     const written = await tx
@@ -68,4 +105,12 @@ export async function recordAudit(
     requestId: request?.id,
     requestHash: request?.hash,
   });
+}
+
+async function isAdmin(tx: Database, memberId: string): Promise<boolean> {
+  const [row] = await tx
+    .select({ memberId: admins.memberId })
+    .from(admins)
+    .where(eq(admins.memberId, memberId));
+  return Boolean(row);
 }

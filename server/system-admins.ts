@@ -283,6 +283,7 @@ export async function resetSystemAdmin(
         recordType: "system-admin",
         recordId: reset.id,
         recordName: reset.name,
+        change: { field: "Password and two-step sign-in", withheld: true },
       },
       at,
     );

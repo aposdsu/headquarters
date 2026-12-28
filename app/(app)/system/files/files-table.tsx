@@ -39,8 +39,12 @@ import { SearchField } from "@/components/ui/search-field";
 import { fileSize } from "@/lib/file-detail";
 import { cn, within15s } from "@/lib/utils";
 import type { StoredFileStatus } from "@/server/storage/listing";
-import { Pagination, type PageSize } from "../../(shell)/members/pagination";
-import { deleteFiles } from "./actions";
+import {
+  LONG_PAGE_SIZES,
+  Pagination,
+  type LongPageSize,
+} from "../../(shell)/members/pagination";
+import { deleteFiles, saveRowsPerPage } from "./actions";
 
 // The Stored files table: every file in R2, sortable, searchable and
 // filtered, with the files that can go selectable for deleting. A profile
@@ -144,11 +148,14 @@ export function FilesTable({
   byKind,
   today,
   initialStatus,
+  rowsPerPage,
 }: {
   rows: FileRowView[];
   byKind: ByKind[];
   today: string;
   initialStatus: "" | "no-record";
+  /** Their own choice, kept with their account. */
+  rowsPerPage: number;
 }) {
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState("");
@@ -159,7 +166,9 @@ export function FilesTable({
     by: "size",
     down: true,
   });
-  const [size, setSize] = useState<PageSize>("50");
+  const [size, setSize] = useState<LongPageSize>(
+    LONG_PAGE_SIZES.find((s) => Number(s) === rowsPerPage) ?? "50",
+  );
   const [page, setPage] = useState(0);
   // Phones and tablets list rows and grow the list 50 at a time instead.
   const [more, setMore] = useState(STEP);
@@ -192,7 +201,7 @@ export function FilesTable({
       const order = x < y ? -1 : x > y ? 1 : 0;
       return (sort.down ? -order : order) || a.name.localeCompare(b.name);
     });
-  const perPage = size === "All" ? shown.length || 1 : Number(size);
+  const perPage = Number(size);
   const pages = Math.max(1, Math.ceil(shown.length / perPage));
   const at = Math.min(page, pages - 1);
   const visible = shown.slice(at * perPage, (at + 1) * perPage);
@@ -534,12 +543,13 @@ export function FilesTable({
         {shown.length > 0 && (
           <div className="hidden lg:block">
             <Pagination
-              // Stored files grows every year, so it stops at 100 a page.
-              all={false}
+              // Stored files grows every year, so there's no All.
+              sizes={LONG_PAGE_SIZES}
               size={size}
               onSize={(s) => {
                 setSize(s);
                 restart();
+                void saveRowsPerPage(Number(s));
               }}
               from={at * perPage + 1}
               to={Math.min(shown.length, (at + 1) * perPage)}

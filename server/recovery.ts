@@ -100,6 +100,7 @@ export async function recoverSystemAdmin(
           recordType: "system-admin",
           recordId: named.id,
           recordName: named.email,
+          change: { field: "Password and two-step sign-in", withheld: true },
         },
         at,
       );
@@ -295,6 +296,7 @@ export async function renewFirstMemberLink(db: Database): Promise<FirstMember> {
       recordType: "member",
       recordId: member.id,
       recordName: name,
+      change: { field: "Setup link", withheld: true },
     });
     return {
       memberId: member.id,
