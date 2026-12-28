@@ -78,7 +78,7 @@ async function openAt(page: Page, moment: string, time = WINTER) {
 
 async function react(page: Page) {
   await options(page);
-  await click(page.getByRole("menuitem", { name: "React ❤️", exact: true }));
+  await click(button(page, "React ❤️"));
 }
 
 async function startEdit(page: Page) {
