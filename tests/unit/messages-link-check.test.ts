@@ -9,16 +9,16 @@ import {
 
 describe("which copy of the service may be read", () => {
   it("takes the previews' copy", () => {
-    expect(previewOnly("https://app-messages-dev.aposdsu.workers.dev/")).toBe(
-      "https://app-messages-dev.aposdsu.workers.dev",
+    expect(previewOnly("https://app-messages-dev.made-up.workers.dev/")).toBe(
+      "https://app-messages-dev.made-up.workers.dev",
     );
   });
 
   it.each([
-    "https://app-messages.aposdsu.workers.dev",
+    "https://app-messages.made-up.workers.dev",
     "https://app-messages-dev.evil.example.com.attacker.test",
     "https://evil.test/app-messages-dev",
-    "http://app-messages-dev.aposdsu.workers.dev",
+    "http://app-messages-dev.made-up.workers.dev",
     "not an address",
     "",
   ])("refuses %s", (address) => {
@@ -59,8 +59,8 @@ describe("the pages to read", () => {
 
 describe("the CF-Worker value", () => {
   it("is found in a page title that echoes headers", () => {
-    expect(cfWorkerIn("Headers cf-worker: aposdsu.org\nhost: x")).toBe(
-      "aposdsu.org",
+    expect(cfWorkerIn("Headers cf-worker: made-up.example\nhost: x")).toBe(
+      "made-up.example",
     );
     expect(cfWorkerIn("CF-Worker=workers.dev;")).toBe("workers.dev");
   });

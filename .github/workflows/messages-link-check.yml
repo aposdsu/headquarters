@@ -13,6 +13,10 @@ name: messages-link-check
 on:
   workflow_dispatch:
     inputs:
+      address:
+        description: 'The previews'' copy of the service, from the messages workflow''s summary. The script refuses any other.'
+        type: string
+        required: true
       pages:
         description: 'Pages to read, one per line as "name | https://address". Empty: the nine the script lists.'
         type: string
@@ -52,7 +56,7 @@ jobs:
 
       - name: Read the pages
         env:
-          MESSAGES_URL: https://app-messages-dev.aposdsu.workers.dev
+          MESSAGES_URL: ${{ inputs.address }}
           MESSAGES_SECRET_DEV: ${{ secrets.MESSAGES_SECRET_DEV }}
           PAGES: ${{ inputs.pages }}
           ECHO_PAGE: ${{ inputs.echo }}
