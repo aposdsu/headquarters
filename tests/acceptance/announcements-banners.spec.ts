@@ -15,6 +15,9 @@ import {
   openForm,
   postButton,
   confirmPost,
+  choose,
+  pickAudience,
+  whoFor,
   rowOf,
   said,
   tag,
@@ -390,6 +393,29 @@ test("Confirm each open section shows What members see with a preview that chang
   await settle(page);
   await expect(page).toHaveURL(/\/announcements\/manage/);
   await shot(page, testInfo, "popup-preview");
+});
+
+test("Confirm the pop-up preview's audience line names the members chosen by name", async ({
+  context,
+  page,
+}) => {
+  const poster = await makePoster();
+  const { readers } = await makeAudience("Named", 2);
+  await signIn(context, poster.email);
+  await openForm(page);
+  await textBox(page).fill(textOf("Named audience"));
+  await openSection(page, "popup");
+  await popupTitle(page).fill("Named pop-up title");
+  await choose(whoFor(page), "Something else\u2026");
+  const window = preview(page, "popup");
+  await expect(window).toContainText("Chosen people");
+  for (const reader of readers) {
+    await pickAudience(page, new RegExp(reader.lastName));
+  }
+  for (const reader of readers) {
+    await expect(window).toContainText(`Rae ${reader.lastName}`);
+  }
+  await expect(window).not.toContainText("Chosen people");
 });
 
 test("Confirm a poster posts a banner and a pop-up from the form, readers in the audience get both and the notification says it is urgent, and editing the announcement with the banner collapsed ends the banner early", async ({

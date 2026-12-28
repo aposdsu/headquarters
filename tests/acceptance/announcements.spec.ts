@@ -1232,6 +1232,10 @@ test("Confirm a second try the server refuses for the words clears the lost try'
   // The form catches empty words itself, so they're emptied on the way.
   await click(postButton(page));
   await expect(confirmDialog(page)).toBeVisible();
+  const lostTry = page.getByText(
+    "Couldn't post the announcement. Check your connection and try again.",
+  );
+  await expect(lostTry).toBeVisible();
   await page.route("**/*", async (route) => {
     const request = route.request();
     const body = request.postData();
@@ -1247,9 +1251,7 @@ test("Confirm a second try the server refuses for the words clears the lost try'
     said(page, "Write the announcement before posting it."),
   ).toBeVisible();
   await expect(confirmDialog(page)).toHaveCount(0);
-  await expect(
-    page.getByText("Couldn't post the announcement. Try again."),
-  ).toHaveCount(0);
+  await expect(lostTry).toHaveCount(0);
   expect(await textsPostedBy(poster.id)).toEqual([text]);
 });
 
