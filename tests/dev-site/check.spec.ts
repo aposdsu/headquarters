@@ -83,7 +83,7 @@ async function problem(page: Page, address: string): Promise<string | null> {
     );
   if (!shown) return `${address} showed no heading`;
   const failed = page.getByText(
-    /Something went wrong|HQ couldn’t load this page/,
+    /Something went wrong|Couldn't load this page/,
   );
   return (await failed.count()) > 0 ? `${address} failed to load` : null;
 }

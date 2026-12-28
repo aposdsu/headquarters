@@ -211,7 +211,7 @@ test("Confirm the installed app shows HQ's offline page instead of the browser's
     page.getByRole("heading", { name: "You're offline" }),
   ).toBeVisible();
   await expect(
-    page.getByText("HQ needs a connection to load this page."),
+    page.getByText("The app needs a connection to load this page."),
   ).toBeVisible();
   const tryAgain = page.getByRole("button", { name: "Try again" });
   await expect(tryAgain).toBeVisible();
