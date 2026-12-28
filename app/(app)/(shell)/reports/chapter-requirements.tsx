@@ -122,7 +122,9 @@ function Row({ r, maySet }: { r: ChapterRequirement; maySet: boolean }) {
           {r.kind === "percentage" ? (
             <span className="flex flex-wrap justify-between gap-x-2">
               Nobody owes it yet
-              {maySet && <span className="text-link">Set required amounts</span>}
+              {maySet && (
+                <span className="text-link">Set required amounts</span>
+              )}
             </span>
           ) : (
             `${totalFigure(r.kind, r.total)} this term`
