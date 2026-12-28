@@ -352,7 +352,7 @@ test("Confirm a report can be closed with what was done, and reopened", async ({
   await click(button(main(page), "Close report"));
   const outcome = `Spoke about the zindle ${randomUUID().slice(0, 8)}`;
   await dialog(page)
-    .getByRole("textbox", { name: /^What was done/ })
+    .getByRole("textbox", { name: /^Action taken/ })
     .fill(outcome);
   await click(button(dialog(page), "Close report"));
   await expect(dialog(page)).toHaveCount(0);
