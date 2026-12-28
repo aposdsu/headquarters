@@ -113,6 +113,30 @@ test("Confirm the list shows every feature on one page, in a box for each area, 
   await shot(page, testInfo, "switches-one-page");
 });
 
+test("Confirm a new copy with every feature off says so, and the flash tells the system admin to start with Invitations and Roles and grants so the first admin can join, then Members, Events and Requirements", async ({
+  page,
+  context,
+}, testInfo) => {
+  test.setTimeout(90_000);
+  await seedStates(() => "off");
+  await getDb().$client.query(
+    "delete from audit_log where record_type = 'feature-switch'",
+  );
+  await signInSwitchAdmin(context);
+  await page.goto(LIST);
+  await expectSwitchPage(page, "Feature switches");
+  const main = page.getByRole("main");
+  await expect(
+    main.getByText("Every feature is off in a new copy of the app."),
+  ).toBeVisible();
+  await expect(
+    main.getByText(
+      "Members see an almost empty app until you turn features on. Start with Invitations and Roles and grants, so the first admin can join, then Members, Events and Requirements.",
+    ),
+  ).toBeVisible();
+  await shot(page, testInfo, "switches-new-copy");
+});
+
 const MEANS = {
   Off: "Nobody has it. Its pages say “Page not found”. Nothing in it is deleted.",
   "Some people": "Only the people and groups you choose, to try it first.",
