@@ -206,7 +206,7 @@ export const disconnectGoogleCalendar = defineAction({
 // Behind "calendar-adding" and, under it, "google-calendars".
 
 const NOT_ALLOWED =
-  "The app can't add events to your Google Calendar yet. Choose Allow adding events, then allow it on Google's screen.";
+  "The app needs your permission first. In Google Calendar settings, choose Allow adding events.";
 const NOT_YOURS = "Choose one of your own Google calendars.";
 const NOT_CHECKED = "Couldn't check your Google calendars. Try again.";
 

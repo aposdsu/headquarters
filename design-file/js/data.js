@@ -267,7 +267,7 @@ window.DATA = (function () {
     ],
     importRows: [
       ['Diego Flores', ['success', 'Ready'], 'diego.flores@example.edu', 'Fall 2023', '', 'Active', '(619) 555-0119'],
-      ['Devon Marsh', ['success', 'Ready'], 'devon.marsh@example.edu', 'Fall 1987', 'PNM class “Fall 1987” isn’t one of HQ’s terms. It’s kept as written.', 'Alumni', '(858) 555-0104'],
+      ['Devon Marsh', ['success', 'Ready'], 'devon.marsh@example.edu', 'Fall 1987', 'PNM class “Fall 1987” isn’t one of the chapter’s terms. It’s kept as written.', 'Alumni', '(858) 555-0104'],
       ['Maya Chen', ['danger', 'Bad email'], 'maya.chen@example', 'Spring 2025', '', 'Active', '(619) 555-0137'],
       ['—', ['danger', 'Missing name'], 'old.member@example.edu', 'Fall 2016', '', 'Alumni', ''],
       ['Diego Flores', ['danger', 'Duplicate'], 'diego.flores@example.edu', 'Fall 2023', '', 'Active', '(619) 555-0119'],

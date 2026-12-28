@@ -371,7 +371,7 @@ function OpenFieldForm({
           detail={
             ALWAYS_ASKED.includes(editing?.key ?? "")
               ? "The app always asks for this."
-              : "New members fill it in before they reach HQ. Officers see who's missing it in Reports."
+              : "New members fill it in during onboarding. Officers see who's missing it in Reports."
           }
         >
           Ask for it during onboarding

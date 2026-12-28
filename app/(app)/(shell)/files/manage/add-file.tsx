@@ -390,7 +390,7 @@ function AddFileDialog({
               </Field>
               <p className={cn("text-fg-muted", TYPE.small)}>
                 {sending &&
-                  "HQ keeps it in HQ shared files, in the chapter's Drive, where anyone with the link can open it. "}
+                  "The app keeps it in the chapter's Drive, where anyone with the link can open it. "}
                 Every member gets a notification.
               </p>
             </>

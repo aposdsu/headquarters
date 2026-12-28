@@ -120,7 +120,7 @@
         { label: 'No account types yet', steps: [st('ch-types', { empty: true }, 'No account types yet', 'Like Potential New Member, Active and Alumni.', 'Taps <b>New account type</b>', 'New account type', D), st('ch-type', { mode: 'new' }, 'New account type', null, null, null, D)] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-fields', title: 'Profile fields', who: ['Admin'], ref: 'Members and access › Profile fields',
-      intro: 'Profiles show these fields in this order. The first seven are built into HQ and can’t be moved or deleted; the chapter adds its own after them.',
+      intro: 'Profiles show these fields in this order. The first seven are built into the app and can’t be moved or deleted; the chapter adds its own after them.',
       lanes: [
         { label: 'Adding a field', steps: [
           st('profile-fields', {}, 'Profile fields', 'Each row: the kind, who sees it, who decides that, and who edits it.', 'Taps <b>Add field</b>', 'Add field', d('pf')),

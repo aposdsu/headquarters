@@ -269,7 +269,7 @@ test("Confirm a link that asks people to sign in, shows Request access, doesn't 
     [
       "a page that fails",
       `http://news.test/status/503?t=${t}`,
-      ["HQ couldn't reach it.", "Check the link and try again."],
+      ["The app couldn't reach it.", "Check the link and try again."],
     ],
     [
       "text that isn't an address",

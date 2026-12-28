@@ -1012,7 +1012,7 @@
         (st.blog ? U.fact('newspaper', 'Blog posts and comments stay', 'Shown as Former member. 2 drafts are deleted.') : ''); // st.blog: they posted or commented
       var typed = !!st.typed;
       var confirmF = '<div class="field" style="margin-top:16px"><div class="f-label"><span>Type <b>' + esc(name) + '</b> to confirm</span></div><div data-act="rs:profile:typed:true">' + U.input({ value: typed ? name : '', state: 'focus' }) + '</div></div>';
-      return modal(ctx, { title: 'Delete ' + name + '’s account?', body: '<p>This can’t be undone. HQ deletes their personal details and keeps their name only in the chapter’s own records.</p><div style="margin-top:16px">' + whatChanges(drows) + '</div>' + confirmF,
+      return modal(ctx, { title: 'Delete ' + name + '’s account?', body: '<p>This can’t be undone. The app deletes their personal details and keeps their name only in the chapter’s own records.</p><div style="margin-top:16px">' + whatChanges(drows) + '</div>' + confirmF,
         foot: foot(ctx, dangerBtn('Delete account', 'rsx:members:tab:removed:Account deleted.', { disabled: !typed })) });
     }
     // st.mail, on any of the resets: 'stopped' (HQ can't send email) | 'paused' (Gmail takes no more for now). The reset still works.
@@ -1089,7 +1089,7 @@
     var emailHint = own ? 'You also sign in with this. Change it in Settings, under Account.' : mm.first + ' also signs in with this. <a href="#" data-act="rsx:profile:overlay,id:email,jl:">Change sign-in email</a>';
     var form = '<div class="field"><div class="f-label">Profile photo<span class="opt">Optional</span></div>' + photo + '</div>' +
       '<div class="form-section"><h2 class="t-section">Name</h2>' + U.field({ id: st.errs ? 'pe-first' : null, label: 'First name', inp: { value: st.errs ? '' : full, state: st.errs ? 'error' : '' }, err: st.errs ? 'Enter a first name.' : null }).slice(0, -6) + onlyLine + '</div>' + U.field({ label: 'Middle name', opt: true, inp: {} }).slice(0, -6) + onlyLine + '</div>' + U.field({ id: st.errs ? 'pe-last' : null, label: 'Last name', inp: { value: st.errs ? '' : mm.last, state: st.errs ? 'error' : '' }, err: st.errs ? 'Enter a last name.' : null }) +
-        withUnder(U.field({ label: 'Preferred first name', opt: true, hint: 'Shown everywhere in HQ.', inp: { value: mm.first } }), 'name') +
+        withUnder(U.field({ label: 'Preferred first name', opt: true, hint: 'Shown everywhere in the app.', inp: { value: mm.first } }), 'name') +
         withUnder(U.field({ label: 'Pronouns', opt: true, inp: { value: mm.pronouns ? mm.pronouns.charAt(0).toUpperCase() + mm.pronouns.slice(1) : '', ph: 'Choose your pronouns', select: true } }), 'pronouns') + '</div>' +
       '<div class="form-section"><h2 class="t-section">Contact</h2>' + withUnder(U.field({ id: st.errs ? 'pe-phone' : null, label: 'Phone', inp: { value: st.errs ? '619 555 013' : mm.phone, state: st.errs ? 'error' : '' }, err: st.errs ? 'Enter a phone number with 10 digits, like 619 555 0134.' : null }), 'phone') +
         withUnder(U.field({ label: 'Email', hint: emailHint, inp: { value: mm.email, state: 'disabled' } }), 'email') +
@@ -1174,7 +1174,7 @@
     var add = U.btn('Add field', { icon: 'plus', size: 'sm', act: 'rsm:profile-field:id=new|see=|seeOpen=|who=|err=|choice=' });
     var box = st.loading ? U.box({ title: 'Profile fields', body: U.skelRows(3) }) : U.box({ title: 'Profile fields', counter: list.length, aside: d ? add : '', body: rows, cls: st.overlay === 'fieldmenu' ? 'ad-open' : '' });
     var under = d ? '' : '<div style="margin-top:12px">' + U.btn('Add field', { icon: 'plus', size: 'lg', full: true, act: 'rsm:profile-field:id=new|see=|seeOpen=|who=|err=|choice=' }) + '</div>';
-    var lead = '<p class="t-small muted" style="margin-bottom:16px">Profiles show these in this order. The first nine are built into HQ.</p>';
+    var lead = '<p class="t-small muted" style="margin-bottom:16px">Profiles show these in this order. The first nine are built into the app.</p>';
     var ov = '';
     if (st.overlay === 'delete') ov = modal(ctx, { title: 'Delete the Major field?', body: '<p>It comes off every profile, and the answers 48 members gave are deleted.</p>', foot: foot(ctx, dangerBtn('Delete field', 'rsx:profile-fields:overlay,deleted:,true:Field deleted.')) });
     return chapterFrame(ctx, 'Profile fields', 'Profile fields', lead + box + under, { overlay: ov, toast: st.toast ? U.toast(st.toast) : null });
@@ -1201,7 +1201,7 @@
       U.radio(who === 'chapter', 'The chapter', 'Everyone’s answer shows to the people chosen above. Use this for what everyone needs to reach a member, like phone and email.', nameLocked ? null : 'rs:profile-field:who:chapter') +
       U.radio(who === 'member', 'Each member', 'What’s chosen above is where everyone starts. Each member can change who sees their own answer on Edit profile.', nameLocked ? null : 'rs:profile-field:who:member') + '</div></div>';
     var editF = '<div class="field"><div class="f-label">Who can edit it</div><div class="radios">' + U.radio(f.edit !== 'officers', 'The member and officers') + U.radio(f.edit === 'officers', 'Only officers', 'Officers who manage members.') + '</div></div>';
-    var req = always ? '<div class="field"><label class="check-row"><span class="cb on locked" role="checkbox" aria-checked="true" aria-disabled="true">' + I('check', 16) + '</span><span><span>Ask for it during onboarding</span><div class="row-meta">HQ always asks for this.</div></span></label></div>' : '<div class="field">' + U.check(!!f.req, 'Ask for it during onboarding', 'New members fill it in before they reach HQ. Officers see who’s missing it in Reports.') + '</div>';
+    var req = always ? '<div class="field"><label class="check-row"><span class="cb on locked" role="checkbox" aria-checked="true" aria-disabled="true">' + I('check', 16) + '</span><span><span>Ask for it during onboarding</span><div class="row-meta">HQ always asks for this.</div></span></label></div>' : '<div class="field">' + U.check(!!f.req, 'Ask for it during onboarding', 'New members fill it in during onboarding. Officers see who’s missing it in Reports.') + '</div>';
     var del = !builtin && !isNew ? '<div style="margin-top:24px">' + U.btn('Delete field…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:profile-fields:overlay:delete' }) + '</div>' : '';
     var sb = saveBar(ctx, isNew ? 'Add field' : 'Save field', isNew && !st.err ? 'rs:profile-field:err:true' : 'rsx:profile-fields:overlay::Saved.', 'profile-fields');
     var form = '<div class="form">' + nameF + kindF + opts + seeF + whoF + editF + req + del + '</div>';

@@ -335,12 +335,12 @@ function removal(item: ManagedItem): string {
       : `Its ${holds(item)} ${count === 1 ? "comes" : "come"} out of Shared files too. The files stay in Google Drive, and nobody is notified.`;
   }
   if (item.uploaded) {
-    return "Members won't see it in HQ anymore. The file stays in HQ shared files in the chapter's Drive, and nobody is notified.";
+    return "Members won't see it in the app anymore. It stays in the chapter's Drive, where anyone with its link can still open it. Nobody is notified.";
   }
   return item.fromDrive
-    ? "Members won't see it in HQ anymore. The file stays in Google Drive, and nobody is notified."
+    ? "Members won't see it in the app anymore. It stays in Google Drive, where anyone with its link can still open it. Nobody is notified."
     : // Placeholder copy, not yet worded by the designer.
-      "Members won't see it in HQ anymore. The page or file at the link isn't changed, and nobody is notified.";
+      "Members won't see it in the app anymore. The page or file at the link isn't changed, and nobody is notified.";
 }
 
 function RemoveDialog({

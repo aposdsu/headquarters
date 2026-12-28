@@ -120,7 +120,7 @@ export function DeleteDialog({
         title={`Delete ${name}'s account?`}
         // The name typed is only a check.
         changed={false}
-        description="This can't be undone. HQ deletes their personal details and keeps their name only in the chapter's own records."
+        description="This can't be undone. The app deletes their personal details and keeps their name only in the chapter's own records."
         onInteractOutside={(e) => busy && e.preventDefault()}
         onEscapeKeyDown={(e) => busy && e.preventDefault()}
         footer={
