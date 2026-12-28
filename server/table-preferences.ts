@@ -7,14 +7,12 @@ import { z } from "zod";
 export const LONG_LIST_PAGE_SIZES = [50, 100, 250, 500] as const;
 export type LongListPageSize = (typeof LONG_LIST_PAGE_SIZES)[number];
 
-export const rowsPerPage = z.union(
-  LONG_LIST_PAGE_SIZES.map((n) => z.literal(n)) as [
-    z.ZodLiteral<50>,
-    z.ZodLiteral<100>,
-    z.ZodLiteral<250>,
-    z.ZodLiteral<500>,
-  ],
-);
+export const rowsPerPage = z.union([
+  z.literal(50),
+  z.literal(100),
+  z.literal(250),
+  z.literal(500),
+]);
 
 /**
  * A log table's View: its row height, what it groups by, and the columns it

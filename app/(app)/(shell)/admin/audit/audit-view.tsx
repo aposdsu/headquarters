@@ -294,24 +294,14 @@ export function AuditView({
     filters.dates !== "any" && filters.dates,
   ].filter(Boolean).length;
   const empty = total === 0;
-  const shownColumns = (
-    desktop ? AUDIT_COLUMNS : (["time", ...ON_TABLETS, "action"] as const)
+  const orderedColumns = AUDIT_COLUMNS.filter(
+    (c) =>
+      ALWAYS.includes(c) ||
+      (view.columns.includes(c) && (desktop || ON_TABLETS.includes(c))),
   )
-    .filter(
-      (c) =>
-        ALWAYS.includes(c) ||
-        (view.columns.includes(c) && (desktop || ON_TABLETS.includes(c))),
-    )
     // The column it's grouped by goes: the header row says it.
-    .filter(
-      (c) =>
-        !(view.group === "person" && c === "person") &&
-        !(view.group === "record" && c === "record"),
-    )
+    .filter((c) => !(view.group === c && (c === "person" || c === "record")))
     .map((c) => COLUMNS[c]);
-  const orderedColumns = AUDIT_COLUMNS.map((c) =>
-    shownColumns.find((s) => s.id === c),
-  ).filter((c): c is LogColumn<AuditRow> => Boolean(c));
 
   // Phones show 50 at first, then 50 more at a time.
   const phoneRows = rows.slice(0, showing || STEP);
