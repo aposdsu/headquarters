@@ -59,7 +59,7 @@ type Photo =
 
 /** Square photos are saved at this many pixels a side. */
 const PHOTO_PIXELS = 800;
-const PHOTO_FAILED = "Couldn't upload the photo. Try again.";
+const PHOTO_FAILED = couldnt("upload the photo", null);
 
 const newRow = (): Row => ({
   key: crypto.randomUUID(),
@@ -190,15 +190,26 @@ function Form({
     setErrors((e) => ({ ...e, photo: undefined }));
     setUploading(true);
     keep();
+    let blob: Blob;
     try {
       const bitmap = await createImageBitmap(file);
-      const blob = await renderSquare(
+      blob = await renderSquare(
         bitmap,
         startCrop(bitmap),
         PHOTO_PIXELS,
         Math.min(PHOTO_PIXELS, bitmap.width, bitmap.height),
       );
       bitmap.close();
+    } catch {
+      setErrors((e) => ({
+        ...e,
+        photo:
+          "The app can't use this file. Choose a JPG, PNG, HEIC or WebP photo.",
+      }));
+      setUploading(false);
+      return;
+    }
+    try {
       const link = await within15s(
         startPhotoUpload({
           kind: "store-photo",
@@ -230,12 +241,8 @@ function Form({
         preview: URL.createObjectURL(blob),
       });
       setChanged(true);
-    } catch {
-      setErrors((e) => ({
-        ...e,
-        photo:
-          "The app can't use this file. Choose a JPG, PNG, HEIC or WebP photo.",
-      }));
+    } catch (error) {
+      setErrors((e) => ({ ...e, photo: couldnt("upload the photo", error) }));
     } finally {
       setUploading(false);
     }

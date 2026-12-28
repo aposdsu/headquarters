@@ -24,7 +24,7 @@ import {
   type PickResult,
 } from "@/lib/google-picker";
 import { isSignedOut } from "@/lib/signed-out";
-import { cn, within15s } from "@/lib/utils";
+import { cn, couldnt, within15s } from "@/lib/utils";
 import type { ActionResult } from "@/server/actions/define";
 import { KIND_WORDS, type FileKind } from "@/server/shared-files/kinds";
 import { KindSquare } from "./kind-icon";
@@ -123,8 +123,8 @@ export function useLinkCheck<R extends { status: string }>({
       } else if (result.why === "blocked") {
         toast.error(BLOCKED);
       }
-    } catch {
-      toast.error("Couldn't open Google's file picker. Try again.");
+    } catch (error) {
+      toast.error(couldnt("open Google's file picker", error));
     } finally {
       setOpening(false);
     }

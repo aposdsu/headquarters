@@ -281,7 +281,7 @@ export const placeOrder = defineAction({
     size: z.string().trim().max(20),
     quantity: z.coerce
       .number<number | string>()
-      .int()
+      .int(QUANTITY_RANGE)
       .min(1, QUANTITY_RANGE)
       .max(MAX_QUANTITY, QUANTITY_RANGE),
   }),

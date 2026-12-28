@@ -248,7 +248,9 @@ function RenameDialog({
         toast.success("Renamed.");
         onDone();
       } else if (result.error === "invalid-input") {
-        setError(result.fieldErrors.name?.[0] ?? FAILED);
+        setError(
+          result.fieldErrors.name?.[0] ?? couldnt(`rename ${item.name}`, null),
+        );
       } else if (result.error === "not-found") {
         // Someone removed it since the page loaded.
         toast.error(GONE[item.type]);
