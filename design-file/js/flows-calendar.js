@@ -57,7 +57,7 @@
       ] },
 
     /* ---------- When the calendar or Google fails ---------- */
-    { page: 'Calendar and Google', id: 'cal-fail', title: 'When the calendar or Google fails', who: ['Every member'], ref: 'Events and the calendar › States',
+    { page: 'Calendar and Google', id: 'cal-fail', title: 'Calendar and Google failures', who: ['Every member'], ref: 'Events and the calendar › States',
       intro: 'Chapter events and the member’s own Google events load separately. When Google fails, the chapter’s events still show.',
       lanes: [
         { label: 'Loading, on a laptop', steps: [
@@ -220,7 +220,7 @@
           st('ev-org', { overlay: 'more' }, 'More actions', null, 'Taps <b>Cancel event…</b>', 'Cancel event…', { id: 'mo' }),
           st('ev-org', { overlay: 'cancel' }, 'Cancel this event?', 'An optional message goes in the email. It lists the 16 people told. The way out is Keep event.', 'Taps <b>Cancel event</b>', 'Cancel event'),
           st('ev-org', { cancelled: true }, 'Cancelled', 'Toast “Cancelled. Everyone signed up is being told.” It never counts toward anyone’s progress. More actions now holds only Delete event.', 'Members open it', null),
-          st('event', { id: 'e1', cancelled: true, calPR: true, guests: true }, 'What a member sees', 'No sign-up, check-in or note buttons. “Includes 2 guests” shows for members too. The calendar strikes it through.', null, null, M)] },
+          st('event', { id: 'e1', cancelled: true, calPR: true, guests: true }, 'The member’s view', 'No sign-up, check-in or note buttons. “Includes 2 guests” shows for members too. The calendar strikes it through.', null, null, M)] },
         { label: 'One event of a series', from: 'mo', act: 'Taps <b>Cancel event…</b>', steps: [
           st('ev-org', { overlay: 'cancel', repeat: true }, 'Cancel one of a series', 'This event, this and following events, or all events.', null, null)] },
         { label: 'Deleting', from: 'mo', act: 'Taps <b>Delete event…</b>', steps: [

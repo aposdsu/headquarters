@@ -226,7 +226,7 @@ export function Report({ first }: { first: ShownReport }) {
             >
               <Field
                 id="closing-note"
-                label="What was done"
+                label="Action taken"
                 optional
                 hint="Only the people who can open reports see this."
               >
