@@ -985,7 +985,7 @@ function Rail() {
           </Link>
         );
       })}
-      {/* The system admin's four pages all fit, so it has no More. */}
+      {/* The system admin's pages all fit, so it has no More. */}
       {!systemAdmin && (
         <MenuPageLink
           onOpen={() => setMoreOpen(true)}
@@ -1037,12 +1037,16 @@ function MessagesBadge({ href }: { href: string }) {
   );
 }
 
-/** Phones: the bottom tab bar, the menu's top group. */
+/**
+ * Phones: the bottom tab bar, the menu's top group. The system admin's has
+ * only its pages marked as tabs; the drawer holds the rest.
+ */
 function TabBar() {
-  const { menu } = useShell();
+  const { menu, systemAdmin } = useShell();
   const unread = useMessagesCount();
   const current = useCurrentHref();
-  const top = menu.find((g) => g.heading === null)?.items ?? [];
+  const group = menu.find((g) => g.heading === null)?.items ?? [];
+  const top = systemAdmin ? group.filter((i) => i.tab) : group;
   return (
     <nav
       aria-label="Main pages"

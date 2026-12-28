@@ -4,14 +4,9 @@ import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import {
   addAdminAsSystemAdmin,
+  inviteAdminAsSystemAdmin,
   removeAdminAsSystemAdmin,
 } from "@/server/actions/admins";
-import {
-  allowSwitchChangesAsSystemAdmin,
-  allowSystemPageAsSystemAdmin,
-  removeSwitchChangesAsSystemAdmin,
-  removeSystemPageAsSystemAdmin,
-} from "@/server/actions/system-grants";
 import type { ActionOptions, ActionResult } from "@/server/actions/define";
 import { forceAdminPasswordResetAsSystemAdmin } from "@/server/actions/members";
 import { resetAdminTwoStepAsSystemAdmin } from "@/server/actions/two-step";
@@ -52,16 +47,12 @@ export const makeAdmin = async (
 ) => asSystemAdmin(addAdminAsSystemAdmin, input, undefined, askAbout(checked));
 export const dropAdmin = async (input: { memberId: string }) =>
   asSystemAdmin(removeAdminAsSystemAdmin, input);
-// Feature switches aren't behind a switch, so neither is who may change them.
-export const allowSwitches = async (input: { memberId: string }) =>
-  asSystemAdmin(allowSwitchChangesAsSystemAdmin, input, null);
-export const stopSwitches = async (input: { memberId: string }) =>
-  asSystemAdmin(removeSwitchChangesAsSystemAdmin, input, null);
-// The System page isn't behind a switch either.
-export const allowSystemPage = async (input: { memberId: string }) =>
-  asSystemAdmin(allowSystemPageAsSystemAdmin, input, null);
-export const stopSystemPage = async (input: { memberId: string }) =>
-  asSystemAdmin(removeSystemPageAsSystemAdmin, input, null);
+export const inviteAdmin = async (input: {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+}) => asSystemAdmin(inviteAdminAsSystemAdmin, input);
 export const resetTwoStep = async (input: { memberId: string }) =>
   asSystemAdmin(resetAdminTwoStepAsSystemAdmin, input, "force-password-reset");
 export const forceReset = async (input: { memberId: string }) =>

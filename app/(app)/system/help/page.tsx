@@ -7,7 +7,7 @@ import { HelpArticle } from "../../_shell/help-article";
 // since the member pages don't exist for it.
 export const instant = false;
 export default async function SystemHelp() {
-  await requireSystemPage("/system/help");
+  await requireSystemPage();
   // The system admin isn't a member, so only a switch that's on for everyone.
   return <HelpArticle messages={await isOn(getDb(), "messages", null)} />;
 }

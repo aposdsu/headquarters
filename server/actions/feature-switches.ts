@@ -12,23 +12,17 @@ import {
   termsAtSwitchOn,
   type SwitchOnTerm,
 } from "../term-start.ts";
-import { memberChangesSwitches } from "../system-access.ts";
 import {
-  defineAction,
   defineSystemAction,
-  Forbidden,
   InvalidInput,
   parse,
-  type Action,
   type ActionOptions,
   type ActionResult,
   type Actor,
   type AuditEntry,
 } from "./define.ts";
 
-// The Feature switches page's changes. The system admin always may; an admin
-// only with the grant the system admin gives, which isn't a permission, so
-// that admins can't give it to themselves on the Permissions page.
+// The Feature switches page's changes, which only system admins make.
 
 const ids = z.array(z.uuid()).max(500).default([]);
 
@@ -186,25 +180,6 @@ const forgetting =
     return result;
   };
 
-export const saveSwitches = forgetting(
-  defineAction({
-    name: "feature-switches.change",
-    input: changes,
-    permission: "any-member",
-    // Turning on "Start a new term" can start one, which carries over what last
-    // term's holders had. That's the app's own work, allowed by whoever turns
-    // it on. Anything else added here that writes them has to be checked.
-    permissionGiversCheck: false,
-    run: async ({ tx, actor, input }) => {
-      if (!(await memberChangesSwitches(tx, actor.memberId))) {
-        throw new Forbidden();
-      }
-      return saveAll(tx, input.changes, actor.memberId);
-    },
-    audit: auditAll,
-  }),
-);
-
 export const saveSwitchesAsSystemAdmin = forgetting(
   defineSystemAction({
     name: "feature-switches.change",
@@ -231,19 +206,6 @@ function answerFor(
   return result;
 }
 
-/** One switch, saved the way several are. */
-export async function saveSwitch(
-  db: Database,
-  actor: Actor | null,
-  input: unknown,
-  options?: ActionOptions,
-): Promise<ActionResult<Saved>> {
-  return answerFor(
-    await saveSwitches(db, actor, { changes: [input] }, options),
-    input,
-  );
-}
-
 /** One switch, saved the way several are, as the system admin. */
 export async function saveSwitchAsSystemAdmin(
   db: Database,
@@ -256,25 +218,14 @@ export async function saveSwitchAsSystemAdmin(
   );
 }
 
-export {
-  allowSwitchChangesAsSystemAdmin,
-  removeSwitchChangesAsSystemAdmin,
-} from "./system-grants.ts";
-
-type SystemAction<T> = (
-  db: Database,
-  input: unknown,
-  options?: ActionOptions,
-) => Promise<ActionResult<T>>;
-
 /**
- * Saves for whoever is asking: the system admin, or a member with the grant.
- * When the terms it asks about have changed since they were shown, it answers
- * with them as they are now. Anyone else is refused before anything they sent
- * is read.
+ * Saves for whoever is asking, who must be a system admin: members, admins
+ * included, are refused before anything they sent is read. When the terms it
+ * asks about have changed since they were shown, it answers with them as they
+ * are now.
  */
 const forWhoever =
-  <T>(asMember: Action<T>, asSystemAdmin: SystemAction<T>) =>
+  <T>(asSystemAdmin: SystemAction<T>) =>
   async (
     db: Database,
     who: Actor | "system-admin" | null,
@@ -283,16 +234,8 @@ const forWhoever =
     by?: string,
   ): Promise<ActionResult<T> & { terms?: SwitchOnTerm[] }> => {
     if (!who) return { ok: false, error: "not-signed-in" };
-    if (
-      who !== "system-admin" &&
-      !(await memberChangesSwitches(db, who.memberId))
-    ) {
-      return { ok: false, error: "forbidden" };
-    }
-    const result =
-      who === "system-admin"
-        ? await asSystemAdmin(db, input, { by })
-        : await asMember(db, who, input);
+    if (who !== "system-admin") return { ok: false, error: "forbidden" };
+    const result = await asSystemAdmin(db, input, { by });
     return !result.ok &&
       result.error === "invalid-input" &&
       result.fieldErrors.terms
@@ -301,10 +244,7 @@ const forWhoever =
   };
 
 /** One switch. */
-export const saveSwitchFor = forWhoever(saveSwitch, saveSwitchAsSystemAdmin);
+export const saveSwitchFor = forWhoever(saveSwitchAsSystemAdmin);
 
 /** Several switches, all of them or none. */
-export const saveSwitchesFor = forWhoever(
-  saveSwitches,
-  saveSwitchesAsSystemAdmin,
-);
+export const saveSwitchesFor = forWhoever(saveSwitchesAsSystemAdmin);

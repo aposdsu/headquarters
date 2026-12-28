@@ -118,9 +118,10 @@ export function AddSystemAdmin() {
               )}
             </Field>
             <p className={cn("mt-3 text-fg-muted", TYPE.small)}>
-              They&apos;ll be able to see the app&apos;s usage, turn features on
-              and off, and change its settings and admins. You&apos;ll get a
-              setup link to send them yourself.
+              They can turn features on and off, change every setting, and add
+              or remove admins and system admins, you included. You get a setup
+              link to send them yourself. Every system admin gets an email about
+              it.
             </p>
           </EarlyForm>
         </DialogContent>

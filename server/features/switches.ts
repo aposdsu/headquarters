@@ -19,10 +19,6 @@ import {
 import { loadMemberNames } from "../members/name.ts";
 import { loadRoster } from "../members/roster.ts";
 import { holdsOn } from "../permissions/check.ts";
-import {
-  CHANGE_FEATURE_SWITCHES,
-  loadGrantedAdmins,
-} from "../system-access.ts";
 import { defaultState, listReach } from "./check.ts";
 import { FEATURES, type Feature } from "./list.ts";
 import { loadAudience, type Kind } from "./store.ts";
@@ -281,7 +277,3 @@ export async function loadChoices(db: Database) {
   ];
   return { choices, names: [...names] };
 }
-
-/** The admins who may change switches, the longest-standing first. */
-export const loadSwitchAdmins = (db: Database) =>
-  loadGrantedAdmins(db, CHANGE_FEATURE_SWITCHES);

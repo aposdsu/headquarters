@@ -286,22 +286,11 @@ export default {
     given: (w) =>
       w.db.insert(w.tables.admins).values({ memberId: w.people.other }),
   }),
-  "/system/admins/actions.allowSwitches": systemAdmin(about("admin")),
-  "/system/admins/actions.stopSwitches": systemAdmin(about("admin"), {
-    given: (w) =>
-      w.db.insert(w.tables.systemGrants).values({
-        memberId: w.people.admin,
-        permission: "change-feature-switches",
-      }),
-  }),
-  "/system/admins/actions.allowSystemPage": systemAdmin(about("admin")),
-  "/system/admins/actions.stopSystemPage": systemAdmin(about("admin"), {
-    given: (w) =>
-      w.db.insert(w.tables.systemGrants).values({
-        memberId: w.people.admin,
-        permission: "see-the-system-page",
-      }),
-  }),
+  "/system/admins/actions.inviteAdmin": systemAdmin(() => ({
+    firstName: "Jamie",
+    lastName: "Ross",
+    email: "invited-admin@example.test",
+  })),
   "/system/admins/actions.resetTwoStep": systemAdmin(about("admin")),
   "/system/admins/actions.forceReset": systemAdmin(about("admin"), {
     // Only someone with a password can be made to choose a new one.

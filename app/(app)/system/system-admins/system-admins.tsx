@@ -72,8 +72,8 @@ function sureWords(a: SystemAdminItem, what: What) {
     case "reset":
       return {
         title: `Reset ${a.name}'s password and two-step sign-in?`,
-        body: "Both are cleared and they're signed out everywhere. You get a new setup link to send them.",
-        action: "Reset",
+        body: "Both stop working and they're signed out everywhere now. You get a setup link to send them, and they can't sign in until they use it. Do this only once you're sure it's them asking. Every system admin gets an email about it.",
+        action: "Reset sign-in",
         danger: true,
       };
     case "link":
@@ -86,7 +86,7 @@ function sureWords(a: SystemAdminItem, what: What) {
     case "remove":
       return {
         title: `Remove ${a.name} as a system admin?`,
-        body: "They're signed out everywhere and can't sign in again. What they changed stays, with their name on it.",
+        body: "They're signed out everywhere now and can't sign in again. What they changed stays, with their name in the logs. Every system admin gets an email about it.",
         action: "Remove system admin",
         danger: true,
       };
@@ -175,9 +175,9 @@ export function SystemAdmins({
             after={
               a.id === you &&
               admins.length === 1 && (
-                <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
-                  You&apos;re the only system admin. Add another, so someone can
-                  sign in if you lose your phone.
+                <p className={cn("mt-1 text-attention-fg", TYPE.small)}>
+                  You&apos;re the only system admin. If you lose your phone and
+                  backup codes, nobody can let you back in. Add another.
                 </p>
               )
             }

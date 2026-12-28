@@ -15,7 +15,7 @@ async function LoadedBoard() {
 // The loading state is here rather than beside the page, so a feature's own
 // address, below this folder, loads with its own skeleton instead of the list's.
 export default async function FeatureSwitchesPage() {
-  await requireSystemPage("/system/feature-switches");
+  await requireSystemPage();
   return (
     <Suspense fallback={<BoardSkeleton />}>
       <LoadedBoard />

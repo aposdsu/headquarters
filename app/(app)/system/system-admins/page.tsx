@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { connection } from "next/server";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
@@ -44,7 +45,7 @@ function linesFor(
 }
 
 export default async function SystemAdminsPage() {
-  await requireSystemPage("/system/system-admins");
+  await requireSystemPage();
   // Read at request time: who's a system admin changes.
   await connection();
   const db = getDb();
@@ -64,9 +65,13 @@ export default async function SystemAdminsPage() {
       width="list"
       sub={
         <PeopleLine>
-          System admins look after the app itself: its usage, feature switches
-          and settings. They have their own sign-in and aren&apos;t members of
-          the chapter.
+          System admins look after the app itself: its limits, features and
+          settings. They sign in separately and aren&apos;t members of the
+          chapter. People who run the chapter are on{" "}
+          <Link href="/system/admins" className="text-link underline">
+            Admins
+          </Link>
+          . Keep at least two, so one can let the other back in.
         </PeopleLine>
       }
       actions={<AddSystemAdmin />}

@@ -9,7 +9,7 @@ import { requireSystemPage } from "@/server/system-page-access";
 // everyone and for admins, and the kinds allowed.
 export const instant = false;
 export default async function TwoStepSettingsPage() {
-  await requireSystemPage("/system/settings/two-step");
+  await requireSystemPage();
   // Read when the page is served, not when it is built.
   await connection();
   const db = getDb();
