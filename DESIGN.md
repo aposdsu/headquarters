@@ -6368,11 +6368,11 @@ What each notification says, wherever it arrives. Every kind is in the table und
 - **After a tap** (Kingsley, 2026-12-09): a tap that changes only the member's own things and almost never fails (ticking their own task, starring a file, Like, a settings switch, reordering home's boxes) shows its result at once; if saving fails, the control goes back and an error toast says so. Anything other people compete for, or that involves money, waits for the server with the button's loading state: signing up (a spot may be gone), Accept spot, recording a payment, closing an event. HQ never shows "Signed up" for a sign-up that hasn't gone through.
 
 ### Error states (views that load data)
-- **Page failed to load:** a danger flash in place of the content: "HQ couldn't load this page. Check your connection and try again.", with a default "Try again" button.
+- **Page failed to load:** a danger flash in place of the content: "Couldn't load this page. Check your connection and try again.", with a default "Try again" button.
 - **One box failed:** the same flash inside the box: "Couldn't load your tasks." plus "Try again". The rest of the page still works.
 - **No permission:** an empty state with a lock icon, "You don't have permission to see this.", and "Ask an admin if you think you should." in muted text.
 - **Not found:** "This {event} doesn't exist or was deleted.", with a default button back to the list ("Back to Events"), as the offline page has "Try again".
-- **Offline:** an attention flash under the app bar: "You're offline. Changes won't save until you reconnect." The offline page (installed app) is a whole-page empty state: "You're offline", "HQ needs a connection to load this page.", "Try again".
+- **Offline:** an attention flash under the app bar: "You're offline. Changes won't save until you reconnect." The offline page (installed app) is a whole-page empty state: "You're offline", "The app needs a connection to load this page.", "Try again".
 - **An action failed:** an error toast: "Couldn't sign you up. Try again." The button returns to its normal state, and what was typed stays.
 - **A limit for one day is reached** (2026-12-23): "You've reached today's limit for {what}." then what to do next, and never why there's a limit or how many it is. The next step is "Try again tomorrow." unless something else works now. It's a danger flash where that form's own failures show, what was typed stays, and there's no "Try again" button.
 
@@ -6468,6 +6468,7 @@ The small messages a form, a button or a list needs, worded one way everywhere, 
 | A person's status left out, when inviting or importing | Choose a status. (in an import's preview, the label "No status") |
 | A member who only signs in with Google, on Reset password | {name} signs in with Google, so there's no password to reset. |
 | Officer table, a row someone else changed | This row can't be changed anymore. Reload the page. |
+| System admin › Stored files, deleting (the words come from the server, so they say "the app" and never a number the page already shows) | Nothing chosen: Choose a file to delete. More than 200 chosen: Delete at most 200 files at a time. A file already gone: Some of these files were already deleted. Reload the page. |
 | What I owe on a requirement the member doesn't owe (Adjust) | Required now: nothing. |
 | An address HQ doesn't know, or something this member may not see | "This is no longer available", then "It may have been deleted, or you may not be able to see it anymore." and a default "Go to Home". One wording for both, so the page never gives away that something exists |
 | Settings pages, a save that failed (Check-in, Events, General, Money, Positions, Profile fields, Account types' graduation order) | Couldn't save your changes. Try again. Unsaved changes stay marked, and nothing says "Saved" until Save changes has gone through |
