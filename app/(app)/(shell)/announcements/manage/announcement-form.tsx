@@ -676,7 +676,22 @@ function Form({ data, draft }: Props) {
         ? "Executive board"
         : kind === "account-types"
           ? reachedLine(types, typeIds)
-          : "Chosen people";
+          : chosen.length
+            ? reachedLine(
+                types,
+                chosen.filter(
+                  (id) =>
+                    data.pickable.find((p) => p.id === id)?.kind ===
+                    "account-type",
+                ),
+                (["group", "position", "member"] as const).flatMap((k) =>
+                  chosen
+                    .map((id) => data.pickable.find((p) => p.id === id))
+                    .filter((p) => p?.kind === k)
+                    .map((p) => p!.name),
+                ),
+              )
+            : "Chosen people";
 
   return (
     <Page title={draft ? "Edit announcement" : "New announcement"} width="form">
