@@ -36,7 +36,7 @@ export const SERVICES = [
   { slug: "vercel", name: /Vercel/ },
   { slug: "neon", name: /Neon/ },
   { slug: "qstash", name: /QStash/ },
-  { slug: "domain", name: /domain/i },
+  { slug: "domain", name: /example\.org/ },
   { slug: "cloudflare", name: /Cloudflare/ },
   { slug: "google-workspace", name: /Google Workspace/ },
   { slug: "google-cloud", name: /Google Cloud/ },
