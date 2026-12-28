@@ -795,8 +795,10 @@ export const setCalendarEditors = defineAction({
       found.reduce((a, b) => a + b, 0) !==
       roleIds.length + positionIds.length + groupIds.length + memberIds.length
     ) {
-      // Placeholder copy, not yet worded by the designer.
-      throw new InvalidInput("editors", "Some of them were removed.");
+      throw new InvalidInput(
+        "editors",
+        "Something you chose here was removed. Choose again.",
+      );
     }
     await tx
       .delete(calendarEditors)

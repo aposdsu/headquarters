@@ -76,9 +76,7 @@ export function ConfirmEmail({ app }: { app: string }) {
     return (
       <AuthScreen
         heading="This link has expired"
-        // Placeholder copy: the design words it for an officer's change, with
-        // the address, which an unknown link doesn't give.
-        line="To try again, change your email again, or ask an officer to send a new link."
+        line="You still sign in with your old email. Change it again in Settings, or ask an officer."
       >
         <p className="mt-4 text-center">
           <Link href="/" className={authLinkClass}>
@@ -88,7 +86,6 @@ export function ConfirmEmail({ app }: { app: string }) {
       </AuthScreen>
     );
   }
-  // Placeholder copy throughout, not yet worded by the designer.
   return (
     <AuthScreen
       heading={

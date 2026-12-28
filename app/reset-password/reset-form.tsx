@@ -92,8 +92,9 @@ export function ResetForm() {
     setFailed(
       answer.status === 429
         ? "Too many tries. Try again in a few minutes."
-        : // Placeholder copy, not yet worded by the designer.
-          "Couldn't set your password. Check your connection and try again.",
+        : answer.status === 0
+          ? "Couldn't set your password. Check your connection and try again."
+          : "Couldn't set your password. Try again.",
     );
   }
 

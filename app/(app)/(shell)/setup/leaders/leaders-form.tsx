@@ -55,7 +55,6 @@ function OpenLeadersForm({
   const { refuse, clear, why } = useRefusedSave();
 
   function failed() {
-    // Placeholder copy, not yet worded by the designer.
     toast.error("Couldn't save your changes. Try again.");
     setSaving(false);
   }
