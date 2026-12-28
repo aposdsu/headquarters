@@ -235,10 +235,10 @@
       lanes: [
         { label: 'The member', steps: [st('home', {}, 'Home: What I owe', 'The box on the home page.', 'Taps <b>See all</b>', 'See all', { role: 'member', scroll: 1615, hitN: 4 }), st('owe', {}, 'What I owe', 'Due soon, part paid, a store order.', null, null, M)] },
         { label: 'The Treasurer records a payment', steps: [
-          st('money', { hitRow: 'jl' }, 'Who owes what', null, 'Taps Jordan Lee’s row', null, { size: 'desktop' }),
+          st('money', { hitRow: 'jl' }, 'Balances', null, 'Taps Jordan Lee’s row', null, { size: 'desktop' }),
           st('money-member', {}, 'Jordan Lee’s account', 'A $30.00 cash payment was recorded toward the dues: “$85.00 · $30.00 paid”, and it sits under them in History.', 'Taps <b>Record payment</b>', 'Record payment', { size: 'desktop', id: 'acct' }),
-          st('money-member', { overlay: 'pay' }, 'Record payment', 'Two charges have something left, so nothing is chosen yet.', 'Opens <b>What it’s for</b>', 'Choose what it’s for', { size: 'desktop' }),
-          st('money-member', { overlay: 'payopen' }, 'What it’s for', 'Each charge with what’s left and when it’s due.', 'Picks <b>Spring 2027 dues</b>', 'Spring 2027 dues', { size: 'desktop', hitLast: true }),
+          st('money-member', { overlay: 'pay' }, 'Record payment', 'Two charges have something left, so nothing is chosen yet.', 'Opens <b>Purpose</b>', 'Choose what it’s for', { size: 'desktop' }),
+          st('money-member', { overlay: 'payopen' }, 'Purpose', 'Each charge with what’s left and when it’s due.', 'Picks <b>Spring 2027 dues</b>', 'Spring 2027 dues', { size: 'desktop', hitLast: true }),
           st('money-member', { overlay: 'paydues' }, 'Spring 2027 dues chosen', '“Use $55.00” fills what’s left on it.', 'Taps <b>Record payment</b>', 'Record payment', { size: 'desktop', hitLast: true, id: 'pay' }),
           st('money-member', { paid: true }, 'Recorded', 'The dues are paid in full, so the dues task ticks itself off. Undo for 8 seconds.', null, null, { size: 'desktop' })] },
         { label: 'More than is left', from: 'pay', act: 'Types more than is left on the dues', steps: [st('money-member', { overlay: 'payover' }, 'Refused', 'The amount gets the error, naming the charge; nothing is recorded.', null, null, { size: 'desktop' })] },
