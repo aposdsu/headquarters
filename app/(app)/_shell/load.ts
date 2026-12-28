@@ -39,10 +39,6 @@ import { newCount } from "@/server/notifications/read";
 import { can, editsACalendar } from "@/server/permissions/check";
 import { preferenceFrom } from "@/server/preferences";
 import { setupFinished } from "@/server/setup";
-import {
-  memberChangesSwitches,
-  memberSeesSystemPage,
-} from "@/server/system-access";
 import { getRequestAccess, getRequestActor } from "@/server/request";
 import { signDownload } from "@/server/storage/client";
 import type { MessagesBarSetup } from "./messages-bar";
@@ -55,7 +51,7 @@ import { SERVICES_LIST_COOKIE, SIDEBAR_COOKIE } from "./sidebar-cookie";
 
 export type Shell = {
   /**
-   * The system admin login's shell: its own four pages, no chapter pages,
+   * The system admin login's shell: its own pages, no chapter pages,
    * Search or settings button, and an account menu with only Sign out.
    */
   systemAdmin?: true;
@@ -177,10 +173,6 @@ export async function loadShell(): Promise<Shell | null> {
         can: (p) => can(access, p),
         isOn: (f) => on.has(f),
         editsCalendars: on.has("events") && editsACalendar(access),
-        canSeeSystemPage:
-          access.isAdmin && (await memberSeesSystemPage(db, actor.memberId)),
-        canChangeSwitches:
-          access.isAdmin && (await memberChangesSwitches(db, actor.memberId)),
         setupPending:
           access.isAdmin &&
           on.has("chapter-setup") &&

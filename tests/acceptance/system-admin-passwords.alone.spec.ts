@@ -35,7 +35,7 @@ test("Confirm the only system admin who can sign in sees their row marked You wi
     await expect(mine.getByRole("button")).toHaveCount(0);
     await expect(
       page.getByText(
-        "You're the only system admin. Add another, so someone can sign in if you lose your phone.",
+        "You're the only system admin. If you lose your phone and backup codes, nobody can let you back in. Add another.",
       ),
     ).toBeVisible();
     await expect(page.getByRole("button", { name: /^More for / })).toHaveCount(

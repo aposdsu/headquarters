@@ -77,7 +77,6 @@ const COLUMNS: Record<string, string> = {
   // What they may do.
   "admins.member_id": CLEARED,
   "admins.added_by_member_id": did,
-  "system_grants.member_id": CLEARED,
   "grants.member_id":
     "Roles from terms that have ended, with the positions they held then. This term's and later ones go.",
   "grants.approver_member_id": "Never set: approval of grants isn't built.",
@@ -448,7 +447,6 @@ async function fillEverything() {
   const later = new Date("2027-03-01T00:00:00Z");
   // Signing in, and what they may do.
   await add(s.admins, { memberId });
-  await add(s.systemGrants, { memberId, permission: "change-permissions" });
   await add(s.sessions, {
     id: "session",
     userId: "jordan-account",

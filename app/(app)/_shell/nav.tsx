@@ -153,7 +153,8 @@ export function NavGroups({
             {group.heading}
           </h2>
         ))}
-      <ul>
+      {/* 4px apart, so the current item's background never meets the hovered one's. */}
+      <ul className="flex flex-col gap-1">
         {group.items.map((item) => (
           <li key={item.href}>
             {item.href === SERVICES_HREF && !iconsOnly && size !== "more" ? (

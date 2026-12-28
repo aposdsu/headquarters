@@ -93,7 +93,7 @@ export default async function SystemSettingsLayout({
 }: {
   children: ReactNode;
 }) {
-  await requireSystemPage("/system/settings");
+  await requireSystemPage();
   return (
     <SettingsFrame groups={await systemSettingsGroups()}>
       {children}

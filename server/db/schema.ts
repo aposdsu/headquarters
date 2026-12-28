@@ -709,26 +709,6 @@ export const admins = pgTable("admins", {
 });
 
 /**
- * What the system admin gives an admin beyond the admin role, such as
- * seeing the System page. Not part of the permissions list: only the system
- * admin gives these, and the Permissions page never shows them.
- */
-export const systemGrants = pgTable(
-  "system_grants",
-  {
-    memberId: uuid("member_id")
-      .notNull()
-      .references(() => members.id, { onDelete: "cascade" }),
-    permission: text("permission").notNull(),
-    grantedAt: timestamp("granted_at", { withTimezone: true })
-      .notNull()
-      .defaultNow()
-      .$defaultFn(now),
-  },
-  (t) => [primaryKey({ columns: [t.memberId, t.permission] })],
-);
-
-/**
  * Who changed what, and when. One entry per action, written in the
  * same transaction as the change. It holds the record's id and name and a
  * summary in words, never the action's input, so no password, token or
@@ -1619,6 +1599,10 @@ export const invitations = pgTable("invitations", {
   sentAt: timestamp("sent_at", { withTimezone: true }).notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  // Set when a system admin invited them to be an admin: that system admin's
+  // name then, in words as the audit log keeps it. Accepting makes them an
+  // admin, added by that name. Null for every other invitation.
+  adminBySystemAdmin: text("admin_by_system_admin"),
   // Why the current link wasn't sent, when HQ knows. Read only while
   // expires_at is sent_at, which is what marks one as not sent.
   notSentReason: text("not_sent_reason").$type<

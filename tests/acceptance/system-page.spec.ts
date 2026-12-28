@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { checkAccessibility, expect } from "../support/test";
@@ -9,53 +10,32 @@ import {
   setBackups,
   setNeon,
   setJobCalls,
-  signInMember,
   test,
 } from "./system-page-helpers";
-import { expectInfoButton, expectNextTo } from "./tooltip-helpers";
-import {
-  click,
-  control,
-  expectMenuOrder,
-  expectNotInMenu,
-  heading,
-  link,
-  openMenu,
-  shot,
-} from "./shell-helpers";
+import { click, control, isPhone, shot } from "./shell-helpers";
 
-// The System page at /system: the database's hours and data transfer, the last
-// backup, and the links to usage elsewhere. Neon is faked (fake-neon-server.ts,
-// reached through NEON_API_URL); its state and the backups table are shared, so
-// the tests that change them hold a lock (system-page-helpers.ts).
+// The System page at /system, for the system admin alone: what's wrong first,
+// then every limit in one box, closest first, beside the latest changes. Neon is
+// faked (fake-neon-server.ts, reached through NEON_API_URL); its state and the
+// backups table are shared, so the tests that change them hold a lock
+// (system-page-helpers.ts).
 //
 // Assumptions the build must meet:
-// - The page's h1 is "System". The system admin sees it in the system shell; a
-//   chapter admin given "see the System page" sees it in the chapter shell,
-//   with "System" in the menu's Admin group. Anyone else is refused (not found).
-// - Meters have role="meter" and the words in aria-valuetext, e.g. "Compute
-//   hours, 71.3 of 100 used, within limit", "..., runs out early" or "...,
-//   limit reached"; the data
-//   transfer meter is named "Data transfer" and measured against 5 GB.
-// - Data on pace to pass 5 GB, but not there yet, reads as the hours do: "runs
-//   out early" in the meter's words, "Runs out <Mar 18> at this pace" in place
-//   of "Resets ...", and a "Data transfer runs out <Mar 18>" link to #database
-//   in what needs a look. The day is the chapter's.
-// - The header's line reads "Read when you opened this page, <time>." with a
-//   "Read again" link; Neon is read when the page opens and on "Read again",
-//   never on a timer.
-// - Under it, "What needs a look": "Everything is within its limit." when all
-//   is well, otherwise a line saying how many things need a look with a link to
-//   each ("Compute hours run out <date>", "Backup overdue", "Neon couldn't be
-//   read" is a link whose text contains "Couldn't read").
-// - Neon failing shows "Couldn't read", "Neon didn't answer. The rest of this
-//   page still works." and a "Try again" button or link; the Backups box and
-//   the links still show.
-// - The Backups box reads "Last backup <Thu, Mar 18, 3:12 AM>" with "30 hours
-//   ago" under it; past 48 hours a danger "Overdue" label shows and the line
-//   reads "52 hours ago"; with no backup at all it reads "No backup yet" with
-//   "Overdue".
-// - "PostHog" and "Vercel" are link rows that open in a new tab.
+// - The page's h1 is "System". Under it, one line says "Checked at 9:41 AM." and
+//   then "Last backup 6 hours ago." (Before the first backup it says "No backup
+//   yet: the first one runs tonight at 3:00 AM." in place of the second part;
+//   while a backup is overdue it leaves that part out, since the problem
+//   says it.) A "Refresh" button sits in the header (an icon button with the
+//   same name on phones).
+// - Meters have role="meter" with the words in aria-valuetext, for example
+//   "Database hours, 71.3 of 100 used, within limit", "..., runs out early" or
+//   "..., limit reached". The data transfer meter is named "Data transfer" and
+//   measured against 5 GB.
+// - "Limits" is one box (a section with that h2) with "Closest first" beside
+//   its title and a meter for each limit. "Recent changes" is the box beside
+//   it. There is no box for the database, email, jobs, storage or backups.
+// - Problems come first, under the title. A problem is named by what's wrong,
+//   as a link. With none, "No problems found".
 
 const withinLimit = {
   hours: 71.3,
@@ -65,6 +45,17 @@ const withinLimit = {
 const runsOutEarly = { hours: 90, periodDaysAgo: 10 };
 
 const meter = (page: Page, name: RegExp) => page.getByRole("meter", { name });
+
+const box = (page: Page, title: string) =>
+  page.locator("section").filter({
+    has: page.getByRole("heading", { level: 2, name: title, exact: true }),
+  });
+
+/** The "Checked at 9:41 AM. ..." line under the title. */
+const checkLine = (page: Page) => page.getByText(/^Checked at \d{1,2}:\d\d [AP]M\./);
+
+const refreshButton = (page: Page) =>
+  page.getByRole("button", { name: "Refresh", exact: true });
 
 /**
  * The day `daysAhead` days after the page was read, as "Mar 18" in the
@@ -86,443 +77,463 @@ async function chapterDays(since: number, daysAhead: number) {
   );
   return `(?:${[...new Set(days)].join("|")})`;
 }
-const refused = async (page: Page, path = "/system") => {
-  const res = await page.goto(path);
-  const text = (await page.locator("body").innerText()).toLowerCase();
-  expect(
-    [403, 404].includes(res?.status() ?? 0) ||
-      /not found|don.t have permission|no permission/.test(text),
-    `${path} is refused`,
-  ).toBe(true);
-  await expect(
-    page.getByRole("heading", { level: 1, name: "System" }),
-  ).toHaveCount(0);
-};
 
 /**
- * For the system admin, whose summary also lists jobs that keep failing, which
- * other specs may leave behind: all is well, or that's the one thing listed.
+ * Jobs that keep failing can be left behind by other specs and are a problem of
+ * their own: all is well, or that's the one thing listed.
  */
-async function expectNothingElseNeedsALook(page: Page) {
-  const well = page.getByText("Everything is within its limit.");
-  const oneThing = page.getByText("1 thing needs a look");
-  await expect(well.or(oneThing)).toBeVisible();
-  if (await oneThing.isVisible())
-    await expect(
-      page.getByRole("link", {
-        name: /^(1 job keeps|\d+ jobs keep) failing$/,
-      }),
-    ).toBeVisible();
-}
-
-async function expectDatabaseWithinLimit(page: Page) {
-  await expect(
-    page.getByRole("heading", { level: 1, name: "System" }),
-  ).toBeVisible();
-  await expect(page.getByText("Neon free plan")).toBeVisible();
-  await expect(meter(page, /Compute hours/)).toHaveAttribute(
-    "aria-valuetext",
-    /Compute hours, 71\.3 of 100 used, within limit/,
-  );
-  await expect(meter(page, /Data transfer/)).toHaveAttribute(
-    "aria-valuetext",
-    /Data transfer, .* of 5 GB used, within limit/,
-  );
-  await expect(page.getByText("Within limit").first()).toBeVisible();
-  await expect(page.getByText(/Resets /).first()).toBeVisible();
-}
-
-test("Confirm the system admin sees the database meters, the last backup and the usage links on the System page", async ({
-  page,
-  shared,
-}, testInfo) => {
-  void shared;
-  test.setTimeout(60_000);
-  await setNeon(withinLimit);
-  await setBackups([30]);
-  await asSystemAdmin(page, async () => {
-    await expectDatabaseWithinLimit(page);
-    await expect(
-      page.getByText(/Read when you opened this page, /),
-    ).toBeVisible();
-    await expect(control(page, "Read again")).toBeVisible();
-    await expectNothingElseNeedsALook(page);
-    await expect(
-      page.getByText(/Last backup \w{3}, \w{3} \d{1,2}, \d{1,2}:\d\d [AP]M/),
-    ).toBeVisible();
-    await expect(page.getByText("30 hours ago", { exact: true })).toBeVisible();
-    for (const name of ["PostHog", "Vercel"]) {
-      await expect(
-        page.getByRole("link", { name: new RegExp(name) }),
-      ).toHaveAttribute("target", "_blank");
-    }
-    await checkAccessibility(page);
-    await shot(page, testInfo, "system-admin-sees-meters");
+async function expectNoOtherProblem(page: Page) {
+  const well = page.getByText("No problems found", { exact: true });
+  const failing = page.getByRole("link", {
+    name: /^(1 job keeps|\d+ jobs keep) failing$/,
   });
-});
+  await expect(well.or(failing.first())).toBeVisible();
+}
 
-test("Confirm the PostHog link under Usage elsewhere goes to PostHog's US site", async ({
-  page,
-  shared,
-}, testInfo) => {
-  void shared;
-  test.setTimeout(60_000);
-  await asSystemAdmin(page, async () => {
-    await expect(page.getByRole("link", { name: /PostHog/ })).toHaveAttribute(
-      "href",
-      /^https:\/\/us\.posthog\.com\/?$/,
+/** The meters' names in the order the Limits box lists them. */
+async function limitOrder(page: Page) {
+  return page
+    .getByRole("meter")
+    .evaluateAll((all) =>
+      all.map((m) => (m.getAttribute("aria-valuetext") ?? "").split(",")[0]!),
     );
-    await shot(page, testInfo, "posthog-link");
-  });
-});
+}
 
-test("Confirm a month on pace to run out shows Runs out early with the date, the paid plan's cost, and a link to it in what needs a look", async ({
+test("Confirm the system admin sees the check line with the time and the last backup, Refresh in the header, one Limits box with its meters, and no Backups box", async ({
   page,
-  context,
   shared,
 }, testInfo) => {
   void shared;
-  // 4 of 5 GB ten days into the period, so data is running out early too.
-  await setNeon({ ...runsOutEarly, transferBytes: 4_000_000_000 });
-  await setBackups([30]);
-  await signInMember(context, { admin: true, grant: true });
-  const opened = Date.now();
-  await page.goto("/system");
-
-  await expect(meter(page, /Compute hours/)).toHaveAttribute(
-    "aria-valuetext",
-    /Compute hours, 90 of 100 used, runs out early/,
-  );
-  await expect(meter(page, /Data transfer/)).toHaveAttribute(
-    "aria-valuetext",
-    /Data transfer, .* of 5 GB used, runs out early/,
-  );
-  await expect(
-    page.getByText("Runs out early", { exact: true }).first(),
-  ).toBeVisible();
-  // 90 of 100 hours in 10 days run out 10/9 days from now, and 4 of 5 GB run
-  // out 2.5 days from now, so the two are never on the same day.
-  const hoursDay = await chapterDays(opened, 10 / 9);
-  const dataDay = await chapterDays(opened, 2.5);
-  for (const day of [hoursDay, dataDay])
+  test.setTimeout(60_000);
+  await setNeon(withinLimit);
+  await setBackups([6]);
+  await asSystemAdmin(page, async () => {
     await expect(
-      page.getByText(new RegExp(`Runs out ${day} at this pace`)),
+      page.getByRole("heading", { level: 1, name: "System" }),
     ).toBeVisible();
-  await expect(box(page, "Database").getByText(/Resets /)).toHaveCount(0);
-  const dataLink = page.getByRole("link", {
-    name: new RegExp(`Data transfer runs out ${dataDay}`),
+    await expect(
+      page.getByText(
+        /^Checked at \d{1,2}:\d\d [AP]M\. Last backup 6 hours ago\.$/,
+      ),
+    ).toBeVisible();
+    await expect(refreshButton(page)).toBeVisible();
+    await expect(page.getByText(/Usage numbers as of/)).toHaveCount(0);
+    await expect(control(page, "Refresh numbers")).toHaveCount(0);
+    await expect(control(page, "Read again")).toHaveCount(0);
+
+    const limits = box(page, "Limits");
+    await expect(limits).toBeVisible();
+    await expect(limits.getByText("Closest first")).toBeVisible();
+    await expect(meter(page, /Database hours/)).toHaveAttribute(
+      "aria-valuetext",
+      /Database hours, 71\.3 of 100 used, within limit/,
+    );
+    await expect(meter(page, /Data transfer/)).toHaveAttribute(
+      "aria-valuetext",
+      /Data transfer, .* of 5 GB used, within limit/,
+    );
+    for (const name of [
+      /Database hours/,
+      /Data transfer/,
+      /Emails sent today/,
+      /Jobs run today/,
+      /Files stored/,
+    ])
+      await expect(limits.getByRole("meter", { name })).toBeVisible();
+    // One box for every limit: no box for each service.
+    for (const title of [
+      "Database",
+      "Email",
+      "Background jobs",
+      "File storage",
+      "Backups",
+    ])
+      await expect(
+        page.getByRole("heading", { level: 2, name: title, exact: true }),
+      ).toHaveCount(0);
+    await expectNoOtherProblem(page);
+    await checkAccessibility(page);
+    await shot(page, testInfo, "system-admin-sees-limits");
   });
-  await expect(dataLink).toHaveAttribute("href", /#database$/);
-  await expect(
-    page.getByText(
-      /The paid plan would cost about \$\d+\.\d\d for the rest of [A-Z][a-z]+\./,
-    ),
-  ).toBeVisible();
-  await expect(page.getByText(/need(s)? a look/)).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: /Compute hours run out \w{3} \d{1,2}/ }),
-  ).toBeVisible();
-  await expect(page.getByText("Everything is within its limit.")).toHaveCount(
-    0,
-  );
-  await checkAccessibility(page);
-  await shot(page, testInfo, "runs-out-early");
-  // The bar takes the danger fill, checked in dark mode: in light mode it is the
-  // same red as danger text, so only dark tells the two apart.
-  await page.emulateMedia({ colorScheme: "dark" });
-  await expect(meter(page, /Compute hours/).locator("> div")).toHaveCSS(
-    "background-color",
-    "rgb(248, 81, 73)",
-  );
 });
 
-test("Confirm the Runs out early label has an info button that explains it on hover, focus, click and Enter, and a meter within its limit has none", async ({
+test("Confirm Problems come first, above the limits, and name what's wrong as a link with who it affects and what to do", async ({
   page,
-  context,
   shared,
 }, testInfo) => {
   void shared;
-  await setNeon(runsOutEarly);
-  await setBackups([30]);
-  await signInMember(context, { admin: true, grant: true });
-  await page.goto("/system");
-
-  const label = page.getByText("Runs out early", { exact: true });
-  const button = page.getByRole("button", {
-    name: "About Runs out early",
-    exact: true,
+  await setNeon({ ...runsOutEarly });
+  await setBackups([6]);
+  const opened = Date.now();
+  await asSystemAdmin(page, async () => {
+    const day = await chapterDays(opened, 10 / 9);
+    const problem = page.getByRole("link", {
+      name: new RegExp(`^Database hours run out ${day}`),
+    });
+    await expect(problem).toBeVisible();
+    await expect(
+      page.getByText(
+        /The app stops for everyone from then until \w{3} \d{1,2}, unless the database moves to the paid plan\./,
+      ),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Open Neon" }),
+    ).toHaveAttribute("target", "_blank");
+    await expect(page.getByText("No problems found")).toHaveCount(0);
+    const problemY = (await problem.boundingBox())!.y;
+    const limitsY = (await box(page, "Limits").boundingBox())!.y;
+    expect(problemY, "Problems sit above the Limits box").toBeLessThan(limitsY);
+    await checkAccessibility(page);
+    await shot(page, testInfo, "problems-first");
   });
-  await expectNextTo(label, button);
-  await expectInfoButton(page, testInfo, {
-    button,
-    text: "At this month's pace, the free limit runs out before it resets.",
-    shotName: "about-runs-out-early",
-    outside: page.getByRole("heading", { level: 1, name: "System" }),
-  });
-
-  // Nothing runs out, so there is no label and nothing to explain.
-  await setNeon(withinLimit);
-  await page.reload();
-  await expect(meter(page, /Compute hours/)).toHaveAttribute(
-    "aria-valuetext",
-    /within limit/,
-  );
-  await expect(label).toHaveCount(0);
-  await expect(button).toHaveCount(0);
 });
 
-test("Confirm an admin given 'see the System page' finds System in the Admin menu group and reaches the page from it", async ({
+test("Confirm a month on pace to run out shows the date and the paid plan's cost on its meter, and sorts before a limit that is only closer in percent", async ({
   page,
-  context,
   shared,
 }, testInfo) => {
   void shared;
-  await setNeon(withinLimit);
-  await setBackups([30]);
-  await signInMember(context, { admin: true, grant: true });
-  await page.goto("/");
-  const menu = await openMenu(page);
-  await expectMenuOrder(page, menu, [heading("Admin"), link("System")]);
-  await click(menu.getByRole("link", { name: "System", exact: true }));
-  await expect(page).toHaveURL(/\/system$/);
-  await expectDatabaseWithinLimit(page);
-  await shot(page, testInfo, "granted-admin-system");
+  // Data on pace to pass 5 GB at 20% used, hours low, and storage at 80%.
+  await setNeon({ hours: 10, periodDaysAgo: 5, transferBytes: 1_000_000_000 });
+  await setBackups([6]);
+  await addStoredFiles(1, 8_000_000_000);
+  const opened = Date.now();
+  await asSystemAdmin(page, async () => {
+    await expect(meter(page, /Data transfer/)).toHaveAttribute(
+      "aria-valuetext",
+      /Data transfer, .* of 5 GB used, runs out early/,
+    );
+    // 1 GB in 5 days runs out 20 days from now at that pace.
+    const dataDay = await chapterDays(opened, 20);
+    await expect(
+      page.getByText(new RegExp(`Runs out ${dataDay} at this pace`)),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        /The paid plan would cost about \$\d+\.\d\d for the rest of [A-Z][a-z]+\./,
+      ),
+    ).toHaveCount(0);
+
+    const order = await limitOrder(page);
+    const at = (name: string) => order.indexOf(name);
+    expect(at("Data transfer"), "on pace to run out comes first").toBe(0);
+    expect(at("Files stored"), "then the closest by percent").toBeLessThan(
+      at("Database hours"),
+    );
+    await shot(page, testInfo, "limits-closest-first");
+  });
 });
 
-test("Confirm an admin without the grant, an admin whose admin role was removed, and a plain member are refused and see no System menu entry", async ({
+test("Confirm hours on pace to run out say so with the date, cost under the row and the danger fill, and come first in the Limits box", async ({
   page,
-  context,
-}) => {
-  for (const who of [
-    { admin: true },
-    { grant: "removed-admin" as const },
-    {},
-  ]) {
-    await context.clearCookies();
-    await signInMember(context, who);
-    await refused(page);
-    await page.goto("/");
-    const menu = await openMenu(page);
-    await expectNotInMenu(page, menu, [link("System")]);
-  }
+  shared,
+}, testInfo) => {
+  void shared;
+  await setNeon({ ...runsOutEarly, transferBytes: 4_000_000_000 });
+  await setBackups([6]);
+  const opened = Date.now();
+  await asSystemAdmin(page, async () => {
+    await expect(meter(page, /Database hours/)).toHaveAttribute(
+      "aria-valuetext",
+      /Database hours, 90 of 100 used, runs out early/,
+    );
+    await expect(meter(page, /Data transfer/)).toHaveAttribute(
+      "aria-valuetext",
+      /Data transfer, .* of 5 GB used, runs out early/,
+    );
+    // 90 of 100 hours in 10 days run out 10/9 days from now, and 4 of 5 GB run
+    // out 2.5 days from now, so the two are never on the same day.
+    const hoursDay = await chapterDays(opened, 10 / 9);
+    const dataDay = await chapterDays(opened, 2.5);
+    for (const day of [hoursDay, dataDay])
+      await expect(
+        page.getByText(new RegExp(`Runs out ${day} at this pace`)),
+      ).toBeVisible();
+    await expect(
+      page.getByText(
+        /The paid plan would cost about \$\d+\.\d\d for the rest of [A-Z][a-z]+\./,
+      ),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: new RegExp(`^Database hours run out ${hoursDay}`) }),
+    ).toBeVisible();
+    expect(
+      (await limitOrder(page)).slice(0, 2).sort(),
+      "the two that run out come first",
+    ).toEqual(["Data transfer", "Database hours"]);
+    await checkAccessibility(page);
+    await shot(page, testInfo, "runs-out-early");
+    // The bar takes the danger fill, checked in dark mode: in light mode it is the
+    // same red as danger text, so only dark tells the two apart.
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(meter(page, /Database hours/).locator("> div")).toHaveCSS(
+      "background-color",
+      "rgb(248, 81, 73)",
+    );
+  });
 });
 
-test("Confirm when Neon doesn't answer, the meters say Couldn't read with Try again, the backups and links still show, and Try again reads it", async ({
+test("Confirm when Neon doesn't answer, the meters say Couldn't read with Try again, the check line still shows the backup, and Try again reads it", async ({
   page,
-  context,
   shared,
 }, testInfo) => {
   void shared;
   await setNeon({ ...withinLimit, mode: "500" });
-  await setBackups([30]);
-  await signInMember(context, { admin: true, grant: true });
-  await page.goto("/system");
+  await setBackups([6]);
+  await asSystemAdmin(page, async () => {
+    await expect(page.getByText("Couldn't read").first()).toBeVisible();
+    await expect(
+      page
+        .getByText("Neon didn't answer. The rest of this page still works.")
+        .first(),
+    ).toBeVisible();
+    await expect(meter(page, /Database hours/)).toHaveCount(0);
+    await expect(page.getByText(/Last backup 6 hours ago\./)).toBeVisible();
+    await expect(
+      page.getByRole("meter", { name: /Emails sent today/ }),
+    ).toBeVisible();
+    await checkAccessibility(page);
+    await shot(page, testInfo, "neon-down");
 
-  await expect(page.getByText("Couldn't read").first()).toBeVisible();
-  await expect(
-    page
-      .getByText("Neon didn't answer. The rest of this page still works.")
-      .first(),
-  ).toBeVisible();
-  await expect(meter(page, /Compute hours/)).toHaveCount(0);
-  await expect(page.getByText(/Last backup /)).toBeVisible();
-  await expect(page.getByText("30 hours ago", { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Vercel/ })).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: /Couldn.t read/ }).first(),
-  ).toBeVisible();
-  await checkAccessibility(page);
-  await shot(page, testInfo, "neon-down");
-
-  await setNeon({ mode: "ok" });
-  await click(control(page, "Try again").first());
-  await expectDatabaseWithinLimit(page);
+    await setNeon({ mode: "ok" });
+    await click(control(page, "Try again").first());
+    await expect(meter(page, /Database hours/)).toBeVisible();
+  });
 });
 
 for (const mode of ["malformed", "hang"] as const) {
-  test(`Confirm a Neon that ${mode === "hang" ? "never answers" : "answers nonsense"} still lets the page load with Couldn't read and the backups`, async ({
+  test(`Confirm a Neon that ${mode === "hang" ? "never answers" : "answers nonsense"} still lets the page load with Couldn't read and the last backup`, async ({
     page,
-    context,
     shared,
   }) => {
     void shared;
     test.setTimeout(30_000);
     await setNeon({ ...withinLimit, mode });
-    await setBackups([30]);
-    await signInMember(context, { admin: true, grant: true });
-    await page.goto("/system", { timeout: 25_000 });
-    await expect(page.getByText("Couldn't read").first()).toBeVisible();
-    await expect(page.getByText(/Last backup /)).toBeVisible();
+    await setBackups([6]);
+    await asSystemAdmin(page, async () => {
+      await expect(page.getByText("Couldn't read").first()).toBeVisible();
+      await expect(page.getByText(/Last backup 6 hours ago\./)).toBeVisible();
+    });
   });
 }
 
-test("Confirm a backup over 48 hours old shows Overdue with its hours, and no backup at all shows No backup yet and Overdue", async ({
+test("Confirm a backup over 48 hours old is a problem the check line leaves out, and no backup yet says when the first one runs and is never overdue", async ({
   page,
-  context,
   shared,
 }, testInfo) => {
   void shared;
   await setNeon(withinLimit);
-  await signInMember(context, { admin: true, grant: true });
+  await asSystemAdmin(page, async () => {
+    await setBackups([52]);
+    await page.reload();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "System" }),
+    ).toBeVisible();
+    await expect(page.getByText("Backup overdue").first()).toBeVisible();
+    await expect(
+      page.getByText(/The last one finished 52 hours ago\./),
+    ).toBeVisible();
+    await expect(checkLine(page)).toBeVisible();
+    await expect(checkLine(page)).not.toContainText("Last backup");
+    await shot(page, testInfo, "backup-overdue");
 
-  await setBackups([52]);
-  await page.goto("/system");
-  await expect(page.getByText("Overdue", { exact: true })).toBeVisible();
-  await expect(page.getByText("52 hours ago", { exact: true })).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: /Backup overdue/ }),
-  ).toBeVisible();
-  await shot(page, testInfo, "backup-overdue");
-
-  await setBackups([]);
-  await page.goto("/system");
-  await expect(page.getByText("No backup yet", { exact: true })).toBeVisible();
-  await expect(page.getByText("Overdue", { exact: true })).toBeVisible();
-  await expect(
-    page.getByRole("heading", { level: 1, name: "System" }),
-  ).toBeVisible();
-  await checkAccessibility(page);
-  await shot(page, testInfo, "no-backup-yet");
+    await setBackups([]);
+    await page.reload();
+    await expect(
+      page.getByText(
+        "Checked at",
+        { exact: false },
+      ).first(),
+    ).toBeVisible();
+    await expect(
+      page.getByText(/No backup yet: the first one runs tonight at 3:00 AM\./),
+    ).toBeVisible();
+    await expect(page.getByText("Backup overdue")).toHaveCount(0);
+    await expect(page.getByText("Overdue", { exact: true })).toHaveCount(0);
+    await checkAccessibility(page);
+    await shot(page, testInfo, "no-backup-yet");
+  });
 });
 
-test("Confirm Neon is read when the page opens and on Read again, and never while the page sits open", async ({
+test("Confirm the page reads the services when it opens and when Refresh is pressed, and never while it sits open", async ({
   page,
-  context,
   shared,
 }) => {
   void shared;
+  test.setTimeout(60_000);
   await setNeon(withinLimit);
-  await setBackups([30]);
-  await signInMember(context, { admin: true, grant: true });
+  await setBackups([6]);
   // Other specs open the page too, so the fake's counter can rise for reasons
   // of their own: it must rise by at least one here, and the "never in the
   // background" half is read from the browser's own network traffic.
   const before = await neonReads();
   // A clock the test can move, so a check on a timer fires without waiting.
   await page.clock.install();
-  await page.goto("/system");
-  await expect(meter(page, /Compute hours/)).toHaveAttribute(
-    "aria-valuetext",
-    /71\.3 of 100 used/,
-  );
-  expect(await neonReads()).toBeGreaterThanOrEqual(before + 1);
+  await asSystemAdmin(page, async () => {
+    await expect(meter(page, /Database hours/)).toHaveAttribute(
+      "aria-valuetext",
+      /71\.3 of 100 used/,
+    );
+    expect(await neonReads()).toBeGreaterThanOrEqual(before + 1);
+    const checked = await checkLine(page).innerText();
 
-  const requests: string[] = [];
-  page.on("request", (r) => requests.push(r.url()));
-  // Requests are reported in the order they start, so once one of the test's
-  // own shows up, any a timer started is already listed. The clock moves twice:
-  // a timer that waits on something before asking is caught by the second.
-  const markers: string[] = [];
-  for (const round of [1, 2]) {
-    await page.clock.fastForward("10:00");
-    const marker = new URL(`/?after-idle-${round}`, page.url()).href;
-    markers.push(marker);
-    await page.evaluate((url) => fetch(url), marker);
-    await expect.poll(() => requests).toContain(marker);
-  }
-  expect(requests, "the open page makes no requests on its own").toEqual(
-    markers,
-  );
+    const requests: string[] = [];
+    page.on("request", (r) => requests.push(r.url()));
+    // Requests are reported in the order they start, so once one of the test's
+    // own shows up, any a timer started is already listed. The clock moves
+    // twice: a timer that waits on something before asking is caught by the
+    // second.
+    const markers: string[] = [];
+    for (const round of [1, 2]) {
+      await page.clock.fastForward("10:00");
+      const marker = new URL(`/?after-idle-${round}`, page.url()).href;
+      markers.push(marker);
+      await page.evaluate((url) => fetch(url), marker);
+      await expect.poll(() => requests).toContain(marker);
+    }
+    expect(requests, "the open page makes no requests on its own").toEqual(
+      markers,
+    );
+    await expect(checkLine(page)).toHaveText(checked);
 
-  const beforeAgain = await neonReads();
-  await setNeon({ hours: 72.1 });
-  await click(control(page, "Read again"));
-  await expect(meter(page, /Compute hours/)).toHaveAttribute(
-    "aria-valuetext",
-    /72\.1 of 100 used/,
-  );
-  expect(await neonReads()).toBeGreaterThanOrEqual(beforeAgain + 1);
+    const beforeAgain = await neonReads();
+    await setNeon({ hours: 72.1 });
+    await click(refreshButton(page));
+    await expect(meter(page, /Database hours/)).toHaveAttribute(
+      "aria-valuetext",
+      /72\.1 of 100 used/,
+    );
+    expect(await neonReads()).toBeGreaterThanOrEqual(beforeAgain + 1);
+  });
 });
 
-// Email, background jobs, file storage and Google:
-// - Each is a box (a section with that h2): "Email", "Background jobs", "File
-//   storage", "Google accounts". Meters are named "Emails sent today", "Jobs
-//   run today" and "Files stored". One column on phones in the order Database,
-//   Email, Background jobs, File storage, Google accounts, Backups; two
-//   columns on desktop, alternating, Database on the left.
+test("Confirm Refresh says Checking now. and Refreshing… while it rechecks the whole page, then shows the new time and a screen reader hears it", async ({
+  page,
+  shared,
+}, testInfo) => {
+  void shared;
+  // The time shows minutes, so the change can take up to a minute to show.
+  test.setTimeout(180_000);
+  await setNeon(withinLimit);
+  await setBackups([6]);
+  await asSystemAdmin(page, async () => {
+    await expect(checkLine(page)).toBeVisible();
+    const first = await checkLine(page).innerText();
+
+    // A service that is slow to answer keeps the check going long enough to see.
+    await setNeon({ ...withinLimit, mode: "hang" });
+    await click(refreshButton(page));
+    await expect(page.getByText("Checking now.", { exact: true })).toBeVisible();
+    const busy = page.getByRole("button", { name: "Refreshing…" });
+    await expect(busy).toBeVisible();
+    await expect(busy).toBeDisabled();
+    await shot(page, testInfo, "checking-now");
+
+    await setNeon({ ...withinLimit, mode: "ok" });
+    await expect(refreshButton(page)).toBeEnabled({ timeout: 45_000 });
+    await expect(page.getByText("Checking now.")).toHaveCount(0);
+    await expect(
+      page
+        .locator('[aria-live], [role="status"], [role="alert"]')
+        .filter({ hasText: /Checked at \d{1,2}:\d\d [AP]M/ })
+        .first(),
+    ).toBeAttached();
+    await expect
+      .poll(
+        async () => {
+          await click(refreshButton(page));
+          await expect(refreshButton(page)).toBeEnabled({ timeout: 45_000 });
+          return checkLine(page).innerText();
+        },
+        { timeout: 120_000, intervals: [4_000] },
+      )
+      .not.toBe(first);
+    await shot(page, testInfo, "checked-again");
+  });
+});
+
+test("Confirm the Limits box sits beside Recent changes on a computer and above it elsewhere, which lists the newest five changes (three on a phone) and See all changes", async ({
+  page,
+  shared,
+}, testInfo) => {
+  void shared;
+  await setNeon(withinLimit);
+  await setBackups([6]);
+  const t = randomUUID().slice(0, 8);
+  const { $client } = getDb();
+  const names = [1, 2, 3, 4, 5, 6].map((n) => `Recent ${t} number ${n}`);
+  for (const [i, name] of names.entries())
+    await $client.query(
+      `insert into audit_log (at, actor_kind, actor_name, action, summary, record_type, record_id, record_name)
+       values (now() + ($1 * interval '1 hour'), 'system-admin', 'Morgan Ellis', 'feature-switches.change', $2, 'feature-switch', 'roster', $3)`,
+      [i + 1, `Changed ${name}`, name],
+    );
+  try {
+    await asSystemAdmin(page, async () => {
+      const limits = box(page, "Limits");
+      const recent = box(page, "Recent changes");
+      await expect(limits).toBeVisible();
+      await expect(recent).toBeVisible();
+      const a = (await limits.boundingBox())!;
+      const b = (await recent.boundingBox())!;
+      if (isPhone(page)) {
+        expect(b.y, "Recent changes after Limits").toBeGreaterThan(a.y + a.height - 1);
+      } else {
+        expect(b.x, "beside Limits, on its right").toBeGreaterThan(a.x + a.width);
+        expect(b.x - (a.x + a.width), "24px apart").toBeCloseTo(24, 0);
+        expect(b.width, "two equal columns").toBeCloseTo(a.width, 0);
+        expect(b.y, "level at the top").toBeCloseTo(a.y, 0);
+      }
+      const shown = isPhone(page) ? 3 : 5;
+      for (const [i, name] of [...names].reverse().entries())
+        await expect(recent.getByText(name).first(), name).toBeVisible({
+          visible: i < shown,
+        });
+      await expect(
+        recent.getByRole("link", { name: "See all changes" }),
+      ).toBeVisible();
+      await shot(page, testInfo, "limits-beside-recent-changes");
+    });
+  } finally {
+    await $client.query("delete from audit_log where record_name like $1", [
+      `Recent ${t} number %`,
+    ]);
+  }
+});
+
+// Email, background jobs, file storage and Google, all in the Limits box:
+// - Meters are named "Emails sent today", "Jobs run today" and "Files stored".
 // - Jobs are today's (UTC) row in job_calls. Other specs add a few small
 //   stored files, so sizes here are large enough that theirs don't change the words.
 
-const box = (page: Page, title: string) =>
-  page.locator("section").filter({
-    has: page.getByRole("heading", { level: 2, name: title, exact: true }),
-  });
-
-const BOXES = [
-  "Database",
-  "Email",
-  "Background jobs",
-  "File storage",
-  "Google accounts",
-  "Backups",
-];
-
-test("Confirm the system admin sees the email, background jobs, file storage and Google accounts boxes", async ({
+test("Confirm the Limits box lists emails, jobs and files with what each counts and when it resets", async ({
   page,
   shared,
 }, testInfo) => {
   void shared;
   test.setTimeout(60_000);
   await setJobCalls(40);
-  await setBackups([30]);
+  await setBackups([6]);
   await asSystemAdmin(page, async () => {
-    const email = box(page, "Email");
-    await expect(
-      email.getByText("Gmail, through the sending account"),
-    ).toBeVisible();
+    const limits = box(page, "Limits");
     await expect(meter(page, /Emails sent today/)).toHaveAttribute(
       "aria-valuetext",
       /Emails sent today, [\d,]+ of 2,000 used, within limit/,
     );
-    await expect(email.getByText("Counted since midnight")).toBeVisible();
-
-    const jobs = box(page, "Background jobs");
-    await expect(jobs.getByText("Upstash QStash free plan")).toBeVisible();
+    await expect(limits.getByText("Counted since midnight")).toBeVisible();
     await expect(meter(page, /Jobs run today/)).toHaveAttribute(
       "aria-valuetext",
       /Jobs run today, 40 of 1,000 used, within limit/,
     );
-    await expect(jobs.getByText(/Resets at \d{1,2}:00 [AP]M/)).toBeVisible();
-
-    const storage = box(page, "File storage");
-    await expect(storage.getByText("Cloudflare R2 free plan")).toBeVisible();
+    await expect(limits.getByText(/Resets at \d{1,2}:00 [AP]M/)).toBeVisible();
     await expect(meter(page, /Files stored/)).toHaveAttribute(
       "aria-valuetext",
       /Files stored, .* of 10 GB used, within limit/,
     );
-    await expect(storage.getByText("No monthly reset")).toBeVisible();
-
-    const google = box(page, "Google accounts");
-    await expect(google.getByText("Sending account")).toBeVisible();
-    await expect(google.getByText("Calendar account")).toBeVisible();
-    await expect(google.getByText("Files account")).toBeVisible();
-    await expect(google.getByText("Connected", { exact: true })).toHaveCount(3);
-    await expect(google.getByText("Waiting to go out")).toBeVisible();
-    await expect(google.getByText("Nothing waiting")).toBeVisible();
-    // Working accounts have nothing to run, and the box leads nowhere.
-    await expect(google.getByText(/pnpm google-account/)).toHaveCount(0);
-    await expect(google.getByRole("link")).toHaveCount(0);
-    await expectNothingElseNeedsALook(page);
-
-    const at = [];
-    for (const title of BOXES) at.push((await box(page, title).boundingBox())!);
-    if (testInfo.project.name === "phone") {
-      const tops = at.map((b) => b.y);
-      expect(tops).toEqual([...tops].sort((a, b) => a - b));
-    } else {
-      const [left, right] = [at[0]!.x, at[1]!.x];
-      expect(right).toBeGreaterThan(left);
-      expect(at.map((b) => b.x)).toEqual([
-        left,
-        right,
-        left,
-        right,
-        left,
-        right,
-      ]);
-    }
+    await expect(limits.getByText("No monthly reset")).toBeVisible();
+    await expectNoOtherProblem(page);
     await checkAccessibility(page);
-    await shot(page, testInfo, "service-boxes");
+    await shot(page, testInfo, "limits-box");
   });
 });
 
@@ -549,163 +560,144 @@ async function expectDangerNote(note: Locator) {
   await expect(note).toHaveCSS("font-weight", "600");
 }
 
-// Only the danger summary is an alert.
-const dangerLink = (page: Page, name: string | RegExp) =>
-  page.getByRole("alert").getByRole("link", { name });
-
-test("Confirm 2,000 emails by HQ's own count, with Gmail still taking them, read Near the limit, and nothing says HQ holds any", async ({
+test("Confirm 2,000 emails by the app's own count, with Gmail still taking them, say Gmail can stop at any time and make a problem of it, and nothing says the app holds any", async ({
   page,
-  context,
   shared,
 }, testInfo) => {
   void shared;
-  await setBackups([30]);
+  await setBackups([6]);
   await addSentEmails(2000);
-  await signInMember(context, { admin: true, grant: true });
-  await page.goto("/system");
-
-  const email = box(page, "Email");
-  await expect(
-    email.getByText("Near the limit", { exact: true }),
-  ).toBeVisible();
-  await expect(meter(page, /Emails sent today/)).toHaveAttribute(
-    "aria-valuetext",
-    "Emails sent today, 2,000 of 2,000 used, near the limit",
-  );
-  await expect(
-    email.getByText("Gmail can stop at any time", { exact: true }),
-  ).toBeVisible();
-  await expect(email.getByText(/holding|Back at|Runs out/)).toHaveCount(0);
-  await expect(dangerLink(page, /^Emails /)).toHaveCount(0);
-  await checkAccessibility(page);
-  await shot(page, testInfo, "email-near-limit");
+  await asSystemAdmin(page, async () => {
+    const limits = box(page, "Limits");
+    await expect(meter(page, /Emails sent today/)).toHaveAttribute(
+      "aria-valuetext",
+      /^Emails sent today, 2,000 of 2,000 used/,
+    );
+    await expect(
+      limits.getByText("Gmail can stop at any time", { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText("Emails are near Gmail's limit").first()).toBeVisible();
+    await expect(limits.getByText(/holding|Back at|Runs out/)).toHaveCount(0);
+    await checkAccessibility(page);
+    await shot(page, testInfo, "email-near-limit");
+  });
 });
 
-test("Confirm background jobs at the daily limit show Limit reached with when they're back, and the summary says used up until then", async ({
+test("Confirm background jobs at the daily limit show Limit reached with when they're back", async ({
   page,
-  context,
   shared,
 }, testInfo) => {
   void shared;
-  await setBackups([30]);
+  await setBackups([6]);
   await setJobCalls(40);
-  await signInMember(context, { admin: true, grant: true });
-  await page.goto("/system");
+  await asSystemAdmin(page, async () => {
+    const limits = box(page, "Limits");
+    // The day resets at the same time whether or not it's used up.
+    const resets = await limits.getByText(/^Resets at /).innerText();
+    const time = resets.replace("Resets at ", "");
 
-  const jobs = box(page, "Background jobs");
-  // The day resets at the same time whether or not it's used up.
-  const resets = await jobs.getByText(/^Resets at /).innerText();
-  const time = resets.replace("Resets at ", "");
-
-  await setJobCalls(1000);
-  await page.goto("/system");
-  await expect(jobs.getByText("Limit reached", { exact: true })).toBeVisible();
-  await expect(meter(page, /Jobs run today/)).toHaveAttribute(
-    "aria-valuetext",
-    "Jobs run today, 1,000 of 1,000 used, limit reached",
-  );
-  await expectFullRedBar(page, /Jobs run today/);
-  await expectDangerNote(jobs.getByText(`Back at ${time}`, { exact: true }));
-  await expect(jobs.getByText(/Runs out/)).toHaveCount(0);
-  await expect(
-    dangerLink(page, `Background jobs used up until ${time}`),
-  ).toBeVisible();
-  await checkAccessibility(page);
-  await shot(page, testInfo, "jobs-limit-reached");
+    await setJobCalls(1000);
+    await page.reload();
+    await expect(
+      limits.getByText("Limit reached", { exact: true }).first(),
+    ).toBeVisible();
+    await expect(meter(page, /Jobs run today/)).toHaveAttribute(
+      "aria-valuetext",
+      "Jobs run today, 1,000 of 1,000 used, limit reached",
+    );
+    await expectFullRedBar(page, /Jobs run today/);
+    await expectDangerNote(limits.getByText(`Back at ${time}`, { exact: true }));
+    await expect(limits.getByText(/Runs out/)).toHaveCount(0);
+    await checkAccessibility(page);
+    await shot(page, testInfo, "jobs-limit-reached");
+  });
 });
 
 test("Confirm database hours and data transfer at their limits show Limit reached and the day they're back, with no run-out line", async ({
   page,
-  context,
   shared,
 }, testInfo) => {
   void shared;
-  await setBackups([30]);
+  await setBackups([6]);
   await setNeon(withinLimit);
-  await signInMember(context, { admin: true, grant: true });
-  await page.goto("/system");
+  await asSystemAdmin(page, async () => {
+    const limits = box(page, "Limits");
+    const resets = await limits
+      .getByText(/^Resets /)
+      .first()
+      .innerText();
+    // The database's two meters share their reset date.
+    const back = resets.replace("Resets ", "Back ");
 
-  const database = box(page, "Database");
-  const resets = await database
-    .getByText(/^Resets /)
-    .first()
-    .innerText();
-  const back = resets.replace("Resets ", "Back ");
-
-  await setNeon({ hours: 100, transferBytes: 6_000_000_000 });
-  await page.goto("/system");
-  await expect(
-    database.getByText("Limit reached", { exact: true }),
-  ).toHaveCount(2);
-  await expect(meter(page, /Compute hours/)).toHaveAttribute(
-    "aria-valuetext",
-    "Compute hours, 100 of 100 used, limit reached",
-  );
-  await expect(meter(page, /Data transfer/)).toHaveAttribute(
-    "aria-valuetext",
-    /^Data transfer, .* of 5 GB used, limit reached$/,
-  );
-  await expectFullRedBar(page, /Compute hours/);
-  await expectFullRedBar(page, /Data transfer/);
-  await expect(database.getByText(back, { exact: true })).toHaveCount(2);
-  await expectDangerNote(database.getByText(back, { exact: true }).first());
-  await expect(database.getByText(/Runs out/)).toHaveCount(0);
-  await expect(dangerLink(page, /^Compute hours /)).toBeVisible();
-  await checkAccessibility(page);
-  await shot(page, testInfo, "database-limit-reached");
+    await setNeon({ hours: 100, transferBytes: 6_000_000_000 });
+    await page.reload();
+    await expect(limits.getByText("Limit reached", { exact: true })).toHaveCount(
+      2,
+    );
+    await expect(meter(page, /Database hours/)).toHaveAttribute(
+      "aria-valuetext",
+      "Database hours, 100 of 100 used, limit reached",
+    );
+    await expect(meter(page, /Data transfer/)).toHaveAttribute(
+      "aria-valuetext",
+      /^Data transfer, .* of 5 GB used, limit reached$/,
+    );
+    await expectFullRedBar(page, /Database hours/);
+    await expectFullRedBar(page, /Data transfer/);
+    await expect(limits.getByText(back, { exact: true })).toHaveCount(2);
+    await expectDangerNote(limits.getByText(back, { exact: true }).first());
+    await expect(limits.getByText(/Runs out/)).toHaveCount(0);
+    await checkAccessibility(page);
+    await shot(page, testInfo, "database-limit-reached");
+  });
 });
 
-test("Confirm file storage past 10 GB shows Over the free limit with the percentage used and what more costs", async ({
+test("Confirm file storage past 10 GB says how full it is and what more costs, and never reads Limit reached", async ({
   page,
-  context,
   shared,
 }, testInfo) => {
   void shared;
-  await setBackups([30]);
+  await setBackups([6]);
   await addStoredFiles(5, 2_080_000_000);
-  await signInMember(context, { admin: true, grant: true });
-  await page.goto("/system");
-
-  const storage = box(page, "File storage");
-  await expect(
-    storage.getByText("Over the free limit", { exact: true }),
-  ).toBeVisible();
-  await expect(storage.getByText("104% used", { exact: true })).toBeVisible();
-  await expect(
-    storage.getByText("Past 10 GB, R2 charges about $0.015 per GB a month."),
-  ).toBeVisible();
-  // It has no reset, so it never reads as used up.
-  await expect(storage.getByText("Limit reached")).toHaveCount(0);
-  await expect(
-    page.getByRole("link", { name: "File storage is over the free limit" }),
-  ).toBeVisible();
-  await checkAccessibility(page);
-  await shot(page, testInfo, "storage-over-limit");
+  await asSystemAdmin(page, async () => {
+    const limits = box(page, "Limits");
+    await expect(limits.getByText("104% used", { exact: true })).toBeVisible();
+    await expect(
+      limits.getByText("Past 10 GB, each extra GB costs about 2 cents a month."),
+    ).toBeVisible();
+    // It has no reset, so it never reads as used up.
+    await expect(limits.getByText("Limit reached")).toHaveCount(0);
+    await expect(
+      page.getByRole("link", { name: "File storage is 104% used" }),
+    ).toBeVisible();
+    await checkAccessibility(page);
+    await shot(page, testInfo, "storage-over-limit");
+  });
 });
 
-test("Confirm file storage over 80% shows Near the limit with the percentage used and what more costs", async ({
+test("Confirm file storage over 80% says how full it is and is a problem with what more costs", async ({
   page,
-  context,
   shared,
 }, testInfo) => {
   void shared;
-  await setBackups([30]);
+  await setBackups([6]);
   await addStoredFiles(5, 1_720_000_000);
-  await signInMember(context, { admin: true, grant: true });
-  await page.goto("/system");
-
-  const storage = box(page, "File storage");
-  await expect(
-    storage.getByText("Near the limit", { exact: true }),
-  ).toBeVisible();
-  await expect(storage.getByText("8.6 of 10 GB")).toBeVisible();
-  await expect(storage.getByText("86% used")).toBeVisible();
-  await expect(
-    storage.getByText("Past 10 GB, R2 charges about $0.015 per GB a month."),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: "File storage is 86% used" }),
-  ).toBeVisible();
-  await checkAccessibility(page);
-  await shot(page, testInfo, "storage-near-limit");
+  await asSystemAdmin(page, async () => {
+    const limits = box(page, "Limits");
+    await expect(limits.getByText("8.6 of 10 GB")).toBeVisible();
+    await expect(limits.getByText("86% used")).toBeVisible();
+    await expect(
+      limits.getByText("Past 10 GB, each extra GB costs about 2 cents a month."),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "File storage is 86% used" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        "Nothing stops at the limit, but each GB past it costs about 2 cents a month. Delete files nobody needs.",
+      ),
+    ).toBeVisible();
+    await checkAccessibility(page);
+    await shot(page, testInfo, "storage-near-limit");
+  });
 });

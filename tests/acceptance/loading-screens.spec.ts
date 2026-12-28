@@ -28,7 +28,7 @@ import {
 } from "./events-calendar-helpers";
 import { makeMember, tag } from "./roster-helpers";
 import { click, needsDatabase, SEEDED, shot } from "./shell-helpers";
-import { signInMember, test as systemTest } from "./system-page-helpers";
+import { signInAsSystemAdmin, test as systemTest } from "./system-page-helpers";
 
 needsDatabase();
 
@@ -245,19 +245,11 @@ systemTest(
   "Confirm without JavaScript the System page shows its boxes and no loading screen",
   async ({ browser }, testInfo) => {
     const context = await browser.newContext({ javaScriptEnabled: false });
-    await signInMember(context, { admin: true, grant: true });
+    await signInAsSystemAdmin(context);
     const page = await context.newPage();
     await page.goto("/system");
 
-    for (const name of [
-      "Database",
-      "Email",
-      "Background jobs",
-      "File storage",
-      "Google accounts",
-      "Backups",
-      "Usage elsewhere",
-    ]) {
+    for (const name of ["Limits"]) {
       const card = page.locator("section").filter({
         has: page.getByRole("heading", { level: 2, name, exact: true }),
       });
@@ -762,12 +754,12 @@ systemTest(
   "Confirm without JavaScript the System page, which loads fine, shows no note about the page",
   async ({ browser }) => {
     const context = await browser.newContext({ javaScriptEnabled: false });
-    await signInMember(context, { admin: true, grant: true });
+    await signInAsSystemAdmin(context);
     const page = await context.newPage();
     await page.goto("/system");
 
     await expect(
-      page.getByRole("heading", { level: 2, name: "Database", exact: true }),
+      page.getByRole("heading", { level: 2, name: "Limits", exact: true }),
     ).toBeVisible();
     await endDelays(page);
     await expect(pageNote(page)).toHaveCount(0);

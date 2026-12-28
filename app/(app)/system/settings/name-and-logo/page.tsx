@@ -9,7 +9,7 @@ import { NameAndLogoForm } from "./name-and-logo-form";
 // Settings › General, so a new copy can be named before anyone else signs in.
 export const instant = false;
 export default async function NameAndLogoPage() {
-  await requireSystemPage("/system/settings/name-and-logo");
+  await requireSystemPage();
   await connection();
   const settings = await getChapterSettings(getDb());
   return (
