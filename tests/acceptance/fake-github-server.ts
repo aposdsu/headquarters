@@ -9,7 +9,7 @@
 //   GET  /repos/{owner}/{name}/installation           app JWT -> {id}
 //   POST /app/installations/{id}/access_tokens              app JWT -> {token, expires_at}
 //   POST /repos/{owner}/{name}/issues                 installation token -> {number, html_url}
-//   GET  /repos/{owner}/{name}/issues                 installation token -> issues, newest first
+//   GET  /repos/{owner}/{name}/issues                 installation token -> issues, newest first  (counted as a github read)
 //     (labels, state, per_page and page; only open ones unless state=all)
 //   GET  /{owner}/{name}/issues/{number}              the issue's page (html_url)
 // The app JWT must be RS256, signed with the test private key, with the test app
@@ -214,6 +214,7 @@ export async function startFakeGitHub(port = 0) {
       if (method === "GET" && path === `${REPO}/issues`) {
         if (!bearer || !tokens.has(bearer))
           return send(res, 401, { message: "Bad credentials" });
+        reads.github += 1;
         const label = query.get("labels");
         const size = Number(query.get("per_page") ?? 30);
         const from = (Number(query.get("page") ?? 1) - 1) * size;
