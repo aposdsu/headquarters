@@ -115,7 +115,7 @@ test("Confirm members in the last status of the graduation order are left out of
   await signIn(context, officer.email);
   await openProfiles(page);
   const box = missingBox(page);
-  const note = box.getByText(`${last.plural} aren't included.`, {
+  const note = box.getByText(`Not checked, because ${last.plural} aren't included.`, {
     exact: true,
   });
 

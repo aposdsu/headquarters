@@ -23,7 +23,6 @@ import { answerText, checkAnswer, optionalText } from "./members.ts";
 // Accepting an invitation and onboarding. These are the new member's own
 // actions, so they need no permission, and they're behind the invitations
 // switch by whether it's off, not by who it reaches.
-// Placeholder copy throughout, not yet worded by the designer.
 
 /**
  * Makes the account for an invitation's link, with the chosen password, and

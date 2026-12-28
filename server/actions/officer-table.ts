@@ -17,7 +17,11 @@ import type { HeldUntil } from "../invitations.ts";
 import { deliverQueued, transactionThenDeliver } from "../jobs/outbox.ts";
 import type { AddressToCheck } from "../members/address-check.ts";
 import { lockMembers } from "../members/lock.ts";
-import { memberName, memberNameColumns } from "../members/name.ts";
+import {
+  memberName,
+  memberNameColumns,
+  shownFirstName,
+} from "../members/name.ts";
 import { can } from "../permissions/check.ts";
 import { giveHoldings, keepEnded } from "../position-holdings.ts";
 import { loadPositionNames } from "../position-names.ts";
@@ -39,7 +43,7 @@ import {
 import { changeMemberEmail, saveProfileAnswers } from "./members.ts";
 
 // What the officer table saves. A row is saved by the same actions as
-// anywhere else in HQ (profile answers, the email change) plus status and
+// anywhere else in the app (profile answers, the email change) plus status and
 // positions below, each with its own permission and audit entry.
 
 /** A member whose record can change: a deleted account's can't. */
@@ -50,7 +54,11 @@ async function named(tx: Database, memberId: string) {
     .where(and(eq(members.id, memberId), isNull(members.deletedAt)))
     .for("update");
   if (!member) throw new NotFound("That member");
-  return { id: memberId, name: memberName(member) };
+  return {
+    id: memberId,
+    name: memberName(member),
+    firstName: shownFirstName(member),
+  };
 }
 
 async function currentTerm(tx: Database) {
@@ -217,7 +225,10 @@ export const setMemberPositions = defineAction({
         changedSince(inChapter(ids), inChapter(input.loaded), now).length > 0
       ) {
         const called = await loadPositionNames(tx);
-        const line = holdsNow(now.positions.map((id) => called.get(id)!));
+        const line = holdsNow(
+          member,
+          now.positions.map((id) => called.get(id)!),
+        );
         throw new InvalidInput("positionIds", line, {
           positionIds: [line],
           [HOLDS]: now.positions,
@@ -317,14 +328,20 @@ const ALL_OF_THEM = new Intl.ListFormat("en-GB");
 const HOLDS = "holds";
 
 /** A row's positions that someone else changed, with what they are now. */
-const holdsNow = (positions: string[]) =>
-  `Their positions changed meanwhile. They hold ${
-    ALL_OF_THEM.format(positions.sort((a, b) => a.localeCompare(b))) || "none"
-  } now.`;
+const holdsNow = (
+  member: { name: string; firstName: string },
+  positions: string[],
+) =>
+  `${member.name}'s positions changed since you opened the table. ${
+    positions.length
+      ? `${member.firstName} now holds ${ALL_OF_THEM.format(
+          positions.sort((a, b) => a.localeCompare(b)),
+        )}.`
+      : `${member.firstName} no longer holds a position.`
+  }`;
 
-// Placeholder copy, not yet worded by the designer.
 const FORBIDDEN = "You don't have permission to change this.";
-const GONE = "This can't be changed any more. Reload the page.";
+const GONE = "This row can't be changed anymore. Reload the page.";
 
 class Refused extends Error {
   readonly failure: Omit<RowFailure, "memberId">;

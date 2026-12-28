@@ -1,14 +1,14 @@
 // APOonline's member export, the CSV the old national site writes: which of
-// its columns HQ keeps and how one row reads. Pure, so the import page uses
+// its columns the app keeps and how one row reads. Pure, so the import page uses
 // it in the browser and the import action on the server.
 
 /** Written in place of any value a member chose to hide: read as empty. */
 const HIDDEN = "Hidden";
 
 /**
- * The export's columns HQ keeps, by their exact heading, each with the name of
- * what it fills in HQ. Full Name repeats the names, and campus addresses
- * aren't brought across. Placeholder labels, not yet worded by the designer.
+ * The export's columns the app keeps, by their exact heading, each with the name of
+ * what it fills in the app. Full Name repeats the names, and campus addresses
+ * aren't brought across.
  */
 export const KEPT_COLUMNS = {
   "APOonline ID": "APOonline ID",
@@ -21,17 +21,17 @@ export const KEPT_COLUMNS = {
   "National ID Number": "National ID",
   "Chapter ID Number": "Chapter ID number",
   "Login Email": "Email",
-  "Contact Email": "Email, when there's no login email",
+  "Contact Email": "Email (when there's no login email)",
   "Phone Number": "Contact phone",
   Birthday: "Birthday",
   "Potential New Member Class": "PNM class",
   "Graduation Class": "Graduation class",
-  "Home Address Line 1": "Home address, line 1",
-  "Home Address Line 2": "Home address, line 2",
-  "Home Address City": "Home address, city",
-  "Home Address State": "Home address, state",
-  "Home Address Zip Code": "Home address, ZIP code",
-  "Home Address Country": "Home address, country",
+  "Home Address Line 1": "Home address (line 1)",
+  "Home Address Line 2": "Home address (line 2)",
+  "Home Address City": "Home address (city)",
+  "Home Address State": "Home address (state)",
+  "Home Address Zip Code": "Home address (ZIP code)",
+  "Home Address Country": "Home address (country)",
   "Date Registered": "Registered on APOonline",
   "Date Last Logged In": "Last signed in to APOonline",
   "Account Type": "Account type",
@@ -43,7 +43,7 @@ export type ExportColumn = keyof typeof KEPT_COLUMNS;
 const isKept = (heading: string): heading is ExportColumn =>
   Object.hasOwn(KEPT_COLUMNS, heading);
 
-/** The column a file's heading is, when it's one HQ keeps. */
+/** The column a file's heading is, when it's one the app keeps. */
 export const keptColumn = (heading: string): ExportColumn | null =>
   isKept(heading) ? heading : null;
 
@@ -86,7 +86,7 @@ export type ExportPerson = {
   pnmClass: string;
   /** The row's Account Type, as written ("" for none). */
   kind: string;
-  /** As written; HQ reads it with exportDate. */
+  /** As written; the app reads it with exportDate. */
   birthday: string;
   /** Answers to built-in profile fields as written, by the field's key. */
   answers: Record<string, string>;
@@ -115,7 +115,7 @@ export function readExportRow(
     preferredFirstName: get("Preferred First Name"),
     middleName: get("Middle Name"),
     phone: get("Phone Number"),
-    // HQ keeps one email: the contact email only stands in for a missing one.
+    // The app keeps one email: the contact email only stands in for a missing one.
     email: get("Login Email") || get("Contact Email"),
     kind: (cells["Account Type"] ?? "").trim(),
     birthday: get("Birthday"),

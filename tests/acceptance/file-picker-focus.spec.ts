@@ -87,7 +87,7 @@ test("Confirm Tab reaches each file field once, on the button in sight, which En
     );
   }
   await expect(choose("file-field-error")).toHaveAccessibleDescription(
-    /HQ can't use this kind of file\. Choose a CSV\./,
+    /The app can't use this kind of file\. Choose a CSV\./,
   );
   await shot(page, testInfo, "file-fields-keyboard");
 

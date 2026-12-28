@@ -87,7 +87,7 @@ it("says what a new current term switches now and what waits for its first day",
     false,
   ]);
   expect(current("2027-05-20")[1]).toBe(
-    "Spring 2027 stops being current. HQ switches to Summer 2027 now, and officers get their permissions on Jun 1, its first day.",
+    "Spring 2027 stops being current. The app switches to Summer 2027 now, and officers get their permissions on Jun 1, its first day.",
   );
   expect(current("2027-06-10")[1]).toBe(
     "Spring 2027 stops being current. Requirements switch to Summer 2027 now. Everything else follows the dates, so it uses Summer 2027 already.",
@@ -105,7 +105,7 @@ it("says first that a new current term is over, since choosing it is probably a 
     false,
   ]);
   expect(over("2027-05-20", [current])[1]).toBe(
-    "Spring 2027 ended on May 14. Summer 2027 stops being current. HQ switches back to Spring 2027 now, and only admins have their permissions until a term includes today.",
+    "Spring 2027 ended on May 14. Summer 2027 stops being current. The app switches back to Spring 2027 now, and only admins have their permissions until a term includes today.",
   );
 });
 
@@ -124,12 +124,12 @@ it("says when officers can use their permissions while no term includes today", 
   const note = (today: string, others = [summer], term = spring) =>
     noPermissionsToday(term, others, today);
   expect(note("2027-01-10")).toBe(
-    "Officers can't use their permissions until Jan 26, when this term starts. If it has already started, change its first day.",
+    "Only admins have their permissions until Jan 26, when this term starts. If it has already started, change its first day.",
   );
   // Another term starts sooner than this one would again.
   expect(note("2027-05-20")).toMatch(/until Jun 1, when Summer 2027 starts\./);
   expect(note("2027-08-15")).toBe(
-    "Officers can't use their permissions, because no term includes today. Add the term you're in, or change this one's dates.",
+    "Only admins have their permissions, because no term includes today. Add the term you're in, or change this one's dates.",
   );
   // Today is in this term, or in another one: officers have theirs.
   expect(note("2027-01-26")).toBeNull();

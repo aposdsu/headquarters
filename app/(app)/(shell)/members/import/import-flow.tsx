@@ -48,13 +48,11 @@ import {
 } from "./read-csv";
 
 // Import a spreadsheet, in four steps. The file is read in this browser and
-// kept only in this page's memory: HQ receives the matched name and email
+// kept only in this page's memory: the app receives the matched name and email
 // cells, never the file. Reloading the page starts over at step 1.
 // An APOonline member export is recognised by its headings: its columns
 // start matched, and step 2 also matches each of its Account Type values to
-// one of HQ's account types.
-// Placeholder copy where the design has none, such as the file errors and
-// everything the APOonline export adds.
+// one of the app's account types.
 
 type Result =
   | "ready"
@@ -209,7 +207,7 @@ export function ImportFlow({
   const [sheet, setSheet] = useState<SheetRows | null>(null);
   const [mapping, setMapping] = useState<Field[]>([]);
   const [isExport, setIsExport] = useState(false);
-  // For an APOonline export: the HQ account type for each Account Type value.
+  // For an APOonline export: the app's account type for each Account Type value.
   const [kinds, setKinds] = useState<Record<string, string>>({});
   const [mappingError, setMappingError] = useState<string>();
   const [checked, setChecked] = useState<Previewed | null>(null);

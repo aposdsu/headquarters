@@ -9,7 +9,6 @@ import { parseDuration } from "./duration.ts";
 const HOURS_ERROR = "Enter a length of time, like 1:30 or 1h 30m.";
 const COUNT_ERROR = "Enter a whole number, like 6.";
 const PERCENT_ERROR = "Enter a percentage from 0 to 100.";
-// Placeholder copy, not yet worded by the designer.
 const NOTHING_REQUIRED = "Nothing is required for a counter-only requirement.";
 // The biggest count an amount can be; hours are bounded by parseDuration.
 const MAX_COUNT = 100_000;

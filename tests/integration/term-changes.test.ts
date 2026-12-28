@@ -302,7 +302,7 @@ describe("setup's Terms step", () => {
     pinClock(new Date("2027-01-05T20:00:00Z"));
     expect(await officerSeesReports()).toBe(false);
     expect((await step()).note).toBe(
-      "Officers can't use their permissions until Jan 19, when this term starts. If it has already started, change its first day.",
+      "Only admins have their permissions until Jan 19, when this term starts. If it has already started, change its first day.",
     );
     expect((await setupProgress(t.db)).startsLater).toEqual({
       name: "Spring 2027",
@@ -841,7 +841,7 @@ describe("what a term's records are", () => {
       error: "invalid-input",
       fieldErrors: {
         termId: [
-          "Fall 2026 can't be deleted. These records belong to it: dues amounts, 2 fees, 1 budget, 1 hand-over, 1 member's changed dues, 1 late fee, 1 account type change.",
+          "Fall 2026 can't be deleted. These records belong to it: dues amounts, 2 fees, 1 budget, 1 hand-over, 1 member's changed dues, 1 late fee, 1 status change.",
         ],
       },
     });

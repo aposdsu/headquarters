@@ -51,8 +51,7 @@ import { randomUUID } from "node:crypto";
 // the file. An APOonline member export comes through here too: its rows carry
 // the export's cells, fill the built-in profile fields, take the account type
 // the officer matched to their Account Type, and find the members a previous
-// import made by their APOonline ID. Placeholder copy throughout, not yet
-// worded by the designer.
+// import made by their APOonline ID.
 
 /** The most people one import takes. */
 export const MAX_IMPORT_ROWS = 1000;
@@ -217,7 +216,6 @@ type SameName = "in-hq" | "deleted" | "in-file";
 const isInHq = (same: SameName | null) =>
   same === "in-hq" || same === "deleted";
 
-// Placeholder copy, not yet worded by the designer.
 const SAME_NAME: Record<SameName, string> = {
   "in-hq":
     "Same name as someone already in HQ. Check they aren't the same person.",
@@ -547,7 +545,7 @@ export const importPeople = defineAction({
       .min(1)
       .max(MAX_IMPORT_ROWS),
     // The account type for plain rows.
-    accountTypeId: z.uuid("Choose their account type.").optional(),
+    accountTypeId: z.uuid("Choose a status.").optional(),
     kinds: kindsShape.optional(),
   }),
   permission: "invite-and-import-members",
@@ -619,7 +617,7 @@ export const importPeople = defineAction({
     if (!term) {
       throw new InvalidInput(
         "accountTypeId",
-        "Set up this term before adding members.",
+        "Add a term first, in Settings › Terms.",
       );
     }
     const typeOf = (p: { apoonline: ExportPerson | null }) => {
@@ -627,7 +625,7 @@ export const importPeople = defineAction({
         ? input.kinds?.[p.apoonline.kind]
         : input.accountTypeId;
       if (!id) {
-        throw new InvalidInput("accountTypeId", "Choose their account type.");
+        throw new InvalidInput("accountTypeId", "Choose a status.");
       }
       return id;
     };
@@ -845,11 +843,10 @@ async function exportReader(db: Database) {
       ),
     ),
     read(p: ExportPerson) {
-      // Placeholder copy, not yet worded by the designer.
       const dropped: string[] = [];
       const keep = <T>(label: string, raw: string, value: T | null) => {
         if (raw && value === null) {
-          dropped.push(`${label} “${raw}” wasn't brought across.`);
+          dropped.push(`${label} “${raw}” can't be used, so it wasn't imported.`);
         }
         return value;
       };
@@ -860,7 +857,7 @@ async function exportReader(db: Database) {
       const term = classes.get(squash(p.pnmClass));
       if (p.pnmClass && !term) {
         dropped.push(
-          `PNM class “${p.pnmClass}” isn't one of HQ's terms. It's kept as written.`,
+          `PNM class “${p.pnmClass}” isn't one of the chapter's terms. It's kept as written.`,
         );
       }
       const columns = {
@@ -890,7 +887,7 @@ async function exportReader(db: Database) {
         if (!raw || !field) continue;
         if (key === "graduation-class" && !terms.has(squash(raw))) {
           dropped.push(
-            `Graduation class “${raw}” isn't one of HQ's terms, so it wasn't brought across.`,
+            `Graduation class “${raw}” isn't one of the chapter's terms, so it wasn't imported.`,
           );
           continue;
         }
