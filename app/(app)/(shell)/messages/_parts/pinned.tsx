@@ -7,6 +7,7 @@ import { withUndo } from "@/components/ui/undo";
 import { may } from "@/lib/messages/may";
 import type { ChatView, Quote } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
+import { refusedSays } from "../changing/limits";
 import { OFFLINE } from "../changing/model";
 import { useMessages, useModel } from "../context";
 import type { MessagesModel } from "../model";
@@ -40,7 +41,9 @@ async function set(
   });
   if (answer?.type === "done") return true;
   const what = messageId && back !== "undo" ? "pin" : "unpin";
-  toast.error(`Couldn't ${what} the message. Try again.`);
+  toast.error(
+    refusedSays(model, answer, `Couldn't ${what} the message. Try again.`),
+  );
   return false;
 }
 
