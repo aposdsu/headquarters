@@ -2721,7 +2721,9 @@ test.describe("deleting a post with its editor open", () => {
       confirm.getByRole("button", { name: "Delete draft", exact: true }),
     );
     await expect(
-      page.getByText("Couldn't delete the draft. Try again."),
+      page.getByText(
+        "Couldn't delete the draft. Check your connection and try again.",
+      ),
     ).toBeVisible();
     expect(refused, "the delete request was failed").toBeGreaterThan(0);
     // The dialog may still be open over the fields.
