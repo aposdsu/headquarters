@@ -34,6 +34,7 @@ import {
   newPerson,
   openFeature,
   pick,
+  pressRow,
   radio,
   rowOf,
   saveBar,
@@ -178,6 +179,47 @@ test("Confirm one feature and several are offered the same three choices in the 
   await expectChoices(page);
   await expect(page.getByRole("radio")).toHaveCount(3);
   await shot(page, testInfo, "same-choices-for-several");
+});
+
+test("Confirm while anything is ticked pressing a row ticks or unticks it, the rows lose their chevron and open mark, and Clear goes back to choosing one", async ({
+  page,
+  context,
+}) => {
+  await startOff();
+  await signInSwitchAdmin(context);
+  await page.goto(LIST);
+  const chevron = (label: string) =>
+    rowOf(page, label).locator("svg.lucide-chevron-right");
+  const openMark = page.getByRole("main").locator("li [aria-current]");
+
+  if (!isPhone(page)) {
+    await expect(chevron(AUDIT)).toBeVisible();
+    await openFeature(page, AUDIT);
+    await expect(openMark).toHaveCount(1);
+  }
+  await click(selectBox(page, ROSTER));
+  await expect(selectedCount(page, "1 selected")).toBeVisible();
+  await expect(chevron(AUDIT)).not.toBeVisible();
+  await expect(openMark).toHaveCount(0);
+
+  await pressRow(page, NOTIFICATIONS);
+  await expect(selectBox(page, NOTIFICATIONS)).toBeChecked();
+  await expect(selectBox(page, ROSTER)).toBeChecked();
+  await expect(selectedCount(page, "2 selected")).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`${LIST}$`));
+  await expect(openMark).toHaveCount(0);
+
+  await pressRow(page, NOTIFICATIONS);
+  await expect(selectBox(page, NOTIFICATIONS)).not.toBeChecked();
+  await expect(selectedCount(page, "1 selected")).toBeVisible();
+
+  await click(page.getByRole("button", { name: "Clear", exact: true }));
+  await expect(selectedCount(page, /\d+ selected/)).toHaveCount(0);
+  if (!isPhone(page)) await expect(chevron(AUDIT)).toBeVisible();
+  await pressRow(page, NOTIFICATIONS);
+  if (isPhone(page))
+    await expect(page).toHaveURL(new RegExp(at("notifications")));
+  else await expect(box(page, NOTIFICATIONS)).toBeVisible();
 });
 
 test("Confirm ticking several features or a whole area shows how many are selected with Clear, and the bar has no button that turns them all on or off", async ({

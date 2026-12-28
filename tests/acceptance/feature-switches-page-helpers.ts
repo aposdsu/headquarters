@@ -282,9 +282,20 @@ export const rowOf = (page: Page, label: string) =>
     )
     .last();
 
-/** Presses a feature: its column on a computer, its own page on a phone. */
-export const openFeature = (page: Page, label: string) =>
+/** Presses a row, whatever is ticked: while anything is, that ticks or unticks it. */
+export const pressRow = (page: Page, label: string) =>
   click(rowOf(page, label).getByText(label, { exact: true }).first());
+
+/**
+ * Chooses one feature: its column on a computer, its own page on a phone.
+ * While anything is ticked pressing a row only ticks it, so any ticks are
+ * cleared first, as a person would with Clear.
+ */
+export async function openFeature(page: Page, label: string) {
+  const clear = page.getByRole("checkbox", { name: "Clear selection" });
+  if (await clear.isVisible()) await click(clear);
+  await pressRow(page, label);
+}
 
 /** The page's one polite live region. */
 export const announcements = (page: Page) =>
