@@ -161,19 +161,9 @@ export default {
     input: () => ({ senderName: "Made-up chapter" }),
   },
   "/_shell/try-now-action.tryServiceNow": {
-    who: "an admin who may see the System page, and the system admin",
+    who: "System admin",
     input: () => "client",
-    allowed: [
-      {
-        as: "admin",
-        given: (w) =>
-          w.db.insert(w.tables.systemGrants).values({
-            memberId: w.people.admin,
-            permission: "see-the-system-page",
-          }),
-      },
-      "system-admin",
-    ],
+    allowed: ["system-admin"],
     refused: ["plain", "admin"],
     saysYes: (answer) => answer !== null,
   },
@@ -295,39 +285,10 @@ export default {
     saysYes: (answer) => ![401, 500].includes((answer as Response).status),
   },
 
-  "feature-switches.saveSwitches": {
-    who: "an admin the system admin lets change feature switches",
-    given: (w) =>
-      w.db.insert(w.tables.systemGrants).values(
-        // Without the admin role, it lets them do nothing.
-        [w.people.admin, w.people.other].map((memberId) => ({
-          memberId,
-          permission: "change-feature-switches",
-        })),
-      ),
-    input: () => ({ changes: [{ name: "carpools", state: "off" }] }),
-    allowed: ["admin"],
-    refused: [
-      "plain",
-      "other",
-      "only:change-chapter-settings",
-      "only:change-permissions",
-    ],
-  },
   "/system/feature-switches/actions.save": {
-    who: "the system admin, and an admin they let change feature switches",
+    who: "System admin",
     input: () => ({ changes: [{ name: "carpools", state: "off" }] }),
-    allowed: [
-      "system-admin",
-      {
-        as: "admin",
-        given: (w) =>
-          w.db.insert(w.tables.systemGrants).values({
-            memberId: w.people.admin,
-            permission: "change-feature-switches",
-          }),
-      },
-    ],
+    allowed: ["system-admin"],
     refused: ["plain", "admin", "signed-out"],
   },
 } satisfies Area;

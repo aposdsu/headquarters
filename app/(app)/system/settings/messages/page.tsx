@@ -13,7 +13,7 @@ import { MessagesForm } from "./messages-form";
 // set before everyone has Messages.
 export const instant = false;
 export default async function MessagesSettingsPage() {
-  await requireSystemPage("/system/settings/messages");
+  await requireSystemPage();
   // Read when the page is served, not when it is built.
   await connection();
   const db = getDb();

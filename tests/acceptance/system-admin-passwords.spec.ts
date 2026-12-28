@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import { systemAdmins } from "../../server/db/schema.ts";
@@ -20,7 +21,10 @@ import {
   adminRow,
   auditEntry,
   codeAfter,
+  addDialog,
+  addSystemAdmin,
   confirmDialog,
+  setupLinkDialog,
   emailsFor,
   fillConfirmCode,
   giveMemberPassword,
@@ -90,6 +94,11 @@ async function openAudit(
 }
 
 // --- Your account -------------------------------------------------------------------
+
+// A member with no session is shown the sign-in screen at the address they
+// asked for, so being signed in is told by that heading, not the address.
+const signInHeading = (page: Page) =>
+  page.getByRole("heading", { level: 1, name: /^Sign in to / });
 
 test("Confirm Settings > Your account, reached from the account menu, holds everything about the system admin's own login, and their own row on System admins has no menu", async ({
   page,
@@ -615,7 +624,7 @@ test("Confirm an admin's menu on Admins has Force password reset, which asks fir
     await signIn(theirs, target.email);
     const theirPage = await theirs.newPage();
     await theirPage.goto("/");
-    await expect(theirPage).not.toHaveURL(/sign-in/);
+    await expect(signInHeading(theirPage)).toHaveCount(0);
 
     await signInSystemAdmin(context, me.email);
     await page.goto("/system/admins");
@@ -641,7 +650,7 @@ test("Confirm an admin's menu on Admins has Force password reset, which asks fir
     await click(dialog.getByRole("button", { name: "Cancel" }));
     await expect(dialog).toBeHidden();
     await theirPage.goto("/");
-    await expect(theirPage).not.toHaveURL(/sign-in/);
+    await expect(signInHeading(theirPage)).toHaveCount(0);
 
     await openMore(page, target.full);
     await click(force);
@@ -656,10 +665,7 @@ test("Confirm an admin's menu on Admins has Force password reset, which asks fir
     await shot(page, testInfo, "force-password-reset-done");
 
     await theirPage.goto("/");
-    // Signed out, the app shows the sign-in screen at "/" itself.
-    await expect(
-      theirPage.getByRole("heading", { name: "Sign in to APO App" }),
-    ).toBeVisible();
+    await expect(signInHeading(theirPage)).toBeVisible();
     await expect
       .poll(
         async () => (await emailsFor(target.accountId, target.email)).length,
@@ -846,7 +852,7 @@ test("Confirm resetting another system admin asks Confirm it's you first for an 
     await shot(page, testInfo, "reset-setup-link");
     await click(page.getByRole("button", { name: "Done" }));
 
-    await expect(rowFor(page, target.email).first()).toContainText(
+    await expect(rowFor(page, target.fullName!).first()).toContainText(
       "Not set up yet",
     );
     expect(await sessionsOf(target.id)).toBe(0);
@@ -945,19 +951,18 @@ test("Confirm a backup code works for Confirm it's you and a wrong one is refuse
       .toBeGreaterThan(0);
 
     // Confirmed: Add goes straight through with nothing asked, and the setup
-    // link is shown beside the form.
-    await page.getByLabel("Email").fill(newcomer);
-    await click(page.getByRole("button", { name: "Add", exact: true }));
-    const shown = page.getByRole("region", {
-      name: `Setup link for ${newcomer}`,
-    });
+    // link is shown to send.
+    await addSystemAdmin(page, newcomer);
+    const shown = setupLinkDialog(page);
     await expect(shown).toBeVisible();
     await expect(
-      shown.getByRole("button", { name: "Copy link" }),
+      shown.getByRole("button", { name: "Copy setup link" }),
     ).toBeVisible();
     await expect(confirmDialog(page)).toHaveCount(0);
     const first = (await shown.innerText()).match(LINK)?.[0];
     expect(first).toBeTruthy();
+    await click(shown.getByRole("button", { name: "Done" }));
+    await expect(shown).toBeHidden();
 
     await click(
       rowFor(page, newcomer)
@@ -1001,7 +1006,7 @@ test("Confirm a backup code works for Confirm it's you and a wrong one is refuse
   }
 });
 
-test("Confirm adding a system admin asks Confirm it's you first when this session hasn't confirmed lately, a wrong code or Cancel adds nobody, the right code adds them at once with the setup link shown beside the form, and once confirmed Add asks nothing", async ({
+test("Confirm adding a system admin asks Confirm it's you first when this session hasn't confirmed lately, a wrong code or Cancel adds nobody, the right code adds them at once and shows the setup link, and once confirmed Add asks nothing", async ({
   page,
 }, testInfo) => {
   test.skip(isPhone(page), "A desktop screen");
@@ -1021,8 +1026,7 @@ test("Confirm adding a system admin asks Confirm it's you first when this sessio
     await page.goto(SYSTEM_ADMINS);
 
     // Not confirmed yet: Add asks for a code first.
-    await page.getByLabel("Email").fill(first);
-    await click(page.getByRole("button", { name: "Add", exact: true }));
+    await addSystemAdmin(page, first);
     const dialog = confirmDialog(page);
     await expect(dialog).toBeVisible();
     await expect(dialog.getByLabel("6-digit code")).toBeFocused();
@@ -1044,28 +1048,30 @@ test("Confirm adding a system admin asks Confirm it's you first when this sessio
     expect(await added(first)).toBe(0);
 
     // The right code adds them straight away: no "are you sure" step.
-    await page.getByLabel("Email").fill(first);
-    await click(page.getByRole("button", { name: "Add", exact: true }));
+    // The Add dialog is still open with the email typed.
+    await click(
+      addDialog(page).getByRole("button", { name: "Add system admin" }),
+    );
     await expect(dialog).toBeVisible();
     const right = await codeAfter(auth.secret, auth.counter);
     await fillConfirmCode(page, right.code);
-    const shown = page.getByRole("region", { name: `Setup link for ${first}` });
+    const shown = setupLinkDialog(page);
     await expect(shown).toBeVisible();
+    await expect(shown).toContainText(first);
     await expect(
-      shown.getByRole("button", { name: "Copy link" }),
+      shown.getByRole("button", { name: "Copy setup link" }),
     ).toBeVisible();
+    await expect(confirmDialog(page)).toHaveCount(0);
+    await click(shown.getByRole("button", { name: "Done" }));
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(rowFor(page, first).first()).toContainText("Not set up yet");
     expect(await added(first)).toBe(1);
     await shot(page, testInfo, "add-after-confirm");
 
     // Confirmed in the last 15 minutes: the next Add asks nothing.
-    await page.getByLabel("Email").fill(second);
-    await click(page.getByRole("button", { name: "Add", exact: true }));
-    await expect(
-      page.getByRole("region", { name: `Setup link for ${second}` }),
-    ).toBeVisible();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await addSystemAdmin(page, second);
+    await expect(setupLinkDialog(page)).toContainText(second);
+    await expect(confirmDialog(page)).toHaveCount(0);
     expect(await added(second)).toBe(1);
   } finally {
     await removeSystemAdminRow(me.id);
@@ -1113,16 +1119,13 @@ test("Confirm Add asks for the code again when the server no longer holds the co
 
       // The 15 minutes run out behind the page's back.
       await expireConfirmation(me.id);
-      await page.getByLabel("Email").fill(email);
-      await click(page.getByRole("button", { name: "Add", exact: true }));
+      await addSystemAdmin(page, email);
       await expect(confirmDialog(page)).toBeVisible();
       expect(await added()).toBe(0);
 
       const again = await codeAfter(auth.secret, right.counter);
       await fillConfirmCode(page, again.code);
-      await expect(
-        page.getByRole("region", { name: `Setup link for ${email}` }),
-      ).toBeVisible();
+      await expect(setupLinkDialog(page)).toContainText(email);
       expect(await added()).toBe(1);
     } finally {
       await removeSystemAdminRow(other.id);

@@ -6,7 +6,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | --- | --- |
 | /_shell/sign-out-action.signOutAction | No sign-in |
 | /_shell/sign-out-action.systemSignOutAction | No sign-in |
-| /_shell/try-now-action.tryServiceNow | An admin who may see the System page, and the system admin |
+| /_shell/try-now-action.tryServiceNow | System admin |
 | /announcements/actions.linkPreview | Everyone signed in |
 | /announcements/actions.reachOf | Post announcements; an executive-board one only for its poster, the executive board and admins |
 | /blog/actions.linkPreview | Everyone signed in |
@@ -19,14 +19,13 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /settings/account/actions.connectGoogleSignIn | The member themself, with their password |
 | /settings/account/password/actions.setFirstPassword | The member themself, while they have none |
 | /settings/google-calendar/actions.connectGoogleCalendar | Everyone signed in |
-| /system/admins/actions.allowSwitches | System admin |
 | /system/admins/actions.dropAdmin | System admin |
 | /system/admins/actions.forceReset | System admin |
+| /system/admins/actions.inviteAdmin | System admin |
 | /system/admins/actions.makeAdmin | System admin |
 | /system/admins/actions.resetTwoStep | System admin |
-| /system/admins/actions.stopSwitches | System admin |
 | /system/error-check/actions.throwInAction | System admin |
-| /system/feature-switches/actions.save | The system admin, and an admin they let change feature switches |
+| /system/feature-switches/actions.save | System admin |
 | /system/files/actions.deleteFiles | System admin |
 | /system/files/actions.saveRowsPerPage | System admin |
 | /system/set-up/[token]/actions.setUp | Whoever has the link a system admin passed on; no sign-in |
@@ -122,6 +121,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | account-types.readBuildsOnChange | Change chapter settings |
 | admins.addAdmin | Change permissions |
 | admins.addAdminAsSystemAdmin | System admin |
+| admins.inviteAdminAsSystemAdmin | System admin |
 | admins.removeAdmin | Change permissions |
 | admins.removeAdminAsSystemAdmin | System admin |
 | alert-settings.saveAdvisorEmail | System admin |
@@ -253,9 +253,6 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | family-tree.setLittles | Edit the family tree |
 | family-tree.setWhatPnmsSee | Manage families |
 | family-tree.updateFamily | Manage families |
-| feature-switches.allowSwitchChangesAsSystemAdmin | System admin |
-| feature-switches.removeSwitchChangesAsSystemAdmin | System admin |
-| feature-switches.saveSwitches | An admin the system admin lets change feature switches |
 | feature-switches.saveSwitchesAsSystemAdmin | System admin |
 | files.confirmUpload | The member who uploaded it |
 | files.uploadLink | Everyone signed in |

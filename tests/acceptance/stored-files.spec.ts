@@ -17,7 +17,6 @@ import { THIS_TERM, makeMember } from "./roster-helpers";
 import {
   asSystemAdmin,
   setBackups,
-  signInMember,
   test,
 } from "./system-page-helpers";
 import {
@@ -196,8 +195,6 @@ test("Confirm only the system admin opens the page: a member, an admin and an ad
   await signIn(context, SEEDED.plain);
   await refusedFor(page, "/system/files");
   await signIn(context, SEEDED.admin);
-  await refusedFor(page, "/system/files");
-  await signInMember(context, { admin: true, grant: true });
   await refusedFor(page, "/system/files");
 });
 

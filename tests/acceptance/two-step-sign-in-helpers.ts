@@ -181,9 +181,6 @@ export async function makeAdminMember() {
   await client.query("insert into admins (member_id) values ($1)", [id]);
   const release = async () => {
     try {
-      await client.query("delete from system_grants where member_id = $1", [
-        id,
-      ]);
       await client.query("delete from admins where member_id = $1", [id]);
     } finally {
       await client.end();

@@ -20,7 +20,7 @@ import {
   seen,
   type Rect,
 } from "./large-text-helpers";
-import { asSystemAdmin, signInMember, test } from "./system-page-helpers";
+import { asSystemAdmin, signInAsSystemAdmin, test } from "./system-page-helpers";
 import { SEEDED, shot } from "./shell-helpers";
 
 // HQ's own Google accounts, on screen. They are settings of the server, so
@@ -69,17 +69,16 @@ test("Confirm the old Google connection page and its return address answer Not f
   expect(back.status()).toBe(404);
 });
 
-test("Confirm an ended access shows admins a warning with no link on every page, the System page included, and other members see nothing", async ({
+test("Confirm an ended access shows admins a warning with no link on every page, and other members see nothing", async ({
   context,
   page,
 }, testInfo) => {
   await seedConnection("sending", true);
   await queueWaiting("sending", 3);
   await queueNotCounted("sending");
-  // An admin who may also see the System page.
-  await signInMember(context, { admin: true, grant: true });
+  await signIn(context, SEEDED.admin);
 
-  for (const path of ["/", "/settings", "/events", "/search", "/system"]) {
+  for (const path of ["/", "/settings", "/events", "/search"]) {
     await page.goto(path);
     await expect(page.getByText("HQ can't send email.")).toBeVisible();
     await expect(
@@ -124,51 +123,31 @@ test("Confirm the warning is one for both accounts when sending and calendar hav
   ).toBeVisible();
 });
 
-test("Confirm the System page shows the system admin the command to run for each account that stopped, and another admin only who can fix it", async ({
+test("Confirm the System page shows the system admin each account that stopped with the command to run, and what's waiting", async ({
   context,
   page,
-  browser,
-  baseURL,
 }, testInfo) => {
   for (const account of ACCOUNTS) await seedConnection(account, true);
   await queueWaiting("sending", 3);
   await queueWaiting("calendar", 2);
-  await signInMember(context, { admin: true, grant: true });
+  await signInAsSystemAdmin(context);
   await page.goto("/system");
 
-  const theirs = box(page);
-  await expect(theirs.getByText("Disconnected", { exact: true })).toHaveCount(
-    3,
-  );
-  await expect(theirs.getByText(BROKEN_TEXT).first()).toBeVisible();
+  const mine = box(page);
+  await expect(mine.getByText("Disconnected", { exact: true })).toHaveCount(3);
+  await expect(mine.getByText(BROKEN_TEXT).first()).toBeVisible();
   // The rows say use and state, never an account's address.
-  await expect(theirs).not.toContainText("@");
-  await expect(theirs.locator("#google-waiting")).toContainText(
+  await expect(mine).not.toContainText("@");
+  await expect(mine.locator("#google-waiting")).toContainText(
     "3 emails, 2 calendar changes · oldest from ",
   );
-  await expect(theirs.getByText("The system admin can fix it.")).toHaveCount(3);
-  await expect(theirs).not.toContainText("pnpm google-account");
-  await expect(theirs.getByRole("link")).toHaveCount(0);
+  for (const account of ACCOUNTS)
+    await expect(page.locator(`#google-${account}`)).toContainText(
+      command(account),
+    );
+  await expect(mine).not.toContainText("The system admin can fix it.");
   await checkAccessibility(page);
-  await shot(page, testInfo, "google-accounts-admin");
-
-  const systemAdmin = await browser.newContext({ baseURL });
-  try {
-    const mine = await systemAdmin.newPage();
-    await asSystemAdmin(mine, async () => {
-      await mine.goto("/system");
-      for (const account of ACCOUNTS)
-        await expect(mine.locator(`#google-${account}`)).toContainText(
-          command(account),
-        );
-      await expect(box(mine)).not.toContainText("The system admin can fix it.");
-      await expect(box(mine)).not.toContainText("@");
-      await checkAccessibility(mine);
-      await shot(mine, testInfo, "google-accounts-system-admin");
-    });
-  } finally {
-    await systemAdmin.close();
-  }
+  await shot(page, testInfo, "google-accounts-system-admin");
 });
 
 test("Confirm on a phone at 200% each account's row on the System page keeps its words at least 100px wide, with its state and command whole, nothing overlapping and no sideways scroll", async ({}, testInfo) => {
@@ -244,7 +223,7 @@ test("Confirm opening the System page asks Google about an account whose token w
   context,
   page,
 }) => {
-  await signInMember(context, { admin: true, grant: true });
+  await signInAsSystemAdmin(context);
   try {
     await endAtGoogle("files@example.test", true);
     // As right after a new value is deployed: HQ has noted nothing yet.

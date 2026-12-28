@@ -49,12 +49,13 @@ import {
 } from "@/server/system-page";
 import { Page } from "../_shell/page-frame";
 import { TryNow } from "../_shell/try-now";
-import { ReadAgain } from "./read-again";
+import { GetStarted } from "./get-started";
+import { ReadAgain, RefreshNumbers } from "./read-again";
 import type { StopReason } from "@/server/stopped";
 import { requireSystemPage } from "@/server/system-page-access";
 
 // The System page: what each service HQ depends on has used, read when the
-// page opens or on "Read again", never in the background.
+// page opens or on "Refresh numbers", never in the background.
 export const instant = false;
 
 const box = "overflow-hidden rounded-md border border-border-default bg-canvas";
@@ -154,10 +155,21 @@ async function Boxes() {
   const timeZone = await readings.timeZone;
   return (
     <div className="flex flex-col gap-4">
-      <p id="read-at" className={cn("text-fg-muted", TYPE.small)}>
-        {`Read when you opened this page, ${formatChapterTime(readings.readAt, timeZone, "h:mm a")}. `}
-        <ReadAgain />
-      </p>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <p
+          id="read-at"
+          role="status"
+          className={cn("text-fg-muted", TYPE.small)}
+        >
+          {`Usage numbers as of ${formatChapterTime(readings.readAt, timeZone, "h:mm a")}. They don't update on their own.`}
+        </p>
+        <RefreshNumbers />
+      </div>
+      {viewer === "system-admin" && (
+        <Suspense>
+          <GetStarted db={getDb()} />
+        </Suspense>
+      )}
       {/* Its own element: it has no loading state, so without one the boxes
           after it would be taken for its loading state without JavaScript. */}
       <div className="contents">
@@ -551,7 +563,7 @@ function Unreadable({ name, service }: { name: string; service: string }) {
     <MeterUnreadable
       name={name}
       service={service}
-      action={<ReadAgain small label="Try again" />}
+      action={<ReadAgain label="Try again" />}
     />
   );
 }
@@ -1288,7 +1300,7 @@ async function Backups({ readings }: { readings: Readings }) {
   if (!backups.read) {
     return <Unreadable name="Last backup" service="HQ's database" />;
   }
-  const { newestAt, hoursAgo, overdue } = backups;
+  const { newestAt, hoursAgo, overdue, firstAt } = backups;
   const timeZone = await readings.timeZone;
   return (
     <div className="flex flex-wrap items-center gap-3 px-4 py-4">
@@ -1307,6 +1319,11 @@ async function Backups({ readings }: { readings: Readings }) {
             )}
           >
             {plural(hoursAgo, "hour")} ago
+          </p>
+        )}
+        {firstAt && (
+          <p className={cn("text-fg-muted", TYPE.small)}>
+            {`The first one runs tonight at ${formatChapterTime(firstAt, timeZone, "h:mm a")}.`}
           </p>
         )}
       </div>

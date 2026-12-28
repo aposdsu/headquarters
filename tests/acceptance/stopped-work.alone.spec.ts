@@ -15,7 +15,13 @@ import {
 import { makeMember, tag } from "./roster-helpers";
 import { connectSending } from "./sending-account-helpers";
 import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
-import { asSystemAdmin, signInMember, test } from "./system-page-helpers";
+import {
+  makeSystemAdmin,
+  removeSystemAdminRow,
+  signInAsSystemAdmin,
+  signInSystemAdmin,
+  test,
+} from "./system-page-helpers";
 
 // What admins, and someone waiting for a password link, read while an outside
 // service refuses HQ or a limit holds its work. What notes and clears each
@@ -177,7 +183,7 @@ const MAY_STILL_COME =
 const LIMITED =
   "HQ's email is limited right now. If the link isn't there in a few minutes, try again later.";
 
-test("Confirm an admin reads that the sending account stopped, since when, what's waiting and what to do, on the System page and the warning, and another member sees nothing of it", async ({
+test("Confirm the system admin reads that the sending account stopped, since when, what's waiting and what to do, on the System page, an admin reads the warning, and another member sees nothing of it", async ({
   page,
   context,
 }, testInfo) => {
@@ -185,7 +191,7 @@ test("Confirm an admin reads that the sending account stopped, since when, what'
   await seedConnection("calendar", false);
   await queueWaiting("sending", 2);
   await stopped("sending", "gmail-off");
-  await signInMember(context, { admin: true, grant: true });
+  await signInAsSystemAdmin(context);
 
   await page.goto("/system");
   const sending = row(page, "sending");
@@ -202,6 +208,7 @@ test("Confirm an admin reads that the sending account stopped, since when, what'
   await expect(page.locator("#google-waiting")).toContainText("2 emails");
   await shot(page, testInfo, "stopped-system");
 
+  await switchTo(context, SEEDED.admin);
   await page.goto("/settings");
   await expect(said(page, "HQ can't send email.")).toBeVisible();
   await expect(
@@ -227,7 +234,7 @@ test("Confirm a sending account without the permission to send shows Needs a per
   await setAccess(getDb(), "sending", { refusedAt: BROKEN_AT });
   await stopped("sending", "permission");
   await queueWaiting("sending", 2);
-  await signInMember(context, { admin: true, grant: true });
+  await signIn(context, SEEDED.admin);
 
   await page.goto("/settings");
   await expect(said(page, "HQ can't send email.")).toBeVisible();
@@ -238,6 +245,7 @@ test("Confirm a sending account without the permission to send shows Needs a per
   ).toBeVisible();
   await expect(page.getByRole("link", { name: "Reconnect" })).toHaveCount(0);
 
+  await signInAsSystemAdmin(context);
   await page.goto("/system");
   // A link in the summary's danger flash.
   await expect(
@@ -253,7 +261,7 @@ test("Confirm a sending account without the permission to send shows Needs a per
     "HQ doesn't have permission to send email from this account.",
   );
   await expect(onSystem).toContainText("2 emails are waiting to go out.");
-  await expect(onSystem).toContainText("The system admin can fix it.");
+  await expect(onSystem).not.toContainText("The system admin can fix it.");
   await expect(onSystem).not.toContainText("Connected");
   await shot(page, testInfo, "sending-without-permission");
 });
@@ -275,7 +283,7 @@ test("Confirm while Gmail takes no more email admins read when HQ tries again, w
   const at = `${part({ weekday: "short", month: "short", day: "numeric" })} at ${part({ hour: "numeric", minute: "2-digit" })}`;
   await stopped("sending", "limit");
   await plant("gmail-limit:sending", next);
-  const admin = await signInMember(context, { admin: true, grant: true });
+  const admin = await signInAsSystemAdmin(context);
 
   await page.goto("/system");
   const sending = row(page, "sending");
@@ -333,12 +341,12 @@ test("Confirm while email is stopped Forgot password and the page after an offic
   await shot(page, testInfo, "stopped-after-reset");
 });
 
-test("Confirm while Upstash refuses HQ's token an admin is warned that reminders may go out late and the System page says why, and the new password page says nothing", async ({
+test("Confirm while Upstash refuses HQ's token an admin is warned that reminders may go out late and the system admin's System page says why, and the new password page says nothing", async ({
   page,
   context,
 }) => {
   await stopped("jobs", "token-refused");
-  await signInMember(context, { admin: true, grant: true });
+  await signIn(context, SEEDED.admin);
 
   await page.goto("/settings");
   await expect(said(page, "Reminders may go out late.")).toBeVisible();
@@ -348,6 +356,7 @@ test("Confirm while Upstash refuses HQ's token an admin is warned that reminders
     ),
   ).toBeVisible();
 
+  await signInAsSystemAdmin(context);
   await page.goto("/system");
   await expect(
     page.getByRole("link", { name: "Background jobs not working" }),
@@ -357,9 +366,7 @@ test("Confirm while Upstash refuses HQ's token an admin is warned that reminders
   await expect(jobs).toContainText(
     "Upstash has refused HQ's token since Mar 14 at 9:20 AM.",
   );
-  await expect(jobs).toContainText(
-    "A setting HQ needs is missing or wrong, and only the system admin can fix it.",
-  );
+  await expect(jobs).not.toContainText("only the system admin can fix it");
 
   await context.clearCookies();
   // Email is another service: with its account connected, nothing is said.
@@ -368,7 +375,7 @@ test("Confirm while Upstash refuses HQ's token an admin is warned that reminders
   await expect(page.getByText(CANT_SEND)).toHaveCount(0);
 });
 
-test("Confirm Try now works for an admin who may see the System page and for the system admin, after which the account reads Connected and the warning goes, and another member's press does nothing", async ({
+test("Confirm Try now works for the system admin, after which the account reads Connected and the admin's warning goes, and another member's press does nothing", async ({
   page,
   context,
 }, testInfo) => {
@@ -377,7 +384,7 @@ test("Confirm Try now works for an admin who may see the System page and for the
   await seedConnection("sending", false);
   await queueWaiting("calendar", 2);
   await stopped("calendar", "not-allowed");
-  const admin = await signInMember(context, { admin: true, grant: true });
+  const admin = await makeSystemAdmin();
 
   const reads = async () =>
     (
@@ -390,6 +397,7 @@ test("Confirm Try now works for an admin who may see the System page and for the
       )
     ).rowCount;
 
+  await switchTo(context, SEEDED.admin);
   await page.goto("/settings");
   await expect(said(page, "HQ can't update calendars.")).toBeVisible();
   await expect(
@@ -398,6 +406,8 @@ test("Confirm Try now works for an admin who may see the System page and for the
     ),
   ).toBeVisible();
 
+  await context.clearCookies();
+  await signInSystemAdmin(context, admin.email);
   await page.goto("/system");
   const calendar = row(page, "calendar");
   await expect(tryNow(calendar)).toBeVisible();
@@ -411,7 +421,8 @@ test("Confirm Try now works for an admin who may see the System page and for the
   expect(await reads()).toBe(before);
   expect(await stops()).toBe(1);
 
-  await switchTo(context, admin.email);
+  await context.clearCookies();
+  await signInSystemAdmin(context, admin.email);
   await page.goto("/system");
   await click(tryNow(calendar));
   await expect(
@@ -422,16 +433,18 @@ test("Confirm Try now works for an admin who may see the System page and for the
   await expect(tryNow(calendar)).toHaveCount(0);
   await shot(page, testInfo, "working-again");
   expect(await stops()).toBe(0);
+  await switchTo(context, SEEDED.admin);
   await page.goto("/settings");
   await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
   await expect(page.getByText("HQ can't update calendars.")).toHaveCount(0);
 
   await stopped("calendar", "not-allowed");
   await context.clearCookies();
-  await asSystemAdmin(page, async () => {
-    const onSystem = page.locator("#google-calendar");
-    await click(onSystem.getByRole("button", { name: "Try now" }));
-    await expect(onSystem).not.toContainText("Not working");
-    expect(await stops()).toBe(0);
-  });
+  await signInSystemAdmin(context, admin.email);
+  await page.goto("/system");
+  const again = page.locator("#google-calendar");
+  await click(again.getByRole("button", { name: "Try now" }));
+  await expect(again).not.toContainText("Not working");
+  expect(await stops()).toBe(0);
+  await removeSystemAdminRow(admin.id);
 });

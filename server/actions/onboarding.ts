@@ -8,6 +8,7 @@ import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
   accounts,
+  admins,
   invitations,
   members,
   profileAnswers,
@@ -74,10 +75,21 @@ export const acceptInvitation = defineAction({
     await membersChanged(tx, [member.id]);
     // The chapter's chats take only people with an account.
     await followChapterChats(tx);
-    await tx
+    const [accepted] = await tx
       .update(invitations)
       .set({ acceptedAt: now() })
-      .where(eq(invitations.memberId, member.id));
+      .where(eq(invitations.memberId, member.id))
+      .returning({ adminBy: invitations.adminBySystemAdmin });
+    // A system admin invited them to be an admin: joining makes them one.
+    if (accepted && accepted.adminBy !== null) {
+      await tx
+        .insert(admins)
+        .values({
+          memberId: member.id,
+          addedBySystemAdmin: accepted.adminBy || null,
+        })
+        .onConflictDoNothing();
+    }
     return { id: member.id, name: memberName(member), email: link.email };
   },
   audit: (_input, member) => ({
