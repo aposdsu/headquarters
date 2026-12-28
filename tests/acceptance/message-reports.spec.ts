@@ -459,6 +459,44 @@ test("Confirm removing a message asks first, and says so and changes nothing whe
   expect((await reportRow(report.id)).message_removed_at).toBeNull();
 });
 
+test("Confirm removing a message its sender deleted after the report opened says the sender had already deleted it, by name", async ({
+  context,
+  page,
+}) => {
+  const report = await makeReport();
+  const { firstName } = report.reported;
+  await openReport(page, context, report.id);
+  await click(button(main(page), "Remove the message"));
+  // The sender deletes it while the dialog is open.
+  const [row] = await sql<{ messages: string | { gone: string | null }[] }>(
+    "select messages from message_reports where id = $1",
+    [report.id],
+  );
+  const messages = (
+    typeof row!.messages === "string"
+      ? JSON.parse(row!.messages)
+      : row!.messages
+  ) as { gone: string | null }[];
+  messages.at(-1)!.gone = "deleted";
+  await sql("update message_reports set messages = $1 where id = $2", [
+    JSON.stringify(messages),
+    report.id,
+  ]);
+  await click(button(dialog(page), "Remove message"));
+  await expect(
+    page
+      .getByText(
+        `${firstName} had already deleted this message, so there was nothing to remove.`,
+        { exact: true },
+      )
+      .first(),
+  ).toBeVisible();
+  await expect(page.getByText("That message was already deleted.")).toHaveCount(
+    0,
+  );
+  expect((await reportRow(report.id)).message_removed_at).toBeNull();
+});
+
 test("Confirm a report whose message was removed says so and doesn't offer to remove it again", async ({
   context,
   page,

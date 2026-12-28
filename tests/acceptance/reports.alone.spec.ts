@@ -25,7 +25,7 @@ import {
   slugOf,
 } from "./reports-helpers";
 import { makeAccountType, makeMember, tag } from "./roster-helpers";
-import { needsDatabase, shot } from "./shell-helpers";
+import { click, needsDatabase, shot } from "./shell-helpers";
 
 // Who may see members' contact phone and contact email is one setting for the
 // whole chapter (Profile fields), so these tests run apart from the rest and put
@@ -270,6 +270,82 @@ test("Confirm Overview for a term with no requirements says so, with Set require
     }
     await expect(button).toHaveAttribute("href", "/requirements");
     await shot(page, testInfo, "overview-no-requirements");
+  });
+});
+
+test("Confirm Member progress with nobody owing anything says so, with Set requirements only for someone who can set them", async ({
+  context,
+  page,
+}, testInfo) => {
+  const reader = await officerWith("view-reports");
+  const setter = await officerWith("view-reports", "set-requirements");
+  const main = page.getByRole("main");
+  await inOwnTerm(async (termId, slug) => {
+    await makeRequirement(`Service ${tag()}`, "hours", [], termId);
+    for (const [officer, canSet] of [
+      [reader, false],
+      [setter, true],
+    ] as const) {
+      await context.clearCookies();
+      await signIn(context, officer.email);
+      await page.goto(`/reports/progress?term=${slug}`);
+      await expect(main).toContainText("Nobody owes a requirement this term.");
+      const link = main.getByRole("link", { name: "Set requirements" });
+      await expect(link).toHaveCount(canSet ? 1 : 0);
+      if (canSet) await expect(link).toHaveAttribute("href", "/requirements");
+    }
+    await shot(page, testInfo, "progress-nobody-owes");
+  });
+});
+
+test("Confirm Overview's percentage requirement nobody owes says Nobody owes it yet, and offers Set required amounts, opening that tab of the requirement, only to someone who can set requirements", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(
+    !switchOn("report-builder"),
+    "Overview shows only while the report builder is on",
+  );
+  const reader = await officerWith("view-reports");
+  const setter = await officerWith("view-reports", "set-requirements");
+  const main = page.getByRole("main");
+  await inOwnTerm(async (termId, slug) => {
+    const turnout = await makeRequirement(
+      `Turnout ${tag()}`,
+      "percentage",
+      [],
+      termId,
+    );
+    const row = main
+      .getByRole("region", { name: /^Requirements/ })
+      .getByRole("listitem")
+      .filter({ hasText: turnout.name });
+    for (const [officer, canSet] of [
+      [reader, false],
+      [setter, true],
+    ] as const) {
+      await context.clearCookies();
+      await signIn(context, officer.email);
+      await page.goto(`/reports?term=${slug}`);
+      await expect(row.getByText("Nobody owes it yet")).toBeVisible();
+      await expect(row).not.toContainText("Nobody owes this yet");
+      await expect(row.getByText("Set required amounts")).toHaveCount(
+        canSet ? 1 : 0,
+      );
+      const href = await row.getByRole("link").getAttribute("href");
+      if (canSet) {
+        const url = new URL(href!, "http://app.test");
+        expect(url.pathname).toBe(`/requirements/${turnout.id}`);
+        expect(url.searchParams.get("tab")).toBe("required-amounts");
+      } else {
+        expect(href).toContain("/reports/progress");
+      }
+    }
+    await shot(page, testInfo, "overview-nobody-owes-it");
+    await click(row.getByRole("link"));
+    await expect(page).toHaveURL(
+      new RegExp(`/requirements/${turnout.id}\\?.*tab=required-amounts`),
+    );
   });
 });
 
