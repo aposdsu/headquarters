@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { EntryDetails, EntryPanel } from "@/components/log/entry-panel";
 import {
@@ -259,13 +259,17 @@ export function AuditView({
     });
   };
 
+  // One save at a time, in the order chosen, so the last choice is the one kept.
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
   const changeView = (next: typeof view) => {
     setView(next);
-    void saveAuditView({
-      rowHeight: next.rowHeight,
-      group: next.group,
-      columns: next.columns,
-    });
+    saving.current = saving.current.then(() =>
+      saveAuditView({
+        rowHeight: next.rowHeight,
+        group: next.group,
+        columns: next.columns,
+      }),
+    );
     if (next.group !== view.group) go({ group: next.group, page: "" });
   };
 
@@ -483,7 +487,11 @@ export function AuditView({
         </div>
       )}
 
-      <div aria-busy={pending}>
+      <div
+        aria-busy={pending}
+        // The open entry stands beside the list, which stays usable.
+        className={cn(openEntry && wide && "md:mr-[480px]")}
+      >
         {!empty && (
           <p className={cn("mb-2 text-fg-muted tabular-nums", TYPE.small)}>
             {narrowed ? (

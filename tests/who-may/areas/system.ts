@@ -223,6 +223,9 @@ export default {
     },
     saysYes: (answer) => answer === "threw",
   }),
+  "/system/files/actions.saveRowsPerPage": systemAdmin(() => 100, {
+    saysYes: (answer) => answer === true,
+  }),
   "/system/files/actions.deleteFiles": systemAdmin(
     () => ({
       fileIds: [],

@@ -27,6 +27,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /system/error-check/actions.throwInAction | System admin |
 | /system/feature-switches/actions.save | The system admin, and an admin they let change feature switches |
 | /system/files/actions.deleteFiles | System admin |
+| /system/files/actions.saveRowsPerPage | System admin |
 | /system/set-up/[token]/actions.setUp | Whoever has the link a system admin passed on; no sign-in |
 | /system/settings/actions.saveAdvisor | System admin |
 | /system/settings/actions.saveAlert | System admin |
@@ -122,6 +123,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | announcements.postAnnouncement | Post announcements |
 | announcements.postScheduledAnnouncementNow | Post announcements, an executive-board one only for its poster, the executive board and admins |
 | announcements.updateAnnouncement | Post announcements, an executive-board one only for its poster, the executive board and admins |
+| audit-download.downloadAuditLog | See the audit log, See the audit log |
 | blog.addBlogCategory | Publish blog posts |
 | blog.addBlogComment | Whoever is signed in, on a published post |
 | blog.approveBlogPost | Publish blog posts |

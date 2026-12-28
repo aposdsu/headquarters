@@ -66,6 +66,8 @@ A member's own display choices are small and many: `officer_table_views`, `membe
 
 `member_preferences` (`member_id` → members cascade, `name` text, `value` jsonb, primary key (`member_id`, `name`)), with each `name` and its zod schema listed in `server/preferences.ts`. Saving one is the action `preferences.save` in `server/actions/preferences.ts` (permission `any-member`), which validates the value against its name's schema and saves it for the signed-in member only. Reading one is `getPreference(db, actor, name)` in `server/preferences.ts`: the member's own value, or the entry's default when they have no row. Existing tables stay; the next ticket that touches one may move it.
 
+`system_admin_preferences` (`system_admin_id` → system_admins cascade, `name` text, `value` jsonb, primary key (`system_admin_id`, `name`)) is the same for system admins, who aren't members, with each `name` and its schema in `server/system-admin-preferences.ts`. A table's rows per page and a log's View (`server/table-preferences.ts`) are kept in one of the two, so they follow the person to another computer.
+
 ### H. Chapter settings
 
 `chapter_settings` is a key/value table: a key with no row has its default. Identity settings (`name`, `timeZone`, `color`, ...) are typed in `server/chapter-settings.ts`; other features keep their own keys (the menu, check-in settings, alert and upload settings, two-step settings). New chapter-wide settings are new keys here, not new single-row tables: the "so far" view (#98) and waiting-list hold hours (#110) are keys. (`late_fee_settings`, landing, is a single-row table; see conflict 9.)
