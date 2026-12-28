@@ -36,7 +36,9 @@ describe("the pages to read", () => {
 
   it("reads lines of 'name | address', skipping blanks", () => {
     expect(
-      parsePages("Zoom | https://zoom.us/\n\n  Doc|https://docs.google.com/d/1 \n"),
+      parsePages(
+        "Zoom | https://zoom.us/\n\n  Doc|https://docs.google.com/d/1 \n",
+      ),
     ).toEqual([
       { name: "Zoom", url: "https://zoom.us/" },
       { name: "Doc", url: "https://docs.google.com/d/1" },
@@ -49,7 +51,9 @@ describe("the pages to read", () => {
   });
 
   it("refuses the same address twice, so no site is read twice", () => {
-    expect(() => parsePages("A | https://a.test/\nB | https://a.test/")).toThrow();
+    expect(() =>
+      parsePages("A | https://a.test/\nB | https://a.test/"),
+    ).toThrow();
   });
 });
 
@@ -70,9 +74,17 @@ describe("the CF-Worker value", () => {
 describe("the table", () => {
   it("says what each page gave, and never anything else", () => {
     const table = tableOf([
-      { name: "Zoom", url: "https://zoom.us/", card: { site: "zoom.us", title: "Zoom | A", video: false } },
+      {
+        name: "Zoom",
+        url: "https://zoom.us/",
+        card: { site: "zoom.us", title: "Zoom | A", video: false },
+      },
       { name: "Docs", url: "https://docs.google.com/d/1", card: null },
-      { name: "Maps", url: "https://maps.test/", failed: "no answer in 15 seconds" },
+      {
+        name: "Maps",
+        url: "https://maps.test/",
+        failed: "no answer in 15 seconds",
+      },
     ]);
     expect(table).toContain("| Zoom |");
     expect(table).toContain("Zoom \\| A");

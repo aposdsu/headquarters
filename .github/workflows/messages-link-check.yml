@@ -1,0 +1,59 @@
+name: messages-link-check
+
+# Reads real websites through the previews' copy of the messages service, one
+# read for each, and writes what each gave into the run's summary: whether it
+# made a card, and what header Cloudflare sends the other site. Only started by
+# hand (Actions > messages-link-check > Run workflow), and only on main. It
+# never uses the live copy: the script refuses any address but the previews'.
+#
+# Each read counts against the chapter's free daily allowance, so the list stays
+# short. Nothing is changed: no feature switch, no chat, only one made-up member
+# in the previews' copy.
+
+on:
+  workflow_dispatch:
+    inputs:
+      pages:
+        description: 'Pages to read, one per line as "name | https://address". Empty: the nine the script lists.'
+        type: string
+        required: false
+      echo:
+        description: 'An address of a page whose title shows the headers it was asked with, to read once more for the CF-Worker value'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: messages-link-check
+  cancel-in-progress: false
+
+jobs:
+  link-check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # Only main can use it, and it holds the previews' secret.
+    environment: messages-live
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+
+      - name: Read the pages
+        env:
+          MESSAGES_URL: https://app-messages-dev.aposdsu.workers.dev
+          MESSAGES_SECRET_DEV: ${{ secrets.MESSAGES_SECRET_DEV }}
+          PAGES: ${{ inputs.pages }}
+          ECHO_PAGE: ${{ inputs.echo }}
+        run: node scripts/messages-link-check.ts
