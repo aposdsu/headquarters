@@ -18,7 +18,7 @@ import {
   makeSystemAdmin,
   removeSystemAdminRow,
   setBackups,
-  signInMember,
+  signInAsSystemAdmin,
   test,
   withDefaultNameAndLogo,
   withoutAdmins,
@@ -36,7 +36,7 @@ const box = (page: Page, title: string) =>
     has: page.getByRole("heading", { level: 2, name: title, exact: true }),
   });
 
-test("Confirm disconnected Google accounts show when access ended and what's waiting, and tell an admin who can fix it", async ({
+test("Confirm disconnected Google accounts show the system admin when access ended and what's waiting", async ({
   page,
   context,
   shared,
@@ -47,7 +47,7 @@ test("Confirm disconnected Google accounts show when access ended and what's wai
   await seedConnection("calendar", true);
   await queueWaiting("sending", 3);
   await queueWaiting("calendar", 2);
-  await signInMember(context, { admin: true, grant: true });
+  await signInAsSystemAdmin(context);
   await page.goto("/system");
 
   const google = box(page, "Google accounts");
@@ -60,7 +60,7 @@ test("Confirm disconnected Google accounts show when access ended and what's wai
       /3 emails, 2 calendar changes · oldest from \w{3} \d{1,2}, \d{1,2}:\d\d [AP]M/,
     ),
   ).toBeVisible();
-  await expect(google.getByText("The system admin can fix it.")).toHaveCount(2);
+  await expect(google.getByText("The system admin can fix it.")).toHaveCount(0);
   await expect(google.getByText(/pnpm google-account/)).toHaveCount(0);
   await expect(google.getByRole("link")).toHaveCount(0);
   for (const name of [
@@ -91,7 +91,7 @@ test("Confirm the System page says an account without a permission the app asks 
     [stop, Date.now()],
   );
   try {
-    await signInMember(context, { admin: true, grant: true });
+    await signInAsSystemAdmin(context);
     await page.goto("/system");
 
     await expect(
@@ -121,7 +121,7 @@ test("Confirm a device that turned push on with another key is counted in what n
   const publicKey = Buffer.concat([Buffer.from([4]), randomBytes(64)]).toString(
     "base64url",
   );
-  await signInMember(context, { admin: true, grant: true });
+  await signInAsSystemAdmin(context);
   // Other tests may have left devices with another key, which the page counts
   // too, so count those first. The app's key is read from what Notification
   // settings hands the browser.
@@ -159,11 +159,6 @@ test("Confirm a device that turned push on with another key is counted in what n
     // "Not working" while no device at all uses the app's key, "Off" once one
     // does, and other tests may have left devices behind.
     await expect(push.getByText(/^(Off|Not working)$/)).toBeVisible();
-    await expect(
-      push.getByText(
-        "If that was on purpose, each member turns push on again in Settings, under Notifications. If not, ask the system admin to open this page.",
-      ),
-    ).toBeVisible();
     await checkAccessibility(page);
     await shot(page, testInfo, "push-on-another-key");
   } finally {

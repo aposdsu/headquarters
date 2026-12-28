@@ -18,6 +18,7 @@ import {
   makeSystemAdmin,
   removeSystemAdminRow,
   signInSystemAdmin,
+  withAdmin,
 } from "./system-page-helpers";
 import { signIn } from "../support/auth";
 
@@ -34,16 +35,17 @@ const ADD_BUTTON = "Add a system admin";
 const ADD_SUBMIT = "Add system admin";
 const ADD_ADMIN = "Add an admin";
 const COPY_LINK = "Copy setup link";
-const LINK_HEADING = "Send them their setup link";
+const LINK_HEADING = "Setup link";
 const LINK_LINE =
   /It works once, until .+\. This is the only time it's shown: if it's lost, make a new one from their row\./;
 const ADD_WORDS =
-  "They'll be able to see the app's usage, turn features on and off, and change its settings and admins. You'll get a setup link to send them yourself.";
+  "They can turn features on and off, change every setting, and add or remove admins and system admins, you included. You get a setup link to send them yourself. Every system admin gets an email about it.";
 const ALREADY = "That's already a system admin.";
 const ADMINS_LINE =
-  "Admins are members who can change every permission in the chapter: who runs events, who sees money, who manages members. They don't need a position, and the role has no term.";
+  "Admins run the chapter: they can change every member's permissions, with or without a position, until the role is removed. People who look after the app itself are on System admins.";
 const SYSTEM_ADMINS_LINE =
-  "System admins look after the app itself: its usage, feature switches and settings. They have their own sign-in and aren't members of the chapter.";
+  "System admins look after the app itself: its limits, features and settings. They sign in separately and aren't members of the chapter. People who run the chapter are on Admins. Keep at least two, so one can let the other back in.";
+const INVITE_LINK = "Invite someone who isn't a member yet";
 const SET_PASSWORD_HEADING = "Set up your account";
 const SET_PASSWORD_BUTTON = "Set up account";
 const EXPIRED =
@@ -756,7 +758,7 @@ test("Confirm Admins and System admins are one page with different people: the s
   }
 });
 
-test("Confirm the two search fields on Admins say Find an admin by name, and the only Add an admin on the page is the main button", async ({
+test("Confirm Admins has one Add an admin and none of the boxes that gave admins System page access or feature switches", async ({
   page,
   context,
 }, testInfo) => {
@@ -764,23 +766,126 @@ test("Confirm the two search fields on Admins say Find an admin by name, and the
   try {
     await signInSystemAdmin(context, me.email);
     await page.goto(ADMINS);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Admins" }),
+    ).toBeVisible();
     for (const title of [
       "Who else can see the System page",
       "Who else can change feature switches",
-    ]) {
+    ])
       await expect(
-        boxTitled(page, title).getByRole("combobox", {
-          name: "Find an admin by name",
-        }),
-      ).toBeVisible();
-    }
-    await expect(page.getByRole("combobox", { name: ADD_ADMIN })).toHaveCount(
-      0,
-    );
+        page.getByRole("heading", { level: 2, name: title }),
+      ).toHaveCount(0);
+    await expect(
+      page.getByRole("combobox", { name: "Find an admin by name" }),
+    ).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: ADD_ADMIN, exact: true }),
     ).toHaveCount(1);
-    await shot(page, testInfo, "admins-search-fields");
+    await shot(page, testInfo, "admins-without-extra-access");
+  } finally {
+    await removeSystemAdminRow(me.id);
+  }
+});
+
+test("Confirm Admins opens with its title, a line with a link to System admins, Add an admin as the main button, the box with its count, and rows that say since when and have a menu in the order the design gives", async ({
+  page,
+  context,
+}, testInfo) => {
+  test.setTimeout(60_000);
+  const me = await makeSystemAdmin();
+  try {
+    await signInSystemAdmin(context, me.email);
+    await withAdmin({ twoStep: true }, async (admin) => {
+      await page.goto(ADMINS);
+      const main = page.getByRole("main");
+      await expect(
+        main.getByRole("heading", { level: 1, name: "Admins" }),
+      ).toBeVisible();
+      await expect(main.getByText(ADMINS_LINE, { exact: true })).toBeVisible();
+      await expect(
+        main.getByRole("link", { name: "System admins", exact: true }),
+      ).toHaveAttribute("href", PAGE);
+      await expect(
+        main.getByRole("button", { name: ADD_ADMIN, exact: true }),
+      ).toBeVisible();
+
+      const section = boxTitled(page, /^Admins$/);
+      await expect(section).toBeVisible();
+      await expect(
+        section.getByRole("heading", { level: 2, name: /^Admins$/ }),
+      ).toBeVisible();
+      const count = await section.getByRole("listitem").count();
+      expect(count, "a row for each admin").toBeGreaterThanOrEqual(2);
+      const row = section.getByRole("listitem").filter({ hasText: admin.name });
+      await expect(row).toContainText(/Admin since \w{3} \d{1,2}, \d{4}/);
+
+      await click(page.getByRole("button", { name: `More for ${admin.name}` }));
+      const menu = page.locator('[role="menu"][data-state="open"]');
+      await expect(menu).toBeVisible();
+      expect(
+        (await menu.getByRole("menuitem").allInnerTexts()).map((n) => n.trim()),
+      ).toEqual([
+        "Force password reset…",
+        "Reset two-step sign-in…",
+        "Remove admin role…",
+      ]);
+      await shot(page, testInfo, "admins-row-menu");
+    });
+  } finally {
+    await removeSystemAdminRow(me.id);
+  }
+});
+
+test("Confirm Add an admin offers a member to pick or Invite someone who isn't a member yet, which swaps the dialog for Invite an admin with first name, last name and email and says what the invitation does", async ({
+  page,
+  context,
+}, testInfo) => {
+  const me = await makeSystemAdmin();
+  try {
+    await signInSystemAdmin(context, me.email);
+    await page.goto(ADMINS);
+    await click(page.getByRole("button", { name: ADD_ADMIN, exact: true }));
+    const dialog = page.getByRole("dialog");
+    await expect(
+      dialog.getByRole("heading", { name: ADD_ADMIN }),
+    ).toBeVisible();
+    await expect(dialog.getByRole("combobox", { name: "Member" })).toBeVisible();
+    await expect(dialog.getByText("Only members can be admins.")).toBeVisible();
+    await expect(
+      dialog.getByText(
+        "Admins can change every permission in the chapter until you or another admin remove the role.",
+      ),
+    ).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Add admin" })).toBeVisible();
+    await shot(page, testInfo, "add-an-admin-dialog");
+
+    const invite = dialog
+      .getByRole("link", { name: INVITE_LINK })
+      .or(dialog.getByRole("button", { name: INVITE_LINK }));
+    await click(invite);
+    await expect(
+      dialog.getByRole("heading", { name: "Invite an admin" }),
+    ).toBeVisible();
+    await expect(dialog.getByLabel("First name")).toBeVisible();
+    await expect(dialog.getByLabel("Last name")).toBeVisible();
+    await expect(dialog.getByLabel("Email")).toBeVisible();
+    await expect(dialog.getByRole("combobox", { name: "Member" })).toHaveCount(0);
+    await expect(
+      dialog.getByText(
+        "They get an email to join the chapter. Once they've set up their account, they're a member and an admin.",
+      ),
+    ).toBeVisible();
+    await shot(page, testInfo, "invite-an-admin-dialog");
+
+    await click(dialog.getByRole("button", { name: "Send invitation" }));
+    await expect(dialog.getByText("Enter their first name.")).toBeVisible();
+    await expect(dialog.getByText("Enter their last name.")).toBeVisible();
+    await expect(
+      dialog.getByText("Enter an email address, like name@example.com."),
+    ).toBeVisible();
+    await click(dialog.getByRole("button", { name: "Cancel" }));
+    await expect(dialog).toBeHidden();
   } finally {
     await removeSystemAdminRow(me.id);
   }

@@ -115,18 +115,20 @@ type Pool = {
 /** A test that owns the fake Neon and the backups table until it ends. */
 // The Admins tab's tests expect the seeded admin to be the only one, and hold
 // this lock for that. A test here that adds an admin holds it too, and takes
-// its admin and grant rows away when it ends.
+// its admin rows away when it ends. System admins made with
+// `signInAsSystemAdmin` are taken away then as well.
 const ADMINS_LOCK = 40_000_078;
 let adminsLock: Awaited<ReturnType<typeof takeLock>> | null = null;
 let madeAdmins: string[] = [];
+let madeSystemAdmins: string[] = [];
 
 async function putAdminsBack() {
+  for (const id of madeSystemAdmins) await removeSystemAdminRow(id);
+  madeSystemAdmins = [];
   if (!adminsLock) return;
   const { $client } = getDb();
-  for (const id of madeAdmins) {
-    await $client.query("delete from system_grants where member_id = $1", [id]);
+  for (const id of madeAdmins)
     await $client.query("delete from admins where member_id = $1", [id]);
-  }
   madeAdmins = [];
   await adminsLock.release();
   adminsLock = null;
@@ -198,27 +200,25 @@ const systemTest = base.extend<{ shared: void; tidy: void }>({
 // this page reports, so no test here runs while one of them does.
 export const test = mergeTests(googleTest, systemTest);
 
-/** A chapter member with a sign-in, signed in on this browser. */
+/**
+ * A chapter member with a sign-in, signed in on this browser. `admin` gives
+ * them the admin role; `formerAdmin` gives it and takes it away again.
+ */
 export async function signInMember(
   context: BrowserContext,
-  opts: { admin?: boolean; grant?: boolean | "removed-admin" },
+  opts: { admin?: boolean; formerAdmin?: boolean },
 ) {
   const m = await makeMember({
     lastName: `System${randomUUID().slice(0, 6)}`,
     signIn: true,
   });
   const { $client } = getDb();
-  if (opts.admin || opts.grant === "removed-admin") {
+  if (opts.admin || opts.formerAdmin) {
     adminsLock ??= await takeLock(ADMINS_LOCK);
     madeAdmins.push(m.id);
     await $client.query("insert into admins (member_id) values ($1)", [m.id]);
   }
-  if (opts.grant)
-    await $client.query(
-      "insert into system_grants (member_id, permission) values ($1, 'see-the-system-page')",
-      [m.id],
-    );
-  if (opts.grant === "removed-admin")
+  if (opts.formerAdmin)
     await $client.query("delete from admins where member_id = $1", [m.id]);
   await signIn(context, m.email);
   return m;
@@ -290,6 +290,21 @@ export async function signInSystemAdmin(
   email: string,
 ) {
   await context.addCookies(await systemSessionCookies(getDb(), email));
+}
+
+/**
+ * Makes a system admin of the test's own and signs this browser in as them,
+ * for a test that opens its own pages. They are taken away when the test ends
+ * (a test that uses this file's `test`).
+ */
+export async function signInAsSystemAdmin(
+  context: BrowserContext,
+  opts: SystemAdminOptions = {},
+) {
+  const admin = await makeSystemAdmin(undefined, opts);
+  madeSystemAdmins.push(admin.id);
+  await signInSystemAdmin(context, admin.email);
+  return admin;
 }
 
 /**
@@ -385,5 +400,45 @@ export async function atPhoneWidth<T>(
     return await read();
   } finally {
     if (before) await page.setViewportSize(before);
+  }
+}
+
+/**
+ * Runs `body` with a new admin member who has the admin role and, when asked,
+ * two-step sign-in set up. Holds the lock the Admins tab's tests hold while the
+ * admin exists, and takes the admin away afterwards, failed or not.
+ */
+export async function withAdmin(
+  opts: { twoStep?: boolean },
+  body: (admin: {
+    id: string;
+    email: string;
+    lastName: string;
+    name: string;
+  }) => Promise<void>,
+) {
+  const lock = await takeLock(ADMINS_LOCK);
+  const { $client } = getDb();
+  const m = await makeMember({
+    lastName: `Admin${randomUUID().slice(0, 6)}`,
+    signIn: true,
+  });
+  try {
+    await $client.query("insert into admins (member_id) values ($1)", [m.id]);
+    if (opts.twoStep)
+      await $client.query(
+        `update "user" set two_factor_enabled = true
+          where id = (select account_id from members where id = $1)`,
+        [m.id],
+      );
+    await body({
+      id: m.id,
+      email: m.email,
+      lastName: m.lastName,
+      name: `Pat ${m.lastName}`,
+    });
+  } finally {
+    await $client.query("delete from admins where member_id = $1", [m.id]);
+    await lock.release();
   }
 }

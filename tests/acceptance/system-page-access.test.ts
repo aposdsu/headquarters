@@ -6,17 +6,15 @@
 //
 //   requireSystemPage(path)  async; a page calls it first, before any read,
 //       with its own route path (dynamic segments as in the folder name, e.g.
-//       "/system/feature-switches/[name]"). Resolves "system-admin" or
-//       "member"; anyone else gets notFound().
+//       "/system/feature-switches/[name]"). Resolves "system-admin"; anyone
+//       else gets notFound().
 //   systemPageAccess(db, path, visit)  the pure decision behind it. `visit` is
-//       what systemAdminVisit returns. Resolves "system-admin" | "member" |
-//       "not-found". The system admin ("ready") may open every path. A
-//       "member" visit is allowed on "/system" with the "see the System page"
-//       grant, and on "/system/feature-switches" and
-//       "/system/feature-switches/[name]" with the "change feature switches"
-//       grant, and only while the member is still an admin. Anything else,
-//       including a system admin who hasn't finished two-step ("setup") or is
-//       "signed-out", is "not-found".
+//       what systemAdminVisit returns. Resolves "system-admin" or
+//       "not-found". The system admin ("ready") may open every path. Anyone
+//       else is "not-found": a member, an admin, a former admin, and a system
+//       admin who hasn't finished two-step ("setup") or is "signed-out".
+//       Only system admins open the system admin area; nothing a member holds
+//       opens any of it.
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { eq } from "drizzle-orm";
@@ -94,10 +92,6 @@ const PATHS = [
   "/system/settings/uploads",
   "/system/files",
 ];
-const SWITCHES = [
-  "/system/feature-switches",
-  "/system/feature-switches/[name]",
-];
 
 async function world() {
   const { createTestDb } = await load("@root/tests/support/db.ts");
@@ -107,11 +101,7 @@ async function world() {
   open.push(t);
   const db = t.db;
   let n = 0;
-  const member = async (opts: {
-    admin?: boolean;
-    grants?: string[];
-    removedAdmin?: boolean;
-  }) => {
+  const member = async (opts: { admin?: boolean; removedAdmin?: boolean }) => {
     n++;
     const [m] = await db
       .insert(s.members)
@@ -123,8 +113,6 @@ async function world() {
       .returning();
     if (opts.admin || opts.removedAdmin)
       await db.insert(s.admins).values({ memberId: m.id });
-    for (const permission of opts.grants ?? [])
-      await db.insert(s.systemGrants).values({ memberId: m.id, permission });
     if (opts.removedAdmin)
       await db.delete(s.admins).where(eq(s.admins.memberId, m.id));
     return { status: "member", memberId: m.id as string };
@@ -150,44 +138,14 @@ describe("the decision behind requireSystemPage", () => {
         );
   });
 
-  it("Confirm a member with no grant gets not found on every system page", async () => {
+  it("Confirm a member, an admin and a former admin get not found on every system page", async () => {
     const { db, access, member } = await world();
-    const visit = await member({ admin: true });
-    for (const path of PATHS)
-      expect(await access.systemPageAccess(db, path, visit)).toBe("not-found");
-  });
-
-  it("Confirm 'see the System page' opens /system and nothing else", async () => {
-    const { db, access, member } = await world();
-    const visit = await member({
-      admin: true,
-      grants: ["see-the-system-page"],
-    });
-    for (const path of PATHS)
-      expect(await access.systemPageAccess(db, path, visit)).toBe(
-        path === "/system" ? "member" : "not-found",
-      );
-  });
-
-  it("Confirm 'change feature switches' opens the two feature switch pages and nothing else", async () => {
-    const { db, access, member } = await world();
-    const visit = await member({
-      admin: true,
-      grants: ["change-feature-switches"],
-    });
-    for (const path of PATHS)
-      expect(await access.systemPageAccess(db, path, visit)).toBe(
-        SWITCHES.includes(path) ? "member" : "not-found",
-      );
-  });
-
-  it("Confirm a member whose admin role was taken away gets not found even with grants left", async () => {
-    const { db, access, member } = await world();
-    const visit = await member({
-      removedAdmin: true,
-      grants: ["see-the-system-page", "change-feature-switches"],
-    });
-    for (const path of PATHS)
-      expect(await access.systemPageAccess(db, path, visit)).toBe("not-found");
+    for (const who of [{}, { admin: true }, { removedAdmin: true }]) {
+      const visit = await member(who);
+      for (const path of PATHS)
+        expect(await access.systemPageAccess(db, path, visit)).toBe(
+          "not-found",
+        );
+    }
   });
 });

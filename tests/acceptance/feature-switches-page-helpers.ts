@@ -5,7 +5,7 @@
 // lets go. The e2e servers force every switch on, so changing a row never
 // hides another test's pages.
 import { randomUUID } from "node:crypto";
-import type { BrowserContext, Page } from "@playwright/test";
+import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { eq, inArray } from "drizzle-orm";
 import pg from "pg";
 import { getDb } from "../../server/db/index.ts";
@@ -18,10 +18,10 @@ import {
   terms,
 } from "../../server/db/schema.ts";
 import { FEATURES } from "../../server/features/list.ts";
-import { signIn } from "../support/auth";
 import { expect, test as base } from "../support/test";
 import { makeMember, tag } from "./roster-helpers";
 import { click, isPhone } from "./shell-helpers";
+import { makeSystemAdmin, removeSystemAdminRow, signInSystemAdmin } from "./system-page-helpers";
 
 const SWITCH_LOCK = 40_000_140;
 // Shared with the other specs that add admins: some expect the seeded admin to
@@ -40,6 +40,7 @@ const query = (sql: string, params: unknown[] = []) =>
 
 let adminsLock: Awaited<ReturnType<typeof takeLock>> | null = null;
 let madeAdmins: string[] = [];
+let madeSystemAdmins: string[] = [];
 let madePositions: string[] = [];
 let madeTerms: string[] = [];
 
@@ -59,11 +60,11 @@ async function tidyUp() {
     await db.delete(terms).where(inArray(terms.id, madeTerms));
     madeTerms = [];
   }
+  for (const id of madeSystemAdmins) await removeSystemAdminRow(id);
+  madeSystemAdmins = [];
   if (!adminsLock) return;
-  for (const id of madeAdmins) {
-    await query("delete from system_grants where member_id = $1", [id]);
+  for (const id of madeAdmins)
     await query("delete from admins where member_id = $1", [id]);
-  }
   madeAdmins = [];
   await adminsLock.release();
   adminsLock = null;
@@ -151,22 +152,13 @@ export async function newPerson(opts: { admin?: boolean } = {}) {
   return { ...m, name: `Pat ${m.lastName}` };
 }
 
-/** Signs in a new admin the system admin gave "Change feature switches". */
+/** Signs this browser in as a new system admin, the only people who change switches. */
 export async function signInSwitchAdmin(context: BrowserContext) {
-  const m = await newPerson({ admin: true });
-  await query(
-    "insert into system_grants (member_id, permission) values ($1, 'change-feature-switches')",
-    [m.id],
-  );
-  await signIn(context, m.email);
-  return m;
+  const admin = await makeSystemAdmin();
+  madeSystemAdmins.push(admin.id);
+  await signInSystemAdmin(context, admin.email);
+  return admin;
 }
-
-export const dropSwitchGrant = (memberId: string) =>
-  query(
-    "delete from system_grants where member_id = $1 and permission = 'change-feature-switches'",
-    [memberId],
-  );
 
 /** A new position in a group, held today by a new member. */
 export async function makeHolder(groupId: string, title: string) {
@@ -302,24 +294,86 @@ export const announcements = (page: Page) =>
 export const selectedCount = (page: Page, words: string | RegExp) =>
   page.getByText(words).and(page.locator(":not([aria-live])"));
 
-export const bulkBar = (page: Page) =>
-  page
-    .getByRole("button", { name: "Turn on for everyone" })
-    .locator("xpath=..");
+export type Choice = "Off" | "Some people" | "Everyone";
 
-/** Ticks the features and presses a button of the bulk bar. */
-export async function bulk(
-  page: Page,
-  labels: string[],
-  button: "Turn on for everyone" | "Turn off",
-) {
+/**
+ * Ticks the features and gives them one of the three choices: in the column
+ * that takes the ticked features' place on a computer, in the dialog that
+ * "Change visibility" opens on a phone. The choices are the same ones a single
+ * feature has.
+ */
+export async function bulk(page: Page, labels: string[], choice: Choice) {
+  // Ticks stay after a choice, so start from none: the choice is for these.
+  const clear = page.getByRole("checkbox", { name: "Clear selection" });
+  if (await clear.isVisible()) await click(clear);
   for (const label of labels) await click(selectBox(page, label));
-  await click(page.getByRole("button", { name: button, exact: true }));
+  if (isPhone(page)) {
+    await click(
+      page.getByRole("button", { name: "Change visibility", exact: true }),
+    );
+    await click(radio(page, choice));
+    await click(
+      page.getByRole("dialog").getByRole("button", { name: "Done", exact: true }),
+    );
+  } else {
+    await click(radio(page, choice));
+  }
 }
 
-/** The Save button of the column (desktop) or the bar (phones and tablets). */
+/** The sticky bar that counts what isn't saved, with Cancel and Save. */
+export const saveBar = (page: Page) =>
+  page
+    .getByRole("button", { name: /^Save (\d+ changes?|change)$/ })
+    .locator("xpath=ancestor::*[.//button[normalize-space()='Cancel']][1]");
+
+/** The Save button of the sticky bar, on every size. */
 export const saveButton = (page: Page) =>
-  page.getByRole("button", { name: /^Save (\d+ changes|change)$/ });
+  page.getByRole("button", { name: /^Save (\d+ changes?|change)$/ });
+
+/** Everything a screen reader gets with a row: its text and the labels inside it. */
+export const readOut = (row: Locator) =>
+  row.evaluate((el) =>
+    [el, ...el.querySelectorAll("*")]
+      .flatMap((node) => [
+        node.getAttribute("aria-label") ?? "",
+        node.children.length === 0 ? (node.textContent ?? "") : "",
+      ])
+      .join(" | "),
+  );
+
+/**
+ * The row says, with its new value, that it isn't saved and what it was:
+ * "Blog, Everyone, not saved, was Off". The words are what a screen reader
+ * hears, since the mark itself is only a bar down the row's edge.
+ */
+export async function expectUnsaved(row: Locator, now: string, was: string) {
+  await expect
+    .poll(() => readOut(row), { message: "the row's words" })
+    .toMatch(new RegExp(`${now}, not saved, was ${was}`));
+}
+
+/** The row carries no word about unsaved changes. */
+export async function expectNotUnsaved(row: Locator) {
+  await expect
+    .poll(() => readOut(row), { message: "the row's words" })
+    .not.toMatch(/not saved/i);
+}
+
+/**
+ * What the leftmost 3px of a row look like, as pixels. A row with an unsaved
+ * change has a bar there and one without doesn't, so the two differ.
+ */
+export async function edgeOf(page: Page, row: Locator) {
+  const box = (await row.boundingBox())!;
+  return page.screenshot({
+    clip: {
+      x: Math.max(box.x, 0),
+      y: box.y + 2,
+      width: 3,
+      height: Math.max(box.height - 4, 1),
+    },
+  });
+}
 
 /** Presses Save and returns the question. */
 export async function askToSave(page: Page) {
@@ -336,7 +390,9 @@ export async function askToSave(page: Page) {
 /** Confirms the question and waits for it to close. */
 export async function confirmSave(page: Page) {
   const ask = dialog(page);
-  await click(ask.getByRole("button", { name: /^Save (\d+ changes|change)$/ }));
+  await click(
+    ask.getByRole("button", { name: /^Save (\d+ changes?|change)$/ }),
+  );
   await expect(ask).toBeHidden();
 }
 

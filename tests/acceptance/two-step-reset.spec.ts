@@ -312,7 +312,7 @@ test("Confirm both are disabled too for someone who can change permissions witho
   });
 });
 
-test("Confirm the system admin resets two-step sign-in for someone who can change permissions without being an admin, listed under Others once they've set it up", async ({
+test("Confirm the system admin resets two-step sign-in for someone who can change permissions without being an admin, listed under Permission managers once they've set it up", async ({
   page,
   browser,
 }, testInfo) => {
@@ -330,20 +330,18 @@ test("Confirm the system admin resets two-step sign-in for someone who can chang
           .getByRole("button", { name: ITEM });
       await page.goto("/system/admins");
       await expect(
-        main.getByRole("heading", {
-          name: "Others who can change permissions",
-        }),
+        main.getByRole("heading", { name: "Permission managers" }),
       ).toBeVisible();
       await expect(
         main.getByText(
-          "They aren't admins, but a role or position lets them change permissions, so only a system admin can reset their two-step sign-in.",
+          "They aren't admins, but their position lets them change permissions. Admins can't reset two-step sign-in for them, so you do it here.",
         ),
       ).toBeVisible();
       await expect(main.getByText(notSetUp.name)).toHaveCount(0);
       await expect(
         main.getByRole("button", { name: `More for ${target.name}` }),
       ).toHaveCount(0);
-      await shot(page, testInfo, "others-who-can-change-permissions");
+      await shot(page, testInfo, "permission-managers");
 
       await click(resetFor(target.name));
       const dialog = await expectResetDialog(page, target.name, "Pat");

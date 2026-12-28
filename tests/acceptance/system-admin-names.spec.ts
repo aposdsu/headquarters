@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import { admins, systemAdmins, systemGrants } from "../../server/db/schema.ts";
+import { admins, systemAdmins } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
 import { makeMember } from "./roster-helpers";
@@ -337,9 +337,6 @@ test("Confirm an admin a system admin added says Added by their name and system 
     await click(page.getByRole("tab", { name: /^Admins/ }));
     await expect(rowFor(page, person.lastName)).toContainText(addedLower);
   } finally {
-    await getDb()
-      .delete(systemGrants)
-      .where(eq(systemGrants.memberId, person.id));
     await getDb().delete(admins).where(eq(admins.memberId, person.id));
     await removeSystemAdminRow(me.id);
     await lock.query("select pg_advisory_unlock($1)", [ADMINS_LOCK]);

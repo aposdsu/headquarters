@@ -372,10 +372,6 @@ export async function makeAdminMember() {
     accountId: account!.id,
     release: async () => {
       try {
-        await getDb().$client.query(
-          "delete from system_grants where member_id = $1",
-          [member.id],
-        );
         await getDb().delete(admins).where(eq(admins.memberId, member.id));
       } finally {
         await lock.end();

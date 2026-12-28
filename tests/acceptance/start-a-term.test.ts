@@ -1315,29 +1315,6 @@ describe("Turning the switch on", () => {
     expect(await w.switchState()).toBe("everyone");
   });
 
-  it("Confirm an admin who may change switches is asked the same", async () => {
-    const w = await emptyFall();
-    await w.insert(w.s.systemGrants, {
-      memberId: w.admin.id,
-      permission: "change-feature-switches",
-    });
-    const { saveSwitch } = await load(
-      "@root/server/actions/feature-switches.ts",
-    );
-    const input = { name: "start-a-term", state: "everyone" };
-    const without = await saveSwitch(w.db, w.actor, input);
-    expect(without.ok).toBe(false);
-    expect(without.fieldErrors?.terms).toBeTruthy();
-    await w.ok(
-      saveSwitch(w.db, w.actor, {
-        ...input,
-        terms: w.agreed(await w.shown()),
-      }),
-    );
-    expect(await w.switchState()).toBe("everyone");
-    await w.expectToCarry(w.fall);
-  });
-
   it("Confirm with no term to tick, it's turned on without an answer", async () => {
     const underWay = await world({ state: "off" });
     await underWay.ok(underWay.saveSwitch({ state: "everyone" }));
