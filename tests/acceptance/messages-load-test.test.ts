@@ -827,9 +827,10 @@ describe("The messages load test's workflow", () => {
     expectRemoved(run);
     const running = steps(theJob()).find((s) => /--part/.test(s.run ?? ""));
     expect(running, "a step runs the script").toBeDefined();
-    expect(running!.run, "the phrase isn't written into the script").not.toMatch(
-      /\$\{\{\s*inputs\.confirm/,
-    );
+    expect(
+      running!.run,
+      "the phrase isn't written into the script",
+    ).not.toMatch(/\$\{\{\s*inputs\.confirm/);
     expect(Object.values(running!.env).join("\n")).toMatch(
       /\$\{\{\s*inputs\.confirm\s*\}\}/,
     );
