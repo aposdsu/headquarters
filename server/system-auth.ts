@@ -19,6 +19,7 @@ import {
   systemAdminTwoFactors,
   systemAdminVerifications,
 } from "./db/schema.ts";
+import { recordLockout, recordSignInStep } from "./logs/sign-ins.ts";
 import { nextCookiesWhenSignedIn } from "./next-cookies.ts";
 import {
   floodLimits,
@@ -80,10 +81,13 @@ export function systemAuthOptions(db: Database) {
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
-        await systemAdminRules(ctx);
-        await takeSignInTry(db, ctx, "system");
+        await recordLockout(db, ctx, async () => {
+          await systemAdminRules(ctx);
+          await takeSignInTry(db, ctx, "system");
+        });
       }),
       after: createAuthMiddleware(async (ctx) => {
+        await recordSignInStep(db, ctx);
         await giveSignInTryBack(db, ctx, "system");
         await endSystemPasswordOnlySessions(db, ctx);
       }),

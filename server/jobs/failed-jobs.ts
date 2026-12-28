@@ -53,7 +53,7 @@ const NAMES: Partial<Record<string, string>> = {
 };
 
 /** Any other kind by its own name, "invite-email" as "Invite email", so a new one needs nothing here. */
-const words = (kind: string) =>
+export const words = (kind: string) =>
   NAMES[kind] ??
   (kind.charAt(0).toUpperCase() + kind.slice(1)).replaceAll("-", " ");
 

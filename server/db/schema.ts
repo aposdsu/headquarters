@@ -4457,3 +4457,103 @@ export const messageSendingOff = pgTable("message_sending_off", {
     onDelete: "set null",
   }),
 });
+
+// What the system admin's Logs page shows besides the audit log. None of
+// these hold a password, code, key, link, message text, address or anyone's
+// contact details.
+
+/**
+ * What went wrong, the same error as one row with a count. A copy of what
+ * PostHog gets, so Logs works when PostHog can't be reached.
+ */
+export const errorLog = pgTable(
+  "error_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // Already cleaned of any value a failed query was given.
+    message: text("message").notNull(),
+    // The route or file it happened in.
+    location: text("location").notNull(),
+    status: text("status", { enum: ["open", "fixed"] })
+      .notNull()
+      .default("open"),
+    times: integer("times").notNull().default(1),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    appVersion: text("app_version"),
+    // The page's pattern, never its address.
+    page: text("page"),
+  },
+  (t) => [
+    unique("error_log_same_error").on(t.message, t.location),
+    index("error_log_last_seen_idx").on(t.lastSeenAt),
+  ],
+);
+
+/** A system admin's sign-in, a wrong password or code, or a lockout. */
+export const systemSignInLog = pgTable(
+  "system_sign_in_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    at: timestamp("at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    status: text("status", {
+      enum: ["signed-in", "wrong-password", "wrong-code", "locked-out"],
+    }).notNull(),
+    // Null when nobody has the address that was typed; never what was typed.
+    systemAdminId: text("system_admin_id").references(() => systemAdmins.id, {
+      onDelete: "set null",
+    }),
+    action: text("action").notNull(),
+    // "Chrome on Windows", from the browser's own name for itself.
+    device: text("device").notNull(),
+  },
+  (t) => [index("system_sign_in_log_at_idx").on(t.at)],
+);
+
+/** One email job: how many it went to, never to whom. */
+export const emailLog = pgTable(
+  "email_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // The job it records, so a retry updates the same entry.
+    outboxId: uuid("outbox_id").unique(),
+    at: timestamp("at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    status: text("status", { enum: ["sent", "failed", "waiting"] }).notNull(),
+    kind: text("kind").notNull(),
+    recipients: integer("recipients").notNull().default(0),
+    detail: text("detail").notNull().default(""),
+    willRetry: boolean("will_retry").notNull().default(false),
+  },
+  (t) => [index("email_log_at_idx").on(t.at)],
+);
+
+/** One background job, such as a reminder or a calendar update. */
+export const jobLog = pgTable(
+  "job_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    outboxId: uuid("outbox_id").unique(),
+    at: timestamp("at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    status: text("status", { enum: ["done", "failed", "waiting"] }).notNull(),
+    job: text("job").notNull(),
+    tries: integer("tries").notNull().default(1),
+    detail: text("detail").notNull().default(""),
+    willRetry: boolean("will_retry").notNull().default(false),
+  },
+  (t) => [index("job_log_at_idx").on(t.at)],
+);
