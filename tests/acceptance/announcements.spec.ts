@@ -1084,7 +1084,7 @@ async function postWithAnswerLost(
   const seen = await loseAnswer(page, text);
   await confirmPost(page);
   await expect(
-    confirmDialog(page).getByText("Couldn't save the announcement. Try again."),
+    confirmDialog(page).getByText("Couldn't post the announcement. Try again."),
   ).toBeVisible();
   expect(seen.lost, "the answer to the post was lost").toBe(1);
   await click(
@@ -1116,7 +1116,7 @@ test("Confirm a changed second try at an announcement that had already posted sa
   );
   await expect(toast).toBeVisible();
   await expect(
-    page.getByText("Couldn't save the announcement. Try again."),
+    page.getByText("Couldn't post the announcement. Try again."),
   ).toHaveCount(0);
   await expect(page).toHaveURL(/\/announcements\/manage/);
   await expect(
@@ -1159,7 +1159,7 @@ test("Confirm a changed second try at an announcement that had already been sche
     const lost = await loseAnswer(page, text);
     await confirmPost(page);
     await expect(
-      said(page, "Couldn't save the announcement. Try again."),
+      said(page, "Couldn't schedule the announcement. Try again."),
     ).toBeVisible();
     expect(lost.lost, "the answer to the schedule was lost").toBe(1);
     await click(
@@ -1203,7 +1203,7 @@ test("Confirm a second try with the same words at an announcement that had alrea
   await expect(said(page, "Posted.")).toBeVisible();
   await expect(rowOf(page, text)).toBeVisible();
   await expect(
-    page.getByText("Couldn't save the announcement. Try again."),
+    page.getByText("Couldn't post the announcement. Try again."),
   ).toHaveCount(0);
   await shot(page, testInfo, "posted-on-second-try");
   expect(await textsPostedBy(poster.id)).toEqual([text]);
@@ -1239,7 +1239,7 @@ test("Confirm a second try the server refuses for the words clears the lost try'
   ).toBeVisible();
   await expect(confirmDialog(page)).toHaveCount(0);
   await expect(
-    page.getByText("Couldn't save the announcement. Try again."),
+    page.getByText("Couldn't post the announcement. Try again."),
   ).toHaveCount(0);
   expect(await textsPostedBy(poster.id)).toEqual([text]);
 });
@@ -1261,7 +1261,7 @@ test("Confirm a second failed try at an announcement takes the first error away 
   await expectNewMessageEachFailure(
     page,
     text,
-    confirmDialog(page).getByText("Couldn't save the announcement. Try again."),
+    confirmDialog(page).getByText("Couldn't post the announcement. Try again."),
     () => confirmPost(page),
   );
   expect(await textsPostedBy(poster.id)).toEqual([]);
@@ -1550,7 +1550,7 @@ test("Confirm after a failed try, leaving and opening a new form starts afresh, 
   const { type } = await makeAudience("Afresh");
   const lost = textOf("Left unsent");
   const sent = textOf("Sent from the next form");
-  const notSaved = page.getByText("Couldn't save the announcement. Try again.");
+  const notSaved = page.getByText("Couldn't post the announcement. Try again.");
 
   await signIn(context, poster.email);
   await openForm(page);

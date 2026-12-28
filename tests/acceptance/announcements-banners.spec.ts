@@ -94,7 +94,7 @@ const today = () =>
     day: "numeric",
   }).format(new Date());
 
-test("Confirm the form's Show a banner and Show a pop-up when members open HQ rows start collapsed reading Off, opening one shows its fields, and collapsing one turns it off but keeps what was typed until the form closes", async ({
+test("Confirm the form's Show a banner and Show a pop-up when members open the app rows start collapsed reading Off, opening one shows its fields, and collapsing one turns it off but keeps what was typed until the form closes", async ({
   context,
   page,
 }, testInfo) => {
@@ -214,7 +214,7 @@ test("Confirm Show a banner has Banner text starting as the announcement's first
   await expect(page.getByText("121 / 120")).toBeVisible();
   await click(postButton(page));
   await expect(
-    page.getByText("Keep the banner to 120 characters."),
+    page.getByText("Keep the banner text to 120 characters or fewer."),
   ).toBeVisible();
   expect(await idOfText(text)).toBeUndefined();
 
@@ -229,7 +229,7 @@ test("Confirm Show a banner has Banner text starting as the announcement's first
   expect(saved!.popup_title).toBeNull();
 });
 
-test("Confirm Show a pop-up when members open HQ has a required Title, Text starting as the announcement's text, and Show from and Until as the banner's", async ({
+test("Confirm Show a pop-up when members open the app has a required Title, Text starting as the announcement's text, and Show from and Until as the banner's", async ({
   context,
   page,
 }, testInfo) => {
