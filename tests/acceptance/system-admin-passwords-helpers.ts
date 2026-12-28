@@ -2,11 +2,10 @@
 // about changing another system admin's sign-in. Not a test file.
 //
 // Assumptions the build must meet (on top of the system admin sign-in's):
-// - Settings (/system/settings) opens "Your account" on a computer, with a box
-//   "Signing in" that has a row each for Email, Password ("Changed ..." and a
-//   "Change password" button), Two-step sign-in ("On, with an authenticator
-//   app" and "Set up again") and Backup codes ("10 of 10 left" and "Get new
-//   codes").
+// - Your account (/system/account) has a box "Sign-in" with a row each for
+//   Email (with "Change email"), Password ("Changed ..." and a "Change
+//   password" button), Two-step sign-in ("On, with an authenticator app" and
+//   "Set up again") and Backup codes ("10 of 10 left" and "Get new codes").
 // - The system admin's emails (reset, removed, password changed, two-step
 //   sign-in set up again, new backup codes) are queued in the outbox for the
 //   person affected, as the members' are. The fake Google takes no email, so
@@ -40,6 +39,7 @@ export const PASSWORD = "a-long-made-up-password-for-tests";
 export const NEW_PASSWORD = "another-long-made-up-password";
 export const SYSTEM_ADMINS = "/system/system-admins";
 export const SETTINGS = "/system/settings";
+export const ACCOUNT = "/system/account";
 
 // --- TOTP (RFC 6238, SHA-1, 6 digits, 30 seconds) ------------------------------
 
@@ -282,9 +282,9 @@ export const signingInRow = (page: Page, name: string) =>
     .first();
 
 export async function openYourAccount(page: Page) {
-  await page.goto(SETTINGS);
+  await page.goto(ACCOUNT);
   await expect(
-    page.getByText("Signing in", { exact: true }).first(),
+    page.getByText("Sign-in", { exact: true }).first(),
   ).toBeVisible();
 }
 
@@ -297,7 +297,7 @@ export async function openMore(page: Page, name: string) {
 }
 
 export const confirmDialog = (page: Page) =>
-  page.getByRole("dialog", { name: "Confirm it's you" });
+  page.getByRole("dialog", { name: "Confirm your identity" });
 
 export async function fillConfirmCode(page: Page, code: string) {
   const dialog = confirmDialog(page);
@@ -453,7 +453,11 @@ export const addDialog = (page: Page) =>
 export const setupLinkDialog = (page: Page) =>
   page.getByRole("dialog", { name: "Send them their setup link" });
 
-/** Opens "Add a system admin", types the email and presses Add system admin. */
+/**
+ * Opens "Add a system admin" for a session that has already confirmed its
+ * identity (Add then goes straight to its dialog), types the email and presses
+ * Add system admin.
+ */
 export async function addSystemAdmin(page: Page, email: string) {
   await click(page.getByRole("button", { name: "Add a system admin" }));
   const dialog = addDialog(page);

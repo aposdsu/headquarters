@@ -250,7 +250,7 @@ test("Confirm adding an email that already has a system admin is refused on the 
   }
 });
 
-test("Confirm Remove system admin asks Confirm it's you, then asks first, removes the system admin and ends their sessions", async ({
+test("Confirm Remove system admin asks Confirm your identity, then asks first, removes the system admin and ends their sessions", async ({
   page,
   context,
 }, testInfo) => {
@@ -292,7 +292,7 @@ test("Confirm Remove system admin asks Confirm it's you, then asks first, remove
   }
 });
 
-// Resetting another system admin (Confirm it's you, then the question, the
+// Resetting another system admin (Confirm your identity, then the question, the
 // sessions ended and the setup link) is covered in full by system-admin-passwords.spec.ts.
 
 // --- Admins and System admins as one design ---------------------------------
@@ -850,14 +850,18 @@ test("Confirm Add an admin offers a member to pick or Invite someone who isn't a
     await expect(
       dialog.getByRole("heading", { name: ADD_ADMIN }),
     ).toBeVisible();
-    await expect(dialog.getByRole("combobox", { name: "Member" })).toBeVisible();
+    await expect(
+      dialog.getByRole("combobox", { name: "Member" }),
+    ).toBeVisible();
     await expect(dialog.getByText("Only members can be admins.")).toBeVisible();
     await expect(
       dialog.getByText(
         "Admins can change every permission in the chapter until you or another admin remove the role.",
       ),
     ).toBeVisible();
-    await expect(dialog.getByRole("button", { name: "Add admin" })).toBeVisible();
+    await expect(
+      dialog.getByRole("button", { name: "Add admin" }),
+    ).toBeVisible();
     await shot(page, testInfo, "add-an-admin-dialog");
 
     const invite = dialog
@@ -870,7 +874,9 @@ test("Confirm Add an admin offers a member to pick or Invite someone who isn't a
     await expect(dialog.getByLabel("First name")).toBeVisible();
     await expect(dialog.getByLabel("Last name")).toBeVisible();
     await expect(dialog.getByLabel("Email")).toBeVisible();
-    await expect(dialog.getByRole("combobox", { name: "Member" })).toHaveCount(0);
+    await expect(dialog.getByRole("combobox", { name: "Member" })).toHaveCount(
+      0,
+    );
     await expect(
       dialog.getByText(
         "They get an email to join the chapter. Once they've set up their account, they're a member and an admin.",
