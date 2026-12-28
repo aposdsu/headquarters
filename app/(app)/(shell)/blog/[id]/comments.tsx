@@ -15,7 +15,7 @@ import { Counter } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
 import { COMMENT_MAX } from "@/lib/blog";
 import { saidKeptFirst } from "@/lib/kept-first";
-import { cn, saved, within15s } from "@/lib/utils";
+import { cn, couldnt, within15s } from "@/lib/utils";
 import type { Comment } from "@/server/blog/read";
 import { whenText } from "../../notifications/notification-row";
 import { comment as addComment, likeComment, removeComment } from "../actions";
@@ -46,12 +46,14 @@ export function Comments({
 
   async function remove(comment: Comment) {
     setBusy(true);
-    if (await saved(removeComment({ commentId: comment.id }))) {
+    try {
+      const result = await within15s(removeComment({ commentId: comment.id }));
+      if (!result.ok) throw new Error("Not deleted.");
       toast.success("Comment deleted.");
       setDeleting(null);
+    } catch (error) {
+      toast.error(couldnt("delete the comment", error));
     }
-    // Placeholder copy, not yet worded by the designer.
-    else toast.error("Couldn't delete the comment. Try again.");
     setBusy(false);
   }
 
@@ -93,7 +95,6 @@ export function Comments({
                 {replyingTo === c.id && (
                   <div className="ml-11">
                     <CommentForm
-                      // Placeholder copy, not yet worded by the designer.
                       label={`Reply to ${c.author.name}`}
                       action="Reply"
                       autoFocus
@@ -231,15 +232,20 @@ function CommentForm({
   async function send() {
     key.current ??= crypto.randomUUID();
     setBusy(true);
-    const result = await within15s(
-      addComment({ id: key.current, postId, parentId, text }),
-    ).catch(() => null);
-    setBusy(false);
-    if (!result?.ok) {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't add your comment. Try again.");
+    let result;
+    try {
+      result = await within15s(
+        addComment({ id: key.current, postId, parentId, text }),
+      );
+      if (!result.ok) throw new Error("Not posted.");
+    } catch (error) {
+      setBusy(false);
+      toast.error(
+        couldnt(action === "Reply" ? "post the reply" : "post the comment", error),
+      );
       return;
     }
+    setBusy(false);
     saidKeptFirst(result);
     key.current = undefined;
     setText("");

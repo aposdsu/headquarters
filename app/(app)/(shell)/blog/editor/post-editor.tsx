@@ -40,7 +40,7 @@ import { PHOTO_ACCEPT } from "@/lib/open-photo";
 import { prepareUpload } from "@/lib/prepare-upload";
 import { richTextFileIds, withImageLinks } from "@/lib/rich-text";
 import { onSaveAnswers } from "@/lib/signed-out";
-import { cn, saved, within15s } from "@/lib/utils";
+import { cn, couldnt, within15s } from "@/lib/utils";
 import type { EditorPost } from "@/server/blog/read";
 import { useOnLeave } from "@/lib/use-on-leave";
 import { Page } from "../../../_shell/page-frame";
@@ -84,7 +84,7 @@ const READERS = [
   {
     value: "members",
     label: "Members only",
-    description: "Only members, signed in to HQ.",
+    description: "Only members who are signed in.",
   },
   {
     value: "public",
@@ -395,8 +395,7 @@ function Editor({ data, post, id }: Props & { id: string }) {
             : when
               ? `Scheduled for ${whenLabel(when)}.`
               : live
-                ? // Placeholder copy, not yet worded by the designer.
-                  "Your changes are published."
+                ? "Changes published."
                 : "told" in result && result.told
                   ? "Published. Members were notified."
                   : "Published.",
@@ -412,12 +411,9 @@ function Editor({ data, post, id }: Props & { id: string }) {
           Object.entries(result.fieldErrors).map(([k, v]) => [k, v[0]!]),
         ),
       );
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
+    } catch (error) {
       toast.error(
-        publisher
-          ? "Couldn't publish the post. Try again."
-          : "Couldn't submit the post. Try again.",
+        couldnt(publisher ? "publish the post" : "submit the post", error),
       );
     }
     setOpen(null);
@@ -439,16 +435,18 @@ function Editor({ data, post, id }: Props & { id: string }) {
     // A save after this one would make the draft again, so the last finishes.
     const unsettle = autosave.settled(fields);
     await autosave.saveNow();
-    if (await saved(removePost({ postId: id, draft: true }))) {
+    try {
+      const result = await within15s(removePost({ postId: id, draft: true }));
+      if (!result.ok) throw new Error("Not deleted.");
       finishPost(data.memberId, id, true);
       toast.success("Draft deleted.");
       router.replace("/blog");
       return;
+    } catch (error) {
+      setBusy(null);
+      unsettle();
+      toast.error(couldnt("delete the draft", error));
     }
-    setBusy(null);
-    unsettle();
-    // Placeholder copy, not yet worded by the designer.
-    toast.error("Couldn't delete the draft. Try again.");
   }
 
   async function putBack(versionId: string, done: (previous: string) => void) {
@@ -472,9 +470,8 @@ function Editor({ data, post, id }: Props & { id: string }) {
       setOpen(null);
       if (elsewhere) closeElsewhere();
       done(version.previousVersionId);
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't restore the version. Try again.");
+    } catch (error) {
+      toast.error(couldnt("restore the version", error));
     }
     setBusy(null);
   }
@@ -655,8 +652,7 @@ function Editor({ data, post, id }: Props & { id: string }) {
             accept={PHOTO_ACCEPT}
             file={
               fields.coverFileId
-                ? // Placeholder copy, not yet worded by the designer.
-                  { name: coverName ?? "Cover", detail: "16:9" }
+                ? { name: coverName ?? "Cover", detail: "16:9" }
                 : null
             }
             preview={
@@ -725,7 +721,7 @@ function Editor({ data, post, id }: Props & { id: string }) {
           id={at("excerpt")}
           label="Excerpt"
           optional
-          hint="Leave it empty and HQ uses the post's first 30 words."
+          hint="Leave it empty and the post's first 30 words are used."
           error={errors.excerpt}
         >
           {(props) => (

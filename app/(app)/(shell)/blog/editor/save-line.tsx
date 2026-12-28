@@ -35,9 +35,8 @@ export function SaveLine({
       <span className="inline-flex items-center gap-1 text-danger-fg">
         <CircleAlert aria-hidden className="size-4" />
         {save.now === "retrying"
-          ? "Couldn't save. HQ keeps trying."
-          : // Placeholder copy, not yet worded by the designer.
-            "Couldn't save."}
+          ? "Couldn't save. Trying again."
+          : "Couldn't save. Reload the page, then try again."}
       </span>
     );
   }

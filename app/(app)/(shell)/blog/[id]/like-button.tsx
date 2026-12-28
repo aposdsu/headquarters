@@ -4,7 +4,7 @@ import { Heart } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button, type ButtonProps } from "@/components/ui/button";
-import { cn, within15s } from "@/lib/utils";
+import { cn, couldnt, within15s } from "@/lib/utils";
 
 /** A heart with its count. It fills at once, and empties again if the save fails. */
 export function LikeButton({
@@ -35,10 +35,9 @@ export function LikeButton({
       const result = await within15s(onLike(to));
       if (!result.ok) throw new Error("Not saved.");
       setNow({ liked: to, likes: result.data.likes });
-    } catch {
+    } catch (error) {
       setNow(before);
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save. Try again.");
+      toast.error(couldnt(to ? "like the post" : "remove your like", error));
     } finally {
       setBusy(false);
     }
