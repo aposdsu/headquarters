@@ -9,8 +9,8 @@ import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { NeedsJavaScriptNote } from "@/components/needs-javascript-note";
 import { Button } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
-import { Counter } from "@/components/ui/label";
 import { SearchField } from "@/components/ui/search-field";
+import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,17 +32,18 @@ import {
   WORD,
   changesCount,
   features,
-  fromTo,
+  people,
   saveLabel,
   stillToSave,
+  unsavedWords,
   withDraft,
 } from "./board-words";
 import { useDrafts, type Draft } from "./drafts";
 import {
+  ChooseAFeature,
   ChosenFeature,
   History,
   NotReadyLine,
-  NotSavedLine,
   ReadyFlash,
   Section,
   WhoSeesIt,
@@ -50,27 +51,25 @@ import {
 } from "./feature-details";
 import {
   CancelQuestion,
+  DISCARD,
   NothingSaved,
   SaveQuestion,
   START_A_TERM,
   asksAboutTerms,
+  lostWords,
   sendable,
   type Pending,
 } from "./save-dialogs";
+import { SeveralFeatures } from "./several";
 import { chosenTerms, type Ticks } from "./term-words";
 
-// Every feature still being built, in its area, with who sees it. Changes wait
-// for one save. On desktop a feature's details show in the column beside the
-// list; on tablets and phones it has its own page, and both keep what isn't
-// saved.
+// Every feature still being built, in its area, with who has it. Changes wait
+// for one save, in the bar at the bottom. On desktop a feature's details, or
+// the ticked features, show in the column beside the list; on tablets and
+// phones a feature has its own page and the ticked ones a dialog, and both
+// keep what isn't saved.
 
 const LIST = "/system/feature-switches";
-
-const LABEL = {
-  off: { label: "Off", variant: "default" },
-  some: { label: "Some people", variant: "accent" },
-  everyone: { label: "Everyone", variant: "success" },
-} as const;
 
 type Filter = "all" | SwitchState;
 
@@ -101,6 +100,8 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
   const [said, setSaid] = useState("");
   const [asking, setAsking] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [changing, setChanging] = useState(false);
+  const [skipped, setSkipped] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<{
     label: string | null;
@@ -133,7 +134,9 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
   const leaving = useAskBeforeLeaving({
     changed: n > 0,
     saving: busy,
-    loss: `${changesCount(n)} to feature switches will be lost.`,
+    title: DISCARD.title,
+    leave: DISCARD.button,
+    loss: lostWords(n),
     within: LIST,
   });
 
@@ -159,35 +162,43 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
       ? [...new Set([...ticked, ...names])]
       : ticked.filter((t) => !names.includes(t));
     setTicked(next);
+    setSkipped([]);
+    if (!next.length) setChanging(false);
     setSaid(`${next.length} selected`);
   }
 
-  function bulk(state: "off" | "everyone") {
-    const picked = switches.filter((s) => ticked.includes(s.name));
-    const skipped =
-      state === "everyone" ? picked.filter((s) => s.notReady !== null) : [];
-    const set = picked.filter((s) => !skipped.includes(s));
+  const picked = switches.filter((s) => ticked.includes(s.name));
+
+  /** One choice for every ticked feature. The ticks stay, so the choice still shows. */
+  function pickForAll(state: SwitchState) {
+    const stays =
+      state === "off" ? [] : picked.filter((s) => s.notReady !== null);
+    const set = picked.filter((s) => !stays.includes(s));
     let next = drafts;
-    for (const s of set) {
-      next = withDraft(next, s, { ...draftOf(s), state });
+    for (const s of set) next = withDraft(next, s, { ...draftOf(s), state });
+    setDrafts(next);
+    setSkipped(stays.map((s) => s.name));
+    const skip = stays.map((s) => `${s.label} isn't ready, so it stays Off.`);
+    const what = set.length
+      ? [
+          `${set.length === 1 ? set[0]!.label : features(set.length)} set to ${WORD[state]}.`,
+          "Not saved.",
+          stillToSave(Object.keys(next).length),
+        ]
+      : [];
+    setSaid([...what, ...skip].join(" "));
+    // The dialog closes on Done, so a phone or tablet keeps the line in a toast.
+    if (skip.length && !desktop) toast(skip.join(" "));
+  }
+
+  /** The same people for every ticked feature on Some people. */
+  function samePeople(chosen: string[]) {
+    let next = drafts;
+    for (const s of picked) {
+      if (s.notReady !== null || draftOf(s).state !== "some") continue;
+      next = withDraft(next, s, { state: "some", chosen });
     }
     setDrafts(next);
-    setTicked([]);
-    const what = `${features(set.length)} set to ${WORD[state]}.`;
-    const skip = skipped.map((s) => `${s.label} isn't ready, so it stays off.`);
-    toast.success(
-      skip.length
-        ? [what, ...skip].join(" ")
-        : `${what} Save changes to apply.`,
-    );
-    setSaid(
-      [
-        what,
-        "Not saved.",
-        stillToSave(Object.keys(next).length),
-        ...skipped.map((s) => `${s.label} isn't ready, so it stays Off.`),
-      ].join(" "),
-    );
   }
 
   async function save() {
@@ -253,11 +264,12 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
     router.refresh();
   }
 
-  function cancelAll() {
+  function discard() {
     setDrafts({});
+    setSkipped([]);
     setCancelling(false);
-    toast.success("Changes cancelled.");
-    setSaid("Changes cancelled. Nothing to save.");
+    toast.success("Changes discarded.");
+    setSaid("Changes discarded. Nothing to save.");
   }
 
   const current = (s: BoardSwitch) => draftOf(s).state;
@@ -276,12 +288,21 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
   const fresh =
     board.changes.length === 0 && switches.every((s) => s.state === "off");
 
-  const chosenSwitch = chosen ? byName.get(chosen) : undefined;
+  // One ticked feature shows as if it were chosen; while any are ticked, the
+  // column shows them rather than the chosen one.
+  const chosenSwitch =
+    picked.length === 1
+      ? picked[0]
+      : !picked.length && chosen
+        ? byName.get(chosen)
+        : undefined;
+  const several = picked.length > 1;
   // A newly chosen feature's box starts at the top of the column.
   const column = useRef<HTMLElement>(null);
+  const showing = several ? ticked.join() : chosenSwitch?.name;
   useEffect(() => {
     column.current?.scrollTo({ top: 0 });
-  }, [chosen]);
+  }, [showing]);
   const ownPage = name !== undefined && !desktop ? byName.get(name) : undefined;
 
   const live = (
@@ -315,10 +336,50 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
       <CancelQuestion
         open={cancelling}
         count={n}
-        onCancel={cancelAll}
+        onDiscard={discard}
         onClose={() => setCancelling(false)}
       />
     </>
+  );
+  const changeTogether = (
+    <Dialog
+      open={changing && !desktop && picked.length > 0}
+      onOpenChange={setChanging}
+    >
+      {changing && picked.length > 0 && (
+        <DialogContent
+          title={
+            picked.length === 1 ? picked[0]!.label : features(picked.length)
+          }
+          changed={false}
+          footer={
+            <DialogClose asChild>
+              <Button>Done</Button>
+            </DialogClose>
+          }
+        >
+          {picked.length === 1 ? (
+            <WhoSeesIt
+              s={picked[0]!}
+              draft={draftOf(picked[0]!)}
+              onChange={(d) => setChoice(picked[0]!, d)}
+              board={board}
+              inDialog
+            />
+          ) : (
+            <SeveralFeatures
+              picked={picked}
+              draftOf={draftOf}
+              skipped={picked.filter((s) => skipped.includes(s.name))}
+              onPick={pickForAll}
+              onPeople={samePeople}
+              board={board}
+              inDialog
+            />
+          )}
+        </DialogContent>
+      )}
+    </Dialog>
   );
   const bar = n > 0 && (
     <SaveBar
@@ -340,7 +401,6 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
             <ReadyFlash since={ownPage.everyoneSince} />
           )}
           {ownPage.notReady && <NotReadyLine reason={ownPage.notReady} />}
-          {drafts[ownPage.name] && <NotSavedLine s={ownPage} draft={draft} />}
           <WhoSeesIt
             s={ownPage}
             draft={draft}
@@ -356,7 +416,10 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
     );
   }
 
+  // Pressing a feature opens it, and lets go of what was ticked.
   function choose(event: MouseEvent, s: BoardSwitch) {
+    setTicked([]);
+    setSkipped([]);
     if (!desktop) return;
     event.preventDefault();
     setChosen(s.name);
@@ -366,10 +429,11 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
     <Page
       title="Feature switches"
       width="full"
-      sub="Who sees each feature. Tick several to change them together, or open one to choose people. Nothing changes until you save."
+      sub="Turn a feature off when it's broken, or try it with a few people before everyone gets it. Nothing changes for members until you save."
     >
       {live}
       {dialogs}
+      {changeTogether}
       {NO_JAVASCRIPT}
       {fresh && (
         <Flash variant="attention" className="mb-4">
@@ -385,30 +449,43 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_var(--side-column)] lg:gap-x-6">
         <aside
           ref={column}
-          aria-label={chosenSwitch && desktop ? "Chosen feature" : "Totals"}
-          className="flex min-w-0 flex-col gap-4 *:shrink-0 lg:sticky lg:top-4 lg:col-start-2 lg:row-start-1 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto"
-        >
-          {n > 0 && (
-            <div className="hidden lg:block">
-              <NotSavedBox
-                pending={pending}
-                onChoose={setChosen}
-                onSave={() => setAsking(true)}
-                onCancel={() => setCancelling(true)}
-              />
-            </div>
+          aria-label={
+            several
+              ? "Ticked features"
+              : chosenSwitch
+                ? "Chosen feature"
+                : "Choose a feature"
+          }
+          className={cn(
+            "flex min-w-0 flex-col gap-4 *:shrink-0 max-lg:hidden lg:sticky lg:top-4 lg:col-start-2 lg:row-start-1 lg:overflow-y-auto",
+            // It stops at the save bar's top edge.
+            n > 0
+              ? "lg:max-h-[calc(100dvh-2rem-4.3125rem)]"
+              : "lg:max-h-[calc(100dvh-2rem)]",
           )}
-          {chosenSwitch && desktop ? (
+        >
+          {desktop && several ? (
+            <Section title={features(picked.length)}>
+              <div className="p-4">
+                <SeveralFeatures
+                  picked={picked}
+                  draftOf={draftOf}
+                  skipped={picked.filter((s) => skipped.includes(s.name))}
+                  onPick={pickForAll}
+                  onPeople={samePeople}
+                  board={board}
+                />
+              </div>
+            </Section>
+          ) : desktop && chosenSwitch ? (
             <ChosenFeature
               s={chosenSwitch}
               draft={draftOf(chosenSwitch)}
-              changed={Boolean(drafts[chosenSwitch.name])}
               onChange={(d) => setChoice(chosenSwitch, d)}
-              onClose={() => setChosen(null)}
               board={board}
             />
           ) : (
-            <Totals switches={switches} />
+            <ChooseAFeature />
           )}
         </aside>
         <div className="min-w-0 lg:col-start-1 lg:row-start-1">
@@ -433,7 +510,7 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
               count={ticked.length}
               hidden={hiddenTicks.length}
               onClear={() => tick(ticked, false)}
-              onBulk={bulk}
+              onChange={() => setChanging(true)}
             />
           )}
           <div className="mt-4 flex flex-col gap-4">
@@ -449,14 +526,13 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
             {AREAS.map((area) => {
               const rows = shown.filter((s) => s.area === area.key);
               if (!rows.length) return null;
-              const on = rows.filter((s) => s.state !== "off").length;
+              const on = rows.filter((s) => current(s) !== "off").length;
               const all = rows.every((s) => ticked.includes(s.name));
               const some = rows.some((s) => ticked.includes(s.name));
               return (
                 <Section
                   key={area.key}
                   title={area.label}
-                  count={rows.length}
                   head={
                     <Tick
                       label={`Select every feature in ${area.label}`}
@@ -471,7 +547,7 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
                   }
                   aside={
                     <span className={cn("text-fg-muted", TYPE.small)}>
-                      {`${on} on`}
+                      {`${on} of ${rows.length} on`}
                     </span>
                   }
                 >
@@ -483,7 +559,7 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
                         draft={draftOf(s)}
                         changed={Boolean(drafts[s.name])}
                         ticked={ticked.includes(s.name)}
-                        open={desktop && chosen === s.name}
+                        open={desktop && !ticked.length && chosen === s.name}
                         reach={
                           draftOf(s).state === "some"
                             ? reachOf(board.choices, draftOf(s).chosen).size
@@ -557,28 +633,38 @@ function Row({
   onTick: (next: boolean) => void;
   onChoose: (event: MouseEvent) => void;
 }) {
-  const label = LABEL[draft.state];
-  const who =
-    draft.state === "some"
-      ? draft.chosen.length === 0
-        ? "Nobody chosen"
-        : `${reach} ${reach === 1 ? "person" : "people"}`
-      : null;
+  // Everyone is the usual state, so it's plain text; the others are labels,
+  // found by scanning.
   const status = (
-    <span className="flex items-center gap-2 lg:flex-col lg:items-end lg:gap-0.5">
-      <StatusLabel variant={label.variant} className="bg-canvas">
-        {label.label}
-      </StatusLabel>
-      {who && <span className={cn("text-fg-muted", TYPE.small)}>{who}</span>}
+    <span className={cn("flex items-center", TYPE.small)}>
+      {draft.state === "everyone" ? (
+        <span className="text-fg-muted">{WORD.everyone}</span>
+      ) : draft.state === "off" ? (
+        <StatusLabel className="bg-canvas">{WORD.off}</StatusLabel>
+      ) : (
+        <StatusLabel variant="accent" className="bg-canvas">
+          <span className="sr-only">{`${WORD.some}, `}</span>
+          {draft.chosen.length === 0 ? "Nobody chosen" : people(reach ?? 0)}
+        </StatusLabel>
+      )}
     </span>
   );
   return (
     <li
       className={cn(
-        "flex items-start gap-3 border-border-muted pl-4 not-first:border-t",
+        "relative flex items-start gap-3 border-border-muted pl-4 not-first:border-t",
         ticked ? "bg-accent-muted" : open && "bg-control-hover",
       )}
     >
+      {changed && (
+        <>
+          <span
+            aria-hidden
+            className="absolute inset-y-0 left-0 w-[3px] bg-attention-fg"
+          />
+          <span className="sr-only">{unsavedWords(s, draft)}</span>
+        </>
+      )}
       <span className="flex min-h-11 items-center lg:min-h-12">
         <Tick label={`Select ${s.label}`} checked={ticked} onChange={onTick} />
       </span>
@@ -592,7 +678,6 @@ function Row({
           <span className={TYPE.itemTitle}>{s.label}</span>
           <span className={cn("text-fg-muted", TYPE.small)}>{s.covers}</span>
           {s.notReady && <NotReadyLine reason={s.notReady} />}
-          {changed && <NotSavedLine s={s} draft={draft} className="mt-1.5" />}
           <span className="mt-2 lg:hidden">{status}</span>
         </span>
         <span className="hidden shrink-0 items-center gap-2 lg:flex">
@@ -604,100 +689,16 @@ function Row({
   );
 }
 
-function Totals({ switches }: { switches: BoardSwitch[] }) {
-  const count = (state: SwitchState) =>
-    switches.filter((s) => s.state === state).length;
-  const rows = [
-    ["Everyone", count("everyone")],
-    ["Some people", count("some")],
-    ["Off", count("off")],
-  ] as const;
-  return (
-    <Section title="Who sees the features now">
-      <dl>
-        {rows.map(([label, n]) => (
-          <div
-            key={label}
-            className="flex items-center justify-between border-b border-border-muted px-4 py-2"
-          >
-            <dt className="text-fg-muted">{label}</dt>
-            <dd className="tabular-nums">{n}</dd>
-          </div>
-        ))}
-        <div className="flex items-center justify-between px-4 py-2 font-semibold">
-          <dt>All features</dt>
-          <dd className="tabular-nums">{switches.length}</dd>
-        </div>
-      </dl>
-    </Section>
-  );
-}
-
-function NotSavedBox({
-  pending,
-  onChoose,
-  onSave,
-  onCancel,
-}: {
-  pending: Pending[];
-  onChoose: (name: string) => void;
-  onSave: () => void;
-  onCancel: () => void;
-}) {
-  return (
-    <Section
-      title="Not saved"
-      head={
-        <span
-          aria-hidden
-          className="size-2 shrink-0 rounded-full bg-danger-fg"
-        />
-      }
-      aside={<Counter>{pending.length}</Counter>}
-    >
-      <ul>
-        {pending.map(({ s, draft }) => (
-          <li
-            key={s.name}
-            className="flex items-baseline justify-between gap-2 border-b border-border-muted px-4 py-2"
-          >
-            <button
-              type="button"
-              onClick={() => onChoose(s.name)}
-              className="min-w-0 text-left text-link"
-            >
-              {s.label}
-            </button>
-            <span
-              className={cn("shrink-0 text-right text-fg-muted", TYPE.small)}
-            >
-              {fromTo(s, draft)}
-            </span>
-          </li>
-        ))}
-      </ul>
-      <div className="flex flex-col gap-2 p-4">
-        <Button variant="primary" onClick={onSave} className="w-full">
-          {saveLabel(pending.length)}
-        </Button>
-        <Button onClick={onCancel} className="w-full">
-          Cancel
-        </Button>
-      </div>
-    </Section>
-  );
-}
-
 function BulkBar({
   count,
   hidden,
   onClear,
-  onBulk,
+  onChange,
 }: {
   count: number;
   hidden: number;
   onClear: () => void;
-  onBulk: (state: "off" | "everyone") => void;
+  onChange: () => void;
 }) {
   return (
     <div className="sticky top-0 z-10 mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-border-default bg-canvas px-4 py-2">
@@ -708,12 +709,10 @@ function BulkBar({
           {`${hidden} not shown`}
         </span>
       )}
-      <span className="flex w-full flex-wrap items-center gap-2 md:ml-auto md:w-auto">
-        <Button size="small" onClick={() => onBulk("everyone")}>
-          Turn on for everyone
-        </Button>
-        <Button size="small" onClick={() => onBulk("off")}>
-          Turn off
+      <span className="ml-auto flex items-center gap-2">
+        {/* Tablets and phones have no column, so the choices open in a dialog. */}
+        <Button size="small" onClick={onChange} className="lg:hidden">
+          Change visibility
         </Button>
         <Button size="small" variant="invisible" onClick={onClear}>
           Clear
@@ -723,7 +722,11 @@ function BulkBar({
   );
 }
 
-/** Tablets' and phones' bar while anything isn't saved. */
+/**
+ * What isn't saved, with Cancel and Save, kept in view: fixed above the tab
+ * bar on phones and tablets, and at the bottom of the content on desktop,
+ * where the list scrolls above it.
+ */
 function SaveBar({
   count,
   onSave,
@@ -738,18 +741,27 @@ function SaveBar({
       <div aria-hidden className="h-17.25 lg:hidden" />
       <div
         data-bottom-bar
-        className="fixed inset-x-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-20 flex min-h-17.25 flex-wrap items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[30rem]:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:px-6 lg:hidden"
+        className="fixed inset-x-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-20 flex min-h-17.25 flex-wrap items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[30rem]:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:px-6 lg:sticky lg:inset-x-auto lg:bottom-0 lg:mt-4 lg:px-4"
       >
-        <span className="flex items-center gap-1.5 font-semibold">
-          <span aria-hidden className="size-2 rounded-full bg-danger-fg" />
+        <span className="font-semibold">
           <span className="md:hidden">{`${count} not saved`}</span>
           <span className="max-md:hidden">{`${changesCount(count)} not saved`}</span>
         </span>
         <span className="ml-auto flex items-center gap-2">
-          <Button variant="invisible" size="bar" onClick={onCancel}>
+          <Button
+            variant="invisible"
+            size="bar"
+            onClick={onCancel}
+            className="lg:h-8"
+          >
             Cancel
           </Button>
-          <Button variant="primary" size="bar" onClick={onSave}>
+          <Button
+            variant="primary"
+            size="bar"
+            onClick={onSave}
+            className="lg:h-8"
+          >
             {saveLabel(count)}
           </Button>
         </span>
