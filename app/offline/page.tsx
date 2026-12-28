@@ -16,7 +16,7 @@ export default function OfflinePage() {
     <main className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center text-[0.9375rem] leading-5.5 lg:text-sm lg:leading-5">
       <WifiOff aria-hidden className="size-6 text-fg-muted" />
       <h1 className="text-base leading-6 font-semibold">You&apos;re offline</h1>
-      <p className="text-fg-muted">HQ needs a connection to load this page.</p>
+      <p className="text-fg-muted">The app needs a connection to load this page.</p>
       <TryAgain />
     </main>
   );
