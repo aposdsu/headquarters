@@ -74,8 +74,8 @@ async function keptOrRead<T>(
 const neonFetch = (env: Env) => (env.NEON_API_URL ? fetch : outsideFetch);
 
 /**
- * Neon's usage, kept like a service's answer, so the System page and the
- * Services pages ask Neon once between them in any 30 seconds.
+ * Neon's usage, kept like a service's answer under its own name, so any page
+ * that shows it can use the same 30 seconds and ask Neon once between them.
  */
 export async function neonUsage(
   db: Database,

@@ -27,6 +27,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /system/error-check/actions.throwInAction | System admin |
 | /system/feature-switches/actions.save | The system admin, and an admin they let change feature switches |
 | /system/files/actions.deleteFiles | System admin |
+| /system/services/actions.saveAccount | System admin |
 | /system/set-up/[token]/actions.setUp | Whoever has the link a system admin passed on; no sign-in |
 | /system/settings/actions.saveAdvisor | System admin |
 | /system/settings/actions.saveAlert | System admin |
@@ -101,6 +102,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | POST /api/messages/token | Everyone signed in |
 | POST /api/shared-files/check | Manage shared files |
 | POST /api/system-auth/[...all] | No sign-in |
+| POST /api/system-services | System admin |
 | POST /test/mocks/google/decide | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | POST /test/mocks/picker | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | POST /unsubscribe/[token]/one-click | Whoever has the link from the email; no sign-in |
@@ -384,6 +386,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | roles.grantRole | Change permissions |
 | roles.removeGrant | Change permissions |
 | roles.updateRole | Change permissions |
+| service-accounts.saveServiceAccount | System admin |
 | setup.addChairRoleAsSystemAdmin | System admin |
 | setup.chooseLeaders | Change permissions |
 | setup.choosePositions | Change permissions |
