@@ -14,8 +14,10 @@ import {
   featureSwitches,
   positionHolders,
   positions,
+  TESTERS_GROUP_ID,
   terms,
 } from "../../server/db/schema.ts";
+import { FEATURES } from "../../server/features/list.ts";
 import { signIn } from "../support/auth";
 import { expect, test as base } from "../support/test";
 import { makeMember, tag } from "./roster-helpers";
@@ -205,9 +207,9 @@ export async function makeHolder(groupId: string, title: string) {
 
 /** A box on a page, found by its title. */
 export const box = (page: Page, title: string) =>
-  page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: title }) });
+  page.locator("section").filter({
+    has: page.getByRole("heading", { name: title, exact: true }),
+  });
 
 /** Types in a picker, chooses the result and closes the picker. */
 export async function pick(
@@ -245,3 +247,119 @@ export async function expectRefused(page: Page, path: string) {
   const res = await page.goto(path);
   expect(res?.status(), `${path} is refused`).toBe(404);
 }
+
+// ---- The one-page list --------------------------------------------------
+
+type State = "off" | "some" | "everyone";
+
+/** Puts every switch in a state of the test's choosing, "some" for the Testers. */
+export async function seedStates(
+  stateOf: (name: string, index: number) => State,
+) {
+  const db = getDb();
+  await db.delete(featureSwitchAudience);
+  await db.delete(featureSwitches);
+  const at = new Date(Date.now() - 86_400_000);
+  const rows = FEATURES.map((f, i) => ({
+    name: f.name,
+    state: stateOf(f.name, i),
+    changedAt: at,
+  }));
+  await db.insert(featureSwitches).values(rows);
+  const some = rows.filter((r) => r.state === "some");
+  if (some.length)
+    await db
+      .insert(featureSwitchAudience)
+      .values(
+        some.map((r) => ({ switchName: r.name, groupId: TESTERS_GROUP_ID })),
+      );
+}
+
+export const labelOf = (name: string) =>
+  FEATURES.find((f) => f.name === name)!.label;
+
+/** The checkbox in a feature's row. */
+export const selectBox = (page: Page, label: string) =>
+  page.getByRole("checkbox", { name: `Select ${label}`, exact: true });
+
+/** A feature's row in the list, found from its checkbox. */
+export const rowOf = (page: Page, label: string) =>
+  selectBox(page, label)
+    .locator(
+      "xpath=ancestor::li[1] | ancestor::tr[1] | ancestor::*[@role='row'][1] | ancestor::*[@role='listitem'][1]",
+    )
+    .last();
+
+/** Presses a feature: its column on a computer, its own page on a phone. */
+export const openFeature = (page: Page, label: string) =>
+  click(rowOf(page, label).getByText(label, { exact: true }).first());
+
+/** The page's one polite live region. */
+export const announcements = (page: Page) =>
+  page.getByRole("main").locator('[aria-live="polite"]');
+
+/** The bulk bar's "N selected", not the page's own live region saying it too. */
+export const selectedCount = (page: Page, words: string | RegExp) =>
+  page.getByText(words).and(page.locator(":not([aria-live])"));
+
+export const bulkBar = (page: Page) =>
+  page
+    .getByRole("button", { name: "Turn on for everyone" })
+    .locator("xpath=..");
+
+/** Ticks the features and presses a button of the bulk bar. */
+export async function bulk(
+  page: Page,
+  labels: string[],
+  button: "Turn on for everyone" | "Turn off",
+) {
+  for (const label of labels) await click(selectBox(page, label));
+  await click(page.getByRole("button", { name: button, exact: true }));
+}
+
+/** The Save button of the column (desktop) or the bar (phones and tablets). */
+export const saveButton = (page: Page) =>
+  page.getByRole("button", { name: /^Save (\d+ changes|change)$/ });
+
+/** Presses Save and returns the question. */
+export async function askToSave(page: Page) {
+  await click(saveButton(page));
+  const ask = dialog(page);
+  await expect(
+    ask.getByRole("heading", {
+      name: /^Save (these \d+ changes|this change)\?$/,
+    }),
+  ).toBeVisible();
+  return ask;
+}
+
+/** Confirms the question and waits for it to close. */
+export async function confirmSave(page: Page) {
+  const ask = dialog(page);
+  await click(ask.getByRole("button", { name: /^Save (\d+ changes|change)$/ }));
+  await expect(ask).toBeHidden();
+}
+
+/** How many entries the audit log holds for a switch. */
+export async function auditCount(name: string) {
+  const { rows } = await getDb().$client.query(
+    "select count(*)::int as n from audit_log where record_type = 'feature-switch' and record_id = $1",
+    [name],
+  );
+  return (rows[0] as { n: number }).n;
+}
+
+/** Removes a feature's history, as if it had never been changed. */
+export const clearAudit = (name: string) =>
+  getDb().$client.query(
+    "delete from audit_log where record_type = 'feature-switch' and record_id = $1",
+    [name],
+  );
+
+/** Whether leaving now would be stopped by the browser's own question. */
+export const browserWouldAsk = (page: Page) =>
+  page.evaluate(() => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  });

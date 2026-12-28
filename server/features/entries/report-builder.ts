@@ -1,7 +1,8 @@
 import type { FeatureEntry } from "../list.ts";
 
 export default {
-  order: 360,
+  order: 440,
+  area: "reports",
   name: "report-builder",
   label: "Report builder",
   // Placeholder copy, not yet worded by the designer.

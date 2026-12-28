@@ -82,8 +82,12 @@ test("Confirm a system admin who hasn't finished two-step setup gets not found f
       .where(eq(systemAdmins.id, admin.id));
     try {
       for (const path of PATHS) {
-        // A switched-off feature's page is turned away before it renders.
-        if (path === "/system/settings/messages" && !switchOn("messages")) {
+        // A switched-off feature's page, and a feature-switch address whose
+        // name isn't a feature, are turned away before they render.
+        if (
+          path === "/system/feature-switches/not-a-real-switch" ||
+          (path === "/system/settings/messages" && !switchOn("messages"))
+        ) {
           const res = await get(path);
           expect(res.status(), path).toBe(404);
           expect(await res.text(), path).not.toMatch(

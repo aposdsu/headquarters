@@ -1,7 +1,8 @@
 import type { FeatureEntry } from "../list.ts";
 
 export default {
-  order: 150,
+  order: 40,
+  area: "sign-in",
   name: "invitations",
   label: "Invitations",
   covers:

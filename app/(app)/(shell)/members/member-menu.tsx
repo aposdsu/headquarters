@@ -24,7 +24,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { TYPE } from "@/components/ui/type";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, failedText } from "@/lib/utils";
 import type { EmailState } from "@/server/email/state";
 import type { ResetBlock, ResetOffer } from "@/server/forced-reset";
 import type { TwoStepResetOffer } from "@/server/two-step";
@@ -124,9 +124,8 @@ export function MemberMenu({
         `${googleOnly ? "Sign-in" : "Password"} reset. ${DONE[result.email](name)}`,
       );
       setOpen(false);
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't reset the password. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't reset the password."));
     }
     setBusy(false);
   }

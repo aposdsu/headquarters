@@ -1,7 +1,8 @@
 import type { FeatureEntry } from "../list.ts";
 
 export default {
-  order: 40,
+  order: 270,
+  area: "events",
   name: "calendar-reading",
   label: "Calendar reading",
   covers:

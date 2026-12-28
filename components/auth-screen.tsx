@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { LogoMark } from "@/components/logo-mark";
+import { PageMark } from "@/components/logo-mark";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 
@@ -18,7 +18,7 @@ export function AuthScreen({
   icon,
   children,
 }: {
-  heading: string;
+  heading: ReactNode;
   /** The small line under the heading, read out when it changes. */
   line?: ReactNode;
   /** A result's 48px icon, in place of the logo mark. */
@@ -33,7 +33,7 @@ export function AuthScreen({
             {icon}
           </span>
         ) : (
-          <LogoMark className="mx-auto block size-12" />
+          <PageMark className="mx-auto block size-12" />
         )}
         <h1
           id="page-title"

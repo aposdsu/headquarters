@@ -24,7 +24,11 @@ import {
 import { fileAnswersOf, type Answers } from "../task-form-model.ts";
 import { TASK_SUBMISSION } from "../task-uploads.ts";
 import { getStorageUsed } from "./check.ts";
-import { STORED_FILE_KINDS, SYSTEM_ADMIN_DELETE_REASON } from "./files.ts";
+import {
+  STORED_FILE_KINDS,
+  SYSTEM_ADMIN_DELETE_REASON,
+  SYSTEM_ADMIN_UPLOAD,
+} from "./files.ts";
 import { allIn } from "../in-turn.ts";
 
 // Everything HQ keeps in R2, for the system admin's Stored files page: each
@@ -323,6 +327,14 @@ export async function listStoredFiles(
       belongsTo = {
         label: "Settings",
         href: "/settings/chapter/general",
+      };
+      inUse = f.kind === "logo" && settings.logoFileKey === f.key;
+      if (inUse) locked = "logo";
+    } else if (f.belongsToType === SYSTEM_ADMIN_UPLOAD) {
+      // A logo a system admin uploaded in Name and logo.
+      belongsTo = {
+        label: "Name and logo",
+        href: "/system/settings/name-and-logo",
       };
       inUse = f.kind === "logo" && settings.logoFileKey === f.key;
       if (inUse) locked = "logo";

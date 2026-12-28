@@ -1,7 +1,8 @@
 import type { FeatureEntry } from "../list.ts";
 
 export default {
-  order: 135,
+  order: 250,
+  area: "events",
   name: "minutes",
   label: "Meeting minutes",
   covers: "The Minutes box on an event's page, and linking a Google Doc to it",

@@ -21,6 +21,7 @@ import {
   Banknote,
   Settings,
   Shield,
+  Upload,
   User,
   Users,
 } from "lucide-react";
@@ -45,6 +46,7 @@ const GROUP_ICONS = {
   settings: Settings,
   "panel-left": PanelLeft,
   "link-2": Link2,
+  upload: Upload,
   users: Users,
   "id-card": IdCard,
   "calendar-range": CalendarRange,
@@ -95,6 +97,10 @@ const FORM_PAGES: Record<string, string> = {
   "/system/settings/alerts/storage": "Files stored",
   "/system/settings/alerts/messages": "Messages",
 };
+
+/** A heading's id: "The app" is `settings-the-app`. */
+const sectionId = (section: string) =>
+  `settings-${section.toLowerCase().replaceAll(" ", "-")}`;
 
 /** The groups under their headings, You first, leaving out empty ones. */
 function bySection(groups: FrameGroup[]) {
@@ -209,12 +215,12 @@ export function SettingsList({ groups: all }: { groups: FrameGroup[] }) {
       {bySection(all).map(({ section, groups }) => (
         <section
           key={section ?? ""}
-          aria-labelledby={section && `settings-${section}`}
+          aria-labelledby={section && sectionId(section)}
           aria-label={section ? undefined : "Settings"}
         >
           {section && (
             <h2
-              id={`settings-${section}`}
+              id={sectionId(section)}
               className="mt-2 mb-2 text-[0.8125rem] leading-4.5 font-semibold text-fg-muted"
             >
               {section}

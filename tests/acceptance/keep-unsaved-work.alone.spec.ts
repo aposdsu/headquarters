@@ -97,7 +97,8 @@ const savedToast = (page: Page) =>
 
 // ---- A profile field ------------------------------------------------------------
 
-const NOBODY_CHOSEN = /Choose .* who can see it\./;
+const NOBODY_CHOSEN =
+  /Choose who can see it: account types, groups or positions\./;
 const askAtOnboarding = (page: Page) =>
   page.getByRole("checkbox", { name: "Ask for it during onboarding" });
 const fieldName = (page: Page) => page.getByLabel("Name", { exact: true });
@@ -891,6 +892,7 @@ const CHECK_IN_ROWS = [
 const EVENT_ROWS = ["cancelAfterStart", "chairsCanEditEvents"];
 const GENERAL_ROWS = [
   "name",
+  "appName",
   "timeZone",
   "color",
   "workspaceDomain",
@@ -918,7 +920,7 @@ async function fillGeneral(page: Page): Promise<Filled> {
   const typed = `replies-${tag()}@example.test`;
   await replies.fill(typed);
   return {
-    firstField: page.getByLabel("Name", { exact: true }),
+    firstField: page.getByLabel("App name", { exact: true }),
     submit: save(page),
     expectKept: () => expect(replies).toHaveValue(typed),
     stored: () => settingRows(GENERAL_ROWS),
