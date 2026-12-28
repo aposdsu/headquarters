@@ -2,7 +2,7 @@ name: messages-link-check
 
 # Reads real websites through the previews' copy of the messages service, one
 # read for each, and writes what each gave into the run's summary: whether it
- Only started by
+# made a card. Only started by
 # hand (Actions > messages-link-check > Run workflow), and only on main. It
 # never uses the live copy: the script refuses any address but the previews'.
 #
