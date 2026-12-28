@@ -183,7 +183,9 @@ test("Confirm the domain's page shows when it's paid until and whether it renews
   await asSystemAdmin(page, async () => {
     await page.goto("/system/services/domain");
     await expect(page.getByText(/paid until/i)).toBeVisible();
-    await expect(page.getByText(/renews by itself|renew/i).first()).toBeVisible();
+    await expect(page.getByText(/2027/).first()).toBeVisible();
+    await expect(page.getByText("Renews by itself")).toBeVisible();
+    await expect(page.getByText("On", { exact: true }).first()).toBeVisible();
   });
 });
 

@@ -1,9 +1,11 @@
 // Helpers for the Services and Help specs. Not a test file.
 //
-// The stand-in these build to is one more fake, tests/acceptance/fake-services-server.ts,
-// on the port after the messages service's (E2E_PORT, or 3100, plus 9). The app reaches
-// every service it reads except Neon (which keeps fake-neon-server.ts) through it, with
-// a made-up key for each, so nothing ever calls a real service. Its control API:
+// The stand-ins: Neon keeps fake-neon-server.ts and GitHub (also Vercel's deploy
+// status) fake-github-server.ts, both extended for the Services page. The rest
+// is tests/acceptance/fake-services-server.ts, on the port after the messages
+// service's (E2E_PORT, or 3100, plus 9): Cloudflare's API (audit log, domain
+// registrar), PostHog's query and every service's status page, with a made-up
+// key for each, so nothing ever calls a real service. Its control API:
 //   POST /__fake/set     {service, mode}  mode: "ok" | "problem" ("problem": the service's
 //                        own status page reports an incident, so the app shows "Problem")
 //   POST /__fake/reset   every service back to "ok"
@@ -16,7 +18,8 @@
 // Slugs (the address /system/services/<slug>), in the Services page's order:
 // vercel, neon, qstash, domain, cloudflare, google-workspace, google-cloud,
 // google-search-console, github, posthog.
-//   - "domain": the e2e settings give the app no key for it, so it is the service with no key.
+//   - "qstash": the e2e settings give the app no key for it, so it is the service with no key.
+//   - "domain": read from the fake Cloudflare registrar: paid until 2027-06-15, renews by itself.
 //   - "google-search-console": it has no numbers the app can read.
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -24,7 +27,10 @@ import type { Locator, Page } from "@playwright/test";
 import { expect } from "../support/test";
 import { isPhone } from "./shell-helpers";
 
-export const servicesURL = `http://localhost:${Number(process.env.E2E_PORT || 3100) + 9}`;
+const base = Number(process.env.E2E_PORT || 3100);
+export const servicesURL = `http://localhost:${base + 9}`;
+const githubFakeURL = `http://localhost:${base + 6}`;
+const neonFakeURL = `http://localhost:${base + 5}`;
 
 export const SERVICES = [
   { slug: "vercel", name: /Vercel/ },
@@ -39,7 +45,7 @@ export const SERVICES = [
   { slug: "posthog", name: /PostHog/ },
 ] as const;
 
-export const NO_KEY_SERVICE = "domain";
+export const NO_KEY_SERVICE = "qstash";
 export const NO_NUMBERS_SERVICE = "google-search-console";
 
 export async function setService(service: string, mode: "ok" | "problem") {
@@ -54,9 +60,20 @@ export async function resetServices() {
   await fetch(`${servicesURL}/__fake/reset`, { method: "POST" });
 }
 
-export async function serviceReads(service: string): Promise<number> {
-  const res = await fetch(`${servicesURL}/__fake/reads?service=${service}`);
+async function readsAt(url: string, service: string): Promise<number> {
+  const res = await fetch(`${url}/__fake/reads?service=${service}`);
   return ((await res.json()) as { reads: number }).reads;
+}
+
+/** Reads of a service: its own API's plus its status page's. */
+export async function serviceReads(service: string): Promise<number> {
+  const own =
+    service === "github" || service === "vercel"
+      ? await readsAt(githubFakeURL, service)
+      : service === "neon"
+        ? await readsAt(neonFakeURL, "neon")
+        : 0;
+  return own + (await readsAt(servicesURL, service));
 }
 
 export async function requestsThatChange(): Promise<number> {
