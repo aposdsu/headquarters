@@ -30,14 +30,23 @@ const NAMES = Object.keys(MESSAGE_LIMITS) as MessageLimit[];
 //
 // Cloudflare documents `requests` in the invocations data set and
 // `storedBytes` in the storage data set, as the biggest value of the day.
-// The rows' names are a guess until its own schema is read. Run time isn't
-// asked for: no documented field holds it, and its unit is unknown, so it
-// reads as not read and never alerts. Asking Cloudflare's GraphQL API for its
-// schema, with the token, settles it.
+// The rows' names are a guess until its own schema is read. Run time is asked
+// for as `sum.wallTime` of the invocations data set, the way the Grafana
+// starter Cloudflare's docs link to does (TimoWilhelm/grafana-do-dashboard).
+// Cloudflare states no unit for it: microseconds is assumed, and the free
+// plan's duration is counted as seconds awake times the 128 MB each object is
+// billed at. The first live sweep confirms both; a field that errors reads as
+// not read, and the rest of the sweep runs.
 const FIELDS: Partial<
   Record<
     MessageLimit,
-    { dataset: string; field: string; kind: "sum" | "max" }
+    {
+      dataset: string;
+      field: string;
+      kind: "sum" | "max";
+      /** From what Cloudflare reports to the limit's own unit. */
+      unit?: (value: number) => number;
+    }
   >
 > = {
   requests: {
@@ -54,6 +63,13 @@ const FIELDS: Partial<
     dataset: "durableObjectsPeriodicGroups",
     field: "rowsRead",
     kind: "sum",
+  },
+  runTime: {
+    dataset: "durableObjectsInvocationsAdaptiveGroups",
+    field: "wallTime",
+    kind: "sum",
+    // Microseconds to seconds, then GB-seconds at 128 MB.
+    unit: (value) => (value / 1_000_000) * 0.128,
   },
   stored: {
     dataset: "durableObjectsStorageGroups",
@@ -108,7 +124,7 @@ async function readOne(
 ): Promise<number | null> {
   const asked = FIELDS[name];
   if (!asked) return null;
-  const { dataset, field, kind } = asked;
+  const { dataset, field, kind, unit = (value: number) => value } = asked;
   const response = await fetchImpl(ENDPOINT, {
     method: "POST",
     headers: {
@@ -138,9 +154,11 @@ async function readOne(
     .parse(answer.data.data.viewer.accounts[0]![dataset]);
   if (values.length === 0) return null;
   // Storage is a level, not a count: rows for each hour or object are never added.
-  return kind === "max"
-    ? Math.max(...values)
-    : values.reduce((total, value) => total + value, 0);
+  return unit(
+    kind === "max"
+      ? Math.max(...values)
+      : values.reduce((total, value) => total + value, 0),
+  );
 }
 
 async function readSaved(db: Database) {
