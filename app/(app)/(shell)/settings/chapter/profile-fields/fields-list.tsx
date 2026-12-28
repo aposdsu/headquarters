@@ -106,7 +106,7 @@ export function FieldsList({ rows }: { rows: FieldRow[] }) {
     <div>
       <p className={cn("mb-4 text-fg-muted", TYPE.small)}>
         Profiles show these in this order. The first {rows.length - own.length}{" "}
-        are built into HQ.
+        are built into the app.
       </p>
       <section
         aria-labelledby="profile-fields-box"

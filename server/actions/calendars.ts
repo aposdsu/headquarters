@@ -716,7 +716,7 @@ export const setCalendarEditors = defineAction({
     if (calendar.subscribedGoogleId) {
       throw new InvalidInput(
         "editors",
-        "Its events come from Google, so nobody edits them in HQ.",
+        "Its events come from Google, so nobody edits them in the app.",
       );
     }
     const chosenRows = byEditor(input.editors);
@@ -831,7 +831,7 @@ async function checkNotInHq(db: Database, googleId: string) {
       ),
     );
   if (taken) {
-    throw new InvalidInput("idOrLink", `${taken.name} is already in HQ.`);
+    throw new InvalidInput("idOrLink", `${taken.name} is already in the app.`);
   }
 }
 
@@ -865,7 +865,7 @@ export const findSubscribedCalendar = defineRead({
       if (cannotSee(error)) {
         throw new InvalidInput(
           "idOrLink",
-          `HQ can't see this calendar yet. Ask its owner to share it with ${googleAddress("calendar") ?? "HQ's calendar account"}, or to make it public, then try again.`,
+          `The app can't see this calendar yet. Ask its owner to share it with ${googleAddress("calendar") ?? "the app's calendar account"}, or to make it public, then try again.`,
         );
       }
       throw new InvalidInput("idOrLink", UNREACHED_ERROR);

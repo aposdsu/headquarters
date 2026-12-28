@@ -429,7 +429,7 @@ function OpenEditProfileForm({
         {nameField("lastName", "Last name", "family-name")}
         {nameField("preferredFirstName", "Preferred first name", "nickname", {
           optional: true,
-          hint: "Shown everywhere in HQ.",
+          hint: "Shown everywhere in the app.",
         })}
 
         {field(
@@ -639,7 +639,7 @@ function OpenEditProfileForm({
             <Field
               id="pnm-class"
               label="PNM class"
-              hint="HQ works it out from the first term they had a status, or takes it from the import. Choose another one only to correct it."
+              hint="The app works it out from the first term they had a status, or takes it from the import. Choose another one only to correct it."
             >
               {(props) => (
                 <select
@@ -649,7 +649,7 @@ function OpenEditProfileForm({
                   className={fieldClass()}
                 >
                   <option value={BY_HQ}>
-                    Worked out by HQ ({pnmClass.workedOut ?? "none"})
+                    Worked out by the app ({pnmClass.workedOut ?? "none"})
                   </option>
                   <option value={NO_CLASS}>No PNM class</option>
                   {pnmClass.terms.map((t) => (

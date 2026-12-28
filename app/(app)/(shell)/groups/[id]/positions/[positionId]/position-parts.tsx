@@ -125,7 +125,7 @@ export function Holders({
         }),
       );
       if (result.ok) {
-        toast.success("Removed.");
+        toast.success(`Removed the record of ${h.name}.`);
         setForgetting(null);
       } else if (refusalOf(result)) setRefused(refusalOf(result));
       else toast.error(failed);
@@ -297,7 +297,7 @@ export function Holders({
                 checked={mistake}
                 onCheckedChange={setMistake}
                 disabled={saving}
-                detail="HQ keeps no record that they held it."
+                detail="The app keeps no record that they held it."
               >
                 They were added by mistake
               </CheckboxRow>
@@ -314,7 +314,7 @@ export function Holders({
         {forgetting && (
           <DialogContent
             title={`Remove the record of ${forgetting.name}?`}
-            description={`HQ will no longer show that they held ${positionName} (${forgetting.dates}). Do this if they were added by mistake.`}
+            description={`The app will no longer show that they held ${positionName} (${forgetting.dates}). Do this if they were added by mistake.`}
             footer={
               <>
                 <DialogClose asChild>
@@ -650,7 +650,7 @@ export function PositionAccount({
     try {
       const result = await within15s(removeAccount({ positionId }));
       if (result.ok) {
-        toast.success("Removed.");
+        toast.success("Position account removed.");
         setConfirming(false);
       } else toast.error(failed);
     } catch (error) {
@@ -774,7 +774,7 @@ export function PositionAccount({
       >
         <DialogContent
           title="Remove the position account?"
-          description={`The ${positionName} stops using ${email} in HQ. The Google account itself isn't touched, and you can add it again.`}
+          description={`The ${positionName} stops using ${email} in the app. The Google account itself isn't touched, and you can add it again.`}
           footer={
             <>
               <DialogClose asChild>

@@ -127,7 +127,7 @@ const RESULT: Record<
   "missing-name": { text: "Missing name", variant: "danger" },
   duplicate: { text: "Duplicate", variant: "danger" },
   "not-imported": { text: "Won't import", variant: "danger" },
-  existing: { text: "Already in HQ", variant: "default" },
+  existing: { text: "Already in the app", variant: "default" },
 };
 
 const wont = (r: Result) =>
@@ -151,7 +151,7 @@ const LOOK_THROUGH: Record<"check" | "ready" | "wont" | "none", string> = {
   check: "Look through To check, then import again.",
   ready: "Look through Ready, then import again.",
   wont: "Look through Won't import, then import again.",
-  none: "Everyone in this file is already in HQ or can't be imported.",
+  none: "Everyone in this file is already in the app or can't be imported.",
 };
 
 /** How many people importing would add, or fill in details for. */
@@ -710,7 +710,7 @@ export function ImportFlow({
                 </>
               )}
               {checked.existing > 0 && (
-                <span> · {checked.existing} already in HQ</span>
+                <span> · {checked.existing} already in the app</span>
               )}
               {checked.wontImport > 0 && (
                 <span className="font-semibold text-danger-fg">

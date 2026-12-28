@@ -123,7 +123,7 @@ const REFUSALS: Record<Exclude<LinkCheck["status"], "passed">, string> = {
   "sign-in": "It asks people to sign in.",
   "not-shared": "Only people given access can open it.",
   "not-found": "That page doesn't exist.",
-  unreachable: "HQ couldn't reach it.",
+  unreachable: "The app couldn't reach it.",
   "not-a-link": "That isn't a link.",
   "already-added": "It's already in shared files.",
   "wrong-account": "Choose the file with a position account you hold.",
@@ -243,7 +243,7 @@ function takenType(file: { name: string; contentType: string }): string {
   if (!type) {
     throw new InvalidInput(
       "contentType",
-      "HQ takes PDFs, images, and Word, Excel and PowerPoint files.",
+      "The app takes PDFs, images, and Word, Excel and PowerPoint files.",
     );
   }
   return type;
@@ -370,7 +370,7 @@ export const cancelSharedFileUpload = defineRead({
   run: async ({ db, actor, input }) => {
     const session = uploadSession(input.sessionUrl);
     if (!session) {
-      throw new InvalidInput("sessionUrl", "That isn't an upload of HQ's.");
+      throw new InvalidInput("sessionUrl", "That isn't an upload from the app.");
     }
     const given = await giveUpUpload(db, session);
     if (typeof given === "string") return { status: given };
