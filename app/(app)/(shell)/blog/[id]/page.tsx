@@ -215,10 +215,7 @@ async function MorePosts({ id, timeZone }: { id: string; timeZone: string }) {
   return (
     <>
       {(previous || next) && (
-        <nav
-          aria-label="More posts"
-          className="mt-6 grid gap-4 md:grid-cols-2"
-        >
+        <nav aria-label="More posts" className="mt-6 grid gap-4 md:grid-cols-2">
           {previous && <Neighbour label="Previous post" post={previous} />}
           {next && (
             <Neighbour

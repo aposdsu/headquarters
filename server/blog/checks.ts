@@ -187,7 +187,10 @@ export async function publishTime(
   if (!wall) return null;
   const at = fromWallClock(wall, (await getChapterSettings(tx)).timeZone);
   if (at.getUTCMinutes() % 15 !== 0) {
-    throw new InvalidInput("publishAt", "Choose a time on the quarter hour, like 2:15 PM.");
+    throw new InvalidInput(
+      "publishAt",
+      "Choose a time on the quarter hour, like 2:15 PM.",
+    );
   }
   if (at <= now()) {
     throw new InvalidInput("publishAt", "Choose a time that hasn't passed.");

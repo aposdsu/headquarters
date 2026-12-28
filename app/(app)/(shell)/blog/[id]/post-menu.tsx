@@ -119,9 +119,7 @@ export function PostMenu({
                 onSelect={() =>
                   void change(
                     setComments({ postId: post.id, off: !post.commentsOff }),
-                    post.commentsOff
-                      ? "turn comments on"
-                      : "turn comments off",
+                    post.commentsOff ? "turn comments on" : "turn comments off",
                     post.commentsOff ? "Comments are on." : "Comments are off.",
                   )
                 }
@@ -153,7 +151,11 @@ export function PostMenu({
           action="Unpublish"
           busy={busy}
           onConfirm={() =>
-            void confirm(unpublish, "unpublish the post", `Unpublished. It's in ${name}'s drafts.`)
+            void confirm(
+              unpublish,
+              "unpublish the post",
+              `Unpublished. It's in ${name}'s drafts.`,
+            )
           }
           onClose={() => setAsking(null)}
         >
@@ -167,7 +169,9 @@ export function PostMenu({
           action="Delete post"
           danger
           busy={busy}
-          onConfirm={() => void confirm(removePost, "delete the post", "Deleted.")}
+          onConfirm={() =>
+            void confirm(removePost, "delete the post", "Deleted.")
+          }
           onClose={() => setAsking(null)}
         >
           It&apos;s gone for good

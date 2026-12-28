@@ -241,7 +241,10 @@ function CommentForm({
     } catch (error) {
       setBusy(false);
       toast.error(
-        couldnt(action === "Reply" ? "post the reply" : "post the comment", error),
+        couldnt(
+          action === "Reply" ? "post the reply" : "post the comment",
+          error,
+        ),
       );
       return;
     }
