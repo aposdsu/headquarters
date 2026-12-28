@@ -46,9 +46,7 @@ it.each([
 ])(
   "sums up a visit in a chat of %i people with the band and no number",
   async (people, band) => {
-    const { measured } = await import(
-      "@/app/(app)/(shell)/messages/measuring"
-    );
+    const { measured } = await import("@/app/(app)/(shell)/messages/measuring");
     const { createModel } = await import("@/app/(app)/(shell)/messages/model");
     const standIn = createStandIn();
     const model = createModel();
@@ -59,7 +57,7 @@ it.each([
         connect: () => ({
           ...connection,
           state: connection.state,
-          onEvent: (listener) =>
+          onEvent: (listener: Parameters<typeof connection.onEvent>[0]) =>
             connection.onEvent((event) =>
               listener(
                 event.type === "chat"
