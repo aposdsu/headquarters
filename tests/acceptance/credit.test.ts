@@ -328,7 +328,7 @@ describe("Credit after an account is deleted", () => {
       error: "invalid-input",
       fieldErrors: {
         memberId: [
-          `${student.firstName} ${student.lastName}'s account was deleted, so credit can't be added for them.`,
+          `${student.firstName} ${student.lastName}'s account was deleted, so credit can't be added.`,
         ],
       },
     });
