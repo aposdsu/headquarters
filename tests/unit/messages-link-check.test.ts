@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_PAGES,
-  cfWorkerIn,
   parsePages,
   previewOnly,
   tableOf,
@@ -54,20 +53,6 @@ describe("the pages to read", () => {
     expect(() =>
       parsePages("A | https://a.test/\nB | https://a.test/"),
     ).toThrow();
-  });
-});
-
-describe("the CF-Worker value", () => {
-  it("is found in a page title that echoes headers", () => {
-    expect(cfWorkerIn("Headers cf-worker: made-up.example\nhost: x")).toBe(
-      "made-up.example",
-    );
-    expect(cfWorkerIn("CF-Worker=workers.dev;")).toBe("workers.dev");
-  });
-
-  it("is null when the title doesn't show it", () => {
-    expect(cfWorkerIn("Just a page")).toBeNull();
-    expect(cfWorkerIn(null)).toBeNull();
   });
 });
 

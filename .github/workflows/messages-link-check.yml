@@ -2,7 +2,7 @@ name: messages-link-check
 
 # Reads real websites through the previews' copy of the messages service, one
 # read for each, and writes what each gave into the run's summary: whether it
-# made a card, and what header Cloudflare sends the other site. Only started by
+ Only started by
 # hand (Actions > messages-link-check > Run workflow), and only on main. It
 # never uses the live copy: the script refuses any address but the previews'.
 #
@@ -19,10 +19,6 @@ on:
         required: true
       pages:
         description: 'Pages to read, one per line as "name | https://address". Empty: the nine the script lists.'
-        type: string
-        required: false
-      echo:
-        description: 'An address of a page whose title shows the headers it was asked with, to read once more for the CF-Worker value'
         type: string
         required: false
 
@@ -59,5 +55,4 @@ jobs:
           MESSAGES_URL: ${{ inputs.address }}
           MESSAGES_SECRET_DEV: ${{ secrets.MESSAGES_SECRET_DEV }}
           PAGES: ${{ inputs.pages }}
-          ECHO_PAGE: ${{ inputs.echo }}
         run: node scripts/messages-link-check.ts

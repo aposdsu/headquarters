@@ -6,9 +6,7 @@
 //   node scripts/messages-link-check.ts
 //
 // Reads from the environment: MESSAGES_URL (the previews' copy), the secret
-// under MESSAGES_SECRET_DEV, optional PAGES ("name | address" per line) and
-// ECHO_PAGE (an address of a page whose title shows the headers it was asked
-// with). The secret is never printed.
+// under MESSAGES_SECRET_DEV, optional PAGES ("name | address" per line). The secret is never printed.
 
 import { appendFileSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
@@ -78,11 +76,6 @@ export function parsePages(text: string): Page[] {
   return pages;
 }
 
-/** What a page that echoes its request's headers says `CF-Worker` is. */
-export function cfWorkerIn(title: string | null): string | null {
-  return /cf-worker\W+([^\s;,]+)/i.exec(title ?? "")?.[1] ?? null;
-}
-
 const cell = (text: string) =>
   text.replaceAll("|", "\\|").replaceAll("\n", " ");
 
@@ -107,11 +100,8 @@ async function main(env: Record<string, string | undefined>): Promise<string> {
   const secret = env.MESSAGES_SECRET_DEV;
   if (!secret) throw new Error("MESSAGES_SECRET_DEV isn't set.");
   const pages = env.PAGES?.trim() ? parsePages(env.PAGES) : [...DEFAULT_PAGES];
-  const echo = env.ECHO_PAGE?.trim();
-  const reads: Page[] = parsePages(
-    [...pages, ...(echo ? [{ name: "Header echo", url: echo }] : [])]
-      .map(({ name, url }) => `${name} | ${url}`)
-      .join("\n"),
+  const reads = parsePages(
+    pages.map(({ name, url }) => `${name} | ${url}`).join("\n"),
   );
 
   const who: Person = { memberId: crypto.randomUUID(), name: "Link Check" };
@@ -150,15 +140,7 @@ async function main(env: Record<string, string | undefined>): Promise<string> {
   }
   tab.close();
 
-  const echoed = echo ? rows.at(-1) : undefined;
-  const value = echoed?.card ? cfWorkerIn(echoed.card.title) : null;
-  return [
-    tableOf(rows),
-    "",
-    echo
-      ? `CF-Worker: ${value ?? "not shown by the echo page's title"}`
-      : "CF-Worker: no echo page was given.",
-  ].join("\n");
+  return tableOf(rows);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
