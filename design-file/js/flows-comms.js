@@ -149,7 +149,7 @@
           st('files-manage', { overlay: 'add' }, 'Add file', 'It opens on Upload.', 'Taps <b>Link</b>', 'Link'),
           st('files-manage', { overlay: 'add', afm: 'link' }, 'Link', 'Add file waits for a link.', 'Pastes a Canva link', null, { id: 'fl' }),
           st('files-manage', { overlay: 'add', afm: 'link', afl: 'checking', afurl: 'https://www.canva.com/design/DAFq2/view' }, 'Checking the link…', 'Usually under 2 seconds.', 'The check passes', null, { id: 'fc' }),
-          st('files-manage', { overlay: 'add', afm: 'link', afl: 'ok', aff: 'web', afurl: 'https://www.canva.com/design/DAFq2/view' }, 'Anyone can open it', 'The title, kind and site. “Name in HQ” is filled from the title.', 'Taps <b>Add file</b>', 'Add file'),
+          st('files-manage', { overlay: 'add', afm: 'link', afl: 'ok', aff: 'web', afurl: 'https://www.canva.com/design/DAFq2/view' }, 'Anyone can open it', 'The title, kind and site. “Name in the app” is filled from the title.', 'Taps <b>Add file</b>', 'Add file'),
           st('files-manage', { overlay: 'add', afm: 'link', afl: 'adding', aff: 'web', afurl: 'https://www.canva.com/design/DAFq2/view' }, 'Adding…', null, 'It’s added'),
           st('files-manage', { added: 'web', addedToast: true }, 'Added', '“Web page · canva.com”, at the top of the list. Every member gets a notification.')] },
         { label: 'Outside the chapter’s Drive', from: 'fc', act: 'It’s a Drive file someone else owns', steps: [
@@ -190,7 +190,7 @@
           st('files-manage', {}, 'Shared files', null, 'Taps <b>Add file</b>', 'Add file'),
           st('files-manage', { overlay: 'add' }, 'Add file, on Upload', 'The drop area (on phones, Choose file).', 'Chooses a file on the device', null, { id: 'fu' }),
           st('files-manage', { overlay: 'add', afu: 'progress', afp: 45 }, 'Uploading… 45%', 'Add file waits for the upload.', 'The upload finishes', null, { id: 'fp' }),
-          st('files-manage', { overlay: 'add', afu: 'done' }, 'Uploaded to the chapter’s Drive', '“Name in HQ” starts as the file’s name.', 'Taps <b>Add file</b>', 'Add file'),
+          st('files-manage', { overlay: 'add', afu: 'done' }, 'Uploaded to the chapter’s Drive', '“Name in the app” starts as the file’s name.', 'Taps <b>Add file</b>', 'Add file'),
           st('files-manage', { overlay: 'add', afu: 'adding' }, 'Adding…', null, 'It’s added'),
           st('files-manage', { uploaded: true, upToast: 'added' }, 'Added', 'At the top of the list. Every member gets a notification.', null, null, { id: 'fd' })] },
         { label: 'Switching to Link', from: 'fp', act: 'Taps <b>Link</b>', steps: [

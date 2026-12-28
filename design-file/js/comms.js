@@ -454,7 +454,7 @@
           var status = done ? '<div class="cm-check">' + I('check', 16, 'cm-ok') + '<div>' + (o.ev ? 'Uploaded' : 'Uploaded to the chapter’s Drive') + '</div></div>'
             : '<div class="pbar meter cm-upbar" role="progressbar" aria-label="Uploading ' + esc(file[1]) + '" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + pct + '%"></i></div><div class="t-small muted tnum" aria-live="polite">Uploading… ' + pct + '%</div>';
           body += '<div class="af-side">' + fileR + '<div style="margin-top:16px">' + status + '</div>' +
-            (o.ev ? '' : '<div style="margin-top:16px">' + U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ.', inp: { value: 'Spring formal flyer' } }) + '</div>' +
+            (o.ev ? '' : '<div style="margin-top:16px">' + U.field({ label: 'Name in the app', hint: 'Only changes the name in the app.', inp: { value: 'Spring formal flyer' } }) + '</div>' +
               '<p class="t-small muted" style="margin-top:16px">The app keeps it in the chapter’s Drive, where anyone with the link can open it. Every member gets a notification.</p>') + '</div>';
           primary = fbtn(ctx, 'Add file', { v: 'primary', act: 'af:add:' + r, disabled: !done, loading: u === 'adding', loadingText: 'Adding…' });
           busy = u === 'adding';
@@ -477,7 +477,7 @@
         var fr = '<div class="cm-file">' + sq(f.kind, 40, false, f.th) + '<div class="row-main"><div class="row-title cm-2l">' + esc(f.name) + '</div><div class="row-meta">' + KIND[f.kind][0] + ' · ' + esc(f.site) + '</div></div></div>';
         var ck = [['ok', 'Anyone can open it', l === 'linked' ? TURNED : null]];
         res = fr + '<div class="cm-checks" style="margin-top:16px">' + ck.map(checkRow).join('') + (l === 'okext' || (l === 'adding' && st.aff === 'pdfx') ? '<div class="cm-check">' + I('circle-alert', 16, 'af-warn') + '<div><div>This file isn’t in the chapter’s Drive.</div><div class="t-small muted">If its owner deletes it or stops sharing it, it stops opening.</div></div></div>' : '') + '</div>' +
-          '<div style="margin-top:16px">' + U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ.', inp: { value: f.name } }) + '</div>' + (o.ev ? '' : '<p class="t-small muted" style="margin-top:16px">Every member gets a notification.</p>');
+          '<div style="margin-top:16px">' + U.field({ label: 'Name in the app', hint: 'Only changes the name in the app.', inp: { value: f.name } }) + '</div>' + (o.ev ? '' : '<p class="t-small muted" style="margin-top:16px">Every member gets a notification.</p>');
       } else if (AF_FAIL[l === 'linking' ? 'private' : l]) {
         var fl = AF_FAIL[l === 'linking' ? 'private' : l];
         res = '<div class="cm-checks" role="alert">' + checkRow(['bad', fl[0], fl[1]]) + '</div>';
@@ -831,7 +831,7 @@
   // Renaming is the whole task, so its phone sheet keeps focus in the field: drawn with the keyboard up (Dialog and sheet › With the keyboard up).
   function kbd(ctx, html) { return ctx.size === 'phone' ? html + '<div class="cm-kb" aria-hidden="true">Keyboard</div>' : html; }
   function renameDialog(ctx, st, name, drive) {
-    return kbd(ctx, SCR.modal(ctx, { cls: ctx.size === 'phone' ? 'cm-kbd' : '', title: 'Rename file', body: U.field({ label: 'Name in HQ', inp: { value: st.renameErr ? '' : name, state: st.renameErr ? 'error' : 'focus' }, err: st.renameErr ? 'Give the file a name.' : null }) + (drive ? '<p class="t-small muted" style="margin-top:8px;overflow-wrap:anywhere">Name in Drive: ' + esc(drive) + '</p>' : ''), foot: foot(ctx, fbtn(ctx, 'Save', { v: 'primary', act: 'rsm:files:overlay=|toast=Renamed.' }), fbtn(ctx, 'Cancel', { act: 'rs:files:overlay:' })), stack: true }));
+    return kbd(ctx, SCR.modal(ctx, { cls: ctx.size === 'phone' ? 'cm-kbd' : '', title: 'Rename file', body: U.field({ label: 'Name in the app', inp: { value: st.renameErr ? '' : name, state: st.renameErr ? 'error' : 'focus' }, err: st.renameErr ? 'Give the file a name.' : null }) + (drive ? '<p class="t-small muted" style="margin-top:8px;overflow-wrap:anywhere">Name in Drive: ' + esc(drive) + '</p>' : ''), foot: foot(ctx, fbtn(ctx, 'Save', { v: 'primary', act: 'rsm:files:overlay=|toast=Renamed.' }), fbtn(ctx, 'Cancel', { act: 'rs:files:overlay:' })), stack: true }));
   }
   // "New version of Spring formal flyer" (Shared files › Adding a file › Upload › A new version): 480px on tablet and desktop, a sheet on phones. The demo skips the
   // device's file chooser and opens this at once. st.up: progress | done | adding | big | kind | stopped | gdown | nosetup ; st.pct ; st.ver (a new version)
@@ -862,7 +862,7 @@
       var status = done ? '<div class="cm-check">' + I('check', 16, 'cm-ok') + '<div>Uploaded to the chapter’s Drive</div></div>'
         : '<div class="pbar meter cm-upbar" role="progressbar" aria-label="Uploading Spring_formal_flyer.pdf" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + pct + '%"></i></div><div class="t-small muted tnum" aria-live="polite">Uploading… ' + pct + '%</div>';
       body = fileR + '<div style="margin-top:16px">' + status + '</div>' +
-        (ver ? '<p class="t-small muted" style="margin-top:16px">This replaces the file members see now. The old version stays in the file’s history in Google Drive for 30 days.</p>' : '<div style="margin-top:16px">' + U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ.', inp: { value: 'Spring formal flyer' } }) + '</div>' +
+        (ver ? '<p class="t-small muted" style="margin-top:16px">This replaces the file members see now. The old version stays in the file’s history in Google Drive for 30 days.</p>' : '<div style="margin-top:16px">' + U.field({ label: 'Name in the app', hint: 'Only changes the name in the app.', inp: { value: 'Spring formal flyer' } }) + '</div>' +
           '<p class="t-small muted" style="margin-top:16px">The app keeps it in the chapter’s Drive, where anyone with the link can open it. Every member gets a notification.</p>');
       var addAct = ver ? 'seq:rs:files:up:adding~600~rsm:files:overlay=|up=|pct=|ver=false|uploaded=' + (st.uploaded === true ? 'true' : 'earlier') + '|newver=true|toast=Updated. The link stays the same.'
         : 'seq:rs:files:up:adding~600~rsm:files:overlay=|up=|pct=|uploaded=true|toast=Added Spring formal flyer. Members will be notified.';
