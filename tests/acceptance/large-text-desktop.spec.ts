@@ -213,7 +213,7 @@ async function expectWraps(
     .toBe(before.height);
 }
 
-test("Confirm a long value in the audit log's Kind of change dropdown shows whole on more lines at 200%", async ({
+test("Confirm a long value in the audit log's Type dropdown shows whole on more lines at 200%", async ({
   context,
   page,
 }, testInfo) => {
@@ -226,10 +226,10 @@ test("Confirm a long value in the audit log's Kind of change dropdown shows whol
       await click(page.getByRole("button", { name: /^Filter/ }));
       return page
         .getByRole("dialog", { name: "Filter the audit log" })
-        .getByLabel("Kind of change");
+        .getByLabel("Type", { exact: true });
     },
-    "Credit",
-    "Permissions and positions",
+    "Member",
+    "System admin",
   );
   await shot(page, testInfo, "large-audit-kind");
 });
@@ -399,12 +399,12 @@ for (const [device, width, normal] of [
     await page.goto("/admin/audit");
     // A drawn select keeps a hidden <select> in the page, so only visible ones.
     const dropdown = main(page)
-      .getByRole("combobox", { name: "Kind of change" })
+      .getByRole("combobox", { name: "Type", exact: true })
       .filter({ visible: true });
     const field = main(page)
       .getByRole("combobox", { name: "Person" })
       .filter({ visible: true });
-    await dropdown.selectOption({ label: "Credit" });
+    await dropdown.selectOption({ label: "Member" });
     await expect(field).toBeVisible();
     await expect.poll(() => boxHeight(dropdown)).toBe(normal);
     await expect.poll(() => boxHeight(field)).toBe(normal);

@@ -422,7 +422,7 @@ test("Confirm Tab from a field with a long list open moves to the next control, 
   await tabOutOfList(
     page,
     main.getByRole("combobox", { name: "Person", exact: true }),
-    main.getByRole("combobox", { name: "Kind of change", exact: true }),
+    main.getByRole("combobox", { name: "Type", exact: true }),
   );
 
   await page.goto("/leaderboards");
