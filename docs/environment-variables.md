@@ -227,7 +227,7 @@ For the test database, do the same in `aposdsu-app-dev`, for Vercel's Preview en
 
 ### The chapter's name and contact address
 
-**`CHAPTER_NAME`** is the chapter's short name. The About page, the privacy notice and the sign-in screens call the app `<name> App`. Google compares it with the name on its own sign-in screen, so keep the two the same.
+**`CHAPTER_NAME`** is the chapter's short name. The About page and the privacy notice call the app `<name> App`. Google compares it with the name on its own sign-in screen, so keep the two the same, and keep the App name saved in Settings › Name and logo the same too: the sign-in screens and the rest of the app show that one, and before the first page opens with it they show `<name> App`.
 
 **`CHAPTER_CONTACT_EMAIL`** is where the About page and privacy notice send questions and requests to delete data. Push services get it too, as the sender's contact. Use a Google Group that officers read, never one person's address.
 

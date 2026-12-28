@@ -20,8 +20,8 @@ import { NeedsJavaScript } from "../../needs-javascript";
 
 const LIST = "/members/family-tree/families";
 
-// Placeholder copy, not yet worded by the designer.
-const notSaved = "Couldn't save. Reload the page and try again.";
+const notSaved =
+  "Couldn't save the change. Someone may have changed the tree since you opened it. Reload the page and try again.";
 const notDeleted = "Couldn't delete the family. Try again.";
 
 export const FamilyForm = startsAfresh(OpenFamilyForm);

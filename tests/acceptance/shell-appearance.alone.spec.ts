@@ -21,7 +21,7 @@ import { SEEDED, needsDatabase, isPhone, click, shot } from "./shell-helpers";
 
 needsDatabase();
 
-test("Confirm chapter settings naming the chapter APO SDSU show APO SDSU App in the chapter's color", async ({
+test("Confirm chapter settings naming the app APO SDSU App show APO SDSU App in the chapter's color", async ({
   context,
   page,
 }, testInfo) => {
@@ -31,7 +31,7 @@ test("Confirm chapter settings naming the chapter APO SDSU show APO SDSU App in 
     const color = { hex: "#0057B8", rgb: "rgb(0, 87, 184)" };
     const db = getDb();
     for (const [name, value] of [
-      ["name", "APO SDSU"],
+      ["appName", "APO SDSU App"],
       ["color", color.hex],
     ]) {
       await db

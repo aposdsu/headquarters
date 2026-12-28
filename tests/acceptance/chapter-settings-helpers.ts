@@ -31,6 +31,7 @@ export async function holdChapterSettings(
 // Every row that saving Settings › Chapter › General writes.
 const SAVED_BY_GENERAL = [
   "name",
+  "appName",
   "timeZone",
   "color",
   "workspaceDomain",

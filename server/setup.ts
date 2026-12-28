@@ -1,6 +1,6 @@
 import { and, count, desc, eq, inArray, or } from "drizzle-orm";
 import { listAccountTypes } from "./account-types.ts";
-import { getChapterSettings } from "./chapter-settings.ts";
+import { appName, getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday, formatChapterTime } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
 import {
@@ -211,7 +211,7 @@ export async function setupProgress(db: Database): Promise<SetupProgress> {
     roleChanges,
   ] = await allIn(db, [
     async () => getChapterSettings(db),
-    async () => row(db, "name"),
+    async () => (await row(db, "appName")) ?? row(db, "name"),
     async () => row(db, FINISHED_ROW),
     async () => listTerms(db),
     async () => listAccountTypes(db),
@@ -295,7 +295,7 @@ export async function setupProgress(db: Database): Promise<SetupProgress> {
       "chapter",
       savedName === undefined
         ? null
-        : `${settings.name} · ${timeZoneSummary(settings.timeZone)}`,
+        : `${appName(settings)} · ${timeZoneSummary(settings.timeZone)}`,
     ),
     // The mark, not the dates: requirements are empty until a term has it.
     {

@@ -3,7 +3,7 @@ import { CheckboxRow } from "@/components/ui/checkbox";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import type { SwitchOnTerm } from "@/server/term-start";
-import { Box } from "../../../(shell)/groups/parts";
+import { Box } from "../../(shell)/groups/parts";
 import { choiceLine, isTicked, termLine, type Ticks } from "./term-words";
 
 /**

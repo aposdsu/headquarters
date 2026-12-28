@@ -51,7 +51,7 @@ test("Confirm a position's page with no next term underlines the link to add one
   await signIn(context, SEEDED.admin);
   await page.goto(`/groups/${group!.id}/positions/${position!.id}`);
   const link = page.getByRole("link", {
-    name: "Add it in Settings, under Terms",
+    name: "Add one in Settings, under Terms",
   });
   await expectUnderlined(page, link);
   await shot(page, testInfo, "no-next-term");

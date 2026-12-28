@@ -371,7 +371,7 @@ test("Confirm removing a grant asks first, says what the people it covers lose, 
     const confirm = dialog(page);
     await expect(confirm).toContainText("Remove this grant?");
     await expect(confirm).toContainText(
-      "lose its permissions on their next action, unless another grant gives them the same ones.",
+      "The 1 member it covers loses its permissions on their next action, unless another grant gives them the same ones.",
     );
     await shot(page, testInfo, "remove-grant-confirmation");
     await click(confirm.getByRole("button", { name: "Cancel" }));

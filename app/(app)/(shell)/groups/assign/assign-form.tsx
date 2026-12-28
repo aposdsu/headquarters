@@ -16,7 +16,7 @@ import { Flash } from "@/components/ui/flash";
 import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
 import { changedPositionKey } from "@/lib/position-changes";
-import { cn, within15s } from "@/lib/utils";
+import { cn, failedText, within15s } from "@/lib/utils";
 import type { GroupRow } from "@/server/groups";
 import { FormButtons } from "../../members/form-buttons";
 import { assignPositions } from "../actions";
@@ -182,8 +182,8 @@ function OpenAssignForm({
   async function save() {
     setSaving(true);
     setRefused(null);
-    // Placeholder copy, not yet worded by the designer.
-    const failed = "Couldn't save the positions. Try again.";
+    const couldnt = "Couldn't save the positions.";
+    const failed = `${couldnt} Try again.`;
     try {
       const result = await withCheck((checked) =>
         within15s(
@@ -214,8 +214,8 @@ function OpenAssignForm({
       } else if (confirming && refusalOf(result)) {
         setRefused(refusalOf(result));
       } else toastRefusal(result, failed);
-    } catch {
-      toast.error(failed);
+    } catch (error) {
+      toast.error(failedText(error, couldnt));
     } finally {
       setSaving(false);
     }
@@ -272,8 +272,9 @@ function OpenAssignForm({
       </div>
 
       {groups.length === 0 && (
-        // Placeholder copy, not yet worded by the designer.
-        <p className="text-fg-muted">No group has positions yet.</p>
+        <p className="text-fg-muted">
+          No group has a position yet. Add one on a group&apos;s page.
+        </p>
       )}
 
       {groups.map((g) => (
@@ -387,7 +388,6 @@ function OpenAssignForm({
                 <>
                   {nameOf(o.memberId)} comes off {o.position}
                   {!everyoneLoses && losing.includes(o) && (
-                    // Placeholder copy, not yet worded by the designer.
                     <span className={cn("block text-fg-muted", TYPE.small)}>
                       Loses what {o.position} gives them now
                     </span>

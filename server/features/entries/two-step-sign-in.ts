@@ -1,7 +1,8 @@
 import type { FeatureEntry } from "../list.ts";
 
 export default {
-  order: 80,
+  order: 10,
+  area: "sign-in",
   name: "two-step-sign-in",
   label: "Two-step sign-in",
   covers: "The two-step sign-in rules, setting it up, and the code at sign-in",

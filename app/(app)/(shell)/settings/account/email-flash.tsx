@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { reasonFor } from "@/lib/refusals";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, failedText } from "@/lib/utils";
 import { cancelNewEmail, resendNewEmail } from "./actions";
 
 // Above Account's first box: the waiting change to the sign-in email, with
@@ -45,6 +45,7 @@ export function EmailChangeFlash({
       memberId: string;
     }) => Promise<{ ok: boolean; fieldErrors?: Record<string, string[]> }>,
     done: string,
+    failed: string,
   ): Promise<void> {
     if (busy) return;
     setBusy(true);
@@ -54,9 +55,8 @@ export function EmailChangeFlash({
       if (why) toast.error(why);
       else if (!result.ok) throw new Error("refused");
       else toast.success(done);
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't do that. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, failed));
     }
     setBusy(false);
   }
@@ -79,7 +79,13 @@ export function EmailChangeFlash({
             <button
               type="button"
               disabled={busy}
-              onClick={() => run(resendNewEmail, "Link sent.")}
+              onClick={() =>
+                run(
+                  resendNewEmail,
+                  "Link sent.",
+                  "Couldn't send the link again.",
+                )
+              }
               className={LINK}
             >
               Send it again
@@ -87,7 +93,13 @@ export function EmailChangeFlash({
             <button
               type="button"
               disabled={busy}
-              onClick={() => run(cancelNewEmail, "Change cancelled.")}
+              onClick={() =>
+                run(
+                  cancelNewEmail,
+                  "Change cancelled.",
+                  "Couldn't cancel the change.",
+                )
+              }
               className={LINK}
             >
               Cancel the change

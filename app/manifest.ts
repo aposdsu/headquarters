@@ -1,6 +1,5 @@
 import type { MetadataRoute } from "next";
 import { connection } from "next/server";
-import { APP_NAME_ENDING } from "@/lib/app-name";
 import { THEME_COLOR } from "@/lib/theme-color";
 import { appLook } from "@/server/app-icons";
 
@@ -21,7 +20,7 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
   });
   return {
     name,
-    short_name: name.length <= 12 ? name : APP_NAME_ENDING,
+    short_name: name.length <= 12 ? name : "App",
     display: "standalone",
     start_url: "/",
     // The opening screen matches the icon.

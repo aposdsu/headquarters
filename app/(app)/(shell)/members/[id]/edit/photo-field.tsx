@@ -15,7 +15,7 @@ import {
   renderSquare,
   type Crop,
 } from "@/lib/photo-crop";
-import { within15s } from "@/lib/utils";
+import { within15s, failedText } from "@/lib/utils";
 import { removePhoto, savePhoto, startPhotoUpload } from "../../actions";
 
 // The profile photo on Edit profile: the avatar with Add photo, or Change
@@ -124,9 +124,8 @@ export function PhotoField({
       setConfirmRemove(false);
       showLatest();
       toast.success("Photo removed.");
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't remove the photo. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't remove the photo."));
     } finally {
       setRemoving(false);
     }

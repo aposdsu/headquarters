@@ -1,7 +1,8 @@
 import type { FeatureEntry } from "../list.ts";
 
 export default {
-  order: 230,
+  order: 180,
+  area: "terms",
   name: "form-builder",
   label: "Form builder",
   // Placeholder copy, not yet worded by the designer.

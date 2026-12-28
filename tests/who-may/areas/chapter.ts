@@ -289,7 +289,7 @@ export default {
     saysYes: (answer) => ![401, 500].includes((answer as Response).status),
   },
 
-  "feature-switches.saveSwitch": {
+  "feature-switches.saveSwitches": {
     who: "an admin the system admin lets change feature switches",
     given: (w) =>
       w.db.insert(w.tables.systemGrants).values(
@@ -299,7 +299,7 @@ export default {
           permission: "change-feature-switches",
         })),
       ),
-    input: () => ({ name: "carpools", state: "off" }),
+    input: () => ({ changes: [{ name: "carpools", state: "off" }] }),
     allowed: ["admin"],
     refused: [
       "plain",
@@ -310,7 +310,7 @@ export default {
   },
   "/system/feature-switches/actions.save": {
     who: "the system admin, and an admin they let change feature switches",
-    input: () => ({ name: "carpools", state: "off" }),
+    input: () => ({ changes: [{ name: "carpools", state: "off" }] }),
     allowed: [
       "system-admin",
       {
