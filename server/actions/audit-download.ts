@@ -13,16 +13,19 @@ import { defineAction, Forbidden, NotFound } from "./define.ts";
  */
 export const downloadAuditLog = defineAction({
   name: "audit-log.download",
-  input: z.object({
-    search: z.string().max(200).optional(),
-    personId: z.string().max(64).optional(),
-    verb: z.string().max(32).optional(),
-    type: z.string().max(64).optional(),
-    from: z.string().max(10).optional(),
-    to: z.string().max(10).optional(),
-    sort: z.string().max(16).optional(),
-    dir: z.string().max(4).optional(),
-  }),
+  input: z
+    .object({
+      search: z.string().max(200).optional(),
+      personId: z.string().max(64).optional(),
+      verb: z.string().max(32).optional(),
+      type: z.string().max(64).optional(),
+      record: z.string().max(200).optional(),
+      from: z.string().max(10).optional(),
+      to: z.string().max(10).optional(),
+      sort: z.string().max(16).optional(),
+      dir: z.string().max(4).optional(),
+    })
+    .strict(),
   permission: "see-the-audit-log",
   feature: "audit-log",
   run: async ({ tx, actor, input }) => {

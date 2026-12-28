@@ -100,6 +100,7 @@ export default async function AuditLogPage({
     })(),
     from: one(params.from) ?? "",
     to: one(params.to) ?? "",
+    record: one(params.record) ?? "",
   };
   const sortBy = oneOf(AUDIT_SORTS, one(params.sort)) ?? "time";
   const dir =
@@ -127,6 +128,7 @@ export default async function AuditLogPage({
     personId: filters.person || undefined,
     verb: filters.action || undefined,
     type,
+    record: filters.record || undefined,
     ...range,
     sort: sortBy,
     dir,
@@ -166,7 +168,10 @@ export default async function AuditLogPage({
         ? "MMM d"
         : "MMM d, yyyy",
     ),
-    actorKey: e.actorMemberId ?? e.actorName ?? e.actorKind,
+    // The Person filter's own value: a member's id, or who else made it. A
+    // member whose account is gone has none.
+    personFilter:
+      e.actorMemberId ?? (e.actorKind === "member" ? "" : e.actorKind),
     recordKey: `${e.recordType}:${e.recordId}`,
     // Only a member's record opens from here; a deleted account has no page.
     href:

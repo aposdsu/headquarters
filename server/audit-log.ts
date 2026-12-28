@@ -77,6 +77,13 @@ const query = z.object({
     .enum(AUDIT_TYPES.map((t) => t.value) as [string, ...string[]])
     .optional()
     .catch(undefined),
+  // One record's changes, as "type:id".
+  record: z
+    .string()
+    .max(200)
+    .regex(/^[a-z][a-z0-9-]*:.+$/)
+    .optional()
+    .catch(undefined),
   from: day.optional().catch(undefined),
   to: day.optional().catch(undefined),
   sort: z.enum(AUDIT_SORTS).catch("time"),
@@ -246,6 +253,13 @@ function filtersOf(q: z.output<typeof query>, timeZone: string): SQL[] {
   } else if (q.personId) where.push(eq(auditLog.actorMemberId, q.personId));
   if (q.verb) where.push(eq(auditLog.verb, q.verb));
   if (q.type) where.push(sql`${typeSql} = ${q.type}`);
+  if (q.record) {
+    const at = q.record.indexOf(":");
+    where.push(
+      eq(auditLog.recordType, q.record.slice(0, at)),
+      eq(auditLog.recordId, q.record.slice(at + 1)),
+    );
+  }
   if (q.from) where.push(gte(auditLog.at, chapterDayStart(q.from, timeZone)));
   if (q.to) where.push(lt(auditLog.at, chapterDayStart(q.to, timeZone, 1)));
   return where;
