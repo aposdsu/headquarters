@@ -339,8 +339,8 @@ export function UpdateFlow({
               />
             ) : (
               <p className="text-fg-muted">
-                Nothing is saved until you update, and HQ doesn&apos;t keep the
-                file.
+                Nothing is saved until you update, and the app doesn&apos;t keep
+                the file.
               </p>
             )}
             <p className="mt-3">

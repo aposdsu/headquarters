@@ -676,7 +676,7 @@ export function ImportFlow({
             {changed ? (
               <div id="import-changed" tabIndex={-1} className="max-w-[640px]">
                 <Flash variant="attention">
-                  <strong>Nothing was imported.</strong> HQ&apos;s members
+                  <strong>Nothing was imported.</strong> The members in the app
                   changed after you opened this preview.
                   <br />
                   {LOOK_THROUGH[changed]}
@@ -694,7 +694,8 @@ export function ImportFlow({
                 {!allDone && (
                   <p className="text-fg-muted">
                     {checked.fromFirstTry > 0 ? "Nothing else" : "Nothing"} is
-                    saved until you import, and HQ doesn&apos;t keep the file.
+                    saved until you import, and the app doesn&apos;t keep the
+                    file.
                   </p>
                 )}
               </>
