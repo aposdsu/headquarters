@@ -79,9 +79,10 @@ export default async function AssignPage({ searchParams }: Props) {
           members={members}
         />
       ) : (
-        // Placeholder copy, not yet worded by the designer.
         <p className="text-fg-muted">
-          There are no terms yet. Add one in Settings, under Terms.
+          {can(access, "change-chapter-settings")
+            ? "Add a term first, in Settings, under Terms."
+            : "There's no term yet. An admin adds one in Settings, under Terms."}
         </p>
       )}
     </Page>

@@ -1,7 +1,8 @@
 import type { FeatureEntry } from "../list.ts";
 
 export default {
-  order: 340,
+  order: 60,
+  area: "members",
   name: "member-filters",
   label: "Member filters",
   // Placeholder copy, not yet worded by the designer.

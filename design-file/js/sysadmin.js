@@ -538,7 +538,7 @@
 
   /* ================= Settings ================= */
   var SETG = [['app', '', [['name', 'Name and logo', 'image', 'sam:set.name'], ['alerts', 'Alerts', 'bell', 'sam:set.alerts'], ['uploads', 'Uploads', 'upload', 'sam:set.uploads'], ['tsrules', 'Two-step sign-in', 'key-round', 'sam:set.tsrules'], ['messages', 'Messages', 'message-square', 'sam:set.messages']]]];
-  var SUM = { name: function () { return esc(APP()) + ((R().logo || (fresh() ? 'letter' : 'uploaded')) === 'uploaded' ? ' · your logo' : ' · the letter mark'); }, alerts: 'System admins and 1 more', uploads: 'Documents up to 10 MB · Chapter files', tsrules: 'Only system admins', messages: 'No group size limit, 5 GB of storage' };
+  var SUM = { name: function () { return esc(APP()) + ((R().logo || (fresh() ? 'letter' : 'uploaded')) === 'uploaded' ? ' · your logo' : ' · the letter mark'); }, alerts: 'System admins and 2 more', uploads: 'Documents up to 10 MB · Chapter files', tsrules: 'Only system admins', messages: 'No group size limit, 5 GB of storage' };
   // Messages has settings only while the feature is on for someone; until then there's nothing for them to change.
   function setItems(g) { return g[2].filter(function (it) { return it[0] !== 'messages' || savedOf('messages') !== 'off'; }); }
   function sub(cur) {

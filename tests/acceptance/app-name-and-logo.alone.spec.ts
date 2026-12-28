@@ -1,0 +1,671 @@
+import { deflateSync } from "node:zlib";
+import type { Page, TestInfo } from "@playwright/test";
+import { getDb } from "../../server/db/index.ts";
+import { signIn } from "../support/auth";
+import { checkAccessibility, expect, test } from "../support/test";
+import {
+  holdChapterSettings,
+  keepGeneralSettings,
+  keepRows,
+} from "./chapter-settings-helpers";
+import { click, isPhone, needsDatabase, SEEDED, shot } from "./shell-helpers";
+import { asSystemAdmin } from "./system-page-helpers";
+
+// The system admin's Settings > Name and logo page (/system/settings/name-and-logo)
+// and the chapter's Settings > General "App name", which are one saved value.
+//
+// Assumptions the build must meet:
+// - The system admin's Settings lists "Name and logo" under "The app".
+// - The page has a text field "App name", "Upload logo" and (with a logo)
+//   "Remove logo" buttons, a text field for the color (its label contains
+//   "color"), "Save changes" and "Cancel". Saving shows the toast
+//   "Saved. The menu and browser tab show it now."
+// - A heading "Preview, before you save" over a light and a dark tile; each
+//   shows the name and an "App icon" caption. A heading "When members see it".
+// - The sign-in page (/sign-in) draws the mark as the app name's first letter
+//   when there is no logo; the name is shown whole.
+// - Icons are found through the manifest and the page's links, as in
+//   the installable app's tests do. The maskable 512 icon is full bleed, so its
+//   corner is the chapter color (the letter mark) or white (a logo).
+// - The audit log's actor kind for the system admin is "system-admin".
+//
+// Chapter-wide settings: every test holds the exclusive lock, and puts the
+// name, color and logo back.
+
+needsDatabase();
+test.use({ actionTimeout: 10_000 });
+
+const PAGE = "/system/settings/name-and-logo";
+const GENERAL = "/settings/chapter/general";
+const SAVED = "Saved. The menu and browser tab show it now.";
+const LEAVE_TITLE = "Leave without saving?";
+
+let release: (() => Promise<void>) | undefined;
+let restoreRows: (() => Promise<void>) | undefined;
+let restoreLogo: (() => Promise<void>) | undefined;
+let originalName: string | undefined;
+
+test.beforeEach(async ({}, testInfo) => {
+  testInfo.setTimeout(240_000);
+  release = await holdChapterSettings(testInfo, "exclusive");
+  restoreRows = await keepGeneralSettings();
+  restoreLogo = await keepRows(["logoFileKey"]);
+  originalName = undefined;
+});
+
+test.afterEach(async ({ browser }) => {
+  try {
+    // Saving the name again through the app makes the pages that were made in
+    // advance show it again; the rows are put back after, so a name that was
+    // never saved as its own row is not left saved as one.
+    if (originalName) {
+      const context = await browser.newContext();
+      const page = await context.newPage();
+      try {
+        await asSystemAdmin(page, async () => {
+          await page.goto(PAGE);
+          await page.getByLabel("App name").fill(originalName!);
+          await click(page.getByRole("button", { name: "Save changes" }));
+          await expect(page.getByText(SAVED)).toBeVisible();
+        });
+      } finally {
+        await context.close();
+      }
+    }
+    await restoreRows?.();
+    await restoreLogo?.();
+  } finally {
+    await release?.();
+    release = restoreRows = restoreLogo = undefined;
+  }
+});
+
+const CRC = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+function chunk(type: string, data: Buffer) {
+  const body = Buffer.concat([Buffer.from(type), data]);
+  let c = 0xffffffff;
+  for (const b of body) c = CRC[(c ^ b) & 0xff]! ^ (c >>> 8);
+  const head = Buffer.alloc(4);
+  head.writeUInt32BE(data.length);
+  const tail = Buffer.alloc(4);
+  tail.writeUInt32BE((c ^ 0xffffffff) >>> 0);
+  return Buffer.concat([head, body, tail]);
+}
+/** A valid, fully transparent PNG. */
+function transparentPng(size: number) {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(size, 0);
+  ihdr.writeUInt32BE(size, 4);
+  ihdr.set([8, 6, 0, 0, 0], 8);
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", deflateSync(Buffer.alloc((size * 4 + 1) * size))),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+const nameField = (page: Page) => page.getByLabel("App name");
+const colorField = (page: Page) =>
+  // The hex field ("Color", or "Chapter color" on General), not the swatch's picker.
+  page.getByRole("textbox", { name: /^(chapter )?color$/i });
+const saveButton = (page: Page) =>
+  page.getByRole("button", { name: "Save changes" });
+
+async function openPage(page: Page) {
+  await page.goto(PAGE);
+  await expect(nameField(page)).toBeVisible();
+  originalName ??= await nameField(page).inputValue();
+}
+
+async function saveAndSeeToast(page: Page) {
+  await click(saveButton(page));
+  await expect(page.getByText(SAVED)).toBeVisible();
+}
+
+async function chooseLogo(page: Page) {
+  const chooser = page.waitForEvent("filechooser");
+  await click(page.getByRole("button", { name: "Upload logo" }));
+  await (
+    await chooser
+  ).setFiles({
+    name: "logo.png",
+    mimeType: "image/png",
+    buffer: transparentPng(512),
+  });
+  await expect(page.getByRole("button", { name: "Remove logo" })).toBeVisible();
+}
+
+async function removeLogoIfAny(page: Page) {
+  const remove = page.getByRole("button", { name: "Remove logo" });
+  if (!(await remove.isVisible())) return;
+  await click(remove);
+  const confirm = page
+    .getByRole("alertdialog")
+    .or(page.getByRole("dialog"))
+    .getByRole("button", { name: "Remove logo" });
+  if (await confirm.isVisible()) await click(confirm);
+  await expect(remove).toHaveCount(0);
+}
+
+type Manifest = {
+  name: string;
+  short_name: string;
+  background_color: string;
+  icons: { src: string; sizes?: string; purpose?: string }[];
+};
+
+async function manifestOf(page: Page): Promise<Manifest> {
+  const href = await page
+    .locator('link[rel="manifest"]')
+    .getAttribute("href", { timeout: 5_000 });
+  const res = await page.request.get(new URL(href!, page.url()).href);
+  expect(res.ok()).toBe(true);
+  return (await res.json()) as Manifest;
+}
+
+function maskable512(page: Page, m: Manifest) {
+  const icon = m.icons.find(
+    (i) =>
+      i.sizes === "512x512" &&
+      (i.purpose ?? "any").split(/\s+/).includes("maskable"),
+  );
+  expect(icon, "manifest has a 512px maskable icon").toBeTruthy();
+  return new URL(icon!.src, page.url()).href;
+}
+
+/** Reads an icon file as a picture: its corner and how much of its middle is not the corner's color. */
+async function lookAt(page: Page, url: string) {
+  const res = await page.request.get(url);
+  expect(res.ok(), `${url} loads`).toBe(true);
+  const bytes = (await res.body()).toString("base64");
+  return page.evaluate(async (b64) => {
+    const raw = atob(b64);
+    const blob = new Blob([Uint8Array.from(raw, (c) => c.charCodeAt(0))], {
+      type: "image/png",
+    });
+    const bitmap = await createImageBitmap(blob);
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(bitmap, 0, 0);
+    const hex = (x: number, y: number) => {
+      const [r, g, b] = ctx.getImageData(x, y, 1, 1).data;
+      return (
+        "#" + [r, g, b].map((v) => v!.toString(16).padStart(2, "0")).join("")
+      );
+    };
+    const corner = hex(2, 2);
+    // The middle fifth of the square, where a letter or logo is drawn.
+    const w = Math.round(bitmap.width / 5);
+    const x0 = Math.round((bitmap.width - w) / 2);
+    const data = ctx.getImageData(x0, x0, w, w).data;
+    let different = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const px =
+        "#" +
+        [data[i], data[i + 1], data[i + 2]]
+          .map((v) => v!.toString(16).padStart(2, "0"))
+          .join("");
+      if (px !== corner) different++;
+    }
+    return { corner, different, size: bitmap.width };
+  }, bytes);
+}
+
+/** Opens the sign-in page until it shows this name, as the pages made in advance are made again after a save. */
+async function signInPageShows(page: Page, name: string) {
+  await expect(async () => {
+    await page.goto("/sign-in");
+    await expect(page.getByText(name, { exact: true }).first()).toBeVisible({
+      timeout: 2_000,
+    });
+  }).toPass({ timeout: 60_000 });
+}
+
+/** The sign-in page's mark is a picture: its address, how it looks, and its bytes (to tell two pictures apart). */
+async function signInMark(page: Page) {
+  await page.goto("/sign-in");
+  const img = page.locator(".logo-mark img").first();
+  await expect(img).toHaveAttribute("src", /mark-96\.png/);
+  const url = new URL((await img.getAttribute("src"))!, page.url()).href;
+  const look = await lookAt(page, url);
+  const bytes = (await (await page.request.get(url)).body()).toString("base64");
+  return { look, bytes };
+}
+
+async function iconAfterSave(page: Page) {
+  await page.goto("/sign-in");
+  return lookAt(page, maskable512(page, await manifestOf(page)));
+}
+
+async function askToLeave(page: Page) {
+  if (isPhone(page)) {
+    await click(page.getByRole("banner").getByRole("link").first());
+  } else {
+    await click(
+      page.getByRole("navigation").getByRole("link", { name: /^Alerts/ }),
+    );
+  }
+}
+
+const leaveDialog = (page: Page) =>
+  page
+    .getByRole("dialog")
+    .or(page.getByRole("alertdialog"))
+    .filter({ hasText: LEAVE_TITLE });
+
+async function proven(page: Page, testInfo: TestInfo, name: string) {
+  await checkAccessibility(page);
+  await shot(page, testInfo, name);
+}
+
+test("Confirm system Settings lists Name and logo under The app, and the page shows the App name, logo and color fields, the preview and when members see each change", async ({
+  page,
+}, testInfo) => {
+  await asSystemAdmin(page, async () => {
+    await page.goto("/system/settings");
+    await expect(
+      page
+        .getByText("The app", { exact: true })
+        .filter({ visible: true })
+        .first(),
+    ).toBeVisible();
+    const link = page
+      .getByRole("main")
+      .getByRole("link", { name: /^Name and logo/ })
+      .or(
+        page
+          .getByRole("navigation")
+          .getByRole("link", { name: /^Name and logo/ }),
+      )
+      .first();
+    await click(link);
+    await expect(page).toHaveURL(/\/system\/settings\/name-and-logo$/);
+
+    await expect(nameField(page)).toBeVisible();
+    await expect(
+      page.getByText(
+        "What members call the app. It shows in the menu, on the sign-in page, in every email and in the browser tab.",
+      ),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Upload logo" }),
+    ).toBeVisible();
+    await expect(colorField(page)).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Preview, before you save" }),
+    ).toBeVisible();
+    await expect(page.getByText("App icon").first()).toBeVisible();
+
+    await expect(
+      page.getByRole("heading", { name: "When members see it" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Menu, sign-in page and browser tab"),
+    ).toBeVisible();
+    await expect(
+      page.getByText("At once, the next time a page opens."),
+    ).toBeVisible();
+    await expect(page.getByText("From the next email sent.")).toBeVisible();
+    await expect(
+      page.getByText(
+        "When the phone next checks, usually within a day. Some phones only after the app is added again.",
+      ),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        "Admins can change these too, in the chapter's Settings › General. It's the same name and logo.",
+      ),
+    ).toBeVisible();
+    await proven(page, testInfo, "name-and-logo-page");
+  });
+});
+
+test("Confirm the page refuses an empty name, a name over 24 characters and a wrong color, saves nothing, and takes a name of exactly 24 characters", async ({
+  page,
+}) => {
+  await asSystemAdmin(page, async () => {
+    await openPage(page);
+    await nameField(page).fill("");
+    await click(saveButton(page));
+    await expect(page.getByText("Enter the app's name.")).toBeVisible();
+
+    await nameField(page).fill("x".repeat(25));
+    await click(saveButton(page));
+    await expect(
+      page.getByText(
+        "Keep the name to 24 characters or fewer, so it fits the menu.",
+      ),
+    ).toBeVisible();
+
+    await nameField(page).fill("Valid Name");
+    await colorField(page).fill("red");
+    await click(saveButton(page));
+    await expect(page.getByText("Enter a color like #003087.")).toBeVisible();
+    await expect(page.getByText(SAVED)).toHaveCount(0);
+
+    await colorField(page).fill("#003087");
+    const exactly24 = "Twenty Four Letters Long";
+    expect(exactly24).toHaveLength(24);
+    await nameField(page).fill(exactly24);
+    await saveAndSeeToast(page);
+    await page.reload();
+    await expect(nameField(page)).toHaveValue(exactly24);
+  });
+});
+
+test("Confirm saving a name shows the whole name, with no App added, on the sign-in page, the browser tab and the install manifest", async ({
+  context,
+  page,
+}, testInfo) => {
+  await asSystemAdmin(page, async () => {
+    await openPage(page);
+    await nameField(page).fill("Quill Society");
+    await saveAndSeeToast(page);
+
+    await signInPageShows(page, "Quill Society");
+    await expect(page).toHaveTitle(/Quill Society/);
+    await expect(page.getByText("Quill Society App")).toHaveCount(0);
+    const manifest = await manifestOf(page);
+    expect(manifest.name).toBe("Quill Society");
+    // Longer than 12 characters, so the short name is "App".
+    expect(manifest.short_name).toBe("App");
+
+    // The menu a member sees.
+    await signIn(context, SEEDED.admin);
+    await page.goto("/");
+    // On a phone the menu opens from the app bar.
+    if (isPhone(page))
+      await click(page.getByRole("button", { name: "Open menu" }));
+    await expect(
+      page
+        .getByText("Quill Society", { exact: true })
+        .filter({ visible: true })
+        .first(),
+    ).toBeVisible();
+    await shot(page, testInfo, "name-in-menu");
+  });
+});
+
+test("Confirm the preview follows the name and color as they are typed and a chosen logo, before anything is saved", async ({
+  browser,
+  page,
+}, testInfo) => {
+  await asSystemAdmin(page, async () => {
+    await openPage(page);
+    const before = originalName!;
+    await nameField(page).fill("Zephyr Club");
+    await colorField(page).fill("#aa3311");
+    // Both tiles (light and dark) and the tab show it.
+    await expect(
+      page.getByText("Zephyr Club", { exact: true }),
+    ).not.toHaveCount(0);
+    await expect(page.getByText("Z", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("Using the letter mark")).toBeVisible();
+
+    await chooseLogo(page);
+    await expect(page.getByText("Using the letter mark")).toHaveCount(0);
+    await shot(page, testInfo, "name-and-logo-preview");
+
+    // Nothing was saved: a fresh visitor still sees the old name.
+    const other = await (await browser.newContext()).newPage();
+    await other.goto("/sign-in");
+    await expect(
+      other.getByText(before, { exact: true }).first(),
+    ).toBeVisible();
+    await expect(other.getByText("Zephyr Club")).toHaveCount(0);
+    await other.context().close();
+  });
+});
+
+test("Confirm without a logo the sign-in page and every icon file show the first letter of the name on the chapter color, and no HQ", async ({
+  page,
+}, testInfo) => {
+  await asSystemAdmin(page, async () => {
+    await openPage(page);
+    // Start with no logo.
+    await getDb().$client.query(
+      "delete from chapter_settings where name = 'logoFileKey'",
+    );
+    await page.reload();
+    await removeLogoIfAny(page);
+    await nameField(page).fill("Zephyr Club");
+    await colorField(page).fill("#aa3311");
+    await saveAndSeeToast(page);
+
+    await signInPageShows(page, "Zephyr Club");
+    await expect(page.getByText("HQ", { exact: true })).toHaveCount(0);
+    await shot(page, testInfo, "letter-mark-sign-in");
+    const zMark = await signInMark(page);
+    expect(zMark.look.size).toBe(96);
+    expect(zMark.look.corner).toBe("#aa3311");
+    expect(
+      zMark.look.different,
+      "the sign-in mark draws the letter",
+    ).toBeGreaterThan(5);
+
+    const zIcon = await iconAfterSave(page);
+    expect(zIcon.corner).toBe("#aa3311");
+    expect(zIcon.different, "the letter is drawn").toBeGreaterThan(50);
+    for (const [selector, size] of [
+      ['link[rel="apple-touch-icon"]', 180],
+      ['link[rel~="icon"][sizes="32x32"]', 32],
+    ] as const) {
+      const href = await page.locator(selector).first().getAttribute("href");
+      const look = await lookAt(page, new URL(href!, page.url()).href);
+      expect(look.size).toBe(size);
+      expect(look.different, `${selector} draws the letter`).toBeGreaterThan(0);
+    }
+
+    // Another first letter draws another picture.
+    await page.goto(PAGE);
+    await nameField(page).fill("Yonder Club");
+    await saveAndSeeToast(page);
+    await signInPageShows(page, "Yonder Club");
+    const yMark = await signInMark(page);
+    expect(yMark.look.corner).toBe("#aa3311");
+    expect(yMark.look.different).toBeGreaterThan(5);
+    expect(yMark.bytes, "another first letter draws another mark").not.toBe(
+      zMark.bytes,
+    );
+    const yIcon = await iconAfterSave(page);
+    expect(yIcon.corner).toBe("#aa3311");
+    expect(yIcon.different).toBeGreaterThan(50);
+  });
+});
+
+test("Confirm changing the color makes the icons again under new addresses, in the new color", async ({
+  page,
+}) => {
+  await asSystemAdmin(page, async () => {
+    await openPage(page);
+    await removeLogoIfAny(page);
+    await colorField(page).fill("#118833");
+    await saveAndSeeToast(page);
+    await page.goto("/sign-in");
+    const first = maskable512(page, await manifestOf(page));
+    expect((await lookAt(page, first)).corner).toBe("#118833");
+
+    await page.goto(PAGE);
+    await colorField(page).fill("#3311aa");
+    await saveAndSeeToast(page);
+    await expect(async () => {
+      await page.goto("/sign-in");
+      const next = maskable512(page, await manifestOf(page));
+      expect(next).not.toBe(first);
+      expect((await lookAt(page, next)).corner).toBe("#3311aa");
+    }).toPass({ timeout: 60_000 });
+  });
+});
+
+test("Confirm an uploaded logo replaces the letter in the icons on a white background, and removing it brings the letter mark back", async ({
+  page,
+}, testInfo) => {
+  await asSystemAdmin(page, async () => {
+    await openPage(page);
+    await colorField(page).fill("#aa3311");
+    await chooseLogo(page);
+    await saveAndSeeToast(page);
+    await expect(async () => {
+      expect((await iconAfterSave(page)).corner).toBe("#ffffff");
+    }).toPass({ timeout: 60_000 });
+    expect((await manifestOf(page)).background_color.toLowerCase()).toBe(
+      "#ffffff",
+    );
+    await expect(page.getByText("HQ", { exact: true })).toHaveCount(0);
+
+    await page.goto(PAGE);
+    await expect(
+      page.getByRole("button", { name: "Remove logo" }),
+    ).toBeVisible();
+    await removeLogoIfAny(page);
+    await saveAndSeeToast(page);
+    await expect(async () => {
+      expect((await iconAfterSave(page)).corner).toBe("#aa3311");
+    }).toPass({ timeout: 60_000 });
+    await shot(page, testInfo, "logo-removed-letter-mark");
+  });
+});
+
+test("Confirm the page works on a copy with no members, since the system admin is not a member", async ({
+  page,
+}) => {
+  await asSystemAdmin(page, async (admin) => {
+    const { rows } = await getDb().$client.query(
+      `select count(*)::int as n from "user" where lower(email) = lower($1)`,
+      [admin.email],
+    );
+    expect((rows[0] as { n: number }).n).toBe(0);
+    await openPage(page);
+    await nameField(page).fill("Solo Admin Co");
+    await saveAndSeeToast(page);
+    await page.reload();
+    await expect(nameField(page)).toHaveValue("Solo Admin Co");
+  });
+});
+
+test("Confirm the name saved here is the General settings' App name, and one saved in General shows here", async ({
+  context,
+  page,
+}) => {
+  await asSystemAdmin(page, async () => {
+    await openPage(page);
+    await nameField(page).fill("Shared Name One");
+    await saveAndSeeToast(page);
+
+    await signIn(context, SEEDED.admin);
+    await page.goto(GENERAL);
+    await expect(nameField(page)).toHaveValue("Shared Name One");
+    await expect(
+      page.getByText(
+        "What members call the app. It shows in the menu, on the sign-in page, in every email and in the browser tab. The system admin can change it too.",
+      ),
+    ).toBeVisible();
+    await nameField(page).fill("Shared Name Two");
+    await click(saveButton(page));
+    await expect(page.getByText(/^Saved/).first()).toBeVisible();
+
+    await page.goto(PAGE);
+    await expect(nameField(page)).toHaveValue("Shared Name Two");
+    await signInPageShows(page, "Shared Name Two");
+  });
+});
+
+test("Confirm leaving with unsaved changes asks first, Keep editing keeps what was typed, and Leave discards it", async ({
+  page,
+}, testInfo) => {
+  await asSystemAdmin(page, async () => {
+    await openPage(page);
+    const before = originalName!;
+    await nameField(page).fill("Unsaved Name");
+    await askToLeave(page);
+    const dialog = leaveDialog(page);
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(
+      "Your changes to the name and logo won't be saved.",
+    );
+    await shot(page, testInfo, "leave-question");
+
+    await click(dialog.getByRole("button", { name: "Keep editing" }));
+    await expect(dialog).toHaveCount(0);
+    await expect(nameField(page)).toHaveValue("Unsaved Name");
+
+    await askToLeave(page);
+    await click(
+      leaveDialog(page).getByRole("button", { name: "Leave", exact: true }),
+    );
+    await expect(page).not.toHaveURL(/name-and-logo/);
+    await page.goto(PAGE);
+    await expect(nameField(page)).toHaveValue(before);
+  });
+});
+
+test("Confirm leaving with nothing changed does not ask", async ({ page }) => {
+  await asSystemAdmin(page, async () => {
+    await openPage(page);
+    await askToLeave(page);
+    await expect(page).not.toHaveURL(/name-and-logo/);
+    await expect(leaveDialog(page)).toHaveCount(0);
+  });
+});
+
+test("Confirm saving a new name and a new logo each add an audit log entry that says the system admin made it and what changed", async ({
+  context,
+  page,
+}, testInfo) => {
+  await asSystemAdmin(page, async (admin) => {
+    await openPage(page);
+    const started = new Date();
+    await nameField(page).fill("Audited Name");
+    await saveAndSeeToast(page);
+    await chooseLogo(page);
+    await saveAndSeeToast(page);
+
+    // The first save's toast may still be showing, so wait for the entry itself.
+    const entriesSince = async () => {
+      const { rows } = await getDb().$client.query(
+        "select summary, actor_kind from audit_log where at >= $1 order by at",
+        [started],
+      );
+      return rows as { summary: string; actor_kind: string }[];
+    };
+    await expect
+      .poll(async () =>
+        (await entriesSince()).some((e) => /logo/i.test(e.summary)),
+      )
+      .toBe(true);
+    const entries = await entriesSince();
+    expect(entries.length).toBeGreaterThanOrEqual(2);
+    // Other work in the same window (such as deleting the replaced file) may
+    // write entries of its own kind; the name and logo entries are what count.
+    const nameEntries = entries.filter((e) => /name/i.test(e.summary));
+    const logoEntries = entries.filter((e) => /logo/i.test(e.summary));
+    expect(nameEntries.length).toBeGreaterThan(0);
+    expect(logoEntries.length).toBeGreaterThan(0);
+    for (const e of [...nameEntries, ...logoEntries]) {
+      expect(e.actor_kind, e.summary).toBe("system-admin");
+    }
+
+    await signIn(context, SEEDED.admin);
+    await page.goto("/admin/audit");
+    const nameEntry = page
+      .getByRole("row")
+      .or(page.getByRole("listitem"))
+      .filter({ hasText: /app name/i })
+      // The log names a system admin by their sign-in, or as "System admin".
+      .filter({
+        hasText: new RegExp(
+          `System admin|${admin.email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`,
+        ),
+      })
+      .first();
+    await expect(nameEntry).toBeVisible();
+    await shot(page, testInfo, "name-and-logo-audit");
+  });
+});

@@ -1,7 +1,8 @@
 import type { FeatureEntry } from "../list.ts";
 
 export default {
-  order: 120,
+  order: 70,
+  area: "members",
   name: "member-timeline",
   label: "Member timeline",
   covers: "The timeline on a member's profile, and officers' private notes",

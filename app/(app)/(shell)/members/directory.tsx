@@ -534,7 +534,6 @@ function Positions({ positions }: { positions: string[] }) {
 function copy(value: string) {
   void navigator.clipboard.writeText(value).then(
     () => toast.success("Copied."),
-    // Placeholder copy, not yet worded by the designer.
     () => toast.error("Couldn't copy. Select the text instead."),
   );
 }

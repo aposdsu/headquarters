@@ -4,7 +4,7 @@ import { test, expect } from "../support/test";
 import { SEEDED, needsDatabase } from "./shell-helpers";
 
 // Installable app. The e2e server is built with CHAPTER_NAME=APO
-// (playwright.config.ts), so the app name is "APO App" or "APO SDSU App". Icon file names are the
+// (playwright.config.ts), so the app name is "APO App" (no app name saved: the chapter name and " App") or "APO SDSU App". Icon file names are the
 // engineer's choice, so every icon is
 // found through the manifest and the page's <link> tags, never by path.
 
@@ -19,7 +19,7 @@ type Manifest = {
   icons: Icon[];
 };
 
-// shell-appearance.alone.spec.ts names the chapter "APO SDSU" for a moment, and
+// shell-appearance.alone.spec.ts names the app "APO SDSU App" for a moment, and
 // the server keeps the first name it reads, so either name may show.
 function expectAppName(m: Manifest) {
   expect(m.name).toMatch(/^(APO|APO SDSU) App$/);

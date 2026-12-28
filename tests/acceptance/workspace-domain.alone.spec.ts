@@ -99,7 +99,8 @@ const accountBox = (page: Page) =>
 const settingsLink = (scope: Page | Locator) =>
   scope.getByRole("link", { name: "Go to Settings" });
 
-const NEEDS_DOMAIN = "Set the chapter's Google Workspace domain first.";
+const NEEDS_DOMAIN =
+  "Add the chapter's Google Workspace domain first, in Settings, under General.";
 const NEEDS_ADMIN =
   "The chapter's Google Workspace domain isn't set yet. An admin sets it in Settings.";
 const NO_ACCOUNT = "No chapter Google account for this position.";
@@ -200,7 +201,7 @@ test("Confirm after an admin sets the domain in General, a position account on i
       await account.fill(`a${position.t}@example.org`);
       await click(form.getByRole("button", { name: "Save" }));
       await expect(form).toContainText(
-        "Use an @example.net address. HQ can't use accounts outside the chapter's Google Workspace.",
+        "Use an @example.net address. Accounts outside the chapter's Google Workspace don't work here.",
       );
       await account.fill(`a${position.t}@example.net`);
       await click(form.getByRole("button", { name: "Save" }));

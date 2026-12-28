@@ -10,7 +10,6 @@ import { loadPositionNames } from "@/server/position-names";
 // board", or the names of what its audience chooses. Anything deleted since is
 // left out, and with nothing left it's for some people with nobody chosen.
 
-// Placeholder copy, not yet worded by the designer.
 export const NOBODY_CHOSEN = "Nobody chosen";
 
 /** "Potential New Members, PNM Educator", "and 2 more" after three names. */
