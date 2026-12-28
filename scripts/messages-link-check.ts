@@ -49,7 +49,10 @@ export const DEFAULT_PAGES: readonly Page[] = [
 /** The previews' copy's address, or an error for anything else. */
 export function previewOnly(address: string): string {
   const url = URL.parse(address);
-  if (url?.protocol !== "https:" || url.hostname.split(".")[0] !== PREVIEWS)
+  if (
+    url?.protocol !== "https:" ||
+    !new RegExp(`^${PREVIEWS}\\.[a-z0-9-]+\\.workers\\.dev$`).test(url.hostname)
+  )
     throw new Error(
       `Only the previews' copy (${PREVIEWS}) may be read through. Set MESSAGES_URL to its https address.`,
     );
@@ -105,9 +108,11 @@ async function main(env: Record<string, string | undefined>): Promise<string> {
   if (!secret) throw new Error("MESSAGES_SECRET_DEV isn't set.");
   const pages = env.PAGES?.trim() ? parsePages(env.PAGES) : [...DEFAULT_PAGES];
   const echo = env.ECHO_PAGE?.trim();
-  const reads: Page[] = echo
-    ? [...pages, ...parsePages(`Header echo | ${echo}`)]
-    : pages;
+  const reads: Page[] = parsePages(
+    [...pages, ...(echo ? [{ name: "Header echo", url: echo }] : [])]
+      .map(({ name, url }) => `${name} | ${url}`)
+      .join("\n"),
+  );
 
   const who: Person = { memberId: crypto.randomUUID(), name: "Link Check" };
   const call = async (name: string, about: string, body: object) => {
