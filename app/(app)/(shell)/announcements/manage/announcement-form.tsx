@@ -53,7 +53,7 @@ import {
 import { saidKeptFirst } from "@/lib/kept-first";
 import { lastingError } from "@/lib/lasting-error";
 import { prepareUpload } from "@/lib/prepare-upload";
-import { cn, within15s } from "@/lib/utils";
+import { cn, failedText, noAnswer, within15s } from "@/lib/utils";
 import type { ActionResult } from "@/server/actions/define";
 import type {
   AnnouncementDraft,
@@ -110,10 +110,26 @@ const URL_ONLY = /^https?:\/\/\S+$/;
 
 const MANAGE = "/announcements/manage";
 
-// Placeholder copy, not yet worded by the designer.
-const notSaved = lastingError("Couldn't save the announcement. Try again.");
+/** A failure's message in both forms, shown by whether any answer came back. */
+function failure(sentence: string) {
+  const answered = lastingError(`${sentence} Try again.`);
+  const unanswered = lastingError(
+    `${sentence} Check your connection and try again.`,
+  );
+  return {
+    show: (error: unknown) => (noAnswer(error) ? unanswered : answered).show(),
+    clear() {
+      answered.clear();
+      unanswered.clear();
+    },
+  };
+}
 
-const notCounted = lastingError("Couldn't count who it goes to. Try again.");
+const notPosted = failure("Couldn't post the announcement.");
+const notScheduled = failure("Couldn't schedule the announcement.");
+const notSaved = failure("Couldn't save the announcement.");
+const notCounted = failure("Couldn't count who it goes to.");
+const notAdded = "Couldn't add the image.";
 
 /** One text for an audience, whatever order it was chosen in. */
 const audienceKey = (audience: AnnouncementAudience) =>
@@ -334,8 +350,7 @@ function Form({ data, draft }: Props) {
     imageUpload.current = upload;
     setImageError(undefined);
     setImage({ fileId: null, name: file.name, detail: "Uploading…" });
-    // Placeholder copy, not yet worded by the designer.
-    const failed = "Couldn't add the image. Try again.";
+    const failed = `${notAdded} Try again.`;
     const refuse = (reason: string) => {
       if (imageUpload.current !== upload) return;
       setImage(null);
@@ -387,8 +402,8 @@ function Form({ data, draft }: Props) {
         detail: `${Math.max(1, Math.round(prepared.blob.size / 1024))} KB`,
         shown: prepared.blob,
       });
-    } catch {
-      refuse(failed);
+    } catch (error) {
+      refuse(failedText(error, notAdded));
     }
   };
 
@@ -488,6 +503,8 @@ function Form({ data, draft }: Props) {
     e.preventDefault();
     if (saving || counting || uploading) return;
     notSaved.clear();
+    notPosted.clear();
+    notScheduled.clear();
     notCounted.clear();
     const found: Record<string, string> = {};
     if (!text.trim()) found.text = "Write the announcement before posting it.";
@@ -503,10 +520,9 @@ function Form({ data, draft }: Props) {
       !saved || !w || wall(w) !== wall(chapterWhen(saved, data.timeZone));
     if (banner.on) {
       const shown = bannerTextOf(banner, text);
-      // Placeholder copy, not yet worded by the designer.
-      if (!shown.trim()) found.bannerText = "Write the banner text.";
+      if (!shown.trim()) found.bannerText = "Enter the banner text.";
       else if (shown.length > BANNER_TEXT_MAX) {
-        found.bannerText = "Keep the banner to 120 characters.";
+        found.bannerText = "Keep the banner text to 120 characters or fewer.";
       }
       const problem = windowError("banner", banner.window, today, posting);
       if (problem && changed(banner.window.until, draft?.banner?.until)) {
@@ -573,14 +589,16 @@ function Form({ data, draft }: Props) {
         urgent,
         when: postAt ? whenLabel(postAt) : undefined,
       });
-    } catch {
-      notCounted.show();
+    } catch (error) {
+      notCounted.show(error);
     }
     setCounting(false);
   }
 
   async function save(input: unknown) {
     notSaved.clear();
+    notPosted.clear();
+    notScheduled.clear();
     setSaving(true);
     let answered = false;
     try {
@@ -629,9 +647,11 @@ function Form({ data, draft }: Props) {
           Object.entries(result.fieldErrors).map(([k, v]) => [k, v[0]!]),
         ),
       );
-    } catch {
+    } catch (error) {
       if (!answered && asking) mayHaveTold.current = true;
-      notSaved.show();
+      (draft?.posted ? notSaved : postAt ? notScheduled : notPosted).show(
+        error,
+      );
     }
     setSaving(false);
   }
@@ -656,8 +676,7 @@ function Form({ data, draft }: Props) {
         ? "Executive board"
         : kind === "account-types"
           ? reachedLine(types, typeIds)
-          : // Placeholder copy, not yet worded by the designer.
-            "Chosen people";
+          : "Chosen people";
 
   return (
     <Page title={draft ? "Edit announcement" : "New announcement"} width="form">
@@ -705,8 +724,7 @@ function Form({ data, draft }: Props) {
           <FileUploadField
             id="announcement-image"
             label="Image"
-            // Placeholder copy, not yet worded by the designer.
-            hint="One image, shown under the text."
+            hint="One image, PNG or JPG. It shows under the text."
             accept="image/*"
             file={image}
             error={imageError ?? errors.imageFileId}
@@ -865,7 +883,7 @@ function Form({ data, draft }: Props) {
             />
           </OptionalSection>
           <OptionalSection
-            title="Show a pop-up when members open HQ"
+            title="Show a pop-up when members open the app"
             open={popup.on}
             onToggle={() => setPopup((p) => ({ ...p, on: !p.on }))}
           >

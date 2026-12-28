@@ -115,10 +115,9 @@ function windowsChosen(input: Fields, ctx: z.RefinementCtx) {
   const refuse = (path: string, message: string) =>
     ctx.addIssue({ code: "custom", path: [path], message });
   if (bannerOn(input)) {
-    // Placeholder copy, not yet worded by the designer.
-    if (!input.bannerText) refuse("bannerText", "Write the banner text.");
+    if (!input.bannerText) refuse("bannerText", "Enter the banner text.");
     else if (input.bannerText.length > BANNER_TEXT_MAX) {
-      refuse("bannerText", "Keep the banner to 120 characters.");
+      refuse("bannerText", "Keep the banner text to 120 characters or fewer.");
     }
     if (!input.bannerUntil) {
       refuse("bannerUntil", "Choose when the banner ends.");
@@ -167,12 +166,14 @@ const jobKey = (id: string) => `announcement:${id}`;
 /** When a scheduled one posts, checked: on a quarter hour and not yet passed. */
 async function postTime(tx: Database, wall: string): Promise<Date> {
   const at = fromWallClock(wall, (await getChapterSettings(tx)).timeZone);
-  // Placeholder copy, not yet worded by the designer.
   if (at.getUTCMinutes() % 15 !== 0) {
-    throw new InvalidInput("postAt", "Pick a time on the quarter hour.");
+    throw new InvalidInput(
+      "postAt",
+      "Choose a time on the quarter hour, like 2:15 PM.",
+    );
   }
   if (at.getTime() <= now().getTime()) {
-    throw new InvalidInput("postAt", "Pick a time that hasn't passed.");
+    throw new InvalidInput("postAt", "Choose a time that hasn't passed.");
   }
   return at;
 }
@@ -199,25 +200,27 @@ function checkedWindow(
   const noun = key === "banner" ? "banner" : "pop-up";
   const asked = wall.from ? fromWallClock(wall.from, zone) : posting;
   if (wall.from && asked.getUTCMinutes() % 15 !== 0) {
-    // Placeholder copy, not yet worded by the designer.
-    throw new InvalidInput(`${key}From`, "Pick a time on the quarter hour.");
+    throw new InvalidInput(
+      `${key}From`,
+      "Choose a time on the quarter hour, like 2:15 PM.",
+    );
   }
   const until = fromWallClock(wall.until, zone);
   if (until.getUTCMinutes() % 15 !== 0) {
-    // Placeholder copy, not yet worded by the designer.
-    throw new InvalidInput(`${key}Until`, "Pick a time on the quarter hour.");
+    throw new InvalidInput(
+      `${key}Until`,
+      "Choose a time on the quarter hour, like 2:15 PM.",
+    );
   }
   const from = asked < posting ? posting : asked;
   const changed = saved.until?.getTime() !== until.getTime();
   if (changed && until <= at) {
-    // Placeholder copy, not yet worded by the designer.
-    throw new InvalidInput(`${key}Until`, "Pick a time that hasn't passed.");
+    throw new InvalidInput(`${key}Until`, "Choose a time that hasn't passed.");
   }
   if (until <= from) {
-    // Placeholder copy, not yet worded by the designer.
     throw new InvalidInput(
       `${key}Until`,
-      `Pick a time after the ${noun} starts.`,
+      `Choose a time after the ${noun} starts.`,
     );
   }
   if (changed) {
@@ -303,8 +306,11 @@ async function checkedImage(
         isNull(storedFiles.deletedAt),
       ),
     );
-  // Placeholder copy, not yet worded by the designer.
-  if (!file) throw new InvalidInput("imageFileId", "Add the image again.");
+  if (!file)
+    throw new InvalidInput(
+      "imageFileId",
+      "The image didn't upload. Choose it again.",
+    );
   return file.id;
 }
 
@@ -512,8 +518,7 @@ async function notify(tx: Database, row: Saved, memberIds: string[]) {
       },
     ],
     href: `/announcements#announcement-${row.id}`,
-    // Placeholder copy, not yet worded by the designer. Sent only to
-    // members who turned announcement emails on.
+    // Sent only to members who turned announcement emails on.
     email: {
       subject: `${execBoard ? "Exec board: " : ""}${
         urgent

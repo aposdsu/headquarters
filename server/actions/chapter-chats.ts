@@ -507,9 +507,7 @@ export const saveChapterChatDetails = defineAction({
   },
   audit: (_input, chat) =>
     chat.what.length > 0
-      ? // Placeholder copy, not yet worded by the designer: only the name's and
-        // the description's are.
-        record(
+      ? record(
           `Changed a chapter chat's ${new Intl.ListFormat("en-GB").format(chat.what)}`,
           chat,
         )

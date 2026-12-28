@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { AnnouncementBannerStrip } from "@/components/announcement-banner";
-import { cn } from "@/lib/utils";
+import { cn, failedText } from "@/lib/utils";
 import { closeAnnouncementBanner } from "./announcement-actions";
 import { useBannerFolded } from "./banner-fold";
 import { useShell } from "./nav";
@@ -26,18 +26,18 @@ export function AnnouncementBanners() {
 
   async function close() {
     setClosed((ids) => [...ids, banner.id]);
+    let failure: unknown;
     try {
       const result = await closeAnnouncementBanner({
         announcementId: banner.id,
       });
       // Gone already (deleted, or no longer for them): nothing to undo.
       if (result.ok || result.error === "not-found") return;
-    } catch {
-      // Falls through to the message below.
+    } catch (error) {
+      failure = error;
     }
     setClosed((ids) => ids.filter((id) => id !== banner.id));
-    // Placeholder copy, not yet worded by the designer.
-    toast.error("Couldn't close the banner. Try again.");
+    toast.error(failedText(failure, "Couldn't close the banner."));
   }
 
   // Folding takes the area's height, and then everything in it.
