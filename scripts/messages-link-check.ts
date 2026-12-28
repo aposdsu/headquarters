@@ -9,14 +9,14 @@
 // under MESSAGES_SECRET_DEV, optional PAGES ("name | address" per line). The secret is never printed.
 
 import { appendFileSync } from "node:fs";
-import { setTimeout as wait } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import {
-  allow,
-  command,
-  Tab,
-  type Person,
-} from "../workers/messages/load/people.ts";
+  CONNECT_PATH,
+  offerProtocols,
+  readEvent,
+} from "../lib/messages/contract.ts";
+import { signToken } from "../lib/messages/sign.ts";
+import { callMessages } from "../server/messages/service.ts";
 
 export type Page = { name: string; url: string };
 export type Card = { site: string; title: string; video: boolean };
@@ -95,6 +95,60 @@ export function tableOf(rows: readonly Row[]): string {
   ].join("\n");
 }
 
+/** A made-up address for HQ: the service only compares it with the token's. */
+const ORIGIN = "https://hq.made-up.test";
+
+async function connect(
+  address: string,
+  secret: string,
+  who: { memberId: string; name: string },
+): Promise<WebSocket> {
+  const token = await signToken(
+    { current: secret },
+    { ...who, origin: ORIGIN },
+    Date.now(),
+  );
+  // Node takes headers here, which a browser doesn't.
+  const options = {
+    protocols: offerProtocols(token),
+    headers: { Origin: ORIGIN, "User-Agent": "app-hq" },
+  } as unknown as string[];
+  const socket = new WebSocket(
+    address.replace(/^http/, "ws") + CONNECT_PATH,
+    options,
+  );
+  await new Promise<void>((resolve, reject) => {
+    socket.addEventListener("open", () => resolve(), { once: true });
+    socket.addEventListener(
+      "error",
+      () => reject(new Error("The service refused the connection.")),
+      { once: true },
+    );
+  });
+  return socket;
+}
+
+/** One read of one page, or null when nothing comes back in time. */
+async function ask(socket: WebSocket, address: string) {
+  const requestId = crypto.randomUUID();
+  return new Promise<
+    NonNullable<ReturnType<typeof readEvent> & { ok: true }>["value"] | null
+  >((resolve) => {
+    const timer = setTimeout(() => resolve(null), ANSWER_MS);
+    socket.addEventListener("message", function listen({ data }) {
+      if (data === "pong") return;
+      const read = readEvent(String(data));
+      if (!read.ok) return;
+      const event = read.value;
+      if (!("requestId" in event) || event.requestId !== requestId) return;
+      clearTimeout(timer);
+      socket.removeEventListener("message", listen);
+      resolve(event);
+    });
+    socket.send(JSON.stringify({ type: "read-link", requestId, address }));
+  });
+}
+
 async function main(env: Record<string, string | undefined>): Promise<string> {
   const address = previewOnly(env.MESSAGES_URL ?? "");
   const secret = env.MESSAGES_SECRET_DEV;
@@ -104,33 +158,26 @@ async function main(env: Record<string, string | undefined>): Promise<string> {
     pages.map(({ name, url }) => `${name} | ${url}`).join("\n"),
   );
 
-  const who: Person = { memberId: crypto.randomUUID(), name: "Link Check" };
-  const call = async (name: string, about: string, body: object) => {
-    const { signCall } = await import("../lib/messages/sign.ts");
-    const path = `/v1/${name}s/${about}`;
-    const text = JSON.stringify(body);
-    const answer = await fetch(address + path, {
-      method: "PUT",
-      body: text,
-      headers: {
-        "User-Agent": "app-hq",
-        ...(await signCall(
-          { current: secret },
-          { method: "PUT", path, body: text },
-          Date.now(),
-        )),
-      },
-    });
-    if (!answer.ok) throw new Error(`The service answered ${answer.status}.`);
-  };
-  await allow({ call } as never, [who]);
-  const tab = await Tab.open({ address, secret } as never, who);
+  const memberId = crypto.randomUUID();
+  const name = "Link Check";
+  await callMessages({ address, secrets: { current: secret } }, "member", {
+    about: memberId,
+    body: {
+      version: 1,
+      name,
+      mayUse: true,
+      maySend: true,
+      showSeen: true,
+      showOnline: true,
+      blocked: [],
+      devices: [],
+      push: false,
+    },
+  });
+  const socket = await connect(address, secret, { memberId, name });
   const rows: Row[] = [];
   for (const page of reads) {
-    const event = await Promise.race([
-      tab.ask(command("read-link", { address: page.url })),
-      wait(ANSWER_MS).then(() => null),
-    ]);
+    const event = await ask(socket, page.url);
     if (event?.type === "link") rows.push({ ...page, card: event.card });
     else
       rows.push({
@@ -138,7 +185,7 @@ async function main(env: Record<string, string | undefined>): Promise<string> {
         failed: event ? `refused (${event.type})` : "no answer in 15 seconds",
       });
   }
-  tab.close();
+  socket.close(1000);
 
   return tableOf(rows);
 }
