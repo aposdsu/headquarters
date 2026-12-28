@@ -2,13 +2,13 @@
 
 - **Status:** Proposed
 - **Decided by:** tech lead, in the plan review. QStash was the client's choice; this record confirms it for launch and sets how HQ uses it.
-- **Date:** 2026-12-02
+- **Date:** 2026-12-02, changed 2026-12-25 (limit alerts always on)
 
 ## In plain English
 
 Whenever HQ needs to do something outside itself, like sending an email, updating Google Calendar or sending a push notification, it first writes a note saying so, in the same step as the change that caused it. Upstash QStash then calls HQ back to carry out the note, and retries if it fails. So an email can't be lost when Gmail is down, and a retry can't send it twice. Jobs for later, like reminders, are held until they're due.
 
-QStash stays for launch. When private messages are built, the tech lead compares moving these jobs to Cloudflare, where messaging will already run.
+QStash stays for launch. Moving these jobs to Cloudflare, where messaging runs, was compared on 2026-12-28 and isn't worth it for launch (see "Moving the jobs to Cloudflare").
 
 ## Context
 
@@ -36,9 +36,9 @@ QStash stays for launch. When private messages are built, the tech lead compares
   - checks shared files and linked meeting minutes, and notifies members when minutes changed;
   - adds late fees for dues still owed once their grace period has ended, and sends "Close this event" for events still open the day after they ended and again on day 5. Both are once-a-day checks against today's date, so they need no job per member or per event and nothing to re-time when a date moves;
   - deletes the remaining uploads of tasks whose due date or term has ended (whether a task is closed is worked out from its dates whenever it's read, so the sweep doesn't close tasks);
-  - checks usage against Neon's, Gmail's and QStash's limits and sends any alerts the system admin has turned on; the database-hours alert starts on (`docs/adr/0004-keeping-the-database-inside-its-free-hours.md`).
+  - checks usage against Neon's, Gmail's and QStash's limits and sends the limit alerts, which are always on at fixed levels (`docs/adr/0004-keeping-the-database-inside-its-free-hours.md`). Only who gets them is a setting, and every system admin always does. Changed 2026-12-25, the client's decision: until then the system admin turned each alert on and set its levels, with only the database-hours alert on to start. Nobody has a reason to go without a warning before a limit, and a level is a number few can judge.
 - **Nightly backup.** A scheduled GitHub Actions workflow runs `pg_dump`, encrypts the file, and uploads it to a private R2 bucket. R2 deletes backups after 30 days. The backup is never uploaded as an Actions artifact, because the repo is public. GitHub can skip scheduled runs, so the daily sweep emails the system admin and the client if the newest backup is more than 48 hours old.
-- **Budget.** A busy day should use about 300 of the 1,000 messages: about 150 actions with side effects, about 100 scheduled jobs, the sweep and some retries. The day's count shows on the System page, and the system admin can turn on an alert.
+- **Budget.** A busy day should use about 300 of the 1,000 messages: about 150 actions with side effects, about 100 scheduled jobs, the sweep and some retries. The day's count shows on the System page, and its alert goes out at 80% (always on since 2026-12-25).
 
 ## Consequences
 
@@ -47,13 +47,37 @@ QStash stays for launch. When private messages are built, the tech lead compares
 - A 401 from QStash means `QSTASH_TOKEN` is wrong and every message will be refused, so it's reported on its own.
 - Every new kind of side effect goes through the outbox. The reviewer blocks direct calls to Gmail, Google Calendar or push from a request.
 
+## Moving the jobs to Cloudflare
+
+Compared on 2026-12-28, now that messages run on Cloudflare's free plan (limits read from Cloudflare's pages that day). **Decision: stay on QStash for launch.** Moving would be its own ticket, started only if a trigger below happens.
+
+| | QStash Free (now) | Cloudflare Queues, Workers Free | Cloudflare Workflows, Workers Free |
+| --- | --- | --- | --- |
+| Daily allowance | 1,000 messages, each retry counted | 10,000 operations; a delivery is about 3 (write, read, delete), each retry adds a read: about 3,300 deliveries | The limits page lists no daily step cap, but up to 1,024 steps per instance, 100 at once, and executions share the 100,000 Workers requests a day. `docs/services.md` says 3,000 steps a day; the two disagree, so it isn't settled |
+| Delay | Up to 7 days | Up to 24 hours | Sleeps for weeks |
+| Retries | 3 by default, growing waits | Up to 100 | Per step |
+| Held if nobody takes it | Retried, then dropped | 24 hours, not changeable | 3 days after finishing |
+| Schedules | 10 | 5 cron triggers for the whole account, shared | Started by a Worker |
+| Work per call | None: it calls HQ | 10 ms processor time per call on the free plan | 10 ms per step |
+| Planned use on a busy day | About 300 of 1,000 | The same jobs would be about 900 of 10,000 operations | Not worked out |
+
+What this means:
+
+- **The jobs can't run on Cloudflare itself.** Sending Gmail, writing Google Calendar and reading the database take far more than 10 ms of processor time, and need HQ's code and secrets. A Cloudflare job could only forward to HQ's own route, which is what QStash does. Moving would add a hop and a Worker to look after, not remove one.
+- **More room, but not needed yet.** Queues would give about three times the daily count for deliveries. The planned 300 a day is a third of QStash's 1,000, and the System page counts the real number each day, with an alert. If it passes 60% on ordinary days, that's the trigger to move.
+- **Worse in two ways.** Delays stop at 24 hours, so later jobs would all depend on the daily sweep (as they already do past 7 days, only sooner); and the account's 100,000 requests a day, and its daily cut-off that comes late, would be shared with messages. A busy messages day could then stop password resets and sign-in codes too. Today a messages pause leaves HQ's emails alone.
+- **A gain.** HQ would check one signature scheme (the messages service's signed calls) instead of two, and lose the QStash token.
+- **The outbox stays either way.** Writing the note in the same transaction as the change is what keeps an email from being lost; only the thing that calls HQ back would change.
+
+Triggers for a ticket to move: QStash's daily count over 60% on ordinary days, QStash refusing messages, or Upstash ending the free plan. Until then, the messages service keeps its own alarms and is the only code on Cloudflare.
+
 ## Alternatives considered
 
 - **Vercel Cron.** Once a day on Hobby: too coarse for reminders and holds.
 - **Vercel Schedules (beta).** Every 15 minutes with up to 15 minutes' jitter, and limits that may change.
 - **Vercel Workflows.** Built on Vercel Queues, which is in beta.
 - **Inngest.** A more generous free plan (50,000 runs and steps a month), but a larger package and another dashboard, for the same pattern.
-- **Cloudflare Workflows.** About 3,000 steps a day free, but it needs a second codebase deployed to Cloudflare. Worth revisiting once private messages put one there.
+- **Cloudflare Workflows.** Needs a second codebase deployed to Cloudflare. Revisited once private messages put one there: see "Moving the jobs to Cloudflare" below.
 
 ## Sources
 
