@@ -922,7 +922,9 @@ test("Confirm a skipped member who has since left the chapter is no longer liste
   await expect(main(page)).toContainText(`Stays${t}`);
   await expect(main(page)).not.toContainText(`Leaves${t}`);
   await expect(main(page)).toContainText("2 skipped");
-  await expect(main(page)).toContainText("1 more was skipped, and has left the chapter since.");
+  await expect(main(page)).toContainText(
+    "1 more was skipped, and has left the chapter since.",
+  );
   await shot(page, testInfo, "group-email-skipped-member-left");
 });
 
@@ -1116,7 +1118,9 @@ test("Confirm a second failed count takes the first error away and raises a new 
   await expectNewMessageEachFailure(
     page,
     type.id,
-    page.getByText("Couldn't count who it goes to. Check your connection and try again."),
+    page.getByText(
+      "Couldn't count who it goes to. Check your connection and try again.",
+    ),
     () => sendButton(page).press("Enter"),
   );
 });
