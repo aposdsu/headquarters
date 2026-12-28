@@ -41,6 +41,11 @@ type Seed = {
   record: string;
   recordId?: string;
   action?: string;
+  role?: "admin";
+  verb?: "changed";
+  field?: string;
+  before?: string;
+  after?: string;
 };
 
 async function seed(entries: Seed[]) {
@@ -56,6 +61,11 @@ async function seed(entries: Seed[]) {
         recordType: "group",
         recordId: e.recordId ?? randomUUID(),
         recordName: e.record,
+        ...(e.role ? { actorRole: e.role } : {}),
+        ...(e.verb ? { verb: e.verb } : {}),
+        ...(e.field ? { field: e.field } : {}),
+        ...(e.before ? { before: e.before } : {}),
+        ...(e.after ? { after: e.after } : {}),
       })),
     );
 }
@@ -515,6 +525,66 @@ test("Confirm pressing an entry opens all of it beside the list, with the other 
     m.getByText("2 changes match").or(m.getByText("3 changes match")),
   ).toBeVisible();
   await expect(rowsOf(page, `Blog ${t}`)).toHaveCount(0);
+});
+
+test("Confirm an entry that kept its role, verb, field and values shows every fact in the panel", async ({
+  context,
+  page,
+}) => {
+  test.skip(
+    isPhone(page),
+    "Phones open entries as a sheet, in their own test.",
+  );
+  const t = tag();
+  const actor = await makeMember({
+    firstName: "Morgan",
+    lastName: `Facts${t}`,
+  });
+  const id = randomUUID();
+  await seed([
+    {
+      id,
+      at: `${HERE}-03-10T16:00:07Z`,
+      actorId: actor.id,
+      record: `Uploads ${t}`,
+      role: "admin",
+      verb: "changed",
+      field: `Document size ${t}`,
+      before: `25 MB ${t}`,
+      after: `10 MB ${t}`,
+    },
+  ]);
+  await signIn(context, SEEDED.admin);
+  await open(page);
+  await narrowTo(page, t);
+
+  await click(rowsOf(page, `Uploads ${t}`).first().getByRole("cell").nth(0));
+  for (const label of [
+    "Time",
+    "Person",
+    "Role",
+    "Action",
+    "Type",
+    "Record",
+    "Field",
+    "Before",
+    "After",
+    "Entry ID",
+  ]) {
+    await expect(page.getByText(label, { exact: true }).last()).toBeVisible();
+  }
+  // Each fact's value: the time with seconds and zone, then the rest.
+  await expect(page.getByText(/9:00:07 AM/).first()).toBeVisible();
+  await expect(page.getByText(/P[DS]T|Pacific/).first()).toBeVisible();
+  await expect(page.getByText(`Morgan Facts${t}`).first()).toBeVisible();
+  await expect(page.getByText("Admin", { exact: true }).last()).toBeVisible();
+  await expect(page.getByText("Changed", { exact: true }).last()).toBeVisible();
+  await expect(page.getByText("Group", { exact: true }).last()).toBeVisible();
+  await expect(page.getByText(`Uploads ${t}`).last()).toBeVisible();
+  await expect(page.getByText(`Document size ${t}`).last()).toBeVisible();
+  await expect(page.getByText(`25 MB ${t}`).last()).toBeVisible();
+  await expect(page.getByText(`10 MB ${t}`).last()).toBeVisible();
+  await expect(page.getByText(id)).toBeVisible();
 });
 
 test("Confirm Filter by person in an entry closes it and narrows the list to that person", async ({
