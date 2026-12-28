@@ -37,7 +37,12 @@ export function LikeButton({
       setNow({ liked: to, likes: result.data.likes });
     } catch (error) {
       setNow(before);
-      toast.error(couldnt(to ? "like the post" : "remove your like", error));
+      toast.error(
+        couldnt(
+          to ? `like the ${what ? "comment" : "post"}` : "remove your like",
+          error,
+        ),
+      );
     } finally {
       setBusy(false);
     }

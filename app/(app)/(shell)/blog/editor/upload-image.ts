@@ -1,7 +1,5 @@
-import { within15s } from "@/lib/utils";
+import { couldnt, within15s } from "@/lib/utils";
 import { finishImageUpload, startImageUpload } from "../actions";
-
-const IMAGE_FAILED = "Couldn't add the image. Try again.";
 
 /** Stores an image for the post, ready for its fields to use. */
 export async function uploadBlogImage(
@@ -22,7 +20,10 @@ export async function uploadBlogImage(
     );
     if (!link.ok) {
       const tooBig = link.error === "invalid-input" && link.fieldErrors.size;
-      return { ok: false, reason: tooBig ? tooBig[0]! : IMAGE_FAILED };
+      return {
+        ok: false,
+        reason: tooBig ? tooBig[0]! : couldnt("add the image", null),
+      };
     }
     const put = await fetch(link.data.url, {
       method: "PUT",
@@ -37,8 +38,8 @@ export async function uploadBlogImage(
     ) {
       return { ok: true, fileId };
     }
-  } catch {
-    // Reported below, as any other failed upload.
+  } catch (error) {
+    return { ok: false, reason: couldnt("add the image", error) };
   }
-  return { ok: false, reason: IMAGE_FAILED };
+  return { ok: false, reason: couldnt("add the image", null) };
 }

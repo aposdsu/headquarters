@@ -413,7 +413,14 @@ function Editor({ data, post, id }: Props & { id: string }) {
       );
     } catch (error) {
       toast.error(
-        couldnt(publisher ? "publish the post" : "submit the post", error),
+        couldnt(
+          !publisher
+            ? "submit the post"
+            : when
+              ? "schedule the post"
+              : "publish the post",
+          error,
+        ),
       );
     }
     setOpen(null);
