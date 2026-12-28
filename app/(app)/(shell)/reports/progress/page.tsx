@@ -70,6 +70,7 @@ export default async function MemberProgressPage({ searchParams }: Props) {
       key={`${show}:${sortBy ?? ""}`}
       sortBy={sortBy}
       onBehind={show === "behind"}
+      maySet={can(access, "set-requirements")}
       tabs={
         <ReportsTabs
           current="progress"

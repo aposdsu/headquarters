@@ -264,7 +264,7 @@ const copyOwesContacts = defineRead({
   input: z.object({
     termId: z.uuid(),
     list: z.literal("who-owes"),
-    // Who owes what has emails only.
+    // Balances has emails only.
     field: z.literal("email"),
     filters: owesFilters.optional(),
   }),
@@ -278,7 +278,7 @@ const copyOwesContacts = defineRead({
  * Copy emails and Copy phones: the contact details of every member a report
  * list shows (search and filters applied, not a page) that the signed-in
  * member may see. Member progress and Who's behind are for those who open
- * Reports; Who owes what is for those who manage dues and fees.
+ * Reports; Balances is for those who manage dues and fees.
  */
 export const copyMemberContacts: Action<string[]> = (db, actor, raw) =>
   (raw as { list?: unknown } | null)?.list === "who-owes"

@@ -707,7 +707,7 @@ function OpenBuilder({
                 )}
               </label>
               <RadioGroup
-                label="Who can see it"
+                label="Visibility"
                 value={saving.shared}
                 onChange={(shared) => setSaving({ ...saving, shared })}
                 options={[

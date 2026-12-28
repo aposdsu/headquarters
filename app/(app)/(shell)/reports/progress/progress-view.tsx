@@ -82,9 +82,12 @@ export function ProgressView({
   note,
   onBehind,
   sortBy,
+  maySet,
 }: {
   /** The requirement it opens sorted by, least done first. */
   sortBy?: string;
+  /** Whether the viewer can set requirements, for the link in the empty line. */
+  maySet: boolean;
   /** Opened from Who's behind, so Show starts on "Behind on something". */
   onBehind: boolean;
   /** Reports' tabs, under the header. */
@@ -421,7 +424,14 @@ export function ProgressView({
                 </button>
               </>
             ) : (
-              "Nobody owes a requirement this term."
+              <>
+                Nobody owes a requirement this term.
+                {maySet && (
+                  <Link href="/requirements" className="text-link">
+                    Set requirements
+                  </Link>
+                )}
+              </>
             )}
           </p>
         ) : (
