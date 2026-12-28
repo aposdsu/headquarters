@@ -78,7 +78,7 @@ Measured on 2026-12-24 Pacific (2026-12-25 UTC) on a throwaway copy ([limits run
 |---|---|---|---|
 | Requests | `durableObjectsInvocationsAdaptiveGroups` | `sum.requests` | [W19] |
 | Rows written, rows read | `durableObjectsPeriodicGroups` | `sum.rowsWritten`, `sum.rowsRead` | The data set is in [W19]. **Unknown:** the field names, and whether they're in this set |
-| Run time | `durableObjectsInvocationsAdaptiveGroups` | `sum.wallTime`, then microseconds to seconds, times 0.128 for GB-seconds | The field is read from the `dashboard.json` of [W25]. **Unknown:** its unit (microseconds is assumed, as Cloudflare states none), and whether the invocations' wall time is the duration the limit counts. The limit is 13,000 GB-s a day at 128 MB an object [W26] |
+| Run time | `durableObjectsInvocationsAdaptiveGroups` | `sum.wallTime`, then microseconds to seconds, times 0.128 for GB-seconds | The field is read from the `dashboard.json` of [W26]. **Unknown:** its unit (microseconds is assumed, as Cloudflare states none), and whether the invocations' wall time is the duration the limit counts. The limit is 13,000 GB-s a day at 128 MB an object [W2] |
 | Stored | `durableObjectsStorageGroups` | `max.storedBytes` | [W19]. The page's example takes the biggest value; HQ takes the biggest row of the day and never adds rows. **Unknown:** whether the unit is bytes, as the name says, and whether the data set takes a `date` filter as the others do |
 
 **HQ:** the first live sweep confirms run time and stored. A field or filter Cloudflare refuses reads as not read, error tracking gets one report with Cloudflare's own message, and the rest of the sweep runs. If run time reads far off Cloudflare's own dashboard, the unit is wrong: change the conversion in `server/messages/usage.ts`. The Grafana starter's other query, `durableObjectsPeriodicGroups { sum { cpuTime } }`, is CPU time, which isn't what the limit counts.
@@ -149,11 +149,10 @@ Read on 2026-12-23, and W23 to W25 on 2026-12-24.
 | W17 | [A deploy refused with error 10085](https://www.answeroverflow.com/m/1284416008806727755), a forum post |
 | W18 | [Asking for Workers metrics](https://developers.cloudflare.com/analytics/graphql-api/tutorials/querying-workers-metrics/) |
 | W19 | [Durable Objects metrics and analytics](https://developers.cloudflare.com/durable-objects/observability/metrics-and-analytics/) |
-| W25 | [Grafana starter for Durable Objects](https://github.com/TimoWilhelm/grafana-do-dashboard/blob/main/dashboard.json) |
-| W26 | [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) |
 | W20 | [GraphQL errors](https://developers.cloudflare.com/analytics/graphql-api/errors/) |
 | W21 | [Filtering metrics by object, 2026-06-12](https://developers.cloudflare.com/changelog/post/2026-06-12-durable-objects-metrics-filter-by-id-name/) |
 | W22 | [Export a database](https://developers.cloudflare.com/durable-objects/observability/export-database/) |
 | W23 | [Fetch: outbound IP protections](https://developers.cloudflare.com/workers/runtime-apis/fetch/#outbound-fetch-ip-protections) |
 | W24 | [Compatibility flags: global fetch strictly public](https://developers.cloudflare.com/workers/configuration/compatibility-flags/#global-fetch-strictly-public) |
 | W25 | [Cloudflare's HTTP headers](https://developers.cloudflare.com/fundamentals/reference/http-headers/) |
+| W26 | [Grafana starter for Durable Objects](https://github.com/TimoWilhelm/grafana-do-dashboard/blob/main/dashboard.json) |

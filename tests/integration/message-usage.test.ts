@@ -15,6 +15,8 @@ afterEach(async () => {
 
 const REQUESTS = "durableObjectsInvocationsAdaptiveGroups";
 const STORAGE = "durableObjectsStorageGroups";
+/** Run time is asked for on its own, from the same data set as requests. */
+const RUN_TIME = "wallTime";
 
 /** Sweeps with Cloudflare answering these rows for each data set, or refusing it. */
 async function sweeps(token = "token", errors: unknown[] = []) {
@@ -33,7 +35,7 @@ async function sweeps(token = "token", errors: unknown[] = []) {
       fetch: async (_url, init) => {
         const { query } = JSON.parse(init!.body as string) as { query: string };
         const dataset = /durableObjects\w+/.exec(query)![0];
-        const rows = rowsOf(dataset);
+        const rows = rowsOf(query.includes(RUN_TIME) ? RUN_TIME : dataset);
         return rows === "refused"
           ? Response.json({ data: null, errors: [{ message: "no" }] })
           : Response.json({
@@ -50,7 +52,7 @@ async function sweeps(token = "token", errors: unknown[] = []) {
 
 it("Confirm a day nobody used Messages reads as 0, and missing rows on a day with requests as not read", async () => {
   const sweep = await sweeps();
-  expect(await sweep(() => [])).toEqual([0, 0, 0, null, 0]);
+  expect(await sweep(() => [])).toEqual([0, 0, 0, 0, 0]);
   pinClock(new Date("2027-02-21T14:00:00Z"));
   expect(
     await sweep((set) => (set === REQUESTS ? [{ sum: { requests: 7 } }] : [])),
@@ -71,7 +73,7 @@ it("Confirm a saved reading that can't be read is replaced by the next one", asy
       .values({ name: "usage:messages", value })
       .onConflictDoUpdate({ target: chapterSettings.name, set: { value } });
     expect(await lastUsage(sweep.db)).toEqual({ read: false, why: "not-yet" });
-    expect(await sweep(() => [])).toEqual([0, 0, 0, null, 0]);
+    expect(await sweep(() => [])).toEqual([0, 0, 0, 0, 0]);
   }
 });
 
@@ -100,16 +102,30 @@ it("Confirm storage is the biggest row of the day, never their sum", async () =>
         ]
       : [],
   );
-  expect(used).toEqual([0, 0, 0, null, 30]);
+  expect(used).toEqual([0, 0, 0, 0, 30]);
 });
 
 it("Confirm a refused storage question loses only what's stored", async () => {
   const sweep = await sweeps();
   const used = await sweep((set) => (set === STORAGE ? "refused" : []));
-  expect(used).toEqual([0, 0, 0, null, null]);
+  expect(used).toEqual([0, 0, 0, 0, null]);
 });
 
-it("Confirm the question for storage names the documented data set and field, and none for run time", async () => {
+it("Confirm run time is wall time converted from microseconds to GB-s at 128 MB, and a day with no rows reads 0", async () => {
+  const sweep = await sweeps();
+  const used = await sweep((set) =>
+    set === RUN_TIME ? [{ sum: { wallTime: 3_125_000_000 } }] : [],
+  );
+  expect(used).toEqual([0, 0, 0, 400, 0]);
+});
+
+it("Confirm a refused run time question loses only run time", async () => {
+  const sweep = await sweeps();
+  const used = await sweep((set) => (set === RUN_TIME ? "refused" : []));
+  expect(used).toEqual([0, 0, 0, null, 0]);
+});
+
+it("Confirm run time and requests are asked in separate questions, and storage by its documented data set and field", async () => {
   const sweep = await sweeps();
   const asked: string[] = [];
   await sweep((set) => {
@@ -117,4 +133,6 @@ it("Confirm the question for storage names the documented data set and field, an
     return [];
   });
   expect(asked).toContain(STORAGE);
+  expect(asked).toContain(RUN_TIME);
+  expect(asked).toContain(REQUESTS);
 });
