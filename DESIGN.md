@@ -4945,17 +4945,17 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **States:** the author page, comments and related posts each load with skeleton rows and fail with their own box's "Couldn't load…" and "Try again", so the post still reads.
 
 - **Wording of the placeholders** (2026-12-28; Wording of messages). Every "Couldn't {action}. Try again." below also has its no-answer form, "Couldn't {action}. Check your connection and try again.", and a failure names its action, never "it" or "that":
-  - **Liking:** "Couldn't like the post." or "Couldn't remove your like." Copy link: "Couldn't copy the link."
+  - **Liking:** "Couldn't like the post." or "Couldn't like the comment." to like, "Couldn't remove your like." to unlike (either one). Copy link: "Couldn't copy the link."
   - **Comments:** "Couldn't post the comment.", "Couldn't post the reply.", "Couldn't delete the comment." The reply box is labelled "Reply to {name}", its button "Reply".
   - **The post's "…" menu:** each action by name: "Couldn't feature the post.", "Couldn't stop featuring the post.", "Couldn't turn comments off.", "Couldn't turn comments on.", "Couldn't unpublish the post.", "Couldn't delete the post." Never "Couldn't do that."
   - **Approving:** "Couldn't publish the post.", "Couldn't send the post back." Published: "Published. {name} was notified." (or "Published. {name} and members were notified." the first time).
-  - **The editor:** a published post's changes: "Changes published." Publishing: "Published. Members were notified." or "Published." Failing: "Couldn't publish the post." (publishers) or "Couldn't submit the post." Also "Couldn't delete the draft.", "Couldn't restore the version.", "Couldn't add the image." (any image, the cover included). The cover's file row shows the file's name, or "Cover", with "16:9". Version history failing to load: "Couldn't load the versions." with "Try again".
+  - **The editor:** a published post's changes: "Changes published." Publishing: "Published. Members were notified." or "Published." Failing: "Couldn't publish the post." (publishers), "Couldn't schedule the post." (scheduling) or "Couldn't submit the post." Also "Couldn't delete the draft.", "Couldn't restore the version.", "Couldn't add the image." (any image, the cover included; with "Try again", or "Check your connection and try again" when there's no answer, like the rest). The cover's file row shows the file's name, or "Cover", with "16:9". Version history failing to load: "Couldn't load the versions." with "Try again".
   - **Tags:** the suggestions list is named "Tags used before" (for a screen reader).
   - **"For the chapter website" image:** "Its own image" with "Used in place of the cover"; "The cover" with "Uses the cover until you replace it"; "No image yet" with "Add a cover, or choose an image here."
   - **A filter chip whose category or author is gone** reads "Removed".
   - **The post page:** "Couldn't load the other posts." with "Try again". The Previous and Next links are a navigation named "More posts".
   - **The image in the post:** the popover's "Add image" button, and when the description is empty "Describe the image for members who use a screen reader."
-  - **Checks on the server:** the cover or sharing image removed meanwhile: "Add the image again."; the address is taken: "Another post has this address."; a time off the quarter hour: "Choose a time on the quarter hour, like 2:15 PM."; a time gone: "Choose a time that hasn't passed."; a send-back with no note: "Write a note so {author's first name} knows what to change."
+  - **Checks on the server:** the cover or sharing image removed meanwhile: "Add the image again."; the address is taken: "Another post has this address. Enter a different one." (under the Address field); a time off the quarter hour: "Choose a time on the quarter hour, like 2:15 PM."; a time gone: "Choose a time that hasn't passed."; a send-back with no note: "Write a note so {author's first name} knows what to change."
   - **The activity log** names a post that isn't public yet "A blog draft", so a title nobody has published never shows there.
 
 **The public feed, for engineers.** When a post is published, changed or unpublished, HQ rebuilds two static files: the RSS feed and the JSON list of every public post (id, title, excerpt, sanitised body with image alt text and captions, cover image and its alt text, categories, tags, the author's preferred name ("Former member" for a deleted account), date, edited date, read time, link, and the slug, meta description and social image). Likes, comments and views are members only: they never touch the files, and changing them never rebuilds them. They're served from cache or storage, so a visit never queries the database. The chapter website does its own search, filters and sorting over the JSON list. Public posts' images need a public address (the tech lead decides how). Neither file holds members-only posts, drafts or anything else. HQ draws no public pages.
@@ -6441,7 +6441,7 @@ The small messages a form, a button or a list needs, worded one way everywhere, 
 |---|---|
 | Manage announcements, a row's menu | Couldn't pin the announcement. Try again. (or "unpin", "post", "delete") |
 | Announcement form | Couldn't post the announcement. Try again. (or "schedule", or "save" when editing) A banner with no text: Enter the banner text. |
-| Writing a blog post | Couldn't publish the post. Try again. (or "schedule") Changes to a published one: Changes published. Its address is taken: Another post has this address. Enter a different one. |
+| Writing a blog post | Couldn't publish the post. Try again. (or "Couldn't schedule the post. Try again.") Changes to a published one: Changes published. Its address is taken: Another post has this address. Enter a different one. |
 | A blog post's website preview with no cover | No image yet, then "Add a cover, or choose an image here." |
 | Choose from Google Drive, when it doesn't open | Couldn't open Google Drive. Try again. |
 | A blog post's menu | Couldn't feature the post. Try again. (or "stop featuring", "pin", "unpublish", "delete") |
@@ -6473,7 +6473,7 @@ The small messages a form, a button or a list needs, worded one way everywhere, 
 | A guest's answer | Couldn't save {name}'s answer. Try again. |
 | Shared files | Couldn't rename {name}. Try again. / Couldn't move {name}. Try again. / Couldn't remove {name}. Try again. |
 | Record payment, Add fee | Couldn't record the payment. Try again. / Couldn't add the fee. Try again. / Couldn't save the fee. Try again. |
-| Like, on a blog post or comment | Couldn't save your like. Try again. |
+| Like, on a blog post or comment | Couldn't like the post. Try again. / Couldn't like the comment. Try again. / Couldn't remove your like. Try again. |
 | Family tree and a family's form | Couldn't save the change. Someone may have changed the tree since you opened it. Reload the page and try again. |
 | Two-step sign-in's ten minutes ran out | Your sign-in timed out. Sign in again, then enter your code. (After 5 wrong codes in one step: Too many wrong codes. Sign in again, then enter your code.) |
 | Removing or restoring a member | Couldn't remove {name}. Try again. / Couldn't restore {name}. Try again. |
