@@ -507,11 +507,11 @@
   };
   var gMono = function (t) { return '<span class="t-mono" style="overflow-wrap:anywhere">' + t + '</span>'; };
   // state: connected | broken (Google ended its access) | nosend (no permission to send) | unset | blocked | limit | down (no account can be used)
-  function gAccount(ctx, kind, state, sysadmin) {
+  function gAccount(ctx, kind, state) {
     var acc = G_ACC[kind], line = function (t) { return '<div class="row-meta">' + t + '</div>'; };
-    var label = { connected: U.lbl('success', 'Connected'), broken: U.lbl('danger', 'Disconnected'), nosend: U.lbl('danger', 'Needs a permission'), unset: U.lbl('', 'Not set up'), blocked: U.lbl('danger', 'Not working'), limit: U.lbl('attention', 'Paused'), down: U.lbl('danger', 'Not working') }[state];
+    var label = { connected: '', broken: U.lbl('danger', 'Disconnected'), nosend: U.lbl('danger', 'Needs a permission'), unset: U.lbl('', 'Not set up'), blocked: U.lbl('danger', 'Not working'), limit: U.lbl('attention', 'Paused'), down: U.lbl('danger', 'Not working') }[state];
     var held = ' <span class="ad-bad">' + acc[4] + '</span>';
-    var todo = !sysadmin ? line('The system admin can fix it.') : (state === 'unset' ? line(gMono(acc[2]) + ' is missing, or isn’t a value the command gave.') : '') +
+    var todo = (state === 'unset' ? line(gMono(acc[2]) + ' is missing, or isn’t a value the command gave.') : '') +
       line('On a computer with HQ’s code, run ' + gMono('pnpm google-account ' + acc[3]) + '. It gives a new value for ' + gMono(acc[2]) + '. Save it in HQ’s settings on Vercel, then redeploy.');
     var text = state === 'broken' ? line('Google ended HQ’s access on Mar 14 at 9:20 AM.') + todo : state === 'unset' ? todo
       : state === 'nosend' ? line('HQ doesn’t have permission to send email from this account.' + held) + todo
@@ -523,7 +523,7 @@
     // Phones and tablets: the state label on the first line, beside the account's name.
     return '<div class="row">' + ic(acc[0]) + '<div class="row-main"><div class="row-title ad-gtop"><span>' + acc[1] + '</span>' + label + '</div>' + meta + '</div></div>';
   }
-  var G_DOWN = 'HQ can’t use any of its Google accounts right now.', G_ASK = 'A setting HQ needs is missing or wrong, and only the system admin can fix it. Ask them to open the System page, which tells them how.';
+  var G_DOWN = 'HQ can’t use any of its Google accounts right now.';
 
   // The admins' warning, on every page, with no link: nobody who sees it can fix it. st.which: send | cal | files | nosend | both (sending and
   // calendar) | two (the files account and one other) | all | mixed (2, not both because Google ended its access) | down (no account can be used)
@@ -708,12 +708,12 @@
       '<div class="pbar meter" role="meter" aria-valuenow="' + mt.pct + '" aria-valuemin="0" aria-valuemax="100" aria-valuetext="' + esc(mt.aria) + '"><i style="width:' + mt.pct + '%"></i></div>' +
       '<div class="prog-bot"><span>' + esc(mt.fig) + '</span><span class="need ad-warn">' + esc(mt.note) + '</span></div>' + (mt.more || '') + '</div>';
   }
-  // st.member (an admin given the permission) ; st.gbroken ; st.near ; st.fail ; st.loading ; st.emailOut ; st.overdue (no backup for 48 hours) ;
+  // st.gbroken ; st.near ; st.fail ; st.loading ; st.emailOut ; st.overdue (no backup for 48 hours) ;
   // st.clean (the daily check found no files HQ has no record of)
   function gbLimit(st) { return st.gbroken === 'limit'; }
+  // Only system admins open the System page; admins hear about what's broken from the banner on every page (gWarn).
   S.system = function (ctx, st) {
     st = st || {};
-    var sysadmin = !st.member;
     var db = D.meters[0];
     // st.ok: every meter within its limit (the database's compute hours too).
     var dbItems = st.ok ? db.items.map(function (mt) { return mt.state === 'out' ? { name: mt.name, state: 'ok', pct: 38, fig: '38 of 100 hours', note: 'Resets Apr 1', aria: mt.name + ', 38 of 100 used, within limit' } : mt; }) : db.items;
@@ -729,29 +729,29 @@
     limits.push({ what: 'What the app does by itself, such as sending reminders. Past the limit, some of it can run late.', name: 'Jobs run today', state: 'ok', pct: nw ? 0 : 4, near: nw ? 0 : 4, fig: (nw ? '2' : '40') + ' of 1,000', note: 'Resets at 5:00 PM', aria: 'Jobs run today, ' + (nw ? '2' : '40') + ' of 1,000, within limit' });
     var jobsBox = st.jobsStopped && !st.loading ? U.box({ title: 'Background jobs', body:
       // st.jobsStopped: Upstash refuses HQ's token (DESIGN.md › Stopped work)
-      '<div class="row" style="display:block"><div class="row-meta">Upstash has refused HQ’s token since Mar 14 at 9:20 AM. What people do in HQ still goes out at once. Reminders, waiting-list offers that run out and second tries wait until someone next saves something in HQ, or until 6:00 AM.</div><div class="row-meta ad-bad">4 jobs are waiting.</div><div class="row-meta">' + (sysadmin ? '<span class="t-mono">QSTASH_TOKEN</span> is missing or wrong in HQ’s settings on Vercel. Copy it again from Upstash, then redeploy.' : 'A setting HQ needs is missing or wrong, and only the system admin can fix it.') + '</div>' + (sysadmin ? '<div style="margin-top:8px">' + U.btn('Try now', { size: isD(ctx) ? 'sm' : 'md', act: 'toast:Working again.' }) + '</div>' : '') + '</div>' }) : '';
+      '<div class="row" style="display:block"><div class="row-meta">Upstash has refused HQ’s token since Mar 14 at 9:20 AM. What people do in HQ still goes out at once. Reminders, waiting-list offers that run out and second tries wait until someone next saves something in HQ, or until 6:00 AM.</div><div class="row-meta ad-bad">4 jobs are waiting.</div><div class="row-meta"><span class="t-mono">QSTASH_TOKEN</span> is missing or wrong in HQ’s settings on Vercel. Copy it again from Upstash, then redeploy.</div><div style="margin-top:8px">' + U.btn('Try now', { size: isD(ctx) ? 'sm' : 'md', act: 'toast:Working again.' }) + '</div></div>' }) : '';
     // In the demo, the figure follows what the system admin deleted on Stored files (window.HQ_SF).
     // A test data set's own figure (js/testdata.js 'stored.meter'); what was deleted counts only within the same set.
     var sfSet = window.TD ? TD.active() : 'typical';
     var sf = ctx.demo && window.HQ_SF && (window.HQ_SF.set || 'typical') === sfSet ? window.HQ_SF : window.TD ? TD.get('stored.meter', { fig: '589 MB of 10 GB', pct: 6, norec: 3 }) : { fig: '589 MB of 10 GB', pct: 6, norec: 3 };
-    // From 80% the figure on the right turns amber. The system admin's row ends with the way to Stored files, where space is freed.
+    // From 80% the figure on the right turns amber. The row ends with the way to Stored files, where space is freed.
     var fPct = st.near ? 86 : st.firstDay ? 0 : Math.round(sf.pct), fFig = st.near ? '8.6 of 10 GB' : st.firstDay ? '0 KB of 10 GB' : sf.fig;
     var SF_OPEN = 'rsm:stored-files:kind=|status=|before=|q=|fo=|sel=|more=|overlay=|tip=';
     var norec = !st.clean && sf.norec ? ' · <a href="#" data-act="' + SF_OPEN.replace('status=|', 'status=norec|') + '">' + sf.norec + (sf.norec === 1 ? ' leftover file' : ' leftover files') + '</a>' : '';
     limits.push({ file: fPct >= 80, what: 'Photos and uploads. Backups aren’t counted. Past 10 GB, each extra GB costs about 2 cents a month.', name: 'Files stored', state: 'ok', pct: fPct, near: fPct, fig: fFig, note: fPct >= 80 ? fPct + '% used' : 'No monthly reset', aria: 'Files stored, ' + fFig + (fPct >= 80 ? ', near the limit' : ', within limit'),
-      more: sysadmin && !st.loading ? '<div class="prog-note"><a href="#" data-act="' + SF_OPEN + '">Stored files</a>' + norec + '</div>' : '' });
+      more: !st.loading ? '<div class="prog-note"><a href="#" data-act="' + SF_OPEN + '">Stored files</a>' + norec + '</div>' : '' });
     // st.gbroken: true (Google ended its access) | unset | nosend | blocked | limit ; st.gdown: Google refuses HQ's own sign-in details
     var gd = st.gdown, gb = st.gbroken || gd, gs = function (x) { return gd ? 'down' : x; };
-    var gflash = gd ? '<div style="padding:16px">' + U.flash('danger', G_DOWN, sysadmin ? 'Google has refused HQ’s sign-in details since Mar 14 at 9:20 AM. ' + gMono('GOOGLE_INTERNAL_CLIENT_ID') + ' or ' + gMono('GOOGLE_INTERNAL_CLIENT_SECRET') + ' is wrong in HQ’s settings on Vercel. Put the right one back, then redeploy. HQ’s environment variables guide says where to find both.<div style="margin-top:8px">' + U.btn('Try now', { size: isD(ctx) ? 'sm' : 'md', act: 'toast:Working again. HQ is sending 37 waiting emails now.' }) + '</div>' : G_ASK) + '</div>' : '';
+    var gflash = gd ? '<div style="padding:16px">' + U.flash('danger', G_DOWN, 'Google has refused HQ’s sign-in details since Mar 14 at 9:20 AM. ' + gMono('GOOGLE_INTERNAL_CLIENT_ID') + ' or ' + gMono('GOOGLE_INTERNAL_CLIENT_SECRET') + ' is wrong in HQ’s settings on Vercel. Put the right one back, then redeploy. HQ’s environment variables guide says where to find both.<div style="margin-top:8px">' + U.btn('Try now', { size: isD(ctx) ? 'sm' : 'md', act: 'toast:Working again. HQ is sending 37 waiting emails now.' }) + '</div>') + '</div>' : '';
     var waiting = '<div class="row">' + ic('inbox') + '<div class="row-main"><div class="row-title">Waiting to go out</div><div class="row-meta">' + (gb === 'blocked' || gb === 'limit' ? '37 emails · oldest from ' + (gb === 'limit' ? 'Mar 15, 2:40 PM' : 'Mar 14, 9:20 AM') : gb ? '37 emails, 5 calendar changes · oldest from Mar 14, 9:20 AM' : 'Nothing waiting') + '</div></div></div>';
-    // Only while one of them isn't working: they're set up once and rarely stop, so a row saying Connected tells nobody anything.
-    var google = !gb || st.loading ? '' : U.box({ title: 'Google accounts', body: gflash + gAccount(ctx, 'send', gs(gb === true ? 'broken' : gb || 'connected'), sysadmin) + (gd ? gAccount(ctx, 'cal', 'down', sysadmin) + gAccount(ctx, 'files', 'down', sysadmin) : '') + waiting });
+    // Only while one of them isn't working: they're set up once and rarely stop, so a row saying they're fine tells nobody anything.
+    var google = !gb || st.loading ? '' : U.box({ title: 'Google accounts', body: gflash + gAccount(ctx, 'send', gs(gb === true ? 'broken' : gb || 'connected')) + (gd ? gAccount(ctx, 'cal', 'down') + gAccount(ctx, 'files', 'down') : '') + waiting });
     // st.push: 'refused' (Apple refuses HQ's key) | 'pair' (the two keys are wrong) | 'key' (no device uses HQ's key) | 'some' (12 devices still have another key): a box only while something is wrong (DESIGN.md › Stopped work)
     var mono = function (t) { return '<span class="t-mono" style="overflow-wrap:anywhere">' + t + '</span>'; };
     var pushRow = function (t, lines) { return '<div class="row">' + ic('bell-ring') + '<div class="row-main"><div class="row-title ad-gtop"><span>' + t + '</span>' + (st.push === 'some' ? U.lbl('', 'Off') : U.lbl('danger', 'Not working')) + '</div>' + lines.map(function (l) { return '<div class="row-meta">' + l + '</div>'; }).join('') + '</div></div>'; };
     var other = st.push === 'key' || st.push === 'some';
-    var pushDo = other ? (sysadmin ? 'If HQ’s push key wasn’t meant to change, put back both copies from the password manager, then redeploy, and they get push again. If it was, each member turns push on again in Settings, under Notifications.' : 'If that was on purpose, each member turns push on again in Settings, under Notifications. If not, ask the system admin to open this page.')
-      : sysadmin ? mono('VAPID_PUBLIC_KEY') + ' and ' + mono('VAPID_PRIVATE_KEY') + ' in HQ’s settings on Vercel have to be from the same pair. Put back both copies from the password manager, then redeploy.' + (st.push === 'pair' ? '' : ' This goes away once a push gets through.') : 'A setting HQ needs is missing or wrong, and only the system admin can fix it.';
+    var pushDo = other ? 'If HQ’s push key wasn’t meant to change, put back both copies from the password manager, then redeploy, and they get push again. If it was, each member turns push on again in Settings, under Notifications.'
+      : mono('VAPID_PUBLIC_KEY') + ' and ' + mono('VAPID_PRIVATE_KEY') + ' in HQ’s settings on Vercel have to be from the same pair. Put back both copies from the password manager, then redeploy.' + (st.push === 'pair' ? '' : ' This goes away once a push gets through.');
     var pushBox = st.push && !st.loading ? U.box({ title: 'Push notifications', body: (other ? pushRow('12 devices', ['They turned push on with another key, so push is off there.']) : st.push === 'pair' ? pushRow('Every device', ['HQ’s two push keys are wrong or don’t belong together, so nobody gets push.']) : pushRow('Apple', ['iPhones, iPads and Safari', 'Apple has refused HQ’s push key since Mar 14 at 9:20 AM, so these devices get no push.'])) + '<div class="row t-small muted" style="display:block">' + pushDo + '</div>' }) : '';
     // Messages, only while it's switched on: Cloudflare counts several things a day, and the one nearest its limit is shown.
     if (ctx.msgs) limits.push({ name: 'Messages', what: 'Private chats between members. At the limit, messages stop for everyone until 5:00 PM.', state: 'ok', pct: 2, near: 2, fig: '2,000 of 100,000', note: 'Counted for Mar 14', aria: 'Messages, 2,000 of 100,000, within limit' });
@@ -759,11 +759,11 @@
     var limitBox = U.box({ title: 'Limits', aside: 'Closest first', body: limits.map(function (mt) { return mt.file && !st.loading ? nearRow(mt) : U.meterRow(mt, st.loading); }).join('') });
     // Problems, at the top (DESIGN.md › System page: email, jobs, storage and Google): each problem a link to its row.
     // Each: [what's wrong, the box or row it's about, what it means for members and what to do, how bad (bad | warn)]. Worst first.
-    var look = [], ask = ' Tell a system admin.', did = function (t) { return sysadmin ? ' ' + t : ask; }, add = function (t, to, why, bad, svc) { look.push([t, to, why, bad, svc]); };
+    var look = [], did = function (t) { return ' ' + t; }, add = function (t, to, why, bad, svc) { look.push([t, to, why, bad, svc]); };
     // The service where each problem is fixed, so the fix is one press away.
     var OPEN = { Vercel: 'https://vercel.com/dashboard', Neon: 'https://console.neon.tech', GitHub: 'https://github.com/aposdsu/headquarters/actions', PostHog: 'https://us.posthog.com' };
-    var openA = function (l) { return sysadmin && l[4] ? ' <a href="' + OPEN[l[4]] + '" target="_blank" rel="noopener">Open ' + l[4] + '</a>' : ''; };
-    var outWhy = 'The app stops for everyone from then until Apr 1, unless the database moves to the paid plan.' + (sysadmin ? '' : ask);
+    var openA = function (l) { return l[4] ? ' <a href="' + OPEN[l[4]] + '" target="_blank" rel="noopener">Open ' + l[4] + '</a>' : ''; };
+    var outWhy = 'The app stops for everyone from then until Apr 1, unless the database moves to the paid plan.';
     if (gb && gb !== 'limit') add(gd ? 'Google accounts not working' : gb === 'blocked' ? 'Sending account not working' : 'Sending account disconnected', 'Google accounts', 'No email has gone out since Mar 14 at 9:20 AM. 37 are waiting, and go out by themselves once it’s fixed.' + did('The steps are below.'), true, 'Vercel');
     if (st.jobsStopped) add('Background jobs not working', 'Background jobs', 'Reminders have been late since Mar 14 at 9:20 AM. 4 jobs are waiting.' + did('The fix is in the app’s settings on Vercel.'), true, 'Vercel');
     if (!st.ok && dbItems.some(function (mt) { return mt.name === 'Database hours' && mt.state === 'out'; })) add('Database hours run out Mar 24', 'Database hours', outWhy, true, 'Neon');
@@ -773,7 +773,7 @@
     if (st.emailOut) add('Emails run out around 8 PM', 'Emails sent today', 'Emails after that wait, and go out later by themselves. Hold any group email until tomorrow.', true);
     if (gb === 'limit') add('Emails paused until 3:15 PM', 'Emails sent today', 'Gmail isn’t taking more for now. 37 are waiting, and the app tries again by itself. There’s nothing to do.');
     if (st.push === 'some') add('Push is off on 12 devices since its key changed', 'Push notifications', 'Their owners get email and the bell, but no push, until they turn it on again.');
-    if (st.near || sf.pct >= 80) add('File storage is ' + (st.near ? 86 : Math.round(sf.pct)) + '% used', 'Files stored', 'Nothing stops at the limit, but each GB past it costs about 2 cents a month.' + (sysadmin ? ' Delete files nobody needs.' : ''));
+    if (st.near || sf.pct >= 80) add('File storage is ' + (st.near ? 86 : Math.round(sf.pct)) + '% used', 'Files stored', 'Nothing stops at the limit, but each GB past it costs about 2 cents a month. Delete files nobody needs.');
     if (st.fail) add('Emails sent today couldn’t be read', 'Emails sent today', 'Gmail didn’t answer, so only this number is missing. Refresh to try again.');
     if (st.errs) add('PostHog dropped an error report on Mar 12', '', 'Members see no difference. New errors may not be recorded until its month starts again.', false, 'PostHog');
     var danger = look.some(function (l) { return l[3]; });
@@ -787,7 +787,7 @@
     var grid = broken + (isD(ctx) && recent ? '<div class="ad-syscols">' + limitBox + recent + '</div>' : '<div class="stack">' + limitBox + recent + '</div>');
     // A backup that ran is a fact in the line under the title; one that didn't is a problem above it.
     var bk = st.overdue ? '' : st.firstDay ? ' No backup yet: the first one runs tonight at 3:00 AM.' : ' Last backup 6 hours ago.';
-    return { sys: sysadmin, nav: 'system', body: '<div class="ph ad-sysh"><div style="flex:1;min-width:0"><h1 class="t-page">System</h1><div class="ph-sub" role="status">' + (st.reading ? 'Checking now.' : 'Checked at ' + (st.readAt || '9:41 AM') + '.') + bk + '</div></div>' + (isP(ctx) ? U.btn('', { v: 'icon', icon: 'rotate-ccw', aria: st.reading ? 'Refreshing' : 'Refresh', size: 'lg', loading: st.reading, act: sysadmin ? 'sa:refresh' : 'toast:Refreshed.' }) : U.btn('Refresh', { size: 'lg', icon: 'rotate-ccw', loading: st.reading, loadingText: 'Refreshing…', act: sysadmin ? 'sa:refresh' : 'toast:Refreshed.' })) + '</div>' + (summary ? '<div class="ad-sum">' + summary + '</div>' : '') + (st.start || '') + (summary || st.start ? '' : '<div style="height:16px"></div>') + grid, banner: !sysadmin && gb && gb !== 'limit' ? gWarn(gd ? 'down' : gb === 'unread' ? 'sendunread' : gb === 'blocked' ? 'blocked' : 'send') : !sysadmin && st.jobsStopped ? gWarn('late') : !sysadmin && st.push && st.push !== 'some' ? gWarn(st.push === 'refused' ? 'pushsome' : 'push') : '', toast: st.toast };
+    return { sys: true, nav: 'system', body: '<div class="ph ad-sysh"><div style="flex:1;min-width:0"><h1 class="t-page">System</h1><div class="ph-sub" role="status">' + (st.reading ? 'Checking now.' : 'Checked at ' + (st.readAt || '9:41 AM') + '.') + bk + '</div></div>' + (isP(ctx) ? U.btn('', { v: 'icon', icon: 'rotate-ccw', aria: st.reading ? 'Refreshing' : 'Refresh', size: 'lg', loading: st.reading, act: 'sa:refresh' }) : U.btn('Refresh', { size: 'lg', icon: 'rotate-ccw', loading: st.reading, loadingText: 'Refreshing…', act: 'sa:refresh' })) + '</div>' + (summary ? '<div class="ad-sum">' + summary + '</div>' : '') + (st.start || '') + (summary || st.start ? '' : '<div style="height:16px"></div>') + grid, toast: st.toast };
   };
 
   /* ================= System admin: Settings › Alerts, Uploads, Two-step sign-in, Messages (js/sysadmin.js puts them in its Settings) ================= */
@@ -1102,7 +1102,7 @@
     var d = isD(ctx), p = isP(ctx), rowsView = !d, size = d ? 'md' : 'lg';
     sfUse();
     var tot = sfTotals(st);
-    // In the demo, the System page's meter and No record row, and the event page's files, follow what was deleted here.
+    // In the demo, the System page's meter and leftover files link, and the event page's files, follow what was deleted here.
     if (ctx.demo) window.HQ_SF = { set: window.TD ? TD.active() : 'typical', fig: tot.fig, pct: tot.pct, norec: SF_FILES.filter(function (f) { return f[7] === 'norec' && !sfGone(st, f); }).length, freed: sfList(st.gone).map(function (id) { return SF_ON_EVENT[id]; }).filter(Boolean) };
     var head = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Stored files</h1><div class="ph-sub">Free up space by deleting files nobody needs. A file that’s in use disappears from the page it’s on, so check where it belongs first. Backups are kept apart and don’t use up this space.</div></div></div>';
     var meter = U.box({ cls: 'sf-meter', body: tot.pct >= 80 && !st.loading ? nearRow({ name: 'Files stored', pct: Math.round(tot.pct), fig: tot.fig, note: Math.round(tot.pct) + '% used', cost: 'Past 10 GB, each extra GB costs about 2 cents a month.', aria: 'Files stored, ' + tot.fig + ', near the limit' })

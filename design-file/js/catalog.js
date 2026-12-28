@@ -259,7 +259,7 @@ window.CATALOG = (function () {
         sr('Event reminder email: the evening before', 'nt-email', { kind: 'reminder' }), sr('Event reminder email: 2 hours before', 'nt-email', { kind: 'soon' }),
         sr('Close to approve email', 'nt-email', { kind: 'approve' }), sr('Sign-up confirmed email: moved in from the waiting list', 'nt-email', { kind: 'movedin' }),
         sr('Sign-up confirmed email: added by someone', 'nt-email', { kind: 'added' })]),
-      g('System admin login', 'Layout › The system admin login', [sr('Its own menu: System, Services, Feature switches, Admins, System admins, Audit log, Settings; Help and the account button at the foot; no Search or bell', 'sam', { page: 'system' })]),
+      g('System admin login', 'Layout › The system admin login', [sr('Its own menu: System, Services, Feature switches, Admins, System admins, Logs, Settings; Help and the account button at the foot; no Search or bell', 'sam', { page: 'system' })]),
       g('Admin-wide warning and offline', 'Components › Flash, Error states', [sr('Google disconnected: a banner, full width', 'errors', { kind: 'google' }), sr('Offline flash', 'offline', {})])] },
     { id: 's-home', title: 'Home and events', icon: 'smartphone', groups: [
       g('Member home', 'Layout › Screens designed so far › Member home; Page patterns › Home', [sr('Default: the starting order, the term line with Customize (desktop: two equal columns, the blocks alternating left and right)', 'home', {}), sr('Loading', 'home', { loading: true }), sr('One box failed', 'home', { taskFail: true }), sr('Nothing yet (empty states)', 'home', { empty: true })]),

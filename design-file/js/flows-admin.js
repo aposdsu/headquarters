@@ -160,7 +160,7 @@
         { label: 'The sending account', steps: [
           st('google-warn', { which: 'send' }, 'The admins’ warning', 'On every page, for admins. Never sent by email.', null, null, D),
           st('sam', { page: 'system', rs: { system: { ok: true, gbroken: true } } }, 'System page', 'Names the command to run and the setting to change.', 'Runs the command, saves the new value on Vercel and redeploys', null, at(SA, 600)),
-          st('sam', { page: 'system', rs: { system: { ok: true } } }, 'Connected', 'Opening the page tries the new access. The waiting emails go out.', null, null, at(SA, 600))] },
+          st('sam', { page: 'system', rs: { system: { ok: true } } }, 'Working again', 'Opening the page tries the new access. The waiting emails go out.', null, null, at(SA, 600))] },
         { label: 'The calendar account', steps: [st('google-warn', { which: 'cal' }, 'HQ can’t update calendars', '5 changes are waiting.', null, null, D)] },
         { label: 'The sending and calendar accounts', steps: [st('google-warn', { which: 'both' }, 'HQ lost its Google connection', null, null, null, D)] }
       ] },
