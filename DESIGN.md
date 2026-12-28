@@ -5111,6 +5111,8 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
   - **Tags:** the suggestions list is named "Tags used before" (for a screen reader).
   - **"For the chapter website" image:** "Its own image" with "Used in place of the cover"; "The cover" with "Uses the cover until you replace it"; "No image yet" with "Add a cover, or choose an image here."
   - **A filter chip whose category or author is gone** reads "Removed".
+  - **The blog's list failing to load:** "Couldn't load the posts. Check your connection and try again.", with the "Try again" button (the list no longer says "HQ couldn't load this page.").
+  - **An image deleted since it was added:** "The image was deleted. Add it again."
   - **The post page:** "Couldn't load the other posts." with "Try again". The Previous and Next links are a navigation named "More posts".
   - **The image in the post:** the popover's "Add image" button, and when the description is empty "Describe the image for members who use a screen reader."
   - **Checks on the server:** the cover or sharing image removed meanwhile: "Add the image again."; the address is taken: "Another post has this address. Enter a different one." (under the Address field); a time off the quarter hour: "Choose a time on the quarter hour, like 2:15 PM."; a time gone: "Choose a time that hasn't passed."; a send-back with no note: "Write a note so {author's first name} knows what to change."
@@ -6608,6 +6610,8 @@ The small messages a form, a button or a list needs, worded one way everywhere, 
 | A blog post's website preview with no cover | No image yet, then "Add a cover, or choose an image here." |
 | Choose from Google Drive, when it doesn't open | Couldn't open Google Drive. Try again. |
 | A blog post's menu | Couldn't feature the post. Try again. (or "stop featuring", "pin", "unpublish", "delete") |
+| A blog list that didn't load | Couldn't load the posts. Check your connection and try again. With a "Try again" button. |
+| A blog image deleted since it was added | The image was deleted. Add it again. |
 | Change sign-in email (officer) | Couldn't send the link. Try again. For its cancel: Couldn't cancel the change. Try again. |
 | Mark email as working | Couldn't mark the email as working. Try again. |
 | Settings › Account, the waiting email change | Couldn't send the link again. Try again. / Couldn't cancel the change. Try again. |
