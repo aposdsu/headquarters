@@ -326,7 +326,7 @@ test("Confirm importing again after the first import's answer was lost, with a m
   await expectFlash();
   await expect(
     main(page).getByText(
-      "Nothing else is saved until you import, and HQ doesn't keep the file.",
+      "Nothing else is saved until you import, and the app doesn't keep the file.",
     ),
   ).toBeVisible();
   await expect(green).toHaveText("Import 1 person");

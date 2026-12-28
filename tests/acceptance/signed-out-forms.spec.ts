@@ -742,7 +742,7 @@ async function signedOutNamingLink(context: BrowserContext, page: Page) {
   const fields = {
     dialog,
     link: dialog.getByRole("textbox", { name: "Link" }),
-    name: dialog.getByRole("textbox", { name: "Name in HQ" }),
+    name: dialog.getByRole("textbox", { name: "Name in the app" }),
     add: dialog.getByRole("button", { name: "Add file", exact: true }),
   };
   await startSession(context, member);

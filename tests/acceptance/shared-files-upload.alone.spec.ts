@@ -145,10 +145,10 @@ test("Confirm a PDF an officer uploads goes straight from the browser to Google 
     await expect(dialog.getByText(`${name}.pdf`)).toBeVisible();
     await expect(dialog.getByText("PDF · 2.4 MB")).toBeVisible();
     await expect(
-      dialog.getByRole("textbox", { name: "Name in HQ" }),
+      dialog.getByRole("textbox", { name: "Name in the app" }),
     ).toHaveValue(name);
     await expect(
-      dialog.getByText("Only changes the name in HQ."),
+      dialog.getByText("Only changes the name in the app."),
     ).toBeVisible();
     await expect(
       dialog.getByText(
@@ -231,9 +231,9 @@ test("Confirm a file uploaded from inside a folder on Manage shared files lands 
   const name = `Agenda ${t}`;
   await fileInput(dialog).setInputFiles(pdfFile(`${name}.pdf`, pdfOf(2000)));
   await expect(uploadDone(dialog)).toBeVisible();
-  // The name in HQ can be changed before it's added.
+  // The name in the app can be changed before it's added.
   const renamed = `Rush agenda ${t}`;
-  await dialog.getByRole("textbox", { name: "Name in HQ" }).fill(renamed);
+  await dialog.getByRole("textbox", { name: "Name in the app" }).fill(renamed);
   await click(addButton(dialog));
   await expect(
     page.getByText(`Added ${renamed}. Members will be notified.`),
@@ -828,7 +828,7 @@ async function signedOutNamingUpload(context: BrowserContext, page: Page) {
   ) => {
     await fileInput(dialog).setInputFiles(chosen);
     await expect(uploadDone(dialog)).toBeVisible();
-    return dialog.getByRole("textbox", { name: "Name in HQ" });
+    return dialog.getByRole("textbox", { name: "Name in the app" });
   };
 
   const first = await openAddFile(page);

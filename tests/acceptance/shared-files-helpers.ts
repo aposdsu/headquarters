@@ -11,7 +11,7 @@
 // - the Add file dialog is a dialog named "Add file". Its Upload | Link switch is a
 //   radio group, so a side is a radio named "Upload" or "Link"; it opens on Upload;
 // - the link field is the textbox named "Link", the title field the textbox named
-//   "Name in HQ", and the dialog's buttons "Add file", "Cancel" and, for a Drive file
+//   "Name in the app", and the dialog's buttons "Add file", "Cancel" and, for a Drive file
 //   anyone can't open yet, "Turn on link sharing" in place of "Add file";
 // - a check row is plain text in the dialog, and "Show it" is a link or a button;
 // - the list shows each file as a listitem (phones and tablets) or a table row
@@ -280,10 +280,10 @@ export async function enterLink(dialog: Locator, link: string) {
   await field.blur();
 }
 
-/** The check passed: the file's row, "Anyone can open it" and a filled "Name in HQ", with Add file on. */
+/** The check passed: the file's row, "Anyone can open it" and a filled "Name in the app", with Add file on. */
 export async function expectPassed(dialog: Locator, title: string | RegExp) {
   await expect(dialog.getByText("Anyone can open it")).toBeVisible();
-  await expect(dialog.getByRole("textbox", { name: "Name in HQ" })).toHaveValue(
+  await expect(dialog.getByRole("textbox", { name: "Name in the app" })).toHaveValue(
     title,
   );
   await expect(addButton(dialog)).toBeEnabled();
@@ -292,7 +292,7 @@ export async function expectPassed(dialog: Locator, title: string | RegExp) {
 /** The check did not pass: Add file waits and there is no name field. */
 export async function expectNotPassed(dialog: Locator) {
   await addIsOff(dialog);
-  await expect(dialog.getByRole("textbox", { name: "Name in HQ" })).toHaveCount(
+  await expect(dialog.getByRole("textbox", { name: "Name in the app" })).toHaveCount(
     0,
   );
   await expect(dialog.getByText("Anyone can open it")).toHaveCount(0);
@@ -356,7 +356,7 @@ const DRIVE_PATH: Partial<Record<Kind, string>> = {
 };
 
 export type SeedFile = {
-  /** Its name in HQ. */
+  /** Its name in the app. */
   name: string;
   /** The id of the member who added it. */
   addedBy: string;
@@ -929,7 +929,7 @@ export async function runQueuedWorkUntil(done: () => Promise<boolean>) {
     .toBe(true);
 }
 
-/** The id of the file with this name in HQ. */
+/** The id of the file with this name in the app. */
 export async function fileIdNamed(name: string) {
   const [row] = await getDb()
     .select({ id: sharedFiles.id })
@@ -953,7 +953,7 @@ export async function addByLink(page: Page, link: string, name: string) {
   const dialog = await openAddLink(page);
   await enterLink(dialog, link);
   await expect(dialog.getByText("Anyone can open it")).toBeVisible();
-  await dialog.getByRole("textbox", { name: "Name in HQ" }).fill(name);
+  await dialog.getByRole("textbox", { name: "Name in the app" }).fill(name);
   await click(addButton(dialog));
   await expect(
     page.getByText(`Added ${name}. Members will be notified.`),

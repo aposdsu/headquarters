@@ -111,7 +111,7 @@ test("Confirm an officer downloads the member list, imports it changed, sees eve
   await expectStep(page, 2, "Check changes");
   await expect(
     main(page).getByText(
-      "Nothing is saved until you update, and HQ doesn't keep the file.",
+      "Nothing is saved until you update, and the app doesn't keep the file.",
     ),
   ).toBeVisible();
   await expect(main(page).getByText(/1 members? changes?/)).toBeVisible();
