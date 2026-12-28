@@ -25,7 +25,7 @@
           st('announcements', { overlay: 'image' }, 'The image, full size', 'A full-screen sheet on phones, a dialog on desktop.', null, null, M)] },
         // 2026-12-08: audience and link previews (Announcements › The form; Components › Link preview card)
         { label: 'For some account types only', steps: [
-          st('announcement-form', { audOpen: true }, 'Who it’s for', 'Everyone is the start. The list offers Some account types and Something else….', 'Chooses <b>Some account types</b>', 'Some account types', DK),
+          st('announcement-form', { audOpen: true }, 'Audience', 'Everyone is the start. The list offers Some account types and Something else….', 'Chooses <b>Some account types</b>', 'Some account types', DK),
           st('announcement-form', { aud: 'types' }, 'Some account types', 'A checkbox per account type, Actives ticked to start. Half actives, Leave of absence and Bad standing build on Actives, so they show ticked and locked: “Covers 63 members”.', 'Ticks <b>PNMs</b>', 'PNMs', DK),
           st('announcement-form', { aud: 'types', types: 'act,pnm' }, 'PNMs, and everyone who builds on them', 'Actives shows “Included with PNMs”, and Half actives, Leave of absence and Bad standing, which are under both ticked types, show “Included with Actives and PNMs”: “Covers 84 members”. The row will say “PNMs, Actives, Associates and 3 more”. To leave a type out, Something else… offers groups, positions and single members.', null, null, DK)] },
         { label: 'Pasting a link', steps: [
@@ -513,7 +513,7 @@
           st('money-budget', { overlay: 'record' }, 'Money out, this budget chosen', null, 'Fills it in, taps <b>Record spending</b>', 'Record spending', o(DK, { hitLast: true, next: 'Toast: “Added.”' }))] },
         { label: 'Over budget', from: 'bg', act: 'Taps <b>Fellowship Committee</b>', steps: [
           st('money-budget', { over: true }, 'Over budget', 'The label says so, and the facts say how much over.', null, null, DK)] },
-        { label: 'Who can see it', from: 'bd', act: 'Taps <b>Change</b> under Who can see this', steps: [
+        { label: 'Visibility', from: 'bd', act: 'Taps <b>Change</b> under Who can see this', steps: [
           st('money-budget', { overlay: 'vis' }, 'Who can see this budget', 'The chair, the executive board, and chosen people and groups.', 'Taps <b>Save</b>', 'Save', DK)] },
         { label: 'Editing it', from: 'bd', act: 'Taps <b>Edit budget</b>', steps: [
           st('money-budget', { overlay: 'edit' }, 'Edit budget', null, 'Taps <b>Save budget</b>', 'Save budget', DK)] },
@@ -543,7 +543,7 @@
       ] },
 
     /* ---------- Offline and errors ---------- */
-    { page: P, id: 'com-errors', title: 'When something fails', who: ['Every member'], ref: 'Components › Error states; Flash; Toast',
+    { page: P, id: 'com-errors', title: 'Failures', who: ['Every member'], ref: 'Components › Error states; Flash; Toast',
       intro: 'HQ says what failed and how to try again. What was typed stays. Offline, nothing that saves can be used until HQ is back online.',
       lanes: [
         { label: 'Offline', steps: [

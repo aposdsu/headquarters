@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Decided by:** tech lead, in the plan review. QStash was the client's choice; this record confirms it for launch and sets how HQ uses it.
-- **Date:** 2026-12-02
+- **Date:** 2026-12-02, changed 2026-12-25 (limit alerts always on)
 
 ## In plain English
 
@@ -36,9 +36,9 @@ QStash stays for launch. When private messages are built, the tech lead compares
   - checks shared files and linked meeting minutes, and notifies members when minutes changed;
   - adds late fees for dues still owed once their grace period has ended, and sends "Close this event" for events still open the day after they ended and again on day 5. Both are once-a-day checks against today's date, so they need no job per member or per event and nothing to re-time when a date moves;
   - deletes the remaining uploads of tasks whose due date or term has ended (whether a task is closed is worked out from its dates whenever it's read, so the sweep doesn't close tasks);
-  - checks usage against Neon's, Gmail's and QStash's limits and sends any alerts the system admin has turned on; the database-hours alert starts on (`docs/adr/0004-keeping-the-database-inside-its-free-hours.md`).
+  - checks usage against Neon's, Gmail's and QStash's limits and sends the limit alerts, which are always on at fixed levels (`docs/adr/0004-keeping-the-database-inside-its-free-hours.md`). Only who gets them is a setting, and every system admin always does. Changed 2026-12-25, the client's decision: until then the system admin turned each alert on and set its levels, with only the database-hours alert on to start. Nobody has a reason to go without a warning before a limit, and a level is a number few can judge.
 - **Nightly backup.** A scheduled GitHub Actions workflow runs `pg_dump`, encrypts the file, and uploads it to a private R2 bucket. R2 deletes backups after 30 days. The backup is never uploaded as an Actions artifact, because the repo is public. GitHub can skip scheduled runs, so the daily sweep emails the system admin and the client if the newest backup is more than 48 hours old.
-- **Budget.** A busy day should use about 300 of the 1,000 messages: about 150 actions with side effects, about 100 scheduled jobs, the sweep and some retries. The day's count shows on the System page, and the system admin can turn on an alert.
+- **Budget.** A busy day should use about 300 of the 1,000 messages: about 150 actions with side effects, about 100 scheduled jobs, the sweep and some retries. The day's count shows on the System page, and its alert goes out at 80% (always on since 2026-12-25).
 
 ## Consequences
 

@@ -2,13 +2,13 @@
 
 - **Status:** Proposed
 - **Decided by:** tech lead, after the client's answer to question 7 in the Decisions needed issue
-- **Date:** 2026-12-03, changed 2026-12-09 (a page for the system admin, and choosing who sees a feature)
+- **Date:** 2026-12-03, changed 2026-12-09 (a page for the system admin, and choosing who sees a feature) and 2026-12-25 (only system admins change switches; admins can no longer be given it)
 
 ## In plain English
 
 Every feature that's still being built has its own switch, kept in HQ's database. A switch is off, on for some people, or on for everyone. "Some people" can be any mix of groups (such as Testers), positions, account types and individual members. As soon as a feature is ready to test, it's switched on for the testers, and they try it straight away. Once it has passed, it's switched on for everyone, and later the switch is taken out of the code.
 
-The system admin changes switches on a Feature switches page (client decision, 2026-12-09, replacing "developers only, no screen" from 2026-12-08). Admins can't, unless the system admin gives them that permission. Developers keep a command for when nobody can sign in. Features the chapter turns on or off for good (the store, leaderboards, the blog once it's out) are chapter settings, not switches. Vercel has its own flag service, but its free plan allows 10,000 flag checks a month, which HQ would use up in about ten days of normal use. HQ's own switches cost nothing, have no monthly limit, and come with the permission check and audit log HQ already has.
+System admins change switches on a Feature switches page (client decision, 2026-12-09, replacing "developers only, no screen" from 2026-12-08). Admins can't, and no permission gives it to them (changed 2026-12-25, the client's decision; until then a system admin could give an admin "Change feature switches"). Developers keep a command for when nobody can sign in. Features the chapter turns on or off for good (the store, leaderboards, the blog once it's out) are chapter settings, not switches. Vercel has its own flag service, but its free plan allows 10,000 flag checks a month, which HQ would use up in about ten days of normal use. HQ's own switches cost nothing, have no monthly limit, and come with the permission check and audit log HQ already has.
 
 ## Context
 
@@ -21,6 +21,7 @@ The system admin changes switches on a Feature switches page (client decision, 2
   - **HQ's own switches in Postgres.** No cost, no monthly limit, nothing new to sign up for.
 - Switches are read only by signed-in pages and actions, which already read the database. Public pages don't read switches. So switches add no awake time for Neon (`docs/adr/0004-keeping-the-database-inside-its-free-hours.md`).
 - 2026-12-09: the client asked for the page back, for the system admin only, with admins able to get it, and for switching a feature on for chosen people as well as everyone. Neither changes the choice of HQ's own table: choosing people is a few rows per switch, read with the rest.
+- 2026-12-25: the client took the admins' way in away. Only system admins open the Feature switches page, as with the rest of the system admin area.
 
 ## Decision
 
@@ -44,8 +45,8 @@ The system admin changes switches on a Feature switches page (client decision, 2
 
 ### Who changes switches
 
-- **The system admin,** on the Feature switches page (`DESIGN.md` › Feature switches). Client decision, 2026-12-09.
-- **Admins,** only those the system admin gives "Change feature switches" to, on its Admins page. No admin has it to start. It's kept off the Permissions page, because admins can change every permission there and could give it to themselves. The server checks it on every change, like any permission.
+- **System admins,** on the Feature switches page (`DESIGN.md` › Feature switches). Client decision, 2026-12-09.
+- **Not admins.** Changed 2026-12-25, the client's decision: this replaces "Change feature switches", a permission a system admin could give an admin on the system admin's Admins page. A switch reaches every member within a minute, and it hides work that's still being built, so it belongs with the people who keep the app running, not the people who run the chapter. A chapter admin who needs a feature turned off asks a system admin. No permission opens the page, and the server refuses a change from anyone who isn't a system admin.
 - **Developers,** with a command run against the database, for when nobody can sign in: `pnpm switch <name> off|everyone`, `pnpm switch <name> some <group|position|account-type|member>…`, and `pnpm switch list` to see every switch and who it's for. It works the same way as the recovery command.
 - The Testers group is an ordinary group in Groups and positions; the client decides who is in it.
 - Every change goes in the audit log, with who made it, or "a developer" for the command.
