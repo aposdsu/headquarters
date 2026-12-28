@@ -88,6 +88,9 @@ test("Confirm an officer opens Member details from Reports and downloads a CSV o
   await expect(
     main(page).getByText("Ready-made", { exact: true }),
   ).toBeVisible();
+  await expect(
+    main(page).getByText("Who came to each event this term.", { exact: true }),
+  ).toBeVisible();
   await click(main(page).getByRole("link", { name: /^Member details/ }));
   // With the report builder on, the row opens in the report view.
   await expect(page).toHaveURL(/\/reports\/new\?ready=/);
@@ -1067,7 +1070,7 @@ test("Confirm Overview's Requirements box, above Who's behind, gives each requir
     for (const [r, words] of [
       [tallies, "46 this term"],
       [extra, "12h this term"],
-      [turnout, "Nobody owes this yet"],
+      [turnout, "Nobody owes it yet"],
     ] as const) {
       const row = requirementRow(page, r);
       await says(row, [r.name, words]);

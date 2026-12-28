@@ -246,7 +246,7 @@ test("Confirm the list shows who was reported, what's wrong, who reported it and
   await expect(title(page, about(open.reported.name))).toBeVisible();
 });
 
-test("Confirm a report shows the messages with the reported one marked, its earlier wording, the facts and when HQ deletes it", async ({
+test("Confirm a report shows the messages with the reported one marked, its earlier wording, the facts and when it is deleted", async ({
   context,
   page,
 }, testInfo) => {
@@ -291,7 +291,7 @@ test("Confirm a report shows the messages with the reported one marked, its earl
   await expect(main(page)).toContainText("Where it was said");
   await expect(main(page)).toContainText(report.note!);
   await expect(main(page)).toContainText(
-    `Only the executive board and admins can open this, and the audit log records each time someone does. HQ deletes it on ${deletedOn(report.createdAt)}.`,
+    `Only the executive board and admins can open this, and the audit log records each time someone does. It's deleted on ${deletedOn(report.createdAt)}.`,
   );
   await expect(button(main(page), "Close report")).toBeVisible();
   await expect(button(main(page), "Remove the message")).toBeVisible();
@@ -391,7 +391,7 @@ test("Confirm sending can be turned off from a report and turned back on", async
     { ignoreCase: false },
   );
   await expect(off).toContainText(
-    `${firstName} can still read messages and use the rest of HQ.`,
+    `${firstName} can still read messages and use the rest of the app.`,
   );
   await expect(button(off, "Cancel")).toBeVisible();
   await checkAccessibility(page);
@@ -399,7 +399,7 @@ test("Confirm sending can be turned off from a report and turned back on", async
   await click(button(off, "Turn off sending"));
   await expect(dialog(page)).toHaveCount(0);
   await expect(main(page)).toContainText(
-    `Sending is off for ${firstName} since today. ${firstName} can still read messages and use the rest of HQ.`,
+    `Sending is off for ${firstName} since today. ${firstName} can still read messages and use the rest of the app.`,
   );
   expect(await sendingOff(id)).toEqual([
     { turned_off_by_member_id: president.id, report_id: report.id },
@@ -473,6 +473,29 @@ test("Confirm a report whose message was removed says so and doesn't offer to re
   await expect(button(main(page), "Remove the message")).toHaveCount(0);
 });
 
+test("Confirm a report tags a message its sender deleted 'Deleted by sender' and one an officer removed 'Removed from the chat'", async ({
+  context,
+  page,
+}) => {
+  const reporter = await makePerson("Zoe");
+  const reported = await makePerson("Ryan");
+  const report = await makeReport({
+    reporter,
+    reported,
+    said: [
+      { from: reporter, text: "Sender took this back", gone: "deleted" },
+      { from: reported, text: "An officer took this down", gone: "removed" },
+      { from: reported, text: "Still there" },
+    ],
+  });
+  await openReport(page, context, report.id);
+  await expect(main(page).getByText("Sender took this back")).toBeVisible();
+  await expect(main(page)).toContainText("Deleted by sender");
+  await expect(main(page)).toContainText("Removed from the chat");
+  await expect(main(page).getByText("Deleted", { exact: true })).toHaveCount(0);
+  await expect(main(page).getByText("Removed", { exact: true })).toHaveCount(0);
+});
+
 test("Confirm a report about a group shows its name and description with who set each, and offers to turn off their sending", async ({
   context,
   page,
@@ -495,7 +518,7 @@ test("Confirm a report about a group shows its name and description with who set
   await expect(main(page).getByText(`Set by ${name}`)).toHaveCount(2);
   await expect(main(page)).toContainText(report.reporter.name);
   await expect(main(page)).toContainText(
-    `HQ deletes it on ${deletedOn(report.createdAt)}.`,
+    `It's deleted on ${deletedOn(report.createdAt)}.`,
   );
   await expect(button(main(page), "Remove the message")).toHaveCount(0);
   await checkAccessibility(page);
