@@ -444,18 +444,9 @@ test("Confirm pressing an entry opens all of it beside the list, with the other 
 
   await click(rowsOf(page, `Uploads ${t}`).last().getByRole("cell").nth(0));
   const m = main(page);
-  // Everything about the entry, with the time in full (seconds, year and zone).
-  for (const label of [
-    "Person",
-    "Role",
-    "Action",
-    "Type",
-    "Record",
-    "Field",
-    "Before",
-    "After",
-    "Entry ID",
-  ]) {
+  // Everything this older entry has (it kept no verb, field, values or role, so
+  // those are left out), with the time in full (seconds, year and zone).
+  for (const label of ["Time", "Person", "Type", "Record", "Entry ID"]) {
     await expect(page.getByText(label, { exact: true }).last()).toBeVisible();
   }
   await expect(page.getByText(ids[0]!)).toBeVisible();
