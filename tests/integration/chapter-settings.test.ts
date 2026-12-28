@@ -34,7 +34,7 @@ afterEach(async () => {
   await t.close();
 });
 
-it("puts a setting back to its default with null, and names the settings, not their values, in the log", async () => {
+it("puts a setting back to its default with null, and logs each field, never the address for replies", async () => {
   await changeChapterSettings(t.db, actor, {
     contactEmail: "exec@example.org",
     workspaceDomain: "Example.ORG",
@@ -49,11 +49,45 @@ it("puts a setting back to its default with null, and names the settings, not th
   ).toMatchObject({ ok: true });
   expect((await getChapterSettings(t.db)).contactEmail).toBeNull();
 
-  const summaries = (await t.db.select().from(auditLog)).map((e) => e.summary);
-  expect(summaries).toEqual([
-    "Changed the chapter's address for replies, Google Workspace domain",
-    "Changed the chapter's address for replies",
+  // One save's entries share their time, so they're in field order within it.
+  const entries = await t.db
+    .select()
+    .from(auditLog)
+    .orderBy(auditLog.at, auditLog.field);
+  expect(
+    entries.map(({ summary, field, before, after, withheld }) => ({
+      summary,
+      field,
+      before,
+      after,
+      withheld,
+    })),
+  ).toEqual([
+    {
+      summary:
+        "Changed the chapter's address for replies, Google Workspace domain",
+      field: "Address for replies",
+      before: null,
+      after: null,
+      withheld: true,
+    },
+    {
+      summary:
+        "Changed the chapter's address for replies, Google Workspace domain",
+      field: "Google Workspace domain",
+      before: null,
+      after: "example.org",
+      withheld: false,
+    },
+    {
+      summary: "Changed the chapter's address for replies",
+      field: "Address for replies",
+      before: null,
+      after: null,
+      withheld: true,
+    },
   ]);
+  expect(JSON.stringify(entries)).not.toContain("exec@example.org");
 });
 
 it("refuses an empty change, a bad color and a name that can't be reset", async () => {
