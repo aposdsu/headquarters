@@ -1,6 +1,6 @@
 {
-  "id": "1a7281ce-7907-4dad-91ed-69fbec935002",
-  "prevId": "dc4cacec-642a-4509-909f-c92ad6dc3a68",
+  "id": "17dd0d6a-b053-4c76-b5ad-a50073e1fc89",
+  "prevId": "9776139c-3db9-4547-bd48-6bacd72d5ef0",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -7616,6 +7616,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "admin_by_system_admin": {
+          "name": "admin_by_system_admin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "not_sent_reason": {
           "name": "not_sent_reason",
           "type": "text",
@@ -13672,60 +13678,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.system_grants": {
-      "name": "system_grants",
-      "schema": "",
-      "columns": {
-        "member_id": {
-          "name": "member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "permission": {
-          "name": "permission",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "granted_at": {
-          "name": "granted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "system_grants_member_id_members_id_fk": {
-          "name": "system_grants_member_id_members_id_fk",
-          "tableFrom": "system_grants",
-          "tableTo": "members",
-          "columnsFrom": [
-            "member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "system_grants_member_id_permission_pk": {
-          "name": "system_grants_member_id_permission_pk",
-          "columns": [
-            "member_id",
-            "permission"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.task_audiences": {
       "name": "task_audiences",
       "schema": "",
@@ -15064,6 +15016,6 @@
     "tables": {}
   },
   "prevIds": [
-    "dc4cacec-642a-4509-909f-c92ad6dc3a68"
+    "9776139c-3db9-4547-bd48-6bacd72d5ef0"
   ]
 }
