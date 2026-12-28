@@ -83,9 +83,11 @@ export default async function AdminsPage() {
       })),
   );
   const people = everyone.filter((m) => !ids.has(m.id));
-  // A new copy with no admins yet: the empty state's invitation is the way
-  // in, so there's no main button and no other box.
+  // With no admins yet, the empty state's invitation is the way in, and no
+  // other box shows. With no members either (a new copy), there's nobody to
+  // pick, so there's no main button.
   const noAdmins = admins.length === 0;
+  const noMembers = everyone.length === 0;
 
   return (
     <Page
@@ -102,7 +104,7 @@ export default async function AdminsPage() {
           .
         </PeopleLine>
       }
-      actions={noAdmins ? undefined : <AddAnAdmin people={people} />}
+      actions={noMembers ? undefined : <AddAnAdmin people={people} />}
     >
       <AdminsBox
         variant="system"

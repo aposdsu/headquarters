@@ -136,9 +136,10 @@ type Invited = { id: string; name: string; email: string; sent: boolean };
 
 /**
  * Invites someone who isn't a member yet to join as an admin, at any time:
- * the first admin of a new copy, or another later. As with the recovery
- * command's first member, they're an admin from the start and get no status,
- * since a new copy has no terms or statuses yet; an admin gives them one.
+ * the first admin of a new copy, or another later. Accepting the invitation
+ * makes them an admin, added by this system admin. As with the recovery
+ * command's first member they get no status, since a new copy has no terms
+ * or statuses yet; an admin gives them one.
  */
 export const inviteAdminAsSystemAdmin = defineSystemAction({
   name: "admins.invite",
@@ -182,11 +183,11 @@ export const inviteAdminAsSystemAdmin = defineSystemAction({
         email: input.email,
       })
       .returning(memberNameColumns);
-    await tx.insert(admins).values({ memberId: id, addedBySystemAdmin: by });
     const { token, columns } = newLink(null);
     const [invitation] = await tx
       .insert(invitations)
-      .values({ memberId: id, ...columns })
+      // Empty when the system admin's name isn't known: still an admin's.
+      .values({ memberId: id, ...columns, adminBySystemAdmin: by ?? "" })
       .returning({ id: invitations.id });
     await queueInvitationEmail(tx, invitation!.id, token);
     return { id, name: memberName(member!), email: input.email, sent: true };

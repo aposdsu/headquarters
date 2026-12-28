@@ -1571,6 +1571,10 @@ export const invitations = pgTable("invitations", {
   sentAt: timestamp("sent_at", { withTimezone: true }).notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  // Set when a system admin invited them to be an admin: that system admin's
+  // name then, in words as the audit log keeps it. Accepting makes them an
+  // admin, added by that name. Null for every other invitation.
+  adminBySystemAdmin: text("admin_by_system_admin"),
   // Why the current link wasn't sent, when HQ knows. Read only while
   // expires_at is sent_at, which is what marks one as not sent.
   notSentReason: text("not_sent_reason").$type<

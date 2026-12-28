@@ -20,4 +20,5 @@ INSERT INTO "audit_log" ("actor_kind", "action", "summary", "record_type", "reco
   FROM "system_grants" "g"
   JOIN "members" "m" ON "m"."id" = "g"."member_id"
   ORDER BY "g"."granted_at", "g"."member_id", "g"."permission";--> statement-breakpoint
-DROP TABLE "system_grants" CASCADE;
+DROP TABLE "system_grants" CASCADE;--> statement-breakpoint
+ALTER TABLE "invitations" ADD COLUMN "admin_by_system_admin" text;

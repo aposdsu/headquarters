@@ -1,5 +1,5 @@
 {
-  "id": "08954e12-04f8-4b9f-93c2-d77a129cdae6",
+  "id": "9776139c-3db9-4547-bd48-6bacd72d5ef0",
   "prevId": "dc4cacec-642a-4509-909f-c92ad6dc3a68",
   "version": "7",
   "dialect": "postgresql",
@@ -7501,6 +7501,12 @@
         "accepted_at": {
           "name": "accepted_at",
           "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "admin_by_system_admin": {
+          "name": "admin_by_system_admin",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
