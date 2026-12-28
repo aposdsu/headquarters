@@ -48,13 +48,7 @@ import {
 } from "./feature-switches-page-helpers";
 import { back } from "./discard-helpers";
 import { tag } from "./roster-helpers";
-import {
-  click,
-  isPhone,
-  openMenu,
-  SEEDED,
-  shot,
-} from "./shell-helpers";
+import { click, isPhone, openMenu, SEEDED, shot } from "./shell-helpers";
 import { asSystemAdmin } from "./system-page-helpers";
 
 const LIST = "/system/feature-switches";
@@ -449,7 +443,9 @@ test.describe("a save that fails", () => {
       failed.getByRole("heading", { name: "Nothing was saved" }),
     ).toBeVisible();
     await expect(failed).toContainText("2 changes");
-    await expect(failed.getByRole("button", { name: "Try again" })).toBeVisible();
+    await expect(
+      failed.getByRole("button", { name: "Try again" }),
+    ).toBeVisible();
     expect(await storedState("audit-log")).toBe("off");
     expect(await storedState("notifications")).toBe("off");
     await click(failed.getByRole("button", { name: "Close" }));

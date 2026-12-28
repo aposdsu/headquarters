@@ -14,11 +14,7 @@ import { signIn } from "../support/auth";
 import { expect } from "../support/test";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import { THIS_TERM, makeMember } from "./roster-helpers";
-import {
-  asSystemAdmin,
-  setBackups,
-  test,
-} from "./system-page-helpers";
+import { asSystemAdmin, setBackups, test } from "./system-page-helpers";
 import {
   KB,
   entries,

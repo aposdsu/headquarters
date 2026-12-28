@@ -56,7 +56,8 @@ const box = (page: Page, title: string) =>
   });
 
 /** The "Checked at 9:41 AM. ..." line under the title. */
-const checkLine = (page: Page) => page.getByText(/^Checked at \d{1,2}:\d\d [AP]M\./);
+const checkLine = (page: Page) =>
+  page.getByText(/^Checked at \d{1,2}:\d\d [AP]M\./);
 
 /** The next scheduled backup's time of day in the chapter's zone, as "3:17 AM". */
 const firstBackupTime = () =>
@@ -190,9 +191,10 @@ test("Confirm Problems come first, above the limits, and name what's wrong as a 
         /The app stops for everyone from then until \w{3} \d{1,2}, unless the database moves to the paid plan\./,
       ),
     ).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: "Open Neon" }),
-    ).toHaveAttribute("target", "_blank");
+    await expect(page.getByRole("link", { name: "Open Neon" })).toHaveAttribute(
+      "target",
+      "_blank",
+    );
     await expect(page.getByText("No problems found")).toHaveCount(0);
     const problemY = (await problem.boundingBox())!.y;
     const limitsY = (await box(page, "Limits").boundingBox())!.y;
@@ -269,7 +271,9 @@ test("Confirm hours on pace to run out say so with the date, cost under the row 
       ),
     ).toBeVisible();
     await expect(
-      page.getByRole("link", { name: new RegExp(`^Database hours run out ${hoursDay}`) }),
+      page.getByRole("link", {
+        name: new RegExp(`^Database hours run out ${hoursDay}`),
+      }),
     ).toBeVisible();
     expect(
       (await limitOrder(page)).slice(0, 2).sort(),
@@ -354,10 +358,7 @@ test("Confirm a backup over 48 hours old is a problem the check line leaves out,
     await setBackups([]);
     await page.reload();
     await expect(
-      page.getByText(
-        "Checked at",
-        { exact: false },
-      ).first(),
+      page.getByText("Checked at", { exact: false }).first(),
     ).toBeVisible();
     await expect(
       page.getByText(
@@ -439,7 +440,9 @@ test("Confirm Refresh says Checking now. and Refreshing… while it rechecks the
     // A service that is slow to answer keeps the check going long enough to see.
     await setNeon({ ...withinLimit, mode: "hang" });
     await click(refreshButton(page));
-    await expect(page.getByText("Checking now.", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Checking now.", { exact: true }),
+    ).toBeVisible();
     const busy = page.getByRole("button", { name: "Refreshing…" });
     await expect(busy).toBeVisible();
     await expect(busy).toBeDisabled();
@@ -493,9 +496,13 @@ test("Confirm the Limits box sits beside Recent changes on a computer and above 
       const a = (await limits.boundingBox())!;
       const b = (await recent.boundingBox())!;
       if (isPhone(page)) {
-        expect(b.y, "Recent changes after Limits").toBeGreaterThan(a.y + a.height - 1);
+        expect(b.y, "Recent changes after Limits").toBeGreaterThan(
+          a.y + a.height - 1,
+        );
       } else {
-        expect(b.x, "beside Limits, on its right").toBeGreaterThan(a.x + a.width);
+        expect(b.x, "beside Limits, on its right").toBeGreaterThan(
+          a.x + a.width,
+        );
         expect(b.x - (a.x + a.width), "24px apart").toBeCloseTo(24, 0);
         expect(b.width, "two equal columns").toBeCloseTo(a.width, 0);
         expect(b.y, "level at the top").toBeCloseTo(a.y, 0);
@@ -592,7 +599,9 @@ test("Confirm 2,000 emails by the app's own count, with Gmail still taking them,
     await expect(
       limits.getByText("Gmail can stop at any time", { exact: true }),
     ).toBeVisible();
-    await expect(page.getByText("Emails are near Gmail's limit").first()).toBeVisible();
+    await expect(
+      page.getByText("Emails are near Gmail's limit").first(),
+    ).toBeVisible();
     await expect(limits.getByText(/holding|Back at|Runs out/)).toHaveCount(0);
     await checkAccessibility(page);
     await shot(page, testInfo, "email-near-limit");
@@ -622,7 +631,9 @@ test("Confirm background jobs at the daily limit show Limit reached with when th
       "Jobs run today, 1,000 of 1,000 used, limit reached",
     );
     await expectFullRedBar(page, /Jobs run today/);
-    await expectDangerNote(limits.getByText(`Back at ${time}`, { exact: true }));
+    await expectDangerNote(
+      limits.getByText(`Back at ${time}`, { exact: true }),
+    );
     await expect(limits.getByText(/Runs out/)).toHaveCount(0);
     await checkAccessibility(page);
     await shot(page, testInfo, "jobs-limit-reached");
@@ -647,9 +658,9 @@ test("Confirm database hours and data transfer at their limits show Limit reache
 
     await setNeon({ hours: 100, transferBytes: 6_000_000_000 });
     await page.reload();
-    await expect(limits.getByText("Limit reached", { exact: true })).toHaveCount(
-      2,
-    );
+    await expect(
+      limits.getByText("Limit reached", { exact: true }),
+    ).toHaveCount(2);
     await expect(meter(page, /Database hours/)).toHaveAttribute(
       "aria-valuetext",
       "Database hours, 100 of 100 used, limit reached",
@@ -679,7 +690,9 @@ test("Confirm file storage past 10 GB says how full it is and what more costs, a
     const limits = box(page, "Limits");
     await expect(limits.getByText("104% used", { exact: true })).toBeVisible();
     await expect(
-      limits.getByText("Past 10 GB, each extra GB costs about 2 cents a month."),
+      limits.getByText(
+        "Past 10 GB, each extra GB costs about 2 cents a month.",
+      ),
     ).toBeVisible();
     // It has no reset, so it never reads as used up.
     await expect(limits.getByText("Limit reached")).toHaveCount(0);
@@ -703,7 +716,9 @@ test("Confirm file storage over 80% says how full it is and is a problem with wh
     await expect(limits.getByText("8.6 of 10 GB")).toBeVisible();
     await expect(limits.getByText("86% used")).toBeVisible();
     await expect(
-      limits.getByText("Past 10 GB, each extra GB costs about 2 cents a month."),
+      limits.getByText(
+        "Past 10 GB, each extra GB costs about 2 cents a month.",
+      ),
     ).toBeVisible();
     await expect(
       page.getByRole("link", { name: "File storage is 86% used" }),
