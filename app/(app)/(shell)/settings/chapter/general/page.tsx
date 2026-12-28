@@ -38,7 +38,7 @@ export default async function GeneralPage() {
     <KeptPage>
       <GeneralForm
         saved={{
-          name: settings.name,
+          appName: settings.appName,
           contactEmail: settings.contactEmail ?? "",
           timeZone: settings.timeZone,
           color: settings.color,

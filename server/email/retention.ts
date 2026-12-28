@@ -27,6 +27,7 @@ import { GROUP_EMAIL_KIND } from "./group-email.ts";
 import { GOOGLE_SIGN_IN_KIND } from "./google-sign-in.ts";
 import { PASSWORD_CHANGED_KIND } from "./password-changed.ts";
 import { RESET_EMAIL_KIND } from "./password-reset.ts";
+import { SYSTEM_ADMIN_SIGN_IN_KIND } from "./system-admin-sign-in.ts";
 import { TWO_STEP_CODE_KIND } from "./two-step-code.ts";
 import { TWO_STEP_RESET_KIND } from "./two-step-reset.ts";
 import { WEEKLY_EVENTS_KIND } from "./weekly-events.ts";
@@ -49,6 +50,7 @@ const EMAIL_WORK = [
   PASSWORD_CHANGED_KIND,
   TWO_STEP_CODE_KIND,
   TWO_STEP_RESET_KIND,
+  SYSTEM_ADMIN_SIGN_IN_KIND,
   GOOGLE_SIGN_IN_KIND,
   INVITATION_MOVED_KIND,
   CONFIRM_KIND,

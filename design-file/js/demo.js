@@ -94,7 +94,6 @@ window.DEMO = (function () {
     var r = S.route, p = S.params, ov = S.overlay;
     var ctx = { size: S.size, theme: S.theme, viewport: true, demo: true, role: S.role, unread: S.unread, vh: SIZES[S.size][1], menu: S.rs['ch-menu'] || null, msgs: S.msgs = S.msgs || /^(messages|msg-reports?)$/.test(r), dock: S.dock, navMini: S.navMini, inSetup: !!D.inSetup };
     var id = r, st = {};
-    if (S.role === 'sysadmin' && r === 'system') st = { member: false };
     switch (r) {
       case 'home': st = evMerge({ order: S.hc.order, hidden: S.hc.hidden, hcMenu: S.hc.menu, picked: S.hc.picked, overlay: ov === 'customize' ? 'customize' : null }, S.rs.home); break; // + My progress's sort (S.rs.home.psort, pmenu)
       case 'events': st = { view: S.cal.view, show: S.cal.show, early: S.cal.early, sumHidden: S.cal.sumHidden, date: S.cal.date, sel: S.cal.sel, hidden: S.cal.hidden, over: S.cal.over, pop: S.cal.pop, dayPop: S.cal.dayPop, overlay: ov === 'cals' || ov === 'color' || ov === 'calmine' || ov === 'calfits' ? ov : null, colorCal: S.cal.colorCal, gc: S.gc === 'none' ? false : true, gAuto: S.gcAuto, sug: S.cal.sug, gives: p.id || null }; break;
@@ -125,7 +124,7 @@ window.DEMO = (function () {
       case 'event-form': st = evMerge({}, S.rs['event-form']); break;
       case 'chapter': st = {}; break;
       case 'sam': st = window.SAM ? SAM.state(S, p.id) : {}; break; // the system admin's pages (js/sysadmin.js)
-      case 'system': st = { member: S.role !== 'sysadmin' }; break;
+      case 'system': st = {}; break; // the system admin's System page: nobody else opens it
       case 'signin': st = { error: S.signinError, loading: S.loading === 'signin' }; break;
       case 'twostep': st = { backup: S.backup }; break;
       case 'backup-codes': st = { ticked: S.ticked }; break;

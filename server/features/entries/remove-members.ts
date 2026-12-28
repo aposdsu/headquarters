@@ -1,7 +1,8 @@
 import type { FeatureEntry } from "../list.ts";
 
 export default {
-  order: 180,
+  order: 100,
+  area: "members",
   name: "remove-members",
   label: "Removing members",
   // Placeholder copy, not yet worded by the designer.

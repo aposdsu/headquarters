@@ -231,7 +231,7 @@ For the test database, do the same in `aposdsu-app-dev`, for Vercel's Preview en
 
 ### The chapter's name and contact address
 
-**`CHAPTER_NAME`** is the chapter's short name. The About page, the privacy notice and the sign-in screens call the app `<name> App`. Google compares it with the name on its own sign-in screen, so keep the two the same.
+**`CHAPTER_NAME`** is the chapter's short name. The About page and the privacy notice call the app `<name> App`. Google compares it with the name on its own sign-in screen, so keep the two the same, and keep the App name saved in Settings › Name and logo the same too: the sign-in screens and the rest of the app show that one, and before the first page opens with it they show `<name> App`.
 
 **`CHAPTER_CONTACT_EMAIL`** is where the About page and privacy notice send questions and requests to delete data. Push services get it too, as the sender's contact. Use a Google Group that officers read, never one person's address.
 
@@ -319,7 +319,7 @@ You need this code on a computer, with its packages installed, and the logins fo
 3. In a terminal, in the code's folder, run `pnpm google-account sending` (or `calendar`, `files`, or no name for all three). Paste the client's ID and the new secret when it asks. The secret doesn't show.
 4. Type the account's address. On Google's page, sign in as that account, tick every box and press **Continue**. If your browser is signed in as someone else, choose **Use another account**.
 5. The value is now on your clipboard. In Vercel, under **Settings › Environment Variables**, add or edit the variable the terminal names, as a **Secret** for **Production** only. Paste, save, and press Enter in the terminal, which clears the clipboard.
-6. Redeploy, sign in as the system admin and open **System**. That tries each new value, and the account says **Connected**.
+6. Redeploy, sign in as the system admin and open **System**. That tries each new value, and once they work, the **Google accounts** box goes.
 7. Back in Google Cloud, press **Disable** on the secret from step 2, then delete it. The access stays. Take care not to delete the older one.
 
 The values don't need a copy in the password manager: the command makes new ones. To see how it goes without Google, add `--made-up` to the command.

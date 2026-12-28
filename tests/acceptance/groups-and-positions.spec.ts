@@ -592,7 +592,7 @@ test("Confirm an admin sets a position's chapter Google account, an address outs
   await form.getByLabel("Chapter Google account").fill(`h${t}@gmail.com`);
   await click(form.getByRole("button", { name: "Save" }));
   await expect(form).toContainText(
-    "Use an @example.org address. HQ can't use accounts outside the chapter's Google Workspace.",
+    "Use an @example.org address. Accounts outside the chapter's Google Workspace don't work here.",
   );
   await shot(page, testInfo, "position-account-outside-domain");
 

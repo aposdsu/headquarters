@@ -15,7 +15,10 @@ import { keepingAccessInStep } from "../messages/access.ts";
 import { queueSettings } from "../messages/queue.ts";
 import { TERM_REFUSAL } from "../permissions/givers.ts";
 import { readObjectStart } from "../storage/client.ts";
-import { removeStoredFileAfterCommit } from "../storage/files.ts";
+import {
+  removeStoredFileAfterCommit,
+  type StoredFile,
+} from "../storage/files.ts";
 import { followTimeZone, movingTimes } from "../time-zone-change.ts";
 import {
   changingTerm,
@@ -28,9 +31,9 @@ import {
 
 const PERMISSION = "change-chapter-settings";
 
-type Entries = [ChapterSettingName, string | boolean | number | null][];
+export type Entries = [ChapterSettingName, string | boolean | number | null][];
 
-async function write(tx: Database, entries: Entries) {
+export async function writeChapterSettings(tx: Database, entries: Entries) {
   const cleared = entries.filter(([, v]) => v === null).map(([k]) => k);
   // Saved as text: a yes-or-no setting as "true" or "false", a number as its digits.
   const saved = entries.flatMap(([name, value]) =>
@@ -69,7 +72,7 @@ export const describeTimeZoneChange = defineRead({
         actor,
         PERMISSION,
         TERM_REFUSAL.timeZone(timeZone),
-        () => write(tx, [["timeZone", timeZone]]),
+        () => writeChapterSettings(tx, [["timeZone", timeZone]]),
       );
     });
     const { timeZone: from } = await getChapterSettings(db);
@@ -95,10 +98,10 @@ export const changeChapterSettings = defineAction({
     const after = input.timeZone ?? CHAPTER_SETTING_DEFAULTS.timeZone;
     await (zone
       ? changingTerm(tx, actor, PERMISSION, TERM_REFUSAL.timeZone(after), () =>
-          keepingAccessInStep(tx, () => write(tx, entries)),
+          keepingAccessInStep(tx, () => writeChapterSettings(tx, entries)),
         )
-      : write(tx, entries));
-    if ("name" in input) await queueSettings(tx);
+      : writeChapterSettings(tx, entries));
+    if ("name" in input || "appName" in input) await queueSettings(tx);
     if (zone) {
       await followTimeZone(tx, before, after);
       if (held.invitationsOn) await moveHeldInvitations(tx, held.sentAt);
@@ -186,75 +189,86 @@ async function storedFileAt(tx: Database, key: string | undefined) {
 }
 
 /**
- * Sets the chapter's logo to a confirmed upload of the member's own: a PNG
- * of exactly 512 × 512, which the browser makes (lib/prepare-logo.ts) and
- * the server checks from the file's header. Null removes the logo. Either
- * way the previous logo's file is deleted.
+ * Makes this stored file the chapter's logo: a PNG of exactly 512 × 512,
+ * which the browser makes (lib/prepare-logo.ts) and the server checks from
+ * the file's header. Null removes the logo; undefined is an upload that
+ * isn't there to use. Either way the previous logo's file is deleted, `by`
+ * whoever made the change (null for a system admin, who is no member).
  */
+export async function replaceChapterLogo(
+  tx: Database,
+  file: StoredFile | null | undefined,
+  by: string | null,
+): Promise<{ removed: boolean }> {
+  const [current] = await tx
+    .select({ value: chapterSettings.value })
+    .from(chapterSettings)
+    .where(eq(chapterSettings.name, "logoFileKey"))
+    .for("update");
+  let key: string | null = null;
+  if (file !== null) {
+    // Placeholder copy, not yet worded by the designer.
+    const retry = "Upload the logo again.";
+    if (!file) throw new InvalidInput("fileId", retry);
+    const size =
+      file.contentType === "image/png"
+        ? pngSize(await readObjectStart(file.bucket, file.key, 24))
+        : null;
+    if (!size) {
+      throw new InvalidInput(
+        "fileId",
+        "Choose a PNG file. PNGs keep the logo's transparent background.",
+      );
+    }
+    if (size[0] !== LOGO_SIZE || size[1] !== LOGO_SIZE) {
+      throw new InvalidInput("fileId", retry);
+    }
+    key = file.key;
+    await tx
+      .insert(chapterSettings)
+      .values({ name: "logoFileKey", value: key })
+      .onConflictDoUpdate({
+        target: chapterSettings.name,
+        set: { value: key },
+      });
+  } else {
+    await tx
+      .delete(chapterSettings)
+      .where(eq(chapterSettings.name, "logoFileKey"));
+  }
+  const previous = await storedFileAt(tx, current?.value);
+  if (previous && previous.key !== key) {
+    await removeStoredFileAfterCommit(
+      tx,
+      previous,
+      by,
+      key ? "Replaced by a new logo" : "Logo removed",
+    );
+  }
+  return { removed: key === null };
+}
+
+/** Sets the chapter's logo to a confirmed upload of the member's own, or removes it (null). */
 export const setChapterLogo = defineAction({
   name: "chapter-settings.set-logo",
   input: z.object({ fileId: z.uuid().nullable() }),
   permission: PERMISSION,
   feature: "chapter-setup",
   run: async ({ tx, actor, input }) => {
-    const [current] = await tx
-      .select({ value: chapterSettings.value })
-      .from(chapterSettings)
-      .where(eq(chapterSettings.name, "logoFileKey"))
-      .for("update");
-    let key: string | null = null;
-    if (input.fileId) {
-      const [file] = await tx
-        .select()
-        .from(storedFiles)
-        .where(
-          and(
-            eq(storedFiles.id, input.fileId),
-            eq(storedFiles.uploadedBy, actor.memberId),
-            eq(storedFiles.kind, "logo"),
-            isNotNull(storedFiles.confirmedAt),
-            isNull(storedFiles.deletedAt),
-          ),
-        );
-      // Placeholder copy, not yet worded by the designer.
-      const retry = "Upload the logo again.";
-      if (!file) throw new InvalidInput("fileId", retry);
-      const size =
-        file.contentType === "image/png"
-          ? pngSize(await readObjectStart(file.bucket, file.key, 24))
-          : null;
-      if (!size) {
-        throw new InvalidInput(
-          "fileId",
-          "Choose a PNG file. PNGs keep the logo's transparent background.",
-        );
-      }
-      if (size[0] !== LOGO_SIZE || size[1] !== LOGO_SIZE) {
-        throw new InvalidInput("fileId", retry);
-      }
-      key = file.key;
-      await tx
-        .insert(chapterSettings)
-        .values({ name: "logoFileKey", value: key })
-        .onConflictDoUpdate({
-          target: chapterSettings.name,
-          set: { value: key },
-        });
-    } else {
-      await tx
-        .delete(chapterSettings)
-        .where(eq(chapterSettings.name, "logoFileKey"));
-    }
-    const previous = await storedFileAt(tx, current?.value);
-    if (previous && previous.key !== key) {
-      await removeStoredFileAfterCommit(
-        tx,
-        previous,
-        actor.memberId,
-        key ? "Replaced by a new logo" : "Logo removed",
+    if (!input.fileId) return replaceChapterLogo(tx, null, actor.memberId);
+    const [file] = await tx
+      .select()
+      .from(storedFiles)
+      .where(
+        and(
+          eq(storedFiles.id, input.fileId),
+          eq(storedFiles.uploadedBy, actor.memberId),
+          eq(storedFiles.kind, "logo"),
+          isNotNull(storedFiles.confirmedAt),
+          isNull(storedFiles.deletedAt),
+        ),
       );
-    }
-    return { removed: key === null };
+    return replaceChapterLogo(tx, file, actor.memberId);
   },
   audit: (_input, { removed }) => ({
     summary: removed

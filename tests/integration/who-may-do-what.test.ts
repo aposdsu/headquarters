@@ -64,6 +64,7 @@ vi.mock("next/cache", async (original) => ({
   refresh: () => {},
   cacheTag: () => {},
   cacheLife: () => {},
+  updateTag: () => {},
   revalidatePath: () => {},
 }));
 vi.mock("next/headers", () => ({
@@ -118,6 +119,8 @@ vi.mock("@/server/system-admin.ts", async (original) => ({
           status: "ready",
           id: "who-may-system-admin",
           email: "who-may-system-admin@example.test",
+          sessionId: "who-may-system-admin-session",
+          name: "Who May",
         }
       : { status: "signed-out" },
 }));

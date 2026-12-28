@@ -1,7 +1,8 @@
 import type { FeatureEntry } from "../list.ts";
 
 export default {
-  order: 330,
+  order: 290,
+  area: "events",
   name: "calendar-sharing",
   label: "Calendar sharing",
   // Placeholder copy, not yet worded by the designer.

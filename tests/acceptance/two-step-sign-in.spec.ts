@@ -9,6 +9,8 @@ import {
   AUTHENTICATOR,
   EMAIL_KIND,
   SYSTEM_SETTINGS,
+  TWO_STEP,
+  expectSettingsSummary,
   makeAdminMember,
   makeMember,
   memberBrowser,
@@ -37,15 +39,9 @@ test("Confirm with both settings Off, the default, a member signs in with only t
   const admin = await makeAdminMember();
   try {
     await asSystemAdmin(page, async () => {
-      await page.goto(SYSTEM_SETTINGS);
-      await expect(page.getByText("Off for admins and members")).toBeVisible();
+      await expectSettingsSummary(page, "Off for admins and members");
       await shot(page, testInfo, "settings-off");
-      await click(
-        page
-          .getByRole("main")
-          .getByRole("link", { name: /Two-step sign-in/ })
-          .first(),
-      );
+      await page.goto(TWO_STEP);
       await expect(
         page.getByRole("combobox", { name: "For everyone" }),
       ).toHaveText(/Off/);
@@ -77,13 +73,7 @@ test("Confirm the admins' setting can't be set lower than the setting for everyo
   page,
 }, testInfo) => {
   await asSystemAdmin(page, async () => {
-    await page.goto(SYSTEM_SETTINGS);
-    await click(
-      page
-        .getByRole("main")
-        .getByRole("link", { name: /Two-step sign-in/ })
-        .first(),
-    );
+    await page.goto(TWO_STEP);
     await expect(
       page.getByText("Nobody is asked for a code, except the system admin."),
     ).toBeVisible();
@@ -121,8 +111,7 @@ test("Confirm the admins' setting can't be set lower than the setting for everyo
       await page.getByRole("checkbox", { name }).setChecked(false);
     await click(page.getByRole("button", { name: "Save changes" }));
     await expect(page.getByText("Choose at least one kind.")).toBeVisible();
-    await page.goto(SYSTEM_SETTINGS);
-    await expect(page.getByText("Off for admins and members")).toBeVisible();
+    await expectSettingsSummary(page, "Off for admins and members");
   });
 });
 

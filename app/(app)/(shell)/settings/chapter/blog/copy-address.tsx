@@ -21,8 +21,7 @@ export function CopyAddress({
       await navigator.clipboard.writeText(address);
       toast.success("Copied.");
     } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't copy the address. Try again.");
+      toast.error("Couldn't copy. Select the text instead.");
     }
   }
   return (

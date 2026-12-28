@@ -74,6 +74,11 @@ export type SystemAdminVisit = {
   id?: string;
   email?: string;
   /**
+   * This browser's session: "Confirm it's you" lasts for it alone, and
+   * changing the password keeps it while every other ends.
+   */
+  sessionId?: string;
+  /**
    * How they're named: their first and last name, or their email until they
    * give one. Their changes are recorded under it.
    */
@@ -114,6 +119,7 @@ export async function systemAdminVisit(
     status: admin.twoFactorEnabled ? "ready" : "setup",
     id: session.user.id,
     email: admin.email,
+    sessionId: session.session.id,
     name: systemAdminName(admin),
     initials: systemAdminInitials(admin),
     named: hasName(admin),

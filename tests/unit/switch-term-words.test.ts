@@ -5,7 +5,7 @@ import {
   questionWords,
   stopWords,
   termLine,
-} from "@/app/(app)/system/feature-switches/[name]/term-words.ts";
+} from "@/app/(app)/system/feature-switches/term-words.ts";
 import type { SwitchOnTerm } from "@/server/term-start.ts";
 
 const term = (
@@ -60,7 +60,7 @@ it("says the choice is final the first time, and still stands after that", () =>
     after,
   });
   expect(questionWords([left("under-way")])).toEqual({
-    before: "HQ leaves the term that's under way as it is:",
+    before: "The app leaves the term that's under way as it is:",
     after,
   });
   // One with nothing to carry over yet is chosen about like any other.
@@ -126,7 +126,7 @@ describe("a term's line", () => {
       "Nothing to carry over yet: the term before it was deleted",
     );
     expect(choiceLine(yet({ nothingYet: "first" }), true)).toBe(
-      "Nothing to carry over yet: no term before it has anything set up. HQ looks again the evening before Aug 24.",
+      "Nothing to carry over yet: no term before it has anything set up. The app looks again the evening before Aug 24.",
     );
     expect(choiceLine(yet({ nothingYet: "first" }), false)).toBe(
       "It starts on Aug 24 with only what's been set up by hand.",
@@ -157,8 +157,7 @@ describe("a term's line", () => {
 });
 
 it("names the next term that won't start while it's off", () => {
-  const first =
-    "Within a minute, no term starts by itself and no reminders go out.";
+  const first = "No term starts by itself and no reminders go out.";
   expect(stopWords([left("under-way")])).toBe(first);
   expect(stopWords([term("Fall 2027", { what: "carry" })])).toBe(
     `${first} Fall 2027 won't have last term's officers on Aug 24 unless this is back on by then.`,

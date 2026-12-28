@@ -306,10 +306,10 @@
     var d = isD(ctx);
     var inS = rows.reduce(function (a, r) { return a + r[4]; }, 0), outS = rows.reduce(function (a, r) { return a + r[5]; }, 0);
     if (o.sums) { inS = o.sums[0]; outS = o.sums[1]; }
-    // Phones and tablets: one signed Amount column (DESIGN.md › Ledger › Columns). Phones: two columns, the date, category and budget under What.
+    // Phones and tablets: one signed Amount column (DESIGN.md › Ledger › Columns). Phones: two columns, the date, category and budget under Description.
     if (!d) {
       var signed = function (v) { return (v < 0 ? MINUS : '') + money(Math.abs(v)); };
-      if (ctx.size === 'phone') return { inS: inS, outS: outS, html: '<div class="tbl-wrap"><table class="tbl mn-two"><thead><tr><th><span style="margin-right:12px">What</span><button class="sort on" type="button">Date ' + I('arrow-down', 16) + '</button></th><th class="r"><button class="sort" type="button">Amount ' + I('arrow-up-down', 16) + '</button></th></tr></thead><tbody>' + rows.map(function (r) {
+      if (ctx.size === 'phone') return { inS: inS, outS: outS, html: '<div class="tbl-wrap"><table class="tbl mn-two"><thead><tr><th><span style="margin-right:12px">Description</span><button class="sort on" type="button">Date ' + I('arrow-down', 16) + '</button></th><th class="r"><button class="sort" type="button">Amount ' + I('arrow-up-down', 16) + '</button></th></tr></thead><tbody>' + rows.map(function (r) {
         return '<tr class="link" data-act="rs:money:overlay:editentry"><td><div class="mn-note strong">' + esc(r[1]) + '</div><div class="t-small muted">' + [r[0], o.cat ? '' : r[2], r[3] ? esc(r[3]) : ''].filter(Boolean).join(' · ') + '</div></td><td class="r nw tnum">' + signed(r[4] - r[5]) + '</td></tr>';
       }).join('') + '<tr class="tot"><td class="strong">Total</td><td class="r strong nw tnum">' + signed(inS - outS) + '</td></tr></tbody></table></div>' };
       var trP = rows.map(function (r) {

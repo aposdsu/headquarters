@@ -262,7 +262,7 @@ function HomeLink({
       aria-label={name ? undefined : `${appName}, home`}
       className={cn("flex min-w-0 items-center gap-2", className)}
     >
-      <LogoMark className={logo} logoUrl={logoUrl} />
+      <LogoMark className={logo} name={appName} logoUrl={logoUrl} />
       {name}
     </Link>
   );
@@ -812,6 +812,17 @@ function AccountGroup({
         <CircleQuestionMark aria-hidden className={icon} />
         Help
       </Link>
+      {/* The system admin's own account is a page of their Settings. */}
+      {systemAdmin && (
+        <Link
+          href="/system/settings/account"
+          className={item}
+          onClick={onClose}
+        >
+          <User aria-hidden className={icon} />
+          Your account
+        </Link>
+      )}
       {bugReports && reportBug && (
         <button
           type="button"

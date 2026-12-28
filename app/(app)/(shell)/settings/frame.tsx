@@ -21,6 +21,7 @@ import {
   Banknote,
   Settings,
   Shield,
+  Upload,
   User,
   Users,
 } from "lucide-react";
@@ -45,6 +46,7 @@ const GROUP_ICONS = {
   settings: Settings,
   "panel-left": PanelLeft,
   "link-2": Link2,
+  upload: Upload,
   users: Users,
   "id-card": IdCard,
   "calendar-range": CalendarRange,
@@ -85,6 +87,9 @@ const FORM_PAGES: Record<string, string> = {
   "/settings/account/two-step": "Set up two-step sign-in",
   "/settings/account/two-step/change": "Change authenticator app",
   "/settings/account/two-step/codes": "Save your new backup codes",
+  "/system/settings/account/password": "Change password",
+  "/system/settings/account/two-step": "Set up two-step sign-in again",
+  "/system/settings/account/codes": "New backup codes",
   "/system/settings/two-step": "Two-step sign-in",
   "/system/settings/alerts/database-hours": "Database hours",
   "/system/settings/alerts/emails": "Emails sent today",
@@ -92,6 +97,10 @@ const FORM_PAGES: Record<string, string> = {
   "/system/settings/alerts/storage": "Files stored",
   "/system/settings/alerts/messages": "Messages",
 };
+
+/** A heading's id: "The app" is `settings-the-app`. */
+const sectionId = (section: string) =>
+  `settings-${section.toLowerCase().replaceAll(" ", "-")}`;
 
 /** The groups under their headings, You first, leaving out empty ones. */
 function bySection(groups: FrameGroup[]) {
@@ -112,11 +121,9 @@ export function SettingsFrame({
 }) {
   const pathname = usePathname();
   const onList = pathname === "/settings" || pathname === "/system/settings";
-  // The system admin's list has no group beside it.
+  // Tablet and desktop open the first group beside the list.
   const current = onList
-    ? pathname === "/settings"
-      ? groups[0]
-      : undefined
+    ? groups[0]
     : groups.find(
         (g) => pathname === g.href || pathname.startsWith(`${g.href}/`),
       );
@@ -202,30 +209,18 @@ export function SettingsFrame({
 }
 
 /** Phones: the groups as link rows under their heading (`/settings`). */
-export function SettingsList({
-  groups: all,
-  everyWidth = false,
-}: {
-  groups: FrameGroup[];
-  /** Shown on tablet and desktop too, as the system admin's Settings is. */
-  everyWidth?: boolean;
-}) {
+export function SettingsList({ groups: all }: { groups: FrameGroup[] }) {
   return (
-    <div
-      className={cn(
-        "flex flex-col gap-6",
-        !everyWidth && "settings-menu:hidden",
-      )}
-    >
+    <div className="flex flex-col gap-6 settings-menu:hidden">
       {bySection(all).map(({ section, groups }) => (
         <section
           key={section ?? ""}
-          aria-labelledby={section && `settings-${section}`}
+          aria-labelledby={section && sectionId(section)}
           aria-label={section ? undefined : "Settings"}
         >
           {section && (
             <h2
-              id={`settings-${section}`}
+              id={sectionId(section)}
               className="mt-2 mb-2 text-[0.8125rem] leading-4.5 font-semibold text-fg-muted"
             >
               {section}

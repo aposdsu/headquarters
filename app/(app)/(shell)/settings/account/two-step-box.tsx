@@ -69,17 +69,15 @@ export function TwoStepBox({
               <Row
                 icon={<Smartphone aria-hidden />}
                 title="Authenticator app"
-                // Placeholder copy, not yet worded by the designer: set up
-                // with emailed codes before apps were allowed.
-                line={appSetUpOn ? `Set up ${appSetUpOn}` : "Not set up"}
+                line={appSetUpOn ? `Set up on ${appSetUpOn}` : "Not set up"}
                 action={
                   <PasswordDialog
                     trigger="Change"
                     title="Change authenticator app"
                     description="Your current app keeps working until you've set up the new one."
                     confirm="Continue"
-                    // Placeholder copy, not yet worded by the designer.
-                    busy="Continuing…"
+                    busy="Checking…"
+                    failed="Couldn't change your authenticator app."
                     run={async (password) => {
                       const answer = await postAuth("/two-step/change", {
                         password,
@@ -120,6 +118,7 @@ export function TwoStepBox({
                   description={newCodesText(codesLeft)}
                   confirm="Make new codes"
                   busy="Making codes…"
+                  failed="Couldn't make new codes."
                   danger
                   run={async (password) => {
                     const answer = await postAuth(
@@ -153,8 +152,8 @@ export function TwoStepBox({
               triggerClassName="mt-2"
               title="Set up two-step sign-in"
               confirm="Continue"
-              // Placeholder copy, not yet worded by the designer.
-              busy="Continuing…"
+              busy="Checking…"
+              failed="Couldn't set up two-step sign-in."
               run={async (password) => {
                 const answer = await postAuth("/two-step/setup", { password });
                 if (!answer.ok) return answer;
@@ -191,6 +190,7 @@ export function TwoStepBox({
             description={`You'll sign in with only your password${googleOn ? " or Google" : ""}. Your authenticator app and backup codes stop working.`}
             confirm="Turn off"
             busy="Turning off…"
+            failed="Couldn't turn off two-step sign-in."
             danger
             run={async (password) => {
               const answer = await postAuth("/two-factor/disable", {

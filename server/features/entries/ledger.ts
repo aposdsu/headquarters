@@ -1,7 +1,8 @@
 import type { FeatureEntry } from "../list.ts";
 
 export default {
-  order: 410,
+  order: 330,
+  area: "money",
   name: "ledger",
   label: "Ledger",
   // Placeholder copy, not yet worded by the designer.
