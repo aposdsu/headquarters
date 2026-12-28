@@ -18,12 +18,14 @@ import {
   OFF_PORT,
   PORT,
   R2_PORT,
+  SERVICES_PORT,
   baseURL,
   githubURL,
   googleURL,
   neonURL,
   offURL,
   r2URL,
+  servicesURL,
 } from "./tests/support/ports";
 import {
   MESSAGES_PORT,
@@ -118,6 +120,16 @@ const SERVER_ENV = {
   NEON_API_URL: `${neonURL}/api/v2`,
   NEON_API_KEY: "e2e-neon-key",
   NEON_PROJECT_ID: "e2e-neon-project",
+  // The fake Cloudflare API, PostHog queries and status pages
+  // (tests/acceptance/fake-services-server.ts) the Services pages read, with
+  // made-up read-only keys. QStash has no token here, so jobs stay local.
+  CLOUDFLARE_TEST_URL: `${servicesURL}/client/v4`,
+  CLOUDFLARE_READ_TOKEN: "e2e-cloudflare-read",
+  CLOUDFLARE_DOMAIN: "example.org",
+  POSTHOG_TEST_URL: servicesURL,
+  POSTHOG_READ_KEY: "e2e-posthog-read",
+  POSTHOG_PROJECT_ID: "e2e-posthog-project",
+  STATUS_TEST_URL: `${servicesURL}/status`,
   // The fake R2 (tests/support/fake-r2-server.ts); its made-up keys are
   // the ones the fake checks signatures with.
   R2_TEST_URL: r2URL,
@@ -228,6 +240,12 @@ export default defineConfig({
       command: `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/acceptance/fake-google-server.ts`,
       url: `http://localhost:${GOOGLE_PORT}/__fake/health`,
       env: { PORT: String(GOOGLE_PORT) },
+      reuseExistingServer: !ci,
+    },
+    {
+      command: `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/acceptance/fake-services-server.ts`,
+      url: `${servicesURL}/__fake/health`,
+      env: { PORT: String(SERVICES_PORT) },
       reuseExistingServer: !ci,
     },
     {

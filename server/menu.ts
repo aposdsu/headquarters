@@ -12,6 +12,7 @@ import menuEntries from "./menu-entries/index.generated.ts";
 
 export type MenuIcon =
   | "house"
+  | "server"
   | "calendar-days"
   | "list-checks"
   | "wallet"
@@ -63,6 +64,7 @@ export const SYSTEM_MENU: MenuGroup[] = [
     heading: null,
     items: [
       { label: "System", href: "/system", icon: "gauge" },
+      { label: "Services", href: "/system/services", icon: "server" },
       { label: "Admins", href: "/system/admins", icon: "shield" },
       // Placeholder name and icon.
       {

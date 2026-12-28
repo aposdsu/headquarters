@@ -106,3 +106,156 @@ export async function fileBugIssue(
     }));
   return { number: issue.number, url: issue.html_url };
 }
+
+// Reading the repository for the Services pages: what went live, the runs and
+// the open bug reports. Read only. The repository is public, so these need no
+// key, but GitHub allows an address only 60 an hour without one, and the
+// app's server shares its address with others, so the app's own token is used
+// where it's set: 5,000 an hour.
+
+let readToken: { token: string; until: number } | null = null;
+
+async function tokenForReading(env: Env): Promise<string | null> {
+  if (!env.GITHUB_APP_ID || !env.GITHUB_APP_PRIVATE_KEY) return null;
+  if (readToken && readToken.until > now().getTime()) return readToken.token;
+  const jwt = appToken(env);
+  const installation = await gitHubCall<{ id: number }>(
+    env,
+    `/repos/${repository(env)}/installation`,
+    jwt,
+  );
+  const { token, expires_at } = await gitHubCall<{
+    token: string;
+    expires_at: string;
+  }>(env, `/app/installations/${installation.id}/access_tokens`, jwt, {});
+  // Made again five minutes before GitHub stops taking it.
+  readToken = {
+    token,
+    until: new Date(expires_at).getTime() - 5 * 60_000,
+  };
+  return token;
+}
+
+async function gitHubCall<T>(
+  env: Env,
+  path: string,
+  token: string | null,
+  body?: object,
+): Promise<T> {
+  const response = await (testAddress(env) ? fetch : outsideFetch)(
+    `${apiUrl(env)}${path}`,
+    {
+      method: body ? "POST" : "GET",
+      headers: {
+        accept: "application/vnd.github+json",
+        ...(token && { authorization: `Bearer ${token}` }),
+        "user-agent": "headquarters",
+        "x-github-api-version": "2022-11-28",
+      },
+      body: body && JSON.stringify(body),
+      signal: AbortSignal.timeout(10_000),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(`GitHub answered ${response.status} to ${path}.`);
+  }
+  return (await response.json()) as T;
+}
+
+export type Deployment = {
+  sha: string;
+  at: Date;
+  state: "success" | "failure" | "pending";
+};
+
+/**
+ * The newest commits on the main branch and how Vercel's build of each went,
+ * from the result Vercel posts on each commit. A commit Vercel didn't build is
+ * left out.
+ */
+export async function readDeployments(
+  count: number,
+  env: Env = process.env,
+): Promise<Deployment[]> {
+  const repo = repository(env);
+  const token = await tokenForReading(env);
+  const commits = await gitHubCall<
+    { sha: string; commit: { committer: { date: string } | null } }[]
+  >(env, `/repos/${repo}/commits?sha=main&per_page=${count}`, token);
+  const builds = await Promise.all(
+    commits.map(async (c) => {
+      const { statuses } = await gitHubCall<{
+        statuses: { context: string; state: string; created_at?: string }[];
+      }>(env, `/repos/${repo}/commits/${c.sha}/status`, token);
+      const vercel = statuses.find((s) => s.context === "Vercel");
+      if (!vercel) return null;
+      const state =
+        vercel.state === "success"
+          ? "success"
+          : vercel.state === "pending"
+            ? "pending"
+            : "failure";
+      return {
+        sha: c.sha,
+        at: new Date(vercel.created_at ?? c.commit.committer?.date ?? 0),
+        state,
+      } satisfies Deployment;
+    }),
+  );
+  return builds.filter((b) => b !== null);
+}
+
+export type Run = {
+  name: string;
+  at: Date;
+  minutes: number | null;
+  failed: boolean;
+};
+
+/** The repository's newest workflow runs that have finished. */
+export async function readRuns(
+  count: number,
+  env: Env = process.env,
+): Promise<Run[]> {
+  const token = await tokenForReading(env);
+  const { workflow_runs } = await gitHubCall<{
+    workflow_runs: {
+      name: string | null;
+      status: string | null;
+      conclusion: string | null;
+      run_started_at?: string | null;
+      created_at: string;
+      updated_at: string;
+    }[];
+  }>(
+    env,
+    `/repos/${repository(env)}/actions/runs?status=completed&per_page=${count}`,
+    token,
+  );
+  return workflow_runs.map((r) => {
+    const started = new Date(r.run_started_at ?? r.created_at);
+    const ended = new Date(r.updated_at);
+    return {
+      name: r.name ?? "Run",
+      at: started,
+      minutes: Math.max(
+        0,
+        Math.round((ended.getTime() - started.getTime()) / 60_000),
+      ),
+      failed: r.conclusion === "failure" || r.conclusion === "timed_out",
+    };
+  });
+}
+
+/** How many bug reports are open, up to 100. */
+export async function countOpenBugReports(
+  env: Env = process.env,
+): Promise<number> {
+  const token = await tokenForReading(env);
+  const issues = await gitHubCall<{ pull_request?: unknown }[]>(
+    env,
+    `/repos/${repository(env)}/issues?labels=bug&state=open&per_page=100`,
+    token,
+  );
+  return issues.filter((i) => !i.pull_request).length;
+}
