@@ -11,7 +11,7 @@
 //     input: { changes: Change[] } (1 to 100)
 //     Change: { name, state: "off" | "some" | "everyone", groupIds?,
 //               positionIds?, accountTypeIds?, memberIds?, terms? }, the same
-//               shape saveSwitch takes today. "terms" is the answer to Start a
+//               shape saveSwitchFor takes. "terms" is the answer to Start a
 //               new term's question and is read only for that switch.
 //     ok: { ok: true, data: { saved: { name, summary: string | null }[] } }
 //     refused: { ok: false, error: "invalid-input", fieldErrors } where the
@@ -190,22 +190,20 @@ describe("saving a switch", () => {
     const plain = await w.member();
     const before = await w.stored();
     for (const who of [admin, plain]) {
-      const result = await w.actions.saveSwitch(
+      const result = await w.actions.saveSwitchFor(
         w.db,
         { memberId: who.id },
         { name: FEATURE, state: "everyone" },
       );
       expect(result.ok).toBe(false);
-      expect(["forbidden", "not-found"]).toContain(result.error);
+      expect(result.error).toBe("forbidden");
     }
     expect(
-      (
-        await w.actions.saveSwitch(w.db, null, {
-          name: FEATURE,
-          state: "everyone",
-        })
-      ).ok,
-    ).toBe(false);
+      await w.actions.saveSwitchFor(w.db, null, {
+        name: FEATURE,
+        state: "everyone",
+      }),
+    ).toMatchObject({ ok: false, error: "not-signed-in" });
     expect(await w.stored()).toBe(before);
   });
 
@@ -213,7 +211,7 @@ describe("saving a switch", () => {
     const w = await world();
     await w.insert(w.s.featureSwitches, { name: FEATURE, state: "off" });
     expect(
-      await w.actions.saveSwitch(w.db, "system-admin", {
+      await w.actions.saveSwitchFor(w.db, "system-admin", {
         name: FEATURE,
         state: "everyone",
       }),

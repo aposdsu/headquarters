@@ -34,7 +34,7 @@
 //   term and isn't over. In a carried term, everyone already named stays and HQ
 //   fills only what's empty. A row may exist unsettled (reviewed before the
 //   switch was on); HQ never starts a term that isn't settled as carried.
-//   server/actions/feature-switches.ts  saveSwitch and saveSwitchAsSystemAdmin
+//   server/actions/feature-switches.ts  saveSwitchFor and saveSwitchAsSystemAdmin
 //                            turn it on, with terms { carry, leave }: the ids
 //                            of the ticked and unticked terms, in any order.
 //                            Not needed when no term has a tick box.
