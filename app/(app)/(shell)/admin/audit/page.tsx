@@ -158,7 +158,14 @@ export default async function AuditLogPage({
     group,
     time: shortTime(e.at, timeZone, today),
     timeFull: fullTime(e.at, timeZone),
-    day: formatChapterTime(e.at, timeZone, "MMM d, yyyy"),
+    day: formatChapterTime(
+      e.at,
+      timeZone,
+      formatChapterTime(e.at, timeZone, "yyyy") ===
+        formatChapterTime(today, timeZone, "yyyy")
+        ? "MMM d"
+        : "MMM d, yyyy",
+    ),
     actorKey: e.actorMemberId ?? e.actorName ?? e.actorKind,
     recordKey: `${e.recordType}:${e.recordId}`,
     // Only a member's record opens from here; a deleted account has no page.
