@@ -14,7 +14,10 @@ describe("the address a messages sign-in names as HQ's own", () => {
 
   it("is a preview's own address when none is set, since its pages open there", () => {
     expect(
-      signInOrigin({ VERCEL_ENV: "preview", VERCEL_URL: "made-up-1.vercel.app" }),
+      signInOrigin({
+        VERCEL_ENV: "preview",
+        VERCEL_URL: "made-up-1.vercel.app",
+      }),
     ).toBe("https://made-up-1.vercel.app");
   });
 
@@ -26,5 +29,13 @@ describe("the address a messages sign-in names as HQ's own", () => {
     expect(
       signInOrigin({ VERCEL_ENV: "production", VERCEL_URL: "x.vercel.app" }),
     ).toBe("http://localhost:3000");
+  });
+});
+
+describe("a preview with no deployment address", () => {
+  it("falls back to the local address", () => {
+    expect(signInOrigin({ VERCEL_ENV: "preview" })).toBe(
+      "http://localhost:3000",
+    );
   });
 });
