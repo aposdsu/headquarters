@@ -545,9 +545,9 @@ test("Confirm a Drive file the officer picked that isn't open to anyone offers T
 
   await click(turnOn);
   await expect(dialog.getByText("Turned on by HQ.")).toBeVisible();
-  await expect(dialog.getByRole("textbox", { name: "Name in the app" })).toHaveValue(
-    closed.name,
-  );
+  await expect(
+    dialog.getByRole("textbox", { name: "Name in the app" }),
+  ).toHaveValue(closed.name);
   await expect(addButton(dialog)).toBeEnabled();
   expect((await driveFileNow(closed.id))?.anyone).toBe(true);
 

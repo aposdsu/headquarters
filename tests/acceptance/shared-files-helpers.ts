@@ -283,18 +283,18 @@ export async function enterLink(dialog: Locator, link: string) {
 /** The check passed: the file's row, "Anyone can open it" and a filled "Name in the app", with Add file on. */
 export async function expectPassed(dialog: Locator, title: string | RegExp) {
   await expect(dialog.getByText("Anyone can open it")).toBeVisible();
-  await expect(dialog.getByRole("textbox", { name: "Name in the app" })).toHaveValue(
-    title,
-  );
+  await expect(
+    dialog.getByRole("textbox", { name: "Name in the app" }),
+  ).toHaveValue(title);
   await expect(addButton(dialog)).toBeEnabled();
 }
 
 /** The check did not pass: Add file waits and there is no name field. */
 export async function expectNotPassed(dialog: Locator) {
   await addIsOff(dialog);
-  await expect(dialog.getByRole("textbox", { name: "Name in the app" })).toHaveCount(
-    0,
-  );
+  await expect(
+    dialog.getByRole("textbox", { name: "Name in the app" }),
+  ).toHaveCount(0);
   await expect(dialog.getByText("Anyone can open it")).toHaveCount(0);
 }
 

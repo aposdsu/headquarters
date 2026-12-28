@@ -92,7 +92,9 @@ test("Confirm someone with Manage calendars pastes a public link, sees the calen
     await find();
     await expect(main).toContainText(theirs.googleName);
     await expect(main).toContainText("2 events in the next 6 months");
-    await expect(page.getByLabel("Name in the app")).toHaveValue(theirs.googleName);
+    await expect(page.getByLabel("Name in the app")).toHaveValue(
+      theirs.googleName,
+    );
     await expect(main).toContainText(
       `Only changes the name in the app. In Google it stays ${theirs.googleName}.`,
     );
@@ -109,7 +111,9 @@ test("Confirm someone with Manage calendars pastes a public link, sees the calen
     await expect(page.getByLabel("Calendar ID or link")).toHaveValue("");
     await expect(page.getByLabel("Name in the app")).toHaveCount(0);
     await find();
-    await expect(page.getByLabel("Name in the app")).toHaveValue(theirs.googleName);
+    await expect(page.getByLabel("Name in the app")).toHaveValue(
+      theirs.googleName,
+    );
 
     await page.getByLabel("Name in the app").fill(name);
     await click(page.getByRole("radio", { name: "Green" }));
@@ -137,7 +141,9 @@ test("Confirm someone with Manage calendars pastes a public link, sees the calen
     await expect(page.getByLabel("Calendar ID or link")).toHaveValue("");
     await expect(page.getByLabel("Name in the app")).toHaveCount(0);
     await find(theirs.other.id);
-    await expect(page.getByLabel("Name in the app")).toHaveValue(theirs.other.name);
+    await expect(page.getByLabel("Name in the app")).toHaveValue(
+      theirs.other.name,
+    );
     await click(page.getByRole("button", { name: "Add calendar" }));
     await expect(page).toHaveURL(/\/settings\/chapter\/calendars$/);
     expect(await subscribedTo(theirs.other.id)).toHaveLength(1);
