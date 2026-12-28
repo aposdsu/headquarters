@@ -50,7 +50,7 @@ test.afterEach(async () => {
   await removeAdded();
 });
 
-test("Confirm the system admin sees each job that keeps failing with its kind, when it was queued, how often it failed and its last error, and that the page says when there are none", async ({
+test("Confirm the system admin sees each job that keeps failing with its kind, when it was queued, how often it failed and its last error, and that the box is gone when there are none", async ({
   page,
   shared,
 }, testInfo) => {
@@ -93,11 +93,15 @@ test("Confirm the system admin sees each job that keeps failing with its kind, w
 
       await removeAdded();
       await page.reload();
-      await expect(jobs.getByText("No jobs keep failing.")).toBeVisible();
+      // The box shows only while a job keeps failing, so with none it's gone.
+      await expect(
+        page.getByRole("heading", { level: 1, name: "System" }),
+      ).toBeVisible();
+      await expect(jobs).toHaveCount(0);
+      await expect(page.getByText("No jobs keep failing.")).toHaveCount(0);
       await expect(
         page.getByRole("link", { name: /keeps? failing/ }),
       ).toHaveCount(0);
-      await jobs.scrollIntoViewIfNeeded();
       await shot(page, testInfo, "failing-jobs-none");
     });
   } finally {
