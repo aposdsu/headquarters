@@ -1,0 +1,54 @@
+name: queue-sweep
+# When the merge queue rebuilds, it deletes the branches of the entries it
+# replaces, but their runs keep their machines (ci.yml lets merge_group runs
+# finish). This stops every merge_group run whose queue branch is gone, so the
+# entry at the front gets the machines. The delete event is a quick trigger for
+# queue branches; the schedule is the backstop in case it doesn't fire.
+on:
+  delete:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: queue-sweep
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  sweep:
+    # A deleted tag or a branch that isn't a queue branch has nothing to sweep.
+    if: github.event_name != 'delete' || startsWith(github.event.ref, 'gh-readonly-queue/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Cancel merge queue runs whose queue branch is gone
+        run: |
+          set -euo pipefail
+          # Runs first, branches second: a run only exists once its branch does,
+          # so a branch created in between is still in the second list and its
+          # run is never cancelled by mistake.
+          : > runs.tsv
+          for status in queued in_progress waiting pending requested; do
+            gh api --paginate "repos/$REPO/actions/runs?event=merge_group&status=$status&per_page=100" \
+              --jq '.workflow_runs[] | [.id, .head_branch] | @tsv' >> runs.tsv
+          done
+          gh api --paginate "repos/$REPO/git/matching-refs/heads/gh-readonly-queue/" \
+            --jq '.[].ref | sub("^refs/heads/"; "")' > branches.txt
+
+          while IFS=$'\t' read -r id branch; do
+            [ -n "$id" ] || continue
+            case "$branch" in gh-readonly-queue/*) ;; *) continue ;; esac
+            if grep -Fxq -- "$branch" branches.txt; then
+              continue
+            fi
+            echo "Cancelling run $id: queue branch $branch is gone"
+            # Force, because jobs still waiting for a machine ignore a plain cancel.
+            gh api -X POST "repos/$REPO/actions/runs/$id/force-cancel" || echo "Run $id already ended"
+          done < runs.tsv
