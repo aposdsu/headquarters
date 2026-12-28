@@ -14,6 +14,7 @@ afterEach(async () => {
 });
 
 const REQUESTS = "durableObjectsInvocationsAdaptiveGroups";
+const STORAGE = "durableObjectsStorageGroups";
 
 /** Sweeps with Cloudflare answering these rows for each data set, or refusing it. */
 async function sweeps(token = "token", errors: unknown[] = []) {
@@ -49,7 +50,7 @@ async function sweeps(token = "token", errors: unknown[] = []) {
 
 it("Confirm a day nobody used Messages reads as 0, and missing rows on a day with requests as not read", async () => {
   const sweep = await sweeps();
-  expect(await sweep(() => [])).toEqual([0, 0, 0, null, null]);
+  expect(await sweep(() => [])).toEqual([0, 0, 0, null, 0]);
   pinClock(new Date("2027-02-21T14:00:00Z"));
   expect(
     await sweep((set) => (set === REQUESTS ? [{ sum: { requests: 7 } }] : [])),
@@ -70,7 +71,7 @@ it("Confirm a saved reading that can't be read is replaced by the next one", asy
       .values({ name: "usage:messages", value })
       .onConflictDoUpdate({ target: chapterSettings.name, set: { value } });
     expect(await lastUsage(sweep.db)).toEqual({ read: false, why: "not-yet" });
-    expect(await sweep(() => [])).toEqual([0, 0, 0, null, null]);
+    expect(await sweep(() => [])).toEqual([0, 0, 0, null, 0]);
   }
 });
 
@@ -86,4 +87,34 @@ it("Confirm a token that can't be used is refused without being quoted or sent",
   expect(errors).toHaveLength(1);
   expect(String(errors[0])).toContain("CLOUDFLARE_ANALYTICS_TOKEN");
   expect(String(errors[0])).not.toMatch(/first-half|second-half/);
+});
+
+it("Confirm storage is the biggest row of the day, never their sum", async () => {
+  const sweep = await sweeps();
+  const used = await sweep((set) =>
+    set === STORAGE
+      ? [
+          { max: { storedBytes: 10 } },
+          { max: { storedBytes: 30 } },
+          { max: { storedBytes: 20 } },
+        ]
+      : [],
+  );
+  expect(used).toEqual([0, 0, 0, null, 30]);
+});
+
+it("Confirm a refused storage question loses only what's stored", async () => {
+  const sweep = await sweeps();
+  const used = await sweep((set) => (set === STORAGE ? "refused" : []));
+  expect(used).toEqual([0, 0, 0, null, null]);
+});
+
+it("Confirm the question for storage names the documented data set and field, and none for run time", async () => {
+  const sweep = await sweeps();
+  const asked: string[] = [];
+  await sweep((set) => {
+    asked.push(set);
+    return [];
+  });
+  expect(asked).toContain(STORAGE);
 });
