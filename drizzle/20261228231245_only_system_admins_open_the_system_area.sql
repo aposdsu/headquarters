@@ -10,8 +10,8 @@ INSERT INTO "audit_log" ("actor_kind", "action", "summary", "record_type", "reco
       ELSE 'feature-switches.disallow'
     END,
     CASE "g"."permission"
-      WHEN 'see-the-system-page' THEN 'Stopped them seeing the System page, which only system admins open now'
-      WHEN 'change-feature-switches' THEN 'Stopped them changing feature switches, which only system admins change now'
+      WHEN 'see-the-system-page' THEN 'Took away their System page access, since only system admins open the System page now'
+      WHEN 'change-feature-switches' THEN 'Took away their permission to change feature switches, since only system admins change them now'
       ELSE 'Removed what a system admin gave them: ' || "g"."permission"
     END,
     'member',

@@ -141,8 +141,7 @@ async function Checked({ readings }: { readings: Readings }) {
       : backups.overdue
         ? null
         : backups.hoursAgo === 0
-          ? // Placeholder copy, not yet worded by the designer.
-            "Last backup less than an hour ago."
+          ? "Last backup less than an hour ago."
           : `Last backup ${backups.hoursAgo === 1 ? "1 hour" : `${backups.hoursAgo} hours`} ago.`;
   return (
     <CheckLine checkedAt={`Checked at ${at(readings.readAt)}.`}>

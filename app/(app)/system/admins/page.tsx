@@ -14,7 +14,9 @@ import { twoStepResetOffer, withTwoStep } from "@/server/two-step";
 import { requireSystemPage } from "@/server/system-page-access";
 import { AdminsBox } from "../../(shell)/permissions/admins";
 import { Page } from "../../_shell/page-frame";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
+import { Flash } from "@/components/ui/flash";
+import { admitsAdmins } from "@/server/get-started";
 import { PeopleLine } from "../people";
 import { loadPermissionSources } from "@/server/permissions/sources";
 import { dropAdmin, forceReset, resetTwoStep } from "./actions";
@@ -44,9 +46,7 @@ export default async function AdminsPage() {
   // Read at request time: who's an admin changes, and the switch reads the clock.
   await connection();
   const db = getDb();
-  if (!(await isOn(db, "roles-and-grants", null))) {
-    return <Page title="Admins" width="list" />;
-  }
+  const admits = await admitsAdmins(db);
   const [admins, can, everyone, { timeZone }] = await Promise.all([
     listAdmins(db),
     whoCanChangePermissions(db),
@@ -93,19 +93,12 @@ export default async function AdminsPage() {
     <Page
       title="Admins"
       width="list"
-      sub={
-        <PeopleLine>
-          Admins run the chapter: they can change every member&apos;s
-          permissions, with or without a position, until the role is removed.
-          People who look after the app itself are on{" "}
-          <Link href="/system/system-admins" className="text-link underline">
-            System admins
-          </Link>
-          .
-        </PeopleLine>
+      sub={<AdminsLine />}
+      actions={
+        noMembers || !admits ? undefined : <AddAnAdmin people={people} />
       }
-      actions={noMembers ? undefined : <AddAnAdmin people={people} />}
     >
+      {!admits && <SwitchesFirst />}
       <AdminsBox
         variant="system"
         admins={admins.map((a) => ({
@@ -120,17 +113,63 @@ export default async function AdminsPage() {
         resetTwoStep={resetTwoStep}
         forceReset={resets ? forceReset : undefined}
         emptyAction={
-          <InviteFirstAdmin
-            button={(open) => (
-              <Button variant="primary" onClick={open}>
-                Invite the first admin
-              </Button>
-            )}
-          />
+          admits && (
+            <InviteFirstAdmin
+              button={(open) => (
+                <Button variant="primary" onClick={open}>
+                  Invite the first admin
+                </Button>
+              )}
+            />
+          )
         }
       />
       {!noAdmins && <PermissionManagers people={managers} />}
     </Page>
+  );
+}
+
+function AdminsLine() {
+  return (
+    <PeopleLine>
+      Admins run the chapter: they can change every member&apos;s permissions,
+      with or without a position, until the role is removed. People who look
+      after the app itself are on{" "}
+      <Link href="/system/system-admins" className="text-link underline">
+        System admins
+      </Link>
+      .
+    </PeopleLine>
+  );
+}
+
+/**
+ * Until Invitations and Roles and grants are on for everyone, an invitation
+ * couldn't be accepted, so this stands in for the ways to add an admin. Who
+ * already is one is listed as usual: a switch never hides who has access.
+ */
+function SwitchesFirst() {
+  return (
+    <Flash
+      variant="info"
+      className="mb-4"
+      action={
+        <Link
+          href="/system/feature-switches"
+          className={buttonClass("default")}
+        >
+          Open feature switches
+        </Link>
+      }
+    >
+      <span className="font-semibold">
+        Admins need Invitations and Roles and grants turned on.
+      </span>
+      <span className="block">
+        Until both are on for everyone, an invitation can&apos;t be accepted and
+        admins aren&apos;t listed here.
+      </span>
+    </Flash>
   );
 }
 
@@ -143,18 +182,19 @@ async function roleFrom(db: ReturnType<typeof getDb>, memberId: string) {
   const sources =
     sourced.permissions.find((p) => p.permission === "change-permissions")
       ?.sources ?? [];
-  for (const s of sources) {
-    if (s.kind === "role" && s.holder.kind === "position") {
-      return `Their role comes from being ${s.holder.name}`;
-    }
-    if (s.kind === "override") {
-      return `Their role comes from being ${s.positionName}`;
-    }
+  // The first that applies: a position or an override on one, then a group,
+  // an account type, and the person alone.
+  const holders = sources.flatMap((s) => (s.kind === "role" ? [s.holder] : []));
+  const position =
+    holders.find((h) => h.kind === "position")?.name ??
+    sources.flatMap((s) => (s.kind === "override" ? [s.positionName] : []))[0];
+  if (position) return `Their role comes from being ${position}`;
+  const group = holders.find((h) => h.kind === "group");
+  if (group) return `Their role comes from the ${group.name} group`;
+  const type = holders.find((h) => h.kind === "account-type");
+  if (type) return `Their role comes from their account type, ${type.name}`;
+  if (holders.some((h) => h.kind === "member")) {
+    return "Their role was given to them directly";
   }
-  const role = sources.find((s) => s.kind === "role");
-  // Placeholder copy, not yet worded by the designer: a role given to a
-  // group, a status or the person alone rather than a position.
-  return role?.kind === "role"
-    ? `Their role comes from ${role.holder.name}`
-    : "Their role lets them change permissions";
+  return "Their role lets them change permissions";
 }
