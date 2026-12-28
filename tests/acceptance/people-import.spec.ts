@@ -763,7 +763,7 @@ test("Confirm Forward to a preview that a changed column match has made out of d
   ).toBeVisible();
 });
 
-test("Confirm importing after HQ changed since the preview saves nothing, says so on the reloaded preview with the rows to look through, and imports them when the officer presses Import again", async ({
+test("Confirm importing after the members in the app changed since the preview saves nothing, says so on the reloaded preview with the rows to look through, and imports them when the officer presses Import again", async ({
   context,
   page,
 }, testInfo) => {
@@ -822,7 +822,7 @@ test("Confirm importing after HQ changed since the preview saves nothing, says s
   await expect(tab(/^To check/)).toContainText("1");
   await expect(
     previewRow(page, `${nia.first} ${nia.last}`).getByText(
-      "Same name as someone already in HQ. Check they aren't the same person.",
+      "Same name as someone already in the app. Check they aren't the same person.",
     ),
   ).toBeVisible();
   await expect(previewRow(page, pat.name)).toHaveCount(0);
@@ -856,7 +856,7 @@ test("Confirm importing after HQ changed since the preview saves nothing, says s
   await next(page, "Import 1 person");
 
   await expectFlash(
-    "Everyone in this file is already in HQ or can't be imported.",
+    "Everyone in this file is already in the app or can't be imported.",
   );
   await expect(tab(/^Won.t import/)).toHaveAttribute("aria-selected", "true");
   await expect(

@@ -175,7 +175,7 @@ test("Confirm a calendar HQ can't see says to share it, an unanswering Google sa
   await page.getByLabel("Calendar ID or link").fill(hidden);
   await click(page.getByRole("button", { name: "Find calendar" }));
   await expect(main).toContainText(
-    `HQ can't see this calendar yet. Ask its owner to share it with ${HQ_ADDRESS}, or to make it public, then try again.`,
+    `The app can't see this calendar yet. Ask its owner to share it with ${HQ_ADDRESS}, or to make it public, then try again.`,
   );
   await expect(add).toHaveCount(0);
 
