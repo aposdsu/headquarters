@@ -72,7 +72,7 @@ The record of every change made in HQ: who made it (or "a developer", for a comm
 Someone who sets up and runs the app, with an account of their own apart from the members' (the same email can be both, each with its own password), signing in at `/system/sign-in`, always with two-step sign-in. Outside the chapter's roles. There can be several: one adds another on the System admins page. HQ's warnings, such as an overdue backup or a usage alert, go to each. They also change **Feature switches**.
 
 **Feature switch**:
-Hides one feature that's still being built until it's ready: off, on for some people (groups such as **Testers**, **Positions**, **Account types** or individual members), or on for everyone. Changed by the **System admin**, and by an **Admin** only if the system admin gives them "Change feature switches". Not for features a chapter turns on or off for good: those are chapter settings.
+Hides one feature that's still being built until it's ready: off, on for some people (groups such as **Testers**, **Positions**, **Account types** or individual members), or on for everyone. Changed only by a **System admin** (and by developers with a command); no permission gives it to an **Admin**. Not for features a chapter turns on or off for good: those are chapter settings.
 _Avoid_: feature flag, toggle
 
 **Testers**:

@@ -435,7 +435,7 @@
     var text = typed.html != null ? typed.html : p ? bodyOf(p).filter(function (x) { return typeof x === 'string'; }).map(function (x) { return '<p>' + esc(x) + '</p>'; }).join('') : '';
     var textF = '<div class="field" id="bl-text-f"><div class="f-label"><span>Post</span></div><div class="rte' + (eText ? ' error' : '') + '">' + bar + '<div class="rte-b bl-rte" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Post" data-ph="Tell the chapter what happened.">' + text + '</div></div>' + (eText ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Write the post.</span></div>' : '') + '</div>';
     var who = st.who || (p && p.pub ? 'public' : 'members');
-    var whoF = U.descSelect({ label: 'Who can read it', id: 'bl-who', options: [['members', 'Members only', 'Only members, signed in to HQ.'], ['public', 'Public', 'Members, and anyone on the chapter website.']], cur: who, open: !!st.whoOpen, act: 'rsm:' + R + ':whoOpen=' + (st.whoOpen ? '' : 'true'), pick: 'rsm:' + R + ':whoOpen=|who=', w: d ? 320 : 0 });
+    var whoF = U.descSelect({ label: 'Visibility', id: 'bl-who', options: [['members', 'Members only', 'Only members, signed in to HQ.'], ['public', 'Public', 'Members, and anyone on the chapter website.']], cur: who, open: !!st.whoOpen, act: 'rsm:' + R + ':whoOpen=' + (st.whoOpen ? '' : 'true'), pick: 'rsm:' + R + ':whoOpen=|who=', w: d ? 320 : 0 });
     // Buttons: Publish (or Submit for approval) and Save draft. A missing field stops Publish and Submit, never Save draft.
     // Tags (free, up to 8) and the excerpt (written, or the first 30 words); for public posts, what the chapter website uses.
     var tags = (st.tagsGone ? [] : p ? ex(p).tags : []).concat(st.tagAdd ? [st.tagAdd] : []);
