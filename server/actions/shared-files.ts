@@ -370,7 +370,10 @@ export const cancelSharedFileUpload = defineRead({
   run: async ({ db, actor, input }) => {
     const session = uploadSession(input.sessionUrl);
     if (!session) {
-      throw new InvalidInput("sessionUrl", "That isn't an upload from the app.");
+      throw new InvalidInput(
+        "sessionUrl",
+        "That isn't an upload from the app.",
+      );
     }
     const given = await giveUpUpload(db, session);
     if (typeof given === "string") return { status: given };

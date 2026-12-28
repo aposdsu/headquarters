@@ -580,7 +580,10 @@ export const importPeople = defineAction({
         : results[i] !== "existing" && r.wouldImport,
     );
     if (changed) {
-      throw new InvalidInput("changed", "The members in the app changed since the preview.");
+      throw new InvalidInput(
+        "changed",
+        "The members in the app changed since the preview.",
+      );
     }
     const people = rows.flatMap((row, i) =>
       importable(results[i]) ? [{ ...row, ...row.name! }] : [],

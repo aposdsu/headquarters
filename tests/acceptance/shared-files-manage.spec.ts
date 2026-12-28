@@ -286,8 +286,12 @@ test("Confirm Remove… asks Remove <name>? with what happens to the Drive file,
   await click(menu.getByRole("menuitem", { name: `Remove${ELLIPSIS}` }));
   const confirm = dialogs(page).filter({ hasText: `Remove ${doc.name}?` });
   await expect(confirm).toBeVisible();
-  await expect(confirm).toContainText("Members won't see it in the app anymore.");
-  await expect(confirm).toContainText("It stays in Google Drive, where anyone with its link can still open it.");
+  await expect(confirm).toContainText(
+    "Members won't see it in the app anymore.",
+  );
+  await expect(confirm).toContainText(
+    "It stays in Google Drive, where anyone with its link can still open it.",
+  );
   await expect(confirm).toContainText("Nobody is notified.");
   await expect(confirm).not.toContainText("The page or file at the link");
   await shot(page, testInfo, "remove-file");
@@ -353,7 +357,9 @@ test("Confirm removing a link from outside Drive says the page or file at the li
   const menu = await openRowMenu(page, link.name);
   await click(menu.getByRole("menuitem", { name: `Remove${ELLIPSIS}` }));
   const confirm = dialogs(page).filter({ hasText: `Remove ${link.name}?` });
-  await expect(confirm).toContainText("Members won't see it in the app anymore.");
+  await expect(confirm).toContainText(
+    "Members won't see it in the app anymore.",
+  );
   await expect(confirm).toContainText(
     "The page or file at the link isn't changed, and nobody is notified.",
   );
