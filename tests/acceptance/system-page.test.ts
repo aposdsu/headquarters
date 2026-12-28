@@ -34,7 +34,8 @@
 //                         status: "within-limit" | "runs-out-early" | "limit-reached",
 //                         runsOutAt: Date | null } },  // by the hours' pace rule
 //       backups: { read: false }
-//         | { read: true, newestAt: Date | null, hoursAgo: number | null, overdue: boolean },
+//         | { read: true, newestAt: Date | null, hoursAgo: number | null, overdue: boolean,
+//             firstAt: Date | null },  // firstAt: the next scheduled run, only before any backup
 //       timeZone: string,                     // the chapter's, or UTC when its settings can't be read
 //       unrecordedFiles: number | null,       // files in R2 with no record, null when that can't be read
 //       needsLook: { kind: "compute-runs-out" | "transfer-runs-out" | "transfer-used-up"
@@ -385,7 +386,7 @@ describe("System page: backups", () => {
     expect(needsLook).toEqual([{ kind: "backup-overdue" }]);
   });
 
-  it("Confirm no backup at all, the normal state before launch, reads as overdue with no date and doesn't throw", async () => {
+  it("Confirm before the first backup, the normal state before launch, reads as not overdue with no date, shows when the first one runs, and doesn't throw", async () => {
     const w = await world();
     const { backups, needsLook } = await w.read({
       db: w.db,
@@ -396,9 +397,11 @@ describe("System page: backups", () => {
       read: true,
       newestAt: null,
       hoursAgo: null,
-      overdue: true,
+      overdue: false,
+      firstAt: expect.any(Date),
     });
-    expect(needsLook).toEqual([{ kind: "backup-overdue" }]);
+    expect(backups.firstAt.getTime()).toBeGreaterThan(new Date(NOW).getTime());
+    expect(needsLook).toEqual([]);
   });
 });
 
@@ -566,6 +569,14 @@ async function quiet(at = NOON) {
     .insert(w.s.backups)
     .values({ objectKey: "b.sql.gpg", finishedAt: new Date(at) });
   return w;
+}
+
+/** A backup 72 hours before NOON, the only one: overdue from then. */
+async function oldBackup(w: World) {
+  await w.db.insert(w.s.backups).values({
+    objectKey: "old.sql.gpg",
+    finishedAt: new Date(Date.parse(NOON) - 72 * HOUR),
+  });
 }
 
 async function sent(w: World, n: number, at: string) {
@@ -947,7 +958,8 @@ describe("System page: each reading fails on its own", () => {
   });
 
   it("Confirm the summary lists everything that needs a look in the boxes' order", async () => {
-    const w = await world(NOON); // no backup at all, so that is overdue too
+    const w = await world(NOON);
+    await oldBackup(w); // the only backup is over 48 hours old, so that is overdue
     await sent(w, 2000, "2027-02-10T09:00:00.000Z");
     await called(w, 1000);
     await files(w, [2e9, 2e9, 2e9, 2e9, 6e8]);
@@ -1014,7 +1026,8 @@ describe("System page: errors thrown away", () => {
   });
 
   it("Confirm errors thrown away are listed last among what needs a look", async () => {
-    const w = await world(NOON); // no backup at all, so that is overdue too
+    const w = await world(NOON);
+    await oldBackup(w); // the only backup is over 48 hours old, so that is overdue
     await files(w, [2e9, 2e9, 2e9, 2e9, 6e8]);
     await refused(w, daysBefore(1));
     const page = await readAll(w);

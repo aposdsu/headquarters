@@ -8,20 +8,21 @@ import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
   accountTypes,
-  admins,
   auditLog,
   featureSwitches,
   groups,
   memberAccountTypes,
   positionHolders,
   positions,
-  systemGrants,
   terms,
 } from "../db/schema.ts";
 import { loadMemberNames } from "../members/name.ts";
 import { loadRoster } from "../members/roster.ts";
 import { holdsOn } from "../permissions/check.ts";
-import { CHANGE_FEATURE_SWITCHES } from "../system-access.ts";
+import {
+  CHANGE_FEATURE_SWITCHES,
+  loadGrantedAdmins,
+} from "../system-access.ts";
 import { defaultState, listReach } from "./check.ts";
 import { FEATURES, type Feature } from "./list.ts";
 import { loadAudience, type Kind } from "./store.ts";
@@ -274,19 +275,5 @@ export async function loadChoices(db: Database) {
 }
 
 /** The admins who may change switches, the longest-standing first. */
-export async function loadSwitchAdmins(db: Database) {
-  const rows = await db
-    .select({ memberId: admins.memberId })
-    .from(admins)
-    .innerJoin(systemGrants, eq(systemGrants.memberId, admins.memberId))
-    .where(eq(systemGrants.permission, CHANGE_FEATURE_SWITCHES))
-    .orderBy(asc(admins.addedAt));
-  const names = await loadMemberNames(
-    db,
-    rows.map((r) => r.memberId),
-  );
-  return rows.map(({ memberId }) => {
-    const { name, initials } = names.get(memberId)!;
-    return { memberId, name, initials };
-  });
-}
+export const loadSwitchAdmins = (db: Database) =>
+  loadGrantedAdmins(db, CHANGE_FEATURE_SWITCHES);

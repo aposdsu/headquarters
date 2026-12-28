@@ -5,7 +5,7 @@ import { chapterSettings } from "../../server/db/schema";
 import { checkAccessibility, expect, test } from "../support/test";
 import { switchOn } from "../support/switches";
 import { click, needsDatabase } from "./shell-helpers";
-import { asSystemAdmin } from "./system-page-helpers";
+import { asSystemAdmin, atPhoneWidth } from "./system-page-helpers";
 
 // The system admin's Messages settings, and the System page's Messages box.
 // What the server does with them is in message-usage.test.ts (Vitest).
@@ -73,23 +73,29 @@ test("Confirm the system admin sets the most people a group can have, a number o
     const db = getDb();
     const before = await db.select().from(chapterSettings).where(isLimit);
     await db.delete(chapterSettings).where(isLimit);
+    // Settings lists its groups with their summary lines on a phone only.
     const summary = (text: string) =>
-      expect(
-        page
-          .getByRole("main")
-          .getByRole("link", { name: /^Messages/ })
-          .filter({ hasText: text }),
-      ).toBeVisible();
+      atPhoneWidth(page, async () => {
+        await page.goto("/system/settings");
+        await expect(
+          page
+            .getByRole("main")
+            .getByRole("link", { name: /^Messages/ })
+            .filter({ hasText: text }),
+        ).toBeVisible();
+      });
     try {
-      await page.goto("/system/settings");
       await summary("Groups up to everyone");
-      await click(
-        // A computer has this link in the settings menu too.
-        page
-          .getByRole("main")
-          .getByRole("link", { name: /^Messages/ })
-          .first(),
-      );
+      await atPhoneWidth(page, async () => {
+        await click(
+          page
+            .getByRole("main")
+            .getByRole("link", { name: /^Messages/ })
+            .first(),
+        );
+        await expect(page).toHaveURL(/\/system\/settings\/messages$/);
+      });
+      await page.goto(PAGE);
       await expect(everyone(page)).toBeChecked();
       await expect(number(page)).toBeHidden();
       await expect(page.getByRole("main")).toContainText(

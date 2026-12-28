@@ -1,13 +1,22 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, count, eq, gt, ne, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { hashPassword } from "better-auth/crypto";
 import { z } from "zod";
 import {
   MAX_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
 } from "../lib/new-password.ts";
-import { systemAdminName } from "../lib/system-admin-name.ts";
-import { InvalidInput, NotFound, type ActionResult } from "./actions/define.ts";
+import {
+  systemAdminInitials,
+  systemAdminName,
+} from "../lib/system-admin-name.ts";
+import {
+  Forbidden,
+  InvalidInput,
+  NotFound,
+  type ActionResult,
+} from "./actions/define.ts";
 import { recordAudit } from "./audit-record.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
@@ -16,13 +25,18 @@ import {
   systemAdminSignInMethods,
   systemAdminTwoFactors,
 } from "./db/schema.ts";
+import { queueSystemAdminSignInEmail } from "./email/system-admin-sign-in.ts";
+import { transactionThenDeliver } from "./jobs/outbox.ts";
 import { appUrl } from "./jobs/qstash.ts";
 import { forgetWrongPasswords } from "./sign-in-limits.ts";
 import { endSystemAdminSessions } from "./system-admin.ts";
 
 // Adding, resetting and removing system admins, from the System admins page.
 // Each is done by a signed-in system admin, named in its audit entry by their
-// name then (their email until they've given one). A new or reset system
+// name then (their email until they've given one). Nobody resets, removes or
+// makes a new setup link for their own login: their own sign-in is in
+// Settings, and there's always another system admin to remove them. (The
+// System admins page asks Confirm it's you before each.) A new or reset system
 // admin gets a link to give their name and set their own password, shown to
 // whoever added them, so it works before HQ can send email. Two-step sign-in
 // is then set up at their first sign-in.
@@ -32,8 +46,7 @@ export const SETUP_LINK_DAYS = 7;
 
 export const LAST_SYSTEM_ADMIN =
   "There has to be at least one system admin who can sign in.";
-// Placeholder copy, like the last-admin words.
-const TAKEN = "There's already a system admin with this email.";
+const TAKEN = "That's already a system admin.";
 
 const byId = z.object({ id: z.string().min(1) }).strict();
 const byEmail = z
@@ -109,11 +122,24 @@ async function target(tx: Database, id: string) {
       email: systemAdmins.email,
       firstName: systemAdmins.firstName,
       lastName: systemAdmins.lastName,
+      setUp: systemAdmins.twoFactorEnabled,
     })
     .from(systemAdmins)
     .where(eq(systemAdmins.id, id));
   if (!row) throw new NotFound("That system admin");
-  return { id: row.id, email: row.email, name: systemAdminName(row) };
+  return {
+    id: row.id,
+    email: row.email,
+    firstName: row.firstName,
+    name: systemAdminName(row),
+    setUp: row.setUp,
+  };
+}
+
+/** Another system admin than the one acting: never their own login. */
+async function someoneElse(tx: Database, by: string, id: string) {
+  if (id === by) throw new Forbidden();
+  return target(tx, id);
 }
 
 /** Refuses a change that would leave nobody else with two-step sign-in set up. */
@@ -137,7 +163,7 @@ async function asSystemAdmin<T>(
   work: (tx: Database, actorName: string, at: Date) => Promise<T>,
 ): Promise<ActionResult<T>> {
   try {
-    const data = await db.transaction(async (tx) => {
+    const data = await transactionThenDeliver(db, async (tx) => {
       await takeTurn(tx);
       const actor = await actorName(tx, by);
       if (!actor) throw new SignedOut();
@@ -147,6 +173,7 @@ async function asSystemAdmin<T>(
   } catch (error) {
     if (error instanceof SignedOut)
       return { ok: false, error: "not-signed-in" };
+    if (error instanceof Forbidden) return { ok: false, error: "forbidden" };
     if (error instanceof NotFound) return { ok: false, error: "not-found" };
     if (error instanceof InvalidInput) {
       return {
@@ -182,8 +209,9 @@ export async function addSystemAdmin(
   input: unknown,
 ): Promise<ActionResult<SetupLink>> {
   const fields = parsed(byEmail, input);
-  // Placeholder copy.
-  if (!fields) return invalid("email", "Enter an email address.");
+  if (!fields) {
+    return invalid("email", "Enter an email address, like name@example.com.");
+  }
   const { email } = fields;
   return asSystemAdmin(db, by, async (tx, actorName, at) => {
     const [taken] = await tx
@@ -228,12 +256,18 @@ export async function removeSystemAdmin(
   const fields = parsed(byId, input);
   if (!fields) return { ok: false, error: "not-found" };
   return asSystemAdmin(db, by, async (tx, actorName, at) => {
-    const removed = await target(tx, fields.id);
+    const removed = await someoneElse(tx, by, fields.id);
     await keepSomeoneWhoCanSignIn(tx, removed.id);
     // Their sessions, password and two-step sign-in go with the row.
     await endSystemAdminSessions(tx, removed.id);
     await tx.delete(systemAdmins).where(eq(systemAdmins.id, removed.id));
     await forgetWrongPasswords(tx, removed.email, "system");
+    await queueSystemAdminSignInEmail(tx, {
+      news: "removed",
+      firstName: removed.firstName,
+      by: actorName,
+      to: removed.email,
+    });
     await recordAudit(
       tx,
       { systemAdmin: actorName },
@@ -246,7 +280,7 @@ export async function removeSystemAdmin(
       },
       at,
     );
-    return removed;
+    return { id: removed.id, email: removed.email, name: removed.name };
   });
 }
 
@@ -262,10 +296,19 @@ export async function resetSystemAdmin(
   const fields = parsed(byId, input);
   if (!fields) return { ok: false, error: "not-found" };
   return asSystemAdmin(db, by, async (tx, actorName, at) => {
-    const reset = await target(tx, fields.id);
+    const reset = await someoneElse(tx, by, fields.id);
     await keepSomeoneWhoCanSignIn(tx, reset.id);
     const setup = newSetupLink(at);
     await clearSignIn(tx, reset.id, reset.email);
+    // Only one who could sign in has a sign-in to be told was reset.
+    if (reset.setUp) {
+      await queueSystemAdminSignInEmail(tx, {
+        news: "reset",
+        firstName: reset.firstName,
+        by: actorName,
+        to: reset.email,
+      });
+    }
     await tx
       .update(systemAdmins)
       .set({
@@ -289,6 +332,51 @@ export async function resetSystemAdmin(
     return {
       id: reset.id,
       email: reset.email,
+      link: setup.link,
+      expiresAt: setup.expiresAt,
+    };
+  });
+}
+
+/**
+ * A new setup link for a system admin who hasn't used theirs yet, in place of
+ * the one sent before. Their sign-in isn't set up, so nothing else changes.
+ */
+export async function renewSetupLink(
+  db: Database,
+  by: string,
+  input: unknown,
+): Promise<ActionResult<SetupLink>> {
+  const fields = parsed(byId, input);
+  if (!fields) return { ok: false, error: "not-found" };
+  return asSystemAdmin(db, by, async (tx, actorName, at) => {
+    const waiting = await someoneElse(tx, by, fields.id);
+    // One who's set up is reset instead, which tells them.
+    if (waiting.setUp) throw new NotFound("That setup link");
+    const setup = newSetupLink(at);
+    await tx
+      .update(systemAdmins)
+      .set({
+        setupLinkHash: setup.hash,
+        setupLinkExpiresAt: setup.expiresAt,
+        updatedAt: at,
+      })
+      .where(eq(systemAdmins.id, waiting.id));
+    await recordAudit(
+      tx,
+      { systemAdmin: actorName },
+      {
+        action: "system-admins.new-setup-link",
+        summary: "Made a new setup link for a system admin",
+        recordType: "system-admin",
+        recordId: waiting.id,
+        recordName: waiting.name,
+      },
+      at,
+    );
+    return {
+      id: waiting.id,
+      email: waiting.email,
       link: setup.link,
       expiresAt: setup.expiresAt,
     };
@@ -324,14 +412,23 @@ export type SystemAdminRow = {
   id: string;
   /** Their name, or their email until they've given one. */
   name: string;
+  initials: string;
   email: string;
   setUp: boolean;
+  addedAt: Date;
+  /** Who added them; null for one the recovery command made, or whose adder is gone. */
+  addedBy: string | null;
+  /** The one added before every other. */
+  first: boolean;
+  /** Until when their setup link works, while one is waiting. */
+  linkUntil: Date | null;
 };
 
 /** The System admins page's list, oldest first. */
 export async function listSystemAdmins(
   db: Database,
 ): Promise<SystemAdminRow[]> {
+  const adder = alias(systemAdmins, "adder");
   const rows = await db
     .select({
       id: systemAdmins.id,
@@ -339,14 +436,33 @@ export async function listSystemAdmins(
       firstName: systemAdmins.firstName,
       lastName: systemAdmins.lastName,
       setUp: systemAdmins.twoFactorEnabled,
+      addedAt: systemAdmins.createdAt,
+      linkUntil: systemAdmins.setupLinkExpiresAt,
+      linkHash: systemAdmins.setupLinkHash,
+      adderEmail: adder.email,
+      adderFirstName: adder.firstName,
+      adderLastName: adder.lastName,
     })
     .from(systemAdmins)
+    .leftJoin(adder, eq(adder.id, systemAdmins.addedBySystemAdminId))
     .orderBy(systemAdmins.createdAt, systemAdmins.email);
-  return rows.map((r) => ({
+  return rows.map((r, i) => ({
     id: r.id,
     name: systemAdminName(r),
+    initials: systemAdminInitials(r),
     email: r.email,
     setUp: r.setUp,
+    addedAt: r.addedAt,
+    addedBy:
+      r.adderEmail === null
+        ? null
+        : systemAdminName({
+            email: r.adderEmail,
+            firstName: r.adderFirstName,
+            lastName: r.adderLastName,
+          }),
+    first: i === 0,
+    linkUntil: r.linkHash ? r.linkUntil : null,
   }));
 }
 

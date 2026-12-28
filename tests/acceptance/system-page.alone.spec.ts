@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import { pushSubscriptions } from "../../server/db/schema.ts";
+import { pushSubscriptions, systemAdmins } from "../../server/db/schema.ts";
 import { isUsable } from "../../server/notifications/push-refusals.ts";
 import { checkAccessibility, expect } from "../support/test";
 import { setAccess } from "../support/google-accounts";
@@ -13,8 +13,17 @@ import {
 } from "./google-connection-helpers";
 import { newDevice } from "./push-notifications-helpers";
 import { makeMember, tag } from "./roster-helpers";
-import { setBackups, signInMember, test } from "./system-page-helpers";
-import { shot } from "./shell-helpers";
+import {
+  asSystemAdmin,
+  makeSystemAdmin,
+  removeSystemAdminRow,
+  setBackups,
+  signInMember,
+  test,
+  withDefaultNameAndLogo,
+  withoutAdmins,
+} from "./system-page-helpers";
+import { click, shot } from "./shell-helpers";
 
 // The System page while HQ's Google accounts are disconnected or lack a
 // permission, or a device has push on with another key. The first two put a
@@ -161,5 +170,143 @@ test("Confirm a device that turned push on with another key is counted in what n
     await getDb()
       .delete(pushSubscriptions)
       .where(eq(pushSubscriptions.endpoint, device.endpoint));
+  }
+});
+
+// The Get started box of a new copy: no admin yet, the app's name and logo not
+// set, and no other system admin than the one looking. Whether turning features
+// on is done depends on the feature switches, which the server reads once a
+// minute, so these tests count steps by how much they change.
+const STEPS = [
+  {
+    name: /Give the app its name and logo/,
+    line: "Members see it in the menu, on the sign-in page and in emails.",
+    opens: /\/system\/settings/,
+  },
+  {
+    name: /Invite the first admin/,
+    line: "An admin sets up the chapter: its terms, members and permissions.",
+    opens: /\/system\/admins$/,
+  },
+  {
+    name: /Turn features on/,
+    line: null,
+    opens: /\/system\/feature-switches$/,
+  },
+  {
+    name: /Add a second system admin/,
+    line: "So someone else can sign in if you can't.",
+    opens: /\/system\/system-admins$/,
+  },
+];
+
+const getStarted = (page: Page) => box(page, "Get started");
+
+async function stepsDone(page: Page) {
+  const aside = getStarted(page).getByText(/^\d of 4 done$/);
+  await expect(aside).toBeVisible();
+  return Number((await aside.innerText()).slice(0, 1));
+}
+
+async function onlySystemAdmin() {
+  const rows = await getDb().select().from(systemAdmins);
+  // Other tests' system admins are gone by now, since this runs alone.
+  expect(rows.length, "only the test's own system admin exists").toBe(1);
+}
+
+test("Confirm a new copy's System page lists four Get started steps in order, each opening its page", async ({
+  page,
+  shared,
+}, testInfo) => {
+  void shared;
+  test.setTimeout(90_000);
+  await setBackups([30]);
+  await withDefaultNameAndLogo(() =>
+    withoutAdmins(() =>
+      asSystemAdmin(page, async () => {
+        await onlySystemAdmin();
+        const started = getStarted(page);
+        await expect(started).toBeVisible();
+        const links = started.getByRole("link");
+        await expect(links).toHaveCount(4);
+        for (const [i, step] of STEPS.entries()) {
+          await expect(links.nth(i)).toContainText(step.name);
+          if (step.line) await expect(links.nth(i)).toContainText(step.line);
+        }
+        expect(
+          await stepsDone(page),
+          "nothing is done but maybe features",
+        ).toBeLessThanOrEqual(1);
+        await shot(page, testInfo, "get-started");
+
+        for (const [i, step] of STEPS.entries()) {
+          await click(getStarted(page).getByRole("link").nth(i));
+          await expect(page).toHaveURL(step.opens);
+          await page.goBack();
+          await expect(getStarted(page)).toBeVisible();
+        }
+      }),
+    ),
+  );
+});
+
+test("Confirm each Get started step done raises the count by one, a done step still opens its page, and the box goes once all four are done", async ({
+  page,
+  shared,
+}) => {
+  void shared;
+  test.setTimeout(90_000);
+  await setBackups([30]);
+  const member = await makeMember({ lastName: `Started${tag()}` });
+  const second = await makeSystemAdmin();
+  await getDb().delete(systemAdmins).where(eq(systemAdmins.id, second.id));
+  try {
+    await withDefaultNameAndLogo(() =>
+      withoutAdmins(() =>
+        asSystemAdmin(page, async () => {
+          await onlySystemAdmin();
+          const { $client } = getDb();
+          const before = await stepsDone(page);
+          expect(before).toBeLessThanOrEqual(1);
+
+          await $client.query("insert into admins (member_id) values ($1)", [
+            member.id,
+          ]);
+          await page.reload();
+          expect(await stepsDone(page), "an admin exists").toBe(before + 1);
+
+          await $client.query(
+            "insert into chapter_settings (name, value) values ('name', $1)",
+            [`Started ${tag()}`],
+          );
+          await page.reload();
+          expect(await stepsDone(page), "the app has its own name").toBe(
+            before + 2,
+          );
+          await expect(getStarted(page).getByRole("link")).toHaveCount(4);
+          await click(getStarted(page).getByRole("link").nth(1));
+          await expect(page).toHaveURL(/\/system\/admins$/);
+          await page.goBack();
+
+          await getDb().insert(systemAdmins).values({
+            id: second.id,
+            name: second.email,
+            firstName: second.firstName,
+            lastName: second.lastName,
+            email: second.email,
+            emailVerified: true,
+            twoFactorEnabled: true,
+          });
+          await page.reload();
+          if (before === 1) {
+            await expect(getStarted(page)).toHaveCount(0);
+          } else {
+            expect(await stepsDone(page), "a second system admin").toBe(3);
+          }
+        }),
+      ),
+    );
+  } finally {
+    await removeSystemAdminRow(second.id);
   }
 });

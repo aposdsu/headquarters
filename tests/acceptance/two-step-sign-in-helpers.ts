@@ -16,12 +16,24 @@ import { expect } from "../support/test";
 import { PASSWORD, makeMember } from "./google-sign-in-helpers";
 import { choose } from "./roster-helpers";
 import { click } from "./shell-helpers";
+import { atPhoneWidth } from "./system-page-helpers";
 
 export { PASSWORD, makeMember };
 
 const ADMINS_LOCK = 40_000_078;
 export const ACCOUNT = "/settings/account";
 export const SYSTEM_SETTINGS = "/system/settings";
+export const TWO_STEP = "/system/settings/two-step";
+
+/** Settings lists its groups with their summary lines on a phone only. */
+export async function expectSettingsSummary(page: Page, text: string) {
+  await atPhoneWidth(page, async () => {
+    await page.goto(SYSTEM_SETTINGS);
+    await expect(
+      page.getByText(text, { exact: true }).filter({ visible: true }).first(),
+    ).toBeVisible();
+  });
+}
 export const AUTHENTICATOR = "An authenticator app (like Google Authenticator)";
 export const EMAIL_KIND = "A code sent by email";
 
@@ -78,11 +90,7 @@ export async function memberBrowser(
 // --- the system admin's settings ------------------------------------------------------
 
 async function openTwoStepSettings(page: Page) {
-  await page.goto(SYSTEM_SETTINGS);
-  const entry = page
-    .getByRole("main")
-    .getByRole("link", { name: /Two-step sign-in/ });
-  if (await entry.count()) await click(entry.first());
+  await page.goto(TWO_STEP);
   await expect(
     page.getByRole("combobox", { name: "For everyone" }),
   ).toBeVisible();
@@ -143,10 +151,7 @@ export async function configure(
     await kindBox(page, AUTHENTICATOR).setChecked(kinds.authenticator);
     await kindBox(page, EMAIL_KIND).setChecked(kinds.email);
     const confirmed = await saveAndConfirm(page);
-    await page.goto(SYSTEM_SETTINGS);
-    await expect(
-      page.getByText(summaryLine(adminLevel, everyone), { exact: true }),
-    ).toBeVisible();
+    await expectSettingsSummary(page, summaryLine(adminLevel, everyone));
     return confirmed;
   };
 

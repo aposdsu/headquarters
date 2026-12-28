@@ -1,9 +1,9 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../db/index.ts";
 import { admins, members, systemGrants } from "../db/schema.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
-import { CHANGE_FEATURE_SWITCHES } from "../system-access.ts";
+import { SYSTEM_GRANTS } from "../system-access.ts";
 import {
   defineAction,
   defineSystemAction,
@@ -57,14 +57,14 @@ async function take(tx: Database, memberId: string): Promise<Changed> {
     .where(eq(admins.memberId, memberId))
     .returning({ memberId: admins.memberId });
   if (!gone.length) throw new NotFound("That admin");
-  // They leave the list of who may change feature switches, so being made an
-  // admin again doesn't bring it back.
+  // They leave the lists of who may see the System page and change feature
+  // switches, so being made an admin again doesn't bring either back.
   await tx
     .delete(systemGrants)
     .where(
       and(
         eq(systemGrants.memberId, memberId),
-        eq(systemGrants.permission, CHANGE_FEATURE_SWITCHES),
+        inArray(systemGrants.permission, SYSTEM_GRANTS),
       ),
     );
   return { id: memberId, name, changed: true };

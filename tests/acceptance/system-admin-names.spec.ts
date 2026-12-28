@@ -12,6 +12,7 @@ import {
   removeSystemAdminRow,
   signInSystemAdmin,
 } from "./system-page-helpers";
+import { markConfirmed } from "./system-admin-passwords-helpers";
 import {
   ASK,
   accountButton,
@@ -44,7 +45,7 @@ const rowFor = (page: Page, text: string) =>
     .or(page.getByRole("main").getByRole("row"))
     .filter({ hasText: text });
 
-test("Confirm a new system admin chooses their first and last name with their password from the setup link, and the System admins page then lists them by name with their email", async ({
+test("Confirm a new system admin chooses their first and last name with their password from the setup link, and the System admins page then lists them by name", async ({
   page,
   context,
 }, testInfo) => {
@@ -59,9 +60,15 @@ test("Confirm a new system admin chooses their first and last name with their pa
   });
   try {
     await signInSystemAdmin(context, me.email);
+    await markConfirmed(me.id);
     await page.goto("/system/system-admins");
-    await page.getByLabel("Email").fill(email);
-    await click(page.getByRole("button", { name: "Add", exact: true }));
+    await click(page.getByRole("button", { name: "Add a system admin" }));
+    await page.getByRole("dialog").getByLabel("Email").fill(email);
+    await click(
+      page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Add system admin" }),
+    );
     await expect(page.getByText(email).first()).toBeVisible();
     const link = (await page.locator("body").innerText()).match(
       /https?:\/\/\S+\/system\/set-up\/[\w-]+/,
@@ -92,9 +99,10 @@ test("Confirm a new system admin chooses their first and last name with their pa
     await expect(theirs).not.toHaveURL(/\/system\/set-up\//);
 
     await page.reload();
-    const row = rowFor(page, email);
-    await expect(row).toContainText(`${first} ${last}`);
-    await expect(row).toContainText(email);
+    // Until they finish two-step sign-in their row is Not set up yet, and shows
+    // their name and who added them; the email line comes once they're set up.
+    const row = rowFor(page, `${first} ${last}`);
+    await expect(row).toContainText("Not set up yet");
     await shot(page, testInfo, "new-system-admin-listed");
   } finally {
     await fresh.close();

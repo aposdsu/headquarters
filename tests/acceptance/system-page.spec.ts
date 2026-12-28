@@ -41,9 +41,10 @@ import {
 //   out early" in the meter's words, "Runs out <Mar 18> at this pace" in place
 //   of "Resets ...", and a "Data transfer runs out <Mar 18>" link to #database
 //   in what needs a look. The day is the chapter's.
-// - The header's line reads "Read when you opened this page, <time>." with a
-//   "Read again" link; Neon is read when the page opens and on "Read again",
-//   never on a timer.
+// - The header's line reads "Usage numbers as of <time>. They don't update on
+//   their own." with a "Refresh numbers" button; Neon is read when the page
+//   opens and on "Refresh numbers", never on a timer. Pressing it changes the
+//   time and a screen reader says "Usage numbers refreshed."
 // - Under it, "What needs a look": "Everything is within its limit." when all
 //   is well, otherwise a line saying how many things need a look with a link to
 //   each ("Compute hours run out <date>", "Backup overdue", "Neon couldn't be
@@ -54,7 +55,7 @@ import {
 // - The Backups box reads "Last backup <Thu, Mar 18, 3:12 AM>" with "30 hours
 //   ago" under it; past 48 hours a danger "Overdue" label shows and the line
 //   reads "52 hours ago"; with no backup at all it reads "No backup yet" with
-//   "Overdue".
+//   "The first one runs tonight at <time>." and no Overdue label.
 // - "PostHog" and "Vercel" are link rows that open in a new tab.
 
 const withinLimit = {
@@ -143,9 +144,17 @@ test("Confirm the system admin sees the database meters, the last backup and the
   await asSystemAdmin(page, async () => {
     await expectDatabaseWithinLimit(page);
     await expect(
-      page.getByText(/Read when you opened this page, /),
+      page.getByText(
+        /^Usage numbers as of \d{1,2}:\d\d [AP]M\. They don't update on their own\.$/,
+      ),
     ).toBeVisible();
-    await expect(control(page, "Read again")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Refresh numbers" }),
+    ).toBeVisible();
+    await expect(page.getByText(/Read when you opened this page/)).toHaveCount(
+      0,
+    );
+    await expect(control(page, "Read again")).toHaveCount(0);
     await expectNothingElseNeedsALook(page);
     await expect(
       page.getByText(/Last backup \w{3}, \w{3} \d{1,2}, \d{1,2}:\d\d [AP]M/),
@@ -356,7 +365,7 @@ for (const mode of ["malformed", "hang"] as const) {
   });
 }
 
-test("Confirm a backup over 48 hours old shows Overdue with its hours, and no backup at all shows No backup yet and Overdue", async ({
+test("Confirm a backup over 48 hours old shows Overdue with its hours, and no backup at all shows No backup yet and when the first runs, not Overdue", async ({
   page,
   context,
   shared,
@@ -377,7 +386,13 @@ test("Confirm a backup over 48 hours old shows Overdue with its hours, and no ba
   await setBackups([]);
   await page.goto("/system");
   await expect(page.getByText("No backup yet", { exact: true })).toBeVisible();
-  await expect(page.getByText("Overdue", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText(/^The first one runs tonight at \d{1,2}:\d\d [AP]M\.$/),
+  ).toBeVisible();
+  await expect(page.getByText("Overdue", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Backup overdue/ })).toHaveCount(
+    0,
+  );
   await expect(
     page.getByRole("heading", { level: 1, name: "System" }),
   ).toBeVisible();
@@ -385,7 +400,7 @@ test("Confirm a backup over 48 hours old shows Overdue with its hours, and no ba
   await shot(page, testInfo, "no-backup-yet");
 });
 
-test("Confirm Neon is read when the page opens and on Read again, and never while the page sits open", async ({
+test("Confirm Neon is read when the page opens and on Refresh numbers, and never while the page sits open", async ({
   page,
   context,
   shared,
@@ -426,12 +441,46 @@ test("Confirm Neon is read when the page opens and on Read again, and never whil
 
   const beforeAgain = await neonReads();
   await setNeon({ hours: 72.1 });
-  await click(control(page, "Read again"));
+  await click(page.getByRole("button", { name: "Refresh numbers" }));
   await expect(meter(page, /Compute hours/)).toHaveAttribute(
     "aria-valuetext",
     /72\.1 of 100 used/,
   );
   expect(await neonReads()).toBeGreaterThanOrEqual(beforeAgain + 1);
+});
+
+test("Confirm pressing Refresh numbers changes the time the numbers are as of and has a screen reader hear Usage numbers refreshed.", async ({
+  page,
+  shared,
+}, testInfo) => {
+  void shared;
+  // The time shows minutes, so the change can take up to a minute to show.
+  test.setTimeout(150_000);
+  await setNeon(withinLimit);
+  await setBackups([30]);
+  await asSystemAdmin(page, async () => {
+    const line = page.getByText(/^Usage numbers as of /);
+    await expect(line).toBeVisible();
+    const first = await line.innerText();
+    const refresh = page.getByRole("button", { name: "Refresh numbers" });
+    await click(refresh);
+    await expect(
+      page
+        .locator('[aria-live], [role="status"], [role="alert"]')
+        .filter({ hasText: "Usage numbers refreshed." })
+        .first(),
+    ).toBeAttached();
+    await shot(page, testInfo, "numbers-refreshed");
+    await expect
+      .poll(
+        async () => {
+          await refresh.click();
+          return line.innerText();
+        },
+        { timeout: 100_000, intervals: [4_000] },
+      )
+      .not.toBe(first);
+  });
 });
 
 // Email, background jobs, file storage and Google:
