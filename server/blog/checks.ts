@@ -117,7 +117,7 @@ export async function savedFields(
   for (const field of ["coverFileId", "sharingImageFileId"] as const) {
     const id = input[field];
     if (id && !usable.has(id)) {
-      throw new InvalidInput(field, "Add the image again.");
+      throw new InvalidInput(field, "The image was deleted. Add it again.");
     }
   }
   return inOrder({
