@@ -72,16 +72,16 @@ Measured on 2026-12-24 Pacific (2026-12-25 UTC) on a throwaway copy ([limits run
 
 **HQ:** the daily sweep asks how much of the free plan the day before used, saves the answer, and the System page and the usage alert read what was saved. Nothing is asked when a page opens.
 
-`POST https://api.cloudflare.com/client/v4/graphql` with `Authorization: Bearer <CLOUDFLARE_ANALYTICS_TOKEN>` and a JSON body of `query` and `variables` [W18]. Once a day, three requests, one for each number it asks for. We wait 10 seconds. The account is `R2_ACCOUNT_ID`, and the numbers are the whole account's, previews included, as the limits are.
+`POST https://api.cloudflare.com/client/v4/graphql` with `Authorization: Bearer <CLOUDFLARE_ANALYTICS_TOKEN>` and a JSON body of `query` and `variables` [W18]. Once a day, four requests, one for each number it asks for. We wait 10 seconds. The account is `R2_ACCOUNT_ID`, and the numbers are the whole account's, previews included, as the limits are.
 
 | Number | Data set | Field | Source |
 |---|---|---|---|
 | Requests | `durableObjectsInvocationsAdaptiveGroups` | `sum.requests` | [W19] |
 | Rows written, rows read | `durableObjectsPeriodicGroups` | `sum.rowsWritten`, `sum.rowsRead` | The data set is in [W19]. **Unknown:** the field names, and whether they're in this set |
 | Run time | Not asked for | | **Unknown:** its field, and its unit |
-| Stored | Not asked for | | `durableObjectsStorageGroups` with `max.storedBytes` is in [W19]. **Unknown:** how its rows add up to what the limit counts |
+| Stored | `durableObjectsStorageGroups` | `max.storedBytes` | [W19]. The page's example takes the biggest value; HQ takes the biggest row of the day and never adds rows. **Unknown:** whether the unit is bytes, as the name says, and whether the data set takes a `date` filter as the others do |
 
-**HQ:** run time and stored are treated as not read until Cloudflare's schema has been checked: the System page says it couldn't read them, and they never alert.
+**HQ:** run time is treated as not read until Cloudflare's schema has been checked: the System page says it couldn't read it, and it never alerts. To settle it, run introspection on `durableObjectsPeriodicGroups` with the token (a `__type` query) and look for a field that holds time awake. Stored is asked for, and the first live sweep shows whether its field and filter are right: if they aren't, it reads as not read and error tracking has one report with Cloudflare's own message.
 
 - **What comes back:** `data.viewer.accounts[0].<data set>`, a list of rows, and `errors`, which is `null` when all is well [W18].
 - **An error can come with a 200** [W20]. An unknown field is a 400 for the whole query [W20], so each number is asked for alone: a wrong name loses only its own.
