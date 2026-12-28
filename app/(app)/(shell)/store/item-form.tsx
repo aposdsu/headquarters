@@ -21,7 +21,7 @@ import { saidKeptFirst } from "@/lib/kept-first";
 import { keySaved } from "@/lib/kept-rows";
 import { moneyText, readMoney } from "@/lib/money";
 import { renderSquare, startCrop } from "@/lib/photo-crop";
-import { cn, within15s } from "@/lib/utils";
+import { cn, couldnt, within15s } from "@/lib/utils";
 import { FormButtons } from "../members/form-buttons";
 import { deleteItem, saveItem, startPhotoUpload } from "./actions";
 import { itemVersion } from "./item-version";
@@ -59,9 +59,7 @@ type Photo =
 
 /** Square photos are saved at this many pixels a side. */
 const PHOTO_PIXELS = 800;
-// Placeholder copy, not yet worded by the designer.
-const NOT_SAVED = "Couldn't save the item. Try again.";
-const PHOTO_FAILED = "The photo didn't upload. Try again.";
+const PHOTO_FAILED = "Couldn't upload the photo. Try again.";
 
 const newRow = (): Row => ({
   key: crypto.randomUUID(),
@@ -81,14 +79,17 @@ function check(name: string, oneSize: boolean, rows: Row[]): Errors {
     const cents = readMoney(r.price);
     if (!oneSize && !size) bad[i] = { at: "size", message: "Enter a size." };
     else if (!oneSize && used.has(size)) {
-      bad[i] = { at: "size", message: "Each size can be listed once." };
+      bad[i] = {
+        at: "size",
+        message: "This size is already listed. Enter a different one.",
+      };
     } else if (typeof cents !== "number") {
       bad[i] = { at: "price", message: cents.error };
     }
     used.add(size);
   });
   if (Object.keys(bad).length) errors.rows = bad;
-  if (!oneSize && rows.length === 0) errors.sizes = "Add a price.";
+  if (!oneSize && rows.length === 0) errors.sizes = "Enter a price.";
   return errors;
 }
 
@@ -116,6 +117,9 @@ function Form({
   created: () => void;
 }) {
   const router = useRouter();
+  const notSaved = saved
+    ? "Couldn't save the item. Try again."
+    : "Couldn't create the item. Try again.";
   const [id] = useState(() => saved?.id ?? crypto.randomUUID());
   const startsOneSize =
     saved?.sizes.length === 1 && saved.sizes[0]!.size === "";
@@ -229,8 +233,8 @@ function Form({
     } catch {
       setErrors((e) => ({
         ...e,
-        // Placeholder copy, not yet worded by the designer.
-        photo: "Choose a photo: a JPG, PNG, HEIC or WebP file.",
+        photo:
+          "The app can't use this file. Choose a JPG, PNG, HEIC or WebP photo.",
       }));
     } finally {
       setUploading(false);
@@ -303,14 +307,15 @@ function Form({
                   : "size-0",
         );
       } else if (!refused(result.error)) {
-        toast.error(NOT_SAVED);
+        toast.error(notSaved);
       }
-    } catch {
-      toast.error(NOT_SAVED);
+    } catch (error) {
+      toast.error(couldnt(saved ? "save the item" : "create the item", error));
     }
     setSaving(false);
   }
 
+  const notDeleted = "Couldn't delete the item. Try again.";
   async function remove() {
     if (!saved) return;
     setDeleting(true);
@@ -320,20 +325,19 @@ function Form({
       if (result.ok) {
         leave();
         setChanged(false);
-        // Placeholder copy, not yet worded by the designer.
-        toast.success("Item deleted.");
+        toast.success(`${saved.name} deleted.`);
         router.push("/store");
         return;
       }
       if (!refused(result.error)) {
         toast.error(
           result.error === "invalid-input"
-            ? (result.fieldErrors[""]?.[0] ?? NOT_SAVED)
-            : NOT_SAVED,
+            ? (result.fieldErrors[""]?.[0] ?? notDeleted)
+            : notDeleted,
         );
       }
-    } catch {
-      toast.error(NOT_SAVED);
+    } catch (error) {
+      toast.error(couldnt("delete the item", error));
     }
     setDeleting(false);
     setConfirmDelete(false);
@@ -403,7 +407,6 @@ function Form({
                 onClick={() => fileInput.current?.click()}
               >
                 <Upload aria-hidden />
-                {/* Placeholder copy, not yet worded by the designer. */}
                 {uploading
                   ? "Uploading…"
                   : previewUrl
@@ -420,7 +423,6 @@ function Form({
                     setChanged(true);
                   }}
                 >
-                  {/* Placeholder copy, not yet worded by the designer. */}
                   Remove photo
                 </Button>
               )}
@@ -530,8 +532,9 @@ function Form({
                         <Button
                           variant="invisible"
                           size="icon"
-                          // Placeholder copy, not yet worded by the designer.
-                          aria-label={`Remove ${r.size || `row ${i + 1}`}`}
+                          aria-label={
+                            r.size ? `Remove ${r.size}` : `Remove size ${i + 1}`
+                          }
                           disabled={rows.length === 1}
                           onClick={() =>
                             edit(setRows)(rows.filter((x) => x.key !== r.key))
@@ -603,9 +606,8 @@ function Form({
 
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <DialogContent
-          // Placeholder copy, not yet worded by the designer.
-          title="Delete this item?"
-          description="It's removed from the store. Nobody has ordered it."
+          title={`Delete ${saved?.name ?? name}?`}
+          description="Nobody has ordered it. This can't be undone."
           footer={
             <>
               <DialogClose asChild>

@@ -32,11 +32,11 @@ const MANAGER = "manage-the-store";
 /** Most of one item a member can order at once; more is a typo. */
 const MAX_QUANTITY = 20;
 
-// Placeholder copy, not yet worded by the designer, except "Choose a size.".
+const QUANTITY_RANGE = `Enter a whole number from 1 to ${MAX_QUANTITY}, like 2.`;
 const NAME_EMPTY = "Enter the item's name.";
 const SIZE_EMPTY = "Enter a size.";
-const SIZE_TWICE = "Each size can be listed once.";
-const NO_PRICE = "Add a price.";
+const SIZE_TWICE = "This size is already listed. Enter a different one.";
+const NO_PRICE = "Enter a price.";
 const CHOOSE_SIZE = "Choose a size.";
 
 const sizeInput = z.object({
@@ -102,8 +102,11 @@ async function checkPhoto(
         isNull(storedFiles.deletedAt),
       ),
     );
-  // Placeholder copy, not yet worded by the designer.
-  if (!file) throw new InvalidInput("photoFileId", "Upload the photo again.");
+  if (!file)
+    throw new InvalidInput(
+      "photoFileId",
+      "The photo didn't upload. Choose it again.",
+    );
   return file.id;
 }
 
@@ -279,9 +282,8 @@ export const placeOrder = defineAction({
     quantity: z.coerce
       .number<number | string>()
       .int()
-      // Placeholder copy, not yet worded by the designer.
-      .min(1, "Order at least 1.")
-      .max(MAX_QUANTITY, `Order up to ${MAX_QUANTITY} at a time.`),
+      .min(1, QUANTITY_RANGE)
+      .max(MAX_QUANTITY, QUANTITY_RANGE),
   }),
   permission: "any-member",
   feature: FEATURE,
@@ -384,9 +386,12 @@ const paidKey = (orderId: string) => `store-order-paid:${orderId}`;
  */
 async function markPaid(tx: Database, orderIds: string[]): Promise<Marked[]> {
   const orders = await lockOrders(tx, orderIds);
-  if (orders.some((o) => o.status === "picked-up")) {
-    // Placeholder copy, not yet worded by the designer.
-    throw new InvalidInput("", "That order is already picked up.");
+  const pickedUp = orders.find((o) => o.status === "picked-up");
+  if (pickedUp) {
+    throw new InvalidInput(
+      "",
+      `Order ${pickedUp.number} is already picked up.`,
+    );
   }
   const marked: Marked[] = [];
   for (const o of orders.filter((o) => o.status === "not-paid")) {
@@ -422,9 +427,9 @@ async function markPickedUp(
   orderIds: string[],
 ): Promise<Marked[]> {
   const orders = await lockOrders(tx, orderIds);
-  if (orders.some((o) => o.status === "not-paid")) {
-    // Placeholder copy, not yet worded by the designer.
-    throw new InvalidInput("", "Mark the order paid first.");
+  const unpaid = orders.find((o) => o.status === "not-paid");
+  if (unpaid) {
+    throw new InvalidInput("", `Mark order ${unpaid.number} paid first.`);
   }
   const marked = orders.filter((o) => o.status === "paid");
   if (marked.length) {
@@ -587,8 +592,7 @@ export const setVenmoAccount = defineAction({
       .trim()
       .regex(
         /^@[A-Za-z0-9_-]{5,30}$/,
-        // Placeholder copy, not yet worded by the designer.
-        "Enter the Venmo account, starting with @.",
+        "Enter a Venmo username, like @apo-sdsu: 5 to 30 letters, numbers, - or _ after the @.",
       )
       .nullable(),
   }),

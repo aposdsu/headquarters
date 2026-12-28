@@ -124,8 +124,7 @@ export function useLinkCheck<R extends { status: string }>({
         toast.error(BLOCKED);
       }
     } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Google's file picker didn't open. Try again.");
+      toast.error("Couldn't open Google's file picker. Try again.");
     } finally {
       setOpening(false);
     }
@@ -386,10 +385,9 @@ export function LinkFailure({
 }) {
   const words: [string, string] | undefined =
     result.status === "wrong-account"
-      ? // Placeholder copy, not yet worded by the designer.
-        [
-          "That isn't one of your position accounts.",
-          `Choose the file again signed in as ${result.accounts?.join(" or ")}.`,
+      ? [
+          "That file was chosen with a Google account that isn't yours.",
+          `Choose it again, signed in as ${result.accounts?.join(" or ")}.`,
         ]
       : (more[result.status] ?? FAILURES[result.status]);
   return words ? (

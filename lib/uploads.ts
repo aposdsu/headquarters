@@ -37,13 +37,12 @@ const choose = (imagesOnly: boolean) =>
   imagesOnly ? "Choose a PNG or JPG." : "Choose a PNG, JPG or PDF.";
 
 export const wrongKind = (imagesOnly = false) =>
-  `HQ can't use this kind of file. ${choose(imagesOnly)}`;
+  `The app can't use this kind of file. ${choose(imagesOnly)}`;
 
 /**
  * Why a file of this type and size can't be uploaded, in words for the
  * member, or null when it can. Images are checked after they're made small.
- * Names PDFs and videos so the member knows which rule it was (the wording
- * for a PDF is placeholder copy, not yet worded by the designer).
+ * Names PDFs and videos so the member knows which rule it was.
  */
 export function refusal(
   type: string,
@@ -53,7 +52,7 @@ export function refusal(
 ): string | null {
   const mb = (bytes: number) => `${bytes / MB} MB`;
   if (type.startsWith("video/")) {
-    return `HQ can't use videos. ${choose(imagesOnly)}`;
+    return `The app can't use videos. ${choose(imagesOnly)}`;
   }
   if (isImageType(type)) {
     return size > settings.imageCapBytes
