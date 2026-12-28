@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
+import { nextBackupAt } from "../../server/backups.ts";
 import { getDb } from "../../server/db/index.ts";
 import { checkAccessibility, expect } from "../support/test";
 import {
@@ -12,6 +13,7 @@ import {
   setJobCalls,
   test,
 } from "./system-page-helpers";
+import { TZ } from "./announcements-helpers";
 import { click, control, isPhone, shot } from "./shell-helpers";
 
 // The System page at /system, for the system admin alone: what's wrong first,
@@ -23,7 +25,9 @@ import { click, control, isPhone, shot } from "./shell-helpers";
 // Assumptions the build must meet:
 // - The page's h1 is "System". Under it, one line says "Checked at 9:41 AM." and
 //   then "Last backup 6 hours ago." (Before the first backup it says "No backup
-//   yet: the first one runs tonight at 3:00 AM." in place of the second part;
+//   yet: the first one runs tonight at <time>." in place, where <time> is the backup
+//   schedule (server/backups.ts, kept equal to the workflow) in the chapter's time zone,
+//   so 3:17 AM in summer and 2:17 AM in winter, not a fixed 3:00 AM; in place of the second part;
 //   while a backup is overdue it leaves that part out, since the problem
 //   says it.) A "Refresh" button sits in the header (an icon button with the
 //   same name on phones).
@@ -53,6 +57,16 @@ const box = (page: Page, title: string) =>
 
 /** The "Checked at 9:41 AM. ..." line under the title. */
 const checkLine = (page: Page) => page.getByText(/^Checked at \d{1,2}:\d\d [AP]M\./);
+
+/** The next scheduled backup's time of day in the chapter's zone, as "3:17 AM". */
+const firstBackupTime = () =>
+  new Intl.DateTimeFormat("en-US", {
+    timeZone: TZ,
+    hour: "numeric",
+    minute: "2-digit",
+  })
+    .format(nextBackupAt(new Date()))
+    .replace(/\s/g, " ");
 
 const refreshButton = (page: Page) =>
   page.getByRole("button", { name: "Refresh", exact: true });
@@ -346,7 +360,9 @@ test("Confirm a backup over 48 hours old is a problem the check line leaves out,
       ).first(),
     ).toBeVisible();
     await expect(
-      page.getByText(/No backup yet: the first one runs tonight at 3:00 AM\./),
+      page.getByText(
+        `No backup yet: the first one runs tonight at ${firstBackupTime()}.`,
+      ),
     ).toBeVisible();
     await expect(page.getByText("Backup overdue")).toHaveCount(0);
     await expect(page.getByText("Overdue", { exact: true })).toHaveCount(0);

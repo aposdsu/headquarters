@@ -10,7 +10,6 @@ import type { SwitchOnTerm } from "@/server/term-start";
 import type { BoardSwitch } from "./board-data";
 import { WORD, changesCount, people, saveLabel } from "./board-words";
 import type { Draft } from "./drafts";
-import { NotSavedLine } from "./feature-details";
 import { TermsBox } from "./term-rows";
 import {
   questionWords,
@@ -163,7 +162,7 @@ export function SaveQuestion({
                 </Flash>
                 <p>
                   <strong className="font-semibold">{p.s.label}</strong>
-                  <NotSavedLine s={p.s} draft={p.draft} />
+                  {`: ${side(p.s.state, p.savedReach)} to ${side(p.draft.state, p.draftReach)}`}
                 </p>
               </div>
             ))}
@@ -271,36 +270,32 @@ export function NothingSaved({
   );
 }
 
-/** "Cancel these 2 changes?" */
+/** Cancel asks what leaving the page asks, since both lose the same changes. */
 export function CancelQuestion({
   open,
   count,
-  onCancel,
+  onDiscard,
   onClose,
 }: {
   open: boolean;
   count: number;
-  onCancel: () => void;
+  onDiscard: () => void;
   onClose: () => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       {open && (
         <DialogContent
-          title={
-            count === 1
-              ? "Cancel this change?"
-              : `Cancel these ${count} changes?`
-          }
-          description="Every feature goes back to who sees it now."
+          title={DISCARD.title}
+          description={lostWords(count)}
           changed={false}
           footer={
             <>
               <DialogClose asChild>
                 <Button>Keep editing</Button>
               </DialogClose>
-              <Button variant="danger" onClick={onCancel}>
-                Cancel changes
+              <Button variant="danger" onClick={onDiscard}>
+                {DISCARD.button}
               </Button>
             </>
           }
@@ -309,3 +304,12 @@ export function CancelQuestion({
     </Dialog>
   );
 }
+
+export const DISCARD = {
+  title: "Discard your changes?",
+  button: "Discard",
+} as const;
+
+/** "2 changes to feature switches will be lost." */
+export const lostWords = (n: number) =>
+  `${changesCount(n)} to feature switches will be lost.`;

@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock, X } from "lucide-react";
+import { Clock } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { MemberPicker } from "@/components/member-picker";
 import { Button } from "@/components/ui/button";
@@ -14,26 +14,30 @@ import type { SwitchState } from "@/server/features/store";
 import type { Change, Choice } from "@/server/features/switches";
 import { MutedRow } from "../../(shell)/groups/parts";
 import type { Board, BoardSwitch } from "./board-data";
-import { fromTo, people } from "./board-words";
+import { people } from "./board-words";
 import type { Draft } from "./drafts";
 
-// A feature's details: who sees it, choosing some people, and its history.
+// A feature's details: who has it, choosing some people, and its history.
 // In the summary column on desktop, and on the feature's own page on tablets
-// and phones.
+// and phones. Several ticked features get the same three choices.
 
-const STATES = [
+export const STATES = [
   {
     value: "off",
     label: "Off",
-    detail: "Nobody sees it. Its pages answer “Page not found.”",
+    detail:
+      "Nobody has it. Its pages say “Page not found”. Nothing in it is deleted.",
   },
   {
     value: "some",
     label: "Some people",
-    detail:
-      "Only the people and groups you choose. Use it to try a feature first.",
+    detail: "Only the people and groups you choose, to try it first.",
   },
-  { value: "everyone", label: "Everyone", detail: "Every member sees it." },
+  {
+    value: "everyone",
+    label: "Everyone",
+    detail: "Every member whose permissions allow it.",
+  },
 ] as const;
 
 export const NOBODY =
@@ -48,27 +52,6 @@ export function reachOf(choices: Choice[], chosen: string[]): Set<string> {
   );
 }
 
-/** The red dot, "Not saved" and what it's changing from and to. */
-export function NotSavedLine({
-  s,
-  draft,
-  className,
-}: {
-  s: BoardSwitch;
-  draft: Draft;
-  className?: string;
-}) {
-  return (
-    <span className={cn("flex items-center gap-1.5", TYPE.small, className)}>
-      <span aria-hidden className="size-2 shrink-0 rounded-full bg-danger-fg" />
-      <span>
-        <span className="font-semibold text-danger-fg">Not saved</span>
-        <span className="text-fg-muted">{` · ${fromTo(s, draft)}`}</span>
-      </span>
-    </span>
-  );
-}
-
 /** "Not ready:" and the code's reason. */
 export function NotReadyLine({ reason }: { reason: string }) {
   return (
@@ -79,45 +62,40 @@ export function NotReadyLine({ reason }: { reason: string }) {
   );
 }
 
-/** Off, Some people and Everyone, with the people chooser under Some people. */
-export function WhoSeesIt({
-  s,
-  draft,
-  onChange,
-  board,
+/** "Visibility": Off, Some people and Everyone, with what's under Some people while it's picked. */
+export function Visibility({
+  value,
+  locked,
+  onPick,
+  under,
 }: {
-  s: BoardSwitch;
-  draft: Draft;
-  onChange: (draft: Draft) => void;
-  board: Pick<Board, "choices" | "names">;
+  /** What's picked, or nothing when the features differ. */
+  value: SwitchState | null;
+  locked?: (state: SwitchState) => boolean;
+  onPick: (state: SwitchState) => void;
+  under?: ReactNode;
 }) {
   const name = useId();
-  const errorId = useId();
-  const items = board.choices.map((c) => ({ ...c, id: key(c) }));
-  // A choice since deleted is no longer offered, so it drops out here.
-  const chosen = draft.chosen.filter((id) => items.some((i) => i.id === id));
-  const reached = reachOf(board.choices, chosen);
-  const pick = (state: SwitchState) => onChange({ ...draft, state });
   return (
     <fieldset>
-      <legend className={cn("mb-1", TYPE.label)}>Who sees it</legend>
+      <legend className={cn("mb-1", TYPE.label)}>Visibility</legend>
       {STATES.map((o) => {
-        const locked = s.notReady !== null && o.value !== "off";
+        const off = locked?.(o.value) ?? false;
         return (
           <div key={o.value}>
             <label
               className={cn(
                 "flex min-h-11 cursor-pointer items-start gap-2 py-1 lg:min-h-8",
-                locked && "cursor-not-allowed opacity-50",
+                off && "cursor-not-allowed opacity-50",
               )}
             >
               <input
                 type="radio"
                 name={name}
                 value={o.value}
-                checked={draft.state === o.value}
-                disabled={locked}
-                onChange={() => pick(o.value)}
+                checked={value === o.value}
+                disabled={off}
+                onChange={() => onPick(o.value)}
                 className="mt-1 size-4 shrink-0 accent-accent-emphasis"
               />
               <span>
@@ -127,29 +105,82 @@ export function WhoSeesIt({
                 </span>
               </span>
             </label>
-            {o.value === "some" && draft.state === "some" && (
-              <div className="mb-2 ml-6">
-                <MemberPicker
-                  members={items}
-                  chosen={chosen}
-                  onChange={(next) => onChange({ ...draft, chosen: next })}
-                  label="Add a person or group"
-                  placeholder="Add a person or group"
-                  title="Choose who sees it"
-                  describedBy={chosen.length ? undefined : errorId}
-                  error={chosen.length ? undefined : NOBODY}
-                />
-                {chosen.length === 0 ? (
-                  <FieldError id={errorId}>{NOBODY}</FieldError>
-                ) : (
-                  <Reach reached={reached} names={board.names} />
-                )}
-              </div>
+            {o.value === "some" && value === "some" && under && (
+              <div className="mb-2 ml-6">{under}</div>
             )}
           </div>
         );
       })}
     </fieldset>
+  );
+}
+
+/** The people chooser, with who it reaches or that nobody is chosen. */
+export function PeopleChooser({
+  chosen: wanted,
+  onChange,
+  board,
+  inDialog = false,
+}: {
+  chosen: string[];
+  onChange: (chosen: string[]) => void;
+  board: Pick<Board, "choices" | "names">;
+  inDialog?: boolean;
+}) {
+  const errorId = useId();
+  const items = board.choices.map((c) => ({ ...c, id: key(c) }));
+  // A choice since deleted is no longer offered, so it drops out here.
+  const chosen = wanted.filter((id) => items.some((i) => i.id === id));
+  return (
+    <>
+      <MemberPicker
+        members={items}
+        chosen={chosen}
+        onChange={onChange}
+        label="Add a person or group"
+        placeholder="Add a person or group"
+        title="Choose who sees it"
+        inDialog={inDialog}
+        describedBy={chosen.length ? undefined : errorId}
+        error={chosen.length ? undefined : NOBODY}
+      />
+      {chosen.length === 0 ? (
+        <FieldError id={errorId}>{NOBODY}</FieldError>
+      ) : (
+        <Reach reached={reachOf(board.choices, chosen)} names={board.names} />
+      )}
+    </>
+  );
+}
+
+/** One feature's Visibility, with the people chooser under Some people. */
+export function WhoSeesIt({
+  s,
+  draft,
+  onChange,
+  board,
+  inDialog,
+}: {
+  s: BoardSwitch;
+  draft: Draft;
+  onChange: (draft: Draft) => void;
+  board: Pick<Board, "choices" | "names">;
+  inDialog?: boolean;
+}) {
+  return (
+    <Visibility
+      value={draft.state}
+      locked={(state) => s.notReady !== null && state !== "off"}
+      onPick={(state) => onChange({ ...draft, state })}
+      under={
+        <PeopleChooser
+          chosen={draft.chosen}
+          onChange={(chosen) => onChange({ ...draft, chosen })}
+          board={board}
+          inDialog={inDialog}
+        />
+      }
+    />
   );
 }
 
@@ -177,7 +208,7 @@ function Reach({
       )}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
-          title="Who sees it"
+          title="Visibility"
           description={people(n)}
           footer={
             <DialogClose asChild>
@@ -200,7 +231,9 @@ function Reach({
   );
 }
 
-const PAGE = 10;
+// The last three, since the question is what changed lately; then ten more.
+const FIRST = 3;
+const MORE = 10;
 
 const said = ({ who, what }: Change) =>
   who.kind === "member"
@@ -213,7 +246,7 @@ const said = ({ who, what }: Change) =>
 
 /** Every saved change to one feature, newest first, ten rows at a time. */
 export function History({ changes }: { changes: Change[] }) {
-  const [shown, setShown] = useState(PAGE);
+  const [shown, setShown] = useState(FIRST);
   const total = changes.length;
   const left = total - Math.min(shown, total);
   return (
@@ -234,14 +267,14 @@ export function History({ changes }: { changes: Change[] }) {
           ))}
         </ul>
       </Section>
-      {total > PAGE && (
+      {total > FIRST && (
         <div className="mt-3 flex flex-col items-start gap-2">
           <span className={cn("text-fg-muted", TYPE.small)}>
             {left ? `${shown} of ${total}` : `That's all ${total}.`}
           </span>
           {left > 0 && (
-            <Button onClick={() => setShown(shown + PAGE)}>
-              {left > PAGE ? `Show ${PAGE} more` : `Show the last ${left}`}
+            <Button onClick={() => setShown(shown + MORE)}>
+              {left > MORE ? `Show ${MORE} more` : `Show the last ${left}`}
             </Button>
           )}
         </div>
@@ -293,38 +326,21 @@ export function Section({
 export function ChosenFeature({
   s,
   draft,
-  changed,
   onChange,
-  onClose,
   board,
 }: {
   s: BoardSwitch;
   draft: Draft;
-  changed: boolean;
   onChange: (draft: Draft) => void;
-  onClose: () => void;
   board: Pick<Board, "choices" | "names" | "changes">;
 }) {
   return (
     <>
-      <Section
-        title={s.label}
-        aside={
-          <Button
-            variant="invisible"
-            size="icon"
-            aria-label="Close, and show the totals"
-            onClick={onClose}
-          >
-            <X aria-hidden />
-          </Button>
-        }
-      >
+      <Section title={s.label}>
         <div className="flex flex-col gap-3 p-4">
           {s.everyoneSince && <ReadyFlash since={s.everyoneSince} />}
           <p className={cn("text-fg-muted", TYPE.small)}>{s.covers}</p>
           {s.notReady && <NotReadyLine reason={s.notReady} />}
-          {changed && <NotSavedLine s={s} draft={draft} />}
           <WhoSeesIt s={s} draft={draft} onChange={onChange} board={board} />
         </div>
       </Section>
@@ -333,6 +349,29 @@ export function ChosenFeature({
         changes={board.changes.filter((c) => c.name === s.name)}
       />
     </>
+  );
+}
+
+/** The column before anything is chosen: what to do here, and what each choice means. */
+export function ChooseAFeature() {
+  return (
+    <Section title="Choose a feature">
+      <p className={cn("px-4 pt-3 pb-2 text-fg-muted", TYPE.small)}>
+        Pick one from the list to change who has it and see its history. Tick
+        several to change them together.
+      </p>
+      <dl>
+        {STATES.map((o) => (
+          <div
+            key={o.value}
+            className="border-border-muted px-4 py-2 not-first:border-t"
+          >
+            <dt className="font-semibold">{o.label}</dt>
+            <dd className={cn("text-fg-muted", TYPE.small)}>{o.detail}</dd>
+          </div>
+        ))}
+      </dl>
+    </Section>
   );
 }
 

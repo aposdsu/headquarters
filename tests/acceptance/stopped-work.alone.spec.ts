@@ -298,9 +298,11 @@ test("Confirm while Gmail takes no more email admins read when HQ tries again, w
   await expect(
     page.getByRole("link", { name: `Emails paused until ${at}` }),
   ).toBeVisible();
-  const email = box(page, "Email");
-  await expect(email.getByText("Paused", { exact: true })).toBeVisible();
-  await expect(email).toContainText(`HQ tries again at ${at}`);
+  // There's no Email box. The one Limits box holds the paused meter.
+  await expect(box(page, "Email")).toHaveCount(0);
+  const limits = box(page, "Limits");
+  await expect(limits.getByText("Paused", { exact: true })).toBeVisible();
+  await expect(limits).toContainText(`The app tries again at ${at}`);
   await expect(page.getByText("HQ can't send email.")).toHaveCount(0);
   await shot(page, testInfo, "paused-system");
 

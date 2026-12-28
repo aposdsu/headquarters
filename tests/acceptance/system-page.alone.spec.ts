@@ -61,7 +61,11 @@ test("Confirm disconnected Google accounts show the system admin when access end
     ),
   ).toBeVisible();
   await expect(google.getByText("The system admin can fix it.")).toHaveCount(0);
-  await expect(google.getByText(/pnpm google-account/)).toHaveCount(0);
+  // The box holds the steps that fix it, so each disconnected account says them.
+  for (const account of ["sending", "calendar"])
+    await expect(
+      google.getByText(new RegExp(`run pnpm google-account ${account}\\.`)),
+    ).toBeVisible();
   await expect(google.getByRole("link")).toHaveCount(0);
   for (const name of [
     "Sending account disconnected",
