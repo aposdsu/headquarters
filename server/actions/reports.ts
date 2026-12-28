@@ -145,7 +145,7 @@ export const downloadProfilesToFix = defineAction({
 const progressFilters = z.object({
   search: z
     .string()
-    .max(200, "Use 200 characters or fewer in the search.")
+    .max(200, "Keep the search to 200 characters or fewer.")
     .optional(),
   show: z.enum(PROGRESS_SHOWS).optional(),
   accountTypeId: z.uuid().optional(),
@@ -359,8 +359,7 @@ const definitionShape = {
   term: z.union([z.enum(["current", "all"]), z.uuid()]),
   columns: z
     .array(z.string().max(64))
-    // Placeholder copy, not yet worded by the designer.
-    .min(1, "Choose at least one column.")
+    .min(1, "Add at least one column.")
     .max(100),
   filters: z.object({
     rows: z
@@ -370,7 +369,7 @@ const definitionShape = {
           condition: z.enum(CONDITION_KEYS),
           value: z
             .string()
-            .max(200, "Use 200 characters or fewer in a filter."),
+            .max(200, "Keep the filter to 200 characters or fewer."),
         }),
       )
       .max(20),
@@ -389,8 +388,7 @@ const reportName = z
   .string()
   .trim()
   .min(1, "Enter a name for the report.")
-  // Placeholder copy, not yet worded by the designer.
-  .max(100, "Use 100 characters or fewer.");
+  .max(100, "Keep the name to 100 characters or fewer.");
 
 /** Everything the viewer may see of one kind of thing in one term. */
 export const viewReportData = defineRead({

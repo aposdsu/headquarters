@@ -107,11 +107,11 @@ function Row({ r }: { r: ChapterRequirement }) {
       <span className="min-w-0 flex-1">
         <span className="block">{name}</span>
         <span className={cn("block tabular-nums", TYPE.small)}>
-          {/* Placeholder copy, not yet worded by the designer. Attendance is
+          {/* Attendance is
               only worked out for members who owe a percentage requirement, so
               a 0 here would say nobody came. */}
           {r.kind === "percentage"
-            ? "Nobody owes this yet"
+            ? "Nobody owes it yet"
             : `${totalFigure(r.kind, r.total)} this term`}
         </span>
       </span>

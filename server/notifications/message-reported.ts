@@ -87,7 +87,6 @@ export async function tellLookedAt(
 ): Promise<void> {
   const reporter = report.reporterMemberId;
   if (!reporter || !(await canBeTold(tx, reporter))) return;
-  // Placeholder copy for a group, not yet worded by the designer.
   const what = report.kind === "group" ? "group" : "message";
   await sendNotification(tx, {
     key: `report-looked-at:${report.id}`,

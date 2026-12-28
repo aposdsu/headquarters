@@ -46,8 +46,10 @@ export const effects: Partial<Record<NotificationAction, Effect>> = {
     const eventId = await offeredEvent(tx, notification.href);
     if (!eventId) return;
     if (!(await takeHeldSpot(tx, eventId, memberId, "notification"))) {
-      // Placeholder copy, not yet worded by the designer.
-      throw new InvalidInput("", "This spot isn't held for you anymore.");
+      throw new InvalidInput(
+        "",
+        "This spot isn't held for you anymore. Reload the page to see where you stand.",
+      );
     }
   },
   "decline-spot": async ({ tx, memberId, notification }) => {
@@ -55,8 +57,10 @@ export const effects: Partial<Record<NotificationAction, Effect>> = {
     if (!eventId) return;
     const { was } = await giveUpPlace(tx, eventId, memberId, "notification");
     if (was !== "held") {
-      // Placeholder copy, not yet worded by the designer.
-      throw new InvalidInput("", "No spot is held for you.");
+      throw new InvalidInput(
+        "",
+        "No spot is held for you. Reload the page to see where you stand.",
+      );
     }
   },
 };

@@ -368,7 +368,6 @@ function OpenBuilder({
             ? result.fieldErrors.name?.[0]
             : undefined;
         if (error && saving) setSaving({ ...saving, error });
-        // Placeholder copy, not yet worded by the designer.
         else toast.error("Couldn't save the report. Try again.");
       } catch {
         toast.error("Couldn't save the report. Try again.");
@@ -576,7 +575,7 @@ function OpenBuilder({
             variant="danger"
             action={<Button onClick={() => read(definition)}>Try again</Button>}
           >
-            HQ couldn&rsquo;t load this page. Check your connection and try
+            Couldn&rsquo;t load this report. Check your connection and try
             again.
           </Flash>
         </div>
@@ -625,8 +624,9 @@ function OpenBuilder({
               </Button>
             </div>
           ) : (
-            // Placeholder copy, not yet worded by the designer.
-            <p className="px-4 py-3 text-fg-muted">Nothing to report yet.</p>
+            <p className="px-4 py-3 text-fg-muted">
+              {`No ${SUBJECT_LABELS[subject].toLowerCase()} yet.`}
+            </p>
           )}
         </section>
       )}

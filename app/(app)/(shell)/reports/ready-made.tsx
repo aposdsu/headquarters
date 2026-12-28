@@ -13,13 +13,11 @@ export function ReadyMade({
   /** Also "Who owes what", for those who may see money. */
   money: boolean;
 }) {
-  // Descriptions other than the first are placeholder copy, not yet worded by
-  // the designer.
   const reports = [
     {
       href: "/reports/attendance",
       name: "Attendance across events",
-      about: "Who came to each event this term",
+      about: "Who came to each event this term.",
     },
     ...(money
       ? [

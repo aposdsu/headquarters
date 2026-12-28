@@ -168,9 +168,8 @@ function daysOf(
       time: [
         clockTime(m.at, timeZone),
         m.earlier.length > 0 && "Edited",
-        // Placeholder copy, not yet worded by the designer.
-        m.gone === "deleted" && "Deleted",
-        m.gone === "removed" && "Removed",
+        m.gone === "deleted" && "Deleted by sender",
+        m.gone === "removed" && "Removed from the chat",
       ]
         .filter(Boolean)
         .join(" · "),

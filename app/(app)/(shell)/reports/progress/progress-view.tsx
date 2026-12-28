@@ -421,7 +421,6 @@ export function ProgressView({
                 </button>
               </>
             ) : (
-              // Placeholder copy, not yet worded by the designer.
               "Nobody owes a requirement this term."
             )}
           </p>
