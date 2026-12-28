@@ -16,6 +16,6 @@ ALTER TABLE "system_admin_preferences" ADD CONSTRAINT "system_admin_preferences_
 CREATE INDEX "audit_log_actor_at_idx" ON "audit_log" USING btree ("actor_member_id","at");--> statement-breakpoint
 CREATE INDEX "audit_log_verb_at_idx" ON "audit_log" USING btree ("verb","at");--> statement-breakpoint
 CREATE INDEX "audit_log_record_type_at_idx" ON "audit_log" USING btree ("record_type","at");--> statement-breakpoint
-ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_verb" CHECK ("audit_log"."verb" is null or "audit_log"."verb" in ('added', 'changed', 'deleted', 'removed', 'reset', 'approved', 'downloaded'));--> statement-breakpoint
+ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_verb" CHECK ("audit_log"."verb" is null or "audit_log"."verb" in ('added', 'changed', 'deleted', 'removed', 'reset', 'approved', 'downloaded', 'sent'));--> statement-breakpoint
 ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_actor_role" CHECK ("audit_log"."actor_role" is null or "audit_log"."actor_role" in ('admin', 'member', 'system-admin', 'developer', 'hq'));--> statement-breakpoint
 ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_withheld_empty" CHECK (not "audit_log"."withheld" or ("audit_log"."before" is null and "audit_log"."after" is null));

@@ -1,5 +1,5 @@
 {
-  "id": "e0910b27-51bf-40df-b0c2-e104a7648ee2",
+  "id": "1a7281ce-7907-4dad-91ed-69fbec935002",
   "prevId": "dc4cacec-642a-4509-909f-c92ad6dc3a68",
   "version": "7",
   "dialect": "postgresql",
@@ -916,7 +916,7 @@
       "checkConstraints": {
         "audit_log_verb": {
           "name": "audit_log_verb",
-          "value": "\"audit_log\".\"verb\" is null or \"audit_log\".\"verb\" in ('added', 'changed', 'deleted', 'removed', 'reset', 'approved', 'downloaded')"
+          "value": "\"audit_log\".\"verb\" is null or \"audit_log\".\"verb\" in ('added', 'changed', 'deleted', 'removed', 'reset', 'approved', 'downloaded', 'sent')"
         },
         "audit_log_actor_role": {
           "name": "audit_log_actor_role",
