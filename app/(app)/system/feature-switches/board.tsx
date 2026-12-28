@@ -416,9 +416,15 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
     );
   }
 
-  // Pressing a feature opens it, and lets go of what was ticked.
+  // While anything is ticked, pressing a row ticks or unticks it, so what the
+  // column shows and what's ticked stay the same thing. Otherwise it opens the
+  // feature.
   function choose(event: MouseEvent, s: BoardSwitch) {
-    setTicked([]);
+    if (ticked.length) {
+      event.preventDefault();
+      tick([s.name], !ticked.includes(s.name));
+      return;
+    }
     setSkipped([]);
     if (!desktop) return;
     event.preventDefault();
@@ -560,6 +566,7 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
                         changed={Boolean(drafts[s.name])}
                         ticked={ticked.includes(s.name)}
                         open={desktop && !ticked.length && chosen === s.name}
+                        selecting={ticked.length > 0}
                         reach={
                           draftOf(s).state === "some"
                             ? reachOf(board.choices, draftOf(s).chosen).size
@@ -620,6 +627,7 @@ function Row({
   changed,
   ticked,
   open,
+  selecting,
   reach,
   onTick,
   onChoose,
@@ -629,6 +637,8 @@ function Row({
   changed: boolean;
   ticked: boolean;
   open: boolean;
+  /** Something is ticked, so pressing the row ticks it instead of opening it. */
+  selecting: boolean;
   reach?: number;
   onTick: (next: boolean) => void;
   onChoose: (event: MouseEvent) => void;
@@ -682,7 +692,9 @@ function Row({
         </span>
         <span className="hidden shrink-0 items-center gap-2 lg:flex">
           {status}
-          <ChevronRight aria-hidden className="size-4 text-fg-muted" />
+          {!selecting && (
+            <ChevronRight aria-hidden className="size-4 text-fg-muted" />
+          )}
         </span>
       </Link>
     </li>
