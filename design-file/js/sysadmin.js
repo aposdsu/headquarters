@@ -113,7 +113,7 @@
   /* ================= System ================= */
   function system(ctx, r) {
     var st = {}, keep = D.meters[0].items, p;
-    var own = rsOf('system'); for (var k0 in own) st[k0] = own[k0]; st.member = false; st.newCopy = fresh(); if (r.firstDay) { st.clean = true; st.firstDay = true; } // nothing stored yet, so no file lacks a record
+    var own = rsOf('system'); for (var k0 in own) st[k0] = own[k0]; st.newCopy = fresh(); if (r.firstDay) { st.clean = true; st.firstDay = true; } // nothing stored yet, so no file lacks a record
     // A new copy has used almost nothing: a few compute hours, no email or jobs today, storage near empty, no backup yet.
     if (fresh()) D.meters[0].items = [{ name: 'Database hours', state: 'ok', pct: 2, fig: '1.6 of 100 hours', note: 'Resets Apr 1', aria: 'Database hours, 1.6 of 100 used, within limit' }, { name: 'Data transfer', state: 'ok', pct: 0, fig: '0.02 of 5 GB', note: 'Resets Apr 1', aria: 'Data transfer, 0.02 of 5 GB used, within limit' }];
     // The numbers are read once, when the page opens: no timer, so it never wakes the database by itself.
@@ -181,7 +181,7 @@
       var items = a.waiting ? [['Make a new setup link…', 'sa:ov:slink:' + a.id], '-', ['Remove system admin…', 'sa:ov:sremove:' + a.id, true]] : [['Reset password and two-step sign-in…', 'sa:ov:sreset:' + a.id], '-', ['Remove system admin…', 'sa:ov:sremove:' + a.id, true]];
       var lead = a.first ? U.av(a, d ? 32 : 40) : U.av(null, d ? 32 : 40, { icon: 'mail' });
       return '<div class="row ad-row">' + lead + '<div class="row-main"><div class="row-title sam-rt"><span>' + esc(nm(a)) + '</span>' + labels + '</div>' + (a.first ? '<div class="row-meta">' + esc(a.email) + '</div>' : '') + '<div class="row-meta">' + esc(a.meta) + '</div></div>' +
-        // Your own row has no menu: your own password and two-step sign-in are in Settings › Your account.
+        // Your own row has no menu: your own password and two-step sign-in are in Your account, opened from your name.
         (you ? '' : menuAt(U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + nm(a), size: d ? 'md' : 'lg', act: open ? 'sa:ov:' : 'sa:ov:smenu:' + a.id }), 'More for ' + nm(a), items, open)) + '</div>';
     }).join('');
     var box = U.box({ head: '<h2 class="t-section">System admins</h2>' + U.counter(list.length), cls: 'ad-relbox' + (r.overlay === 'smenu' ? ' ad-open' : ''), body: rows +
@@ -239,7 +239,7 @@
         : U.field({ label: '6-digit code', hint: 'From your authenticator app.', inp: { live: true, id: 'sam-sudo', mono: true, aria: '6-digit code from your authenticator app', autocomplete: 'one-time-code', inputmode: 'numeric', state: err ? 'error' : 'focus', value: err === 'empty' ? '' : err === 'short' ? '482 9' : err ? '482 913' : '' }, err: err === 'empty' ? 'Enter the 6-digit code.' : err === 'short' ? 'Enter all 6 digits.' : err ? 'That code didn’t work. Try the newest code in your app.' : null });
       var body = '<p>System admins can change anything in the app, so this needs a code from your authenticator app first.</p><div style="margin-top:16px">' + field + '</div>' +
         '<p style="margin-top:8px"><a href="#" data-act="sa:sudobk">' + (bk ? 'Use your authenticator app instead' : 'Use a backup code instead') + '</a></p>' +
-        '<p class="t-small muted" style="margin-top:12px">You won’t be asked again for 15 minutes.' + (err === true ? ' You get 10 tries every 10 minutes.' : '') + '</p>';
+        '<p class="t-small muted" style="margin-top:12px">You won’t be asked again for 15 minutes.' + (err === true ? ' After 10 wrong codes in a row, every code is refused for 15 minutes, as at sign-in.' : '') + '</p>';
       var ok = U.btn('Confirm', { v: 'primary', size: bsz(ctx), act: 'sa:sudo' });
       return isP(ctx) ? SCR.sheet(ctx, { title: 'Confirm your identity', body: body, foot: ok + cancel, stack: true }) : SCR.dialog(ctx, { title: 'Confirm your identity', body: body, foot: cancel + ok });
     }
@@ -538,7 +538,7 @@
 
   /* ================= Settings ================= */
   var SETG = [['app', '', [['name', 'Name and logo', 'image', 'sam:set.name'], ['alerts', 'Alerts', 'bell', 'sam:set.alerts'], ['uploads', 'Uploads', 'upload', 'sam:set.uploads'], ['tsrules', 'Two-step sign-in', 'key-round', 'sam:set.tsrules'], ['messages', 'Messages', 'message-square', 'sam:set.messages']]]];
-  var SUM = { name: function () { return esc(APP()) + ((R().logo || (fresh() ? 'letter' : 'uploaded')) === 'uploaded' ? ' · your logo' : ' · the letter mark'); }, alerts: function () { return savedOf('messages') === 'off' ? '1 of 4 on' : '2 of 5 on'; }, uploads: 'Image quality and file size limits', tsrules: 'Only system admins', messages: 'No group size limit, 5 GB of storage' };
+  var SUM = { name: function () { return esc(APP()) + ((R().logo || (fresh() ? 'letter' : 'uploaded')) === 'uploaded' ? ' · your logo' : ' · the letter mark'); }, alerts: 'System admins and 1 more', uploads: 'Documents up to 10 MB · Chapter files', tsrules: 'Only system admins', messages: 'No group size limit, 5 GB of storage' };
   // Messages has settings only while the feature is on for someone; until then there's nothing for them to change.
   function setItems(g) { return g[2].filter(function (it) { return it[0] !== 'messages' || savedOf('messages') !== 'off'; }); }
   function sub(cur) {
@@ -564,7 +564,6 @@
     var body = '<h1 class="t-page set-h1">Settings</h1>' + SETG.map(function (g) {
       return U.box({ body: setItems(g).map(function (it) { var s = SUM[it[0]]; return U.row({ lead: '<span class="set-ic">' + I(it[2], 16) + '</span>', title: it[1], meta: typeof s === 'function' ? s() : s, link: true, go: it[3] }); }).join('') });
     }).join('');
-    // The phone's bar holds five pages, so the audit log and Services are reached here as well as in the menu.
     return wrap(ctx, { width: 'form', body: body }, 'sam:settings');
   }
   function account(ctx, r) {
@@ -933,7 +932,7 @@
     '.app-ui .sam-ppl{margin:8px 0 0 28px;display:flex;flex-direction:column;gap:8px}',
     '.app-ui .sam-list{margin:8px 0 0 20px;display:flex;flex-direction:column;gap:4px}.app-ui .sam-q2{margin-top:16px;padding-top:16px;border-top:1px solid var(--border-default)}',
     '.app-ui.sz-desktop .sam-sum .sum-side{position:sticky;top:0;max-height:calc(100cqh - 32px);overflow-y:auto;scrollbar-width:thin}.app-ui .sam-sum .sum-side>*{flex:none}.vw-device .main:has(.sam-sum){container-type:size}.app-ui .sam-fbox .field{margin-top:12px}.app-ui .sam-fbox .sam-ppl{margin-left:0}',
-    '.app-ui .dialog.sam-wide{width:560px}.app-ui.sam-hasbar .toast-slot{bottom:82px!important}',
+    '.app-ui .dialog.sam-wide{width:560px}.app-ui.sz-desktop.sam-hasbar .toast-slot{bottom:77px!important}',
     '.app-ui .sam-2col{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}.app-ui .sam-2col .field{margin-top:0}.app-ui.sz-phone .sam-2col,.app-ui .auth .sam-2col{grid-template-columns:1fr}.app-ui.sz-phone .sam-2col .field+.field,.app-ui .auth .sam-2col .field+.field{margin-top:16px}',
     '.app-ui .sam-pvs{display:grid;grid-template-columns:1fr 1fr;gap:12px}.app-ui.sz-phone .sam-pvs{grid-template-columns:1fr}',
     '.app-ui .sam-pv{border:1px solid var(--border-default);border-radius:6px;padding:12px;background:var(--canvas);color:var(--fg-default)}.app-ui .sam-pvl{margin-bottom:8px}',
