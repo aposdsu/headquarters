@@ -409,7 +409,7 @@ function bashPath() {
 const slashes = (p: string) => p.replaceAll("\\", "/");
 
 type Scenario = {
-  part?: "load" | "limits";
+  part?: "load" | "limits" | "connections";
   loadFails?: boolean;
   deployFails?: boolean;
   /** The deploy that deletes the objects' data fails. */
@@ -670,7 +670,7 @@ describe("The messages load test's workflow", () => {
   let passing: Run;
   const clean = () => (passing ??= play());
 
-  it("Confirm the load test is started only by hand, choosing the load or the limits part", () => {
+  it("Confirm the load test is started only by hand, choosing the load, limits or connections part", () => {
     const { head } = workflow();
     const on = block(head, "on", 0);
     expect(on, "it says when it runs").toBeDefined();
@@ -683,7 +683,7 @@ describe("The messages load test's workflow", () => {
     const options =
       part.match(/options:\s*\[([^\]]*)\]/)?.[1].split(",") ??
       [...part.matchAll(/^ {10}- (.+)$/gm)].map((m) => m[1]);
-    expect(options.map(unquote)).toEqual(["load", "limits"]);
+    expect(options.map(unquote)).toEqual(["load", "limits", "connections"]);
   });
 
   it("Confirm the load test runs only on main, in the environment that holds the live messages settings", () => {
@@ -816,6 +816,23 @@ describe("The messages load test's workflow", () => {
     const given = [...call!.args, ...Object.values(call!.env)];
     expect(given.some((value) => /(^|=)limits$/.test(value))).toBe(true);
     expectRemoved(run);
+  }, 120_000);
+
+  it("Confirm the connections part is passed to the script, and the typed phrase reaches it only through the environment", () => {
+    const run = play({ part: "connections" });
+    const call = run.calls.find((c) => c.kind === "load");
+    expect(call, `the script ran${run.output}`).toBeDefined();
+    const given = [...call!.args, ...Object.values(call!.env)];
+    expect(given.some((value) => /(^|=)connections$/.test(value))).toBe(true);
+    expectRemoved(run);
+    const running = steps(theJob()).find((s) => /--part/.test(s.run ?? ""));
+    expect(running, "a step runs the script").toBeDefined();
+    expect(running!.run, "the phrase isn't written into the script").not.toMatch(
+      /\$\{\{\s*inputs\.confirm/,
+    );
+    expect(Object.values(running!.env).join("\n")).toMatch(
+      /\$\{\{\s*inputs\.confirm\s*\}\}/,
+    );
   }, 120_000);
 
   it("Confirm each run makes a new random secret, hides it from the log and gives it to the Worker and the script", () => {
@@ -977,4 +994,99 @@ describe("The throwaway Worker's settings", () => {
     expect(scripts.load, "the service has a load script").toBeDefined();
     expect(scripts.load).not.toMatch(/--remote|wrangler\s+(deploy|delete)/);
   });
+});
+
+describe("The connections part of the load test", () => {
+  const guards = async () =>
+    (await import(
+      /* @vite-ignore */ pathToFileURL(at(`${LOAD_DIR}/guards.ts`)).href
+    )) as {
+      LIMITS_PHRASE: string;
+      CONNECTIONS_PHRASE: string;
+      refusal(what: {
+        part: "load" | "limits" | "connections";
+        address?: string;
+        confirm?: string;
+      }): string | null;
+    };
+  const COPY = "https://app-messages-load-test.made-up.workers.dev";
+
+  it("Confirm the connections part needs the throwaway copy's address and its own typed phrase", async () => {
+    const { refusal, CONNECTIONS_PHRASE, LIMITS_PHRASE } = await guards();
+    expect(CONNECTIONS_PHRASE).toBeTruthy();
+    expect(CONNECTIONS_PHRASE).not.toBe(LIMITS_PHRASE);
+    const part = "connections" as const;
+    expect(
+      refusal({ part, confirm: CONNECTIONS_PHRASE }),
+      "no address: nothing on this computer has a daily allowance",
+    ).toMatch(/--address/);
+    expect(refusal({ part, address: COPY }), "no phrase").toContain(
+      CONNECTIONS_PHRASE,
+    );
+    expect(
+      refusal({ part, address: COPY, confirm: "yes" }),
+      "wrong phrase",
+    ).toContain(CONNECTIONS_PHRASE);
+    expect(
+      refusal({ part, address: COPY, confirm: LIMITS_PHRASE }),
+      "the other part's phrase",
+    ).toContain(CONNECTIONS_PHRASE);
+    expect(
+      refusal({
+        part,
+        address: "https://app-messages.made-up.workers.dev",
+        confirm: CONNECTIONS_PHRASE,
+      }),
+      "not the throwaway copy",
+    ).toMatch(/throwaway/);
+    expect(
+      refusal({ part, address: COPY, confirm: CONNECTIONS_PHRASE }),
+    ).toBeNull();
+  });
+
+  it("Confirm the connections part sends more than 100,000 small messages unless told otherwise", async () => {
+    const source = await import(
+      /* @vite-ignore */ pathToFileURL(at(`${LOAD_DIR}/connections.ts`)).href
+    );
+    expect(source.DEFAULT_MESSAGES).toBeGreaterThan(100_000);
+    expect(source.CONNECTIONS).toBe(100);
+    expect(read(`${LOAD_DIR}/run.ts`)).toMatch(/--messages/);
+  });
+
+  it("Confirm the connections part prints how many were answered, how many reached the object, the rows written and whether calls still answer, without burning rows", () => {
+    const report = path.join(tempDir(), "report.md");
+    const run = spawnSync(
+      process.execPath,
+      [
+        "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
+        "load/run.ts",
+        ...["--part", "connections", "--messages", "1000"],
+        ...["--report", report],
+      ],
+      {
+        cwd: at(SERVICE_DIR),
+        encoding: "utf8",
+        timeout: 240_000,
+        env: { ...process.env, CI: "true" },
+      },
+    );
+    const said = `${run.stdout}\n${run.stderr}`;
+    expect(said).not.toMatch(/Writing stopped after/);
+    expect(said, `it ran on this computer\n${said}`).toMatch(
+      /\b\d+ (small )?messages? (were )?answered|\b\d+ were answered/,
+    );
+    const number = (pattern: RegExp) => {
+      const found = said.match(pattern);
+      expect(found, `${pattern}\n${said}`).not.toBeNull();
+      return Number(found![1]);
+    };
+    expect(number(/(\d+) were answered/)).toBe(1000);
+    expect(number(/(\d+) reached the object/)).toBe(1000);
+    // Joining the chat writes some rows. A small message writes none, so the
+    // total stays far under the 150,000 a burn writes.
+    expect(number(/Rows written: (\d+)/)).toBeLessThan(5_000);
+    expect(said).toMatch(/Calls still answer afterwards: yes/);
+    expect(readFileSync(report, "utf8")).toMatch(/reached the object/);
+    expect(run.status).toBe(0);
+  }, 300_000);
 });
