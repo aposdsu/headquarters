@@ -687,7 +687,9 @@ function Form({ data, draft }: Props) {
                 (["group", "position", "member"] as const).flatMap((k) =>
                   chosen
                     .map((id) => data.pickable.find((p) => p.id === id))
-                    .filter((p) => (p?.kind ?? "member") === k)
+                    .filter(
+                      (p) => p !== undefined && (p.kind ?? "member") === k,
+                    )
                     .map((p) => p!.name),
                 ),
               )
