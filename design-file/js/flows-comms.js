@@ -163,7 +163,7 @@
         { label: 'Nothing there', from: 'fc', act: 'The page answers 404', steps: [
           st('files-manage', { overlay: 'add', afm: 'link', afl: 'missing', afurl: 'https://www.dropbox.com/s/404/agenda.pdf' }, 'That page doesn’t exist.', 'Check the link, or ask whoever sent it for a new one.')] },
         { label: 'No answer', from: 'fc', act: 'The site doesn’t answer', steps: [
-          st('files-manage', { overlay: 'add', afm: 'link', afl: 'unreach', afurl: 'https://chapter-files.unreachable.net/handbook' }, 'HQ couldn’t reach it.', 'Check the link and try again.')] },
+          st('files-manage', { overlay: 'add', afm: 'link', afl: 'unreach', afurl: 'https://chapter-files.unreachable.net/handbook' }, 'The app couldn’t reach it.', 'Check the link and try again.')] },
         { label: 'Not a link', from: 'fl', act: 'Types words, not an address', steps: [
           st('files-manage', { overlay: 'add', afm: 'link', afl: 'notlink', afurl: 'rush week schedule' }, 'That isn’t a link.', 'Paste a whole address, starting with https://.')] },
         { label: 'Already in the list', from: 'fc', act: 'Someone added it before', steps: [
@@ -184,7 +184,7 @@
 
     /* ---------- Shared files: uploading ---------- */
     { page: P, id: 'com-files-upload', title: 'Uploading a shared file', who: ['Officer with “manage shared files”'], ref: 'Layout › Shared files › Adding a file › Upload',
-      intro: 'Add file opens on Upload. HQ puts the file in HQ shared files, in the chapter’s Drive, where anyone with the link can open it. One file at a time, up to 50 MB.',
+      intro: 'Add file opens on Upload. The app puts the file in the chapter’s Drive, where anyone with the link can open it. One file at a time, up to 50 MB.',
       lanes: [
         { label: 'Uploading a file', steps: [
           st('files-manage', {}, 'Shared files', null, 'Taps <b>Add file</b>', 'Add file'),

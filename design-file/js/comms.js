@@ -409,7 +409,7 @@
     signin: ['It asks people to sign in.', 'Share it so anyone with the link can view, then paste it again.'],
     private: ['Only people given access can open it.', 'Turning on link sharing lets anyone with the link view it, in the chapter or not.'],
     missing: ['That page doesn’t exist.', 'Check the link, or ask whoever sent it for a new one.'],
-    unreach: ['HQ couldn’t reach it.', 'Check the link and try again.'],
+    unreach: ['The app couldn’t reach it.', 'Check the link and try again.'],
     notlink: ['That isn’t a link.', 'Paste a whole address, starting with https://.'],
     already: ['It’s already in shared files.', 'Added by Priya Raman on Mar 12, in Rush week. <a href="#" class="ul" data-act="rsm:files:overlay=preview|pv=f1|afl=|afurl=">Show it</a>']
   };
@@ -455,7 +455,7 @@
             : '<div class="pbar meter cm-upbar" role="progressbar" aria-label="Uploading ' + esc(file[1]) + '" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + pct + '%"></i></div><div class="t-small muted tnum" aria-live="polite">Uploading… ' + pct + '%</div>';
           body += '<div class="af-side">' + fileR + '<div style="margin-top:16px">' + status + '</div>' +
             (o.ev ? '' : '<div style="margin-top:16px">' + U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ.', inp: { value: 'Spring formal flyer' } }) + '</div>' +
-              '<p class="t-small muted" style="margin-top:16px">HQ keeps it in HQ shared files, in the chapter’s Drive, where anyone with the link can open it. Every member gets a notification.</p>') + '</div>';
+              '<p class="t-small muted" style="margin-top:16px">The app keeps it in the chapter’s Drive, where anyone with the link can open it. Every member gets a notification.</p>') + '</div>';
           primary = fbtn(ctx, 'Add file', { v: 'primary', act: 'af:add:' + r, disabled: !done, loading: u === 'adding', loadingText: 'Adding…' });
           busy = u === 'adding';
         }
@@ -842,7 +842,7 @@
     var again = 'fup:' + (ver ? 'ver' : ''), close = 'rsm:files:overlay=|up=|pct=';
     var PROB = {
       big: ['Spring_formal_flyer.pdf is 64 MB. Files can be up to 50 MB.', 'Choose another file', again],
-      kind: ['HQ takes PDFs, images, and Word, Excel and PowerPoint files.', 'Choose another file', again],
+      kind: ['The app takes PDFs, images, and Word, Excel and PowerPoint files.', 'Choose another file', again],
       stopped: ['The upload stopped. Try again.', 'Try again', 'fup:resume'],
       gdown: ['Google didn’t answer. Try again in a minute.', 'Try again', again],
       full: ['The chapter’s Google storage is full. Ask whoever manages the chapter’s Google Workspace to make room.', null, null],
@@ -863,7 +863,7 @@
         : '<div class="pbar meter cm-upbar" role="progressbar" aria-label="Uploading Spring_formal_flyer.pdf" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + pct + '%"></i></div><div class="t-small muted tnum" aria-live="polite">Uploading… ' + pct + '%</div>';
       body = fileR + '<div style="margin-top:16px">' + status + '</div>' +
         (ver ? '<p class="t-small muted" style="margin-top:16px">This replaces the file members see now. The old version stays in the file’s history in Google Drive for 30 days.</p>' : '<div style="margin-top:16px">' + U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ.', inp: { value: 'Spring formal flyer' } }) + '</div>' +
-          '<p class="t-small muted" style="margin-top:16px">HQ keeps it in HQ shared files, in the chapter’s Drive, where anyone with the link can open it. Every member gets a notification.</p>');
+          '<p class="t-small muted" style="margin-top:16px">The app keeps it in the chapter’s Drive, where anyone with the link can open it. Every member gets a notification.</p>');
       var addAct = ver ? 'seq:rs:files:up:adding~600~rsm:files:overlay=|up=|pct=|ver=false|uploaded=' + (st.uploaded === true ? 'true' : 'earlier') + '|newver=true|toast=Updated. The link stays the same.'
         : 'seq:rs:files:up:adding~600~rsm:files:overlay=|up=|pct=|uploaded=true|toast=Added Spring formal flyer. Members will be notified.';
       var primary = fbtn(ctx, ver ? 'Update file' : 'Add file', { v: 'primary', act: addAct, disabled: !done, loading: u === 'adding', loadingText: ver ? 'Updating…' : 'Adding…' });
@@ -914,18 +914,18 @@
   }
   function overlayFor(ctx, st) {
     switch (st.overlay) {
-      case 'add': return addFileDialog(ctx, st, { r: 'files', drive: (st.role || 'manager') === 'manager' || st.role === 'multi', multi: st.role === 'multi', file: ['pdf', 'Spring_formal_flyer.pdf', 'PDF · 2.4 MB'], big: [['pdf', 'Spring_formal_flyer.pdf', 'PDF · 64 MB'], 'Spring_formal_flyer.pdf is 64 MB. Files can be up to 50 MB.'], kind: [['other', 'Spring_formal_flyer.key', 'File · 3.1 MB'], 'HQ takes PDFs, images, and Word, Excel and PowerPoint files.'] });
+      case 'add': return addFileDialog(ctx, st, { r: 'files', drive: (st.role || 'manager') === 'manager' || st.role === 'multi', multi: st.role === 'multi', file: ['pdf', 'Spring_formal_flyer.pdf', 'PDF · 2.4 MB'], big: [['pdf', 'Spring_formal_flyer.pdf', 'PDF · 64 MB'], 'Spring_formal_flyer.pdf is 64 MB. Files can be up to 50 MB.'], kind: [['other', 'Spring_formal_flyer.key', 'File · 3.1 MB'], 'The app takes PDFs, images, and Word, Excel and PowerPoint files.'] });
       case 'preview': return previewDialog(ctx, st, !!st.manage); // Shared files' preview has no "…" (Kingsley, 2026-12-09)
       case 'move': return moveDialog(ctx, st);
       case 'newfolder': return newFolderDialog(ctx, st);
       case 'renamef': case 'removef': return folderDialogs(ctx, st);
       case 'upload': return uploadDialog(ctx, st);
       case 'renameup': return renameDialog(ctx, st, 'Spring formal flyer', 'Spring_formal_flyer.pdf');
-      case 'removeup': return confirm(ctx, { title: 'Remove Spring formal flyer?', text: 'Members won’t see it in HQ anymore. It stays in the chapter’s Drive, where anyone with its link can still open it. Nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|uploaded=false|newver=false|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
+      case 'removeup': return confirm(ctx, { title: 'Remove Spring formal flyer?', text: 'Members won’t see it in the app anymore. It stays in the chapter’s Drive, where anyone with its link can still open it. Nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|uploaded=false|newver=false|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
       case 'rename': return renameDialog(ctx, st, st.rnName || 'Rush week schedule', st.rnName ? st.rnDrive || null : 'Rush_schedule_FINAL_v3'); // rnName: another file's (the QA page's Edge case)
       case 'renamelink': return renameDialog(ctx, st, 'Service project ideas', null); // a link has no name in Drive
-      case 'remove': return confirm(ctx, { title: 'Remove Rush week schedule?', text: 'Members won’t see it in HQ anymore. It stays in Google Drive, where anyone with its link can still open it. Nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
-      case 'removelink': return confirm(ctx, { title: 'Remove Service project ideas?', text: 'Members won’t see it in HQ anymore. The page or file at the link isn’t changed, and nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
+      case 'remove': return confirm(ctx, { title: 'Remove Rush week schedule?', text: 'Members won’t see it in the app anymore. It stays in Google Drive, where anyone with its link can still open it. Nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
+      case 'removelink': return confirm(ctx, { title: 'Remove Service project ideas?', text: 'Members won’t see it in the app anymore. The page or file at the link isn’t changed, and nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
       case 'filter': return ctx.size === 'phone' ? filterSheet(ctx, st, !!st.manage) : '';
       case 'sort': return ctx.size === 'phone' ? sortMenu(ctx) : '';
     }

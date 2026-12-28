@@ -218,7 +218,7 @@ const isInHq = (same: SameName | null) =>
 
 const SAME_NAME: Record<SameName, string> = {
   "in-hq":
-    "Same name as someone already in HQ. Check they aren't the same person.",
+    "Same name as someone already in the app. Check they aren't the same person.",
   deleted:
     "Same name as someone whose account was deleted. Check they aren't the same person.",
   "in-file": "Same name as another row. Check they aren't the same person.",
@@ -579,7 +579,10 @@ export const importPeople = defineAction({
         : results[i] !== "existing" && r.wouldImport,
     );
     if (changed) {
-      throw new InvalidInput("changed", "HQ changed since the preview.");
+      throw new InvalidInput(
+        "changed",
+        "The members in the app changed since the preview.",
+      );
     }
     const people = rows.flatMap((row, i) =>
       importable(results[i]) ? [{ ...row, ...row.name! }] : [],
@@ -805,7 +808,7 @@ export const importPeople = defineAction({
           recordId: input.id,
           recordName: [
             `${result.imported} ${result.imported === 1 ? "person" : "people"}`,
-            ...(result.updated ? [`${result.updated} already in HQ`] : []),
+            ...(result.updated ? [`${result.updated} already in the app`] : []),
           ].join(", "),
         },
 });
@@ -846,7 +849,7 @@ async function exportReader(db: Database) {
       const dropped: string[] = [];
       const keep = <T>(label: string, raw: string, value: T | null) => {
         if (raw && value === null) {
-          dropped.push(`${label} “${raw}” can't be used, so it wasn't imported.`);
+          dropped.push(`${label} “${raw}” can't be used, so it wasn't brought across.`);
         }
         return value;
       };
@@ -887,7 +890,7 @@ async function exportReader(db: Database) {
         if (!raw || !field) continue;
         if (key === "graduation-class" && !terms.has(squash(raw))) {
           dropped.push(
-            `Graduation class “${raw}” isn't one of the chapter's terms, so it wasn't imported.`,
+            `Graduation class “${raw}” isn't one of the chapter's terms, so it wasn't brought across.`,
           );
           continue;
         }

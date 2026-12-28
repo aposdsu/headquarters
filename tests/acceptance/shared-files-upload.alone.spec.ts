@@ -152,7 +152,7 @@ test("Confirm a PDF an officer uploads goes straight from the browser to Google 
     ).toBeVisible();
     await expect(
       dialog.getByText(
-        "HQ keeps it in HQ shared files, in the chapter's Drive, where anyone with the link can open it. Every member gets a notification.",
+        "The app keeps it in the chapter's Drive, where anyone with the link can open it. Every member gets a notification.",
       ),
     ).toBeVisible();
     await addIsOff(dialog);
@@ -286,7 +286,7 @@ test("Confirm a file over 50 MB, or of a kind HQ doesn't take, is refused as soo
   });
   await expect(
     dialog.getByText(
-      "HQ takes PDFs, images, and Word, Excel and PowerPoint files.",
+      "The app takes PDFs, images, and Word, Excel and PowerPoint files.",
     ),
   ).toBeVisible();
   await expect(dialog.getByText(/is 64 MB/)).toHaveCount(0);
@@ -770,7 +770,7 @@ test("Confirm Cancel after a new version has finished uploading, but before Upda
   expect(await rowNamed(name)).toEqual(row);
 });
 
-test("Confirm removing an uploaded file says it stays in HQ shared files in the chapter's Drive, and it does", async ({
+test("Confirm removing an uploaded file says it stays in the chapter's Drive, and it does", async ({
   context,
   page,
 }, testInfo) => {
@@ -795,7 +795,7 @@ test("Confirm removing an uploaded file says it stays in HQ shared files in the 
     .or(page.getByRole("alertdialog"))
     .filter({ hasText: `Remove ${name}?` });
   await expect(confirm).toContainText(
-    "The file stays in HQ shared files in the chapter's Drive",
+    "Members won't see it in the app anymore. It stays in the chapter's Drive, where anyone with its link can still open it. Nobody is notified.",
   );
   await shot(page, testInfo, "remove-uploaded-file");
   await click(confirm.getByRole("button", { name: "Remove file" }));
