@@ -10,7 +10,7 @@ import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
 import { checkNewPassword } from "@/lib/new-password";
 import { cn, within15s } from "@/lib/utils";
-import { FormButtons } from "../../../../(shell)/members/form-buttons";
+import { FormButtons } from "../../../(shell)/members/form-buttons";
 import { changePassword } from "../actions";
 
 // Change password: the current one, then the new one twice. Every other
@@ -25,7 +25,7 @@ const IDS = {
   password: "new-password",
   confirm: "confirm-password",
 };
-const BACK = "/system/settings/account";
+const BACK = "/system/account";
 const WRONG = "That's not your current password.";
 const TOO_MANY = "Too many tries. Try again in a few minutes.";
 

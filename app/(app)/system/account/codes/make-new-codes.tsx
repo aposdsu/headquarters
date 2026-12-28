@@ -6,7 +6,7 @@ import { CodeField } from "@/components/two-step";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { within15s } from "@/lib/utils";
-import { FormButtons } from "../../../../(shell)/members/form-buttons";
+import { FormButtons } from "../../../(shell)/members/form-buttons";
 import { newCodes } from "../actions";
 import { BOX, SaveNewCodes, TOO_MANY, useBackToAccount } from "../new-codes";
 

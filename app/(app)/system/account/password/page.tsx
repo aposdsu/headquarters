@@ -1,10 +1,15 @@
+import { Page } from "../../../_shell/page-frame";
 import { requestVisit, requireSystemPage } from "@/server/system-page-access";
 import { ChangePasswordForm } from "./change-password-form";
 
-// Settings › Your account › Change password.
+// Your account › Change password.
 export const instant = false;
 export default async function ChangePasswordPage() {
   await requireSystemPage();
   const { email } = await requestVisit();
-  return <ChangePasswordForm email={email ?? ""} />;
+  return (
+    <Page title="Change password" width="form">
+      <ChangePasswordForm email={email ?? ""} />
+    </Page>
+  );
 }

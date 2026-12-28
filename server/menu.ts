@@ -340,6 +340,8 @@ const OTHER_TOP_LEVEL: readonly Page[] = [
   { label: "Search", href: "/search" },
   { label: "Your profile", href: "/profile" },
   { label: "Settings", href: "/settings" },
+  // A system admin's own account, opened from their name.
+  { label: "Your account", href: "/system/account" },
   { label: "Menu", href: "/menu" },
   // Membership's tabs, whichever of them its menu entry opens.
   { label: "Membership", href: "/members/manage" },
@@ -353,6 +355,7 @@ const OTHER_TOP_LEVEL: readonly Page[] = [
  */
 const SETTINGS_FORMS: readonly Page[] = [
   { label: "Account", href: "/settings/account" },
+  { label: "Your account", href: "/system/account" },
   { label: "Account types", href: "/settings/chapter/account-types" },
   { label: "Calendars", href: "/settings/chapter/calendars" },
   // And pages below a page that is itself below Members, longest first.

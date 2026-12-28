@@ -3,6 +3,7 @@ import { formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { ownSignIn, systemSealKey } from "@/server/system-admin-account";
 import { requestVisit, requireSystemPage } from "@/server/system-page-access";
+import { Page } from "../../_shell/page-frame";
 import { SigningIn } from "./signing-in";
 import { YourName } from "./your-name";
 
@@ -18,21 +19,23 @@ export default async function YourAccountPage() {
     getChapterSettings(db),
   ]);
   return (
-    <div className="flex flex-col gap-4 lg:gap-6">
-      <YourName
-        saved={{ firstName: firstName ?? "", lastName: lastName ?? "" }}
-      />
-      {signIn && (
-        <SigningIn
-          email={signIn.email}
-          passwordChanged={
-            signIn.passwordChangedAt
-              ? `Changed ${formatChapterTime(signIn.passwordChangedAt, timeZone, "MMM d, yyyy")}`
-              : null
-          }
-          codesLeft={signIn.backupCodesLeft}
+    <Page title="Your account" width="form">
+      <div className="flex flex-col gap-4 lg:gap-6">
+        <YourName
+          saved={{ firstName: firstName ?? "", lastName: lastName ?? "" }}
         />
-      )}
-    </div>
+        {signIn && (
+          <SigningIn
+            email={signIn.email}
+            passwordChanged={
+              signIn.passwordChangedAt
+                ? `Changed ${formatChapterTime(signIn.passwordChangedAt, timeZone, "MMM d, yyyy")}`
+                : null
+            }
+            codesLeft={signIn.backupCodesLeft}
+          />
+        )}
+      </div>
+    </Page>
   );
 }

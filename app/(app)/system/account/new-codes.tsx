@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 // Your account's steps that end in new backup codes share this one: the
 // codes, shown once, and Done once they're saved.
 
-export const ACCOUNT = "/system/settings/account";
+export const ACCOUNT = "/system/account";
 export const BOX =
   "flex flex-col gap-4 rounded-md border border-border-default bg-canvas p-4";
 export const TOO_MANY = "Too many tries. Try again in a few minutes.";

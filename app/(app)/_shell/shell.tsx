@@ -821,7 +821,7 @@ function AccountGroup({
         {/* The system admin's own account is a page of their Settings. */}
         {systemAdmin && (
           <Link
-            href="/system/settings/account"
+            href="/system/account"
             className={item}
             onClick={onClose}
           >

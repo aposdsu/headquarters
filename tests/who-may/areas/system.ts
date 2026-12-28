@@ -263,17 +263,17 @@ export default {
         (answer as { error?: string } | null)?.error === "wrong",
     },
   ),
-  "/system/settings/account/actions.changePassword": ownSignIn(() => ({
+  "/system/account/actions.changePassword": ownSignIn(() => ({
     current: "not-the-password",
     password: "a-long-made-up-password",
   })),
-  "/system/settings/account/actions.startAgain": ownSignIn(() => ({
+  "/system/account/actions.startAgain": ownSignIn(() => ({
     password: "not-the-password",
   })),
-  "/system/settings/account/actions.finishAgain": ownSignIn(() => ({
+  "/system/account/actions.finishAgain": ownSignIn(() => ({
     code: "000000",
   })),
-  "/system/settings/account/actions.newCodes": ownSignIn(() => ({
+  "/system/account/actions.newCodes": ownSignIn(() => ({
     password: "not-the-password",
     code: "000000",
   })),

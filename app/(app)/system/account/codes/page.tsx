@@ -1,9 +1,14 @@
+import { Page } from "../../../_shell/page-frame";
 import { requireSystemPage } from "@/server/system-page-access";
 import { MakeNewCodes } from "./make-new-codes";
 
-// Settings › Your account › New backup codes.
+// Your account › New backup codes.
 export const instant = false;
 export default async function NewCodesPage() {
   await requireSystemPage();
-  return <MakeNewCodes />;
+  return (
+    <Page title="New backup codes" width="form">
+      <MakeNewCodes />
+    </Page>
+  );
 }

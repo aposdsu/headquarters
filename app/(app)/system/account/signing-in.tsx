@@ -27,7 +27,7 @@ export function SigningIn({
         id="signing-in"
         className="border-b border-border-default bg-canvas-subtle px-4 py-3 text-base leading-6 font-semibold"
       >
-        Signing in
+        Sign-in
       </h3>
       <ul>
         {/* Another system admin changes it, by removing and adding them. */}
@@ -38,7 +38,7 @@ export function SigningIn({
           line={passwordChanged ?? ""}
           action={{
             label: "Change password",
-            href: "/system/settings/account/password",
+            href: "/system/account/password",
           }}
         />
         {/* Always on for system admins, so there's no Turn off. */}
@@ -48,7 +48,7 @@ export function SigningIn({
           line="On, with an authenticator app"
           action={{
             label: "Set up again",
-            href: "/system/settings/account/two-step",
+            href: "/system/account/two-step",
           }}
         />
         <Row
@@ -57,7 +57,7 @@ export function SigningIn({
           line={`${codesLeft} of ${BACKUP_CODE_COUNT} left`}
           action={{
             label: "Get new codes",
-            href: "/system/settings/account/codes",
+            href: "/system/account/codes",
           }}
         />
       </ul>
