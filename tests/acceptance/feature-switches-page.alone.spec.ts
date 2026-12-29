@@ -48,13 +48,7 @@ import {
 } from "./feature-switches-page-helpers";
 import { back } from "./discard-helpers";
 import { tag } from "./roster-helpers";
-import {
-  click,
-  isPhone,
-  openMenu,
-  SEEDED,
-  shot,
-} from "./shell-helpers";
+import { click, isPhone, openMenu, SEEDED, shot } from "./shell-helpers";
 import { asSystemAdmin } from "./system-page-helpers";
 
 const LIST = "/system/feature-switches";
@@ -117,6 +111,30 @@ test("Confirm the list shows every feature on one page, in a box for each area, 
     );
   }
   await shot(page, testInfo, "switches-one-page");
+});
+
+test("Confirm a new copy with every feature off says so, and the flash tells the system admin to start with Invitations and Roles and grants so the first admin can join, then Members, Events and Requirements", async ({
+  page,
+  context,
+}, testInfo) => {
+  test.setTimeout(90_000);
+  await seedStates(() => "off");
+  await getDb().$client.query(
+    "delete from audit_log where record_type = 'feature-switch'",
+  );
+  await signInSwitchAdmin(context);
+  await page.goto(LIST);
+  await expectSwitchPage(page, "Feature switches");
+  const main = page.getByRole("main");
+  await expect(
+    main.getByText("Every feature is off in a new copy of the app."),
+  ).toBeVisible();
+  await expect(
+    main.getByText(
+      "Members see an almost empty app until you turn features on. Start with Invitations and Roles and grants, so the first admin can join, then Members, Events and Requirements.",
+    ),
+  ).toBeVisible();
+  await shot(page, testInfo, "switches-new-copy");
 });
 
 const MEANS = {
@@ -449,7 +467,9 @@ test.describe("a save that fails", () => {
       failed.getByRole("heading", { name: "Nothing was saved" }),
     ).toBeVisible();
     await expect(failed).toContainText("2 changes");
-    await expect(failed.getByRole("button", { name: "Try again" })).toBeVisible();
+    await expect(
+      failed.getByRole("button", { name: "Try again" }),
+    ).toBeVisible();
     expect(await storedState("audit-log")).toBe("off");
     expect(await storedState("notifications")).toBe("off");
     await click(failed.getByRole("button", { name: "Close" }));

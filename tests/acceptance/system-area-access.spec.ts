@@ -44,7 +44,10 @@ test("Confirm an admin, a former admin and a member get not found on every addre
       const res = await page.goto(path);
       expect(res?.status(), `person ${i} opening ${path}`).toBe(404);
       await expect(
-        page.getByRole("heading", { level: 1, name: /^(System|Feature switches)$/ }),
+        page.getByRole("heading", {
+          level: 1,
+          name: /^(System|Feature switches)$/,
+        }),
       ).toHaveCount(0);
     }
     await page.goto("/");
@@ -84,7 +87,9 @@ test("Confirm the system admin's menu lists System, Feature switches, Admins, Sy
       ).toEqual(["System", "Feature switches", "Settings"]);
       await click(page.getByRole("button", { name: "Open menu" }));
     }
-    const scope = phone ? page.getByRole("dialog").first() : page.locator("body");
+    const scope = phone
+      ? page.getByRole("dialog").first()
+      : page.locator("body");
     await expectMenuOrder(page, scope, [
       link("System"),
       link("Feature switches"),
@@ -94,7 +99,9 @@ test("Confirm the system admin's menu lists System, Feature switches, Admins, Sy
       link("Help"),
       [`${me.firstName} ${me.lastName}`, "link"],
     ]);
-    await expect(scope.getByText("System admin", { exact: true })).toHaveCount(0);
+    await expect(scope.getByText("System admin", { exact: true })).toHaveCount(
+      0,
+    );
     await shot(page, testInfo, "system-admin-menu-order");
   });
 });

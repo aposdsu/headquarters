@@ -11,7 +11,8 @@ import { systemAdminVisit } from "@/server/system-admin";
 export async function save(input: unknown) {
   const db = getDb();
   const visit = await systemAdminVisit(await headers(), db);
-  if (visit.status !== "ready") return { ok: false as const, error: "not-signed-in" as const };
+  if (visit.status !== "ready")
+    return { ok: false as const, error: "not-signed-in" as const };
   const result = await saveSwitchesFor(db, "system-admin", input, visit.name);
   if (result.ok) refresh();
   return result;

@@ -14,9 +14,8 @@ import { systemAdminVisit, type SystemAdminVisit } from "./system-admin.ts";
  * The request's system admin visit. Read once per page render (React's
  * per-request cache), however many of the layouts and the page ask.
  */
-export const requestVisit = cache(
-  async (): Promise<SystemAdminVisit> =>
-    systemAdminVisit(await headers(), getDb()),
+export const requestVisit = cache(async (): Promise<SystemAdminVisit> =>
+  systemAdminVisit(await headers(), getDb()),
 );
 
 /**

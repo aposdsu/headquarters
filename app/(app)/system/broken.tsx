@@ -430,8 +430,8 @@ export async function FailedJobsBox({
       </ul>
       {more > 0 && <LastRow>{`And ${count(more)} more.`}</LastRow>}
       <LastRow>
-        The app tries each one again every morning. One that goes through
-        leaves this list.
+        The app tries each one again every morning. One that goes through leaves
+        this list.
       </LastRow>
     </Box>
   );

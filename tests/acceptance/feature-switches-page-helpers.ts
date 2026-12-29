@@ -21,7 +21,11 @@ import { FEATURES } from "../../server/features/list.ts";
 import { expect, test as base } from "../support/test";
 import { makeMember, tag } from "./roster-helpers";
 import { click, isPhone } from "./shell-helpers";
-import { makeSystemAdmin, removeSystemAdminRow, signInSystemAdmin } from "./system-page-helpers";
+import {
+  makeSystemAdmin,
+  removeSystemAdminRow,
+  signInSystemAdmin,
+} from "./system-page-helpers";
 
 const SWITCH_LOCK = 40_000_140;
 // Shared with the other specs that add admins: some expect the seeded admin to
@@ -324,7 +328,9 @@ export async function bulk(page: Page, labels: string[], choice: Choice) {
     );
     await click(radio(page, choice));
     await click(
-      page.getByRole("dialog").getByRole("button", { name: "Done", exact: true }),
+      page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Done", exact: true }),
     );
   } else {
     await click(radio(page, choice));

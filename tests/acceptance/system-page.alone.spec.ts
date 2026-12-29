@@ -175,7 +175,10 @@ test("Confirm a device that turned push on with another key is counted in what n
 // The Get started box of a new copy: no admin yet, the app's name and logo not
 // set, and no other system admin than the one looking. Whether turning features
 // on is done depends on the feature switches, which the server reads once a
-// minute, so these tests count steps by how much they change.
+// minute, so these tests count steps by how much they change. The app these
+// run against has every feature on, so the invite step opens Admins; with
+// Invitations and Roles and grants off it opens Feature switches instead
+// (system-get-started.alone.switches-off.spec.ts).
 const STEPS = [
   {
     name: /Give the app its name and logo/,
@@ -183,14 +186,14 @@ const STEPS = [
     opens: /\/system\/settings/,
   },
   {
+    name: /Turn features on/,
+    line: "Start with Invitations and Roles and grants, so the first admin can join.",
+    opens: /\/system\/feature-switches$/,
+  },
+  {
     name: /Invite the first admin/,
     line: "An admin sets up the chapter: its terms, members and permissions.",
     opens: /\/system\/admins$/,
-  },
-  {
-    name: /Turn features on/,
-    line: null,
-    opens: /\/system\/feature-switches$/,
   },
   {
     name: /Add a second system admin/,
@@ -283,7 +286,7 @@ test("Confirm each Get started step done raises the count by one, a done step st
             before + 2,
           );
           await expect(getStarted(page).getByRole("link")).toHaveCount(4);
-          await click(getStarted(page).getByRole("link").nth(1));
+          await click(getStarted(page).getByRole("link").nth(2));
           await expect(page).toHaveURL(/\/system\/admins$/);
           await page.goBack();
 

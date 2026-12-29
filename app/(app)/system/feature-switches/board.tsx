@@ -448,7 +448,8 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
           </span>
           <span className="block">
             Members see an almost empty app until you turn features on. Start
-            with Members, Events and Requirements.
+            with Invitations and Roles and grants, so the first admin can join,
+            then Members, Events and Requirements.
           </span>
         </Flash>
       )}
