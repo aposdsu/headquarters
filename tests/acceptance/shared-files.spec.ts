@@ -536,7 +536,7 @@ test("Confirm a Drive file the officer picked that isn't open to anyone offers T
   ).toBeVisible();
   await expect(
     dialog.getByText(
-      "HQ can turn on link sharing for you, or you can do it in Google Drive.",
+      "The app can turn on link sharing for you, or you can do it in Google Drive.",
     ),
   ).toBeVisible();
   await expect(turnOn).toBeVisible();
@@ -544,7 +544,7 @@ test("Confirm a Drive file the officer picked that isn't open to anyone offers T
   await shot(page, testInfo, "turn-on-link-sharing");
 
   await click(turnOn);
-  await expect(dialog.getByText("Turned on by HQ.")).toBeVisible();
+  await expect(dialog.getByText("Turned on by the app.")).toBeVisible();
   await expect(
     dialog.getByRole("textbox", { name: "Name in APO App" }),
   ).toHaveValue(closed.name);

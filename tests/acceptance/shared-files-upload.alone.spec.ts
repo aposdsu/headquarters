@@ -495,7 +495,7 @@ test("Confirm when Google won't share an uploaded file just yet, Try again adds 
     await click(addButton(dialog));
     await expect(
       dialog.getByText(
-        "Google is getting too many files from HQ at once. Try again in a few minutes.",
+        "Google is getting too many files from the app at once. Try again in a few minutes.",
       ),
     ).toBeVisible();
     await expect(tryAgain).toBeVisible();
@@ -597,7 +597,7 @@ test("Confirm with no upload folder an officer is told uploads aren't set up and
   ).toBeVisible();
 });
 
-test("Confirm an officer's upload, once Google ended the files account's access, says HQ can't upload files right now and offers a link instead", async ({
+test("Confirm an officer's upload, once Google ended the files account's access, says the app can't upload files right now and offers a link instead", async ({
   context,
   page,
 }) => {
@@ -610,7 +610,7 @@ test("Confirm an officer's upload, once Google ended the files account's access,
   await fileInput(dialog).setInputFiles(pdfFile(`Flyer ${t}.pdf`, pdfOf(2000)));
   await expect(
     dialog.getByText(
-      "HQ can't upload files right now. Ask the system admin to fix it. The System page tells them how. You can attach a link instead.",
+      "The app can't upload files right now. Ask the system admin to fix it. The System page tells them how. You can attach a link instead.",
     ),
   ).toBeVisible();
   await addIsOff(dialog);
