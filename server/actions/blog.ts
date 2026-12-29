@@ -522,7 +522,7 @@ export const sendBackBlogPost = defineAction({
       .string()
       .trim()
       // The dialog's own message names the author.
-      .min(1, "Write a note so the author knows what to change.")
+      .min(1, "Enter a note.")
       .max(NOTE_MAX),
   }),
   run: async ({ tx, actor, input }) => {

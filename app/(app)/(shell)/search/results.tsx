@@ -50,7 +50,7 @@ const SORT_LABELS: Record<Sort, string> = {
   az: "A–Z",
 };
 
-/** A group's name in "Show all 12 members". */
+/** What "Show all" and "Show more" show, for the button's full name. */
 const NOUNS: Record<SearchType, string> = {
   members: "members",
   groups: "groups and positions",
@@ -172,7 +172,7 @@ export function SearchResults({
   } else if (!withResults.length) {
     body = (
       <div className="flex flex-col items-center gap-4 p-8 text-center text-fg-muted">
-        <p>Nothing matches &quot;{q}&quot;.</p>
+        <p>No results for &quot;{q}&quot;</p>
         {chosen.length > 0 && (
           <button type="button" onClick={clear} className={CONTROL}>
             Clear filters
@@ -246,8 +246,7 @@ export function SearchResults({
           choices, Sort and Filter don't, so say so (as Settings does). */}
       <noscript>
         <p className="rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
-          Choosing what to search, sorting and filtering need JavaScript. Turn
-          it on in your browser to use them.
+          Filters and sorting need JavaScript. Turn it on in your browser.
         </p>
       </noscript>
       {q.trim() && types.length > 0 && (
@@ -531,9 +530,10 @@ function GroupBox({ group, q }: { group: SearchGroup; q: string }) {
         <button
           type="button"
           onClick={() => setAll(true)}
+          aria-label={`Show all ${group.total} ${NOUNS[group.type]}`}
           className="flex min-h-11 w-full items-center border-t border-border-muted px-4 text-link focus-inside hover:bg-control-hover lg:min-h-9"
         >
-          Show all {group.total} {NOUNS[group.type]}
+          Show all
         </button>
       )}
     </Box>
@@ -541,7 +541,7 @@ function GroupBox({ group, q }: { group: SearchGroup; q: string }) {
 }
 
 /**
- * One type on: one box of 20 rows, then "Show 20 more" (search results never
+ * One type on: one box of 20 rows, then "Show more" (search results never
  * scroll endlessly).
  */
 function FlatBox({ group, q }: { group: SearchGroup; q: string }) {
@@ -568,7 +568,13 @@ function FlatBox({ group, q }: { group: SearchGroup; q: string }) {
             aria-live="polite"
             className={cn("mt-2 text-fg-muted tabular-nums", SMALL)}
           >
-            {left ? `${shown} of ${group.total}` : `That's all ${group.total}.`}
+            {left ? (
+              `${shown} of ${group.total}`
+            ) : (
+              <span className="sr-only">
+                Showing {shown} of {group.total}.
+              </span>
+            )}
           </p>
           {left > 0 && (
             <button
@@ -577,9 +583,10 @@ function FlatBox({ group, q }: { group: SearchGroup; q: string }) {
                 firstNew.current = shown;
                 setCount(shown + STEP);
               }}
+              aria-label={`Show more ${NOUNS[group.type]}, ${shown} of ${group.total} shown`}
               className={CONTROL}
             >
-              {left > STEP ? `Show ${STEP} more` : `Show the last ${left}`}
+              Show more
             </button>
           )}
         </>

@@ -245,7 +245,7 @@ export function ManageView({
             }
             description={
               deleting.postedAt
-                ? "Members won't see it anymore. Nobody is notified."
+                ? "It's removed for all members."
                 : "It won't post, and nobody is notified."
             }
             footer={

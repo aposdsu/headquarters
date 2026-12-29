@@ -158,9 +158,7 @@ export function PageFrame({
               <>
                 <StatusLabel>Testing</StatusLabel>
                 <InfoButton term="Testing">
-                  {
-                    "Only some people see this page for now. It isn't out for everyone yet."
-                  }
+                  {"This page isn't available to everyone yet."}
                 </InfoButton>
               </>
             )}

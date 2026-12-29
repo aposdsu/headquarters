@@ -109,15 +109,17 @@ function Status({
     case "not-set-up":
       return (
         <Flash variant="danger">
-          Uploads aren&apos;t set up yet. Ask the system admin to choose where
-          the app keeps them. You can attach a link instead.
+          Uploads aren&apos;t set up. Attach a link, or ask a system admin.
         </Flash>
       );
     case "not-working":
+    case "reconnect":
       return (
         <Flash variant="danger">
-          The app can&apos;t upload files right now. Ask the system admin to fix
-          it. The System page tells them how. You can attach a link instead.
+          Uploads aren&apos;t working.{" "}
+          {upload.state === "not-working" || orLink
+            ? "Attach a link, or ask a system admin."
+            : "Ask a system admin."}
         </Flash>
       );
     default:
@@ -133,8 +135,7 @@ function Status({
 const TRY_AGAIN = {
   stopped: "The upload stopped. Try again.",
   unavailable: "Google didn't answer. Try again in a minute.",
-  "too-fast":
-    "Google is getting too many files from the app at once. Try again in a few minutes.",
+  "too-fast": "Too many uploads at once. Try again in a few minutes.",
 };
 
 /** What Google refused, and who can put it right. */
@@ -143,8 +144,7 @@ const REFUSED = {
     "The chapter's Google storage is full. Ask whoever manages the chapter's Google Workspace to make room.",
   "shared-drive-full":
     "The chapter's shared drive has as many files as Google allows. Ask whoever manages the chapter's Google Workspace to clear some out.",
-  reconnect:
-    "The app can't upload files right now. Ask the system admin to fix it. The System page tells them how.",
+
   "folder-gone":
     "The app can't add files to its folder anymore. Ask the system admin to choose it again.",
   "not-allowed":

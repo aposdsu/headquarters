@@ -59,7 +59,7 @@ export async function MyProgressBox() {
             TYPE.body,
           )}
         >
-          See all in Requirements
+          See all
           <ChevronRight aria-hidden className="size-4 text-fg-muted" />
         </Link>
       </li>

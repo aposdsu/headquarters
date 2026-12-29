@@ -88,7 +88,7 @@ async function SetupOrTerms({ access }: { access: Access }) {
         </span>
       </LinkRow>
       <LinkRow href="/setup">
-        <span className="flex-1">See all steps</span>
+        <span className="flex-1">See all</span>
       </LinkRow>
     </Box>
   );

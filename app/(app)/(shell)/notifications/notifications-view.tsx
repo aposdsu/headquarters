@@ -450,7 +450,7 @@ export function NotificationsView({
       <noscript>
         <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
           The buttons on a notification, Filter and loading more need
-          JavaScript. Turn it on in your browser to use them.
+          JavaScript. Turn it on in your browser.
         </p>
       </noscript>
 
@@ -530,7 +530,7 @@ export function NotificationsView({
           )}
           {!hasMore && !refreshing && items.length > 0 && (
             <p className="border-t border-border-default px-4 py-3 text-center text-[0.8125rem] leading-4.5 text-fg-muted md:text-sm md:leading-5 lg:text-xs lg:leading-4.5">
-              That&apos;s everything from the last 12 months.
+              End of the last 12 months.
             </p>
           )}
         </section>
@@ -565,7 +565,7 @@ function EmptyList({
             No notifications yet
           </h2>
           <p className="text-fg-muted">
-            The app tells you here when an event, task or payment needs you.
+            Updates about events, tasks and payments.
           </p>
         </>
       )}

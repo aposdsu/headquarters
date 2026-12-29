@@ -101,8 +101,7 @@ export function TwoStepSignIn() {
               TYPE.body,
             )}
           >
-            Two-step sign-in needs JavaScript. Turn it on in your browser to
-            enter your code.
+            This page needs JavaScript. Turn it on in your browser.
           </p>
         </noscript>
       )}
@@ -135,8 +134,8 @@ export function TwoStepSignIn() {
             }}
           />
           <p className={cn("mt-4 text-center text-fg-muted", TYPE.small)}>
-            Lost your phone and your backup codes? Ask an officer to reset your
-            two-step sign-in. If the officer can&apos;t, ask the system admin.
+            If you&apos;ve lost your phone and backup codes, ask an officer or a
+            system admin to reset two-step sign-in.
           </p>
         </>
       )}

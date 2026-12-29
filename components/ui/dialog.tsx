@@ -195,7 +195,7 @@ export function DialogContent({
               <DialogPrimitive.Description className="mt-1">
                 {asking ? (
                   <span id={`${id}-loss`}>
-                    Your changes to this won&apos;t be saved.
+                    Your changes won&apos;t be saved.
                   </span>
                 ) : (
                   description

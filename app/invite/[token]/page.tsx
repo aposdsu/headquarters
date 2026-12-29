@@ -54,7 +54,7 @@ async function inviteContent({ params }: PageProps<"/invite/[token]">) {
     return (
       <AuthScreen
         heading="This invitation has expired"
-        line="Open the newest invitation in your email. If that one doesn't work either, ask an officer to send another."
+        line="Open the newest invitation in your email, or ask an officer for a new one."
       />
     );
   }

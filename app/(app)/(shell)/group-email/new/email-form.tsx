@@ -184,8 +184,7 @@ export function EmailForm(props: {
       <Page title="New email" width="form">
         <noscript>
           <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
-            Group email needs JavaScript. Turn it on in your browser to write
-            and send an email.
+            This page needs JavaScript. Turn it on in your browser.
           </p>
         </noscript>
       </Page>
@@ -421,7 +420,7 @@ function Form({
               </Button>
             }
           >
-            Picking up where you left off.
+            Draft restored.
           </Flash>
         )}
         {problems >= 2 && (
@@ -607,7 +606,7 @@ function Form({
         {confirm && (
           <DialogContent
             title={`Send this email to ${plural(copies(confirm), "member")}?`}
-            description={`Each member gets their own copy with their first name filled in. Replies go to ${data.sender.email}.`}
+            description={`Sent to each member separately. Replies go to ${data.sender.email}.`}
             hideX={sending}
             onInteractOutside={(e) => sending && e.preventDefault()}
             onEscapeKeyDown={(e) => sending && e.preventDefault()}
@@ -738,9 +737,7 @@ function PreviewEmail({
           </Header>
           <Header label="To">
             {!member ? (
-              <span className="text-fg-muted">
-                {chosen ? "(nobody)" : "(nobody chosen yet)"}
-              </span>
+              <span className="text-fg-muted">No recipients</span>
             ) : (
               <>
                 {member.name} &lt;{member.email}&gt;
@@ -749,7 +746,7 @@ function PreviewEmail({
           </Header>
           <Header label="Subject">
             {draft.subject.trim() || (
-              <span className="text-fg-muted">(no subject yet)</span>
+              <span className="text-fg-muted">No subject</span>
             )}
           </Header>
         </dl>

@@ -63,7 +63,7 @@ export async function AnnouncementsBox() {
             TYPE.body,
           )}
         >
-          See all announcements
+          See all
           <ChevronRight aria-hidden className="size-4 text-fg-muted" />
         </Link>
       </li>

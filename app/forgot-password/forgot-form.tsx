@@ -140,7 +140,7 @@ export function ForgotForm({ app }: { app: React.ReactNode }) {
   return (
     <AuthScreen
       heading="Reset your password"
-      line="Enter the email you sign in with. HQ emails you a link to set a new password."
+      line="Enter your sign-in email to get a link to set a new password."
     >
       {emailState === "stopped" && <CantSendFlash>{NO_LINK_YET}</CantSendFlash>}
       {failed && (
@@ -149,8 +149,7 @@ export function ForgotForm({ app }: { app: React.ReactNode }) {
         </Flash>
       )}
       <NeedsJavaScriptNote>
-        Resetting your password needs JavaScript. Turn it on in your browser to
-        get a link by email.
+        This page needs JavaScript. Turn it on in your browser.
       </NeedsJavaScriptNote>
       <EarlyForm onSubmit={submit} noValidate className={panelClass}>
         <Field id="email" label="Email" error={error}>
