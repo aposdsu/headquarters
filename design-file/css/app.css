@@ -1211,6 +1211,7 @@
 .app-ui .mn-howto b { color: var(--fg-default); font-weight: 600; }
 .app-ui .mn-show { width: 152px; }
 .app-ui .side .mn-acct .fact-l { grid-template-columns: 48px minmax(0, 1fr); } /* a narrow column: the address gets the room */
+.app-ui .side .mn-acct.mn-df .fact-l { grid-template-columns: max-content minmax(0, 1fr); } .app-ui .side .mn-acct.mn-df .k { min-width: 88px; }
 .app-ui .mn-search { flex-wrap: wrap; } .app-ui .mn-search > .inp.grow { flex: 1 1 200px; }
 .app-ui .mn-search > .mn-show { flex: none; } .app-ui.sz-phone .mn-search > .mn-show { flex: 1 0 152px; } .app-ui .mn-search > .mn-acts { margin-left: auto; }
 .app-ui .mn-due { display: inline-flex; align-items: center; gap: 8px; }
@@ -1682,6 +1683,7 @@
 .app-ui .nt-box { overflow: visible; }
 .app-ui .nt-day { padding: 8px 16px; border-top: 1px solid var(--border-muted); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; color: var(--fg-muted); }
 .app-ui .nt-box > .nt-day:first-child { border-top: 0; }
+.app-ui .nt-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-block: 4px; border-radius: 5px 5px 0 0; } .app-ui .nt-top .popover { font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 400; color: var(--fg-default); }
 .app-ui .nt-row { position: relative; display: flex; align-items: flex-start; padding: 12px 8px 12px 0; border-top: 1px solid var(--border-muted); background: var(--canvas); }
 .app-ui .nt-box > .nt-row:last-child { border-radius: 0 0 5px 5px; }
 .app-ui .nt-row.unread { background: var(--accent-muted); }

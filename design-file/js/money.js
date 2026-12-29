@@ -608,7 +608,9 @@
     if (o === 'removepay') ov = confirm(ctx, { title: 'Remove this payment?', text: 'Jordan Lee will owe $30.00 more on Spring 2027 dues. The audit log keeps a record.', btn: 'Remove payment', act: 'toast:Removed.' });
     if (o === 'removepaydone') ov = confirm(ctx, { title: 'Remove this payment?', text: 'Jordan Lee will owe $55.00 more on Spring 2027 dues, and their dues task opens again. The audit log keeps a record.', btn: 'Remove payment', act: 'toast:Removed.' });
     if (o === 'putback') ov = confirm(ctx, { title: 'Put Jordan Lee’s dues back to $85.00?', green: true, text: 'Jordan Lee will owe $40.00 more for Spring 2027 dues.', btn: 'Put back', act: 'toast:Saved.' });
-    var facts = U.box({ cls: 'mn-acct', body: '<div class="fact-l"><span class="k">Owes</span><span><span class="tnum strong">' + total + '</span><div class="t-small muted tnum">' + (clear ? 'No dues or fees' : late ? '$180.00 in dues and fees' : (paid ? '$40.00' : w === 'done' ? '$55.00' : '$95.00') + ' in dues and fees') + '</div></span></div><div class="fact-l"><span class="k">Email</span><span class="mn-wrap"><a href="#" data-act="toast:Opens your email app.">' + esc(m.email).replace('@', '<wbr>@') + '</a></span></div>' });
+    // To pay's total includes store orders, which Record payment can't take, so what's owed in dues and fees shows only when the two differ.
+    var df = items.filter(function (it) { return !/^Store order/.test(it.meta); }), dfRow = df.length && df.length < items.length ? '<div class="fact-l"><span class="k">Dues and fees</span><span class="tnum strong">' + money(df.reduce(function (n, it) { return n + +it.amt.slice(1); }, 0)) + '</span></div>' : '';
+    var facts = U.box({ cls: 'mn-acct' + (dfRow ? ' mn-df' : ''), body: dfRow + '<div class="fact-l"><span class="k">Email</span><span class="mn-wrap"><a href="#" data-act="toast:Opens your email app.">' + esc(m.email).replace('@', '<wbr>@') + '</a></span></div>' });
     // Tablet and desktop: the detail page's two columns, under the header row.
     if (ctx.size !== 'phone') {
       var more = '<div>' + U.btn('Add fee', { v: 'invisible', icon: 'plus', size: d ? null : 'lg', act: 'rs:money-member:overlay:fee' }) + duesBtn('invisible', d ? null : 'lg') + '</div>';
@@ -695,7 +697,8 @@
       '<tr class="tot"><td class="strong">Total</td>' + (n3 ? '' : '<td></td><td></td>') + '<td class="r strong tnum">' + money(bb[2]) + '</td></tr></tbody></table></div>' : U.emptyRow('Nothing spent yet.');
     var main = U.box({ body: budgetRow(bb, { link: false, top: false }) }) + '<div class="mn-gap"></div>' + U.box({ title: 'Spending', counter: entries.length, body: table });
     var rec = viewer ? '' : U.btn('Record spending', { v: p ? null : 'primary', size: 'lg', act: 'rs:money-budget:overlay:record' });
-    var header = pageHead(b[0], b[1] + ' · Spring 2027 budget' + (!p ? '' : '<div>Seen by the chair, the executive board and 2 more' + (viewer ? '' : ' · <a href="#" data-act="rs:money-budget:overlay:vis">Change</a>') + '</div>'), p ? '' : rec);
+    var whose = '<a href="#" data-act="' + (b[1] === 'Group' ? 'rs:group:id:' + (b[0] === 'Service Committee' ? 'service' : 'fellowship') : 'go:position') + '" aria-label="' + b[1] + ', ' + esc(b[0]) + '">' + b[1] + '</a>'; // the title has its name
+    var header = pageHead(b[0], whose + ' · Spring 2027 budget' + (!p ? '' : '<div>Seen by the chair, the executive board and 2 more' + (viewer ? '' : ' · <a href="#" data-act="rs:money-budget:overlay:vis">Change</a>') + '</div>'), p ? '' : rec);
     var title = '<div class="labels mn-labels">' + (bb[2] > bb[3] ? U.lbl('danger', 'Over budget') : U.lbl('success', 'Within budget')) + '</div>';
     var ov = '';
     if (st.overlay === 'delete') ov = confirm(ctx, { title: 'Delete ' + b[0] + '’s budget?', text: 'Its ' + entries.length + ' entries stay in the ledger, without a budget.', btn: 'Delete budget', act: 'toast:Deleted.' });
@@ -704,7 +707,7 @@
     if (st.overlay === 'edit') ov = budgetDialog(ctx, { edit: true, people: true });
     if (st.overlay === 'vis') ov = budgetDialog(ctx, { visOnly: true, people: true });
     if (!p) {
-      var facts = U.box({ body: '<div class="fact-l"><span class="k">For</span><span><a href="#" data-act="' + (b[1] === 'Group' ? 'rs:group:id:' + (b[0] === 'Service Committee' ? 'service' : 'fellowship') : 'go:position') + '">' + esc(b[0]) + '</a></span></div><div class="fact-l"><span class="k">Who can see this</span><span>Chair, executive board and 2 more' + (viewer ? '' : '<div><a href="#" data-act="rs:money-budget:overlay:vis">Change</a></div>') + '</span></div>' });
+      var facts = U.box({ body: '<div class="fact-l"><span class="k">Who can see this</span><span>Chair, executive board and 2 more' + (viewer ? '' : '<div><a href="#" data-act="rs:money-budget:overlay:vis">Change</a></div>') + '</span></div>' });
       if (viewer) return { nav: 'money', back: 'Money', body: header + '<div class="detail"><div>' + title + main + '</div><div class="side">' + facts + '</div></div>' };
       // Desktop: Delete last in the right column. Tablet: last on the page.
       var delB = U.btn('Delete budget…', { v: 'danger-outline', size: d ? 'md' : 'lg', act: 'rs:money-budget:overlay:delete' });

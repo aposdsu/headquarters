@@ -1278,13 +1278,13 @@ window.SCR = (function () {
     if (per && !st.end) { var upTo = per * (+st.pages || 1) + (+st.arrived || 0); if (shown.length > upTo) { shown = shown.slice(0, upTo); st = Object.assign({}, st, { more: true }); } else st = Object.assign({}, st, { end: true }); }
     // Only the newest held spot's "Accept spot" is green: it's the page's one green button.
     var green = (list.filter(function (n) { return n.action === 'spot' && !n.done; })[0] || {}).id;
-    var fBtn = '<button type="button" class="btn lg" aria-expanded="' + (st.fopen === 'true' || st.fopen === true) + '" data-act="rsm:notifications:fopen=' + (st.fopen ? '' : 'true') + '">' + I('sliders-horizontal', 16) + '<span class="lt">Filter</span>' + (nf ? U.counter(nf) : '') + '</button>';
+    var fBtn = '<button type="button" class="btn sm" aria-expanded="' + (st.fopen === 'true' || st.fopen === true) + '" data-act="rsm:notifications:fopen=' + (st.fopen ? '' : 'true') + '">' + I('sliders-horizontal', 16) + '<span class="lt">Filter</span>' + (nf ? U.counter(nf) : '') + '</button>';
     var fPanel = st.fopen ? ntFilter(ctx, st, list, fk, shown.length) : '';
     var head = '<div class="ph c"><div style="flex:1;min-width:0"><h1 class="t-page">Notifications</h1></div><div class="btn-row nt-head">' +
       (d ? U.btn('Notification settings', { icon: 'settings', size: 'lg', go: 'set-notifications' })
         : U.btn('', { v: 'icon', icon: 'settings', aria: 'Notification settings', size: 'lg', go: 'set-notifications' })) + '</div></div>';
-    // The Filter sits at the right end of the list's first header row, the newest day's (never a row with only a Filter in it, Kingsley 2026-12-09).
-    var top = function (t) { return '<div class="box-h flt-h"><h2 class="t-section">' + t + '</h2><div class="aside"><span class="menu-anchor nt-fanchor">' + fBtn + (d ? fPanel : '') + '</span></div></div>'; };
+    // The Filter sits at the right end of the first day's heading, whichever day that is (never a row with only a Filter in it, Kingsley 2026-12-09).
+    var top = function (t) { return '<div class="nt-day nt-top"><span>' + t + '</span><span class="menu-anchor nt-fanchor">' + fBtn + (d ? fPanel : '') + '</span></div>'; };
     var CLR = 'rsm:notifications:fk=|fneeds=|fimp=|ffrom=';
     var chip = function (label, val, act) { return '<button type="button" class="chip" aria-label="Remove filter: ' + label + ' ' + val + '" data-act="' + act + '">' + label + ' <b>' + val + '</b>' + I('x', 16) + '</button>'; };
     var chips = nf ? '<div class="chips nt-chips">' + fk.map(function (k) { return chip('Kind', NT_KINDS.filter(function (x) { return x[0] === k; })[0][1], 'rsm:notifications:fk=' + fk.filter(function (y) { return y !== k; }).join(',')); }).join('') +
