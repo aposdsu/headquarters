@@ -16,7 +16,6 @@ import { BOX, SaveNewCodes, TOO_MANY, useBackToAccount } from "../new-codes";
 
 const WRONG_CODE =
   "That code didn't work. Check the time on your phone is set automatically, then try the newest code.";
-// Placeholder copy, not yet worded by the designer.
 const FAILED = "Couldn't set up two-step sign-in. Try again.";
 
 type Step =
@@ -24,8 +23,7 @@ type Step =
   | { at: "app"; uri: string }
   | { at: "codes"; codes: string[] };
 
-// Placeholder copy: five wrong codes for the new key start again from the
-// password.
+// Five wrong codes for the new key start again from the password.
 const CODES_RAN_OUT =
   "Too many wrong codes. Enter your password to start again.";
 
@@ -118,7 +116,6 @@ function PasswordStep({
       </div>
       <FormButtons
         submit="Continue"
-        // Placeholder copy, not yet worded by the designer.
         busyLabel="Checking…"
         busy={busy}
         onCancel={() => back()}
@@ -159,8 +156,7 @@ function AppStep({
     }
     if (answer?.error === "too-many") return onTooMany();
     if (answer?.error === "expired") {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("That took too long. Enter your password to start again.");
+      toast.error("The setup timed out. Enter your password to start again.");
       return onExpired();
     }
     toast.error(FAILED);
@@ -184,7 +180,6 @@ function AppStep({
       </div>
       <FormButtons
         submit="Verify"
-        // Placeholder copy, not yet worded by the designer.
         busyLabel="Verifying…"
         busy={busy}
         onCancel={() => back()}

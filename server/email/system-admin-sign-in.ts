@@ -6,6 +6,7 @@ import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { systemAdmins } from "../db/schema.ts";
 import { queueSideEffect, type Handler } from "../jobs/outbox.ts";
+import { maskEmail } from "../../lib/sign-in.ts";
 import { escapeHtml, sendEmails } from "./send.ts";
 
 // The emails telling a system admin what happened to their own sign-in: reset
@@ -97,6 +98,8 @@ export async function tellOtherSystemAdmins(
   }
 }
 
+const OTHERS = new Set<string>(["added-other", "reset-other", "removed-other"]);
+
 const ASK_FOR_RESET =
   "If that wasn't you, ask another system admin to reset your sign-in now.";
 
@@ -160,11 +163,11 @@ export function systemAdminSignInEmail(
       };
     case "email-change":
       return {
-        subject: `A new email was asked for your ${app} system admin login`,
-        // Placeholder copy, for the Designer Agent to word.
+        subject: `Your ${app} system admin email is changing`,
         lines: [
           greeting,
-          `A link to change the email you sign in with to ${them} was sent there on ${when}. Your email changes only once that link is opened. ${ASK_FOR_RESET}`,
+          `A link was sent to ${about ? maskEmail(about) : "a new address"} on ${when} to make it the email you sign in with. Until it's opened, you still sign in with this address.`,
+          "If that wasn't you, ask another system admin to reset your sign-in now, which stops the link working. If it's already been opened, they can remove you and add you again with this address.",
         ],
       };
     case "added-other":
@@ -217,7 +220,9 @@ export function sendSystemAdminSignInEmail(
           subject,
           text: `${lines.join("\n\n")}\n`,
           html: lines.map((line) => `<p>${escapeHtml(line)}</p>`).join("\n"),
-          footer: `This email is about your ${app} system admin login, so it always comes.`,
+          footer: OTHERS.has(parsed.news)
+            ? undefined
+            : `This email is about your ${app} system admin login, so it always comes.`,
         },
       ],
     });

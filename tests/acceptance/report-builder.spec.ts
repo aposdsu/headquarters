@@ -97,8 +97,9 @@ const moreFor = (page: Page, name: string) =>
   page.getByRole("button", { name: `More for ${name}`, exact: true });
 
 async function menu(page: Page, report: string, item: string | RegExp) {
+  await expect(page.getByRole("menu")).toHaveCount(0);
   await click(moreFor(page, report));
-  await click(page.getByRole("menuitem", { name: item }));
+  await click(page.getByRole("menu").getByRole("menuitem", { name: item }));
 }
 
 async function signInAs(context: BrowserContext, email: string) {
@@ -250,6 +251,12 @@ test("Confirm saving asks for a name and private or shared, starting on Only me,
   const dialog = page.getByRole("dialog", { name: "Save report" });
   const name = dialog.getByRole("textbox", { name: "Name" });
   await expect(name).toHaveValue(/^Members, /);
+  await expect(
+    dialog.getByRole("radiogroup", { name: "Visibility" }),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole("radiogroup", { name: "Who can see it" }),
+  ).toHaveCount(0);
   await expect(dialog.getByRole("radio", { name: "Only me" })).toBeChecked();
   await expect(
     dialog.getByRole("radio", { name: "Everyone with View reports" }),
@@ -375,6 +382,129 @@ test("Confirm the saver can rename a report, share it, make it private again and
   await expect(page.getByText("Report deleted.")).toBeVisible();
   await expect(savedRow(page, `Renamed ${t}`)).toHaveCount(0);
   expect(await stored()).toBeUndefined();
+});
+
+test("Confirm each saved-report change that fails names what it couldn't do", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const saver = await officer(`Saver${t}`, "view-reports");
+  const mine = await savedReport(saver, {
+    name: `Rename ${t}`,
+    search: `Saver${t}`,
+  });
+  const toShare = await savedReport(saver, {
+    name: `Share ${t}`,
+    search: `Saver${t}`,
+  });
+  const shared = await savedReport(saver, {
+    name: `Unshare ${t}`,
+    search: `Saver${t}`,
+    shared: true,
+  });
+  const toDelete = await savedReport(saver, {
+    name: `Gone ${t}`,
+    search: `Saver${t}`,
+  });
+  await signIn(context, saver.email);
+  await page.goto(CUSTOM);
+  await expect(savedRow(page, `Gone ${t}`)).toBeVisible();
+  // Each is gone by the time its button is pressed, so the app answers no.
+  // The page reads the list again after every change, so they go one by one.
+  const gone = (id: string) =>
+    getDb().delete(savedReports).where(eq(savedReports.id, id));
+  const said = (words: string) =>
+    expect(page.getByText(words, { exact: true }).first()).toBeVisible();
+
+  await menu(page, `Rename ${t}`, /^Rename/);
+  const rename = page.getByRole("dialog", { name: "Rename report" });
+  await rename.getByRole("textbox", { name: "Name" }).fill(`New ${t}`);
+  await gone(mine);
+  await click(rename.getByRole("button", { name: "Rename" }));
+  await said("Couldn't rename the report. Try again.");
+  await click(rename.getByRole("button", { name: "Cancel" }));
+
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await click(moreFor(page, `Share ${t}`));
+  await gone(toShare);
+  await click(
+    page.getByRole("menuitem", { name: "Share with report viewers" }),
+  );
+  await said("Couldn't share the report. Try again.");
+
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await click(moreFor(page, `Unshare ${t}`));
+  await gone(shared);
+  await click(page.getByRole("menuitem", { name: "Make private" }));
+  await said("Couldn't make the report private. Try again.");
+
+  await menu(page, `Gone ${t}`, /^Delete/);
+  const confirm = page
+    .getByRole("alertdialog")
+    .or(page.getByRole("dialog", { name: `Delete Gone ${t}?` }));
+  await gone(toDelete);
+  await click(confirm.getByRole("button", { name: "Delete report" }));
+  await said("Couldn't delete the report. Try again.");
+  await expect(page.getByText("Couldn't change the report.")).toHaveCount(0);
+  await shot(page, testInfo, "saved report change failed");
+});
+
+test("Confirm renaming a saved report with no answer from the app says to check the connection", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const saver = await officer(`Saver${t}`, "view-reports");
+  await savedReport(saver, { name: `Offline ${t}`, search: `Saver${t}` });
+  await signIn(context, saver.email);
+  await page.goto(CUSTOM);
+  await menu(page, `Offline ${t}`, /^Rename/);
+  const rename = page.getByRole("dialog", { name: "Rename report" });
+  await rename.getByRole("textbox", { name: "Name" }).fill(`New ${t}`);
+  await page.route("**/*", (route) =>
+    route.request().method() === "POST" ? route.abort() : route.fallback(),
+  );
+  await click(rename.getByRole("button", { name: "Rename" }));
+  await expect(
+    page
+      .getByText(
+        "Couldn't rename the report. Check your connection and try again.",
+        { exact: true },
+      )
+      .first(),
+  ).toBeVisible();
+  await page.unroute("**/*");
+});
+
+test("Confirm saving a new report with no answer from the app says to check the connection", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const viewer = await officer(`Offline${t}`, "view-reports");
+  await signIn(context, viewer.email);
+  await page.goto(NEW);
+  await pickSetting(page, "Report on", "Members");
+  await click(page.getByRole("button", { name: "Save", exact: true }));
+  const dialog = page.getByRole("dialog", { name: "Save report" });
+  await dialog.getByRole("textbox", { name: "Name" }).fill(`Offline ${t}`);
+  await page.route("**/*", (route) =>
+    route.request().method() === "POST" ? route.abort() : route.fallback(),
+  );
+  await click(dialog.getByRole("button", { name: "Save report" }));
+  await expect(
+    page
+      .getByText(
+        "Couldn't save the report. Check your connection and try again.",
+        {
+          exact: true,
+        },
+      )
+      .first(),
+  ).toBeVisible();
+  await expect(page).toHaveURL(NEW);
+  await page.unroute("**/*");
 });
 
 test("Confirm an admin can delete someone else's shared report and never sees their private one", async ({
@@ -669,7 +799,7 @@ async function chooseLast(page: Page, field: string, option: string) {
   await click(page.getByRole("option", { name: option, exact: true }));
 }
 
-test("Confirm the ready-made Who owes what and Member details open in the report view, to save as a copy", async ({
+test("Confirm the ready-made Balances and Member details open in the report view, to save as a copy", async ({
   context,
   page,
 }, testInfo) => {
@@ -699,7 +829,19 @@ test("Confirm the ready-made Who owes what and Member details open in the report
     await closePanels(page);
   };
 
-  await openReady("Who owes what");
+  await page.goto(CUSTOM);
+  await expect(
+    main(page).getByText("Dues, fees and store orders not paid", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    main(page).getByText("Contact details and profile fields you can see", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(main(page).getByText("Who owes what")).toHaveCount(0);
+  await openReady("Balances");
   await openSettings(page);
   await click(page.getByRole("button", { name: /^Filter/ }));
   await click(page.getByRole("button", { name: "Add a filter" }));
@@ -709,12 +851,12 @@ test("Confirm the ready-made Who owes what and Member details open in the report
   await closePanels(page);
   await expect(rows(page, `Owing${t}`)).toContainText("$85.00");
   await expect(rows(page, `Paid${t}`)).toHaveCount(0);
-  await shot(page, testInfo, "who owes what in the report view");
+  await shot(page, testInfo, "balances in the report view");
 
   await openReady("Member details");
 });
 
-test("Confirm someone who can't see money has no ready-made Who owes what", async ({
+test("Confirm someone who can't see money has no ready-made Balances", async ({
   context,
   page,
 }) => {
@@ -724,9 +866,48 @@ test("Confirm someone who can't see money has no ready-made Who owes what", asyn
   await expect(
     main(page).getByRole("link", { name: /^Member details/ }),
   ).toBeVisible();
-  await expect(
-    main(page).getByRole("link", { name: /^Who owes what/ }),
-  ).toHaveCount(0);
+  await expect(main(page).getByRole("link", { name: /^Balances/ })).toHaveCount(
+    0,
+  );
+});
+
+test("Confirm the empty preview of each kind of report says what has none yet, as designed", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const viewer = await officer(
+    `Empty${t}`,
+    "view-reports",
+    "manage-dues-and-fees",
+  );
+  await signIn(context, viewer.email);
+
+  const lines = [
+    ["members", "No members yet."],
+    ["events", "No events yet."],
+    ["credit", "No credit has been added yet."],
+    ["attendance", "No attendance has been recorded yet."],
+    ["money", "Nothing has been charged or paid yet."],
+  ] as const;
+  for (const [subject, line] of lines) {
+    // No column left to show and no filter: the preview's own line.
+    const [saved] = await getDb()
+      .insert(savedReports)
+      .values({
+        memberId: viewer.id,
+        name: `Empty ${subject} ${t}`,
+        subject,
+        term: "current",
+        columns: [],
+        filters: { rows: [] },
+        view: "table",
+      })
+      .returning({ id: savedReports.id });
+    await page.goto(`/reports/${saved!.id}`);
+    await expect(main(page).getByText(line, { exact: true })).toBeVisible();
+    await expect(main(page).getByText("Nothing to report yet.")).toHaveCount(0);
+  }
 });
 
 test("Confirm a new credit report starts with Member, Requirement, Hours and Count, and a money report offers Next due, Dues and Fees", async ({

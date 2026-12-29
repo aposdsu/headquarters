@@ -13,6 +13,7 @@ import {
   unblockMember,
   whoRunsItNext,
 } from "./actions";
+import { within15s } from "@/lib/utils";
 import { answered, changed, notSaved, wordsOf } from "./answers";
 import { chapterChats } from "./chapter/hq";
 import { readReported, sendReport } from "./report-actions";
@@ -92,7 +93,7 @@ export function liveService(
       }
       return { ok: true, chatId: data.id, existing: data.existing };
     },
-    report: async (report) => (await answered(sendReport(report)))?.ok ?? false,
+    report: async (report) => (await within15s(sendReport(report))).ok,
     async reported() {
       const result = await answered(readReported());
       return result?.ok ? result.data : [];

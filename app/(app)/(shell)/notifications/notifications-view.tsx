@@ -444,7 +444,7 @@ export function NotificationsView({
         {announcement}
       </p>
 
-      {/* Placeholder copy. The list and its links work without JavaScript; the
+      {/* The list and its links work without JavaScript; the
           buttons on a row, Filter, newer and older notifications don't, so say
           so (as Search and Settings do). */}
       <noscript>
@@ -565,7 +565,7 @@ function EmptyList({
             No notifications yet
           </h2>
           <p className="text-fg-muted">
-            HQ tells you here when an event, task or payment needs you.
+            The app tells you here when an event, task or payment needs you.
           </p>
         </>
       )}

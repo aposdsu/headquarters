@@ -164,7 +164,12 @@ it("Confirm the file says why someone left out has no missing fields, instead of
   const [, ...rows] = await profilesToFixRows(db, access);
   expect(rows).toEqual([
     ["Ann Lee", "a@x.test", "Phone", ""],
-    ["Bea Ng", "b@x.test", "Actives aren't included", "Mar 14, 2027"],
+    [
+      "Bea Ng",
+      "b@x.test",
+      "Not checked, because Actives aren't included.",
+      "Mar 14, 2027",
+    ],
   ]);
 });
 

@@ -24,7 +24,7 @@ import {
   type PickResult,
 } from "@/lib/google-picker";
 import { isSignedOut } from "@/lib/signed-out";
-import { cn, within15s } from "@/lib/utils";
+import { cn, couldnt, within15s } from "@/lib/utils";
 import type { ActionResult } from "@/server/actions/define";
 import { KIND_WORDS, type FileKind } from "@/server/shared-files/kinds";
 import { KindSquare } from "./kind-icon";
@@ -123,9 +123,8 @@ export function useLinkCheck<R extends { status: string }>({
       } else if (result.why === "blocked") {
         toast.error(BLOCKED);
       }
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Google's file picker didn't open. Try again.");
+    } catch (error) {
+      toast.error(couldnt("open Google's file picker", error));
     } finally {
       setOpening(false);
     }
@@ -362,13 +361,13 @@ const FAILURES: Record<string, [string, string]> = {
   ],
   "not-shared": [
     "Only people given access can open it.",
-    "HQ can turn on link sharing for you, or you can do it in Google Drive.",
+    "The app can turn on link sharing for you, or you can do it in Google Drive.",
   ],
   "not-found": [
     "That page doesn't exist.",
     "Check the link, or ask whoever sent it for a new one.",
   ],
-  unreachable: ["HQ couldn't reach it.", "Check the link and try again."],
+  unreachable: ["The app couldn't reach it.", "Check the link and try again."],
   "not-a-link": [
     "That isn't a link.",
     "Paste a whole address, starting with https://.",
@@ -386,10 +385,9 @@ export function LinkFailure({
 }) {
   const words: [string, string] | undefined =
     result.status === "wrong-account"
-      ? // Placeholder copy, not yet worded by the designer.
-        [
-          "That isn't one of your position accounts.",
-          `Choose the file again signed in as ${result.accounts?.join(" or ")}.`,
+      ? [
+          "That file was chosen with a Google account that isn't yours.",
+          `Choose it again, signed in as ${result.accounts?.join(" or ")}.`,
         ]
       : (more[result.status] ?? FAILURES[result.status]);
   return words ? (

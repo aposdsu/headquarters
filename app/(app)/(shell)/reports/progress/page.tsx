@@ -11,6 +11,7 @@ import { copyableFields } from "@/server/reports";
 import { getRequestAccess, getRequestActor } from "@/server/request";
 import { NoPermission } from "../../settings/frame";
 import { ReportsTabs } from "../tabs";
+import { noTerm } from "../no-term";
 import { reportTerm } from "../term";
 import { StartDayNote } from "../../requirements/start-day-note";
 import { ProgressView } from "./progress-view";
@@ -45,8 +46,7 @@ export default async function MemberProgressPage({ searchParams }: Props) {
   if (!term) {
     return (
       <Page title="Reports" width="full">
-        {/* Placeholder copy, not yet worded by the designer. */}
-        <p className="text-fg-muted">Add a term first, in Settings › Terms.</p>
+        <p className="text-fg-muted">{noTerm(access)}</p>
       </Page>
     );
   }
@@ -70,6 +70,7 @@ export default async function MemberProgressPage({ searchParams }: Props) {
       key={`${show}:${sortBy ?? ""}`}
       sortBy={sortBy}
       onBehind={show === "behind"}
+      maySet={can(access, "set-requirements")}
       tabs={
         <ReportsTabs
           current="progress"

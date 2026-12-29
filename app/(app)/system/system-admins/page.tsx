@@ -30,8 +30,7 @@ function linesFor(
     return [
       a.linkUntil > at
         ? `${added} · Their setup link works until ${day(a.linkUntil, "MMM d")}`
-        : // Placeholder copy, not yet worded by the designer.
-          `${added} · Their setup link ran out on ${day(a.linkUntil, "MMM d")}`,
+        : `${added} · Their setup link ran out on ${day(a.linkUntil, "MMM d")}`,
     ];
   }
   const since = `System admin since ${day(a.addedAt, "MMM d, yyyy")}`;

@@ -10,17 +10,20 @@ run-name: messages-load-test (${{ inputs.part }})
 # 00:00 UTC. "load" writes about 65,000 of the 100,000 rows. "limits" uses all of
 # it on purpose, to see what happens then. Once members have messages, that would
 # stop them until the reset, so it runs only with the phrase below typed in.
+# "connections" holds 100 connections open and sends over 100,000 small messages
+# over them, which write almost no rows but may count against the day's requests.
+# It needs its own phrase, and a day nothing else needs the account.
 
 on:
   workflow_dispatch:
     inputs:
       part:
-        description: '"load" for the load test, "limits" to use up a day''s allowance'
+        description: '"load" for the load test, "limits" to use up a day''s allowance, "connections" to send small messages over open connections'
         type: choice
-        options: [load, limits]
+        options: [load, limits, connections]
         default: load
       confirm:
-        description: 'For "limits" only: type "stop all messages until midnight UTC"'
+        description: 'For "limits": type "stop all messages until midnight UTC". For "connections": type "send over 100,000 messages today"'
         type: string
         required: false
 

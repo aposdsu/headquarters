@@ -192,7 +192,6 @@ export function MembersDirectory({
       </button>
     </>
   ) : tab === OFFICERS ? (
-    // Placeholder copy, patterned on the designer's "No associates this term."
     "No officers this term."
   ) : (
     // The designer's wording, e.g. "No associates this term."
@@ -240,7 +239,7 @@ export function MembersDirectory({
             }}
             className="border-b border-border-default max-md:-mx-4 max-md:px-4"
           />
-          {/* Placeholder copy. Search works without JavaScript (the form
+          {/* Search works without JavaScript (the form
               sends ?q=); the tabs and the view switch don't, so say so. */}
           <noscript>
             <p className="mt-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">

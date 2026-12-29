@@ -234,7 +234,8 @@ export function AdminsBox({
   admins: AdminItem[];
   /** The admin who's the only person who can change permissions, if there's one. */
   last: string | null;
-  remove: Change;
+  /** Remove admin role, left out while the admin role can't be removed. */
+  remove?: Change;
   resetTwoStep?: ComponentProps<typeof ResetTwoStepDialog>["reset"];
   /** The system admin's Force password reset, while that feature is on. */
   forceReset?: Change;
@@ -271,7 +272,8 @@ export function AdminsBox({
             lines={[a.meta]}
             menu={
               // On the Permissions page the only admin's row offers nothing.
-              (variant === "system" || a !== only) && (
+              (variant === "system" || a !== only) &&
+              (remove || forceReset || a.twoStep) && (
                 <DropdownMenu modal={false}>
                   <DropdownMenuTrigger asChild>
                     <RowMenuButton name={a.name} />
@@ -291,16 +293,20 @@ export function AdminsBox({
                         Reset two-step sign-in…
                       </DropdownMenuItem>
                     )}
-                    {(forceReset || a.twoStep) && <DropdownMenuSeparator />}
-                    <DropdownMenuItem
-                      onSelect={() =>
-                        a === only ? setRefusing(a) : setRemoving(a)
-                      }
-                      className="text-danger-fg [&_svg]:text-danger-fg"
-                    >
-                      <ShieldOff aria-hidden />
-                      Remove admin role…
-                    </DropdownMenuItem>
+                    {remove && (forceReset || a.twoStep) && (
+                      <DropdownMenuSeparator />
+                    )}
+                    {remove && (
+                      <DropdownMenuItem
+                        onSelect={() =>
+                          a === only ? setRefusing(a) : setRemoving(a)
+                        }
+                        className="text-danger-fg [&_svg]:text-danger-fg"
+                      >
+                        <ShieldOff aria-hidden />
+                        Remove admin role…
+                      </DropdownMenuItem>
+                    )}
                   </DropdownMenuContent>
                 </DropdownMenu>
               )
@@ -328,12 +334,14 @@ export function AdminsBox({
               />
             ),
         )}
-      <RemoveAdmin
-        variant={variant}
-        admin={removing}
-        remove={remove}
-        onClose={() => setRemoving(null)}
-      />
+      {remove && (
+        <RemoveAdmin
+          variant={variant}
+          admin={removing}
+          remove={remove}
+          onClose={() => setRemoving(null)}
+        />
+      )}
       {forceReset && (
         <ForceReset
           admin={forcing}

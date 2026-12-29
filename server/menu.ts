@@ -12,6 +12,7 @@ import menuEntries from "./menu-entries/index.generated.ts";
 
 export type MenuIcon =
   | "house"
+  | "server"
   | "calendar-days"
   | "list-checks"
   | "wallet"
@@ -65,6 +66,7 @@ export type MenuGroup = {
  */
 const SYSTEM_PAGES: MenuItem[] = [
   { label: "System", href: "/system", icon: "gauge", tab: true },
+  { label: "Services", href: "/system/services", icon: "server", tab: true },
   {
     label: "Feature switches",
     href: "/system/feature-switches",
@@ -73,6 +75,7 @@ const SYSTEM_PAGES: MenuItem[] = [
   },
   { label: "Admins", href: "/system/admins", icon: "shield" },
   { label: "System admins", href: "/system/system-admins", icon: "key-round" },
+  { label: "Logs", href: "/system/logs", icon: "scroll-text", tab: true },
   { label: "Settings", href: "/system/settings", icon: "settings", tab: true },
 ];
 

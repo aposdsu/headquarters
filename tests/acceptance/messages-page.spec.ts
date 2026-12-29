@@ -1645,7 +1645,7 @@ test("Confirm someone else's deleted message can still be reported without showi
   await click(menuitem(page, "Report"));
   await expect(dialog(page)).toHaveAccessibleName("Report this message?");
   await expect(dialog(page)).toContainText(
-    "This message was deleted. HQ can still send it with your report.",
+    "This message was deleted. It can still be sent with your report.",
   );
   await expect(dialog(page)).not.toContainText(REPORTED);
   await shot(page, testInfo, "messages-report-deleted");

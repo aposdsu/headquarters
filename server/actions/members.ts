@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { fieldEntries } from "../audit-changes.ts";
+import type { AuditChange } from "../audit-record.ts";
 import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { queueRebuild } from "../blog/rebuild.ts";
@@ -93,7 +95,6 @@ import { leaveUpcomingEvents } from "./waitlist.ts";
 
 // Members' records. Adding a member by hand needs
 // "Manage the roster"; a member edits their own profile without it.
-// Placeholder copy throughout, not yet worded by the designer.
 
 /** Text a member may leave empty: "" and null both clear it. */
 export const optionalText = (max: number, tooLong: string) =>
@@ -130,7 +131,7 @@ export async function insertMember(
   if (!term) {
     throw new InvalidInput(
       "accountTypeId",
-      "Set up this term before adding members.",
+      "Add a term first, in Settings › Terms.",
     );
   }
   const [type] = await tx
@@ -185,7 +186,7 @@ export const addMember = defineAction({
       .nullable()
       .optional()
       .transform((v) => v || null),
-    accountTypeId: z.uuid("Choose their status."),
+    accountTypeId: z.uuid("Choose a status."),
   }),
   permission: "manage-the-roster",
   feature: "roster",
@@ -205,18 +206,24 @@ export const addMember = defineAction({
           existing.lastName !== input.lastName) &&
         !(await sentBefore(tx, "members.add", actor.memberId, id))
       ) {
-        throw new InvalidInput("id", "That id belongs to another member.");
+        throw new InvalidInput(
+          "id",
+          "This form was already used. Reload the page and try again.",
+        );
       }
       return { id, name: memberName(existing), added: false };
     }
 
     if (input.email) {
       const [taken] = await tx
-        .select({ id: members.id })
+        .select(memberNameColumns)
         .from(members)
         .where(sql`lower(${members.email}) = lower(${input.email})`);
       if (taken) {
-        throw new InvalidInput("email", "A member already has this email.");
+        throw new InvalidInput(
+          "email",
+          `This email belongs to ${memberName(taken)}.`,
+        );
       }
     }
 
@@ -252,7 +259,7 @@ const correctedName = (what: string) =>
     .max(50, `Keep the ${what} to 50 characters or fewer.`);
 
 /**
- * What keeps a copy of the name HQ shows for a member: their sign-in account,
+ * What keeps a copy of the name the app shows for a member: their sign-in account,
  * and the blog's public files while they have a public post. Everything else
  * reads it from the member. What was already sent keeps the name of the time.
  */
@@ -314,7 +321,10 @@ export const updateProfile = defineAction({
           Date.UTC(2000, i.birthdayMonth - 1, i.birthdayDay),
         ).getUTCMonth() ===
           i.birthdayMonth - 1,
-      { path: ["birthdayDay"], message: "That month doesn't have that day." },
+      {
+        path: ["birthdayDay"],
+        message: "That month doesn't have that day. Choose another day.",
+      },
     ),
   permission: "manage-the-roster",
   orOwnRecord: (input) => input.memberId,
@@ -345,6 +355,16 @@ export const updateProfile = defineAction({
         throw new InvalidInput(column, "Only officers can change this.");
       }
     }
+    const [was] = await tx
+      .select({
+        preferredFirstName: members.preferredFirstName,
+        pronouns: members.pronouns,
+        phone: members.phone,
+        birthdayMonth: members.birthdayMonth,
+        birthdayDay: members.birthdayDay,
+      })
+      .from(members)
+      .where(notDeleted(memberId));
     const [member] = Object.keys(changes).length
       ? await tx
           .update(members)
@@ -355,20 +375,46 @@ export const updateProfile = defineAction({
           .select(memberNameColumns)
           .from(members)
           .where(notDeleted(memberId));
-    if (!member) throw new NotFound("That member");
-    return { id: member.id, name: memberName(member) };
+    if (!member || !was) throw new NotFound("That member");
+    const differs = (column: keyof typeof was) =>
+      column in changes && (changes[column] ?? null) !== was[column];
+    return {
+      id: member.id,
+      name: memberName(member),
+      changes: [
+        differs("preferredFirstName")
+          ? {
+              field: "Preferred first name",
+              before: was.preferredFirstName,
+              after: fields.preferredFirstName ?? null,
+            }
+          : null,
+        // Contact and personal details are never kept, only that they changed.
+        differs("phone") ? { field: "Phone", withheld: true as const } : null,
+        differs("pronouns")
+          ? { field: "Pronouns", withheld: true as const }
+          : null,
+        differs("birthdayMonth") || differs("birthdayDay")
+          ? { field: "Birthday", withheld: true as const }
+          : null,
+      ],
+    };
   },
-  audit: (_input, member) => ({
-    summary: "Changed a member's profile",
-    recordType: "member",
-    recordId: member.id,
-    recordName: member.name,
-  }),
+  audit: (_input, member) =>
+    fieldEntries(
+      {
+        summary: "Changed a member's profile",
+        recordType: "member",
+        recordId: member.id,
+        recordName: member.name,
+      },
+      member.changes,
+    ),
 });
 
 /**
  * An officer changing a member's email. For someone who signs in, it's their
- * sign-in email too, so nothing switches yet: HQ emails a link to the new
+ * sign-in email too, so nothing switches yet: the app emails a link to the new
  * address and tells the old one at once (with "force a password reset",
  * behind its switch), but never for someone who can change permissions, nor
  * within a day of their two-step sign-in being reset. The address they already
@@ -457,7 +503,7 @@ export const changeMemberEmail = defineAction({
     });
     if (refused) throw new InvalidInput("email", refused);
     const [taken] = await tx
-      .select({ id: members.id })
+      .select(memberNameColumns)
       .from(members)
       .where(
         and(
@@ -465,9 +511,11 @@ export const changeMemberEmail = defineAction({
           ne(members.id, input.memberId),
         ),
       );
-    // Placeholder copy, not yet worded by the designer.
     if (taken) {
-      throw new InvalidInput("email", "Another member already has this email.");
+      throw new InvalidInput(
+        "email",
+        `This email belongs to ${memberName(taken)}.`,
+      );
     }
     const changed =
       target.recordEmail?.toLowerCase() !== input.email.toLowerCase();
@@ -485,7 +533,7 @@ export const changeMemberEmail = defineAction({
     if (!member) throw new NotFound("That member");
     // Someone who hasn't accepted their invitation, such as a person imported
     // without an email, is invited at the address just saved, but only for an
-    // officer who has invitations switched on: the switch is what stops HQ
+    // officer who has invitations switched on: the switch is what stops the app
     // emailing real people before launch.
     const [pending] = await tx
       .select({
@@ -551,11 +599,12 @@ export const changeMemberEmail = defineAction({
     recordType: "member",
     recordId: member.id,
     recordName: member.name,
+    change: { field: "Email", withheld: true },
   }),
 });
 
 /**
- * An officer saying a bouncing address works, so HQ emails it again. What was
+ * An officer saying a bouncing address works, so the app emails it again. What was
  * skipped meanwhile isn't sent. Only an email sent after this can bring the
  * mark back (readBounces). Someone still invited isn't done here: they need
  * the invitation that bounced sent again, and that clears the mark.
@@ -614,8 +663,10 @@ async function forceReset(
     .where(eq(members.id, memberId));
   if (!member?.accountId) throw new NotFound("That member");
   if ((await resetOffer(tx, member.id)).blocked) {
-    // Placeholder copy, not yet worded by the designer.
-    throw new InvalidInput("memberId", "They haven't set a password yet.");
+    throw new InvalidInput(
+      "memberId",
+      `${shownFirstName(member)} hasn't set a password yet, so there's none to reset.`,
+    );
   }
   // The account before its sessions, as every other change locks them. The
   // email can have changed while this waited for the account.
@@ -647,6 +698,9 @@ const forcedResetAudit = (
   recordType: "member",
   recordId: member.id,
   recordName: member.name,
+  verb: "reset" as const,
+  // The member's name only, never the link.
+  change: { field: "Password", withheld: true as const },
 });
 
 /**
@@ -1002,7 +1056,6 @@ export const answerText = z
 
 /** What an answer to each kind of field may be; a message for the form when it isn't. */
 export function checkAnswer(field: ProfileField, value: string): string | null {
-  // Placeholder copy throughout, not yet worded by the designer.
   switch (field.key) {
     case "pronouns":
       return value.length > 40 ? PRONOUNS_TOO_LONG : null;
@@ -1018,7 +1071,7 @@ export function checkAnswer(field: ProfileField, value: string): string | null {
         // 2000 was a leap year, so February 29 counts.
         new Date(Date.UTC(2000, Number(m) - 1, Number(d))).getUTCDate() ===
           Number(d);
-      return ok ? null : "Choose the month and the day.";
+      return ok ? null : "Choose both the month and the day.";
     }
     case "birth-year": {
       const year = Number(value);
@@ -1041,10 +1094,12 @@ export function checkAnswer(field: ProfileField, value: string): string | null {
         : "Enter a date.";
     case "paragraph":
       return value.length > 2000
-        ? "Keep it to 2,000 characters or fewer."
+        ? `Keep the ${field.name.toLowerCase()} to 2,000 characters or fewer.`
         : null;
     case "short-text":
-      return value.length > 200 ? "Keep it to 200 characters or fewer." : null;
+      return value.length > 200
+        ? `Keep the ${field.name.toLowerCase()} to 200 characters or fewer.`
+        : null;
   }
 }
 
@@ -1087,7 +1142,13 @@ export const saveProfileAnswers = defineAction({
   feature: "roster",
   run: async ({ tx, actor, input }) => {
     const [member] = await tx
-      .select({ ...memberNameColumns, middleName: members.middleName })
+      .select({
+        ...memberNameColumns,
+        middleName: members.middleName,
+        phone: members.phone,
+        birthdayMonth: members.birthdayMonth,
+        birthdayDay: members.birthdayDay,
+      })
       .from(members)
       .where(notDeleted(input.memberId))
       .for("update");
@@ -1155,11 +1216,33 @@ export const saveProfileAnswers = defineAction({
       } else answers.push({ fieldId: id, value });
     }
 
+    const answered = new Map(
+      (
+        await tx
+          .select({
+            fieldId: profileAnswers.fieldId,
+            value: profileAnswers.value,
+          })
+          .from(profileAnswers)
+          .where(eq(profileAnswers.memberId, member.id))
+      ).map((a) => [a.fieldId, a.value]),
+    );
+    const changes = changedDetails(member, onMember, input.preferredFirstName);
+    for (const a of answers) {
+      if ((answered.get(a.fieldId) ?? null) !== a.value) {
+        // A profile field's answer may be anything about them, so it's never kept.
+        changes.push({ field: field(a.fieldId).name, withheld: true });
+      }
+    }
+
     const choices: { fieldId: string; visibility: string }[] = [];
     for (const [id, choice] of Object.entries(input.visibility ?? {})) {
       const f = field(id);
       if (f.whoDecides !== "member") {
-        throw new InvalidInput(id, "The chapter decides who sees this.");
+        throw new InvalidInput(
+          id,
+          "Who sees this is now set by the chapter. Reload the page.",
+        );
       }
       if (choice === "some" && f.visibility !== "some") {
         throw new InvalidInput(id, "Choose who can see it.");
@@ -1195,17 +1278,79 @@ export const saveProfileAnswers = defineAction({
     if (memberName(named!) !== memberName(member)) {
       await followNewName(tx, member.id);
     }
-    return { id: member.id, name: memberName(named!), renamed };
+    return { id: member.id, name: memberName(named!), renamed, changes };
   },
-  audit: (_input, member) => ({
-    summary: member.renamed
-      ? "Changed a member's name"
-      : "Changed a member's profile",
-    recordType: "member",
-    recordId: member.id,
-    recordName: member.name,
-  }),
+  audit: (_input, member) =>
+    fieldEntries(
+      {
+        summary: member.renamed
+          ? "Changed a member's name"
+          : "Changed a member's profile",
+        recordType: "member",
+        recordId: member.id,
+        recordName: member.name,
+      },
+      member.changes,
+    ),
 });
+
+/**
+ * What a profile save changed, as the log keeps it: names with their values,
+ * and contact and personal details only as having changed.
+ */
+function changedDetails(
+  was: {
+    firstName: string;
+    middleName: string | null;
+    lastName: string;
+    preferredFirstName: string | null;
+    pronouns: string | null;
+    phone: string | null;
+    birthdayMonth: number | null;
+    birthdayDay: number | null;
+  },
+  now: Partial<typeof members.$inferInsert>,
+  preferredFirstName: string | null | undefined,
+): AuditChange[] {
+  const changes: AuditChange[] = [];
+  const named = [
+    ["firstName", "First name"],
+    ["middleName", "Middle name"],
+    ["lastName", "Last name"],
+  ] as const;
+  for (const [column, field] of named) {
+    if (now[column] !== undefined && now[column] !== was[column]) {
+      changes.push({ field, before: was[column], after: now[column] ?? null });
+    }
+  }
+  if (
+    preferredFirstName !== undefined &&
+    (preferredFirstName ?? null) !== was.preferredFirstName
+  ) {
+    changes.push({
+      field: "Preferred first name",
+      before: was.preferredFirstName,
+      after: preferredFirstName,
+    });
+  }
+  const withheld = [
+    ["phone", "Phone"],
+    ["pronouns", "Pronouns"],
+  ] as const;
+  for (const [column, field] of withheld) {
+    if (now[column] !== undefined && (now[column] ?? null) !== was[column]) {
+      changes.push({ field, withheld: true });
+    }
+  }
+  if (
+    (now.birthdayMonth !== undefined &&
+      now.birthdayMonth !== was.birthdayMonth) ||
+    (now.birthdayDay !== undefined && now.birthdayDay !== was.birthdayDay)
+  ) {
+    changes.push({ field: "Birthday", withheld: true });
+  }
+  return changes;
+}
 
 /** Deletes a member's current photo files, through their records. */
 async function removePhotoFiles(
@@ -1265,11 +1410,17 @@ export const setMemberPhoto = defineAction({
         file.belongsToType !== photoOwner(size) ||
         file.belongsToId !== input.memberId
       ) {
-        throw new InvalidInput("fileId", "Your photo didn't save. Try again.");
+        throw new InvalidInput(
+          "fileId",
+          "Couldn't save your photo. Try again.",
+        );
       }
       const confirmed = await confirmUpload(tx, actor, { fileId });
       if (!confirmed.ok) {
-        throw new InvalidInput("fileId", "Your photo didn't save. Try again.");
+        throw new InvalidInput(
+          "fileId",
+          "Couldn't save your photo. Try again.",
+        );
       }
     }
     await removePhotoFiles(

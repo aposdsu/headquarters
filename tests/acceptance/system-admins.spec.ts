@@ -438,6 +438,19 @@ test("Confirm the Add a system admin dialog is the same kind as Add an admin's (
     // A system admin isn't a member, so there's nothing to pick.
     await expect(dialog.getByRole("combobox")).toHaveCount(0);
     await expect(dialog.getByText(ADD_WORDS)).toBeVisible();
+    // The sheet slides in; measure only once it has stopped moving.
+    let previous = "";
+    await expect
+      .poll(
+        async () => {
+          const now = JSON.stringify(await dialog.boundingBox());
+          const settled = now === previous;
+          previous = now;
+          return settled;
+        },
+        { intervals: [100, 100, 250] },
+      )
+      .toBe(true);
     const box = (await dialog.boundingBox())!;
     const viewport = page.viewportSize()!;
     if (isPhone(page)) {

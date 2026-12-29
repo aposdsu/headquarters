@@ -52,7 +52,15 @@ export const inviteAdmin = async (input: {
   firstName: string;
   lastName: string;
   email: string;
-}) => asSystemAdmin(inviteAdminAsSystemAdmin, input);
+}) =>
+  // Roles and grants, as for every action here, and Invitations too: an
+  // invitation sent while it's off couldn't be accepted.
+  asSystemAdmin(async (db, raw, options) => {
+    if (!(await isOn(db, "invitations", null))) {
+      return { ok: false, error: "not-found" } as const;
+    }
+    return inviteAdminAsSystemAdmin(db, raw, options);
+  }, input);
 export const resetTwoStep = async (input: { memberId: string }) =>
   asSystemAdmin(resetAdminTwoStepAsSystemAdmin, input, "force-password-reset");
 export const forceReset = async (input: { memberId: string }) =>

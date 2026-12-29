@@ -105,6 +105,14 @@ const reportInput = z.object({
   messageId: messageId.nullable(),
   reason: z.enum(["harassment", "unsafe", "spam", "other"]),
   note,
+  /**
+   * The edit time the member's screen showed for each message it showed, so the
+   * copy holds that wording and not an edit made after.
+   */
+  seenEdits: z
+    .record(messageId, z.number().int().nullable())
+    .refine((seen) => Object.keys(seen).length <= 11)
+    .optional(),
 });
 type ReportInput = z.output<typeof reportInput>;
 
@@ -208,6 +216,7 @@ const copyReported = defineRead({
         messageId: input.messageId,
         reporterId: actor.memberId,
         photoId,
+        seenEdits: input.seenEdits,
       },
       NOT_SENT,
     );

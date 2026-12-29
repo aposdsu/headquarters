@@ -21,12 +21,13 @@ const RECORD = [
   "app/(app)/(shell)/groups/assign/page.tsx › AssignPage",
   "app/(app)/(shell)/money/(tabs)/page.tsx › MoneyPage",
   "app/(app)/(shell)/requirements/[id]/adjustments.ts › loadAdjustments",
+  "app/(app)/system/recent-changes.tsx › RecentChanges",
   "server/actions/check-in.ts › checkInScreen",
   "server/actions/events.ts › describeEventCancel",
   "server/actions/ledger.ts › downloadLedger",
   "server/announcements.ts › liveBanners",
   "server/announcements.ts › toViews",
-  "server/audit-log.ts › listAuditLog",
+  "server/audit-log.ts › recordNameSql",
   "server/closing.ts › getClosingList",
   "server/closing.ts › listEventsToClose",
   "server/credit.ts › listCredits",
@@ -116,6 +117,7 @@ const HERE = [
 /** Who is doing it, or what an email, a notification or the audit log says as it happens. */
 const AS_IT_HAPPENS = [
   "server/actions/admins.ts › nameOf",
+  "server/actions/admins.ts › inviteAdminAsSystemAdmin",
   "server/actions/announcements.ts › notify",
   "server/actions/blog.ts › sendBackBlogPost",
   "server/actions/blog.ts › tellPublishers",

@@ -882,7 +882,10 @@ function ChangeCredit({
     for (const c of attending) {
       const req = reqOf(c);
       if (!req) continue;
-      const read = readAmount(req.kind, typed[c.key] ?? "");
+      const read = readAmount(
+        req.kind === "counter" ? "count" : req.kind,
+        typed[c.key] ?? "",
+      );
       if (typeof read === "number") amounts[c.key] = read;
       else found[c.key] = read.error;
     }
@@ -923,7 +926,10 @@ function ChangeCredit({
           {attending.map((c) => {
             const req = reqOf(c);
             if (!req) return null;
-            const read = readAmount(req.kind, typed[c.key] ?? "");
+            const read = readAmount(
+              req.kind === "counter" ? "count" : req.kind,
+              typed[c.key] ?? "",
+            );
             const changed = typeof read === "number" && read !== c.amount;
             const unit =
               req.kind === "hours"

@@ -67,50 +67,51 @@ export async function RecentChanges({
   return (
     <Box id="recent-changes" title="Recent changes">
       {entries.length === 0 ? (
-        // Placeholder copy, not yet worded by the designer.
         <p className={cn("px-4 py-3 text-fg-muted", TYPE.small)}>
-          Nothing has changed yet.
+          Nothing has been recorded yet.
         </p>
       ) : (
-        <ul>
-          {entries.map((e, i) => (
-            <li
-              key={e.id}
-              className={cn(
-                "border-t border-border-muted first:border-t-0",
-                i >= ON_SMALL_SCREENS && "max-lg:hidden",
-              )}
-            >
-              <Link
-                href={hrefFor(e.recordType, e.recordId)}
-                className="flex items-center gap-3 px-4 py-3 focus-inside hover:bg-control-hover"
+        <>
+          <ul>
+            {entries.map((e, i) => (
+              <li
+                key={e.id}
+                className={cn(
+                  "border-t border-border-muted first:border-t-0",
+                  i >= ON_SMALL_SCREENS && "max-lg:hidden",
+                )}
               >
-                <span className="min-w-0 flex-1">
-                  <span className="block wrap-anywhere">
-                    {withoutActor(e.summary)}
+                <Link
+                  href={hrefFor(e.recordType, e.recordId)}
+                  className="flex items-center gap-3 px-4 py-3 focus-inside hover:bg-control-hover"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block wrap-anywhere">
+                      {withoutActor(e.summary)}
+                    </span>
+                    <span className={cn("block text-fg-muted", TYPE.small)}>
+                      {`${who(e)} · ${formatChapterTime(e.at, zone, "MMM d, h:mm a")}`}
+                    </span>
                   </span>
-                  <span className={cn("block text-fg-muted", TYPE.small)}>
-                    {`${who(e)} · ${formatChapterTime(e.at, zone, "MMM d, h:mm a")}`}
-                  </span>
-                </span>
-                <ChevronRight
-                  aria-hidden
-                  className="size-4 shrink-0 text-fg-muted"
-                />
-              </Link>
-            </li>
-          ))}
-        </ul>
+                  <ChevronRight
+                    aria-hidden
+                    className="size-4 shrink-0 text-fg-muted"
+                  />
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <Link
+            href={ALL_CHANGES}
+            className={cn(
+              "block border-t border-border-muted px-4 py-3 text-link underline",
+              TYPE.small,
+            )}
+          >
+            See all changes
+          </Link>
+        </>
       )}
-      <Link
-        href={ALL_CHANGES}
-        className={cn(
-          "block border-t border-border-muted px-4 py-3 text-link underline",
-          TYPE.small,
-        )}
-      >
-        See all changes
-      </Link>
     </Box>
   );
 }

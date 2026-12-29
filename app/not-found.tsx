@@ -4,8 +4,7 @@ import Link from "next/link";
 import { buttonClass } from "@/components/ui/button";
 
 // What a missing page shows, including a link from a notification to
-// something the member can no longer see. Placeholder copy, not yet worded by
-// the designer.
+// something the member can no longer see.
 
 export const metadata: Metadata = {
   robots: { index: false },
@@ -25,7 +24,7 @@ export default function NotFound() {
         It may have been deleted, or you may not be able to see it anymore.
       </p>
       <Link href="/" className={buttonClass("default", "control", "mt-2")}>
-        Go to home
+        Go to Home
       </Link>
     </main>
   );

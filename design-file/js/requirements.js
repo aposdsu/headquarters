@@ -246,7 +246,7 @@
     var flash = probs.length ?U.flash('danger', 'Fix ' + probs.length + (probs.length === 1 ? ' problem' : ' problems') + ' before saving.', probs.join('<br>')) + '<div class="set-gap"></div>' : '';
     // st.kept: the save was refused, and what was typed stays (DESIGN.md › Forms › A refused save keeps what was typed): changed | gone | perm
     var changed = U.flash('danger', 'This has changed since you opened it. If you save, your version replaces theirs.', null, { extra: '<div style="margin-top:8px">' + U.btn('Load the latest', { size: isD(ctx) ? 'sm' : 'md', act: 'rsm:' + R + ':kept=|overlay=|capTyped=5h' }) + '</div>' });
-    if (st.kept) flash = (st.kept === 'changed' ? changed : U.flash('danger', st.kept === 'gone' ? 'This requirement isn’t in HQ anymore.' : 'You don’t have permission to do that.')) + '<div class="set-gap"></div>' + flash;
+    if (st.kept) flash = (st.kept === 'changed' ? changed : U.flash('danger', st.kept === 'gone' ? 'This requirement isn’t in APO App anymore.' : 'You don’t have permission to do that.')) + '<div class="set-gap"></div>' + flash;
     var green = function (size, cls) { return U.btn(edit ? 'Save changes' : 'Create requirement', { v: 'primary', size: size, cls: cls, act: edit ? 'rs:' + R + ':overlay:targets' : 'go:req' }); };
     var cancel = function (size) { return U.btn('Cancel', { v: 'invisible', size: size, go: 'requirements' }); };
     var b = bar2(ctx, green, cancel);

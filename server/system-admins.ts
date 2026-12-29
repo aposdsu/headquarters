@@ -347,6 +347,7 @@ export async function resetSystemAdmin(
         recordType: "system-admin",
         recordId: reset.id,
         recordName: reset.name,
+        change: { field: "Password and two-step sign-in", withheld: true },
       },
       at,
     );
@@ -404,7 +405,11 @@ export async function renewSetupLink(
   });
 }
 
-/** No password, no two-step sign-in and no sessions: what a reset leaves. */
+/**
+ * No password, no two-step sign-in and no sessions: what a reset leaves. A
+ * change of email still waiting is cancelled too, so a link someone took
+ * can't be opened after the real owner is reset.
+ */
 export async function clearSignIn(tx: Database, id: string, email: string) {
   await tx
     .delete(systemAdminSignInMethods)
@@ -414,7 +419,12 @@ export async function clearSignIn(tx: Database, id: string, email: string) {
     .where(eq(systemAdminTwoFactors.userId, id));
   await tx
     .update(systemAdmins)
-    .set({ twoFactorEnabled: false })
+    .set({
+      twoFactorEnabled: false,
+      pendingEmail: null,
+      pendingEmailHash: null,
+      pendingEmailExpiresAt: null,
+    })
     .where(eq(systemAdmins.id, id));
   await endSystemAdminSessions(tx, id);
   await forgetWrongPasswords(tx, email, "system");

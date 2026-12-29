@@ -32,7 +32,7 @@ import {
 import { startChat } from "@/server/actions/messages.ts";
 import { setMemberStatus } from "@/server/actions/officer-table.ts";
 import { resetTwoStep } from "@/server/actions/two-step.ts";
-import { auditKindsFor } from "@/server/audit-log.ts";
+import { auditTypesFor } from "@/server/audit-log.ts";
 import { createAuth } from "@/server/auth.ts";
 import { appName, getChapterSettings } from "@/server/chapter-settings.ts";
 import { chapterToday } from "@/server/chapter-time.ts";
@@ -873,23 +873,23 @@ describe("Who a chat can't be started with", () => {
   });
 });
 
-describe("The audit log's kinds of change", () => {
-  it('Confirm "Messages" is a kind of change only for someone the switch is on for', async () => {
+describe("The audit log's types", () => {
+  it('Confirm "Chapter chat" is a type only for someone the switch is on for', async () => {
     const w = await world();
     const ana = await w.officer();
     const ben = await w.officer();
     const offered = async (who: Person) =>
-      (await auditKindsFor(w.db, await loadAccess(w.db, who.id))).map(
+      (await auditTypesFor(w.db, await loadAccess(w.db, who.id))).map(
         (kind: { value: string; label: string }) => kind.label,
       );
 
     await w.switchMessages("some", { memberIds: [ana.id] });
-    expect(await offered(ana)).toContain("Messages");
-    expect(await offered(ben)).not.toContain("Messages");
-    expect(await offered(ben)).toContain("Members and profiles");
+    expect(await offered(ana)).toContain("Chapter chat");
+    expect(await offered(ben)).not.toContain("Chapter chat");
+    expect(await offered(ben)).toContain("Member");
 
     await w.switchMessages("off");
-    expect(await offered(ana)).not.toContain("Messages");
+    expect(await offered(ana)).not.toContain("Chapter chat");
   });
 });
 

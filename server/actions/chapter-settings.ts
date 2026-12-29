@@ -9,6 +9,7 @@ import {
 } from "../chapter-settings.ts";
 import type { Database } from "../db/index.ts";
 import { chapterSettings, storedFiles } from "../db/schema.ts";
+import { fieldEntries, type FieldChange } from "../audit-changes.ts";
 import { importSendTime, moveHeldInvitations } from "../invitations.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
 import { keepingAccessInStep } from "../messages/access.ts";
@@ -94,7 +95,8 @@ export const changeChapterSettings = defineAction({
     if (zone) await lockLastAdminCheck(tx);
     const entries = Object.entries(input) as Entries;
     const held = await importSendTime(tx);
-    const { timeZone: before } = await getChapterSettings(tx);
+    const was = await getChapterSettings(tx);
+    const before = was.timeZone;
     const after = input.timeZone ?? CHAPTER_SETTING_DEFAULTS.timeZone;
     await (zone
       ? changingTerm(tx, actor, PERMISSION, TERM_REFUSAL.timeZone(after), () =>
@@ -113,16 +115,57 @@ export const changeChapterSettings = defineAction({
         payload: {},
       });
     }
-    return entries.map(([name]) => name);
+    const now = await getChapterSettings(tx);
+    return entries.map(([name]) => ({
+      name,
+      before: was[name],
+      after: now[name],
+    }));
   },
-  // The setting names only, never their values.
-  audit: (_input, changed) => ({
-    summary: `Changed the chapter's ${changed.map((n) => CHAPTER_SETTING_LABELS[n]).join(", ")}`,
-    recordType: "chapter-settings",
-    recordId: "chapter",
-    recordName: "Chapter settings",
-  }),
+  audit: (_input, changed) =>
+    fieldEntries(
+      {
+        summary: `Changed the chapter's ${changed.map((c) => CHAPTER_SETTING_LABELS[c.name]).join(", ")}`,
+        recordType: "chapter-settings",
+        recordId: "chapter",
+        recordName: "Chapter settings",
+      },
+      changed.map((c) => settingChange(c.name, c.before, c.after)),
+    ),
 });
+
+/**
+ * A setting's change as the log keeps it. The address for replies may be
+ * someone's own, so it's never kept; a logo's file key means nothing to read.
+ */
+function settingChange(
+  name: ChapterSettingName,
+  before: unknown,
+  after: unknown,
+): FieldChange {
+  const label = CHAPTER_SETTING_LABELS[name];
+  const field = label.charAt(0).toUpperCase() + label.slice(1);
+  if (name === "contactEmail") {
+    return before === after ? null : { field, withheld: true };
+  }
+  if (name === "logoFileKey") {
+    return {
+      field,
+      before: before ? "Set" : null,
+      after: after ? "Set" : null,
+    };
+  }
+  return { field, before: settingWords(before), after: settingWords(after) };
+}
+
+function settingWords(value: unknown): string | null {
+  if (value === null || value === undefined || value === "") return null;
+  if (typeof value === "boolean") return value ? "On" : "Off";
+  if (typeof value === "string" || typeof value === "number") {
+    return String(value);
+  }
+  return JSON.stringify(value);
+}
 
 /**
  * Sets where replies to HQ's emails go; with none, to the account HQ sends
@@ -161,6 +204,8 @@ export const setReplyAddress = defineAction({
       recordType: "chapter-settings",
       recordId: "chapter",
       recordName: "Chapter settings",
+      ...(change.removed ? { verb: "removed" as const } : {}),
+      change: { field: "Address for replies", withheld: true },
     },
 });
 
@@ -207,8 +252,7 @@ export async function replaceChapterLogo(
     .for("update");
   let key: string | null = null;
   if (file !== null) {
-    // Placeholder copy, not yet worded by the designer.
-    const retry = "Upload the logo again.";
+    const retry = "The logo didn't upload correctly. Upload it again.";
     if (!file) throw new InvalidInput("fileId", retry);
     const size =
       file.contentType === "image/png"

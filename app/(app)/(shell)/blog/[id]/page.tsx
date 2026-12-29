@@ -143,7 +143,6 @@ export default async function BlogPostPage({
               <PostComments post={post} timeZone={timeZone} />
             </Suspense>
           </SectionBoundary>
-          {/* Placeholder copy, not yet worded by the designer. */}
           <SectionBoundary message="Couldn't load the other posts.">
             <Suspense fallback={<Loading />}>
               <MorePosts id={post.id} timeZone={timeZone} />
@@ -216,11 +215,7 @@ async function MorePosts({ id, timeZone }: { id: string; timeZone: string }) {
   return (
     <>
       {(previous || next) && (
-        <nav
-          // Placeholder copy, not yet worded by the designer.
-          aria-label="More posts"
-          className="mt-6 grid gap-4 md:grid-cols-2"
-        >
+        <nav aria-label="More posts" className="mt-6 grid gap-4 md:grid-cols-2">
           {previous && <Neighbour label="Previous post" post={previous} />}
           {next && (
             <Neighbour

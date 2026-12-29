@@ -17,7 +17,7 @@ import {
 } from "@/components/announcement-popup";
 import { Button, buttonClass } from "@/components/ui/button";
 import { POPUPS_SHOWN_KEY } from "@/lib/announcements";
-import { cn } from "@/lib/utils";
+import { cn, noAnswer } from "@/lib/utils";
 import { markAnnouncementPopupsSeen } from "./announcement-actions";
 import { useShell } from "./nav";
 
@@ -108,16 +108,20 @@ function PopupWindow({
 
   async function close() {
     onOpenChange(false);
+    let failure: unknown;
     try {
       const result = await markAnnouncementPopupsSeen({
         announcementIds: shown.map((p) => p.id),
       });
       if (result.ok || result.error === "not-found") return;
-    } catch {
-      // Falls through to the message below.
+    } catch (error) {
+      failure = error;
     }
-    // Placeholder copy, not yet worded by the designer.
-    toast.error("Couldn't save that you've seen the news. It may show again.");
+    toast.error(
+      noAnswer(failure)
+        ? "Couldn't mark the news as seen, so it may show again. Check your connection."
+        : "Couldn't mark the news as seen, so it may show again.",
+    );
   }
 
   return (

@@ -27,6 +27,8 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /system/error-check/actions.throwInAction | System admin |
 | /system/feature-switches/actions.save | System admin |
 | /system/files/actions.deleteFiles | System admin |
+| /system/files/actions.saveRowsPerPage | System admin |
+| /system/services/actions.saveAccount | System admin |
 | /system/set-up/[token]/actions.setUp | Whoever has the link a system admin passed on; no sign-in |
 | /system/settings/account/actions.changePassword | System admin, their own login |
 | /system/settings/account/actions.finishAgain | System admin, their own login |
@@ -109,6 +111,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | POST /api/messages/token | Everyone signed in |
 | POST /api/shared-files/check | Manage shared files |
 | POST /api/system-auth/[...all] | No sign-in |
+| POST /api/system-services | System admin |
 | POST /test/mocks/google/decide | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | POST /test/mocks/picker | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | POST /unsubscribe/[token]/one-click | Whoever has the link from the email; no sign-in |
@@ -131,6 +134,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | announcements.postAnnouncement | Post announcements |
 | announcements.postScheduledAnnouncementNow | Post announcements, an executive-board one only for its poster, the executive board and admins |
 | announcements.updateAnnouncement | Post announcements, an executive-board one only for its poster, the executive board and admins |
+| audit-download.downloadAuditLog | See the audit log, See the audit log |
 | blog.addBlogCategory | Publish blog posts |
 | blog.addBlogComment | Whoever is signed in, on a published post |
 | blog.approveBlogPost | Publish blog posts |
@@ -393,6 +397,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | roles.grantRole | Change permissions |
 | roles.removeGrant | Change permissions |
 | roles.updateRole | Change permissions |
+| service-accounts.saveServiceAccount | System admin |
 | setup.addChairRoleAsSystemAdmin | System admin |
 | setup.chooseLeaders | Change permissions |
 | setup.choosePositions | Change permissions |

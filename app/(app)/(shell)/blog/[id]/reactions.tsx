@@ -61,7 +61,6 @@ function Share({ id }: { id: string }) {
       await navigator.clipboard.writeText(link());
       toast.success("Link copied.");
     } catch {
-      // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't copy the link. Try again.");
     }
   }

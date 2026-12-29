@@ -254,7 +254,7 @@ test("Confirm the Add file dialog opens on Upload with an Upload and Link switch
     buffer: Buffer.from("Not a film."),
   });
   await expect(
-    d.getByText("HQ can't use videos. Choose a PNG, JPG or PDF."),
+    d.getByText("The app can't use videos. Choose a PNG, JPG or PDF."),
   ).toBeVisible();
   await fileInput(page).setInputFiles({
     name: "Notes.txt",
@@ -262,7 +262,9 @@ test("Confirm the Add file dialog opens on Upload with an Upload and Link switch
     buffer: Buffer.from("Notes."),
   });
   await expect(
-    d.getByText("HQ can't use this kind of file. Choose a PNG, JPG or PDF."),
+    d.getByText(
+      "The app can't use this kind of file. Choose a PNG, JPG or PDF.",
+    ),
   ).toBeVisible();
 
   // A picture the window doesn't take is the wrong kind, however big it is:
@@ -274,7 +276,9 @@ test("Confirm the Add file dialog opens on Upload with an Upload and Link switch
   });
   // Each refused file keeps its row, so this is the text file's words again.
   await expect(
-    d.getByText("HQ can't use this kind of file. Choose a PNG, JPG or PDF."),
+    d.getByText(
+      "The app can't use this kind of file. Choose a PNG, JPG or PDF.",
+    ),
   ).toHaveCount(2);
   await expect(d.getByText(/over 2 MB/)).toHaveCount(0);
 
@@ -479,7 +483,7 @@ test("Confirm a link that can't be opened says what is wrong and what to do, and
     ],
     [
       `http://news.test/status/500?t=${tag()}`,
-      "HQ couldn't reach it.",
+      "The app couldn't reach it.",
       "Check the link and try again.",
     ],
     [

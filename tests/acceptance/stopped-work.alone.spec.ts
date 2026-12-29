@@ -377,7 +377,7 @@ test("Confirm while Upstash refuses HQ's token an admin is warned that reminders
   await expect(page.getByText(CANT_SEND)).toHaveCount(0);
 });
 
-test("Confirm Try now works for the system admin, after which the account reads Connected and the admin's warning goes, and another member's press does nothing", async ({
+test("Confirm Try now works for the system admin, after which the calendar row is gone from the Google accounts box and the admin's warning goes, and another member's press does nothing", async ({
   page,
   context,
 }, testInfo) => {
@@ -430,9 +430,9 @@ test("Confirm Try now works for the system admin, after which the account reads 
   await expect(
     said(page, "Working again. HQ is making 2 waiting calendar changes now."),
   ).toBeVisible();
-  await expect(calendar.getByText("Connected", { exact: true })).toBeVisible();
-  await expect(calendar).not.toContainText("Not working");
-  await expect(tryNow(calendar)).toHaveCount(0);
+  // A working account has no row: the Google accounts box shows only what's
+  // wrong, and never labels an account "Connected".
+  await expect(calendar).toHaveCount(0);
   await shot(page, testInfo, "working-again");
   expect(await stops()).toBe(0);
   await switchTo(context, SEEDED.admin);
@@ -446,7 +446,7 @@ test("Confirm Try now works for the system admin, after which the account reads 
   await page.goto("/system");
   const again = page.locator("#google-calendar");
   await click(again.getByRole("button", { name: "Try now" }));
-  await expect(again).not.toContainText("Not working");
+  await expect(again).toHaveCount(0);
   expect(await stops()).toBe(0);
   await removeSystemAdminRow(admin.id);
 });

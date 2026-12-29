@@ -8,8 +8,6 @@ import { Flash } from "@/components/ui/flash";
 import { within15s } from "@/lib/utils";
 import { openNewEmailLink } from "./actions";
 
-// Placeholder copy throughout, not yet worded by the designer.
-
 type Shown =
   | { kind: "opening" }
   | { kind: "changed"; email: string }
@@ -63,7 +61,7 @@ export function NewEmail() {
     return (
       <AuthScreen
         heading="This link has expired"
-        line="Links to a new email work for 24 hours, and only once. To try again, change your email again in Your account."
+        line="Your email hasn't changed. Links to a new email work once, for 24 hours. To try again, use Change email in Your account."
       >
         <p className="mt-4 text-center">
           <Link href="/system/sign-in" className={authLinkClass}>

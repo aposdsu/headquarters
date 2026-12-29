@@ -58,7 +58,6 @@ export function MakeNewCodes() {
       return;
     }
     if (answer?.error === "too-many") return setFlash(TOO_MANY);
-    // Placeholder copy, not yet worded by the designer.
     toast.error("Couldn't make new codes. Try again.");
   }
 
@@ -100,7 +99,6 @@ export function MakeNewCodes() {
       </div>
       <FormButtons
         submit="Make new codes"
-        // Placeholder copy, not yet worded by the designer.
         busyLabel="Making…"
         busy={busy}
         onCancel={() => back()}

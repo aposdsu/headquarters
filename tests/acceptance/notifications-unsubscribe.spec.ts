@@ -39,7 +39,7 @@ test("Confirm using an email's unsubscribe link signed out turns that kind of em
   await expect(heading(page, "Emails turned off")).toBeVisible();
   await expect(
     page.getByText(
-      /You won.t get emails about .+ anymore\. You.ll still see them in HQ\./,
+      /You won.t get emails about .+ anymore\. You.ll still see them in the app\./,
     ),
   ).toBeVisible();
   await expect(settingsLink(page)).toHaveAttribute(

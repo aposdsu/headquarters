@@ -107,7 +107,8 @@ it("opens without waiting for the delivery it asks for, or failing with it", asy
   };
   const open = async () => {
     request.after = [];
-    expect((await words()).split("Connected")).toHaveLength(4);
+    // The page shows, its limits read, while the delivery waits.
+    expect(await words()).toContain("Closest first");
     expect(request.after).toHaveLength(1);
     return request.after[0]!;
   };

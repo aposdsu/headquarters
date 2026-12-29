@@ -1,7 +1,11 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { CHECK_THIS } from "../../lib/refusals.ts";
-import { recordAudit, type AuditActor } from "../audit-record.ts";
+import {
+  recordAudit,
+  type AuditActor,
+  type AuditRecord,
+} from "../audit-record.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { members } from "../db/schema.ts";
@@ -69,13 +73,11 @@ export type ActionResult<T> =
   | { ok: false; error: "not-found" }
   | { ok: false; error: "closed" };
 
-/** What the audit log keeps: words and the record's id and name, never the input. */
-export type AuditEntry = {
-  summary: string;
-  recordType: string;
-  recordId: string;
-  recordName: string;
-};
+/**
+ * What the audit log keeps: words, the record's id and name, and the field
+ * that changed with its values where they're safe to keep; never the input.
+ */
+export type AuditEntry = Omit<AuditRecord, "action">;
 
 /**
  * Thrown by an action's work when something its input points at doesn't
@@ -123,8 +125,7 @@ class GiversOnly extends InvalidInput {
 class CheckAddresses extends InvalidInput {
   readonly people: AddressToCheck[];
   constructor(people: AddressToCheck[]) {
-    // Placeholder copy, not yet worded by the designer.
-    super("", "Check their email address first.");
+    super("", "Check their email addresses first, then try again.");
     this.people = people;
   }
 }

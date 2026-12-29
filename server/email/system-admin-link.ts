@@ -46,25 +46,24 @@ export function systemAdminLinkEmail(
   app: string,
 ): { subject: string; lines: string[]; label: string } {
   const greeting = firstName ? `Hi ${firstName},` : "Hi,";
-  // Placeholder copy, for the Designer Agent to word.
   if (what === "email") {
     return {
-      subject: `Confirm your new email for ${app}`,
-      label: "Use this email",
+      subject: `Confirm the new email for your ${app} system admin login`,
+      label: "Confirm email",
       lines: [
         greeting,
-        `Open this link to make this the email you sign in with as a system admin of ${app}:`,
-        `It works for ${EMAIL_LINK_HOURS} hours. If you didn't ask for it, ignore this email: nothing changes.`,
+        `You asked to make this the email you sign in to ${app} with as a system admin. Confirm it here:`,
+        `It works for ${EMAIL_LINK_HOURS} hours, and only once. Until it's opened, nothing changes. If you weren't expecting this email, you can ignore it.`,
       ],
     };
   }
   return {
-    subject: `Set a new password for ${app}`,
+    subject: `Set a new password for your ${app} system admin login`,
     label: "Set a new password",
     lines: [
       greeting,
-      `Someone asked to reset your system admin password for ${app}. Set a new one here:`,
-      `It works for 1 hour. The link sets a new password only: you still enter a code from your authenticator app to sign in. If you didn't ask, ignore this email: your password stays the same.`,
+      `Someone asked to reset the password for your ${app} system admin login. Set a new one here:`,
+      `It works for ${PASSWORD_LINK_MINUTES / 60} hour, and only once. It sets your password only: signing in still needs a code from your authenticator app. If you didn't ask, ignore this email: your password stays the same.`,
     ],
   };
 }

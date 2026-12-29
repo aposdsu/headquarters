@@ -149,7 +149,7 @@
           st('files-manage', { overlay: 'add' }, 'Add file', 'It opens on Upload.', 'Taps <b>Link</b>', 'Link'),
           st('files-manage', { overlay: 'add', afm: 'link' }, 'Link', 'Add file waits for a link.', 'Pastes a Canva link', null, { id: 'fl' }),
           st('files-manage', { overlay: 'add', afm: 'link', afl: 'checking', afurl: 'https://www.canva.com/design/DAFq2/view' }, 'Checking the link…', 'Usually under 2 seconds.', 'The check passes', null, { id: 'fc' }),
-          st('files-manage', { overlay: 'add', afm: 'link', afl: 'ok', aff: 'web', afurl: 'https://www.canva.com/design/DAFq2/view' }, 'Anyone can open it', 'The title, kind and site. “Name in HQ” is filled from the title.', 'Taps <b>Add file</b>', 'Add file'),
+          st('files-manage', { overlay: 'add', afm: 'link', afl: 'ok', aff: 'web', afurl: 'https://www.canva.com/design/DAFq2/view' }, 'Anyone can open it', 'The title, kind and site. “Name in APO App” is filled from the title.', 'Taps <b>Add file</b>', 'Add file'),
           st('files-manage', { overlay: 'add', afm: 'link', afl: 'adding', aff: 'web', afurl: 'https://www.canva.com/design/DAFq2/view' }, 'Adding…', null, 'It’s added'),
           st('files-manage', { added: 'web', addedToast: true }, 'Added', '“Web page · canva.com”, at the top of the list. Every member gets a notification.')] },
         { label: 'Outside the chapter’s Drive', from: 'fc', act: 'It’s a Drive file someone else owns', steps: [
@@ -163,7 +163,7 @@
         { label: 'Nothing there', from: 'fc', act: 'The page answers 404', steps: [
           st('files-manage', { overlay: 'add', afm: 'link', afl: 'missing', afurl: 'https://www.dropbox.com/s/404/agenda.pdf' }, 'That page doesn’t exist.', 'Check the link, or ask whoever sent it for a new one.')] },
         { label: 'No answer', from: 'fc', act: 'The site doesn’t answer', steps: [
-          st('files-manage', { overlay: 'add', afm: 'link', afl: 'unreach', afurl: 'https://chapter-files.unreachable.net/handbook' }, 'HQ couldn’t reach it.', 'Check the link and try again.')] },
+          st('files-manage', { overlay: 'add', afm: 'link', afl: 'unreach', afurl: 'https://chapter-files.unreachable.net/handbook' }, 'The app couldn’t reach it.', 'Check the link and try again.')] },
         { label: 'Not a link', from: 'fl', act: 'Types words, not an address', steps: [
           st('files-manage', { overlay: 'add', afm: 'link', afl: 'notlink', afurl: 'rush week schedule' }, 'That isn’t a link.', 'Paste a whole address, starting with https://.')] },
         { label: 'Already in the list', from: 'fc', act: 'Someone added it before', steps: [
@@ -184,13 +184,13 @@
 
     /* ---------- Shared files: uploading ---------- */
     { page: P, id: 'com-files-upload', title: 'Uploading a shared file', who: ['Officer with “manage shared files”'], ref: 'Layout › Shared files › Adding a file › Upload',
-      intro: 'Add file opens on Upload. HQ puts the file in HQ shared files, in the chapter’s Drive, where anyone with the link can open it. One file at a time, up to 50 MB.',
+      intro: 'Add file opens on Upload. The app puts the file in the chapter’s Drive, where anyone with the link can open it. One file at a time, up to 50 MB.',
       lanes: [
         { label: 'Uploading a file', steps: [
           st('files-manage', {}, 'Shared files', null, 'Taps <b>Add file</b>', 'Add file'),
           st('files-manage', { overlay: 'add' }, 'Add file, on Upload', 'The drop area (on phones, Choose file).', 'Chooses a file on the device', null, { id: 'fu' }),
           st('files-manage', { overlay: 'add', afu: 'progress', afp: 45 }, 'Uploading… 45%', 'Add file waits for the upload.', 'The upload finishes', null, { id: 'fp' }),
-          st('files-manage', { overlay: 'add', afu: 'done' }, 'Uploaded to the chapter’s Drive', '“Name in HQ” starts as the file’s name.', 'Taps <b>Add file</b>', 'Add file'),
+          st('files-manage', { overlay: 'add', afu: 'done' }, 'Uploaded to the chapter’s Drive', '“Name in APO App” starts as the file’s name.', 'Taps <b>Add file</b>', 'Add file'),
           st('files-manage', { overlay: 'add', afu: 'adding' }, 'Adding…', null, 'It’s added'),
           st('files-manage', { uploaded: true, upToast: 'added' }, 'Added', 'At the top of the list. Every member gets a notification.', null, null, { id: 'fd' })] },
         { label: 'Switching to Link', from: 'fp', act: 'Taps <b>Link</b>', steps: [
@@ -277,7 +277,7 @@
         { label: 'Gmail takes no more for now', from: 'es', act: 'Gmail refuses for a while', steps: [
           st('email-sent', { state: 'limit' }, 'Paused', 'The app tries again at 3:15 PM, and sends the other 42 once Gmail takes them.')] },
         { label: 'Gmail can’t be reached', from: 'es', act: 'Google ends HQ’s access', steps: [
-          st('email-sent', { state: 'nogmail' }, 'HQ can’t reach Gmail', 'It keeps trying. Admins see it on the System page.')] },
+          st('email-sent', { state: 'nogmail' }, 'The app can’t reach Gmail', 'It keeps trying. Admins see it on the System page.')] },
         { label: 'Coming back later', steps: [
           st('group-email', { sending: true }, 'Group email', 'The newest has a Sending label.', 'Taps it', 'Sunday’s meeting moves to Room 220'),
           st('email-sent', { loading: true }, 'Loading', null, 'It loads'),
@@ -300,7 +300,7 @@
 
     /* ---------- Notification settings ---------- */
     { page: P, id: 'com-notif', title: 'Choosing how notifications reach me', who: ['Every member'], ref: 'Layout › Member settings › Notifications',
-      intro: 'Everything shows in HQ. Each kind can also come by push, by email, both or neither. Each checkbox saves as it changes, so there’s no Save button.',
+      intro: 'Everything shows in APO App. Each kind can also come by push, by email, both or neither. Each checkbox saves as it changes, so there’s no Save button.',
       lanes: [
         { label: 'The usual way', steps: [
           st('set-notifications', { push: 'on', member: true }, 'Notifications', 'Push is on for this device.', 'Ticks a box', null, { role: 'member', id: 'nt' }),
@@ -314,7 +314,7 @@
         { label: 'The browser blocks notifications', steps: [
           st('set-notifications', { push: 'blocked', member: true }, 'Blocked in this browser', 'Allow them in the browser’s site settings.', null, null, M)] },
         { label: 'An iPhone without HQ on the Home Screen', steps: [
-          st('set-notifications', { push: 'ios', member: true }, 'Add HQ to the Home Screen', null, 'Taps <b>How to add HQ</b>', 'How to add HQ', M),
+          st('set-notifications', { push: 'ios', member: true }, 'Add APO App to the Home Screen', null, 'Taps <b>How to add APO App</b>', 'How to add APO App', M),
           st('help', {}, 'Help', null, null, null, M)] },
         { label: 'Loading, or it fails', steps: [
           st('set-notifications', { loading: true }, 'Loading', 'The header row and 5 skeleton rows.', 'It fails to load', null, M),
@@ -548,7 +548,7 @@
       lanes: [
         { label: 'Offline', steps: [
           st('offline', {}, 'You’re offline', 'A flash under the app bar. Changes won’t save.', 'Opens a page that isn’t loaded', null, M),
-          st('offline', { page: true }, 'The offline page', 'HQ needs a connection to load it.', 'Taps <b>Try again</b>', 'Try again', M)] },
+          st('offline', { page: true }, 'The offline page', 'The app needs a connection to load it.', 'Taps <b>Try again</b>', 'Try again', M)] },
         { label: 'A page fails to load', steps: [
           st('errors', { kind: 'failed', title: 'Members', nav: 'roster' }, 'HQ couldn’t load this page', null, 'Taps <b>Try again</b>', 'Try again', M)] },
         { label: 'One box fails', steps: [
@@ -566,7 +566,7 @@
           st('errors', { kind: 'notfound' }, 'This event doesn’t exist or was deleted', null, 'Taps <b>Back to Events</b>', 'Back to Events', M),
           st('events', {}, 'Events', null, null, null, M)] },
         { label: 'Admins only: Google disconnected', steps: [
-          st('errors', { kind: 'google' }, 'HQ can’t send email', 'On every page, until it’s fixed.')] }
+          st('errors', { kind: 'google' }, 'The app can’t send email', 'On every page, until it’s fixed.')] }
       ] }
   ]);
 })();

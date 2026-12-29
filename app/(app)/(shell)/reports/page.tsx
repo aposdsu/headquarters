@@ -27,6 +27,7 @@ import { StartDayNote } from "../requirements/start-day-note";
 import { ChapterRequirements } from "./chapter-requirements";
 import { CustomReports } from "./custom-reports";
 import { ReportsTabs } from "./tabs";
+import { noTerm } from "./no-term";
 import { reportTerm } from "./term";
 import { WhosBehind } from "./whos-behind";
 
@@ -70,8 +71,7 @@ export default async function ReportsPage({ searchParams }: Props) {
     return (
       <Page title="Reports" width="list">
         {tabs}
-        {/* Placeholder copy, not yet worded by the designer. */}
-        <p className="text-fg-muted">Add a term first, in Settings › Terms.</p>
+        <p className="text-fg-muted">{noTerm(access)}</p>
       </Page>
     );
   }

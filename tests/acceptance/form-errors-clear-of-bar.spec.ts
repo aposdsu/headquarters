@@ -256,7 +256,7 @@ test("Confirm adding a member with an email someone already has puts focus on Em
   await putJustAboveBar(page, email);
   await click(saveButton(page, "Add member"));
 
-  const why = page.getByText("A member already has this email.");
+  const why = page.getByText(/This email belongs to /);
   await expectClearOfBar(page, email, why);
 });
 

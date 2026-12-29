@@ -17,6 +17,7 @@ import {
   looksLikeEmail,
   postAuth,
   SYSTEM_AUTH_PATH,
+  TOO_MANY_TODAY,
   tooManyResets,
 } from "@/lib/sign-in";
 import { cn } from "@/lib/utils";
@@ -57,9 +58,12 @@ export function ForgotForm({ app }: { app: React.ReactNode }) {
     }
     setFailed(
       answer.status === 429
-        ? tooManyResets(answer.code)
-        : // Placeholder copy, not yet worded by the designer.
-          "Couldn't send the link. Check your connection and try again.",
+        ? answer.code === TOO_MANY_TODAY
+          ? "Too many tries today. Try again tomorrow, or ask another system admin to reset you from System admins."
+          : tooManyResets(answer.code)
+        : answer.status === 0
+          ? "Couldn't send the link. Check your connection and try again."
+          : "Couldn't send the link. Try again.",
     );
   }
 

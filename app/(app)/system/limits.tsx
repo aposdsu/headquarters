@@ -4,8 +4,13 @@ import { Meter, MeterUnreadable, type MeterProps } from "@/components/meter";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import { formatChapterTime } from "@/server/chapter-time";
+import { now } from "@/server/clock";
 import { nextTryAt } from "@/server/google/stopped-words";
-import { isAsked, MESSAGE_LIMITS } from "@/server/messages/usage";
+import {
+  isAsked,
+  MESSAGE_LIMITS,
+  type MessageLimit,
+} from "@/server/messages/usage";
 import { gigabytes, messageFigures } from "@/server/meter-alerts";
 import { storageFigures, type SystemPage } from "@/server/system-page";
 import { ReadAgain } from "./read-again";
@@ -25,6 +30,49 @@ type Limit = {
 };
 
 const count = (n: number) => n.toLocaleString("en-US");
+
+// What each number is and what happens at its limit, under the meter's name.
+const SAYS = {
+  databaseHours:
+    "How long the database has been awake this month. It wakes whenever someone uses the app. At 100 hours the app stops for everyone until the 1st.",
+  dataTransfer:
+    "What the database has sent out this month. At 5 GB the app stops for everyone until the 1st.",
+  emails:
+    "Reminders, announcements and every other email the app sends. Past the limit, emails wait and go out later.",
+  jobs: "What the app does by itself, such as sending reminders. Past the limit, some of it can run late.",
+  storage:
+    "Photos and uploads. Backups aren't counted. Past 10 GB, each extra GB costs about 2 cents a month.",
+  messages: (until: string) =>
+    `Private chats between members. At the limit, messages stop for everyone until ${until}.`,
+};
+
+type MessagesReading = NonNullable<SystemPage["messages"]>;
+
+/** The Messages limit nearest running out: the first to run out stops messages. */
+export function nearestMessageLimit(reading: MessagesReading) {
+  if (!reading.read) return undefined;
+  return reading.limits
+    .filter((l) => isAsked(l.name) && l.used !== null)
+    .sort((a, b) => b.used! / b.limit - a.used! / a.limit)[0];
+}
+
+/** Until when messages stop at that limit: storage never resets by itself. */
+function messagesStopUntil(name: MessageLimit | undefined, timeZone: string) {
+  return name === "stored" ? "space is freed" : cloudflareDayStarts(timeZone);
+}
+
+/** When Cloudflare's day starts again, midnight UTC, in the chapter's time. */
+export function cloudflareDayStarts(timeZone: string) {
+  const today = now();
+  const midnight = new Date(
+    Date.UTC(
+      today.getUTCFullYear(),
+      today.getUTCMonth(),
+      today.getUTCDate() + 1,
+    ),
+  );
+  return formatChapterTime(midnight, timeZone, "h:mm a");
+}
 const percent = (s: { usedBytes: number; limitBytes: number }) =>
   Math.floor((s.usedBytes / s.limitBytes) * 100);
 
@@ -85,13 +133,19 @@ function daily(
   id: string,
   name: string,
   reading: Daily,
-  { note, back, timeZone }: { note: string; back: string; timeZone: string },
+  {
+    description,
+    note,
+    back,
+    timeZone,
+  }: { description: string; note: string; back: string; timeZone: string },
 ): Limit {
   const { used, limit: most, status, runsOutAt } = reading;
   const figures = `${count(used)} of ${count(most)}`;
   const reached = status === "limit-reached";
   return limit(id, {
     name,
+    description,
     figures,
     spoken: figures,
     used,
@@ -106,10 +160,7 @@ function daily(
   });
 }
 
-function database(
-  reading: SystemPage["database"],
-  timeZone: string,
-): Limit[] {
+function database(reading: SystemPage["database"], timeZone: string): Limit[] {
   if (!reading.read) {
     return [
       unreadable("database-hours", "Database hours", "Neon"),
@@ -120,7 +171,8 @@ function database(
   const { hours, transfer } = reading;
   const used = Math.round(hours.used * 10) / 10;
   const hoursReached = hours.status === "limit-reached";
-  const hoursRunOut = hours.status === "runs-out-early" ? hours.runsOutAt : null;
+  const hoursRunOut =
+    hours.status === "runs-out-early" ? hours.runsOutAt : null;
   const sent = `${gigabytes(transfer.usedBytes)} of ${gigabytes(transfer.limitBytes)} GB`;
   const sentReached = transfer.status === "limit-reached";
   const sentRunOut =
@@ -131,6 +183,7 @@ function database(
   return [
     limit("database-hours", {
       name: "Database hours",
+      description: SAYS.databaseHours,
       figures: `${used} of ${hours.limit} hours`,
       spoken: `${used} of ${hours.limit}`,
       used: hours.used,
@@ -147,6 +200,7 @@ function database(
     }),
     limit("data-transfer", {
       name: "Data transfer",
+      description: SAYS.dataTransfer,
       figures: sent,
       spoken: sent,
       used: transfer.usedBytes,
@@ -167,6 +221,7 @@ function emails(reading: SystemPage["emails"], timeZone: string): Limit {
   const figures = `${count(reading.used)} of ${count(reading.limit)}`;
   const meter = {
     name: "Emails sent today",
+    description: SAYS.emails,
     figures,
     spoken: figures,
     used: reading.used,
@@ -194,6 +249,7 @@ function emails(reading: SystemPage["emails"], timeZone: string): Limit {
     );
   }
   return daily("emails", "Emails sent today", reading, {
+    description: SAYS.emails,
     note: "Counted since midnight",
     back: "Back at midnight",
     timeZone,
@@ -206,6 +262,7 @@ function jobs(reading: SystemPage["jobs"], timeZone: string): Limit {
   }
   const resets = formatChapterTime(reading.resetsAt, timeZone, "h:mm a");
   return daily("jobs", "Jobs run today", reading, {
+    description: SAYS.jobs,
     note: `Resets at ${resets}`,
     back: `Back at ${resets}`,
     timeZone,
@@ -222,11 +279,14 @@ function storage(
   const full = reading.status !== "within-limit";
   const figures = storageFigures(reading.usedBytes);
   const leftover =
-    unrecorded === 1 ? "1 leftover file" : `${count(unrecorded ?? 0)} leftover files`;
+    unrecorded === 1
+      ? "1 leftover file"
+      : `${count(unrecorded ?? 0)} leftover files`;
   return limit(
     "storage",
     {
       name: "Files stored",
+      description: SAYS.storage,
       figures,
       spoken: figures,
       used: reading.usedBytes,
@@ -235,11 +295,9 @@ function storage(
       overLimit: reading.status === "over-limit",
       // It doesn't run out by date, so from 80% it says how full it is.
       note: full ? `${percent(reading)}% used` : "No monthly reset",
+      // What more costs is in the description, so it isn't said twice.
       extra: (
         <span className="flex flex-wrap gap-x-3">
-          {full && (
-            <span>Past 10 GB, each extra GB costs about 2 cents a month.</span>
-          )}
           <Link href="/system/files" className="text-link underline">
             Stored files
           </Link>
@@ -259,7 +317,10 @@ function storage(
 }
 
 /** Messages' nearest limit, while it's on for anyone. */
-function messages(reading: SystemPage["messages"]): Limit | null {
+function messages(
+  reading: SystemPage["messages"],
+  timeZone: string,
+): Limit | null {
   if (!reading) return null;
   const id = "messages";
   const muted = (children: ReactNode): Limit => ({
@@ -303,23 +364,24 @@ function messages(reading: SystemPage["messages"]): Limit | null {
       </p>,
     );
   }
-  // The first to run out is what stops messages, so the row shows that one.
-  const nearest = reading.limits
-    .filter((l) => isAsked(l.name) && l.used !== null)
-    .sort((a, b) => b.used! / b.limit - a.used! / a.limit)[0];
+  const nearest = nearestMessageLimit(reading);
   if (!nearest) return null;
   const figures = messageFigures(nearest.name, nearest.used!);
   return limit(
     id,
     {
       name: "Messages",
+      description: SAYS.messages(messagesStopUntil(nearest.name, timeZone)),
       figures,
       spoken: `${MESSAGE_LIMITS[nearest.name].label}: ${figures}`,
       used: nearest.used!,
       limit: nearest.limit,
       nearLimit: nearest.status === "near-limit",
       limitReached: nearest.status === "limit-reached",
-      note: `Counted for ${formatChapterTime(new Date(reading.day), "UTC", "MMM d")}`,
+      note:
+        nearest.name === "stored"
+          ? "No daily reset"
+          : `Counted for ${formatChapterTime(new Date(reading.day), "UTC", "MMM d")}`,
     },
     nearest.status !== "within-limit",
   );
@@ -333,7 +395,7 @@ export function Limits({ reading }: { reading: SystemPage }) {
     emails(reading.emails, timeZone),
     jobs(reading.jobs, timeZone),
     storage(reading.storage, reading.unrecordedFiles),
-    messages(reading.messages),
+    messages(reading.messages, timeZone),
   ]
     .filter((l): l is Limit => l !== null)
     .sort((a, b) => Number(b.first) - Number(a.first) || b.share - a.share);

@@ -26,14 +26,14 @@ export type TermQuestion = {
   takesAway: boolean;
   /** The id of the term that stops being current. */
   replaces?: string;
-  /** HQ starts the term as soon as it's saved. */
+  /** The app starts the term as soon as it's saved. */
   starts?: true;
   /** Nobody has reviewed what carries over to it. */
   unreviewed?: true;
 };
 
 /**
- * Whether HQ carries last term over to the term being saved, and whether
+ * Whether the app carries last term over to the term being saved, and whether
  * someone has reviewed what; null when it doesn't, or a new term, which can't
  * have been.
  */
@@ -71,9 +71,9 @@ function makeCurrent(
   } else if (dated) {
     rest = `Requirements ${switches} to ${name} now. Everything else follows the dates, so it ${ahead ? `switches on ${day}` : `stays on ${dated.name}`}.`;
   } else if (over) {
-    rest = `HQ switches back to ${name} now, and only admins have their permissions until a term includes today.`;
+    rest = `The app switches back to ${name} now, and only admins have their permissions until a term includes today.`;
   } else if (ahead) {
-    rest = `HQ switches to ${name} now, and officers get their permissions on ${day}, its first day.`;
+    rest = `The app switches to ${name} now, and officers get their permissions on ${day}, its first day.`;
   } else {
     rest = `Requirements switch to ${name} now. Everything else follows the dates, so it uses ${name} already.`;
   }
@@ -98,12 +98,12 @@ function startNow(
   carries: NonNullable<Carries>,
 ): TermQuestion {
   const title = `Start ${next.name} now?`;
-  // HQ starts a term late the evening before, so its first day can be tomorrow.
+  // The app starts a term late the evening before, so its first day can be tomorrow.
   const tomorrow = next.startsOn > today;
   if (carries !== "new") {
     return {
       title,
-      description: `With these dates it ${tomorrow ? "starts tomorrow, and HQ starts a term just before midnight" : "includes today"}, so what's ticked in What carries over takes effect as soon as you save.`,
+      description: `With these dates it ${tomorrow ? "starts tomorrow, and the app starts a term just before midnight" : "includes today"}, so what's ticked in What carries over takes effect as soon as you save.`,
       button: "Save and start",
       takesAway: false,
       starts: true,
@@ -112,7 +112,7 @@ function startNow(
   }
   const past = next.startsOn < today ? `was ${monthDay(next.startsOn)}` : null;
   const first = tomorrow
-    ? "is tomorrow, and HQ starts a term just before midnight"
+    ? "is tomorrow, and the app starts a term just before midnight"
     : (past ?? "is today");
   return {
     title,
@@ -165,14 +165,14 @@ export function termQuestions({
   /** Today in the chapter's time zone, "YYYY-MM-DD". */
   today: string;
   carries?: Carries;
-  /** HQ has just said saving starts it, which the dates alone didn't show. */
+  /** The app has just said saving starts it, which the dates alone didn't show. */
   startsNow?: boolean;
 }): TermQuestion[] {
   const asks: TermQuestion[] = [];
   // A new term is carried over only from one before it.
   const over = next.endsOn < today;
   const first = !others.some((t) => t.startsOn < next.startsOn);
-  // HQ knows better than a page opened before it began starting terms.
+  // The app knows better than a page opened before it began starting terms.
   const comes = startsNow
     ? (carries ?? (saved ? { reviewed: true } : "new"))
     : over || first
@@ -217,10 +217,9 @@ export function noPermissionsToday(
   if (!term.startsOn || !term.endsOn) return null;
   if ([term, ...others].some((t) => includesDay(t, today))) return null;
   const next = officersTerm([{ ...term, name: "this term" }, ...others], today);
-  // Placeholder copy, not yet worded by the designer.
   return next
-    ? `Officers can't use their permissions until ${monthDay(next.startsOn)}, when ${next.name} starts. If it has already started, change its first day.`
-    : "Officers can't use their permissions, because no term includes today. Add the term you're in, or change this one's dates.";
+    ? `Only admins have their permissions until ${monthDay(next.startsOn)}, when ${next.name} starts. If it has already started, change its first day.`
+    : "Only admins have their permissions, because no term includes today. Add the term you're in, or change this one's dates.";
 }
 
 /** The term officers have their permissions in: today's, or the next to start. */

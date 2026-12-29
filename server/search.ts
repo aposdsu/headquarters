@@ -241,7 +241,6 @@ async function findPosts(
   ]);
   return found.map((p) => ({
     key: `blog-post:${p.id}`,
-    // Placeholder copy, not yet worded by the designer.
     label: p.title || "Untitled post",
     href: `/blog/${p.id}`,
     detail: `${p.author} · ${formatChapterTime(p.date, timeZone, "MMM d")}`,

@@ -87,6 +87,10 @@ We allow 5 reports a day for each member, and each is 4 requests.
 - 401, 403 for permission, 403 and 429 for limits with their headers, 404, 410, 422
 - Refuse a version it doesn't know
 
+## Read for Services
+
+Services' Vercel and GitHub pages read the public repository with the App's token where it's set (5,000 requests an hour, where an address alone gets 60): `GET /repos/{owner}/{repo}/commits?sha=main&per_page=5` and each commit's `GET .../commits/{sha}/status` (the result Vercel posts), `GET .../actions/runs?status=completed&per_page=5`, and the open issues labelled `bug`. Nothing here changes the repository. Asked when a page opens, on coming back after more than a minute and on Refresh, never within 30 seconds of the last answer.
+
 ## Sources
 
 Read on 2026-12-23. These pages don't show when they were updated.

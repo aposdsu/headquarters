@@ -14,7 +14,9 @@ import {
   periodEnd,
   projectMonth,
   readUsage,
+  type Usage,
 } from "./database-hours.ts";
+import { neonUsage } from "./services/readings.ts";
 import { newestBackupAt, nextBackupAt, OVERDUE_MS } from "./backups.ts";
 import type { Database } from "./db/index.ts";
 import { failedJobs } from "./jobs/failed-jobs.ts";
@@ -143,7 +145,12 @@ export function startSystemPage(deps: Deps) {
   // The page shows its times in this one when the chapter's can't be read.
   const timeZone = zoneRead.then((z) => z ?? CHAPTER_SETTING_DEFAULTS.timeZone);
 
-  const database = readDatabase(fetchImpl, env, readAt, timeZone);
+  // Neon is read through the kept answer, so a visit within 30 seconds of
+  // another page's reading doesn't ask Neon again. A caller that brings its
+  // own fetch reads directly.
+  const readNeon = () =>
+    deps.fetch ? readUsage(fetchImpl, env) : neonUsage(db, env);
+  const database = readDatabase(readNeon, readAt, timeZone);
 
   const google = attempt(async () => {
     await tryNewAccess(db, { env, fetch: deps.fetch });
@@ -378,12 +385,11 @@ export function readSystemPage(deps: Deps) {
 }
 
 async function readDatabase(
-  fetchImpl: typeof fetch,
-  env: Env,
+  readNeon: () => Promise<Usage>,
   readAt: Date,
   timeZone: Promise<string>,
 ) {
-  const usage = await attempt(() => readUsage(fetchImpl, env));
+  const usage = await attempt(readNeon);
   if (!usage) return { read: false as const };
   const zone = await timeZone;
   const pace = (used: number, free: number) =>

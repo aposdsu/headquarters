@@ -92,9 +92,11 @@ test("Confirm someone with Manage calendars pastes a public link, sees the calen
     await find();
     await expect(main).toContainText(theirs.googleName);
     await expect(main).toContainText("2 events in the next 6 months");
-    await expect(page.getByLabel("Name in HQ")).toHaveValue(theirs.googleName);
+    await expect(page.getByLabel("Name in APO App")).toHaveValue(
+      theirs.googleName,
+    );
     await expect(main).toContainText(
-      `Only changes the name in HQ. In Google it stays ${theirs.googleName}.`,
+      `Only changes the name in APO App. In Google it stays ${theirs.googleName}.`,
     );
     await shot(page, testInfo, "found");
 
@@ -107,11 +109,13 @@ test("Confirm someone with Manage calendars pastes a public link, sees the calen
     await expect(page).toHaveURL(new RegExp(`${CALENDARS}$`));
     await openByLink();
     await expect(page.getByLabel("Calendar ID or link")).toHaveValue("");
-    await expect(page.getByLabel("Name in HQ")).toHaveCount(0);
+    await expect(page.getByLabel("Name in APO App")).toHaveCount(0);
     await find();
-    await expect(page.getByLabel("Name in HQ")).toHaveValue(theirs.googleName);
+    await expect(page.getByLabel("Name in APO App")).toHaveValue(
+      theirs.googleName,
+    );
 
-    await page.getByLabel("Name in HQ").fill(name);
+    await page.getByLabel("Name in APO App").fill(name);
     await click(page.getByRole("radio", { name: "Green" }));
     await expect(page.getByLabel("Who can see it")).toBeVisible();
     await click(page.getByRole("button", { name: "Add calendar" }));
@@ -135,9 +139,11 @@ test("Confirm someone with Manage calendars pastes a public link, sees the calen
     await back(page);
     await expect(page).toHaveURL(new RegExp(`${SUBSCRIBE}$`));
     await expect(page.getByLabel("Calendar ID or link")).toHaveValue("");
-    await expect(page.getByLabel("Name in HQ")).toHaveCount(0);
+    await expect(page.getByLabel("Name in APO App")).toHaveCount(0);
     await find(theirs.other.id);
-    await expect(page.getByLabel("Name in HQ")).toHaveValue(theirs.other.name);
+    await expect(page.getByLabel("Name in APO App")).toHaveValue(
+      theirs.other.name,
+    );
     await click(page.getByRole("button", { name: "Add calendar" }));
     await expect(page).toHaveURL(/\/settings\/chapter\/calendars$/);
     expect(await subscribedTo(theirs.other.id)).toHaveLength(1);
@@ -175,7 +181,7 @@ test("Confirm a calendar HQ can't see says to share it, an unanswering Google sa
   await page.getByLabel("Calendar ID or link").fill(hidden);
   await click(page.getByRole("button", { name: "Find calendar" }));
   await expect(main).toContainText(
-    `HQ can't see this calendar yet. Ask its owner to share it with ${HQ_ADDRESS}, or to make it public, then try again.`,
+    `The app can't see this calendar yet. Ask its owner to share it with ${HQ_ADDRESS}, or to make it public, then try again.`,
   );
   await expect(add).toHaveCount(0);
 

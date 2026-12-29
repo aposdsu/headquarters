@@ -5,12 +5,17 @@ import { cn } from "@/lib/utils";
 export const PAGE_SIZES = ["25", "50", "100", "All"] as const;
 export type PageSize = (typeof PAGE_SIZES)[number];
 
+/** Rows per page for a list that grows every year, such as a log. */
+export const LONG_PAGE_SIZES = ["50", "100", "250", "500"] as const;
+export type LongPageSize = (typeof LONG_PAGE_SIZES)[number];
+
 /**
  * Rows per page (25, 50, 100 or All) with Previous and Next. A list that
- * grows every year leaves out All (`all={false}`).
+ * grows every year leaves out All (`all={false}`), or offers its own `sizes`.
  */
-export function Pagination({
+export function Pagination<S extends string = PageSize>({
   all = true,
+  sizes,
   size,
   onSize,
   from,
@@ -20,14 +25,19 @@ export function Pagination({
   onNext,
 }: {
   all?: boolean;
-  size: PageSize;
-  onSize: (size: PageSize) => void;
+  sizes?: readonly S[];
+  size: S;
+  onSize: (size: S) => void;
   from: number;
   to: number;
   total: number;
   onPrevious?: () => void;
   onNext?: () => void;
 }) {
+  // Without `sizes`, S is PageSize: the sizes a caller left out are its own.
+  const offered =
+    sizes ??
+    (PAGE_SIZES.filter((s) => all || s !== "All") as unknown as readonly S[]);
   return (
     <div className="mt-4 flex items-center justify-between gap-4">
       <label
@@ -36,10 +46,13 @@ export function Pagination({
         Rows per page
         <select
           value={size}
-          onChange={(e) => onSize(e.target.value as PageSize)}
+          onChange={(e) => {
+            const chosen = offered.find((s) => s === e.target.value);
+            if (chosen) onSize(chosen);
+          }}
           className="h-10 rounded-md border border-border-field bg-canvas px-2 text-fg-default lg:h-8"
         >
-          {PAGE_SIZES.filter((s) => all || s !== "All").map((s) => (
+          {offered.map((s) => (
             <option key={s} value={s}>
               {s}
             </option>

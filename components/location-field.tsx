@@ -104,7 +104,6 @@ export function LocationField({
                   aria-label="Note"
                   value={l.note}
                   onChange={(e) => change(l.key, { note: e.target.value })}
-                  // Placeholder copy, not yet worded by the designer.
                   placeholder="Add a note, like Meet at Drop-off 2"
                   autoComplete="off"
                   maxLength={200}
