@@ -3635,6 +3635,7 @@
 .app-ui .op-pane{position:sticky;top:12px;max-height:calc(var(--vh, 3000px) - 28px);overflow-y:auto;padding:2px 4px 16px 2px;scrollbar-width:thin}
 .app-ui .op-pane.ph-pane{position:static;max-height:none;padding:0 0 24px;overflow:visible}
 .app-ui .op-pane .box{overflow:visible;margin-top:16px}
+.app-ui.sz-desktop .op-pane .op-add{max-width:640px}
 .app-ui .op-pane .box-h{border-radius:5px 5px 0 0;min-height:0;padding-top:10px;padding-bottom:10px}
 .app-ui .op-hd .t-page{overflow-wrap:anywhere}.app-ui .op-hd p{margin-top:4px}
 .app-ui .op-g{display:flex;align-items:center;gap:8px;border-top:1px solid var(--border-default);padding-right:16px;position:relative;background:var(--canvas-subtle)}
