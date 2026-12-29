@@ -115,11 +115,25 @@ A link's card means the service visits an address that a member typed. **HQ:** `
 - **What the site is told:** every request from a Worker has a `CF-Worker` header with the name of the zone that owns the Worker [W25]. For another zone's site, `CF-Connecting-IP` is `2a06:98c0:3600::103`, the same for every Worker [W25]. **HQ:** sends nothing else that says whose visit it is: no member, no chat, no cookie and no referring page.
 - **The `Host` header can't be set.** Tried on 2026-12-24 with `wrangler dev`: the site got its own name. **HQ:** so in tests the host goes in `x-test-host`.
 
+- **Real pages, read once each through the previews' copy on 2026-12-29** ([the run](https://github.com/aposdsu/headquarters/actions/runs/52419054692)). **HQ:** a card is made only when a page gives a title, and a plain link is the rest:
+
+  | Page | Result |
+  | --- | --- |
+  | Zoom | card: "One platform to connect \| Zoom" |
+  | Google Meet | plain link |
+  | A Google Doc that isn't public (a `docs.google.com` link) | plain link, no file name shown |
+  | Google Maps | card: "Google Maps" |
+  | YouTube | plain link |
+  | Instagram profile | plain link |
+  | Google Forms | plain link |
+  | Facebook | plain link |
+  | TikTok | card: "TikTok - Make Your Day" |
+
 ## Unknown
 
 - Whether the free plan's cut-off also counts 20 messages as one, or only the bill does. The limits run was inconclusive: the cut-off comes late. *Find out:* a run that stops writing at the limit and counts what came in before it.
 - Whether reading, and starting the object, still work past the rows limit. *Find out:* ask the object for a read while the block is on, from a run that reaches it.
-- What `CF-Worker` holds for a Worker on `workers.dev`, which has no zone of its own. Every site a member links to can read it, so it matters whether it names HQ or the chapter. *Find out:* on the previews' copy, send a link to a page that shows the headers it was asked with, before messages are on for everyone, and write the answer here.
+- What `CF-Worker` holds for a Worker on `workers.dev` was not measured: no page shows the headers it was asked with, and a link card keeps only a title. Cloudflare's page says it is the name of the zone that owns the Worker [W25], which for `app-messages-dev` is the account's `workers.dev` name. It names the chapter's Cloudflare account, not a member or a chat. *Find out:* only a page whose title shows the request's headers would confirm it.
 - The names of the fields for rows and run time, the unit of the run time, whether `durableObjectsStorageGroups` covers objects that store in SQLite, and whether its rows are one for each class, to be added up. Cloudflare's page says to ask the API for its own schema [W19]. *Find out:* ask it, with the token, once there is one. Until then the rows may read "Couldn't read", and run time and stored always do.
 - Whether Cloudflare counts a secret as changed when a deploy sends the same value again. If so, going back only prints a question it answers itself. *Find out:* the first go-back, on the previews' copy.
 - Whether exporting an object's data works on the free plan. Cloudflare's page names no plan. *Find out:* "The first try" in `docs/runbooks/restore-a-chat.md`.
