@@ -607,6 +607,25 @@ Text measure: running text stops at 70 characters (`max-width: 70ch`). Tables an
 
 Three things aren't names, so the rule leaves them alone: a button starts with a verb ("Add an admin"), a confirmation asks its question with the action in it ("Remove Sam Okafor?"), and a form that asks a member for an answer can ask it ("What went wrong?").
 
+**The Short Copy Rule** (Kingsley, 2026-12-29). Every word in the app is plain, neutral and direct, and never wordy. It reads like a professional tool, not a conversation.
+
+- **Say only what the screen doesn't already show.** No hint that repeats its label, no line that repeats its title, no count on a button beside a list. If the label is clear, there is no hint.
+- **One short sentence is the most a hint or message gets.** A second is there only to say what to do next or to prevent a mistake.
+- **A button is a verb and, where it's needed, its object:** "Show more", "Add a file". Detail a screen reader needs goes in the accessible name, which starts with the words on the button.
+- **Use the standard term, not a spoken phrase.** A position or role without a person is "Not assigned". A setting without a value is "Not set". An empty list is "No {things}". A search or filter that finds nothing is "No results".
+- **One thing has one name on every page,** the name in the Naming Rule: "Visibility" is never also "Who can see it" or "Seen by".
+- **Keep the words that prevent a mistake:** who gains or loses access, what can't be undone, money, and privacy. Shorten them, never drop them.
+
+| Not this | This | Reason |
+|---|---|---|
+| Nobody yet | Not assigned | The standard term |
+| Show 25 earlier terms | Show more | The list shows what there is more of |
+| No one has signed up yet. | No sign-ups. | States the fact |
+| Leave it empty to open them as soon as you save. | Leave empty to open sign-ups when you save. | Names the thing, without the filler |
+| Members won't see it anymore. Nobody is notified. | It's removed for all members. | One sentence says what happens |
+
+Words quoted elsewhere in this file that break this rule are changed page by page. Until a page's words are changed, its section still says what the app shows; anything new follows this rule.
+
 ## Layout
 
 ### Breakpoints
@@ -874,7 +893,7 @@ Every screen is one of these. Each pattern's phone, tablet and desktop rules are
 - **How a list loads more** (Kingsley, 2026-12-09). Four rules, by how long the list can get, the same on every page:
   - **A. Lists sized by the actives show everything, at every width.** A list that grows only with the chapter's actives (a few hundred rows at most, even in the largest chapter: a few hundred plain rows load fast) has no "Show more" and no pagination on any size: Members' account-type tabs except Alum, Balances, Dues and fees, Leaderboards, Reports › Member progress, Custom reports and Attendance across events, the closing queue, Invitations, a folder in Shared files, the sign-up list and My progress. Search and filters narrow them. Paging a list this short only hides the member's own row (61st on Leaderboards) behind a button.
   - **B. Long lists: "Show more" on phones, pagination on tablet and desktop tables.** A list that grows without limit: Members' Alumni tab (531) and Membership's officer table (615), the audit log, the ledger, Stored files, store orders and Search results.
-    - **Phones,** and tablets where the list is rows rather than a table: 50 rows, then centred 16px under the box, "50 of 531" in small `fg-muted` and 8px under it a default button "Show 50 more" ("Show the last 31" when fewer are left). When none are left, the button gives way to "That's all 531." in small `fg-muted`. Pressing it moves keyboard focus to the first new row and announces "Showing 100 of 531." Phones have no rows-per-page choice: Show more already grows the list, and the search field finds a person faster than any page.
+    - **Phones,** and tablets where the list is rows rather than a table: 50 rows, then centred 16px under the box, "50 of 531" in small `fg-muted` and 8px under it a default button "Show more", whose accessible name adds what and how many ("Show more members, 50 of 531 shown"). When none are left, the button and the count go, with nothing in their place. Pressing it moves keyboard focus to the first new row and announces "Showing 100 of 531." Phones have no rows-per-page choice: Show more already grows the list, and the search field finds a person faster than any page.
     - **Tablet and desktop tables:** pagination (Components › Table › Pagination). Phones never paginate.
   - **C. Only feeds scroll endlessly.** Notifications and the chapter blog load more as the member nears the end, and nothing else does: search results and every other list follow A or B. A feed adds rows and never drops the ones scrolled past. **Nothing on the page comes after a feed in the tab order:** more loads as focus nears the end, so someone using only a keyboard would never get past it. Whatever sits beside a feed comes before it, wherever it's drawn: the blog's Archive.
   - **D. Back returns to the same place.** Everything that shapes a list lives in its address: the tab, the search text, the filters, the sort, the page (or, on phones, how many rows are shown) and the List or Cards view. Back, a refresh and a shared link show the same rows at the same scroll position. Notification filters are the one exception: they last one visit (Bell and notifications).
@@ -6606,7 +6625,7 @@ What each notification says, wherever it arrives. Every kind is in the table und
 - Inside a box: one muted row. On a whole page with nothing yet: centred in the box, 32px padding, 8px between its parts (16px above the button), then:
   - a 24px `fg-muted` icon;
   - a section title ("No shared files yet");
-  - one sentence in `fg-muted`;
+  - one short sentence in `fg-muted`, only when it says something the title doesn't, such as what to do next. Most empty states need none (The Short Copy Rule);
   - at most one button, always a default button. The page's green button stays its header's primary action, so an empty state that repeats it ("New group") never adds a second green.
 - **Copy:**
 
@@ -6706,7 +6725,7 @@ What each notification says, wherever it arrives. Every kind is in the table und
 - **Signed out while working** (the session ended, the password was changed on another device, or an admin signed them out): the next thing that saves doesn't fail silently and doesn't throw away what was typed. A dialog (a sheet on phones), "You're signed out", says "Your session ended, so this wasn't saved. Sign in again and you come back here with what you typed." with a green "Sign in" and a default "Not now". Signing in returns to the same page with the form filled in as it was; then the member presses Save again. "Not now" leaves the page as it is, and the next save asks again. Passwords are never kept this way. **A download** ("Download CSV" and any other file a button makes) opens the same dialog with "Your session ended, so the file didn't download. Sign in again and you come back here to download it." Signing in returns to the same page, and the member presses the button again: nothing downloads by itself. Anything typed on the page is still kept, though the dialog doesn't mention it (2026-12-22). **A copy button** that fetches what it copies ("Copy emails", "Copy phones") works the same way, with "Your session ended, so nothing was copied. Sign in again and you come back here to try again."
 
 ### Wording of messages (2026-12-22)
-The small messages a form, a button or a list needs, worded one way everywhere, so an engineer never has to make one up. What a screen's own section says comes first; these cover the rest.
+The small messages a form, a button or a list needs, worded one way everywhere, so an engineer never has to make one up. What a screen's own section says comes first; these cover the rest. All of them follow The Short Copy Rule: state what happened, then what to do if there's something to do, and stop.
 
 - **An action failed:** "Couldn't {what the button does}. Try again." It names the action and the thing, never "do that", "save that", "open that" or "load that": a member who pressed two buttons has to know which one failed. "Couldn't pin the announcement. Try again.", "Couldn't save the carpool. Try again."
 - **No answer came back** (offline, or 15 seconds passed; Error states › An action took too long): the same sentence with "Check your connection and try again." Only then. When HQ did answer and said no, the connection is fine, and sending the member to check it wastes their time.
