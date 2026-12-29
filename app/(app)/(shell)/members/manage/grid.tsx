@@ -301,9 +301,23 @@ const Row = memo(
   // The menu is drawn from the member and its drafts, which are compared.
   (a, b) =>
     (Object.keys(b) as (keyof RowProps)[]).every(
-      (k) => k === "menu" || a[k] === b[k],
+      (k) => k === "menu" || same(a[k], b[k]),
     ),
 );
+
+/** Whether two props hold the same things, one level down. */
+function same(a: unknown, b: unknown) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every(
+      (k) =>
+        (a as Record<string, unknown>)[k] === (b as Record<string, unknown>)[k],
+    )
+  );
+}
 
 function Cell({
   m,
