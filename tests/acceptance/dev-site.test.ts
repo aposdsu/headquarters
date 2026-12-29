@@ -537,7 +537,7 @@ describe("moving main to the version that passed", () => {
       "app/page.tsx",
       "lib/clock.ts",
       "server/messages/address.ts",
-      "docs/lib/messages/notes.md",
+      "content/lib/messages/notes.md",
       "workers/other/index.ts",
     ];
     expect(await moveMain(ENV)).toBe("moved");
