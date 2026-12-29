@@ -17,7 +17,7 @@ import { makeMember, tag } from "./roster-helpers";
 import { click, control, isPhone } from "./shell-helpers";
 
 export const PROFILES = "/reports/profiles";
-export const PHONE = "+1 555 010 0000";
+export const PHONE = "+1 (555) 010-0000";
 
 export const main = (page: Page) => page.getByRole("main");
 export const missingBox = (page: Page) =>

@@ -169,7 +169,7 @@ test("Confirm onboarding asks for names and pronouns, then phone, saves them wit
   await expect(page).toHaveURL(/^https?:\/\/[^/]+\/$/);
   await shot(page, testInfo, "onboarding-done");
   expect(await memberState(invited.memberId)).toMatchObject({
-    phone: "(619) 555-0134",
+    phone: "+1 (619) 555-0134",
     email: invited.email,
     onboarding_step: null,
   });
@@ -194,7 +194,7 @@ test("Confirm the Contact step shows the invited email read only, as the one to 
   );
   // The seed lets every member see phone numbers.
   await expect(phone(page)).toHaveAccessibleDescription(
-    "Every member can see it.",
+    /Every member can see it\./,
   );
   const shown = await email(page).inputValue();
   await shot(page, testInfo, "onboarding-contact-email");

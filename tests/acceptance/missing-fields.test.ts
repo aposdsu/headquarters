@@ -63,7 +63,7 @@ afterEach(async () => {
   while (open.length) await open.pop()!.close();
 });
 
-const PHONE = "+1 555 010 0000";
+const PHONE = "+1 (555) 010-0000";
 const FILE = "profiles-to-fix-2027-03-15.csv";
 // The evening of March 13 in the chapter's time zone, already the 14th in UTC.
 const BOUNCED = new Date("2027-03-14T03:00:00Z");
