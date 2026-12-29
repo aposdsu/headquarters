@@ -1019,7 +1019,7 @@
     var ANYWAY = ' If someone else may be using the account, reset it anyway: it signs them out at once.';
     var noMail = st.mail === 'stopped' ? '<div style="margin-top:16px">' + U.flash('attention', 'HQ can’t send email right now.', mm.first + ' can’t sign in until it’s working again. If no link comes then, Forgot password sends one.' + ANYWAY) + '</div>'
       : st.mail === 'paused' ? '<div style="margin-top:16px">' + U.flash('attention', 'Gmail isn’t taking more email from the app for now.', 'The link may not get through, and ' + mm.first + ' can’t sign in until one does. If none comes, Forgot password sends another.' + ANYWAY) + '</div>' : '';
-    var after = st.mail === 'stopped' ? name + ' can’t sign in until HQ can send email again.' : st.mail === 'paused' ? 'HQ will try to send ' + name + ' a link.' : name + ' was emailed a link.';
+    var after = st.mail === 'stopped' ? name + ' can’t sign in until the app can send email again.' : st.mail === 'paused' ? 'The app will try to send ' + name + ' a link.' : name + ' was emailed a link.';
     // They sign in with Google only: a reset disconnects it and emails a link to set a password.
     if (ov === 'reset-google') return modal(ctx, { title: 'Reset how ' + name + ' signs in?', body: '<p>They’re signed out on every device and Google sign-in is disconnected. HQ emails them a link to set a password. They can connect Google again afterwards, in Settings.</p>' + noMail,
       foot: foot(ctx, dangerBtn('Reset sign-in', 'rsx:profile:overlay::Sign-in reset. ' + after)) });

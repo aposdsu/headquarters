@@ -241,11 +241,11 @@
     st = st || {};
     var R = 'ch-subscribe', step = st.step || 'start', found = step === 'found';
     var typed = step === 'start' && !st.err ? '' : st.err === 'bad' ? 'https://www.gammaomicron.org/calendar' : st.err === 'dup' ? SUB.id : 'c_8b14d0f2a6e9@group.calendar.google.com';
-    var fieldErr = { bad: 'That isn’t a Google calendar ID or link. An ID looks like name@group.calendar.google.com.', dup: 'Gamma Omicron is already in HQ.' }[st.err];
+    var fieldErr = { bad: 'That isn’t a Google calendar ID or link. An ID looks like name@group.calendar.google.com.', dup: 'Gamma Omicron is already in the app.' }[st.err];
     var body;
     if (!found) {
-      var share = U.box({ title: 'It has to be shared with HQ', body: '<p class="t-small cl-sharep">Ask its owner to make it public, or to share it with HQ’s calendar account with See all event details:</p>' + codeRow(ctx) });
-      var flash = st.err === 'cant' ? U.flash('attention', 'HQ can’t see this calendar yet. Ask its owner to share it with ' + CALA + ', or to make it public, then try again.')
+      var share = U.box({ title: 'It has to be shared with the app', body: '<p class="t-small cl-sharep">Ask its owner to make it public, or to share it with the app’s calendar account with See all event details:</p>' + codeRow(ctx) });
+      var flash = st.err === 'cant' ? U.flash('attention', 'The app can’t see this calendar yet. Ask its owner to share it with ' + CALA + ', or to make it public, then try again.')
         : st.err === 'google' ? U.flash('danger', 'Couldn’t reach Google. Try again.') : '';
       body = '<div class="form ad-form">' + U.field({ label: 'Calendar ID or link', hint: 'The calendar’s owner finds its ID or public link in Google Calendar, in the calendar’s settings, under Integrate calendar. An iCal address or embed code works too.',
         inp: { value: typed, ph: 'name@group.calendar.google.com', state: fieldErr ? 'error' : step === 'start' && !st.err ? 'focus' : '', mono: !!typed }, err: fieldErr || null }) +
@@ -255,9 +255,9 @@
       return frame(ctx, 'Add subscribed calendar', body, { back: 'Calendars', toast: st.toast });
     }
     var nameErr = st.err === 'name' ? 'Enter the calendar’s name.' : null;
-    var foundBox = U.box({ body: U.row({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: 'calendar' }), title: esc(NEWSUB.google), meta: 'Shared with HQ · 21 events in the next 6 months', right: U.btn('Change', { v: 'invisible', size: 'sm', act: 'rsm:' + R + ':step=start|err=' }) }) });
+    var foundBox = U.box({ body: U.row({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: 'calendar' }), title: esc(NEWSUB.google), meta: 'Shared with the app · 21 events in the next 6 months', right: U.btn('Change', { v: 'invisible', size: 'sm', act: 'rsm:' + R + ':step=start|err=' }) }) });
     var form = foundBox +
-      U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ. In Google it stays ' + esc(NEWSUB.google) + '.', inp: { value: nameErr ? '' : NEWSUB.name, state: nameErr ? 'error' : '' }, err: nameErr }) +
+      U.field({ label: 'Name in APO App', hint: 'Only changes the name in APO App. In Google it stays ' + esc(NEWSUB.google) + '.', inp: { value: nameErr ? '' : NEWSUB.name, state: nameErr ? 'error' : '' }, err: nameErr }) +
       colorField(ctx, R, NEWSUB.name, st.color || 'blue', 'Its events and its dot on the calendar use this color.') +
       whoField(ctx, R, { who: st.who, whoOpen: st.whoOpen, types: st.types, ex: st.ex });
     var b = buttons(ctx, 'Add calendar', 'Adding…', 'rsm:ch-calendars:added=sub|toast=Calendar added. Its events are on Events now.', !!st.adding);
@@ -278,19 +278,19 @@
       '<div class="row"><div class="row-main"><div class="row-title">Calendar ID</div><div class="row-meta mono cl-id">' + SUB.id + '</div></div>' + U.btn('', { v: 'icon', icon: 'copy', aria: 'Copy calendar ID', size: bsz(ctx), act: 'toast:Copied.' }) + '</div>' +
       U.row({ title: 'Shared', meta: 'Public' }) +
       U.row({ title: 'Updated', meta: updated, right: cant ? '' : upd }) });
-    var flash = cant ? U.flash('attention', never ? 'HQ can’t read this calendar. Its owner may have stopped sharing it with HQ or made it private. Its events show on Events once HQ can read it.'
-      : 'HQ can’t read this calendar anymore. Its owner may have stopped sharing it with HQ or made it private. Members still see the events HQ read on Mon, Mar 15.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'sm', act: 'rs:' + R + ':err:still' }) + '</div>' }) : null;
+    var flash = cant ? U.flash('attention', never ? 'The app can’t read this calendar. Its owner may have stopped sharing it with the app or made it private. Its events show on Events once the app can read it.'
+      : 'The app can’t read this calendar anymore. Its owner may have stopped sharing it with the app or made it private. Members still see the events it read on Mon, Mar 15.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'sm', act: 'rs:' + R + ':err:still' }) + '</div>' }) : null;
     var errToast = { update: 'Couldn’t update ' + SUB.name + '. Try again.', still: 'Still can’t read it. Ask its owner to share it with ' + CALA + '.' }[st.err];
     var form = facts +
-      U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ. In Google it stays ' + esc(SUB.google) + '.', inp: { value: SUB.name } }) +
+      U.field({ label: 'Name in APO App', hint: 'Only changes the name in APO App. In Google it stays ' + esc(SUB.google) + '.', inp: { value: SUB.name } }) +
       colorField(ctx, R, SUB.name, st.color || 'gray', 'Its events and its dot on the calendar use this color.') +
       whoField(ctx, R, { who: st.who, whoOpen: st.whoOpen, types: st.types, ex: st.ex });
     var b = buttons(ctx, 'Save changes', 'Saving…', 'rsm:ch-calendars:toast=Saved.', false);
     var del = '<div class="ad-del">' + U.btn('Remove calendar…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:' + R + ':overlay:remove' }) + '</div>';
     // Removing failed: the dialog stays open with a danger flash at the top of its body, never a toast behind it.
-    var overlay = st.overlay === 'remove' || st.overlay === 'remove-failed' ? confirmIt(ctx, { title: 'Remove ' + SUB.name + ' from HQ?', go: 'Remove calendar', act: 'rsm:ch-calendars:gone=sub|toast=Calendar removed.', cancel: 'rs:' + R + ':overlay:', text: 'Its events leave everyone’s calendar in HQ. Nothing changes in Google.',
+    var overlay = st.overlay === 'remove' || st.overlay === 'remove-failed' ? confirmIt(ctx, { title: 'Remove ' + SUB.name + '?', go: 'Remove calendar', act: 'rsm:ch-calendars:gone=sub|toast=Calendar removed.', cancel: 'rs:' + R + ':overlay:', text: 'Its events leave Events for everyone. Nothing changes in Google.',
       top: st.overlay === 'remove-failed' ? U.flash('danger', 'Couldn’t remove ' + SUB.name + '. Try again.') + '<div style="height:16px"></div>' : '' }) : '';
-    var noEdit = '<p class="t-small muted cl-noedit">Its events come from Google, so nobody edits them in HQ.</p>';
+    var noEdit = '<p class="t-small muted cl-noedit">Its events come from Google, so nobody edits them in the app.</p>';
     return frame(ctx, SUB.name, '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : noEdit + del), { back: 'Calendars', flash: flash, bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? noEdit + del : ''), overlay: overlay, toast: errToast ? U.toast(errToast, 'error') : st.toast });
   };
 
