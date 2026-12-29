@@ -29,7 +29,7 @@ test("Confirm changing the chapter's name is recorded as a setting with its old 
       const newName = `Zeta ${tag()}`.slice(0, 24);
       await signIn(context, SEEDED.admin);
       await page.goto("/settings/chapter/general");
-      await page.getByLabel("Name", { exact: true }).fill(newName);
+      await page.getByLabel("App name", { exact: true }).fill(newName);
       await click(
         page
           .getByRole("button", { name: "Save changes" })
@@ -56,7 +56,9 @@ test("Confirm changing the chapter's name is recorded as a setting with its old 
       await shot(page, testInfo, "audit-log-setting-before-after");
       await click(row.getByRole("cell").nth(0));
       await expect(page.getByText("Entry ID")).toBeVisible();
-      await expect(page.getByText(newName).first()).toBeVisible();
+      await expect(
+        page.getByText(newName).filter({ visible: true }).first(),
+      ).toBeVisible();
     } finally {
       await putBack();
     }

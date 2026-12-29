@@ -270,6 +270,10 @@ test("Confirm pressing Time, Person, Action, Record or Type sorts the list and p
   );
   expect(await order()).toEqual([`Alpha ${t}`, `Bravo ${t}`, `Charlie ${t}`]);
   await press("Record");
+  await expect(headerOf(page, "Record")).toHaveAttribute(
+    "aria-sort",
+    "descending",
+  );
   expect(await order()).toEqual([`Charlie ${t}`, `Bravo ${t}`, `Alpha ${t}`]);
 
   await press("Person");
@@ -280,6 +284,10 @@ test("Confirm pressing Time, Person, Action, Record or Type sorts the list and p
   // Aaron's one entry comes before Zed's two; Zed's tie stays newest first.
   expect(await order()).toEqual([`Charlie ${t}`, `Alpha ${t}`, `Bravo ${t}`]);
   await press("Person");
+  await expect(headerOf(page, "Person")).toHaveAttribute(
+    "aria-sort",
+    "descending",
+  );
   expect(await order()).toEqual([`Alpha ${t}`, `Bravo ${t}`, `Charlie ${t}`]);
   await shot(page, testInfo, "audit-log-sorted-by-person");
 
@@ -366,21 +374,24 @@ test("Confirm searching and filtering by person, action, type and dates leaves o
   // The selects name what's in them first, and offer the people who aren't members.
   const person = main(page).getByRole("combobox", { name: "Person" });
   await click(person);
+  const people = page.getByRole("listbox", { name: "People" });
   await expect(
-    page.getByRole("option", { name: "System admin", exact: true }),
+    people.getByRole("option", { name: "System admin", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("option", { name: "A developer", exact: true }),
+    people.getByRole("option", { name: "A developer", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("option", { name: /^(HQ|The app)$/ }),
+    people.getByRole("option", { name: /^(HQ|The app)$/ }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
 
   const type = main(page).getByRole("combobox", { name: "Type" });
   await click(type);
   for (const name of ["Setting", "Feature switch", "Term"]) {
-    await expect(page.getByRole("option", { name, exact: true })).toBeVisible();
+    await expect(type.getByRole("option", { name, exact: true })).toHaveCount(
+      1,
+    );
   }
   await page.keyboard.press("Escape");
 });
@@ -473,12 +484,7 @@ test("Confirm pressing an entry opens all of it beside the list, with the other 
   await shot(page, testInfo, "audit-log-entry-panel");
 
   // The list beside it still sorts, and pressing another row changes the panel.
-  await click(
-    headerOf(page, "Record")
-      .getByRole("button")
-      .or(headerOf(page, "Record"))
-      .first(),
-  );
+  await click(headerOf(page, "Record").getByRole("button"));
   await expect(headerOf(page, "Record")).toHaveAttribute(
     "aria-sort",
     "ascending",
@@ -645,17 +651,21 @@ test("Confirm the View menu's row height, grouping and columns change the table 
   expect(Math.abs((await rowHeight()) - 32)).toBeLessThanOrEqual(1);
   await openView(page);
   await viewChoice(page, "Comfortable").click();
+  await page.keyboard.press("Escape");
   await expect.poll(rowHeight).toBeGreaterThanOrEqual(43);
   expect(Math.abs((await rowHeight()) - 44)).toBeLessThanOrEqual(1);
 
   // Grouping by person puts a header with its count over each person's rows and drops the Person column.
+  await openView(page);
   await viewChoice(page, "Person").click();
+  await page.keyboard.press("Escape");
   await expect(headerOf(page, "Person")).toHaveCount(0);
   await expect(table(page).getByText(`Ana Grp${t}`)).toBeVisible();
   await expect(table(page).getByText(`Ben Grp${t}`)).toBeVisible();
   await expect(
     table(page).getByText(/^Ana Grp\w+\s*·?\s*2$|Ana Grp\w+.*\b2\b/),
   ).toBeVisible();
+  await openView(page);
   await viewChoice(page, "Role").check();
   await page.keyboard.press("Escape");
   await expect(headerOf(page, "Role")).toBeVisible();
@@ -672,7 +682,10 @@ test("Confirm the View menu's row height, grouping and columns change the table 
     await expect(headerOf(other, "Person")).toHaveCount(0);
     await expect
       .poll(async () =>
-        Math.round((await rowsOf(other, t).first().boundingBox())!.height),
+        // A group's header row is 32px whatever the rows are.
+        Math.round(
+          (await rowsOf(other, `Rota ${t}`).first().boundingBox())!.height,
+        ),
       )
       .toBeGreaterThanOrEqual(43);
   } finally {
@@ -791,9 +804,9 @@ test("Confirm Download CSV has every matching entry, not only the page, with all
   const first = mine.find((l) => l.includes(firstId))!;
   expect(first, "the entry ID is in its row").toBeTruthy();
   expect(first).toContain(`Cy Rows${t}`);
-  // 17:41:09 UTC is 10:41:09 in Pacific daylight time; the file says which zone it is in.
-  expect(first).toMatch(/10:41:09/);
-  expect(first).toMatch(/P[DS]T|-0[78]:?00|Pacific/);
+  // 17:41:09 UTC on March 1 is 09:41:09 in Pacific standard time; the file says which zone it is in.
+  expect(first).toMatch(/09:41:09/);
+  expect(first).toMatch(/-08:00/);
   await shot(page, testInfo, "audit-log-csv-downloaded");
 
   // Taking the history out of the app is itself recorded, under the reader's name.
@@ -831,7 +844,7 @@ test("Confirm renaming a role is recorded with its old and new name in Before an
       await click(confirm.getByRole("button", { name: "Save changes" }));
     }
     await expect(
-      page.getByRole("heading", { name: newName }).first(),
+      page.getByRole("link", { name: new RegExp(newName) }).first(),
     ).toBeVisible();
 
     await open(page);

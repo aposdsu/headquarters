@@ -759,7 +759,6 @@ test("Confirm a phone's audit log rows and a built report's Show more show a who
       actorMemberId: null,
       action: "groups.rename",
       summary: `Renamed Ringed ${mark}`,
-      // Only a member's entry opens something, so only its row is a link.
       recordType: "member",
       recordId: randomUUID(),
       recordName: `Ringed ${mark}`,
@@ -773,7 +772,7 @@ test("Confirm a phone's audit log rows and a built report's Show more show a who
     main
       .getByRole("listitem")
       .filter({ hasText: `Ringed ${mark}` })
-      .getByRole("link"),
+      .getByRole("button"),
     "an audit log row",
   );
   await shot(page, testInfo, "audit-row-focus");
