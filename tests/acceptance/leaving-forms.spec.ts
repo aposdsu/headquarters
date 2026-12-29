@@ -785,7 +785,7 @@ test("Confirm View profile in a row's menu asks first while the Membership table
   await choose();
   await click(question.getByRole("button", { name: "Stay", exact: true }));
   await expect(question).toHaveCount(0);
-  await expect(phone).toHaveValue("619-555-0199");
+  await expect(phone).toHaveValue("+1 (619) 555-0199");
   await expect(more).toBeFocused();
 
   await choose();

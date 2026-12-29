@@ -1,10 +1,12 @@
 "use client";
 
 import { X } from "lucide-react";
-import type { KeyboardEvent } from "react";
+import { useId, type KeyboardEvent } from "react";
+import { PhoneInput } from "@/components/phone-input";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
+import { PHONE_HELP } from "@/lib/phone";
 import { cn } from "@/lib/utils";
 import {
   MONTHS,
@@ -50,6 +52,7 @@ export function CellEditor({
   id?: string;
   error?: string;
 }) {
+  const helpId = useId();
   const shared = {
     id,
     "aria-label": label,
@@ -194,6 +197,32 @@ export function CellEditor({
           ))}
         </select>
       </div>
+    );
+  }
+
+  if (column.id === "phone") {
+    return (
+      <>
+        <PhoneInput
+          {...shared}
+          className={cn(shared.className, "peer")}
+          aria-describedby={helpId}
+          value={value}
+          onChange={onChange}
+          onKeyDown={keys(() => onChange(saved))}
+        />
+        {/* In a table, which has no label above it, only while typing. */}
+        <p
+          id={helpId}
+          className={cn(
+            "mt-1 whitespace-nowrap text-fg-muted",
+            TYPE.small,
+            !id && "sr-only peer-focus:not-sr-only",
+          )}
+        >
+          {PHONE_HELP}
+        </p>
+      </>
     );
   }
 

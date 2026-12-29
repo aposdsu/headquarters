@@ -804,7 +804,7 @@ describe("Each member decides who sees their own answer", () => {
     const audit = (await w.auditRows()).length;
     for (const id of [f.id, phone.id]) {
       const r = await w.save(subject.id, subject.id, {
-        answers: { [id]: "555-0100" },
+        answers: { [id]: "619-555-0100" },
         visibility: { [id]: "only-me" },
       });
       expect(r.ok, id).toBe(false);
@@ -813,13 +813,13 @@ describe("Each member decides who sees their own answer", () => {
     expect(await w.sees(plain.id, subject.id, "Contact phone")).toBe(false);
     // The answer itself, without a visibility change, saves.
     const ok = await w.save(subject.id, subject.id, {
-      answers: { [phone.id]: "555-0100" },
+      answers: { [phone.id]: "619-555-0100" },
     });
     expect(ok.ok, JSON.stringify(ok)).toBe(true);
     expect(
       (await w.shown(plain.id, subject.id)).find((x) => x.key === "phone")
         ?.value,
-    ).toBe("555-0100");
+    ).toBe("+1 (619) 555-0100");
   });
 
   it("Confirm the starting settings of the built-in fields carry over: Birth year and Home address are private to other members, Pronouns show, until the member chooses otherwise", async () => {

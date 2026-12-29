@@ -126,7 +126,7 @@ it("makes nothing from an expired link or while invitations are off", async () =
 it("saves the steps in order and then stops", async () => {
   const { actor, member, token } = await invite();
   await acceptInvitation(t.db, actor, { token, password });
-  const contact = { phone: "(619) 555-0134" };
+  const contact = { phone: "+1 (619) 555-0134" };
 
   // No skipping ahead.
   expect(await saveContact(t.db, actor, contact)).toMatchObject({
@@ -160,7 +160,7 @@ it("keeps the address the member signs in with, whatever email the contact step 
   await saveAboutYou(t.db, actor, about);
   expect(
     await saveContact(t.db, actor, {
-      phone: "(619) 555-0134",
+      phone: "+1 (619) 555-0134",
       email: `typed-${member.email}`,
     }),
   ).toMatchObject({ ok: true });
@@ -168,7 +168,7 @@ it("keeps the address the member signs in with, whatever email the contact step 
   // The address on their record, which officers and HQ's emails use, is still
   // the one that signs them in.
   const now = await saved(member.id);
-  expect(now.phone).toBe("(619) 555-0134");
+  expect(now.phone).toBe("+1 (619) 555-0134");
   expect(now.email).toBe(member.email);
   const signIn = await createAuth(t.db).handler(
     new Request("http://localhost:3000/api/auth/sign-in/email", {

@@ -121,7 +121,7 @@ afterEach(async () => {
 
 const FILE = "members-2027-02-10.csv";
 const STARTS = ["Name", "Account type", "Positions"];
-const PHONE = "+1 555 010 0000";
+const PHONE = "+1 (555) 010-0000";
 
 type Field = {
   id: string;
@@ -341,7 +341,8 @@ type World = Awaited<ReturnType<typeof world>>;
 async function ava(w: World) {
   const m = await w.member("Ava", "Lin", {
     pronouns: "she/her",
-    phone: PHONE,
+    // Saved another way, so what comes out shows the standard form is applied.
+    phone: "555.010.0000",
   });
   await w.db.insert(w.s.memberAccountTypes).values({
     memberId: m.id,
@@ -917,12 +918,12 @@ async function progressWorld(
 type ProgressWorld = Awaited<ReturnType<typeof progressWorld>>;
 
 const PHONES: Record<string, string> = {
-  ava: "+1 555 010 0001",
-  ben: "+1 555 010 0002",
-  dee: "+1 555 010 0004",
-  pia: "+1 555 010 0005",
-  fay: "+1 555 010 0006",
-  eve: "+1 555 010 0007",
+  ava: "+1 (555) 010-0001",
+  ben: "+1 (555) 010-0002",
+  dee: "+1 (555) 010-0004",
+  pia: "+1 (555) 010-0005",
+  fay: "+1 (555) 010-0006",
+  eve: "+1 (555) 010-0007",
 };
 
 /**
@@ -948,7 +949,8 @@ async function scene(w: ProgressWorld) {
     [w.pnm.id, 80],
   ]);
   const ava = await w.member("Ava", "Alpha", w.active.id, {
-    phone: PHONES.ava,
+    // Saved another way: copied in the standard form like the rest.
+    phone: "5550100001",
   });
   const ben = await w.member("Ben", "Bravo", w.active.id, {
     phone: PHONES.ben,
@@ -1918,7 +1920,7 @@ describe("Copying contacts", () => {
       termId: w.term.id,
       accountTypeId: w.active.id,
     });
-    const OWN = "+1 555 010 0099";
+    const OWN = "+1 (555) 010-0099";
     await w.db
       .update(w.s.members)
       .set({ phone: OWN })
