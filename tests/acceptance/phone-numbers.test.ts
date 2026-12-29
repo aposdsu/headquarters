@@ -150,10 +150,11 @@ describe("Saving a phone", () => {
     for (const wrong of [
       "619555013", // nine digits
       "26195550134", // eleven, not starting with 1
+      "020 794 6095", // another country's, without + and its code: no US area code starts with 0
       "+1 619 555 013",
       "+1 619 555 01345",
       "+44 123", // fewer than seven digits abroad
-      "+44 20 7946 0958 0958 0958 095", // over 30 characters
+      "+44 20 7946 0958 0958 0958 0958", // 31 characters, over the limit of 30
       "+",
       "call me",
     ]) {
