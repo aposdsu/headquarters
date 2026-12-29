@@ -9,7 +9,7 @@ import { importPeople } from "@/server/actions/import-people.ts";
 import { changeInvitationEmail } from "@/server/actions/invitations.ts";
 import { changeMemberEmail, removeMember } from "@/server/actions/members.ts";
 import { saveMemberRows } from "@/server/actions/officer-table.ts";
-import { removeGrant } from "@/server/actions/roles.ts";
+import { grantRole, removeGrant } from "@/server/actions/roles.ts";
 import {
   changeTermDates,
   createTerm,
@@ -483,17 +483,16 @@ describeOnPostgres("Overlapping requests", () => {
       })
       .returning();
     const [grant] = await t.db.select().from(grants);
-    await t.db.insert(grants).values({
-      roleId: grant!.roleId,
-      termId: past!.id,
-      positionId: w.head,
-    });
+    // Held while it ran: one added once it's over is only on its record.
+    await t.db
+      .insert(positionHolders)
+      .values({ positionId: w.head, memberId: w.pat, termId: past!.id });
     const [added, moved] = await inTurn(
       () =>
-        addHolders(t.db, w.ada, {
-          positionId: w.head,
+        grantRole(t.db, w.ada, {
+          roleId: grant!.roleId,
           termId: past!.id,
-          memberIds: [w.pat],
+          positionId: w.head,
         }),
       () =>
         changeTermDates(t.db, w.olive, {

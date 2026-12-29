@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday } from "./chapter-time.ts";
+import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import { groups, positionHolders, positions } from "./db/schema.ts";
 import { loadLeaders, saveLeader } from "./group-members.ts";
@@ -168,7 +169,7 @@ export async function disableImpact(db: Database, positionId: string) {
     (tx) =>
       tx
         .update(positions)
-        .set({ deletedAt: new Date() })
+        .set({ deletedAt: now() })
         .where(eq(positions.id, positionId)),
   );
   const { treasurer, president } = await leaders(db);
