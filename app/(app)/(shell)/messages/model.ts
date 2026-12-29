@@ -178,7 +178,10 @@ export type Asked = Unnumbered<Command>;
 
 export type MessagesModel = ReturnType<typeof createModel>;
 
-export function createModel({ now = Date.now }: { now?: () => number } = {}) {
+export function createModel({
+  now = Date.now,
+  timeZone = "UTC",
+}: { now?: () => number; timeZone?: string } = {}) {
   let state = START;
   let connection: Connection | null = null;
   /** The member looking, known before the list says so. */
@@ -904,6 +907,8 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
         keep({ drafts, unsent, ...(named && { picked: named }) });
       });
     },
+    /** The chapter's time zone, for the times its limits start again. */
+    timeZone,
     /** Starts with this member's connection, or with none when there's no service to reach. */
     start(to: Connection | null, memberId = "") {
       connection = to;
