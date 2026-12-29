@@ -459,11 +459,11 @@ test("Confirm a member with no password and no Google is offered Set a password 
 // Set a new password names what a new password disconnects, by which of Google
 // sign-in and Google Calendar are switched on.
 const NEW_PASSWORD_LINES = {
-  both: "A new password disconnects Google sign-in and Google Calendar, if you use them. You can connect them again afterwards, in Settings.",
+  both: "This disconnects Google sign-in and Google Calendar if they're connected. Reconnect them in Settings.",
   signIn:
-    "If you sign in with Google, a new password disconnects it. You can connect it again afterwards, in Settings, under Account.",
+    "This disconnects Google sign-in if it's connected. Reconnect it in Settings › Account.",
   calendar:
-    "A new password disconnects Google Calendar, if you connected it. You can connect it again afterwards, in Settings, under Google Calendar.",
+    "This disconnects Google Calendar if it's connected. Reconnect it in Settings › Google Calendar.",
 };
 
 test("Confirm the page to set a new password says a new password disconnects Google, after the officer's line when there is one", async ({

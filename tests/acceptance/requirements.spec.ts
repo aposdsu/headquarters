@@ -449,9 +449,7 @@ test("Confirm a member with no officer permission who opens the officers' requir
   await expect(
     page.getByRole("heading", { name: "Requirements", level: 1 }),
   ).toBeVisible();
-  await expect(
-    page.getByText("You don't have permission to see this."),
-  ).toHaveCount(0);
+  await expect(page.getByText("You don't have access.")).toHaveCount(0);
   await shot(page, testInfo, "member-sent-to-own-requirements");
 
   await context.clearCookies();

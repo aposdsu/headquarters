@@ -7,6 +7,7 @@ import {
   isPhone,
   needsDatabase,
   openMenu,
+  seenText,
   shot,
 } from "./shell-helpers";
 import { optionTexts } from "./select-helpers";
@@ -202,9 +203,11 @@ test("Confirm a poster writes an announcement with text and an image to an accou
     await expect(
       MAIN(reader.page).getByRole("img", { name: "A flyer for rush week" }),
     ).toHaveCount(0);
-    await expect(
-      MAIN(reader.page).getByRole("link", { name: "See all announcements" }),
-    ).toBeVisible();
+    const seeAll = MAIN(reader.page).getByRole("link", {
+      name: "See all announcements",
+    });
+    await expect(seeAll).toBeVisible();
+    await expect.poll(() => seenText(seeAll)).toBe("See all");
 
     // And a notification.
     await openNotifications(reader.page);
@@ -264,7 +267,7 @@ test("Confirm an image chosen on the form is made small as a graphic before it l
   await shot(page, testInfo, "image-attached");
 });
 
-test("Confirm Who it's for starts on Everyone with its line, offers Executive board, Some account types and Something else in that order, and each shows its own line", async ({
+test("Confirm Audience starts on Everyone with its line, offers Executive board, Some account types and Something else in that order, and each shows its own line", async ({
   context,
   page,
 }, testInfo) => {
@@ -536,9 +539,7 @@ test("Confirm Priority offers Standard to start and Important with a description
   const field = priority(page);
   await expect(field).toContainText("Standard");
   await expect(
-    page.getByText(
-      "Shows in Announcements and on home, and members are notified as they chose.",
-    ),
+    page.getByText("Members are notified according to their settings."),
   ).toBeVisible();
   expect(await optionTexts(field)).toEqual(["Standard", "Important"]);
   await choose(field, "Important");
@@ -989,7 +990,7 @@ test("Confirm Search has an Announcements choice that starts off and adds its gr
   );
   const box = page.getByRole("combobox").first();
   await box.fill(word);
-  await expect(page.getByText(`Nothing matches "${word}".`)).toBeVisible();
+  await expect(page.getByText(`No results for "${word}".`)).toBeVisible();
   await expect(page.getByText("1 announcement matches.")).toBeVisible();
 
   await click(
@@ -1664,9 +1665,7 @@ test("Confirm Post first shows the announcement as members will get it, with who
   const dialog = confirmDialog(page);
   await click(postButton(page));
   await expect(dialog).toHaveAccessibleName("Post this to 3 members?");
-  await expect(fact(page, "Who it's for")).toHaveText(
-    `${type.plural} · 3 members`,
-  );
+  await expect(fact(page, "Audience")).toHaveText(`${type.plural} · 3 members`);
   await expect(fact(page, "When")).toHaveText("Now");
   await expect(fact(page, "Notified")).toHaveText(
     "2 members, in the app, and by push or email if they turned it on",

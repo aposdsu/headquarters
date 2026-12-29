@@ -12,7 +12,7 @@
 //   "2h ago · Actives, PNMs", labels, the text and the image;
 // - the form has a textbox named "Text", a file upload with a "Choose file"
 //   button or "choose files" link, an "Image description" field, selects named
-//   "Who it's for" and "Priority", and the green split button "Post" with its
+//   "Audience" and "Priority", and the green split button "Post" with its
 //   chevron "More ways to post".
 import { randomUUID } from "node:crypto";
 import type { Browser, Locator, Page } from "@playwright/test";
@@ -190,7 +190,7 @@ export async function choose(field: Locator, option: string | RegExp) {
 // The app keeps recently left pages hidden in the document. Finding by label,
 // placeholder or text reaches into them too, so these keep to what's on screen.
 export const whoFor = (page: Page) =>
-  page.getByLabel("Who it's for", { exact: true }).filter({ visible: true });
+  page.getByLabel("Audience", { exact: true }).filter({ visible: true });
 export const priority = (page: Page) =>
   page.getByLabel("Priority", { exact: true }).filter({ visible: true });
 

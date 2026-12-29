@@ -307,9 +307,7 @@ test("Confirm someone without Manage the roster is refused Update members from t
   await signIn(context, inviter.email);
 
   await page.goto(UPDATE);
-  await expect(
-    page.getByText("You don't have permission to see this."),
-  ).toBeVisible();
+  await expect(page.getByText("You don't have access.")).toBeVisible();
   await expect(page.locator('input[type="file"]')).toHaveCount(0);
   await shot(page, testInfo, "update members refused");
 

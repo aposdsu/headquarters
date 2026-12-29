@@ -477,9 +477,7 @@ test("Confirm each block with nothing in it shows its own empty state, and Brows
     "You don't owe anything.",
   );
   const upcoming = block(page, "My upcoming events");
-  await expect(upcoming).toContainText(
-    /You['’]re not signed up for anything\./,
-  );
+  await expect(upcoming).toContainText(/No upcoming sign-ups\./);
   await shot(page, testInfo, "home-empty-states");
 
   await click(control(upcoming, "Browse events"));
@@ -508,7 +506,7 @@ test("Confirm My progress lists every requirement the member owes with no cap an
 
 // ---- tests: Customize home --------------------------------------------------
 
-test("Confirm Customize home opens with one row per block in the member's order, each with a handle, a Show switch and a More menu, and a footer with Reset to the starting order and Done", async ({
+test("Confirm Customize home opens with one row per block in the member's order, each with a handle, a Show switch and a More menu, and a footer with Reset order and Done", async ({
   context,
   page,
 }, testInfo) => {
@@ -532,7 +530,7 @@ test("Confirm Customize home opens with one row per block in the member's order,
     ).toBeVisible();
   }
   await expect(
-    dialog.getByRole("button", { name: "Reset to the starting order" }),
+    dialog.getByRole("button", { name: "Reset order" }),
   ).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Done" })).toBeVisible();
   // Nothing is the last block shown yet, so there is nothing to warn about.
@@ -838,7 +836,7 @@ test("Confirm the last block that's shown can't be hidden: its switch is disable
   await done(dialog);
 });
 
-test("Confirm Reset to the starting order puts every block back in its place and shows the hidden ones, and is kept after a reload", async ({
+test("Confirm Reset order puts every block back in its place and shows the hidden ones, and is kept after a reload", async ({
   context,
   page,
 }) => {
@@ -858,9 +856,7 @@ test("Confirm Reset to the starting order puts every block back in its place and
     "Recently shared files",
   ]);
 
-  await click(
-    dialog.getByRole("button", { name: "Reset to the starting order" }),
-  );
+  await click(dialog.getByRole("button", { name: "Reset order" }));
   await dialogOrder(dialog).toEqual(STARTING);
   for (const name of STARTING) {
     await expect(showSwitch(dialog, name)).toBeChecked();

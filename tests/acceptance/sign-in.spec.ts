@@ -541,8 +541,8 @@ test(
     await shot(page, testInfo, "reset-link-used");
     await click(
       page
-        .getByRole("link", { name: "Email me a new link" })
-        .or(page.getByRole("button", { name: "Email me a new link" })),
+        .getByRole("link", { name: "Send a new link" })
+        .or(page.getByRole("button", { name: "Send a new link" })),
     );
     await expect(page).toHaveURL(/\/forgot-password/);
   },
@@ -574,8 +574,8 @@ test(
     ).toHaveCount(0);
     await expect(
       page
-        .getByRole("link", { name: "Email me a new link" })
-        .or(page.getByRole("button", { name: "Email me a new link" })),
+        .getByRole("link", { name: "Send a new link" })
+        .or(page.getByRole("button", { name: "Send a new link" })),
     ).toBeVisible();
   },
 );

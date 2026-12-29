@@ -1129,7 +1129,7 @@ test("Confirm the dues confirmation leaves out types with no members, and a save
 // and the Filter panel's "Status" (a select) applied, not on a page of rows.
 
 const NOTE = (t: string) => `Hardship request form ${t}`;
-const NO_PERMISSION = "You don't have permission to see this.";
+const NO_PERMISSION = "You don't have access.";
 
 /** Adds a fee for these members, due on a day far ahead so it comes after the dues. */
 async function addFeeFor(

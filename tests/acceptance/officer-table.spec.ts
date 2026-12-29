@@ -1130,7 +1130,7 @@ test("Confirm an officer whose only Membership permission is Change a member's s
   ]) {
     await page.goto(address);
     await expect(
-      page.getByText("You don't have permission to see this."),
+      page.getByText("You don't have access."),
       address,
     ).toBeVisible();
   }

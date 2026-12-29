@@ -99,8 +99,7 @@ export async function hasRosterPermission(page: Page) {
   return (
     res?.status() === 200 &&
     new URL(page.url()).pathname === "/members/manage" &&
-    (await page.getByText("You don't have permission to see this.").count()) ===
-      0
+    (await page.getByText("You don't have access.").count()) === 0
   );
 }
 

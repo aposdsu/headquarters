@@ -221,7 +221,7 @@ test("Confirm a member adds a photo from Edit profile: the crop opens with its c
   }
   await expect(
     dialog.getByText(
-      "Drag to move your photo and zoom until you fit the circle. Members see what's inside it.",
+      "Drag to move and zoom to fit. Members see what's inside the circle.",
     ),
   ).toBeVisible();
 

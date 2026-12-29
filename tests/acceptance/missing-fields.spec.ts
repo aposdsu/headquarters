@@ -109,9 +109,7 @@ test("Confirm without Edit member details there is no Profiles tab or box, and t
   await expect(profilesBox(page)).toHaveCount(0);
 
   await page.goto(PROFILES);
-  await expect(
-    main(page).getByText("You don't have permission to see this."),
-  ).toBeVisible();
+  await expect(main(page).getByText("You don't have access.")).toBeVisible();
   await expect(missingBox(page)).toHaveCount(0);
   await expect(bouncesBox(page)).toHaveCount(0);
   await expect(downloadButton(page)).toHaveCount(0);
