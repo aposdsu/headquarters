@@ -70,9 +70,10 @@ const accountName = async () =>
 const rebuilds = () => t.db.$count(s.outbox, eq(s.outbox.kind, REBUILD_KIND));
 const log = async () =>
   (await t.db.select().from(s.auditLog).orderBy(desc(s.auditLog.at))).map(
-    ({ action, summary, recordId, recordName }) => ({
+    ({ action, summary, field, recordId, recordName }) => ({
       action,
       summary,
+      field,
       recordId,
       recordName,
     }),
@@ -88,21 +89,26 @@ const post = (readers: "public" | "members") =>
     publishedAt: new Date("2027-02-01T20:00:00Z"),
   });
 
-it("corrects a first and last name, everywhere HQ shows it, with one entry in the record of changes", async () => {
+it("corrects a first and last name, everywhere HQ shows it, with one entry for each name changed in the record of changes", async () => {
   expect(await save({ firstName: " Jordan ", lastName: "Lee" })).toMatchObject({
     ok: true,
     data: { name: "Jordan Lee" },
   });
   expect(await shown()).toBe("Jordan Lee");
   expect(await accountName()).toBe("Jordan Lee");
-  expect(await log()).toEqual([
-    {
+  const entries = await log();
+  expect(entries.map((e) => e.field).sort()).toEqual([
+    "First name",
+    "Last name",
+  ]);
+  for (const e of entries) {
+    expect(e).toMatchObject({
       action: "members.saveProfileAnswers",
       summary: "Changed a member's name",
       recordId: jordan,
       recordName: "Jordan Lee",
-    },
-  ]);
+    });
+  }
 });
 
 it("corrects one name and leaves the other", async () => {
@@ -177,7 +183,10 @@ it("lets a member correct their own name, middle name included, and clears the m
   });
   expect(await save({ middleName: "" }, own)).toMatchObject({ ok: true });
   expect((await row()).middleName).toBeNull();
+  // First, middle and last name changed, then the middle name cleared.
   expect((await log()).map((e) => e.summary)).toEqual([
+    "Changed a member's name",
+    "Changed a member's name",
     "Changed a member's name",
     "Changed a member's name",
   ]);
@@ -193,6 +202,8 @@ it("shows the corrected name on entries made before it, in the record of changes
   const log = await listAuditLog(t.db, officer);
   if (!log.ok) throw new Error(log.error);
   expect(log.data.entries.map((e) => e.recordName)).toEqual([
+    "Jordan Lee",
+    "Jordan Lee",
     "Jordan Lee",
     "Jordan Lee",
   ]);
