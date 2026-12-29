@@ -595,7 +595,7 @@
       var search = '<div class="rc-search"><div class="searchrow">' + U.input({ icon: 'search', ph: 'Search members' }) + (p ? '<button type="button" class="btn" data-act="rs:reports:overlay:filter">' + I('sliders-horizontal', 16) + '<span>Filter</span>' + (show !== 'all' ? U.counter(1) : '') + '</button>' :
         showSel + U.input({ value: 'All account types', select: true, style: 'flex:none;width:180px', aria: 'Account type' })) + '</div></div>' +
         (p && show !== 'all' ? '<div class="chips"><button type="button" class="chip" aria-label="Remove filter: Show Behind" data-act="rsm:reports:show=">Show <b>Behind</b>' + I('x', 16) + '</button><a href="#" data-act="rsm:reports:show=">Clear filters</a></div>' : '');
-      var line = noReqs ? '' : '<p class="t-small muted rq-sum">' + num(c.members) + ' members · <span class="danger-text strong">' + num(c.behind) + ' behind on something</span> · ' + num(c.met) + ' met everything</p>';
+      var line = noReqs ? '' : '<p class="t-small muted rq-sum">' + num(c.members) + ' members · <span class="danger-text strong">' + num(c.behind) + ' behind</span> · ' + num(c.met) + ' all met</p>';
       if (noReqs) body = search + U.box({ body: U.empty({ icon: 'clipboard-list', title: 'No requirements yet', text: 'Each member’s progress shows here once requirements are set.' }) });
       else {
         var list = rows.filter(function (r) { return show === 'behind' ? r.behind : show === 'met' ? r.allMet : show === 'pace' ? !r.behind && !r.allMet : true; });
