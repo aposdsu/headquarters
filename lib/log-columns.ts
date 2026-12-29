@@ -187,7 +187,7 @@ export const EMPTY_WORDS: Record<LogTab, string> = {
   jobs: "No jobs match",
 };
 
-// Placeholder copy: each tab's own line under the title, for the designer.
+/** Each tab's own line under the title. */
 export const TAB_LINES: Record<LogTab, string> = {
   all: "Everything the app records, together.",
   changes: "Every change, and each new version.",
