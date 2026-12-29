@@ -37,7 +37,7 @@ needsDatabase();
 
 const UPDATE = "/members/update";
 const NEW_PEOPLE = "New people from a spreadsheet";
-const FROM_LIST = "Update members from HQ's list";
+const FROM_LIST = "Update members from the member list";
 // The whole name, so members called "Importer" something are never matched.
 const IMPORT = /^Import$/;
 
@@ -111,7 +111,7 @@ test("Confirm an officer downloads the member list, imports it changed, sees eve
   await expectStep(page, 2, "Check changes");
   await expect(
     main(page).getByText(
-      "Nothing is saved until you update, and HQ doesn't keep the file.",
+      "Nothing is saved until you update, and the app doesn't keep the file.",
     ),
   ).toBeVisible();
   await expect(main(page).getByText(/1 members? changes?/)).toBeVisible();
@@ -299,7 +299,7 @@ test("Confirm Membership's Import asks which kind for someone who may do both", 
   await expectStep(page, 1, "Choose a file");
 });
 
-test("Confirm someone without Manage the roster is refused Update members from HQ's list", async ({
+test("Confirm someone without Manage the roster is refused Update members from the member list", async ({
   context,
   page,
 }, testInfo) => {
@@ -334,7 +334,7 @@ test("Confirm the Members tab downloads the members the search shows on tablet a
 
   if (isPhone(page)) {
     await expect(control(main(page), "Download CSV")).toHaveCount(0);
-    // There it's on the first step of updating from HQ's list.
+    // There it's on the first step of updating from the member list.
     await page.goto(UPDATE);
     await expect(control(main(page), "Download member list")).toBeVisible();
     return;
