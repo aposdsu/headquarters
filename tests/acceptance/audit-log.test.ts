@@ -177,19 +177,31 @@ describe("the audit log's data", () => {
   it("Confirm the next page continues where the first ended and the total counts every entry", async () => {
     const w = await world();
     const admin = await w.admin();
-    for (let i = 0; i < 7; i++) {
-      await w.entry(admin.id, `2027-02-0${i + 1}T18:00:00Z`, `Entry ${i + 1}`);
+    for (let i = 0; i < 120; i++) {
+      const minute = String(Math.floor(i / 60)).padStart(2, "0");
+      const second = String(i % 60).padStart(2, "0");
+      await w.entry(
+        admin.id,
+        `2027-02-01T18:${minute}:${second}Z`,
+        `Entry ${i + 1}`,
+      );
     }
     const me = { memberId: admin.id };
-    const first = await w.list(me, { page: 1, pageSize: 3 });
-    const second = await w.list(me, { page: 2, pageSize: 3 });
-    const third = await w.list(me, { page: 3, pageSize: 3 });
+    const first = await w.list(me, { page: 1, pageSize: 50 });
+    const second = await w.list(me, { page: 2, pageSize: 50 });
+    const third = await w.list(me, { page: 3, pageSize: 50 });
     const names = (r: { data: { entries: { recordName: string }[] } }) =>
       r.data.entries.map((e) => e.recordName);
-    expect(first.data.total).toBe(7);
-    expect(names(first)).toEqual(["Entry 7", "Entry 6", "Entry 5"]);
-    expect(names(second)).toEqual(["Entry 4", "Entry 3", "Entry 2"]);
-    expect(names(third)).toEqual(["Entry 1"]);
+    expect(first.data.total).toBe(120);
+    expect(names(first)).toEqual(
+      Array.from({ length: 50 }, (_, i) => `Entry ${120 - i}`),
+    );
+    expect(names(second)).toEqual(
+      Array.from({ length: 50 }, (_, i) => `Entry ${70 - i}`),
+    );
+    expect(names(third)).toEqual(
+      Array.from({ length: 20 }, (_, i) => `Entry ${20 - i}`),
+    );
   });
 });
 

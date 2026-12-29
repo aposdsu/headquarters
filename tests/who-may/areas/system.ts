@@ -349,6 +349,8 @@ export default {
     saysYes: (answer) => answer === "threw",
   }),
   "/system/files/actions.saveRowsPerPage": systemAdmin(() => 100, {
+    // The setting belongs to a system admin, so there has to be one.
+    given: systemAdmins,
     saysYes: (answer) => answer === true,
   }),
   "/system/files/actions.deleteFiles": systemAdmin(
