@@ -179,18 +179,18 @@
       ] },
 
     /* ---------- Membership, stages and graduating ---------- */
-    { page: 'Officer work', id: 'off-roster-check', title: 'Changing member data in Membership', who: ['Officer with “manage members”'], ref: 'Members and access › The officer table; Components › Table (Editable cells); Components › Name type-ahead',
-      intro: 'Membership only changes member data (Kingsley, 2026-12-09). The table opens read only; Edit table turns the cells into fields. Reports does the auditing.',
+    { page: 'Officer work', id: 'off-roster-check', title: 'Changing member data in Membership', who: ['Officer with “manage members”'], ref: 'Members and access › The officer table; Components › Table (Grid, Editing in the grid); Components › Name type-ahead',
+      intro: 'Membership only changes member data (Kingsley, 2026-12-09). The table opens read only; Edit table opens its cells for editing, like a spreadsheet. Reports does the auditing.',
       lanes: [
         { label: 'Editing the table', steps: [
           st('members', {}, 'Membership', 'Read only: values, not fields. Status, then name, so alumni come last.', 'Taps <b>Filter</b>', 'Filter', W({ id: 'mt' })),
           st('members', { overlay: 'filter' }, 'The Filter panel', 'Status, Position, PNM class and Last signed in, then Email bounces and Two-step sign-in off, then More filters.', 'Picks <b>Potential New Member</b> under Status', null, D),
           st('members', { fStatus: 'Potential New Member' }, 'PNMs only', 'A chip says what’s on.', 'Taps <b>Edit table</b>', 'Edit table', D),
-          st('members', { fStatus: 'Potential New Member', edit: '1', cols: 'status,pos,cls,bigs,littles,email,phone' }, 'Editing', 'Every editable cell is a field. Done leaves without changes.', 'Types “a” in Liam’s Bigs', null, D),
-          st('members', { fStatus: 'Potential New Member', edit: '1', cols: 'status,pos,cls,bigs,littles,email,phone', ta: 'lp.bigs', taq: 'a', tai: '1' }, 'Suggestions', 'Actives first for bigs. Down moved the highlight; Enter picks it.', 'Presses <b>Enter</b>', null, D),
+          st('members', { fStatus: 'Potential New Member', edit: '1', cols: 'status,pos,cls,bigs,littles,email,phone' }, 'Editing', 'White cells can change, grey ones can’t. Done leaves without changes.', 'Opens Liam’s Bigs and types “a”', null, D),
+          st('members', { fStatus: 'Potential New Member', edit: '1', cols: 'status,pos,cls,bigs,littles,email,phone', cell: 'lp.bigs', copen: '1', taq: 'a' }, 'Suggestions', 'Actives first for bigs. Enter picks the first.', 'Presses <b>Enter</b>', null, D),
           st('members', { fStatus: 'Potential New Member', edit: '1', cols: 'status,pos,cls,bigs,littles,email,phone', picks: 'lp.bigs:ak/am', chg: 'lp.bigs,zm.phone' }, '2 unsaved changes', 'Aisha joins Alex as Liam’s big. Changed cells are highlighted.', 'Taps <b>Save changes</b>', 'Save changes', W({ id: 'ru' })),
           st('members', { fStatus: 'Potential New Member', picks: 'lp.bigs:ak/am', toast: 'Saved.' }, 'Saved', 'Back to read only.', null, null, D)] },
-        { label: 'Some rows fail', from: 'ru', act: 'Taps <b>Save changes</b>', steps: [st('members', { qBounce: true, edit: '1', chg: 'gl.email', failed: true }, '1 row wasn’t saved', 'Drawn with other rows. The rest save. The failed row keeps its edits.', 'Taps the line, fixes the cell', 'Grace Liu: enter', W({ next: 'Saves again' }))] },
+        { label: 'Some rows fail', from: 'ru', act: 'Taps <b>Save changes</b>', steps: [st('members', { qBounce: true, edit: '1', chg: 'gl.email', failed: true }, '1 row wasn’t saved', 'Drawn with other rows. The rest save. The failed row keeps its edits.', 'Taps the line, fixes the cell', 'Grace Liu: Enter', W({ next: 'Saves again' }))] },
         { label: 'Leaving with changes', from: 'ru', act: 'Taps another page', steps: [st('members', { edit: '1', chg: 'nw.phone', overlay: 'leave' }, 'Leave without saving?', 'Stay keeps the changes.', null, null, D)] },
         { label: 'On a phone', from: 'mt', act: 'Taps a row’s <b>…</b>, then <b>Edit details</b>', steps: [st('members', { overlay: 'editdet', who: 'nw' }, 'Edit Noah Williams', 'Every editable column stacked, bouncing fields first.', null, null, { size: 'phone' })] },
         { label: 'PNM visibility', act: 'Taps <b>PNM visibility</b>', steps: [st('members', { overlay: 'pnm' }, 'PNM visibility', 'Families, and lines, bigs and littles: hidden from PNMs to start.', 'Turns on <b>Families</b>', null, D), st('members', { overlay: 'pnm', pnmFam: '1', toast: 'PNMs now see families.' }, 'Families shown', 'Saves as it’s flipped.', null, null, D)] }
