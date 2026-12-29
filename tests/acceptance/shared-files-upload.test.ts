@@ -37,7 +37,7 @@
 //     "folder-gone": the chosen folder can't be used (403 or 404 when starting a new file).
 //     "drive-full", "shared-drive-full": Google's 403 for a full Drive or a full shared drive.
 //     "too-fast": uploading or sharing too often just now (Google's 403 for a rate limit, or 429).
-//     "not-allowed": Google Workspace doesn't let HQ use Drive at all.
+//     "not-allowed": Google Workspace doesn't let the app use Drive at all.
 //     "cant-share": Google refuses for good to let anyone open the uploaded file.
 //     "cant-change": Google won't let HQ change the file a new version is for.
 //     "google-unavailable": Google answered 5xx or not at all. A kind or size HQ doesn't take is

@@ -306,7 +306,7 @@ test("Confirm importing again after the first import's answer was lost, with a m
   await expectFlash();
   for (const name of ["Ana", "Ben"]) {
     await expect(
-      previewRow(page, `${name} Retry${t}`).getByText("Already in the app", {
+      previewRow(page, `${name} Retry${t}`).getByText("Already in APO App", {
         exact: true,
       }),
     ).toBeVisible();
@@ -326,7 +326,7 @@ test("Confirm importing again after the first import's answer was lost, with a m
   await expectFlash();
   await expect(
     main(page).getByText(
-      "Nothing else is saved until you import, and HQ doesn't keep the file.",
+      "Nothing else is saved until you import, and the app doesn't keep the file.",
     ),
   ).toBeVisible();
   await expect(green).toHaveText("Import 1 person");
@@ -376,7 +376,7 @@ test("Confirm a plain name and email file shows no Account types step, so the AP
   ).toHaveCount(0);
 });
 
-test("Confirm a person already in the app with the same APOonline ID shows as Already in the app in the preview and is not added a second time", async ({
+test("Confirm a person already in APO App with the same APOonline ID shows as Already in APO App in the preview and is not added a second time", async ({
   context,
   page,
 }) => {
@@ -411,7 +411,7 @@ test("Confirm a person already in the app with the same APOonline ID shows as Al
   await checked(page);
   await expectStep(page, 3, "Check the preview");
   await expect(
-    previewRow(page, `Avery Known${t}`).getByText("Already in the app", {
+    previewRow(page, `Avery Known${t}`).getByText("Already in APO App", {
       exact: true,
     }),
   ).toBeVisible();
@@ -552,7 +552,7 @@ test("Confirm the preview counts the rows with a name to check and lists them on
   await click(page.getByRole("tab", { name: /^To check/ }));
   await expect(line).toBeVisible();
   await expect(rowOfKit).toContainText(
-    "Same name as someone already in the app. Check they aren't the same person.",
+    "Same name as someone who already has a profile. Check they aren't the same person.",
   );
   await expect(rowOfWren).toHaveCount(0);
   await shot(page, testInfo, "rows-to-check");

@@ -27,7 +27,7 @@ const EMAILS_EACH =
 const EMAILS_ALL =
   "Officers have reached today's limit for changing sign-in emails. Try again tomorrow.";
 const NOT_SAVED_YET =
-  "Nothing is saved until you update, and HQ doesn't keep the file.";
+  "Nothing is saved until you update, and the app doesn't keep the file.";
 
 type SetCount = (key: string, count: number) => Promise<void>;
 

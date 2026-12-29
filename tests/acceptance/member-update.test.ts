@@ -734,11 +734,11 @@ describe("importing the member list back", () => {
         Family: "Changed on the family tree.",
         Bigs: "Changed on the family tree.",
         Littles: "Changed on the family tree.",
-        "Last signed in": "HQ keeps these itself.",
-        "Two-step sign-in": "HQ keeps these itself.",
-        "Email bounces": "HQ keeps these itself.",
+        "Last signed in": "The app keeps these itself.",
+        "Two-step sign-in": "The app keeps these itself.",
+        "Email bounces": "The app keeps these itself.",
         Status: "Needs Change a member's status.",
-        "Shoe size": "Not one of HQ's columns.",
+        "Shoe size": "Not one of the app's columns.",
       });
 
       const before = await w.record(ana);
@@ -781,7 +781,7 @@ describe("importing the member list back", () => {
       ]);
 
       expect(seen.skipped[0].reason).toMatch(
-        /^“Wizard” isn't a status in HQ\. Use .+\.$/,
+        /^“Wizard” isn't a status in the app\. Use .+\.$/,
       );
       for (const type of ["Test Active", "Test Associate"]) {
         expect(seen.skipped[0].reason).toContain(type);

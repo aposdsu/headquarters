@@ -37,7 +37,7 @@ export function readCsv(text: string, most = MAX_PEOPLE): ReadResult {
   // A file with one column has no delimiter to find; that's fine.
   if (parsed.errors.some((e) => e.type !== "Delimiter")) {
     return {
-      error: "HQ couldn't read this file. Save it as a CSV and try again.",
+      error: "The app couldn't read this file. Save it as a CSV and try again.",
     };
   }
   const [head, ...rows] = parsed.data;
@@ -82,7 +82,7 @@ export async function readFile(
   most = MAX_PEOPLE,
 ): Promise<ReadResult> {
   if (!isCsv(file)) {
-    return { error: "HQ can't use this kind of file. Choose a CSV." };
+    return { error: "The app can't use this kind of file. Choose a CSV." };
   }
   if (file.size > MAX_BYTES) {
     return { error: "This file is over 5 MB. Choose a smaller one." };

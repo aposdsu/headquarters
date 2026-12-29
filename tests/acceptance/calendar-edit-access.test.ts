@@ -662,7 +662,9 @@ describe("Choosing a calendar's editors", () => {
       ).toMatchObject({
         ok: false,
         fieldErrors: {
-          editors: ["Something you chose here was removed. Choose again."],
+          editors: [
+            "One of the people or groups you chose was removed. Reload the page and choose again.",
+          ],
         },
       });
     }

@@ -29,7 +29,7 @@ import { sidewaysScroll } from "./layout-helpers";
 // shared files (/files/manage) and from the "…" in its preview. Nothing here changes
 // anything in Drive: the test checks the fake Drive's own record and the writes it
 // received. What the screens must show is in shared-files-helpers.ts; the dialogs'
-// words are the ones the design gives ("Rename file", "Name in HQ", "Name in
+// words are the ones the design gives ("Rename file", "Name in APO App", "Name in
 // Drive: ...", "Remove <name>?", "Remove file").
 //
 // Manage shared files lists the files the way Shared files does, so the same search
@@ -146,7 +146,7 @@ test("Confirm a member without 'manage shared files' has no More for button on S
 
 // ---- renaming ----------------------------------------------------------------------------
 
-test("Confirm Rename… opens Rename file with Name in HQ focused and selected and the name in Drive under it, an empty name says Give the file a name., Cancel changes nothing, and Save shows Renamed. with the new name in the list", async ({
+test("Confirm Rename… opens Rename file with Name in APO App focused and selected and the name in Drive under it, an empty name says Give the file a name., Cancel changes nothing, and Save shows Renamed. with the new name in the list", async ({
   context,
   page,
 }, testInfo) => {
@@ -170,7 +170,7 @@ test("Confirm Rename… opens Rename file with Name in HQ focused and selected a
   await click(menu.getByRole("menuitem", { name: `Rename${ELLIPSIS}` }));
   const dialog = page.getByRole("dialog", { name: "Rename file" });
   await expect(dialog).toBeVisible();
-  const field = dialog.getByRole("textbox", { name: "Name in HQ" });
+  const field = dialog.getByRole("textbox", { name: "Name in APO App" });
   await expect(field).toHaveValue(doc.name);
   await expect(field).toBeFocused();
   expect(
@@ -205,7 +205,7 @@ test("Confirm Rename… opens Rename file with Name in HQ focused and selected a
   const again = await openRowMenu(page, doc.name);
   await click(again.getByRole("menuitem", { name: `Rename${ELLIPSIS}` }));
   const second = page.getByRole("dialog", { name: "Rename file" });
-  await second.getByRole("textbox", { name: "Name in HQ" }).fill(newName);
+  await second.getByRole("textbox", { name: "Name in APO App" }).fill(newName);
   await click(second.getByRole("button", { name: "Save", exact: true }));
   await expect(page.getByText("Renamed.", { exact: true })).toBeVisible();
   await expect(second).toBeHidden();
@@ -214,7 +214,7 @@ test("Confirm Rename… opens Rename file with Name in HQ focused and selected a
   await expect(entries(page, other.name)).toHaveCount(1);
   await shot(page, testInfo, "renamed");
 
-  // Only its name in HQ changed: Drive, its address and the other file didn't.
+  // Only its name in the app changed: Drive, its address and the other file didn't.
   // (Read once the table has the new name, so nothing is read before the save.)
   await expect.poll(() => nameOfFile(doc.id)).toBe(newName);
   const inDrive = await driveFileNow(doc.driveId!);
@@ -248,7 +248,7 @@ test("Confirm renaming a link keeps its address and the page it opens, and its p
   await click(menu.getByRole("menuitem", { name: `Rename${ELLIPSIS}` }));
   const dialog = page.getByRole("dialog", { name: "Rename file" });
   const newName = `Food drive wrap-up ${t}`;
-  await dialog.getByRole("textbox", { name: "Name in HQ" }).fill(newName);
+  await dialog.getByRole("textbox", { name: "Name in APO App" }).fill(newName);
   await click(dialog.getByRole("button", { name: "Save", exact: true }));
   await expect(page.getByText("Renamed.", { exact: true })).toBeVisible();
   await expect(entries(page, newName)).toHaveCount(1);
@@ -287,7 +287,7 @@ test("Confirm Remove… asks Remove <name>? with what happens to the Drive file,
   const confirm = dialogs(page).filter({ hasText: `Remove ${doc.name}?` });
   await expect(confirm).toBeVisible();
   await expect(confirm).toContainText(
-    "Members won't see it in the app anymore.",
+    "Members won't see it in APO App anymore.",
   );
   await expect(confirm).toContainText(
     "It stays in Google Drive, where anyone with its link can still open it.",
@@ -358,7 +358,7 @@ test("Confirm removing a link from outside Drive says the page or file at the li
   await click(menu.getByRole("menuitem", { name: `Remove${ELLIPSIS}` }));
   const confirm = dialogs(page).filter({ hasText: `Remove ${link.name}?` });
   await expect(confirm).toContainText(
-    "Members won't see it in the app anymore.",
+    "Members won't see it in APO App anymore.",
   );
   await expect(confirm).toContainText(
     "The page or file at the link isn't changed, and nobody is notified.",
@@ -486,7 +486,7 @@ test("Confirm the preview of a file on Manage shared files has the More for <nam
   const dialog = page.getByRole("dialog", { name: "Rename file" });
   await expect(dialog).toBeVisible();
   const newName = `Alpha renamed ${t}`;
-  await dialog.getByRole("textbox", { name: "Name in HQ" }).fill(newName);
+  await dialog.getByRole("textbox", { name: "Name in APO App" }).fill(newName);
   await click(dialog.getByRole("button", { name: "Save", exact: true }));
   await expect(page.getByText("Renamed.", { exact: true })).toBeVisible();
   await expect(dialog).toBeHidden();

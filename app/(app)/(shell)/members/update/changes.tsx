@@ -43,8 +43,8 @@ function SetsOff({
             Signs in with this
           </StatusLabel>
           <p className={cn("mt-1", note)}>
-            {first} signs in with {detail.signsInWith}. HQ emails a link to the
-            new address, and the email changes once {first} opens it.
+            {first} signs in with {detail.signsInWith}. The app emails a link to
+            the new address, and the email changes once {first} opens it.
           </p>
         </>
       )}

@@ -716,7 +716,7 @@ export const setCalendarEditors = defineAction({
     if (calendar.subscribedGoogleId) {
       throw new InvalidInput(
         "editors",
-        "Its events come from Google, so nobody edits them in the app.",
+        "Its events come from Google, so nobody edits them here.",
       );
     }
     const chosenRows = byEditor(input.editors);
@@ -797,7 +797,7 @@ export const setCalendarEditors = defineAction({
     ) {
       throw new InvalidInput(
         "editors",
-        "Something you chose here was removed. Choose again.",
+        "One of the people or groups you chose was removed. Reload the page and choose again.",
       );
     }
     await tx
@@ -833,7 +833,7 @@ async function checkNotInHq(db: Database, googleId: string) {
       ),
     );
   if (taken) {
-    throw new InvalidInput("idOrLink", `${taken.name} is already in the app.`);
+    throw new InvalidInput("idOrLink", `${taken.name} is already added.`);
   }
 }
 

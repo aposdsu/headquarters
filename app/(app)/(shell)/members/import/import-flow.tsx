@@ -1,5 +1,6 @@
 "use client";
 
+import { useShell } from "@/app/(app)/_shell/nav";
 import { CircleAlert, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -118,7 +119,7 @@ const EXPORT_OPTIONS = [
 const SKIP = "skip";
 
 const RESULT: Record<
-  Result,
+  Exclude<Result, "existing">,
   { text: string; variant: "success" | "danger" | "default" }
 > = {
   ready: { text: "Ready", variant: "success" },
@@ -127,7 +128,6 @@ const RESULT: Record<
   "missing-name": { text: "Missing name", variant: "danger" },
   duplicate: { text: "Duplicate", variant: "danger" },
   "not-imported": { text: "Won't import", variant: "danger" },
-  existing: { text: "Already in the app", variant: "default" },
 };
 
 const wont = (r: Result) =>
@@ -147,22 +147,30 @@ const refusedFor = (
 
 const STILL_SAVING = "An import is still saving. Try again in a minute.";
 
-const LOOK_THROUGH: Record<"check" | "ready" | "wont" | "none", string> = {
+type LookKey = "check" | "ready" | "wont" | "none";
+
+const LOOK_THROUGH: Record<Exclude<LookKey, "none">, string> = {
   check: "Look through To check, then import again.",
   ready: "Look through Ready, then import again.",
   wont: "Look through Won't import, then import again.",
-  none: "Everyone in this file is already in the app or can't be imported.",
 };
+
+const lookThrough = (key: LookKey, appName: string) =>
+  key === "none"
+    ? `Everyone in this file is already in ${appName} or can't be imported.`
+    : LOOK_THROUGH[key];
+
+const resultLabel = (result: Result, appName: string) =>
+  result === "existing"
+    ? { text: `Already in ${appName}`, variant: "default" as const }
+    : RESULT[result];
 
 /** How many people importing would add, or fill in details for. */
 const leftToDo = ({ ready, existing, fromFirstTry }: Previewed) =>
   ready + existing - fromFirstTry;
 
 /** Where the officer should look, now that the preview reads differently. */
-function whatChanged(
-  before: Previewed,
-  after: Previewed,
-): keyof typeof LOOK_THROUGH {
+function whatChanged(before: Previewed, after: Previewed): LookKey {
   if (leftToDo(after) === 0) return "none";
   const some = (
     test: (now: Previewed["rows"][number], was: typeof now) => boolean,
@@ -203,6 +211,7 @@ export function ImportFlow({
   /** They can open Membership's Members tab. */
   canOpenMembers: boolean;
 }) {
+  const { appName } = useShell();
   const router = useRouter();
   const [file, setFile] = useState<ChosenFile | null>(null);
   const [fileError, setFileError] = useState<string>();
@@ -221,9 +230,7 @@ export function ImportFlow({
   );
   const [done, setDone] = useState<Done | null>(null);
   // Set when HQ's members changed after the preview, so nothing was imported.
-  const [changed, setChanged] = useState<keyof typeof LOOK_THROUGH | null>(
-    null,
-  );
+  const [changed, setChanged] = useState<LookKey | null>(null);
   // The button they pressed is at the end of the list, the flash at the top.
   useEffect(() => {
     if (!changed) return;
@@ -676,10 +683,10 @@ export function ImportFlow({
             {changed ? (
               <div id="import-changed" tabIndex={-1} className="max-w-[640px]">
                 <Flash variant="attention">
-                  <strong>Nothing was imported.</strong> HQ&apos;s members
-                  changed after you opened this preview.
+                  <strong>Nothing was imported.</strong> The members changed
+                  after you opened this preview.
                   <br />
-                  {LOOK_THROUGH[changed]}
+                  {lookThrough(changed, appName)}
                 </Flash>
               </div>
             ) : (
@@ -694,7 +701,8 @@ export function ImportFlow({
                 {!allDone && (
                   <p className="text-fg-muted">
                     {checked.fromFirstTry > 0 ? "Nothing else" : "Nothing"} is
-                    saved until you import, and HQ doesn&apos;t keep the file.
+                    saved until you import, and the app doesn&apos;t keep the
+                    file.
                   </p>
                 )}
               </>
@@ -710,7 +718,10 @@ export function ImportFlow({
                 </>
               )}
               {checked.existing > 0 && (
-                <span> · {checked.existing} already in the app</span>
+                <span>
+                  {" "}
+                  · {checked.existing} already in {appName}
+                </span>
               )}
               {checked.wontImport > 0 && (
                 <span className="font-semibold text-danger-fg">
@@ -780,8 +791,10 @@ export function ImportFlow({
                       <p className={cn("min-w-0 break-words", TYPE.itemTitle)}>
                         {r.name || <span className="text-fg-muted">—</span>}
                       </p>
-                      <StatusLabel variant={RESULT[r.result].variant}>
-                        {RESULT[r.result].text}
+                      <StatusLabel
+                        variant={resultLabel(r.result, appName).variant}
+                      >
+                        {resultLabel(r.result, appName).text}
                       </StatusLabel>
                     </div>
                     {details.length > 0 && (
@@ -843,8 +856,10 @@ export function ImportFlow({
                           r.warnings.length > 0 && "min-w-60",
                         )}
                       >
-                        <StatusLabel variant={RESULT[r.result].variant}>
-                          {RESULT[r.result].text}
+                        <StatusLabel
+                          variant={resultLabel(r.result, appName).variant}
+                        >
+                          {resultLabel(r.result, appName).text}
                         </StatusLabel>
                         {r.warnings.map((w) => (
                           <p
