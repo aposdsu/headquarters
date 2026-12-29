@@ -1,5 +1,6 @@
 "use client";
 
+import { useShell } from "@/app/(app)/_shell/nav";
 import {
   Check,
   CircleAlert,
@@ -102,6 +103,7 @@ function AddFileDialog({
   folderId: string | null;
   onClose: () => void;
 }) {
+  const { appName } = useShell();
   const [side, setSide] = useState<"upload" | "link">("upload");
   const { upload, begin, retry, arrived, fail, finish, clear, keep } =
     useDriveUpload(startUpload);
@@ -371,8 +373,8 @@ function AddFileDialog({
             <>
               <Field
                 id="file-name"
-                label="Name in the app"
-                hint="Only changes the name in the app."
+                label={`Name in ${appName}`}
+                hint={`Only changes the name in ${appName}.`}
                 error={nameError}
               >
                 {(props) => (

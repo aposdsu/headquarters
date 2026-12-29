@@ -1,5 +1,6 @@
 "use client";
 
+import { useShell } from "@/app/(app)/_shell/nav";
 import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
 import { useRouter } from "next/navigation";
@@ -141,6 +142,7 @@ function OpenCalendarForm({
   /** Last on the page, inside the room kept for the phone's bottom bar. */
   footer?: ReactNode;
 }) {
+  const { appName } = useShell();
   const router = useRouter();
   const startOver = useStartOver();
   const [id] = useState(() => calendar?.id ?? crypto.randomUUID());
@@ -475,10 +477,10 @@ function OpenCalendarForm({
       <div className="flex flex-col gap-6">
         <Field
           id="calendar-name"
-          label={subscribed ? "Name in the app" : "Name"}
+          label={subscribed ? `Name in ${appName}` : "Name"}
           below={
             subscribed &&
-            `Only changes the name in the app. In Google it stays ${subscribed.googleName}.`
+            `Only changes the name in ${appName}. In Google it stays ${subscribed.googleName}.`
           }
           error={errors.name}
         >

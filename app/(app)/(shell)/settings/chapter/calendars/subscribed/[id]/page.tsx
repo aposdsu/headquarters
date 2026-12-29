@@ -124,7 +124,7 @@ export default async function SubscribedCalendarPage({
         footer={
           <>
             <p className={cn("mt-6 text-fg-muted", TYPE.small)}>
-              Its events come from Google, so nobody edits them in the app.
+              Its events come from Google, so nobody edits them here.
             </p>
             <div className="mt-8">
               <RemoveCalendar calendarId={id} name={row.name} />

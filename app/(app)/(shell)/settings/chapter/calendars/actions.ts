@@ -59,7 +59,7 @@ export async function findCalendar(input: { idOrLink: string }) {
   if (
     !result.ok &&
     result.error === "invalid-input" &&
-    result.fieldErrors.idOrLink?.[0]?.endsWith("is already in the app.") &&
+    result.fieldErrors.idOrLink?.[0]?.endsWith("is already added.") &&
     googleId
   ) {
     const [taken] = await db
