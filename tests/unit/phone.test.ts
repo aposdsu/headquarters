@@ -48,6 +48,7 @@ describe("readPhone", () => {
     "++16195550134",
     "619 555 0134 x2",
     "call me",
+    "0412 345 678",
   ])("refuses %j", (typed) => {
     expect(readPhone(typed)).toBeNull();
   });
@@ -151,6 +152,14 @@ describe("typing a number", () => {
     const f = field().type(typed);
     expect(f.value).toBe(shown);
     expect(f.at).toBe(shown.length);
+  });
+
+  it("leaves another country's number written with a leading 0 as typed", () => {
+    for (const number of ["020 7946 0958", "0412 345 678"]) {
+      expect(field().type(number).value).toBe(number);
+      expect(field().paste(number).value).toBe(number);
+    }
+    expect(readPhone("020 794 6095")).toBeNull();
   });
 
   it("formats a paste or an autofill", () => {

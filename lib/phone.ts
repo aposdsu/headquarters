@@ -31,7 +31,11 @@ export function readPhone(input: string): string | null {
     : plus
       ? ""
       : digits;
-  return national.length === 10 ? us(national) : null;
+  // No US area code starts with 0: that's another country's number written
+  // without its code.
+  return national.length === 10 && !national.startsWith("0")
+    ? us(national)
+    : null;
 }
 
 /** A saved number as it's shown: what can't be read stays as it is. */
@@ -114,7 +118,9 @@ export function typePhone(
   if (!national) {
     return deleting && wasUs ? { value: "", caret: 0 } : typed;
   }
-  if (national.length > 10) return typed;
+  if (national.length > 10 || (!code && national.startsWith("0"))) {
+    return typed;
+  }
   const formatted = us(national);
   if (caret >= value.length) {
     return { value: formatted, caret: formatted.length };
