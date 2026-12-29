@@ -643,7 +643,7 @@ test("Confirm an admin's menu on Admins has Force password reset, which asks fir
       }),
     ).toBeVisible();
     await expect(dialog).toContainText(
-      "They're signed out everywhere and emailed a link to choose a new one. They can't sign in until they do.",
+      "They're signed out everywhere now and emailed a link to choose a new one. They can't sign in until they do. Use this when someone else may know their password.",
     );
     await shot(page, testInfo, "force-password-reset-asks");
     // Cancel changes nothing.
@@ -839,10 +839,10 @@ test("Confirm resetting another system admin asks Confirm it's you first for an 
       }),
     ).toBeVisible();
     await expect(ask).toContainText(
-      "Both are cleared and they're signed out everywhere. You get a new setup link to send them.",
+      "Both stop working and they're signed out everywhere now. You get a setup link to send them, and they can't sign in until they use it.",
     );
     expect(await sessionsOf(target.id)).toBe(1);
-    await click(ask.getByRole("button", { name: "Reset", exact: true }));
+    await click(ask.getByRole("button", { name: "Reset sign-in" }));
 
     await expect(
       page.getByRole("heading", { name: "Send them their setup link" }),
@@ -937,7 +937,7 @@ test("Confirm a backup code works for Confirm it's you and a wrong one is refuse
       }),
     ).toBeVisible();
     await expect(ask).toContainText(
-      "They're signed out everywhere and can't sign in again. What they changed stays, with their name on it.",
+      "They're signed out everywhere now and can't sign in again. What they changed stays, with their name in the logs. Every system admin gets an email about it.",
     );
     await click(ask.getByRole("button", { name: "Remove system admin" }));
     await expect(
