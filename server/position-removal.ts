@@ -6,6 +6,7 @@ import {
   inArray,
   isNull,
   ne,
+  sql,
   type SQL,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -24,6 +25,7 @@ import {
   positionHolders,
   positionOverrides,
   positionTransitions,
+  profileFields,
   roles,
   tasks,
   terms,
@@ -72,9 +74,13 @@ export type Given = {
   editors: (typeof calendarEditors.$inferSelect)[];
   audiences: (typeof calendarAudiences.$inferSelect)[];
   chats: ChatPicks;
+  /** Profile fields that show their answers to it. */
+  fieldIds: string[];
   /** Chapter settings that chose it. */
   settings: string[];
 };
+
+const FIELD_POSITIONS = sql`array['positionIds']`;
 
 /** Takes away what was given to a position, and answers what that was. */
 export async function dropGiven(
@@ -117,6 +123,18 @@ export async function dropGiven(
       .select()
       .from(calendarAudiences)
       .where(eq(calendarAudiences.positionId, positionId)),
+    // One left with nobody stays that way: it never opens to everyone.
+    fieldIds: (
+      await tx
+        .update(profileFields)
+        .set({
+          audience: sql`jsonb_set(${profileFields.audience}, ${FIELD_POSITIONS}, (${profileFields.audience}->'positionIds') - ${positionId}::text)`,
+        })
+        .where(
+          sql`${profileFields.audience}->'positionIds' @> to_jsonb(${positionId}::text)`,
+        )
+        .returning({ id: profileFields.id })
+    ).map((f) => f.id),
     settings: (
       await tx
         .delete(chapterSettings)
@@ -235,6 +253,14 @@ export async function putBackGiven(
       .insert(chapterSettings)
       .values(given.settings.map((name) => ({ name, value: positionId })))
       .onConflictDoNothing();
+  }
+  if (given.fieldIds.length) {
+    await tx
+      .update(profileFields)
+      .set({
+        audience: sql`jsonb_set(${profileFields.audience}, ${FIELD_POSITIONS}, (${profileFields.audience}->'positionIds') || to_jsonb(${positionId}::text))`,
+      })
+      .where(inArray(profileFields.id, given.fieldIds));
   }
   await putBackChatPicks(tx, given.chats);
 }

@@ -10,7 +10,6 @@ import type { ActionResult, Actor } from "@/server/actions/define.ts";
 import {
   addHolders,
   deleteGroup,
-  deletePosition,
   removeHolder,
   setPositionHolders,
 } from "@/server/actions/groups.ts";
@@ -32,6 +31,7 @@ import {
   setMemberPositions,
   setMemberStatus,
 } from "@/server/actions/officer-table.ts";
+import { disablePosition } from "@/server/actions/position-changes.ts";
 import { grantRole } from "@/server/actions/roles.ts";
 import { changeTermDates } from "@/server/actions/terms.ts";
 import {
@@ -325,9 +325,13 @@ const ways: [string, unknown, (a: Actor) => Promise<ActionResult<unknown>>][] =
         }),
     ],
     [
-      "deleting a position",
+      "disabling a position",
       refused(HEAD),
-      (a) => deletePosition(t.db, a, { positionId: w.head }),
+      (a) =>
+        disablePosition(t.db, a, {
+          positionId: w.head,
+          holderIds: [w.holder],
+        }),
     ],
     [
       "deleting its group",
