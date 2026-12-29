@@ -6903,14 +6903,14 @@ The family tree's Tree view (see Screens designed so far › Family tree). Laid 
 | Favicon | 16 | Chapter color | Letter 11px, 700, or the logo fitted in 86% | 3px |
 
 - **With the chapter's uploaded logo:** it replaces the letter mark everywhere, the in-app mark included (on the sign-in, invitation and reading pages, the next time HQ is updated). HQ never has a chapter's logo in its code.
-  - The background becomes white `#FFFFFF` in every icon and in the in-app mark, because chapter logos are made to sit on white and often contain the chapter color themselves.
+  - The chapter color is behind the logo in every full-color icon and in the in-app mark, as behind the letter. The logo is a transparent PNG, so the color shows around it.
   - The logo keeps its proportions, centred in the square sizes in the table. It's never stretched or recolored.
   - The monochrome icon is the logo's shape (its transparent background cut away), in white. A logo with no transparent background can't be cut out, so the monochrome icon falls back to the letter.
   - A detailed logo blurs at 16px to 32px. HQ uses the chapter's file as it is; a simpler logo reads better small.
 - **The manifest** (built from chapter settings):
   - `name`: the app name ("APO App"); `short_name` is the same when it's 12 characters or fewer, otherwise "App";
   - `display`: `standalone`, and `start_url`: `/`;
-  - `background_color`: the chapter color, or `#FFFFFF` when there's an uploaded logo, so the opening screen matches the icon;
+  - `background_color`: the chapter color, so the opening screen matches the icon;
   - `theme_color`: as the browser theme color below.
 - **Opening screen:** Android draws it from `background_color`, the icon and the name. iOS gets no start-up images (it needs one per device size), so it shows a plain screen for a moment.
 - **When the logo or color changes,** the icons are made again under new file names, so phones and browsers fetch them instead of keeping the old ones.

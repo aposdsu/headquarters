@@ -1,9 +1,9 @@
 import { markLetter } from "@/lib/app-name";
 import { cn } from "@/lib/utils";
 
-// The app's mark: the chapter's uploaded logo on white, or until there is one
-// the letter mark, the app name's first letter on the chapter color, which
-// comes from the --chapter and --on-chapter variables.
+// The app's mark: the chapter's uploaded logo, or until there is one the letter
+// mark, the app name's first letter. Both sit on the chapter color, which comes
+// from the --chapter and --on-chapter variables.
 export function LogoMark({
   className,
   name,
@@ -16,7 +16,7 @@ export function LogoMark({
 }) {
   if (logoUrl) {
     return (
-      <span className={cn("logo-mark shrink-0 bg-white", className)}>
+      <span className={cn("logo-mark shrink-0 bg-(--chapter)", className)}>
         {/* A signed R2 link that changes on every page, so not next/image. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={logoUrl} alt="" className="size-full object-contain" />
