@@ -75,10 +75,29 @@ const quote = cn(
   TYPE.body,
 );
 
+/** The edit time shown for the message and the 10 before it, as they are on screen. */
+function seenOnScreen(
+  model: MessagesModel,
+  chat: ChatView,
+  message: MessageView | null,
+): Record<string, number | null> {
+  if (!message) return {};
+  const items = model.state.rooms[chat.chatId]?.items ?? [];
+  const shown = items.filter(
+    (item): item is MessageView => item.kind === "message" && item.n <= message.n,
+  );
+  return Object.fromEntries(
+    shown.slice(-11).map((item) => [item.id, item.editedAt]),
+  );
+}
+
 function ReportForm({ chat, message }: About) {
   const { model, service, nameOf, says, showSheet } = useMessages();
   // One for this dialog, so trying again never makes a second report.
   const [id] = useState(() => crypto.randomUUID());
+  // What the screen shows as the dialog opens: a message edited after that is
+  // reported as it was here.
+  const [seenEdits] = useState(() => seenOnScreen(model, chat, message));
   const [reason, setReason] = useState<Reason | "">("");
   const [missing, setMissing] = useState(false);
   const [note, setNote] = useState("");
@@ -99,6 +118,7 @@ function ReportForm({ chat, message }: About) {
         messageId: message?.id ?? null,
         reason,
         note,
+        seenEdits,
       })
       .catch(() => false);
     keep(model, { sending: false });
