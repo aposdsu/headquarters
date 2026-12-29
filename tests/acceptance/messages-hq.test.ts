@@ -874,7 +874,7 @@ describe("Who a chat can't be started with", () => {
 });
 
 describe("The audit log's types", () => {
-  it('Confirm "Chat" is a type only for someone the switch is on for', async () => {
+  it('Confirm "Chapter chat" is a type only for someone the switch is on for', async () => {
     const w = await world();
     const ana = await w.officer();
     const ben = await w.officer();
@@ -884,12 +884,12 @@ describe("The audit log's types", () => {
       );
 
     await w.switchMessages("some", { memberIds: [ana.id] });
-    expect(await offered(ana)).toContain("Chat");
-    expect(await offered(ben)).not.toContain("Chat");
+    expect(await offered(ana)).toContain("Chapter chat");
+    expect(await offered(ben)).not.toContain("Chapter chat");
     expect(await offered(ben)).toContain("Member");
 
     await w.switchMessages("off");
-    expect(await offered(ana)).not.toContain("Chat");
+    expect(await offered(ana)).not.toContain("Chapter chat");
   });
 });
 
