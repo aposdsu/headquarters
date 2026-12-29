@@ -59,8 +59,6 @@ const BAD_CONFIRM_BACKUP =
 const TEN_WRONG =
   "After 10 wrong codes in a row, every code is refused for 15 minutes, as at sign-in.";
 const LINK = /https?:\/\/\S+\/system\/set-up\/[\w-]+/;
-const EXPIRED =
-  "This setup link has expired or was already used. Ask the system admin who added you for a new one.";
 const TOO_MANY_CODES = "Too many wrong codes. Wait 15 minutes and try again.";
 const TOO_MANY_AGAIN =
   "Too many wrong codes. Enter your password to start again.";
@@ -894,7 +892,17 @@ test("Confirm a backup code works for Confirm your identity and a wrong one is r
     try {
       const p = await fresh.newPage();
       await p.goto(new URL(first!).pathname);
-      await expect(p.getByText(EXPIRED)).toBeVisible();
+      await expect(
+        p.getByRole("heading", { name: "This link has expired" }),
+      ).toBeVisible();
+      await expect(
+        p.getByText("Setup links work once, for 7 days."),
+      ).toBeVisible();
+      await expect(
+        p.getByText(
+          "Ask the system admin who sent it to make a new one from your row on System admins.",
+        ),
+      ).toBeVisible();
       await p.goto(new URL(second!).pathname);
       await expect(
         p.getByRole("heading", { name: "Set up your account" }),

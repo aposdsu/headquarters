@@ -923,10 +923,35 @@ test("Confirm Forgot password on the system admin sign-in gives the same answer 
 
     // The link works once.
     await there.goto(link);
-    await expect(there.getByText(DEAD_LINK).first()).toBeVisible();
+    await there
+      .getByLabel("New password", { exact: true })
+      .fill(`${NEW_PASSWORD}-again`);
+    await there
+      .getByLabel("Confirm new password")
+      .fill(`${NEW_PASSWORD}-again`);
+    await click(there.getByRole("button", { name: /password/i }).last());
+    await expect(
+      there.getByRole("heading", { name: "This link has expired" }),
+    ).toBeVisible();
+    await expect(
+      there.getByText(
+        "Links to set a new password work for 1 hour, and only once.",
+      ),
+    ).toBeVisible();
     await expect(there.getByLabel("New password", { exact: true })).toHaveCount(
       0,
     );
+    expect(
+      await passwordIsAccepted(
+        browser,
+        baseURL,
+        me.email,
+        `${NEW_PASSWORD}-again`,
+      ),
+    ).toBe(false);
+    expect(
+      await passwordIsAccepted(browser, baseURL, me.email, NEW_PASSWORD),
+    ).toBe(true);
     expect(await linkSentTo(stranger)).toBeUndefined();
   } finally {
     await hidden.close();
