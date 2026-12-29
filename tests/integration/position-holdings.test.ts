@@ -248,7 +248,10 @@ it("is read by nothing but what shows it, so an ended position never counts as o
   expect(files.sort()).toEqual([
     // Shows and records it.
     "server/db/schema.ts",
+    "server/position-history.ts",
     "server/position-holdings.ts",
+    // Whether anyone ever held it, to refuse deleting it.
+    "server/position-removal.ts",
     // Counts it, to refuse deleting its term.
     "server/term-records.ts",
   ]);
