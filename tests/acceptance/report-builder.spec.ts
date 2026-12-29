@@ -871,6 +871,45 @@ test("Confirm someone who can't see money has no ready-made Balances", async ({
   );
 });
 
+test("Confirm the empty preview of each kind of report says what has none yet, as designed", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const viewer = await officer(
+    `Empty${t}`,
+    "view-reports",
+    "manage-dues-and-fees",
+  );
+  await signIn(context, viewer.email);
+
+  const lines = [
+    ["members", "No members yet."],
+    ["events", "No events yet."],
+    ["credit", "No credit has been added yet."],
+    ["attendance", "No attendance has been recorded yet."],
+    ["money", "Nothing has been charged or paid yet."],
+  ] as const;
+  for (const [subject, line] of lines) {
+    // No column left to show and no filter: the preview's own line.
+    const [saved] = await getDb()
+      .insert(savedReports)
+      .values({
+        memberId: viewer.id,
+        name: `Empty ${subject} ${t}`,
+        subject,
+        term: "current",
+        columns: [],
+        filters: { rows: [] },
+        view: "table",
+      })
+      .returning({ id: savedReports.id });
+    await page.goto(`/reports/${saved!.id}`);
+    await expect(main(page).getByText(line, { exact: true })).toBeVisible();
+    await expect(main(page).getByText("Nothing to report yet.")).toHaveCount(0);
+  }
+});
+
 test("Confirm a new credit report starts with Member, Requirement, Hours and Count, and a money report offers Next due, Dues and Fees", async ({
   context,
   page,
