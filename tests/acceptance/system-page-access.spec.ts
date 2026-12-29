@@ -4,6 +4,7 @@ import { systemAdmins } from "../../server/db/schema.ts";
 import { expect } from "../support/test";
 import { switchOn } from "../support/switches";
 import { asSystemAdmin, signInMember, test } from "./system-page-helpers";
+import { isPhone, openMenu } from "./shell-helpers";
 
 // A chapter member, even an admin, who fetches a /system page's server component
 // directly (what a client-side navigation does, with the RSC header) is told
@@ -57,6 +58,9 @@ test("Confirm a system admin who hasn't finished two-step setup gets not found f
       if (h["rsc"] && new URL(r.url()).pathname === "/system/admins")
         sent.push({ ...h, "x-search": new URL(r.url()).search });
     });
+    // On a phone the Admins link is only in the drawer, which has no links
+    // until it is open.
+    if (isPhone(page)) await openMenu(page);
     await page.evaluate(() =>
       (
         document.querySelector('a[href="/system/admins"]') as HTMLElement

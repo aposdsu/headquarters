@@ -327,7 +327,7 @@ test("Confirm opening Services reads each service again by itself, shows the las
 
       // Just read: leaving and coming back doesn't ask again.
       const before = await neonReads();
-      await page.goto("/system/services/github");
+      await page.goto("/system");
       await page.goto("/system/services");
       await expect(page.getByText("71.3 of 100 hours")).toBeVisible();
       expect(await neonReads()).toBe(before);

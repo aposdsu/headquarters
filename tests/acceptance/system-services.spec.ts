@@ -15,7 +15,12 @@ import { repoFileExists, repoFileOf } from "./system-services-helpers";
 // - The choice is kept in the browser (storage), not on the server.
 
 const serviceLinks = (scope: Page | ReturnType<Page["locator"]>) =>
-  scope.locator('a[href^="/system/services/"]');
+  // Only the menu's own list: on a wide screen the scope is the whole page,
+  // whose table links to each service too.
+  scope
+    .getByRole("listitem")
+    .filter({ has: arrow(scope) })
+    .locator('a[href^="/system/services/"]');
 
 const arrow = (scope: Page | ReturnType<Page["locator"]>) =>
   scope.getByRole("button", { name: /(Show|Hide) each of the services/ });
