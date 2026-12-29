@@ -1,7 +1,6 @@
 import { and, asc, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "./db/index.ts";
 import {
-  auditLog,
   grants,
   groups,
   members,
@@ -256,34 +255,6 @@ export async function listPositionOverrides(
       },
     ];
   });
-}
-
-/** Who created a group or position, and when, from its audit log entry. */
-export async function createdBy(
-  db: Database,
-  recordType: "group" | "position",
-  recordId: string,
-): Promise<{ name: string; at: Date } | null> {
-  const [entry] = await db
-    .select({ memberId: auditLog.actorMemberId, at: auditLog.at })
-    .from(auditLog)
-    .where(
-      and(
-        eq(auditLog.recordType, recordType),
-        eq(auditLog.recordId, recordId),
-        eq(
-          auditLog.action,
-          recordType === "group" ? "groups.create" : "groups.create-position",
-        ),
-      ),
-    )
-    .orderBy(asc(auditLog.at))
-    .limit(1);
-  if (!entry?.memberId) return null;
-  const name = (await loadMemberNames(db, [entry.memberId])).get(
-    entry.memberId,
-  );
-  return name ? { name: name.name, at: entry.at } : null;
 }
 
 export type PickerMember = MemberName & { detail: string };

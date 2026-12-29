@@ -1,4 +1,3 @@
-import { format } from "date-fns";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -11,7 +10,6 @@ import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import {
-  createdBy,
   deleteDetail,
   executiveBoardChange,
   leading,
@@ -57,7 +55,7 @@ export default async function GroupPage({ params, searchParams }: Props) {
 
   const positionIds = group.positions.map((p) => p.id);
   const members = await leading(db);
-  const [change, impact, made, chats, endsChat, { timeZone }, leaders, lost] =
+  const [change, impact, chats, endsChat, { timeZone }, leaders, lost] =
     await Promise.all([
       term && !group.isExecutiveBoard
         ? executiveBoardChange(db, group.id, term.id)
@@ -65,7 +63,6 @@ export default async function GroupPage({ params, searchParams }: Props) {
       term && !group.isExecutiveBoard && !group.isTesters
         ? deleteDetail(db, positionIds, term.id, group.id)
         : null,
-      createdBy(db, "group", group.id),
       listChapterChats(db, access, { groupId: group.id }),
       isOn(db, "messages", access).then(
         (on) => on && endsAChat(db, { id: group.id, positionIds }),
@@ -89,10 +86,9 @@ export default async function GroupPage({ params, searchParams }: Props) {
   const sortedNames = (ids: string[]) =>
     ids.map(nameOf).sort((a, b) => a.localeCompare(b));
   const inGroup = members.own(group.id);
-  const facts = [
-    term && `${plural(holderIds.length, "holder")} in ${term.name}`,
-    made && `Created by ${made.name}, ${format(made.at, "MMM d")}`,
-  ].filter((f): f is string => Boolean(f));
+  const facts = term
+    ? [`${plural(holderIds.length, "holder")} in ${term.name}`]
+    : [];
 
   return (
     <Page title={group.name} width="list">
