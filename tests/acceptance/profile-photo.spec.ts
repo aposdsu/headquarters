@@ -502,7 +502,7 @@ test("Confirm a photo over 20 MB shows 'That photo is 24 MB. Choose one up to 20
   await expectNoDialog(page);
 });
 
-test("Confirm a failed save shows 'Your photo didn't save. Try again.' and the crop stays open", async ({
+test("Confirm a failed save shows 'Couldn't save your photo. Try again.' and the crop stays open", async ({
   context,
   page,
   browser,
@@ -516,7 +516,7 @@ test("Confirm a failed save shows 'Your photo didn't save. Try again.' and the c
 
   await click(dialog.getByRole("button", { name: "Save photo" }));
   await expect(
-    dialog.getByText("Your photo didn't save. Try again."),
+    dialog.getByText("Couldn't save your photo. Try again."),
   ).toBeVisible();
   await expect(dialog).toBeVisible();
   await expect(

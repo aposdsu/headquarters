@@ -657,7 +657,7 @@ describe("importing the member list back", () => {
           row: 1,
           label: "Can't change",
           reason:
-            "Changing Jordan's sign-in email needs Force a password reset.",
+            "Changing Jordan's sign-in email needs the permission to force a password reset.",
         }),
       ]);
 
@@ -734,11 +734,12 @@ describe("importing the member list back", () => {
         Family: "Changed on the family tree.",
         Bigs: "Changed on the family tree.",
         Littles: "Changed on the family tree.",
-        "Last signed in": "HQ keeps these itself.",
-        "Two-step sign-in": "HQ keeps these itself.",
-        "Email bounces": "HQ keeps these itself.",
-        Status: "Needs Change a member's status.",
-        "Shoe size": "Not one of HQ's columns.",
+        "Last signed in": "The app keeps this itself.",
+        "Two-step sign-in": "The app keeps this itself.",
+        "Email bounces": "The app keeps this itself.",
+        Status:
+          "Changing a status needs the permission to change a member's status.",
+        "Shoe size": "The app doesn't have this column.",
       });
 
       const before = await w.record(ana);
