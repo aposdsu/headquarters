@@ -13,6 +13,7 @@ import {
 import { z } from "zod";
 import { CHANGED_MEANWHILE } from "../../lib/event-changes.ts";
 import { changedPositionKey } from "../../lib/position-changes.ts";
+import type { AuditActor } from "../audit-record.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -31,6 +32,11 @@ import { deleteEnded, giveHoldings, keepEnded } from "../position-holdings.ts";
 import { loadPositionNames } from "../position-names.ts";
 import { transitionsOn, syncTransition } from "../transitions.ts";
 import { changedSince } from "./changed-since.ts";
+import {
+  checkCanLead,
+  dropLeadersThatCannot,
+  setLeader,
+} from "./group-leaders.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 import { refuseDeleted } from "./not-deleted.ts";
 
@@ -109,8 +115,15 @@ async function checkGroupName(tx: Database, value: string, self?: string) {
   }
 }
 
-/** The one executive board: marking a group unmarks the one before it. */
-export async function markExecutiveBoard(tx: Database, groupId: string) {
+/**
+ * The one executive board: marking a group unmarks the one before it, and the
+ * groups its positions led are left without a leader.
+ */
+export async function markExecutiveBoard(
+  tx: Database,
+  by: AuditActor,
+  groupId: string,
+) {
   await tx
     .update(groups)
     .set({ isExecutiveBoard: false })
@@ -121,6 +134,7 @@ export async function markExecutiveBoard(tx: Database, groupId: string) {
     .update(groups)
     .set({ isExecutiveBoard: true })
     .where(eq(groups.id, groupId));
+  await dropLeadersThatCannot(tx, by);
 }
 
 /** The form sends a new id each time it opens, so sending it twice makes one group. */
@@ -131,13 +145,16 @@ export const createGroup = defineAction({
       id: z.uuid().optional(),
       name,
       isExecutiveBoard: z.boolean().optional(),
+      /** The position that leads it; null or left out for nobody. */
+      ledByPositionId: z.uuid().nullable().optional(),
     })
     .strict(),
   permission: PERMISSION,
   feature: FEATURE,
+  lastAdminCheck: true,
   permissionGiversCheck: true,
   once: (input) => input,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
     const id = input.id ?? randomUUID();
     const [already] = await tx
       .select({ id: groups.id, name: groups.name })
@@ -149,14 +166,25 @@ export const createGroup = defineAction({
       .insert(groups)
       .values({ id, name: input.name })
       .returning({ id: groups.id, name: groups.name });
-    if (input.isExecutiveBoard) await markExecutiveBoard(tx, id);
+    if (input.isExecutiveBoard) await markExecutiveBoard(tx, actor, id);
+    if (input.ledByPositionId) {
+      await checkCanLead(
+        tx,
+        { isExecutiveBoard: input.isExecutiveBoard ?? false },
+        input.ledByPositionId,
+      );
+      await setLeader(tx, actor, made!, input.ledByPositionId);
+    }
     return { ...made, created: true };
   },
   audit: (_input, group) =>
     group.created ? audit("Added a group", "group", group) : null,
 });
 
-/** Renames a group, or marks or unmarks it as the executive board. */
+/**
+ * Renames a group, marks or unmarks it as the executive board, or changes who
+ * leads it.
+ */
 export const updateGroup = defineAction({
   name: "groups.update",
   input: z
@@ -164,12 +192,15 @@ export const updateGroup = defineAction({
       groupId: z.uuid(),
       name: name.optional(),
       isExecutiveBoard: z.boolean().optional(),
+      /** The position that leads it, or null for nobody; left out, it stays. */
+      ledByPositionId: z.uuid().nullable().optional(),
     })
     .strict(),
   permission: PERMISSION,
   feature: FEATURE,
+  lastAdminCheck: true,
   permissionGiversCheck: true,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
     const [group] = await tx
       .select()
       .from(groups)
@@ -184,14 +215,29 @@ export const updateGroup = defineAction({
         .where(eq(groups.id, group.id));
     }
     if (input.isExecutiveBoard === true && !group.isExecutiveBoard) {
-      await markExecutiveBoard(tx, group.id);
+      await markExecutiveBoard(tx, actor, group.id);
     } else if (input.isExecutiveBoard === false && group.isExecutiveBoard) {
       await tx
         .update(groups)
         .set({ isExecutiveBoard: false })
         .where(eq(groups.id, group.id));
+      await dropLeadersThatCannot(tx, actor);
     }
-    return { id: group.id, name: input.name ?? group.name };
+    const name = input.name ?? group.name;
+    if (input.ledByPositionId !== undefined) {
+      const isExecutiveBoard =
+        input.isExecutiveBoard ?? group.isExecutiveBoard;
+      if (input.ledByPositionId) {
+        await checkCanLead(tx, { isExecutiveBoard }, input.ledByPositionId);
+      }
+      await setLeader(
+        tx,
+        actor,
+        { id: group.id, name },
+        input.ledByPositionId,
+      );
+    }
+    return { id: group.id, name };
   },
   audit: (_input, group) => audit("Changed a group", "group", group),
 });
@@ -433,13 +479,14 @@ export const deletePosition = defineAction({
   feature: FEATURE,
   lastAdminCheck: true,
   permissionGiversCheck: true,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
     const position = await livePosition(tx, input.positionId);
     await tx
       .update(positions)
       .set({ deletedAt: now() })
       .where(eq(positions.id, position.id));
     await dropWhatWasGiven(tx, [], [position.id]);
+    await dropLeadersThatCannot(tx, actor);
     return position;
   },
   audit: (_input, position) =>

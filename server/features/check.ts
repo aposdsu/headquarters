@@ -1,3 +1,4 @@
+import { inGroups } from "../group-members.ts";
 import { and, eq, gte, inArray, isNull, lte, or, type SQL } from "drizzle-orm";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
@@ -249,7 +250,7 @@ async function reachOf(
   const holds: SQL[] = [];
   if (positionIds.length)
     holds.push(inArray(positionHolders.positionId, positionIds));
-  if (groupIds.length) holds.push(inArray(positions.groupId, groupIds));
+  if (groupIds.length) holds.push(inGroups(groupIds, "now"));
   if (holds.length) {
     const holders = await db
       .select({ id: positionHolders.memberId })

@@ -1,3 +1,4 @@
+import { groupsOf } from "../group-members.ts";
 import { and, asc, desc, eq, gte, isNull, lte } from "drizzle-orm";
 import { bySystemAdmin } from "../../lib/system-admin-name.ts";
 import { withoutActor } from "../audit-kinds.ts";
@@ -202,7 +203,7 @@ export async function loadChoices(db: Database) {
           .select({
             memberId: positionHolders.memberId,
             positionId: positions.id,
-            groupId: positions.groupId,
+            groupIds: groupsOf("now"),
           })
           .from(positionHolders)
           .innerJoin(positions, eq(positions.id, positionHolders.positionId))
@@ -249,7 +250,9 @@ export async function loadChoices(db: Database) {
     ...allGroups.map((g) =>
       square("group", g, [
         ...new Set(
-          held.filter((h) => h.groupId === g.id).map((h) => h.memberId),
+          held
+            .filter((h) => h.groupIds.includes(g.id))
+            .map((h) => h.memberId),
         ),
       ]),
     ),

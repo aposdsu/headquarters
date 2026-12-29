@@ -541,6 +541,26 @@ export const positions = pgTable(
   ],
 );
 
+/**
+ * Who leads each group: the position on the executive board whose holders are
+ * part of the group. A row says who led it from that day on, so a term that's
+ * over still says who led it then. No position means nobody.
+ */
+export const groupLeaders = pgTable(
+  "group_leaders",
+  {
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => groups.id),
+    fromDay: date("from_day").notNull(),
+    positionId: uuid("position_id").references(() => positions.id),
+  },
+  (t) => [
+    primaryKey({ columns: [t.groupId, t.fromDay] }),
+    index("group_leaders_position_idx").on(t.positionId),
+  ],
+);
+
 export const positionHolders = pgTable(
   "position_holders",
   {
