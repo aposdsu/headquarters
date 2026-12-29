@@ -72,16 +72,16 @@ Measured on 2026-12-24 Pacific (2026-12-25 UTC) on a throwaway copy ([limits run
 
 **HQ:** the daily sweep asks how much of the free plan the day before used, saves the answer, and the System page and the usage alert read what was saved. Nothing is asked when a page opens.
 
-`POST https://api.cloudflare.com/client/v4/graphql` with `Authorization: Bearer <CLOUDFLARE_ANALYTICS_TOKEN>` and a JSON body of `query` and `variables` [W18]. Once a day, three requests, one for each number it asks for. We wait 10 seconds. The account is `R2_ACCOUNT_ID`, and the numbers are the whole account's, previews included, as the limits are.
+`POST https://api.cloudflare.com/client/v4/graphql` with `Authorization: Bearer <CLOUDFLARE_ANALYTICS_TOKEN>` and a JSON body of `query` and `variables` [W18]. Once a day, four requests, one for each number it asks for. We wait 10 seconds. The account is `R2_ACCOUNT_ID`, and the numbers are the whole account's, previews included, as the limits are.
 
 | Number | Data set | Field | Source |
 |---|---|---|---|
 | Requests | `durableObjectsInvocationsAdaptiveGroups` | `sum.requests` | [W19] |
 | Rows written, rows read | `durableObjectsPeriodicGroups` | `sum.rowsWritten`, `sum.rowsRead` | The data set is in [W19]. **Unknown:** the field names, and whether they're in this set |
-| Run time | Not asked for | | **Unknown:** its field, and its unit |
-| Stored | Not asked for | | `durableObjectsStorageGroups` with `max.storedBytes` is in [W19]. **Unknown:** how its rows add up to what the limit counts |
+| Run time | `durableObjectsInvocationsAdaptiveGroups` | `sum.wallTime`, then microseconds to seconds, times 0.128 for GB-seconds | The field is read from the `dashboard.json` of [W26]. **Unknown:** its unit (microseconds is assumed, as Cloudflare states none), and whether the invocations' wall time is the duration the limit counts. The limit is 13,000 GB-s a day at 128 MB an object [W2] |
+| Stored | `durableObjectsStorageGroups` | `max.storedBytes` | [W19]. The page's example takes the biggest value; HQ takes the biggest row of the day and never adds rows. **Unknown:** whether the unit is bytes, as the name says, and whether the data set takes a `date` filter as the others do |
 
-**HQ:** run time and stored are treated as not read until Cloudflare's schema has been checked: the System page says it couldn't read them, and they never alert.
+**HQ:** the first live sweep confirms run time and stored. A field or filter Cloudflare refuses reads as not read, error tracking gets one report with Cloudflare's own message, and the rest of the sweep runs. If run time reads far off Cloudflare's own dashboard, the unit is wrong: change the conversion in `server/messages/usage.ts`. The Grafana starter's other query, `durableObjectsPeriodicGroups { sum { cpuTime } }`, is CPU time, which isn't what the limit counts.
 
 - **What comes back:** `data.viewer.accounts[0].<data set>`, a list of rows, and `errors`, which is `null` when all is well [W18].
 - **An error can come with a 200** [W20]. An unknown field is a 400 for the whole query [W20], so each number is asked for alone: a wrong name loses only its own.
@@ -134,7 +134,7 @@ A link's card means the service visits an address that a member typed. **HQ:** `
 - Whether the free plan's cut-off also counts 20 messages as one, or only the bill does. The limits run was inconclusive: the cut-off comes late. *Find out:* a run that stops writing at the limit and counts what came in before it.
 - Whether reading, and starting the object, still work past the rows limit. *Find out:* ask the object for a read while the block is on, from a run that reaches it.
 - What `CF-Worker` holds for a Worker on `workers.dev` was not measured: no page shows the headers it was asked with, and a link card keeps only a title. Cloudflare's page says it is the name of the zone that owns the Worker [W25], which for `app-messages-dev` is the account's `workers.dev` name. It names the chapter's Cloudflare account, not a member or a chat. *Find out:* only a page whose title shows the request's headers would confirm it.
-- The names of the fields for rows and run time, the unit of the run time, whether `durableObjectsStorageGroups` covers objects that store in SQLite, and whether its rows are one for each class, to be added up. Cloudflare's page says to ask the API for its own schema [W19]. *Find out:* ask it, with the token, once there is one. Until then the rows may read "Couldn't read", and run time and stored always do.
+- The names of the fields for rows and run time, the unit of the run time and whether it is the duration the limit counts, whether `durableObjectsStorageGroups` covers objects that store in SQLite, and whether its rows are one for each class, to be added up. Cloudflare's page says to ask the API for its own schema [W19]. *Find out:* ask it, with the token, once there is one. Until then the rows, run time and stored may read "Couldn't read".
 - Whether Cloudflare counts a secret as changed when a deploy sends the same value again. If so, going back only prints a question it answers itself. *Find out:* the first go-back, on the previews' copy.
 - Whether exporting an object's data works on the free plan. Cloudflare's page names no plan. *Find out:* "The first try" in `docs/runbooks/restore-a-chat.md`.
 
@@ -169,3 +169,4 @@ Read on 2026-12-23, and W23 to W25 on 2026-12-24.
 | W23 | [Fetch: outbound IP protections](https://developers.cloudflare.com/workers/runtime-apis/fetch/#outbound-fetch-ip-protections) |
 | W24 | [Compatibility flags: global fetch strictly public](https://developers.cloudflare.com/workers/configuration/compatibility-flags/#global-fetch-strictly-public) |
 | W25 | [Cloudflare's HTTP headers](https://developers.cloudflare.com/fundamentals/reference/http-headers/) |
+| W26 | [Grafana starter for Durable Objects](https://github.com/TimoWilhelm/grafana-do-dashboard/blob/main/dashboard.json) |
