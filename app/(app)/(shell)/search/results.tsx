@@ -635,7 +635,7 @@ export function FailedFlash({ onRetry }: { onRetry: () => void }) {
         </button>
       }
     >
-      HQ couldn&rsquo;t load this page. Check your connection and try again.
+      Couldn&rsquo;t load this page. Check your connection and try again.
     </Flash>
   );
 }

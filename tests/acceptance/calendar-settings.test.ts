@@ -33,7 +33,7 @@
 //       The two numbers are 0 unless it becomes public, and count the events on
 //       the calendar, past ones included, not cancelled ones or suggestions not
 //       approved: stayHidden those kept off public Google calendars, onlySomeInHq
-//       the others that only some people can see in HQ
+//       the others that only some people can see in APO App
 //     updateCalendar(..., asked?: { lose: memberId[], signedUp: memberId[], google,
 //       onlySomeInHq, stayHidden, events })  what the person was shown; if the answer is
 //       different as it saves, nothing is saved: invalid-input on "asked". A new
@@ -1287,7 +1287,7 @@ describe("Events that leave a calendar only some people can see", () => {
     });
   }
 
-  it("Confirm an event on a calendar for everyone is on the public Google calendar and has its public link, also when only some people can see it in HQ", async () => {
+  it("Confirm an event on a calendar for everyone is on the public Google calendar and has its public link, also when only some people can see it in APO App", async () => {
     const { w, service, open } = await limitedWorld();
     const plain = await w.event(service, { calendarId: open });
     const narrowed = await w.event(service, {
@@ -1997,7 +1997,7 @@ describe("Confirming a change to who can see a calendar", () => {
     return { w, id, service, forEveryone, narrower, keptOff };
   }
 
-  it("Confirm opening a calendar counts the events on it only some people can see in HQ, and those that stay hidden from people outside", async () => {
+  it("Confirm opening a calendar counts the events on it only some people can see in APO App, and those that stay hidden from people outside", async () => {
     const { w, id } = await mixedWorld();
 
     expect(await describeChange(w, id, EVERYONE)).toEqual({

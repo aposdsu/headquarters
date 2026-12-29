@@ -205,9 +205,8 @@ export const disconnectGoogleCalendar = defineAction({
 // Adding the events a member signs up for to their own Google Calendar.
 // Behind "calendar-adding" and, under it, "google-calendars".
 
-// Placeholder copy, not yet worded by the designer.
 const NOT_ALLOWED =
-  "Allow HQ to add events on Google's screen first, from Google Calendar settings.";
+  "The app needs your permission first. In Google Calendar settings, choose Allow adding events.";
 const NOT_YOURS = "Choose one of your own Google calendars.";
 const NOT_CHECKED = "Couldn't check your Google calendars. Try again.";
 
