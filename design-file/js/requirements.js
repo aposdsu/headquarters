@@ -230,7 +230,7 @@
     var color = '<div class="field"><div class="f-label">Color</div><div class="f-hint">Its calendar and credit labels use this color.</div>' + U.swatches(st.name || 'Service', { row8: !isP(ctx), act: 'rs:' + R + ':color', cur: st.color || (st.fresh ? 'red' : null) }) +
       '<div class="rq-prev"><span class="t-small muted">Preview</span>' + (st.fresh || st.color ? '<span class="lbl req c-' + esc(st.color || 'red') + '"><span class="lt">' + esc(st.fresh ? 'Interviews 1' : preview) + '</span></span>' : U.reqLbl(preview)) + '</div></div>';
     // A select with the chosen kind's description under it (Components › Fields › Which control to use, Kingsley 2026-12-08).
-    var kindF = U.descSelect({ label: 'How it’s counted', options: KINDS, cur: kind, open: !!st.kindOpen, act: 'rs:' + R + ':kindOpen:' + !st.kindOpen, pick: 'rsm:' + R + ':kindOpen=false|kind=', w: isP(ctx) ? 0 : 320 });
+    var kindF = U.descSelect({ label: 'Counting method', options: KINDS, cur: kind, open: !!st.kindOpen, act: 'rs:' + R + ':kindOpen:' + !st.kindOpen, pick: 'rsm:' + R + ':kindOpen=false|kind=', w: isP(ctx) ? 0 : 320 });
     var targets = '';
     if (kind !== 'none') {
       targets = '<div class="field"><div class="f-label">Required amount by account type</div><div class="f-hint">Leave one empty to use the account type it builds on. Enter 0 to ask nothing of a type, even when the type it builds on asks for something. A type with nothing required and nothing to build on doesn’t owe this requirement.</div>' +
@@ -524,7 +524,7 @@
   S.reqSettings = function (ctx, st) {
     st = st || {};
     var sofar = st.view === 'sofar';
-    var form = '<div class="field"><div class="f-label">How percentage requirements show</div><div class="radios">' + U.radio(!sofar, 'Including events to come', 'Attended 3 of 12, needs 6 of the 8 left.', 'rs:req-settings:view:whole') + U.radio(sofar, 'So far', '3 of 4 so far (75%).', 'rs:req-settings:view:sofar') + '</div></div>';
+    var form = '<div class="field"><div class="f-label">Percentage display</div><div class="radios">' + U.radio(!sofar, 'Including events to come', 'Attended 3 of 12, needs 6 of the 8 left.', 'rs:req-settings:view:whole') + U.radio(sofar, 'So far', '3 of 4 so far (75%).', 'rs:req-settings:view:sofar') + '</div></div>';
     // The "You're behind" email (Kingsley, 2026-12-17): days before the term ends; st.daysErr, st.soon (the term ends sooner than that).
     form += '<div style="height:24px"></div>' + U.field({ label: '“You’re behind” email', hint: 'Members behind on a requirement get one email this many days before the term ends.' +
       (st.soon ? '<div class="t-small muted" style="margin-top:4px">Spring 2027 ends in 9 days, so this term’s email goes out tomorrow.</div>' : ''),
@@ -593,21 +593,21 @@
       : closed ? '<p class="measure">Write a paragraph about the service project that meant the most to you this term.</p>'
       : '<p class="measure">Read the chapter bylaws before the retreat. They’re in <a href="#" data-go="files">Shared files</a>, under Chapter documents. Bring one question to the retreat.</p>';
     var note = '';
-    if (kind === 'auto') note = '<div>' + U.flash('info', done ? 'Your dues are paid, so HQ ticked this off.' : 'This ticks itself off once your dues are paid in full.', '<a href="#" data-go="owe">What I owe</a>') + '</div>';
+    if (kind === 'auto') note = '<div>' + U.flash('info', done ? 'Your dues are paid, so the app ticked this off.' : 'This ticks itself off once your dues are paid in full.', '<a href="#" data-go="owe">What I owe</a>') + '</div>';
     if (done && kind !== 'auto') note = '<p class="t-small muted" style="margin-top:16px">You marked it done on Wed, Mar 10.</p>';
     if (closed) note = '<p class="t-small muted" style="margin-top:16px">This task closed on Fri, Dec 18, so it can’t be changed.</p>';
     var green = null;
     if (kind === 'tick' && !done) green = function (size, cls) { return U.btn('Mark as done', { v: 'primary', size: size, cls: cls, full: isD(ctx), icon: 'check', act: 'rst:task:done:true|Marked done.' }); };
     if (kind === 'tick' && done) green = function (size, cls) { return U.btn('Mark as not done', { size: size, cls: cls, full: isD(ctx), act: 'rs:task:done:false' }); };
-    // The dues task follows the term's dues: Who's done alone, and in Edit task's place a line saying so (DESIGN.md › A task).
+    // The dues task follows the term's dues: Completion alone, and in Edit task's place a line saying so (DESIGN.md › A task).
     var auto = kind === 'auto';
-    var offBtns = function (v, full) { return officer ? U.btn('Who’s done', { v: v, icon: 'users', size: bsz(ctx), go: auto ? 'task-members-dues' : 'task-members', full: full }) + (auto ? '' : U.btn('Edit task', { v: v, icon: 'pencil', size: bsz(ctx), go: 'task-edit', full: full })) : ''; };
-    var offLine = officer && auto ? '<p class="t-small muted" style="margin-top:8px">HQ keeps this task in step with Spring 2027 dues.<br><a href="#" data-go="money">Dues and fees</a></p>' : '';
+    var offBtns = function (v, full) { return officer ? U.btn('Completion', { v: v, icon: 'users', size: bsz(ctx), go: auto ? 'task-members-dues' : 'task-members', full: full }) + (auto ? '' : U.btn('Edit task', { v: v, icon: 'pencil', size: bsz(ctx), go: 'task-edit', full: full })) : ''; };
+    var offLine = officer && auto ? '<p class="t-small muted" style="margin-top:8px">The app keeps this task in step with Spring 2027 dues.<br><a href="#" data-go="money">Dues and fees</a></p>' : '';
     if (isD(ctx)) {
       var side = (green ? green('lg') : '') + offBtns('invisible', true) + offLine;
       return { nav: 'tasks', back: 'Requirements', body: side ? '<div class="detail"><div>' + top + instr + note + '</div><div class="side">' + side + '</div></div>' : '<div>' + top + instr + note + '</div>', toast: st.toast }; // one page width: no 720px column
     }
-    // Tablet: an officer's Who's done and Edit task go in the right column; the green action stays in the sticky action bar.
+    // Tablet: an officer's Completion and Edit task go in the right column; the green action stays in the sticky action bar.
     if (ctx.size === 'tablet' && officer) return { nav: 'tasks', back: 'Requirements', body: '<div class="detail"><div>' + top + instr + note + '</div><div class="side"><div class="side-btns">' + offBtns('invisible', true) + '</div>' + offLine + '</div></div>', actionBar: green ? green('bar', 'grow') : null, toast: st.toast };
     return { nav: 'tasks', back: 'Requirements', body: top + (officer ? '<div class="rq-acts" style="margin-bottom:16px">' + offBtns('default') + '</div>' + (offLine ? '<div style="margin:-8px 0 16px">' + offLine + '</div>' : '') : '') + instr + note, actionBar: green ? green('bar', 'grow') : null, toast: st.toast };
   };
@@ -622,9 +622,9 @@
       U.field({ label: 'Instructions', opt: true, input: '<div class="ta">' + (errs ? '' : 'Read the chapter bylaws before the retreat. They’re in Shared files, under Chapter documents. Bring one question to the retreat.') + '</div>' }) +
       U.field({ label: 'Term', inp: { value: 'Spring 2027', select: true, style: isP(ctx) ? '' : 'width:200px' } }) +
       U.field({ label: 'Due date', input: U.input({ value: errs ? '' : 'Fri, Apr 2, 2027', ph: 'mm/dd/yyyy', state: errs ? 'error' : '', style: isP(ctx) ? '' : 'width:200px' }) + (errs ? '' : '<p class="t-small muted" style="margin-top:8px">It closes Fri, May 14, at the end of Spring 2027.</p>'), err: errs ? 'Choose a due date.' : null }) +
-      '<div class="field"><div class="f-label">Who it’s for</div><div class="f-hint">People who join a group or position later get the task too.</div>' + U.input({ icon: 'search', ph: 'Search account types, groups, positions and members', state: errs ? 'error' : '' }) + (errs ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose who it’s for.</span></div>' : '') + chosen + '</div>' +
-      U.descSelect({ label: 'How it’s done', options: [['tick', 'They tick it off', 'Each member marks it done.'], ['form', 'A form', 'Members fill in a form you build next, and someone approves it.']], cur: how, open: !!st.howOpen, act: 'rs:' + R + ':howOpen:' + !st.howOpen, pick: 'rsm:' + R + ':howOpen=false|how=', w: isP(ctx) ? 0 : 320 }) +
-      (how === 'form' ? '<div class="field"><div class="f-label">Who approves</div><div class="f-hint">They’re notified of each submission.</div><div class="inp pick-one">' + U.av(D.member('ak'), 24) + '<span class="v"><span class="vt">Alex Kim</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear Alex Kim', size: 'md', cls: 'clear' }) + '</div></div>' : '') +
+      '<div class="field"><div class="f-label">Audience</div><div class="f-hint">People who join a group or position later get the task too.</div>' + U.input({ icon: 'search', ph: 'Search account types, groups, positions and members', state: errs ? 'error' : '' }) + (errs ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose who it’s for.</span></div>' : '') + chosen + '</div>' +
+      U.descSelect({ label: 'Completion method', options: [['tick', 'They tick it off', 'Each member marks it done.'], ['form', 'A form', 'Members fill in a form you build next, and someone approves it.']], cur: how, open: !!st.howOpen, act: 'rs:' + R + ':howOpen:' + !st.howOpen, pick: 'rsm:' + R + ':howOpen=false|how=', w: isP(ctx) ? 0 : 320 }) +
+      (how === 'form' ? '<div class="field"><div class="f-label">Approver</div><div class="f-hint">They’re notified of each submission.</div><div class="inp pick-one">' + U.av(D.member('ak'), 24) + '<span class="v"><span class="vt">Alex Kim</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear Alex Kim', size: 'md', cls: 'clear' }) + '</div></div>' : '') +
       '';
     var delT = edit ? '<div class="form-section"><h2 class="t-section">Delete task</h2>' + U.btn('Delete task…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:' + R + ':overlay:delete' }) + '</div>' : ''; // last, under the buttons on desktop
     var label = edit ? 'Save changes' : how === 'form' ? 'Next: build the form' : 'Create task';
@@ -643,7 +643,7 @@
   };
   S.taskEdit = function (ctx, st) { st = st || {}; var s = {}; for (var k in st) s[k] = st[k]; s.edit = true; return S.taskNew(ctx, s); };
 
-  /* ================= Who's done: the officers' task table ================= */
+  /* ================= Completion: the officers' task table ================= */
   var TM = [['nw', 'overdue', null], ['kt', 'sentback', null], ['en', 'overdue', null], ['ak', 'waiting', null], ['rc', 'waiting', null], ['lp', 'done', 'Mar 4'], ['jl', 'done', 'Mar 5'], ['mc', 'done', 'Mar 5'], ['pr', 'done', 'Mar 6'], ['hp', 'done', 'Mar 8']];
   var TM_LBL = { done: ['done', 'Done'], waiting: ['attention', 'Waiting for approval'], sentback: ['danger', 'Sent back'], overdue: ['danger', 'Overdue'], notdue: ['', 'Not yet due'] };
   S.taskMembers = function (ctx, st) {
@@ -666,7 +666,7 @@
     else box = U.box({ body: tableBox({ head: head2, rows: rows.map(function (r) { var m = D.member(r[0]), l = TM_LBL[r[1]]; return '<tr class="link" data-go="submission"><td class="sticky-col nw">' + who(m) + '</td><td>' + U.lbl(l[0], l[1]) + '</td><td class="nw tnum">' + (r[2] || dash()) + '</td><td class="nw">' + m.type + '</td></tr>'; }).join(''), fade: isP(ctx) }) });
     return { nav: 'requirements', back: 'Manage requirements', width: d ? 'wide' : '', body: top + box, toast: st.toast }; // every member on one page (How a list loads more, rule A)
   };
-  // The dues task's Who's done (DESIGN.md › The dues task): reached from its row on Manage requirements › Tasks or its task
+  // The dues task's Completion (DESIGN.md › The dues task): reached from its row on Manage requirements › Tasks or its task
   // page. It follows the term's dues, so there's no Edit task; nothing is approved, so no Waiting for approval; rows open nothing.
   var TMD = [['nw', 'notdue', null], ['lp', 'notdue', null], ['pr', 'notdue', null], ['jl', 'notdue', null], ['ak', 'notdue', null], ['mb', 'notdue', null], ['ed', 'notdue', null], ['am', 'done', 'Feb 2'], ['df', 'done', 'Feb 10'], ['mc', 'done', 'Feb 12'], ['gl', 'done', 'Mar 1'], ['hp', 'done', 'Mar 8']];
   S.taskMembersDues = function (ctx, st) {
