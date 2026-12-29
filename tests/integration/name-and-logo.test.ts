@@ -134,7 +134,9 @@ it("won't save another system admin's upload, or a member's, as the logo", async
     );
     expect(result).toMatchObject({
       ok: false,
-      fieldErrors: { fileId: ["Upload the logo again."] },
+      fieldErrors: {
+        fileId: ["The logo didn't upload correctly. Upload it again."],
+      },
     });
   }
   // One save, so the refused logo left the name as it was.

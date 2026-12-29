@@ -367,7 +367,6 @@ export function AddFileDialog({
             {failure}
           </Flash>
         )}
-        {/* Its name is placeholder copy, not yet worded by the designer. */}
         <SegmentedControl
           label="Add a file by"
           fill

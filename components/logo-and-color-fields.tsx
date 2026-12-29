@@ -267,7 +267,6 @@ export function ColorField({
       {(props) => (
         <div className="flex items-center gap-2">
           <label className="relative flex size-11 shrink-0 items-center justify-center lg:size-10 pointer-coarse:size-11">
-            {/* Placeholder copy. Kept apart from the field's label so the hex field is that label's only field. */}
             <span className="sr-only">Open the color picker</span>
             <input
               type="color"

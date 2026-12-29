@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
-import { cn, within15s } from "@/lib/utils";
+import { cn, couldnt, within15s } from "@/lib/utils";
 import type { SharedFolderRow } from "@/server/shared-files/folders";
 import type { FileKind } from "@/server/shared-files/kinds";
 import type { SharedFileRow } from "@/server/shared-files/list";
@@ -174,9 +174,7 @@ export function FileMenu({
   );
 }
 
-// Placeholder copy, not yet worded by the designer.
 export const FAILED = "Couldn't save that. Try again.";
-// Placeholder copy, not yet worded by the designer.
 export const GONE = {
   file: "That file isn't in the list anymore.",
   folder: "That folder isn't in the list anymore.",
@@ -252,16 +250,18 @@ function RenameDialog({
         toast.success("Renamed.");
         onDone();
       } else if (result.error === "invalid-input") {
-        setError(result.fieldErrors.name?.[0] ?? FAILED);
+        setError(
+          result.fieldErrors.name?.[0] ?? couldnt(`rename ${item.name}`, null),
+        );
       } else if (result.error === "not-found") {
         // Someone removed it since the page loaded.
         toast.error(GONE[item.type]);
         onDone();
       } else {
-        setError(FAILED);
+        setError(couldnt(`rename ${item.name}`, null));
       }
-    } catch {
-      setError(FAILED);
+    } catch (error) {
+      setError(couldnt(`rename ${item.name}`, error));
     } finally {
       setBusy(false);
     }
@@ -341,7 +341,7 @@ function removal(item: ManagedItem, appName: string): string {
   }
   return item.fromDrive
     ? `Members won't see it in ${appName} anymore. It stays in Google Drive, where anyone with its link can still open it. Nobody is notified.`
-    : `Members won't see it in ${appName} anymore. The page or file at the link isn't changed, and nobody is notified.`;
+    : `Members won't see it in ${appName} anymore. The page or file at the link isn't changed. Nobody is notified.`;
 }
 
 function RemoveDialog({
@@ -366,10 +366,10 @@ function RemoveDialog({
         toast.success("Removed from the list.");
         onDone();
       } else {
-        toast.error(FAILED);
+        toast.error(couldnt(`remove ${item.name}`, null));
       }
-    } catch {
-      toast.error(FAILED);
+    } catch (error) {
+      toast.error(couldnt(`remove ${item.name}`, error));
     } finally {
       setBusy(false);
     }

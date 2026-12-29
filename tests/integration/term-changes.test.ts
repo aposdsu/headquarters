@@ -744,7 +744,7 @@ describe("finishing setup", () => {
       error: "invalid-input",
       fieldErrors: {
         "": [
-          "Every term is over. Add the term you're in, or the next one, first.",
+          "Every term is over. Add the current term, or the next one, in Settings › Terms, then finish setup.",
         ],
       },
     });

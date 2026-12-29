@@ -26,8 +26,6 @@ export function rowLine(f: FieldRow): string {
     officers: "Officers",
     private: "Private",
   }[f.visibility];
-  // Only "Each member chooses" and "The member and officers edit it" are
-  // worded by the designer; the rest is placeholder copy.
   const decides =
     f.whoDecides === "member" ? "Each member chooses" : "Set by the chapter";
   const edits = {
