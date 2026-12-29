@@ -737,7 +737,8 @@ describe("importing the member list back", () => {
         "Last signed in": "The app keeps these itself.",
         "Two-step sign-in": "The app keeps these itself.",
         "Email bounces": "The app keeps these itself.",
-        Status: "Needs Change a member's status.",
+        Status:
+          "Changing a status needs the permission to change a member's status.",
         "Shoe size": "Not one of the app's columns.",
       });
 
