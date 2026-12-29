@@ -189,7 +189,7 @@
     var sub = '<div class="t-small muted" style="margin-top:4px">Sent by <b style="color:var(--fg-default)">' + esc(SENDER.name) + '</b> · Mon, Mar 15 at 4:12 PM</div>';
     var lbl = '<div class="labels" style="margin-top:8px">' + (sending ? U.lbl('attention', 'Sending') : U.lbl('success', 'Sent')) + '</div>';
     var flash = s === 'limit' ? U.flash('attention', 'Gmail isn’t taking more email from the app for now.', 'The app tries again at 3:15 PM, and sends the other 42 once Gmail takes them. Nobody gets a second copy.')
-      : s === 'nogmail' ? U.flash('attention', 'HQ can’t reach Gmail right now.', 'It keeps trying and sends the rest once email works again. Admins see this on the System page.')
+      : s === 'nogmail' ? U.flash('attention', 'The app can’t reach Gmail right now.', 'It keeps trying and sends the rest once email works again. Admins see this on the System page.')
       : st.already ? U.flash('attention', 'Your first try did go out.', 'What you changed after it wasn’t sent.') : '';
     var sentFact = sending
       ? '<div class="fact">' + I('send', 16) + '<div class="fv"><div class="tnum">40 of 82 sent</div><div class="pbar thin" role="progressbar" aria-label="40 of 82 sent" aria-valuenow="40" aria-valuemin="0" aria-valuemax="82"><i style="width:49%"></i></div>' + (s === 'sending' ? '<div class="f2" style="margin-top:8px">You can leave this page. Sending carries on.</div>' : '') + '</div></div>'

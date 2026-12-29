@@ -277,7 +277,7 @@
         { label: 'Gmail takes no more for now', from: 'es', act: 'Gmail refuses for a while', steps: [
           st('email-sent', { state: 'limit' }, 'Paused', 'The app tries again at 3:15 PM, and sends the other 42 once Gmail takes them.')] },
         { label: 'Gmail can’t be reached', from: 'es', act: 'Google ends HQ’s access', steps: [
-          st('email-sent', { state: 'nogmail' }, 'HQ can’t reach Gmail', 'It keeps trying. Admins see it on the System page.')] },
+          st('email-sent', { state: 'nogmail' }, 'The app can’t reach Gmail', 'It keeps trying. Admins see it on the System page.')] },
         { label: 'Coming back later', steps: [
           st('group-email', { sending: true }, 'Group email', 'The newest has a Sending label.', 'Taps it', 'Sunday’s meeting moves to Room 220'),
           st('email-sent', { loading: true }, 'Loading', null, 'It loads'),
@@ -566,7 +566,7 @@
           st('errors', { kind: 'notfound' }, 'This event doesn’t exist or was deleted', null, 'Taps <b>Back to Events</b>', 'Back to Events', M),
           st('events', {}, 'Events', null, null, null, M)] },
         { label: 'Admins only: Google disconnected', steps: [
-          st('errors', { kind: 'google' }, 'HQ can’t send email', 'On every page, until it’s fixed.')] }
+          st('errors', { kind: 'google' }, 'The app can’t send email', 'On every page, until it’s fixed.')] }
       ] }
   ]);
 })();
