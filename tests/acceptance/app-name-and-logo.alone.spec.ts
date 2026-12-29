@@ -501,16 +501,34 @@ test("Confirm saving a name shows the whole name, with no App added, on the sign
     // The menu a member sees.
     await signIn(context, SEEDED.admin);
     await page.goto("/");
-    // On a phone the menu opens from the app bar.
-    if (isPhone(page))
+    const written = page
+      .getByText("Quill Society", { exact: true })
+      .filter({ visible: true })
+      .first();
+    if (isPhone(page)) {
+      // On a phone the menu opens from the app bar.
       await click(page.getByRole("button", { name: "Open menu" }));
-    await expect(
-      page
-        .getByText("Quill Society", { exact: true })
-        .filter({ visible: true })
-        .first(),
-    ).toBeVisible();
-    await shot(page, testInfo, "name-in-menu");
+      await expect(written).toBeVisible();
+      await shot(page, testInfo, "name-in-menu");
+    } else {
+      // The desktop sidebar shows the logo mark alone, so the name is the home
+      // link's, and isn't written there.
+      const sidebar = page.getByRole("navigation", { name: "Menu" });
+      const home = sidebar.getByRole("link", {
+        name: "Quill Society, home",
+        exact: true,
+      });
+      await expect(home).toBeVisible();
+      await expect(home).toHaveAttribute("href", "/");
+      await expect(sidebar).not.toContainText("Quill Society");
+      await shot(page, testInfo, "name-in-menu");
+
+      // A tablet's app bar keeps the name written beside the mark.
+      await page.setViewportSize({ width: 820, height: 1180 });
+      await expect(
+        page.getByRole("banner").getByText("Quill Society", { exact: true }),
+      ).toBeVisible();
+    }
   });
 });
 
