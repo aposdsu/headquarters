@@ -137,7 +137,6 @@ const AS_IT_HAPPENS = [
   "server/actions/email-change.ts › resendEmailChange",
   "server/actions/event-suggestions.ts › tellSuggester",
   "server/actions/family-tree.ts › names",
-  "server/actions/graduation.ts › graduateMembers",
   "server/actions/invitations.ts › changeInvitationEmail",
   "server/actions/invitations.ts › inviteMember",
   "server/actions/invitations.ts › resendInvitation",
