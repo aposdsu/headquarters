@@ -17,7 +17,7 @@ export default async function ServicePage({
 }: {
   params: Promise<{ slug: string }>;
 }) {
-  await requireSystemPage("/system/services/[slug]");
+  await requireSystemPage();
   const { slug } = await params;
   if (!isServiceSlug(slug)) notFound();
   const service = serviceFor(slug);

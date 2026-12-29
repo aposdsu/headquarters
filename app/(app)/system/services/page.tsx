@@ -7,7 +7,7 @@ import { ServicesView } from "./services-view";
 export const instant = false;
 
 export default async function ServicesPage() {
-  await requireSystemPage("/system/services");
+  await requireSystemPage();
   const { last, accounts, timeZone } = await loadServicesPage(SERVICE_SLUGS);
   return (
     <ServicesView

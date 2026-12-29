@@ -23,6 +23,7 @@ import { qstashIsSetUp, readDeliveries } from "../jobs/qstash.ts";
 import { jobCallsToday } from "../jobs/routes.ts";
 import { EMAILS_A_DAY, JOBS_A_DAY, STORAGE_BYTES } from "../meter-alerts.ts";
 import { posthogIsSetUp, readPostHogCounts } from "../posthog-counts.ts";
+import { allIn } from "../in-turn.ts";
 import { getStorageUsed } from "../storage/check.ts";
 import { domainOf, repositoryOf, type ServiceSlug } from "./list.ts";
 import type { Activity, Answer, Figure, Reading } from "./reading.ts";
@@ -98,9 +99,9 @@ export async function readNow(
     case "vercel": {
       if (!repositoryOf(env))
         return { kind: "no-key", problem: await problemOf(slug, env) };
-      const [problem, deployments] = await Promise.all([
-        problemOf(slug, env),
-        readDeployments(ACTIVITY_COUNT, env),
+      const [problem, deployments] = await allIn(db, [
+        () => problemOf(slug, env),
+        () => readDeployments(ACTIVITY_COUNT, env),
       ]);
       const live = deployments.find((d) => d.state === "success");
       return answer(problem, {
@@ -129,9 +130,9 @@ export async function readNow(
     }
 
     case "neon": {
-      const [usage, operations] = await Promise.all([
-        deps.neonUsage(),
-        readOperations(deps.neonFetch, env, ACTIVITY_COUNT),
+      const [usage, operations] = await allIn(db, [
+        () => deps.neonUsage(),
+        () => readOperations(deps.neonFetch, env, ACTIVITY_COUNT),
       ]);
       const pace = projectMonth(
         usage.hours,
@@ -196,10 +197,10 @@ export async function readNow(
     case "qstash": {
       if (!qstashIsSetUp())
         return { kind: "no-key", problem: await problemOf(slug, env) };
-      const [problem, { deliveries, undelivered }, today] = await Promise.all([
-        problemOf(slug, env),
-        readDeliveries(ACTIVITY_COUNT),
-        jobCallsToday(db),
+      const [problem, { deliveries, undelivered }, today] = await allIn(db, [
+        () => problemOf(slug, env),
+        () => readDeliveries(ACTIVITY_COUNT),
+        () => jobCallsToday(db),
       ]);
       return answer(problem, {
         usage: `${number(today)} of ${number(JOBS_A_DAY)} messages today`,
@@ -231,9 +232,9 @@ export async function readNow(
       const domain = domainOf(env);
       if (!domain || !domainIsSetUp(env))
         return { kind: "no-key", problem: await problemOf(slug, env) };
-      const [problem, registration] = await Promise.all([
-        problemOf(slug, env),
-        readDomain(domain, env),
+      const [problem, registration] = await allIn(db, [
+        () => problemOf(slug, env),
+        () => readDomain(domain, env),
       ]);
       const paid = registration.paidUntil ? day(registration.paidUntil) : null;
       return answer(problem, {
@@ -257,10 +258,10 @@ export async function readNow(
       if (!cloudflareIsSetUp(env))
         return { kind: "no-key", problem: await problemOf(slug, env) };
       const since = new Date(now.getTime() - 30 * 86_400_000);
-      const [problem, stored, changes] = await Promise.all([
-        problemOf(slug, env),
-        getStorageUsed(db),
-        readAccountChanges(ACTIVITY_COUNT, since, env),
+      const [problem, stored, changes] = await allIn(db, [
+        () => problemOf(slug, env),
+        () => getStorageUsed(db),
+        () => readAccountChanges(ACTIVITY_COUNT, since, env),
       ]);
       const files = `${gb(stored)} of ${gb(STORAGE_BYTES)} GB`;
       return answer(problem, {
@@ -285,10 +286,10 @@ export async function readNow(
     }
 
     case "google-workspace": {
-      const [problem, sent, accounts] = await Promise.all([
-        problemOf(slug, env),
-        emailsSentToday(db),
-        loadGoogleStatus(db, env),
+      const [problem, sent, accounts] = await allIn(db, [
+        () => problemOf(slug, env),
+        () => emailsSentToday(db),
+        () => loadGoogleStatus(db, env),
       ]);
       return answer(problem, {
         usage: `${number(sent)} of ${number(EMAILS_A_DAY)} emails today`,
@@ -330,11 +331,11 @@ export async function readNow(
     case "github": {
       if (!repositoryOf(env))
         return { kind: "no-key", problem: await problemOf(slug, env) };
-      const [problem, runs, bugs, backup] = await Promise.all([
-        problemOf(slug, env),
-        readRuns(ACTIVITY_COUNT, env),
-        countOpenBugReports(env),
-        newestBackupAt(db),
+      const [problem, runs, bugs, backup] = await allIn(db, [
+        () => problemOf(slug, env),
+        () => readRuns(ACTIVITY_COUNT, env),
+        () => countOpenBugReports(env),
+        () => newestBackupAt(db),
       ]);
       const reports = `${number(bugs)} open bug report${bugs === 1 ? "" : "s"}`;
       return answer(problem, {

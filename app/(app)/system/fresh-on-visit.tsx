@@ -75,10 +75,11 @@ export function useServiceReadings(
   );
   const key = services.join(",");
 
-  const read = useCallback(
+  // Asks without marking the services first: on opening, `checking` already
+  // starts with every one of them.
+  const ask = useCallback(
     (refresh: boolean, only?: readonly ServiceSlug[]) => {
       const asked = only ?? (key.split(",").filter(Boolean) as ServiceSlug[]);
-      setChecking((was) => new Set([...was, ...asked]));
       for (const service of asked) {
         void askService(service, refresh).then((answer) => {
           setReads((was) => ({ ...was, [service]: answer }));
@@ -93,7 +94,13 @@ export function useServiceReadings(
     [key],
   );
 
-  useEffect(() => read(false), [read]);
+  const read = (refresh: boolean, only?: readonly ServiceSlug[]) => {
+    const asked = only ?? services;
+    setChecking((was) => new Set([...was, ...asked]));
+    ask(refresh, asked);
+  };
+
+  useEffect(() => ask(false), [ask]);
   useReadOnReturn(() => read(false));
 
   return {

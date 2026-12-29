@@ -46,8 +46,8 @@ const JOBS: [string, ReactNode][] = [
     "One feature isn't working",
     <>
       Turn it off in {go("/system/feature-switches", "Feature switches")} until
-      it's fixed. Members stop seeing it within a minute, and nothing in it is
-      deleted.
+      it&apos;s fixed. Members stop seeing it within a minute, and nothing in it
+      is deleted.
     </>,
   ],
   [
@@ -55,7 +55,8 @@ const JOBS: [string, ReactNode][] = [
     <>
       On {go("/system/admins", "Admins")}, open the menu on their row. Reset
       two-step sign-in if they lost their phone, or force a password reset if
-      someone else may know their password. Make sure it's really them asking.
+      someone else may know their password. Make sure it&apos;s really them
+      asking.
     </>,
   ],
   [
@@ -76,7 +77,7 @@ const JOBS: [string, ReactNode][] = [
     "Handing the app over",
     <>
       Add the new person on {go("/system/system-admins", "System admins")}. Once
-      they've signed in, follow{" "}
+      they&apos;ve signed in, follow{" "}
       {out("docs/accounts.md", "Accounts and handover")}, then remove whoever is
       leaving.
     </>,
@@ -175,7 +176,7 @@ const DOCUMENTS: [string, [string, string, string][]][] = [
 ];
 
 export default async function SystemHelp() {
-  await requireSystemPage("/system/help");
+  await requireSystemPage();
   return (
     <Page
       title="Help"
@@ -204,7 +205,7 @@ export default async function SystemHelp() {
 
       <h2 className={cn("mt-8", TYPE.sectionTitle)}>Documentation</h2>
       <p className={cn("mt-1 mb-3 text-fg-muted", TYPE.small)}>
-        Kept with the app's code on GitHub. Each opens in a new tab.
+        Kept with the app&apos;s code on GitHub. Each opens in a new tab.
       </p>
       <div className="flex flex-col gap-6">
         {DOCUMENTS.map(([group, documents]) => (
