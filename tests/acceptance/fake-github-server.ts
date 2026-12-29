@@ -155,7 +155,11 @@ export async function startFakeGitHub(port = 0) {
           });
           return send(res, 200, {
             total_count: 3,
-            workflow_runs: [run(1, "success"), run(2, "success"), run(3, "failure")],
+            workflow_runs: [
+              run(1, "success"),
+              run(2, "success"),
+              run(3, "failure"),
+            ],
           });
         }
         if (path === "/search/issues") {

@@ -1,11 +1,6 @@
 import { getDb } from "../../server/db/index.ts";
 import { expect } from "../support/test";
-import {
-  asSystemAdmin,
-  neonReads,
-  setNeon,
-  test,
-} from "./system-page-helpers";
+import { asSystemAdmin, neonReads, setNeon, test } from "./system-page-helpers";
 import { isPhone, shot } from "./shell-helpers";
 import {
   NO_KEY_SERVICE,
@@ -69,7 +64,9 @@ test("Confirm the Services table lists every service in the order the ones that 
         await expect(
           page.getByRole("columnheader", { name: h, exact: true }),
         ).toBeVisible();
-      const rows = page.getByRole("row").filter({ has: page.getByRole("link") });
+      const rows = page
+        .getByRole("row")
+        .filter({ has: page.getByRole("link") });
       await expect(rows).toHaveCount(SERVICES.length);
       for (const [i, s] of SERVICES.entries())
         await expect(rows.nth(i)).toContainText(s.name);
@@ -151,14 +148,18 @@ test("Confirm a service's page shows its numbers against their limits, what it d
       await expect(
         page.getByRole("heading", { name: /Neon/, level: 1 }),
       ).toBeVisible();
-      await expect(page.getByRole("link", { name: "Services" }).first()).toBeVisible();
+      await expect(
+        page.getByRole("link", { name: "Services" }).first(),
+      ).toBeVisible();
       await expect(page.getByRole("heading", { name: "Usage" })).toBeVisible();
       await expect(page.getByText("71.3 of 100 hours")).toBeVisible();
       await expect(page.getByRole("meter").first()).toBeVisible();
       await expect(
         page.getByRole("heading", { name: "Operations" }),
       ).toBeVisible();
-      await expect(page.getByRole("heading", { name: "Details" })).toBeVisible();
+      await expect(
+        page.getByRole("heading", { name: "Details" }),
+      ).toBeVisible();
       for (const t of ["If it's down", "Account", "Also has access", "Source"])
         await expect(page.getByText(t).first()).toBeVisible();
       await expect(page.getByRole("button", { name: "Edit" })).toBeVisible();
@@ -200,10 +201,16 @@ test("Confirm a service that doesn't answer says so, with Try again, while the o
       await page.goto("/system/services/neon");
       await refresh(page);
       await expect(
-        page.getByText("Neon didn't answer. The rest of this page still works."),
+        page.getByText(
+          "Neon didn't answer. The rest of this page still works.",
+        ),
       ).toBeVisible();
-      await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
-      await expect(page.getByRole("heading", { name: "Details" })).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Try again" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("heading", { name: "Details" }),
+      ).toBeVisible();
 
       await setNeon({ mode: "ok", hours: 42 });
       await page.getByRole("button", { name: "Try again" }).click();
@@ -287,9 +294,7 @@ test("Confirm PostHog's page has people a day for 13 days and the most opened pa
       page.getByRole("heading", { name: "People a day" }),
     ).toBeVisible();
     await expect(
-      page
-        .getByRole("list", { name: "People a day" })
-        .getByRole("listitem"),
+      page.getByRole("list", { name: "People a day" }).getByRole("listitem"),
     ).toHaveCount(13);
     await expect(
       page.getByRole("heading", { name: "Most opened pages, last 7 days" }),

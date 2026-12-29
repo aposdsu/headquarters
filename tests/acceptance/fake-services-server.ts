@@ -58,9 +58,10 @@ const server = createServer((req, res) => {
       return send(res, 200, { ok: true });
     }
 
-    const cloudflare = /^\/client\/v4\/accounts\/[^/]+\/(audit_logs|registrar\/registrations\/([^/]+))$/.exec(
-      path,
-    );
+    const cloudflare =
+      /^\/client\/v4\/accounts\/[^/]+\/(audit_logs|registrar\/registrations\/([^/]+))$/.exec(
+        path,
+      );
     const posthog = /^\/api\/projects\/[^/]+\/query\/$/.exec(path);
     const status = /^\/status\/([^/]+)\/api\/v2\/status\.json$/.exec(path);
     const incidents = /^\/status\/([^/]+)\/incidents\.json$/.exec(path);
@@ -71,7 +72,10 @@ const server = createServer((req, res) => {
       const audit = cloudflare[1] === "audit_logs";
       count(audit ? "cloudflare" : "domain");
       if (bearer !== "e2e-cloudflare-read")
-        return send(res, 403, { success: false, errors: [{ message: "forbidden" }] });
+        return send(res, 403, {
+          success: false,
+          errors: [{ message: "forbidden" }],
+        });
       if (audit) {
         const size = Number(url.searchParams.get("per_page") ?? 20);
         const rows = [
@@ -82,7 +86,10 @@ const server = createServer((req, res) => {
           id: `e2e-audit-${i + 1}`,
           action: { type, result: true },
           actor: { email, type: "user" },
-          resource: { type: String(type).split(".")[0], id: `e2e-resource-${i + 1}` },
+          resource: {
+            type: String(type).split(".")[0],
+            id: `e2e-resource-${i + 1}`,
+          },
           when: new Date(Date.now() - Number(hours) * 3_600_000).toISOString(),
         }));
         return send(res, 200, { success: true, result: rows.slice(0, size) });
@@ -106,7 +113,10 @@ const server = createServer((req, res) => {
       if (text.includes("people_a_day"))
         return send(res, 200, {
           columns: ["day", "people"],
-          results: Array.from({ length: 13 }, (_, i) => [day(12 - i), 3 + (i % 5)]),
+          results: Array.from({ length: 13 }, (_, i) => [
+            day(12 - i),
+            3 + (i % 5),
+          ]),
         });
       if (text.includes("pages_opened"))
         return send(res, 200, {
@@ -130,7 +140,9 @@ const server = createServer((req, res) => {
       return send(res, 200, {
         status: {
           indicator: problem ? "minor" : "none",
-          description: problem ? "Partially degraded service" : "All Systems Operational",
+          description: problem
+            ? "Partially degraded service"
+            : "All Systems Operational",
         },
       });
     }
@@ -146,7 +158,10 @@ const server = createServer((req, res) => {
               {
                 id: "e2e-incident-1",
                 begin: new Date(Date.now() - 3_600_000).toISOString(),
-                service_name: incidents[1] === "google-cloud" ? "Google Cloud" : "Google Workspace",
+                service_name:
+                  incidents[1] === "google-cloud"
+                    ? "Google Cloud"
+                    : "Google Workspace",
                 affected_products: [{ title: "Core", id: "core" }],
                 most_recent_update: { status: "SERVICE_DISRUPTION" },
               },

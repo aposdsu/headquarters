@@ -78,7 +78,10 @@ test("Confirm the Services list starts open on Services and on a service's page"
 test("Confirm the tablet's rail has no list and Services there opens the page", async ({
   page,
 }) => {
-  test.skip(isPhone(page), "Checked once, at tablet width, from the desktop run");
+  test.skip(
+    isPhone(page),
+    "Checked once, at tablet width, from the desktop run",
+  );
   await page.setViewportSize({ width: 820, height: 1100 });
   await asSystemAdmin(page, async () => {
     await expect(arrow(page)).toHaveCount(0);
