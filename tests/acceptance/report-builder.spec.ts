@@ -97,6 +97,7 @@ const moreFor = (page: Page, name: string) =>
   page.getByRole("button", { name: `More for ${name}`, exact: true });
 
 async function menu(page: Page, report: string, item: string | RegExp) {
+  await expect(page.getByRole("menu")).toHaveCount(0);
   await click(moreFor(page, report));
   await click(page.getByRole("menu").getByRole("menuitem", { name: item }));
 }
@@ -424,6 +425,7 @@ test("Confirm each saved-report change that fails names what it couldn't do", as
   await said("Couldn't rename the report. Try again.");
   await click(rename.getByRole("button", { name: "Cancel" }));
 
+  await expect(page.getByRole("menu")).toHaveCount(0);
   await click(moreFor(page, `Share ${t}`));
   await gone(toShare);
   await click(
@@ -431,6 +433,7 @@ test("Confirm each saved-report change that fails names what it couldn't do", as
   );
   await said("Couldn't share the report. Try again.");
 
+  await expect(page.getByRole("menu")).toHaveCount(0);
   await click(moreFor(page, `Unshare ${t}`));
   await gone(shared);
   await click(page.getByRole("menuitem", { name: "Make private" }));
