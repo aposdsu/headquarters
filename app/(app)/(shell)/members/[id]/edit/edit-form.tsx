@@ -501,18 +501,18 @@ function OpenEditProfileForm({
         {field(
           phone,
           (props, disabled) => (
-            <input
+            <PhoneInput
               {...props}
-              type="tel"
               value={values[phone!.id] ?? ""}
               disabled={disabled}
-              onChange={(e) => setValue(phone!.id, e.target.value)}
-              autoComplete="tel"
+              onChange={(value) => setValue(phone!.id, value)}
               className={fieldClass(errors[phone!.id])}
             />
           ),
           "Phone",
           true,
+          undefined,
+          phone?.editable ? PHONE_HELP : undefined,
         )}
         {email &&
           // Read only: it's also the sign-in email, changed on its own page

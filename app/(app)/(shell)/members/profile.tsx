@@ -14,6 +14,7 @@ import { FormerMemberAvatar, MemberAvatar } from "@/components/ui/avatar";
 import { buttonClass } from "@/components/ui/button";
 import { StatusLabel } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
+import { telHref } from "@/lib/phone";
 import { cn } from "@/lib/utils";
 import type { ProfileFamily } from "@/server/family-tree";
 import { FORMER_MEMBER } from "@/server/members/name";
@@ -130,7 +131,7 @@ export function MemberProfile({
     p.phone && (
       <Fact key="phone" icon={<Phone aria-hidden />}>
         <span className="min-w-0">
-          <a href={`tel:${p.phone}`} className="text-link tabular-nums">
+          <a href={telHref(p.phone)} className="text-link tabular-nums">
             {p.phone}
           </a>
           {eye(byKey.get("phone"))}
