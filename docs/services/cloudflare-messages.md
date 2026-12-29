@@ -14,7 +14,7 @@ What the messages service depends on from Cloudflare, on the free plan. **Messag
 - **Connections do end:** when a phone loses signal, and when new code goes out [W5, W6]. Cloudflare's advice is to connect again after a growing, random wait [W5].
 - **One alarm at a time.** It runs at least once, so it can run twice. If it fails it's tried up to 6 more times, from 2 seconds on, and then not again [W7]. So the service catches its own errors and sets the next alarm itself.
 - **It can go back to any moment of the last 30 days,** all of it together [W8].
-- **A copy of the database at a time in the last 30 days** can be downloaded, without waking the object or changing it [W22]. The newest writes can be missing. It's a ZIP with `main.sqlite` and its log, and `INCOMPLETE.txt` when it isn't whole. Two at once and 10 a minute for the account. **HQ:** `scripts/messages/restore-chat.ts` uses it to restore one chat.
+- **A copy of the database at a time in the last 30 days** can be downloaded, without waking the object or changing it [W22]. The newest writes can be missing. It's a ZIP with `main.sqlite` and its log, and `INCOMPLETE.txt` when it isn't whole. Two at once and 10 a minute for the account. It works on the free plan: tried on 2026-12-28 and 2026-12-29, on the previews' copy. **HQ:** `scripts/messages/restore-chat.ts` uses it to restore one chat.
 - **Its classes are listed in `exports`,** and Cloudflare makes, renames or deletes them to match on each deploy [W11].
 
 ## Limits, and what happens at each
@@ -136,7 +136,6 @@ A link's card means the service visits an address that a member typed. **HQ:** `
 - What `CF-Worker` holds for a Worker on `workers.dev` was not measured: no page shows the headers it was asked with, and a link card keeps only a title. Cloudflare's page says it is the name of the zone that owns the Worker [W25], which for `app-messages-dev` is the account's `workers.dev` name. It names the chapter's Cloudflare account, not a member or a chat. *Find out:* only a page whose title shows the request's headers would confirm it.
 - The names of the fields for rows and run time, the unit of the run time and whether it is the duration the limit counts, whether `durableObjectsStorageGroups` covers objects that store in SQLite, and whether its rows are one for each class, to be added up. Cloudflare's page says to ask the API for its own schema [W19]. *Find out:* ask it, with the token, once there is one. Until then the rows, run time and stored may read "Couldn't read".
 - Whether Cloudflare counts a secret as changed when a deploy sends the same value again. If so, going back only prints a question it answers itself. *Find out:* the first go-back, on the previews' copy.
-- Whether exporting an object's data works on the free plan. Cloudflare's page names no plan. *Find out:* "The first try" in `docs/runbooks/restore-a-chat.md`.
 
 ## Sources
 
