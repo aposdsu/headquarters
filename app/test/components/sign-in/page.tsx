@@ -116,7 +116,7 @@ export default async function SignInExamplesPage() {
           variant="danger"
           action={<Button size="small">Try again</Button>}
         >
-          HQ couldn&rsquo;t load this page. Check your connection and try again.
+          Couldn&rsquo;t load this page. Check your connection and try again.
         </Flash>
         <Flash
           variant="info"

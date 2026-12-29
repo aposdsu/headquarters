@@ -257,7 +257,7 @@
     var nameErr = st.err === 'name' ? 'Enter the calendar’s name.' : null;
     var foundBox = U.box({ body: U.row({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: 'calendar' }), title: esc(NEWSUB.google), meta: 'Shared with HQ · 21 events in the next 6 months', right: U.btn('Change', { v: 'invisible', size: 'sm', act: 'rsm:' + R + ':step=start|err=' }) }) });
     var form = foundBox +
-      U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ. In Google it stays ' + esc(NEWSUB.google) + '.', inp: { value: nameErr ? '' : NEWSUB.name, state: nameErr ? 'error' : '' }, err: nameErr }) +
+      U.field({ label: 'Name in the app', hint: 'Only changes the name in the app. In Google it stays ' + esc(NEWSUB.google) + '.', inp: { value: nameErr ? '' : NEWSUB.name, state: nameErr ? 'error' : '' }, err: nameErr }) +
       colorField(ctx, R, NEWSUB.name, st.color || 'blue', 'Its events and its dot on the calendar use this color.') +
       whoField(ctx, R, { who: st.who, whoOpen: st.whoOpen, types: st.types, ex: st.ex });
     var b = buttons(ctx, 'Add calendar', 'Adding…', 'rsm:ch-calendars:added=sub|toast=Calendar added. Its events are on Events now.', !!st.adding);
@@ -282,7 +282,7 @@
       : 'HQ can’t read this calendar anymore. Its owner may have stopped sharing it with HQ or made it private. Members still see the events HQ read on Mon, Mar 15.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'sm', act: 'rs:' + R + ':err:still' }) + '</div>' }) : null;
     var errToast = { update: 'Couldn’t update ' + SUB.name + '. Try again.', still: 'Still can’t read it. Ask its owner to share it with ' + CALA + '.' }[st.err];
     var form = facts +
-      U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ. In Google it stays ' + esc(SUB.google) + '.', inp: { value: SUB.name } }) +
+      U.field({ label: 'Name in the app', hint: 'Only changes the name in the app. In Google it stays ' + esc(SUB.google) + '.', inp: { value: SUB.name } }) +
       colorField(ctx, R, SUB.name, st.color || 'gray', 'Its events and its dot on the calendar use this color.') +
       whoField(ctx, R, { who: st.who, whoOpen: st.whoOpen, types: st.types, ex: st.ex });
     var b = buttons(ctx, 'Save changes', 'Saving…', 'rsm:ch-calendars:toast=Saved.', false);

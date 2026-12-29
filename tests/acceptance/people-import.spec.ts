@@ -134,7 +134,7 @@ test(
     await expectStep(page, 3, "Check the preview");
     await expect(
       page.getByText(
-        "Nothing is saved until you import, and HQ doesn't keep the file.",
+        "Nothing is saved until you import, and the app doesn't keep the file.",
       ),
     ).toBeVisible();
     await expect(summary(page)).toContainText("3 ready");
@@ -777,7 +777,7 @@ test("Confirm importing after the members in the app changed since the preview s
     .filter({ hasText: "Nothing was imported." });
   const expectFlash = async (secondLine: string) => {
     await expect(flash).toContainText(
-      "Nothing was imported. HQ's members changed after you opened this preview.",
+      "Nothing was imported. The members in the app changed after you opened this preview.",
     );
     await expect(flash).toContainText(secondLine);
     await expect(flash).toBeInViewport();
@@ -787,7 +787,7 @@ test("Confirm importing after the members in the app changed since the preview s
       .toMatch(/^\s*Nothing was imported\./);
     await expect(
       page.getByText(
-        "Nothing is saved until you import, and HQ doesn't keep the file.",
+        "Nothing is saved until you import, and the app doesn't keep the file.",
       ),
     ).toHaveCount(0);
   };

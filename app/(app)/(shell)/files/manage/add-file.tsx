@@ -135,7 +135,7 @@ function AddFileDialog({
   }
 
   function chooseUpload(file: File) {
-    // Its name without the extension, as long as a name in HQ can be.
+    // Its name without the extension, as long as a name in the app can be.
     cameWith(file.name.replace(/\.[^.]+$/, "").slice(0, 200));
     setNameError(undefined);
     void begin(file);
@@ -371,8 +371,8 @@ function AddFileDialog({
             <>
               <Field
                 id="file-name"
-                label="Name in HQ"
-                hint="Only changes the name in HQ."
+                label="Name in the app"
+                hint="Only changes the name in the app."
                 error={nameError}
               >
                 {(props) => (

@@ -576,8 +576,7 @@ function OpenBuilder({
             variant="danger"
             action={<Button onClick={() => read(definition)}>Try again</Button>}
           >
-            HQ couldn&rsquo;t load this page. Check your connection and try
-            again.
+            Couldn&rsquo;t load this page. Check your connection and try again.
           </Flash>
         </div>
       ) : (

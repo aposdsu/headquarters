@@ -69,7 +69,7 @@ async function addArticle(
   const dialog = await openAddLink(page);
   await enterLink(dialog, article(t));
   await expectPassed(dialog, ARTICLE_TITLE);
-  const nameField = dialog.getByRole("textbox", { name: "Name in HQ" });
+  const nameField = dialog.getByRole("textbox", { name: "Name in the app" });
   await nameField.fill(name);
   await click(addButton(dialog));
   await expect(
@@ -164,7 +164,7 @@ test("Confirm pasting a link checks it at once, showing Checking the link… and
   await expectPassed(dialog, ARTICLE_TITLE);
 });
 
-test("Confirm a link anyone can open, from Drive or any other site, shows the file's row with its kind and site, Anyone can open it and the title in Name in HQ, and only then is Add file enabled, and closing asks only once a name is typed over that title", async ({
+test("Confirm a link anyone can open, from Drive or any other site, shows the file's row with its kind and site, Anyone can open it and the title in Name in the app, and only then is Add file enabled, and closing asks only once a name is typed over that title", async ({
   context,
   page,
 }, testInfo) => {
@@ -205,7 +205,7 @@ test("Confirm a link anyone can open, from Drive or any other site, shows the fi
           dialog.getByText(c.title, { exact: true }).first(),
         ).toBeVisible();
       await expect(
-        dialog.getByText("Only changes the name in HQ."),
+        dialog.getByText("Only changes the name in the app."),
       ).toBeVisible();
       await expect(
         dialog.getByText("Every member gets a notification."),
@@ -225,7 +225,7 @@ test("Confirm a link anyone can open, from Drive or any other site, shows the fi
   await openAddLink(page);
   await enterLink(dialog, article(t));
   await expectPassed(dialog, ARTICLE_TITLE);
-  const nameField = dialog.getByRole("textbox", { name: "Name in HQ" });
+  const nameField = dialog.getByRole("textbox", { name: "Name in the app" });
   await nameField.fill(`Typed ${t}`);
   await page.keyboard.press("Escape");
   await answerDiscard(page, "Keep editing");
@@ -545,9 +545,9 @@ test("Confirm a Drive file the officer picked that isn't open to anyone offers T
 
   await click(turnOn);
   await expect(dialog.getByText("Turned on by HQ.")).toBeVisible();
-  await expect(dialog.getByRole("textbox", { name: "Name in HQ" })).toHaveValue(
-    closed.name,
-  );
+  await expect(
+    dialog.getByRole("textbox", { name: "Name in the app" }),
+  ).toHaveValue(closed.name);
   await expect(addButton(dialog)).toBeEnabled();
   expect((await driveFileNow(closed.id))?.anyone).toBe(true);
 

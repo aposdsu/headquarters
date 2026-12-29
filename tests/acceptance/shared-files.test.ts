@@ -388,7 +388,7 @@ describe("Renaming a shared file", () => {
     expect((await w.audits()).length).toBe(before);
   });
 
-  it("Confirm renaming changes only the name in HQ, trims it, and writes one audit entry that names the file", async () => {
+  it("Confirm renaming changes only the name in the app, trims it, and writes one audit entry that names the file", async () => {
     const w = await filesWorld();
     const f = await w.file();
     const before = (await w.audits()).length;

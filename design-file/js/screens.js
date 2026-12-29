@@ -1663,7 +1663,7 @@ window.SCR = (function () {
   S.privacy = function (ctx) { return reading(ctx, 'privacy'); };
   S.offline = function (ctx, st) {
     st = st || {};
-    if (st.page) return { nav: 'home', body: U.box({ body: U.empty({ icon: 'wifi-off', title: 'You’re offline', text: 'HQ needs a connection to load this page.', btn: U.btn('Try again', { size: isD(ctx) ? 'md' : 'lg', go: 'home' }) }) }) }; // back online, the page loads
+    if (st.page) return { nav: 'home', body: U.box({ body: U.empty({ icon: 'wifi-off', title: 'You’re offline', text: 'The app needs a connection to load this page.', btn: U.btn('Try again', { size: isD(ctx) ? 'md' : 'lg', go: 'home' }) }) }) }; // back online, the page loads
     var r = S.home(ctx, {});
     r.gflash = U.flash('attention', 'You’re offline. Changes won’t save until you reconnect.', null, { cls: 'global-flash' });
     return r;
