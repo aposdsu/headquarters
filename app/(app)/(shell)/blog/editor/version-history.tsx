@@ -65,7 +65,6 @@ export function VersionHistory({
               </Button>
             }
           >
-            {/* Placeholder copy, not yet worded by the designer. */}
             Couldn&apos;t load the versions.
           </Flash>
         ) : (

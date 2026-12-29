@@ -37,7 +37,7 @@ export function PostList({
 }) {
   const failed = (
     <Flash variant="danger" action={<Button onClick={retry}>Try again</Button>}>
-      Couldn&apos;t load this page. Check your connection and try again.
+      Couldn&apos;t load the posts. Check your connection and try again.
     </Flash>
   );
   if (problem === "all") return failed;

@@ -94,7 +94,6 @@ const written = z.object({
   saveId: z.uuid().optional(),
 });
 
-// Placeholder copy, not yet worded by the designer.
 const DRAFT = "A blog draft";
 
 /**
@@ -522,7 +521,7 @@ export const sendBackBlogPost = defineAction({
     note: z
       .string()
       .trim()
-      // Placeholder copy: the dialog's own message names the author.
+      // The dialog's own message names the author.
       .min(1, "Write a note so the author knows what to change.")
       .max(NOTE_MAX),
   }),

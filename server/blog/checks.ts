@@ -116,9 +116,8 @@ export async function savedFields(
   const usable = await postImages(tx, postId, [...inBody, ...chosen]);
   for (const field of ["coverFileId", "sharingImageFileId"] as const) {
     const id = input[field];
-    // Placeholder copy, not yet worded by the designer.
     if (id && !usable.has(id)) {
-      throw new InvalidInput(field, "Add the image again.");
+      throw new InvalidInput(field, "The image was deleted. Add it again.");
     }
   }
   return inOrder({
@@ -164,8 +163,7 @@ export async function checkReady(
   if (fields.slug && !SLUG.test(fields.slug)) {
     errors.slug = ["Use letters, numbers and dashes."];
   } else if (fields.slug && (await slugTaken(tx, postId, fields.slug))) {
-    // Placeholder copy, not yet worded by the designer.
-    errors.slug = ["Another post has this address."];
+    errors.slug = ["Another post has this address. Enter a different one."];
   }
   const [first] = Object.entries(errors);
   if (first) throw new InvalidInput(first[0], first[1][0]!, errors);
@@ -188,12 +186,14 @@ export async function publishTime(
 ): Promise<Date | null> {
   if (!wall) return null;
   const at = fromWallClock(wall, (await getChapterSettings(tx)).timeZone);
-  // Placeholder copy, not yet worded by the designer.
   if (at.getUTCMinutes() % 15 !== 0) {
-    throw new InvalidInput("publishAt", "Pick a time on the quarter hour.");
+    throw new InvalidInput(
+      "publishAt",
+      "Choose a time on the quarter hour, like 2:15 PM.",
+    );
   }
   if (at <= now()) {
-    throw new InvalidInput("publishAt", "Pick a time that hasn't passed.");
+    throw new InvalidInput("publishAt", "Choose a time that hasn't passed.");
   }
   return at;
 }

@@ -147,7 +147,7 @@ window.SPEC = (function () {
     if (ph) return grid([cell('Phone: values only; tapping a row opens its sheet', U.box({ body: t }), 360), cell('The row’s sheet: its fields stacked, its own Save', sheet, 360)]);
     var head = d ? '<h2 class="t-section">2 unsaved changes</h2>' : '<h2 class="t-section">615 members</h2><span class="t-small muted" style="margin-left:auto">2 unsaved changes</span>';
     return grid([cell(d ? 'Default, changed (not saved), wrong, focus. Saving in the box header' : 'Tablet: the header only counts changes; saving is in the sticky bar', U.box({ head: head, aside: d ? U.btn('Discard', { size: 'md' }) + U.btn('Save changes', { v: 'primary', size: 'md' }) : '', body: t }), 620),
-      cell('When some rows fail', U.flash('danger', '1 row wasn’t saved. Everything else was.', '<a href="#">Grace Liu: enter an email address, like name@example.com.</a>'), 460),
+      cell('When some rows fail', U.flash('danger', '1 row wasn’t saved. Everything else was.', '<a href="#">Grace Liu: Enter an email address, like name@example.com.</a>'), 460),
       d ? '' : cell('Tablet: the sticky bar while there are changes', bar, 420)]);
   };
 
@@ -257,7 +257,7 @@ window.SPEC = (function () {
       cell('Danger', U.flash('danger', 'Incorrect email or password.'), 420),
       cell('Success (rare; prefer a toast)', U.flash('success', 'Your calendar is connected.'), 420),
       cell('Dismissable', U.flash('info', 'Your profile is missing a phone number.', null, { dismiss: true }), 420),
-      cell('Not a flash: an admin-wide warning is a banner, full width under the page header, with no x', U.banner('attention', '<b>HQ can’t send email.</b> Google ended its access to the sending account. 37 emails are waiting. Ask the system admin to fix it. The System page tells them how.'), 520)]);
+      cell('Not a flash: an admin-wide warning is a banner, full width under the page header, with no x', U.banner('attention', '<b>The app can’t send email.</b> Google ended its access to the sending account. 37 emails are waiting. Ask the system admin to fix it. The System page tells them how.'), 520)]);
   };
 
   C.toast = function (ctx) {

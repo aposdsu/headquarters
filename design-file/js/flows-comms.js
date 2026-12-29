@@ -277,7 +277,7 @@
         { label: 'Gmail takes no more for now', from: 'es', act: 'Gmail refuses for a while', steps: [
           st('email-sent', { state: 'limit' }, 'Paused', 'The app tries again at 3:15 PM, and sends the other 42 once Gmail takes them.')] },
         { label: 'Gmail can’t be reached', from: 'es', act: 'Google ends HQ’s access', steps: [
-          st('email-sent', { state: 'nogmail' }, 'HQ can’t reach Gmail', 'It keeps trying. Admins see it on the System page.')] },
+          st('email-sent', { state: 'nogmail' }, 'The app can’t reach Gmail', 'It keeps trying. Admins see it on the System page.')] },
         { label: 'Coming back later', steps: [
           st('group-email', { sending: true }, 'Group email', 'The newest has a Sending label.', 'Taps it', 'Sunday’s meeting moves to Room 220'),
           st('email-sent', { loading: true }, 'Loading', null, 'It loads'),
@@ -300,7 +300,7 @@
 
     /* ---------- Notification settings ---------- */
     { page: P, id: 'com-notif', title: 'Choosing how notifications reach me', who: ['Every member'], ref: 'Layout › Member settings › Notifications',
-      intro: 'Everything shows in HQ. Each kind can also come by push, by email, both or neither. Each checkbox saves as it changes, so there’s no Save button.',
+      intro: 'Everything shows in APO App. Each kind can also come by push, by email, both or neither. Each checkbox saves as it changes, so there’s no Save button.',
       lanes: [
         { label: 'The usual way', steps: [
           st('set-notifications', { push: 'on', member: true }, 'Notifications', 'Push is on for this device.', 'Ticks a box', null, { role: 'member', id: 'nt' }),
@@ -314,7 +314,7 @@
         { label: 'The browser blocks notifications', steps: [
           st('set-notifications', { push: 'blocked', member: true }, 'Blocked in this browser', 'Allow them in the browser’s site settings.', null, null, M)] },
         { label: 'An iPhone without HQ on the Home Screen', steps: [
-          st('set-notifications', { push: 'ios', member: true }, 'Add HQ to the Home Screen', null, 'Taps <b>How to add HQ</b>', 'How to add HQ', M),
+          st('set-notifications', { push: 'ios', member: true }, 'Add APO App to the Home Screen', null, 'Taps <b>How to add APO App</b>', 'How to add APO App', M),
           st('help', {}, 'Help', null, null, null, M)] },
         { label: 'Loading, or it fails', steps: [
           st('set-notifications', { loading: true }, 'Loading', 'The header row and 5 skeleton rows.', 'It fails to load', null, M),
@@ -566,7 +566,7 @@
           st('errors', { kind: 'notfound' }, 'This event doesn’t exist or was deleted', null, 'Taps <b>Back to Events</b>', 'Back to Events', M),
           st('events', {}, 'Events', null, null, null, M)] },
         { label: 'Admins only: Google disconnected', steps: [
-          st('errors', { kind: 'google' }, 'HQ can’t send email', 'On every page, until it’s fixed.')] }
+          st('errors', { kind: 'google' }, 'The app can’t send email', 'On every page, until it’s fixed.')] }
       ] }
   ]);
 })();
