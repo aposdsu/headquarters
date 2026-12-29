@@ -13,11 +13,11 @@ const AT_ONCE = 20;
 /** Well past the 100,000 rows a day. */
 const ROWS = 150_000;
 
-const ofFailure = (failure: Failure | null | undefined) =>
+export const ofFailure = (failure: Failure | null | undefined) =>
   failure ? `${failure.name}: ${failure.message}` : "no error";
 
 /** An answer, or what went wrong when none came. */
-const asked = (service: Service, what: object) =>
+export const asked = (service: Service, what: object) =>
   service.ask(what).catch((error: Error) => ({
     status: 0,
     answer: { failure: { name: "no answer", message: error.message } },
@@ -27,7 +27,7 @@ const asked = (service: Service, what: object) =>
  * What the object has counted, once it has caught up with what was sent: the
  * question waits behind them. Null when it doesn't answer in two minutes.
  */
-async function countNow(service: Service): Promise<Usage | null> {
+export async function countNow(service: Service): Promise<Usage | null> {
   const until = Date.now() + 120_000;
   while (Date.now() < until) {
     const counted = await asked(service, { do: "usage" });

@@ -75,7 +75,7 @@ export function MessagesScreens({
   nav: Nav;
   children: ReactNode;
 } & Partial<Pick<Messages, "corner" | "mayTakeFocus">>) {
-  const [model] = useState(() => createModel());
+  const [model] = useState(() => createModel({ timeZone }));
   const [service, setService] = useState<MessagesService | null>(null);
   const [people, setPeople] = useState<ReadonlyMap<string, Person> | null>(
     null,
