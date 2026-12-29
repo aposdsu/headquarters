@@ -42,7 +42,7 @@ To damage a chat on purpose, open **Cloudflare › Durable Objects › app-messa
 gh workflow run messages-restore.yml -f do=look -f copy=live -f chat=<id> -f time=<time>
 ```
 
-Or **Actions › messages-restore › Run workflow**. It says how many messages are in the copy, how many are there now, how many would come back, and how many would be mended. Nothing changes. If the numbers look wrong, try another time.
+Or **Actions › messages-restore › Run workflow**, with **Use workflow from: main** (after the switch to `staging` it starts on `staging`, which does nothing). It says how many messages are in the copy, how many are there now, how many would come back, and how many would be mended. Nothing changes. If the numbers look wrong, try another time.
 
 It also says about how many rows a restore would write. The free plan has 100,000 a day for all of Messages, and restores may use 50,000 of them. A chat that needs more takes more than one day and stays closed until the last.
 

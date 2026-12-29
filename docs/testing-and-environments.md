@@ -50,5 +50,5 @@ Anything else is tested at the lowest level that can catch the problem: a rule i
 
 ## Releases
 
-- Today a landing on `main` goes straight to the live site. With the dev site on, it goes there first ([0022](adr/0022-a-dev-site-before-the-live-site.md)).
+- Today a landing on `main` goes straight to the live site. After the switch, changes land on `staging`, run on the dev site first, and move to `main` when its check passes ([0022](adr/0022-a-dev-site-before-the-live-site.md)).
 - [Put the version before back](runbooks/go-back-a-version.md) restores code, never data. So a database change has to work with the version before it: add the new structure in one release, and remove the old one in a later release.

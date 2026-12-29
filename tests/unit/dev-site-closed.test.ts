@@ -3,7 +3,7 @@ import { checkClosed, Stop } from "../../scripts/dev-site.ts";
 
 // Nobody opens the dev site without the secret. Vercel is a stand-in.
 
-const SITE = "https://app-git-main-team.vercel.app";
+const SITE = "https://app-git-staging-team.vercel.app";
 const BUILD = "https://app-abc123-team.vercel.app";
 
 /** Answers each address with its statuses in turn, 0 for none; the last repeats. */
