@@ -38,6 +38,7 @@ import {
   filterRows,
   offered,
   sortRows,
+  EMPTY_PREVIEW,
   SUBJECT_LABELS,
   type Definition,
   type ReportData,
@@ -624,7 +625,7 @@ function OpenBuilder({
             </div>
           ) : (
             <p className="px-4 py-3 text-fg-muted">
-              {`No ${SUBJECT_LABELS[subject].toLowerCase()} yet.`}
+              {EMPTY_PREVIEW[subject]}
             </p>
           )}
         </section>
