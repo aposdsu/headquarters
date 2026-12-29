@@ -711,9 +711,7 @@ export async function signUpContacts(
       r.email && sees("email", r.id) ? r.email : [],
     ),
     phones: rows.flatMap((r) =>
-      r.phone?.trim() && sees("phone", r.id)
-        ? formatPhone(r.phone.trim())
-        : [],
+      r.phone?.trim() && sees("phone", r.id) ? formatPhone(r.phone.trim()) : [],
     ),
   };
 }
