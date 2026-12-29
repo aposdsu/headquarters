@@ -21,11 +21,20 @@ import {
 } from "./db/schema.ts";
 import { nextCookiesWhenSignedIn } from "./next-cookies.ts";
 import {
+  PASSWORD_LINK_MINUTES,
+  queueSystemAdminLinkEmail,
+} from "./email/system-admin-link.ts";
+import { queueSystemAdminSignInEmail } from "./email/system-admin-sign-in.ts";
+import { transactionThenDeliver } from "./jobs/outbox.ts";
+import { appUrl } from "./jobs/qstash.ts";
+import {
   floodLimits,
+  forgetWrongPasswords,
   giveSignInTryBack,
   takeSignInTry,
 } from "./sign-in-limits.ts";
 import {
+  endSystemAdminSessions,
   endSystemPasswordOnlySessions,
   systemAdminRules,
 } from "./system-admin.ts";
@@ -59,6 +68,52 @@ export function systemAuthOptions(db: Database) {
       disableSignUp: true,
       minPasswordLength: MIN_PASSWORD_LENGTH,
       maxPasswordLength: MAX_PASSWORD_LENGTH,
+      // Forgot password: a link that sets a new password and nothing else. The
+      // authenticator app's code is still asked at sign-in, so the mailbox
+      // alone gets nobody in. Better Auth answers the same whether or not the
+      // address is a system admin's, and calls this only for one.
+      resetPasswordTokenExpiresIn: PASSWORD_LINK_MINUTES * 60,
+      sendResetPassword: async ({ user, url }) => {
+        const [admin] = await db
+          .select({
+            email: systemAdmins.email,
+            firstName: systemAdmins.firstName,
+            setUp: systemAdmins.twoFactorEnabled,
+          })
+          .from(systemAdmins)
+          .where(eq(systemAdmins.id, user.id));
+        // One who isn't set up yet, or was reset, uses their setup link: a
+        // password set here would let whoever reads their mailbox choose the
+        // authenticator app that signs in as them.
+        if (!admin?.setUp) return;
+        await transactionThenDeliver(db, (tx) =>
+          queueSystemAdminLinkEmail(tx, {
+            what: "password",
+            to: admin.email,
+            firstName: admin.firstName,
+            // Straight to the page that sets it: the page's own form checks
+            // the token, so nothing but setting a password uses it up.
+            url: appUrl(
+              `/system/reset-password?token=${new URL(url).pathname.split("/").pop()}`,
+            ),
+          }),
+        );
+      },
+      // A new password signs out every device, and tells them it changed.
+      revokeSessionsOnPasswordReset: true,
+      onPasswordReset: async ({ user }) => {
+        await transactionThenDeliver(db, async (tx) => {
+          await endSystemAdminSessions(tx, user.id);
+          await forgetWrongPasswords(tx, user.email, "system");
+          await queueSystemAdminSignInEmail(tx, {
+            news: "password",
+            firstName:
+              (user as { firstName?: string | null }).firstName ?? null,
+            by: null,
+            to: user.email,
+          });
+        });
+      },
     },
     session: {
       // Every request reads the session's row, so a removed system admin's

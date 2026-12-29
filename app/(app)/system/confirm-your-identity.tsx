@@ -7,9 +7,9 @@ import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
-import { confirm } from "./actions";
+import { confirm } from "./system-admins/actions";
 
-// "Confirm it's you": a code from your authenticator app, or a backup code,
+// "Confirm your identity": a code from your authenticator app, or a backup code,
 // before adding a system admin or changing another one's sign-in. Never your
 // password, which could be mistaken for one being set for the other person.
 
@@ -44,19 +44,16 @@ function check(kind: Kind, code: string): string | undefined {
   }
 }
 
-export function ConfirmItsYou({
+export function ConfirmYourIdentity({
   onConfirmed,
   onTooMany,
   onClose,
-  why = "Changing another system admin's sign-in needs a code from your authenticator app first.",
 }: {
   /** The code was right: until when it isn't asked again. */
   onConfirmed: (until: string) => void;
   /** Every code is refused for now: the page says why. */
   onTooMany: () => void;
   onClose: () => void;
-  /** What needs it, under the title. */
-  why?: string;
 }) {
   const [kind, setKind] = useState<Kind>("app");
   const [code, setCode] = useState("");
@@ -105,8 +102,8 @@ export function ConfirmItsYou({
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent
-        title="Confirm it's you"
-        description={why}
+        title="Confirm your identity"
+        description="System admins can change anything in the app, so this needs a code from your authenticator app first."
         changed={false}
         onInteractOutside={(e) => busy && e.preventDefault()}
         onEscapeKeyDown={(e) => busy && e.preventDefault()}

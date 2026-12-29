@@ -1,7 +1,12 @@
 import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
-import { ownSignIn, systemSealKey } from "@/server/system-admin-account";
+import {
+  confirmedUntil,
+  ownSignIn,
+  systemSealKey,
+} from "@/server/system-admin-account";
+import { pendingEmailOf } from "@/server/system-admin-email";
 import { requestVisit, requireSystemPage } from "@/server/system-page-access";
 import { Page } from "../../_shell/page-frame";
 import { SigningIn } from "./signing-in";
@@ -12,11 +17,13 @@ import { YourName } from "./your-name";
 export const instant = false;
 export default async function YourAccountPage() {
   await requireSystemPage();
-  const { id, firstName, lastName } = await requestVisit();
+  const { id, sessionId, firstName, lastName } = await requestVisit();
   const db = getDb();
-  const [signIn, { timeZone }] = await Promise.all([
+  const [signIn, { timeZone }, pending, confirmed] = await Promise.all([
     id ? ownSignIn(db, id, await systemSealKey()) : null,
     getChapterSettings(db),
+    id ? pendingEmailOf(db, id) : null,
+    id && sessionId ? confirmedUntil(db, { id, sessionId }) : null,
   ]);
   return (
     <Page title="Your account" width="form">
@@ -33,6 +40,8 @@ export default async function YourAccountPage() {
                 : null
             }
             codesLeft={signIn.backupCodesLeft}
+            pendingEmail={pending}
+            confirmedUntil={confirmed?.toISOString() ?? null}
           />
         )}
       </div>

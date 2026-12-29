@@ -10,26 +10,35 @@ import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
 import { AddPersonButton } from "../people";
 import { add, type ShownLink } from "./actions";
-import { ConfirmItsYou, TOO_MANY_CODES } from "./confirm-its-you";
+import { ConfirmYourIdentity, TOO_MANY_CODES } from "../confirm-your-identity";
 import { SendSetupLink } from "./send-setup-link";
 
 const FAILED = "Couldn't add them. Try again.";
 const SIGNED_OUT = "You've been signed out. Sign in again to continue.";
-// Placeholder copy, for the Designer Agent to word.
-const WHY_ADDING =
-  "Adding a system admin needs a code from your authenticator app first.";
-
 /**
  * "Add a system admin": the page's main button, its dialog (a sheet on
  * phones) asking for an email, then their setup link to send.
  */
-export function AddSystemAdmin() {
+export function AddSystemAdmin({
+  confirmedUntil = null,
+}: {
+  /** Until when this session skips Confirm your identity, if it does now. */
+  confirmedUntil?: string | null;
+}) {
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [made, setMade] = useState<ShownLink | null>(null);
-  const [asking, setAsking] = useState(false);
+  // Confirm your identity comes first, then the dialog; or after Add, when the
+  // server says the 15 minutes since the last one have passed.
+  const [asking, setAsking] = useState<"first" | "add" | null>(null);
+  const [confirmedHere, setUntil] = useState<string | null>(null);
+  const until =
+    [confirmedHere, confirmedUntil]
+      .filter((x): x is string => Boolean(x))
+      .sort()
+      .at(-1) ?? null;
   const input = useRef<HTMLInputElement>(null);
 
   async function submit(event?: React.FormEvent) {
@@ -39,9 +48,9 @@ export function AddSystemAdmin() {
     const result = await within15s(add({ email })).catch(() => null);
     setBusy(false);
     // Adding gives someone a full system admin login, so the server wants
-    // Confirm it's you from this session first.
+    // Confirm your identity from this session first.
     if (result && !result.ok && result.error === "not-confirmed") {
-      setAsking(true);
+      setAsking("add");
       return;
     }
     if (result?.ok) {
@@ -73,7 +82,8 @@ export function AddSystemAdmin() {
         onClick={() => {
           setEmail("");
           setError(undefined);
-          setOpen(true);
+          if (until && new Date(until).getTime() > Date.now()) setOpen(true);
+          else setAsking("first");
         }}
       />
       <Dialog
@@ -127,18 +137,19 @@ export function AddSystemAdmin() {
         </DialogContent>
       </Dialog>
       {asking && (
-        <ConfirmItsYou
-          why={WHY_ADDING}
-          onConfirmed={() => {
-            setAsking(false);
-            void submit();
+        <ConfirmYourIdentity
+          onConfirmed={(confirmed) => {
+            setUntil(confirmed);
+            setAsking(null);
+            if (asking === "first") setOpen(true);
+            else void submit();
           }}
           onTooMany={() => {
-            setAsking(false);
+            setAsking(null);
             setOpen(false);
             toast.error(TOO_MANY_CODES);
           }}
-          onClose={() => setAsking(false)}
+          onClose={() => setAsking(null)}
         />
       )}
       {made && (

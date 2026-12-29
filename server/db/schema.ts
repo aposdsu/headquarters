@@ -296,6 +296,13 @@ export const systemAdmins = pgTable(
     setupLinkExpiresAt: timestamp("setup_link_expires_at", {
       withTimezone: true,
     }),
+    // An email change waiting for its link to be opened: the new address, the
+    // link's hash and until when it works. The email changes only once it is.
+    pendingEmail: text("pending_email"),
+    pendingEmailHash: text("pending_email_hash"),
+    pendingEmailExpiresAt: timestamp("pending_email_expires_at", {
+      withTimezone: true,
+    }),
     lastSignedInAt: timestamp("last_signed_in_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -309,6 +316,7 @@ export const systemAdmins = pgTable(
   (t) => [
     uniqueIndex("system_admins_email_unique").on(sql`lower(${t.email})`),
     uniqueIndex("system_admins_setup_link_unique").on(t.setupLinkHash),
+    uniqueIndex("system_admins_pending_email_unique").on(t.pendingEmailHash),
   ],
 );
 

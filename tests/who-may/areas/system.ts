@@ -168,7 +168,7 @@ const askingSession = (w: World) => {
   });
 };
 
-/** Confirm it's you, done in the asking session a moment ago. */
+/** Confirm your identity, done in the asking session a moment ago. */
 const confirmed = (w: World) =>
   w.db.insert(w.tables.systemAdminVerifications).values({
     id: "who-may-confirmed",
@@ -186,7 +186,7 @@ const afterConfirmItsYou = (
   given: (w: World) => Promise<unknown> = systemAdmins,
 ) =>
   systemAdmin(input, {
-    who: "System admin, after Confirm it's you",
+    who: "System admin, after Confirm your identity",
     given,
     allowed: [{ as: "system-admin", given: confirmed }],
     refused: ["system-admin", "admin", "plain", "signed-out"],
@@ -226,6 +226,32 @@ const setUpLink: Line = {
   },
   allowed: ["signed-out"],
   refused: [{ as: "plain", input: () => `${SETUP_TOKEN}x` }],
+  saysYes: okAnswer,
+};
+
+/** The link sent to a system admin's new address. */
+const NEW_EMAIL_TOKEN = "who-may-new-email-token-0123456789";
+const newEmailLink: Line = {
+  who: "whoever has the link sent to a new address; no sign-in",
+  given: (w) =>
+    w.db.insert(w.tables.systemAdmins).values({
+      id: "who-may-moving-system-admin",
+      name: "moving-system-admin@example.test",
+      email: "moving-system-admin@example.test",
+      pendingEmail: "moved-system-admin@example.test",
+      pendingEmailHash: createHash("sha256")
+        .update(NEW_EMAIL_TOKEN)
+        .digest("hex"),
+      pendingEmailExpiresAt: new Date(now().getTime() + 60 * 60 * 1000),
+    }),
+  input: () => NEW_EMAIL_TOKEN,
+  call: async (_w, _asker, token) => {
+    const { openNewEmailLink } =
+      await import("@/app/system/new-email/[token]/actions.ts");
+    return openNewEmailLink(token as string);
+  },
+  allowed: ["signed-out"],
+  refused: [{ as: "plain", input: () => `${NEW_EMAIL_TOKEN}x` }],
   saysYes: okAnswer,
 };
 
@@ -277,6 +303,10 @@ export default {
     password: "not-the-password",
     code: "000000",
   })),
+  "/system/account/actions.changeEmail": afterConfirmItsYou(() => ({
+    email: "my-new-address@example.test",
+  })),
+  "/system/new-email/[token]/actions.openNewEmailLink": newEmailLink,
   "/system/set-up/[token]/actions.setUp": setUpLink,
   "/system/your-name/actions.saveYourName": systemAdmin(
     () => ({ firstName: "Jamie", lastName: "Ross" }),

@@ -15,6 +15,11 @@ import {
   systemAdminSignInMethods,
 } from "./db/schema.ts";
 import { invitationLink, newLink } from "./invitations.ts";
+import { systemAdminName } from "../lib/system-admin-name.ts";
+import {
+  queueSystemAdminSignInEmail,
+  tellOtherSystemAdmins,
+} from "./email/system-admin-sign-in.ts";
 import { memberName, memberNameColumns } from "./members/name.ts";
 import { clearSignIn } from "./system-admins.ts";
 
@@ -60,7 +65,13 @@ export async function recoverSystemAdmin(
       sql`select pg_advisory_xact_lock(hashtext('last-system-admin'))`,
     );
     const existing = await tx
-      .select({ id: systemAdmins.id, email: systemAdmins.email })
+      .select({
+        id: systemAdmins.id,
+        email: systemAdmins.email,
+        firstName: systemAdmins.firstName,
+        lastName: systemAdmins.lastName,
+        setUp: systemAdmins.twoFactorEnabled,
+      })
       .from(systemAdmins);
     const at = now();
 
@@ -90,6 +101,23 @@ export async function recoverSystemAdmin(
         .set({ setupLinkHash: null, setupLinkExpiresAt: null, updatedAt: at })
         .where(eq(systemAdmins.id, named.id));
       await setPassword(tx, named.id, password, at);
+      // Nobody did it from the app, so the emails say it was done on the
+      // servers: the system admin reset hears it if they had a sign-in, and
+      // every other one hears who was reset.
+      if (named.setUp) {
+        await queueSystemAdminSignInEmail(tx, {
+          news: "reset",
+          firstName: named.firstName,
+          by: null,
+          to: named.email,
+        });
+      }
+      await tellOtherSystemAdmins(tx, {
+        news: "reset-other",
+        about: systemAdminName(named),
+        by: null,
+        except: [named.id],
+      });
       await recordAudit(
         tx,
         "developer",

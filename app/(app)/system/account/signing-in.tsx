@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { TYPE } from "@/components/ui/type";
 import { BACKUP_CODE_COUNT } from "@/lib/two-step";
 import { cn } from "@/lib/utils";
+import { ChangeEmail } from "./change-email";
 import { RowButton } from "./row-button";
 
 // Your account's "Signing in" box: a row each for the email, the password,
@@ -12,11 +13,17 @@ export function SigningIn({
   email,
   passwordChanged,
   codesLeft,
+  pendingEmail,
+  confirmedUntil,
 }: {
   email: string;
   /** "Changed Aug 24, 2026", or null when that isn't known. */
   passwordChanged: string | null;
   codesLeft: number;
+  /** The address a change is waiting on, until its link is opened. */
+  pendingEmail: string | null;
+  /** Until when this session skips Confirm your identity, if it does now. */
+  confirmedUntil: string | null;
 }) {
   return (
     <section
@@ -30,8 +37,18 @@ export function SigningIn({
         Sign-in
       </h3>
       <ul>
-        {/* Another system admin changes it, by removing and adding them. */}
-        <Row icon={<Mail aria-hidden />} title="Email" line={email} />
+        {/* Another system admin's changes by removing and adding them. */}
+        <Row
+          icon={<Mail aria-hidden />}
+          title="Email"
+          line={email}
+          note={
+            pendingEmail
+              ? `Changes to ${pendingEmail} once you open the link we sent there.`
+              : undefined
+          }
+          custom={<ChangeEmail confirmedUntil={confirmedUntil} />}
+        />
         <Row
           icon={<Lock aria-hidden />}
           title="Password"
@@ -69,12 +86,18 @@ function Row({
   icon,
   title,
   line,
+  note,
   action,
+  custom,
 }: {
   icon: ReactNode;
   title: string;
   line: string;
+  /** A second small line, such as a change that's waiting. */
+  note?: string;
   action?: { label: string; href: string };
+  /** A button of its own, in place of one that opens a page. */
+  custom?: ReactNode;
 }) {
   return (
     <li className="flex flex-wrap items-start gap-x-3 gap-y-2 border-border-muted px-4 py-3 not-first:border-t md:flex-nowrap md:items-center">
@@ -88,7 +111,15 @@ function Row({
             {line}
           </span>
         )}
+        {note && (
+          <span className={cn("block wrap-anywhere text-fg-muted", TYPE.small)}>
+            {note}
+          </span>
+        )}
       </span>
+      {custom && (
+        <div className="basis-full pl-7 md:basis-auto md:pl-0">{custom}</div>
+      )}
       {action && (
         // Under the text on phones, lined up with it; on the right otherwise.
         <div className="basis-full pl-7 md:basis-auto md:pl-0">

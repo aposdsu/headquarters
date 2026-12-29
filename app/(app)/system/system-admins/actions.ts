@@ -25,11 +25,11 @@ import {
 // The System admins page's Server Actions. Each checks the visit is a system
 // admin's, with two-step sign-in done, and names them as who made the change.
 // Adding someone, resetting, removing or making a new setup link each also
-// needs Confirm it's you from this session in the last 15 minutes: anyone at
+// needs Confirm your identity from this session in the last 15 minutes: anyone at
 // an unlocked computer could otherwise lock the others out, or add a login of
 // their own that passes it with their own code.
 
-/** An action's answer, or Confirm it's you first. */
+/** An action's answer, or Confirm your identity first. */
 export type OtherSystemAdminResult<T> =
   ActionResult<T> | { ok: false; error: "not-confirmed" };
 
@@ -87,7 +87,7 @@ export type ConfirmResult =
   | { ok: true; until: string }
   | { ok: false; error: "wrong" | "too-many" | "signed-out" };
 
-/** Confirm it's you: a code from their authenticator app, or a backup code. */
+/** Confirm your identity: a code from their authenticator app, or a backup code. */
 export async function confirm(input: {
   code: string;
   kind: CodeKind;

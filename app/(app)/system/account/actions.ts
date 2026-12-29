@@ -4,8 +4,11 @@ import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { getDb, type Database } from "@/server/db";
 import { systemAdminVisit } from "@/server/system-admin";
+import type { ActionResult } from "@/server/actions/define";
+import { requestOwnEmailChange } from "@/server/system-admin-email";
 import {
   changeOwnSystemPassword,
+  confirmedUntil,
   finishTwoStepAgain,
   makeNewBackupCodes,
   startTwoStepAgain,
@@ -16,7 +19,7 @@ import {
   type StartAgainAnswer,
 } from "@/server/system-admin-account";
 
-// Settings › Your account's Server Actions: the signed-in system admin's own
+// Your account's Server Actions: the signed-in system admin's own
 // password, authenticator app and backup codes. Each checks the visit is a
 // system admin's, with two-step sign-in done.
 
@@ -85,4 +88,29 @@ export async function newCodes(input: {
     { password: text(input?.password), code: text(input?.code) },
     await systemSealKey(),
   );
+}
+
+export type ChangeEmailAnswer =
+  ActionResult<{ email: string }> | { ok: false; error: "not-confirmed" };
+
+/**
+ * Asks for a new sign-in email: a link goes to it and a notice to the old one.
+ * Needs Confirm your identity from this session in the last 15 minutes, since
+ * anyone at an unlocked computer could otherwise move the login to an address
+ * of their own.
+ */
+export async function changeEmail(input: {
+  email: string;
+}): Promise<ChangeEmailAnswer> {
+  const db = getDb();
+  const by = await acting(db);
+  if (!by) return { ok: false, error: "not-signed-in" };
+  if (!(await confirmedUntil(db, by))) {
+    return { ok: false, error: "not-confirmed" };
+  }
+  const answer = await requestOwnEmailChange(db, by.id, {
+    email: text(input?.email),
+  });
+  if (answer.ok) refresh();
+  return answer;
 }
