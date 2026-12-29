@@ -101,17 +101,17 @@
 
     /* ---------- Adding switched off, and disconnecting ---------- */
     { page: 'Calendar and Google', id: 'cal-gsettings', title: 'Adding events to Google Calendar, and disconnecting', who: ['Every member'], ref: 'Layout › Google Calendar settings; Event page: signing up and Google Calendar',
-      intro: '“Add events I sign up for to Google Calendar” is on from the moment a member connects. Cancelling in HQ takes the event off again. Switches here save at once with the toast “Saved.”',
+      intro: '“Add events I sign up for to Google Calendar” is on from the moment a member connects. Cancelling in APO App takes the event off again. Switches here save at once with the toast “Saved.”',
       lanes: [
         { label: 'Switching adding off', steps: [
-          st('gcal', { state: 'connected' }, 'Connected', 'Show in HQ, then Events you sign up for.', 'Turns off <b>Add events I sign up for…</b>', null, o({ id: 'gc' }, M)),
+          st('gcal', { state: 'connected' }, 'Connected', 'Show in APO App, then Events you sign up for.', 'Turns off <b>Add events I sign up for…</b>', null, o({ id: 'gc' }, M)),
           st('gcal', { state: 'connected', auto: false }, 'Adding switched off', 'The “Add them to” choice goes.', 'Signs up for an event', null, o({ id: 'off' }, M)),
           st('event', { id: 'e1', my: 'signed', calPR: true, gcal: 'manual' }, 'Signed up, not added', 'An Add to Google Calendar button shows when the event isn’t there already.', 'Taps <b>Add to Google Calendar</b>', 'Add to Google Calendar', M),
           st('event', { id: 'e1', my: 'signed', calPR: true, gcal: 'auto' }, 'In your Google Calendar', 'Toast “Added to Google Calendar.” The calendar row names the calendar.', null, null, M)] },
         { label: 'Switching it back on', from: 'off', act: 'Turns the switch back on', steps: [
           st('gcal', { state: 'catchup' }, 'The catch-up offer', 'Shown again when sign-ups this term are missing from Google Calendar.', null, null, M)] },
         { label: 'Disconnecting', from: 'gc', act: 'Taps <b>Disconnect Google Calendar…</b>', steps: [
-          st('gcal', { state: 'connected', overlay: 'disconnect' }, 'Disconnect Google Calendar?', 'HQ stops reading and deletes the busy times it kept. Events it added stay in Google Calendar.', 'Taps <b>Disconnect</b>', 'Disconnect', o({ hitLast: true }, M)),
+          st('gcal', { state: 'connected', overlay: 'disconnect' }, 'Disconnect Google Calendar?', 'The app stops reading and deletes the busy times it kept. Events it added stay in Google Calendar.', 'Taps <b>Disconnect</b>', 'Disconnect', o({ hitLast: true }, M)),
           st('gcal', { state: 'none' }, 'Not connected', 'Toast “Disconnected.”', null, null, M)] },
         { label: 'Not connected, after signing up', steps: [
           st('event', { id: 'e1', my: 'signed', calPR: true, gcal: 'none' }, 'Signed up', 'HQ adds nothing and sends no invitation.', 'Taps <b>Add to calendar</b>', 'Add to calendar', M),

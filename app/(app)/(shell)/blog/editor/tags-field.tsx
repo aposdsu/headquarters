@@ -123,8 +123,7 @@ export function TagsField({
           <ul
             id={`${id}-list`}
             role="listbox"
-            // Placeholder copy, not yet worded by the designer.
-            aria-label="Tags already used"
+            aria-label="Tags used before"
             className="absolute z-20 mt-1 w-full rounded-md border border-border-default bg-canvas p-1 shadow-overlay md:w-80"
           >
             {offered.map((t, i) => (
