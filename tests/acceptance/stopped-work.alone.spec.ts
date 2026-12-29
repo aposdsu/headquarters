@@ -377,7 +377,7 @@ test("Confirm while Upstash refuses HQ's token an admin is warned that reminders
   await expect(page.getByText(CANT_SEND)).toHaveCount(0);
 });
 
-test("Confirm Try now works for the system admin, after which the account reads Connected and the admin's warning goes, and another member's press does nothing", async ({
+test("Confirm Try now works for the system admin, after which the calendar row is gone from the Google accounts box and the admin's warning goes, and another member's press does nothing", async ({
   page,
   context,
 }, testInfo) => {
