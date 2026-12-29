@@ -186,6 +186,21 @@ test("Confirm the system admin's expanded sidebar shows the logo alone, linking 
   }
 });
 
+test("Confirm a tablet's app bar keeps the app's name beside the logo", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Opened at tablet width on the desktop project");
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await signIn(context, SEEDED.exec);
+  await page.goto("/");
+  const name = appName(await getChapterSettings(getDb()));
+  const home = page.getByRole("banner").getByRole("link", { name });
+  await expect(home).toHaveAttribute("href", "/");
+  await expect(home.getByText(name, { exact: true })).toBeVisible();
+  await shot(page, testInfo, "tablet-app-bar-name");
+});
+
 test("Confirm every page starts at the same left edge, 16px right of the sidebar on a desktop", async ({
   context,
   page,

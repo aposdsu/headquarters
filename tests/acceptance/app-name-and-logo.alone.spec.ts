@@ -681,6 +681,8 @@ test("Confirm an uploaded transparent logo sits on the chapter color, never whit
       .toEqual({ middle: GOLD, around: BLUE });
     await shot(page, testInfo, "logo-on-chapter-color-menu");
 
+    await page.goto("/sign-in");
+    const withLogo = (await manifestOf(page)).icons.map((i) => i.src);
     await page.goto(PAGE);
     await expect(
       page.getByRole("button", { name: "Remove logo" }),
@@ -691,6 +693,10 @@ test("Confirm an uploaded transparent logo sits on the chapter color, never whit
       const icon = await iconAfterSave(page);
       expect(icon.corner).toBe(BLUE);
       expect(icon.different, "the letter is drawn").toBeGreaterThan(50);
+      // Only the logo changed, and phones fetch an icon again only when its
+      // address is new.
+      for (const { src } of (await manifestOf(page)).icons)
+        expect(withLogo).not.toContain(src);
     }).toPass({ timeout: 60_000 });
     await shot(page, testInfo, "logo-removed-letter-mark");
   });
