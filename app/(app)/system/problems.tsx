@@ -6,7 +6,7 @@ import { formatChapterTime } from "@/server/chapter-time";
 import { nextTryAt, sinceWhen } from "@/server/google/stopped-words";
 import type { readFailedJobs, SystemPage } from "@/server/system-page";
 import { PUSH_BROWSERS } from "./broken";
-import { cloudflareDayStarts } from "./limits";
+import { cloudflareDayStarts, nearestMessageLimit } from "./limits";
 import { count } from "./system-box";
 
 // Problems, right under the title: each named by what's wrong, then who it
@@ -109,6 +109,8 @@ function problemsOf(
   const { timeZone, database, emails, jobs, storage, google, backups } =
     reading;
   const { push, errors } = reading;
+  const nearestMessage =
+    reading.messages && nearestMessageLimit(reading.messages);
   const day = (d: Date) => formatChapterTime(d, timeZone, "MMM d");
   const hour = (d: Date) => formatChapterTime(d, timeZone, "h a");
   const fix = links(env);
@@ -330,7 +332,10 @@ function problemsOf(
         return {
           name: "Messages is at or near a free limit",
           href: "#messages",
-          says: `At the limit, messages stop for everyone until ${cloudflareDayStarts(timeZone)}, when Cloudflare's day starts again. The rest of the app keeps working.`,
+          says:
+            nearestMessage?.name === "stored"
+              ? "At the limit, messages stop for everyone until space is freed. The rest of the app keeps working."
+              : `At the limit, messages stop for everyone until ${cloudflareDayStarts(timeZone)}, when Cloudflare's day starts again. The rest of the app keeps working.`,
           harm: HARM.messages,
         };
       case "messages-unreadable":

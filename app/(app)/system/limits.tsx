@@ -6,7 +6,11 @@ import { cn } from "@/lib/utils";
 import { formatChapterTime } from "@/server/chapter-time";
 import { now } from "@/server/clock";
 import { nextTryAt } from "@/server/google/stopped-words";
-import { isAsked, MESSAGE_LIMITS } from "@/server/messages/usage";
+import {
+  isAsked,
+  MESSAGE_LIMITS,
+  type MessageLimit,
+} from "@/server/messages/usage";
 import { gigabytes, messageFigures } from "@/server/meter-alerts";
 import { storageFigures, type SystemPage } from "@/server/system-page";
 import { ReadAgain } from "./read-again";
@@ -38,9 +42,24 @@ const SAYS = {
   jobs: "What the app does by itself, such as sending reminders. Past the limit, some of it can run late.",
   storage:
     "Photos and uploads. Backups aren't counted. Past 10 GB, each extra GB costs about 2 cents a month.",
-  messages: (at: string) =>
-    `Private chats between members. At the limit, messages stop for everyone until ${at}.`,
+  messages: (until: string) =>
+    `Private chats between members. At the limit, messages stop for everyone until ${until}.`,
 };
+
+type MessagesReading = NonNullable<SystemPage["messages"]>;
+
+/** The Messages limit nearest running out: the first to run out stops messages. */
+export function nearestMessageLimit(reading: MessagesReading) {
+  if (!reading.read) return undefined;
+  return reading.limits
+    .filter((l) => isAsked(l.name) && l.used !== null)
+    .sort((a, b) => b.used! / b.limit - a.used! / a.limit)[0];
+}
+
+/** Until when messages stop at that limit: storage never resets by itself. */
+function messagesStopUntil(name: MessageLimit | undefined, timeZone: string) {
+  return name === "stored" ? "space is freed" : cloudflareDayStarts(timeZone);
+}
 
 /** When Cloudflare's day starts again, midnight UTC, in the chapter's time. */
 export function cloudflareDayStarts(timeZone: string) {
@@ -345,24 +364,24 @@ function messages(
       </p>,
     );
   }
-  // The first to run out is what stops messages, so the row shows that one.
-  const nearest = reading.limits
-    .filter((l) => isAsked(l.name) && l.used !== null)
-    .sort((a, b) => b.used! / b.limit - a.used! / a.limit)[0];
+  const nearest = nearestMessageLimit(reading);
   if (!nearest) return null;
   const figures = messageFigures(nearest.name, nearest.used!);
   return limit(
     id,
     {
       name: "Messages",
-      description: SAYS.messages(cloudflareDayStarts(timeZone)),
+      description: SAYS.messages(messagesStopUntil(nearest.name, timeZone)),
       figures,
       spoken: `${MESSAGE_LIMITS[nearest.name].label}: ${figures}`,
       used: nearest.used!,
       limit: nearest.limit,
       nearLimit: nearest.status === "near-limit",
       limitReached: nearest.status === "limit-reached",
-      note: `Counted for ${formatChapterTime(new Date(reading.day), "UTC", "MMM d")}`,
+      note:
+        nearest.name === "stored"
+          ? "No daily reset"
+          : `Counted for ${formatChapterTime(new Date(reading.day), "UTC", "MMM d")}`,
     },
     nearest.status !== "within-limit",
   );
