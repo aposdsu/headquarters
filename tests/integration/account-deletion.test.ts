@@ -117,6 +117,7 @@ const COLUMNS: Record<string, string> = {
   "member_preferences.value": "Goes with the row.",
   "officer_table_views.member_id": CLEARED,
   "officer_table_views.columns": nobody,
+  "officer_table_views.widths": nobody,
   "saved_filters.member_id":
     "Only a filter a group email was sent to stays, so the email still says who it went to. The rest go.",
   "saved_filters.filter": "Other officers' own filters: no member is picked.",
