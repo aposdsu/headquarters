@@ -58,6 +58,7 @@ const VIEWS = ["view-reports", "edit-member-details"] as const;
 const ALUMNI = {
   id: seedAccountTypes.alumni.id,
   plural: seedAccountTypes.alumni.pluralName,
+  name: seedAccountTypes.alumni.name,
 };
 
 /** Leaves the chapter with no status called Alumni, for one test. */
@@ -283,6 +284,7 @@ test("Confirm with nobody missing anything and no bounces, each box says so", as
   page,
 }, testInfo) => {
   const officer = await officerWith(...VIEWS);
+  await noAlumniStatus();
   await nothingToFix();
   await signIn(context, officer.email);
   await openProfiles(page);
