@@ -1,5 +1,6 @@
 "use client";
 
+import { now } from "@/server/clock";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { EarlyForm } from "@/components/early-form";
@@ -77,7 +78,8 @@ export function ChangeEmail({
         onClick={() => {
           setEmail("");
           setError(undefined);
-          if (until && new Date(until).getTime() > Date.now()) setOpen(true);
+          if (until && new Date(until).getTime() > now().getTime())
+            setOpen(true);
           else setAsking("first");
         }}
       >
