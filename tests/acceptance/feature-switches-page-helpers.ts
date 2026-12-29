@@ -381,13 +381,19 @@ export async function expectNotUnsaved(row: Locator) {
  * change has a bar there and one without doesn't, so the two differ.
  */
 export async function edgeOf(page: Page, row: Locator) {
+  // A screenshot clip must sit inside the window, and on a phone the row can
+  // be below it, so bring the row into view and read its box after that.
+  await row.scrollIntoViewIfNeeded();
   const box = (await row.boundingBox())!;
+  const windowHeight = page.viewportSize()?.height ?? box.y + box.height;
+  const top = Math.max(box.y + 2, 0);
+  const bottom = Math.min(box.y + box.height - 2, windowHeight);
   return page.screenshot({
     clip: {
       x: Math.max(box.x, 0),
-      y: box.y + 2,
+      y: top,
       width: 3,
-      height: Math.max(box.height - 4, 1),
+      height: Math.max(bottom - top, 1),
     },
   });
 }
