@@ -84,9 +84,7 @@ export default async function SystemPage() {
                 </LimitsBox>
               }
             >
-              <LimitsBox>
-                <ReadLimits readings={readings} />
-              </LimitsBox>
+              <ReadLimits readings={readings} />
             </Suspense>
             <Suspense
               fallback={
@@ -120,9 +118,19 @@ function LimitsBox({ children }: { children: ReactNode }) {
   );
 }
 
-/** The meters wait for every reading, since they're sorted by how close each is. */
+/**
+ * The meters wait for every reading, since they're sorted by how close each is.
+ * The box comes whole once they're read: with its header drawn first, the
+ * header would be sent ahead and the meters after it, and without JavaScript
+ * nothing puts them back together.
+ */
 async function ReadLimits({ readings }: { readings: Readings }) {
-  return <Limits reading={await readings.all} />;
+  const reading = await readings.all;
+  return (
+    <LimitsBox>
+      <Limits reading={reading} />
+    </LimitsBox>
+  );
 }
 
 /** "Checked at 9:41 AM." and what it says of the last backup. */
