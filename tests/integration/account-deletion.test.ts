@@ -60,6 +60,8 @@ const COLUMNS: Record<string, string> = {
   "user.email": "Goes with the account's row.",
   "system_admins.email":
     "A system admin's own sign-in, apart from members': deleting a member's account leaves it, even with the same email.",
+  "system_admins.pending_email":
+    "A system admin's own pending new sign-in address, apart from members'. It goes with the system admin when they're removed.",
   "system_admin_preferences.value":
     "A system admin's own table setting (rows per page), with no member's data. Kept, and it goes with the system admin when they're removed.",
   "system_admin_sessions.ip_address":
