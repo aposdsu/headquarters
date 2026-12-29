@@ -564,6 +564,7 @@
 /* ---------- Page header ---------- */
 .app-ui .ph { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; } /* Page patterns › List page › Page header */
 .app-ui .ph .t-page { flex: 1; min-width: 0; }
+.app-ui .ph .ph-lbl { display: inline-flex; margin-left: 8px; vertical-align: middle; } /* a label beside the page's name */
 .app-ui .ph-sub { font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); margin-top: 4px; }
 .app-ui .term-line { font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); margin-bottom: 16px; } /* Page patterns › Home */
 .app-ui .term-line b { color: var(--fg-default); font-weight: 600; }
@@ -1264,8 +1265,8 @@
 .app-ui .mn-kind { font-weight: 400; margin-left: 4px; }
 .app-ui .mn-budget { align-items: center; }
 .app-ui .mn-budget .pbar { margin: 10px 0 8px; }
-.app-ui .mn-labels { margin: 8px 0 16px; }
-.app-ui .mn-btns { margin: -4px 0 16px; }
+.app-ui .mn-labels { margin: 0 0 16px; }
+.app-ui .mn-btns { margin: 0 0 16px; }
 .app-ui .mn-indent { margin: 8px 0 0 24px; }
 .app-ui .mn-days { display: flex; align-items: center; gap: 8px; }
 .app-ui .mn-pick { gap: 8px; }

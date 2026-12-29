@@ -14,8 +14,8 @@
   var M = function (id) { return D.member(id); };
   var nm = function (id) { return U.name(M(id)); };
   var rs = function (route, key, val) { return 'rs:' + route + ':' + key + ':' + val; };
-  function head(ctx, title, sub, action) {
-    return '<div class="ph' + (sub ? '' : ' c') + '"><div style="flex:1;min-width:0"><h1 class="t-page">' + esc(title) + '</h1>' + (sub ? '<div class="ph-sub">' + sub + '</div>' : '') + '</div>' + (action || '') + '</div>';
+  function head(ctx, title, sub, action, label) { // label: beside the name, on the title line
+    return '<div class="ph' + (sub ? '' : ' c') + '"><div style="flex:1;min-width:0"><h1 class="t-page">' + esc(title) + (label ? '<span class="ph-lbl">' + label + '</span>' : '') + '</h1>' + (sub ? '<div class="ph-sub">' + sub + '</div>' : '') + '</div>' + (action || '') + '</div>';
   }
   // A list page's primary action: green in the header on tablet and desktop; an icon button (icon given) or a full-width default button under the title on phones.
   function listAction(ctx, text, o) {
@@ -114,6 +114,8 @@
   function holderNames(p, many) { // over three: the first three, then how many more; the position's page lists everyone
     return many ? 'Ethan Nguyen, Grace Liu, Hannah Park and 27 more' : p[1].length > 3 ? p[1].slice(0, 3).map(nm).join(', ') + ' and ' + (p[1].length - 3) + ' more' : p[1].length ? andList(p[1].map(nm)) : 'No one this term';
   }
+  // The "Executive board" label shows only when the board's name doesn't say it (st.named: a board with another name).
+  function boardLabel(name) { return /executive\s+board/i.test(name) ? '' : U.lbl('', 'Executive board'); }
   function treeRow(level, o) {
     var line = level ? '<span class="gt-ln" style="left:' + (24 * level) + 'px"></span>' : '';
     if (o.empty) return line + '<div class="gt-row none" style="padding-left:' + (40 + 24 * level) + 'px">' + esc(o.empty) + '</div>';
@@ -136,7 +138,7 @@
     var all = GROUPS.concat(st.added ? [NEW_GROUP] : []), exec = GROUPS.filter(function (g) { return g.exec; })[0];
     if (st.noExec) return U.box({ title: 'Groups', counter: all.length, body: treeList(all.map(function (g) { return treeGroup(g, 0, { noLeaders: true }); })) });
     var rest = all.filter(function (g) { return !g.exec && (st.noLeaders || !g.led); });
-    var headLink = '<a href="#" class="gt-head" data-act="' + rs('group', 'id', exec.id) + '"><h2 class="t-section">' + esc(exec.name) + '</h2>' + U.lbl('', 'Executive board') + I('chevron-right', 16, 'chev') + '</a>';
+    var headLink = '<a href="#" class="gt-head" data-act="' + rs('group', 'id', exec.id) + '"><h2 class="t-section">' + esc(st.named || exec.name) + '</h2>' + boardLabel(st.named || exec.name) + I('chevron-right', 16, 'chev') + '</a>';
     return U.box({ head: headLink, cls: 'gt-exec', body: treeList(treePositions(exec, 0, st)) }) + (rest.length ? '<div style="margin-top:24px">' +
       U.box({ title: 'Groups nobody leads', counter: rest.length, body: (st.noLeaders ? '<p class="t-small muted gt-note">To show who leads a group, open it, choose Edit group, then Led by.</p>' : '') + treeList(rest.map(function (g) { return treeGroup(g, 0, st); })) }) + '</div>' : '');
   }
@@ -170,7 +172,8 @@
     return SCR.modal(ctx, { title: o.name ? 'Edit group' : 'New group', body: body, foot: foot(ctx, function (sz) { return U.btn(o.name ? 'Save changes' : 'Create group', { v: 'primary', size: sz, act: o.saveAct || 'toast:Saved.' }); }), stack: true });
   }
 
-  // A group's page. st.id, st.overlay: edit | exec | delete | new-position, st.execOn (form ticked)
+  // A group's page, laid out as Groups and positions is: its buttons on the title line, the boxes at full width, Delete last.
+  // st.id, st.overlay: edit | exec | delete | new-position, st.execOn (form ticked), st.named (the board under another name)
   S.pmGroup = function (ctx, st) {
     st = st || {};
     var g = GROUPS.filter(function (x) { return x.id === (st.id || 'exec'); })[0] || GROUPS[0], d = isD(ctx);
@@ -178,26 +181,17 @@
       return U.row({ title: esc(p[0]), meta: esc(p[1].length ? p[1].map(nm).join(', ') : 'No one this term'), right: p[2] ? U.lbl('', 'Next term') : '', link: true, act: rs('position', 'id', p[0]) });
     }).join('');
     var posBox = U.box({ title: 'Positions', counter: g.pos.length, body: rows || U.emptyRow('No positions yet.') });
-    var facts = U.box({ body: U.fact('users', holders(g) + ' holders in ' + TERM) });
     // Only while Messages is switched on: the group's own chat (DESIGN.md › Layout › Messages › The chapter's chats).
     if (ctx.msgs) posBox += '<div style="margin-top:16px">' + U.box({ title: 'Chat', body: st.chat === 'none' ? '<div class="row"><div class="row-main"><div class="row-meta">Make a chat for whoever is in this group. It keeps up as people join and leave.</div></div>' + U.btn('Make a chat', { size: d ? 'sm' : 'lg', act: 'toast:Chat created. Its people see it now.' }) + '</div>' : U.row({ title: esc(g.name), meta: holders(g) + ' people · Everyone can write', link: true, act: 'msg:perms' }) }) + '</div>';
     var p = ctx.size === 'phone';
-    // Phones have no facts box: the holders go in a line under the title (the Positions counter says how many).
     var lead = g.led ? GROUPS[0].pos.filter(function (x) { return x[0] === g.led; })[0] : null; // who leads it
-    var sub = (lead ? '<p class="t-small muted" style="margin-top:4px">Led by <a href="#" data-act="' + rs('position', 'id', lead[0]) + '"><b>' + esc(lead[0]) + '</b></a> · ' + (st.leadEmpty ? 'no one this term' : esc(andList(lead[1].map(nm)))) + '</p>' : '') + '<p class="t-small muted" style="margin-top:4px">' + (g.exec ? 'Holders of its positions this term are officers.' : 'Its positions don’t make anyone an officer.') + '</p>' +
-      (p ? '<p class="t-small muted">' + holders(g) + ' holders in ' + TERM + '</p>' : '');
-    var title = '<h1 class="t-page">' + esc(g.name) + '</h1>' + (g.exec ? '<div class="labels" style="margin-top:8px">' + U.lbl('', 'Executive board') + '</div>' : '') + sub;
-    var newPos = function (sz, cls) { return U.btn('New position', { v: 'primary', size: sz, cls: cls, full: d, act: rs('group', 'overlay', 'new-position') }); };
-    // Where Delete goes: last on the page on phones and tablets, last in the right column on desktop.
+    var sub = (lead ? '<div>Led by <a href="#" data-act="' + rs('position', 'id', lead[0]) + '"><b>' + esc(lead[0]) + '</b></a> · ' + (st.leadEmpty ? 'no one this term' : esc(andList(lead[1].map(nm)))) + '</div>' : '') + '<div>' + holders(g) + ' holders in ' + TERM + ' · ' + (g.exec ? 'Holders of its positions this term are officers.' : 'Its positions don’t make anyone an officer.') + '</div>';
+    var name = g.exec && st.named || g.name;
+    var newPos = listAction(ctx, 'New position', { icon: 'plus', act: rs('group', 'overlay', 'new-position') }).head;
+    var editG = U.btn('Edit group', { icon: 'pencil', size: 'lg', act: rs('group', 'overlay', 'edit') });
     var delG = g.exec ? '' : U.btn('Delete group…', { v: 'danger-outline', size: bsz(ctx), act: rs('group', 'overlay', 'delete') });
-    var body;
-    if (!p) {
-      body = '<div class="detail"><div>' + title + '<div style="margin-top:24px">' + posBox + '</div>' + (!d && delG ? '<div class="pm-del">' + delG + '</div>' : '') + '</div><div class="side">' + (d ? newPos('lg') : '') + facts +
-        '<div>' + U.btn('Edit group', { v: 'invisible', icon: 'pencil', size: d ? null : 'lg', act: rs('group', 'overlay', 'edit') }) + '</div>' + (d ? delG : '') + '</div></div>';
-    } else {
-      body = title + '<div class="btn-row" style="margin-top:16px">' + U.btn('Edit group', { icon: 'pencil', size: 'lg', act: rs('group', 'overlay', 'edit') }) + '</div>' +
-        '<div style="margin-top:16px">' + posBox + '</div>' + (delG ? '<div class="pm-del">' + delG + '</div>' : '');
-    }
+    var body = head(ctx, name, sub, p ? newPos : '<div class="btn-row">' + editG + newPos + '</div>', g.exec ? boardLabel(name) : '') +
+      (p ? '<div class="btn-row" style="margin-bottom:16px">' + editG + '</div>' : '') + posBox + (delG ? '<div class="pm-del">' + delG + '</div>' : '');
     var ov = '';
     if (st.overlay === 'new-position') ov = SCR.modal(ctx, { title: 'New position', body: U.field({ label: 'Name', hint: 'Such as Treasurer or Service Chair. HQ never reads anything into the name.', inp: { state: 'focus', ph: '' } }), foot: foot(ctx, function (sz) { return U.btn('Add position', { v: 'primary', size: sz, act: 'rs:position:id:Treasurer' }); }), stack: true });
     if (st.overlay === 'edit') ov = groupForm(ctx, { name: g.name, led: st.led || g.led, board: st.board, ledErr: st.ledErr, exec: g.exec || st.execOn, execAct: g.exec ? null : rs('group', 'execOn', !st.execOn), saveAct: st.led ? rs('group', 'overlay', 'lead') : g.exec || !st.execOn ? 'close-overlay' : rs('group', 'overlay', 'exec') });
@@ -213,7 +207,7 @@
     if (st.overlay === 'delete') ov = g.exec
       ? confirm(ctx, 'Delete ' + g.name + '?', 'This group is the executive board, so it can’t be deleted while it’s marked.', U.flash('info', 'Mark another group as the executive board first.'), function (sz) { return U.btn('Delete group', { v: 'danger', size: sz, disabled: true }); })
       : confirm(ctx, 'Delete ' + g.name + '?', 'Its ' + g.pos.length + ' positions go with it. Their holders lose what those positions give them now. Past terms’ records keep them.', U.box({ body: U.row({ title: g.pos.length + ' positions · ' + holders(g) + ' holders · 2 grants' }) + (g.led ? U.row({ title: 'Led by ' + g.led, meta: 'Priya Raman stops being part of it, and loses what it gives them now.' }) : '') + (ctx.msgs ? U.row({ title: 'Its chat', meta: 'Its people can read it for 30 more days, then it’s deleted.' }) : '') }), function (sz) { return U.btn('Delete group', { v: 'danger', size: sz, act: 'toast:Deleted ' + g.name + '.' }); });
-    return { nav: 'groups', back: 'Groups and positions', body: body, actionBar: d ? null : newPos('bar', 'grow'), overlay: ov, toast: st.toast };
+    return { nav: 'groups', back: 'Groups and positions', body: body, overlay: ov, toast: st.toast };
   };
 
   /* ================= Assign positions (decided 2026-12-06) ================= */
@@ -341,18 +335,16 @@
         return '<div class="row"><div class="row-main"><div class="row-title">' + esc(o[0]) + '</div><div class="row-meta">Set by Diego Flores, ' + o[3] + '</div></div><div class="pm-ov-r">' + U.lbl('', o[1], o[2]) + (admin ? U.btn('', { v: 'icon', icon: 'x', aria: 'Remove override: ' + o[0], size: bsz(ctx), act: 'toast:Override removed.' }) : '') + '</div></div>';
       }).join('') : U.emptyRow('No overrides.')) + (admin ? linkRow('Add an override', 'plus', rs('position', 'overlay', 'override')) : '') });
     var mg = st.moved ? GROUPS.filter(function (g) { return g.id === String(st.moved).split('>')[1]; })[0] : null; // just moved: its new group
-    var sub = mg && !mg.exec ? '<p class="t-small muted" style="margin-top:4px"><a href="#" data-act="' + rs('group', 'id', mg.id) + '">' + esc(mg.name) + '</a></p>' : '<p class="t-small muted" style="margin-top:4px">' + (admin ? '<a href="#" data-act="' + rs('group', 'id', 'exec') + '">Executive Board</a>' : 'Executive Board') + ' · makes its holders officers</p>';
+    var sub = mg && !mg.exec ? '<a href="#" data-act="' + rs('group', 'id', mg.id) + '">' + esc(mg.name) + '</a>' : (admin ? '<a href="#" data-act="' + rs('group', 'id', 'exec') + '">Executive Board</a>' : 'Executive Board') + ' · makes its holders officers';
     var p = ctx.size === 'phone';
-    var rename = function (inv) { return U.btn('Rename', { v: inv ? 'invisible' : null, size: d ? null : 'lg', icon: 'pencil', act: rs('position', 'overlay', 'rename') }); };
+    var rename = U.btn('Rename', { size: 'lg', icon: 'pencil', act: rs('position', 'overlay', 'rename') });
     // Move to another group (Kingsley, 2026-12-09): Moving a position, below Rename.
-    var move = function (inv) { return U.btn('Move to another group', { v: inv ? 'invisible' : null, size: d ? null : 'lg', icon: 'folder-input', act: 'rsm:position:overlay=move|mvp=exec:Treasurer|mvto=' }); };
-    // Where Delete goes: last on the page on phones and tablets, last in the right column on desktop.
+    var move = U.btn('Move to another group', { size: 'lg', icon: 'folder-input', act: 'rsm:position:overlay=move|mvp=exec:Treasurer|mvto=' });
     var delP = admin ? U.btn('Delete position…', { v: 'danger-outline', size: bsz(ctx), act: rs('position', 'overlay', 'delete') }) : '';
-    var boxes = '<div class="stack" style="margin-top:' + (p ? 16 : 24) + 'px">' + now + nextBox + hoBox + acctBox + permBox + '</div>';
-    // No facts box: the holders' boxes have their own counts. A holder has no actions, so no right column either.
-    var body = !p
-      ? '<div' + (admin ? ' class="detail"' : '') + '><div><h1 class="t-page">' + name + '</h1>' + sub + boxes + (!d && delP ? '<div class="pm-del">' + delP + '</div>' : '') + '</div>' + (admin ? '<div class="side"><div>' + rename(true) + move(true) + '</div>' + (d ? delP : '') + '</div>' : '') + '</div>'
-      : '<h1 class="t-page">' + name + '</h1>' + sub + (admin ? '<div class="btn-row" style="margin-top:16px">' + rename(false) + move(false) + '</div>' : '') + boxes + (delP ? '<div class="pm-del">' + delP + '</div>' : '');
+    var boxes = '<div class="stack">' + now + nextBox + hoBox + acctBox + permBox + '</div>';
+    // No right column: the holders' boxes have their own counts, so the buttons go on the title line, as on a group's page. A holder has none.
+    var acts = admin ? '<div class="btn-row"' + (p ? ' style="margin-bottom:16px"' : '') + '>' + rename + move + '</div>' : '';
+    var body = head(ctx, name, sub, p ? '' : acts) + (p ? acts : '') + boxes + (delP ? '<div class="pm-del">' + delP + '</div>' : '');
     return { nav: admin ? 'groups' : null, back: !admin ? 'Your profile' : mg ? mg.name : 'Executive Board', body: body, overlay: st.overlay === 'move' ? moveDialog(ctx, st, 'position') : positionOverlay(ctx, st), toast: movedToast(st, 'position') || st.toast };
   };
   function positionOverlay(ctx, st) {
