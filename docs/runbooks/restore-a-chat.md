@@ -6,7 +6,12 @@ Puts one damaged chat back as it was at a time in the last 30 days. Every other 
 - **How long:** a few minutes, or more than a day for a very big chat ("Look" says so). The chat is closed to everyone meanwhile.
 - **What runs:** `.github/workflows/messages-restore.yml`, which runs `scripts/messages/restore-chat.ts`.
 
-**Not tried on Cloudflare yet.** Nothing was online when this was written. Do "The first try" below before private messages are turned on, and write the result here.
+**Tried on Cloudflare on December 29, 2026, on the previews' copy.** Opening a chat again after a restore hasn't been tried there yet.
+
+- **It works on the free plan.** Cloudflare gave its copy from 16 minutes before the damage.
+- **Look** ([run](https://github.com/aposdsu/headquarters/actions/runs/52635177381)): 300 messages in the copy, 297 there, 3 to bring back, about 6 rows to write.
+- **Restore** ([run](https://github.com/aposdsu/headquarters/actions/runs/52635574943)): brought back 3 and mended none. Counted in Data Studio afterwards: all 300, numbers 1 to 300.
+- **The chat stayed closed for good.** Its preview's database was already gone, and only that preview could have opened it. "The first try" now says how to avoid that.
 
 ## Before the first run
 
@@ -14,9 +19,14 @@ GitHub needs the environment `messages-restore`: see `docs/setup-accounts.md`, s
 
 ## The first try, on the previews' copy
 
-Cloudflare's pages don't say whether a copy from an earlier time works on the free plan. This finds out, and changes nothing:
+Cloudflare's pages don't say whether a copy from an earlier time works on the free plan. This finds out, and changes nothing.
 
-1. On a preview, start a chat and send a few messages. Wait 10 minutes.
+To try a whole restore afterwards, the chat has to be one that can be opened again:
+
+- **Use a preview of a pull request that's still open,** and finish before it merges. Each preview has a database of its own. Building that preview again wipes it, and once the pull request is closed, the next preview built for any other one deletes it.
+- **Use a group chat.** The chat is opened by changing its name, and a chat between two people has none.
+
+1. On that preview, start a group chat and send a few messages. Wait 10 minutes.
 2. Copy the chat's ID: it's the last part of the address when the chat is open.
 3. Run this, with that ID and a time after the messages were sent:
 
@@ -58,7 +68,7 @@ For previews, use `copy=previews` and add the preview's address, such as `-f hq=
 
 The chat is open again when the run is green and ends with "It's open again." HQ's audit log then has "Restored a chat to 9:00 AM on Mar 14". It works the same with the `messages` switch off.
 
-**A preview that GitHub can't open** (Vercel asks for a sign-in): use `-f hq=none`. The run ends with the chat still closed. Then change the chat's name on that preview. HQ sends the chat's state with the change, and that opens it. Messages has to be on for someone there.
+**A preview that GitHub can't open** (Vercel asks for a sign-in): use `-f hq=none`. The run ends with the chat still closed. Then change the chat's name on that preview. HQ sends the chat's state with the change, and that opens it. Messages has to be on for someone there. It has to be the same preview, with its database still there ("The first try" says when it's deleted).
 
 **A chat that needs more than a day:** the run stops, red, and says when restores may go on: midnight UTC, which is 4:00 PM in San Diego in winter and 5:00 PM in summer. Nothing goes on by itself. After that, start the same run again with the same time.
 
