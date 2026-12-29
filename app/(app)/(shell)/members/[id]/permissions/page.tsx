@@ -58,7 +58,7 @@ export default async function MemberPermissionsPage({
     if (s.kind === "role") {
       return {
         icon: s.holder.kind,
-        text: `${s.roleName} · ${grantLine(s.holder, s.termName)}`,
+        text: `${s.roleName} · ${grantLine(s.holder, s.termName, s.leads)}`,
       };
     }
     const day = formatChapterTime(s.setAt, timeZone, "MMM d");

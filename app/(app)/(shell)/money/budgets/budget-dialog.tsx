@@ -305,6 +305,11 @@ export function BudgetDialog({
                 <CheckboxRow
                   checked={f.holdersCanSee}
                   onCheckedChange={(holdersCanSee) => set({ holdersCanSee })}
+                  detail={
+                    kind === "group"
+                      ? "Whoever leads the group, and whoever holds a chair position in it."
+                      : undefined
+                  }
                 >
                   {holderLabel}
                 </CheckboxRow>

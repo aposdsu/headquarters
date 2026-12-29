@@ -1,13 +1,13 @@
-import { ChevronRight, Network } from "lucide-react";
+import { Network } from "lucide-react";
 import Link from "next/link";
 import { Banner } from "@/components/ui/banner";
 import { Flash } from "@/components/ui/flash";
-import { StatusLabel } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
-import { listGroups, officerIds } from "@/server/groups";
+import { leaderChoices, lostLeaders } from "@/server/group-form";
+import { leading, listGroups, officerIds } from "@/server/groups";
 import { loadMemberNames } from "@/server/members/name";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
@@ -16,9 +16,11 @@ import { Page } from "../../_shell/page-frame";
 import { NoPermission } from "../settings/frame";
 import { AssignButton, NewGroupButton } from "./list-buttons";
 import { plural } from "./parts";
+import { GroupTree } from "./tree";
 
-// Groups and positions: every group, the executive board first, with how
-// many positions and holders each has this term.
+// Groups and positions: the executive board, the groups each of its positions
+// leads with their positions and this term's holders, then the groups nobody
+// leads.
 export const instant = false;
 
 export default async function GroupsPage() {
@@ -37,7 +39,15 @@ export default async function GroupsPage() {
     listGroups(db, term?.id ?? null),
     term ? officerIds(db, term.id) : [],
   ]);
-  const officerNames = [...(await loadMemberNames(db, officers)).values()]
+  // Everyone the page names: the officers, and each position's holders.
+  const names = await loadMemberNames(db, [
+    ...new Set([
+      ...officers,
+      ...groups.flatMap((g) => g.positions.flatMap((p) => p.holderIds)),
+    ]),
+  ]);
+  const officerNames = officers
+    .flatMap((id) => names.get(id) ?? [])
     .map((m) => m.name)
     .sort();
   const empty = term
@@ -46,7 +56,20 @@ export default async function GroupsPage() {
       )
     : [];
   const board = groups.find((g) => g.isExecutiveBoard);
-  const newGroup = <NewGroupButton officers={officerNames} />;
+  const members = await leading(db);
+  const change = {
+    stop: officerNames,
+    start: [],
+    lost: await lostLeaders(db, groups, members, null),
+  };
+  const leaders = await leaderChoices(
+    db,
+    groups,
+    members,
+    term?.id ?? null,
+    null,
+  );
+  const newGroup = <NewGroupButton change={change} leaders={leaders} />;
 
   return (
     <Page
@@ -100,40 +123,10 @@ export default async function GroupsPage() {
             Make a group for each part of the chapter, such as the Executive
             Board or a committee.
           </p>
-          <NewGroupButton officers={officerNames} variant="default" />
+          <NewGroupButton change={change} leaders={leaders} variant="default" />
         </div>
       ) : (
-        <ul className="overflow-hidden rounded-md border border-border-default bg-canvas">
-          {groups.map((g) => {
-            const holders = new Set(g.positions.flatMap((p) => p.holderIds));
-            return (
-              <li
-                key={g.id}
-                className="border-t border-border-muted first:border-0"
-              >
-                <Link
-                  href={`/groups/${g.id}`}
-                  prefetch={false}
-                  className="flex min-h-14 items-center gap-2 px-4 py-2 focus-inside hover:bg-control-hover"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center gap-2">
-                      <span className={TYPE.itemTitle}>{g.name}</span>
-                      {g.isExecutiveBoard && (
-                        <StatusLabel>Executive board</StatusLabel>
-                      )}
-                    </span>
-                    <span className={cn("block text-fg-muted", TYPE.small)}>
-                      {plural(g.positions.length, "position")} ·{" "}
-                      {plural(holders.size, "holder")}
-                    </span>
-                  </span>
-                  <ChevronRight aria-hidden className="size-4 text-fg-muted" />
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+        <GroupTree groups={groups} names={names} />
       )}
     </Page>
   );

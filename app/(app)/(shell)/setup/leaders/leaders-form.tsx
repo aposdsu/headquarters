@@ -7,10 +7,14 @@ import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useRefusedSave, type Refusal } from "@/components/refused-save";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { focusField } from "@/lib/focus-field";
 import { noAnswer, within15s } from "@/lib/utils";
 import { useOnLeave } from "@/lib/use-on-leave";
+import { boardRows, type BoardChange } from "../../groups/board-rows";
+import { Affected } from "../../groups/parts";
 import { FormButtons } from "../../members/form-buttons";
 import { choose } from "../actions";
 import {
@@ -27,9 +31,12 @@ export const LeadersForm = startsAfresh(OpenLeadersForm);
 function OpenLeadersForm({
   groups,
   finished,
+  changes,
   ...saved
 }: {
   groups: PositionGroup[];
+  /** By group, what making it the executive board takes from groups' leaders. */
+  changes: Record<string, BoardChange>;
   /** Setup is finished, so a change to who sees every budget is asked first. */
   finished: boolean;
   groupId: string;
@@ -88,6 +95,8 @@ function OpenLeadersForm({
   }
 
   const access = useBudgetAccessConfirm(write, refused);
+  const [asking, setAsking] = useState(false);
+  const change = changes[groupId];
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -102,6 +111,15 @@ function OpenLeadersForm({
       focusField(first);
       return;
     }
+    if (change) {
+      setAsking(true);
+      return;
+    }
+    await proceed();
+  }
+
+  async function proceed() {
+    setAsking(false);
     setSaving(true);
     clear();
     keep();
@@ -120,6 +138,8 @@ function OpenLeadersForm({
       failed(error);
     }
   }
+
+  const chosenName = groups.find((g) => g.id === groupId)?.name ?? "";
 
   return (
     <form noValidate onSubmit={save} className="pb-24 lg:pb-0">
@@ -163,6 +183,26 @@ function OpenLeadersForm({
         onCancel={() => leaving.go("/setup")}
       />
       {access.dialog}
+      <Dialog open={asking} onOpenChange={setAsking}>
+        {asking && change && (
+          <DialogContent
+            title={`Make ${chosenName} the executive board?`}
+            // Closing here keeps what was chosen.
+            changed={false}
+            description="Officers are whoever holds an executive board position this term."
+            footer={
+              <>
+                <Button onClick={() => setAsking(false)}>Cancel</Button>
+                <Button variant="primary" onClick={() => void proceed()}>
+                  Make it the executive board
+                </Button>
+              </>
+            }
+          >
+            <Affected rows={boardRows(change, chosenName)} />
+          </DialogContent>
+        )}
+      </Dialog>
     </form>
   );
 }

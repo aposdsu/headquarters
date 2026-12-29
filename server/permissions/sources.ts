@@ -18,7 +18,14 @@ import { allIn } from "../in-turn.ts";
 /** A source with everything its line names. */
 export type NamedSource =
   | { kind: "admin" }
-  | { kind: "role"; roleName: string; termName: string; holder: Holder }
+  | {
+      kind: "role";
+      roleName: string;
+      termName: string;
+      holder: Holder;
+      /** A group's role, reaching them as whoever leads the group. */
+      leads?: true;
+    }
   | {
       kind: "override";
       positionName: string;
@@ -153,6 +160,7 @@ export async function loadPermissionSources(db: Database, memberId: string) {
         roleName: s.roleName,
         termName: termOf.get(s.termId)!.name,
         holder,
+        ...(s.leads && { leads: true }),
       },
     ];
   }

@@ -36,8 +36,14 @@ async function run<T>(
   return result;
 }
 
-export const newGroup = async (input: unknown) => run(createGroup, input);
-export const saveGroup = async (input: unknown) => run(updateGroup, input);
+export const newGroup = async (
+  input: unknown,
+  checked: CheckedAddress[] = [],
+) => run(createGroup, input, askAbout(checked));
+export const saveGroup = async (
+  input: unknown,
+  checked: CheckedAddress[] = [],
+) => run(updateGroup, input, askAbout(checked));
 export const removeGroup = async (input: unknown) => run(deleteGroup, input);
 export const newPosition = async (input: unknown) => run(createPosition, input);
 export const renameOnePosition = async (input: unknown) =>
