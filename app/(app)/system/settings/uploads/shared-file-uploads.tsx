@@ -41,8 +41,7 @@ export function SharedFileUploads({
         );
       }
     } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Google's file picker didn't open. Try again.");
+      toast.error("Couldn't open Google Drive. Try again.");
     } finally {
       setBusy(false);
     }

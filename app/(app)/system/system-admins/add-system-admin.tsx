@@ -14,10 +14,6 @@ import { ConfirmItsYou, TOO_MANY_CODES } from "./confirm-its-you";
 import { SendSetupLink } from "./send-setup-link";
 
 const FAILED = "Couldn't add them. Try again.";
-const SIGNED_OUT = "You've been signed out. Sign in again to continue.";
-// Placeholder copy, for the Designer Agent to word.
-const WHY_ADDING =
-  "Adding a system admin needs a code from your authenticator app first.";
 
 /**
  * "Add a system admin": the page's main button, its dialog (a sheet on
@@ -58,12 +54,10 @@ export function AddSystemAdmin() {
       input.current?.focus();
       return;
     }
+    // Signed out, the page's own dialog says so and brings them back here.
+    if (result && !result.ok && result.error === "not-signed-in") return;
     // The dialog stays open with what was typed.
-    toast.error(
-      result && !result.ok && result.error === "not-signed-in"
-        ? SIGNED_OUT
-        : FAILED,
-    );
+    toast.error(FAILED);
   }
 
   return (
@@ -128,7 +122,6 @@ export function AddSystemAdmin() {
       </Dialog>
       {asking && (
         <ConfirmItsYou
-          why={WHY_ADDING}
           onConfirmed={() => {
             setAsking(false);
             void submit();
