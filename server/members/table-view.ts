@@ -1,6 +1,8 @@
 // The officer table's columns, filters, sorting and edits. Plain functions
 // with no server imports: the table runs them in the browser.
 
+import { formatPhone, phoneMatches } from "../../lib/phone.ts";
+
 export type ColumnType =
   "text" | "email" | "choice" | "positions" | "date" | "birthday" | "instant";
 
@@ -253,10 +255,13 @@ function matchesRow(
     const has =
       c.type === "positions"
         ? m.positionIds.includes(value)
-        : raw.toLowerCase() === value.toLowerCase();
+        : c.id === "phone"
+          ? formatPhone(raw) === formatPhone(value)
+          : raw.toLowerCase() === value.toLowerCase();
     return has === (condition === "is");
   }
   if (condition === "contains") {
+    if (c.id === "phone" && phoneMatches(raw, value)) return true;
     return shownValue(m, c).toLowerCase().includes(value.toLowerCase());
   }
   if (!raw) return false;
@@ -289,6 +294,7 @@ export function matches(
   const words = search.trim().toLowerCase();
   if (
     words &&
+    !(m.values.phone && phoneMatches(m.values.phone, words)) &&
     ![m.name, m.values.email, m.values.phone].some((v) =>
       v?.toLowerCase().includes(words),
     )

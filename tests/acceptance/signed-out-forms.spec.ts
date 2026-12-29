@@ -82,7 +82,7 @@ function profileValues() {
   return {
     preferred: `Kept${t}`,
     pronouns: `ze-${t}`,
-    phone: `415 555 ${String(Math.floor(Math.random() * 10_000)).padStart(4, "0")}`,
+    phone: `+1 (415) 555-${String(Math.floor(Math.random() * 10_000)).padStart(4, "0")}`,
   };
 }
 

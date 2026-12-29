@@ -220,8 +220,8 @@
   var fav = function (size) { return '<svg viewBox="0 0 16 16" width="' + size + '" height="' + size + '" shape-rendering="crispEdges" aria-hidden="true"><rect width="16" height="16" rx="3" fill="#003087" shape-rendering="geometricPrecision"/><text x="8" y="8.5" text-anchor="middle" dominant-baseline="central" fill="#FFFFFF" font-family="' + FONT + '" font-weight="700" font-size="15" shape-rendering="geometricPrecision">' + LETTER() + '</text></svg>'; };
   function logo(size, o) { // placeholder uploaded logo: a ring and a building, not any chapter's real logo
     o = o || {};
-    var c = o.color || '#003087', k = o.k || 0.7;
-    return '<svg viewBox="0 0 512 512" width="' + size + '" height="' + size + '" aria-hidden="true">' + (o.bg === null ? '' : '<rect width="512" height="512" rx="' + (o.r || 0) * 512 + '" fill="#FFFFFF"/>') +
+    var c = o.color || '#FFFFFF', k = o.k || 0.7;
+    return '<svg viewBox="0 0 512 512" width="' + size + '" height="' + size + '" aria-hidden="true">' + (o.bg === null ? '' : '<rect width="512" height="512" rx="' + (o.r || 0) * 512 + '" fill="' + (o.bg || '#003087') + '"/>') +
       '<g transform="translate(256 256) scale(' + k + ') translate(-256 -256)" fill="none" stroke="' + c + '"><circle cx="256" cy="256" r="232" stroke-width="28"/><circle cx="256" cy="256" r="196" stroke-width="6"/>' +
       '<g transform="translate(136 128) scale(10)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="3" x2="21" y1="22" y2="22"/><line x1="6" x2="6" y1="18" y2="11"/><line x1="10" x2="10" y1="18" y2="11"/><line x1="14" x2="14" y1="18" y2="11"/><line x1="18" x2="18" y1="18" y2="11"/><polygon points="12 2 20 7 4 7"/></g></g></svg>';
   }
@@ -238,7 +238,7 @@
       '<div class="ai-home d">' + [0, 1, 2, 3, 4].map(function () { return '<i></i>'; }).join('') + '<span>' + icon(56) + '<b>APO App</b></span>' + [0, 1].map(function () { return '<i></i>'; }).join('') + '</div>' +
       '<div class="ai-tabs"><div class="ai-tab l">' + fav(16) + 'Family tree · APO App</div><div class="ai-tab d">' + fav(16) + 'Family tree · APO App</div></div>' +
       '<div class="ai-splash">' + icon(96, { r: 0.2 }) + '<b>APO App</b><small>Opening screen (Android)</small></div></div>' +
-      '<h2 class="doc-h2">With an uploaded logo (placeholder logo)</h2><p class="doc-p">The logo sits on white, never stretched or recolored: 70% of the square for “any” and Apple, 56% for maskable, 86% at 48px and under. The monochrome icon is the logo’s shape in white; a logo with no transparent background falls back to the letter.</p><div class="ai-row">' +
+      '<h2 class="doc-h2">With an uploaded logo (placeholder logo)</h2><p class="doc-p">The logo sits on the chapter color, never stretched or recolored: 70% of the square for “any” and Apple, 56% for maskable, 86% at 48px and under. The monochrome icon is the logo’s shape in white; a logo with no transparent background falls back to the letter.</p><div class="ai-row">' +
       cell('<span class="ai-safe dk">' + logo(192, { k: 0.56 }) + '</span>', 'Maskable') + cell('<span class="ai-check">' + logo(192, { r: 0.2 }) + '</span>', '“Any”') + cell('<span class="ai-mono">' + logo(192, { bg: null, k: 0.56, color: '#FFFFFF' }) + '</span>', 'Monochrome') +
       cell(logo(48, { k: 0.86, r: 6 / 28 }), '48') + cell(logo(28, { k: 0.86, r: 6 / 28 }), '28') + '</div></div>';
   }

@@ -1,3 +1,4 @@
+import { formatPhone } from "../lib/phone.ts";
 import { and, asc, count, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { reachesMember, type Reacher } from "./audience.ts";
 import type { Database } from "./db/index.ts";
@@ -223,7 +224,7 @@ export async function loadShownFields(
   const onMember: Record<string, string | null> = {
     name: memberName(member),
     pronouns: member.pronouns,
-    phone: member.phone,
+    phone: formatPhone(member.phone),
     email: member.email,
     birthday:
       member.birthdayMonth && member.birthdayDay

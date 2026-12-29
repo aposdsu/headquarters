@@ -1,5 +1,5 @@
 import { deflateSync } from "node:zlib";
-import type { Page, TestInfo } from "@playwright/test";
+import type { Locator, Page, TestInfo } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { checkAccessibility, expect, test } from "../support/test";
@@ -26,7 +26,11 @@ import { asSystemAdmin } from "./system-page-helpers";
 //   when there is no logo; the name is shown whole.
 // - Icons are found through the manifest and the page's links, as in
 //   the installable app's tests do. The maskable 512 icon is full bleed, so its
-//   corner is the chapter color (the letter mark) or white (a logo).
+//   corner is the chapter color, with the letter mark or a logo.
+// - A logo is a transparent PNG, and the chapter color is behind it wherever it
+//   is behind the letter. White there would leave a chapter's logo ringed in
+//   white and the color field doing nothing. The monochrome icon stays
+//   transparent around its letter.
 // - The audit log's actor kind for the system admin is "system-admin".
 //
 // Chapter-wide settings: every test holds the exclusive lock, and puts the
@@ -37,6 +41,8 @@ test.use({ actionTimeout: 10_000 });
 
 const PAGE = "/system/settings/name-and-logo";
 const GENERAL = "/settings/chapter/general";
+const BLUE = "#0033ab";
+const GOLD = "#f7b512";
 const SAVED = "Saved. The menu and browser tab show it now.";
 const LEAVE_TITLE = "Leave without saving?";
 
@@ -95,8 +101,15 @@ function chunk(type: string, data: Buffer) {
   tail.writeUInt32BE((c ^ 0xffffffff) >>> 0);
   return Buffer.concat([head, body, tail]);
 }
-/** A valid, fully transparent PNG. */
-function transparentPng(size: number) {
+/** A valid PNG: fully transparent, or with its middle half painted this color. */
+function transparentPng(size: number, middle?: string) {
+  const pixels = Buffer.alloc((size * 4 + 1) * size);
+  if (middle) {
+    const rgba = Buffer.from(`${middle.slice(1)}ff`, "hex");
+    for (let y = size / 4; y < (size * 3) / 4; y++)
+      for (let x = size / 4; x < (size * 3) / 4; x++)
+        rgba.copy(pixels, y * (size * 4 + 1) + 1 + x * 4);
+  }
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(size, 0);
   ihdr.writeUInt32BE(size, 4);
@@ -104,7 +117,7 @@ function transparentPng(size: number) {
   return Buffer.concat([
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
     chunk("IHDR", ihdr),
-    chunk("IDAT", deflateSync(Buffer.alloc((size * 4 + 1) * size))),
+    chunk("IDAT", deflateSync(pixels)),
     chunk("IEND", Buffer.alloc(0)),
   ]);
 }
@@ -127,7 +140,7 @@ async function saveAndSeeToast(page: Page) {
   await expect(page.getByText(SAVED)).toBeVisible();
 }
 
-async function chooseLogo(page: Page) {
+async function chooseLogo(page: Page, middle?: string) {
   const chooser = page.waitForEvent("filechooser");
   await click(page.getByRole("button", { name: "Upload logo" }));
   await (
@@ -135,7 +148,7 @@ async function chooseLogo(page: Page) {
   ).setFiles({
     name: "logo.png",
     mimeType: "image/png",
-    buffer: transparentPng(512),
+    buffer: transparentPng(512, middle),
   });
   await expect(page.getByRole("button", { name: "Remove logo" })).toBeVisible();
 }
@@ -216,6 +229,114 @@ async function lookAt(page: Page, url: string) {
     }
     return { corner, different, size: bitmap.width };
   }, bytes);
+}
+
+/**
+ * The colors of a picture at these points, each given as a fraction of its width
+ * and height, as "#rrggbb", or "clear" where nothing is painted.
+ */
+function colorsAt(page: Page, picture: Buffer, points: [number, number][]) {
+  return page.evaluate(
+    async ({ b64, points }) => {
+      const raw = atob(b64);
+      const bitmap = await createImageBitmap(
+        new Blob([Uint8Array.from(raw, (c) => c.charCodeAt(0))], {
+          type: "image/png",
+        }),
+      );
+      const canvas = document.createElement("canvas");
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(bitmap, 0, 0);
+      return points.map(([x, y]) => {
+        const [r, g, b, a] = ctx.getImageData(
+          Math.floor(x * bitmap.width),
+          Math.floor(y * bitmap.height),
+          1,
+          1,
+        ).data;
+        return a === 0
+          ? "clear"
+          : "#" +
+              [r, g, b].map((v) => v!.toString(16).padStart(2, "0")).join("");
+      });
+    },
+    { b64: picture.toString("base64"), points },
+  );
+}
+
+async function fileAt(page: Page, url: string) {
+  const res = await page.request.get(url);
+  expect(res.ok(), `${url} loads`).toBe(true);
+  return res.body();
+}
+
+/** The address of every full-color icon the app offers, by what it is. */
+async function fullColorIcons(page: Page) {
+  await page.goto("/sign-in");
+  const manifest = await manifestOf(page);
+  const found: Record<string, string> = {};
+  for (const i of manifest.icons) {
+    const purpose = i.purpose ?? "any";
+    if (purpose !== "monochrome") found[`${purpose} ${i.sizes}`] = i.src;
+  }
+  for (const [what, selector] of [
+    ["Apple touch icon", 'link[rel="apple-touch-icon"]'],
+    ["32px favicon", 'link[rel~="icon"][sizes="32x32"]'],
+    ["16px favicon", 'link[rel~="icon"][sizes="16x16"]'],
+  ] as const)
+    found[what] = (await page.locator(selector).first().getAttribute("href"))!;
+  found["sign-in page mark"] = (await page
+    .locator(".logo-mark img")
+    .first()
+    .getAttribute("src"))!;
+  expect(Object.keys(found)).toHaveLength(8);
+  return Object.entries(found).map(
+    ([what, src]) => [what, new URL(src, page.url()).href] as const,
+  );
+}
+
+/**
+ * What a person sees of a logo on screen: the color around its painted middle
+ * (and in the frame around it, where the frame is bigger than the picture) and
+ * the color of the middle itself.
+ */
+async function logoAsSeen(page: Page, img: Locator) {
+  const frame = img.locator("..");
+  await frame.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const [outer, inner] = [await frame.boundingBox(), await img.boundingBox()];
+  const points: [number, number][] = [
+    [0.5, 0.5],
+    [0.5, 0.17],
+  ];
+  // A few pixels in from the frame's edge, clear of its thin outline.
+  if (outer!.width - inner!.width >= 6) points.push([0.5, 2.5 / outer!.height]);
+  const [middle, ...around] = await colorsAt(
+    page,
+    await frame.screenshot({ scale: "css", animations: "disabled" }),
+    points,
+  );
+  return { middle, around: [...new Set(around)].join(" ") };
+}
+
+/** Every logo picture in these places shows its own mark with this color around it. */
+async function expectLogosOn(
+  page: Page,
+  places: { where: Locator; pictures: number }[],
+  color: string,
+) {
+  for (const { where, pictures } of places) {
+    const imgs = where.locator("img");
+    await expect(imgs).toHaveCount(pictures);
+    for (let n = 0; n < pictures; n++)
+      await expect
+        .poll(() => logoAsSeen(page, imgs.nth(n)), {
+          message: `logo picture ${n + 1} of ${pictures} on ${color}`,
+          timeout: 10_000,
+        })
+        .toEqual({ middle: GOLD, around: color });
+  }
 }
 
 /** Opens the sign-in page until it shows this name, as the pages made in advance are made again after a save. */
@@ -504,22 +625,66 @@ test("Confirm changing the color makes the icons again under new addresses, in t
   });
 });
 
-test("Confirm an uploaded logo replaces the letter in the icons on a white background, and removing it brings the letter mark back", async ({
+test("Confirm an uploaded transparent logo sits on the chapter color, never white, in the menu, every icon and the opening screen, and removing it brings the letter mark back", async ({
+  context,
   page,
 }, testInfo) => {
   await asSystemAdmin(page, async () => {
     await openPage(page);
-    await colorField(page).fill("#aa3311");
-    await chooseLogo(page);
+    await colorField(page).fill(BLUE);
+    await chooseLogo(page, GOLD);
     await saveAndSeeToast(page);
     await expect(async () => {
-      expect((await iconAfterSave(page)).corner).toBe("#ffffff");
+      expect((await iconAfterSave(page)).corner).toBe(BLUE);
     }).toPass({ timeout: 60_000 });
-    expect((await manifestOf(page)).background_color.toLowerCase()).toBe(
-      "#ffffff",
-    );
+    expect((await manifestOf(page)).background_color.toLowerCase()).toBe(BLUE);
     await expect(page.getByText("HQ", { exact: true })).toHaveCount(0);
 
+    for (const [what, url] of await fullColorIcons(page)) {
+      // The top and left edges, the clear space around the logo, and the logo.
+      const [top, left, around, middle] = await colorsAt(
+        page,
+        await fileAt(page, url),
+        [
+          [0.5, 0],
+          [0, 0.5],
+          [0.5, 0.2],
+          [0.5, 0.5],
+        ],
+      );
+      expect
+        .soft({ top, left, around, middle }, what)
+        .toEqual({ top: BLUE, left: BLUE, around: BLUE, middle: GOLD });
+    }
+
+    const monochrome = (await manifestOf(page)).icons.find(
+      (i) => i.purpose === "monochrome",
+    )!;
+    expect(
+      await colorsAt(
+        page,
+        await fileAt(page, new URL(monochrome.src, page.url()).href),
+        [[0, 0]],
+      ),
+      "the monochrome icon keeps a transparent background",
+    ).toEqual(["clear"]);
+
+    // The mark in the menu a member sees.
+    await signIn(context, SEEDED.admin);
+    await page.goto("/");
+    if (isPhone(page))
+      await click(page.getByRole("button", { name: "Open menu" }));
+    // On a phone the open drawer covers the app bar's mark, so read its own.
+    const menu = isPhone(page) ? page.getByRole("dialog") : page;
+    const mark = menu.locator(".logo-mark img").filter({ visible: true });
+    await expect(mark.first()).toBeVisible();
+    await expect
+      .poll(() => logoAsSeen(page, mark.first()))
+      .toEqual({ middle: GOLD, around: BLUE });
+    await shot(page, testInfo, "logo-on-chapter-color-menu");
+
+    await page.goto("/sign-in");
+    const withLogo = (await manifestOf(page)).icons.map((i) => i.src);
     await page.goto(PAGE);
     await expect(
       page.getByRole("button", { name: "Remove logo" }),
@@ -527,10 +692,68 @@ test("Confirm an uploaded logo replaces the letter in the icons on a white backg
     await removeLogoIfAny(page);
     await saveAndSeeToast(page);
     await expect(async () => {
-      expect((await iconAfterSave(page)).corner).toBe("#aa3311");
+      const icon = await iconAfterSave(page);
+      expect(icon.corner).toBe(BLUE);
+      expect(icon.different, "the letter is drawn").toBeGreaterThan(50);
+      // Only the logo changed, and phones fetch an icon again only when its
+      // address is new.
+      for (const { src } of (await manifestOf(page)).icons)
+        expect(withLogo).not.toContain(src);
     }).toPass({ timeout: 60_000 });
     await shot(page, testInfo, "logo-removed-letter-mark");
   });
+});
+
+test("Confirm both previews and the logo thumbnail show the chosen logo on the color as it is typed, before anything is saved", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "the colors are the same at every width");
+  await asSystemAdmin(page, async () => {
+    await openPage(page);
+    await chooseLogo(page, GOLD);
+    const places = [
+      // In each of light and dark: the menu, the app icon and the browser tab.
+      {
+        where: page.getByRole("region", { name: "Preview, before you save" }),
+        pictures: 6,
+      },
+      {
+        where: page.getByRole("group", { name: "Logo", exact: true }),
+        pictures: 1,
+      },
+    ];
+    for (const color of [BLUE, "#aa3311"]) {
+      await colorField(page).fill(color);
+      await expectLogosOn(page, places, color);
+    }
+    await shot(page, testInfo, "logo-preview-on-color");
+  });
+});
+
+test("Confirm the General settings' logo thumbnail and preview show the chosen logo on the chapter color as it is typed, before anything is saved", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "the colors are the same at every width");
+  await signIn(context, SEEDED.admin);
+  await page.goto(GENERAL);
+  await chooseLogo(page, GOLD);
+  const places = [
+    {
+      where: page.getByRole("group", { name: "Logo", exact: true }),
+      pictures: 1,
+    },
+    // The preview strip: the box holding the word "Preview".
+    {
+      where: page.getByText("Preview", { exact: true }).locator(".."),
+      pictures: 1,
+    },
+  ];
+  for (const color of [BLUE, "#aa3311"]) {
+    await colorField(page).fill(color);
+    await expectLogosOn(page, places, color);
+  }
+  await shot(page, testInfo, "general-logo-preview-on-color");
 });
 
 test("Confirm the page works on a copy with no members, since the system admin is not a member", async ({

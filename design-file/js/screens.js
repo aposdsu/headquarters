@@ -145,7 +145,7 @@ window.SCR = (function () {
   }
   function fullSidebar(ctx, p) {
     var cur = navKey(p.nav), open = ctx.acctOpen && !ctx.navMini;
-    var h = '<aside class="sidebar" aria-label="Main"><div class="sb-top"><a class="sb-home" href="#" data-go="' + (p.sys ? (p.sysHome || 'system') : 'home') + '">' + (p.mark ? p.mark(32) : U.mark(32)) + '<span class="appname">' + esc(p.appName || D.chapter.app) + '</span></a>' +
+    var h = '<aside class="sidebar" aria-label="Main"><div class="sb-top"><a class="sb-home" href="#" data-go="' + (p.sys ? (p.sysHome || 'system') : 'home') + '" aria-label="' + esc((p.appName || D.chapter.app) + ', home') + '">' + (p.mark ? p.mark(32) : U.mark(32)) + '</a>' +
       sbTools(ctx, p) + '</div><div class="sb-nav">';
     if (p.sys) {
       h += '<div class="sb-group">' + (p.sysNav || SYS_NAV).map(function (t) { return navItem(t, cur); }).join('') + '</div></div><div class="sb-foot">' +

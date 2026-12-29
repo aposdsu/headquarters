@@ -120,7 +120,9 @@ test("Confirm the menu's Membership entry opens the Members tab, one table with 
   await expect(row(page, name).getByRole("checkbox")).toHaveCount(1);
   await expect(await cell(page, name, "Status")).toContainText(type.name);
   await expect(await cell(page, name, "Email")).toContainText(noah.email);
-  await expect(await cell(page, name, "Phone")).toContainText("619-555-0134");
+  await expect(await cell(page, name, "Phone")).toContainText(
+    "+1 (619) 555-0134",
+  );
   // Nothing is stacked under a name: the bounce shows in Email only.
   await expect(await cell(page, name, "Name")).not.toContainText(
     /Email bounces|Missing/,
@@ -682,7 +684,7 @@ test("Confirm an officer edits Status, Phone, Email, Position and a profile fiel
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Edit table" })).toBeVisible();
   expect(await statusNow(s!.id, THIS_TERM)).toBe(to.id);
-  expect((await memberNow(p!.id)).phone).toBe("619-555-0177");
+  expect((await memberNow(p!.id)).phone).toBe("+1 (619) 555-0177");
   expect((await memberNow(e!.id)).email).toBe(email);
   expect(
     await query(
@@ -734,7 +736,7 @@ test("Confirm a row with an invalid email is not saved, says why, and keeps what
   await shot(page, testInfo, "row-not-saved");
   await expect
     .poll(async () => (await memberNow(good.id)).phone)
-    .toBe("619-555-0188");
+    .toBe("+1 (619) 555-0188");
   expect((await memberNow(bad.id)).email).toBe(bad.email);
 });
 
@@ -770,7 +772,7 @@ test("Confirm a row with an email over 254 characters is not saved, says why, an
   await shot(page, testInfo, "row-with-long-email-not-saved");
   await expect
     .poll(async () => (await memberNow(good.id)).phone)
-    .toBe("619-555-0199");
+    .toBe("+1 (619) 555-0199");
   expect((await memberNow(bad.id)).email).toBe(bad.email);
 });
 
@@ -839,7 +841,7 @@ test("Confirm Discard puts the table back, and leaving with unsaved changes asks
   await click(dialog.getByRole("button", { name: "Stay" }));
   await expect(
     (await cell(page, name, "Phone")).getByRole("textbox"),
-  ).toHaveValue("619-555-0199");
+  ).toHaveValue("+1 (619) 555-0199");
   await click(row(page, name).getByRole("link", { name, exact: true }));
   await click(dialog.getByRole("button", { name: "Leave" }));
   await expect(page).toHaveURL(new RegExp(`/members/${pat.id}$`));
@@ -946,7 +948,7 @@ test("Confirm HQ refuses a status, email or position change on the server once t
 
   await expect
     .poll(async () => (await memberNow(p!.id)).phone)
-    .toBe("619-555-0166");
+    .toBe("+1 (619) 555-0166");
   expect(await statusNow(s!.id, THIS_TERM)).toBe(from.id);
   expect((await memberNow(e!.id)).email).toBe(e!.email);
   expect(
@@ -986,7 +988,7 @@ test("Confirm on a phone Edit details in a row's menu opens a page for that memb
   await click(page.getByRole("button", { name: "Save changes" }));
 
   await expect(page).toHaveURL(new RegExp(`${TABLE}([?].*)?$`));
-  expect((await memberNow(pat.id)).phone).toBe("619-555-0155");
+  expect((await memberNow(pat.id)).phone).toBe("+1 (619) 555-0155");
   expect(await statusNow(pat.id, THIS_TERM)).toBe(to.id);
   expect((await auditFor(pat.id, officer.id)).length).toBeGreaterThan(0);
 });
@@ -1356,7 +1358,7 @@ test("Confirm a row whose positions someone else changed meanwhile says what the
   await shot(page, testInfo, "row-positions-changed");
   await expect
     .poll(async () => (await memberNow(other.id)).phone)
-    .toBe("619-555-0199");
+    .toBe("+1 (619) 555-0199");
   const held = () =>
     query(
       "select position_id from position_holders where member_id = $1 and position_id = any($2)",
