@@ -23,6 +23,7 @@ import {
   terms,
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
+import { loadLeaders } from "@/server/group-members.ts";
 import { createTestDb } from "../support/db.ts";
 
 export const IN_SPRING = new Date("2027-02-10T20:00:00Z");
@@ -210,6 +211,10 @@ export async function startChapter() {
           ),
         );
       return rows.map((r) => r.memberId).sort();
+    },
+    /** The position that leads the group, or null. */
+    async leader(groupId: string) {
+      return (await loadLeaders(db)).get(groupId) ?? null;
     },
     /** What a term's line in the position's history says. */
     async termOf(positionId: string, termId: string) {

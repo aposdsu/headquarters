@@ -32,7 +32,6 @@ import {
   admins,
   budgets,
   featureSwitches,
-  groups,
   positionHolders,
   positionTransitions,
   terms,
@@ -293,11 +292,7 @@ describe("moving a position", () => {
     expect(can(await loadAccess(w.db, w.ann), "post-announcements")).toBe(
       false,
     );
-    const [led] = await w.db
-      .select()
-      .from(groups)
-      .where(eq(groups.id, w.service));
-    expect(led!.ledByPositionId).toBeNull();
+    expect(await w.leader(w.service)).toBeNull();
     expect(await shown(w.fall)).toEqual(AS_IT_WAS);
     expect((await officerIds(w.db, w.fall)).sort()).toEqual(
       [w.ann, w.cal].sort(),
@@ -319,9 +314,6 @@ describe("moving a position", () => {
 
   it("Confirm Undo puts a moved position back with the group it led, unless another leader was chosen meanwhile", async () => {
     const { undoPositionChange } = await changes();
-    const leader = async (groupId: string) =>
-      (await w.db.select().from(groups).where(eq(groups.id, groupId)))[0]!
-        .ledByPositionId;
     for (const groupId of [w.service, w.fellowship]) {
       await saved(
         updateGroup(w.db, w.ada, { groupId, ledByPositionId: w.vpService }),
@@ -338,8 +330,8 @@ describe("moving a position", () => {
     await saved(undoPositionChange(w.db, w.ada, { positionId: w.vpService }));
 
     expect((await w.row(w.vpService)).groupId).toBe(w.board);
-    expect(await leader(w.service)).toBe(w.vpService);
-    expect(await leader(w.fellowship)).toBe(w.vpFellowship);
+    expect(await w.leader(w.service)).toBe(w.vpService);
+    expect(await w.leader(w.fellowship)).toBe(w.vpFellowship);
     expect((await officerIds(w.db, w.spring)).sort()).toEqual(
       [w.ann, w.cal].sort(),
     );

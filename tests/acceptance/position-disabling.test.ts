@@ -46,7 +46,6 @@ import {
   featureSwitchAudience,
   featureSwitches,
   grants,
-  groups,
   positionOverrides,
   positions,
   positionTransitions,
@@ -111,9 +110,6 @@ const disabled = async () =>
   );
 const isDisabled = async (positionId: string) =>
   Boolean((await w.row(positionId)).disabledAt);
-const leader = async (groupId: string) =>
-  (await w.db.select().from(groups).where(eq(groups.id, groupId)))[0]!
-    .ledByPositionId;
 const lead = async (groupId: string, positionId: string) =>
   saved(updateGroup(w.db, w.ada, { groupId, ledByPositionId: positionId }));
 
@@ -211,7 +207,7 @@ describe("disabling a position someone holds", () => {
     expect(await w.holders(w.vpService, w.next)).toEqual([]);
     expect(await w.holders(w.vpService, w.fall)).toEqual([w.ann]);
     expect(can(await loadAccess(w.db, w.ann), "manage-the-ledger")).toBe(false);
-    expect(await leader(w.service)).toBeNull();
+    expect(await w.leader(w.service)).toBeNull();
     const [treasurer] = await w.db
       .select()
       .from(chapterSettings)
@@ -469,7 +465,7 @@ describe("undoing a disable", () => {
         e.calendarId,
         e.positionId,
       ]),
-      leads: await leader(w.fellowship),
+      leads: await w.leader(w.fellowship),
       treasurer:
         (
           await w.db
@@ -543,7 +539,7 @@ describe("undoing a disable", () => {
 
     await lead(w.fellowship, w.vpService);
     await saved(undo(w.scribe, w.olive));
-    expect(await leader(w.fellowship)).toBe(w.vpService);
+    expect(await w.leader(w.fellowship)).toBe(w.vpService);
     const again = await undo(w.scribe, w.olive);
     expect(again).toMatchObject(notAllowed);
     expect(again).toHaveProperty(["fieldErrors", ""]);
@@ -573,7 +569,7 @@ describe("enabling a position", () => {
     )!;
     expect(board.positions.map((p) => p.id).at(-1)).toBe(w.vpService);
     expect(board.positions.at(-1)!.holderIds).toEqual([]);
-    expect(await leader(w.service)).toBeNull();
+    expect(await w.leader(w.service)).toBeNull();
     expect(
       await w.db
         .select()
