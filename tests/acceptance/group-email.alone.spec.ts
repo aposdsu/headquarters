@@ -221,7 +221,7 @@ test("Confirm a Sent list address past the last page shows a desktop the last pa
   ).toBeEnabled();
 });
 
-test("Confirm an email held by Gmail's limit says how many are left and when HQ tries again, or that it's trying now, never tomorrow", async ({
+test("Confirm an email held by Gmail's limit says how many are left and when the app tries again, or that it's trying now, never tomorrow", async ({
   page,
 }, testInfo) => {
   const t = tag();
@@ -278,10 +278,10 @@ test("Confirm an email held by Gmail's limit says how many are left and when HQ 
     await signIn(page.context(), sender.email);
     await page.goto(`/group-email/${id}`);
     await expect(main(page)).toContainText(
-      "Gmail isn't taking more email from HQ for now.",
+      "Gmail isn't taking more email from the app for now.",
     );
     await expect(main(page)).toContainText(
-      `HQ tries again at ${day} at ${time}, and sends the other 2 once Gmail takes them. Nobody gets a second copy.`,
+      `The app tries again at ${day} at ${time}, and sends the other 2 once Gmail takes them. Nobody gets a second copy.`,
     );
     await expect(
       main(page).getByText("Sending", { exact: true }),
@@ -300,7 +300,7 @@ test("Confirm an email held by Gmail's limit says how many are left and when HQ 
     );
     await page.reload();
     await expect(main(page)).toContainText(
-      "HQ is trying again now, and sends the other 2 once Gmail takes them. Nobody gets a second copy.",
+      "The app is trying again now, and sends the other 2 once Gmail takes them. Nobody gets a second copy.",
     );
   } finally {
     await release();
