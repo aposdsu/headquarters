@@ -212,7 +212,12 @@ export async function audiences(
         .innerJoin(terms, eq(terms.id, positionHolders.termId))
         .where(
           and(
-            day ? holdsOn(db, day) : eq(positionHolders.termId, termId),
+            day
+              ? holdsOn(db, day)
+              : and(
+                  eq(positionHolders.termId, termId),
+                  eq(positionHolders.recordOnly, false),
+                ),
             isNull(positions.deletedAt),
           ),
         ),

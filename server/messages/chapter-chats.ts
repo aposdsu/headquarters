@@ -1056,3 +1056,76 @@ export async function audienceChoices(
     people,
   };
 }
+
+// ---- Undoing that a position was disabled ----
+
+/** What chapter chats had chosen a position for. */
+export type ChatPicks = {
+  audiences: (typeof chatAudiences.$inferSelect)[];
+  settings: SettingRow[];
+};
+
+/** The chats that go on that are for a position, and their settings for it. */
+export async function chatPicksOf(
+  db: Database,
+  positionId: string,
+): Promise<ChatPicks> {
+  const going = db.select({ id: chats.id }).from(chats).where(goingOn);
+  return {
+    audiences: await db
+      .select()
+      .from(chatAudiences)
+      .where(
+        and(
+          eq(chatAudiences.positionId, positionId),
+          inArray(chatAudiences.chatId, going),
+        ),
+      ),
+    settings: await db
+      .select()
+      .from(chatPermissionAudiences)
+      .where(
+        and(
+          eq(chatPermissionAudiences.positionId, positionId),
+          inArray(chatPermissionAudiences.chatId, going),
+        ),
+      ),
+  };
+}
+
+/**
+ * Puts a position back in the chats it was taken out of. One that ended because
+ * nobody was left goes on again. What someone else chose since stays.
+ */
+export async function putBackChatPicks(tx: Database, picks: ChatPicks) {
+  const ids = [...picks.audiences, ...picks.settings].map((r) => r.chatId);
+  if (!ids.length) return;
+  const found = await tx
+    .select()
+    .from(chats)
+    .where(and(inArray(chats.id, ids), eq(chats.kind, "chapter")))
+    .orderBy(asc(chats.id));
+  for (const chat of found) {
+    if (chat.readOnlyUntil && chat.readOnlyWhy !== "group-deleted") continue;
+    const permissions = { ...(chat.permissions ?? CHAPTER_START) };
+    const settings = picks.settings.filter(
+      (r) => r.chatId === chat.id && permissions[r.permission] !== "everyone",
+    );
+    for (const r of settings) permissions[r.permission] = "some";
+    if (settings.length) {
+      await tx
+        .insert(chatPermissionAudiences)
+        .values(settings)
+        .onConflictDoNothing();
+    }
+    const audiences = picks.audiences.filter((r) => r.chatId === chat.id);
+    if (audiences.length && !chat.everyone) {
+      await tx.insert(chatAudiences).values(audiences).onConflictDoNothing();
+    }
+    await saveChat(tx, chat.id, {
+      permissions,
+      readOnlyUntil: null,
+      readOnlyWhy: null,
+    });
+  }
+}

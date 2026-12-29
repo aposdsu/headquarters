@@ -24,6 +24,7 @@ import {
   addPositionHolders,
   removeAccount,
   removeEndedPositionHolding,
+  disableOnePosition,
   removePosition,
   removePositionHolder,
   renameOnePosition,
@@ -482,13 +483,19 @@ export function RenamePosition({
 export function DeletePosition({
   position,
   groupId,
+  held,
+  holderIds,
   holders,
   grants,
   overrides,
 }: {
   position: { id: string; name: string };
   groupId: string;
-  /** Who holds it this term or later, by name. */
+  /** Someone is on record as a holder, so it's disabled and its history stays. */
+  held: boolean;
+  /** Who holds it this term or later. */
+  holderIds: string[];
+  /** The same, by name. */
   holders: string[];
   /** The roles granted to it, by name. */
   grants: string[];
@@ -512,7 +519,9 @@ export function DeletePosition({
     const failed = `${couldnt} Try again.`;
     try {
       const result = await within15s(
-        removePosition({ positionId: position.id }),
+        held
+          ? disableOnePosition({ positionId: position.id, holderIds })
+          : removePosition({ positionId: position.id }),
       );
       if (result.ok) {
         toast.success("Position deleted.");

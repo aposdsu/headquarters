@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import { heldInTerm, type HeldDates } from "../lib/held-dates.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday, formatChapterTime } from "./chapter-time.ts";
@@ -11,6 +11,7 @@ import {
   positionTransitions,
   terms,
 } from "./db/schema.ts";
+import { positionsThen } from "./position-terms.ts";
 
 // When people held positions. Who holds one is only ever a row in
 // position_holders, which goes the moment they're taken off. That someone was
@@ -18,6 +19,8 @@ import {
 // written, and shown only while the chapter's setting says so.
 
 type Holding = { positionId: string; memberId: string; termId: string };
+/** `heldFrom` is only for a term that's over; without it the day isn't known. */
+type Given = Holding & { heldFrom?: string };
 
 /**
  * What taking someone off a position today would keep: the term they had it
@@ -99,12 +102,20 @@ async function stretches(
  * Gives people positions from today, leaving anyone who already holds one as
  * they are. Someone put back where taking them off would leave the same record
  * never stopped, so they've held it since they first did and nothing says it
- * ended.
+ * ended. In a term that's over it only corrects the record.
  */
-export async function giveHoldings(tx: Database, given: Holding[]) {
+export async function giveHoldings(tx: Database, given: Given[]) {
   if (!given.length) return;
   const stretch = await stretches(tx, given);
   const today = chapterToday((await getChapterSettings(tx)).timeZone);
+  const over = new Set(
+    (
+      await tx
+        .select({ id: terms.id })
+        .from(terms)
+        .where(lt(terms.endsOn, today))
+    ).map((t) => t.id),
+  );
   const past = await tx
     .select()
     .from(endedPositionHoldings)
@@ -131,11 +142,24 @@ export async function giveHoldings(tx: Database, given: Holding[]) {
     .insert(positionHolders)
     .values(
       given.map((h) => {
+        if (over.has(h.termId)) {
+          return { ...h, heldFrom: h.heldFrom ?? null, recordOnly: true };
+        }
         const ended = before(h);
         return { ...h, heldFrom: ended ? ended.heldFrom : today };
       }),
     )
-    .onConflictDoNothing()
+    // Whoever holds it stays as they are, unless they were only on its record
+    // and the term's dates have changed since.
+    .onConflictDoUpdate({
+      target: [
+        positionHolders.positionId,
+        positionHolders.memberId,
+        positionHolders.termId,
+      ],
+      set: { recordOnly: false, heldFrom: sql`excluded.held_from` },
+      setWhere: sql`${positionHolders.recordOnly} and not excluded.record_only`,
+    })
     .returning();
   const resumed = added.flatMap((h) => before(h)?.id ?? []);
   if (resumed.length) {
@@ -149,12 +173,14 @@ export async function giveHoldings(tx: Database, given: Holding[]) {
  * Keeps when these people, just taken off their positions, held them. Nothing
  * for a term they never had it in, and taking someone off a term that's over
  * corrects who held it. `byMistake` are the ones who never should have been
- * given it, which keep nothing.
+ * given it, which keep nothing. With `positionDisabled` they came off because the
+ * position was disabled.
  */
 export async function keepEnded(
   tx: Database,
   gone: (typeof positionHolders.$inferSelect)[],
   byMistake: (h: Holding) => boolean = () => false,
+  { positionDisabled = false } = {},
 ) {
   const kept = gone.filter((h) => !byMistake(h));
   if (!kept.length) return;
@@ -168,7 +194,14 @@ export async function keepEnded(
     if (heldFrom && heldFrom > s.until) return [];
     const { positionId, memberId } = h;
     return [
-      { positionId, memberId, termId: s.termId, heldFrom, endedOn: s.until },
+      {
+        positionId,
+        memberId,
+        termId: s.termId,
+        heldFrom,
+        endedOn: s.until,
+        positionDisabled,
+      },
     ];
   });
   if (ended.length) await tx.insert(endedPositionHoldings).values(ended);
@@ -193,16 +226,28 @@ export async function deleteEnded(
   return gone.length > 0;
 }
 
-/** Who was taken off this position while the term ran; none while the setting is off. */
+/**
+ * The records that show: all of them while the chapter's setting is on, and
+ * always those of a position that was disabled.
+ */
+const shown = async (db: Database) =>
+  (await getChapterSettings(db)).showEndedPositions
+    ? undefined
+    : eq(endedPositionHoldings.positionDisabled, true);
+
+/** Who was taken off this position while a term ran, in one term or all of them. */
 export async function listEndedHoldings(
   db: Database,
   positionId: string,
-  termId: string,
-): Promise<({ memberId: string } & HeldDates)[]> {
-  if (!(await getChapterSettings(db)).showEndedPositions) return [];
+  termId?: string,
+): Promise<
+  ({ memberId: string; termId: string; disabled: boolean } & HeldDates)[]
+> {
   const rows = await db
     .select({
       memberId: endedPositionHoldings.memberId,
+      termId: endedPositionHoldings.termId,
+      disabled: endedPositionHoldings.positionDisabled,
       heldFrom: endedPositionHoldings.heldFrom,
       endedOn: endedPositionHoldings.endedOn,
       startsOn: terms.startsOn,
@@ -212,25 +257,25 @@ export async function listEndedHoldings(
     .where(
       and(
         eq(endedPositionHoldings.positionId, positionId),
-        eq(endedPositionHoldings.termId, termId),
+        termId ? eq(endedPositionHoldings.termId, termId) : undefined,
+        await shown(db),
       ),
     )
     .orderBy(asc(endedPositionHoldings.endedOn), asc(endedPositionHoldings.id));
   return rows.flatMap((r) => {
     const held = heldInTerm(r, r.startsOn);
-    return held ? [{ memberId: r.memberId, ...held }] : [];
+    const { memberId, termId, disabled } = r;
+    return held ? [{ memberId, termId, disabled, ...held }] : [];
   });
 }
 
-/** The positions a member was taken off while a term ran; none while the setting is off. */
+/** The positions a member was taken off while a term ran. */
 export async function endedHoldingsOf(db: Database, memberId: string) {
-  if (!(await getChapterSettings(db)).showEndedPositions) return [];
   // Positions and groups since deleted still show: they were held.
   const rows = await db
     .select({
       termId: endedPositionHoldings.termId,
-      name: positions.name,
-      group: groups.name,
+      positionId: endedPositionHoldings.positionId,
       heldFrom: endedPositionHoldings.heldFrom,
       endedOn: endedPositionHoldings.endedOn,
       startsOn: terms.startsOn,
@@ -239,10 +284,12 @@ export async function endedHoldingsOf(db: Database, memberId: string) {
     .innerJoin(positions, eq(positions.id, endedPositionHoldings.positionId))
     .innerJoin(groups, eq(groups.id, positions.groupId))
     .innerJoin(terms, eq(terms.id, endedPositionHoldings.termId))
-    .where(eq(endedPositionHoldings.memberId, memberId))
+    .where(and(eq(endedPositionHoldings.memberId, memberId), await shown(db)))
     .orderBy(asc(groups.name), asc(positions.name));
-  return rows.flatMap(({ termId, name, group, ...r }) => {
+  const then = await positionsThen(db);
+  return rows.flatMap(({ termId, positionId, ...r }) => {
     const held = heldInTerm(r, r.startsOn);
-    return held ? [{ termId, name, group, held }] : [];
+    const { name, groupName } = then(positionId, termId);
+    return held ? [{ termId, name, group: groupName, held }] : [];
   });
 }

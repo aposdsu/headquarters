@@ -531,10 +531,19 @@ export const positions = pgTable(
     name: text("name").notNull(),
     // The position's own chapter Google account, shared by its holders.
     accountEmail: text("account_email"),
-    // As for groups: past terms' holders keep a deleted position.
+    // As for groups: past terms' holders keep a deleted position. A disabled
+    // one has this too, so everything that leaves out deleted positions leaves
+    // it out.
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    // The chapter stopped using it. It can be enabled again, and one that's
+    // only deleted can't.
+    disabledAt: timestamp("disabled_at", { withTimezone: true }),
   },
   (t) => [
+    check(
+      "positions_disabled_is_gone",
+      sql`${t.disabledAt} is null or ${t.deletedAt} is not null`,
+    ),
     uniqueIndex("positions_name_in_group")
       .on(t.groupId, t.name)
       .where(sql`${t.deletedAt} is null`),
@@ -561,6 +570,53 @@ export const groupLeaders = pgTable(
   ],
 );
 
+/**
+ * What a position was called, the group it was in and whether that made its
+ * holders officers, in a term that's over. Written before any of them changes.
+ * A term without a row had what the next later one with a row had, or what the
+ * position has now.
+ */
+export const positionTerms = pgTable(
+  "position_terms",
+  {
+    positionId: uuid("position_id")
+      .notNull()
+      .references(() => positions.id, { onDelete: "cascade" }),
+    // It isn't a record that keeps a term from being deleted.
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    // The group it was really in, which decides whom that group reaches in the
+    // term. Correcting the record changes only the words beside it.
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => groups.id),
+    groupName: text("group_name").notNull(),
+    officers: boolean("officers").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.positionId, t.termId] }),
+    index("position_terms_term_idx").on(t.termId),
+  ],
+);
+
+/**
+ * The last disable or move of a position, for whoever made it to undo while
+ * the message about it shows. Only the server reads it.
+ */
+export const positionUndos = pgTable("position_undos", {
+  positionId: uuid("position_id")
+    .primaryKey()
+    .references(() => positions.id, { onDelete: "cascade" }),
+  byMemberId: uuid("by_member_id")
+    .notNull()
+    .references(() => members.id, { onDelete: "cascade" }),
+  until: timestamp("until", { withTimezone: true }).notNull(),
+  // What it took away, by table.
+  removed: jsonb("removed").notNull(),
+});
+
 export const positionHolders = pgTable(
   "position_holders",
   {
@@ -576,6 +632,10 @@ export const positionHolders = pgTable(
     // The day they were given it, which can be before the term begins. Null
     // when that was before HQ kept it.
     heldFrom: date("held_from"),
+    // History and nothing else: they were added once the term was over, or the
+    // position was disabled after it. It gives them nothing, reaches them with
+    // nothing and carries over to no later term.
+    recordOnly: boolean("record_only").notNull().default(false),
   },
   (t) => [
     primaryKey({ columns: [t.positionId, t.memberId, t.termId] }),
@@ -604,6 +664,9 @@ export const endedPositionHoldings = pgTable(
     // Null when they were given it before HQ kept the day.
     heldFrom: date("held_from"),
     endedOn: date("ended_on").notNull(),
+    // The position was disabled, so it shows whatever the chapter's setting
+    // says about people taken off.
+    positionDisabled: boolean("position_disabled").notNull().default(false),
   },
   (t) => [
     index("ended_position_holdings_member_idx").on(t.memberId),
@@ -1939,7 +2002,8 @@ export const hiddenChapterCalendars = pgTable(
 
 /**
  * Who can see a chapter calendar: one account type, group, position or member
- * per row. No rows is everyone in the chapter. A requirement's calendar never
+ * per row. No rows is everyone in the chapter, so when the last position it was
+ * for is disabled its row stays, naming nobody. A requirement's calendar never
  * has rows.
  */
 export const calendarAudiences = pgTable(
@@ -1959,7 +2023,7 @@ export const calendarAudiences = pgTable(
   (t) => [
     check(
       "calendar_audiences_one",
-      sql`num_nonnulls(${t.accountTypeId}, ${t.groupId}, ${t.positionId}, ${t.memberId}) = 1`,
+      sql`num_nonnulls(${t.accountTypeId}, ${t.groupId}, ${t.positionId}, ${t.memberId}) <= 1`,
     ),
     index("calendar_audiences_calendar_idx").on(t.calendarId),
   ],
