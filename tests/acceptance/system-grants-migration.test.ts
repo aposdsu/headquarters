@@ -65,10 +65,10 @@ it("Confirm the grants admins were given go, each one is written to the audit lo
     for (const id of [both, pageOnly, switchesOnly, noGrant])
       await q("insert into admins (member_id) values ($1)", [id]);
     const grant = (id: string, permission: string) =>
-      q(
-        "insert into system_grants (member_id, permission) values ($1, $2)",
-        [id, permission],
-      );
+      q("insert into system_grants (member_id, permission) values ($1, $2)", [
+        id,
+        permission,
+      ]);
     await grant(both, "see-the-system-page");
     await grant(both, "change-feature-switches");
     await grant(pageOnly, "see-the-system-page");
@@ -97,9 +97,7 @@ it("Confirm the grants admins were given go, each one is written to the audit lo
     expect(await q("select member_id from admins order by 1")).toEqual(
       adminsBefore,
     );
-    expect(await q("select id from members order by 1")).toEqual(
-      membersBefore,
-    );
+    expect(await q("select id from members order by 1")).toEqual(membersBefore);
 
     // What was already in the log is as it was.
     const kept = await q(

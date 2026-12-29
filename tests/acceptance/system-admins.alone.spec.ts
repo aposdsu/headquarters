@@ -211,7 +211,9 @@ test("Confirm inviting an email that already has an invitation is refused under 
               .getByRole("button", { name: "Invite the first admin" }),
           );
           await fill(dialog(page), who);
-          await click(dialog(page).getByRole("button", { name: "Send invitation" }));
+          await click(
+            dialog(page).getByRole("button", { name: "Send invitation" }),
+          );
         };
         await open();
         await expect(

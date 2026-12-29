@@ -317,7 +317,8 @@ export function AuditView({
 
   const chosen = (list: Option[], value: string) =>
     list.find((o) => o.value === value)?.label ?? value;
-  const chips: { name: string; value: string; clear: Partial<Filters> }[] = [
+  type Chip = { name: string; value: string; clear: Partial<Filters> };
+  const candidates: (Chip | false | "")[] = [
     filters.person && {
       name: "Person",
       value: chosen(people, filters.person),
@@ -349,9 +350,8 @@ export function AuditView({
           : chosen([...DATE_CHOICES], filters.dates),
       clear: { dates: "any" },
     },
-  ].filter((c): c is { name: string; value: string; clear: Partial<Filters> } =>
-    Boolean(c),
-  );
+  ];
+  const chips = candidates.filter((c): c is Chip => Boolean(c));
 
   const controls = (
     <FilterControls

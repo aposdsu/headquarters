@@ -77,7 +77,9 @@ const SYSTEM_PAGES: MenuItem[] = [
   { label: "Settings", href: "/system/settings", icon: "settings", tab: true },
 ];
 
-export const SYSTEM_MENU: MenuGroup[] = [{ heading: null, items: SYSTEM_PAGES }];
+export const SYSTEM_MENU: MenuGroup[] = [
+  { heading: null, items: SYSTEM_PAGES },
+];
 
 /** A link the chapter adds to everyone's menu, under Links. */
 export type MenuLink = { id: string; name: string; url: string };
