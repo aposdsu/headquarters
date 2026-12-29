@@ -498,8 +498,6 @@
 .app-ui .tbl .sort { display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
 .app-ui .tbl .sort.on { color: var(--fg-default); }
 .app-ui .tbl .who { display: flex; align-items: center; gap: 8px; }
-.app-ui .tbl td.edit { padding: 6px 8px; }
-.app-ui .tbl td.edit .inp { height: var(--cell-field-h); min-width: 140px; padding: 0 8px; }
 .app-ui .bulk-bar { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 16px; background: var(--canvas-subtle); border-bottom: 1px solid var(--border-default); }
 .app-ui .pager { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 16px; font-size: var(--fs-small); color: var(--fg-muted); } /* Page patterns › List page › Long lists */
 
@@ -564,6 +562,7 @@
 /* ---------- Page header ---------- */
 .app-ui .ph { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; } /* Page patterns › List page › Page header */
 .app-ui .ph .t-page { flex: 1; min-width: 0; }
+.app-ui .ph .ph-lbl { display: inline-flex; margin-left: 8px; vertical-align: middle; } /* a label beside the page's name */
 .app-ui .ph-sub { font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); margin-top: 4px; }
 .app-ui .term-line { font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); margin-bottom: 16px; } /* Page patterns › Home */
 .app-ui .term-line b { color: var(--fg-default); font-weight: 600; }
@@ -856,8 +855,6 @@
 .app-ui .segs.icons { display: inline-flex; width: max-content; }
 /* Tables: names stay on one line; editable rows line up on the field; checkboxes sit in the cell's own padding */
 .app-ui .tbl .who { white-space: nowrap; }
-.app-ui .tbl td.edit { vertical-align: top; }
-.app-ui .tbl tr:has(td.edit) td:not(.edit) { vertical-align: top; padding-top: calc(6px + (var(--cell-field-h) - var(--lh-body)) / 2); }
 .app-ui .tbl .check-row { min-height: 0; padding: 0; }
 /* No doubled lines under headers */
 .app-ui .box-h + .fact, .app-ui .box-h + .fact-l, .app-ui .tbl + .skel-row, .app-ui .tbl-wrap + .skel-row { border-top: 0; }
@@ -1264,8 +1261,8 @@
 .app-ui .mn-kind { font-weight: 400; margin-left: 4px; }
 .app-ui .mn-budget { align-items: center; }
 .app-ui .mn-budget .pbar { margin: 10px 0 8px; }
-.app-ui .mn-labels { margin: 8px 0 16px; }
-.app-ui .mn-btns { margin: -4px 0 16px; }
+.app-ui .mn-labels { margin: 0 0 16px; }
+.app-ui .mn-btns { margin: 0 0 16px; }
 .app-ui .mn-indent { margin: 8px 0 0 24px; }
 .app-ui .mn-days { display: flex; align-items: center; gap: 8px; }
 .app-ui .mn-pick { gap: 8px; }
@@ -2778,24 +2775,13 @@
 .app-ui .ot-tbl .ot-nl { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-ui .ot-flags { display: flex; flex-wrap: wrap; gap: 4px; }
 .app-ui .ot-tbl td.ot-more { width: 44px; }
-.app-ui.sz-desktop .ot-tbl .ot-e-email .inp { width: 240px; }
-.app-ui.sz-desktop .ot-tbl .ot-e-phone .inp { width: 140px; }
-.app-ui.sz-desktop .ot-tbl .ot-e-sel .inp { width: 180px; }
-.app-ui.sz-desktop .ot-tbl .ot-e-bday .inp { width: 120px; }
-.app-ui.sz-desktop .ot-tbl :is(.ot-e-major, .ot-e-hometown, .ot-e-full, .ot-e-natid) .inp { width: 160px; }
 .app-ui .ot-bulk { flex-wrap: wrap; row-gap: 8px; }
 .app-ui .ot-bulk-btns { display: flex; flex-wrap: wrap; gap: 8px; }
 .app-ui .ot-rowpop { min-width: 220px; }
 /* Membership (Kingsley, 2026-12-09): the everyday filters, Bigs and Littles read only, and the name type-ahead (Components › Name type-ahead) */
 .app-ui .ot-every { display: grid; gap: 12px; margin-top: 12px; }
 .app-ui .ot-every .field { margin: 0; }
-.app-ui .ot-tbl td.ot-names { max-width: 220px; }
-.app-ui .ot-names-t { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.app-ui .tbl td.ot-e-names { position: relative; min-width: 240px; }
 .app-ui .ta-field { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; height: auto; min-height: var(--cell-field-h, 32px); padding: 3px 4px; cursor: text; }
-.app-ui .tbl td.edit .ta-field { height: auto; min-height: var(--cell-field-h); padding: 3px 4px; }
-.app-ui .tbl td.ot-e-names:not(.ta-open) .ta-field { flex-wrap: nowrap; overflow: hidden; }
-.app-ui .tbl td.ot-e-names .ta-field { width: 280px; }
 .app-ui .ta-chip { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 4px 0 8px; border: 1px solid var(--border-default); border-radius: 12px; background: var(--canvas-subtle); white-space: nowrap; font-size: 13px; flex: none; }
 .app-ui .ta-chip.unoff { border-style: dotted; }
 .app-ui .ta-chip-b { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
@@ -3682,3 +3668,64 @@
 .app-ui .nav-kids .nav-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-ui .nav-kids .nav-item .i { flex: none; }
 .app-ui .sb-group .nav-tree + .nav-item, .app-ui .nav-kids + .nav-item, .app-ui .nav-item + .nav-tree { margin-top: 4px; }
+
+/* The grid (Components › Table › Grid; Kingsley, 2026-12-29): Membership's table reads and edits like a spreadsheet */
+.app-ui .ot-hold { position: relative; }
+.app-ui .ot-grid { --gr: 44px; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+.app-ui.sz-desktop .ot-grid { --gr: 36px; }
+.app-ui .ot-grid :is(th, td) { height: var(--gr); padding: 0 12px; border: 0; border-right: 1px solid var(--border-muted); border-bottom: 1px solid var(--border-muted); background: var(--canvas); overflow: hidden; white-space: nowrap; vertical-align: middle; }
+.app-ui .ot-grid th { background: var(--canvas-subtle); position: relative; z-index: auto; overflow: visible; }
+.app-ui .ot-grid thead th.sticky-col { z-index: 6; } /* its edge lies over the next header */
+.app-ui .ot-grid tbody tr:last-child td { border-bottom: 0; }
+.app-ui .ot-grid .ot-fillc { padding: 0; border-right: 0; }
+.app-ui .ot-grid .cbcol { width: auto; padding: 0; text-align: center; }
+.app-ui .ot-grid .cbcol .cb { vertical-align: middle; }
+.app-ui .ot-grid .ot-num { color: var(--fg-muted); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
+.app-ui .ot-grid .sticky-col { position: sticky; left: 0; z-index: 3; }
+.app-ui .ot-grid th .sort { max-width: 100%; }
+.app-ui .ot-grid .who { min-width: 0; }
+.app-ui .ot-grid .mb-nm { flex: 1; min-width: 0; }
+.app-ui.sz-phone .ot-grid .sticky-col { padding-right: 4px; }
+.app-ui .ot-grid .ot-more { position: sticky; right: 0; z-index: 3; padding: 0; text-align: center; border-right: 0; border-left: 1px solid var(--border-default); }
+.app-ui .ot-grid thead .ot-more { z-index: 5; }
+.app-ui .ot-grid .ot-more .btn { margin: 0; vertical-align: middle; }
+.app-ui .ot-hold .fade-edge { display: none; }
+.app-ui .ot-over .fade-edge { display: block; top: auto; height: calc(100% - var(--box-head, 48px)); right: 45px; }
+.app-ui.sz-phone .ot-over .fade-edge { right: 0; }
+.app-ui .ot-c { position: relative; cursor: default; }
+.app-ui .ot-grid .ot-pick, .app-ui .ot-grid .ot-hasend { padding-right: 32px; }
+.app-ui .ot-cv { display: flex; align-items: center; gap: 6px; min-width: 0; font-variant-numeric: tabular-nums; }
+.app-ui .ot-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-ui .ot-plus { flex: none; padding: 0 6px; border: 1px solid var(--border-default); border-radius: 9px; font-size: 12px; line-height: 16px; color: var(--fg-muted); }
+.app-ui .ot-end { position: absolute; right: 8px; top: 0; bottom: 0; width: 16px; display: grid; place-items: center; color: var(--fg-muted); pointer-events: none; }
+.app-ui .ot-grid .ot-ro, .app-ui .ot-editing .cbcol { background: var(--canvas-subtle); }
+.app-ui .ot-rw { cursor: cell; } .app-ui .ot-rw.ot-pick { cursor: pointer; }
+.app-ui .ot-grid .ot-rw:hover { background: var(--control-hover); }
+.app-ui .ot-grid .ot-chg, .app-ui .ot-grid .ot-chg:hover { background: var(--attention-muted); }
+.app-ui .ot-c.ot-chg::before { content: ""; position: absolute; left: 0; top: 0; border: 4px solid; border-color: var(--attention-fg) transparent transparent var(--attention-fg); }
+.app-ui .ot-bad { box-shadow: inset 0 0 0 1px var(--danger-fg); } .app-ui .ot-bad .ot-end { color: var(--danger-fg); }
+.app-ui .ot-on { outline: 2px solid var(--accent-emphasis); outline-offset: -2px; }
+/* A header's edge: a short bar while the pointer is over the header row (always on tablets), the whole height in hand */
+.app-ui .ot-edge { position: absolute; top: 0; bottom: 0; right: -6px; width: 11px; z-index: 4; cursor: col-resize; touch-action: none; }
+.app-ui.sz-tablet .ot-edge { right: -22px; width: 44px; }
+.app-ui .ot-edge::after { content: ""; position: absolute; left: 50%; top: 50%; width: 2px; height: 16px; transform: translate(-50%, -50%); background: var(--border-field); opacity: 0; }
+.app-ui .ot-grid thead:is(:hover, :focus-within) .ot-edge::after, .app-ui.sz-tablet .ot-edge::after { opacity: 1; }
+.app-ui .ot-grid th .ot-edge:is(:hover, .is-on)::after, .app-ui .ot-grid th:has(.sort:focus-visible) .ot-edge::after { height: 100%; background: var(--accent-emphasis); opacity: 1; }
+/* What floats over the grid: a value in full, its note, its editor */
+.app-ui .ot-float { position: absolute; z-index: 20; }
+.app-ui .ot-float.popover { right: auto; margin: 0; }
+.app-ui :is(.ot-full, .ot-type) { pointer-events: none; }
+.app-ui .ot-all { display: flex; flex-direction: column; justify-content: center; width: max-content; padding: 7px 12px; background: var(--canvas); outline: 2px solid var(--accent-emphasis); outline-offset: -2px; box-shadow: var(--overlay-shadow); overflow-wrap: anywhere; }
+.app-ui .ot-full.ot-chg .ot-all { background: var(--attention-muted); }
+.app-ui .ot-in { pointer-events: auto; display: block; padding: 0 12px; border: 0; border-radius: 0; outline: 2px solid var(--accent-emphasis); outline-offset: -2px; background: var(--canvas); color: var(--fg-default); font: inherit; font-variant-numeric: tabular-nums; box-shadow: var(--overlay-shadow); }
+.app-ui .ot-note { display: flex; gap: 8px; width: max-content; max-width: 320px; margin-top: 4px; padding: 7px 12px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--popover); box-shadow: var(--overlay-shadow); font-size: var(--fs-small); line-height: var(--lh-small); }
+.app-ui .ot-note .i { flex: none; margin-top: 1px; color: var(--fg-muted); }
+.app-ui .ot-note.bad { border-color: var(--danger-fg); } .app-ui .ot-note.bad .i { color: var(--danger-fg); }
+.app-ui .ot-glist { max-height: 360px; overflow-y: auto; }
+.app-ui .ot-glist.many { display: flex; flex-direction: column; overflow: hidden; }
+.app-ui .ot-gscroll { overflow-y: auto; margin-top: 8px; }
+.app-ui .ot-find { flex: none; }
+.app-ui .ot-gi { display: flex; align-items: center; gap: 8px; } .app-ui .ot-gt { flex: 1; min-width: 0; }
+.app-ui .ot-gi.sub { padding-left: 32px; font-size: var(--fs-small); }
+.app-ui .ot-gfoot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border-muted); }
+.app-ui .ot-sv { padding: 12px 0; border-bottom: 1px solid var(--border-muted); overflow-wrap: anywhere; }

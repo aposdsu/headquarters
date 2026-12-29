@@ -72,7 +72,7 @@ The order inside the milestone, so that each step stands on the one before:
 3. **Chapter settings and the setup checklist,** with terms, account types (National ID, graduation class and the fields taken from APOonline are built-in profile fields) and the Menu group (which pages show, their order and the chapter's links; client decision, 2026-12-06).
 4. **Groups, positions, roles and grants** (with one page to assign every position, and the empty-positions warning, client decision 2026-12-06):
    - The position picker lists only people already in HQ, current members before alumni, with no inviting from it, and a position can be moved to another group without making it again, from the current term onward, with past terms keeping the old group (Kingsley's decisions, 2026-12-09).
-   - Who leads each group, a position on the executive board, whose holder is part of the group; and Groups and positions shown as a tree (Kingsley's decision, 2026-12-29).
+   - Who leads each group, a position on the executive board, whose holder is part of the group; and Groups and positions as one page, with each position's holders in every term, names kept by term, and disabling (Kingsley's decision, 2026-12-29).
    - Last-admin protection.
    - Position dates: next term's holders added early, position accounts, and permissions that end on the term's last day. Transitions themselves come with tasks in milestone 3.
    - The screen that shows where each permission comes from.

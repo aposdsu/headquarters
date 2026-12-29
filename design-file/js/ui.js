@@ -311,7 +311,7 @@ window.U = (function () {
   function showMore(o) {
     var f = function (n) { return Number(n).toLocaleString('en-US'); }, step = o.step || 50, left = o.total - o.shown;
     if (left <= 0) return o.total > step ? '<p class="more-end t-small muted">That’s all ' + f(o.total) + '.</p>' : '';
-    return '<div class="more-row"><p class="t-small muted">' + f(o.shown) + ' of ' + f(o.total) + '</p>' + btn(left <= step ? 'Show the last ' + f(left) : 'Show ' + step + ' more', { size: 'lg', act: o.act }) + '</div>';
+    return '<div class="more-row"><p class="t-small muted">' + f(o.shown) + ' of ' + f(o.total) + '</p>' + btn(o.plain ? 'Show more' : left <= step ? 'Show the last ' + f(left) : 'Show ' + step + ' more', { size: 'lg', act: o.act }) + '</div>';
   }
   /* Pagination (DESIGN.md › Components › Table › Pagination), tablet and desktop tables of long lists only; phones use Show more.
      pager({ from, to, total, per (25 | 50 | 100), noAll (a list that grows every year: stops at 100), open (Rows per page list open), openAct, pickAct, prevAct, nextAct, prevDisabled, nextDisabled }) */

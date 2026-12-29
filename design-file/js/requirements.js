@@ -471,18 +471,18 @@
     var m = D.member('jl'), ov = !st.noOverride;
     var prog = ov ? { name: 'Service', status: 'pace', pct: 56, all: '61h', done: '4h 30m of 8h', need: '3h 30m needed by now', aria: '56%, on pace', signed: 37, waitTxt: '3h' } : { name: 'Service', status: 'behind', pct: 30, all: '61h', done: '4h 30m of 15h', need: 'Needs 2h 4m to be on pace', aria: '30%, behind', signed: 20, waitTxt: '3h' };
     if (st.zero) { m = D.member('dn'); ov = false; prog = merged(D.progressZero.credit, { year: '7h', done: '7h done' }); }
-    var title = head(ctx, U.name(m), '<a href="#" data-go="req">Service</a> · Spring 2027');
+    // Add credit adds to the page's list, so it's on the title line, as on the requirement's own page; phones: under the header, full width.
+    var add = U.btn('Add credit', { v: isP(ctx) ? null : 'primary', size: 'lg', icon: 'plus', full: isP(ctx), act: 'rs:req-member:overlay:add' });
+    var title = head(ctx, U.name(m), '<a href="#" data-go="req">Service</a> · Spring 2027', isP(ctx) ? '' : add);
     var progBox = U.box({ title: 'Progress', body: U.progRow(prog) });
     var credits = st.zero ? [{ amt: '4h', part: 'Community', from: 'Park cleanup at Balboa', date: 'Mar 6' }, { amt: '3h', part: 'Community', from: 'Food bank sorting shift', date: 'Feb 27' }] : [{ amt: '2h 30m', part: 'Community', from: 'Park cleanup at Balboa', date: 'Mar 6' }, CREDIT[0]];
     var creditBox = U.box({ title: 'Credit', counter: credits.length, body: credits.map(function (c) { return creditRow(ctx, c, { noWho: true, route: 'req-member' }); }).join('') }) + '<p class="t-small muted" style="margin-top:8px">Up to 5h of hand credit counts.' + (st.zero ? '' : ' Jordan has 2h of it.') + '</p>';
     var facts = U.box({ body: ov ? U.fact('target', 'Adjusted to <b class="tnum">8h</b>', 'Set by Priya Raman · Mar 2', { second2: 'Studying abroad until April.' }) : st.zero ? U.fact('target', 'Required <b class="tnum">0h</b>', 'Set for Half active') : U.fact('target', 'Required <b class="tnum">15h</b>', 'From Active') });
     // Phones: a default button at its natural width under the facts. Tablet and desktop: an invisible full-width button in the right column.
     var setOv = U.btn(ov ? 'Change adjustment' : 'Adjust for this member', { v: isP(ctx) ? 'default' : 'invisible', icon: 'pencil', size: bsz(ctx), act: 'rs:req-member:overlay:override', full: !isP(ctx), cls: isP(ctx) ? '' : 'side-act' });
-    var green = function (size, cls) { return U.btn('Add credit', { v: 'primary', size: size, cls: cls, icon: 'plus', full: isD(ctx), act: 'rs:req-member:overlay:add' }); };
     var overlay = st.overlay === 'add' || st.overlay === 'addcap' ? addCreditModal(ctx, st, 'req-member', true) : st.overlay === 'override' ? overrideModal(ctx, st, 'req-member') : st.overlay === 'delete' ? deleteCredit(ctx, 'req-member') : '';
-    // Tablet: the detail page's two columns, with Add credit staying in the sticky action bar (Page patterns › Detail page).
-    if (!isP(ctx)) return { nav: 'requirements', back: 'Service', body: '<div class="detail"><div>' + title + '<div class="stack">' + progBox + '<div>' + creditBox + '</div></div></div><div class="side">' + (isD(ctx) ? green('lg') : '') + facts + setOv + '</div></div>', actionBar: isD(ctx) ? null : green('bar', 'grow'), overlay: overlay, toast: st.toast };
-    return { nav: 'requirements', back: 'Service', body: title + '<div class="stack">' + facts + setOv + progBox + '<div>' + creditBox + '</div></div>', actionBar: green('bar', 'grow'), overlay: overlay, toast: st.toast };
+    if (!isP(ctx)) return { nav: 'requirements', back: 'Service', body: title + '<div class="detail"><div class="stack">' + progBox + '<div>' + creditBox + '</div></div><div class="side">' + facts + setOv + '</div></div>', overlay: overlay, toast: st.toast };
+    return { nav: 'requirements', back: 'Service', body: title + '<div class="stack">' + add + facts + setOv + progBox + '<div>' + creditBox + '</div></div>', overlay: overlay, toast: st.toast };
   };
   if (!window.ICONS['target']) window.ICONS['target'] = '<circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="2" />';
 
