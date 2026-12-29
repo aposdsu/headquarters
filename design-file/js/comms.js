@@ -409,7 +409,7 @@
     signin: ['It asks people to sign in.', 'Share it so anyone with the link can view, then paste it again.'],
     private: ['Only people given access can open it.', 'Turning on link sharing lets anyone with the link view it, in the chapter or not.'],
     missing: ['That page doesn’t exist.', 'Check the link, or ask whoever sent it for a new one.'],
-    unreach: ['HQ couldn’t reach it.', 'Check the link and try again.'],
+    unreach: ['The app couldn’t reach it.', 'Check the link and try again.'],
     notlink: ['That isn’t a link.', 'Paste a whole address, starting with https://.'],
     already: ['It’s already in shared files.', 'Added by Priya Raman on Mar 12, in Rush week. <a href="#" class="ul" data-act="rsm:files:overlay=preview|pv=f1|afl=|afurl=">Show it</a>']
   };
@@ -440,9 +440,9 @@
           stopped: ['The upload stopped. Try again.', 'Try again', 'af:up:' + r + ':resume'],
           gdown: ['Google didn’t answer. Try again in a minute.', 'Try again', 'af:up:' + r],
           full: ['The chapter’s Google storage is full. Ask whoever manages the chapter’s Google Workspace to make room. You can attach a link instead.', null, null],
-          busy: ['Google is getting too many files from HQ at once. Try again in a few minutes.', 'Try again', 'af:up:' + r],
-          lost: ['HQ can’t upload files right now. Ask the system admin to fix it. The System page tells them how. You can attach a link instead.', null, null],
-          nosetup: ['Uploads aren’t set up yet. Ask the system admin to choose where HQ keeps them. You can attach a link instead.', null, null]
+          busy: ['Google is getting too many files from the app at once. Try again in a few minutes.', 'Try again', 'af:up:' + r],
+          lost: ['The app can’t upload files right now. Ask the system admin to fix it. The System page tells them how. You can attach a link instead.', null, null],
+          nosetup: ['Uploads aren’t set up yet. Ask the system admin to choose where the app keeps them. You can attach a link instead.', null, null]
         };
         var pr = PROB[u];
         if (pr) {
@@ -454,8 +454,8 @@
           var status = done ? '<div class="cm-check">' + I('check', 16, 'cm-ok') + '<div>' + (o.ev ? 'Uploaded' : 'Uploaded to the chapter’s Drive') + '</div></div>'
             : '<div class="pbar meter cm-upbar" role="progressbar" aria-label="Uploading ' + esc(file[1]) + '" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + pct + '%"></i></div><div class="t-small muted tnum" aria-live="polite">Uploading… ' + pct + '%</div>';
           body += '<div class="af-side">' + fileR + '<div style="margin-top:16px">' + status + '</div>' +
-            (o.ev ? '' : '<div style="margin-top:16px">' + U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ.', inp: { value: 'Spring formal flyer' } }) + '</div>' +
-              '<p class="t-small muted" style="margin-top:16px">HQ keeps it in HQ shared files, in the chapter’s Drive, where anyone with the link can open it. Every member gets a notification.</p>') + '</div>';
+            (o.ev ? '' : '<div style="margin-top:16px">' + U.field({ label: 'Name in APO App', hint: 'Only changes the name in APO App.', inp: { value: 'Spring formal flyer' } }) + '</div>' +
+              '<p class="t-small muted" style="margin-top:16px">The app keeps it in the chapter’s Drive, where anyone with the link can open it. Every member gets a notification.</p>') + '</div>';
           primary = fbtn(ctx, 'Add file', { v: 'primary', act: 'af:add:' + r, disabled: !done, loading: u === 'adding', loadingText: 'Adding…' });
           busy = u === 'adding';
         }
@@ -477,7 +477,7 @@
         var fr = '<div class="cm-file">' + sq(f.kind, 40, false, f.th) + '<div class="row-main"><div class="row-title cm-2l">' + esc(f.name) + '</div><div class="row-meta">' + KIND[f.kind][0] + ' · ' + esc(f.site) + '</div></div></div>';
         var ck = [['ok', 'Anyone can open it', l === 'linked' ? TURNED : null]];
         res = fr + '<div class="cm-checks" style="margin-top:16px">' + ck.map(checkRow).join('') + (l === 'okext' || (l === 'adding' && st.aff === 'pdfx') ? '<div class="cm-check">' + I('circle-alert', 16, 'af-warn') + '<div><div>This file isn’t in the chapter’s Drive.</div><div class="t-small muted">If its owner deletes it or stops sharing it, it stops opening.</div></div></div>' : '') + '</div>' +
-          '<div style="margin-top:16px">' + U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ.', inp: { value: f.name } }) + '</div>' + (o.ev ? '' : '<p class="t-small muted" style="margin-top:16px">Every member gets a notification.</p>');
+          '<div style="margin-top:16px">' + U.field({ label: 'Name in APO App', hint: 'Only changes the name in APO App.', inp: { value: f.name } }) + '</div>' + (o.ev ? '' : '<p class="t-small muted" style="margin-top:16px">Every member gets a notification.</p>');
       } else if (AF_FAIL[l === 'linking' ? 'private' : l]) {
         var fl = AF_FAIL[l === 'linking' ? 'private' : l];
         res = '<div class="cm-checks" role="alert">' + checkRow(['bad', fl[0], fl[1]]) + '</div>';
@@ -831,7 +831,7 @@
   // Renaming is the whole task, so its phone sheet keeps focus in the field: drawn with the keyboard up (Dialog and sheet › With the keyboard up).
   function kbd(ctx, html) { return ctx.size === 'phone' ? html + '<div class="cm-kb" aria-hidden="true">Keyboard</div>' : html; }
   function renameDialog(ctx, st, name, drive) {
-    return kbd(ctx, SCR.modal(ctx, { cls: ctx.size === 'phone' ? 'cm-kbd' : '', title: 'Rename file', body: U.field({ label: 'Name in HQ', inp: { value: st.renameErr ? '' : name, state: st.renameErr ? 'error' : 'focus' }, err: st.renameErr ? 'Give the file a name.' : null }) + (drive ? '<p class="t-small muted" style="margin-top:8px;overflow-wrap:anywhere">Name in Drive: ' + esc(drive) + '</p>' : ''), foot: foot(ctx, fbtn(ctx, 'Save', { v: 'primary', act: 'rsm:files:overlay=|toast=Renamed.' }), fbtn(ctx, 'Cancel', { act: 'rs:files:overlay:' })), stack: true }));
+    return kbd(ctx, SCR.modal(ctx, { cls: ctx.size === 'phone' ? 'cm-kbd' : '', title: 'Rename file', body: U.field({ label: 'Name in APO App', inp: { value: st.renameErr ? '' : name, state: st.renameErr ? 'error' : 'focus' }, err: st.renameErr ? 'Give the file a name.' : null }) + (drive ? '<p class="t-small muted" style="margin-top:8px;overflow-wrap:anywhere">Name in Drive: ' + esc(drive) + '</p>' : ''), foot: foot(ctx, fbtn(ctx, 'Save', { v: 'primary', act: 'rsm:files:overlay=|toast=Renamed.' }), fbtn(ctx, 'Cancel', { act: 'rs:files:overlay:' })), stack: true }));
   }
   // "New version of Spring formal flyer" (Shared files › Adding a file › Upload › A new version): 480px on tablet and desktop, a sheet on phones. The demo skips the
   // device's file chooser and opens this at once. st.up: progress | done | adding | big | kind | stopped | gdown | nosetup ; st.pct ; st.ver (a new version)
@@ -842,14 +842,14 @@
     var again = 'fup:' + (ver ? 'ver' : ''), close = 'rsm:files:overlay=|up=|pct=';
     var PROB = {
       big: ['Spring_formal_flyer.pdf is 64 MB. Files can be up to 50 MB.', 'Choose another file', again],
-      kind: ['HQ takes PDFs, images, and Word, Excel and PowerPoint files.', 'Choose another file', again],
+      kind: ['The app takes PDFs, images, and Word, Excel and PowerPoint files.', 'Choose another file', again],
       stopped: ['The upload stopped. Try again.', 'Try again', 'fup:resume'],
       gdown: ['Google didn’t answer. Try again in a minute.', 'Try again', again],
       full: ['The chapter’s Google storage is full. Ask whoever manages the chapter’s Google Workspace to make room.', null, null],
-      busy: ['Google is getting too many files from HQ at once. Try again in a few minutes.', 'Try again', again],
-      lost: ['HQ can’t upload files right now. Ask the system admin to fix it. The System page tells them how.', null, null],
-      nochange: ['Google won’t let HQ change this file. Ask whoever manages the chapter’s shared drive to check that HQ’s files account can edit it, or add this version as a new file.', null, null],
-      nosetup: ['Uploads aren’t set up yet. Ask the system admin to choose where HQ keeps them.', null, null]
+      busy: ['Google is getting too many files from the app at once. Try again in a few minutes.', 'Try again', again],
+      lost: ['The app can’t upload files right now. Ask the system admin to fix it. The System page tells them how.', null, null],
+      nochange: ['Google won’t let the app change this file. Ask whoever manages the chapter’s shared drive to check that the app’s files account can edit it, or add this version as a new file.', null, null],
+      nosetup: ['Uploads aren’t set up yet. Ask the system admin to choose where the app keeps them.', null, null]
     };
     var p = PROB[u], body, buttons;
     if (p) {
@@ -862,8 +862,8 @@
       var status = done ? '<div class="cm-check">' + I('check', 16, 'cm-ok') + '<div>Uploaded to the chapter’s Drive</div></div>'
         : '<div class="pbar meter cm-upbar" role="progressbar" aria-label="Uploading Spring_formal_flyer.pdf" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + pct + '%"></i></div><div class="t-small muted tnum" aria-live="polite">Uploading… ' + pct + '%</div>';
       body = fileR + '<div style="margin-top:16px">' + status + '</div>' +
-        (ver ? '<p class="t-small muted" style="margin-top:16px">This replaces the file members see now. The old version stays in the file’s history in Google Drive for 30 days.</p>' : '<div style="margin-top:16px">' + U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ.', inp: { value: 'Spring formal flyer' } }) + '</div>' +
-          '<p class="t-small muted" style="margin-top:16px">HQ keeps it in HQ shared files, in the chapter’s Drive, where anyone with the link can open it. Every member gets a notification.</p>');
+        (ver ? '<p class="t-small muted" style="margin-top:16px">This replaces the file members see now. The old version stays in the file’s history in Google Drive for 30 days.</p>' : '<div style="margin-top:16px">' + U.field({ label: 'Name in APO App', hint: 'Only changes the name in APO App.', inp: { value: 'Spring formal flyer' } }) + '</div>' +
+          '<p class="t-small muted" style="margin-top:16px">The app keeps it in the chapter’s Drive, where anyone with the link can open it. Every member gets a notification.</p>');
       var addAct = ver ? 'seq:rs:files:up:adding~600~rsm:files:overlay=|up=|pct=|ver=false|uploaded=' + (st.uploaded === true ? 'true' : 'earlier') + '|newver=true|toast=Updated. The link stays the same.'
         : 'seq:rs:files:up:adding~600~rsm:files:overlay=|up=|pct=|uploaded=true|toast=Added Spring formal flyer. Members will be notified.';
       var primary = fbtn(ctx, ver ? 'Update file' : 'Add file', { v: 'primary', act: addAct, disabled: !done, loading: u === 'adding', loadingText: ver ? 'Updating…' : 'Adding…' });
@@ -914,18 +914,18 @@
   }
   function overlayFor(ctx, st) {
     switch (st.overlay) {
-      case 'add': return addFileDialog(ctx, st, { r: 'files', drive: (st.role || 'manager') === 'manager' || st.role === 'multi', multi: st.role === 'multi', file: ['pdf', 'Spring_formal_flyer.pdf', 'PDF · 2.4 MB'], big: [['pdf', 'Spring_formal_flyer.pdf', 'PDF · 64 MB'], 'Spring_formal_flyer.pdf is 64 MB. Files can be up to 50 MB.'], kind: [['other', 'Spring_formal_flyer.key', 'File · 3.1 MB'], 'HQ takes PDFs, images, and Word, Excel and PowerPoint files.'] });
+      case 'add': return addFileDialog(ctx, st, { r: 'files', drive: (st.role || 'manager') === 'manager' || st.role === 'multi', multi: st.role === 'multi', file: ['pdf', 'Spring_formal_flyer.pdf', 'PDF · 2.4 MB'], big: [['pdf', 'Spring_formal_flyer.pdf', 'PDF · 64 MB'], 'Spring_formal_flyer.pdf is 64 MB. Files can be up to 50 MB.'], kind: [['other', 'Spring_formal_flyer.key', 'File · 3.1 MB'], 'The app takes PDFs, images, and Word, Excel and PowerPoint files.'] });
       case 'preview': return previewDialog(ctx, st, !!st.manage); // Shared files' preview has no "…" (Kingsley, 2026-12-09)
       case 'move': return moveDialog(ctx, st);
       case 'newfolder': return newFolderDialog(ctx, st);
       case 'renamef': case 'removef': return folderDialogs(ctx, st);
       case 'upload': return uploadDialog(ctx, st);
       case 'renameup': return renameDialog(ctx, st, 'Spring formal flyer', 'Spring_formal_flyer.pdf');
-      case 'removeup': return confirm(ctx, { title: 'Remove Spring formal flyer?', text: 'Members won’t see it in HQ anymore. It stays in the chapter’s Drive, where anyone with its link can still open it. Nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|uploaded=false|newver=false|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
+      case 'removeup': return confirm(ctx, { title: 'Remove Spring formal flyer?', text: 'Members won’t see it in APO App anymore. It stays in the chapter’s Drive, where anyone with its link can still open it. Nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|uploaded=false|newver=false|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
       case 'rename': return renameDialog(ctx, st, st.rnName || 'Rush week schedule', st.rnName ? st.rnDrive || null : 'Rush_schedule_FINAL_v3'); // rnName: another file's (the QA page's Edge case)
       case 'renamelink': return renameDialog(ctx, st, 'Service project ideas', null); // a link has no name in Drive
-      case 'remove': return confirm(ctx, { title: 'Remove Rush week schedule?', text: 'Members won’t see it in HQ anymore. It stays in Google Drive, where anyone with its link can still open it. Nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
-      case 'removelink': return confirm(ctx, { title: 'Remove Service project ideas?', text: 'Members won’t see it in HQ anymore. The page or file at the link isn’t changed, and nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
+      case 'remove': return confirm(ctx, { title: 'Remove Rush week schedule?', text: 'Members won’t see it in APO App anymore. It stays in Google Drive, where anyone with its link can still open it. Nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
+      case 'removelink': return confirm(ctx, { title: 'Remove Service project ideas?', text: 'Members won’t see it in APO App anymore. The page or file at the link isn’t changed, and nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
       case 'filter': return ctx.size === 'phone' ? filterSheet(ctx, st, !!st.manage) : '';
       case 'sort': return ctx.size === 'phone' ? sortMenu(ctx) : '';
     }

@@ -152,7 +152,7 @@ const REFUSALS: Record<MinutesProblem["status"], string> = {
   "not-shared": "Only people given access can open it.",
   "sign-in": "It asks people to sign in.",
   "not-found": "That page doesn't exist.",
-  unreachable: "HQ couldn't reach it.",
+  unreachable: "The app couldn't reach it.",
   "not-a-link": "That isn't a link.",
   "wrong-account": "Choose the file with a position account you hold.",
 };

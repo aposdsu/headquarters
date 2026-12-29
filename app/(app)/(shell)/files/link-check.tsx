@@ -362,13 +362,13 @@ const FAILURES: Record<string, [string, string]> = {
   ],
   "not-shared": [
     "Only people given access can open it.",
-    "HQ can turn on link sharing for you, or you can do it in Google Drive.",
+    "The app can turn on link sharing for you, or you can do it in Google Drive.",
   ],
   "not-found": [
     "That page doesn't exist.",
     "Check the link, or ask whoever sent it for a new one.",
   ],
-  unreachable: ["HQ couldn't reach it.", "Check the link and try again."],
+  unreachable: ["The app couldn't reach it.", "Check the link and try again."],
   "not-a-link": [
     "That isn't a link.",
     "Paste a whole address, starting with https://.",

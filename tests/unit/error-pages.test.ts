@@ -30,7 +30,7 @@ vi.mock("@/lib/report-caught-error", async (original) => ({
 beforeEach(() => void reported.splice(0));
 
 const CONNECTION =
-  "HQ couldn’t load this page. Check your connection and try again.";
+  "Couldn’t load this page. Check your connection and try again.";
 const OWN_FAULT = "Something went wrong on this page. Reload it to try again.";
 
 /** The server's errors reach the browser with a digest. */
