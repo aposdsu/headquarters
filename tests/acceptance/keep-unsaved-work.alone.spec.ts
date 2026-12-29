@@ -1211,7 +1211,9 @@ test("Confirm a new logo whose upload never arrived says to upload it again at t
   await pressRenewing(page, form.submit);
 
   const logo = page.getByRole("group", { name: "Logo", exact: true });
-  await expect(logo.getByText("The logo didn't upload correctly. Upload it again.")).toBeVisible();
+  await expect(
+    logo.getByText("The logo didn't upload correctly. Upload it again."),
+  ).toBeVisible();
   await expect
     .poll(() => logo.evaluate((el) => el.contains(document.activeElement)))
     .toBe(true);
