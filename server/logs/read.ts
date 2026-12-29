@@ -1,4 +1,5 @@
 import { TZDate } from "@date-fns/tz";
+import { allIn, mapIn } from "../in-turn.ts";
 import { format, subDays } from "date-fns";
 import {
   and,
@@ -311,30 +312,32 @@ const readChanges: Reader = async (db, q, range, w, take) => {
   );
   if (!where) return none;
   const filter = and(where, name ? eq(auditLog.actorName, name) : undefined);
-  const [counted, rows] = await Promise.all([
-    db
-      .select({ n: sql<number>`count(*)::int` })
-      .from(auditLog)
-      .leftJoin(actorMember, eq(actorMember.id, auditLog.actorMemberId))
-      .where(filter),
-    db
-      .select({
-        id: auditLog.id,
-        at: auditLog.at,
-        person,
-        verb: auditLog.verb,
-        summary: auditLog.summary,
-        record: auditLog.recordName,
-        field: auditLog.field,
-        before: auditLog.before,
-        after: auditLog.after,
-        withheld: auditLog.withheld,
-      })
-      .from(auditLog)
-      .leftJoin(actorMember, eq(actorMember.id, auditLog.actorMemberId))
-      .where(filter)
-      .orderBy(order(q)(auditLog.at), order(q)(auditLog.id))
-      .limit(take),
+  const [counted, rows] = await allIn(db, [
+    async () =>
+      db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(auditLog)
+        .leftJoin(actorMember, eq(actorMember.id, auditLog.actorMemberId))
+        .where(filter),
+    async () =>
+      db
+        .select({
+          id: auditLog.id,
+          at: auditLog.at,
+          person,
+          verb: auditLog.verb,
+          summary: auditLog.summary,
+          record: auditLog.recordName,
+          field: auditLog.field,
+          before: auditLog.before,
+          after: auditLog.after,
+          withheld: auditLog.withheld,
+        })
+        .from(auditLog)
+        .leftJoin(actorMember, eq(actorMember.id, auditLog.actorMemberId))
+        .where(filter)
+        .orderBy(order(q)(auditLog.at), order(q)(auditLog.id))
+        .limit(take),
   ]);
   return {
     total: counted[0]?.n ?? 0,
@@ -357,14 +360,15 @@ const readErrors: Reader = async (db, q, range, w, take) => {
     ),
   );
   if (!where) return none;
-  const [total, rows] = await Promise.all([
-    db.$count(errorLog, where),
-    db
-      .select()
-      .from(errorLog)
-      .where(where)
-      .orderBy(order(q)(errorLog.lastSeenAt), order(q)(errorLog.id))
-      .limit(take),
+  const [total, rows] = await allIn(db, [
+    async () => db.$count(errorLog, where),
+    async () =>
+      db
+        .select()
+        .from(errorLog)
+        .where(where)
+        .orderBy(order(q)(errorLog.lastSeenAt), order(q)(errorLog.id))
+        .limit(take),
   ]);
   return {
     total,
@@ -414,19 +418,21 @@ const readSignIns: Reader = async (db, q, range, w, take) => {
         systemAdmins,
         eq(systemAdmins.id, systemSignInLog.systemAdminId),
       );
-  const [counted, rows] = await Promise.all([
-    db
-      .select({ n: sql<number>`count(*)::int` })
-      .from(systemSignInLog)
-      .leftJoin(
-        systemAdmins,
-        eq(systemAdmins.id, systemSignInLog.systemAdminId),
-      )
-      .where(filter),
-    joined()
-      .where(filter)
-      .orderBy(order(q)(systemSignInLog.at), order(q)(systemSignInLog.id))
-      .limit(take),
+  const [counted, rows] = await allIn(db, [
+    async () =>
+      db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(systemSignInLog)
+        .leftJoin(
+          systemAdmins,
+          eq(systemAdmins.id, systemSignInLog.systemAdminId),
+        )
+        .where(filter),
+    async () =>
+      joined()
+        .where(filter)
+        .orderBy(order(q)(systemSignInLog.at), order(q)(systemSignInLog.id))
+        .limit(take),
   ]);
   return {
     total: counted[0]?.n ?? 0,
@@ -462,14 +468,15 @@ const readEmails: Reader = async (db, q, range, w, take) => {
     search(q, sql`${emailLog.kind}`, sql`${emailLog.detail}`),
   );
   if (!where) return none;
-  const [total, rows] = await Promise.all([
-    db.$count(emailLog, where),
-    db
-      .select()
-      .from(emailLog)
-      .where(where)
-      .orderBy(order(q)(emailLog.at), order(q)(emailLog.id))
-      .limit(take),
+  const [total, rows] = await allIn(db, [
+    async () => db.$count(emailLog, where),
+    async () =>
+      db
+        .select()
+        .from(emailLog)
+        .where(where)
+        .orderBy(order(q)(emailLog.at), order(q)(emailLog.id))
+        .limit(take),
   ]);
   return {
     total,
@@ -492,14 +499,15 @@ const readJobs: Reader = async (db, q, range, w, take) => {
     search(q, sql`${jobLog.job}`, sql`${jobLog.detail}`),
   );
   if (!where) return none;
-  const [total, rows] = await Promise.all([
-    db.$count(jobLog, where),
-    db
-      .select()
-      .from(jobLog)
-      .where(where)
-      .orderBy(order(q)(jobLog.at), order(q)(jobLog.id))
-      .limit(take),
+  const [total, rows] = await allIn(db, [
+    async () => db.$count(jobLog, where),
+    async () =>
+      db
+        .select()
+        .from(jobLog)
+        .where(where)
+        .orderBy(order(q)(jobLog.at), order(q)(jobLog.id))
+        .limit(take),
   ]);
   return { total, rows: rows.map((e) => ({ at: e.at, row: jobRow(e, w) })) };
 };
@@ -532,10 +540,8 @@ export async function readLogs(
 ): Promise<LogPage> {
   const range = between(q, timeZone);
   const w: Words = { timeZone, today: now() };
-  const read = await Promise.all(
-    KINDS_OF[q.tab].map((k) =>
-      READERS[k](db, q, range, w, page.offset + page.limit),
-    ),
+  const read = await mapIn(db, KINDS_OF[q.tab], (k) =>
+    READERS[k](db, q, range, w, page.offset + page.limit),
   );
   const merged = read
     .flatMap((r) => r.rows)
