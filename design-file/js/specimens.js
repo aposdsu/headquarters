@@ -188,7 +188,7 @@ window.SPEC = (function () {
     var tf = function (cap, o, err) { return cell(cap, U.field({ label: 'Email', inp: o, err: err }), 300); };
     return sub('Text field') + grid([tf('Placeholder', { ph: 'name@example.com' }), tf('Filled', { value: 'alex.kim@example.edu' }), tf('Focus', { value: 'alex.kim@example.edu', state: 'focus' }), tf('Error', { value: 'alex.kim@', state: 'error' }, 'Enter an email address, like name@example.com.'), tf('Disabled', { value: 'alex.kim@example.edu', state: 'disabled' })]) +
       sub('Labels, hints, search, select, textarea, date') + grid([
-        cell('Optional and hint', U.field({ label: 'Preferred first name', opt: true, hint: 'Shown everywhere in HQ.', inp: { value: 'Alex' } }), 300),
+        cell('Optional and hint', U.field({ label: 'Preferred first name', opt: true, hint: 'Shown everywhere in APO App.', inp: { value: 'Alex' } }), 300),
         cell('Search, empty and with text', U.input({ icon: 'search', ph: 'Search members' }) + '<div style="height:8px"></div>' + U.input({ icon: 'search', value: 'Priya', clear: true }), 300),
         cell('Select', U.field({ label: 'Account type', inp: { value: 'Active', select: true } }), 300),
         cell('Textarea (3 lines, grows to 12)', U.field({ label: 'About', input: '<div class="ta">We’ll meet at the north lot at 1:45 PM.</div>' }), 300),
