@@ -153,11 +153,13 @@ test("Confirm Admins with an admin already lists that admin and shows the same f
         .filter({ hasText: member.lastName });
       await expect(row).toBeVisible();
       await expect(row).toContainText(/Admin since \w{3} \d{1,2}, \d{4}/);
-      await click(row.getByRole("button", { name: /^More for / }));
-      const menu = page.locator('[role="menu"][data-state="open"]');
-      await expect(menu).toBeVisible();
+      // With features off nothing is left for the menu to hold, so the app
+      // leaves the "…" out; either way there is no way to remove the role.
+      await expect(row.getByRole("button", { name: /^More for / })).toHaveCount(
+        0,
+      );
       await expect(
-        menu.getByRole("menuitem", { name: "Remove admin role…" }),
+        page.getByRole("menuitem", { name: "Remove admin role…" }),
       ).toHaveCount(0);
     }),
   );
