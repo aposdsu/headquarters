@@ -544,8 +544,8 @@ function OpenCalendarForm({
           {kind !== "everyone" && (
             <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
               {subscribed || !data.inGoogle
-                ? "Only these people see it in HQ."
-                : "Only these people see it in HQ, and it's private in Google."}
+                ? `Only these people see it in ${appName}.`
+                : `Only these people see it in ${appName}, and it's private in Google.`}
             </p>
           )}
           {kind === "account-types" && (
@@ -710,7 +710,7 @@ function OpenCalendarForm({
                 : [
                     "People outside the chapter can then see its events on Google too, past ones included: each one's title, time, place and description.",
                     change.onlySomeInHq > 0 &&
-                      `That includes ${plural(change.onlySomeInHq, "event")} only some people can see in HQ.`,
+                      `That includes ${plural(change.onlySomeInHq, "event")} only some people can see in ${appName}.`,
                     change.stayHidden > 0 &&
                       `${plural(change.stayHidden, "event")} that came from another calendar only some people can see ${change.stayHidden === 1 ? "stays" : "stay"} hidden from them.`,
                   ]
@@ -788,8 +788,8 @@ function OpenCalendarForm({
               </Field>
               {calendar?.audience.kind !== "everyone" && (
                 <p className={cn("text-fg-muted", TYPE.small)}>
-                  The same people can see each event in HQ, and people outside
-                  the chapter still can&apos;t see any of them.
+                  The same people can see each event in {appName}, and people
+                  outside the chapter still can&apos;t see any of them.
                 </p>
               )}
             </div>

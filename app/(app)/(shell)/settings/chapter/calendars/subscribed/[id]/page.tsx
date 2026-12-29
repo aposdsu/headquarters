@@ -61,7 +61,7 @@ export default async function SubscribedCalendarPage({
       label: "Shared",
       value: row.subscribedPublic
         ? "Public"
-        : "Shared with HQ's calendar account",
+        : "Shared with the app's calendar account",
     },
     {
       label: "Updated",
