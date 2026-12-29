@@ -225,17 +225,11 @@ export const updateGroup = defineAction({
     }
     const name = input.name ?? group.name;
     if (input.ledByPositionId !== undefined) {
-      const isExecutiveBoard =
-        input.isExecutiveBoard ?? group.isExecutiveBoard;
+      const isExecutiveBoard = input.isExecutiveBoard ?? group.isExecutiveBoard;
       if (input.ledByPositionId) {
         await checkCanLead(tx, { isExecutiveBoard }, input.ledByPositionId);
       }
-      await setLeader(
-        tx,
-        actor,
-        { id: group.id, name },
-        input.ledByPositionId,
-      );
+      await setLeader(tx, actor, { id: group.id, name }, input.ledByPositionId);
     }
     return { id: group.id, name };
   },

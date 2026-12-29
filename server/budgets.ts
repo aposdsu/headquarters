@@ -223,10 +223,7 @@ async function reached(
       .where(and(eq(positionHolders.memberId, memberId), when));
   const [inTerms, holdingNow, chairs, people] = await allIn(db, [
     async () =>
-      holding(
-        "term",
-        now ? ne(positionHolders.termId, now.termId) : undefined,
-      ),
+      holding("term", now ? ne(positionHolders.termId, now.termId) : undefined),
     async () => (now ? holding("now", holdsOn(db, now.day)) : []),
     async () =>
       chairRole

@@ -250,9 +250,7 @@ export async function loadChoices(db: Database) {
     ...allGroups.map((g) =>
       square("group", g, [
         ...new Set(
-          held
-            .filter((h) => h.groupIds.includes(g.id))
-            .map((h) => h.memberId),
+          held.filter((h) => h.groupIds.includes(g.id)).map((h) => h.memberId),
         ),
       ]),
     ),
