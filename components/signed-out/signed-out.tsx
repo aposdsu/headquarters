@@ -41,6 +41,8 @@ const WORDS: Record<Refused, string> = {
   download:
     "Your session ended, so the file didn't download. Sign in again and you come back here to download it.",
   copy: "Your session ended, so nothing was copied. Sign in again and you come back here to try again.",
+  check:
+    "Your session ended, so the code wasn't checked. Sign in again and you come back here.",
 };
 
 const here = () => window.location.pathname + window.location.search;

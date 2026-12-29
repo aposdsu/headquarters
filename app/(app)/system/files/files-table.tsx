@@ -89,16 +89,15 @@ const STATUS: Record<
 > = {
   "in-use": { label: "In use", variant: "default" },
   "not-in-use": { label: "Not in use", variant: "attention" },
-  "no-record": { label: "No record", variant: "danger" },
-  // Placeholder copy, not yet worded by the designer.
+  "no-record": { label: "Leftover", variant: "danger" },
   deleted: { label: "Deleted", variant: "default" },
 };
 
 const LOCKED = {
   "profile-photo": "Remove it from the profile.",
   logo: "Change it in Settings.",
-  // Placeholder copy, not yet worded by the designer.
-  "blog-public": "HQ removes it when its post is no longer public.",
+  "blog-public":
+    "The public blog uses it. The app deletes it once nothing public needs it.",
   backup: "Backups delete themselves after 30 days.",
 };
 
@@ -221,8 +220,9 @@ export function FilesTable({
 
   async function remove(files: FileRowView[]) {
     setDeleting(true);
-    // Placeholder copy, not yet worded by the designer.
-    const failed = "Couldn't delete the files. Try again.";
+    const what =
+      files.length === 1 ? files[0]!.name : `the ${files.length} files`;
+    const failed = `Couldn't delete ${what}. Try again.`;
     try {
       const result = await within15s(
         deleteFiles({
@@ -247,7 +247,9 @@ export function FilesTable({
       setSelected(new Set());
       setConfirming(null);
     } catch {
-      toast.error(failed);
+      toast.error(
+        `Couldn't delete ${what}. Check your connection and try again.`,
+      );
     } finally {
       setDeleting(false);
     }
@@ -332,7 +334,6 @@ export function FilesTable({
           <SearchField
             label="Search files"
             className="min-w-0 flex-1 md:max-w-[320px]"
-            // Placeholder copy, not yet worded by the designer.
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -361,7 +362,6 @@ export function FilesTable({
                       restart();
                     }}
                     options={[
-                      // Placeholder copy, not yet worded by the designer.
                       { value: "all", label: "Any kind" },
                       ...byKind.map((k) => ({ value: k.kind, label: k.label })),
                     ]}
@@ -378,11 +378,10 @@ export function FilesTable({
                       restart();
                     }}
                     options={[
-                      // Placeholder copy, not yet worded by the designer.
                       { value: "all", label: "Any status" },
                       { value: "in-use", label: "In use" },
                       { value: "not-in-use", label: "Not in use" },
-                      { value: "no-record", label: "No record" },
+                      { value: "no-record", label: "Leftover" },
                     ]}
                   />
                 )}
@@ -409,7 +408,6 @@ export function FilesTable({
               id="files-heading"
               className={cn(TYPE.sectionTitle, "tabular-nums")}
             >
-              {/* Placeholder copy, not yet worded by the designer. */}
               {shown.length} {shown.length === 1 ? "file" : "files"}
             </h2>
             <span className="ml-auto">
@@ -423,7 +421,6 @@ export function FilesTable({
           </div>
           {chosen.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 border-b border-border-muted bg-accent-muted px-4 py-2">
-              {/* Placeholder copy, not yet worded by the designer. */}
               <span className="tabular-nums">{chosen.length} selected</span>
               <Button
                 variant="danger-outline"
@@ -712,21 +709,43 @@ function FileListRow(props: RowProps) {
   );
 }
 
-/** What deleting changes, grouped by where the files are. */
-function changes(files: FileRowView[]): string[] {
-  // Placeholder copy, not yet worded by the designer.
-  const lines: string[] = [];
-  const inUse = files.filter((f) => f.status === "in-use");
-  const places = new Set(inUse.map((f) => f.belongsTo?.label));
-  if (inUse.length) {
-    lines.push(
-      `${inUse.length} from ${places.size} ${places.size === 1 ? "place" : "places"}`,
-    );
+// The kinds of place a file in use belongs to, told apart by where its link
+// goes, as "event" and "events".
+const PLACES: { prefix: string; one: string; many: string }[] = [
+  { prefix: "/events/", one: "event", many: "events" },
+  { prefix: "/announcements/", one: "announcement", many: "announcements" },
+  { prefix: "/tasks/", one: "task", many: "tasks" },
+  { prefix: "/store/", one: "store item", many: "store items" },
+];
+const OTHER_PLACE = { prefix: "", one: "place", many: "places" };
+
+/** One line of what deleting changes, with the places' names under it. */
+type Change = { line: string; places: string[] };
+
+/** What deleting changes: one line for each kind of place, then the rest. */
+function changes(files: FileRowView[]): Change[] {
+  const byKind = new Map<(typeof PLACES)[number], FileRowView[]>();
+  for (const f of files.filter((f) => f.status === "in-use")) {
+    const kind =
+      PLACES.find((p) => f.belongsTo?.href?.startsWith(p.prefix)) ??
+      OTHER_PLACE;
+    byKind.set(kind, [...(byKind.get(kind) ?? []), f]);
   }
+  const lines: Change[] = [...byKind].map(([kind, inKind]) => {
+    const places = [
+      ...new Set(
+        inKind.flatMap((f) => (f.belongsTo ? [f.belongsTo.label] : [])),
+      ),
+    ];
+    return {
+      line: `${inKind.length} from ${places.length} ${places.length === 1 ? kind.one : kind.many}`,
+      places,
+    };
+  });
   const unused = files.filter((f) => f.status === "not-in-use").length;
-  if (unused) lines.push(`${unused} not in use`);
-  const unrecorded = files.filter((f) => f.status === "no-record").length;
-  if (unrecorded) lines.push(`${unrecorded} with no record`);
+  if (unused) lines.push({ line: `${unused} not in use`, places: [] });
+  const leftover = files.filter((f) => f.status === "no-record").length;
+  if (leftover) lines.push({ line: `${leftover} left over`, places: [] });
   return lines;
 }
 
@@ -776,12 +795,17 @@ function ConfirmDelete({
             <div className="mt-1">
               <p className="font-semibold">What changes</p>
               <ul className="mt-2 overflow-hidden rounded-md border border-border-default">
-                {changes(files).map((line) => (
+                {changes(files).map(({ line, places }) => (
                   <li
                     key={line}
                     className="border-border-muted px-4 py-2 not-first:border-t"
                   >
                     {line}
+                    {places.length > 0 && (
+                      <span className={cn("block text-fg-muted", TYPE.small)}>
+                        {places.join(", ")}
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>

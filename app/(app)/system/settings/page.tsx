@@ -7,7 +7,7 @@ import { requireSystemPage } from "@/server/system-page-access";
 // line; tablet and desktop open Your account beside the sub-navigation.
 export const instant = false;
 export default async function SettingsPage() {
-  await requireSystemPage("/system/settings");
+  await requireSystemPage();
   return (
     <>
       <SettingsList groups={await systemSettingsGroups()} />

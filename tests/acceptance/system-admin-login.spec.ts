@@ -22,10 +22,12 @@ import { mistypedBackupCode } from "./two-step-sign-in-helpers";
 // Assumptions the build must meet:
 // - Each test makes a system admin of its own, with a fresh email, a password
 //   and nothing set up, and takes it away again, so tests here run side by side.
-// - The system admin's pages are /system (title "System"), /system/admins
-//   ("Admins"), /system/system-admins ("System admins"), /system/feature-switches
-//   ("Feature switches") and /system/settings ("Settings"), each with its title
-//   as the page's h1 and the five names in the menu in that order.
+// - The system admin's pages are /system (title "System"), /system/feature-switches
+//   ("Feature switches"), /system/admins ("Admins"), /system/system-admins
+//   ("System admins") and /system/settings ("Settings"), each with its title
+//   as the page's h1 and the five names in the menu in that order, then Help and
+//   the person's own name. On phones the tab bar holds System, Feature switches
+//   and Settings, and Admins and System admins are in the menu.
 // - The system admin's shell has a "Sign out" button (on phones in the menu).
 // - Setup shows the key as text (desktop) or in the "Add to authenticator app"
 //   otpauth:// link (phones and tablets, below 1024px), and the backup codes
@@ -45,9 +47,9 @@ const BAD_BACKUP_CODE =
   "That code didn't work. Check it, or try another one: each works once.";
 const SYSTEM_PAGES: [path: string, title: string][] = [
   ["/system", "System"],
+  ["/system/feature-switches", "Feature switches"],
   ["/system/admins", "Admins"],
   ["/system/system-admins", "System admins"],
-  ["/system/feature-switches", "Feature switches"],
   ["/system/settings", "Settings"],
 ];
 

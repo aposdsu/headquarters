@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import { pushSubscriptions } from "../../server/db/schema.ts";
+import { pushSubscriptions, systemAdmins } from "../../server/db/schema.ts";
 import { isUsable } from "../../server/notifications/push-refusals.ts";
 import { checkAccessibility, expect } from "../support/test";
 import { setAccess } from "../support/google-accounts";
@@ -13,8 +13,18 @@ import {
 } from "./google-connection-helpers";
 import { newDevice } from "./push-notifications-helpers";
 import { makeMember, tag } from "./roster-helpers";
-import { setBackups, signInMember, test } from "./system-page-helpers";
-import { shot } from "./shell-helpers";
+import {
+  asSystemAdmin,
+  makeSystemAdmin,
+  removeSystemAdminRow,
+  setBackups,
+  signInAsSystemAdmin,
+  test,
+  withDefaultNameAndLogo,
+  withoutAdmins,
+} from "./system-page-helpers";
+import { signIn } from "../support/auth";
+import { SEEDED, click, shot } from "./shell-helpers";
 
 // The System page while HQ's Google accounts are disconnected or lack a
 // permission, or a device has push on with another key. The first two put a
@@ -27,7 +37,7 @@ const box = (page: Page, title: string) =>
     has: page.getByRole("heading", { level: 2, name: title, exact: true }),
   });
 
-test("Confirm disconnected Google accounts show when access ended and what's waiting, and tell an admin who can fix it", async ({
+test("Confirm disconnected Google accounts show the system admin when access ended and what's waiting", async ({
   page,
   context,
   shared,
@@ -38,7 +48,7 @@ test("Confirm disconnected Google accounts show when access ended and what's wai
   await seedConnection("calendar", true);
   await queueWaiting("sending", 3);
   await queueWaiting("calendar", 2);
-  await signInMember(context, { admin: true, grant: true });
+  await signInAsSystemAdmin(context);
   await page.goto("/system");
 
   const google = box(page, "Google accounts");
@@ -51,8 +61,12 @@ test("Confirm disconnected Google accounts show when access ended and what's wai
       /3 emails, 2 calendar changes · oldest from \w{3} \d{1,2}, \d{1,2}:\d\d [AP]M/,
     ),
   ).toBeVisible();
-  await expect(google.getByText("The system admin can fix it.")).toHaveCount(2);
-  await expect(google.getByText(/pnpm google-account/)).toHaveCount(0);
+  await expect(google.getByText("The system admin can fix it.")).toHaveCount(0);
+  // The box holds the steps that fix it, so each disconnected account says them.
+  for (const account of ["sending", "calendar"])
+    await expect(
+      google.getByText(new RegExp(`run pnpm google-account ${account}\\.`)),
+    ).toBeVisible();
   await expect(google.getByRole("link")).toHaveCount(0);
   for (const name of [
     "Sending account disconnected",
@@ -82,7 +96,7 @@ test("Confirm the System page says an account without a permission the app asks 
     [stop, Date.now()],
   );
   try {
-    await signInMember(context, { admin: true, grant: true });
+    await signInAsSystemAdmin(context);
     await page.goto("/system");
 
     await expect(
@@ -112,15 +126,18 @@ test("Confirm a device that turned push on with another key is counted in what n
   const publicKey = Buffer.concat([Buffer.from([4]), randomBytes(64)]).toString(
     "base64url",
   );
-  await signInMember(context, { admin: true, grant: true });
   // Other tests may have left devices with another key, which the page counts
   // too, so count those first. The app's key is read from what Notification
-  // settings hands the browser.
+  // settings hands a member's browser: a system admin isn't a member, so their
+  // request gets no page.
+  await signIn(context, SEEDED.admin);
   const settings = await page.request.get("/settings/notifications", {
     headers: { RSC: "1" },
   });
   const appKey = /"publicKey":"([\w-]+)"/.exec(await settings.text())?.[1];
   expect(appKey).toBeTruthy();
+  await context.clearCookies();
+  await signInAsSystemAdmin(context);
   // A device not reached for 90 days isn't counted.
   const counted = Date.now() - 90 * 24 * 60 * 60 * 1000;
   const already = (await getDb().select().from(pushSubscriptions)).filter(
@@ -150,16 +167,152 @@ test("Confirm a device that turned push on with another key is counted in what n
     // "Not working" while no device at all uses the app's key, "Off" once one
     // does, and other tests may have left devices behind.
     await expect(push.getByText(/^(Off|Not working)$/)).toBeVisible();
-    await expect(
-      push.getByText(
-        "If that was on purpose, each member turns push on again in Settings, under Notifications. If not, ask the system admin to open this page.",
-      ),
-    ).toBeVisible();
     await checkAccessibility(page);
     await shot(page, testInfo, "push-on-another-key");
   } finally {
     await getDb()
       .delete(pushSubscriptions)
       .where(eq(pushSubscriptions.endpoint, device.endpoint));
+  }
+});
+
+// The Get started box of a new copy: no admin yet, the app's name and logo not
+// set, and no other system admin than the one looking. Whether turning features
+// on is done depends on the feature switches, which the server reads once a
+// minute, so these tests count steps by how much they change. The app these
+// run against has every feature on, so the invite step opens Admins; with
+// Invitations and Roles and grants off it opens Feature switches instead
+// (system-get-started.alone.switches-off.spec.ts).
+const STEPS = [
+  {
+    name: /Give the app its name and logo/,
+    line: "Members see it in the menu, on the sign-in page and in emails.",
+    opens: /\/system\/settings/,
+  },
+  {
+    name: /Turn features on/,
+    line: "Start with Invitations and Roles and grants, so the first admin can join.",
+    opens: /\/system\/feature-switches$/,
+  },
+  {
+    name: /Invite the first admin/,
+    line: "An admin sets up the chapter: its terms, members and permissions.",
+    opens: /\/system\/admins$/,
+  },
+  {
+    name: /Add a second system admin/,
+    line: "So someone else can sign in if you can't.",
+    opens: /\/system\/system-admins$/,
+  },
+];
+
+const getStarted = (page: Page) => box(page, "Get started");
+
+async function stepsDone(page: Page) {
+  const aside = getStarted(page).getByText(/^\d of 4 done$/);
+  await expect(aside).toBeVisible();
+  return Number((await aside.innerText()).slice(0, 1));
+}
+
+async function onlySystemAdmin() {
+  const rows = await getDb().select().from(systemAdmins);
+  // Other tests' system admins are gone by now, since this runs alone.
+  expect(rows.length, "only the test's own system admin exists").toBe(1);
+}
+
+test("Confirm a new copy's System page lists four Get started steps in order, each opening its page", async ({
+  page,
+  shared,
+}, testInfo) => {
+  void shared;
+  test.setTimeout(90_000);
+  await setBackups([30]);
+  await withDefaultNameAndLogo(() =>
+    withoutAdmins(() =>
+      asSystemAdmin(page, async () => {
+        await onlySystemAdmin();
+        const started = getStarted(page);
+        await expect(started).toBeVisible();
+        const links = started.getByRole("link");
+        await expect(links).toHaveCount(4);
+        for (const [i, step] of STEPS.entries()) {
+          await expect(links.nth(i)).toContainText(step.name);
+          if (step.line) await expect(links.nth(i)).toContainText(step.line);
+        }
+        expect(
+          await stepsDone(page),
+          "nothing is done but maybe features",
+        ).toBeLessThanOrEqual(1);
+        await shot(page, testInfo, "get-started");
+
+        for (const [i, step] of STEPS.entries()) {
+          await click(getStarted(page).getByRole("link").nth(i));
+          await expect(page).toHaveURL(step.opens);
+          await page.goBack();
+          await expect(getStarted(page)).toBeVisible();
+        }
+      }),
+    ),
+  );
+});
+
+test("Confirm each Get started step done raises the count by one, a done step still opens its page, and the box goes once all four are done", async ({
+  page,
+  shared,
+}) => {
+  void shared;
+  test.setTimeout(90_000);
+  await setBackups([30]);
+  const member = await makeMember({ lastName: `Started${tag()}` });
+  const second = await makeSystemAdmin();
+  await getDb().delete(systemAdmins).where(eq(systemAdmins.id, second.id));
+  try {
+    await withDefaultNameAndLogo(() =>
+      withoutAdmins(() =>
+        asSystemAdmin(page, async () => {
+          await onlySystemAdmin();
+          const { $client } = getDb();
+          const before = await stepsDone(page);
+          expect(before).toBeLessThanOrEqual(1);
+
+          await $client.query("insert into admins (member_id) values ($1)", [
+            member.id,
+          ]);
+          await page.reload();
+          expect(await stepsDone(page), "an admin exists").toBe(before + 1);
+
+          await $client.query(
+            "insert into chapter_settings (name, value) values ('name', $1)",
+            [`Started ${tag()}`],
+          );
+          await page.reload();
+          expect(await stepsDone(page), "the app has its own name").toBe(
+            before + 2,
+          );
+          await expect(getStarted(page).getByRole("link")).toHaveCount(4);
+          await click(getStarted(page).getByRole("link").nth(2));
+          await expect(page).toHaveURL(/\/system\/admins$/);
+          await page.goBack();
+
+          await getDb().insert(systemAdmins).values({
+            id: second.id,
+            name: second.email,
+            firstName: second.firstName,
+            lastName: second.lastName,
+            email: second.email,
+            emailVerified: true,
+            twoFactorEnabled: true,
+          });
+          await page.reload();
+          if (before === 1) {
+            await expect(getStarted(page)).toHaveCount(0);
+          } else {
+            expect(await stepsDone(page), "a second system admin").toBe(3);
+          }
+        }),
+      ),
+    );
+  } finally {
+    await removeSystemAdminRow(second.id);
   }
 });

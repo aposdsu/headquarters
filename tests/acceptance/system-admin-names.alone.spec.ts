@@ -10,7 +10,7 @@ import {
   openFeature,
   test,
 } from "./feature-switches-page-helpers";
-import { click, isPhone, SEEDED, shot } from "./shell-helpers";
+import { isPhone, SEEDED, shot } from "./shell-helpers";
 import {
   makeSystemAdmin,
   removeSystemAdminRow,
@@ -41,7 +41,7 @@ test("Confirm a feature switch's history and the audit log name the system admin
 
     const label = labelOf("requirements");
     await page.goto("/system/feature-switches");
-    await bulk(page, [label], "Turn on for everyone");
+    await bulk(page, [label], "Everyone");
     await askToSave(page);
     await confirmSave(page);
     await page.reload();

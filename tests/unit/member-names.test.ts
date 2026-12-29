@@ -21,6 +21,7 @@ const RECORD = [
   "app/(app)/(shell)/groups/assign/page.tsx › AssignPage",
   "app/(app)/(shell)/money/(tabs)/page.tsx › MoneyPage",
   "app/(app)/(shell)/requirements/[id]/adjustments.ts › loadAdjustments",
+  "app/(app)/system/recent-changes.tsx › RecentChanges",
   "server/actions/check-in.ts › checkInScreen",
   "server/actions/events.ts › describeEventCancel",
   "server/actions/ledger.ts › downloadLedger",
@@ -89,7 +90,6 @@ const HERE = [
   "server/email/weekly-events.ts › weeklyEventsHandlers",
   "server/features/command.ts › candidates",
   "server/features/store.ts › loadAudience",
-  "server/features/switches.ts › loadSwitchAdmins",
   "server/group-email.ts › coveredMembers",
   "server/group-email.ts › getGroupEmail",
   "server/group-email.ts › groupEmailForm",
@@ -117,6 +117,7 @@ const HERE = [
 /** Who is doing it, or what an email, a notification or the audit log says as it happens. */
 const AS_IT_HAPPENS = [
   "server/actions/admins.ts › nameOf",
+  "server/actions/admins.ts › inviteAdminAsSystemAdmin",
   "server/actions/announcements.ts › notify",
   "server/actions/blog.ts › sendBackBlogPost",
   "server/actions/blog.ts › tellPublishers",
@@ -136,7 +137,6 @@ const AS_IT_HAPPENS = [
   "server/actions/email-change.ts › resendEmailChange",
   "server/actions/event-suggestions.ts › tellSuggester",
   "server/actions/family-tree.ts › names",
-  "server/actions/feature-switches.ts › nameOf",
   "server/actions/graduation.ts › graduateMembers",
   "server/actions/invitations.ts › changeInvitationEmail",
   "server/actions/invitations.ts › inviteMember",

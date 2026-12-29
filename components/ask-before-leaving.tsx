@@ -39,6 +39,8 @@ export function useAskBeforeLeaving({
   saving = false,
   loss = "Your changes won't be saved.",
   stay = "Keep editing",
+  title = "Leave without saving?",
+  leave = "Leave",
   onLeave,
   within,
 }: {
@@ -50,6 +52,9 @@ export function useAskBeforeLeaving({
   saving?: boolean;
   loss?: string;
   stay?: string;
+  /** The question, for a page whose leaving loses the same as its Cancel. */
+  title?: string;
+  leave?: string;
   /** Lets go of the changes: a page left can be kept for coming back to. */
   onLeave?: () => void;
   /**
@@ -133,7 +138,7 @@ export function useAskBeforeLeaving({
         onOpenChange={(open) => !open && setLeaving(null)}
       >
         <DialogContent
-          title="Leave without saving?"
+          title={title}
           description={loss}
           footer={
             <>
@@ -149,7 +154,7 @@ export function useAskBeforeLeaving({
                   leaving?.go();
                 }}
               >
-                Leave
+                {leave}
               </Button>
             </>
           }

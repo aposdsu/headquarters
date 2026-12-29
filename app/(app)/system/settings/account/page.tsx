@@ -10,7 +10,7 @@ import { YourName } from "./your-name";
 // about how they sign in. Nowhere else changes it.
 export const instant = false;
 export default async function YourAccountPage() {
-  await requireSystemPage("/system/settings/account");
+  await requireSystemPage();
   const { id, firstName, lastName } = await requestVisit();
   const db = getDb();
   const [signIn, { timeZone }] = await Promise.all([

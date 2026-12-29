@@ -5,14 +5,13 @@
 // The interface these tests build to, in server/actions/feature-switches.ts:
 //
 //   saveSwitchesFor(db, who, input, by?)   saves several switches in one
-//       transaction, all or none, for the system admin ("system-admin"), or an
-//       admin the system admin gave "Change feature switches" ({ memberId });
-//       anyone else is refused ("forbidden", or "not-signed-in" for null) and
-//       nothing is read from the input.
+//       transaction, all or none, for the system admin ("system-admin"); anyone
+//       else, an admin included, is refused ("forbidden", or "not-signed-in"
+//       for null) and nothing is read from the input.
 //     input: { changes: Change[] } (1 to 100)
 //     Change: { name, state: "off" | "some" | "everyone", groupIds?,
 //               positionIds?, accountTypeIds?, memberIds?, terms? }, the same
-//               shape saveSwitch takes today. "terms" is the answer to Start a
+//               shape saveSwitchFor takes. "terms" is the answer to Start a
 //               new term's question and is read only for that switch.
 //     ok: { ok: true, data: { saved: { name, summary: string | null }[] } }
 //     refused: { ok: false, error: "invalid-input", fieldErrors } where the
@@ -185,79 +184,42 @@ describe("saving a switch", () => {
     expect(await w.stored()).toBe(before);
   });
 
-  it("Confirm a switch action refuses an admin and a member who weren't given it, and changes nothing", async () => {
+  it("Confirm a switch action refuses an admin and a member, and changes nothing", async () => {
     const w = await world();
     const admin = await w.admin();
     const plain = await w.member();
     const before = await w.stored();
     for (const who of [admin, plain]) {
-      const result = await w.actions.saveSwitch(
+      const result = await w.actions.saveSwitchFor(
         w.db,
         { memberId: who.id },
         { name: FEATURE, state: "everyone" },
       );
       expect(result.ok).toBe(false);
-      expect(["forbidden", "not-found"]).toContain(result.error);
+      expect(result.error).toBe("forbidden");
     }
     expect(
-      (
-        await w.actions.saveSwitch(w.db, null, {
-          name: FEATURE,
-          state: "everyone",
-        })
-      ).ok,
-    ).toBe(false);
+      await w.actions.saveSwitchFor(w.db, null, {
+        name: FEATURE,
+        state: "everyone",
+      }),
+    ).toMatchObject({ ok: false, error: "not-signed-in" });
     expect(await w.stored()).toBe(before);
   });
 
-  it("Confirm an admin given Change feature switches can change one until it or the admin role is taken away, and the audit log names them", async () => {
+  it("Confirm the system admin changes one, and the audit log names them as the system admin", async () => {
     const w = await world();
-    const admins = await load("@root/server/actions/admins.ts");
-    const admin = await w.admin();
-    // Someone else stays an admin, so removing this one is allowed.
-    await w.admin();
-    const plain = await w.member();
     await w.insert(w.s.featureSwitches, { name: FEATURE, state: "off" });
-    const change = (state: string) =>
-      w.actions.saveSwitch(
-        w.db,
-        { memberId: admin.id },
-        { name: FEATURE, state },
-      );
-
     expect(
-      (
-        await w.actions.allowSwitchChangesAsSystemAdmin(w.db, {
-          memberId: plain.id,
-        })
-      ).ok,
-    ).toBe(false);
-    expect(
-      await w.actions.allowSwitchChangesAsSystemAdmin(w.db, {
-        memberId: admin.id,
+      await w.actions.saveSwitchFor(w.db, "system-admin", {
+        name: FEATURE,
+        state: "everyone",
       }),
     ).toMatchObject({ ok: true });
-    expect(await w.db.select().from(w.s.systemGrants)).toHaveLength(1);
-    expect(await change("everyone")).toMatchObject({ ok: true });
     const audits = await w.audits();
     expect(audits).toHaveLength(1);
-    expect(audits[0].actorMemberId).toBe(admin.id);
-
-    expect(
-      await w.actions.removeSwitchChangesAsSystemAdmin(w.db, {
-        memberId: admin.id,
-      }),
-    ).toMatchObject({ ok: true });
-    expect((await change("off")).ok).toBe(false);
-
-    await w.actions.allowSwitchChangesAsSystemAdmin(w.db, {
-      memberId: admin.id,
-    });
-    expect(
-      await admins.removeAdminAsSystemAdmin(w.db, { memberId: admin.id }),
-    ).toMatchObject({ ok: true });
-    expect((await change("off")).ok).toBe(false);
-    expect(await w.audits()).toHaveLength(1);
+    expect(audits[0].actorKind).toBe("system-admin");
+    expect(audits[0].actorMemberId).toBeNull();
   });
 });
 
@@ -359,19 +321,15 @@ describe("saving several switches together", () => {
     expect(await w.audits()).toHaveLength(1);
   });
 
-  it("Confirm an admin given Change feature switches can save several, and an admin without it, a member and nobody can't, with nothing changed", async () => {
+  it("Confirm an admin, a member and nobody can't save several, with nothing changed, and the system admin can", async () => {
     const w = await world();
-    const granted = await w.admin();
-    const plain = await w.admin();
+    const admin = await w.admin();
     const member = await w.member();
-    await w.actions.allowSwitchChangesAsSystemAdmin(w.db, {
-      memberId: granted.id,
-    });
     await w.insert(w.s.featureSwitches, { name: A, state: "off" });
     await w.insert(w.s.featureSwitches, { name: B, state: "off" });
     const input = { changes: [everyone(A), everyone(B)] };
     const before = await w.stored();
-    for (const who of [{ memberId: plain.id }, { memberId: member.id }]) {
+    for (const who of [{ memberId: admin.id }, { memberId: member.id }]) {
       const result = await w.actions.saveSwitchesFor(w.db, who, input);
       expect(result).toMatchObject({ ok: false, error: "forbidden" });
     }
@@ -382,11 +340,11 @@ describe("saving several switches together", () => {
     expect(await w.stored()).toBe(before);
 
     expect(
-      await w.actions.saveSwitchesFor(w.db, { memberId: granted.id }, input),
+      await w.actions.saveSwitchesFor(w.db, "system-admin", input),
     ).toMatchObject({ ok: true });
     const audits = await w.audits();
     expect(audits).toHaveLength(2);
-    for (const a of audits) expect(a.actorMemberId).toBe(granted.id);
+    for (const entry of audits) expect(entry.actorKind).toBe("system-admin");
   });
 
   it("Confirm a switch name outside the list, or an empty list of changes, is refused and changes nothing", async () => {

@@ -23,7 +23,6 @@ import {
   members,
   profileAnswers,
   storedFiles,
-  systemGrants,
   terms,
 } from "../db/schema.ts";
 import { forgetStoppedDriver } from "../carpools.ts";
@@ -953,10 +952,8 @@ export const deleteAccount = defineAction({
       .delete(groupEmailSkipped)
       .where(eq(groupEmailSkipped.memberId, member.id));
     // They can never use a permission again, so none stays listed: the admin
-    // role, what the system admin gave them, and roles given to them alone
-    // in terms that haven't ended.
+    // role, and roles given to them alone in terms that haven't ended.
     await tx.delete(admins).where(eq(admins.memberId, member.id));
-    await tx.delete(systemGrants).where(eq(systemGrants.memberId, member.id));
     const termIds = await unendedTermIds(tx);
     if (termIds.length > 0) {
       await tx
