@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { EarlyForm } from "@/components/early-form";
 import { Button } from "@/components/ui/button";
@@ -135,15 +135,13 @@ export function InviteAdminDialog({
 }
 
 /** "Invite the first admin", in the empty Admins box of a new copy. */
-export function InviteFirstAdmin({
-  button,
-}: {
-  button: (open: () => void) => ReactNode;
-}) {
+export function InviteFirstAdmin() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      {button(() => setOpen(true))}
+      <Button variant="primary" onClick={() => setOpen(true)}>
+        Invite the first admin
+      </Button>
       <InviteAdminDialog
         open={open}
         onOpenChange={setOpen}

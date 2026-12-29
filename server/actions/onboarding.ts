@@ -39,8 +39,9 @@ export const acceptInvitation = defineAction({
       .min(MIN_PASSWORD_LENGTH, "Use at least 8 characters.")
       .max(MAX_PASSWORD_LENGTH, TOO_LONG),
   }),
-  // A system admin who invited them as an admin decided it then, and
-  // they counted as able to change permissions from that moment.
+  // Joining can make them an admin, which a system admin decided when they
+  // invited them; the invited person can't change permissions, so the check
+  // would refuse every admin invitation.
   permissionGiversCheck: false,
   permission: "any-member",
   run: async ({ tx, actor, input }) => {

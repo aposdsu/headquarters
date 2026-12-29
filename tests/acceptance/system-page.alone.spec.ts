@@ -23,7 +23,8 @@ import {
   withDefaultNameAndLogo,
   withoutAdmins,
 } from "./system-page-helpers";
-import { click, shot } from "./shell-helpers";
+import { signIn } from "../support/auth";
+import { SEEDED, click, shot } from "./shell-helpers";
 
 // The System page while HQ's Google accounts are disconnected or lack a
 // permission, or a device has push on with another key. The first two put a
@@ -125,15 +126,18 @@ test("Confirm a device that turned push on with another key is counted in what n
   const publicKey = Buffer.concat([Buffer.from([4]), randomBytes(64)]).toString(
     "base64url",
   );
-  await signInAsSystemAdmin(context);
   // Other tests may have left devices with another key, which the page counts
   // too, so count those first. The app's key is read from what Notification
-  // settings hands the browser.
+  // settings hands a member's browser: a system admin isn't a member, so their
+  // request gets no page.
+  await signIn(context, SEEDED.admin);
   const settings = await page.request.get("/settings/notifications", {
     headers: { RSC: "1" },
   });
   const appKey = /"publicKey":"([\w-]+)"/.exec(await settings.text())?.[1];
   expect(appKey).toBeTruthy();
+  await context.clearCookies();
+  await signInAsSystemAdmin(context);
   // A device not reached for 90 days isn't counted.
   const counted = Date.now() - 90 * 24 * 60 * 60 * 1000;
   const already = (await getDb().select().from(pushSubscriptions)).filter(

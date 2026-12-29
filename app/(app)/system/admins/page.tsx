@@ -14,7 +14,7 @@ import { twoStepResetOffer, withTwoStep } from "@/server/two-step";
 import { requireSystemPage } from "@/server/system-page-access";
 import { AdminsBox } from "../../(shell)/permissions/admins";
 import { Page } from "../../_shell/page-frame";
-import { Button, buttonClass } from "@/components/ui/button";
+import { buttonClass } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import { adminsNeed, type AdminSwitch } from "@/server/get-started";
 import { PeopleLine } from "../people";
@@ -113,17 +113,7 @@ export default async function AdminsPage() {
         remove={missing.includes("roles-and-grants") ? undefined : dropAdmin}
         resetTwoStep={resetTwoStep}
         forceReset={resets ? forceReset : undefined}
-        emptyAction={
-          admits && (
-            <InviteFirstAdmin
-              button={(open) => (
-                <Button variant="primary" onClick={open}>
-                  Invite the first admin
-                </Button>
-              )}
-            />
-          )
-        }
+        emptyAction={admits && <InviteFirstAdmin />}
       />
       {!noAdmins && <PermissionManagers people={managers} />}
     </Page>
