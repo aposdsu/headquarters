@@ -146,7 +146,10 @@ const MEANS = {
 async function expectChoices(page: Page) {
   for (const choice of ["Off", "Some people", "Everyone"] as const) {
     await expect(radio(page, choice), choice).toBeVisible();
-    await expect(page.getByText(MEANS[choice]), choice).toBeVisible();
+    await expect(
+      page.getByText(MEANS[choice]).filter({ visible: true }),
+      choice,
+    ).toBeVisible();
   }
 }
 
@@ -164,7 +167,9 @@ test("Confirm one feature and several are offered the same three choices in the 
     await expectSwitchPage(page, AUDIT);
     await expectChoices(page);
     await click(
-      page.getByRole("link", { name: "Feature switches", exact: true }),
+      page
+        .getByRole("banner")
+        .getByRole("link", { name: "Feature switches", exact: true }),
     );
     await click(selectBox(page, AUDIT));
     await click(selectBox(page, NOTIFICATIONS));
@@ -348,7 +353,9 @@ test("Confirm a changed feature is read out as not saved with its new and old va
   // Away from the changed row, so neither the open mark nor a tick is on it.
   if (isPhone(page))
     await click(
-      page.getByRole("link", { name: "Feature switches", exact: true }),
+      page
+        .getByRole("banner")
+        .getByRole("link", { name: "Feature switches", exact: true }),
     );
   else await openFeature(page, NOTIFICATIONS);
   const row = rowOf(page, AUDIT);
@@ -368,7 +375,9 @@ test("Confirm a changed feature is read out as not saved with its new and old va
   );
   if (isPhone(page))
     await click(
-      page.getByRole("link", { name: "Feature switches", exact: true }),
+      page
+        .getByRole("banner")
+        .getByRole("link", { name: "Feature switches", exact: true }),
     );
   await expectNotUnsaved(rowOf(page, AUDIT));
   await expect(saveButton(page)).toHaveCount(0);
@@ -584,7 +593,9 @@ test("Confirm choosing another feature, or moving between the list and a feature
     await expect(page).toHaveURL(new RegExp(at("notifications")));
     await click(radio(page, "Everyone"));
     await click(
-      page.getByRole("link", { name: "Feature switches", exact: true }),
+      page
+        .getByRole("banner")
+        .getByRole("link", { name: "Feature switches", exact: true }),
     );
     await expectSwitchPage(page, "Feature switches");
   } else {
@@ -653,7 +664,9 @@ test("Confirm on a phone pressing a feature opens its own page, and ticking seve
   await expect(saveButton(page)).toBeVisible();
   await shot(page, testInfo, "feature-own-page");
   await click(
-    page.getByRole("link", { name: "Feature switches", exact: true }),
+    page
+      .getByRole("banner")
+      .getByRole("link", { name: "Feature switches", exact: true }),
   );
   await bulk(page, [NOTIFICATIONS], "Everyone");
   await expect(
@@ -809,7 +822,9 @@ test("Confirm Some people with nobody chosen can't be saved, the question says s
   ).toBeVisible();
   if (isPhone(page)) {
     await click(
-      page.getByRole("link", { name: "Feature switches", exact: true }),
+      page
+        .getByRole("banner")
+        .getByRole("link", { name: "Feature switches", exact: true }),
     );
   }
   await expect(rowOf(page, AUDIT)).toContainText("Nobody chosen");

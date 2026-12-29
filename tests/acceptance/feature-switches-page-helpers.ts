@@ -303,7 +303,7 @@ export async function openFeature(page: Page, label: string) {
 
 /** The page's one polite live region. */
 export const announcements = (page: Page) =>
-  page.getByRole("main").locator('[aria-live="polite"]');
+  page.getByRole("main").locator('[aria-live="polite"]:visible');
 
 /** The bulk bar's "N selected", not the page's own live region saying it too. */
 export const selectedCount = (page: Page, words: string | RegExp) =>
@@ -341,7 +341,7 @@ export async function bulk(page: Page, labels: string[], choice: Choice) {
 export const saveBar = (page: Page) =>
   page
     .getByRole("button", { name: /^Save (\d+ changes?|change)$/ })
-    .locator("xpath=ancestor::*[.//button[normalize-space()='Cancel']][1]");
+    .locator("xpath=ancestor::*[@data-bottom-bar][1]");
 
 /** The Save button of the sticky bar, on every size. */
 export const saveButton = (page: Page) =>
