@@ -836,9 +836,7 @@ describe("The messages load test's workflow", () => {
     );
     const where = call!.args.indexOf("--address");
     expect(where, "it's pointed at the throwaway copy").toBeGreaterThan(-1);
-    expect(call!.args[where + 1]).toBe(
-      `https://${WORKER}.made-up.workers.dev`,
-    );
+    expect(call!.args[where + 1]).toBe(`https://${WORKER}.made-up.workers.dev`);
     expectRemoved(run);
     const running = steps(theJob()).find((s) => /--part/.test(s.run ?? ""));
     expect(running, "a step runs the script").toBeDefined();
@@ -846,10 +844,9 @@ describe("The messages load test's workflow", () => {
       running!.run,
       "the phrase isn't written into the script",
     ).not.toMatch(/\$\{\{\s*inputs\.confirm/);
-    expect(
-      running!.run,
-      "the part isn't written into the script",
-    ).not.toMatch(/\$\{\{\s*inputs\.part/);
+    expect(running!.run, "the part isn't written into the script").not.toMatch(
+      /\$\{\{\s*inputs\.part/,
+    );
     expect(Object.values(running!.env).join("\n")).toMatch(
       /\$\{\{\s*inputs\.confirm\s*\}\}/,
     );
