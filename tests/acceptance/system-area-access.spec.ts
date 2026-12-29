@@ -73,7 +73,7 @@ test("Confirm the Permissions page offers no System page access or Change featur
   await expect(page.getByText(/Who else can/i)).toHaveCount(0);
 });
 
-test("Confirm the system admin's menu lists System, Feature switches, Admins, System admins, Settings, then Help and the person's own name (the account button on a desktop, Your account on a phone), never System admin in place of it, and on a phone the tabs are System, Feature switches and Settings", async ({
+test("Confirm the system admin's menu lists System, Services, Feature switches, Admins, System admins, Settings, then Help and the person's own name (the account button on a desktop, Your account on a phone), never System admin in place of it, and on a phone the tabs are System, Services, Feature switches and Settings", async ({
   page,
   shared,
 }, testInfo) => {
@@ -91,7 +91,7 @@ test("Confirm the system admin's menu lists System, Feature switches, Admins, Sy
               (a) => a.getAttribute("aria-label") ?? a.textContent?.trim(),
             ),
           ),
-      ).toEqual(["System", "Feature switches", "Settings"]);
+      ).toEqual(["System", "Services", "Feature switches", "Settings"]);
       await click(page.getByRole("button", { name: "Open menu" }));
     }
     const scope = phone
@@ -99,6 +99,7 @@ test("Confirm the system admin's menu lists System, Feature switches, Admins, Sy
       : page.locator("body");
     await expectMenuOrder(page, scope, [
       link("System"),
+      link("Services"),
       link("Feature switches"),
       link("Admins"),
       link("System admins"),
