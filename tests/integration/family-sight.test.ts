@@ -235,10 +235,15 @@ it("knows PNMs by the status's name or plural name, in any case, and by nothing 
   }
   // A place an older version gave it in an order counts for nothing.
   await rename("Pledge", "Pledges");
-  await t.db
-    .update(accountTypes)
-    .set({ graduationPlace: 1 })
-    .where(eq(accountTypes.id, pnm));
+  for (const [id, graduationPlace] of [
+    [pnm, 1],
+    [active, 2],
+  ] as const) {
+    await t.db
+      .update(accountTypes)
+      .set({ graduationPlace })
+      .where(eq(accountTypes.id, id));
+  }
   expect(await familySight(t.db, alex)).toEqual(EVERYTHING);
   expect((await sightForOfficer())!.statuses).toEqual([]);
 });
