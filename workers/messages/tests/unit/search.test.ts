@@ -21,16 +21,36 @@ import { file, photo, share } from "../acceptance/uploading.ts";
 beforeEach(begin);
 afterEach(end);
 
-async function costOf(run: () => Promise<unknown>) {
+/**
+ * What `run` makes the object read and write. With `holdUntil`, a search waits
+ * between its batches until that many have begun, so a later one is known to
+ * have reached the object before the first goes on, whatever the timing.
+ */
+async function costOf(run: () => Promise<unknown>, holdUntil = 0) {
   const cursors: { rowsWritten: number; rowsRead: number }[] = [];
+  const { scheduler: clock } = globalThis as unknown as {
+    scheduler: { wait: (ms: number) => Promise<void> };
+  };
   await inObject((state) => {
     const { sql } = state.storage;
     const { exec } = sql;
+    let begun = 0;
+    let begin = () => {};
+    const everyoneBegan = new Promise<void>((resolve) => (begin = resolve));
+    if (holdUntil > 0) {
+      const { wait } = clock;
+      clock.wait = async (ms) => {
+        await everyoneBegan;
+        return wait.call(clock, ms);
+      };
+    }
     Object.defineProperty(sql, "exec", {
       configurable: true,
       value: (query: string, ...values: unknown[]) => {
         const cursor = exec.call(sql, query, ...values);
         cursors.push(cursor);
+        if (query.includes("ORDER BY n DESC LIMIT") && ++begun >= holdUntil)
+          begin();
         return cursor;
       },
     });
@@ -38,6 +58,7 @@ async function costOf(run: () => Promise<unknown>) {
   await run();
   return inObject((state) => {
     Reflect.deleteProperty(state.storage.sql, "exec");
+    Reflect.deleteProperty(clock, "wait");
     const sum = (of: "rowsWritten" | "rowsRead") =>
       cursors.reduce((all, one) => all + one[of], 0);
     return { written: sum("rowsWritten"), read: sum("rowsRead") };
@@ -147,7 +168,7 @@ describe("A search that nobody waits for any more", () => {
       expect(first).toMatchObject({ type: "refused", why: "too-fast" });
       expect(second).toMatchObject({ type: "found" });
       expect(others).toMatchObject({ type: "found" });
-    });
+    }, 3);
     // The older one may be some way in by then. Three whole ones read over 60,000.
     expect(read).toBeLessThan(59_000);
   }, 60_000);

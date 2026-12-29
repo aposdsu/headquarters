@@ -2,6 +2,7 @@ import { toast } from "sonner";
 import { withUndo } from "@/components/ui/undo";
 import { may } from "@/lib/messages/may";
 import { type ChatView, LIMITS, type MessageView } from "@/lib/messages/shapes";
+import { refusedSays } from "../changing/limits";
 import { OFFLINE } from "../changing/model";
 import type { MessagesModel, SendExtras, State } from "../model";
 
@@ -122,7 +123,9 @@ export async function vote(
   if (why === "poll-ended" || why === "gone") return;
   // The answer can be lost when the vote wasn't.
   if (isSame(pollIn(model.state, message)?.yours ?? [], next)) return;
-  toast.error("Couldn't save your vote. Try again.");
+  toast.error(
+    refusedSays(model, answer, "Couldn't save your vote. Try again."),
+  );
 }
 
 // ---- Who voted ----
@@ -199,9 +202,13 @@ async function setEnded(
   });
   if (answer?.type === "done") return true;
   toast.error(
-    ended
-      ? "Couldn't end the poll. Try again."
-      : "Couldn't open the poll again. Try again.",
+    refusedSays(
+      model,
+      answer,
+      ended
+        ? "Couldn't end the poll. Try again."
+        : "Couldn't open the poll again. Try again.",
+    ),
   );
   return false;
 }
