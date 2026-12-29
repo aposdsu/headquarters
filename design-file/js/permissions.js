@@ -178,14 +178,14 @@
       return U.row({ title: esc(p[0]), meta: esc(p[1].length ? p[1].map(nm).join(', ') : 'No one this term'), right: p[2] ? U.lbl('', 'Next term') : '', link: true, act: rs('position', 'id', p[0]) });
     }).join('');
     var posBox = U.box({ title: 'Positions', counter: g.pos.length, body: rows || U.emptyRow('No positions yet.') });
-    var facts = U.box({ body: U.fact('users', holders(g) + ' holders in ' + TERM) + U.fact('user', 'Created by <b class="strong">Diego Flores</b>, Dec 10') });
+    var facts = U.box({ body: U.fact('users', holders(g) + ' holders in ' + TERM) });
     // Only while Messages is switched on: the group's own chat (DESIGN.md › Layout › Messages › The chapter's chats).
     if (ctx.msgs) posBox += '<div style="margin-top:16px">' + U.box({ title: 'Chat', body: st.chat === 'none' ? '<div class="row"><div class="row-main"><div class="row-meta">Make a chat for whoever is in this group. It keeps up as people join and leave.</div></div>' + U.btn('Make a chat', { size: d ? 'sm' : 'lg', act: 'toast:Chat created. Its people see it now.' }) + '</div>' : U.row({ title: esc(g.name), meta: holders(g) + ' people · Everyone can write', link: true, act: 'msg:perms' }) }) + '</div>';
     var p = ctx.size === 'phone';
-    // Phones have no facts box: the holders and who made it go in a second line under the title (the Positions counter says how many).
+    // Phones have no facts box: the holders go in a line under the title (the Positions counter says how many).
     var lead = g.led ? GROUPS[0].pos.filter(function (x) { return x[0] === g.led; })[0] : null; // who leads it
     var sub = (lead ? '<p class="t-small muted" style="margin-top:4px">Led by <a href="#" data-act="' + rs('position', 'id', lead[0]) + '"><b>' + esc(lead[0]) + '</b></a> · ' + (st.leadEmpty ? 'no one this term' : esc(andList(lead[1].map(nm)))) + '</p>' : '') + '<p class="t-small muted" style="margin-top:4px">' + (g.exec ? 'Holders of its positions this term are officers.' : 'Its positions don’t make anyone an officer.') + '</p>' +
-      (p ? '<p class="t-small muted">' + holders(g) + ' holders in ' + TERM + ' · Created by Diego Flores, Dec 10</p>' : '');
+      (p ? '<p class="t-small muted">' + holders(g) + ' holders in ' + TERM + '</p>' : '');
     var title = '<h1 class="t-page">' + esc(g.name) + '</h1>' + (g.exec ? '<div class="labels" style="margin-top:8px">' + U.lbl('', 'Executive board') + '</div>' : '') + sub;
     var newPos = function (sz, cls) { return U.btn('New position', { v: 'primary', size: sz, cls: cls, full: d, act: rs('group', 'overlay', 'new-position') }); };
     // Where Delete goes: last on the page on phones and tablets, last in the right column on desktop.
@@ -349,10 +349,10 @@
     // Where Delete goes: last on the page on phones and tablets, last in the right column on desktop.
     var delP = admin ? U.btn('Delete position…', { v: 'danger-outline', size: bsz(ctx), act: rs('position', 'overlay', 'delete') }) : '';
     var boxes = '<div class="stack" style="margin-top:' + (p ? 16 : 24) + 'px">' + now + nextBox + hoBox + acctBox + permBox + '</div>';
-    var facts = U.box({ body: U.fact('user', 'Created by <b class="strong">Diego Flores</b>, Dec 10') });
+    // No facts box: the holders' boxes have their own counts. A holder has no actions, so no right column either.
     var body = !p
-      ? '<div class="detail"><div><h1 class="t-page">' + name + '</h1>' + sub + boxes + (!d && delP ? '<div class="pm-del">' + delP + '</div>' : '') + '</div><div class="side">' + facts + (admin ? '<div>' + rename(true) + move(true) + '</div>' : '') + (d ? delP : '') + '</div></div>'
-      : '<h1 class="t-page">' + name + '</h1>' + sub + '<p class="t-small muted">Created by Diego Flores, Dec 10</p>' + (admin ? '<div class="btn-row" style="margin-top:16px">' + rename(false) + move(false) + '</div>' : '') + boxes + (delP ? '<div class="pm-del">' + delP + '</div>' : '');
+      ? '<div' + (admin ? ' class="detail"' : '') + '><div><h1 class="t-page">' + name + '</h1>' + sub + boxes + (!d && delP ? '<div class="pm-del">' + delP + '</div>' : '') + '</div>' + (admin ? '<div class="side"><div>' + rename(true) + move(true) + '</div>' + (d ? delP : '') + '</div>' : '') + '</div>'
+      : '<h1 class="t-page">' + name + '</h1>' + sub + (admin ? '<div class="btn-row" style="margin-top:16px">' + rename(false) + move(false) + '</div>' : '') + boxes + (delP ? '<div class="pm-del">' + delP + '</div>' : '');
     return { nav: admin ? 'groups' : null, back: !admin ? 'Your profile' : mg ? mg.name : 'Executive Board', body: body, overlay: st.overlay === 'move' ? moveDialog(ctx, st, 'position') : positionOverlay(ctx, st), toast: movedToast(st, 'position') || st.toast };
   };
   function positionOverlay(ctx, st) {
