@@ -23,6 +23,8 @@ type Writing = {
   cardUntil: number;
   /** It's a Google file that only some people can open. */
   isPrivate: boolean;
+  /** The day's limit for reading links was reached, and when it starts again. */
+  paused: { until?: number } | null;
   /** Links the member chose to send without a card. */
   plain: readonly string[];
 };
@@ -31,6 +33,7 @@ const NOTHING: Writing = {
   card: null,
   cardUntil: 0,
   isPrivate: false,
+  paused: null,
   plain: [],
 };
 
@@ -59,15 +62,18 @@ export function shownWith(
   state: State,
   chatId: string,
   text: string,
-): Pick<Writing, "card" | "isPrivate"> | null {
-  const { address, isPrivate, plain, ...kept } = writingIn(state, chatId);
+): Pick<Writing, "card" | "isPrivate" | "paused"> | null {
+  const { address, isPrivate, paused, plain, ...kept } = writingIn(
+    state,
+    chatId,
+  );
   // Looked at here too: a phone that slept is late to drop it.
   const card = now().getTime() < kept.cardUntil ? kept.card : null;
-  if (!address || (!card && !isPrivate)) return null;
+  if (!address || (!card && !isPrivate && !paused)) return null;
   // A message has one card, and an event was chosen.
   if (eventIn(state, chatId).attached) return null;
   return linkIn(text) === address && !plain.includes(address)
-    ? { card, isPrivate }
+    ? { card, isPrivate, paused }
     : null;
 }
 
@@ -77,14 +83,23 @@ export async function read(
   chatId: string,
   address: string,
 ): Promise<void> {
-  keep(model, chatId, { address, card: null, isPrivate: false });
+  keep(model, chatId, {
+    address,
+    card: null,
+    isPrivate: false,
+    paused: null,
+  });
   const cardUntil = now().getTime() + WAITS_MS;
   const answer = await model.ask({ type: "read-link", address });
   const card = answer?.type === "link" ? answer.card : null;
-  const isPrivate = !card && (await isPrivateFile(address));
+  const paused =
+    answer?.type === "refused" && answer.why === "links-day-limit"
+      ? { until: answer.until }
+      : null;
+  const isPrivate = !card && !paused && (await isPrivateFile(address));
   // Another link took its place, or it was sent, while this was read.
   if (writingIn(model.state, chatId).address === address)
-    keep(model, chatId, { card, cardUntil, isPrivate });
+    keep(model, chatId, { card, cardUntil, isPrivate, paused });
 }
 
 /** Lets go of a card the message can't have any more, so none is promised. */
@@ -96,7 +111,12 @@ export function dropOld(model: MessagesModel, chatId: string) {
 /** The link was taken out, so it's read again when it's put back. */
 export function forget(model: MessagesModel, chatId: string) {
   if (writingIn(model.state, chatId).address)
-    keep(model, chatId, { address: null, card: null, isPrivate: false });
+    keep(model, chatId, {
+      address: null,
+      card: null,
+      isPrivate: false,
+      paused: null,
+    });
 }
 
 const GOOGLE_FILES = ["docs.google.com", "drive.google.com"];
