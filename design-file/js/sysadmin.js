@@ -276,7 +276,6 @@
     ['family-tree', 'Family tree', 'The family tree, families, and bigs and littles on profiles', 'mem'],
     ['apoonline-import', 'APOonline import', 'Adding members from an APOonline export, without adding anyone twice', 'mem'],
     ['remove-members', 'Removing members', 'Removing a member from the chapter, and bringing them back', 'mem'],
-    ['graduation-order', 'Graduation order', 'The graduation order, and graduating members from Membership', 'mem'],
     ['groups-and-positions', 'Groups and positions', 'Groups, their positions, and who holds each one each term', 'mem'],
     ['roles-and-grants', 'Roles and grants', 'Deciding what each officer can see and change', 'mem'],
     ['transitions', 'Transitions', 'Handing a position to its next holder, with its permissions', 'mem'],

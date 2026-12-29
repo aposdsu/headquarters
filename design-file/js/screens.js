@@ -285,7 +285,7 @@ window.SCR = (function () {
     ['Manage requirements', 'clipboard-list', 'Officer', 'requirements', 'credit tasks', 'o'], ['Money', 'banknote', 'Officer', 'money', 'dues budget payments', 'o'],
     ['Reports', 'chart-column', 'Officer', 'reports', 'export', 'o'], ['Group email', 'mail', 'Officer', 'comms', 'email send', 'o'],
     ['Manage announcements', 'square-pen', 'Officer', 'ann-manage', 'post announcement schedule pin banner', 'o'], ['Manage shared files', 'folder-cog', 'Officer', 'files-manage', 'upload add file folder documents', 'o'],
-    ['Membership', 'user-plus', 'Officer', 'members', 'members and invitations invite import graduate edit bigs littles', 'o'], ['Groups and positions', 'network', 'Officer', 'groups', 'committees officers', 'o'],
+    ['Membership', 'user-plus', 'Officer', 'members', 'members and invitations invite import edit bigs littles', 'o'], ['Groups and positions', 'network', 'Officer', 'groups', 'committees officers', 'o'],
     ['Permissions', 'key-round', 'Admin', 'permissions', 'roles access', 'a'],
     ['Audit log', 'scroll-text', 'Admin', 'audit', 'history', 'a'], ['General', 'settings', 'Settings › Chapter', 'ch-general', 'chapter logo name color time zone', 'a'],
     ['Menu', 'panel-left', 'Settings › Chapter', 'ch-menu', 'navigation order', 'a'], ['Terms', 'calendar-range', 'Settings › Chapter', 'ch-terms', 'semester dates', 'a'], ['Blog', 'newspaper', 'Settings › Chapter', 'ch-blog', 'categories feed rss website', 'a'],

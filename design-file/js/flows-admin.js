@@ -90,7 +90,7 @@
       intro: 'A type that builds on another also gets every role given to that type. The order of the list is the order of the tabs in Members.',
       lanes: [
         { label: 'Adding a type', steps: [
-          st('ch-types', {}, 'Account types', 'A table: what each builds on, its place in the graduation order and its members this term. Graduation order sits under it.', 'Taps <b>New account type</b>', 'New account type', d('tyl')),
+          st('ch-types', {}, 'Account types', 'A table: what each builds on and its members this term.', 'Taps <b>New account type</b>', 'New account type', d('tyl')),
           st('ch-type', { mode: 'new' }, 'New account type', 'Name, name for more than one, and Builds on.', 'Names it Honorary, taps <b>Create account type</b>', 'Create account type', d('tyn')),
           st('ch-types', { added: true, toast: U.toast('Account type created.') }, 'Created', 'Honorary is last in the list.', null, null, d('tyh'))] },
         { label: 'The name is taken', from: 'tyn', act: 'Taps <b>Create account type</b>', steps: [st('ch-type', { mode: 'new', err: 'name' }, 'Name taken', '“There’s already an account type called Active.”', null, null, D)] },
