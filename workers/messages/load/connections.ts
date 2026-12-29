@@ -39,14 +39,19 @@ export async function holdConnections(
   const first = await asked(service, { do: "usage" });
   const before = first.status === 200 ? (first.answer as Usage).started : null;
   const until = Date.now() + GIVE_UP_MS;
-  const each = Math.ceil(messages / CONNECTIONS);
+  let slow = 0;
   await Promise.all(
-    tabs.map(async (tab) => {
-      for (let sent = 0; sent < each; sent += AT_ONCE) {
+    tabs.map(async (tab, index) => {
+      // The messages are shared out exactly, the first few connections taking
+      // the remainder.
+      const mine =
+        Math.floor(messages / CONNECTIONS) +
+        (index < messages % CONNECTIONS ? 1 : 0);
+      for (let sent = 0; sent < mine; sent += AT_ONCE) {
         if (tab.closed !== null || Date.now() > until) return;
-        const batch = Math.min(AT_ONCE, each - sent);
+        const batch = Math.min(AT_ONCE, mine - sent);
         // It's kept on the connection, so it writes no row.
-        await Promise.all(
+        const answers = Promise.all(
           Array.from({ length: batch }, () =>
             tab
               .ask(command("visible", { visible: true, messages: false }))
@@ -57,11 +62,19 @@ export async function holdConnections(
               }),
           ),
         );
+        // A batch that isn't answered in a minute, for instance because its
+        // connection closed, doesn't stop the run: what counts is what arrives.
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const late = new Promise<"late">((resolve) => {
+          timer = setTimeout(resolve, 60_000, "late");
+        });
+        if ((await Promise.race([answers, late])) === "late") slow += 1;
+        clearTimeout(timer);
       }
     }),
   );
   say(
-    `Of ${messages} small messages over ${CONNECTIONS} connections, ${done} were answered, and ${closed} connections closed.`,
+    `Of ${messages} small messages over ${CONNECTIONS} connections, ${done} were answered, and ${closed} connections closed. ${slow} times, a batch took over a minute to be answered.`,
   );
   for (const [why, times] of refusals) say(`Refused, ${why}: ${times}`);
   const usage = await countNow(service);
@@ -75,7 +88,7 @@ export async function holdConnections(
   const after = await asked(service, { do: "usage" });
   say(`Calls still answer afterwards: ${after.status === 200 ? "yes" : "no"}`);
   say(
-    "Check again a few hours later: if calls are refused then, Cloudflare's cut-off counted the messages sent here.",
+    "The throwaway copy is deleted afterwards, so check the live copy and the previews' copy a few hours later, or Cloudflare's email to the account: if calls are refused then, the cut-off counted the messages sent here.",
   );
   for (const tab of tabs) tab.close();
 }
