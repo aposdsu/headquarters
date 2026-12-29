@@ -79,10 +79,14 @@ export function systemAuthOptions(db: Database) {
           .select({
             email: systemAdmins.email,
             firstName: systemAdmins.firstName,
+            setUp: systemAdmins.twoFactorEnabled,
           })
           .from(systemAdmins)
           .where(eq(systemAdmins.id, user.id));
-        if (!admin) return;
+        // One who isn't set up yet, or was reset, uses their setup link: a
+        // password set here would let whoever reads their mailbox choose the
+        // authenticator app that signs in as them.
+        if (!admin?.setUp) return;
         await transactionThenDeliver(db, (tx) =>
           queueSystemAdminLinkEmail(tx, {
             what: "password",
