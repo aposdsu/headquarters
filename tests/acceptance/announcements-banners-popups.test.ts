@@ -16,8 +16,8 @@
 //       bannerUntil?: string       same shape, after the start and at most 30 days ahead
 //       popupTitle?, popupText?, popupFrom?, popupUntil?   the pop-up's, the same way
 //     A group is all or none: leave out every field of it for no banner (no pop-up).
-//     Field errors come back under those keys (bannerText "Keep the banner to 120
-//     characters.", bannerUntil "Choose when the banner ends." and "A banner can show
+//     Field errors come back under those keys (bannerText "Keep the banner text to 120
+//     characters or fewer.", bannerUntil "Choose when the banner ends." and "A banner can show
 //     for up to 30 days.", popupTitle "Give the pop-up a title.", popupUntil "Choose
 //     when the pop-up ends." and "A pop-up can show for up to 30 days."). An edit
 //     replaces the banner and the pop-up with what it holds, so leaving a group out
@@ -331,7 +331,7 @@ describe("saving a banner and a pop-up", () => {
       [
         { ...BANNER, bannerText: "x".repeat(121) },
         "bannerText",
-        "Keep the banner to 120 characters.",
+        "Keep the banner text to 120 characters or fewer.",
       ],
       [
         { ...BANNER, bannerUntil: null },

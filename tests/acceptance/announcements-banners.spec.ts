@@ -15,6 +15,9 @@ import {
   openForm,
   postButton,
   confirmPost,
+  choose,
+  pickAudience,
+  whoFor,
   rowOf,
   said,
   tag,
@@ -94,7 +97,7 @@ const today = () =>
     day: "numeric",
   }).format(new Date());
 
-test("Confirm the form's Show a banner and Show a pop-up when members open HQ rows start collapsed reading Off, opening one shows its fields, and collapsing one turns it off but keeps what was typed until the form closes", async ({
+test("Confirm the form's Show a banner and Show a pop-up when members open the app rows start collapsed reading Off, opening one shows its fields, and collapsing one turns it off but keeps what was typed until the form closes", async ({
   context,
   page,
 }, testInfo) => {
@@ -214,7 +217,7 @@ test("Confirm Show a banner has Banner text starting as the announcement's first
   await expect(page.getByText("121 / 120")).toBeVisible();
   await click(postButton(page));
   await expect(
-    page.getByText("Keep the banner to 120 characters."),
+    page.getByText("Keep the banner text to 120 characters or fewer."),
   ).toBeVisible();
   expect(await idOfText(text)).toBeUndefined();
 
@@ -229,7 +232,7 @@ test("Confirm Show a banner has Banner text starting as the announcement's first
   expect(saved!.popup_title).toBeNull();
 });
 
-test("Confirm Show a pop-up when members open HQ has a required Title, Text starting as the announcement's text, and Show from and Until as the banner's", async ({
+test("Confirm Show a pop-up when members open the app has a required Title, Text starting as the announcement's text, and Show from and Until as the banner's", async ({
   context,
   page,
 }, testInfo) => {
@@ -390,6 +393,29 @@ test("Confirm each open section shows What members see with a preview that chang
   await settle(page);
   await expect(page).toHaveURL(/\/announcements\/manage/);
   await shot(page, testInfo, "popup-preview");
+});
+
+test("Confirm the pop-up preview's audience line names the members chosen by name", async ({
+  context,
+  page,
+}) => {
+  const poster = await makePoster();
+  const { readers } = await makeAudience("Named", 2);
+  await signIn(context, poster.email);
+  await openForm(page);
+  await textBox(page).fill(textOf("Named audience"));
+  await openSection(page, "popup");
+  await popupTitle(page).fill("Named pop-up title");
+  await choose(whoFor(page), "Something else\u2026");
+  const window = preview(page, "popup");
+  await expect(window).toContainText("Chosen people");
+  for (const reader of readers) {
+    await pickAudience(page, new RegExp(reader.lastName));
+  }
+  for (const reader of readers) {
+    await expect(window).toContainText(`Rae ${reader.lastName}`);
+  }
+  await expect(window).not.toContainText("Chosen people");
 });
 
 test("Confirm a poster posts a banner and a pop-up from the form, readers in the audience get both and the notification says it is urgent, and editing the announcement with the banner collapsed ends the banner early", async ({
