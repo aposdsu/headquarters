@@ -50,7 +50,7 @@ test("Confirm the setup addresses answer not found while chapter-setup is off, a
     page.getByRole("heading", { name: "Home" }).first(),
   ).toBeVisible();
   await expect(
-    page.getByRole("main").getByRole("heading", { name: /^Set up / }),
+    page.getByRole("main").getByRole("link", { name: /See all steps/ }),
   ).toHaveCount(0);
   const menu = await openMenu(page);
   await expect(

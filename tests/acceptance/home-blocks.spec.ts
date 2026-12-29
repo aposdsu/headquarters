@@ -33,7 +33,14 @@ import {
 import { execMemberId } from "./events-helpers";
 import { sidewaysScroll } from "./layout-helpers";
 import { makeAccountType, makeMember, tag, THIS_TERM } from "./roster-helpers";
-import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
+import {
+  click,
+  control,
+  isPhone,
+  needsDatabase,
+  shot,
+  seenText,
+} from "./shell-helpers";
 import { formTasksInEveryState } from "./form-row-helpers";
 import { makeOfficer } from "./task-forms-helpers";
 
@@ -498,7 +505,8 @@ test("Confirm My progress lists every requirement the member owes with no cap an
     progress.getByRole("button", { name: /^Show (more|all)/ }),
   ).toHaveCount(0);
   const last = progress.getByRole("link").last();
-  await expect(last).toHaveText("See all");
+  await expect(last).toHaveAccessibleName("See all in Requirements");
+  await expect.poll(() => seenText(last)).toBe("See all");
   await expect(last).toHaveAttribute("href", "/tasks");
 });
 

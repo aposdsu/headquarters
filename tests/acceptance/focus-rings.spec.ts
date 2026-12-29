@@ -500,15 +500,8 @@ test("Confirm the rows of each kind of box show a whole focus ring inside their 
   await page.goto("/");
   await expectRowRings(
     page,
-    // Other boxes have a "See all" too.
-    main
-      .locator("section")
-      .filter({
-        has: page.getByRole("heading", { name: "My progress", exact: true }),
-      })
-      .last()
-      .getByRole("link", { name: "See all", exact: true }),
-    "My progress's See all",
+    main.getByRole("link", { name: "See all in Requirements" }),
+    "See all in Requirements",
   );
   await shot(page, testInfo, "home-row-focus");
 

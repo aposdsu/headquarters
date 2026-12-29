@@ -134,13 +134,8 @@ async function press(target: Locator) {
   await click(target);
 }
 
-// Other boxes on Home have a "See all" too.
 const homeBoxLink = (page: Page) =>
-  main(page)
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: /^Set up / }) })
-    .last()
-    .getByRole("link", { name: "See all", exact: true });
+  main(page).getByRole("link", { name: /See all steps/ });
 
 const shown = (page: Page, text: string | RegExp) =>
   main(page).getByText(text).filter({ visible: true }).first();
