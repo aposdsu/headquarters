@@ -1231,7 +1231,7 @@ export const saveProfileAnswers = defineAction({
     for (const a of answers) {
       if ((answered.get(a.fieldId) ?? null) !== a.value) {
         // A profile field's answer may be anything about them, so it's never kept.
-        changes.push({ field: field(a.fieldId).label, withheld: true });
+        changes.push({ field: field(a.fieldId).name, withheld: true });
       }
     }
 
