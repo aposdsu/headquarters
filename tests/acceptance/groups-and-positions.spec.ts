@@ -1422,3 +1422,469 @@ test("Confirm when someone else changed a position meanwhile, saving on Assign p
   expect(await holders()).toEqual([mine.id]);
   await deleteGroup(page, url);
 });
+
+// Who leads a group: one position on the executive board, chosen with "Led by"
+// on the group's form. Whoever holds it is part of the group, and Groups and
+// positions is drawn as a tree from it. The seeded board is used as it is, with
+// positions of each test's own added to it.
+//
+// Assumed from the design: the field is a select labelled "Led by"; the tree's
+// inner lists are named "Groups {position} leads" and "Positions in {group}".
+//
+// Records are marked deleted and not removed, since a group keeps pointing at
+// the position that led it.
+
+/** Groups and positions of one test's own, and the way to take them off again. */
+function ledWorld() {
+  const t = tag();
+  const client = () => getDb().$client;
+  const made = { groups: [] as string[], positions: [] as string[] };
+  const insert = async (sql: string, values: unknown[]) =>
+    (await client().query(`${sql} returning id`, values)).rows[0].id as string;
+  const addPositionRow = async (groupId: string, name: string) => {
+    const full = `${name} ${t}`;
+    const id = await insert(
+      "insert into positions (group_id, name) values ($1, $2)",
+      [groupId, full],
+    );
+    made.positions.push(id);
+    return { id, name: full };
+  };
+  return {
+    t,
+    async group(name: string) {
+      const full = `${name} ${t}`;
+      const id = await insert("insert into groups (name) values ($1)", [full]);
+      made.groups.push(id);
+      return { id, name: full, url: `/groups/${id}` };
+    },
+    position: addPositionRow,
+    boardPosition: (name: string) =>
+      addPositionRow(seedGroups.executiveBoard.id, name),
+    async holder(positionId: string, prefix: string) {
+      const member = await makeMember({ lastName: `${prefix}${t}` });
+      await client().query(
+        "insert into position_holders (position_id, member_id, term_id) values ($1, $2, $3)",
+        [positionId, member.id, THIS_TERM],
+      );
+      return { id: member.id, name: `Pat ${member.lastName}` };
+    },
+    async clear() {
+      await client().query(
+        "delete from grants where group_id = any($1) or position_id = any($2)",
+        [made.groups, made.positions],
+      );
+      await client().query(
+        "update positions set deleted_at = now() where id = any($1) or group_id = any($2)",
+        [made.positions, made.groups],
+      );
+      await client().query(
+        "update groups set deleted_at = now() where id = any($1)",
+        [made.groups],
+      );
+    },
+  };
+}
+
+const asking = (page: Page, question: string) =>
+  page
+    .getByRole("dialog")
+    .or(page.getByRole("alertdialog"))
+    .filter({ hasText: question })
+    .last();
+
+/** Opens a group's form, chooses who leads it and presses "Save changes". */
+async function chooseLeader(page: Page, groupUrl: string, leader: string) {
+  await page.goto(groupUrl);
+  await click(page.getByRole("button", { name: "Edit group" }).first());
+  await dialog(page).getByLabel("Led by").selectOption({ label: leader });
+  await click(dialog(page).getByRole("button", { name: "Save changes" }));
+}
+
+/** The same for a position nobody holds, which saves without asking. */
+async function leadWithNobody(page: Page, groupUrl: string, leader: string) {
+  await chooseLeader(page, groupUrl, leader);
+  await expectNoDialog(page);
+  await expect(page.getByText("Saved.").first()).toBeVisible();
+}
+
+const desktopOnly = (testInfo: TestInfo) =>
+  test.skip(
+    testInfo.project.name.startsWith("phone"),
+    "An officer's screen: what it says doesn't change with the width.",
+  );
+
+test("Confirm setting a committee's Led by shows who becomes part of it before it saves, and then the group's page, the position's page and the tree say who leads it", async ({
+  context,
+  page,
+}, testInfo) => {
+  desktopOnly(testInfo);
+  const w = ledWorld();
+  try {
+    const vp = await w.boardPosition("Service Vice President");
+    const committee = await w.group("Outreach Committee");
+    const chair = await w.position(committee.id, "Outreach Chair");
+    const leader = await w.holder(vp.id, "Ld");
+    await signIn(context, SEEDED.admin);
+    const m = main(page);
+
+    // The executive board has no leader, so its form has no such field.
+    await page.goto(`/groups/${seedGroups.executiveBoard.id}`);
+    await click(page.getByRole("button", { name: "Edit group" }).first());
+    await expect(dialog(page).getByLabel("Name")).toBeVisible();
+    await expect(dialog(page).getByLabel("Led by")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expectNoDialog(page);
+
+    await page.goto(committee.url);
+    await click(page.getByRole("button", { name: "Edit group" }).first());
+    const form = dialog(page);
+    const ledBy = form.getByLabel("Led by");
+    await expect(ledBy.locator("option:checked")).toHaveText("Nobody");
+    await expect(
+      form.getByText(
+        "Whoever holds this position counts as part of the group, and gets what the group gets.",
+      ),
+    ).toBeVisible();
+    await ledBy.selectOption({ label: vp.name });
+    await click(form.getByRole("button", { name: "Save changes" }));
+
+    const question = `Make ${vp.name} the leader of ${committee.name}?`;
+    const confirm = asking(page, question);
+    await expect(confirm).toContainText(
+      "This starts now, in Fall 2026. Past terms don't change.",
+    );
+    await expect(confirm).toContainText(
+      `${leader.name} becomes part of ${committee.name}`,
+    );
+    await shot(page, testInfo, "leader-asked-before-saving");
+
+    // Cancel goes back to the form as it was, and nothing is saved yet.
+    await click(confirm.getByRole("button", { name: "Cancel" }));
+    await expect(ledBy.locator("option:checked")).toHaveText(vp.name);
+    await click(form.getByRole("button", { name: "Save changes" }));
+    await click(
+      asking(page, question).getByRole("button", { name: "Save changes" }),
+    );
+    await expect(page.getByText("Saved.").first()).toBeVisible();
+    await expectNoDialog(page);
+
+    await page.goto(committee.url);
+    await expect(m).toContainText(`Led by ${vp.name} · ${leader.name}`);
+    await expect(
+      m.getByRole("link", { name: vp.name, exact: true }),
+    ).toBeVisible();
+    // The leader isn't listed as holding a position in the committee.
+    await expect(
+      m.getByRole("link", { name: new RegExp(chair.name) }),
+    ).toContainText("No one this term");
+    await shot(page, testInfo, "group-page-says-who-leads");
+
+    await click(m.getByRole("link", { name: vp.name, exact: true }));
+    await expect(m).toContainText(`Leads ${committee.name}`);
+
+    await page.goto("/groups");
+    await expect(
+      m
+        .getByRole("list", { name: `Groups ${vp.name} leads` })
+        .getByRole("link", { name: `${committee.name}, led by ${vp.name}` }),
+    ).toBeVisible();
+  } finally {
+    await w.clear();
+  }
+});
+
+test("Confirm Groups and positions shows each board position's groups and their positions under it, lists unled groups after, and reads and opens by keyboard on a phone and a desktop", async ({
+  context,
+  page,
+}, testInfo) => {
+  const w = ledWorld();
+  try {
+    const vp = await w.boardPosition("Service Vice President");
+    const committee = await w.group("Outreach Committee");
+    const chair = await w.position(committee.id, "Outreach Chair");
+    const unled = await w.group("Socials Crew");
+    const host = await w.position(unled.id, "Host");
+    await signIn(context, SEEDED.admin);
+    await leadWithNobody(page, committee.url, vp.name);
+    const leader = await w.holder(vp.id, "Ld");
+    const worker = await w.holder(chair.id, "Wk");
+
+    await page.goto("/groups");
+    const m = main(page);
+    await expect(
+      m.getByRole("heading", { level: 2, name: /Executive Board/ }),
+    ).toBeVisible();
+    await expect(
+      m.getByRole("heading", { level: 2, name: /Groups nobody leads/ }),
+    ).toBeVisible();
+    await expect(m.getByRole("tree")).toHaveCount(0);
+
+    const vpRow = m.getByRole("link", {
+      name: `${vp.name}, ${leader.name}`,
+      exact: true,
+    });
+    const groupRow = m
+      .getByRole("list", { name: `Groups ${vp.name} leads` })
+      .getByRole("link", {
+        name: `${committee.name}, led by ${vp.name}`,
+        exact: true,
+      });
+    const chairRow = m
+      .getByRole("list", { name: `Positions in ${committee.name}` })
+      .getByRole("link", {
+        name: `${chair.name}, ${worker.name}`,
+        exact: true,
+      });
+    await expect(vpRow).toBeVisible();
+    await expect(groupRow).toBeVisible();
+    await expect(chairRow).toBeVisible();
+    // The leader holds nothing in the committee, so isn't among its positions.
+    await expect(
+      m.getByRole("list", { name: `Positions in ${committee.name}` }),
+    ).not.toContainText(leader.name);
+
+    // A group nobody leads is listed once, after the tree.
+    const unledRow = m.getByRole("link", { name: unled.name, exact: true });
+    await expect(unledRow).toBeVisible();
+    await expect(
+      m.getByRole("link", { name: `${host.name}, No one this term` }),
+    ).toBeVisible();
+    await expect(
+      m.getByRole("link", { name: committee.name, exact: true }),
+    ).toHaveCount(0);
+
+    const box = async (text: string) =>
+      (await m.getByText(text, { exact: true }).first().boundingBox())!;
+    const [vpName, groupName, chairName, unledName] = [
+      await box(vp.name),
+      await box(committee.name),
+      await box(chair.name),
+      await box(unled.name),
+    ];
+    expect(groupName.y).toBeGreaterThan(vpName.y);
+    expect(chairName.y).toBeGreaterThan(groupName.y);
+    expect(unledName.y).toBeGreaterThan(chairName.y);
+    // Each level sits 24px further in.
+    expect(Math.abs(groupName.x - vpName.x - 24)).toBeLessThanOrEqual(1);
+    expect(Math.abs(chairName.x - groupName.x - 24)).toBeLessThanOrEqual(1);
+
+    const [holder, chairHolder] = [
+      await box(leader.name),
+      await box(worker.name),
+    ];
+    if (isPhone(page)) {
+      // Two lines: the holder under the position's name.
+      expect(holder.y).toBeGreaterThanOrEqual(vpName.y + vpName.height - 1);
+      expect(
+        Math.abs((await vpRow.boundingBox())!.height - 56),
+      ).toBeLessThanOrEqual(1);
+    } else {
+      // One line, with holders reading down one column at every level.
+      expect(Math.abs(holder.y - vpName.y)).toBeLessThanOrEqual(6);
+      expect(Math.abs(holder.x - chairHolder.x)).toBeLessThanOrEqual(1);
+    }
+    await shot(page, testInfo, "groups-and-positions-tree");
+
+    await vpRow.focus();
+    await page.keyboard.press("Tab");
+    await expect(groupRow).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(chairRow).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("heading", { name: chair.name, level: 1 }),
+    ).toBeVisible();
+  } finally {
+    await w.clear();
+  }
+});
+
+test("Confirm changing or clearing who leads a committee shows who starts and who stops being part of it before it saves", async ({
+  context,
+  page,
+}, testInfo) => {
+  desktopOnly(testInfo);
+  const w = ledWorld();
+  try {
+    const first = await w.boardPosition("Service Vice President");
+    const second = await w.boardPosition("Fellowship Vice President");
+    const committee = await w.group("Outreach Committee");
+    await signIn(context, SEEDED.admin);
+    await leadWithNobody(page, committee.url, first.name);
+    const out = await w.holder(first.id, "Ou");
+    const incoming = await w.holder(second.id, "In");
+    const m = main(page);
+
+    await chooseLeader(page, committee.url, second.name);
+    const change = asking(
+      page,
+      `Make ${second.name} the leader of ${committee.name}?`,
+    );
+    await expect(change).toContainText(
+      `${incoming.name} becomes part of ${committee.name}`,
+    );
+    await expect(change).toContainText(
+      `${out.name} stops being part of ${committee.name}`,
+    );
+    await shot(page, testInfo, "leader-change-says-who");
+    await click(change.getByRole("button", { name: "Save changes" }));
+    await expectNoDialog(page);
+    await page.goto(committee.url);
+    await expect(m).toContainText(`Led by ${second.name} · ${incoming.name}`);
+
+    await chooseLeader(page, committee.url, "Nobody");
+    const clear = asking(page, `Leave ${committee.name} without a leader?`);
+    await expect(clear).toContainText(
+      `Whoever holds ${second.name} stops getting what the group gets`,
+    );
+    await expect(clear).toContainText(
+      `${incoming.name} stops being part of ${committee.name}`,
+    );
+    await click(clear.getByRole("button", { name: "Save changes" }));
+    await expectNoDialog(page);
+    await page.goto(committee.url);
+    await expect(
+      page.getByRole("heading", { name: committee.name }).first(),
+    ).toBeVisible();
+    await expect(m.getByText("Led by")).toHaveCount(0);
+  } finally {
+    await w.clear();
+  }
+});
+
+test("Confirm deleting a committee or the position that leads it says what happens to the leader first, and deleting the position leaves the committee with none", async ({
+  context,
+  page,
+}, testInfo) => {
+  desktopOnly(testInfo);
+  const w = ledWorld();
+  try {
+    const vp = await w.boardPosition("Service Vice President");
+    const committee = await w.group("Outreach Committee");
+    await signIn(context, SEEDED.admin);
+    await leadWithNobody(page, committee.url, vp.name);
+    const leader = await w.holder(vp.id, "Ld");
+    const m = main(page);
+
+    await page.goto(committee.url);
+    await click(page.getByRole("button", { name: /^Delete group/ }).first());
+    const group = dialog(page);
+    await expect(group).toContainText(`Led by ${vp.name}`);
+    await expect(group).toContainText(
+      `${leader.name} stops being part of it, and loses what it gives them now.`,
+    );
+    await click(group.getByRole("button", { name: "Cancel" }));
+    await expectNoDialog(page);
+
+    await page.goto(
+      `/groups/${seedGroups.executiveBoard.id}/positions/${vp.id}`,
+    );
+    await click(page.getByRole("button", { name: /^Delete position/ }).first());
+    const position = dialog(page);
+    await expect(position).toContainText(
+      `${committee.name} will have no leader`,
+    );
+    await expect(position).toContainText(
+      "Its holders stop being part of it, unless they hold a position there.",
+    );
+    await shot(page, testInfo, "delete-leading-position");
+    await click(position.getByRole("button", { name: "Delete position" }));
+    await expectNoDialog(page);
+
+    await page.goto(committee.url);
+    await expect(
+      page.getByRole("heading", { name: committee.name }).first(),
+    ).toBeVisible();
+    await expect(m.getByText("Led by")).toHaveCount(0);
+  } finally {
+    await w.clear();
+  }
+});
+
+test("Confirm marking a committee as the executive board names the groups that will have no leader before it saves", async ({
+  context,
+  page,
+}, testInfo) => {
+  desktopOnly(testInfo);
+  const w = ledWorld();
+  try {
+    const vp = await w.boardPosition("Service Vice President");
+    const committee = await w.group("Outreach Committee");
+    const candidate = await w.group("Candidate Council");
+    await w.position(candidate.id, "Speaker");
+    await signIn(context, SEEDED.admin);
+    await leadWithNobody(page, committee.url, vp.name);
+    const leader = await w.holder(vp.id, "Ld");
+
+    await page.goto(candidate.url);
+    await click(page.getByRole("button", { name: "Edit group" }).first());
+    const form = dialog(page);
+    await expect(form.getByLabel("Led by")).toBeVisible();
+    await form.getByLabel("This is the executive board").check();
+    await expect(form.getByLabel("Led by")).toHaveCount(0);
+    await click(form.getByRole("button", { name: "Save changes" }));
+
+    const confirm = asking(page, `Make ${candidate.name} the executive board?`);
+    await expect(confirm).toContainText(/will have no leader/);
+    await expect(confirm).toContainText(
+      "The people leading them stop being part of them, unless they hold a position there.",
+    );
+    await click(confirm.getByText(/will have no leader/));
+    await expect(confirm).toContainText(
+      `${committee.name}, led by ${vp.name}: ${leader.name}`,
+    );
+    await shot(page, testInfo, "new-board-names-groups-without-a-leader");
+    await click(confirm.getByRole("button", { name: "Cancel" }));
+  } finally {
+    await w.clear();
+  }
+});
+
+test("Confirm a role given to a committee is shown to its leader and on the leading position as coming from the committee they lead", async ({
+  context,
+  page,
+}, testInfo) => {
+  desktopOnly(testInfo);
+  const w = ledWorld();
+  try {
+    const vp = await w.boardPosition("Service Vice President");
+    const committee = await w.group("Outreach Committee");
+    const db = getDb();
+    const [role] = await db
+      .insert(roles)
+      .values({ name: `Committee money ${w.t}` })
+      .returning({ id: roles.id });
+    await db
+      .insert(rolePermissions)
+      .values({ roleId: role!.id, permission: "manage-the-ledger" });
+    await db
+      .insert(grants)
+      .values({ roleId: role!.id, termId: THIS_TERM, groupId: committee.id });
+    await signIn(context, SEEDED.admin);
+    await leadWithNobody(page, committee.url, vp.name);
+    const leader = await w.holder(vp.id, "Ld");
+    const m = main(page);
+
+    await page.goto(`/members/${leader.id}/permissions`);
+    await expect(
+      m.getByText(
+        `Committee money ${w.t} · Leads ${committee.name} · Fall 2026`,
+      ),
+    ).toBeVisible();
+    await shot(page, testInfo, "permission-source-names-the-led-committee");
+
+    await page.goto(
+      `/groups/${seedGroups.executiveBoard.id}/positions/${vp.id}`,
+    );
+    await expect(
+      m.getByRole("link", {
+        name: new RegExp(
+          `Committee money ${w.t}.*Leads ${committee.name} · Fall 2026`,
+        ),
+      }),
+    ).toBeVisible();
+  } finally {
+    await w.clear();
+  }
+});

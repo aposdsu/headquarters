@@ -424,3 +424,101 @@ test("Confirm a term that hasn't started saves without asking, even when it's ma
   await expect(question(page)).toHaveCount(0);
   expect(await holders(envoy)).toBe(0);
 });
+
+// Its own records are marked deleted and not removed, since a group keeps
+// pointing at the position that led it.
+test("Confirm choosing another executive board on the setup checklist names the groups that will have no leader before it saves", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const client = getDb().$client;
+  const made = { groups: [] as string[], positions: [] as string[] };
+  const newGroup = async (name: string) => {
+    const id = await insert("insert into groups (name) values ($1)", [name]);
+    made.groups.push(id);
+    return id;
+  };
+  const newPosition = async (groupId: string, name: string) => {
+    const id = await insert(
+      "insert into positions (group_id, name) values ($1, $2)",
+      [groupId, name],
+    );
+    made.positions.push(id);
+    return id;
+  };
+  // Put back afterwards, in case the choice saves.
+  const { rows: settings } = await client.query(
+    "select name, value from chapter_settings",
+  );
+  try {
+    const vpName = `Service Vice President ${t}`;
+    const vp = await newPosition(seedGroups.executiveBoard.id, vpName);
+    const committeeName = `Outreach Committee ${t}`;
+    const committee = await newGroup(committeeName);
+    const candidateName = `Candidate Council ${t}`;
+    const candidate = await newGroup(candidateName);
+    await newPosition(candidate, `Speaker ${t}`);
+    await signIn(context, SEEDED.admin);
+
+    await page.goto(`/groups/${committee}`);
+    await click(page.getByRole("button", { name: "Edit group" }).first());
+    await page.getByLabel("Led by").selectOption({ label: vpName });
+    await click(page.getByRole("button", { name: "Save changes" }));
+    await expect(page.getByText("Saved.").first()).toBeVisible();
+    const leader = await person(`Ld${t}`);
+    await hold(vp, leader.id);
+
+    await page.goto("/setup/leaders");
+    await page
+      .getByRole("combobox", { name: /Executive board/ })
+      .selectOption(candidate);
+    await page
+      .getByRole("combobox", { name: /^Treasurer/ })
+      .selectOption({ label: `Speaker ${t}` });
+    await click(page.getByRole("button", { name: /^Save/ }));
+
+    const confirm = page
+      .getByRole("dialog")
+      .or(page.getByRole("alertdialog"))
+      .filter({ hasText: "will have no leader" });
+    await expect(confirm).toBeVisible();
+    await click(confirm.getByText(/will have no leader/));
+    await expect(confirm).toContainText(
+      `${committeeName}, led by ${vpName}: Pat ${leader.lastName}`,
+    );
+    await shot(page, testInfo, "setup-new-board-names-groups");
+    await click(confirm.getByRole("button", { name: "Cancel" }));
+    await expect(confirm).toBeHidden();
+    const { rows } = await client.query(
+      "select id from groups where is_executive_board",
+    );
+    expect(rows).toEqual([{ id: seedGroups.executiveBoard.id }]);
+  } finally {
+    await client.query(
+      "update groups set is_executive_board = false where is_executive_board",
+    );
+    await client.query(
+      "update groups set is_executive_board = true where id = $1",
+      [seedGroups.executiveBoard.id],
+    );
+    await client.query(
+      "delete from chapter_settings where not (name = any($1))",
+      [settings.map((s: { name: string }) => s.name)],
+    );
+    for (const s of settings as { name: string; value: string }[]) {
+      await client.query(
+        "update chapter_settings set value = $2 where name = $1",
+        [s.name, s.value],
+      );
+    }
+    await client.query(
+      "update positions set deleted_at = now() where id = any($1)",
+      [made.positions],
+    );
+    await client.query(
+      "update groups set deleted_at = now() where id = any($1)",
+      [made.groups],
+    );
+  }
+});
