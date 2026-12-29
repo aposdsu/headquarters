@@ -652,7 +652,9 @@ describe("A second try at saving something new", () => {
       await w.run("members", "addMember", { ...person, firstName: "Robyn" }),
     ).toMatchObject({
       ok: false,
-      fieldErrors: { id: ["That id belongs to another member."] },
+      fieldErrors: {
+        id: ["This form was already used. Reload the page and try again."],
+      },
     });
     expect((await w.audit()).length).toBe(logged);
   });
@@ -687,7 +689,9 @@ describe("A second try at saving something new", () => {
       const refused = {
         ok: false,
         error: "invalid-input",
-        fieldErrors: { id: ["That id belongs to another member."] },
+        fieldErrors: {
+          id: ["This form was already used. Reload the page and try again."],
+        },
       };
 
       // Another officer sending the same id with another name.
