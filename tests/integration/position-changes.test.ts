@@ -186,7 +186,10 @@ it("shows a calendar only for a disabled position to nobody new, even once it's 
   await ok(disablePosition(t.db, olive, { positionId: ids.clerk }));
   expect(await whoSees()).toEqual([true, false]);
   // Opening it to everyone is asked about, from an older page too.
-  const everyone = { calendarId: calendar!.id, audience: "everyone" as const };
+  const everyone = {
+    calendarId: calendar!.id,
+    audience: { kind: "everyone" as const },
+  };
   expect(await updateCalendar(t.db, olive, everyone)).toMatchObject({
     ok: false,
     fieldErrors: { audience: [expect.any(String)] },

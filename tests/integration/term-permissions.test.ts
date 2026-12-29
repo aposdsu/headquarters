@@ -292,6 +292,16 @@ it("names a US time zone as its own list does", async () => {
   );
 });
 
+it("counts whoever is only on the record of a term the time zone brings back", async () => {
+  await zone(w.admin, AHEAD);
+  await dates(w.admin, w.spring, "2027-02-11", "2027-05-14");
+  await dates(w.admin, w.fall, "2027-01-20", "2027-02-10");
+  await t.db.update(positionHolders).set({ recordOnly: true });
+  expect(await zone(w.officer, "UTC")).toEqual(zoneRefused("UTC"));
+  expect(await zone(w.admin, "UTC")).toMatchObject(ok);
+  expect(can(await loadAccess(t.db, w.lou), "change-permissions")).toBe(true);
+});
+
 it("compares who can when the time zone starts a term", async () => {
   await dates(w.admin, w.spring, "2027-01-19", "2027-02-10");
   const made = await createTerm(t.db, w.admin, {
