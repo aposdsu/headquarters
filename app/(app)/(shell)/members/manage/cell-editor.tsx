@@ -205,6 +205,8 @@ export function CellEditor({
       <>
         <PhoneInput
           {...shared}
+          // Another member's number, never the officer's own.
+          autoComplete="off"
           className={cn(shared.className, "peer")}
           aria-describedby={helpId}
           value={value}

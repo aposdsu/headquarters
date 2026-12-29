@@ -53,14 +53,25 @@ const storedPhone = async (id: string) =>
     )
   )[0]!.phone;
 
-/** The field explains the format and asks for the telephone keypad. */
-async function expectPhoneField(page: Page, field: Locator) {
+/**
+ * The field explains the format and asks for the telephone keypad. It offers
+ * the browser's own number only where the number is the member's own: on an
+ * officer's screens it is somebody else's, so autofill is off there.
+ */
+async function expectPhoneField(
+  page: Page,
+  field: Locator,
+  whose: "own" | "another member's",
+) {
   await expect(field).toHaveAccessibleDescription(
     /Format: \+1 \(619\) 555-0134/,
   );
   await expect(page.getByText(HELP).first()).toBeVisible();
   await expect(field).toHaveAttribute("inputmode", "tel");
-  await expect(field).toHaveAttribute("autocomplete", /(^| )tel$/);
+  await expect(field).toHaveAttribute(
+    "autocomplete",
+    whose === "own" ? /(^| )tel$/ : "off",
+  );
 }
 
 /** Types key by key into the emptied field, as a person would. */
@@ -93,7 +104,7 @@ onboardingTest(
     await expectStep(page, "contact");
     const field = contactPhone(page);
 
-    await expectPhoneField(page, field);
+    await expectPhoneField(page, field, "own");
     await expect(field).toHaveAccessibleDescription(
       /Every member can see it\./,
     );
@@ -185,7 +196,7 @@ test("Confirm a phone saved another way shows in the standard form with a call l
   await click(control(main(page), /^Edit profile$/).first());
   const field = page.getByRole("textbox", { name: /phone/i });
   await expect(field).toHaveValue(STANDARD);
-  await expectPhoneField(page, field);
+  await expectPhoneField(page, field, "own");
   await type(field, "8585550199");
   await expect(field).toHaveValue("+1 (858) 555-0199");
   await shot(page, testInfo, "phone-on-edit-profile");
@@ -222,7 +233,7 @@ test("Confirm the officer table shows phones in the standard form, finds a membe
   const field = (await cell(page, name, "Phone")).getByRole("textbox");
   await expect(field).toHaveValue(number.standard);
   await field.focus();
-  await expectPhoneField(page, field);
+  await expectPhoneField(page, field, "another member's");
   const next = ownNumber();
   await type(field, next.digits);
   await expect(field).toHaveValue(next.standard);
@@ -242,7 +253,7 @@ test("Confirm the phone-width member edit page explains the format, formats the 
   await signInAndOpen(page, officer, t);
   await page.goto(`${TABLE}/${member.id}`);
   const field = page.getByRole("textbox", { name: "Phone" });
-  await expectPhoneField(page, field);
+  await expectPhoneField(page, field, "another member's");
   await type(field, "619-555-0134");
   await expect(field).toHaveValue(STANDARD);
   await click(page.getByRole("button", { name: "Save changes" }));
