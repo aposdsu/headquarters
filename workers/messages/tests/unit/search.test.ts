@@ -28,7 +28,9 @@ afterEach(end);
  */
 async function costOf(run: () => Promise<unknown>, holdUntil = 0) {
   const cursors: { rowsWritten: number; rowsRead: number }[] = [];
-  const clock = globalThis.scheduler as { wait: (ms: number) => Promise<void> };
+  const { scheduler: clock } = globalThis as unknown as {
+    scheduler: { wait: (ms: number) => Promise<void> };
+  };
   await inObject((state) => {
     const { sql } = state.storage;
     const { exec } = sql;
