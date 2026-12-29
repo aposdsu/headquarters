@@ -416,7 +416,7 @@ export function BannerSection({
         }
         error={
           tooLong
-            ? "Keep the banner to 120 characters."
+            ? "Keep the banner text to 120 characters or fewer."
             : (textError ?? undefined)
         }
       >
