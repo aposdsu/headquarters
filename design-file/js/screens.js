@@ -1493,7 +1493,7 @@ window.SCR = (function () {
         : U.btn('Choose file', { icon: 'upload', full: true, size: 'lg', act: 'choose-file' });
       var fileBox = f === 'chosen' ? U.box({ body: U.fileRow({ name: 'apoonline-members.csv', meta: 'CSV · 48 KB', icon: 'file-spreadsheet', one: true }) })
         : f === 'uploading' ? U.box({ body: U.fileRow({ name: 'apoonline-members.csv', uploading: '17 of 48 KB', pct: 35, icon: 'file-spreadsheet' }) })
-        : f === 'wrong' ? U.box({ body: U.fileRow({ name: 'members.xlsx', bad: 'HQ can’t use this kind of file. Save your spreadsheet as a CSV, then choose that.' }) }) : '';
+        : f === 'wrong' ? U.box({ body: U.fileRow({ name: 'members.xlsx', bad: 'The app can’t use this kind of file. Save your spreadsheet as a CSV, then choose that.' }) }) : '';
       body = '<div class="field"><div class="f-label">Spreadsheet</div>' + (ctx.size !== 'phone' ? '' : '<div class="f-hint">A CSV file with a column of names and, if you have them, a column of emails.</div>') + (f === 'chosen' || f === 'uploading' ? '' : upload) + (fileBox ? '<div style="margin-top:8px">' + fileBox + '</div>' : '') + '</div>';
       next = U.btn(f === 'uploading' ? 'Uploading…' : 'Match columns', { v: 'primary', size: isD(ctx) ? 'md' : 'bar', cls: isD(ctx) ? '' : 'grow', disabled: f !== 'chosen', act: 'import-next' });
     } else if (step === 2) {

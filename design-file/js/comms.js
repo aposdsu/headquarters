@@ -440,9 +440,9 @@
           stopped: ['The upload stopped. Try again.', 'Try again', 'af:up:' + r + ':resume'],
           gdown: ['Google didn’t answer. Try again in a minute.', 'Try again', 'af:up:' + r],
           full: ['The chapter’s Google storage is full. Ask whoever manages the chapter’s Google Workspace to make room. You can attach a link instead.', null, null],
-          busy: ['Google is getting too many files from HQ at once. Try again in a few minutes.', 'Try again', 'af:up:' + r],
-          lost: ['HQ can’t upload files right now. Ask the system admin to fix it. The System page tells them how. You can attach a link instead.', null, null],
-          nosetup: ['Uploads aren’t set up yet. Ask the system admin to choose where HQ keeps them. You can attach a link instead.', null, null]
+          busy: ['Google is getting too many files from the app at once. Try again in a few minutes.', 'Try again', 'af:up:' + r],
+          lost: ['The app can’t upload files right now. Ask the system admin to fix it. The System page tells them how. You can attach a link instead.', null, null],
+          nosetup: ['Uploads aren’t set up yet. Ask the system admin to choose where the app keeps them. You can attach a link instead.', null, null]
         };
         var pr = PROB[u];
         if (pr) {
@@ -846,10 +846,10 @@
       stopped: ['The upload stopped. Try again.', 'Try again', 'fup:resume'],
       gdown: ['Google didn’t answer. Try again in a minute.', 'Try again', again],
       full: ['The chapter’s Google storage is full. Ask whoever manages the chapter’s Google Workspace to make room.', null, null],
-      busy: ['Google is getting too many files from HQ at once. Try again in a few minutes.', 'Try again', again],
-      lost: ['HQ can’t upload files right now. Ask the system admin to fix it. The System page tells them how.', null, null],
-      nochange: ['Google won’t let HQ change this file. Ask whoever manages the chapter’s shared drive to check that HQ’s files account can edit it, or add this version as a new file.', null, null],
-      nosetup: ['Uploads aren’t set up yet. Ask the system admin to choose where HQ keeps them.', null, null]
+      busy: ['Google is getting too many files from the app at once. Try again in a few minutes.', 'Try again', again],
+      lost: ['The app can’t upload files right now. Ask the system admin to fix it. The System page tells them how.', null, null],
+      nochange: ['Google won’t let the app change this file. Ask whoever manages the chapter’s shared drive to check that the app’s files account can edit it, or add this version as a new file.', null, null],
+      nosetup: ['Uploads aren’t set up yet. Ask the system admin to choose where the app keeps them.', null, null]
     };
     var p = PROB[u], body, buttons;
     if (p) {
