@@ -1,5 +1,6 @@
 "use client";
 
+import { useShell } from "@/app/(app)/_shell/nav";
 import {
   Ellipsis,
   ExternalLink,
@@ -230,6 +231,7 @@ function RenameDialog({
   item: ManagedItem;
   onDone: () => void;
 }) {
+  const { appName } = useShell();
   const [name, setName] = useState(item.name);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -293,7 +295,7 @@ function RenameDialog({
       <form id="rename-file" onSubmit={save} noValidate>
         <Field
           id="rename-file-name"
-          label={item.type === "folder" ? "Name" : "Name in HQ"}
+          label={item.type === "folder" ? "Name" : `Name in ${appName}`}
           error={error}
           below={
             item.type === "file" && item.fromDrive ? (
@@ -327,7 +329,7 @@ const holds = ({ files, folders }: ManagedFolder) =>
     .filter(Boolean)
     .join(" and ");
 
-function removal(item: ManagedItem): string {
+function removal(item: ManagedItem, appName: string): string {
   if (item.type === "folder") {
     const count = item.files + item.folders;
     return count === 0
@@ -335,12 +337,11 @@ function removal(item: ManagedItem): string {
       : `Its ${holds(item)} ${count === 1 ? "comes" : "come"} out of Shared files too. The files stay in Google Drive, and nobody is notified.`;
   }
   if (item.uploaded) {
-    return "Members won't see it in HQ anymore. The file stays in HQ shared files in the chapter's Drive, and nobody is notified.";
+    return `Members won't see it in ${appName} anymore. It stays in the chapter's Drive, where anyone with its link can still open it. Nobody is notified.`;
   }
   return item.fromDrive
-    ? "Members won't see it in HQ anymore. The file stays in Google Drive, and nobody is notified."
-    : // Placeholder copy, not yet worded by the designer.
-      "Members won't see it in HQ anymore. The page or file at the link isn't changed, and nobody is notified.";
+    ? `Members won't see it in ${appName} anymore. It stays in Google Drive, where anyone with its link can still open it. Nobody is notified.`
+    : `Members won't see it in ${appName} anymore. The page or file at the link isn't changed, and nobody is notified.`;
 }
 
 function RemoveDialog({
@@ -350,6 +351,7 @@ function RemoveDialog({
   item: ManagedItem;
   onDone: () => void;
 }) {
+  const { appName } = useShell();
   const [busy, setBusy] = useState(false);
 
   async function remove() {
@@ -380,7 +382,7 @@ function RemoveDialog({
           ? `Remove the ${item.name} folder?`
           : `Remove ${item.name}?`
       }
-      description={removal(item)}
+      description={removal(item, appName)}
       footer={
         <>
           <DialogClose asChild>
