@@ -965,13 +965,13 @@ describe("the audit log", () => {
     ]);
 
     const entries = await leaderEntries();
-    expect(
-      entries.map((e) => e.summary.replace(/\.$/, "").toLowerCase()),
-    ).toEqual([
-      "made vp service the leader of service committee",
-      "made vp fellowship the leader of service committee",
+    const said = entries.map((e) => e.summary.replace(/\.$/, "").toLowerCase());
+    // Sorted: the clock is held still, so the entries share one time.
+    expect(said.sort()).toEqual([
       "left service committee without a leader",
+      "made vp fellowship the leader of service committee",
       "made vp service the leader of rush committee",
+      "made vp service the leader of service committee",
     ]);
     for (const e of entries) expect(e.actorMemberId).toBe(w.ada.memberId);
   });
