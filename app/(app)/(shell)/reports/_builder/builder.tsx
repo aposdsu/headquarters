@@ -53,7 +53,7 @@ import {
 } from "@/lib/report-chart";
 import { shortDate } from "@/lib/term-dates";
 import { TABLET_UP, useMedia } from "@/lib/use-media";
-import { cn, within15s } from "@/lib/utils";
+import { cn, failedText, within15s } from "@/lib/utils";
 import { CONDITIONS, rowIsOn } from "@/server/members/table-view";
 import { TablePanel } from "../../members/manage/table-panel";
 import { actionBar, actionBarButton } from "../../groups/parts";
@@ -369,8 +369,8 @@ function OpenBuilder({
             : undefined;
         if (error && saving) setSaving({ ...saving, error });
         else toast.error("Couldn't save the report. Try again.");
-      } catch {
-        toast.error("Couldn't save the report. Try again.");
+      } catch (error) {
+        toast.error(failedText(error, "Couldn't save the report."));
       }
     });
   }
