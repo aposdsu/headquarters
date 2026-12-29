@@ -892,7 +892,10 @@ test("Confirm Forgot password on the system admin sign-in gives the same answer 
     await fresh.fill(NEW_PASSWORD);
     await there.getByLabel("Confirm new password").fill(NEW_PASSWORD);
     await click(set);
-    await expect(there).not.toHaveURL(/\/system$/);
+    await expect(there).toHaveURL(/\/system\/sign-in/);
+    await expect(
+      there.getByText("Your password is set. Sign in with it now."),
+    ).toBeVisible();
     await shot(there, testInfo, "forgot-password-new-password");
 
     // Signed out everywhere, and the mailbox alone doesn't get anyone in.
