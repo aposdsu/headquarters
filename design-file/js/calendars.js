@@ -241,7 +241,7 @@
     st = st || {};
     var R = 'ch-subscribe', step = st.step || 'start', found = step === 'found';
     var typed = step === 'start' && !st.err ? '' : st.err === 'bad' ? 'https://www.gammaomicron.org/calendar' : st.err === 'dup' ? SUB.id : 'c_8b14d0f2a6e9@group.calendar.google.com';
-    var fieldErr = { bad: 'That isn’t a Google calendar ID or link. An ID looks like name@group.calendar.google.com.', dup: 'Gamma Omicron is already in the app.' }[st.err];
+    var fieldErr = { bad: 'That isn’t a Google calendar ID or link. An ID looks like name@group.calendar.google.com.', dup: 'Gamma Omicron is already added.' }[st.err];
     var body;
     if (!found) {
       var share = U.box({ title: 'It has to be shared with the app', body: '<p class="t-small cl-sharep">Ask its owner to make it public, or to share it with the app’s calendar account with See all event details:</p>' + codeRow(ctx) });
@@ -290,7 +290,7 @@
     // Removing failed: the dialog stays open with a danger flash at the top of its body, never a toast behind it.
     var overlay = st.overlay === 'remove' || st.overlay === 'remove-failed' ? confirmIt(ctx, { title: 'Remove ' + SUB.name + '?', go: 'Remove calendar', act: 'rsm:ch-calendars:gone=sub|toast=Calendar removed.', cancel: 'rs:' + R + ':overlay:', text: 'Its events leave Events for everyone. Nothing changes in Google.',
       top: st.overlay === 'remove-failed' ? U.flash('danger', 'Couldn’t remove ' + SUB.name + '. Try again.') + '<div style="height:16px"></div>' : '' }) : '';
-    var noEdit = '<p class="t-small muted cl-noedit">Its events come from Google, so nobody edits them in the app.</p>';
+    var noEdit = '<p class="t-small muted cl-noedit">Its events come from Google, so nobody edits them here.</p>';
     return frame(ctx, SUB.name, '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : noEdit + del), { back: 'Calendars', flash: flash, bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? noEdit + del : ''), overlay: overlay, toast: errToast ? U.toast(errToast, 'error') : st.toast });
   };
 
