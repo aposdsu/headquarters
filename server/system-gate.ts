@@ -7,6 +7,8 @@ import { systemAdminVisit } from "./system-admin.ts";
 const isSystemPage = (pathname: string) =>
   (pathname === "/system" || pathname.startsWith("/system/")) &&
   pathname !== "/system/sign-in" &&
+  pathname !== "/system/forgot-password" &&
+  pathname !== "/system/reset-password" &&
   !pathname.startsWith("/system/set-up/");
 
 /**
