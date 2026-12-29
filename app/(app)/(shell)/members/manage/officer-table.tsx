@@ -733,8 +733,7 @@ export function OfficerTableView({
               className="block py-1 text-link"
             >
               {table.members.find((m) => m.id === f.memberId)?.name}:{" "}
-              {f.message.charAt(0).toLowerCase()}
-              {f.message.slice(1)}
+              {f.message}
             </a>
           ))}
         </Flash>
