@@ -444,7 +444,6 @@ export function LogsView({
             <div className="flex flex-col gap-4">
               <EntryDetails rows={opened.facts} />
               {opened.retry !== null && (
-                // Placeholder copy, for the designer.
                 <p>
                   {opened.retry
                     ? "It will be tried again."
