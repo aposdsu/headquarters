@@ -379,7 +379,7 @@ function SearchBox({ onDone }: { onDone: () => void }) {
     );
     body = (
       <>
-        <Note>No results for &quot;{cut(q)}&quot;</Note>
+        <Note>No results for &quot;{cut(q)}&quot;.</Note>
         {wouldMatch.map((g) => (
           <p
             key={g.type}

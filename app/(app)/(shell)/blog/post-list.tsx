@@ -45,7 +45,8 @@ export function PostList({
   return (
     <div
       aria-busy={changing || loadingMore}
-      className="flex flex-col gap-3 md:gap-4"
+      // Room for the last card's focus ring above a phone's bottom bar.
+      className="flex flex-col gap-3 max-md:pb-4 md:gap-4"
     >
       {posts.map((post) => (
         <PostCard

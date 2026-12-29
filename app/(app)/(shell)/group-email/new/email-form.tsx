@@ -737,7 +737,9 @@ function PreviewEmail({
           </Header>
           <Header label="To">
             {!member ? (
-              <span className="text-fg-muted">No recipients</span>
+              <span className="text-fg-muted">
+                {chosen ? "(nobody)" : "No recipients"}
+              </span>
             ) : (
               <>
                 {member.name} &lt;{member.email}&gt;

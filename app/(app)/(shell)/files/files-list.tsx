@@ -536,16 +536,20 @@ export function FilesList({
               )
             : total > PHONE_STEP && (
                 <div className="mt-4 flex flex-col items-center gap-2">
-                  <p className={cn("text-fg-muted tabular-nums", TYPE.small)}>
-                    {visible.length} of {total}
-                  </p>
                   {hidden > 0 && (
-                    <Button
-                      onClick={showMore}
-                      aria-label={`Show more files, ${visible.length} of ${total} shown`}
-                    >
-                      Show more
-                    </Button>
+                    <>
+                      <p
+                        className={cn("text-fg-muted tabular-nums", TYPE.small)}
+                      >
+                        {visible.length} of {total}
+                      </p>
+                      <Button
+                        onClick={showMore}
+                        aria-label={`Show more files, ${visible.length} of ${total} shown`}
+                      >
+                        Show more
+                      </Button>
+                    </>
                   )}
                   <p aria-live="polite" className="sr-only">
                     Showing {visible.length} of {total}.
