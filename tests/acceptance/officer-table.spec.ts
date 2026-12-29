@@ -1186,9 +1186,16 @@ test("Confirm a row whose positions someone else changed meanwhile says what the
   await expect(row(page, full(`Cla${t}`)).getByText(said)).toBeVisible();
   await expect(
     main(page).getByRole("link", {
-      name: `${full(`Cla${t}`)}: ${said.charAt(0).toLowerCase()}${said.slice(1)}`,
+      name: `${full(`Cla${t}`)}: ${said}`,
     }),
   ).toBeVisible();
+  // A message that starts with a person's name keeps its capital letter.
+  await expect(
+    main(page).getByRole("link", {
+      name: `${full(`Cla${t}`)}: ${said.charAt(0).toLowerCase()}${said.slice(1)}`,
+      exact: true,
+    }),
+  ).toHaveCount(0);
   await expect(
     row(page, full(`Cla${t}`)).locator('[aria-invalid="true"]'),
   ).not.toHaveCount(0);
