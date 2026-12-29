@@ -2,8 +2,8 @@ import { signToken } from "../../lib/messages/sign.ts";
 import type { Actor } from "../actions/define.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { appUrl } from "../jobs/qstash.ts";
 import { whoMayUse } from "./access.ts";
+import { signInOrigin } from "./origin.ts";
 import { sendMember } from "./jobs.ts";
 import { TRY_MS } from "./queue.ts";
 import { MessagesPaused, messagesService } from "./service.ts";
@@ -45,7 +45,7 @@ export async function messagesToken(
     token: await signToken(
       service.secrets,
       // HQ's own address from its settings, never the one a request names.
-      { memberId, name: state.name, origin: new URL(appUrl("/")).origin },
+      { memberId, name: state.name, origin: signInOrigin() },
       at,
     ),
   };
