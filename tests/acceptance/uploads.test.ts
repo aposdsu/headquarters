@@ -260,7 +260,8 @@ describe("Files HQ refuses to take", () => {
 });
 
 describe("Fields that take only an image", () => {
-  const WRONG_KIND = "The app can't use this kind of file. Choose a PNG or JPG.";
+  const WRONG_KIND =
+    "The app can't use this kind of file. Choose a PNG or JPG.";
 
   it.each([
     "announcement-image",

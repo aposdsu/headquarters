@@ -361,7 +361,7 @@ test("Confirm removing a link from outside Drive says the page or file at the li
     "Members won't see it in the app anymore.",
   );
   await expect(confirm).toContainText(
-    "The page or file at the link isn't changed, and nobody is notified.",
+    "The page or file at the link isn't changed. Nobody is notified.",
   );
   await expect(confirm).not.toContainText("Google Drive");
   await checkAccessibility(page);
