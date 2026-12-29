@@ -6,6 +6,7 @@ import {
   movePosition,
   undoPositionChange,
 } from "@/server/actions/position-changes.ts";
+import { updateCalendar } from "@/server/actions/calendars.ts";
 import { addHolders, createPosition } from "@/server/actions/groups.ts";
 import { setMemberPositions } from "@/server/actions/officer-table.ts";
 import { canSeeCalendar } from "@/server/audience.ts";
@@ -183,6 +184,13 @@ it("shows a calendar only for a disabled position to nobody new, even once it's 
     return [await sees(olive.memberId), await sees(ids.maya)];
   };
   await ok(disablePosition(t.db, olive, { positionId: ids.clerk }));
+  expect(await whoSees()).toEqual([true, false]);
+  // Opening it to everyone is asked about, from an older page too.
+  const everyone = { calendarId: calendar!.id, audience: "everyone" as const };
+  expect(await updateCalendar(t.db, olive, everyone)).toMatchObject({
+    ok: false,
+    fieldErrors: { audience: [expect.any(String)] },
+  });
   expect(await whoSees()).toEqual([true, false]);
   await ok(enablePosition(t.db, olive, { positionId: ids.clerk }));
   await ok(
