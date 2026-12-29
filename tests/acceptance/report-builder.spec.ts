@@ -98,7 +98,7 @@ const moreFor = (page: Page, name: string) =>
 
 async function menu(page: Page, report: string, item: string | RegExp) {
   await click(moreFor(page, report));
-  await click(page.getByRole("menuitem", { name: item }));
+  await click(page.getByRole("menu").getByRole("menuitem", { name: item }));
 }
 
 async function signInAs(context: BrowserContext, email: string) {
@@ -403,12 +403,12 @@ test("Confirm each saved-report change that fails names what it couldn't do", as
     shared: true,
   });
   const toDelete = await savedReport(saver, {
-    name: `Delete ${t}`,
+    name: `Gone ${t}`,
     search: `Saver${t}`,
   });
   await signIn(context, saver.email);
   await page.goto(CUSTOM);
-  await expect(savedRow(page, `Delete ${t}`)).toBeVisible();
+  await expect(savedRow(page, `Gone ${t}`)).toBeVisible();
   // Each is gone by the time its button is pressed, so the app answers no.
   // The page reads the list again after every change, so they go one by one.
   const gone = (id: string) =>
@@ -436,10 +436,10 @@ test("Confirm each saved-report change that fails names what it couldn't do", as
   await click(page.getByRole("menuitem", { name: "Make private" }));
   await said("Couldn't make the report private. Try again.");
 
-  await menu(page, `Delete ${t}`, /^Delete/);
+  await menu(page, `Gone ${t}`, /^Delete/);
   const confirm = page
     .getByRole("alertdialog")
-    .or(page.getByRole("dialog", { name: `Delete Delete ${t}?` }));
+    .or(page.getByRole("dialog", { name: `Delete Gone ${t}?` }));
   await gone(toDelete);
   await click(confirm.getByRole("button", { name: "Delete report" }));
   await said("Couldn't delete the report. Try again.");
