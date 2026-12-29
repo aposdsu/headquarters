@@ -1302,7 +1302,7 @@ describe("Keeping a chat in step, in the same save", () => {
   });
 
   it("Confirm disabling a position takes out whoever the chat reached only through it, in the same save", async () => {
-    const { w, ana, chatId } = await committee();
+    const { w, ana, ben, chatId } = await committee();
     expectOk(
       await disablePosition(w.db, w.officer.actor, {
         positionId: w.chair,
