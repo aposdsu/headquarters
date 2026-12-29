@@ -61,7 +61,7 @@ window.DEMO = (function () {
     ['Free time, setup', [['Free time', 'free-time'], ['Create event: when they’re free', 'event-heat'], ['Setup checklist', 'setup'], ['Admin home during setup', 'setup-home']]],
     ['Family tree', [['Family tree', 'family-tree'], ['Everyone in a family', 'family-members'], ['Manage families', 'families'], ['A family', 'family-form']]],
     ['Check-in, forms, store, reports', [['Check-in screen (organiser)', 'checkin-screen'], ['Check-in page (member)', 'checkin-page'], ['Check in with a photo', 'checkin-photo'], ['Form editor', 'form-editor'], ['A task with a form', 'task-form'], ['Fill in the form', 'form-answer'], ['Approve a submission', 'submission'], ['Store', 'store'], ['Store item', 'store-item'], ['Store orders (whoever runs the store)', 'store-orders'], ['Reports', 'reports'], ['A report', 'report'], ['Attendance across events', 'report-attendance'], ['Chapter settings: Check-in', 'chapter-group']]],
-    ['Groups, positions, permissions', [['Groups and positions', 'groups'], ['A position (Treasurer)', 'position'], ['Permissions', 'permissions'], ['A role', 'role'], ['Grant a role', 'grant-form'], ['Your permissions', 'my-permissions'], ['Hand-over task', 'handover']]],
+    ['Groups, positions, permissions', [['Groups and positions', 'groups'], ['A group (Service Team)', 'group:service'], ['A position (Treasurer)', 'position'], ['Assign positions for this term', 'groups-assign'], ['Permissions', 'permissions'], ['A role', 'role'], ['Grant a role', 'grant-form'], ['Your permissions', 'my-permissions'], ['Hand-over task', 'handover']]],
     ['Money', [['What I owe', 'owe'], ['Money: who owes what', 'money'], ['A member’s account', 'money-member'], ['Setting dues', 'money-dues-form'], ['Late fees', 'money-late-fees'], ['A budget', 'money-budget']]],
     ['Requirements, credit and tasks', [['Manage requirements', 'requirements'], ['New requirement', 'req-form'], ['Edit a requirement', 'req-form-edit'], ['One requirement: progress, credit, targets', 'req'], ['One member on a requirement', 'req-member'], ['Percentage targets', 'req-pct'], ['Chapter settings: Requirements', 'req-settings'], ['Requirements', 'tasks'], ['A task to tick off', 'task'], ['New task', 'task-new'], ['Completion (officers)', 'task-members'], ['Leaderboards', 'leaderboards']]],
     ['Members and access', [['Membership', 'members'], ['A member’s profile (officer)', 'profile:jl'], ['Edit someone’s profile', 'mprofile-edit'], ['Graduation order', 'stages'], ['Profile fields', 'profile-fields'], ['A profile field', 'profile-field'], ['Set a new password (after a reset)', 'reset-page'], ['Change sign-in email: the emails', 'email-change-mail'], ['Change sign-in email: the link', 'email-changed']]],
@@ -118,6 +118,7 @@ window.DEMO = (function () {
       case 'blog-post': st = evMerge({}, S.rs['blog-post'], true); st.id = p.id; break; // blog.js: one post (go() resets its state for another post)
       case 'blog-editor': st = evMerge({}, S.rs['blog-editor'], true); st.id = p.id || ''; break;
       case 'blog-author': st = evMerge({}, S.rs['blog-author'], true); st.id = p.id; break; // an author's page // a new post, or blog-editor:<id> to edit one
+      case 'group': case 'position': st = evMerge({}, S.rs[r], true); if (p.id) st.id = p.id; break; // groups.js: the old addresses open the one page
       case 'closing': st = evMerge({ p1closed: S.closed }, S.rs.closing); break;
       case 'close': st = { id: 'p1', extra: true, decisions: S.decisions, overlay: ov === 'confirm' || ov === 'credit' || ov === 'menu' ? ov : null }; break;
       case 'import': st = { step: S.imp.step, file: S.imp.file, tab: S.imp.tab }; break;
@@ -420,7 +421,7 @@ window.DEMO = (function () {
   function dxState() { var k = key(S.route, S.params); S.dx = S.dx || {}; return S.dx[k] || (S.dx[k] = { drop: [], moves: [], more: false, sort: null, clear: [], segs: {}, fill: [], adds: [], zoom: 0 }); }
   function dxFind(lab) { var p = lab.split('#'), all = device.querySelectorAll('[aria-label="' + dxQ(p[0]) + '"]'); return all[+p[1] || 0] || null; }
   function dxLab(el) { var lab = el.getAttribute('aria-label') || '', all = device.querySelectorAll('[aria-label="' + dxQ(lab) + '"]'); return lab + '#' + Array.prototype.indexOf.call(all, el); }
-  function dxFree(el) { return !el.closest('[data-act], [data-go], [data-ft], [data-rte]') && !el.disabled; }
+  function dxFree(el) { return !el.closest('[data-act], [data-go], [data-ft], [data-rte], [data-gp]') && !el.disabled; }
   function dxIcon(b) { var svg = b.querySelector('svg'), t = document.createElement('div'); if (!svg) return ''; t.innerHTML = I('arrow-up', 16); return t.firstChild.innerHTML === svg.innerHTML ? 'arrow-up' : ''; }
   function dxCell(tr, c) { var td = tr.children[c]; return td ? td.textContent.trim() : ''; }
   function dxVal(t) { var n = t.replace(/[$,%\s]|hours?|h\b/gi, ''); if (n !== '' && !isNaN(+n)) return +n; var dt = Date.parse(t.replace(/ at /, ' ') + (/\d{4}/.test(t) ? '' : ' 2027')); return isNaN(dt) || !/\d/.test(t) ? null : dt; }
