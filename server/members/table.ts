@@ -22,11 +22,7 @@ import {
   type ProfileViewer,
   type Visibility,
 } from "../profile-fields.ts";
-import {
-  getGraduationOrder,
-  loadHolderIds,
-  loadOpenStatuses,
-} from "../graduation.ts";
+import { calledAlumni } from "../former-status.ts";
 import { loadBounces } from "./email-bounces.ts";
 import { loadMissingFields, seesProfilesToFix } from "../missing-fields.ts";
 import { memberNameColumns, shownFirstName } from "./name.ts";
@@ -37,7 +33,6 @@ import { permissionGivers } from "./sign-in-guard.ts";
 import {
   STARTING_COLUMNS,
   type Column,
-  type Graduation,
   type OfficerTable,
   type TableMember,
 } from "./table-view.ts";
@@ -83,8 +78,6 @@ export async function loadOfficerTable(
     [view],
     positionsOn,
     resetOn,
-    graduationOn,
-    order,
     filtersOn,
     saved,
     reportsOn,
@@ -136,8 +129,6 @@ export async function loadOfficerTable(
         .where(eq(officerTableViews.memberId, access.memberId)),
     async () => isOn(db, "groups-and-positions", access),
     async () => isOn(db, "force-password-reset", access),
-    async () => isOn(db, "graduation-order", access),
-    async () => getGraduationOrder(db),
     async () => isOn(db, "member-filters", access),
     async () => listSavedFilters(db, access),
     async () => isOn(db, "reports", access),
@@ -179,15 +170,10 @@ export async function loadOfficerTable(
   );
 
   const changesStatus = can(access, "change-a-members-status");
-  const statusOptions = roster.statuses.map((s) => ({
-    value: s.id,
-    label: s.name,
-  }));
-  // A select lists the graduation order first; sorting keeps Account types'.
-  const place = (id: string) => {
-    const at = order.accountTypeIds.indexOf(id);
-    return at < 0 ? order.accountTypeIds.length : at;
-  };
+  // Account types' own order, with Alumni last.
+  const statusOptions = [...roster.statuses]
+    .sort((a, b) => Number(calledAlumni(a)) - Number(calledAlumni(b)))
+    .map((s) => ({ value: s.id, label: s.name }));
 
   const today = chapterToday(timeZone);
   // Every term, and any imported class that names none of them.
@@ -208,9 +194,6 @@ export async function loadOfficerTable(
       label: "Status",
       type: "choice",
       options: statusOptions,
-      editOptions: graduationOn
-        ? [...statusOptions].sort((a, b) => place(a.value) - place(b.value))
-        : undefined,
       editable: changesStatus,
     },
     {
@@ -381,46 +364,5 @@ export async function loadOfficerTable(
       leftOutStatusId: missing.leftOutStatusId,
     },
     termName: roster.term?.name ?? null,
-    graduation:
-      graduationOn && changesStatus && roster.term
-        ? await loadGraduation(db, roster, {
-            termId: roster.term.id,
-            order: order.accountTypeIds,
-            positionsOn,
-            canSetOrder: can(access, "change-chapter-settings"),
-          })
-        : null,
-  };
-}
-
-/** What the Graduate dialog shows for the current term and the later ones. */
-async function loadGraduation(
-  db: Database,
-  roster: Roster,
-  options: {
-    termId: string;
-    order: string[];
-    positionsOn: boolean;
-    canSetOrder: boolean;
-  },
-): Promise<Graduation> {
-  const open = await loadOpenStatuses(db, options.termId);
-  const names = new Map(roster.members.map((m) => [m.id, m.firstName]));
-  const holders: Graduation["holders"] = {};
-  if (options.positionsOn) {
-    for (const { termId, memberId } of await loadHolderIds(
-      db,
-      open.terms.map((t) => t.id),
-    )) {
-      const name = names.get(memberId);
-      if (name) (holders[termId] ??= {})[memberId] = name;
-    }
-  }
-  return {
-    ...open,
-    order: options.order,
-    types: roster.statuses,
-    holders,
-    canSetOrder: options.canSetOrder,
   };
 }

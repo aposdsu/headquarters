@@ -302,8 +302,7 @@ export async function pickerMembers(
         .where(sql`${members.accountId} is not null`),
   ]);
   const ids = new Set(withAccount.map((m) => m.id));
-  // ponytail: no "Alumni" heading yet: HQ can't tell who's an alum without the
-  // graduation order, and never decides from an account type's name.
+  // ponytail: no "Alumni" heading yet.
   return roster.members
     .filter((m) => withoutAccount || ids.has(m.id))
     .map((m) => ({
