@@ -5908,16 +5908,16 @@ One rule for every form, so a member never scrolls past a list of radios to reac
 - **Keyboards and autofill** (Kingsley, 2026-12-09): every field says what it holds, so the phone shows the right keyboard and offers the member's saved details (a WCAG 2.2 AA rule for fields about the member):
   - **Email:** `type="email"`, `autocomplete="email"`, no capitals or autocorrect.
   - **Phone:** `type="tel"`, `inputmode="tel"`, `autocomplete="tel"`.
-- **Phone numbers** have one standard form, "+1 (619) 555-0134", wherever they're typed, shown, copied or exported.
-  - **Typing:** a US number takes that form as it goes in, however it's typed or pasted. The caret stays where the person is editing, Backspace over a bracket, space or dash deletes the digit before it, and an empty field stays empty.
-  - **Help text:** "Format: +1 (619) 555-0134" in small `fg-muted` under the field. In a table cell it shows while the field has focus.
-  - **Another country's number** starts with + and its code, and is kept as typed.
   - **Names:** `given-name`, `family-name`, and `nickname` for the preferred name, with capitals on each word and no autocorrect.
   - **Address:** the `street-address` family. **Birthday:** `bday`. **Links:** `type="url"`.
   - **Search fields:** `type="search"` with the keyboard's Search key (`enterkeyhint="search"`).
   - **Numbers, money and durations:** `inputmode="decimal"` (Duration field, Money). **Codes:** `inputmode="numeric"`, `autocomplete="one-time-code"`.
   - **Passwords:** `current-password` at sign-in, `new-password` when setting one.
   - **Fields that aren't about the member** (an event's title, a location, a member picker): `autocomplete="off"`, so the browser doesn't offer the member's own details.
+- **Phone numbers** have one standard form, "+1 (619) 555-0134", wherever they're typed, shown, copied or exported.
+  - **Typing:** a US number takes that form as it goes in, however it's typed or pasted. The caret stays where the person is editing, Backspace over a bracket, space or dash deletes the digit before it, and an empty field stays empty.
+  - **Help text:** "Format: +1 (619) 555-0134" in small `fg-muted` under the field. In a table cell it shows while the field has focus.
+  - **Another country's number** starts with + and its code, and is kept as typed.
 
 ### Duration field (Kingsley, 2026-12-08)
 One text field for a length of time: a requirement's required amount, a cap on outside credit, the amount of credit added by hand, an adjustment for one member.
