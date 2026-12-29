@@ -10,13 +10,13 @@ import {
   type GroupRow,
 } from "@/server/groups";
 import { lostLeaders } from "@/server/group-form";
-import { loadMemberNames } from "@/server/members/name";
+import { loadNamesOrFormer } from "@/server/members/name";
 import { getRequestAccess } from "@/server/request";
 import { leaders, setupFinished } from "@/server/setup";
 import { termForToday } from "@/server/terms";
 import { Page } from "../../../_shell/page-frame";
 import { NoPermission } from "../../settings/frame";
-import type { BoardChange } from "../../groups/board-rows";
+import type { BoardChange } from "./board-rows";
 import { LeadersForm } from "./leaders-form";
 
 // The checklist's own step: which group is the executive board, and which
@@ -97,7 +97,7 @@ async function boardChanges(
     const officers = term
       ? await executiveBoardChange(db, group.id, term.id)
       : { stopIds: [], startIds: [] };
-    const names = await loadMemberNames(db, [
+    const names = await loadNamesOrFormer(db, [
       ...officers.stopIds,
       ...officers.startIds,
     ]);

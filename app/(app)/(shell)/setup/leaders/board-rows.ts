@@ -1,5 +1,5 @@
 import type { LostLeaders, StartStop } from "@/server/group-form";
-import { plural } from "./parts";
+import { plural } from "../../groups/parts";
 
 /** Who making a group the executive board changes. */
 export type BoardChange = StartStop & { lost: LostLeaders };

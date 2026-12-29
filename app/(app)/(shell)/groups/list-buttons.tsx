@@ -5,8 +5,6 @@ import Link from "next/link";
 import { useState } from "react";
 import { Button, buttonClass } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { LeaderChoices } from "@/server/group-form";
-import type { BoardChange } from "./board-rows";
 import { GroupForm } from "./group-form";
 
 /**
@@ -14,13 +12,11 @@ import { GroupForm } from "./group-form";
  * button on phones; a default button in the empty state.
  */
 export function NewGroupButton({
-  change,
-  leaders,
+  officers,
   variant = "primary",
 }: {
-  /** What changes if the new group is marked as the executive board. */
-  change: BoardChange;
-  leaders: LeaderChoices;
+  /** This term's officers, who stop being officers if the new group is marked. */
+  officers: string[];
   variant?: "primary" | "default";
 }) {
   const [open, setOpen] = useState(false);
@@ -41,10 +37,7 @@ export function NewGroupButton({
       <GroupForm
         open={open}
         onOpenChange={setOpen}
-        change={change}
-        leaders={leaders}
-        // A new group has nothing to give yet, so it's never asked about.
-        term={null}
+        change={{ stop: officers, start: [] }}
       />
     </>
   );

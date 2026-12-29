@@ -2,7 +2,6 @@ import { format, parseISO } from "date-fns";
 import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
-import { Fragment } from "react";
 import { TYPE } from "@/components/ui/type";
 import { heldDates } from "@/lib/held-dates";
 import { cn } from "@/lib/utils";
@@ -136,16 +135,10 @@ export default async function PositionPage({ params }: Props) {
       ? await loadTransition(db, { positionId: position.id, toTermId: next.id })
       : null;
   const shownOverrides = overrides.filter((o) => !hidden.has(o.permission));
-  const leads = now.filter((g) => g.ledBy === position.id);
-  // The grants that reach the position: its own, its group's, and those of the
-  // groups it leads.
+  // The grants that reach the position: its own, and its group's.
   const reaching = termGrants.flatMap((g) => {
-    const { kind, id } = g.holder;
-    if (kind === "group" && id === group.id) return g;
-    if (kind === "group" && leads.some((led) => led.id === id)) {
-      return { ...g, leads: true };
-    }
-    if (kind !== "position" || id !== position.id) return [];
+    if (g.holder.kind === "group" && g.holder.id === group.id) return g;
+    if (g.holder.kind !== "position" || g.holder.id !== position.id) return [];
     // This page says whose position it is.
     return { ...g, holder: { ...g.holder, name: position.name } };
   });
@@ -182,45 +175,23 @@ export default async function PositionPage({ params }: Props) {
     <Page title={position.name} width="list">
       <DetailGrid
         head={
-          <>
-            <p className={cn("text-fg-muted", TYPE.small)}>
-              {manage ? (
-                <Link
-                  href={`/groups/${group.id}`}
-                  // Underlined where words follow it; alone, it's plainly a link.
-                  className={cn(
-                    "text-link hover:underline",
-                    group.isExecutiveBoard && "underline",
-                  )}
-                >
-                  {group.name}
-                </Link>
-              ) : (
-                group.name
-              )}
-              {group.isExecutiveBoard && " · makes its holders officers"}
-            </p>
-            {leads.length > 0 && (
-              <p className={cn("text-fg-muted", TYPE.small)}>
-                Leads{" "}
-                {leads.map((g, i) => (
-                  <Fragment key={g.id}>
-                    {i > 0 && (i === leads.length - 1 ? " and " : ", ")}
-                    {manage ? (
-                      <Link
-                        href={`/groups/${g.id}`}
-                        className="text-link underline"
-                      >
-                        {g.name}
-                      </Link>
-                    ) : (
-                      g.name
-                    )}
-                  </Fragment>
-                ))}
-              </p>
+          <p className={cn("text-fg-muted", TYPE.small)}>
+            {manage ? (
+              <Link
+                href={`/groups/${group.id}`}
+                // Underlined where words follow it; alone, it's plainly a link.
+                className={cn(
+                  "text-link hover:underline",
+                  group.isExecutiveBoard && "underline",
+                )}
+              >
+                {group.name}
+              </Link>
+            ) : (
+              group.name
             )}
-          </>
+            {group.isExecutiveBoard && " · makes its holders officers"}
+          </p>
         }
         side={
           <>
@@ -341,11 +312,7 @@ export default async function PositionPage({ params }: Props) {
                   id: g.id,
                   roleId: g.roleId,
                   roleName: g.roleName,
-                  meta: grantLine(
-                    g.holder,
-                    g.termName,
-                    "leads" in g && g.leads === true,
-                  ),
+                  meta: grantLine(g.holder, g.termName),
                 }))}
                 overrides={shownOverrides.map((o) => ({
                   id: o.id,
@@ -371,7 +338,6 @@ export default async function PositionPage({ params }: Props) {
               holders={impact.holders.map((m) => m.name)}
               grants={impact.grants}
               overrides={shownOverrides.length}
-              leads={leads.map((g) => g.name)}
             />
           )
         }

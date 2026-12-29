@@ -3,7 +3,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { StatusLabel } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
-import { namesLine } from "@/lib/names-line";
 import { cn } from "@/lib/utils";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
@@ -12,10 +11,8 @@ import { requireFeature } from "@/server/features/page";
 import {
   deleteDetail,
   executiveBoardChange,
-  leading,
   listGroups,
 } from "@/server/groups";
-import { leaderChoices, lostLeaders } from "@/server/group-form";
 import { loadMemberNames } from "@/server/members/name";
 import { endsAChat, listChapterChats } from "@/server/messages/chapter-chats";
 import { can } from "@/server/permissions/check";
@@ -49,43 +46,32 @@ export default async function GroupPage({ params, searchParams }: Props) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const db = getDb();
   const term = await termForToday(db);
-  const groupsNow = await listGroups(db, term?.id ?? null);
-  const group = groupsNow.find((g) => g.id === id);
+  const group = (await listGroups(db, term?.id ?? null)).find(
+    (g) => g.id === id,
+  );
   if (!group) notFound();
 
   const positionIds = group.positions.map((p) => p.id);
-  const members = await leading(db);
-  const [change, impact, chats, endsChat, { timeZone }, leaders, lost] =
-    await Promise.all([
-      term && !group.isExecutiveBoard
-        ? executiveBoardChange(db, group.id, term.id)
-        : { stopIds: [], startIds: [] },
-      term && !group.isExecutiveBoard && !group.isTesters
-        ? deleteDetail(db, positionIds, term.id, group.id)
-        : null,
-      listChapterChats(db, access, { groupId: group.id }),
-      isOn(db, "messages", access).then(
-        (on) => on && endsAChat(db, { id: group.id, positionIds }),
-      ),
-      getChapterSettings(db),
-      leaderChoices(db, groupsNow, members, term?.id ?? null, group.id),
-      lostLeaders(db, groupsNow, members, group.id),
-    ]);
+  const [change, impact, chats, endsChat, { timeZone }] = await Promise.all([
+    term && !group.isExecutiveBoard
+      ? executiveBoardChange(db, group.id, term.id)
+      : { stopIds: [], startIds: [] },
+    term && !group.isExecutiveBoard && !group.isTesters
+      ? deleteDetail(db, positionIds, term.id, group.id)
+      : null,
+    listChapterChats(db, access, { groupId: group.id }),
+    isOn(db, "messages", access).then(
+      (on) => on && endsAChat(db, { id: group.id, positionIds }),
+    ),
+    getChapterSettings(db),
+  ]);
   const holderIds = [...new Set(group.positions.flatMap((p) => p.holderIds))];
-  // The board position that leads this group, and who holds it now.
-  const boardGroup = groupsNow.find((g) => g.isExecutiveBoard);
-  const leader = boardGroup?.positions.find((p) => p.id === group.ledBy);
-  const leaderIds = leader ? members.holders(leader.id) : [];
   const names = await loadMemberNames(db, [
-    ...leaderIds,
     ...holderIds,
     ...change.stopIds,
     ...change.startIds,
   ]);
   const nameOf = (memberId: string) => names.get(memberId)?.name ?? "";
-  const sortedNames = (ids: string[]) =>
-    ids.map(nameOf).sort((a, b) => a.localeCompare(b));
-  const inGroup = members.own(group.id);
   const facts = term
     ? [`${plural(holderIds.length, "holder")} in ${term.name}`]
     : [];
@@ -106,10 +92,7 @@ export default async function GroupPage({ params, searchParams }: Props) {
               change={{
                 stop: change.stopIds.map(nameOf),
                 start: change.startIds.map(nameOf),
-                lost,
               }}
-              leaders={leaders}
-              term={term?.name ?? null}
               startOpen={edit !== undefined}
             />
           </>
@@ -120,21 +103,6 @@ export default async function GroupPage({ params, searchParams }: Props) {
               <div>
                 <StatusLabel>Executive board</StatusLabel>
               </div>
-            )}
-            {leader && boardGroup && (
-              <p className={TYPE.small}>
-                Led by{" "}
-                <Link
-                  href={`/groups/${boardGroup.id}/positions/${leader.id}`}
-                  className="font-semibold text-link underline"
-                >
-                  {leader.name}
-                </Link>
-                <span className="text-fg-muted">
-                  {" "}
-                  · {namesLine(sortedNames(leaderIds)) || "no one this term"}
-                </span>
-              </p>
             )}
             <p className={cn("text-fg-muted", TYPE.small)}>
               {group.isExecutiveBoard
@@ -169,7 +137,9 @@ export default async function GroupPage({ params, searchParams }: Props) {
                         {p.name}
                       </span>
                       <span className={cn("block text-fg-muted", TYPE.small)}>
-                        {holderLine(sortedNames(p.holderIds))}
+                        {p.holderIds.length
+                          ? p.holderIds.map(nameOf).join(", ")
+                          : "No one this term"}
                       </span>
                     </span>
                     <ChevronRight
@@ -195,16 +165,6 @@ export default async function GroupPage({ params, searchParams }: Props) {
             <DeleteGroup
               group={group}
               endsChat={endsChat}
-              led={
-                leader
-                  ? {
-                      position: leader.name,
-                      stops: sortedNames(
-                        leaderIds.filter((i) => !inGroup.has(i)),
-                      ),
-                    }
-                  : null
-              }
               rows={[
                 plural(group.positions.length, "position"),
                 plural(impact.holders.length, "holder"),
@@ -216,10 +176,4 @@ export default async function GroupPage({ params, searchParams }: Props) {
       />
     </Page>
   );
-}
-
-/** "Maya Chen, Ethan Nguyen", and over three "… and 27 more". */
-function holderLine(names: string[]) {
-  if (names.length > 3) return namesLine(names);
-  return names.join(", ") || "No one this term";
 }

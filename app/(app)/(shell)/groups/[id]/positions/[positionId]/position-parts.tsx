@@ -19,7 +19,6 @@ import { CheckboxRow } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
-import { namesLine } from "@/lib/names-line";
 import { cn, failedText, within15s } from "@/lib/utils";
 import {
   addPositionHolders,
@@ -486,7 +485,6 @@ export function DeletePosition({
   holders,
   grants,
   overrides,
-  leads,
 }: {
   position: { id: string; name: string };
   groupId: string;
@@ -496,8 +494,6 @@ export function DeletePosition({
   grants: string[];
   /** How many overrides it has. */
   overrides: number;
-  /** The groups it leads, by name, which will have no leader. */
-  leads: string[];
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -563,21 +559,6 @@ export function DeletePosition({
               { label: listed(holders.length, "holder", holders) },
               { label: listed(grants.length, "grant", grants) },
               { label: plural(overrides, "override") },
-              ...(leads.length === 1
-                ? [
-                    {
-                      label: `${leads[0]} will have no leader`,
-                      note: "Its holders stop being part of it, unless they hold a position there.",
-                    },
-                  ]
-                : leads.length
-                  ? [
-                      {
-                        label: `${leads.length} groups will have no leader`,
-                        note: `${namesLine(leads)}. Its holders stop being part of them, unless they hold a position there.`,
-                      },
-                    ]
-                  : []),
             ]}
           />
           <RefusalFlash className="mt-3">{refused}</RefusalFlash>

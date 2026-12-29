@@ -10,12 +10,9 @@ import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { saidKeptFirst } from "@/lib/kept-first";
-import { namesLine } from "@/lib/names-line";
 import { cn, failedText, within15s } from "@/lib/utils";
-import type { LeaderChoices } from "@/server/group-form";
 import { newPosition, removeGroup } from "../actions";
-import type { BoardChange } from "../board-rows";
-import { GroupForm } from "../group-form";
+import { GroupForm, type BoardChange } from "../group-form";
 import {
   Affected,
   actionBar,
@@ -127,14 +124,10 @@ export function NewPosition({ groupId }: { groupId: string }) {
 export function EditGroup({
   group,
   change,
-  leaders,
-  term,
   startOpen,
 }: {
   group: { id: string; name: string; isExecutiveBoard: boolean };
   change: BoardChange;
-  leaders: LeaderChoices;
-  term: string | null;
   /** Opened from "Choose a group" on Groups and positions. */
   startOpen: boolean;
 }) {
@@ -150,8 +143,6 @@ export function EditGroup({
         onOpenChange={setOpen}
         group={group}
         change={change}
-        leaders={leaders}
-        term={term}
       />
     </>
   );
@@ -161,15 +152,12 @@ export function DeleteGroup({
   group,
   endsChat,
   rows,
-  led,
 }: {
   group: { id: string; name: string; positions: unknown[] };
   /** Nobody would be left in a chat that's for it. */
   endsChat: boolean;
   /** "4 positions · 6 holders · 2 grants". */
   rows: string;
-  /** Who leads it, and who stops being part of it with it. */
-  led: { position: string; stops: string[] } | null;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -233,20 +221,6 @@ export function DeleteGroup({
           <Affected
             rows={[
               { label: rows },
-              ...(led
-                ? [
-                    {
-                      key: "leader",
-                      label: `Led by ${led.position}`,
-                      note:
-                        led.stops.length === 1
-                          ? `${led.stops[0]} stops being part of it, and loses what it gives them now.`
-                          : led.stops.length
-                            ? `${namesLine(led.stops)} stop being part of it, and lose what it gives them now.`
-                            : undefined,
-                    },
-                  ]
-                : []),
               ...(endsChat
                 ? [
                     {

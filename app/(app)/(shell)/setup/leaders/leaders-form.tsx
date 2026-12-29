@@ -13,7 +13,7 @@ import { Field, fieldClass } from "@/components/ui/field";
 import { focusField } from "@/lib/focus-field";
 import { noAnswer, within15s } from "@/lib/utils";
 import { useOnLeave } from "@/lib/use-on-leave";
-import { boardRows, type BoardChange } from "../../groups/board-rows";
+import { boardRows, type BoardChange } from "./board-rows";
 import { Affected } from "../../groups/parts";
 import { FormButtons } from "../../members/form-buttons";
 import { choose } from "../actions";
