@@ -171,9 +171,9 @@
       lanes: [
         { label: 'Adding a group', steps: [
           st('groups', {}, 'Groups and positions', 'Holders shown for Spring 2027.', 'Taps <b>New group</b>', 'New group', D),
-          st('groups', { overlay: 'group-form' }, 'New group', 'A name, and whether it’s the executive board.', 'Names it Alumni Relations Committee, taps <b>Create group</b>', 'Create group', D),
-          st('groups', { added: true, toast: U.toast('Created Alumni Relations Committee.') }, 'Created', 'The new group is last, with no positions yet.', null, null, D)] },
-        { label: 'A committee’s page', steps: [st('group', { id: 'service' }, 'A committee', '“Its positions don’t make anyone an officer.”', null, null, d('gs'))] },
+          st('groups', { overlay: 'group-form' }, 'New group', 'A name, whether it’s the executive board, and who leads it.', 'Names it Alumni Relations Committee, taps <b>Create group</b>', 'Create group', D),
+          st('groups', { added: true, toast: U.toast('Created Alumni Relations Committee.') }, 'Created', 'The new group is under Groups nobody leads, with no positions yet.', null, null, D)] },
+        { label: 'A committee’s page', steps: [st('group', { id: 'service' }, 'A committee', 'Who leads it, then “Its positions don’t make anyone an officer.”', null, null, d('gs'))] },
         { label: 'Adding a position', steps: [
           st('group', { id: 'exec' }, 'The executive board', 'No Delete group while it’s marked.', 'Taps <b>New position</b>', 'New position', D),
           st('group', { id: 'exec', overlay: 'new-position' }, 'New position', 'One field: Name.', 'Taps <b>Add position</b>', 'Add position', end(D, 'The new position’s page opens.'))] },

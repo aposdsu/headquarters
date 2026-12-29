@@ -1126,6 +1126,38 @@
 .app-ui .ev-cbad { color: var(--danger-fg); font-weight: 600; }
 /* ===== Groups, positions and permissions (DESIGN.md › Layout › Groups, positions and permissions) ===== */
 .app-ui .nav-item .counter, .app-ui .menu-item .counter { margin-left: auto; }
+/* Groups and positions as a tree: 24px a level, so a row's icon sits under the name above it */
+.app-ui .gt, .app-ui .gt li { list-style: none; margin: 0; padding: 0; position: relative; }
+.app-ui .box > .gt > li + li { border-top: 1px solid var(--border-muted); }
+.app-ui .gt-head { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; color: inherit; text-decoration: none; }
+.app-ui .gt-head .chev { margin-left: auto; color: var(--fg-muted); }
+.app-ui .gt-note { padding: 12px 16px; margin: 0; border-bottom: 1px solid var(--border-muted); }
+.app-ui .gt-row { display: flex; align-items: flex-start; gap: 12px; position: relative; min-height: 44px; padding: 8px 16px 8px var(--gt-in, 16px); color: inherit; text-decoration: none; }
+.app-ui .gt-row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.app-ui .gt-row.none { min-height: 40px; color: var(--fg-muted); font-size: var(--fs-small); line-height: var(--lh-small); }
+.app-ui .gt-main { flex: 1; min-width: 0; }
+.app-ui .gt-nm { display: flex; gap: 8px; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--fg-default); }
+.app-ui .gt-nm > .i { flex: none; margin-top: 3px; color: var(--fg-muted); }
+.app-ui .gt-nm.g { font-weight: 600; }
+.app-ui .gt-sub { display: block; padding-left: 24px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); }
+.app-ui .gt-row .chev { flex: none; align-self: center; color: var(--fg-muted); }
+.app-ui:not(.sz-phone) .gt-row { min-height: 44px; padding-top: 11px; padding-bottom: 11px; }
+.app-ui.sz-desktop .gt-row { min-height: 40px; padding-top: 10px; padding-bottom: 10px; }
+.app-ui:not(.sz-phone) .gt-main { display: flex; }
+.app-ui:not(.sz-phone) .gt-nm { flex: none; width: calc(50cqw - var(--gt-in, 16px)); padding-right: 16px; }
+.app-ui:not(.sz-phone) .gt-sub { flex: 1; min-width: 0; padding-left: 0; line-height: var(--lh-body); }
+.app-ui .box > .gt { container-type: inline-size; }
+/* The guide lines: down from the parent's icon, and a 12px arm to this row's own */
+.app-ui .gt .gt > li::before { content: ""; position: absolute; left: var(--gt-x); top: 0; bottom: 0; border-left: 1px solid var(--border-default); }
+.app-ui .gt .gt { --gt-x: 24px; }
+.app-ui .gt .gt .gt { --gt-x: 48px; }
+.app-ui .gt .gt > li:last-child::before { bottom: auto; height: var(--gt-mid); }
+.app-ui.sz-phone .gt-row:not(:has(.gt-sub)) { padding-top: 11px; padding-bottom: 11px; }
+.app-ui .gt-row:has(+ .gt)::before { content: ""; position: absolute; left: calc(var(--gt-in, 16px) + 8px); top: calc(var(--gt-mid) + 12px); bottom: 0; border-left: 1px solid var(--border-default); }
+.app-ui .gt { --gt-mid: 20px; }
+.app-ui:not(.sz-desktop) .gt { --gt-mid: 22px; }
+.app-ui.sz-phone .gt { --gt-mid: 19px; }
+.app-ui .gt-ln { position: absolute; top: var(--gt-mid); width: 12px; border-top: 1px solid var(--border-default); pointer-events: none; z-index: 1; }
 .app-ui .pm-term { margin: -8px 0 16px; }
 .app-ui .pm-term .strong { color: var(--fg-default); }
 .app-ui .pm-add { align-items: center; color: var(--link); }

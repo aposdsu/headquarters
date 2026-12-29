@@ -45,11 +45,11 @@
   var TERM = 'Spring 2027', NEXT = 'Fall 2027';
   var GROUPS = [
     { id: 'exec', name: 'Executive Board', exec: true, pos: [['President', ['df']], ['VP Service', ['pr']], ['VP Fellowship', ['hp']], ['VP Leadership', ['am']], ['Secretary', ['ak']], ['Treasurer', ['mc', 'en'], true], ['Parliamentarian', ['mb']], ['Historian', ['jl']]] },
-    { id: 'fellowship', name: 'Fellowship Committee', pos: [['Fellowship Chair', ['sg']], ['Social Lead', ['nw', 'gl']]] },
-    { id: 'membership', name: 'Membership Committee', pos: [['Potential New Member Educator', ['en']], ['Recruitment Chair', ['gl']]] },
-    { id: 'leadership', name: 'Leadership Committee', pos: [['Leadership Chair', ['am']], ['Workshop Lead', ['hp']], ['Mentorship Lead', []], ['Retreat Lead', ['mb']]] },
+    { id: 'fellowship', name: 'Fellowship Committee', led: 'VP Fellowship', pos: [['Fellowship Chair', ['sg']], ['Social Lead', ['nw', 'gl']]] },
+    { id: 'membership', name: 'Membership Committee', led: 'VP Leadership', pos: [['Potential New Member Educator', ['en']], ['Recruitment Chair', ['gl']]] },
+    { id: 'leadership', name: 'Leadership Committee', led: 'VP Leadership', pos: [['Leadership Chair', ['am']], ['Workshop Lead', ['hp']], ['Mentorship Lead', []], ['Retreat Lead', ['mb']]] },
     { id: 'finance', name: 'Finance Committee', pos: [['Fundraising Chair', ['jl']], ['Store Manager', ['nw']], ['Sponsorship Lead', []], ['Budget Lead', ['ak']]] },
-    { id: 'service', name: 'Service Committee', pos: [['Service Chair', ['sg']], ['Project Lead', ['nw', 'gl']], ['Publicity', []], ['Campus Liaison', ['ak']]] }
+    { id: 'service', name: 'Service Committee', led: 'VP Service', pos: [['Service Chair', ['sg']], ['Project Lead', ['nw', 'gl']], ['Publicity', []], ['Campus Liaison', ['ak']]] }
   ];
   window.PM_GROUPS = GROUPS; // Search (screens.js) finds groups and positions by name
   // Assign positions on desktop (Kingsley, 2026-12-09): a position's grip drags it to another group's box, which moves it there.
@@ -108,7 +108,39 @@
   function grantLead(g, size) { return g[5].length === 2 ? U.av(g[5], size) : U.av(null, size, { icon: g[5] }); }
 
   /* ================= Groups and positions ================= */
-  // st.empty, st.noExec, st.loading, st.failed, st.added (a new group at the end), st.overlay: group-form
+  // The tree (Kingsley, 2026-12-29): the executive board, the groups each of its positions leads, and their positions; then the groups
+  // nobody leads. Nothing collapses. Nested lists of links, with guide lines between a row and what it's under.
+  function andList(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
+  function holderNames(p, many) { // over three: the first three, then how many more; the position's page lists everyone
+    return many ? 'Ethan Nguyen, Grace Liu, Hannah Park and 27 more' : p[1].length > 3 ? p[1].slice(0, 3).map(nm).join(', ') + ' and ' + (p[1].length - 3) + ' more' : p[1].length ? andList(p[1].map(nm)) : 'No one this term';
+  }
+  function treeRow(level, o) {
+    var line = level ? '<span class="gt-ln" style="left:' + (24 * level) + 'px"></span>' : '';
+    if (o.empty) return line + '<div class="gt-row none" style="padding-left:' + (40 + 24 * level) + 'px">' + esc(o.empty) + '</div>';
+    return line + '<a href="#" class="gt-row row-link" style="--gt-in:' + (16 + 24 * level) + 'px" data-act="' + o.act + '"><span class="gt-main"><span class="gt-nm' + (o.group ? ' g' : '') + '">' + I(o.group ? 'users' : 'briefcase', 16) + '<span>' + esc(o.name) + '</span></span>' +
+      (o.sub ? '<span class="gt-sub">' + esc(o.sub) + '</span>' : '') + '</span>' + I('chevron-right', 16, 'chev') + '</a>';
+  }
+  function treeList(items, label) { return '<ul class="gt"' + (label ? ' aria-label="' + esc(label) + '"' : '') + '>' + items.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>'; }
+  function treePositions(g, level, st) {
+    if (!g.pos.length) return [treeRow(level, { empty: 'No positions yet.' })];
+    return g.pos.map(function (p) {
+      var many = st.many && p[0] === 'Project Lead'; // st.many: a position with 30 holders
+      var led = g.exec ? GROUPS.filter(function (x) { return !st.noLeaders && x.led === p[0]; }) : [];
+      return treeRow(level, { name: many ? 'Member' : p[0], sub: holderNames(p, many), act: rs('position', 'id', p[0]) }) + (led.length ? treeList(led.map(function (x) { return treeGroup(x, level + 1, st); }), 'Groups ' + p[0] + ' leads') : '');
+    });
+  }
+  function treeGroup(g, level, st) {
+    return treeRow(level, { group: true, name: g.name, sub: g.led && level ? 'Led by ' + g.led : '', act: rs('group', 'id', g.id) }) + treeList(treePositions(g, level + 1, st), 'Positions in ' + g.name);
+  }
+  function groupTree(st) {
+    var all = GROUPS.concat(st.added ? [NEW_GROUP] : []), exec = GROUPS.filter(function (g) { return g.exec; })[0];
+    if (st.noExec) return U.box({ title: 'Groups', counter: all.length, body: treeList(all.map(function (g) { return treeGroup(g, 0, { noLeaders: true }); })) });
+    var rest = all.filter(function (g) { return !g.exec && (st.noLeaders || !g.led); });
+    var headLink = '<a href="#" class="gt-head" data-act="' + rs('group', 'id', exec.id) + '"><h2 class="t-section">' + esc(exec.name) + '</h2>' + U.lbl('', 'Executive board') + I('chevron-right', 16, 'chev') + '</a>';
+    return U.box({ head: headLink, cls: 'gt-exec', body: treeList(treePositions(exec, 0, st)) }) + (rest.length ? '<div style="margin-top:24px">' +
+      U.box({ title: 'Groups nobody leads', counter: rest.length, body: (st.noLeaders ? '<p class="t-small muted gt-note">To show who leads a group, open it, choose Edit group, then Led by.</p>' : '') + treeList(rest.map(function (g) { return treeGroup(g, 0, st); })) }) + '</div>' : '');
+  }
+  // st.empty, st.noExec, st.noLeaders (no group has a leader yet), st.many (30 holders), st.loading, st.failed, st.added (a new group at the end), st.overlay: group-form
   S.pmGroups = function (ctx, st) {
     st = st || {};
     var a = listAction(ctx, 'New group', { icon: 'plus', act: rs('groups', 'overlay', 'group-form') });
@@ -123,17 +155,18 @@
     var banner = !st.failed && !st.loading && !st.empty && !st.allFilled ? emptyFlash() : '';
     if (st.failed) return { nav: 'groups', body: body + U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'sm' }) + '</div>' }) };
     if (st.noExec) body += U.flash('attention', 'No group is marked as the executive board, so nobody is an officer yet. <a href="#" data-act="' + rs('group', 'overlay', 'group-form') + '">Choose a group</a>') + '<div style="height:16px"></div>';
-    if (st.loading) body += U.box({ body: U.skelRows(3) });
+    if (st.loading) body += U.box({ head: '<span></span>', body: [0, 1, 2, 2, 0].map(function (l) { return '<div class="gt-row none" style="padding-left:' + (16 + 24 * l) + 'px"><span class="skel" style="width:160px;height:12px"></span></div>'; }).join('') });
     else if (st.empty) body += U.box({ body: U.empty({ icon: 'network', title: 'No groups yet', text: 'Make a group for each part of the chapter, such as the Executive Board or a committee.', btn: U.btn('New group', { size: bsz(ctx), act: rs('groups', 'overlay', 'group-form') }) }) });
-    else body += U.box({ body: GROUPS.concat(st.added ? [NEW_GROUP] : []).map(function (g) {
-      return U.row({ title: esc(g.name) + (g.exec && !st.noExec ? ' ' + U.lbl('', 'Executive board') : ''), meta: g.pos.length + ' positions · ' + holders(g) + ' holders', link: true, act: rs('group', 'id', g.id) });
-    }).join('') });
-    var overlay = st.overlay === 'group-form' ? groupForm(ctx, {}) : '';
+    else body += groupTree(st);
+    var overlay = st.overlay === 'group-form' ? groupForm(ctx, { led: 'Nobody', board: st.board }) : '';
     return { nav: 'groups', body: body, overlay: overlay, toast: st.toast, banner: banner };
   };
   function groupForm(ctx, o) {
     var body = '<div class="form">' + U.field({ label: 'Name', inp: { value: o.name || '', ph: 'Such as Service Committee', state: o.name ? '' : 'focus' } }) +
-      '<div class="field">' + U.check(!!o.exec, 'This is the executive board', 'Holders of its positions this term are officers. Only one group can be the executive board.', o.execAct) + '</div></div>';
+      '<div class="field">' + U.check(!!o.exec, 'This is the executive board', 'Holders of its positions this term are officers. Only one group can be the executive board.', o.execAct) + '</div>' +
+      // Led by: a position on the executive board. Not on the board's own form. o.board: 'none' (no executive board yet) or 'empty' (it has no positions).
+      (o.exec ? '' : U.field({ label: 'Led by', hint: o.board === 'none' ? 'Mark a group as the executive board first. Then one of its positions can lead this group.' : o.board === 'empty' ? 'Executive Board has no positions yet. Add one on its page, then it can lead this group.' : 'Whoever holds this position counts as part of the group, and gets what the group gets.',
+        inp: { value: o.led || 'Nobody', select: true, state: o.board ? 'disabled' : o.ledErr ? 'error' : '' }, err: o.ledErr ? 'That position isn’t on the executive board anymore. Choose another one.' : null })) + '</div>';
     return SCR.modal(ctx, { title: o.name ? 'Edit group' : 'New group', body: body, foot: foot(ctx, function (sz) { return U.btn(o.name ? 'Save changes' : 'Create group', { v: 'primary', size: sz, act: o.saveAct || 'toast:Saved.' }); }), stack: true });
   }
 
@@ -142,7 +175,7 @@
     st = st || {};
     var g = GROUPS.filter(function (x) { return x.id === (st.id || 'exec'); })[0] || GROUPS[0], d = isD(ctx);
     var rows = g.pos.map(function (p) {
-      return U.row({ title: esc(p[0]), meta: p[1].length ? esc(p[1].map(nm).join(', ')) : 'No one this term', right: p[2] ? U.lbl('', 'Next term') : '', link: true, act: rs('position', 'id', p[0]) });
+      return U.row({ title: esc(p[0]), meta: esc(p[1].length ? p[1].map(nm).join(', ') : 'No one this term'), right: p[2] ? U.lbl('', 'Next term') : '', link: true, act: rs('position', 'id', p[0]) });
     }).join('');
     var posBox = U.box({ title: 'Positions', counter: g.pos.length, body: rows || U.emptyRow('No positions yet.') });
     var facts = U.box({ body: U.fact('users', holders(g) + ' holders in ' + TERM) + U.fact('user', 'Created by <b class="strong">Diego Flores</b>, Dec 10') });
@@ -150,7 +183,8 @@
     if (ctx.msgs) posBox += '<div style="margin-top:16px">' + U.box({ title: 'Chat', body: st.chat === 'none' ? '<div class="row"><div class="row-main"><div class="row-meta">Make a chat for whoever is in this group. It keeps up as people join and leave.</div></div>' + U.btn('Make a chat', { size: d ? 'sm' : 'lg', act: 'toast:Chat created. Its people see it now.' }) + '</div>' : U.row({ title: esc(g.name), meta: holders(g) + ' people · Everyone can write', link: true, act: 'msg:perms' }) }) + '</div>';
     var p = ctx.size === 'phone';
     // Phones have no facts box: the holders and who made it go in a second line under the title (the Positions counter says how many).
-    var sub = '<p class="t-small muted" style="margin-top:4px">' + (g.exec ? 'Holders of its positions this term are officers.' : 'Its positions don’t make anyone an officer.') + '</p>' +
+    var lead = g.led ? GROUPS[0].pos.filter(function (x) { return x[0] === g.led; })[0] : null; // who leads it
+    var sub = (lead ? '<p class="t-small muted" style="margin-top:4px">Led by <a href="#" data-act="' + rs('position', 'id', lead[0]) + '"><b>' + esc(lead[0]) + '</b></a> · ' + (st.leadEmpty ? 'no one this term' : esc(andList(lead[1].map(nm)))) + '</p>' : '') + '<p class="t-small muted" style="margin-top:4px">' + (g.exec ? 'Holders of its positions this term are officers.' : 'Its positions don’t make anyone an officer.') + '</p>' +
       (p ? '<p class="t-small muted">' + holders(g) + ' holders in ' + TERM + ' · Created by Diego Flores, Dec 10</p>' : '');
     var title = '<h1 class="t-page">' + esc(g.name) + '</h1>' + (g.exec ? '<div class="labels" style="margin-top:8px">' + U.lbl('', 'Executive board') + '</div>' : '') + sub;
     var newPos = function (sz, cls) { return U.btn('New position', { v: 'primary', size: sz, cls: cls, full: d, act: rs('group', 'overlay', 'new-position') }); };
@@ -166,13 +200,19 @@
     }
     var ov = '';
     if (st.overlay === 'new-position') ov = SCR.modal(ctx, { title: 'New position', body: U.field({ label: 'Name', hint: 'Such as Treasurer or Service Chair. HQ never reads anything into the name.', inp: { state: 'focus', ph: '' } }), foot: foot(ctx, function (sz) { return U.btn('Add position', { v: 'primary', size: sz, act: 'rs:position:id:Treasurer' }); }), stack: true });
-    if (st.overlay === 'edit') ov = groupForm(ctx, { name: g.name, exec: g.exec || st.execOn, execAct: g.exec ? null : rs('group', 'execOn', !st.execOn), saveAct: g.exec || !st.execOn ? 'close-overlay' : rs('group', 'overlay', 'exec') });
+    if (st.overlay === 'edit') ov = groupForm(ctx, { name: g.name, led: st.led || g.led, board: st.board, ledErr: st.ledErr, exec: g.exec || st.execOn, execAct: g.exec ? null : rs('group', 'execOn', !st.execOn), saveAct: st.led ? rs('group', 'overlay', 'lead') : g.exec || !st.execOn ? 'close-overlay' : rs('group', 'overlay', 'exec') });
+    // Who starts and stops being part of the group, before a new leader saves. Leading group roles are named under each.
+    if (st.overlay === 'lead') ov = confirm(ctx, 'Make VP Fellowship the leader of ' + g.name + '?', 'Whoever leads a group is part of it and gets what it gets, such as its calendar, tasks, announcements, email and roles. This starts now, in ' + TERM + '. Past terms don’t change.',
+      U.box({ body: U.row({ title: 'Hannah Park becomes part of ' + g.name, meta: 'Gets Committee money.' }) + U.row({ title: 'Priya Raman stops being part of ' + g.name, meta: 'Loses Committee money.' }) }), function (sz) { return U.btn('Save changes', { v: 'primary', size: sz, act: 'toast:Saved.' }); });
+    if (st.overlay === 'lead-clear') ov = confirm(ctx, 'Leave ' + g.name + ' without a leader?', 'Whoever holds VP Service stops getting what the group gets, unless they hold a position in it. This starts now, in ' + TERM + '. Past terms don’t change.',
+      U.box({ body: U.row({ title: 'Priya Raman stops being part of ' + g.name, meta: 'Loses Committee money.' }) }), function (sz) { return U.btn('Save changes', { v: 'primary', size: sz, act: 'toast:Saved.' }); });
     if (st.overlay === 'exec') ov = confirm(ctx, 'Make ' + g.name + ' the executive board?', 'Officers are whoever holds an executive board position this term.',
-      U.box({ body: U.row({ title: '8 people stop being officers', meta: st.exp === 'stop' ? 'Diego Flores, Priya Raman, Hannah Park, Aisha Mohammed, Maya Chen, Ethan Nguyen, Marcus Brown and Jordan Lee' : 'Diego Flores, Priya Raman, Hannah Park and 5 more', link: true, act: rs('group', 'exp', st.exp === 'stop' ? '' : 'stop') }) + U.row({ title: '3 people become officers', meta: 'Sofia Garcia, Noah Williams and Grace Liu', link: true, act: rs('group', 'exp', st.exp === 'go' ? '' : 'go') }) }),
+      U.box({ body: U.row({ title: '8 people stop being officers', meta: st.exp === 'stop' ? 'Diego Flores, Priya Raman, Hannah Park, Aisha Mohammed, Maya Chen, Ethan Nguyen, Marcus Brown and Jordan Lee' : 'Diego Flores, Priya Raman, Hannah Park and 5 more', link: true, act: rs('group', 'exp', st.exp === 'stop' ? '' : 'stop') }) + U.row({ title: '3 people become officers', meta: 'Sofia Garcia, Noah Williams and Grace Liu', link: true, act: rs('group', 'exp', st.exp === 'go' ? '' : 'go') }) +
+        U.row({ title: '4 groups will have no leader', meta: 'The people leading them stop being part of them, unless they hold a position there.', link: true }) }),
       function (sz) { return U.btn('Make it the executive board', { v: 'primary', size: sz, act: 'toast:' + g.name + ' is now the executive board.' }); });
     if (st.overlay === 'delete') ov = g.exec
       ? confirm(ctx, 'Delete ' + g.name + '?', 'This group is the executive board, so it can’t be deleted while it’s marked.', U.flash('info', 'Mark another group as the executive board first.'), function (sz) { return U.btn('Delete group', { v: 'danger', size: sz, disabled: true }); })
-      : confirm(ctx, 'Delete ' + g.name + '?', 'Its ' + g.pos.length + ' positions go with it. Their holders lose what those positions give them now. Past terms’ records keep them.', U.box({ body: U.row({ title: g.pos.length + ' positions · ' + holders(g) + ' holders · 2 grants' }) + (ctx.msgs ? U.row({ title: 'Its chat', meta: 'Its people can read it for 30 more days, then it’s deleted.' }) : '') }), function (sz) { return U.btn('Delete group', { v: 'danger', size: sz, act: 'toast:Deleted ' + g.name + '.' }); });
+      : confirm(ctx, 'Delete ' + g.name + '?', 'Its ' + g.pos.length + ' positions go with it. Their holders lose what those positions give them now. Past terms’ records keep them.', U.box({ body: U.row({ title: g.pos.length + ' positions · ' + holders(g) + ' holders · 2 grants' }) + (g.led ? U.row({ title: 'Led by ' + g.led, meta: 'Priya Raman stops being part of it, and loses what it gives them now.' }) : '') + (ctx.msgs ? U.row({ title: 'Its chat', meta: 'Its people can read it for 30 more days, then it’s deleted.' }) : '') }), function (sz) { return U.btn('Delete group', { v: 'danger', size: sz, act: 'toast:Deleted ' + g.name + '.' }); });
     return { nav: 'groups', back: 'Groups and positions', body: body, actionBar: d ? null : newPos('bar', 'grow'), overlay: ov, toast: st.toast };
   };
 
