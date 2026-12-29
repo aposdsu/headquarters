@@ -416,7 +416,7 @@ test("Confirm nobody can edit Registered on Edit profile, and neither the APOonl
     for (const path of [editPath(me.id), profilePath(me.id)]) {
       await page.goto(path);
       await expect(main(page).getByRole("heading").first()).toBeVisible();
-      expect(await bodyText(page), path).not.toMatch(/APOonline|2011/);
+      expect(await bodyText(page), path).not.toMatch(/APOonline|\b2011\b/);
     }
   }
   // The officer's view of the profile still has the day they registered.

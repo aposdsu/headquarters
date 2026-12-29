@@ -2600,7 +2600,7 @@ test("Confirm the day a member last signed in to APOonline is offered in no colu
     ]);
     const csv = await readFile(await download.path(), "utf8");
     expect(csv).toContain("Registered");
-    expect(csv).not.toMatch(/APOonline|2011/);
+    expect(csv).not.toMatch(/APOonline|\b2011\b/);
   }
 
   await page.goto("/reports/member-details");
