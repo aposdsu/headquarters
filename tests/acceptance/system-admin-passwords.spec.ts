@@ -792,7 +792,7 @@ test("Confirm resetting another system admin asks Confirm it's you first for an 
     await expect(dialog).toBeVisible();
     await expect(
       dialog.getByText(
-        "Changing another system admin's sign-in needs a code from your authenticator app first.",
+        "System admins can change anything in the app, so this needs a code from your authenticator app first.",
       ),
     ).toBeVisible();
     await expect(dialog.getByLabel("6-digit code")).toBeFocused();

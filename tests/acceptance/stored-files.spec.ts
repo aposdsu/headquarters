@@ -728,7 +728,7 @@ test("Confirm a file with no record can be deleted from the list of files HQ has
     await asSystemAdmin(page, async () => {
       await openFiles(page, t);
       const row = entry(page, key);
-      await expect(row).toContainText("No record");
+      await expect(row).toContainText("Leftover");
       await click(rowMenu(row));
       await click(page.getByRole("menuitem", { name: "Delete file…" }));
       await click(
@@ -780,7 +780,7 @@ test("Confirm the System page's File storage box says how many files in R2 HQ ha
       await expect(page).toHaveURL(/\/system\/files\?status=no-record/);
       await search(page).fill(t);
       await expect(entries(page, t)).toHaveCount(3);
-      await expect(entries(page, t).first()).toContainText("No record");
+      await expect(entries(page, t).first()).toContainText("Leftover");
     });
   } finally {
     await tidy(t);
