@@ -141,7 +141,7 @@ test("Confirm a calendar HQ can't read says Can't read with when it last worked,
     await expect(main.getByRole("button", { name: "Try again" })).toBeVisible();
     await expect(
       main.getByText(
-        "Its events come from Google, so nobody edits them in the app.",
+        "Its events come from Google, so nobody edits them here.",
       ),
     ).toBeVisible();
     await expect(

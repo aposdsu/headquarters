@@ -568,7 +568,7 @@ describe("Previewing a spreadsheet before anything is saved", () => {
   it("Confirm the preview warns about a row whose name someone in HQ or another row already has, so a person without an email isn't added twice unnoticed, without blocking the import", async () => {
     const w = await world();
     const IN_HQ =
-      "Same name as someone already in the app. Check they aren't the same person.";
+      "Same name as someone who already has a profile. Check they aren't the same person.";
     const IN_FILE =
       "Same name as another row. Check they aren't the same person.";
     const warnings = (r: any) => r.data.rows.map((x: any) => x.warnings);
@@ -689,7 +689,7 @@ describe("Previewing a spreadsheet before anything is saved", () => {
     const again = await w.preview(second);
     expect(shown(again)).toEqual([true, false]);
     expect(again.data.rows[0].warnings).toEqual([
-      "Same name as someone already in the app. Check they aren't the same person.",
+      "Same name as someone who already has a profile. Check they aren't the same person.",
     ]);
     const after = await w.importIt(asShown(second, again));
     expect(after.data, JSON.stringify(after)).toMatchObject({
