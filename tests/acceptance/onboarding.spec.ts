@@ -32,7 +32,7 @@ import {
   pronouns,
   test,
 } from "./onboarding-helpers";
-import { click, shot } from "./shell-helpers";
+import { click, isPhone, shot } from "./shell-helpers";
 import { clickReady } from "./events-calendar-helpers";
 import { expectGone, plantDrafts, signOut } from "./sign-out-helpers";
 
@@ -412,6 +412,10 @@ test.describe("while the first onboarding step is on its way", () => {
   test("Confirm after Create account the form stays up, busy, until About you opens, with no other screen flashing first", async ({
     page,
   }, testInfo) => {
+    test.skip(
+      !isPhone(page),
+      "A member's screen, and nothing here depends on width; the phone shows it.",
+    );
     const invited = await invitePerson();
     await openLink(page, invited.link);
     await passwordField(page).fill(PASSWORD);
