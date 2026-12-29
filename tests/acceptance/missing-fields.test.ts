@@ -130,12 +130,8 @@ async function world(switchState: "everyone" | "off" = "everyone") {
   const viewer = await member("Zed", "Viewer");
   await grant(viewer.id, "view-reports", "edit-member-details");
 
-  /** A status, with its place in the graduation order when it's in it. */
-  const status = async (
-    name: string,
-    pluralName: string,
-    graduationPlace: number | null = null,
-  ) => insert(s.accountTypes, { name, pluralName, graduationPlace });
+  const status = async (name: string, pluralName: string) =>
+    insert(s.accountTypes, { name, pluralName });
   const setStatus = (memberId: string, typeId: string, termId = term.id) =>
     db
       .insert(s.memberAccountTypes)
@@ -431,56 +427,64 @@ describe("Who is left out", () => {
     expect(r.bounces).toEqual([]);
   });
 
-  it("Confirm members whose status this term is last in the graduation order aren't listed as missing, but their bounces are", async () => {
+  it("Confirm members whose status this term is Alumni aren't listed as missing, but their bounces are", async () => {
     const w = await world();
-    const pnm = await w.status("PNM", "PNMs", 0);
-    const active = await w.status("Active", "Actives", 1);
-    const last = await w.status("Brother emeritus", "Emeriti", 2);
-    // The name decides nothing: this one isn't in the order.
+    const pnm = await w.status("PNM", "PNMs");
+    const active = await w.status("Active", "Actives");
     const alumni = await w.status("Alumni", "Alumni");
+    // Only the name Alumni decides.
+    const emeritus = await w.status("Brother emeritus", "Emeriti");
     const gone = { phone: null, emailBouncedAt: BOUNCED };
     const inPnm = await w.member("Ava", "Pnm", gone);
     await w.setStatus(inPnm.id, pnm.id);
-    const inLast = await w.member("Ben", "Last", gone);
-    await w.setStatus(inLast.id, last.id);
-    const named = await w.member("Cal", "Named", gone);
-    await w.setStatus(named.id, alumni.id);
+    const alum = await w.member("Ben", "Alum", gone);
+    await w.setStatus(alum.id, alumni.id);
+    const other = await w.member("Cal", "Other", gone);
+    await w.setStatus(other.id, emeritus.id);
     const none = await w.member("Dee", "None", gone);
     // Only this term's status decides.
     const back = await w.member("Eve", "Back", gone);
-    await w.setStatus(back.id, last.id, w.earlier.id);
+    await w.setStatus(back.id, alumni.id, w.earlier.id);
     await w.setStatus(back.id, active.id);
 
     const r = await w.report();
 
-    expect(r.leftOut).toBe("Emeriti");
-    expect(ids(r.missing)).toEqual([inPnm.id, named.id, none.id, back.id]);
+    expect(r.leftOut).toBe("Alumni");
+    expect(ids(r.missing)).toEqual([inPnm.id, other.id, none.id, back.id]);
     expect(ids(r.bounces)).toEqual([
       inPnm.id,
-      inLast.id,
-      named.id,
+      alum.id,
+      other.id,
       none.id,
       back.id,
     ]);
   });
 
-  it("Confirm nobody is left out with no graduation order", async () => {
+  it.each([
+    ["Alumnus", "Alumni"],
+    ["alumna", "Alumnae"],
+    ["ALUM", "Alums"],
+    ["Graduated brother", "Alumni"],
+  ])(
+    "Confirm a status named %s (plural %s) is recognised as Alumni",
+    async (name, pluralName) => {
+      const w = await world();
+      const type = await w.status(name, pluralName);
+      const ava = await w.member("Ava", "Lin", { phone: null });
+      await w.setStatus(ava.id, type.id);
+
+      const r = await w.report();
+
+      expect(r.leftOut).toBe(pluralName);
+      expect(r.missing).toEqual([]);
+    },
+  );
+
+  it("Confirm nobody is left out with no status called Alumni", async () => {
     const w = await world();
-    const alumni = await w.status("Alumni", "Alumni");
+    const other = await w.status("Alumni Liaison", "Alumni Liaisons");
     const ava = await w.member("Ava", "Lin", { phone: null });
-    await w.setStatus(ava.id, alumni.id);
-
-    const r = await w.report();
-
-    expect(r.leftOut).toBeNull();
-    expect(ids(r.missing)).toEqual([ava.id]);
-  });
-
-  it("Confirm nobody is left out with only one status in the graduation order", async () => {
-    const w = await world();
-    const alumni = await w.status("Alumni", "Alumni", 0);
-    const ava = await w.member("Ava", "Lin", { phone: null });
-    await w.setStatus(ava.id, alumni.id);
+    await w.setStatus(ava.id, other.id);
 
     const r = await w.report();
 
@@ -508,8 +512,8 @@ describe("What Membership's table is given", () => {
   it("Confirm someone who may open Profiles gets each member's missing fields, those of the left-out status too", async () => {
     const w = await world();
     const phone = await w.builtIn("phone");
-    const active = await w.status("Active", "Actives", 0);
-    const last = await w.status("Alumni", "Alumni", 1);
+    const active = await w.status("Active", "Actives");
+    const last = await w.status("Alumni", "Alumni");
     const now = await w.member("Ava", "Now", { phone: null });
     await w.setStatus(now.id, active.id);
     const past = await w.member("Ben", "Past", { phone: null });

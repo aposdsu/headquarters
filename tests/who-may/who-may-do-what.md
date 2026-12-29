@@ -262,8 +262,6 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | google-calendar.setAddSignedUpEvents | Everyone signed in |
 | google-calendar.setGoogleCalendarShown | Everyone signed in |
 | google-sign-in.disconnectGoogleSignIn | Everyone signed in |
-| graduation.graduateMembers | Change a member's status |
-| graduation.setGraduationOrder | Change chapter settings |
 | group-email.sendGroupEmail | Email a group |
 | groups.addHolders | Manage groups and positions |
 | groups.addPositionOverride | Change permissions |

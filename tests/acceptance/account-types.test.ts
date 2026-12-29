@@ -49,8 +49,7 @@
 //   - The "See them in Members" link in the delete refusal dialog (the roster
 //     isn't built yet).
 //   - That a member's roster tab order follows the order set here (no roster yet).
-//   - Setting a member's account type, and the graduation order column: out of
-//     scope here.
+//   - Setting a member's account type: out of scope here.
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 

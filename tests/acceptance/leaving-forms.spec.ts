@@ -30,7 +30,7 @@ import {
   signInAndOpen,
   startEditing,
 } from "./officer-table-helpers";
-import { makeAccountType, makeMember, tag } from "./roster-helpers";
+import { makeMember, tag } from "./roster-helpers";
 import { openSearch, result } from "./search-helpers";
 import {
   SEEDED,
@@ -406,27 +406,6 @@ const FORMS: [string, Form][] = [
     },
   ],
   ["a new account type", typing(`${CHAPTER}/account-types/new`, "Name")],
-  [
-    "Graduation order",
-    async (page, context) => {
-      const type = await makeAccountType(`Leaving type ${tag()}`);
-      await signIn(context, SEEDED.admin);
-      await page.goto(`${CHAPTER}/account-types`);
-      await click(
-        page.getByRole("button", {
-          name: "Add an account type",
-          exact: true,
-        }),
-      );
-      await click(page.getByRole("menuitem", { name: type.name, exact: true }));
-      const added = page.getByRole("button", {
-        name: `Remove ${type.name} from the graduation order`,
-        exact: true,
-      });
-      await expect(added).toBeVisible();
-      return () => expect(added).toBeVisible();
-    },
-  ],
   ["a new profile field", typing(`${CHAPTER}/profile-fields/new`, "Name")],
   ["a new calendar", typing(`${CHAPTER}/calendars/new`, "Name")],
   ["a new term", typing(`${CHAPTER}/terms/new`, "Name")],

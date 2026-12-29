@@ -188,13 +188,9 @@ async function world() {
   await db
     .insert(featureSwitches)
     .values(
-      [
-        "messages",
-        "roster",
-        "groups-and-positions",
-        "chapter-setup",
-        "graduation-order",
-      ].map((name) => ({ name, state: "everyone" as const })),
+      ["messages", "roster", "groups-and-positions", "chapter-setup"].map(
+        (name) => ({ name, state: "everyone" as const }),
+      ),
     );
   clearSwitchCache();
   await db
@@ -213,11 +209,11 @@ async function world() {
       })
       .returning(),
   );
-  const accountType = (name: string, graduationPlace: number) =>
+  const accountType = (name: string) =>
     one(
       db
         .insert(accountTypes)
-        .values({ name, pluralName: `${name} members`, graduationPlace })
+        .values({ name, pluralName: `${name} members` })
         .returning(),
     );
   const group = (name: string) =>
@@ -225,11 +221,11 @@ async function world() {
   const position = (groupId: string, name: string) =>
     one(db.insert(positions).values({ groupId, name }).returning());
 
-  const rookie = await accountType("Rookie", 1);
-  const regular = await accountType("Regular", 2);
+  const rookie = await accountType("Rookie");
+  const regular = await accountType("Regular");
   // A third current type, so choosing the first two isn't the whole chapter.
-  await accountType("Associate", 3);
-  await accountType("Alum", 4);
+  await accountType("Associate");
+  await accountType("Alum");
   const serviceGroup = await group("Service Committee");
   const socials = await group("Socials Committee");
   const extra = await group("Extra Committee");

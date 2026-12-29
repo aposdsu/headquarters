@@ -4,7 +4,6 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { addAdmin } from "@/server/actions/admins.ts";
-import { graduateMembers } from "@/server/actions/graduation.ts";
 import { setPositionHolders } from "@/server/actions/groups.ts";
 import {
   previewMemberUpdate,
@@ -16,6 +15,7 @@ import {
   restoreMember,
 } from "@/server/actions/members.ts";
 import {
+  saveMemberRows,
   setMemberPositions,
   setMemberStatus,
 } from "@/server/actions/officer-table.ts";
@@ -248,41 +248,36 @@ describe("Who else can change permissions", () => {
     ).toMatchObject({ ok: true });
   });
 
-  it("Confirm graduating someone whose status lets them change permissions takes someone who can, and graduating anyone else doesn't", async () => {
-    // Steward graduates to Regular, and Regular to Graduate.
-    const order = [w.steward, w.regular, w.graduate];
-    for (const [at, id] of order.entries()) {
-      await t.db
-        .update(accountTypes)
-        .set({ graduationPlace: at + 1 })
-        .where(eq(accountTypes.id, id));
-    }
-    const sam = {
-      id: await withStatus("Sam", w.steward),
-      from: w.steward,
-      to: w.regular,
-    };
-    const pat = {
-      id: await withStatus("Pat", w.regular),
-      from: w.regular,
-      to: w.graduate,
-    };
-    const graduate = (by: { memberId: string }, them: (typeof sam)[]) =>
-      graduateMembers(t.db, by, { termId: w.spring, members: them });
-    const before = await decides();
+  it("Confirm changing several statuses at once leaves out whoever's status lets them change permissions, for someone who can't", async () => {
+    const sam = await withStatus("Sam", w.steward);
+    const pat = await withStatus("Pat", w.regular);
+    const change = (by: { memberId: string }) =>
+      saveMemberRows(t.db, by, [
+        { memberId: pat, status: w.graduate },
+        { memberId: sam, status: w.regular },
+      ]);
 
-    expect(await graduate(w.officer, [pat, sam])).toEqual(
-      refused("Steward lets members change them"),
-    );
-    expect(await decides()).toEqual(before);
-    expect(await graduate(w.officer, [pat])).toMatchObject({
-      ok: true,
-      data: { graduated: [pat.id] },
+    expect(await change(w.officer)).toMatchObject({
+      saved: [pat],
+      failed: [
+        {
+          memberId: sam,
+          message: expect.stringContaining(
+            "Steward, because it lets members change them",
+          ),
+        },
+      ],
     });
-    expect(await graduate(w.admin, [sam])).toMatchObject({
-      ok: true,
-      data: { graduated: [sam.id] },
-    });
+    const statusOf = async (id: string) =>
+      (
+        await t.db
+          .select({ type: memberAccountTypes.accountTypeId })
+          .from(memberAccountTypes)
+          .where(eq(memberAccountTypes.memberId, id))
+      )[0]!.type;
+    expect(await statusOf(sam)).toBe(w.steward);
+    expect(await change(w.admin)).toMatchObject({ failed: [] });
+    expect(await statusOf(sam)).toBe(w.regular);
   });
 
   it("Confirm swapping a status, or adding a position, that changes permissions for someone who already can takes someone who can", async () => {
