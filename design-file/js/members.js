@@ -379,7 +379,7 @@
   function gridTd(ctx, st, r, k, chg) {
     var c = gcell(st, r, k, chg), ed = !!st.edit && !isP(ctx), can = ed && c.can, sel = st.cell === c.key && !isP(ctx), base = 'rsm:members:edge=|taq=|cell=' + c.key + '|copen=';
     var soft = k === 'last' && /^(Never|Not joined yet|No email)$/.test(c.v) || k === 'bounces' && c.v === 'No';
-    var red = k === 'email' && OT_BOUNCE[c.id] && !c.changed || k === 'bounces' && c.v === 'Yes', all = c.list.join(', ');
+    var red = k === 'email' && OT_BOUNCE[c.id] && !c.changed || k === 'bounces' && c.v === 'Yes', all = k === 'last' && c.v === 'No email' ? '' : c.list.join(', ');
     var h = all ? '<span class="ot-v' + (soft ? ' muted' : red ? ' danger-text' : '') + '"' + (c.list.length > 1 ? ' data-all="' + esc(c.list.join('/')) + '"' : '') + '>' + esc(all) + '</span>' : '<span class="ot-v muted">' + (k === 'email' ? 'No email' : '—') + '</span>';
     var end = ed && c.bad ? I('circle-alert', 16) : ed && k === 'email' && c.lock ? I('lock', 12) : can && c.kind ? I('chevron-down', 16) : '';
     var act = base + (!can ? '' : c.kind ? (sel && st.copen ? '' : '1') : sel ? '1' : '');
@@ -566,17 +566,14 @@
       headH = '<h2 class="t-section">Editing</h2>';
       aside = U.btn('Done', { size: d ? 'sm' : 'md', act: discardAct });
     } else {
-      headH = '<h2 class="t-section">' + (flagged ? nRows + (nRows === 1 ? ' member' : ' members') : OT_TOTAL + ' members') + '</h2>';
+      headH = flagged ? '<h2 class="t-section">' + nRows + (nRows === 1 ? ' member' : ' members') + '</h2>' : '';
       if (!p && rows.length) aside = U.btn('Download CSV', { icon: 'download', size: d ? 'sm' : 'md', act: 'toast:Downloaded members-2027-03-15.csv.' }) + U.btn('Edit table', { icon: 'pencil', size: d ? 'sm' : 'md', act: 'rsm:members:edit=1|sel=|selAll=false|cell=' + (rows[0] ? rows[0][0] : '') + '.status|copen=|edge=' });
     }
     var box = '<section class="box ot-box' + (nSel ? ' ot-sel' : '') + '"><div class="box-h"' + (nSel ? ' style="padding:0"' : '') + '>' + headH + (aside ? '<div class="aside">' + aside + '</div>' : '') + '</div>' + body + '</section>';
     if (rows.length) box = '<div class="ot-hold">' + box + gridFloat(ctx, st, chg) + edgeMenu(ctx, st) + '</div>';
     var flash = st.failed === true || st.failed === 'true' ? (!p ? U.flash('danger', '1 row wasn’t saved.', '<a href="#" data-act="rsm:members:cell=gl.email|copen=">Grace Liu: Enter an email address, like name@example.com.</a>') + '<div style="height:16px"></div>' : '') : '';
     var pager = !rows.length ? '' : !p ? (flagged && nRows <= 25 ? '' : U.pager({ total: flagged ? nRows : OT_TOTAL })) : flagged ? '' : U.showMore({ plain: true, shown: st.more ? Math.max(100, shownRows.length) : Math.min(50, OT_TOTAL), total: OT_TOTAL, act: 'rs:members:more:true' }); // rule B of How a list loads more
-    // Members with no email can't sign in (Kingsley, 2026-12-17): a flash while any has none, linking to the No email filter.
-    var nNo = OT === BASE.table ? 9 : OT.filter(function (r) { return !val(r, 'email'); }).length, noFlash = '';
-    if (nNo && !ed && !st.noFlash && !st.emptyQuick) noFlash = U.flash('info', st.qNoEmail ? 'Adding an email sends their invitation.' : nNo + (nNo === 1 ? ' member has' : ' members have') + ' no email and can’t sign in. <a href="#" aria-label="Show members with no email" data-act="rsm:members:qNoEmail=true">Show</a>') + '<div style="height:16px"></div>';
-    return noFlash + search + flash + box + pager;
+    return search + flash + box + pager;
   }
 
   function chipsHtml(st) {

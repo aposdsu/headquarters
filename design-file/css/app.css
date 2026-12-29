@@ -2749,6 +2749,7 @@
 /* Feedback 2026-12-08: officer table (Members and access › The officer table), the directory's and Money's Filter panels, the form Preview */
 .app-ui .ot-search .ro-fanchor { flex: none; }
 .app-ui .ot-search .inp input { min-width: 0; }
+.app-ui .ot-search .inp { max-width: 640px; }
 .app-ui .ro-fpop .pick-h.ot-ch { background: none; padding: 12px 0 4px; }
 .app-ui .ro-fpop .ot-cols > .pick-h.ot-ch:first-child { padding-top: 0; }
 .app-ui.sz-phone .sheet .ot-ch { background: none; padding: 16px 0 4px; }

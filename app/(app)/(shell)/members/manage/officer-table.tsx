@@ -210,7 +210,6 @@ export function OfficerTableView({
   const bulkColumns = table.columns.filter(
     (c) => c.editable && c.type !== "email" && c.type !== "names",
   );
-  const withoutEmail = table.members.filter((m) => m.noEmail).length;
   const allShown = shown.length > 0 && shown.every((m) => selected.has(m.id));
 
   function narrow(next: Filter) {
@@ -486,6 +485,9 @@ export function OfficerTableView({
     </DropdownMenu>
   );
 
+  const narrowed = chips.length > 0 || !!search.trim();
+  // Phones have no buttons there, so it's gone when there's nothing to count.
+  const hasBoxHeader = tablet || editing || selected.size > 0 || narrowed;
   const boxHeader = editing ? (
     <>
       <h2 className={TYPE.sectionTitle}>
@@ -537,9 +539,12 @@ export function OfficerTableView({
     </>
   ) : (
     <>
-      <h2 className={TYPE.sectionTitle}>
-        {found.length === 1 ? "1 member" : `${found.length} members`}
-      </h2>
+      {/* The tab counts everyone, so this counts only a narrowed list. */}
+      {narrowed && (
+        <h2 className={TYPE.sectionTitle}>
+          {found.length === 1 ? "1 member" : `${found.length} members`}
+        </h2>
+      )}
       <div className="ml-auto flex gap-2">
         {canDownload && tablet && (
           <DownloadCsvButton
@@ -611,32 +616,10 @@ export function OfficerTableView({
         className="border-b border-border-default max-md:-mx-4 max-md:px-4"
       />
 
-      {table.canAddEmails && withoutEmail > 0 && (
-        <Flash variant="info" className="mt-4">
-          {filter.noEmail ? (
-            "Adding an email sends their invitation."
-          ) : (
-            <>
-              {withoutEmail === 1
-                ? "1 member has no email and can't sign in."
-                : `${withoutEmail} members have no email and can't sign in.`}{" "}
-              <button
-                type="button"
-                aria-label="Show members with no email"
-                onClick={() => narrow({ ...filter, noEmail: true })}
-                className="text-link"
-              >
-                Show
-              </button>
-            </>
-          )}
-        </Flash>
-      )}
-
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <SearchField
           label="Search members"
-          className="min-w-[min(12rem,100%)] flex-1"
+          className="max-w-160 min-w-[min(12rem,100%)] flex-1"
           ref={searchField}
           value={search}
           onChange={(e) => {
@@ -764,9 +747,11 @@ export function OfficerTableView({
         aria-label="Members"
         className="mt-4 overflow-hidden rounded-md border border-border-default bg-canvas"
       >
-        <div className="flex min-h-12 flex-wrap items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-2">
-          {boxHeader}
-        </div>
+        {hasBoxHeader && (
+          <div className="flex min-h-12 flex-wrap items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-2">
+            {boxHeader}
+          </div>
+        )}
         {found.length === 0 ? (
           <div className="flex flex-wrap items-center gap-2 px-4 py-3 text-fg-muted">
             No members found.

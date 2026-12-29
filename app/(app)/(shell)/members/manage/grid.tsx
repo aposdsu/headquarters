@@ -106,8 +106,7 @@ function read(
   const error = changed
     ? (problemWith(c, value) ?? failure)
     : (failure ?? undefined);
-  const noEmail =
-    !value && !!m.noEmail && (c.id === "email" || c.id === "last-signed-in");
+  const noEmail = !value && !!m.noEmail && c.id === "email";
   const shown = shownAs(m, c, value);
   const waiting = c.id === "email" && !changed && !!m.emailWaiting;
   const lock = editing && !canChange ? (locked ? m.emailLock : c.lock) : "";
