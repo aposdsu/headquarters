@@ -164,15 +164,16 @@ window.SCR = (function () {
       '<button type="button" class="acct-btn' + (open ? ' is-open' : '') + '" data-act="account" aria-haspopup="menu" aria-expanded="' + (open ? 'true' : 'false') + '" aria-label="Account menu, ' + esc(U.name(me)) + '">' + U.av(me, 24) + '<span class="acct-name">' + esc(U.name(me)) + '</span>' + I('chevrons-up-down', 16) + '</button></div></aside>';
     return h;
   }
-  // Page width (DESIGN.md › The shell › Page width, Kingsley 2026-12-29): every page uses the whole width right of the sidebar or
-  // rail. A form page (p.width 'form') stops its fields at 640px, never its title line.
+  // Page width (DESIGN.md › The shell › Page width, Kingsley 2026-12-07): tables, the calendar's grids and home use the whole
+  // width right of the sidebar or rail (p.width 'full'); the content of everything else stops at 1280px, on the same left edge; forms at 640px.
+  // The page header runs the whole width on every page, whatever the content's width (Kingsley, 2026-12-29).
   function contentWrap(ctx, p) {
     // The shell › Desktop › The way back: a page with a back button on phones and tablets gets the same link, at the start of its header row.
     // p.deskPath: two or more levels down, every page above is a link in the way back's place ([name, go, folder]).
     var back = isD(ctx) && p.deskPath ? p.deskPath.map(function (x, i) { return '<a class="desk-back" href="#" data-go="' + x[1] + '" data-fdrop="' + x[2] + '">' + (i ? '' : I('chevron-left', 16)) + '<span>' + esc(x[0]) + '</span></a>'; }).join('') : isD(ctx) && p.back && p.deskBack !== false ? '<a class="desk-back" href="#" data-act="back">' + I('chevron-left', 16) + '<span>' + esc(p.back) + '</span></a>' : '';
     var html = p.width === 'form' ? '<div class="form-w">' + p.body + '</div>' : p.body;
     // An urgent announcement (p.urgent, Components › Banner, 2026-12-08) sits at the very top of the content, above the page's header.
-    return '<div class="content">' + (p.urgent ? '<div class="bn-top bn-urgent">' + p.urgent + '</div>' : '') + headerRow(ctx, p, html, back) + '</div>';
+    return '<div class="content' + (p.width === 'full' ? ' full' : p.width === 'feed' ? ' feed' : '') + '">' + (p.urgent ? '<div class="bn-top bn-urgent">' + p.urgent + '</div>' : '') + headerRow(ctx, p, html, back) + '</div>';
   }
   // The page header (DESIGN.md › Page patterns › Page header, Kingsley 2026-12-07). Tablet and desktop: one 48px row, level with
   // the sidebar's top row: the way back, the title, (desktop) the page's underline tabs right beside it and the search and
@@ -220,9 +221,14 @@ window.SCR = (function () {
     if (p.banner) after.insertAdjacentHTML('afterend', p.banner);
     return t.innerHTML;
   }
-  // Pages that use the whole width (Page width): tables, the calendar's grids and the home dashboard.
-  function pageWidth(id, r) { if (r && r.width === 'wide') r.width = 'full'; if (r && !r.width && (FULL.indexOf(id) >= 0 || /class="cal-(week|day|tg-head)/.test(r.body || ''))) r.width = 'full'; return r; }
-  var FULL = ['home', 'roster', 'reqs', 'audit', 'close', 'report', 'members', 'store-orders', 'roster-check'];
+  // Pages whose content uses the whole width (Page width): tables of five columns or more and the tabs beside them, the calendar,
+  // free time's grid, the family tree, home, and a list with its details beside it. Everything else stops at 1280px.
+  // A feed people read (announcements) stops at 800px, where its text does.
+  // Settings groups that are a list or a table fill the space beside the settings menu (.set-main.wide), up to the same 1280px.
+  function pageWidth(id, r) { if (r && LISTS.indexOf(id) >= 0) r.body = r.body.replace('class="set-main"', 'class="set-main wide"'); if (r && FEED.indexOf(id) >= 0 && !r.width) r.width = 'feed'; if (r && r.width === 'wide') r.width = 'full'; if (r && !r.width && (FULL.indexOf(id) >= 0 || /class="cal-(week|day|tg-head)/.test(r.body || ''))) r.width = 'full'; return r; }
+  var FULL = ['home', 'roster', 'reqs', 'audit', 'close', 'report', 'members', 'store-orders', 'roster-check', 'rosterCheck', 'money', 'reports', 'free-time', 'freeTime', 'family-tree', 'familyTree', 'groups', 'group', 'position', 'groups-assign'];
+  var FEED = ['announcements', 'ann-manage'];
+  var LISTS = ['ch-terms', 'ch-types', 'ch-fields', 'ch-calendars'];
   function shell(ctx, p) {
     var cls = 'app-ui app t-' + ctx.theme + ' sz-' + ctx.size + (ctx.viewport ? ' viewport' : '') + (p.shellCls ? ' ' + p.shellCls : '');
     var style = ctx.viewport ? ' style="--vh:' + (ctx.vh || VH[ctx.size]) + 'px"' : ' style="min-height:' + VH[ctx.size] + 'px"';

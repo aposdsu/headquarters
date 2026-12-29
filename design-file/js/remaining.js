@@ -370,7 +370,7 @@
     var orders = t || st.noOrders || st.empty ? '' : U.box({ title: 'Your orders', body: U.row({ title: 'Chapter hoodie, M', meta: 'Order 1042 · $35.00', right: U.lbl('attention', 'Not paid'), link: true, go: 'store-order' }) + U.row({ title: 'Sticker pack', meta: 'Order 1017 · $5.00', right: U.lbl('done', 'Picked up') }) }) + '<div style="height:' + (isD(ctx) ? 24 : 16) + 'px"></div>';
     var items = st.empty ? U.box({ body: U.empty({ icon: 'shopping-bag', title: 'Nothing in the store yet.', btn: t ? U.btn('New item', { size: bsz(ctx), go: 'store-item-form' }) : '' }) })
       : U.box({ title: t ? null : 'Items', counter: t ? null : 5, body: '<div class="grid-tiles">' + ITEMS.filter(function (x) { return t || !x.hidden; }).map(function (x) { return tile(x, t); }).join('') + '</div>' });
-    return { nav: 'store', body: head(ctx, 'Store', null, t ? headAction(ctx, 'New item', 'plus', 'store-item-form') : '') + tabs + orders + items };
+    return { nav: 'store', width: t && isD(ctx) ? 'full' : '', body: head(ctx, 'Store', null, t ? headAction(ctx, 'New item', 'plus', 'store-item-form') : '') + tabs + orders + items };
   };
   // st.size: -1..3 ; st.err ; st.qty
   S.storeItem = function (ctx, st) {

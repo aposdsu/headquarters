@@ -224,11 +224,14 @@ window.CATALOG = (function () {
         sr('A member who can’t open any chapter group: the You group only', 'settings', {}, { viewport: true, ctx: { role: 'member' } }),
         sr('The gear in the sidebar’s top row is current on every Settings page', 'ch-terms', {}, { viewport: true, only: ['desktop'] })]),
       g('Page width', 'Layout › The shell › Page width', [
-        sr('A table uses the whole width (Members)', 'roster', {}, { viewport: true }),
+        sr('A table of five columns or more uses the whole width (Members)', 'roster', {}, { viewport: true }),
         sr('Home uses the whole width', 'home', {}, { viewport: true }),
         sr('The calendar’s month uses the whole width', 'events', { view: 'month' }, { viewport: true }),
-        sr('A list of rows uses the whole width; each row’s controls stop at 960px (Notifications)', 'notifications', {}, { viewport: true }),
-        sr('A form’s fields stop at 640px; its title line reaches the right margin (Add a requirement)', 'req-form', {}, { viewport: true })]),
+        sr('A list with its details beside it uses the whole width (Groups and positions)', 'groups', {}, { viewport: true }),
+        sr('A settings list or table fills the space beside the settings menu, up to 1280px in all (Account types)', 'ch-types', {}, { viewport: true }),
+        sr('A feed stops at 800px, where its text does (Announcements)', 'announcements', {}, { viewport: true }),
+        sr('A list of rows stops at 1280px, on the same left edge; the header above it runs to the right margin (Notifications)', 'notifications', {}, { viewport: true }),
+        sr('A form stops at 640px; the header above it runs to the right margin (Add a requirement)', 'req-form', {}, { viewport: true })]),
       g('Page header in one row', 'Page patterns › Page header', [
         sr('Title, then its tabs beside it, then the search and filters and the main action (phones: tabs on the next line)', 'roster', {}, { viewport: true }),
         sr('The way back, at the start of the row', 'req', {}, { viewport: true }),

@@ -528,8 +528,15 @@
 .app-ui .main { flex: 1; min-width: 0; padding: var(--page-pad); }
 .app-ui.viewport .main-scroll { overflow-y: auto; overflow-x: hidden; scroll-padding-block: 4px; } /* a control scrolled into view stops clear of the edges, so its whole focus ring shows */
 .app-ui .main-col { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
-.app-ui .content { margin: 0; width: 100%; } /* The shell › Page width: every page uses the whole width */
-.app-ui .form-w > :not(.ph-wrap, .ph, .ph-sub, .bn-top, .tabs, .bleed) { max-width: 640px; } /* a form page: the title line runs the page's width, the fields stop at 640px */
+/* The shell › Page width: the header (its row, sub line, tabs and line) and any banner always run to the right margin. The content
+   under them goes by what it is: tables of five columns or more, the calendar and the like (.full) use the whole width, everything
+   else stops at 1280px, a form's fields at 640px, all on the page's left edge.
+   :where() keeps these weaker than a block's own max-width. */
+.app-ui .content { margin: 0; width: 100%; }
+:where(.app-ui .content:not(.full)) > :where(:not(.form-w, .ph-wrap, .ph, .ph-wrap + .ph-sub, .ph-wrap + .tabs, .ph-sub + .tabs, .banner, .bn-top)) { max-width: 1280px; }
+:where(.app-ui:not(.sz-desktop) .content:not(.full)) > :where(.bleed) { max-width: calc(1280px + 2 * var(--page-pad)); } /* reaches into the page's padding */
+:where(.app-ui .form-w) > :where(:not(.ph-wrap, .ph, .ph-wrap + .ph-sub, .ph-wrap + .tabs, .ph-sub + .tabs, .banner)) { max-width: 640px; }
+:where(.app-ui:not(.sz-desktop) .form-w) > :where(.bleed) { max-width: calc(640px + 2 * var(--page-pad)); }
 .app-ui .tabbar { flex: none; display: grid; grid-template-columns: repeat(5, 1fr); height: 64px; background: var(--canvas); border-top: 1px solid var(--border-default); }
 .app-ui .tabbar.three { grid-template-columns: repeat(3, 1fr); }
 .app-ui .tabbar.four { grid-template-columns: repeat(4, 1fr); }
@@ -569,6 +576,7 @@
 .app-ui .term-line b { color: var(--fg-default); font-weight: 600; }
 .app-ui .searchrow { display: flex; gap: 8px; margin: 16px 0; } /* Page patterns › List page › Search and filter row */
 .app-ui .searchrow .inp { flex: 1; }
+.app-ui.sz-desktop .searchrow:not(.in-ph) > .inp, .app-ui.sz-desktop .sp-field > .inp { max-width: 640px; } /* a field, so it stops where fields do; the buttons follow it */
 .app-ui.sz-desktop .searchrow .inp, .app-ui.sz-desktop .searchrow .btn { height: 32px; }
 .app-ui .chips { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 12px; margin: -4px 0 16px; } /* Filter chips: 12px under the search row, 16px before the list */
 .app-ui .chip { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px 0 12px; border-radius: 9999px; border: 1px solid var(--border-default); background: var(--button-default); color: var(--fg-muted); font-size: var(--fs-small); line-height: var(--lh-small); cursor: pointer; white-space: nowrap; } /* Filter chips: x 4px after the words */
@@ -630,7 +638,8 @@
 /* ---------- Large-icon view ---------- */
 .app-ui .grid-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 12px; }
 .app-ui.sz-tablet .grid-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.app-ui.sz-desktop .grid-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.app-ui.sz-desktop .grid-tiles { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); } /* a wide window gets more tiles, not bigger ones */
+.app-ui.sz-desktop .ev-photos .grid-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .app-ui .tile { border: 1px solid var(--border-muted); border-radius: 6px; overflow: hidden; cursor: pointer; }
 .app-ui .tile-prev { aspect-ratio: 4 / 3; background: var(--canvas-subtle); border-bottom: 1px solid var(--border-muted); display: grid; place-items: center; color: var(--fg-muted); }
 .app-ui .tile-foot { display: flex; gap: 4px; padding: 8px 4px 8px 8px; } /* Large-icon view › Under it */
@@ -944,7 +953,9 @@
 .app-ui.sz-tablet .set-sub { width: 200px; } /* Page patterns › Settings › Tablet: a 200px sub-navigation with 44px items */
 .app-ui.sz-tablet .set-sub .nav-item { height: 44px; }
 .app-ui .set-sub .set-prof { margin-top: 16px; padding: 0 8px; }
-.app-ui .set-main { flex: 1; min-width: 0; }
+.app-ui .set-main { flex: 1; min-width: 0; max-width: 640px; }
+.app-ui .set-main.wide { max-width: none; } /* a list or a table, not a form: up to the page's 1280px */
+.app-ui .set-main.wide > :is(.set-lead, p) { max-width: 720px; }
 .app-ui .set-h2 { margin-bottom: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--border-muted); } /* the group heading gets the reading-page h2 rule, so it reads over the box headers */
 .app-ui .set-prof { margin-top: 8px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); }
 .app-ui .set-ic { display: flex; align-items: center; height: var(--lh-item); color: var(--fg-muted); flex: none; }
@@ -1907,6 +1918,8 @@
 .app-ui .ann-b { padding-left: 44px; }
 .app-ui.sz-phone .ann-b { padding-left: 0; }
 .app-ui.sz-desktop .ann-row > * { max-width: 720px; }
+.app-ui.sz-desktop .content.feed > .ann-row, .app-ui.sz-desktop .content.feed > .box > .ann-row > * { max-width: none; }
+:where(.app-ui.sz-desktop .content.feed) > :where(.box, .flash) { max-width: 800px; } /* a feed's box ends where its text does, so no label floats in the middle of it */
 /* The account menu on desktop matches the account button and stays inside the sidebar */
 .app-ui.sz-desktop .acct-menu.up { width: 216px; min-width: 216px; max-width: 216px; }
 /* Bell and notifications: the bell is current on the notifications page */
@@ -2000,7 +2013,6 @@
 .app-ui .row-title .nw { white-space: nowrap; } /* a date in a title ("Mar 14") stays together */
 /* Group email's desktop table: Subject takes the spare width, To wraps at 200px, the rest are as wide as their content */
 .app-ui .cm-etbl col.cm-c-to { width: 200px; }
-.app-ui.sz-desktop .cm-etbl col.cm-c-to { width: 24%; }
 .app-ui .cm-etbl th:nth-child(n+3), .app-ui .cm-etbl td:nth-child(n+3) { width: 1%; white-space: nowrap; }
 /* New email: the message field's toolbar, under the text, holding Insert first name */
 .app-ui .cm-msgbox { border: 1px solid var(--border-field); border-radius: 6px; background: var(--canvas); overflow: hidden; }
@@ -2250,6 +2262,7 @@
 /* Page header › Tablet and desktop: one 48px row (desktop: level with the sidebar's 56px top row, so 4px from the window's top) */
 .app-ui.sz-desktop .main { padding-top: 4px; }
 .app-ui.sz-desktop .content > .no-ph, .app-ui.sz-desktop .content > .form-w > .no-ph { padding-top: 20px; }
+.app-ui.sz-desktop .content > .no-ph:has(> .gp) { padding-top: 0; } /* Groups and positions draws its own header row, level with every other page's */
 .app-ui .ph.row1:not(:has(> .ph-tabs, > .btn, > .btn-row, > .ph-acts, > .searchrow)) > .t-page { max-width: 100%; flex: 0 1 auto; } /* nothing beside it: the title has the row */
 .app-ui .ph.row1 { height: 48px; align-items: center; gap: 12px; margin-bottom: 16px; }
 .app-ui .ph.row1 > .t-page { flex: none; min-width: 0; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2420,7 +2433,7 @@
 @container (max-width: 327px) { .app-ui .actionbar .st-full { display: none; } .app-ui .actionbar .st-short { display: inline; } }
 /* The event form, after Google Calendar's: the title, the time line, All day and Repeat, then the tabs; a 320px right column on desktop */
 .app-ui .evf-top { margin-bottom: 8px; }
-.app-ui .inp.evf-title { height: 48px; font-size: var(--fs-title); line-height: var(--lh-title); }
+.app-ui .inp.evf-title { max-width: 640px; height: 48px; font-size: var(--fs-title); line-height: var(--lh-title); }
 .app-ui .evf-when { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; }
 .app-ui .evf-to { color: var(--fg-muted); padding: 0 4px; }
 .app-ui .evf-anchor { position: relative; display: inline-block; }
@@ -2523,7 +2536,7 @@
 /* Tabs, then the two columns */
 .app-ui .evf-tabs { margin-top: 24px; }
 .app-ui .evf-tab > :first-child { margin-top: 16px; }
-.app-ui .evf-cols { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 32px; align-items: start; }
+.app-ui .evf-cols { display: grid; grid-template-columns: minmax(0, 640px) 320px; gap: 32px; align-items: start; }
 .app-ui .evf-cols > .evf-side { padding-top: 12px; }
 .app-ui .evf-cols > .evf-side > .form-section:first-child { margin-top: 0; }
 .app-ui .evf-danger { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--border-muted); }
@@ -3702,37 +3715,3 @@
 .app-ui .op-pl .btn{margin:0}
 .app-ui .op-list .box-h .aside{display:flex;gap:4px}
 .app-ui.sz-desktop .op-list .op-p.off .op-ph{margin-left:-10px}
-
-/* Wide windows (The shell › Page width). Every page runs to the right margin; what's inside it doesn't drift apart:
-   a row's text, figure and controls stop at 960px from the box's left edge, the row itself runs on to the box's edge. */
-.app-ui.sz-desktop { --row-max: 960px; --side: clamp(296px, 20%, 400px); }
-.app-ui.sz-desktop .row, .app-ui.sz-desktop .fact, .app-ui.sz-desktop .sum-row { padding-right: max(16px, calc(100% - var(--row-max))); }
-.app-ui.sz-desktop :is(.row-link, .fact.row-link):has(> .chev) { position: relative; padding-right: max(44px, calc(100% - var(--row-max))); } /* only the chevron goes on to the box's edge */
-.app-ui.sz-desktop .row-link > .chev { position: absolute; right: 16px; top: 50%; margin: 0; transform: translateY(-50%); }
-.app-ui.sz-desktop .contact-l .fact { padding-right: 0; }
-.app-ui.sz-desktop .contact-l .fact.row-link:has(> .chev) { padding-right: 28px; }
-.app-ui.sz-desktop .contact-l .row-link > .chev { right: 0; }
-.app-ui.sz-desktop .op-list .op-g { padding-right: max(16px, calc(100% - var(--row-max))); }
-.app-ui.sz-desktop .set-main .flash.has-act { padding-right: max(16px, calc(100% - var(--row-max))); }
-.app-ui.sz-desktop .nt-row { padding-right: max(8px, calc(100% - var(--row-max))); }
-.app-ui.sz-desktop .box-h:has(> .aside > .mn-aside-amt:only-child) { padding-right: max(16px, calc(100% - var(--row-max))); } /* a header's total lines up with its rows' figures */
-.app-ui.sz-desktop .op-list .op-pn { flex: 0 0 min(50%, 400px); }
-.app-ui.sz-desktop .row > .row-main > .row-meta, .app-ui.sz-desktop .set-main .t-small:not(.row), .app-ui.sz-desktop .set-lead, .app-ui.sz-desktop .set-note { max-width: 720px; }
-/* A table of four columns or fewer stops at the same place; a longer one shares the whole width */
-.app-ui.sz-desktop .tbl-wrap:has(> .tbl:not(:has(th:nth-child(5)))) { container-type: inline-size; }
-.app-ui.sz-desktop .tbl:not(:has(th:nth-child(5))) :is(th, td):last-child { padding-right: max(16px, calc(100cqw - var(--row-max))); }
-/* Right columns grow a little with the window */
-.app-ui.sz-desktop :is(.detail, .sumcols:not(.hid), .ev-cols) { grid-template-columns: minmax(0, 1fr) var(--side); }
-.app-ui.sz-desktop .detail.left { grid-template-columns: var(--side) minmax(0, 1fr); }
-/* Short boxes one after another go two across once each can be 600px wide: down the first column, then the second */
-.app-ui.sz-desktop :is(.detail.left > .stack, .sum-main:has(> .box > .mn-row)) { columns: 2 600px; column-gap: 24px; }
-.app-ui.sz-desktop :is(.detail.left > .stack, .sum-main:has(> .box > .mn-row)) > * { break-inside: avoid; }
-.app-ui.sz-desktop .sum-main:has(> .box > .mn-row) > .mn-gap { height: 0; margin-top: 24px; }
-/* Cards and tiles: more of them across, never bigger */
-.app-ui.sz-desktop .grid-tiles { grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); }
-.app-ui.sz-desktop .bl-cols { grid-template-columns: minmax(0, 1fr) 256px; }
-.app-ui.sz-desktop .bl-feed { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr)); max-width: none; }
-.app-ui.sz-desktop .bl-feed > .bl-feat { grid-row: span 2; }
-/* Fields stop at 640px wherever the column is wider: a search row, the event form's main column */
-.app-ui.sz-desktop :is(.searchrow, .sp-field) > .inp { max-width: 640px; }
-.app-ui.sz-desktop .inp.evf-title, .app-ui.sz-desktop .evf-tab > :is(.field, .form-section, .rte, .f-block) { max-width: 640px; }

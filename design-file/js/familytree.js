@@ -360,7 +360,7 @@
     var body = head(ctx, perms, list), main = '', side = '', overlay = '';
     var top = toolbar(ctx, value, st, perms, list);
     var wide = !ph; // the List view's detail layout: tablet and desktop
-    var page = function (b) { return { nav: 'roster', back: 'Members', body: b, overlay: overlay, toast: st.toast }; };
+    var page = function (b) { return { nav: 'roster', back: 'Members', width: st.mode === 'list' ? 'list' : '', body: b, overlay: overlay, toast: st.toast }; };
 
     if (st.empty || (!FAMS.length && !NOFAM.length)) { // a chapter with no bigs on record yet (test data: New chapter)
       main = top + '<div style="margin-top:16px">' + U.box({ body: U.empty({ icon: 'network', title: 'No family tree yet', text: perms.edit ? 'Find a member above and add their big, or add many at once in Membership: show the Bigs column, then Edit table.' : 'Officers haven’t added any bigs yet.' }) }) + '</div>';
