@@ -19,6 +19,11 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /settings/account/actions.connectGoogleSignIn | The member themself, with their password |
 | /settings/account/password/actions.setFirstPassword | The member themself, while they have none |
 | /settings/google-calendar/actions.connectGoogleCalendar | Everyone signed in |
+| /system/account/actions.changeEmail | System admin, after Confirm your identity |
+| /system/account/actions.changePassword | System admin, their own login |
+| /system/account/actions.finishAgain | System admin, their own login |
+| /system/account/actions.newCodes | System admin, their own login |
+| /system/account/actions.startAgain | System admin, their own login |
 | /system/admins/actions.dropAdmin | System admin |
 | /system/admins/actions.forceReset | System admin |
 | /system/admins/actions.inviteAdmin | System admin |
@@ -28,12 +33,11 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /system/feature-switches/actions.save | System admin |
 | /system/files/actions.deleteFiles | System admin |
 | /system/files/actions.saveRowsPerPage | System admin |
+| /system/logs/actions.downloadLogs | System admin |
+| /system/logs/actions.markErrorFixed | System admin |
+| /system/new-email/[token]/actions.openNewEmailLink | Whoever has the link sent to a new address; no sign-in |
 | /system/services/actions.saveAccount | System admin |
 | /system/set-up/[token]/actions.setUp | Whoever has the link a system admin passed on; no sign-in |
-| /system/settings/account/actions.changePassword | System admin, their own login |
-| /system/settings/account/actions.finishAgain | System admin, their own login |
-| /system/settings/account/actions.newCodes | System admin, their own login |
-| /system/settings/account/actions.startAgain | System admin, their own login |
 | /system/settings/actions.saveAdvisor | System admin |
 | /system/settings/actions.saveAlert | System admin |
 | /system/settings/actions.saveMessages | System admin |
@@ -42,11 +46,11 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /system/settings/actions.saveUploads | System admin |
 | /system/settings/actions.startNameAndLogoUpload | System admin |
 | /system/settings/two-step/actions.saveTwoStep | System admin |
-| /system/system-admins/actions.add | System admin, after Confirm it's you |
+| /system/system-admins/actions.add | System admin, after Confirm your identity |
 | /system/system-admins/actions.confirm | System admin |
-| /system/system-admins/actions.newLink | System admin, after Confirm it's you |
-| /system/system-admins/actions.remove | System admin, after Confirm it's you |
-| /system/system-admins/actions.reset | System admin, after Confirm it's you |
+| /system/system-admins/actions.newLink | System admin, after Confirm your identity |
+| /system/system-admins/actions.remove | System admin, after Confirm your identity |
+| /system/system-admins/actions.reset | System admin, after Confirm your identity |
 | /system/your-name/actions.saveYourName | System admin |
 | /test/mocks/actions.addToOthers | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.answerAsGuest | Anyone on the dev site or a computer with mocks, and nobody in the live app |

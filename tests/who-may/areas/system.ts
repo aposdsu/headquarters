@@ -17,6 +17,12 @@ const systemAdmin = (
   refused: ["admin", "plain", "signed-out"],
   ...rest,
 });
+/** A system page that isn't there for this person throws Next's 404. */
+const notFoundAnswer = (error: unknown) => {
+  if ((error as { digest?: string }).digest === "NEXT_HTTP_ERROR_FALLBACK;404")
+    return { error: "not-found" };
+  throw error;
+};
 const status = (answer: unknown) => (answer as Response).status;
 
 /** What HQ's schedule sends, signed with the key only it and HQ have. */
@@ -348,6 +354,40 @@ export default {
     },
     saysYes: (answer) => answer === "threw",
   }),
+  "/system/logs/actions.downloadLogs": systemAdmin(
+    () => ({
+      tab: "all",
+      search: "",
+      status: "",
+      person: "",
+      dates: "any",
+      from: "",
+      to: "",
+      dir: "desc",
+    }),
+    {
+      call: async (_w, _asker, input) => {
+        const { downloadLogs } =
+          await import("@/app/(app)/system/logs/actions.ts");
+        return downloadLogs(input).catch(notFoundAnswer);
+      },
+      saysYes: (answer) => (answer as { ok?: boolean }).ok === true,
+    },
+  ),
+  "/system/logs/actions.markErrorFixed": systemAdmin(
+    () => "00000000-0000-4000-8000-000000000001",
+    {
+      call: async (_w, _asker, input) => {
+        const { markErrorFixed } =
+          await import("@/app/(app)/system/logs/actions.ts");
+        return markErrorFixed(input as string).then(
+          () => "done",
+          notFoundAnswer,
+        );
+      },
+      saysYes: (answer) => answer === "done",
+    },
+  ),
   "/system/files/actions.saveRowsPerPage": systemAdmin(() => 100, {
     // The setting belongs to a system admin, so there has to be one.
     given: systemAdmins,
