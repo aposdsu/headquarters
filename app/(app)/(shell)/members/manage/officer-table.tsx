@@ -736,11 +736,13 @@ export function OfficerTableView({
 
       {failures.length > 0 && (
         <Flash variant="danger" className="mt-4">
-          {!othersSaved
-            ? "Nothing was saved."
-            : failures.length === 1
-              ? "1 row wasn't saved."
-              : `${failures.length} rows weren't saved.`}
+          <span className="block">
+            {!othersSaved
+              ? "Nothing was saved."
+              : failures.length === 1
+                ? "1 row wasn't saved."
+                : `${failures.length} rows weren't saved.`}
+          </span>
           {inTableOrder.map((f) => (
             <a
               key={f.memberId}

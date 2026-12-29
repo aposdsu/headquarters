@@ -201,7 +201,8 @@ export const moveProfileField = defineAction({
   permission: "change-chapter-settings",
   feature: "roster",
   run: async ({ tx, input }) => {
-    const all = await listProfileFields(tx);
+    // The ones kept without showing still take their place in the order.
+    const all = await listProfileFields(tx, { imported: true });
     const own = all.filter((f) => !f.builtIn);
     const at = own.findIndex((f) => f.id === input.id);
     if (at === -1) {

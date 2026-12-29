@@ -277,24 +277,22 @@ export async function loadOfficerTable(
     width: fieldWidth(f.key, f.kind),
     fieldId: f.id,
   });
+  const pnmStatusIds = new Set(pnmStatuses.map((t) => t.id));
+  const onRoster = new Map(roster.members.map((m) => [m.id, m]));
+  const linkable = [...new Set([...ids, ...linked.keys()])].map((value) => ({
+    value,
+    label: linked.get(value)?.name ?? onRoster.get(value)!.name,
+    pnm: pnmStatusIds.has(onRoster.get(value)?.status?.id ?? ""),
+  }));
   const linkColumn = (id: "bigs" | "littles", label: string): Column => ({
     id,
     label,
     type: "names",
-    options: [...new Set([...ids, ...linked.keys()])].map((value) => ({
-      value,
-      label:
-        linked.get(value)?.name ??
-        roster.members.find((m) => m.id === value)!.name,
-      pnm: pnmStatusIds.has(
-        roster.members.find((m) => m.id === value)?.status?.id ?? "",
-      ),
-    })),
+    options: linkable,
     editable: editsTree,
     ...(!editsTree && { lock: NO_PERMISSION }),
     width: 212,
   });
-  const pnmStatusIds = new Set(pnmStatuses.map((t) => t.id));
 
   const columns: Column[] = [
     {

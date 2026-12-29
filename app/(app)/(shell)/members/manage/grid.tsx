@@ -399,7 +399,11 @@ function Cell({
           {s.noEmail ? "No email" : more ? several[0] : s.shown || "—"}
         </span>
         {more > 0 && (
-          <span className="shrink-0 rounded-full border border-border-default px-1.5 text-xs leading-4.5 text-fg-muted">
+          // The cell's name already holds every value.
+          <span
+            aria-hidden
+            className="shrink-0 rounded-full border border-border-default px-1.5 text-xs leading-4.5 text-fg-muted"
+          >
             +{more}
           </span>
         )}
