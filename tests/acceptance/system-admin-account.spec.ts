@@ -967,7 +967,7 @@ test("Confirm Forgot password asked again and again hits the same limit as signi
     isPhone(page),
     "A limit that counts the same at any width; the flow above runs at both",
   );
-  test.setTimeout(240_000);
+  test.setTimeout(120_000);
   const me = await makeAdminWithPassword();
   const stranger = `nobody-${madeUpLastName().toLowerCase()}@example.test`;
   const TOO_MANY = "Too many tries. Wait 15 minutes and try again.";
@@ -978,19 +978,39 @@ test("Confirm Forgot password asked again and again hits the same limit as signi
     try {
       const p = await ctx.newPage();
       await newAddress(p);
-      let sent = 0;
-      let limited = "";
-      for (let i = 0; i < 12 && !limited; i++) {
+      const askInBrowser = async () => {
         await p.goto("/system/sign-in");
         await click(p.getByRole("link", { name: "Forgot password?" }));
-        await p.getByLabel("Email").fill(address);
-        await click(p.getByRole("button", { name: "Email me a link" }));
         const answered = p.getByText(FORGOT_SENT);
         const refused = p.getByText(TOO_MANY);
+        // Typing before the page has woken up is lost, so let it settle first.
+        await p.waitForLoadState("networkidle");
+        await p.getByLabel("Email").fill(address);
+        await click(p.getByRole("button", { name: "Email me a link" }));
         await expect(answered.or(refused)).toBeVisible();
-        if (await refused.isVisible()) limited = TOO_MANY;
-        else sent++;
+        return await refused.isVisible();
+      };
+      let sent = 0;
+      let limited = "";
+      if (await askInBrowser()) limited = TOO_MANY;
+      else sent++;
+      const origin = new URL(String(testInfo.project.use.baseURL)).origin;
+      for (let i = 1; i < 12 && !limited; i++) {
+        const res = await ctx.request.post(
+          "/api/system-auth/request-password-reset",
+          {
+            headers: { origin },
+            data: { email: address, redirectTo: "/system/reset-password" },
+          },
+        );
+        if (res.status() === 429) limited = TOO_MANY;
+        else {
+          expect(res.ok()).toBe(true);
+          sent++;
+        }
       }
+      // The page shows the same words once the limit is reached.
+      if (limited) expect(await askInBrowser()).toBe(true);
       return { sent, limited };
     } finally {
       await ctx.close();
