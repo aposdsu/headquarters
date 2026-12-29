@@ -7,6 +7,19 @@ import type { Read } from "@/server/services/reading";
 
 // What both Services pages show of a service's reading.
 
+/** A number's place on the very first visit, until its service answers. */
+export function SkeletonBar({ className }: { className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "inline-block h-3 w-24 animate-pulse rounded-full bg-canvas-subtle motion-reduce:animate-none noscript:hidden",
+        className,
+      )}
+    />
+  );
+}
+
 export const BOX =
   "overflow-hidden rounded-md border border-border-default bg-canvas";
 

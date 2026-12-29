@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import type { ServiceAccount } from "@/server/services/accounts";
 import type { Service } from "@/server/services/list";
 import type { Answer, Figure, Read } from "@/server/services/reading";
+import { SkeletonRows } from "@/components/ui/skeleton";
 import { Page } from "../../../_shell/page-frame";
 import { RefreshButton, useServiceReadings } from "../../fresh-on-visit";
 import {
@@ -19,6 +20,7 @@ import {
   StatusWord,
   timeOf,
 } from "../parts";
+import { NeedsJavaScript } from "../needs-javascript";
 import { AccountDialog } from "./account-dialog";
 
 export function ServiceView({
@@ -57,6 +59,7 @@ export function ServiceView({
       sub={<span aria-live="polite">{`${service.does} ${checked}`}</span>}
       actions={<RefreshButton busy={busy} onClick={refresh} />}
     >
+      <NeedsJavaScript editing />
       <div className="flex flex-col gap-4">
         {reading &&
           reading.kind !== "no-answer" &&
@@ -97,6 +100,15 @@ export function ServiceView({
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_296px] lg:items-start">
           <div className="flex flex-col gap-6">
+            {!read && busy && (
+              <div className="noscript:hidden">
+                <Box title="Usage">
+                  <div aria-busy>
+                    <SkeletonRows widths={[50, 40, 60]} />
+                  </div>
+                </Box>
+              </div>
+            )}
             {reading?.kind === "answer" && (
               <Numbers service={service} answer={reading} timeZone={timeZone} />
             )}

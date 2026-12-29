@@ -25,14 +25,14 @@ describe("the services", () => {
   });
 
   it("names the domain from the app's address", () => {
-    expect(domainOf({ BETTER_AUTH_URL: "https://app.aposdsu.org" })).toBe(
-      "aposdsu.org",
+    expect(domainOf({ BETTER_AUTH_URL: "https://app.example.org" })).toBe(
+      "example.org",
     );
     expect(domainOf({ BETTER_AUTH_URL: "http://localhost:3000" })).toBeNull();
     expect(domainOf({ BETTER_AUTH_URL: "http://127.0.0.1:3000" })).toBeNull();
     expect(
       domainOf({
-        BETTER_AUTH_URL: "https://app.aposdsu.org",
+        BETTER_AUTH_URL: "https://app.example.org",
         CLOUDFLARE_DOMAIN: "other.org",
       }),
     ).toBe("other.org");
@@ -52,6 +52,7 @@ describe("the services", () => {
     expect(repositoryLink("docs/adr", env)).toBe(
       "https://github.com/owner/repo/tree/main/docs/adr",
     );
+    expect(repositoryLink("docs/accounts.md", {})).toBe("https://github.com");
   });
 });
 

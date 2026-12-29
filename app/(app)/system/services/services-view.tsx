@@ -16,7 +16,15 @@ import {
 import type { Read } from "@/server/services/reading";
 import { Page } from "../../_shell/page-frame";
 import { RefreshButton, useServiceReadings } from "../fresh-on-visit";
-import { AccountName, Box, statusOf, StatusWord, timeOf } from "./parts";
+import { NeedsJavaScript } from "./needs-javascript";
+import {
+  AccountName,
+  Box,
+  SkeletonBar,
+  statusOf,
+  StatusWord,
+  timeOf,
+} from "./parts";
 
 /** "checked at 9:41 AM", from the newest answer, or "checking now". */
 export function checkedWords(
@@ -56,6 +64,8 @@ export function ServicesView({
     const answer = read?.reading.kind === "answer" ? read.reading : null;
     const latest = answer?.activity[0];
     return {
+      // Nothing kept yet and still being read: the numbers' places are bars.
+      loading: !read && checking.has(slug),
       status: statusOf(read),
       usage: answer?.usage ?? null,
       bad: answer?.usageBad ?? false,
@@ -75,6 +85,7 @@ export function ServicesView({
       }
       actions={<RefreshButton busy={busy} onClick={refresh} />}
     >
+      <NeedsJavaScript />
       {/* Tablets and phones: a box for each group, a row for each service.
           Only one of the two is drawn, so each figure is on the page once. */}
       {!desktop && (
@@ -99,6 +110,9 @@ export function ServicesView({
                             <span className={cn("block", TYPE.itemTitle)}>
                               {s.name}
                             </span>
+                            {row.loading && (
+                              <SkeletonBar className="mt-1 w-20" />
+                            )}
                             {row.usage && (
                               <span
                                 className={cn(
@@ -181,10 +195,18 @@ export function ServicesView({
                           row.bad && "font-semibold text-danger-fg",
                         )}
                       >
-                        {row.usage}
+                        {row.loading ? <SkeletonBar /> : row.usage}
                       </td>
-                      <td className="px-4 py-2">{row.latest}</td>
-                      <td className="px-4 py-2 whitespace-nowrap">{row.at}</td>
+                      <td className="px-4 py-2">
+                        {row.loading ? <SkeletonBar /> : row.latest}
+                      </td>
+                      <td className="px-4 py-2 whitespace-nowrap">
+                        {row.loading ? (
+                          <SkeletonBar className="w-16" />
+                        ) : (
+                          row.at
+                        )}
+                      </td>
                       <td
                         className="max-w-56 px-4 py-2"
                         title={accounts[s.slug]?.account}

@@ -226,7 +226,9 @@ export function serviceFor(slug: ServiceSlug, env: Env = process.env): Service {
 
 /** A file in the code's repository, as a link anyone can open. */
 export function repositoryLink(file: string, env: Env = process.env): string {
-  const repo = repositoryOf(env) ?? "aposdsu/headquarters";
+  const repo = repositoryOf(env);
+  // Without a repository set there's no file to open.
+  if (!repo) return "https://github.com";
   const [path, anchor] = file.split("#");
   // A folder has no file to show, so it opens as a tree.
   const kind = /\.[a-z]+$/i.test(path) ? "blob" : "tree";

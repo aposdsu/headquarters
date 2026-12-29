@@ -406,7 +406,7 @@ To replace the token, make a new one with the same two permissions, save it, red
 
 ### Bug reports (GitHub App)
 
-Bug reports sent from the app become GitHub issues, filed by a GitHub App that the `aposdsu` organization owns. It's installed only on this repository, with **Issues: Read and write** and nothing else.
+Bug reports sent from the app become GitHub issues, filed by a GitHub App that the `aposdsu` organization owns. It's installed only on this repository, with **Issues: Read and write** to file reports, and for Services' GitHub page **Contents**, **Commit statuses** and **Actions**, each **Read-only**. Services asks GitHub for a token narrowed to read only, so it can't write. Until the three read permissions are added to the App and the installation accepts them, GitHub's page on Services says it didn't answer; bug reports are unaffected.
 
 **How we got them:** we made the GitHub App and added all three on 2026-12-22, for Production only.
 

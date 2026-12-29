@@ -26,10 +26,10 @@ export function useReadOnReturn(read: () => void) {
     let hiddenAt: number | null = null;
     const changed = () => {
       if (document.visibilityState === "hidden") {
-        hiddenAt = Date.now();
+        hiddenAt = performance.now();
         return;
       }
-      const away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
+      const away = hiddenAt === null ? 0 : performance.now() - hiddenAt;
       hiddenAt = null;
       if (away > AWAY_MS) latest.current();
     };
@@ -54,7 +54,7 @@ export async function askService(
   } catch {
     return {
       slug: service,
-      at: new Date().toISOString(),
+      at: new Date(performance.timeOrigin + performance.now()).toISOString(),
       reading: { kind: "no-answer" },
     };
   }

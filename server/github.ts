@@ -113,6 +113,15 @@ export async function fileBugIssue(
 // app's server shares its address with others, so the app's own token is used
 // where it's set: 5,000 an hour.
 
+// The reads need only these, and the token is narrowed to them, so it can't
+// write even though the App can.
+const READ_ONLY = {
+  contents: "read",
+  statuses: "read",
+  actions: "read",
+  issues: "read",
+};
+
 let readToken: { token: string; until: number } | null = null;
 
 async function tokenForReading(env: Env): Promise<string | null> {
@@ -127,7 +136,9 @@ async function tokenForReading(env: Env): Promise<string | null> {
   const { token, expires_at } = await gitHubCall<{
     token: string;
     expires_at: string;
-  }>(env, `/app/installations/${installation.id}/access_tokens`, jwt, {});
+  }>(env, `/app/installations/${installation.id}/access_tokens`, jwt, {
+    permissions: READ_ONLY,
+  });
   // Made again five minutes before GitHub stops taking it.
   readToken = {
     token,
