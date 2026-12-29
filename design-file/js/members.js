@@ -708,7 +708,8 @@
     }
     // Show says which invitations are listed, so it's the box's title (never a row with only a filter in it, Kingsley 2026-12-09). The tab
     // already says Invitations and how many aren't accepted, so the closed select has no count (its list has one beside each choice).
-    var head = U.input({ value: (st.going ? SHOW.going : SHOW[show]).replace(/ \(\d+\)$/, ''), select: true, cls: 'mb-show', aria: 'Show' });
+    var head = U.input({ value: (st.going ? SHOW.going : SHOW[show]).replace(/ \(\d+\)$/, ''), select: true, cls: 'mb-show', aria: 'Show' }) +
+      (show !== 'open' && !st.going ? U.counter(SHOW[show].replace(/^.*\((\d+)\)$/, '$1')) : ''); // the tab counts only the first choice
     return goFlash + U.box({ cls: st.overlay === 'waitmenu' ? 'ev-ovf' : '', head: head, headCls: 'flt-h', label: 'Invitations', body: body });
   }
 
@@ -1128,7 +1129,7 @@
     o = o || {};
     if (!isP(ctx)) {
       var sub = SCR.setSub(ctx, group);
-      return { nav: 'chapter', body: '<h1 class="t-page set-h1">Settings</h1><div class="set-cols">' + sub + '<div class="set-main"><h2 class="t-section set-h2">' + esc(title) + '</h2>' + inner + (isD(ctx) ? o.deskFoot || '' : '') + '</div></div>', actionBar: isD(ctx) ? null : o.bar, overlay: o.overlay, toast: o.toast };
+      return { nav: 'chapter', body: '<h1 class="t-page set-h1">Settings</h1><div class="set-cols">' + sub + '<div class="set-main">' + SCR.setHead(title, o.act) + inner + (isD(ctx) ? o.deskFoot || '' : '') + '</div></div>', actionBar: isD(ctx) ? null : o.bar, overlay: o.overlay, toast: o.toast };
     }
     return { nav: 'chapter', back: o.back || 'Settings', width: 'form', body: '<h1 class="t-page set-h1">' + esc(title) + '</h1>' + inner, actionBar: o.bar, overlay: o.overlay, toast: o.toast };
   }
@@ -1174,12 +1175,12 @@
           : U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + f.name, size: d ? 'md' : 'lg', act: f.key === 'major' ? 'rs:profile-fields:overlay:fieldmenu' : null })) + '</div>';
     }).join('');
     var add = U.btn('Add field', { icon: 'plus', size: 'sm', act: 'rsm:profile-field:id=new|see=|seeOpen=|who=|err=|choice=' });
-    var box = st.loading ? U.box({ title: 'Profile fields', body: U.skelRows(3) }) : U.box({ title: 'Profile fields', counter: list.length, aside: d ? add : '', body: rows, cls: st.overlay === 'fieldmenu' ? 'ad-open' : '' });
-    var under = d ? '' : '<div style="margin-top:12px">' + U.btn('Add field', { icon: 'plus', size: 'lg', full: true, act: 'rsm:profile-field:id=new|see=|seeOpen=|who=|err=|choice=' }) + '</div>';
+    var box = st.loading ? U.box({ label: 'Profile fields', body: U.skelRows(3) }) : U.box({ label: 'Profile fields', body: rows, cls: st.overlay === 'fieldmenu' ? 'ad-open' : '' });
+    var under = !isP(ctx) ? '' : '<div style="margin-top:12px">' + U.btn('Add field', { icon: 'plus', size: 'lg', full: true, act: 'rsm:profile-field:id=new|see=|seeOpen=|who=|err=|choice=' }) + '</div>';
     var lead = '<p class="t-small muted" style="margin-bottom:16px">Profiles show these in this order. The first nine are built into the app.</p>';
     var ov = '';
     if (st.overlay === 'delete') ov = modal(ctx, { title: 'Delete the Major field?', body: '<p>It comes off every profile, and the answers 48 members gave are deleted.</p>', foot: foot(ctx, dangerBtn('Delete field', 'rsx:profile-fields:overlay,deleted:,true:Field deleted.')) });
-    return chapterFrame(ctx, 'Profile fields', 'Profile fields', lead + box + under, { overlay: ov, toast: st.toast ? U.toast(st.toast) : null });
+    return chapterFrame(ctx, 'Profile fields', 'Profile fields', lead + box + under, { act: add, overlay: ov, toast: st.toast ? U.toast(st.toast) : null });
   };
   // A field's form. st.id: a field (major, name, phone, birthyear …; 'birth' is Birth year) | new ; st.choice (kind = Choice from a list) ; st.err
   // st.see (every | some | officers | private, or ':n' from the select) ; st.seeOpen (the "Visibility" list open) ; st.who (chapter | member)

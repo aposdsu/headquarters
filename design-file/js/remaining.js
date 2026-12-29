@@ -433,13 +433,14 @@
       var c = { mem: '<td class="sticky-col strong' + (isP(ctx) ? ' rs-omem' : ' nw') + '">' + (d ? esc(U.name(m)) : '<span class="rs-om">' + cb + '<span>' + esc(U.name(m)) + '</span></span>') + '</td>', order: '<td class="tnum">' + o[0] + '</td>', both: '<td class="tnum nw">' + o[0] + ' · ' + o[4] + '</td>', item: '<td class="nw">' + esc(o[2]) + '</td>', total: '<td class="r tnum">$' + o[3] + '</td>', date: '<td class="nw">' + o[4] + '</td>', status: '<td>' + U.lbl(label[o[5]][0], label[o[5]][1]) + '</td>', btn: '<td>' + btn + '</td>' };
       return '<tr>' + (d ? '<td class="cbcol">' + cb + '</td>' : '') + cols.map(function (k) { return c[k]; }).join('') + '</tr>';
     }).join('');
-    var show = { unpaid: 'Not paid (' + unpaid + ')', paid: mp ? 'Paid (2)' : 'Paid (1)', picked: 'Picked up (1)', all: 'All (' + O.length + ')' }[tab];
-    var headRow = sel ? '<div class="bulk-bar"><b>3 selected</b>' + U.btn('Mark paid', { size: 'sm', act: 'toast:Marked 3 orders paid.' }) + U.btn('Mark picked up', { size: 'sm', disabled: tab === 'unpaid', act: 'toast:Marked 3 orders picked up.' }) + '</div>' : '<h2 class="t-section">Orders</h2>';
-    var aside = sel ? '' : '<span class="t-small muted">Show</span>' + U.input({ value: show, select: true, cls: 'rs-show', aria: 'Show' });
+    var show = { unpaid: 'Not paid', paid: 'Paid', picked: 'Picked up', all: 'All' }[tab];
+    var headRow = sel ? '<div class="bulk-bar"><b>3 selected</b>' + U.btn('Mark paid', { size: 'sm', act: 'toast:Marked 3 orders paid.' }) + U.btn('Mark picked up', { size: 'sm', disabled: tab === 'unpaid', act: 'toast:Marked 3 orders picked up.' }) + '</div>'
+      // Show says which orders are listed, so it's the box's title. The tab counts the ones not paid; any other choice has its count beside it.
+      : U.input({ value: show, select: true, cls: 'rs-show', aria: 'Show' }) + (tab === 'unpaid' ? '' : U.counter(rows.length));
     var table = rows.length ? '<div class="tbl-wrap' + (st.menu && d ? ' rs-menu-open' : '') + '" style="position:relative"><table class="tbl rs-orders"><thead><tr>' + (d ? '<th class="cbcol"><span class="sr-only">Select</span></th>' : '') + cols.map(function (k) { return TH[k]; }).join('') + '</tr></thead><tbody>' + tr + '</tbody></table>' + (isP(ctx) ? '<span class="fade-edge"></span>' : '') + '</div>'
       : U.emptyRow('No orders waiting to be paid.');
     var body = head(ctx, 'Store', null, headAction(ctx, 'New item', 'plus', 'store-item-form')) + '<div class="bleed">' + U.tabs([{ t: 'Items', n: 6, act: 'go:store' }, { t: 'Orders', n: unpaid, cur: true, act: 'rs:store-orders:tab:orders' }]) + '</div>' + (d ? '' : '<div style="height:16px"></div>') +
-      (sel ? '<section class="box"><div class="box-h" style="padding:0">' + headRow + '</div>' + table + '</section>' : U.box({ cls: st.menu && d ? 'ev-ovf' : '', head: headRow, aside: aside, body: table }));
+      (sel ? '<section class="box" aria-label="Orders"><div class="box-h" style="padding:0">' + headRow + '</div>' + table + '</section>' : U.box({ cls: st.menu && d ? 'ev-ovf' : '', head: headRow, headCls: 'flt-h', label: 'Orders', body: table }));
     var ov = st.overlay === 'cancel' ? cancelOrder(ctx, 'Cancel ' + U.name(D.member(which[1])) + '’s order ' + which[0] + '?', esc(which[2]) + ' is removed from the orders, and ' + U.name(D.member(which[1])) + ' won’t owe its $' + which[3] + '.', 'rsm:store-orders:overlay=|cancelled=' + which[0] + '|toast=Order ' + which[0] + ' cancelled.') : '';
     return { nav: 'store', width: isD(ctx) ? 'wide' : '', body: body, overlay: ov, toast: toast };
   };
@@ -575,7 +576,7 @@
       }).join('') + rcLinkRow('See all ' + num(c.behind) + ' in Member progress', 'rsm:reports:tab=progress|show=behind') });
       var Wc = { phone: 326, tablet: 592, desktop: 656 }[ctx.size];
       var weekBox = noReqs ? '' : U.box({ title: 'Credit by week', aside: esc(c.weekTotal), body: '<div class="rp-pick rc-pick">' + U.field({ label: 'Requirement', inp: { value: 'Service', select: true } }) + '</div>' + lineChart(ctx, null, { data: c.weeks, W: Wc, max: c.weekMax, unit: 'h', name: 'Service hours by week' }) });
-      var standing = rcSum(c.term, [['Members', num(c.members)], ['Behind on something', num(c.behind), c.behind ? 'danger-text strong' : ''], ['On pace', num(c.pace)], ['Met everything', num(c.met)]]);
+      var standing = rcSum(c.term, [['Members', num(c.members)], ['On pace', num(c.pace)], ['Met everything', num(c.met)]]);
       var events = rcSum('Events', c.events);
       var moneyBox = lim || !money ? '' : rcSum('Money', [['Billed', money.billed], ['Paid', money.paid], ['Still owed', money.owed, 'strong'], ['Overdue', money.overdueN + (money.overdueN === '1' ? ' member' : ' members')]], rcLinkRow('See who owes what', 'go:money'));
       var pr = st.none ? { miss: [], bounce: [] } : rcProfiles();
@@ -619,12 +620,12 @@
       }
     } else if (tab === 'profiles') {
       var pf = rcProfiles(), fix = '<a href="#" data-act="rsm:members:fMiss=any field">Fix in Membership</a>';
-      var showF = '<span class="t-small muted">Show</span>' + U.input({ value: 'Any field (' + pf.miss.length + ')', select: true, style: 'flex:none;width:160px', aria: 'Show' });
+      var showF = '<span class="t-small muted">Show</span>' + U.input({ value: 'Any field', select: true, style: 'flex:none;width:160px', aria: 'Show' });
       var missBody;
       if (!pf.miss.length) missBody = U.emptyRow('Everyone except alumni has the fields your chapter asks for.');
       else if (d) missBody = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="sticky-col">Member</th><th>Missing</th><th>Account type</th><th>Last signed in</th></tr></thead><tbody>' + pf.miss.slice(0, 10).map(function (x) {
         return '<tr class="link" data-go="profile:' + x.m.id + '"><td class="sticky-col nw"><span class="who">' + U.av(x.m, 24) + '<span class="strong">' + esc(U.name(x.m)) + '</span></span></td><td>' + esc(x.f.join(', ')) + '</td><td class="nw">' + esc(x.m.type) + '</td><td class="nw">' + esc(x.last) + '</td></tr>'; }).join('') + '</tbody></table></div>';
-      else missBody = '<div class="row rc-show"><span class="t-small muted">Show</span>' + U.input({ value: 'Any field (' + pf.miss.length + ')', select: true, style: 'flex:1', aria: 'Show' }) + '</div>' + pf.miss.slice(0, 10).map(function (x) { return U.row({ link: true, go: 'profile:' + x.m.id, lead: U.av(x.m, 32), title: '<span class="strong">' + esc(U.name(x.m)) + '</span>', meta: 'Missing: ' + esc(x.f.join(', ')) }); }).join('');
+      else missBody = '<div class="row rc-show"><span class="t-small muted">Show</span>' + U.input({ value: 'Any field', select: true, style: 'flex:1', aria: 'Show' }) + '</div>' + pf.miss.slice(0, 10).map(function (x) { return U.row({ link: true, go: 'profile:' + x.m.id, lead: U.av(x.m, 32), title: '<span class="strong">' + esc(U.name(x.m)) + '</span>', meta: 'Missing: ' + esc(x.f.join(', ')) }); }).join('');
       if (pf.miss.length > 10) missBody += rcLinkRow('Show all ' + pf.miss.length, 'toast:Showing all ' + pf.miss.length + '.');
       var bBody;
       if (!pf.bounce.length) bBody = U.emptyRow('No emails are bouncing.');
@@ -805,12 +806,13 @@
     var th = T.map(function (c, i) { var on = c[0] === sorted; return '<th class="' + (i ? c[1] === 'r' ? 'r' : '' : 'sticky-col') + '"><button class="sort' + (on ? ' on' : '') + '" type="button">' + c[0] + ' ' + I(on ? (c[1] === 'r' || c[0] === 'Date' ? 'arrow-down' : 'arrow-up') : 'arrow-up-down', 16) + '</button></th>'; }).join('');
     var tr = T[0][2].map(function (x, i) { return '<tr>' + T.map(function (c, j) { return '<td class="' + (j ? c[1] + (c[1] === 'r' ? ' tnum' : '') : 'sticky-col ' + (p ? '' : 'nw ') + c[1]) + '">' + c[2][i] + '</td>'; }).join('') + '</tr>'; }).join('');
     var trT = tot && T.some(function (c) { return tot[c[0]]; }) ? '<tr class="tot">' + T.map(function (c, j) { return '<td class="' + (j ? c[1] + ' tnum strong' : 'sticky-col strong') + '">' + (j ? tot[c[0]] || '' : 'Total') + '</td>'; }).join('') + '</tr>' : '';
-    var head2 = '<h2 class="t-section">' + (nRows === 1 ? '1 row' : nRows + ' rows') + '</h2>' + (hid && d ? '<div class="aside">' + U.btn('Download CSV', { size: 'sm', icon: 'download', act: 'toast:Downloaded.' }) + '</div>' : ''), box;
-    if (st.loading) box = U.box({ head: '<h2 class="t-section">Rows</h2>', body: '<div class="tbl-wrap"><table class="tbl"><thead><tr>' + T.map(function (c) { return '<th class="' + (c[1] === 'r' ? 'r' : '') + '">' + c[0] + '</th>'; }).join('') + '</tr></thead></table></div>' + U.skelRows(5) });
+    // Totals says how many members there are, so the table says it only while Totals is hidden, or when its rows aren't members.
+    var head2 = !ev && !hid ? '' : '<h2 class="t-section">' + (nRows === 1 ? '1 row' : nRows + ' rows') + '</h2>' + (hid && d ? '<div class="aside">' + U.btn('Download CSV', { size: 'sm', icon: 'download', act: 'toast:Downloaded.' }) + '</div>' : ''), box;
+    if (st.loading) box = U.box({ label: 'Results', body: '<div class="tbl-wrap"><table class="tbl"><thead><tr>' + T.map(function (c) { return '<th class="' + (c[1] === 'r' ? 'r' : '') + '">' + c[0] + '</th>'; }).join('') + '</tr></thead></table></div>' + U.skelRows(5) });
     else if (st.empty) box = U.box({ body: U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: U.btn('Clear filters', { size: bsz(ctx), act: 'rsm:report:empty=false|nofilter=true' }) }) });
-    else if (view === 'bar' && !noNum) box = U.box({ head: head2, body: ev ? pick('Bars show', ['Attended', 'Event']) + eventBars(EV) : kind === 'money' ? pick('Bars show', ['Owes', 'Member']) + eventBars(window.MONEY.owers().map(function (r) { return [esc(U.name(D.member(r[0]))), '', r[2] + r[3] + r[4]]; }), 'Owes by member', 'members', function (v) { return '$' + v.toFixed(2); }) : pick('Bars show', ['Hours', 'Member']) + barChart(ctx) });
-    else if (view === 'line' && !noDate) box = U.box({ head: head2, body: pick('The line shows', ['Attended', 'Week']) + lineChart(ctx, st.tip == null ? null : +st.tip, { W: W, max: 75 }) });
-    else box = U.box({ cls: 'rp-box', head: head2, body: '<div style="position:relative"><div class="tbl-wrap"><table class="tbl rp-tbl"><thead><tr>' + th + '</tr></thead><tbody>' + tr + trT + '</tbody></table></div>' + (T.length > 4 ? '<span class="fade-edge"></span>' : '') + '</div>' }) + (nRows > 100 ? (p ? U.showMore({ shown: 50, total: nRows }) : U.pager({ total: nRows })) : '');
+    else if (view === 'bar' && !noNum) box = U.box({ head: head2, label: 'Results', body: ev ? pick('Bars show', ['Attended', 'Event']) + eventBars(EV) : kind === 'money' ? pick('Bars show', ['Owes', 'Member']) + eventBars(window.MONEY.owers().map(function (r) { return [esc(U.name(D.member(r[0]))), '', r[2] + r[3] + r[4]]; }), 'Owes by member', 'members', function (v) { return '$' + v.toFixed(2); }) : pick('Bars show', ['Hours', 'Member']) + barChart(ctx) });
+    else if (view === 'line' && !noDate) box = U.box({ head: head2, label: 'Results', body: pick('The line shows', ['Attended', 'Week']) + lineChart(ctx, st.tip == null ? null : +st.tip, { W: W, max: 75 }) });
+    else box = U.box({ cls: 'rp-box', head: head2, label: 'Results', body: '<div style="position:relative"><div class="tbl-wrap"><table class="tbl rp-tbl"><thead><tr>' + th + '</tr></thead><tbody>' + tr + trT + '</tbody></table></div>' + (T.length > 4 ? '<span class="fade-edge"></span>' : '') + '</div>' }) + (nRows > 100 ? (p ? U.showMore({ shown: 50, total: nRows }) : U.pager({ total: nRows })) : '');
     var overlay = '';
     if (st.overlay === 'save' || st.overlay === 'copy') {
       // Visibility: "Only me" to start, so a working view never lands in everyone's list by accident (st.share: shared chosen).

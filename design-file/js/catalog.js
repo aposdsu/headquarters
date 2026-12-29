@@ -237,7 +237,7 @@ window.CATALOG = (function () {
         sr('The way back, at the start of the row', 'req', {}, { viewport: true }),
         sr('No tabs and no buttons: the title alone, with the search above the list', 'announcements', {}, { viewport: true })]),
       g('Summary column', 'Page patterns › Summary column', [
-        sr('What I owe: Payment details and the due dates (phone: above the list)', 'owe', {}, { viewport: true }),
+        sr('What I owe: Payment details (phone: above the list)', 'owe', {}, { viewport: true }),
         sr('Money › Balances: the term’s totals, due dates and Download CSV', 'money', {}, { viewport: true }),
         sr('Money › Dues and fees', 'money', { tab: 'dues' }, { viewport: true }),
         sr('One requirement: where the chapter stands, and Download CSV', 'req', {}, { viewport: true }),

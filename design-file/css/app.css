@@ -1211,7 +1211,8 @@
 .app-ui .mn-howto b { color: var(--fg-default); font-weight: 600; }
 .app-ui .mn-show { width: 152px; }
 .app-ui .side .mn-acct .fact-l { grid-template-columns: 48px minmax(0, 1fr); } /* a narrow column: the address gets the room */
-.app-ui .mn-copy { display: block; }
+.app-ui .mn-search { flex-wrap: wrap; } .app-ui .mn-search > .inp.grow { flex: 1 1 200px; }
+.app-ui .mn-search > .mn-show { flex: none; } .app-ui.sz-phone .mn-search > .mn-show { flex: 1 0 152px; } .app-ui .mn-search > .mn-acts { margin-left: auto; }
 .app-ui .mn-due { display: inline-flex; align-items: center; gap: 8px; }
 .app-ui .mn-term { margin-bottom: 16px; }
 .app-ui .mn-term .field { margin-top: 0; }
@@ -1378,6 +1379,7 @@
 .app-ui .ad-form > .form-section.ad-first { margin-top: 0; }
 .app-ui .ad-lead { margin-top: 0; }
 .app-ui .set-h2 + .ad-lead { margin-top: -8px; }
+.app-ui .set-hrow { display: flex; align-items: center; justify-content: space-between; gap: 16px; } .app-ui .set-hrow > h2 { margin: 0; } .app-ui .set-hrow > .btn { flex: none; margin-block: -4px; }
 .app-ui .ad-bad { color: var(--danger-fg); font-weight: 600; }
 .app-ui .ad-warn { color: var(--attention-fg); font-weight: 600; }
 .app-ui .ad-logo { color: var(--fg-muted); }

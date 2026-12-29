@@ -128,7 +128,7 @@
   function td(key, typical) { return window.TD ? TD.get(key, typical) : typical; }
   S.owe = function (ctx, st) {
     st = st || {};
-    // A test data set's own items, total, history and due dates (owe.items, owe.total, owe.hist, owe.due); none owed is the empty state.
+    // A test data set's own items, total and history (owe.items, owe.total, owe.hist); none owed is the empty state.
     var tdItems = !st.state ? td('owe.items', null) : null, tdHist = tdItems ? td('owe.hist', null) : null;
     var s = st.state || (tdItems && !tdItems.length ? 'none' : 'default'), body;
     var gap = '<div class="mn-gap"></div>';
@@ -140,13 +140,11 @@
     else {
       var items = tdItems || aliceItems(s), tot = tdItems ? td('owe.total') : ALEX_TOTAL[s] || ALEX_TOTAL.default;
       var hist = U.box({ title: 'History', body: histRows((tdHist || (HISTS[s] || ALEX_HIST)).concat(st.earlier ? EARLIER : [])) + (st.earlier ? '' : '<div class="row mn-earlier">' + U.btn('Show earlier', { v: 'invisible', size: bsz(ctx), full: true, act: 'rs:owe:earlier:true' }) + '</div>') });
-      // Summary column (DESIGN.md › Page patterns › Summary column): Payment details and the due dates beside the list (above it on phones).
+      // Summary column (DESIGN.md › Page patterns › Summary column): Payment details beside the list (above it on phones).
       var isStore = function (it) { return /^Store order/.test(it.meta || ''); }, owedOnly = items.filter(function (it) { return !isStore(it); }),
-        // Dues and fees only: a store order is paid from its own page. One due date per dues or fee still to pay.
-        dfTot = '$' + owedOnly.reduce(function (n, it) { return n + (+String(it.amt).replace(/[^\d.]/g, '') || 0); }, 0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','),
-        dues = tdItems ? td('owe.due', []) : owedOnly.map(function (it) { return [it.t === 'Late fee' ? 'Late fee, ' + String(it.metaShort || it.meta).split(' dues')[0] : it.t, it.meta === 'Due now' ? 'Now' : it.lbl && it.lbl[0] === 'danger' ? '<span class="ad-bad">Overdue</span>' : it.metaShort || it.meta.replace(/^.*Due /, '')]; });
-      var dueBox = U.box({ title: 'Due dates', body: dues.map(function (r) { return '<div class="sum-row"><span class="k">' + r[0] + '</span><span>' + r[1] + '</span></div>'; }).join('') });
-      return { nav: 'owe', body: head(ctx, 'What I owe') + SCR.summaryCols(ctx, toPayBox(ctx, items, { total: tot }) + (s === 'store' ? '' : gap + hist), s === 'store' ? [] : [howToPay(dfTot, items.some(function (it) { return it.t === 'Late fee'; }), items.some(isStore)), dueBox], false, 'Payment details'), toast: st.toast };
+        // Dues and fees only: a store order is paid from its own page. Each row says when it's due.
+        dfTot = '$' + owedOnly.reduce(function (n, it) { return n + (+String(it.amt).replace(/[^\d.]/g, '') || 0); }, 0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+      return { nav: 'owe', body: head(ctx, 'What I owe') + SCR.summaryCols(ctx, toPayBox(ctx, items, { total: tot }) + (s === 'store' ? '' : gap + hist), s === 'store' ? [] : [howToPay(dfTot, items.some(function (it) { return it.t === 'Late fee'; }), items.some(isStore))], false, 'Payment details'), toast: st.toast };
     }
     return { nav: 'owe', body: head(ctx, 'What I owe') + col(body), toast: st.toast };
   };
@@ -180,19 +178,19 @@
     ['jl', 'Active', 55, 40, 28, 'Fri, Mar 19', 'attention'], ['ak', 'Active', 40, 40, 35, 'Fri, Mar 19', 'attention'], ['mb', 'Active', 85, 0, 15, 'Fri, Mar 19', 'attention'],
     ['ed', 'Potential New Member', 60, 0, 0, 'Fri, Mar 19', 'attention'], ['en', 'Active', 0, 40, 0, 'Fri, Mar 26', '']
   ];
-  function tabsFor(ctx, cur, role, nobody) {
-    var all = [['owes', 'Balances', nobody ? 0 : td('money.owers', OWERS).length], ['dues', 'Dues and fees'], ['ledger', 'Ledger'], ['budgets', 'Budgets']];
+  function tabsFor(ctx, cur, role, nobody, past) {
+    var all = [['owes', 'Balances', nobody ? 0 : past ? 1 : td('money.owers', OWERS).length], ['dues', 'Dues and fees'], ['ledger', 'Ledger'], ['budgets', 'Budgets']];
     if (role === 'viewer') return '';
     return '<div class="bleed">' + U.tabs(all.map(function (t) { return { t: t[1], n: t[2], cur: t[0] === cur, act: 'rs:money:tab:' + t[0] }; })) + '</div>' + (ctx.size === 'phone' ? '<div style="height:16px"></div>' : '');
   }
   var ACTION = { owes: ['Record payment', 'plus', 'rs:money:overlay:pay'], dues: ['Add fee', 'plus', 'rs:money:overlay:fee'], ledger: ['Add entry', 'plus', 'rs:money:overlay:entry'], budgets: ['New budget', 'plus', 'rs:money:overlay:budget'] };
 
-  // o: { n (filters on), open (the panel), pop (the popover, tablet and desktop) }
+  // o: { n (filters on), open (the panel), pop (the popover, tablet and desktop), after (what follows Filter in the row) }
   function searchRow(ctx, ph, chips, o) {
     o = o || {};
     var b = isD(ctx) ? '' : ' lg';
     var fb = '<button type="button" class="btn' + b + (o.open ? ' is-open' : '') + '" aria-haspopup="dialog" aria-expanded="' + !!o.open + '" data-act="rsm:money:overlay=' + (o.open ? '' : 'filter') + '|fsel=">' + I('sliders-horizontal', 16) + '<span>Filter</span>' + (o.n ? U.counter(o.n) : '') + '</button>';
-    return '<div class="searchrow mn-search">' + U.input({ icon: 'search', ph: ph, cls: 'grow' }) + '<span class="menu-anchor r ro-fanchor">' + fb + (o.pop || '') + '</span></div>' +
+    return '<div class="searchrow mn-search">' + U.input({ icon: 'search', ph: ph, cls: 'grow' }) + '<span class="menu-anchor r ro-fanchor">' + fb + (o.pop || '') + '</span>' + (o.after || '') + '</div>' +
       (chips ? '<div class="chips">' + chips + '<a href="#" data-act="' + MN_CLEAR + '">Clear filters</a></div>' : '');
   }
   /* Balances's Filter (DESIGN.md › Money › Balances; Components › Filter panel): "Status" (a select) and "Overdue only"
@@ -240,24 +238,26 @@
     }).join('');
     var total = sum(2) + sum(3) + sum(4);
     var tcell = function (v) { return '<td class="r strong">' + (v ? money(v) : DASH) + '</td>'; };
-    var showSel = U.input({ value: { owe: 'Owe (' + (st.nobody ? 0 : rows.length) + ')', paid: 'Paid up (' + (mc ? mc.paid : 76) + ')', all: 'Everyone (' + (mc ? mc.all : 84) + ')' }[sel], select: true, cls: 'mn-show', aria: 'Show' });
+    // The tab says how many owe, so the closed select has no count (its list has one beside each choice).
+    var showSel = U.input({ value: { owe: 'Owe', paid: 'Paid up', all: 'Everyone' }[sel], select: true, cls: 'mn-show', aria: 'Show' });
+    var nShown = sel === 'owe' ? rows.length : sel === 'paid' ? (mc ? mc.paid : 76) : mc ? mc.all : 84, btnS = isD(ctx) ? 'md' : 'lg';
     // While the totals are hidden, Download CSV is here: the table it exports is still on the page.
-    var aside = (ctx.size !== 'phone' && st.sumHidden ? U.btn('Download CSV', { size: 'sm', icon: 'download', act: 'toast:Downloaded who-owes-spring-2027.csv.' }) : '') + (ctx.size !== 'phone' && rows.length && !st.nobody ? U.btn('Copy emails', { size: 'sm', icon: 'copy', act: 'toast:Copied ' + rows.length + ' emails.' }) : '') + '<span class="t-small muted">Show</span>' + showSel;
+    var after = st.loading || st.failed ? '' : showSel + '<span class="btn-row mn-acts">' + (rows.length && !st.nobody ? U.btn('Copy emails', { size: btnS, icon: 'copy', act: 'toast:Copied ' + nShown + ' emails.' }) : '') + (ctx.size !== 'phone' && st.sumHidden ? U.btn('Download CSV', { size: btnS, icon: 'download', act: 'toast:Downloaded who-owes-spring-2027.csv.' }) : '') + '</span>';
     var heads = '<th class="r">Owes</th><th>Next due</th><th class="r">Dues</th><th class="r">Fees</th><th class="r">Store</th><th>Status</th>';
     var table;
     if (st.failed) table = U.flash('danger', 'Couldn’t load who owes what.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx), act: 'rs:money:failed:' }) + '</div>' });
     else if (st.loading) table = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="sticky-col">Member</th>' + heads + '</tr></thead></table></div>' + U.skelRows(5);
     else if (st.nobody) table = U.emptyRow('Nobody owes anything.');
     else if (nomatch) table = U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: U.btn('Clear filters', { size: bsz(ctx), act: MN_CLEAR }) });
-    else table = (ctx.size === 'phone' ? '<div class="row mn-copy">' + U.btn('Copy emails', { size: 'lg', icon: 'copy', full: true, act: 'toast:Copied ' + rows.length + ' emails.' }) + '</div>' : '') +
-      '<div class="tbl-wrap" style="position:relative"><table class="tbl"><thead><tr><th class="sticky-col"><button class="sort" type="button">Member ' + I('arrow-up-down', 16) + '</button></th><th class="r"><button class="sort on" type="button">Owes ' + I('arrow-down', 16) + '</button></th><th>Next due</th><th class="r">Dues</th><th class="r">Fees</th><th class="r">Store</th><th>Status</th></tr></thead><tbody>' + tr +
+    else table = '<div class="tbl-wrap" style="position:relative"><table class="tbl"><thead><tr><th class="sticky-col"><button class="sort" type="button">Member ' + I('arrow-up-down', 16) + '</button></th><th class="r"><button class="sort on" type="button">Owes ' + I('arrow-down', 16) + '</button></th><th>Next due</th><th class="r">Dues</th><th class="r">Fees</th><th class="r">Store</th><th>Status</th></tr></thead><tbody>' + tr +
       (sel === 'paid' ? '' : '<tr class="tot"><td class="sticky-col strong">Total</td>' + tcell(total) + '<td></td>' + tcell(sum(2)) + tcell(sum(3)) + tcell(sum(4)) + '<td></td></tr>') + '</tbody></table>' + '<span class="fade-edge"></span>' + '</div>';
-    var title = st.loading || st.failed ? 'Members who owe' : st.past ? '1 member still owes $95.00 from Fall 2026' : st.nobody ? 'Nobody owes' : nomatch ? '0 members' : sel === 'paid' ? (mc ? mc.paid : 76) + ' members paid up' : sel === 'all' ? (mc ? mc.all : 84) + ' members, ' + rows.length + ' owe ' + money(total) : rows.length === 1 ? '1 member owes ' + money(total) : rows.length + ' members owe ' + money(total);
+    // The tab, the Total row and the summary say how many owe and how much. The box says how many it lists only once that isn't the tab's number.
+    var count = !st.loading && !st.failed && !nomatch && (nOn || sel !== 'owe') ? nShown + (nShown === 1 ? ' member' : ' members') : '';
     var chip = function (k, v, act) { return '<button type="button" class="chip" aria-label="Remove filter: ' + esc((k ? k + ' ' : '') + v) + '" data-act="' + act + '">' + (k ? esc(k) + ' ' : '') + '<b>' + esc(v) + '</b>' + I('x', 16) + '</button>'; };
     var chips = (f.status ? chip('Status', f.status, 'rsm:money:fStatus=') : '') + (f.overdue ? chip('', 'Overdue only', 'rsm:money:overdue=false|filtered=false') : '');
     var fOpen = st.overlay === 'filter';
-    return searchRow(ctx, 'Search members', chips, { n: nOn, open: fOpen, pop: fOpen && ctx.size !== 'phone' ? owesFilterPanel(ctx, st, f, rows.length) : '' }) +
-      U.box({ head: '<h2 class="t-section">' + title + '</h2>', aside: st.loading || st.failed ? '' : aside, body: table }) +
+    return searchRow(ctx, 'Search members', chips, { n: nOn, open: fOpen, after: after, pop: fOpen && ctx.size !== 'phone' ? owesFilterPanel(ctx, st, f, rows.length) : '' }) +
+      U.box({ title: count, label: 'Balances', body: table }) +
       ''; // every member who owes, on one page at every width (Page patterns › How a list loads more, rule A)
   }
 
@@ -515,7 +515,7 @@
     if (tab === 'ledger' && st.panel != null && ctx.size !== 'phone') ov = ledgerPanel(ctx, +st.panel);
     var acts = (sumTab ? SCR.hideSummaryBtn(ctx, hid, 'rs:money:sumHidden:' + !hid) : '') + action;
     var hd = '<div class="ph c">' + (tab === 'ledger' && st.dates ? '<h1 class="t-page">Money</h1>' : SCR.termTitle(ctx, 'Money', st.past ? { term: 'Fall 2026', prev: 'Spring 2026', next: 'Spring 2027' } : { next: false })) + (acts ? '<div class="btn-row ph-acts">' + acts + '</div>' : '') + '</div>';
-    return { nav: 'money', width: wide ? 'full' : '', body: hd + under + tabsFor(ctx, tab, st.role, st.nobody) + inner, overlay: ov, toast: st.toast };
+    return { nav: 'money', width: wide ? 'full' : '', body: hd + under + tabsFor(ctx, tab, st.role, st.nobody, st.past) + inner, overlay: ov, toast: st.toast };
   };
 
   // Summary boxes. Balances: the term's totals, the next due date, and Download CSV.
