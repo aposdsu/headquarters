@@ -449,8 +449,13 @@ it("counts a position in an ended term by what it gave then", async () => {
   // It gives nothing this term, and gave it in that one.
   expect(await add(w.spring)).toMatchObject({ ok: true });
   expect(await add(past!.id, w.officer, w.chair)).toMatchObject({ ok: true });
-  expect(await add(past!.id)).toEqual(refused(HEAD));
-  expect(await add(past!.id, w.admin)).toMatchObject({ ok: true });
+  // Added once it's over, they're only on its record, which gives nothing.
+  expect(await add(past!.id)).toMatchObject({ ok: true });
+  // Held while it ran, it counts, and would again if its dates changed.
+  await t.db
+    .update(positionHolders)
+    .set({ recordOnly: false })
+    .where(eq(positionHolders.termId, past!.id));
   expect(
     await removeHolder(t.db, w.officer, {
       positionId: w.head,
