@@ -721,7 +721,7 @@
   // Group by PNM class (Kingsley, 2026-12-08: an option in the Filter panel, in place of the Who select's "Compare PNM classes"):
   // one row per PNM class, its members' combined credit and their average, ranked by the average so big and small classes compare
   // fairly. A row shows that class's own list. Tablet and desktop: a table with Rank, PNM class, Members, Average, Total.
-  function lbCompare(ctx, req, hours, st) {
+  function lbCompare(ctx, req, hours, st, box) {
     var by = {}, board = lbBoard(req), classes = lbClasses();
     board.forEach(function (r) { var c = by[r.m.cls] = by[r.m.cls] || { n: 0, sum: 0 }; c.n++; c.sum += r.v; });
     var list = classes.map(function (c, i) { var x = by[c]; return { cls: c, n: x.n, sum: x.sum, v: x.sum / x.n, idx: i + 1 }; });
@@ -735,11 +735,11 @@
     var sorted = ranked.slice().sort(function (a, b) { return so.s * (val(a) - val(b)) || a.rank - b.rank; });
     if (!isP(ctx)) {
       var tr = sorted.map(function (c) { return '<tr class="link" data-act="' + pick(c) + '"><td class="r rq-rank">' + c.rank + '</td><td><a href="#" class="strong" data-act="' + pick(c) + '">' + esc(c.cls) + ' PNM class</a></td><td class="r tnum">' + c.n + '</td><td class="r tnum">' + avg(c.v) + '</td><td class="r tnum strong">' + tot(c.sum) + '</td></tr>'; }).join('');
-      return U.box({ title: req, body: tableBox({ head: '<th class="r" style="width:64px">Rank</th>' + lbTh('PNM class', 'cls', st, DEF, 'desc') + lbTh('Members', 'n', st, DEF, 'desc', true) + lbTh('Average', 'avg', st, DEF, 'desc', true) + lbTh('Total', 'total', st, DEF, 'desc', true), rows: tr }) });
+      return box(list.length + (list.length === 1 ? ' PNM class' : ' PNM classes'), tableBox({ head: '<th class="r" style="width:64px">Rank</th>' + lbTh('PNM class', 'cls', st, DEF, 'desc') + lbTh('Members', 'n', st, DEF, 'desc', true) + lbTh('Average', 'avg', st, DEF, 'desc', true) + lbTh('Total', 'total', st, DEF, 'desc', true), rows: tr }));
     }
-    return U.box({ title: req, body: ranked.map(function (c) {
+    return box(list.length + (list.length === 1 ? ' PNM class' : ' PNM classes'), ranked.map(function (c) {
       return '<a href="#" class="row row-link rq-lb" data-act="' + pick(c) + '"><span class="rq-rank tnum">' + c.rank + '</span><div class="row-main"><div class="row-title">' + esc(c.cls) + ' PNM class</div><div class="row-meta">' + c.n + (c.n === 1 ? ' member' : ' members') + ' · ' + tot(c.sum) + ' in total</div></div><span class="tnum strong">' + avg(c.v) + '</span>' + I('chevron-right', 16, 'chev') + '</a>';
-    }).join('') });
+    }).join(''));
   }
   // The Filter panel (Components › Filter panel): "PNM class", a combobox with search (the list grows every term; Kingsley,
   // 2026-12-08: which control to use), and "Group by PNM class", a checkbox. Tablet and desktop: a 360px popover under the Filter
@@ -810,30 +810,34 @@
     var total = rows.length;
     var fOpen = st.overlay === 'filter' || st.overlay === 'filter-cls' || st.overlay === 'filter-task', nOn = (task ? 1 : 0) + (who ? 1 : 0) + (compare ? 1 : 0);
     var fBtn = '<button type="button" class="btn' + (isP(ctx) ? ' lg' : '') + '" aria-haspopup="dialog" aria-expanded="' + fOpen + '" data-act="rs:leaderboards:overlay:' + (fOpen ? '' : 'filter') + '">' + I('sliders-horizontal', 16) + '<span class="lt">Filter</span>' + (nOn ? U.counter(nOn) : '') + '</button>';
-    var fPop = fOpen && !isP(ctx) ? '<div class="popover menu open-in ro-fpop rp-fpop" role="dialog" aria-label="Filter the leaderboard">' + lbFilterBody(ctx, st, who, compare, classes) + '<div style="margin-top:16px"><a href="#" data-act="rsm:leaderboards:task=|cls=|group=|sort=|dir=|page=1|more=|overlay=filter">Clear all</a></div></div>' : '';
+    var fPop = fOpen && !isP(ctx) ? '<div class="popover menu open-in ro-fpop" role="dialog" aria-label="Filter the leaderboard">' + lbFilterBody(ctx, st, who, compare, classes) + '<div style="margin-top:16px"><a href="#" data-act="rsm:leaderboards:task=|cls=|group=|sort=|dir=|page=1|more=|overlay=filter">Clear all</a></div></div>' : '';
     var chip = function (k, v, act) { return '<button type="button" class="chip" aria-label="Remove filter: ' + esc(k + ' ' + v) + '" data-act="' + act + '">' + esc(k) + ' <b>' + esc(v) + '</b>' + I('x', 16) + '</button>'; };
     var chips = nOn ? '<div class="chips">' + (task ? chip('Task', task[0], 'rsm:leaderboards:task=|sort=|dir=|page=1|more=') : '') + (who ? chip('PNM class', who, 'rsm:leaderboards:cls=|who=|page=1|more=') : '') + (compare ? chip('Grouped by', 'PNM class', 'rsm:leaderboards:group=|who=|sort=|dir=|page=1') : '') +
       '<a href="#" data-act="rsm:leaderboards:task=|cls=|who=|group=|sort=|dir=|page=1|more=">Clear filters</a></div>' : '';
     var top = '<div class="ph c">' + SCR.termTitle(ctx, 'Leaderboards', { next: false }) + '</div>' + // the term in the title, ‹ Spring 2027 › (Kingsley, 2026-12-07)
-      '<div class="bleed rq-lbtabs">' + U.tabs(td('lb.reqs', LB_REQS).map(function (r) { return { t: r, cur: !task && r === req, act: 'rsm:leaderboards:req=' + r + '|task=|sort=|dir=|page=1|more=' }; })) + '</div>' +
-      // No Who select (Kingsley, 2026-12-08): the Filter button above the board, then the filter chips.
-      '<div class="searchrow flt-row"><span class="menu-anchor">' + fBtn + fPop + '</span></div>' + chips;
+      '<div class="bleed rq-lbtabs">' + U.tabs(td('lb.reqs', LB_REQS).map(function (r) { return { t: r, cur: !task && r === req, act: 'rsm:leaderboards:req=' + r + '|task=|sort=|dir=|page=1|more=' }; })) + '</div>';
     var mine = rows.filter(function (r) { return r.m.id === D.me; })[0];
-    var aside = mine && !st.empty ? 'You’re ' + ord(mine.rank) + ' of ' + total : '';
+    // No Who select (Kingsley, 2026-12-08). The board's header says where the member stands and has the Filter at its right end
+    // (never a row with only a Filter in it, Kingsley 2026-12-09); the tab already names the board, so only screen readers hear it.
+    var place = mine && !st.empty ? 'You’re ' + ord(mine.rank) + ' of ' + total : total + (total === 1 ? ' member' : ' members');
+    var board = function (head, body) {
+      return '<section class="box ' + (fOpen ? 'ev-ovf' : '') + '" aria-label="' + esc(task ? task[0] : req) + '"><div class="box-h flt-h">' + (head ? '<h2 class="t-section">' + head + '</h2>' : '<span class="skel" style="display:block;width:120px"></span>') +
+        '<div class="aside"><span class="menu-anchor r">' + fBtn + fPop + '</span></div></div>' + (chips ? '<div class="box-chips">' + chips + '</div>' : '') + body + '</section>';
+    };
     var perRaw = String(st.per || 50), per = perRaw.charAt(0) === ':' ? LB_PER[+perRaw.slice(1)] : +perRaw;
     var page = +(st.page || 1), from = (page - 1) * per, shown = rows; // a board is as long as the actives: everyone on one page at every width (How a list loads more, rule A)
     var fig = function (r, cls) { return task ? '<span class="' + cls + ' tnum ' + (r.v != null ? 'strong' : 'muted') + '">' + (r.v != null ? lbDay(r.v) : 'Not yet') + '</span>' : '<span class="' + cls + ' tnum ' + (r.v ? 'strong' : 'muted') + '">' + lbFig(r.v, hours) + '</span>'; };
-    var boxT = task ? task[0] : req, figTh = task ? lbTh('Done on', 'credit', st, DEF, 'asc', true) : lbTh('Credit', 'credit', st, DEF, 'desc', true);
+    var figTh = task ? lbTh('Done on', 'credit', st, DEF, 'asc', true) : lbTh('Credit', 'credit', st, DEF, 'desc', true);
     var body;
-    if (st.loading) body = U.box({ title: req, body: U.skelRows(5) });
-    else if (st.empty) body = U.box({ title: req, body: U.emptyRow('No ' + req + ' credit yet this term.') });
-    else if (compare) body = lbCompare(ctx, req, hours, st);
+    if (st.loading) body = board('', U.skelRows(5));
+    else if (st.empty) body = board(place, U.emptyRow('No ' + req + ' credit yet this term.'));
+    else if (compare) body = lbCompare(ctx, req, hours, st, board);
     else if (!isP(ctx)) {
       // Tablet and desktop: the table, every member (rule A).
       var tr = shown.map(function (r) { var me = r.m.id === D.me; return '<tr' + (me ? ' class="rq-me"' : '') + '><td class="r rq-rank">' + r.rank + '</td><td><span class="who">' + U.av(r.m, 24) + '<span class="strong">' + esc(U.name(r.m)) + '</span>' + (me ? U.lbl('accent', 'You') : '') + '</span></td><td class="nw">' + esc(r.m.cls) + '</td><td class="r">' + fig(r, '') + '</td></tr>'; }).join('');
-      body = U.box({ title: boxT, aside: aside, body: tableBox({ head: '<th class="r" style="width:64px">Rank</th>' + lbTh('Member', 'name', st, DEF, 'asc') + lbTh('PNM class', 'cls', st, DEF, 'desc') + figTh, rows: tr }) });
+      body = board(place, tableBox({ head: '<th class="r" style="width:64px">Rank</th>' + lbTh('Member', 'name', st, DEF, 'asc') + lbTh('PNM class', 'cls', st, DEF, 'desc') + figTh, rows: tr }));
     } else {
-      body = U.box({ title: boxT, aside: aside, body: shown.map(function (r) { var me = r.m.id === D.me; return '<div class="row rq-lb"><span class="rq-rank tnum">' + r.rank + '</span>' + U.av(r.m, 32) + '<div class="row-main"><div class="row-title">' + esc(U.name(r.m)) + (me ? ' ' + U.lbl('accent', 'You') : '') + '</div><div class="row-meta">' + esc(r.m.cls) + '</div></div>' + fig(r, '') + '</div>'; }).join('') });
+      body = board(place, shown.map(function (r) { var me = r.m.id === D.me; return '<div class="row rq-lb"><span class="rq-rank tnum">' + r.rank + '</span>' + U.av(r.m, 32) + '<div class="row-main"><div class="row-title">' + esc(U.name(r.m)) + (me ? ' ' + U.lbl('accent', 'You') : '') + '</div><div class="row-meta">' + esc(r.m.cls) + '</div></div>' + fig(r, '') + '</div>'; }).join(''));
     }
     // Phones: the Filter panel is a sheet, its footer "Clear all" beside a green "Show 18 members" with the live count.
     var nShow = compare ? classes.length : total;

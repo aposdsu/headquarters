@@ -68,10 +68,10 @@ window.U = (function () {
   function box(o) {
     var h = '';
     if (o.title || o.head) {
-      h = '<div class="box-h">' + (o.head || '<h2 class="t-section">' + esc(o.title) + '</h2>' + (o.counter != null ? counter(o.counter) : '')) +
+      h = '<div class="box-h' + (o.headCls ? ' ' + o.headCls : '') + '">' + (o.head || '<h2 class="t-section">' + esc(o.title) + '</h2>' + (o.counter != null ? counter(o.counter) : '')) +
         (o.aside ? '<div class="aside">' + o.aside + '</div>' : '') + '</div>';
     }
-    return '<section class="box' + (o.cls ? ' ' + o.cls : '') + '"' + (o.id ? ' id="' + o.id + '"' : '') + '>' + h + (o.body || '') + '</section>';
+    return '<section class="box' + (o.cls ? ' ' + o.cls : '') + '"' + (o.id ? ' id="' + o.id + '"' : '') + (o.label ? ' aria-label="' + esc(o.label) + '"' : '') + '>' + h + (o.body || '') + '</section>';
   }
   function row(o) {
     var tag = o.link ? 'a' : 'div';

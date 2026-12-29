@@ -191,6 +191,9 @@
         { label: 'Assigning a position', steps: [
           st('groups', {}, 'Groups and positions', 'A closed group says how many positions are not assigned.', 'Opens the group, chooses the position', null, D),
           st('groups', { at: 'Advisory Committee Chair', q: { now: 'an' }, act: 0 }, 'The position', 'The cursor is in Add member.', 'Types, presses Enter to add', null, D)] },
+        { label: 'Assigning next term', steps: [
+          st('groups', {}, 'Groups and positions', null, 'Taps <b>Assign Fall 2027</b>', 'Assign Fall 2027', D),
+          st('groups', { fill: 'next' }, 'The list shows Fall 2027', 'The cursor is in Add member for the first position with nobody.', 'Adds someone, presses Enter for the next position, then <b>Done</b>', 'Done', D)] },
         { label: 'Removing a holder', steps: [
           st('groups', { at: 'Treasurer' }, 'Treasurer', null, 'Taps the x by Maya Chen', null, d('po')),
           st('groups', { at: 'Treasurer', dlg: { k: 'rm', n: 'Maya Chen' } }, 'The executive board asks first', 'Any other position saves at once, with Undo.', 'Taps <b>Remove</b>', 'Remove', DL)] },

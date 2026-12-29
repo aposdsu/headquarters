@@ -1278,8 +1278,9 @@ window.SCR = (function () {
     var fPanel = st.fopen ? ntFilter(ctx, st, list, fk, shown.length) : '';
     var head = '<div class="ph c"><div style="flex:1;min-width:0"><h1 class="t-page">Notifications</h1></div><div class="btn-row nt-head">' +
       (d ? U.btn('Notification settings', { icon: 'settings', size: 'lg', go: 'set-notifications' })
-        : U.btn('', { v: 'icon', icon: 'settings', aria: 'Notification settings', size: 'lg', go: 'set-notifications' })) + '</div></div>' +
-      '<div class="searchrow flt-row"><span class="menu-anchor nt-fanchor">' + fBtn + (d ? fPanel : '') + '</span></div>';
+        : U.btn('', { v: 'icon', icon: 'settings', aria: 'Notification settings', size: 'lg', go: 'set-notifications' })) + '</div></div>';
+    // The Filter sits at the right end of the list's first header row, the newest day's (never a row with only a Filter in it, Kingsley 2026-12-09).
+    var top = function (t) { return '<div class="box-h flt-h"><h2 class="t-section">' + t + '</h2><div class="aside"><span class="menu-anchor nt-fanchor">' + fBtn + (d ? fPanel : '') + '</span></div></div>'; };
     var CLR = 'rsm:notifications:fk=|fneeds=|fimp=|ffrom=';
     var chip = function (label, val, act) { return '<button type="button" class="chip" aria-label="Remove filter: ' + label + ' ' + val + '" data-act="' + act + '">' + label + ' <b>' + val + '</b>' + I('x', 16) + '</button>'; };
     var chips = nf ? '<div class="chips nt-chips">' + fk.map(function (k) { return chip('Kind', NT_KINDS.filter(function (x) { return x[0] === k; })[0][1], 'rsm:notifications:fk=' + fk.filter(function (y) { return y !== k; }).join(',')); }).join('') +
@@ -1288,14 +1289,14 @@ window.SCR = (function () {
     var tabs = ''; // no chips row (Kingsley, 2026-12-08: "keep the notifications page clean"): the button's counter and the panel's Clear all
     var body;
     if (!shown.length && nf && list.length) {
-      body = U.box({ body: U.empty({ icon: 'search', title: 'No notifications match these filters.', btn: U.btn('Clear filters', { size: isD(ctx) ? 'md' : 'lg', act: CLR }) }) });
+      body = U.box({ cls: 'nt-box', body: top('No matching notifications') + '<div class="empty">' + U.btn('Clear filters', { size: isD(ctx) ? 'md' : 'lg', act: CLR }) + '</div>' });
     } else if (!shown.length) {
       body = U.box({ body: U.empty({ icon: 'bell', title: 'No notifications yet', text: 'HQ tells you here when an event, task or payment needs you.' }) });
     } else {
       var rows = '', last = null;
       shown.forEach(function (n, i) {
         var day = ntDay(n);
-        if (day !== last) { rows += '<div class="nt-day">' + day + '</div>'; last = day; }
+        if (day !== last) { rows += last ? '<div class="nt-day">' + day + '</div>' : top(day); last = day; }
         rows += ntRow(n, { green: n.id === green, menu: st.menu === n.id, menuUp: i >= shown.length - 2 && i > 1, touch: !isD(ctx) });
       });
       // One endless list (Kingsley, 2026-12-08): older ones load as the member nears the bottom (skeleton rows while they come),

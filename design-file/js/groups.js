@@ -47,15 +47,16 @@ window.GROUPS_PAGE = (function () {
   /* ---------------- One instance (X is the one being drawn or changed) ---------------- */
   var INST = {}, count = 0, X = null;
   // st: at (a position's name or a group's id), open ([group ids]), more (how many past terms), term (a past term open: 't4'), menu, offs ([group ids with disabled shown]),
-  // dlg ({ k: kind, ... }), toast, q ({ now: 'an' }), act (which result is highlighted), noNext, noExec, empty, loading, failed, view ('holder'), refuse
+  // fill ('next': assigning next term), dlg ({ k: kind, ... }), toast, q ({ now: 'an' }), act (which result is highlighted), noNext, noExec, empty, loading, failed, view ('holder'), refuse
   function make(st, size) {
-    var d = data(), x = { id: 'g' + (++count), size: size, G: d.G, PAST: d.PAST, uid: d.uid, NEXT: st.noNext ? null : FALL, open: {}, offs: {}, sel: null, q: st.q || {}, act: st.act == null ? -1 : st.act, more: st.more || 10, openT: st.term || null, menuT: !!st.menu, dlg: st.dlg || null, toast: st.toast || null, snap: null, st: st };
+    var d = data(), x = { id: 'g' + (++count), size: size, G: d.G, PAST: d.PAST, uid: d.uid, NEXT: st.noNext ? null : FALL, open: {}, offs: {}, sel: null, q: st.q || {}, act: st.act == null ? -1 : st.act, more: st.more || 10, openT: st.term || null, menuT: !!st.menu, filling: st.fill === 'next' && !st.noNext, dlg: st.dlg || null, toast: st.toast || null, snap: null, st: st };
     X = x;
     if (st.noExec) x.G.forEach(function (g) { g.exec = 0; g.led = null; });
     if (st.empty) x.G = [];
     (st.open || ['exec']).forEach(function (i) { x.open[i] = 1; }); (st.offs || []).forEach(function (i) { x.offs[i] = 1; });
     if (st.at) { var p = everyPos().filter(function (y) { return y.p.n === st.at; })[0]; x.sel = p ? p.p.id : st.at; if (p) x.open[p.g.id] = 1; else x.open[st.at] = 1; if (p && p.p.off) x.offs[p.g.id] = 1; }
     else if (!x.sel && size === 'desktop' && x.G.length) x.sel = x.G[0].pos[0].id;
+    if (x.filling) { var e = empties()[0]; if (e) { x.sel = e.p.id; x.open[e.g.id] = 1; } }
     INST[x.id] = x; return x;
   }
   var desk = function () { return X.size === 'desktop'; };
@@ -88,6 +89,8 @@ window.GROUPS_PAGE = (function () {
   function row(t, m, right, lead) { return '<div class="row op-h">' + (lead || '') + '<div class="row-main"><div class="row-title">' + t + '</div>' + (m ? '<div class="row-meta">' + m + '</div>' : '') + '</div>' + (right || '') + '</div>'; }
 
   /* ---------------- The list ---------------- */
+  function key() { return X.filling ? 'next' : 'now'; } // the list shows this term, except while next term is being assigned
+  function empties() { return all().filter(function (x) { return !getL(x.p, key()).length; }); }
   function posRow(p, k) {
     var L = getL(p, k), cur = X.sel === p.id;
     var right = p.off ? '<span class="op-ph muted">' + (lastHeld(p) ? 'Last held ' + esc(lastHeld(p)) : '') + '</span>' : '<span class="op-ph' + (L.length ? '' : ' none') + '">' + (L.length ? esc(names(L)) : 'Not assigned') + '</span>';
@@ -100,9 +103,9 @@ window.GROUPS_PAGE = (function () {
     return '<li><button type="button" class="op-p op-dis" data-gp="offs:' + esc(g.id) + '" aria-expanded="' + !!o + '" aria-label="' + plural(off.length, 'disabled position') + ' in ' + esc(g.n) + '">' + I(o ? 'chevron-down' : 'chevron-right') + '<span>' + off.length + ' disabled</span></button></li>' + (o ? off.map(function (p) { return posRow(p, 'now'); }).join('') : '');
   }
   function list() {
-    var k = 'now', live = X.G.filter(function (g) { return !g.gone; }), allOpen = live.every(function (g) { return !g.pos.length || X.open[g.id]; });
+    var k = key(), live = X.G.filter(function (g) { return !g.gone; }), allOpen = live.every(function (g) { return !g.pos.length || X.open[g.id]; });
     var h = '<section class="box op-list"><div class="box-h"><h2 class="t-section">' + esc(termOf(k).n) + '</h2><div class="aside">' +
-      btn(allOpen ? 'Collapse all' : 'Expand all', 'all', { v: 'invisible', sz: 'sm' }) + '</div></div>';
+      (X.filling ? btn('Done', 'done', { v: 'invisible', sz: 'sm' }) : (X.NEXT && X.size !== 'phone' ? btn('Assign ' + X.NEXT.n, 'next', { v: 'invisible', sz: 'sm' }) : '') + btn(allOpen ? 'Collapse all' : 'Expand all', 'all', { v: 'invisible', sz: 'sm' })) + '</div></div>';
     live.forEach(function (g) {
       var o = !!X.open[g.id], ps = g.pos.filter(on), em = ps.filter(function (p) { return !getL(p, k).length; }).length, l = g.led && ps && all().filter(function (x) { return x.g.exec && x.p.n === g.led; })[0], by = l ? getL(l.p, k) : [];
       // An open group's rows show how many positions it has and which have nobody, so only a closed one says so.
@@ -119,8 +122,10 @@ window.GROUPS_PAGE = (function () {
   /* ---------------- A position ---------------- */
   function field(k) {
     var v = X.q[k] || '', open = X.st.q && X.st.q[k] != null && !X.live;
-    return '<div class="op-add"><div class="inp">' + I('user-plus') + '<input id="' + X.id + '-add-' + esc(k) + '" data-gpk="' + esc(k) + '" autocomplete="off" role="combobox" aria-expanded="false" aria-label="Add member, ' + esc(termOf(k).n) + '" placeholder="Add member" value="' + esc(v) + '"></div><div class="op-sug" role="listbox"' + (open ? '' : ' hidden') + '>' + (open ? sugHtml(k) : '') + '</div></div>';
+    return '<div class="op-add"><div class="inp">' + I('user-plus') + '<input id="' + X.id + '-add-' + esc(k) + '" data-gpk="' + esc(k) + '" autocomplete="off" role="combobox" aria-expanded="false" aria-label="Add member, ' + esc(termOf(k).n) + '" placeholder="Add member" value="' + esc(v) + '"></div><div class="op-sug" role="listbox"' + (open ? '' : ' hidden') + '>' + (open ? sugHtml(k) : '') + '</div>' + (k === key() ? hint() : '') + '</div>';
   }
+  function nextEmpty(id) { var a = all(), i = a.map(function (x) { return x.p.id; }).indexOf(id); return a.slice(i + 1).concat(a.slice(0, i)).filter(function (x) { return !getL(x.p, key()).length; })[0]; }
+  function hint() { var nx = X.filling && nextEmpty(X.sel); return !nx ? '' : '<div class="op-hint t-small muted">' + (desk() ? 'Next: ' + esc(nx.p.n) + ' (Enter)' : link('Next: ' + nx.p.n, 'nx:' + nx.p.id)) + '</div>'; }
   function person(k, p, n) {
     var m = [], ro = X.st.view === 'holder';
     if (k === 'now' && !ro) all().forEach(function (x) { if (x.p !== p && x.p.h.indexOf(n) >= 0) m.push('Also ' + esc(x.p.n)); });
@@ -303,11 +308,12 @@ window.GROUPS_PAGE = (function () {
   }
   function sug(k) { var i = document.getElementById(X.id + '-add-' + k); if (!i) return; var s = i.closest('.op-add').querySelector('.op-sug'); s.innerHTML = sugHtml(k); s.hidden = false; i.setAttribute('aria-expanded', 'true'); }
   var A = {
-    x: function () { X.dlg = null; render(); }, back: function () { X.sel = null; render({ scroll: X.keep || 0 }); }, retry: function () { X.st = {}; render(); }, undo: function () { var u = X.toast && X.toast.undo; X.toast = null; if (typeof u === 'function') u(); render(); }, mock: function (t) { say(t); render(); },
+    x: function () { X.dlg = null; render(); }, back: function () { X.sel = null; X.filling = false; render({ scroll: X.keep || 0 }); }, retry: function () { X.st = {}; render(); }, undo: function () { var u = X.toast && X.toast.undo; X.toast = null; if (typeof u === 'function') u(); render(); }, mock: function (t) { say(t); render(); },
     all: function () { var L = X.G.filter(function (g) { return !g.gone && g.pos.length; }), o = L.every(function (g) { return X.open[g.id]; }); X.open = {}; if (!o) L.forEach(function (g) { X.open[g.id] = 1; }); render(); },
     tog: function (i) { X.open[i] = !X.open[i]; render(); }, offs: function (i) { X.offs[i] = !X.offs[i]; render(); },
     grp: function (i) { if (!desk()) return A.tog(i); X.open[i] = !(X.open[i] && X.sel === i); choose(i); }, grp1: function (i) { X.open[i] = 1; choose(i); }, det: function (i) { choose(i); },
-    pos: function (i) { var x = findP(i); choose(i, { focus: desk() && !x.p.off && !x.p.h.length ? 'now' : null }); },
+    pos: function (i) { var x = findP(i); choose(i, { focus: desk() && !x.p.off && !getL(x.p, key()).length ? key() : null }); },
+    next: function () { X.filling = true; var e = empties()[0]; if (e) A.nx(e.p.id); else render(); }, nx: function (i) { choose(i, { focus: key() }); }, done: function () { X.filling = false; render(); },
     add: function (k, n) { doAdd(findP(X.sel).p, k, n); }, more: function () { X.more += 10; render(); }, menuT: function () { X.menuT = !X.menuT; render(); },
     edT: function (i) { X.openT = i || null; X.menuT = false; render({ focus: i && desk() ? i : null, quiet: 1 }); var n = i && document.getElementById(X.id + '-add-' + i); if (n) n.closest('.op-term').scrollIntoView({ block: 'center' }); },
     addT: function (k) { X.menuT = false; X.dlg = { k: 'addT', next: k === 'next' }; render(); }, was: function (t) { X.dlg = { k: 'was', t: t }; render(); },
@@ -365,17 +371,17 @@ window.GROUPS_PAGE = (function () {
     if (!k || !use(e.target)) return; if (e.key === 'Escape') { e.target.blur(); return; }
     var o = e.target.closest('.op-add').querySelectorAll('.op-o'), hid = e.target.closest('.op-add').querySelector('.op-sug').hidden;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (hid) { sug(k); o = e.target.closest('.op-add').querySelectorAll('.op-o'); } var n = o.length || 1; X.act = X.act < 0 ? (e.key === 'ArrowDown' ? 0 : n - 1) : (X.act + (e.key === 'ArrowDown' ? 1 : -1) + n) % n; sug(k); }
-    if (e.key === 'Enter') { e.preventDefault(); if (X.act >= 0 && o[X.act] && !hid) A.add(k, o[X.act].getAttribute('data-n')); }
+    if (e.key === 'Enter') { e.preventDefault(); if (X.act >= 0 && o[X.act] && !hid) A.add(k, o[X.act].getAttribute('data-n')); else if (X.filling && k === key() && !(X.q[k] || '').trim()) { var nx = nextEmpty(X.sel); if (nx) A.nx(nx.p.id); } }
   });
 
-  // The design file's screens. The old addresses open here: a group, a position, Assign positions.
+  // The design file's screens. The old addresses open here: a group, a position, Assign positions (next term's opens in Assign Fall 2027).
   if (window.SCR) {
     var S = window.SCR.S, mk = function (ctx, st) { var r = page(merge(st, { noChat: !ctx.msgs && !st.chat }), ctx.size), h = st.view === 'holder'; return { nav: h ? null : 'groups', back: r.detail || h ? r.title : null, body: r.body, overlay: r.overlay }; }, merge = function (a, b) { var o = {}, k; for (k in a) o[k] = a[k]; for (k in b) o[k] = b[k]; return o; };
     var everyName = function (n) { return data().G.some(function (g) { return g.pos.some(function (p) { return p.n === n; }); }); };
     S.groups = function (ctx, st) { return mk(ctx, st || {}); };
     S.group = function (ctx, st) { st = st || {}; return mk(ctx, merge(st, { at: st.at || { service: 'service', fellowship: 'fellow', membership: 'member', finance: 'finance' }[st.id] || (data().G.some(function (g) { return g.id === st.id; }) ? st.id : 'exec') })); };
     S.position = function (ctx, st) { st = st || {}; return mk(ctx, merge(st, { at: st.at || (everyName(st.id) ? st.id : 'Treasurer') })); };
-    S['groups-assign'] = function (ctx) { return mk(ctx, {}); };
+    S['groups-assign'] = function (ctx, st) { return mk(ctx, st && st.term === 'next' ? { fill: 'next' } : {}); };
     window.PM_GROUPS = data().G.filter(function (g) { return !g.gone; }).map(function (g) { return { id: g.id, name: g.n, exec: !!g.exec, pos: g.pos.filter(on).map(function (p) { return [p.n, p.h]; }) }; }); // Search (screens.js) finds groups and positions by name
   }
   return { page: page, inst: INST, use: function (id) { X = INST[id]; return X; }, render: render, FALL: FALL };

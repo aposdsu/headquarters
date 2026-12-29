@@ -706,10 +706,10 @@
         return '<div class="row"><div class="row-main">' + lines + '</div></div>';
       }).join('');
     }
-    // Show narrows the list, so it sits above it; the tab already says Invitations and how many aren't accepted, so the box has no header
-    // and the closed select has no count (its list has one beside each choice).
-    var showRow = '<div class="searchrow mb-showrow"><span class="t-small muted">Show</span>' + U.input({ value: (st.going ? SHOW.going : SHOW[show]).replace(/ \(\d+\)$/, ''), select: true, cls: 'mb-show', aria: 'Show' }) + '</div>';
-    return goFlash + showRow + U.box({ cls: st.overlay === 'waitmenu' ? 'ev-ovf' : '', body: body });
+    // Show says which invitations are listed, so it's the box's title (never a row with only a filter in it, Kingsley 2026-12-09). The tab
+    // already says Invitations and how many aren't accepted, so the closed select has no count (its list has one beside each choice).
+    var head = U.input({ value: (st.going ? SHOW.going : SHOW[show]).replace(/ \(\d+\)$/, ''), select: true, cls: 'mb-show', aria: 'Show' });
+    return goFlash + U.box({ cls: st.overlay === 'waitmenu' ? 'ev-ovf' : '', head: head, headCls: 'flt-h', label: 'Invitations', body: body });
   }
 
   function removed(ctx, st) {

@@ -201,7 +201,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 - 2026-12-29: Kingsley's decision: a position keeps its history when its name or group changes. Each past term keeps the name and group it had, and whether its holders were officers. Renaming can also change past terms, for a spelling mistake.
 - 2026-12-29: Kingsley's decision: a position can be disabled and enabled again later, with its history. Only a position nobody has held can be deleted.
 - 2026-12-29: Kingsley's decision: who held each position in past terms comes in by import, from the chapter's own records. It changes "Only the member list comes across". Past credit and events still don't come across.
-- 2026-12-29: Kingsley's decision: Groups and positions has no banner or count for positions nobody holds, and no mode for assigning them one after another. A closed group says how many aren't assigned, and an open one shows it on the position. It replaces the warning decided on 2026-12-06.
+- 2026-12-29: Kingsley's decision: Groups and positions has no banner or count for positions nobody holds, since the rows already say it. A closed group says how many aren't assigned, and an open one shows it on the position. "Assign Fall 2027" stays once a next term exists: it shows next term's officers together and goes through the positions nobody holds yet. It replaces the warning decided on 2026-12-06.
 
 ## Assumptions
 
