@@ -1236,9 +1236,7 @@ test.describe("leaving the editor while its last save is still on the way", () =
 
     await page.goBack();
     await expect(titleField(page)).toHaveValue(after);
-    await expect(
-      page.getByText("Couldn't save. HQ keeps trying."),
-    ).toBeVisible();
+    await expect(page.getByText("Couldn't save. Trying again.")).toBeVisible();
     await shot(page, testInfo, "save-failed-on-leaving");
 
     // Waited for here, so that it's HQ trying again that saves them, not the
@@ -2445,7 +2443,7 @@ test.describe("reloading a new post whose last words were sent twice", () => {
       await expect(titleField(page)).toHaveValue(title);
       if (failing) {
         await expect(
-          page.getByText("Couldn't save. HQ keeps trying."),
+          page.getByText("Couldn't save. Trying again."),
         ).toBeVisible();
       } else {
         await expect(savedLine(page)).toBeVisible();
@@ -2537,7 +2535,9 @@ test.describe("after a new post is finished somewhere else", () => {
     const changed = `${first} again`;
     await titleField(page).fill(changed);
     await expect(
-      page.getByText("Couldn't save.").filter({ visible: true }),
+      page
+        .getByText("Couldn't save. Reload the page, then try again.")
+        .filter({ visible: true }),
     ).toBeVisible();
     expect((await blogKeys(page)).join("\n")).toContain("blog-new-post:");
 
@@ -2590,7 +2590,7 @@ test.describe("after a new post is finished somewhere else", () => {
         await page.route(DRAFT_SAVE, (route) => route.fulfill({ status: 503 }));
         await titleField(page).fill(title);
         await expect(
-          page.getByText("Couldn't save. HQ keeps trying."),
+          page.getByText("Couldn't save. Trying again."),
         ).toBeVisible();
       }
       expect(
@@ -2701,9 +2701,7 @@ test.describe("deleting a post with its editor open", () => {
     await clickReady(titleField(page));
     await page.route(DRAFT_SAVE, (route) => route.fulfill({ status: 503 }));
     await titleField(page).fill(changed);
-    await expect(
-      page.getByText("Couldn't save. HQ keeps trying."),
-    ).toBeVisible();
+    await expect(page.getByText("Couldn't save. Trying again.")).toBeVisible();
 
     // The delete is a Server Action: a POST to the page with its own header.
     let refused = 0;
@@ -2723,7 +2721,9 @@ test.describe("deleting a post with its editor open", () => {
       confirm.getByRole("button", { name: "Delete draft", exact: true }),
     );
     await expect(
-      page.getByText("Couldn't delete the draft. Try again."),
+      page.getByText(
+        "Couldn't delete the draft. Check your connection and try again.",
+      ),
     ).toBeVisible();
     expect(refused, "the delete request was failed").toBeGreaterThan(0);
     // The dialog may still be open over the fields.
@@ -2793,7 +2793,9 @@ test.describe("deleting a post with its editor open", () => {
     if (await editor.isVisible()) {
       await editor.fill(`${title} typed after`);
       await expect(
-        page.getByText("Couldn't save.").filter({ visible: true }),
+        page
+          .getByText("Couldn't save. Reload the page, then try again.")
+          .filter({ visible: true }),
       ).toBeVisible({ timeout: 15_000 });
     } else {
       await expect(notFound).toBeVisible();
