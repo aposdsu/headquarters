@@ -187,7 +187,6 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
       label: "Account types",
       href: "/settings/chapter/account-types",
       icon: "users",
-      // Placeholder copy for the empty chapter, not yet worded by the designer.
       summary: types.length
         ? types.map((t) => t.name).join(", ")
         : "No account types yet",

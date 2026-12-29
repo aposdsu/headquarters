@@ -278,8 +278,8 @@
       '<div class="row"><div class="row-main"><div class="row-title">Calendar ID</div><div class="row-meta mono cl-id">' + SUB.id + '</div></div>' + U.btn('', { v: 'icon', icon: 'copy', aria: 'Copy calendar ID', size: bsz(ctx), act: 'toast:Copied.' }) + '</div>' +
       U.row({ title: 'Shared', meta: 'Public' }) +
       U.row({ title: 'Updated', meta: updated, right: cant ? '' : upd }) });
-    var flash = cant ? U.flash('attention', never ? 'HQ can’t read this calendar. Its owner may have stopped sharing it with HQ or made it private. Its events show on Events once HQ can read it.'
-      : 'HQ can’t read this calendar anymore. Its owner may have stopped sharing it with HQ or made it private. Members still see the events HQ read on Mon, Mar 15.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'sm', act: 'rs:' + R + ':err:still' }) + '</div>' }) : null;
+    var flash = cant ? U.flash('attention', never ? 'The app can’t read this calendar. Its owner may have stopped sharing it with the app or made it private. Its events show on Events once the app can read it.'
+      : 'The app can’t read this calendar anymore. Its owner may have stopped sharing it with the app or made it private. Members still see the events it read on Mon, Mar 15.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'sm', act: 'rs:' + R + ':err:still' }) + '</div>' }) : null;
     var errToast = { update: 'Couldn’t update ' + SUB.name + '. Try again.', still: 'Still can’t read it. Ask its owner to share it with ' + CALA + '.' }[st.err];
     var form = facts +
       U.field({ label: 'Name in APO App', hint: 'Only changes the name in APO App. In Google it stays ' + esc(SUB.google) + '.', inp: { value: SUB.name } }) +
@@ -288,9 +288,9 @@
     var b = buttons(ctx, 'Save changes', 'Saving…', 'rsm:ch-calendars:toast=Saved.', false);
     var del = '<div class="ad-del">' + U.btn('Remove calendar…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:' + R + ':overlay:remove' }) + '</div>';
     // Removing failed: the dialog stays open with a danger flash at the top of its body, never a toast behind it.
-    var overlay = st.overlay === 'remove' || st.overlay === 'remove-failed' ? confirmIt(ctx, { title: 'Remove ' + SUB.name + ' from HQ?', go: 'Remove calendar', act: 'rsm:ch-calendars:gone=sub|toast=Calendar removed.', cancel: 'rs:' + R + ':overlay:', text: 'Its events leave everyone’s calendar in HQ. Nothing changes in Google.',
+    var overlay = st.overlay === 'remove' || st.overlay === 'remove-failed' ? confirmIt(ctx, { title: 'Remove ' + SUB.name + '?', go: 'Remove calendar', act: 'rsm:ch-calendars:gone=sub|toast=Calendar removed.', cancel: 'rs:' + R + ':overlay:', text: 'Its events leave Events for everyone. Nothing changes in Google.',
       top: st.overlay === 'remove-failed' ? U.flash('danger', 'Couldn’t remove ' + SUB.name + '. Try again.') + '<div style="height:16px"></div>' : '' }) : '';
-    var noEdit = '<p class="t-small muted cl-noedit">Its events come from Google, so nobody edits them in HQ.</p>';
+    var noEdit = '<p class="t-small muted cl-noedit">Its events come from Google, so nobody edits them here.</p>';
     return frame(ctx, SUB.name, '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : noEdit + del), { back: 'Calendars', flash: flash, bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? noEdit + del : ''), overlay: overlay, toast: errToast ? U.toast(errToast, 'error') : st.toast });
   };
 

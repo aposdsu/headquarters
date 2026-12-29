@@ -23,7 +23,6 @@ import { shownValue, type Column, type TableMember } from "./table-view.ts";
 // stored now. The preview shows it and the update applies it, so the two can't
 // disagree. Rows find their member by HQ ID alone, never by name. An empty
 // cell leaves what HQ has: a file can add and correct, not erase.
-// Placeholder copy where the design has none.
 
 export type SkipLabel =
   | "Unknown HQ ID"
@@ -103,7 +102,7 @@ const LEFT_OUT: Record<string, string> = {
     "It comes from when each member joined, so it isn't changed here.",
   position:
     "Positions aren't member details. Change them in Groups and positions.",
-  status: "Needs Change a member's status.",
+  status: "Changing a status needs the permission to change a member's status.",
 };
 
 /** Columns of the family tree, which the table doesn't hold. */
@@ -404,10 +403,10 @@ export async function planMemberUpdate(
         if (!allowed) {
           refused.push(
             !signIn
-              ? `Changing ${first}'s email needs Edit member details.`
+              ? `Changing ${first}'s email needs the permission to manage members.`
               : id === actorId
-                ? "Change your own sign-in email under Settings."
-                : `Changing ${first}'s sign-in email needs Force a password reset.`,
+                ? "Change your own sign-in email in Settings, under Account."
+                : `Changing ${first}'s sign-in email needs the permission to force a password reset.`,
           );
           continue;
         }

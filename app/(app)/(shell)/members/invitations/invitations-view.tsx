@@ -29,9 +29,6 @@ import { GoingOutFlash } from "./going-out-flash";
 import { EmailDialog } from "./email-dialog";
 import { InviteDialog } from "./invite-dialog";
 
-// Placeholder copy where the design has none, such as the empty state's line:
-// the designer words it.
-
 export type InvitationItem = {
   id: string;
   memberId: string;
@@ -42,7 +39,7 @@ export type InvitationItem = {
   bounced: string | null;
   /** "Not sent Jan 1. Their link had run out.", or null. */
   notSent: string | null;
-  /** Not sent, but its email left HQ with a link in it. */
+  /** Not sent, but its email left the app with a link in it. */
   hasLink: boolean;
   /** "Goes out Jan 1" or, from that day on, "Due Jan 1", until its email goes. */
   goesOut: string | null;
@@ -107,7 +104,7 @@ export function InvitationsView({
   items: InvitationItem[];
   /** How many are due and haven't gone out yet. */
   due: number;
-  /** Whether HQ can send email now. */
+  /** Whether the app can send email now. */
   email: EmailState;
   statuses: { id: string; name: string }[];
   term: string | null;

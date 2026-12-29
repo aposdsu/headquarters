@@ -106,12 +106,12 @@ export default async function GroupEmailDetailPage({
             {sending && paused && (
               <Flash variant="attention" className="mt-3">
                 <p className="font-semibold">
-                  Gmail isn&apos;t taking more email from HQ for now.
+                  Gmail isn&apos;t taking more email from the app for now.
                 </p>
                 <p>
                   {nextTry
-                    ? `HQ tries again at ${nextTry}`
-                    : "HQ is trying again now"}
+                    ? `The app tries again at ${nextTry}`
+                    : "The app is trying again now"}
                   , and sends the other {left} once Gmail takes them. Nobody
                   gets a second copy.
                 </p>
@@ -120,7 +120,7 @@ export default async function GroupEmailDetailPage({
             {sending && !paused && email.cantSend && (
               <Flash variant="attention" className="mt-3">
                 <p className="font-semibold">
-                  HQ can&apos;t reach Gmail right now.
+                  The app can&apos;t reach Gmail right now.
                 </p>
                 <p>
                   It keeps trying and sends the rest once email works again.
@@ -199,8 +199,8 @@ export default async function GroupEmailDetailPage({
                 <MutedRow>
                   <span className={TYPE.small}>
                     {email.skipped.some((m) => m.reason === "no-email")
-                      ? "HQ didn't send to these members."
-                      : "Their email bounces, so HQ didn't send to them."}{" "}
+                      ? "The app didn't send to these members."
+                      : "Their email bounces, so the app didn't send to them."}{" "}
                     Once their address works, email them yourself.
                   </span>
                 </MutedRow>
@@ -232,9 +232,9 @@ export default async function GroupEmailDetailPage({
                 {gone > 0 && (
                   <MutedRow>
                     <span className={TYPE.small}>
-                      {/* Placeholder copy, not yet worded by the designer. */}
-                      {gone} more {gone === 1 ? "has" : "have"} left the
-                      chapter.
+                      {gone === 1
+                        ? "1 more was skipped, and has left the chapter since."
+                        : `${gone} more were skipped, and have left the chapter since.`}
                     </span>
                   </MutedRow>
                 )}

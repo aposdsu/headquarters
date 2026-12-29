@@ -1002,7 +1002,9 @@ test("Confirm Accept spot on a popover whose hold has since run out says the spo
       .where(eq(eventWaitlist.eventId, s.ev.id));
     await click(s.button("Accept spot"));
     await expect(
-      s.page.getByText("This spot isn't held for you anymore."),
+      s.page.getByText(
+        "This spot isn't held for you anymore. Reload the page to see where you stand.",
+      ),
     ).toBeVisible();
     expect((await s.mine()).signedUp).toBe(0);
     // The popover catches up with what HQ now knows.

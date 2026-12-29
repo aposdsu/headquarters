@@ -153,7 +153,7 @@
       var tabs = '<div class="bleed">' + U.tabs([{ t: 'Changes', n: nC, cur: tab === 'changes', act: 'rs:' + R2 + ':tab:changes' }, { t: 'Skipped', n: nS, cur: tab === 'skipped', act: 'rs:' + R2 + ':tab:skipped' }]) + '</div><div style="height:16px"></div>';
       var inner;
       if (tab === 'skipped') {
-        var left = [['Name, Full first name', 'Names are changed on each member’s profile.'], ['PNM class', 'It comes from when each member joined, so it isn’t changed here.'], ['Position', 'Positions aren’t member details. Change them in Groups and positions.'], ['Family, Bigs, Littles', 'Changed on the family tree.'], ['Last signed in, Two-step sign-in, Email bounces', 'The app keeps these itself.']].concat(st.noStatus ? [['Status', 'Needs Change a member’s status.']] : [], [['Shoe size', 'Not one of the app’s columns.']]);
+        var left = [['Name, Full first name', 'Names are changed on each member’s profile.'], ['PNM class', 'It comes from when each member joined, so it isn’t changed here.'], ['Position', 'Positions aren’t member details. Change them in Groups and positions.'], ['Family, Bigs, Littles', 'Changed on the family tree.'], ['Last signed in, Two-step sign-in, Email bounces', 'The app keeps these itself.']].concat(st.noStatus ? [['Status', 'Changing a status needs the permission to change a member’s status.']] : [], [['Shoe size', 'Not one of the app’s columns.']]);
         inner = U.box({ body: nS ? '<ul class="im-list" aria-label="Rows skipped">' + UP_SKIPPED.map(function (r) {
           return '<li class="row" style="display:block"><div class="im-top"><span class="row-title">' + esc(r[0]) + '</span>' + U.lbl('danger', r[1]) + '</div><div class="row-meta im-warn">' + esc(r[2]) + '</div></li>';
         }).join('') + '</ul>' : U.emptyRow('Nothing was skipped.') }) + '<div style="height:16px"></div>' +
@@ -477,7 +477,7 @@
       if (!p && rows.length) aside = U.btn('Download CSV', { icon: 'download', size: d ? 'sm' : 'md', act: 'toast:Downloaded members-2027-03-15.csv.' }) + U.btn('Edit table', { icon: 'pencil', size: d ? 'sm' : 'md', act: 'rsm:members:edit=1|sel=|selAll=false' });
     }
     var box = '<section class="box ot-box' + (nSel ? ' ot-sel' : '') + '"><div class="box-h"' + (nSel ? ' style="padding:0"' : '') + '>' + headH + (aside ? '<div class="aside">' + aside + '</div>' : '') + '</div>' + body + '</section>';
-    var flash = st.failed === true || st.failed === 'true' ? (!p ? U.flash('danger', '1 row wasn’t saved. Everything else was.', '<a href="#" data-act="rsm:members:failed=fixed">Grace Liu: enter an email address, like name@example.com.</a>') + '<div style="height:16px"></div>' : '') : '';
+    var flash = st.failed === true || st.failed === 'true' ? (!p ? U.flash('danger', '1 row wasn’t saved. Everything else was.', '<a href="#" data-act="rsm:members:failed=fixed">Grace Liu: Enter an email address, like name@example.com.</a>') + '<div style="height:16px"></div>' : '') : '';
     var pager = !rows.length ? '' : !p ? (flagged && nRows <= 25 ? '' : U.pager({ total: flagged ? nRows : OT_TOTAL })) : flagged ? '' : U.showMore({ shown: st.more ? Math.max(100, shownRows.length) : Math.min(50, OT_TOTAL), total: OT_TOTAL, act: 'rs:members:more:true' }); // rule B of How a list loads more
     // Members with no email can't sign in (Kingsley, 2026-12-17): a flash while any has none, linking to the No email filter.
     var nNo = OT === BASE.table ? 9 : OT.filter(function (r) { return !val(r, 'email'); }).length, noFlash = '';
@@ -668,8 +668,8 @@
     // st.going: due and not gone yet (DESIGN.md › Invitations tab › Going out): true | paused (Gmail takes no more) | stopped (HQ can't send) | before (their day hasn't come). st.goOne: one left
     if (st.going) list = [['lp', 'liam.patel@example.edu'], ['lr', 'lucia.romero@example.edu'], ['kt', 'kai.tanaka@example.edu']].map(function (g) { return { id: g[0], email: g[1], st: 'going', when: st.going === 'before' ? 'Goes out Jan 1' : 'Due Jan 1 · goes out by itself', sent: st.going === 'before' ? 'Goes out Jan 1' : 'Due Jan 1', exp: '—' }; }).slice(0, st.goOne ? 1 : 3);
     var one = st.goOne, NO_NEED = 'You don’t need to do anything, or resend ' + (one ? 'it.' : 'any.');
-    var goFlash = !st.going || st.going === 'before' ? '' : '<div style="height:16px"></div>' + (st.going === 'stopped' ? U.flash('attention', one ? '1 invitation hasn’t gone out yet.' : '412 invitations haven’t gone out yet.', 'HQ can’t send email right now. ' + (one ? 'The invitation goes out by itself once an admin fixes it. You don’t need to resend it.' : 'They go out by themselves once an admin fixes it. You don’t need to resend any.'))
-      : U.flash('info', one ? '1 invitation is still going out.' : '412 invitations are still going out.', (st.going === 'paused' ? 'Gmail isn’t taking more email from the app for now. The app sends the ' + (one ? 'invitation' : 'rest') + ' by itself, within a day or so. ' : one ? 'HQ sends it by itself. ' : 'HQ sends them by itself, a few at a time. ') + NO_NEED));
+    var goFlash = !st.going || st.going === 'before' ? '' : '<div style="height:16px"></div>' + (st.going === 'stopped' ? U.flash('attention', one ? '1 invitation hasn’t gone out yet.' : '412 invitations haven’t gone out yet.', 'The app can’t send email right now. ' + (one ? 'The invitation goes out by itself once an admin fixes it. You don’t need to resend it.' : 'They go out by themselves once an admin fixes it. You don’t need to resend any.'))
+      : U.flash('info', one ? '1 invitation is still going out.' : '412 invitations are still going out.', (st.going === 'paused' ? 'Gmail isn’t taking more email from the app for now. The app sends the ' + (one ? 'invitation' : 'rest') + ' by itself, within a day or so. ' : one ? 'The app sends it by itself. ' : 'The app sends them by itself, a few at a time. ') + NO_NEED));
     if (st.emptyShow) list = [];
     // The visible button is each state's quickest fix; the "…" holds the rest, for every invitation not accepted yet.
     var button = function (x) {
@@ -1017,9 +1017,9 @@
     }
     // st.mail, on any of the resets: 'stopped' (HQ can't send email) | 'paused' (Gmail takes no more for now). The reset still works.
     var ANYWAY = ' If someone else may be using the account, reset it anyway: it signs them out at once.';
-    var noMail = st.mail === 'stopped' ? '<div style="margin-top:16px">' + U.flash('attention', 'HQ can’t send email right now.', mm.first + ' can’t sign in until it’s working again. If no link comes then, Forgot password sends one.' + ANYWAY) + '</div>'
+    var noMail = st.mail === 'stopped' ? '<div style="margin-top:16px">' + U.flash('attention', 'The app can’t send email right now.', mm.first + ' can’t sign in until it’s working again. If no link comes then, Forgot password sends one.' + ANYWAY) + '</div>'
       : st.mail === 'paused' ? '<div style="margin-top:16px">' + U.flash('attention', 'Gmail isn’t taking more email from the app for now.', 'The link may not get through, and ' + mm.first + ' can’t sign in until one does. If none comes, Forgot password sends another.' + ANYWAY) + '</div>' : '';
-    var after = st.mail === 'stopped' ? name + ' can’t sign in until HQ can send email again.' : st.mail === 'paused' ? 'HQ will try to send ' + name + ' a link.' : name + ' was emailed a link.';
+    var after = st.mail === 'stopped' ? name + ' can’t sign in until the app can send email again.' : st.mail === 'paused' ? 'The app will try to send ' + name + ' a link.' : name + ' was emailed a link.';
     // They sign in with Google only: a reset disconnects it and emails a link to set a password.
     if (ov === 'reset-google') return modal(ctx, { title: 'Reset how ' + name + ' signs in?', body: '<p>They’re signed out on every device and Google sign-in is disconnected. HQ emails them a link to set a password. They can connect Google again afterwards, in Settings.</p>' + noMail,
       foot: foot(ctx, dangerBtn('Reset sign-in', 'rsx:profile:overlay::Sign-in reset. ' + after)) });

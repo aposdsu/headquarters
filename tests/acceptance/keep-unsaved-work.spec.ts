@@ -548,7 +548,7 @@ test("Confirm agreeing to remove answers on a task deleted meanwhile closes the 
 
 // ---- A store item --------------------------------------------------------------
 
-const PHOTO_REFUSED = "Upload the photo again.";
+const PHOTO_REFUSED = "The photo didn't upload. Choose it again.";
 const description = (page: Page) => field(page, "Description (Optional)");
 
 async function storeItem() {

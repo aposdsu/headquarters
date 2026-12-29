@@ -13,7 +13,7 @@ import {
   type Reason,
 } from "@/lib/messages/report-reasons";
 import type { ChatView, MessageView } from "@/lib/messages/shapes";
-import { cn } from "@/lib/utils";
+import { cn, failedText } from "@/lib/utils";
 import { BlockQuestion } from "../blocking/question";
 import { useBlocked } from "../blocking/use-blocked";
 import { useMessages, useModel } from "../context";
@@ -112,6 +112,7 @@ function ReportForm({ chat, message }: About) {
       return;
     }
     keep(model, { sending: true });
+    let failure: unknown;
     const sent = await service
       ?.report({
         id,
@@ -121,10 +122,13 @@ function ReportForm({ chat, message }: About) {
         note,
         seenEdits,
       })
-      .catch(() => false);
+      .catch((error: unknown) => {
+        failure = error;
+        return false;
+      });
     keep(model, { sending: false });
     if (!sent) {
-      toast.error("Couldn't send the report. Try again.");
+      toast.error(failedText(failure, "Couldn't send the report."));
       return;
     }
     if (message)
@@ -154,9 +158,8 @@ function ReportForm({ chat, message }: About) {
         <p className="font-semibold">{name ?? chat.name ?? "This group"}</p>
         <p className="whitespace-pre-wrap">
           {message
-            ? // Placeholder copy for a removed one, not yet worded by the designer.
-              message.gone
-              ? `This message was ${message.gone}. HQ can still send it with your report.`
+            ? message.gone
+              ? `This message was ${message.gone}. It can still be sent with your report.`
               : message.text || says(message)
             : chat.description}
         </p>

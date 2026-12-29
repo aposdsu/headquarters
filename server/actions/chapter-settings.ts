@@ -207,8 +207,7 @@ export async function replaceChapterLogo(
     .for("update");
   let key: string | null = null;
   if (file !== null) {
-    // Placeholder copy, not yet worded by the designer.
-    const retry = "Upload the logo again.";
+    const retry = "The logo didn't upload correctly. Upload it again.";
     if (!file) throw new InvalidInput("fileId", retry);
     const size =
       file.contentType === "image/png"

@@ -545,7 +545,7 @@ export const importPeople = defineAction({
       .min(1)
       .max(MAX_IMPORT_ROWS),
     // The account type for plain rows.
-    accountTypeId: z.uuid("Choose their account type.").optional(),
+    accountTypeId: z.uuid("Choose a status.").optional(),
     kinds: kindsShape.optional(),
   }),
   permission: "invite-and-import-members",
@@ -620,7 +620,7 @@ export const importPeople = defineAction({
     if (!term) {
       throw new InvalidInput(
         "accountTypeId",
-        "Set up this term before adding members.",
+        "Add a term first, in Settings › Terms.",
       );
     }
     const typeOf = (p: { apoonline: ExportPerson | null }) => {
@@ -628,7 +628,7 @@ export const importPeople = defineAction({
         ? input.kinds?.[p.apoonline.kind]
         : input.accountTypeId;
       if (!id) {
-        throw new InvalidInput("accountTypeId", "Choose their account type.");
+        throw new InvalidInput("accountTypeId", "Choose a status.");
       }
       return id;
     };
@@ -849,7 +849,9 @@ async function exportReader(db: Database) {
       const dropped: string[] = [];
       const keep = <T>(label: string, raw: string, value: T | null) => {
         if (raw && value === null) {
-          dropped.push(`${label} “${raw}” wasn't imported.`);
+          dropped.push(
+            `${label} “${raw}” can't be used, so it wasn't imported.`,
+          );
         }
         return value;
       };
