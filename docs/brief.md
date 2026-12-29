@@ -199,6 +199,10 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 - 2026-12-29: Client decision: there's no graduation order and no "Graduate…" action. The Membership Vice President changes statuses on the Membership page, one member at a time with "Edit table" or many at once with "Edit…". Former members are those whose status is Alumni, and Potential New Members are those whose status is called that.
 - 2026-12-29: Kingsley's decision: the executive board is small, each of its positions can lead one or more groups, such as a committee, and a chair is a specialist inside a committee, not an officer. So each group gets a "Led by" setting, a position on the executive board, and Groups and positions is shown as a tree: the board, the groups each of its positions leads, and the positions in those. Whoever holds the leading position is part of the group without a second position in it. Groups still don't sit inside other groups.
 - 2026-12-29: Kingsley's request (#67): a phone number takes one form, `+1 (555) 555-5555`, wherever it's typed, saved or shown, and one that can't be read, such as `555-0134`, is refused when it's saved.
+- 2026-12-29: Kingsley's decision: groups and positions are one page. The list opens in place, and choosing a group or position shows its details beside it (on phones, on a page of its own), with one Holders list that runs from next term back through every past term. It replaces the tree above, the separate group and position pages, and the page that assigned every position at once.
+- 2026-12-29: Kingsley's decision: a position keeps its history when its name or group changes. Each past term keeps the name and group it had, and whether its holders were officers. Renaming can also change past terms, for a spelling mistake.
+- 2026-12-29: Kingsley's decision: a position can be disabled and enabled again later, with its history. Only a position nobody has held can be deleted.
+- 2026-12-29: Kingsley's decision: who held each position in past terms comes in by import, from the chapter's own records. It changes "Only the member list comes across". Past credit and events still don't come across.
 
 ## Assumptions
 
@@ -310,9 +314,12 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Deleting an account, a permission given to the exec board by default. It removes personal details and keeps the name in the chapter's history.
 
 ### 3. Groups, positions and permissions
-- Groups such as the exec board or committees, with positions inside them. Several people can hold the same position. Positions are assigned per term, one position at a time or all on one page. Admins see a warning about positions with nobody in them this term (client decisions, 2026-12-06). The position picker lists only people already in HQ, current members before alumni, and never invites someone new (Kingsley's decision, 2026-12-09, replacing inviting from that page).
+- Groups such as the exec board or committees, with positions inside them. Several people can hold the same position. Positions are assigned per term, on the same page that lists them. Admins see a warning about positions with nobody in them this term (client decisions, 2026-12-06). The position picker lists only people already in HQ, current members before alumni, and never invites someone new (Kingsley's decision, 2026-12-09, replacing inviting from that page). For a past term it lists everyone on the member list, with or without an account.
 - A group can be led by one position on the executive board ("Led by"), and one position can lead several groups. Whoever holds that position is part of the group for as long as they have the position's permissions: they get its calendar, tasks, announcements, chat, group email, shared files and roles, and count as the committee's chair for its budget. When the position changes hands, so does the group. Leading a group never makes anyone an officer. Changing a leader shows who starts and stops being part of the group first, and applies from the current term on (Kingsley's decision, 2026-12-29).
-- Groups and positions is shown as a tree: the executive board first, under each of its positions the groups it leads, and under those their positions with this term's holders. Groups nobody leads come after. Groups don't sit inside other groups (Kingsley's decision, 2026-12-29).
+- Groups and positions is one page: the executive board first, then the chapter's other groups, each opening in place to show its positions and who holds them. Choosing a group or a position shows its details beside the list. Groups don't sit inside other groups (Kingsley's decision, 2026-12-29).
+- A position's holders are one list, from next term back through every past term, and past holders can be added and corrected there. Each past term keeps the position's name and group at the time, and whether its holders were officers (Kingsley's decision, 2026-12-29).
+- A position can be disabled, which takes away what it gave and keeps its history, and enabled again later. Disabling says who loses what first. Only a position nobody has held can be deleted (Kingsley's decision, 2026-12-29).
+- Who held each position in past terms is imported from the chapter's records, with a preview before anything is saved. It changes nobody's permissions and sends nothing (Kingsley's decision, 2026-12-29).
 - Whether a member's profile keeps a position they were taken off while the term ran is a chapter setting that starts on (client decision, 2026-12-23).
 - A position can be moved to another group, such as the Historian moving under Fellowship, keeping its holders, without deleting it and making it again (Kingsley's decision, 2026-12-09). The move applies from the current term onward; past terms keep the old group, so who was an officer then doesn't change.
 - Roles (named sets of permissions), given to a group, a position, an account type or one person, for a term.
@@ -618,7 +625,7 @@ No third-party skills are needed. There's no stack pack for Next.js, so the tech
 - Courses and a job board.
 - A builder for the chapter's public website.
 - Anything that exists only for regions or the national organization.
-- Moving past credit, events or history from APOonline. Only the member list comes across.
+- Moving past credit or events from APOonline. The member list and who held each position in past terms come across (changed on 2026-12-29).
 
 ## Decisions
 

@@ -40,6 +40,7 @@ import {
 import type { WhoState } from "../lib/whos-done.ts";
 import { can, type Access } from "./permissions/check.ts";
 import { loadPositionNames } from "./position-names.ts";
+import { positionsThen } from "./position-terms.ts";
 import {
   readOptions,
   type Answers,
@@ -390,7 +391,7 @@ export async function taskFrom(
     async () => loadMemberNames(db, [creator]),
     async () =>
       db
-        .select({ name: positions.name })
+        .select({ id: positions.id })
         .from(positionHolders)
         .innerJoin(positions, eq(positions.id, positionHolders.positionId))
         .where(
@@ -405,7 +406,9 @@ export async function taskFrom(
   ]);
   const name = names.get(creator)?.name;
   if (!name) return null;
-  return held ? `${name}, ${held.name}` : name;
+  if (!held) return name;
+  const then = await positionsThen(db, [held.id]);
+  return `${name}, ${then(held.id, task.termId).name}`;
 }
 
 /**

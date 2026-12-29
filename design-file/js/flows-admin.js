@@ -167,44 +167,51 @@
 
     /* ---------- Groups, positions and permissions ---------- */
     { page: 'Chapter and system admin', id: 'adm-groups', title: 'Groups and the executive board', who: ['Admin', 'Officer with “manage groups and positions”'], ref: 'Groups, positions and permissions › Groups and positions',
-      intro: 'Holders of the executive board’s positions this term are officers. Only one group is the executive board, groups don’t nest, and HQ never reads anything into a name.',
+      intro: 'One page: the list, and the details of whichever group or position is chosen. Holders of the executive board’s positions this term are officers.',
       lanes: [
         { label: 'Adding a group', steps: [
-          st('groups', {}, 'Groups and positions', 'Holders shown for Spring 2027.', 'Taps <b>New group</b>', 'New group', D),
-          st('groups', { overlay: 'group-form' }, 'New group', 'A name, whether it’s the executive board, and who leads it.', 'Names it Alumni Relations Committee, taps <b>Create group</b>', 'Create group', D),
-          st('groups', { added: true, toast: U.toast('Created Alumni Relations Committee.') }, 'Created', 'The new group is under Groups nobody leads, with no positions yet.', null, null, D)] },
-        { label: 'A committee’s page', steps: [st('group', { id: 'service' }, 'A committee', 'Who leads it, then “Its positions don’t make anyone an officer.”', null, null, d('gs'))] },
-        { label: 'Adding a position', steps: [
-          st('group', { id: 'exec' }, 'The executive board', 'No Delete group while it’s marked.', 'Taps <b>New position</b>', 'New position', D),
-          st('group', { id: 'exec', overlay: 'new-position' }, 'New position', 'One field: Name.', 'Taps <b>Add position</b>', 'Add position', end(D, 'The new position’s page opens.'))] },
-        { label: 'Another group becomes the executive board', from: 'gs', act: 'Taps <b>Edit group</b>', steps: [
-          st('group', { id: 'service', overlay: 'edit', execOn: true }, 'Ticks “This is the executive board”', null, 'Taps <b>Save changes</b>', 'Save changes', D),
-          st('group', { id: 'service', overlay: 'exec' }, 'Who’s affected', '8 people stop being officers and 4 become officers.', 'Taps <b>Make it the executive board</b>', 'Make it the executive board', D)] },
-        { label: 'Deleting a committee', from: 'gs', act: 'Taps <b>Delete group…</b>', steps: [st('group', { id: 'service', overlay: 'delete' }, 'Delete Service Committee?', 'Its positions go with it. Past terms’ records keep them.', 'Taps <b>Delete group</b>', 'Delete group', DL)] },
-        { label: 'No executive board marked', steps: [st('groups', { noExec: true }, 'Nobody is an officer yet', 'The flash opens the first group’s form.', 'Taps <b>Choose a group</b>', 'Choose a group', D)] },
-        { label: 'No groups yet', steps: [st('groups', { empty: true }, 'No groups yet', null, 'Taps <b>New group</b>', 'New group', D), st('groups', { empty: true, overlay: 'group-form' }, 'New group', null, null, null, D)] },
+          st('groups', {}, 'Groups and positions', 'Spring 2027’s holders.', 'Taps <b>New group</b>', 'New group', D),
+          st('groups', { dlg: { k: 'newgrp' } }, 'New group', 'A name, who leads it, and whether it’s the executive board.', 'Names it, taps <b>Create</b>', 'Create', D)] },
+        { label: 'A group’s details', steps: [st('groups', { at: 'service', chat: true }, 'Service Team', 'Who leads it, its chat, and its buttons.', null, null, d('gs'))] },
+        { label: 'Adding a position', from: 'gs', act: 'Taps <b>New position</b>', steps: [
+          st('groups', { at: 'service', dlg: { k: 'newpos' } }, 'New position', 'One field: Name.', 'Taps <b>Add</b>', 'Add', end(D, 'Its details open, with the cursor in Add member.'))] },
+        { label: 'Changing who leads it', from: 'gs', act: 'Taps <b>Edit</b>', steps: [
+          st('groups', { at: 'service', dlg: { k: 'edit' } }, 'Edit group', null, 'Chooses another position, taps <b>Save</b>', 'Save', D),
+          st('groups', { at: 'service', dlg: { k: 'lead', on: ['Hannah Park'], off: ['Priya Raman'] } }, 'Who gets and loses what', null, 'Taps <b>Save</b>', 'Save', D)] },
+        { label: 'Another group becomes the executive board', from: 'gs', act: 'Ticks <b>Executive board</b> in Edit', steps: [
+          st('groups', { at: 'service', dlg: { k: 'exec' } }, 'Who’s affected', null, 'Taps <b>Save</b>', 'Save', DL)] },
+        { label: 'Deleting a group', from: 'gs', act: 'Taps <b>Delete group</b>', steps: [st('groups', { at: 'service', dlg: { k: 'delg' } }, 'Delete Service Team?', 'Positions someone has held are disabled, and keep their history.', 'Taps <b>Delete</b>', 'Delete', DL)] },
+        { label: 'No executive board', steps: [st('groups', { noExec: true, at: 'service' }, 'Nobody is an officer', 'The banner opens a group’s form.', 'Taps <b>Choose a group</b>', 'Choose a group', D)] },
+        { label: 'No groups', steps: [st('groups', { empty: true }, 'No groups', null, 'Taps <b>New group</b>', 'New group', D)] },
         { label: 'The page didn’t load', steps: [st('groups', { failed: true }, 'Failed to load', null, 'Taps <b>Try again</b>', 'Try again', D), st('groups', { loading: true }, 'Loading', null, null, null, D), st('groups', {}, 'Loaded', null, null, null, D)] }
       ] },
-    { page: 'Chapter and system admin', id: 'adm-position', title: 'A position: holders, account and overrides', who: ['Admin'], ref: 'Groups, positions and permissions › A position’s page',
-      intro: 'A position’s page holds this term’s and next term’s holders, the hand-over, the position’s shared Google account and what the position can do. Nothing waits for approval.',
+    { page: 'Chapter and system admin', id: 'adm-position', title: 'A position: holders, history, account and permissions', who: ['Admin', 'Officer with “manage groups and positions”'], ref: 'Groups, positions and permissions › Groups and positions',
+      intro: 'A position’s details hold everyone who has held it, next term first, then its account and permissions.',
       lanes: [
-        { label: 'Opening a position', steps: [
-          st('groups', {}, 'Groups and positions', null, 'Taps <b>Executive Board</b>', 'Executive Board', D),
-          st('group', { id: 'exec' }, 'Executive Board', null, 'Taps <b>Treasurer</b>', 'Treasurer', D),
-          st('position', {}, 'Treasurer', 'Holders both terms, the hand-over, the account, roles and overrides.', null, null, d('po'))] },
-        { label: 'Removing a holder', from: 'po', act: 'Taps the x by Maya Chen', steps: [st('position', { overlay: 'remove-holder' }, 'Remove Maya Chen from Treasurer?', 'What she loses now, and that her profile no longer shows it.', 'Taps <b>Remove</b>', 'Remove', DL)] },
-        { label: 'Changing the position account', from: 'po', act: 'Taps <b>Change</b>', steps: [
-          st('position', { overlay: 'account' }, 'Position account', 'An address in the chapter’s Google Workspace.', 'Types a Gmail address, taps <b>Save</b>', 'Save', D),
-          st('position', { overlay: 'account-err' }, 'Outside the Workspace', '“Use an @aposdsu.org address.”', null, null, D)] },
-        { label: 'Adding an override', from: 'po', act: 'Taps <b>Add an override</b>', steps: [
-          st('position', { overlay: 'override' }, 'Add an override', 'A permission, and whether it adds or takes away.', 'Chooses both', null, d('ov')),
-          st('position', { overlay: 'override-chosen' }, 'Both chosen', 'Says what changes for the position’s holders.', 'Taps <b>Add override</b>', 'Add override', D)] },
-        { label: 'Nothing chosen', from: 'ov', act: 'Taps <b>Add override</b>', steps: [st('position', { overlay: 'override-err' }, 'Refused', '“Choose a permission.” “Choose whether it adds or takes away.”', null, null, D)] },
-        { label: 'The override would leave nobody to change permissions', from: 'po', act: 'Takes away <b>Change permissions</b>', steps: [st('position', { overlay: 'override-last' }, 'Refused', '“Make someone else an admin first.”', null, null, D)] },
-        { label: 'Deleting the position', from: 'po', act: 'Taps <b>Delete position…</b>', steps: [st('position', { overlay: 'delete' }, 'Delete Treasurer?', 'Lists its holders, grants and overrides.', 'Taps <b>Delete position</b>', 'Delete position', DL)] },
-        { label: 'No one next term, no account', steps: [st('position', { next: 'none', account: 'none', overrides: 'none' }, 'Empty boxes', null, 'Taps <b>Set an account</b>', 'Set an account', D)] },
-        { label: 'Next term isn’t set up yet', steps: [st('position', { next: 'noterm', handover: 'none' }, 'No Fall 2027', null, 'Taps <b>Add it in Settings, under Terms</b>', 'Add it in Settings', D), st('ch-terms', {}, 'Terms', null, null, null, D)] },
-        { label: 'Transitions switched off', steps: [st('position', { transitions: 'off' }, 'No hand-over', 'Next term’s holders start on Aug 24; this term’s keep theirs until May 14.', null, null, D)] }
+        { label: 'Assigning every position not assigned', steps: [
+          st('groups', {}, 'Groups and positions', 'The banner counts what’s not assigned.', 'Taps <b>Assign</b>', 'Assign', D),
+          st('groups', { fill: 'now', q: { now: 'an' }, act: 0 }, 'The first one', 'The cursor is in Add member.', 'Types, presses Enter to add, then Enter for the next position', null, D),
+          st('groups', { fill: 'next' }, 'Assign Fall 2027', 'The same, with the list showing next term.', null, null, D)] },
+        { label: 'Removing a holder', steps: [
+          st('groups', { at: 'Treasurer' }, 'Treasurer', null, 'Taps the x by Maya Chen', null, d('po')),
+          st('groups', { at: 'Treasurer', dlg: { k: 'rm', n: 'Maya Chen' } }, 'The executive board asks first', 'Any other position saves at once, with Undo.', 'Taps <b>Remove</b>', 'Remove', DL)] },
+        { label: 'Correcting a past term', from: 'po', act: 'Opens another position', steps: [
+          st('groups', { at: 'Leadership Chair' }, 'Leadership Chair', 'Each stretch says the name and group it had.', 'Taps a past term', null, D),
+          st('groups', { at: 'Leadership Chair', term: 't6' }, 'The term opens in place', null, 'Taps <b>Edit</b>', 'Edit', D),
+          st('groups', { at: 'Leadership Chair', term: 't6', dlg: { k: 'was', t: 't6' } }, 'Its name, group and officers', null, 'Taps <b>Save</b>', 'Save', D)] },
+        { label: 'Renaming', from: 'po', act: 'Taps <b>Rename</b>', steps: [st('groups', { at: 'Leadership Chair', dlg: { k: 'rename' } }, 'Rename position', 'Past terms keep the old name unless the box is ticked.', 'Taps <b>Save</b>', 'Save', D)] },
+        { label: 'Moving', from: 'po', act: 'Taps <b>Move</b>', steps: [
+          st('groups', { at: 'Service Vice President', dlg: { k: 'move' } }, 'Move', null, 'Chooses a group, taps <b>Move</b>', 'Move', D),
+          st('groups', { at: 'Service Vice President', dlg: { k: 'move', to: 'Fellowship Team', ask: 1 } }, 'Off the executive board asks first', null, 'Taps <b>Move</b>', 'Move', D)] },
+        { label: 'Disabling', from: 'po', act: 'Taps <b>Disable</b>', steps: [st('groups', { at: 'Treasurer', dlg: { k: 'disable' } }, 'Disable Treasurer?', 'Who loses what. With nobody in it, it’s done at once.', 'Taps <b>Disable</b>', 'Disable', DL)] },
+        { label: 'Enabling', steps: [st('groups', { at: 'Equity and Inclusion Chair' }, 'A disabled position', 'Under “1 disabled” in its group.', 'Taps <b>Enable</b>', 'Enable', D)] },
+        { label: 'The position account', from: 'po', act: 'Taps <b>Change</b>', steps: [
+          st('groups', { at: 'Treasurer', dlg: { k: 'acct' } }, 'Position account', null, 'Types a Gmail address, taps <b>Save</b>', 'Save', D),
+          st('groups', { at: 'Treasurer', dlg: { k: 'acct', err: 1 } }, 'Outside the Workspace', '“Use an @aposdsu.org address.”', null, null, D)] },
+        { label: 'One permission', from: 'po', act: 'Taps <b>Edit</b> in Permissions', steps: [
+          st('groups', { at: 'Treasurer', dlg: { k: 'perm' } }, 'Edit permissions', 'A permission, and whether it’s added or removed.', 'Taps <b>Save</b>', 'Save', D),
+          st('groups', { at: 'President', dlg: { k: 'perm', v: 'Change permissions', c: 'Remove', refused: 'Diego Flores' } }, 'Refused when nobody else could change permissions', null, null, null, D)] },
+        { label: 'No next term yet', steps: [st('groups', { at: 'Treasurer', noNext: true }, 'Add next term', 'In the Holders box’s header.', null, null, D)] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-handover', title: 'Handing a position over to next term', who: ['Incoming holder', 'Outgoing holder', 'Admin'], ref: 'Groups, positions and permissions › The hand-over task',
       intro: 'Adding next term’s holders puts a hand-over task on both terms’ holders’ lists. The incoming holder takes over the position account first; when both sides tick it off, the permissions move.',
@@ -216,7 +223,7 @@
         { label: 'The outgoing holder ticks first', steps: [st('handover', { who: 'outgoing', mine: true }, 'Waiting', '“You ticked it off. Waiting for Grace Liu.”', null, null, M)] },
         { label: 'A position with no account', steps: [st('handover', { who: 'incoming', noAccount: true }, 'No account steps', 'Only the tick-off box.', 'Taps <b>Complete my part</b>', 'Complete my part', M)] },
         { label: 'An admin completes it for them', steps: [
-          st('position', {}, 'Treasurer', 'The hand-over box: In progress.', 'Taps <b>Open the hand-over task</b>', 'Open the hand-over task', at(D, 380)),
+          st('groups', { at: 'Treasurer' }, 'Treasurer', 'Hand-over, under Fall 2027: In progress.', 'Taps <b>Open</b>', 'Open', D),
           st('handover', { who: 'admin' }, 'The task, for an admin', null, 'Taps <b>Complete it for them</b>', 'Complete it for them', D),
           st('handover', { who: 'admin', overlay: 'complete' }, 'Complete the hand-over without Maya Chen?', 'Warns when the account steps aren’t done. Recorded in the audit log.', 'Taps <b>Complete hand-over</b>', 'Complete hand-over', D),
           st('handover', { who: 'incoming', done: true }, 'Done', null, null, null, D)] },

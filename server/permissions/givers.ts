@@ -13,7 +13,7 @@ import { timeZoneSummary } from "../../lib/time-zones.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
-import { groupsLed } from "../group-members.ts";
+import { groupIn, groupsLed } from "../group-members.ts";
 import {
   accountTypes,
   groups,
@@ -123,6 +123,7 @@ export async function permissionGivings(
       from ${positionHolders}
       join ${positions} on ${positions.id} = ${positionHolders.positionId}
         and ${positions.deletedAt} is null
+        and not ${positionHolders.recordOnly}
       where exists (
         select 1 from ${positionOverrides}
         where ${positionOverrides.positionId} = ${positions.id}
@@ -130,7 +131,8 @@ export async function permissionGivings(
       ) or exists (
         select 1 from giving
         where (giving.position_id = ${positions.id}
-            or giving.group_id = ${positions.groupId})
+            or giving.group_id = case when ${isOpen(heldIn)}
+              then ${positions.groupId} else ${groupIn(heldIn)} end)
           and ${givenFor(heldIn)}
       )
       union all
@@ -140,6 +142,7 @@ export async function permissionGivings(
       from ${positionHolders}
       join ${positions} on ${positions.id} = ${positionHolders.positionId}
         and ${positions.deletedAt} is null
+        and not ${positionHolders.recordOnly}
       join ${terms} on ${terms.id} = ${heldIn}
       cross join lateral unnest(${groupsLed(
         // An open term has whoever leads now, the one the next start copies too.
