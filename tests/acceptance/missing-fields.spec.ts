@@ -95,7 +95,7 @@ test("Confirm an officer with View reports and Edit member details has a Profile
   await expect(bouncesBox(page)).toBeVisible();
 });
 
-test("Confirm without Edit member details there is no Profiles tab or box, and the tab's address says you don't have permission", async ({
+test("Confirm without Edit member details there is no Profiles tab or box, and the tab's address says you don't have access", async ({
   context,
   page,
 }) => {

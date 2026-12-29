@@ -55,6 +55,7 @@ import {
   shot,
 } from "./shell-helpers";
 import { optionTexts } from "./select-helpers";
+import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 
 // The officer table: the Members tab of Membership, where officers change
 // member records one at a time or many at once. What the menu's Membership
@@ -166,7 +167,7 @@ test("Confirm an officer who can only remove members sees the table without Edit
   const res = await page.goto(TABLE);
   const refused =
     [403, 404].includes(res?.status() ?? 0) ||
-    /not found|don.t have permission|no permission/i.test(await bodyText(page));
+    REFUSED_OR_NOT_FOUND.test(await bodyText(page));
   expect(refused, `${TABLE} refuses this member`).toBe(true);
   await expect(main(page).getByRole("table")).toHaveCount(0);
 });

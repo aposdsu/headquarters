@@ -42,6 +42,7 @@ import {
   withoutJavaScript,
 } from "./forms-without-javascript-helpers";
 import { expectGonePage, expectOnlyTitle } from "./title-helpers";
+import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 
 // Check-in, screens: the event form's two check-in fields, /events/{id}/check-in
 // (the organiser's screen), the member's "Check in" sheet on the event page and
@@ -415,7 +416,7 @@ test("Confirm a member who is not the organiser or a chair has no Open check-in 
     const text = (await m.page.locator("body").innerText()).toLowerCase();
     expect(
       [403, 404].includes(res?.status() ?? 0) ||
-        /not found|don.t have permission|no permission/.test(text),
+        REFUSED_OR_NOT_FOUND.test(text),
     ).toBe(true);
     await expect(m.page.getByRole("img", { name: "QR code" })).toHaveCount(0);
   } finally {

@@ -13,6 +13,7 @@ import { test, expect } from "../support/test";
 import { SEEDED, click, control, needsDatabase, shot } from "./shell-helpers";
 import { textContrast } from "./contrast-helpers";
 import { makeAccountType, makeMember, THIS_TERM } from "./roster-helpers";
+import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 
 // Requirements, screens: /requirements (the list), /requirements/new
 // and /requirements/{id}/edit (the form). The server rules, the duration parsing, the
@@ -86,8 +87,7 @@ async function expectRefused(page: Page, path: string) {
   const res = await page.goto(path);
   const text = (await page.locator("body").innerText()).toLowerCase();
   const refused =
-    [403, 404].includes(res?.status() ?? 0) ||
-    /not found|don.t have permission|no permission/.test(text);
+    [403, 404].includes(res?.status() ?? 0) || REFUSED_OR_NOT_FOUND.test(text);
   expect(refused, `${path} refuses this member`).toBe(true);
   await expect(page.getByLabel("Name", { exact: true })).toHaveCount(0);
 }

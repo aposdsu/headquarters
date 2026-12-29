@@ -53,6 +53,7 @@ import {
 } from "./invitations-helpers";
 import { sidewaysScroll } from "./layout-helpers";
 import { expectUnderlined } from "./link-underline-helpers";
+import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 
 // Inviting one person and the invitation list, screens: the invite dialog, the
 // toasts, the list with each invitation's state and sent date, "Fix email" on
@@ -72,8 +73,7 @@ async function expectRefused(page: Page, path: string) {
   const res = await page.goto(path);
   const text = (await bodyText(page)).toLowerCase();
   const refused =
-    [403, 404].includes(res?.status() ?? 0) ||
-    /not found|don.t have permission|no permission/.test(text);
+    [403, 404].includes(res?.status() ?? 0) || REFUSED_OR_NOT_FOUND.test(text);
   expect(refused, `${path} refuses this member`).toBe(true);
   await expect(
     page.getByRole("button", { name: "Invite someone" }),

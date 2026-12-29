@@ -23,6 +23,7 @@ import { holdChapterSettings } from "./chapter-settings-helpers";
 import { LAST_TERM, THIS_TERM, main, makeMember, tag } from "./roster-helpers";
 import { seededTerms } from "./seeded-terms-helpers";
 import { expectUnderlined } from "./link-underline-helpers";
+import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 
 // Groups, positions and the executive board, screens. Making a group, adding
 // positions, assigning holders on Assign positions, the empty-positions
@@ -464,8 +465,7 @@ test("Confirm Groups and positions is in the Officer group of the menu for someo
   const res = await page.goto("/groups");
   const text = (await page.locator("body").innerText()).toLowerCase();
   const refused =
-    [403, 404].includes(res?.status() ?? 0) ||
-    /not found|don.t have permission|no permission/.test(text);
+    [403, 404].includes(res?.status() ?? 0) || REFUSED_OR_NOT_FOUND.test(text);
   expect(refused, "/groups refuses this member").toBe(true);
   await expect(page.getByRole("button", { name: "New group" })).toHaveCount(0);
 });

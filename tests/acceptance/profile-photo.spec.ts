@@ -20,6 +20,7 @@ import {
   makeOfficer,
   tag,
 } from "./roster-helpers";
+import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 
 // Profile photos, screens: choosing a photo on Edit profile, cropping it in a
 // circle, saving the 512 and 128 pixel copies, and removing the photo. What the
@@ -602,8 +603,7 @@ test("Confirm another member can't open someone else's Edit profile to change th
   const res = await page.goto(editPath(lex.id));
   const text = (await bodyText(page)).toLowerCase();
   expect(
-    [403, 404].includes(res?.status() ?? 0) ||
-      /not found|don.t have permission|no permission/.test(text),
+    [403, 404].includes(res?.status() ?? 0) || REFUSED_OR_NOT_FOUND.test(text),
   ).toBe(true);
   await expect(page.getByRole("button", { name: "Add photo" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Change photo" })).toHaveCount(

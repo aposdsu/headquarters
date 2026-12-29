@@ -26,6 +26,7 @@ import {
   openMenu,
   shot,
 } from "./shell-helpers";
+import { REFUSED_PAGE } from "./refused-page";
 
 // The setup checklist's screens: /setup, its "Executive board and Treasurer"
 // form at /setup/leaders, and the box on an admin's home page. When each step
@@ -432,7 +433,7 @@ test("Confirm someone who isn't an admin sees no setup box and no permission for
       for (const path of ["/setup", "/setup/leaders"]) {
         await page.goto(path);
         await expect(
-          page.getByText(/don.t have permission/i).first(),
+          page.getByText(REFUSED_PAGE).first(),
           `${path} refuses ${email}`,
         ).toBeVisible();
         await expect(finishButton(page)).toHaveCount(0);
