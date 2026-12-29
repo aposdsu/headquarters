@@ -56,7 +56,14 @@ import {
   tag,
   THIS_TERM,
 } from "./roster-helpers";
-import { SEEDED, click, control, needsDatabase, shot } from "./shell-helpers";
+import {
+  SEEDED,
+  click,
+  control,
+  isPhone,
+  needsDatabase,
+  shot,
+} from "./shell-helpers";
 import { seedFile } from "./stored-files-helpers";
 import {
   byId,
@@ -643,10 +650,21 @@ test("Confirm a deleted account's name is plain text on the attendance report, t
 
     // Narrowed to what that officer did: the deletion and the entry above.
     await audit.page.goto(`/admin/audit?person=${eraser}`);
-    await expect(named(audit.page, "Deleted a member's account")).toBeVisible();
+    // The row says Deleted, with the record's name as plain text; the link
+    // to a record is only in the entry.
+    const entryRow = (name: string) =>
+      main(audit.page)
+        .getByRole(isPhone(audit.page) ? "listitem" : "row")
+        .filter({ hasText: name })
+        .first();
+    await expect(entryRow(goesName)).toContainText("Deleted");
     await expect(named(audit.page, goesName)).toBeVisible();
-    await expect(profileLinks(audit.page, stays.id).first()).toBeVisible();
     await expect(profileLinks(audit.page, goes.id)).toHaveCount(0);
+    await click(entryRow(goesName));
+    await expect(profileLinks(audit.page, goes.id)).toHaveCount(0);
+    await audit.page.keyboard.press("Escape");
+    await click(entryRow(staysName));
+    await expect(profileLinks(audit.page, stays.id).first()).toBeVisible();
     await shot(audit.page, testInfo, "deleted-name-in-audit-log");
 
     // One account each, so the member still here is the comparison.
