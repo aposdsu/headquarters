@@ -581,7 +581,7 @@ export const importPeople = defineAction({
     if (changed) {
       throw new InvalidInput(
         "changed",
-        "The members in the app changed since the preview.",
+        "The members in the app changed since the preview. Nothing was imported.",
       );
     }
     const people = rows.flatMap((row, i) =>
@@ -849,7 +849,7 @@ async function exportReader(db: Database) {
       const dropped: string[] = [];
       const keep = <T>(label: string, raw: string, value: T | null) => {
         if (raw && value === null) {
-          dropped.push(`${label} “${raw}” can't be used, so it wasn't brought across.`);
+          dropped.push(`${label} “${raw}” can't be used, so it wasn't imported.`);
         }
         return value;
       };
@@ -890,7 +890,7 @@ async function exportReader(db: Database) {
         if (!raw || !field) continue;
         if (key === "graduation-class" && !terms.has(squash(raw))) {
           dropped.push(
-            `Graduation class “${raw}” isn't one of the chapter's terms, so it wasn't brought across.`,
+            `Graduation class “${raw}” isn't one of the chapter's terms, so it wasn't imported.`,
           );
           continue;
         }

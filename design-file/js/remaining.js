@@ -205,7 +205,7 @@
     }
     var flash = m === 'loop' ? U.flash('danger', 'Section 3 can’t go back to section 1. Choose a later section or Submit form.')
       : m === 'answered' ? U.flash('attention', '12 members have sent answers.', 'Removing a question, or changing its type, removes their answers to it, files included.') : '';
-    var del = qs.some(function (q) { return q.type === 'File upload'; }) ? '<div class="form-section"><h2 class="t-section">When uploaded files are deleted</h2><div class="radios">' + U.radio(true, 'After they’re approved', 'The record of who sent what, and when, stays.') + U.radio(false, 'When the task closes') + '</div></div>' : '';
+    var del = qs.some(function (q) { return q.type === 'File upload'; }) ? '<div class="form-section"><h2 class="t-section">File deletion</h2><div class="radios">' + U.radio(true, 'After they’re approved', 'The record of who sent what, and when, stays.') + U.radio(false, 'When the task closes') + '</div></div>' : '';
     var green = function (size, cls) { return U.btn('Save form', { v: 'primary', size: size, cls: cls, act: m === 'answered' ? 'rs:form-editor:overlay:save' : 'toast:Saved.' }); };
     var cancel = function (size) { return U.btn('Cancel', { v: 'invisible', size: size, go: 'task-form' }); };
     var b = bar2(ctx, green, cancel);
@@ -298,8 +298,8 @@
     else if (st.unsent) body = U.flash('attention', 'This task closed before your answers were sent.', 'Ask an officer if you can still send them.') + '<div style="margin-top:16px">' +
       answers(false, 'What you typed', '<span class="muted">transcript-spring-2027.pdf</span><div class="t-small muted">Not sent</div>', U.btn('Copy', { icon: 'copy', size: 'sm', act: 'toast:Copied.' })) + '</div><p class="t-small muted" style="margin-top:8px">Only you can see this, on this device, until you sign out.</p>';
     else body = answers() + '<p class="t-small muted" style="margin-top:8px">This task closed on Fri, May 14, so the answers can’t change.</p>';
-    // st.officer: someone who manages the task also has Who's done, Edit task and Edit form.
-    var offB = function (v, full) { return !st.officer ? '' : [['Who’s done', 'users', 'task-members'], ['Edit task', 'pencil', 'task-edit'], ['Edit form', 'file-text', 'form-editor']].map(function (x) { return U.btn(x[0], { v: v, icon: x[1], size: bsz(ctx), go: x[2], full: full }); }).join(''); };
+    // st.officer: someone who manages the task also has Completion, Edit task and Edit form.
+    var offB = function (v, full) { return !st.officer ? '' : [['Completion', 'users', 'task-members'], ['Edit task', 'pencil', 'task-edit'], ['Edit form', 'file-text', 'form-editor']].map(function (x) { return U.btn(x[0], { v: v, icon: x[1], size: bsz(ctx), go: x[2], full: full }); }).join(''); };
     if (st.officer && ctx.size === 'tablet') return { nav: 'tasks', back: 'Requirements', body: '<div class="detail"><div>' + top + body + '</div><div class="side"><div class="side-btns">' + offB('invisible', true) + '</div></div></div>', actionBar: green ? U.btn(green, { v: 'primary', size: 'bar', cls: 'grow', go: 'form-answer' }) : null, toast: st.toast };
     if (st.officer && isP(ctx)) top += '<div class="btn-row" style="margin-bottom:16px">' + offB() + '</div>';
     if (isD(ctx)) {
@@ -327,7 +327,7 @@
     if (ctx.size === 'tablet') return { nav: 'tasks', back: 'Spring transcript', body: '<div class="detail"><div>' + title + ansBox + '</div><div class="side">' + U.btn('Send back…', { v: 'invisible', icon: 'undo-2', size: 'lg', full: true, act: 'rs:submission:overlay:sendback' }) + '</div></div>', actionBar: U.btn('Approve', { v: 'primary', size: 'bar', cls: 'grow', act: 'toast:Approved.' }), overlay: overlay, toast: st.toast };
     return { nav: 'tasks', back: 'Spring transcript', body: title + ansBox, actionBar: U.btn('Approve', { v: 'primary', size: 'bar', cls: 'grow', act: 'toast:Approved.' }) + U.btn('Send back…', { size: 'bar', act: 'rs:submission:overlay:sendback' }), overlay: overlay, toast: st.toast };
   };
-  // st.waiver: Ryan Cooper's "Sign the risk waiver" submission, opened from that task's Who's done. st.approved: after Approve, only Reopen….
+  // st.waiver: Ryan Cooper's "Sign the risk waiver" submission, opened from that task's Completion. st.approved: after Approve, only Reopen….
   function waiverSubmission(ctx, st) {
     var m = D.member('rc'), ok = !!st.approved;
     var file = ok ? '<span class="muted">risk-waiver-ryan-cooper.pdf</span><div class="t-small muted">Deleted Mar 15, after approval</div>'
@@ -568,7 +568,7 @@
       var reqBox = noReqs ? U.box({ title: 'Requirements', body: U.empty({ icon: 'clipboard-list', title: 'No requirements yet', text: 'Each requirement shows here with how the chapter is doing.', btn: lim ? '' : U.btn('Set requirements', { size: sz, go: 'requirements' }) }) })
         : U.box({ title: 'Requirements', counter: c.reqs.length, aside: esc(c.week), body: c.reqs.map(rcReqRow).join('') });
       var behindRows = rows.filter(function (r) { return r.behind; }).sort(function (a, b) { return b.behind - a.behind || (U.name(a.m) < U.name(b.m) ? -1 : 1); }).slice(0, p ? 5 : 8);
-      var whoBox = noReqs ? '' : U.box({ cls: 'rc-who', title: 'Who’s behind', counter: num(c.behind), aside: c.behind && !p ? rcCopy(ctx, c.behind) : '', body: !c.behind ? U.emptyRow('No one is behind.') : (p ? rcCopy(ctx, c.behind, true) : '') + behindRows.map(function (r) {
+      var whoBox = noReqs ? '' : U.box({ cls: 'rc-who', title: 'Members behind', counter: num(c.behind), aside: c.behind && !p ? rcCopy(ctx, c.behind) : '', body: !c.behind ? U.emptyRow('No one is behind.') : (p ? rcCopy(ctx, c.behind, true) : '') + behindRows.map(function (r) {
         var on = c.reqs.filter(function (q, j) { var x = r.cells[j]; return x && (x.st === 'behind' || x.st === 'cant'); }).map(function (q) { return q.k; });
         var lbls = on.slice(0, 3).map(function (k) { return U.reqLbl(k); }).join('') + (on.length > 3 ? '<span class="lbl" title="' + esc(on.slice(3).join(', ')) + '">+' + (on.length - 3) + '</span>' : '');
         return U.row({ link: true, go: 'profile:' + r.m.id, lead: U.av(r.m, 32), title: esc(U.name(r.m)), meta: esc(r.m.type) + ' · Behind on ' + r.behind + (!window.TD || !TD.get('req.stats', null) ? (D.waiting[r.m.id] && D.progressBy[r.m.id] && D.progressBy[r.m.id][0].status === 'behind' ? ' · ' + D.waiting[r.m.id] + 'h of Service waiting to be counted' : '') : ''), extra: '<div class="labels row-labels">' + lbls + '</div>' });
@@ -582,7 +582,7 @@
       var profBox = lim ? '' : rcSum('Profiles', [['Missing fields', pr.miss.length + ' members, not counting alumni'], ['Email bounces', pr.bounce.length + ' members']], rcLinkRow('See who', 'rsm:reports:tab=profiles'));
       if (st.loading) {
         var sk = function (title) { return U.box({ title: title, body: U.skelRows(4) }); };
-        reqBox = sk('Requirements'); whoBox = sk('Who’s behind'); weekBox = ''; standing = sk(c.term); events = sk('Events'); moneyBox = lim ? '' : sk('Money'); profBox = lim ? '' : sk('Profiles');
+        reqBox = sk('Requirements'); whoBox = sk('Members behind'); weekBox = ''; standing = sk(c.term); events = sk('Events'); moneyBox = lim ? '' : sk('Money'); profBox = lim ? '' : sk('Profiles');
       }
       var pair = function (a, b) { return a && b ? '<div class="rc-pair">' + a + b + '</div>' : a + b; };
       if (d) body = '<div class="sumcols"><div class="sum-main"><div class="stack">' + reqBox + whoBox + weekBox + '</div></div><aside class="sum-side" aria-label="Chapter figures">' + standing + events + moneyBox + profBox + '</aside></div>';
@@ -635,12 +635,12 @@
       if (pf.miss.length) missBody = '<div class="row-empty t-small muted" style="padding:12px 16px">Alumni aren’t included.</div>' + missBody;
       body = '<div class="stack">' + U.box({ title: 'Missing fields', counter: pf.miss.length, aside: pf.miss.length ? (d ? showF + fix : fix) : '', body: missBody }) + U.box({ title: 'Email bounces', counter: pf.bounce.length, aside: pf.bounce.length ? '<a href="#" data-act="rsm:members:qBounce=true">Fix in Membership</a>' : '', body: bBody }) + '</div>';
     } else {
-      var ready = [['Attendance across events', 'Who came to each event this term'], ['Who owes what', 'Dues, fees and store orders not paid'], ['Member details', 'Contact details and profile fields you can see']].filter(function (r) { return !(lim && r[0] === 'Who owes what'); });
+      var ready = [['Attendance across events', 'Who came to each event this term'], ['Balances', 'Dues, fees and store orders not paid'], ['Member details', 'Contact details and profile fields you can see']].filter(function (r) { return !(lim && r[0] === 'Balances'); });
       // Attendance across events opens its own page, now and once the report view exists; the other two open in the report view.
       // Saved reports (Kingsley, 2026-12-17: whoever saves one chooses private or shared): [name, kind, saved by ('' = you), date, shared].
       // st.admin: the viewer is an admin (they get the "…" on others' shared reports); st.menu: the row whose menu is open.
       var saved = TDg('reports.saved', SAVED_REPORTS);
-      body = '<div class="stack">' + U.box({ title: 'Ready-made', body: ready.map(function (r) { return U.row({ title: r[0], meta: r[1], link: true, go: r[0] === 'Attendance across events' ? 'report-attendance' : null, act: r[0] === 'Attendance across events' ? null : 'rsm:report:nodate=false|view=table|report=' + (r[0] === 'Who owes what' ? 'money' : 'members') }); }).join('') }) +
+      body = '<div class="stack">' + U.box({ title: 'Ready-made', body: ready.map(function (r) { return U.row({ title: r[0], meta: r[1], link: true, go: r[0] === 'Attendance across events' ? 'report-attendance' : null, act: r[0] === 'Attendance across events' ? null : 'rsm:report:nodate=false|view=table|report=' + (r[0] === 'Balances' ? 'money' : 'members') }); }).join('') }) +
         U.box({ title: 'Saved reports', counter: saved.length, cls: st.menu != null && st.menu !== '' ? 'ev-ovf' : '', body: saved.length ? saved.map(function (r, i) { return savedRow(ctx, st, r, i); }).join('') : U.emptyRow('No saved reports yet.') }) + '</div>';
     }
     return { nav: 'reports', width: tab === 'custom' ? '' : 'full', body: hd + body, overlay: tab === 'custom' ? savedOverlay(ctx, st) : p && tab === 'progress' && st.overlay === 'filter' ? progressFilter(ctx, st, c) : '', toast: st.toast };
@@ -728,7 +728,7 @@
   var RP_KINDS = {
     credit: { on: 'Credit', name: 'Hours by member', cols: [['Member', true], ['Requirement', true], ['Hours', true], ['Events', true], ['PNM class', false], ['Position', false]], filter: ['Requirement', 'is', 'Service'] },
     events: { on: 'Events', name: 'Chapter meetings by week', cols: [['Event', true], ['Date', true], ['Attended', true]], filter: ['Event', 'contains', 'Chapter meeting'] },
-    money: { on: 'Money', name: 'Who owes what', cols: [['Member', true], ['Account type', true], ['Owes', true], ['Next due', true], ['Dues', true], ['Fees', true], ['Store', true]], filter: ['Owes', 'more than', '$0.00'] },
+    money: { on: 'Money', name: 'Balances', cols: [['Member', true], ['Account type', true], ['Owes', true], ['Next due', true], ['Dues', true], ['Fees', true], ['Store', true]], filter: ['Owes', 'more than', '$0.00'] },
     members: { on: 'Members', name: 'Member details', cols: [['Member', true], ['Email', true], ['Phone', true], ['PNM class', true], ['Position', true], ['Hometown', false], ['Major', false]], filter: null }
   };
   // st.report: credit | events | money | members (the last two are the ready-made reports) ; st.nodate: an Events report without its
@@ -813,9 +813,9 @@
     else box = U.box({ cls: 'rp-box', head: head2, body: '<div style="position:relative"><div class="tbl-wrap"><table class="tbl rp-tbl"><thead><tr>' + th + '</tr></thead><tbody>' + tr + trT + '</tbody></table></div>' + (T.length > 4 ? '<span class="fade-edge"></span>' : '') + '</div>' }) + (nRows > 100 ? (p ? U.showMore({ shown: 50, total: nRows }) : U.pager({ total: nRows })) : '');
     var overlay = '';
     if (st.overlay === 'save' || st.overlay === 'copy') {
-      // Who can see it: "Only me" to start, so a working view never lands in everyone's list by accident (st.share: shared chosen).
+      // Visibility: "Only me" to start, so a working view never lands in everyone's list by accident (st.share: shared chosen).
       var sh = !!st.share, cp = st.overlay === 'copy', saved = sh ? 'Saved. Everyone with View reports can see it.' : 'Saved.';
-      var whoF = '<div class="field" style="margin-top:16px"><div class="f-label"><span>Who can see it</span></div><div class="f-hint">They see it under Saved reports. Only you and admins can change, rename or delete it.</div><div class="radios" role="radiogroup" aria-label="Who can see it">' +
+      var whoF = '<div class="field" style="margin-top:16px"><div class="f-label"><span>Visibility</span></div><div class="f-hint">They see it under Saved reports. Only you and admins can change, rename or delete it.</div><div class="radios" role="radiogroup" aria-label="Visibility">' +
         U.radio(!sh, 'Only me', '', 'rs:report:share:false') + U.radio(sh, 'Everyone with View reports', '', 'rs:report:share:true') + '</div></div>';
       overlay = SCR.modal(ctx, { title: cp ? 'Save a copy' : 'Save report', body: U.field({ label: 'Name', inp: { value: cp ? K.name + ' (copy)' : 'Credit, Mar 15', state: 'focus' } }) + whoF,
         foot: d ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Save report', { v: 'primary', act: 'toast:' + saved }) : U.btn('Save report', { v: 'primary', size: 'lg', act: 'toast:' + saved }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }), stack: true });

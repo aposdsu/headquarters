@@ -293,7 +293,7 @@ function RenameDialog({
       <form id="rename-file" onSubmit={save} noValidate>
         <Field
           id="rename-file-name"
-          label={item.type === "folder" ? "Name" : "Name in HQ"}
+          label={item.type === "folder" ? "Name" : "Name in the app"}
           error={error}
           below={
             item.type === "file" && item.fromDrive ? (

@@ -475,10 +475,10 @@ function OpenCalendarForm({
       <div className="flex flex-col gap-6">
         <Field
           id="calendar-name"
-          label={subscribed ? "Name in HQ" : "Name"}
+          label={subscribed ? "Name in the app" : "Name"}
           below={
             subscribed &&
-            `Only changes the name in HQ. In Google it stays ${subscribed.googleName}.`
+            `Only changes the name in the app. In Google it stays ${subscribed.googleName}.`
           }
           error={errors.name}
         >

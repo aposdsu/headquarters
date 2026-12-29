@@ -64,7 +64,7 @@
   // HQ's calendar account as a code to copy (Components › Codes).
   function codeRow(ctx) { return '<div class="row cl-code"><div class="row-main"><div class="row-meta mono">' + CALA + '</div></div>' + U.btn('', { v: 'icon', icon: 'copy', aria: 'Copy HQ’s calendar address', size: bsz(ctx), act: 'toast:Copied.' }) + '</div>'; }
 
-  /* ---------- Who can see it: announcements' four-option select, with a calendar's words ---------- */
+  /* ---------- Visibility: announcements' four-option select, with a calendar's words ---------- */
   // The account types and what builds on what are U.ATYPES (ui.js); the checkboxes are the announcement form's (screens.js › typeChecks).
   // st.who all|exec|types|other ; st.whoOpen ; st.types (ticked keys, comma-separated) ; st.ex committee|pnm (what Something else… picked) ; st.err who
   function whoField(ctx, R, st) {
@@ -83,14 +83,14 @@
     after += '<p class="t-small muted cl-always">People with Manage calendars always see every calendar.</p>' +
       (st.opening === 'soon' ? '<p class="t-small muted cl-always">Google is opening it to people outside the chapter. That usually takes a few minutes.</p>' : '') +
       (who === 'all' ? '' : '<p class="t-small muted cl-always">Only these people see it in HQ, and it’s private in Google.</p>');
-    return U.descSelect({ label: 'Who can see it', id: R + '-who', options: [['all', 'Everyone in the chapter', 'Every member can see it and its events. Covers all 615 members.'], ['exec', 'Executive board', 'This term’s executive board. Covers 11 members.'], ['types', 'Some account types', 'Choose which account types. Types that build on them are included.'], ['other', 'Something else…', 'Any mix of groups, positions, account types and single members.']],
+    return U.descSelect({ label: 'Visibility', id: R + '-who', options: [['all', 'Everyone in the chapter', 'Every member can see it and its events. Covers all 615 members.'], ['exec', 'Executive board', 'This term’s executive board. Covers 11 members.'], ['types', 'Some account types', 'Choose which account types. Types that build on them are included.'], ['other', 'Something else…', 'Any mix of groups, positions, account types and single members.']],
       cur: who, open: !!st.whoOpen, act: 'rs:' + R + ':whoOpen:' + !st.whoOpen, pick: 'rsm:' + R + ':whoOpen=false|err=|who=', w: isD(ctx) ? 320 : 0, after: after });
   }
   function colorField(ctx, R, name, cur, hint) {
     return '<div class="field"><div class="f-label"><span>Color</span></div>' + U.swatches(name, { row8: !isP(ctx), cur: cur, act: 'rs:' + R + ':color' }) + '<p class="f-hint" style="margin-top:8px">' + hint + '</p></div>';
   }
 
-  /* ---------- Who can edit (DESIGN.md › Chapter settings › Calendars › Who can edit; Kingsley, 2026-12-17) ---------- */
+  /* ---------- Edit access (DESIGN.md › Chapter settings › Calendars › Edit access; Kingsley, 2026-12-17) ---------- */
   // Each calendar's editors: [kind, name or member id, who it reaches this term, made it]. Kinds: pos, grp, role, mem.
   var EDITORS = {
     exec: [['pos', 'President', 'Position · Diego Flores'], ['pos', 'Secretary', 'Position · Alex Kim'], ['grp', 'Executive Board', 'Group · 9 members'], ['mem', 'df', 'Member', true]],
@@ -116,7 +116,7 @@
     var all = '<div class="row cl-ed cl-all">' + U.av(null, 32, { icon: 'shield' }) + '<div class="row-main"><div class="row-title">Everyone with Edit all calendars</div><div class="row-meta">They edit every calendar without being listed. The executive board, to start.</div></div></div>';
     var lead = '<div class="t-small muted cl-edlead">Editors can create, change, cancel and delete every event on ' + esc(calName) + ', and share edit access with others.</div>';
     var addAct = 'rs:' + R + ':overlay:add';
-    return '<div class="cl-edits">' + U.box({ title: 'Who can edit', counter: list.length, aside: isP(ctx) ? '' : U.btn('Add editors', { size: 'sm', icon: 'plus', act: addAct }), body: lead + rows + all +
+    return '<div class="cl-edits">' + U.box({ title: 'Edit access', counter: list.length, aside: isP(ctx) ? '' : U.btn('Add editors', { size: 'sm', icon: 'plus', act: addAct }), body: lead + rows + all +
       (isP(ctx) ? '<div class="row cl-addrow">' + U.btn('Add editors', { size: 'lg', icon: 'plus', full: true, act: addAct }) + '</div>' : '') }) + '</div>';
   }
   // The Add editors dialog (the picker, choosing several: Positions, Groups, Roles, Members) and the remove-yourself confirmation.
@@ -217,8 +217,8 @@
     var eds = edit ? editBox(ctx, R, c[0], c[1], st) : '';
     overlay = overlay || (edit ? editOverlay(ctx, R, c[1], st) : '');
     if (edit && st.editor) {
-      // An editor without Manage calendars: the calendar's settings as facts, and only Who can edit to change.
-      var facts = U.box({ body: U.row({ title: 'Name', meta: esc(c[1]) }) + U.row({ title: 'Color', meta: '<span class="cl-dot">' + U.calDot(c[1], true) + '</span> ' + colorName(c[1]) }) + U.row({ title: 'Who can see it', meta: (c[3] ? lockIc : '') + esc(c[2]) }) }) +
+      // An editor without Manage calendars: the calendar's settings as facts, and only Edit access to change.
+      var facts = U.box({ body: U.row({ title: 'Name', meta: esc(c[1]) }) + U.row({ title: 'Color', meta: '<span class="cl-dot">' + U.calDot(c[1], true) + '</span> ' + colorName(c[1]) }) + U.row({ title: 'Visibility', meta: (c[3] ? lockIc : '') + esc(c[2]) }) }) +
         '<p class="t-small muted cl-always">People with Manage calendars change these.</p>';
       return frame(ctx, title, facts + '<div class="cl-gap"></div>' + editBox(ctx, R, c[0], c[1], st), { editor: true, back: 'Calendars', overlay: editOverlay(ctx, R, c[1], st), toast: removedToast(st) });
     }
@@ -230,7 +230,7 @@
   S['ch-reqcal'] = function (ctx, st) {
     st = st || {};
     var R = 'ch-reqcal', req = st.req || 'Service';
-    var facts = U.box({ body: U.row({ title: 'Requirement', meta: esc(req), link: true, go: 'requirements' }) + U.row({ title: 'Color', meta: '<span class="cl-dot">' + U.calDot(req, true) + '</span> ' + colorName(req) }) + U.row({ title: 'Who can see it', meta: 'Everyone in the chapter' }) }) +
+    var facts = U.box({ body: U.row({ title: 'Requirement', meta: esc(req), link: true, go: 'requirements' }) + U.row({ title: 'Color', meta: '<span class="cl-dot">' + U.calDot(req, true) + '</span> ' + colorName(req) }) + U.row({ title: 'Visibility', meta: 'Everyone in the chapter' }) }) +
       '<p class="t-small muted cl-always">Its name and color are set on the requirement, in Manage requirements.</p>';
     return frame(ctx, req, facts + '<div class="cl-gap"></div>' + editBox(ctx, R, req, req, st), { editor: !!st.editor, back: 'Calendars', overlay: editOverlay(ctx, R, req, st), toast: removedToast(st) });
   };
@@ -257,7 +257,7 @@
     var nameErr = st.err === 'name' ? 'Enter the calendar’s name.' : null;
     var foundBox = U.box({ body: U.row({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: 'calendar' }), title: esc(NEWSUB.google), meta: 'Shared with HQ · 21 events in the next 6 months', right: U.btn('Change', { v: 'invisible', size: 'sm', act: 'rsm:' + R + ':step=start|err=' }) }) });
     var form = foundBox +
-      U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ. In Google it stays ' + esc(NEWSUB.google) + '.', inp: { value: nameErr ? '' : NEWSUB.name, state: nameErr ? 'error' : '' }, err: nameErr }) +
+      U.field({ label: 'Name in the app', hint: 'Only changes the name in the app. In Google it stays ' + esc(NEWSUB.google) + '.', inp: { value: nameErr ? '' : NEWSUB.name, state: nameErr ? 'error' : '' }, err: nameErr }) +
       colorField(ctx, R, NEWSUB.name, st.color || 'blue', 'Its events and its dot on the calendar use this color.') +
       whoField(ctx, R, { who: st.who, whoOpen: st.whoOpen, types: st.types, ex: st.ex });
     var b = buttons(ctx, 'Add calendar', 'Adding…', 'rsm:ch-calendars:added=sub|toast=Calendar added. Its events are on Events now.', !!st.adding);
@@ -282,7 +282,7 @@
       : 'HQ can’t read this calendar anymore. Its owner may have stopped sharing it with HQ or made it private. Members still see the events HQ read on Mon, Mar 15.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'sm', act: 'rs:' + R + ':err:still' }) + '</div>' }) : null;
     var errToast = { update: 'Couldn’t update ' + SUB.name + '. Try again.', still: 'Still can’t read it. Ask its owner to share it with ' + CALA + '.' }[st.err];
     var form = facts +
-      U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ. In Google it stays ' + esc(SUB.google) + '.', inp: { value: SUB.name } }) +
+      U.field({ label: 'Name in the app', hint: 'Only changes the name in the app. In Google it stays ' + esc(SUB.google) + '.', inp: { value: SUB.name } }) +
       colorField(ctx, R, SUB.name, st.color || 'gray', 'Its events and its dot on the calendar use this color.') +
       whoField(ctx, R, { who: st.who, whoOpen: st.whoOpen, types: st.types, ex: st.ex });
     var b = buttons(ctx, 'Save changes', 'Saving…', 'rsm:ch-calendars:toast=Saved.', false);
