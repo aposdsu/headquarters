@@ -13,7 +13,6 @@ const MONO = "font-mono text-[0.8125rem] leading-5 tabular-nums";
 function copy(text: string) {
   navigator.clipboard.writeText(text).then(
     () => toast.success("Copied."),
-    // Placeholder copy, not yet worded by the designer.
     () => toast.error("Couldn't copy. Select the text instead."),
   );
 }

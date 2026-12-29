@@ -72,13 +72,13 @@ export type EditField = {
 export type PnmClassChoice = {
   /** Null when nobody has corrected it; `termId` null for no class. */
   correction: { termId: string | null } | null;
-  /** The class HQ has without a correction. */
+  /** The class the app has without a correction. */
   workedOut: string | null;
-  /** HQ's terms, newest first. */
+  /** The chapter's terms, newest first. */
   terms: { id: string; name: string }[];
 };
 
-/** The select's value for a class HQ works out, and for none. */
+/** The select's value for a class the app works out, and for none. */
 const BY_HQ = "by-hq";
 const NO_CLASS = "none";
 
@@ -264,7 +264,14 @@ function OpenEditProfileForm({
         throw new Error(result.error);
       }
     } catch (error) {
-      toast.error(failedText(error, "Couldn't save your changes."));
+      toast.error(
+        failedText(
+          error,
+          isSelf
+            ? "Couldn't save your changes."
+            : `Couldn't save ${firstName}'s changes.`,
+        ),
+      );
     }
     setSaving(false);
   }
@@ -272,7 +279,13 @@ function OpenEditProfileForm({
   /** Who sees the field: the select when the member decides, else the chapter's line. */
   const who = (f: EditField) => {
     if (f.whoDecides === "chapter") {
-      return <ChapterDecides id={seenById(f)} field={f} />;
+      return (
+        <ChapterDecides
+          id={seenById(f)}
+          field={f}
+          who={isSelf ? "you" : firstName}
+        />
+      );
     }
     return (
       <WhoSelect
@@ -308,7 +321,6 @@ function OpenEditProfileForm({
         below={below}
         hint={
           hint ??
-          // Placeholder copy for the import-only fields, not yet worded by the designer.
           (f.whoEdits === "nobody"
             ? "Filled in by the APOonline import."
             : disabled
@@ -402,8 +414,8 @@ function OpenEditProfileForm({
   return (
     <form onSubmit={save} noValidate className="pb-17.25 lg:pb-0">
       {leaving.question}
-      {/* Placeholder copy. Saving needs JavaScript, so say so instead of
-          letting the button do nothing. */}
+      {/* Saving needs JavaScript, so say so instead of letting the button
+          do nothing. */}
       <noscript>
         <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
           Editing a profile needs JavaScript. Turn it on in your browser to save
@@ -762,13 +774,20 @@ function WhoSelect({
 }
 
 /** The line beside a field the chapter decides. */
-function ChapterDecides({ id, field }: { id: string; field: EditField }) {
-  // Only the Every member wording is approved; the rest is placeholder copy,
-  // not yet worded by the designer.
+function ChapterDecides({
+  id,
+  field,
+  who: viewer,
+}: {
+  id: string;
+  field: EditField;
+  /** "you" for the member's own profile, else their first name. */
+  who: string;
+}) {
   const who = {
     everyone: "Every member sees this.",
     officers: "Officers see this.",
-    "only-me": "Only you and roster officers see this.",
+    "only-me": `Only ${viewer} and officers who manage members see this.`,
     some: `${field.audienceName ?? "Some people"} see this.`,
   }[field.visibility];
   return <SeenBy id={id}>{who} Set by the chapter.</SeenBy>;

@@ -10,7 +10,7 @@ import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { reasonFor } from "@/lib/refusals";
-import { cn, within15s } from "@/lib/utils";
+import { cn, failedText, within15s } from "@/lib/utils";
 import {
   cancelSignInEmail,
   changeSignInEmail,
@@ -107,7 +107,6 @@ export function ChangeSignInEmailDialog({
       onOpenChange(false);
       return;
     } catch {
-      // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't send the link. Try again.");
     }
     setBusy(false);
@@ -118,6 +117,7 @@ export function ChangeSignInEmailDialog({
       memberId: string;
     }) => Promise<{ ok: boolean; fieldErrors?: Record<string, string[]> }>,
     done: string,
+    failed: string,
   ) {
     if (busy) return;
     setBusy(true);
@@ -141,9 +141,8 @@ export function ChangeSignInEmailDialog({
       setBusy(false);
       onOpenChange(false);
       return;
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't do that. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, failed));
     }
     setBusy(false);
   }
@@ -207,7 +206,13 @@ export function ChangeSignInEmailDialog({
                 <button
                   type="button"
                   disabled={busy || dayLimit !== null}
-                  onClick={() => act(resendSignInEmail, "Link sent.")}
+                  onClick={() =>
+                    act(
+                      resendSignInEmail,
+                      "Link sent.",
+                      "Couldn't send the link again.",
+                    )
+                  }
                   className={LINK}
                 >
                   Send it again
@@ -215,7 +220,13 @@ export function ChangeSignInEmailDialog({
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => act(cancelSignInEmail, "Change cancelled.")}
+                  onClick={() =>
+                    act(
+                      cancelSignInEmail,
+                      "Change cancelled.",
+                      "Couldn't cancel the change.",
+                    )
+                  }
                   className={LINK}
                 >
                   Cancel the change

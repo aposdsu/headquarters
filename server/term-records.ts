@@ -26,7 +26,6 @@ const WORDS: Record<string, Words | undefined> = {
   fees: { one: "fee", many: "fees" },
   budgets: { one: "budget", many: "budgets" },
   position_transitions: { one: "hand-over", many: "hand-overs" },
-  // Placeholder copy from here on, not yet worded by the designer.
   ended_position_holdings: {
     one: "position ended early",
     many: "positions ended early",
@@ -41,8 +40,8 @@ const WORDS: Record<string, Words | undefined> = {
   },
   late_fees: { one: "late fee", many: "late fees" },
   member_account_type_changes: {
-    one: "account type change",
-    many: "account type changes",
+    one: "status change",
+    many: "status changes",
   },
 };
 /** For a table nobody has named yet, so the term is still kept. */

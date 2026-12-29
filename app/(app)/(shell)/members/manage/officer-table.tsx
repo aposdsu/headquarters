@@ -732,9 +732,10 @@ export function OfficerTableView({
               }}
               className="block py-1 text-link"
             >
-              {table.members.find((m) => m.id === f.memberId)?.name}:{" "}
-              {f.message.charAt(0).toLowerCase()}
-              {f.message.slice(1)}
+              {lineFor(
+                table.members.find((m) => m.id === f.memberId)?.name,
+                f.message,
+              )}
             </a>
           ))}
         </Flash>
@@ -1075,4 +1076,9 @@ function chipList(filter: Filter, columns: ReadonlyMap<string, Column>) {
     });
   });
   return chips;
+}
+
+/** The failure link's text: the message alone when it already starts with the name. */
+function lineFor(name: string | undefined, message: string) {
+  return !name || message.startsWith(name) ? message : `${name}: ${message}`;
 }

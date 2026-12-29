@@ -1,5 +1,5 @@
 // The tree and its forms need JavaScript, so say so instead of letting a tap or
-// a save do nothing. Placeholder copy, after Settings' notice.
+// a save do nothing.
 export function NeedsJavaScript() {
   return (
     <noscript>

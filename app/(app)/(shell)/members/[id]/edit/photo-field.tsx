@@ -21,8 +21,6 @@ import { removePhoto, savePhoto, startPhotoUpload } from "../../actions";
 // The profile photo on Edit profile: the avatar with Add photo, or Change
 // photo and Remove photo. A photo saves or goes at once, not with the form.
 
-const NOT_SAVED = "Your photo didn't save. Try again.";
-
 export function PhotoField({
   memberId,
   initials,
@@ -109,8 +107,8 @@ export function PhotoField({
       setOpen(false);
       showLatest();
       toast.success("Photo saved.");
-    } catch {
-      setProblem(NOT_SAVED);
+    } catch (error) {
+      setProblem(failedText(error, "Couldn't save your photo."));
     } finally {
       setSaving(false);
     }
@@ -125,7 +123,7 @@ export function PhotoField({
       showLatest();
       toast.success("Photo removed.");
     } catch (error) {
-      toast.error(failedText(error, "Couldn't remove the photo."));
+      toast.error(failedText(error, "Couldn't remove your photo."));
     } finally {
       setRemoving(false);
     }

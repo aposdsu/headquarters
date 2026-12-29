@@ -43,7 +43,6 @@ const SHAPES = {
     title: "Crop the cover",
     save: "Save cover",
     another: "Choose another image",
-    // Placeholder copy, not yet worded by the designer.
     stage: "The cover in the crop frame",
     hint: "Drag to move the image and zoom until the frame holds what you want. Readers see what's inside it.",
     stageClass: "aspect-[4/3]",

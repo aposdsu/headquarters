@@ -74,8 +74,9 @@ export function ForgotForm({ app }: { app: React.ReactNode }) {
     setFailed(
       answer.status === 429
         ? tooManyResets(answer.code)
-        : // Placeholder copy, not yet worded by the designer.
-          "Couldn't send the link. Check your connection and try again.",
+        : answer.status === 0
+          ? "Couldn't send the link. Check your connection and try again."
+          : "Couldn't send the link. Try again.",
     );
   }
 

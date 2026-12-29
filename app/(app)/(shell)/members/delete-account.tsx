@@ -99,7 +99,7 @@ export function DeleteDialog({
       onOpenChange(false);
       router.push("/members/removed");
     } catch (error) {
-      toast.error(failedText(error, "Couldn't delete the account."));
+      toast.error(failedText(error, `Couldn't delete ${name}'s account.`));
     }
     setBusy(false);
   }
