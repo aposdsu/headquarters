@@ -100,7 +100,7 @@ export function LogsView({
   const [view, setView] = useState<{
     rowHeight: "compact" | "comfortable";
     group: "none" | "day";
-    columns: string[];
+    columns: readonly string[];
   }>({
     rowHeight: "compact",
     group: "none",
@@ -202,7 +202,9 @@ export function LogsView({
         onChange={(next) =>
           start(() =>
             router.replace(
-              `${path}?${new URLSearchParams({ tab: next, ...(query.search && { q: query.search }) })}`,
+              `${path}?${new URLSearchParams(
+                query.search ? { tab: next, q: query.search } : { tab: next },
+              )}`,
               { scroll: false },
             ),
           )

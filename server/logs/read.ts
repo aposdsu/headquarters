@@ -6,7 +6,6 @@ import {
   desc,
   eq,
   gte,
-  ilike,
   inArray,
   lt,
   lte,
@@ -16,7 +15,6 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
-  KIND_WORDS,
   STATUS_WORDS,
   type LogKind,
   type LogRow,
@@ -432,51 +430,82 @@ const readSignIns: Reader = async (db, q, range, w, take) => {
   };
 };
 
-/** Emails and jobs have the same shape: what, how it went, and whether it will be tried again. */
-function readWork(kind: "email" | "job"): Reader {
-  const table = kind === "email" ? emailLog : jobLog;
-  const name = kind === "email" ? emailLog.kind : jobLog.job;
-  return async (db, q, range, w, take) => {
-    if (q.person) return none;
-    const where = narrow(
-      q,
-      range,
-      sql`${table.at}`,
-      (wanted) => {
-        const bad = [
-          wanted.includes("failed") && eq(table.status, "failed"),
-          wanted.includes("waiting") && eq(table.status, "waiting"),
-        ].filter((c): c is SQL => Boolean(c));
-        return bad.length ? (or(...bad) ?? null) : null;
-      },
-      search(q, sql`${name}`, sql`${table.detail}`),
-    );
-    if (!where) return none;
-    const [total, rows] = await Promise.all([
-      db.$count(table, where),
-      db
-        .select()
-        .from(table)
-        .where(where)
-        .orderBy(order(q)(table.at), order(q)(table.id))
-        .limit(take),
-    ]);
-    return {
-      total,
-      rows: rows.map((e) => ({
-        at: e.at,
-        row: "recipients" in e ? emailRow(e, w) : jobRow(e, w),
-      })),
-    };
-  };
+/** The statuses of an email or a job that need a look: failed, and waiting. */
+function workStatus(
+  failed: SQL,
+  waiting: SQL,
+  wanted: readonly ProblemStatus[],
+): SQL | null {
+  const bad = [
+    wanted.includes("failed") && failed,
+    wanted.includes("waiting") && waiting,
+  ].filter((c): c is SQL => Boolean(c));
+  return bad.length ? (or(...bad) ?? null) : null;
 }
+
+const readEmails: Reader = async (db, q, range, w, take) => {
+  if (q.person) return none;
+  const where = narrow(
+    q,
+    range,
+    sql`${emailLog.at}`,
+    (wanted) =>
+      workStatus(
+        sql`${emailLog.status} = 'failed'`,
+        sql`${emailLog.status} = 'waiting'`,
+        wanted,
+      ),
+    search(q, sql`${emailLog.kind}`, sql`${emailLog.detail}`),
+  );
+  if (!where) return none;
+  const [total, rows] = await Promise.all([
+    db.$count(emailLog, where),
+    db
+      .select()
+      .from(emailLog)
+      .where(where)
+      .orderBy(order(q)(emailLog.at), order(q)(emailLog.id))
+      .limit(take),
+  ]);
+  return {
+    total,
+    rows: rows.map((e) => ({ at: e.at, row: emailRow(e, w) })),
+  };
+};
+
+const readJobs: Reader = async (db, q, range, w, take) => {
+  if (q.person) return none;
+  const where = narrow(
+    q,
+    range,
+    sql`${jobLog.at}`,
+    (wanted) =>
+      workStatus(
+        sql`${jobLog.status} = 'failed'`,
+        sql`${jobLog.status} = 'waiting'`,
+        wanted,
+      ),
+    search(q, sql`${jobLog.job}`, sql`${jobLog.detail}`),
+  );
+  if (!where) return none;
+  const [total, rows] = await Promise.all([
+    db.$count(jobLog, where),
+    db
+      .select()
+      .from(jobLog)
+      .where(where)
+      .orderBy(order(q)(jobLog.at), order(q)(jobLog.id))
+      .limit(take),
+  ]);
+  return { total, rows: rows.map((e) => ({ at: e.at, row: jobRow(e, w) })) };
+};
 
 const READERS: Record<LogKind, Reader> = {
   change: readChanges,
   error: readErrors,
   "sign-in": readSignIns,
-  email: readWork("email"),
-  job: readWork("job"),
+  email: readEmails,
+  job: readJobs,
 };
 
 const KINDS_OF: Record<LogTab, readonly LogKind[]> = {
@@ -540,8 +569,6 @@ export async function changesBefore(
   }));
 }
 
-export const kindWords = (k: LogKind) => KIND_WORDS[k];
-
 /** A system admin's name for the Person filter. */
 export async function adminsForFilter(db: Database) {
   const rows = await db
@@ -581,7 +608,9 @@ export async function openEntry(
   key: string,
   timeZone: string,
 ): Promise<OpenedEntry | null> {
-  const [kind, id = ""] = key.split(/:(.*)/s);
+  const split = key.indexOf(":");
+  const kind = key.slice(0, split);
+  const id = key.slice(split + 1);
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id))
     return null;
   const w: Words = { timeZone, today: now() };
@@ -624,27 +653,39 @@ export async function openEntry(
       },
     );
   }
-  if (kind === "email" || kind === "job") {
-    const table = kind === "email" ? emailLog : jobLog;
-    const [e] = await db.select().from(table).where(eq(table.id, id));
+  if (kind === "email") {
+    const [e] = await db.select().from(emailLog).where(eq(emailLog.id, id));
     if (!e) return null;
-    const row = "recipients" in e ? emailRow(e, w) : jobRow(e, w);
+    const row = emailRow(e, w);
     return entry(
       row,
       [
         { label: "Status", value: statusWords(row) },
         { label: "Time", value: when(e.at, timeZone) },
-        { label: kind === "email" ? "Email" : "Job", value: row.record },
-        ...("recipients" in e
-          ? [{ label: "Recipients", value: String(e.recipients) }]
-          : [{ label: "Tries", value: String(e.tries) }]),
+        { label: "Email", value: e.kind },
+        { label: "Recipients", value: String(e.recipients) },
         ...(e.detail ? [{ label: "Detail", value: e.detail }] : []),
       ],
       row.problem
-        ? {
-            before: await changesBefore(db, e.at, timeZone),
-            retry: e.willRetry,
-          }
+        ? { before: await changesBefore(db, e.at, timeZone), retry: e.willRetry }
+        : {},
+    );
+  }
+  if (kind === "job") {
+    const [e] = await db.select().from(jobLog).where(eq(jobLog.id, id));
+    if (!e) return null;
+    const row = jobRow(e, w);
+    return entry(
+      row,
+      [
+        { label: "Status", value: statusWords(row) },
+        { label: "Time", value: when(e.at, timeZone) },
+        { label: "Job", value: e.job },
+        { label: "Tries", value: String(e.tries) },
+        ...(e.detail ? [{ label: "Detail", value: e.detail }] : []),
+      ],
+      row.problem
+        ? { before: await changesBefore(db, e.at, timeZone), retry: e.willRetry }
         : {},
     );
   }
