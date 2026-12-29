@@ -3,7 +3,7 @@
    One engine draws it twice: a still frame (S.groups with a state) and the clickable demo.
    Each drawing is an instance kept in INST by id; its buttons carry data-gp="<action>:<args>" and are handled at the end. */
 window.GROUPS_PAGE = (function () {
-  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var ICONS = window.ICONS;
   if (!ICONS['circle-dashed']) ICONS['circle-dashed'] = '<circle cx="12" cy="12" r="9" stroke-dasharray="3.5 3.5"/>';
   if (!ICONS['user-plus']) ICONS['user-plus'] = '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/>';
@@ -86,7 +86,7 @@ window.GROUPS_PAGE = (function () {
     return '<button type="button" class="btn ' + (o.v || '') + ' ' + (desk() ? o.sz || 'md' : 'lg') + (o.cls ? ' ' + o.cls : '') + '" data-gp="' + esc(a) + '"' + (o.aria ? ' aria-label="' + esc(o.aria) + '"' : '') + '>' + (o.icon ? I(o.icon) : '') + (t ? '<span class="lt">' + esc(t) + '</span>' : '') + '</button>';
   }
   function link(t, a, aria) { return '<a href="#" data-gp="' + esc(a) + '"' + (aria ? ' aria-label="' + esc(aria) + '"' : '') + '>' + esc(t) + '</a>'; }
-  function av(n) { return '<span class="av s32"><span class="lt">' + n.split(' ').map(function (x) { return x[0]; }).join('').slice(0, 2) + '</span></span>'; }
+  function av(n) { return '<span class="av s32"><span class="lt">' + esc(n.split(' ').map(function (x) { return x[0]; }).join('').slice(0, 2)) + '</span></span>'; }
   function lbl(c, t) { return '<span class="lbl ' + c + '"><span class="lt">' + esc(t) + '</span></span>'; }
   function box(h, b, extra, cls) { return '<section class="box' + (cls ? ' ' + cls : '') + '"><div class="box-h"><h3 class="t-section">' + h + '</h3>' + (extra ? '<div class="aside">' + extra + '</div>' : '') + '</div>' + b + '</section>'; }
   function flash(c, t, more) { return '<div class="flash ' + c + '">' + I('circle-alert') + '<div>' + t + (more ? '<div class="t-small">' + more + '</div>' : '') + '</div></div>'; }
@@ -96,24 +96,24 @@ window.GROUPS_PAGE = (function () {
   function posRow(p, k) {
     var L = getL(p, k), cur = X.sel === p.id;
     var right = p.off ? '<span class="op-ph muted">' + (lastHeld(p) ? 'Last held ' + esc(lastHeld(p)) : '') + '</span>' : '<span class="op-ph' + (L.length ? '' : ' none') + '">' + (L.length ? esc(names(L)) : 'Not assigned') + '</span>';
-    return '<li><button type="button" class="op-p' + (cur ? ' on' : '') + (p.off ? ' off' : '') + '" data-gp="pos:' + p.id + '"' + (cur ? ' aria-current="true"' : '') + '><span class="op-pn">' + esc(p.n) + '</span>' + right + '</button></li>';
+    return '<li><button type="button" class="op-p' + (cur ? ' on' : '') + (p.off ? ' off' : '') + '" data-gp="pos:' + esc(p.id) + '"' + (cur ? ' aria-current="true"' : '') + '><span class="op-pn">' + esc(p.n) + '</span>' + right + '</button></li>';
   }
   function lastHeld(p) { var t = X.PAST.filter(function (t) { return getL(p, t.id).length; })[0]; return p.ended.length ? NOW.n : t ? t.n : ''; }
   function offRows(g) {
     var off = g.pos.filter(function (p) { return p.off; }); if (!off.length) return '';
     var o = X.offs[g.id];
-    return '<li><button type="button" class="op-p op-dis" data-gp="offs:' + g.id + '" aria-expanded="' + !!o + '" aria-label="' + plural(off.length, 'disabled position') + ' in ' + esc(g.n) + '">' + I(o ? 'chevron-down' : 'chevron-right') + '<span>' + off.length + ' disabled</span></button></li>' + (o ? off.map(function (p) { return posRow(p, 'now'); }).join('') : '');
+    return '<li><button type="button" class="op-p op-dis" data-gp="offs:' + esc(g.id) + '" aria-expanded="' + !!o + '" aria-label="' + plural(off.length, 'disabled position') + ' in ' + esc(g.n) + '">' + I(o ? 'chevron-down' : 'chevron-right') + '<span>' + off.length + ' disabled</span></button></li>' + (o ? off.map(function (p) { return posRow(p, 'now'); }).join('') : '');
   }
   function list() {
     var k = key(), n = all().length, e = empties().length, live = X.G.filter(function (g) { return !g.gone; }), allOpen = live.every(function (g) { return !g.pos.length || X.open[g.id]; });
-    var h = '<section class="box op-list"><div class="box-h"><h2 class="t-section">' + termOf(k).n + '</h2><span class="t-small muted">' + (n - e) + ' of ' + n + ' assigned</span><div class="aside">' +
+    var h = '<section class="box op-list"><div class="box-h"><h2 class="t-section">' + esc(termOf(k).n) + '</h2><span class="t-small muted">' + (n - e) + ' of ' + n + ' assigned</span><div class="aside">' +
       (X.filling === 'next' ? btn('Done', 'done', { v: 'invisible', sz: 'sm' }) : (X.NEXT && X.size !== 'phone' ? btn('Assign ' + X.NEXT.n, 'run:next', { v: 'invisible', sz: 'sm' }) : '') + btn(allOpen ? 'Collapse all' : 'Expand all', 'all', { v: 'invisible', sz: 'sm' })) + '</div></div>';
     live.forEach(function (g) {
       var o = !!X.open[g.id], ps = g.pos.filter(on), em = ps.filter(function (p) { return !getL(p, k).length; }).length, l = g.led && ps && all().filter(function (x) { return x.g.exec && x.p.n === g.led; })[0], by = l ? getL(l.p, k) : [];
       var sub = plural(ps.length, 'position') + (l ? ' · Led by ' + esc(by.length ? names(by) : l.p.n) : '');
-      h += '<div class="op-g' + (X.sel === g.id ? ' on' : '') + '"><button type="button" class="op-tw" data-gp="tog:' + g.id + '" aria-expanded="' + o + '" aria-label="' + (o ? 'Collapse ' : 'Expand ') + esc(g.n) + '">' + I(o ? 'chevron-down' : 'chevron-right') + '</button><button type="button" class="op-gb" data-gp="grp:' + g.id + '"><span class="op-gt">' + esc(g.n) + (g.exec && !/executive\s+board/i.test(g.n) ? ' ' + lbl('', 'Executive board') : '') + '</span><span class="op-gs">' + sub + '</span></button>' + (em ? '<span class="lbl attention"><span class="lt">' + em + ' not assigned</span></span>' : '') + '</div>';
+      h += '<div class="op-g' + (X.sel === g.id ? ' on' : '') + '"><button type="button" class="op-tw" data-gp="tog:' + esc(g.id) + '" aria-expanded="' + o + '" aria-label="' + (o ? 'Collapse ' : 'Expand ') + esc(g.n) + '">' + I(o ? 'chevron-down' : 'chevron-right') + '</button><button type="button" class="op-gb" data-gp="grp:' + esc(g.id) + '"><span class="op-gt">' + esc(g.n) + (g.exec && !/executive\s+board/i.test(g.n) ? ' ' + lbl('', 'Executive board') : '') + '</span><span class="op-gs">' + sub + '</span></button>' + (em ? '<span class="lbl attention"><span class="lt">' + em + ' not assigned</span></span>' : '') + '</div>';
       if (o) h += '<ul class="op-ps">' + ps.map(function (p) { return posRow(p, k); }).join('') + (ps.length ? '' : '<li class="op-no">No positions</li>') + offRows(g) +
-        (desk() ? '' : '<li><button type="button" class="op-p op-more" data-gp="det:' + g.id + '"><span class="op-pn">Group details</span>' + I('chevron-right') + '</button></li>') + '</ul>';
+        (desk() ? '' : '<li><button type="button" class="op-p op-more" data-gp="det:' + esc(g.id) + '"><span class="op-pn">Group details</span>' + I('chevron-right') + '</button></li>') + '</ul>';
     });
     var gone = X.G.filter(function (g) { return g.gone && g.pos.some(function (p) { return p.off; }); }), gp = gone.reduce(function (a, g) { return a.concat(g.pos.filter(function (p) { return p.off; })); }, []);
     if (gp.length) { var o = X.offs.gone; h += '<ul class="op-ps op-gone"><li><button type="button" class="op-p op-dis" data-gp="offs:gone" aria-expanded="' + !!o + '">' + I(o ? 'chevron-down' : 'chevron-right') + '<span>' + gp.length + ' disabled in deleted groups</span></button></li>' + (o ? gp.map(function (p) { return posRow(p, 'now'); }).join('') : '') + '</ul>'; }
@@ -123,13 +123,13 @@ window.GROUPS_PAGE = (function () {
   /* ---------------- A position ---------------- */
   function field(k) {
     var v = X.q[k] || '', open = X.st.q && X.st.q[k] != null && !X.live;
-    return '<div class="op-add"><div class="inp">' + I('user-plus') + '<input id="' + X.id + '-add-' + k + '" data-gpk="' + k + '" autocomplete="off" role="combobox" aria-expanded="false" aria-label="Add member, ' + esc(termOf(k).n) + '" placeholder="Add member" value="' + esc(v) + '"></div><div class="op-sug" role="listbox"' + (open ? '' : ' hidden') + '>' + (open ? sugHtml(k) : '') + '</div>' + (k === key() ? hint() : '') + '</div>';
+    return '<div class="op-add"><div class="inp">' + I('user-plus') + '<input id="' + X.id + '-add-' + esc(k) + '" data-gpk="' + esc(k) + '" autocomplete="off" role="combobox" aria-expanded="false" aria-label="Add member, ' + esc(termOf(k).n) + '" placeholder="Add member" value="' + esc(v) + '"></div><div class="op-sug" role="listbox"' + (open ? '' : ' hidden') + '>' + (open ? sugHtml(k) : '') + '</div>' + (k === key() ? hint() : '') + '</div>';
   }
   function nextEmpty(id) { var a = all(), i = a.map(function (x) { return x.p.id; }).indexOf(id); return a.slice(i + 1).concat(a.slice(0, i)).filter(function (x) { return !getL(x.p, key()).length; })[0]; }
   function hint() { var nx = X.filling && nextEmpty(X.sel); return !nx ? '' : '<div class="op-hint t-small muted">' + (desk() ? 'Next: ' + esc(nx.p.n) + ' (Enter)' : link('Next: ' + nx.p.n, 'nx:' + nx.p.id)) + '</div>'; }
   function person(k, p, n) {
     var m = [], ro = X.st.view === 'holder';
-    if (k === 'now' && since(p, n)) m.push('Since ' + since(p, n));
+    if (k === 'now' && since(p, n)) m.push('Since ' + esc(since(p, n)));
     if (k === 'now' && !ro) all().forEach(function (x) { if (x.p !== p && x.p.h.indexOf(n) >= 0) m.push('Also ' + esc(x.p.n)); });
     return row(esc(n), m.join(' · '), ro ? '' : btn('', 'rm:' + k + ':' + n, { v: 'icon', icon: 'x', aria: 'Remove ' + n + ', ' + termOf(k).n }), av(n));
   }
@@ -139,15 +139,15 @@ window.GROUPS_PAGE = (function () {
     if (ro && !L.length && !x) x = '<p class="op-w t-small muted">Not assigned</p>';
     var ho = k === 'next' && p.ho && L.length && !X.st.noTransitions ? row('Hand-over', esc(p.ho[1]), lbl(p.ho[0] === 'Done' ? 'done' : '', p.ho[0]) + (ro ? '' : '<button type="button" class="btn ' + (desk() ? 'sm' : 'lg') + '" data-go="handover"><span class="lt">Open</span></button>')) : '';
     var ended = k === 'now' ? p.ended.map(function (e, i) { return row('<span class="muted">' + esc(e[0]) + '</span>', esc(e[1]), ro ? '' : btn('', 'unrec:' + i, { v: 'icon', icon: 'x', aria: 'Delete the record of ' + e[0] }), av(e[0])); }).join('') : '';
-    return '<div class="op-term"><div class="op-th"><h4>' + t.n + '</h4>' + (k === 'now' ? lbl('success', 'Current') : '') + '<span class="aside">' + (k === 'now' ? day(t.from) + ' to ' + day(t.to) : 'From ' + day(t.from)) + '</span></div>' + L.map(function (n) { return person(k, p, n); }).join('') + ended + x + ho + (ro ? '<div class="op-gapb"></div>' : field(k)) + '</div>';
+    return '<div class="op-term"><div class="op-th"><h4>' + esc(t.n) + '</h4>' + (k === 'now' ? lbl('success', 'Current') : '') + '<span class="aside">' + (k === 'now' ? day(t.from) + ' to ' + day(t.to) : 'From ' + day(t.from)) + '</span></div>' + L.map(function (n) { return person(k, p, n); }).join('') + ended + x + ho + (ro ? '<div class="op-gapb"></div>' : field(k)) + '</div>';
   }
   function wasAt(p, t) { return p.was[t.id] || null; }
   function wasText(w) { return '<b>' + esc(w.n) + '</b> · ' + esc(w.g) + (w.off ? ', officers' : ''); }
   function pastRow(t, p) {
     var L = getL(p, t.id), txt = L.length ? esc(names(L)) : 'No record', w = wasAt(p, t) || { n: p.n, g: (findP(p.id).g).n, off: !!findP(p.id).g.exec };
     if (X.st.view === 'holder') return '<div class="op-past ro"><span class="op-pt">' + esc(t.n) + '</span><span class="op-pp">' + txt + '</span></div>';
-    if (X.openT !== t.id) return '<button type="button" class="op-past" data-gp="edT:' + t.id + '" aria-label="Edit ' + esc(t.n) + ', ' + txt + '"><span class="op-pt">' + esc(t.n) + '</span><span class="op-pp' + (L.length ? '' : ' muted') + '">' + txt + '</span>' + I('pencil', 14) + '</button>';
-    return '<div class="op-term op-open"><div class="op-th"><h4>' + esc(t.n) + '</h4><span class="aside">' + day(t.from) + ' to ' + day(t.to) + ', ' + t.to.slice(0, 4) + '</span></div><div class="op-w t-small muted">' + wasText(w) + ' · ' + link('Edit', 'was:' + t.id, 'Edit the name and group in ' + t.n) + '</div>' + L.map(function (n) { return person(t.id, p, n); }).join('') + field(t.id) + '<div class="op-pf">' + btn('Done', 'edT:', { sz: 'sm' }) + '</div></div>';
+    if (X.openT !== t.id) return '<button type="button" class="op-past" data-gp="edT:' + esc(t.id) + '" aria-label="Edit ' + esc(t.n) + ', ' + txt + '"><span class="op-pt">' + esc(t.n) + '</span><span class="op-pp' + (L.length ? '' : ' muted') + '">' + txt + '</span>' + I('pencil', 14) + '</button>';
+    return '<div class="op-term op-open"><div class="op-th"><h4>' + esc(t.n) + '</h4><span class="aside">' + day(t.from) + ' to ' + day(t.to) + ', ' + esc(t.to.slice(0, 4)) + '</span></div><div class="op-w t-small muted">' + wasText(w) + ' · ' + link('Edit', 'was:' + t.id, 'Edit the name and group in ' + t.n) + '</div>' + L.map(function (n) { return person(t.id, p, n); }).join('') + field(t.id) + '<div class="op-pf">' + btn('Done', 'edT:', { sz: 'sm' }) + '</div></div>';
   }
   function holders(p) {
     var P = X.PAST, last = -1, rows = [], gap = [], ro = X.st.view === 'holder'; P.forEach(function (t, i) { if (getL(p, t.id).length) last = i; });
@@ -163,7 +163,7 @@ window.GROUPS_PAGE = (function () {
     var free = P.filter(function (t) { return !getL(p, t.id).length; });
     return box('Holders', (p.off ? '' : (X.NEXT ? live('next', p) : '') + live('now', p)) + (lines || p.off && p.ended.length ? '<div class="op-hist' + (p.off ? ' first' : '') + '">' + (p.off ? p.ended.map(function (e) { return '<div class="op-past ro"><span class="op-pt">' + NOW.n + '</span><span class="op-pp">' + esc(e[0]) + ' <span class="t-small muted">' + esc(e[1]) + '</span></span></div>'; }).join('') : '') + lines + '</div>' : '') +
       (rows.length > vis.length ? '<div class="op-pl">' + btn('Show more', 'more', { sz: 'sm', aria: 'Show more past terms' }) + '</div>' : '') +
-      (ro ? '' : '<div class="op-pl op-ma"><a href="#" data-gp="menuT" aria-haspopup="menu" aria-expanded="' + X.menuT + '">Add past term</a>' + (X.menuT ? '<div class="op-menu" role="menu">' + free.map(function (t) { return '<button type="button" role="menuitem" data-gp="edT:' + t.id + '">' + esc(t.n) + '</button>'; }).join('') + '<button type="button" role="menuitem" class="sep" data-gp="addT:past">Other term…</button></div>' : '') + '</div>'),
+      (ro ? '' : '<div class="op-pl op-ma"><a href="#" data-gp="menuT" aria-haspopup="menu" aria-expanded="' + X.menuT + '">Add past term</a>' + (X.menuT ? '<div class="op-menu" role="menu">' + free.map(function (t) { return '<button type="button" role="menuitem" data-gp="edT:' + esc(t.id) + '">' + esc(t.n) + '</button>'; }).join('') + '<button type="button" role="menuitem" class="sep" data-gp="addT:past">Other term…</button></div>' : '') + '</div>'),
       X.NEXT || p.off || ro ? '' : link('Add next term', 'addT:next'), 'op-hold');
   }
   function perms(p, g) {
@@ -172,7 +172,7 @@ window.GROUPS_PAGE = (function () {
   function panePos(x) {
     var g = x.g, p = x.p, ro = X.st.view === 'holder', T = g.exec ? led(p.n) : [], pr = perms(p, g);
     var head = '<div class="op-hd"><div class="op-tl"><h2 class="t-page">' + esc(p.n) + '</h2>' + (p.off ? lbl('', 'Disabled') : '') + '</div><p class="t-small muted">' + esc(g.n) + (g.gone ? ' (deleted)' : '') + (T.length ? ' · Leads ' + T.map(function (t) { return ro ? esc(t.n) : link(t.n, 'grp1:' + t.id); }).join(', ') : '') + '</p></div>';
-    var acct = box('Position account', '<div class="row op-ac"><div class="row-main' + (p.acct ? '' : ' muted') + '">' + (p.acct ? '<span class="t-mono">' + p.acct + DOM + '</span>' : 'Not set') + '</div>' + (p.acct ? btn('', 'mock:Copied.', { v: 'icon', icon: 'copy', aria: 'Copy address' }) : '') + (ro || p.off ? '' : btn(p.acct ? 'Change' : 'Set', 'acct', { sz: 'sm' })) + '</div>');
+    var acct = box('Position account', '<div class="row op-ac"><div class="row-main' + (p.acct ? '' : ' muted') + '">' + (p.acct ? '<span class="t-mono">' + esc(p.acct + DOM) + '</span>' : 'Not set') + '</div>' + (p.acct ? btn('', 'mock:Copied.', { v: 'icon', icon: 'copy', aria: 'Copy address' }) : '') + (ro || p.off ? '' : btn(p.acct ? 'Change' : 'Set', 'acct', { sz: 'sm' })) + '</div>');
     if (p.off) return head + '<div class="op-ft top">' + btn('Enable', 'enable', { v: 'primary' }) + '</div>' + holders(p) + (p.acct ? acct : '');
     return head + holders(p) + acct +
       box('Permissions', pr.map(function (c) { return row(esc(c[0]), esc(c[1]), '<span class="t-small muted">' + esc(c[2]) + '</span>'); }).join('') + p.ch.map(function (c, i) { return row(esc(c[0]), '', lbl('default', c[1]) + (ro ? '' : btn('', 'unch:' + i, { v: 'icon', icon: 'x', aria: 'Undo the change to ' + c[0] }))); }).join('') + (pr.length || p.ch.length ? '' : '<div class="row muted">None</div>'), ro ? '' : link('Edit', 'perm', 'Edit permissions')) +
@@ -209,9 +209,9 @@ window.GROUPS_PAGE = (function () {
     switch (d.k) {
       case 'rm': r = { t: 'Remove ' + d.n + ' from ' + p.n + '?', b: (d.refused ? '' : '<p>' + esc(loses(p, g, d.n)) + '</p>') + (d.refused ? flash('danger', esc(d.n) + ' is the only person who can change permissions.', 'Assign another admin first.') : fld(0, 'Added in error', { c: false, h: 'No record is kept.' })), ok: 'Remove', red: 1, off: d.refused }; break;
       case 'disable':
-        var a = p.h.map(function (n) { return row(esc(n), esc(loses(p, g, n)), '', av(n)); }).concat(p.next.map(function (n) { return row(esc(n), 'Removed from ' + X.NEXT.n + '.', '', av(n)); }));
+        var a = p.h.map(function (n) { return row(esc(n), esc(loses(p, g, n)), '', av(n)); }).concat(p.next.map(function (n) { return row(esc(n), 'Removed from ' + esc(X.NEXT.n) + '.', '', av(n)); }));
         if (g.exec) led(p.n).forEach(function (t) { a.push(row(esc(t.n), 'No longer led by anyone.', '', '<span class="op-ic">' + I('users') + '</span>')); });
-        if (p.acct) a.push(row('<span class="t-mono">' + p.acct + DOM + '</span>', 'Change its password. ' + esc(and(p.h)) + ' can still sign in.', '', '<span class="op-ic">' + I('mail') + '</span>'));
+        if (p.acct) a.push(row('<span class="t-mono">' + esc(p.acct + DOM) + '</span>', 'Change its password. ' + esc(and(p.h)) + ' can still sign in.', '', '<span class="op-ic">' + I('mail') + '</span>'));
         if (p.n === 'Treasurer') a.push(row('Treasurer in Settings', 'Not set until another position is chosen.', '', '<span class="op-ic">' + I('banknote') + '</span>'));
         r = { t: 'Disable ' + p.n + '?', b: rows(a), ok: 'Disable', red: 1 }; break;
       case 'enable':
@@ -219,7 +219,7 @@ window.GROUPS_PAGE = (function () {
         r = { t: 'Enable ' + p.n, b: (gone ? fld(0, 'Group', { o: gnames(), v: d.g || 'Fellowship Team', h: esc(g.n) + ' was deleted.' }) : '') + (clash ? fld(1, 'Name', { v: d.v || p.n, e: clash + ' already has ' + p.n + '.' }) : ''), ok: 'Enable' }; break;
       case 'rename': r = { t: 'Rename position', b: fld(0, 'Name', { v: d.v || p.n, h: 'Past terms keep the old name.', e: d.err }) + fld(1, 'Also change past terms', { c: false, h: 'For spelling corrections.' }), ok: 'Save' }; break;
       case 'was': var t = termOf(d.t), w = wasAt(p, t) || { n: p.n, g: g.n, off: !!g.exec }, st = stretch(p, t);
-        r = { t: esc(t.n), b: fld(0, 'Name', { v: w.n }) + fld(1, 'Group', { v: w.g }) + fld(2, 'Holders were officers', { c: !!w.off }) + (st.length > 1 ? fld(3, 'Apply to', { o: [t.n + ' only', st[st.length - 1].n + ' to ' + st[0].n], v: st[st.length - 1].n + ' to ' + st[0].n }) : ''), ok: 'Save' }; break;
+        r = { t: t.n, b: fld(0, 'Name', { v: w.n }) + fld(1, 'Group', { v: w.g }) + fld(2, 'Holders were officers', { c: !!w.off }) + (st.length > 1 ? fld(3, 'Apply to', { o: [t.n + ' only', st[st.length - 1].n + ' to ' + st[0].n], v: st[st.length - 1].n + ' to ' + st[0].n }) : ''), ok: 'Save' }; break;
       case 'move': r = { t: 'Move ' + p.n, b: fld(0, 'Group', { o: gnames(), v: d.to || g.n, h: 'Past terms stay in ' + esc(g.n) + '.', e: d.err }) + (d.ask ? rows(moveRows(p, g, X.G.filter(function (y) { return y.n === d.to; })[0])) : ''), ok: 'Move' }; break;
       case 'newpos': r = { t: 'New position', b: fld(0, 'Name', { v: d.v || '', e: d.err, h: d.found ? esc(d.v) + ' is disabled. ' + link('Enable it', 'enOld:' + d.found) : '' }), ok: 'Add' }; break;
       case 'newgrp': case 'edit':
@@ -305,7 +305,7 @@ window.GROUPS_PAGE = (function () {
     var hold = function (n) { return all().filter(function (y) { return y.p.h.indexOf(n) >= 0; }).map(function (y) { return y.p.n; }); }, rank = function (n) { return ALUM.indexOf(n) >= 0 ? (old ? 0 : 2) : hold(n).length && !old ? 1 : old ? 1 : 0; };
     var m = NAMES.concat(ALUM).filter(function (n) { return L.indexOf(n) < 0 && (old || NO_ACCOUNT.indexOf(n) < 0) && n.toLowerCase().indexOf(t) >= 0; }).sort(function (a, b) { return rank(a) - rank(b) || a.localeCompare(b); }).slice(0, desk() ? 6 : 5);
     X.act = Math.min(X.act, m.length - 1);
-    return m.map(function (n, i) { return '<div class="op-o' + (i === X.act ? ' on' : '') + '" role="option" aria-selected="' + (i === X.act) + '" data-gp="add:' + k + ':' + esc(n) + '" data-n="' + esc(n) + '">' + av(n) + '<div class="row-main"><div class="row-title">' + esc(n) + '</div><div class="row-meta">' + esc(ALUM.indexOf(n) >= 0 ? 'Alumni' : hold(n).length && !old ? and(hold(n)) : 'Active') + '</div></div></div>'; }).join('') + (m.length ? '' : '<div class="op-note">' + (L.some(function (n) { return n.toLowerCase() === t; }) ? 'Already added' : !old && t && NO_ACCOUNT.some(function (n) { return n.toLowerCase().indexOf(t) >= 0; }) ? esc(NO_ACCOUNT[0]) + ' has no account yet' : 'No match') + '</div>');
+    return m.map(function (n, i) { return '<div class="op-o' + (i === X.act ? ' on' : '') + '" role="option" aria-selected="' + (i === X.act) + '" data-gp="add:' + esc(k) + ':' + esc(n) + '" data-n="' + esc(n) + '">' + av(n) + '<div class="row-main"><div class="row-title">' + esc(n) + '</div><div class="row-meta">' + esc(ALUM.indexOf(n) >= 0 ? 'Alumni' : hold(n).length && !old ? and(hold(n)) : 'Active') + '</div></div></div>'; }).join('') + (m.length ? '' : '<div class="op-note">' + (L.some(function (n) { return n.toLowerCase() === t; }) ? 'Already added' : !old && t && NO_ACCOUNT.some(function (n) { return n.toLowerCase().indexOf(t) >= 0; }) ? esc(NO_ACCOUNT[0]) + ' has no account yet' : 'No match') + '</div>');
   }
   function sug(k) { var i = document.getElementById(X.id + '-add-' + k); if (!i) return; var s = i.closest('.op-add').querySelector('.op-sug'); s.innerHTML = sugHtml(k); s.hidden = false; i.setAttribute('aria-expanded', 'true'); }
   var A = {
