@@ -26,27 +26,55 @@ export type MessageLimit = keyof typeof MESSAGE_LIMITS;
 const NAMES = Object.keys(MESSAGE_LIMITS) as MessageLimit[];
 
 // Each number is asked for by itself: Cloudflare refuses a whole query for one
-// field it doesn't know, and its documentation names only `requests` among
-// these. The rows' names are a guess until its own schema is read.
+// field it doesn't know, so a wrong name loses only its own number.
 //
-// Run time and stored aren't asked for, so they read as not read and never
-// alert: the run time's unit is unknown, and storage comes as several rows that
-// may need adding up, not taking the largest. Asking Cloudflare's GraphQL API
-// for its schema, with the token, settles both.
+// Cloudflare documents `requests` in the invocations data set and
+// `storedBytes` in the storage data set, as the biggest value of the day.
+// The rows' names are a guess until its own schema is read. Run time is asked
+// for as `sum.wallTime` of the invocations data set, the way the Grafana
+// starter Cloudflare's docs link to does (TimoWilhelm/grafana-do-dashboard).
+// Cloudflare states no unit for it: microseconds is assumed, and the free
+// plan's duration is counted as seconds awake times the 128 MB each object is
+// billed at. The first live sweep confirms both; a field that errors reads as
+// not read, and the rest of the sweep runs.
 const FIELDS: Partial<
-  Record<MessageLimit, { dataset: string; field: string }>
+  Record<
+    MessageLimit,
+    {
+      dataset: string;
+      field: string;
+      kind: "sum" | "max";
+      /** From what Cloudflare reports to the limit's own unit. */
+      unit?: (value: number) => number;
+    }
+  >
 > = {
   requests: {
     dataset: "durableObjectsInvocationsAdaptiveGroups",
     field: "requests",
+    kind: "sum",
   },
   rowsWritten: {
     dataset: "durableObjectsPeriodicGroups",
     field: "rowsWritten",
+    kind: "sum",
   },
   rowsRead: {
     dataset: "durableObjectsPeriodicGroups",
     field: "rowsRead",
+    kind: "sum",
+  },
+  runTime: {
+    dataset: "durableObjectsInvocationsAdaptiveGroups",
+    field: "wallTime",
+    kind: "sum",
+    // Microseconds to seconds, then GB-seconds at 128 MB.
+    unit: (value) => (value / 1_000_000) * 0.128,
+  },
+  stored: {
+    dataset: "durableObjectsStorageGroups",
+    field: "storedBytes",
+    kind: "max",
   },
 };
 
@@ -96,7 +124,7 @@ async function readOne(
 ): Promise<number | null> {
   const asked = FIELDS[name];
   if (!asked) return null;
-  const { dataset, field } = asked;
+  const { dataset, field, kind, unit = (value: number) => value } = asked;
   const response = await fetchImpl(ENDPOINT, {
     method: "POST",
     headers: {
@@ -105,7 +133,7 @@ async function readOne(
       Accept: "application/json",
     },
     body: JSON.stringify({
-      query: `query ($account: String!) { viewer { accounts(filter: {accountTag: $account}) { ${dataset}(filter: {date_geq: "${day}", date_leq: "${day}"}, limit: 1000) { sum { ${field} } } } } }`,
+      query: `query ($account: String!) { viewer { accounts(filter: {accountTag: $account}) { ${dataset}(filter: {date_geq: "${day}", date_leq: "${day}"}, limit: 1000) { ${kind} { ${field} } } } } }`,
       variables: { account },
     }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -120,12 +148,17 @@ async function readOne(
   const values = z
     .array(
       z
-        .object({ sum: z.object({ [field]: z.number().nonnegative() }) })
-        .transform((row) => row.sum[field]!),
+        .object({ [kind]: z.object({ [field]: z.number().nonnegative() }) })
+        .transform((row) => row[kind]![field]!),
     )
     .parse(answer.data.data.viewer.accounts[0]![dataset]);
   if (values.length === 0) return null;
-  return values.reduce((total, value) => total + value, 0);
+  // Storage is a level, not a count: rows for each hour or object are never added.
+  return unit(
+    kind === "max"
+      ? Math.max(...values)
+      : values.reduce((total, value) => total + value, 0),
+  );
 }
 
 async function readSaved(db: Database) {
