@@ -84,7 +84,8 @@ function seenOnScreen(
   if (!message) return {};
   const items = model.state.rooms[chat.chatId]?.items ?? [];
   const shown = items.filter(
-    (item): item is MessageView => item.kind === "message" && item.n <= message.n,
+    (item): item is MessageView =>
+      item.kind === "message" && item.n <= message.n,
   );
   return Object.fromEntries(
     shown.slice(-11).map((item) => [item.id, item.editedAt]),

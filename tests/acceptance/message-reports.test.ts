@@ -626,7 +626,9 @@ describe("What a report keeps", () => {
     w.answer((path) => {
       if (!path.endsWith("/report")) return undefined;
       const { seenEdits } = JSON.parse(w.calls.at(-1)!.body);
-      const sawLater = seenEdits?.[messageId] === undefined || seenEdits[messageId] >= firstEdit + MINUTE;
+      const sawLater =
+        seenEdits?.[messageId] === undefined ||
+        seenEdits[messageId] >= firstEdit + MINUTE;
       return Response.json({
         found: true,
         messages: [
@@ -635,7 +637,9 @@ describe("What a report keeps", () => {
             from: ben.id,
             at,
             text: sawLater ? history[1] : history[0],
-            earlier: sawLater ? [{ text: history[0], until: firstEdit + MINUTE }] : [],
+            earlier: sawLater
+              ? [{ text: history[0], until: firstEdit + MINUTE }]
+              : [],
             gone: null,
             eventId: null,
             poll: null,
