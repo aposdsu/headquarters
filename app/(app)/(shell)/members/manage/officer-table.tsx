@@ -1,20 +1,16 @@
 "use client";
 
 import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
   Columns3,
   Ellipsis,
   MailCheck,
   Pencil,
   SlidersHorizontal,
-  Upload,
+  Undo2,
   User,
   UserPlus,
   X,
 } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -23,9 +19,7 @@ import { SearchField } from "@/components/ui/search-field";
 import { openPage } from "@/lib/leaving-page";
 import { useAddressCheck } from "@/components/address-check";
 import { Page } from "@/app/(app)/_shell/page-frame";
-import { MemberAvatar } from "@/components/ui/avatar";
-import { Button, buttonClass } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import {
   DropdownMenu,
@@ -35,7 +29,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Field, FieldError } from "@/components/ui/field";
+import { Field } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
@@ -50,7 +44,6 @@ import {
   NO_FILTER,
   rawValue,
   rowIsOn,
-  shownValue,
   sortMembers,
   STARTING_COLUMNS,
   toRow,
@@ -71,13 +64,14 @@ import { PAGE_SIZES, Pagination, type PageSize } from "../pagination";
 import { saveFilter as saveFilterAction, saveView } from "./actions";
 import { saveCheckedRows } from "./save-rows";
 import { BulkDialog } from "./bulk-dialog";
-import { CellEditor, inputClass } from "./cell-editor";
+import { inputClass } from "./cell-editor";
 import { DownloadCsvButton } from "@/components/download-csv-button";
 import type { PnmSight } from "@/server/family-sight";
 import { ImportMenu } from "../import-menu";
 import { downloadList } from "../update/actions";
 import { ColumnsPanel } from "./columns-panel";
 import { FilterPanel, signedInLabel } from "./filter-panel";
+import { MembersGrid } from "./grid";
 import { TablePanel } from "./table-panel";
 
 // Read only until "Edit table". Tablet and desktop edit in the cells; phones
@@ -91,7 +85,12 @@ type Failure = {
   field: string;
   message: string;
   holds?: string[];
+  /** What was sent, so the message goes once the cell changes. */
+  sent?: string;
 };
+
+/** One change to a cell, for Ctrl+Z: what its draft was before. */
+type Change = { memberId: string; column: string; before?: string };
 
 export function OfficerTableView({
   table,
@@ -158,6 +157,15 @@ export function OfficerTableView({
   const [drafts, setDrafts] = useState<Drafts>({});
   const [madeFrom, setMadeFrom] = useState<ChosenFrom>({});
   const [failures, setFailures] = useState<Failure[]>([]);
+  const history = useRef<Change[]>([]);
+  /** Each jump is its own, the same cell twice included. */
+  const jumps = useRef(0);
+  const [widths, setWidths] = useState(table.widths);
+  const [jump, setJump] = useState<{
+    row: string;
+    col: string;
+    time: number;
+  } | null>(null);
   /** Whether the save that had those failures saved any other row. */
   const [othersSaved, setOthersSaved] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -181,7 +189,6 @@ export function OfficerTableView({
     changed: unsaved > 0,
     saving,
     loss: `${changesText("")} will be lost.`,
-    stay: "Stay",
     onLeave: stopEditing,
   });
 
@@ -201,9 +208,9 @@ export function OfficerTableView({
     ? found.slice(at * perPage, (at + 1) * perPage)
     : found.slice(0, more);
   const bulkColumns = table.columns.filter(
-    (c) => c.editable && c.type !== "email",
+    (c) => c.editable && c.type !== "email" && c.type !== "names",
   );
-  const selecting = canEdit && !editing;
+  const withoutEmail = table.members.filter((m) => m.noEmail).length;
   const allShown = shown.length > 0 && shown.every((m) => selected.has(m.id));
 
   function narrow(next: Filter) {
@@ -226,7 +233,50 @@ export function OfficerTableView({
     void saveView({ columns: starting ? null : chosen });
   }
 
+  function resetColumns() {
+    setChosen(STARTING_COLUMNS);
+    setWidths(null);
+    saved.current = STARTING_COLUMNS.join();
+    void saveView({ columns: null, widths: null });
+  }
+
+  /** Marks a cell changed, or unmarks it when it's back to what's saved. */
+  function draft(memberId: string, column: string, value?: string) {
+    setDrafts((d) => {
+      const row = { ...d[memberId] };
+      if (value === undefined) delete row[column];
+      else row[column] = value;
+      return { ...d, [memberId]: row };
+    });
+  }
+
+  function change(m: TableMember, column: string, value: string) {
+    history.current.push({
+      memberId: m.id,
+      column,
+      before: drafts[m.id]?.[column],
+    });
+    setMadeFrom((from) => chosenFrom(from, m, column));
+    draft(m.id, column, value === rawValue(m, column) ? undefined : value);
+  }
+
+  function undo() {
+    const last = history.current.pop();
+    if (!last) return false;
+    draft(last.memberId, last.column, last.before);
+    return true;
+  }
+
+  function undoRow(memberId: string) {
+    for (const [column, before] of Object.entries(drafts[memberId] ?? {})) {
+      history.current.push({ memberId, column, before });
+      draft(memberId, column);
+    }
+  }
+
   function stopEditing() {
+    history.current = [];
+    setJump(null);
     setEditing(false);
     setDrafts({});
     setMadeFrom({});
@@ -268,13 +318,24 @@ export function OfficerTableView({
     }
   }
 
+  const columnOf = (field: string) =>
+    table.columns.find((c) => c.id === field || c.fieldId === field);
+
   async function saveTable() {
+    const sent = changes;
     const result = await save(
-      Object.entries(changes).map(([id, cells]) =>
-        toRow(id, cells, table.columns, madeFrom[id]),
+      Object.entries(sent).map(([id, cells]) =>
+        toRow(
+          id,
+          cells,
+          table.columns,
+          madeFrom[id],
+          table.members.find((m) => m.id === id),
+        ),
       ),
     );
     if (!result) return;
+    history.current = [];
     if (!result.failed.length) {
       stopEditing();
       // A link isn't a saved value, so say so only when something else was.
@@ -282,6 +343,12 @@ export function OfficerTableView({
       return;
     }
     setMadeFrom((from) => chosenFromAfter(from, result.failed));
+    setFailures(
+      result.failed.map((f) => ({
+        ...f,
+        sent: sent[f.memberId]?.[columnOf(f.field)?.id ?? f.field],
+      })),
+    );
     // Only the rows that failed keep the officer's edits.
     setDrafts((d) =>
       Object.fromEntries(
@@ -341,48 +408,53 @@ export function OfficerTableView({
     })),
   ];
 
-  const header = (column: Column) => {
-    const on = sort.id === column.id;
-    const Icon = !on ? ArrowUpDown : sort.direction === 1 ? ArrowUp : ArrowDown;
-    return (
-      <button
-        type="button"
-        onClick={() => {
-          setSort({
-            id: column.id,
-            direction: on && sort.direction === 1 ? -1 : 1,
-          });
-          setPage(0);
-        }}
-        className={cn(
-          "relative flex items-center gap-1 whitespace-nowrap before:absolute before:inset-x-0 before:-inset-y-3 lg:before:hidden",
-          on && "text-fg-default",
-        )}
-      >
-        {column.label}
-        <Icon aria-hidden className="size-3" />
-      </button>
-    );
-  };
-  const ariaSort = (id: string) =>
-    sort.id !== id
-      ? undefined
-      : sort.direction === 1
-        ? ("ascending" as const)
-        : ("descending" as const);
+  // A refusal stays on its cell until that cell changes.
+  const refused: Record<string, Record<string, string>> = {};
+  for (const f of failures) {
+    const column = columnOf(f.field)?.id ?? f.field;
+    if (drafts[f.memberId]?.[column] !== f.sent) continue;
+    (refused[f.memberId] ??= {})[column] = f.message;
+  }
+  const inTableOrder = [...failures].sort(
+    (a, b) =>
+      found.findIndex((m) => m.id === a.memberId) -
+      found.findIndex((m) => m.id === b.memberId),
+  );
 
-  const rowMenu = (m: TableMember) => (
+  /** Turns to a failed row's page and selects its first wrong cell. */
+  function toFailure(f: Failure) {
+    const at = found.findIndex((m) => m.id === f.memberId);
+    if (at < 0) return;
+    if (tablet) setPage(Math.floor(at / perPage));
+    else setMore(Math.max(more, at + 1));
+    const column =
+      columns.find((c) => refused[f.memberId]?.[c.id])?.id ??
+      columnOf(f.field)?.id ??
+      "name";
+    jumps.current += 1;
+    setJump({ row: f.memberId, col: column, time: jumps.current });
+  }
+
+  const rowMenu = (m: TableMember, tabIndex: number) => (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
           variant="invisible"
           size="icon"
+          tabIndex={tabIndex}
+          data-control
           aria-label={`More for ${m.name}`}
         >
           <Ellipsis aria-hidden className="text-fg-muted" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-48">
+        {tablet && Object.keys(drafts[m.id] ?? {}).length > 0 && (
+          <DropdownMenuItem onSelect={() => undoRow(m.id)}>
+            <Undo2 aria-hidden />
+            Undo row changes
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem
           onSelect={() => openPage(() => router.push(`/members/${m.id}`))}
         >
@@ -414,88 +486,24 @@ export function OfficerTableView({
     </DropdownMenu>
   );
 
-  const tick = (m: TableMember) => (
-    <Checkbox
-      label={`Select ${m.name}`}
-      checked={selected.has(m.id)}
-      onCheckedChange={(on) => {
-        const next = new Set(selected);
-        if (on) next.add(m.id);
-        else next.delete(m.id);
-        setSelected(next);
-      }}
-    />
-  );
-  const tickAll = (
-    <Checkbox
-      label="Select all"
-      checked={allShown}
-      onCheckedChange={(on) =>
-        setSelected(on ? new Set(shown.map((m) => m.id)) : new Set())
-      }
-    />
-  );
-
-  const cell = (m: TableMember, column: Column) => {
-    const mayEdit = column.id !== "email" || m.emailEditable;
-    if (editing && column.editable && mayEdit) {
-      const saved = rawValue(m, column.id);
-      const failure = failures.find(
-        (f) =>
-          f.memberId === m.id &&
-          (f.field === column.id || f.field === column.fieldId),
-      );
-      return (
-        <>
-          <CellEditor
-            column={column}
-            label={`${column.label} for ${m.name}`}
-            value={drafts[m.id]?.[column.id] ?? saved}
-            saved={saved}
-            error={failure?.message}
-            onChange={(value) => {
-              setMadeFrom((from) => chosenFrom(from, m, column.id));
-              setDrafts((d) => ({
-                ...d,
-                [m.id]: { ...d[m.id], [column.id]: value },
-              }));
-            }}
-          />
-          {failure && (
-            <FieldError id={`${m.id}-${column.id}-error`}>
-              {failure.message}
-            </FieldError>
-          )}
-        </>
-      );
-    }
-    const value = shownValue(m, column);
-    if (!value) return <span className="text-fg-muted">—</span>;
-    const bouncing =
-      m.bounced && (column.id === "email" || column.id === "email-bounces");
-    return (
-      <span
-        title={column.type === "positions" ? value : undefined}
-        className={cn("block max-w-64 truncate", bouncing && "text-danger-fg")}
-      >
-        {value}
-      </span>
-    );
-  };
-
   const boxHeader = editing ? (
     <>
       <h2 className={TYPE.sectionTitle}>
         {unsaved ? changesText("unsaved ") : "Editing"}
       </h2>
       <div className="ml-auto flex gap-2">
-        {!unsaved && <Button onClick={stopEditing}>Done</Button>}
+        {!unsaved && (
+          <Button data-grid-after onClick={stopEditing}>
+            Done
+          </Button>
+        )}
         {unsaved > 0 && desktop && (
           <>
             <Button disabled={saving} onClick={stopEditing}>
               Discard
             </Button>
             <Button
+              data-grid-after
               variant="primary"
               busy={saving}
               onClick={() => void saveTable()}
@@ -603,6 +611,28 @@ export function OfficerTableView({
         className="border-b border-border-default max-md:-mx-4 max-md:px-4"
       />
 
+      {table.canAddEmails && withoutEmail > 0 && (
+        <Flash variant="info" className="mt-4">
+          {filter.noEmail ? (
+            "Adding an email sends their invitation."
+          ) : (
+            <>
+              {withoutEmail === 1
+                ? "1 member has no email and can't sign in."
+                : `${withoutEmail} members have no email and can't sign in.`}{" "}
+              <button
+                type="button"
+                aria-label="Show members with no email"
+                onClick={() => narrow({ ...filter, noEmail: true })}
+                className="text-link"
+              >
+                Show
+              </button>
+            </>
+          )}
+        </Flash>
+      )}
+
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <SearchField
           label="Search members"
@@ -646,6 +676,7 @@ export function OfficerTableView({
               setOpen(null);
               setNaming("");
             }}
+            offersNoEmail={table.canAddEmails}
           />
         </TablePanel>
         <TablePanel
@@ -657,7 +688,7 @@ export function OfficerTableView({
             if (!o) saveColumns();
           }}
           button={
-            <Button>
+            <Button data-grid-before>
               <Columns3 aria-hidden />
               Columns
             </Button>
@@ -667,6 +698,7 @@ export function OfficerTableView({
             columns={table.columns}
             chosen={chosen}
             onChange={setChosen}
+            onReset={resetColumns}
           />
         </TablePanel>
       </div>
@@ -707,26 +739,20 @@ export function OfficerTableView({
           {!othersSaved
             ? "Nothing was saved."
             : failures.length === 1
-              ? "1 row wasn't saved. Everything else was."
-              : `${failures.length} rows weren't saved. Everything else was.`}
-          {failures.map((f) => (
+              ? "1 row wasn't saved."
+              : `${failures.length} rows weren't saved.`}
+          {inTableOrder.map((f) => (
             <a
               key={f.memberId}
               href={`#row-${f.memberId}`}
               onClick={(e) => {
                 e.preventDefault();
-                document
-                  .querySelector<HTMLElement>(
-                    `#row-${f.memberId} [aria-invalid]`,
-                  )
-                  ?.focus();
+                toFailure(f);
               }}
               className="block py-1 text-link"
             >
-              {lineFor(
-                table.members.find((m) => m.id === f.memberId)?.name,
-                f.message,
-              )}
+              {table.members.find((m) => m.id === f.memberId)?.name}:{" "}
+              {f.message}
             </a>
           ))}
         </Flash>
@@ -741,123 +767,60 @@ export function OfficerTableView({
         </div>
         {found.length === 0 ? (
           <div className="flex flex-wrap items-center gap-2 px-4 py-3 text-fg-muted">
-            {chips.length ? (
-              "No members match these filters."
-            ) : (
-              <>
-                No members match &ldquo;{search.trim()}&rdquo;.
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearch("");
-                    searchField.current?.focus();
-                  }}
-                  className="text-link"
-                >
-                  Clear search
-                </button>
-              </>
+            No members found.
+            {!chips.length && search.trim() && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch("");
+                  searchField.current?.focus();
+                }}
+                className="text-link"
+              >
+                Clear search
+              </button>
             )}
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left">
-              <thead className="bg-canvas-subtle">
-                <tr
-                  className={cn(
-                    "border-b border-border-default text-fg-muted",
-                    TYPE.label,
-                  )}
-                >
-                  {selecting && tablet && (
-                    <th scope="col" className="w-10 px-4">
-                      {tickAll}
-                    </th>
-                  )}
-                  <th
-                    scope="col"
-                    aria-label="Name"
-                    aria-sort={ariaSort("name")}
-                    className="sticky left-0 z-10 h-9 bg-canvas-subtle px-4 font-semibold"
-                  >
-                    <span className="flex items-center gap-3">
-                      {selecting && !tablet && tickAll}
-                      {header(NAME_COLUMN)}
-                    </span>
-                  </th>
-                  {columns.map((c) => (
-                    <th
-                      key={c.id}
-                      scope="col"
-                      aria-sort={ariaSort(c.id)}
-                      className="h-9 px-3 font-semibold lg:px-4"
-                    >
-                      {header(c)}
-                    </th>
-                  ))}
-                  {tablet && (
-                    <th scope="col" className="w-12 px-2">
-                      <span className="sr-only">Actions</span>
-                    </th>
-                  )}
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((m) => (
-                  <tr
-                    key={m.id}
-                    id={`row-${m.id}`}
-                    className="h-11 border-b border-border-muted last:border-b-0"
-                  >
-                    {selecting && tablet && <td className="px-4">{tick(m)}</td>}
-                    <td className="sticky left-0 z-10 bg-canvas px-4 py-1">
-                      <span className="flex items-center gap-2 max-md:w-52">
-                        {selecting && !tablet && tick(m)}
-                        <MemberAvatar
-                          initials={m.initials}
-                          size={24}
-                          photoUrl={m.photoUrl}
-                        />
-                        <Link
-                          href={`/members/${m.id}`}
-                          className="flex min-h-11 min-w-0 items-center font-semibold whitespace-nowrap lg:min-h-0"
-                        >
-                          <span className="truncate">{m.name}</span>
-                        </Link>
-                        {desktop && m.pronouns && (
-                          <span
-                            className={cn(
-                              "whitespace-nowrap text-fg-muted",
-                              TYPE.small,
-                            )}
-                          >
-                            {m.pronouns}
-                          </span>
-                        )}
-                        {!tablet && (
-                          <span className="ml-auto">{rowMenu(m)}</span>
-                        )}
-                      </span>
-                    </td>
-                    {columns.map((c) => (
-                      <td
-                        key={c.id}
-                        className={cn(
-                          "px-3 py-1 lg:px-4",
-                          editing && c.editable
-                            ? "align-top lg:px-2 lg:py-1.5"
-                            : "whitespace-nowrap",
-                        )}
-                      >
-                        {cell(m, c)}
-                      </td>
-                    ))}
-                    {tablet && <td className="px-2">{rowMenu(m)}</td>}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <MembersGrid
+            columns={columns}
+            members={shown}
+            offset={tablet ? at * perPage : 0}
+            total={found.length}
+            editing={editing}
+            phone={!tablet}
+            desktop={desktop}
+            sort={sort}
+            onSort={(id) => {
+              setSort({
+                id,
+                direction: sort.id === id && sort.direction === 1 ? -1 : 1,
+              });
+              setPage(0);
+            }}
+            canSelect={canEdit}
+            selected={selected}
+            onTick={(id) =>
+              setSelected((was) => {
+                const next = new Set(was);
+                if (!next.delete(id)) next.add(id);
+                return next;
+              })
+            }
+            onTickAll={(on) =>
+              setSelected(on ? new Set(shown.map((m) => m.id)) : new Set())
+            }
+            drafts={drafts}
+            failures={refused}
+            onChange={change}
+            onUndo={undo}
+            widths={widths}
+            onWidths={setWidths}
+            onSaveWidths={(next) => void saveView({ widths: next })}
+            rowMenu={rowMenu}
+            unsaved={editing && unsaved ? changesText("unsaved ") : ""}
+            jump={jump}
+          />
         )}
       </section>
 
@@ -881,7 +844,7 @@ export function OfficerTableView({
           className="mt-4 w-full"
           onClick={() => setMore(more + SHOW_MORE)}
         >
-          Show {Math.min(SHOW_MORE, found.length - shown.length)} more
+          Show more
         </Button>
       )}
 
@@ -894,12 +857,13 @@ export function OfficerTableView({
             Discard
           </Button>
           <Button
+            data-grid-after
             variant="primary"
             size="bar"
             busy={saving}
             onClick={() => void saveTable()}
           >
-            {saving ? "Saving…" : `Save ${changesText("")}`}
+            {saving ? "Saving…" : "Save changes"}
           </Button>
         </div>
       )}
@@ -1031,6 +995,7 @@ function chipList(filter: Filter, columns: ReadonlyMap<string, Column>) {
     });
   }
   for (const [key, value] of [
+    ["noEmail", "No email"],
     ["bounces", "Email bounces"],
     ["twoStepOff", "Two-step sign-in off"],
   ] as const) {
@@ -1049,15 +1014,10 @@ function chipList(filter: Filter, columns: ReadonlyMap<string, Column>) {
     const condition = CONDITIONS[row.condition as keyof typeof CONDITIONS];
     chips.push({
       key: `row-${at}`,
-      name: `${name ?? "Column"} ${condition}`,
+      name: `${name ?? "Removed field"} ${condition}`,
       value: label(row.column, row.value),
       without: { ...filter, rows: filter.rows.filter((_, i) => i !== at) },
     });
   });
   return chips;
-}
-
-/** The failure link's text: the message alone when it already starts with the name. */
-function lineFor(name: string | undefined, message: string) {
-  return !name || message.startsWith(name) ? message : `${name}: ${message}`;
 }

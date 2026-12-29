@@ -1,9 +1,12 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, like } from "drizzle-orm";
 import { chapterToday, formatChapterTime } from "../chapter-time.ts";
+import { now } from "../clock.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import type { Database } from "../db/index.ts";
 import {
   accounts,
+  families,
+  familyLinks,
   groups,
   members,
   officerTableViews,
@@ -11,7 +14,10 @@ import {
   positions,
   profileAnswers,
   terms,
+  verifications,
 } from "../db/schema.ts";
+import { familySight, pnmTypes } from "../family-sight.ts";
+import { loadMemberFamilies } from "../family-tree.ts";
 import { isOn } from "../features/check.ts";
 import { loadPositionNames } from "../position-names.ts";
 import { can, type Access } from "../permissions/check.ts";
@@ -25,13 +31,18 @@ import {
 import { calledAlumni } from "../former-status.ts";
 import { loadBounces } from "./email-bounces.ts";
 import { loadMissingFields, seesProfilesToFix } from "../missing-fields.ts";
-import { memberNameColumns, shownFirstName } from "./name.ts";
+import {
+  loadNamesOrFormer,
+  memberNameColumns,
+  shownFirstName,
+} from "./name.ts";
 import { classStart } from "./pnm-class.ts";
 import { loadRoster, type Roster } from "./roster.ts";
 import { listSavedFilters } from "./saved-filters.ts";
 import { permissionGivers } from "./sign-in-guard.ts";
 import {
   STARTING_COLUMNS,
+  writeNames,
   type Column,
   type OfficerTable,
   type TableMember,
@@ -57,6 +68,16 @@ export function canOpenOfficerTable(access: Access) {
 /** Built-in fields the table draws as columns of its own. */
 const OWN_COLUMNS = new Set(ON_MEMBER);
 
+const NO_PERMISSION = "No permission to edit.";
+
+/** How wide a profile field's column starts, padding included. */
+function fieldWidth(key: string | null, kind: string) {
+  if (key === "graduation-class") return 140;
+  if (key === "national-id") return 120;
+  if (kind === "paragraph") return 240;
+  return kind === "date" ? 126 : 160;
+}
+
 export async function loadOfficerTable(
   db: Database,
   access: Access,
@@ -81,12 +102,19 @@ export async function loadOfficerTable(
     filtersOn,
     saved,
     reportsOn,
+    treeOn,
+    sight,
+    links,
+    familyRows,
+    pnmStatuses,
+    pending,
   ] = await allIn(db, [
     async () =>
       db
         .select({
           ...memberNameColumns,
           accountId: members.accountId,
+          recordEmail: members.email,
           birthdayMonth: members.birthdayMonth,
           birthdayDay: members.birthdayDay,
           bouncedAt: members.emailBouncedAt,
@@ -132,7 +160,44 @@ export async function loadOfficerTable(
     async () => isOn(db, "member-filters", access),
     async () => listSavedFilters(db, access),
     async () => isOn(db, "reports", access),
+    async () => isOn(db, "family-tree", access),
+    async () => familySight(db, access.memberId),
+    async () =>
+      db
+        .select({
+          bigId: familyLinks.bigId,
+          littleId: familyLinks.littleId,
+          official: familyLinks.official,
+        })
+        .from(familyLinks),
+    async () =>
+      db
+        .select({ id: families.id, name: families.name })
+        .from(families)
+        .orderBy(families.name),
+    async () => pnmTypes(db),
+    // The sign-in email changes still waiting on their link.
+    async () =>
+      db
+        .select({ identifier: verifications.identifier })
+        .from(verifications)
+        .where(
+          and(
+            like(verifications.identifier, "email-change:%"),
+            gt(verifications.expiresAt, now()),
+          ),
+        ),
   ]);
+  const showsFamilies = treeOn && sight.families;
+  const showsLines = treeOn && sight.lines;
+  const memberFamilies = showsFamilies
+    ? await loadMemberFamilies(db, ids, access.memberId)
+    : null;
+  const linked = showsLines
+    ? await loadNamesOrFormer(db, [
+        ...new Set(links.flatMap((l) => [l.bigId, l.littleId])),
+      ])
+    : new Map<string, { name: string }>();
   const missing =
     reportsOn && seesProfilesToFix(access) ? await loadMissingFields(db) : null;
 
@@ -154,6 +219,12 @@ export async function loadOfficerTable(
   const answerBy = new Map(
     answers.map((a) => [`${a.fieldId}/${a.memberId}`, a]),
   );
+  const canAddEmails = manages || can(access, "invite-and-import-members");
+  const editsTree =
+    manages && showsLines && can(access, "edit-the-family-tree");
+  const emailWaiting = new Set(
+    pending.map((p) => p.identifier.slice("email-change:".length)),
+  );
   const byKey = new Map(fields.map((f) => [f.key, f]));
   const builtIn = (key: string) => byKey.get(key)!;
   /** Whether any member could show the viewer anything for this field. */
@@ -161,8 +232,13 @@ export async function loadOfficerTable(
     const f = builtIn(key);
     return seesAll || f.whoDecides === "member" || canSee(f, null, "", viewer);
   };
-  const editableField = (key: string) =>
-    manages && builtIn(key).whoEdits !== "nobody";
+  /** Whether a field's column is editable, and why not when it isn't. */
+  const editing = (whoEdits: string) =>
+    whoEdits === "nobody"
+      ? { editable: false }
+      : manages
+        ? { editable: true }
+        : { editable: false, lock: NO_PERMISSION };
   const others = fields.filter(
     (f) =>
       !(f.key && OWN_COLUMNS.has(f.key)) &&
@@ -188,6 +264,38 @@ export async function loadOfficerTable(
     // Newest first is how PNM classes are read.
     .sort((a, b) => b.start.localeCompare(a.start));
 
+  const assigns = manages && can(access, "manage-groups-and-positions");
+  const fieldColumn = (f: (typeof fields)[number]): Column => ({
+    id: f.id,
+    label: f.name,
+    type:
+      f.kind === "choice" || f.kind === "date" || f.kind === "paragraph"
+        ? f.kind
+        : "text",
+    options: f.options.map((o) => ({ value: o, label: o })),
+    ...editing(f.whoEdits),
+    width: fieldWidth(f.key, f.kind),
+    fieldId: f.id,
+  });
+  const linkColumn = (id: "bigs" | "littles", label: string): Column => ({
+    id,
+    label,
+    type: "names",
+    options: [...new Set([...ids, ...linked.keys()])].map((value) => ({
+      value,
+      label:
+        linked.get(value)?.name ??
+        roster.members.find((m) => m.id === value)!.name,
+      pnm: pnmStatusIds.has(
+        roster.members.find((m) => m.id === value)?.status?.id ?? "",
+      ),
+    })),
+    editable: editsTree,
+    ...(!editsTree && { lock: NO_PERMISSION }),
+    width: 212,
+  });
+  const pnmStatusIds = new Set(pnmStatuses.map((t) => t.id));
+
   const columns: Column[] = [
     {
       id: "status",
@@ -195,6 +303,8 @@ export async function loadOfficerTable(
       type: "choice",
       options: statusOptions,
       editable: changesStatus,
+      ...(!changesStatus && { lock: NO_PERMISSION }),
+      width: 188,
     },
     {
       id: "pnm-class",
@@ -202,6 +312,8 @@ export async function loadOfficerTable(
       type: "choice",
       options: classes.map((c) => ({ value: c.name, label: c.name })),
       editable: false,
+      lock: "Set automatically.",
+      width: 110,
     },
     {
       id: "position",
@@ -212,60 +324,71 @@ export async function loadOfficerTable(
         label: called.get(p.id) ?? p.name,
         cell: p.name,
       })),
-      editable:
-        manages && positionsOn && can(access, "manage-groups-and-positions"),
+      editable: assigns && positionsOn,
+      ...(!assigns && { lock: NO_PERMISSION }),
       keepsDates: termRows.some(
         (t) =>
           t.id === roster.term?.id && t.startsOn <= today && today <= t.endsOn,
       ),
+      width: 212,
     },
     offered("pronouns") && {
       id: "pronouns",
       label: "Pronouns",
       type: "text",
-      editable: editableField("pronouns"),
+      ...editing(builtIn("pronouns").whoEdits),
       fieldId: builtIn("pronouns").id,
+      width: 110,
     },
     seesAll && {
       id: "full-first-name",
       label: "Full first name",
       type: "text",
       editable: false,
+      width: 140,
     },
     offered("email") && {
       id: "email",
       label: "Email",
       type: "email",
       editable: sendsLinks || corrects,
+      ...(!(sendsLinks || corrects) && { lock: NO_PERMISSION }),
+      width: 196,
     },
     offered("phone") && {
       id: "phone",
       label: "Phone",
       type: "text",
-      editable: editableField("phone"),
+      ...editing(builtIn("phone").whoEdits),
       fieldId: builtIn("phone").id,
+      width: 148,
     },
     offered("birthday") && {
       id: "birthday",
       label: "Birthday",
       type: "birthday",
-      editable: editableField("birthday"),
+      ...editing(builtIn("birthday").whoEdits),
       fieldId: builtIn("birthday").id,
+      width: 110,
     },
-    ...others.map((f): Column => ({
-      id: f.id,
-      label: f.name,
-      type:
-        f.kind === "choice" ? "choice" : f.kind === "date" ? "date" : "text",
-      options: f.options.map((o) => ({ value: o, label: o })),
-      editable: manages && f.whoEdits !== "nobody",
-      fieldId: f.id,
-    })),
+    ...others.filter((f) => f.builtIn).map(fieldColumn),
+    showsFamilies && {
+      id: "family",
+      label: "Family",
+      type: "choice",
+      options: familyRows.map((f) => ({ value: f.id, label: f.name })),
+      editable: false,
+      width: 140,
+    },
+    showsLines && linkColumn("bigs", "Bigs"),
+    showsLines && linkColumn("littles", "Littles"),
+    ...others.filter((f) => !f.builtIn).map(fieldColumn),
     {
       id: "last-signed-in",
       label: "Last signed in",
       type: "instant",
       editable: false,
+      width: 126,
     },
     // How someone's account stands is for those who run the roster.
     seesAll && {
@@ -277,6 +400,7 @@ export async function loadOfficerTable(
         { value: "off", label: "Off" },
       ],
       editable: false,
+      width: 140,
     },
     seesAll && {
       id: "email-bounces",
@@ -287,6 +411,7 @@ export async function loadOfficerTable(
         { value: "no", label: "No" },
       ],
       editable: false,
+      width: 126,
     },
   ].filter((c): c is Column => !!c);
 
@@ -304,6 +429,21 @@ export async function loadOfficerTable(
       "last-signed-in": e.lastSignedInAt?.toISOString() ?? null,
       "two-step": seesAll ? (e.twoStep ? "on" : "off") : null,
       "email-bounces": seesAll ? (e.bouncedAt ? "yes" : "no") : null,
+      family: memberFamilies?.of[m.id] ?? null,
+      bigs: showsLines
+        ? writeNames(
+            links
+              .filter((l) => l.littleId === m.id)
+              .map((l) => ({ memberId: l.bigId, official: l.official })),
+          )
+        : null,
+      littles: showsLines
+        ? writeNames(
+            links
+              .filter((l) => l.bigId === m.id)
+              .map((l) => ({ memberId: l.littleId, official: l.official })),
+          )
+        : null,
     };
     const sees = (key: string) => {
       const f = builtIn(key);
@@ -325,6 +465,18 @@ export async function loadOfficerTable(
         : null;
     }
     const mine = heldBy.get(m.id) ?? [];
+    // Your own sign-in email is changed under Settings.
+    const emailEditable = e.accountId
+      ? sendsLinks && m.id !== access.memberId && !givers.has(m.id)
+      : corrects && (givesThem || !givers.has(m.id));
+    const emailLock =
+      m.id === access.memberId && e.accountId
+        ? "Edit in Settings."
+        : !givers.has(m.id)
+          ? NO_PERMISSION
+          : e.accountId
+            ? "Only the member can edit this."
+            : "Only an admin can edit this.";
     return {
       id: m.id,
       name: m.name,
@@ -334,10 +486,10 @@ export async function loadOfficerTable(
       photoUrl: m.photoUrl,
       values,
       positionIds: mine.map((h) => h.positionId),
-      // Your own sign-in email is changed under Settings.
-      emailEditable: e.accountId
-        ? sendsLinks && m.id !== access.memberId && !givers.has(m.id)
-        : corrects && (givesThem || !givers.has(m.id)),
+      emailEditable,
+      ...(!emailEditable && { emailLock }),
+      emailWaiting: emailWaiting.has(m.id),
+      noEmail: canAddEmails && !e.recordEmail,
       bounced: seesAll && !!e.bouncedAt,
       bouncedOn: bounces?.get(m.id)?.on ?? null,
       missing: missing?.byMember.get(m.id),
@@ -356,6 +508,8 @@ export async function loadOfficerTable(
     columns,
     members: list,
     chosen,
+    widths: view?.widths ?? null,
+    canAddEmails,
     rowsPerPage: view?.rowsPerPage ?? "50",
     canSaveFilters: filtersOn && manages,
     filters: filtersOn ? saved : [],

@@ -246,6 +246,7 @@ export function MembersExamples() {
           onChange={setFilter}
           saved={[]}
           onSave={() => {}}
+          offersNoEmail
         />
       </section>
       <section
@@ -271,7 +272,12 @@ export function MembersExamples() {
         </div>
       </section>
       <section data-testid="table-columns" aria-label="Table columns">
-        <ColumnsPanel columns={COLUMNS} chosen={chosen} onChange={setChosen} />
+        <ColumnsPanel
+          columns={COLUMNS}
+          chosen={chosen}
+          onChange={setChosen}
+          onReset={() => setChosen(STARTING_COLUMNS)}
+        />
       </section>
       <section data-testid="member-rows" aria-label="Member rows">
         <Rows members={MEMBERS} empty="No members this term." />

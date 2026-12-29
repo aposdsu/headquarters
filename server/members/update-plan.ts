@@ -177,6 +177,7 @@ export async function planMemberUpdate(
       // a refusal is reported with the member's name.
       (column?.editable || column?.id === "email") &&
       column.id !== "position" &&
+      column.type !== "names" &&
       !used.some((u) => u.column.id === column.id)
     ) {
       used.push({ at, column });

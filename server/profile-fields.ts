@@ -50,8 +50,17 @@ export const ON_MEMBER = ["name", "pronouns", "phone", "email", "birthday"];
 /** HQ always asks for these during onboarding, so it can't be turned off. */
 export const ALWAYS_ASKED = ["name", "phone", "email"];
 
-/** Every profile field, in the order profiles show them. */
-export async function listProfileFields(db: Database): Promise<ProfileField[]> {
+/** Kept by an import and shown nowhere: the app has its own last sign-in. */
+const IMPORT_ONLY = "last-signed-in-apoonline";
+
+/**
+ * Every profile field, in the order profiles show them. Only an import asks
+ * for the ones it keeps without showing.
+ */
+export async function listProfileFields(
+  db: Database,
+  { imported = false } = {},
+): Promise<ProfileField[]> {
   const [rows, termNames] = await allIn(db, [
     async () =>
       db
@@ -61,7 +70,8 @@ export async function listProfileFields(db: Database): Promise<ProfileField[]> {
     async () =>
       db.select({ name: terms.name }).from(terms).orderBy(asc(terms.startsOn)),
   ]);
-  return rows.map((f) => ({
+  const shown = rows.filter((f) => imported || f.key !== IMPORT_ONLY);
+  return shown.map((f) => ({
     id: f.id,
     key: f.key,
     name: f.name,

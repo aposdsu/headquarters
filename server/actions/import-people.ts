@@ -822,7 +822,9 @@ export const importPeople = defineAction({
  */
 async function exportReader(db: Database) {
   const fields = new Map(
-    (await listProfileFields(db)).flatMap((f) => (f.key ? [[f.key, f]] : [])),
+    (await listProfileFields(db, { imported: true })).flatMap((f) =>
+      f.key ? [[f.key, f]] : [],
+    ),
   );
   // Graduation class is one of the chapter's terms, by name, whatever its
   // case and spacing.

@@ -37,7 +37,7 @@ const linked = z
   .max(MAX_LINKS);
 
 /** One change to the tree at a time, so two can't make a loop between them. */
-const lockTree = (tx: Database) =>
+export const lockTree = (tx: Database) =>
   tx.execute(sql`select pg_advisory_xact_lock(hashtext('family-tree'))`);
 
 /** Every link, in the order made. */

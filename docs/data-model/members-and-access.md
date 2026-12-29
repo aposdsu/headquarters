@@ -110,7 +110,9 @@ erDiagram
 
 **`member_notes`**: dated notes on a member's timeline for officers who manage the roster. Id is the form's key. Never edited: deleted and written again.
 
-**`officer_table_views`**: each officer's columns and rows per page on the officer table. Primary key `member_id`. Their saved filters used to be a jsonb list here; #141 moved them to `saved_filters` and dropped the column.
+**`officer_table_views`**: each officer's columns, column widths (`widths`, pixels by column id, null until they resize one) and rows per page on the officer table. Primary key `member_id`. Their saved filters used to be a jsonb list here; #141 moved them to `saved_filters` and dropped the column. A filter on a column that's gone matches nobody.
+
+The profile field `last-signed-in-apoonline` is stored by the import and left out of `listProfileFields`, so nothing shows it; only the import asks for it.
 
 **`families`**: a named group of lines. Key: `name` (unique, case-insensitive). Delete: hard, cascading `line_families`.
 
