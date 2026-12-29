@@ -19,6 +19,8 @@ erDiagram
     account_types |o--o{ account_types : "builds on"
     groups ||--o{ positions : holds
     positions ||--o{ position_holders : ""
+    positions ||--o{ group_leaders : "leads"
+    groups ||--o{ group_leaders : ""
     members ||--o{ position_holders : ""
     terms ||--o{ position_holders : ""
     positions ||--o{ ended_position_holdings : ""
@@ -77,6 +79,8 @@ erDiagram
 **`groups`**: a named part of the chapter holding positions. Owner: `server/actions/groups.ts`. Key: `name` (unique among live), `is_executive_board` (at most one), `is_testers` (at most one, made by migration with a fixed id `TESTERS_GROUP_ID`). Delete: soft, with its positions; deleting removes its grants, feature-switch audience rows and position overrides.
 
 **`positions`**: a job inside a group. Key: `group_id`, `name` (unique in its group among live), `account_email` (its **Position account**). Delete: soft.
+
+**`group_leaders`**: who leads each group, dated. Primary key (`group_id`, `from_day`); `position_id` is a position on the executive board, or null for nobody. Its holders are part of the group. A term reads the latest row on or before its last day, and "now" reads the latest row (`docs/adr/0025-who-leads-a-group-is-dated.md`). Who is in a group is answered only by `server/group-members.ts`; written through `setLeader` (`server/actions/group-leaders.ts`), which logs each change. Delete: never.
 
 **`position_holders`**: who holds a position in a term. Primary key (`position_id`, `member_id`, `term_id`). `held_from` is the day they were given it, null when that was before HQ kept it. A row means they hold it: nothing that has ended is ever in this table. Written through `giveHoldings` (`server/position-holdings.ts`). Delete: hard (`groups.remove-holder`, `groups.assign-positions`, `members.set-positions`, `members.remove`).
 
