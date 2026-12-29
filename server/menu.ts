@@ -66,7 +66,7 @@ export type MenuGroup = {
  */
 const SYSTEM_PAGES: MenuItem[] = [
   { label: "System", href: "/system", icon: "gauge", tab: true },
-  { label: "Services", href: "/system/services", icon: "server" },
+  { label: "Services", href: "/system/services", icon: "server", tab: true },
   {
     label: "Feature switches",
     href: "/system/feature-switches",
