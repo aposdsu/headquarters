@@ -447,7 +447,7 @@ describe("groups don't sit inside other groups", () => {
   });
 });
 
-describe("deleting a position", () => {
+describe("a position that goes", () => {
   it("Confirm the impact of deleting a position counts this term's holders and its grants before anything is deleted", async () => {
     const w = await world();
     const g = await w.makeGroup("Executive Board", ["Treasurer"], true);
@@ -471,7 +471,7 @@ describe("deleting a position", () => {
     expect(await w.holdersOf(treasurer.id, w.spring.id)).toHaveLength(2);
   });
 
-  it("Confirm deleting a position takes it off the groups page and ends what it gave this term, but past terms keep who held it and its name", async () => {
+  it("Confirm disabling a held position takes it off the groups page and ends what it gave this term, but past terms keep who held it and its name", async () => {
     const w = await world();
     const g = await w.makeGroup("Executive Board", ["Treasurer"], true);
     const treasurer = g.positions[0]!;
@@ -484,8 +484,12 @@ describe("deleting a position", () => {
     ]);
     expect(await w.read.officerIds(w.db, w.spring.id)).toEqual([now.id]);
 
-    const r = await w.actions.deletePosition(w.db, w.actor, {
+    const { disablePosition } = await load(
+      "@root/server/actions/position-changes.ts",
+    );
+    const r = await disablePosition(w.db, w.actor, {
       positionId: treasurer.id,
+      holderIds: [now.id],
     });
     expect(r.ok, JSON.stringify(r)).toBe(true);
 
