@@ -550,6 +550,11 @@
 
   /* ================= A member's account (Treasurer) ================= */
   // st.overlay: pay | payopen | payerr | paydues | payticket | payover | editpay | fee | change | changezero | changeerr | changemulti | removepay | removepaydone | removefee | putback ; st.changed
+  // A member's account and a budget have the page header row above both columns: the green button adds to the page's list, so it's
+  // on the title line, as on Money (DESIGN.md › Page patterns › Page header › Where the green button goes).
+  function pageHead(name, sub, action) {
+    return '<div class="ph' + (sub ? '' : ' c') + '"><div style="flex:1;min-width:0"><h1 class="t-page">' + esc(name) + '</h1>' + (sub ? '<div class="ph-sub">' + sub + '</div>' : '') + '</div>' + (action || '') + '</div>';
+  }
   // st.paid: $55.00 recorded toward the dues, so they're paid (toast as DESIGN.md › Record payment › After unless st.toast is given)
   // st.clear: nothing left on any dues or fee, only a store order: no Record payment
   // st.overdue: Noah Williams, who still owes last term's dues and their late fee ; st.menu: pay | paydone | fee | change (the row whose "…" is open) ; st.loading ; st.failed
@@ -589,7 +594,9 @@
     var labels = '<div class="labels mn-labels">' + U.lbl('', 'Active') + (late ? U.lbl('danger', 'Overdue') : '') + '</div>';
     if (st.failed) return { nav: 'money', back: 'Money', body: U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx), act: 'rs:money-member:failed:' }) + '</div>' }) };
     // Paid more than they owe, after a change to their account type lowered the dues (DESIGN.md › A member's account).
-    var title = '<h1 class="t-page">' + esc(U.name(m)) + '</h1>' + labels + (over ? '<div style="margin-bottom:16px">' + U.flash('attention', 'Jordan Lee has paid $35.00 more toward Spring 2027 dues than they owe. Give it back outside HQ, then change their payments to match.') + '</div>' : '');
+    var rec = clear ? '' : U.btn('Record payment', { v: ctx.size === 'phone' ? null : 'primary', size: 'lg', full: ctx.size === 'phone', act: 'rs:money-member:overlay:pay' });
+    var header = pageHead(U.name(m), null, ctx.size === 'phone' ? '' : rec);
+    var title = labels + (over ? '<div style="margin-bottom:16px">' + U.flash('attention', 'Jordan Lee has paid $35.00 more toward Spring 2027 dues than they owe. Give it back outside HQ, then change their payments to match.') + '</div>' : '');
     var duesBtn = function (v, size) { return paid ? '' : U.btn('Change dues…', { v: v, size: size, icon: v === 'invisible' ? 'pencil' : null, act: 'rs:money-member:overlay:change' }); };
     var ov = '', o = st.overlay;
     var PAYS = { pay: {}, payopen: { open: true }, payerr: { err: true }, paydues: { charge: 'dues' }, payticket: { charge: 'ticket' }, payover: { over: true }, editpay: { edit: true } };
@@ -602,17 +609,15 @@
     if (o === 'removepaydone') ov = confirm(ctx, { title: 'Remove this payment?', text: 'Jordan Lee will owe $55.00 more on Spring 2027 dues, and their dues task opens again. The audit log keeps a record.', btn: 'Remove payment', act: 'toast:Removed.' });
     if (o === 'putback') ov = confirm(ctx, { title: 'Put Jordan Lee’s dues back to $85.00?', green: true, text: 'Jordan Lee will owe $40.00 more for Spring 2027 dues.', btn: 'Put back', act: 'toast:Saved.' });
     var facts = U.box({ cls: 'mn-acct', body: '<div class="fact-l"><span class="k">Owes</span><span><span class="tnum strong">' + total + '</span><div class="t-small muted tnum">' + (clear ? 'No dues or fees' : late ? '$180.00 in dues and fees' : (paid ? '$40.00' : w === 'done' ? '$55.00' : '$95.00') + ' in dues and fees') + '</div></span></div><div class="fact-l"><span class="k">Email</span><span class="mn-wrap"><a href="#" data-act="toast:Opens your email app.">' + esc(m.email).replace('@', '<wbr>@') + '</a></span></div>' });
-    var bar = clear ? null : U.btn('Record payment', { v: 'primary', size: 'bar', cls: 'grow', act: 'rs:money-member:overlay:pay' });
-    // Tablet and desktop: the detail page's two columns. Tablets leave Record payment in the sticky action bar.
+    // Tablet and desktop: the detail page's two columns, under the header row.
     if (ctx.size !== 'phone') {
-      var green = d && !clear ? U.btn('Record payment', { v: 'primary', size: 'lg', full: true, act: 'rs:money-member:overlay:pay' }) : '';
       var more = '<div>' + U.btn('Add fee', { v: 'invisible', icon: 'plus', size: d ? null : 'lg', act: 'rs:money-member:overlay:fee' }) + duesBtn('invisible', d ? null : 'lg') + '</div>';
-      var side = '<div class="side">' + green + facts + more + '<a href="#" data-go="profile:' + m.id + '" class="t-small">View profile</a></div>';
-      return { nav: 'money', back: 'Money', body: '<div class="detail"><div>' + title + main + '</div>' + side + '</div>', actionBar: d ? null : bar, overlay: ov, toast: toast };
+      var side = '<div class="side">' + facts + more + '<a href="#" data-go="profile:' + m.id + '" class="t-small">View profile</a></div>';
+      return { nav: 'money', back: 'Money', body: header + '<div class="detail"><div>' + title + main + '</div>' + side + '</div>', overlay: ov, toast: toast };
     }
     var row = '<div class="btn-row mn-btns">' + U.btn('Add fee', { size: 'lg', act: 'rs:money-member:overlay:fee' }) + duesBtn('default', 'lg') + '</div>';
     var viewP = '<p class="mn-viewp"><a href="#" data-go="profile:' + m.id + '">View profile</a></p>';
-    return { nav: 'money', back: 'Money', body: title + '<div class="mn-pfacts">' + facts + '</div>' + row + viewP + main, actionBar: bar, overlay: ov, toast: toast };
+    return { nav: 'money', back: 'Money', body: header + (rec ? '<div style="margin-bottom:16px">' + rec + '</div>' : '') + title + '<div class="mn-pfacts">' + facts + '</div>' + row + viewP + main, overlay: ov, toast: toast };
   };
 
   /* ================= Setting dues ================= */
@@ -689,7 +694,9 @@
     var table = entries.length ? '<div class="tbl-wrap" style="position:relative"><table class="tbl' + (n3 ? ' mn-two' : '') + '"><thead><tr>' + (n3 ? '' : '<th>Date</th>') + '<th>Description</th>' + (n3 ? '' : '<th>Category</th>') + '<th class="r">Amount</th></tr></thead><tbody>' + entries.map(function (e) { return '' + (viewer ? '<tr>' : '<tr class="link" data-act="rs:money-budget:overlay:editentry">') + (n3 ? '' : '<td class="nw">' + e[0] + '</td>') + '<td' + (n3 ? '' : ' class="mn-what"') + '><div class="strong' + (n3 && !viewer ? ' mn-note' : '') + '">' + esc(e[1]) + '</div>' + (n3 ? '<div class="t-small muted">' + e[0] + ' · ' + e[2] + '</div>' : '') + '</td>' + (n3 ? '' : '<td class="nw">' + e[2] + '</td>') + '<td class="r nw tnum">' + money(e[3]) + '</td></tr>'; }).join('') +
       '<tr class="tot"><td class="strong">Total</td>' + (n3 ? '' : '<td></td><td></td>') + '<td class="r strong tnum">' + money(bb[2]) + '</td></tr></tbody></table></div>' : U.emptyRow('Nothing spent yet.');
     var main = U.box({ body: budgetRow(bb, { link: false, top: false }) }) + '<div class="mn-gap"></div>' + U.box({ title: 'Spending', counter: entries.length, body: table });
-    var title = '<h1 class="t-page">' + esc(b[0]) + '</h1><div class="ph-sub">' + b[1] + ' · Spring 2027 budget</div>' + (!p ? '' : '<div class="ph-sub">Seen by the chair, the executive board and 2 more' + (viewer ? '' : ' · <a href="#" data-act="rs:money-budget:overlay:vis">Change</a>') + '</div>') + '<div class="labels mn-labels">' + (bb[2] > bb[3] ? U.lbl('danger', 'Over budget') : U.lbl('success', 'Within budget')) + '</div>';
+    var rec = viewer ? '' : U.btn('Record spending', { v: p ? null : 'primary', size: 'lg', act: 'rs:money-budget:overlay:record' });
+    var header = pageHead(b[0], b[1] + ' · Spring 2027 budget' + (!p ? '' : '<div>Seen by the chair, the executive board and 2 more' + (viewer ? '' : ' · <a href="#" data-act="rs:money-budget:overlay:vis">Change</a>') + '</div>'), p ? '' : rec);
+    var title = '<div class="labels mn-labels">' + (bb[2] > bb[3] ? U.lbl('danger', 'Over budget') : U.lbl('success', 'Within budget')) + '</div>';
     var ov = '';
     if (st.overlay === 'delete') ov = confirm(ctx, { title: 'Delete ' + b[0] + '’s budget?', text: 'Its ' + entries.length + ' entries stay in the ledger, without a budget.', btn: 'Delete budget', act: 'toast:Deleted.' });
     if (st.overlay === 'record') ov = entryDialog(ctx, { spend: true });
@@ -698,15 +705,15 @@
     if (st.overlay === 'vis') ov = budgetDialog(ctx, { visOnly: true, people: true });
     if (!p) {
       var facts = U.box({ body: '<div class="fact-l"><span class="k">For</span><span><a href="#" data-act="' + (b[1] === 'Group' ? 'rs:group:id:' + (b[0] === 'Service Committee' ? 'service' : 'fellowship') : 'go:position') + '">' + esc(b[0]) + '</a></span></div><div class="fact-l"><span class="k">Who can see this</span><span>Chair, executive board and 2 more' + (viewer ? '' : '<div><a href="#" data-act="rs:money-budget:overlay:vis">Change</a></div>') + '</span></div>' });
-      if (viewer) return { nav: 'money', back: 'Money', body: '<div class="detail"><div>' + title + main + '</div><div class="side">' + facts + '</div></div>' };
-      // Desktop: Delete last in the right column. Tablet: Record spending stays in the action bar, Delete is last on the page.
+      if (viewer) return { nav: 'money', back: 'Money', body: header + '<div class="detail"><div>' + title + main + '</div><div class="side">' + facts + '</div></div>' };
+      // Desktop: Delete last in the right column. Tablet: last on the page.
       var delB = U.btn('Delete budget…', { v: 'danger-outline', size: d ? 'md' : 'lg', act: 'rs:money-budget:overlay:delete' });
-      var side = '<div class="side">' + (d ? U.btn('Record spending', { v: 'primary', size: 'lg', full: true, act: 'rs:money-budget:overlay:record' }) : '') + facts + '<div>' + U.btn('Edit budget', { v: 'invisible', icon: 'pencil', size: d ? null : 'lg', act: 'rs:money-budget:overlay:edit' }) + '</div>' + (d ? delB : '') + '</div>';
-      return { nav: 'money', back: 'Money', body: '<div class="detail"><div>' + title + main + (d ? '' : '<div class="mn-del">' + delB + '</div>') + '</div>' + side + '</div>', actionBar: d ? null : U.btn('Record spending', { v: 'primary', size: 'bar', cls: 'grow', act: 'rs:money-budget:overlay:record' }), overlay: ov, toast: st.toast };
+      var side = '<div class="side">' + facts + '<div>' + U.btn('Edit budget', { v: 'invisible', icon: 'pencil', size: d ? null : 'lg', act: 'rs:money-budget:overlay:edit' }) + '</div>' + (d ? delB : '') + '</div>';
+      return { nav: 'money', back: 'Money', body: header + '<div class="detail"><div>' + title + main + (d ? '' : '<div class="mn-del">' + delB + '</div>') + '</div>' + side + '</div>', overlay: ov, toast: st.toast };
     }
-    if (viewer) return { nav: 'money', back: 'Money', body: title + main };
-    return { nav: 'money', back: 'Money', body: title + '<div class="btn-row mn-btns">' + U.btn('Edit budget', { size: 'lg', icon: 'pencil', act: 'rs:money-budget:overlay:edit' }) + '</div>' + main +
-      '<div style="margin-top:24px">' + U.btn('Delete budget…', { v: 'danger-outline', size: 'lg', act: 'rs:money-budget:overlay:delete' }) + '</div>', actionBar: U.btn('Record spending', { v: 'primary', size: 'bar', cls: 'grow', act: 'rs:money-budget:overlay:record' }), overlay: ov, toast: st.toast };
+    if (viewer) return { nav: 'money', back: 'Money', body: header + title + main };
+    return { nav: 'money', back: 'Money', body: header + '<div class="btn-row mn-btns">' + rec + U.btn('Edit budget', { size: 'lg', icon: 'pencil', act: 'rs:money-budget:overlay:edit' }) + '</div>' + title + main +
+      '<div style="margin-top:24px">' + U.btn('Delete budget…', { v: 'danger-outline', size: 'lg', act: 'rs:money-budget:overlay:delete' }) + '</div>', overlay: ov, toast: st.toast };
   };
 
   var NAMES = { 'money-member': 'moneyMember', 'money-dues-form': 'moneyDuesForm', 'money-late-fees': 'moneyLateFees', 'money-budget': 'moneyBudget' };

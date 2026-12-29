@@ -305,7 +305,7 @@ window.SCR = (function () {
     var grp = [];
     (window.PM_GROUPS || []).forEach(function (g) {
       if (srchAt(g.name, q) >= 0) grp.push({ act: 'srch-go:rs|group:id:' + g.id, html: I('network', 16) + '<span class="sr-t">' + srchHl(g.name, q) + '</span><span class="sr-m">Group</span>' });
-      g.pos.forEach(function (p) { if (srchAt(p[0], q) >= 0) grp.push({ act: 'srch-go:rs|group:id:' + g.id, html: I('network', 16) + '<span class="sr-t">' + srchHl(p[0], q) + '</span><span class="sr-m">Position</span>' }); });
+      g.pos.forEach(function (p) { if (srchAt(p[0], q) >= 0) grp.push({ act: 'srch-go:rs|position:id:' + p[0], html: I('network', 16) + '<span class="sr-t">' + srchHl(p[0], q) + '</span><span class="sr-m">Position</span>' }); });
     });
     var evs = D.events.map(function (e) { return [e, false]; }).concat(D.past.map(function (e) { return [e, true]; })).filter(function (x) { return srchAt(x[0].title, q) >= 0; }).map(function (x) {
       return { two: true, act: 'srch-go:event:' + x[0].id, html: I('calendar-days', 16) + '<span class="sr-t">' + srchHl(x[0].title, q) + '<span class="sr-d">' + esc(x[0].date + ' · ' + evStart(x[0]) + (x[1] ? ' · Past' : '')) + '</span></span>' };
