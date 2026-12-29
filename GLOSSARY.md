@@ -33,8 +33,16 @@ A named part of the chapter that holds **Positions**, such as the Executive Boar
 _Avoid_: Committee or team (as the general word)
 
 **Position**:
-A job inside a **Group**, held by any number of **Members** for a **Term**.
+A job inside a **Group**, held by any number of **Members** for a **Term**. It stays the same position when its name or group changes: each past **Term** keeps the name and group it had then, and whether its holders were **Officers**.
 _Avoid_: Office, chair (as a category)
+
+**Disabled position**:
+A **Position** the chapter no longer uses. Nobody can be assigned to it and it gives nothing, but its history stays, and it can be enabled again. Only a position nobody has held can be deleted.
+_Avoid_: Archived, inactive, retired, deleted (for a position someone has held)
+
+**Holder**:
+A **Member** assigned to a **Position** for a **Term**. A position without one is "Not assigned".
+_Avoid_: Officer (unless the position is on the executive board), occupant
 
 **Leading a group**:
 A **Group** can be led by one **Position** on the executive board, its "Led by". Whoever holds that position is part of the group without holding a position in it: they get everything the group gets, and count as the committee's chair for its budget. One position can lead several groups. Leading a group makes nobody an **Officer**; holding the executive board position does.

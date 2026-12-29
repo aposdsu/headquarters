@@ -2265,6 +2265,48 @@ Designed 2026-12-04. Who can do what is set on two pages, **Groups and positions
 - **It holds from the current term on,** and stays until someone changes it. When the position changes hands, the new holder leads the group at the moment they get the position's own permissions, with nothing to set again. What a position gives its holders includes the groups it leads, so the questions asked before someone comes off a position, or a hand-over is completed, keep their words. Past terms keep who led the group then.
 - **Groups still don't sit inside other groups.** A group belongs under the position that leads it, never under another group.
 
+**Positions over time** (Kingsley, 2026-12-29). A position keeps its identity when its name or group changes: Leadership Chair, then Leadership Vice President, then Leadership Chair again is one position with one history. These are the rules every screen follows; the page is below.
+
+- **Each term that's over keeps three things about each position:** its name, its group's name, and whether its holders were officers. The current term and later ones always show what the position is now.
+- **What a change does to past terms:**
+
+| Change | Past terms |
+|---|---|
+| Renaming a position | Keep the old name. "Also change past terms" gives the new name to every past term that had the old one |
+| Renaming a group | Keep the group's old name, with the same checkbox |
+| Moving a position to another group | Keep the old group, and whether its holders were officers |
+| Making another group the executive board | Every position in both groups keeps whether its holders were officers |
+| Disabling, enabling or deleting | Don't change |
+
+- **When a change starts:** from the current term, all of it, so a rename in March shows for the whole of Spring 2027. Between terms it starts with the next one, and the term that just ended counts as over.
+- **A past term can be corrected on its own:** its name, its group, whether its holders were officers, and who held it. A correction changes the record only. It never changes what anyone can do today, sends nothing and makes no hand-over.
+- **A past term with nothing kept yet,** such as one just added, takes what the nearest later term that has it kept, or what the position is now when none has.
+- **Where the kept name shows:** the position's Holders list, a member's profile, and any other list of who held what in a past term. Someone was an officer in a past term when that term's record says so, whatever the group is now. Search, pickers and everything about today use the name it has now.
+- **A past holder doesn't need an account.** Anyone on the member list can be added to a past term. This term and next term take only people with an account (2026-12-09).
+
+**Disabling, enabling and deleting a position** (Kingsley, 2026-12-29). A position that's no longer used is disabled. Its history stays, and it can be enabled years later.
+
+- **A disabled position is gone from everything about today:** pickers, search, the count of positions not assigned, Members, Membership's Position column, what carries over to a new term, and the setup steps. It shows only in its group on Groups and positions, under "2 disabled", and wherever a past term names it.
+- **Disabling does all of this in one save:**
+  - This term's holders come off today. That they held it, with the dates, always shows in the position's history and on their profiles, even while "Show positions members were taken off during a term" is off, since the position ended and they weren't taken off it.
+  - Next term's holders are removed. They never held it, so there's no record, unless a finished hand-over had already given it to them.
+  - An unfinished hand-over is cancelled, and its task leaves everyone's list.
+  - The position's own roles, single permission changes and feature switches go. It also comes off calendars' Edit access and Visibility, and off chapter chats. A list that's left empty stays empty: it never turns into everyone.
+  - Groups it leads are no longer led by anyone, from this term on. Past terms keep who led them.
+  - If it's the Treasurer in Settings, no position is the Treasurer until someone chooses one.
+  - The position account's address stays with it. The app can't change that account's password, so it says to.
+- **Budgets, sent announcements and emails, and tasks already set** keep the position's name. Disabling removes none of them.
+- **It asks first when someone holds it this term or next,** naming each person and what they lose. When nobody does, it's done at once with Undo, which puts back everything it removed. Undo is for whoever disabled it, while its message shows, and needs no permission beyond the one that disabled it.
+- **Enabling** brings back the position with its whole history, last in its group. Nothing it gave comes back: no holders, no roles of its own, no groups to lead. Roles given to its group reach it again, as they reach any position in the group. Its details open with Permissions showing, so whoever enables it sees what it gives before assigning anyone.
+  - It asks for a group when its own was deleted, and for a new name when an enabled position in the group has the same one. Otherwise it's done at once.
+- **Deleting is only for a position nobody has held** in any term, next term included, such as one added by mistake. It goes completely. Any holder on record, with the app's own dates or an import's, means Disable is shown instead of Delete, and the server refuses a delete: "{Name} has holders on record. Disable it instead."
+- **Deleting a group** disables its positions that anyone has held and deletes the rest. The disabled ones keep the group's name, and are found under "1 disabled in deleted groups". A group itself can't be disabled: its record is on its positions.
+- **Positions deleted before this** become disabled, with the holders they had, so nothing already recorded is lost.
+- **Two changes at once:** disabling and assigning never both succeed. Whoever is second is refused and sees the position as it is now: "Treasurer was disabled, so Grace Liu wasn't added." or "Someone was added to Treasurer. Check it, then disable it again."
+- **Refusals** are the usual ones: Last-admin protection, and Only someone who can change permissions. They cover disabling, and enabling into a group whose roles let its people change permissions.
+- **Audit log:** "disabled Treasurer.", "enabled Treasurer.", "renamed Leadership Chair to Leadership Director.", with "Past terms changed too." in the details when they were, "changed Leadership Chair in Fall 2023." for a corrected term, and "deleted Social Lead.". People taken off by a disable are listed in its details.
+- **Until the pages below are rewritten,** these rules win over what they say about renaming and deleting a position.
+
 **HQ's list of permissions.** Role forms, overrides and the "where it comes from" page show the same list, grouped under these headings in this order. The real list comes from the permission check; the names here are the brief's, and engineers keep the headings and the action wording.
 
 | Heading | Permissions |
