@@ -119,13 +119,16 @@ window.U = (function () {
       '<div class="prog-bot"><span>' + left + '</span><span class="need' + (bad ? ' bad' : '') + '">' + need + '</span></div>' + past +
       (p.counts ? '<div class="prog-counts">' + p.counts + '</div>' : '') + '</div>';
   }
+  var meterN = 0;
   function meterRow(mt, loading) {
-    if (loading) return '<div class="skel-row"><span class="skel" style="width:40%"></span><span class="skel" style="height:8px"></span></div>';
+    // The description doesn't come from the service, so it shows while the meter is still reading (Meter › Description).
+    if (loading) return '<div class="skel-row"><span class="skel" style="width:40%"></span>' + (mt.what ? '<span class="row-meta">' + esc(mt.what) + '</span>' : '') + '<span class="skel" style="height:8px"></span></div>';
+    var wid = mt.what ? 'mt-what-' + (++meterN) : '';
     if (mt.state === 'fail') return '<div class="row" style="display:block"><div class="prog-top"><span class="row-title">' + esc(mt.name) + '</span>' + lbl('', 'Couldn’t read') + '</div>' +
       '<div class="prog-note">' + esc(mt.service) + ' didn’t answer. The rest of this page still works.</div><div style="margin-top:8px">' + btn('Try again', { size: 'sm', act: 'toast:Read again.' }) + '</div></div>';
     var out = mt.state === 'out', paused = mt.state === 'paused'; // paused: Gmail takes no more for now (DESIGN.md › Meter)
-    return '<div class="row" style="display:block"><div class="prog-top"><span class="row-title">' + esc(mt.name) + '</span>' + (paused ? lbl('attention', 'Paused') : '') + '</div>' + (mt.what ? '<div class="row-meta mt-what">' + esc(mt.what) + '</div>' : '') +
-      '<div class="pbar meter' + (out ? ' out' : '') + '" role="meter" aria-valuenow="' + mt.pct + '" aria-valuemin="0" aria-valuemax="100" aria-valuetext="' + esc(mt.aria) + '"><i style="width:' + mt.pct + '%"></i></div>' +
+    return '<div class="row" style="display:block"><div class="prog-top"><span class="row-title">' + esc(mt.name) + '</span>' + (paused ? lbl('attention', 'Paused') : '') + '</div>' + (mt.what ? '<div class="row-meta mt-what" id="' + wid + '">' + esc(mt.what) + '</div>' : '') +
+      '<div class="pbar meter' + (out ? ' out' : '') + '" role="meter" aria-valuenow="' + mt.pct + '" aria-valuemin="0" aria-valuemax="100" aria-valuetext="' + esc(mt.aria) + '"' + (wid ? ' aria-describedby="' + wid + '"' : '') + '><i style="width:' + mt.pct + '%"></i></div>' +
       '<div class="prog-bot"><span>' + esc(mt.fig) + '</span><span class="need' + (out ? ' bad' : '') + '"' + (paused ? ' style="color:var(--attention-fg);font-weight:600"' : '') + '>' + esc(mt.note) + '</span></div>' +
       (mt.cost ? '<div class="prog-note">' + esc(mt.cost) + '</div>' : '') + (mt.more || '') + '</div>';
   }

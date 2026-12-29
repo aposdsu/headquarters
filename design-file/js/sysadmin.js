@@ -139,8 +139,9 @@
     var r = R(), done = r.started || {};
     var steps = [
       ['name', 'Give the app its name and logo', 'Members see it in the menu, on the sign-in page and in emails.', 'sam:set.name', 'image'],
-      ['admin', 'Invite the first admin', 'An admin sets up the chapter: its terms, members and permissions.', 'sam:admins', 'shield'],
-      ['switches', 'Turn features on', 'All 49 are off in a new copy, so members see nothing yet.', 'sam:switches', 'toggle-right'],
+      ['switches', 'Turn features on', 'All 49 are off in a new copy, so members see nothing yet. Start with Invitations and Roles and grants, so the first admin can join.', 'sam:switches', 'toggle-right'],
+      // Until both are on for everyone, an invitation couldn't be sent or accepted, so the invite step sends the system admin to Feature switches.
+      r.featuresOn ? ['admin', 'Invite the first admin', 'An admin sets up the chapter: its terms, members and permissions.', 'sam:admins', 'shield'] : ['admin', 'Invite the first admin', 'Turn on Invitations and Roles and grants first. Until then, an invitation can’t be accepted.', 'sam:switches', 'shield'],
       ['sysadmin', 'Add a second system admin', 'So someone else can sign in if you can’t.', 'sam:sysadmins', 'key-round']
     ];
     return '<div style="margin:16px 0 24px">' + U.box({ title: 'Get started', aside: '<span class="t-small muted">' + Object.keys(done).length + ' of 4 done</span>', body: steps.map(function (s, i) {
@@ -158,14 +159,18 @@
   function adminsBody(ctx, r) {
     var d = isD(ctx), list = fresh() ? [] : r.one ? ADMINS.slice(0, 1) : ADMINS;
     var sub = 'Admins run the chapter: they can change every member’s permissions, with or without a position, until the role is removed. People who look after the app itself are on <a href="#" data-go="sam:sysadmins">System admins</a>.';
-    var h = head(ctx, 'Admins', sub, ['Add an admin', 'sa:ov:add']);
+    // While Invitations or Roles and grants isn't on for everyone, nothing offers to add an admin; the flash says which is missing.
+    var OFF = { inv: ['Admins need Invitations turned on.', 'Until it’s on for everyone, an invitation can’t be sent or accepted, so no admin can be added.'], roles: ['Admins need Roles and grants turned on.', 'Until it’s on for everyone, the admin role can’t be given or removed.'], both: ['Admins need Invitations and Roles and grants turned on.', 'Until both are on for everyone, nobody can be invited or made an admin.'] }[r.off];
+    var noRole = r.off === 'roles' || r.off === 'both';
+    var h = head(ctx, 'Admins', sub, OFF ? null : ['Add an admin', 'sa:ov:add']);
+    if (OFF) h += U.flash('info', OFF[0], OFF[1], { extra: '<div style="margin-top:8px">' + U.btn('Open feature switches', { size: bsz(ctx), go: 'sam:switches' }) + '</div>' }) + '<div style="height:16px"></div>';
     var rows = list.map(function (a) {
       var m = who(a[0]), open = r.overlay === 'amenu' && r.who === a[0];
       return '<div class="row ad-row">' + U.av(m, d ? 32 : 40) + '<div class="row-main"><div class="row-title">' + esc(U.name(m)) + '</div><div class="row-meta">' + esc(a[1]) + '</div></div>' +
-        menuAt(U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + U.name(m), size: d ? 'md' : 'lg', act: open ? 'sa:ov:' : 'sa:ov:amenu:' + a[0] }), 'More for ' + U.name(m), [['Force password reset…', 'sa:ov:force:' + a[0]]].concat(a[0] === 'hp' ? [] : [['Reset two-step sign-in…', 'sa:ov:reset2:' + a[0]]], ['-', ['Remove admin role…', 'sa:ov:aremove:' + a[0], true]]), open) + '</div>';
+        menuAt(U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + U.name(m), size: d ? 'md' : 'lg', act: open ? 'sa:ov:' : 'sa:ov:amenu:' + a[0] }), 'More for ' + U.name(m), [['Force password reset…', 'sa:ov:force:' + a[0]]].concat(a[0] === 'hp' ? [] : [['Reset two-step sign-in…', 'sa:ov:reset2:' + a[0]]], noRole ? [] : ['-', ['Remove admin role…', 'sa:ov:aremove:' + a[0], true]]), open) + '</div>';
     }).join('');
     var box1 = list.length ? U.box({ head: '<h2 class="t-section">Admins</h2>' + U.counter(list.length), cls: 'ad-relbox' + (r.overlay === 'amenu' ? ' ad-open' : ''), body: rows })
-      : U.box({ title: 'Admins', body: U.empty({ icon: 'shield', title: 'No admins yet', text: 'The first admin sets up the chapter: its terms, members and permissions. Invite them by email; they join as a member and are an admin from the start.', btn: U.btn('Invite the first admin', { v: 'primary', size: bsz(ctx), act: 'sa:ov:first' }) }) });
+      : U.box({ title: 'Admins', body: U.empty({ icon: 'shield', title: 'No admins yet', text: 'The first admin sets up the chapter: its terms, members and permissions. Invite them by email; they join as a member and are an admin from the start.', btn: OFF ? '' : U.btn('Invite the first admin', { v: 'primary', size: bsz(ctx), act: 'sa:ov:first' }) }) });
     if (fresh()) return h.replace(U.btn('Add an admin', { v: 'primary', size: 'lg', act: 'sa:ov:add' }), '') + box1;
     var others = U.box({ title: 'Permission managers', counter: 2, body: '<div class="row"><p class="t-small muted">They aren’t admins, but their position lets them change permissions. Admins can’t reset two-step sign-in for them, so you do it here.</p></div>' +
       [['am', 'President'], ['mb', 'Treasurer']].map(function (x) { var id = x[0]; var b = U.btn('Reset two-step sign-in…', { size: isP(ctx) ? 'md' : 'sm', act: 'sa:ov:reset2:' + id }); return U.row({ lead: U.av(who(id), d ? 32 : 40), title: esc(U.name(who(id))), meta: 'Their role comes from being ' + x[1], extra: isP(ctx) ? '<div style="margin-top:8px">' + b + '</div>' : '', right: isP(ctx) ? '' : b }); }).join('') });
@@ -173,6 +178,8 @@
   }
   function sysadminsBody(ctx, r) {
     var d = isD(ctx), list = fresh() ? SYSADMINS.slice(0, 1) : SYSADMINS;
+    // r.ranOut: the setup link of the one not set up yet has run out; a new one comes from its menu.
+    if (r.ranOut) list = list.map(function (a) { return a.waiting ? Object.assign({}, a, { meta: 'Added Dec 22 by Morgan Ellis · Their setup link ran out on Dec 29' }) : a; });
     var sub = 'System admins look after the app itself: its limits, features and settings. They sign in separately and aren’t members of the chapter. People who run the chapter are on <a href="#" data-go="sam:admins">Admins</a>. Keep at least two, so one can let the other back in.';
     var h = head(ctx, 'System admins', sub, ['Add a system admin', 'sa:ov:sadd']);
     var rows = list.map(function (a) {
@@ -199,9 +206,10 @@
       return modal('Add an admin', body, U.btn('Add admin', { v: 'primary', size: bsz(ctx), act: 'sa:done:Jordan Lee is an admin.' }));
     }
     if (o === 'first' || o === 'invite') {
-      var fe = r.err === 'empty', fd = r.err === 'dup';
-      var fb = U.field({ label: 'First name', inp: { value: fe ? '' : 'Priya', state: fe ? 'error' : '' }, err: fe ? 'Enter their first name.' : null }) + U.field({ label: 'Last name', inp: { value: fe ? '' : 'Raman', state: fe ? 'error' : '' }, err: fe ? 'Enter their last name.' : null }) +
-        U.field({ label: 'Email', inp: { value: fe ? 'priya.raman@' : 'priya.raman@example.edu', type: 'email', state: fe || fd ? 'error' : '' }, err: fe ? 'Enter an email address, like name@example.com.' : fd ? 'There’s already an invitation for that email. It’s on its way to them.' : null }) +
+      var fe = r.err === 'empty', fd = r.err === 'dup', fm = r.err === 'member', fn = r.err === 'noacct';
+      var memberErr = fm ? (o === 'invite' ? 'Alex Kim already has an account with this email. Go back and choose them.' : 'Alex Kim already has an account with this email. Choose them with “Add an admin” instead.') : fn ? 'Alex Kim is already a member with this email, but hasn’t set up an account yet. You can choose them once they have.' : null;
+      var fb = U.field({ label: 'First name', inp: { value: fe ? '' : fm || fn ? 'Alex' : 'Priya', state: fe ? 'error' : '' }, err: fe ? 'Enter their first name.' : null }) + U.field({ label: 'Last name', inp: { value: fe ? '' : fm || fn ? 'Kim' : 'Raman', state: fe ? 'error' : '' }, err: fe ? 'Enter their last name.' : null }) +
+        U.field({ label: 'Email', inp: { value: fe ? 'priya.raman@' : fm || fn ? 'alex.kim@example.edu' : 'priya.raman@example.edu', type: 'email', state: fe || fd || fm || fn ? 'error' : '' }, err: fe ? 'Enter an email address, like name@example.com.' : fd ? 'There’s already an invitation for that email. It’s on its way to them.' : memberErr }) +
         '<p class="t-small muted" style="margin-top:12px">They get an email to join the chapter. ' + (o === 'first' ? 'Once they’ve set up their account, they’re its first admin and can invite everyone else.' : 'Once they’ve set up their account, they’re a member and an admin.') + '</p>';
       return modal(o === 'first' ? 'Invite the first admin' : 'Invite an admin', fb, U.btn('Send invitation', { v: 'primary', size: bsz(ctx), act: 'sa:done:Invitation sent to priya.raman@example.edu.' }));
     }
@@ -359,7 +367,7 @@
       var pl = { body: h + '<div class="sam-sum" aria-busy="true">' + SCR.summaryCols(ctx, tl + '<div class="sam-areas">' + area() + '<div style="height:16px"></div>' + area() + '</div>', d ? [tb] : [], !d, 'Chosen feature') + '</div>', width: 'full' };
       wrap(ctx, pl, 'sam:switches'); return pl;
     }
-    if (fresh()) h += U.flash('attention', 'Every feature is off in a new copy of the app.', 'Members see an almost empty app until you turn features on. Start with Members, Events and Requirements.') + '<div style="height:16px"></div>';
+    if (fresh()) h += U.flash('attention', 'Every feature is off in a new copy of the app.', 'Members see an almost empty app until you turn features on. Start with Invitations and Roles and grants, so the first admin can join, then Members, Events and Requirements.') + '<div style="height:16px"></div>';
     var FL = [['all', 'All', c.all], ['off', 'Off', c.off], ['some', 'Some people', c.some], ['on', 'Everyone', c.on]], fcur = FL.filter(function (x) { return x[0] === (r.f || 'all'); })[0];
     var showSel = U.selectBtn({ value: 'Show: ' + fcur[1] + ' (' + fcur[2] + ')', aria: 'Show', open: r.fmenu, act: 'sa:fmenu', options: FL.map(function (x) { return x[1] + ' (' + x[2] + ')'; }), cur: fcur[1] + ' (' + fcur[2] + ')', pick: 'sa:fpick', wrapStyle: 'display:block' });
     var tools = '<div class="sam-fsbar"><div class="sam-q">' + U.input({ icon: 'search', ph: 'Search features', live: true, id: 'sam-q', value: r.q || '', aria: 'Search features', clear: !!r.q, clearAct: 'sa:q:' }) + '</div>' + (isP(ctx) ? '<div class="sam-show">' + showSel + '</div></div>' : '') +
@@ -488,6 +496,8 @@
       if (!ok.length) return confirmIt(ctx, { title: 'Nothing can be saved yet', text: '', extra: body, go: 'Close', green: true, act: 'close-overlay' });
       return confirmIt(ctx, { title: ok.length === 1 ? 'Save this change?' : 'Save these ' + ok.length + ' changes?', extra: body, go: nb.length ? 'Save the other ' + ok.length : ok.length === 1 ? 'Save change' : 'Save ' + ok.length + ' changes', green: true, act: 'sa:save', cls: 'sam-wide' });
     }
+    if (o === 'failed' && r.failedHow) { var nn = keys.length, txt = r.failedHow === 'noanswer' ? (nn === 1 ? 'The app didn’t answer, so your change wasn’t saved. Check your connection and try again.' : 'The app didn’t answer, so none of the ' + nn + ' changes were saved. Check your connection and try again.') : (nn === 1 ? 'The app couldn’t save your change. It’s still here to save again.' : 'The app couldn’t save them, so none of the ' + nn + ' changes were. They’re all still here to save again.');
+      return confirmIt(ctx, { title: 'Nothing was saved', text: txt, go: 'Try again', green: true, act: 'sa:ov:save', cancel: 'Close' }); }
     if (o === 'failed') { var nf = keys.length; return confirmIt(ctx, { title: 'Nothing was saved', text: 'Private messages couldn’t be saved, so ' + (nf === 1 ? 'its change wasn’t either' : 'none of the ' + nf + ' changes were') + '. ' + (nf === 1 ? 'It’s' : 'They’re all') + ' still here to save again.', go: 'Try again', green: true, act: 'sa:ov:save', cancel: 'Close' }); }
     return '';
   }
