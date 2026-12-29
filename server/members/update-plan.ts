@@ -102,8 +102,7 @@ const LEFT_OUT: Record<string, string> = {
     "It comes from when each member joined, so it isn't changed here.",
   position:
     "Positions aren't member details. Change them in Groups and positions.",
-  status:
-    "Changing a status needs the permission to change a member's status.",
+  status: "Changing a status needs the permission to change a member's status.",
 };
 
 /** Columns of the family tree, which the table doesn't hold. */

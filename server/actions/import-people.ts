@@ -849,7 +849,9 @@ async function exportReader(db: Database) {
       const dropped: string[] = [];
       const keep = <T>(label: string, raw: string, value: T | null) => {
         if (raw && value === null) {
-          dropped.push(`${label} “${raw}” can't be used, so it wasn't imported.`);
+          dropped.push(
+            `${label} “${raw}” can't be used, so it wasn't imported.`,
+          );
         }
         return value;
       };
