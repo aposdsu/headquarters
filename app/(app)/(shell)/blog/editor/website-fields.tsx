@@ -66,11 +66,10 @@ export function WebsiteFields({
   const own = fields.sharingImageFileId;
   const shown = own ?? fields.coverFileId;
   const [name, detail] = own
-    ? // Placeholder copy, not yet worded by the designer.
-      ["Its own image", "Used in place of the cover"]
+    ? ["Its own image", "Used in place of the cover"]
     : shown
       ? ["The cover", "Uses the cover until you replace it"]
-      : ["No image yet", "Add a cover, or replace this"];
+      : ["No image yet", "Add a cover, or choose an image here"];
 
   return (
     <fieldset className="min-w-0 rounded-md border border-border-default p-4 pt-2">
