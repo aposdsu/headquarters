@@ -473,9 +473,7 @@ test("Confirm each block with nothing in it shows its own empty state, and Brows
   );
   await expect(block(page, "Announcements")).toContainText("No announcements.");
   await expect(block(page, "My tasks")).toContainText("No tasks right now.");
-  await expect(block(page, "What I owe")).toContainText(
-    "You don't owe anything.",
-  );
+  await expect(block(page, "What I owe")).toContainText("Nothing to pay.");
   const upcoming = block(page, "My upcoming events");
   await expect(upcoming).toContainText(/No upcoming sign-ups\./);
   await shot(page, testInfo, "home-empty-states");
@@ -500,7 +498,7 @@ test("Confirm My progress lists every requirement the member owes with no cap an
     progress.getByRole("button", { name: /^Show (more|all)/ }),
   ).toHaveCount(0);
   const last = progress.getByRole("link").last();
-  await expect(last).toHaveText("See all in Requirements");
+  await expect(last).toHaveText("See all");
   await expect(last).toHaveAttribute("href", "/tasks");
 });
 

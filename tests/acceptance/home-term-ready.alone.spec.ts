@@ -265,7 +265,7 @@ test("Confirm a coming term's box says when it starts and who is missing and has
   }
   // Nothing to set up any more, and no way to put the box away.
   await expect(
-    main(page).getByRole("link", { name: /See all steps/ }),
+    main(page).getByRole("heading", { name: /^Set up / }),
   ).toHaveCount(0);
   await expect(
     main(page).getByRole("button", { name: /dismiss|close|hide/i }),
