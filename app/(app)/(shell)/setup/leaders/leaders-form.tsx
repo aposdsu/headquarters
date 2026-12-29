@@ -9,7 +9,7 @@ import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useRefusedSave, type Refusal } from "@/components/refused-save";
 import { Field, fieldClass } from "@/components/ui/field";
 import { focusField } from "@/lib/focus-field";
-import { within15s } from "@/lib/utils";
+import { noAnswer, within15s } from "@/lib/utils";
 import { useOnLeave } from "@/lib/use-on-leave";
 import { FormButtons } from "../../members/form-buttons";
 import { choose } from "../actions";
@@ -54,8 +54,12 @@ function OpenLeadersForm({
   const { keep, showLatest } = useKeptPage();
   const { refuse, clear, why } = useRefusedSave();
 
-  function failed() {
-    toast.error("Couldn't save your changes. Try again.");
+  function failed(error?: unknown) {
+    toast.error(
+      error !== undefined && noAnswer(error)
+        ? "Couldn't save your changes. Check your connection and try again."
+        : "Couldn't save your changes. Try again.",
+    );
     setSaving(false);
   }
 
@@ -73,8 +77,8 @@ function OpenLeadersForm({
       leaving.saved();
       showLatest();
       router.push("/setup");
-    } catch {
-      failed();
+    } catch (error) {
+      failed(error);
     }
   }
 
@@ -112,8 +116,8 @@ function OpenLeadersForm({
         president: saved.presidentPositionId,
       });
       setSaving(false);
-    } catch {
-      failed();
+    } catch (error) {
+      failed(error);
     }
   }
 
