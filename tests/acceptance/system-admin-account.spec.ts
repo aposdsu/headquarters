@@ -884,7 +884,7 @@ test("Confirm Forgot password on the system admin sign-in gives the same answer 
     await there.getByLabel("Confirm new password").fill(NEW_PASSWORD + "x");
     await click(set);
     await expect(
-      there.getByText("The new passwords don't match."),
+      there.getByText("The two passwords don't match."),
     ).toBeVisible();
     expect(
       await passwordIsAccepted(browser, baseURL, me.email, me.password),
