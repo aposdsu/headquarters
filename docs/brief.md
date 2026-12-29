@@ -198,6 +198,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 - 2026-12-25: Client decisions on the system admin area: only system admins open it, so admins can no longer be given Feature switches; every limit alert is always on at fixed levels, and only who gets them is chosen; image quality, size and the image cap have no setting, and only the document cap does. A system admin can invite admins and system admins at any time (Decisions needed, 86).
 - 2026-12-29: Client decision: there's no graduation order and no "Graduate…" action. The Membership Vice President changes statuses on the Membership page, one member at a time with "Edit table" or many at once with "Edit…". Former members are those whose status is Alumni, and Potential New Members are those whose status is called that.
 - 2026-12-29: Kingsley's decision: the executive board is small, each of its positions can lead one or more groups, such as a committee, and a chair is a specialist inside a committee, not an officer. So each group gets a "Led by" setting, a position on the executive board, and Groups and positions is shown as a tree: the board, the groups each of its positions leads, and the positions in those. Whoever holds the leading position is part of the group without a second position in it. Groups still don't sit inside other groups.
+- 2026-12-29: Kingsley's request (#67): a phone number takes one form, `+1 (555) 555-5555`, wherever it's typed, saved or shown, and one that can't be read, such as `555-0134`, is refused when it's saved.
 
 ## Assumptions
 
@@ -286,6 +287,7 @@ Everything below is in the Launch release unless it's marked otherwise.
 - Profile fields the chapter adds, each with who can see it (every member, some account types, groups or positions, officers, or private), whether the chapter decides that or each member chooses for their own answer, and who can edit it. Built-in fields (phone, email, birthday, address) have the same settings.
   - Visible to every member by default: name (with the preferred first name in place of the first name), pronouns, contact phone, contact email, and birthday month and day.
   - Private by default: birth year and home address.
+  - A phone number is saved and shown in one form, `+1 (555) 555-5555`, and one from outside the US written with `+` and its country code is kept as typed. A number that can't be read, such as `555-0134`, is refused when it's saved. Numbers saved before aren't rewritten.
 - Inviting people:
   - Invite one person, or import a spreadsheet into an invitation list.
   - An APOonline import that reads the old site's member export (a CSV) and fills every built-in field it matches. A value APOonline marks "Hidden" counts as empty. The contact email is used only when the login email is missing, since HQ keeps one email per member. Campus addresses aren't brought across (client decision, 2026-12-10).
