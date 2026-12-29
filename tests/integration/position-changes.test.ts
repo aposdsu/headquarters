@@ -6,7 +6,8 @@ import {
   movePosition,
   undoPositionChange,
 } from "@/server/actions/position-changes.ts";
-import { addHolders, createPosition } from "@/server/actions/groups.ts";
+import { createPosition } from "@/server/actions/groups.ts";
+import { setMemberPositions } from "@/server/actions/officer-table.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   admins,
@@ -212,21 +213,17 @@ it("doesn't undo a disable when another position has taken the name", async () =
   });
 });
 
-it("never both disables a position and assigns someone to it", async () => {
-  const [disabled, added] = await Promise.all([
-    disablePosition(t.db, olive, { positionId: ids.clerk, holderIds: [] }),
-    addHolders(t.db, olive, {
-      positionId: ids.clerk,
-      termId: ids.term,
-      memberIds: [ids.maya],
+it("says a position was disabled when Membership still offers it", async () => {
+  await ok(disablePosition(t.db, olive, { positionId: ids.clerk }));
+  expect(
+    await setMemberPositions(t.db, olive, {
+      memberId: ids.maya,
+      positionIds: [ids.clerk],
     }),
-  ]);
-  expect([disabled.ok, added.ok].sort()).toEqual([false, true]);
-  const [clerk] = await t.db
-    .select()
-    .from(positions)
-    .where(eq(positions.id, ids.clerk));
-  expect(await t.db.$count(positionHolders)).toBe(clerk!.disabledAt ? 0 : 1);
+  ).toMatchObject({
+    ok: false,
+    fieldErrors: { positionIds: ["Clerk was disabled."] },
+  });
 });
 
 it("says what disabling and moving change for each person, and changes nothing", async () => {
