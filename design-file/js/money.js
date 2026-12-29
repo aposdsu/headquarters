@@ -135,7 +135,7 @@
     if (s === 'loading') body = U.box({ title: 'To pay', body: U.skelRows(3) }) + gap + U.box({ title: 'History', body: U.skelRows(3) });
     else if (s === 'failed') body = U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx), act: 'rs:owe:state:default' }) + '</div>' });
     // Nothing owed: the empty state, History still under it ("Nothing yet this term or last." when it's empty).
-    else if (s === 'none') body = U.box({ title: 'To pay', body: U.empty({ icon: 'wallet', title: 'You don’t owe anything', text: 'Dues, fees and store orders show here when there’s something to pay.' }) }) +
+    else if (s === 'none') body = U.box({ title: 'To pay', body: U.empty({ icon: 'wallet', title: 'Nothing to pay' }) }) +
       gap + U.box({ title: 'History', body: tdHist && !tdHist.length ? U.emptyRow('Nothing yet this term or last.') : histRows(tdHist || [{ t: 'Spring 2027 dues', date: 'Mon, Jan 25', meta: 'Actives', amt: '$85.00', lbl: PAID, subs: [pay('Fri, Mar 12', 'Recorded by Maya Chen · Cash', '$85.00')] }, FALL_PAID]) });
     else {
       var items = tdItems || aliceItems(s), tot = tdItems ? td('owe.total') : ALEX_TOTAL[s] || ALEX_TOTAL.default;
@@ -160,7 +160,7 @@
     var see = '<a href="#" data-go="owe">See all</a>', body;
     if (s === 'loading') body = U.skelRows(2);
     else if (s === 'failed') body = '<div style="padding:12px 16px">' + U.flash('danger', 'Couldn’t load what you owe.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'md', act: 'toast:Loaded.' }) + '</div>' }) + '</div>';
-    else if (s === 'none') body = U.emptyRow('You don’t owe anything.');
+    else if (s === 'none') body = U.emptyRow('Nothing to pay.');
     else {
       var items = tdItems || aliceItems(s === 'many' ? 'overdue' : 'default'), shown = items.slice(0, 3);
       body = shown.map(function (it) { return payRow(it, { narrow: true, allLinks: true, go: 'owe' }); }).join('') +
@@ -247,8 +247,8 @@
     var table;
     if (st.failed) table = U.flash('danger', 'Couldn’t load who owes what.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx), act: 'rs:money:failed:' }) + '</div>' });
     else if (st.loading) table = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="sticky-col">Member</th>' + heads + '</tr></thead></table></div>' + U.skelRows(5);
-    else if (st.nobody) table = U.emptyRow('Nobody owes anything.');
-    else if (nomatch) table = U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: U.btn('Clear filters', { size: bsz(ctx), act: MN_CLEAR }) });
+    else if (st.nobody) table = U.emptyRow('No balances due.');
+    else if (nomatch) table = U.empty({ icon: 'search', title: 'No results.', btn: U.btn('Clear filters', { size: bsz(ctx), act: MN_CLEAR }) });
     else table = (ctx.size === 'phone' ? '<div class="row mn-copy">' + U.btn('Copy emails', { size: 'lg', icon: 'copy', full: true, act: 'toast:Copied ' + rows.length + ' emails.' }) + '</div>' : '') +
       '<div class="tbl-wrap" style="position:relative"><table class="tbl"><thead><tr><th class="sticky-col"><button class="sort" type="button">Member ' + I('arrow-up-down', 16) + '</button></th><th class="r"><button class="sort on" type="button">Owes ' + I('arrow-down', 16) + '</button></th><th>Next due</th><th class="r">Dues</th><th class="r">Fees</th><th class="r">Store</th><th>Status</th></tr></thead><tbody>' + tr +
       (sel === 'paid' ? '' : '<tr class="tot"><td class="sticky-col strong">Total</td>' + tcell(total) + '<td></td>' + tcell(sum(2)) + tcell(sum(3)) + tcell(sum(4)) + '<td></td></tr>') + '</tbody></table>' + '<span class="fade-edge"></span>' + '</div>';
@@ -337,8 +337,8 @@
         (st.filtered || st.dates ? '<div class="chips">' + (st.dates ? '<button type="button" class="chip" aria-label="Remove filter: Dates Feb 1 – Feb 28" data-act="rs:money:dates:false">Dates <b>Feb 1 – Feb 28</b>' + I('x', 16) + '</button>' : '') + (st.filtered ? '<button type="button" class="chip" aria-label="Remove filter: Category ' + cat + '" data-act="rs:money:filtered:false">Category <b>' + cat + '</b>' + I('x', 16) + '</button>' : '') + '<a href="#" data-act="' + clear + '">Clear filters</a></div>' : '');
     var box;
     if (st.loading) box = U.box({ head: '<h2 class="t-section">Entries</h2>', body: '<div class="tbl-wrap"><table class="tbl"><thead><tr>' + (d ? '<th>Date</th><th>Description</th><th>Category</th><th>Budget</th><th class="r">In</th><th class="r">Out</th>' : '<th>Date</th><th>Description</th><th class="r">Amount</th><th>Category</th><th>Budget</th>') + '</tr></thead></table></div>' + U.skelRows(5) });
-    else if (st.empty) box = U.box({ body: U.empty({ icon: 'book-open', title: 'Nothing in the ledger yet', text: 'Record money in and out, like fundraising or supplies. Dues payments aren’t added here automatically.' }) });
-    else if (nomatch) box = U.box({ body: U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: U.btn('Clear filters', { size: bsz(ctx), act: clear }) }) });
+    else if (st.empty) box = U.box({ body: U.empty({ icon: 'book-open', title: 'No entries', text: 'Record money in and out, like fundraising or supplies. Dues payments aren’t added here automatically.' }) });
+    else if (nomatch) box = U.box({ body: U.empty({ icon: 'search', title: 'No results.', btn: U.btn('Clear filters', { size: bsz(ctx), act: clear }) }) });
     else {
       var t = ledgerTable(ctx, rows, { panel: st.panel, cat: st.filtered, sums: st.long ? [6480, 5275.5] : null }), net = t.inS - t.outS, all = st.long ? 138 : rows.length;
       box = U.box({ head: '<h2 class="t-section">' + all + ' entries</h2>', aside: '<span class="t-small muted">Net <b class="tnum">' + (net < 0 ? MINUS : '') + money(Math.abs(net)) + '</b></span>', body: t.html }) +
@@ -406,7 +406,7 @@
     }
     if (o.edit) {
       // A payment keeps its charge; its own old amount doesn't count against what's left.
-      body = member + lineField('Purpose', 'Spring 2027 dues', 'A payment stays with its charge. To change the charge, remove the payment and record it again.') +
+      body = member + lineField('Purpose', 'Spring 2027 dues', 'To change the charge, remove the payment and record it again.') +
         moneyField('Amount', '30.00', { use: '$85.00' }) + date + note('Jordan', 'Cash');
       act = 'toast:Saved.';
     } else if (who === 'mb') {
@@ -431,9 +431,9 @@
     var chosen = o.one ? U.box({ cls: 'mn-chosen', body: U.chosen({ lead: U.av(M('jl'), 32), name: 'Jordan Lee', meta: 'Member' }) })
       : U.box({ cls: 'mn-chosen', body: U.chosen({ lead: U.av(null, 32, { icon: 'users', square: true }), name: 'Spring formal guests', meta: 'Group · 23 members' }) }) + '<p class="t-small muted" style="margin-top:8px">Covers 23 members</p>';
     var ticket = !o.one || o.edit;
-    var body = (o.err ? errFlash(['Purpose', 'Amount', 'Members']) : '') + U.field({ label: 'Purpose', inp: { value: o.err ? '' : ticket ? 'Spring formal ticket' : 'Retreat bus fee', ph: 'Spring formal ticket', state: o.err ? 'error' : '' }, err: o.err ? 'Say what it’s for.' : null }) +
+    var body = (o.err ? errFlash(['Description', 'Amount', 'Members']) : '') + U.field({ label: 'Description', inp: { value: o.err ? '' : ticket ? 'Spring formal ticket' : 'Retreat bus fee', ph: 'Spring formal ticket', state: o.err ? 'error' : '' }, err: o.err ? 'Say what it’s for.' : null }) +
       moneyField('Amount', o.err ? '' : o.amt || (!ticket ? '10.00' : o.edit && !o.one ? '45.00' : '40.00'), { err: o.err ? 'Enter an amount, like 85.00.' : o.paidErr ? '19 members have paid up to $40.00 toward Spring formal ticket. Enter $40.00 or more, or change those payments first.' : null }) +
-      U.field({ label: 'Due date', opt: true, hint: 'Without one, it’s due now, and shows as overdue from tomorrow.', inp: { value: o.err ? '' : ticket ? 'Fri, Mar 26' : 'Fri, Apr 2', ph: 'Date', cls: 'mn-date' } }) +
+      U.field({ label: 'Due date', opt: true, hint: 'Without one, it’s due today.', inp: { value: o.err ? '' : ticket ? 'Fri, Mar 26' : 'Fri, Apr 2', ph: 'Date', cls: 'mn-date' } }) +
       (o.edit ? '<p class="t-small muted" style="margin-top:16px">Changes it for ' + (o.one ? 'Jordan Lee only' : 'the 23 members who have it') + '.</p>' : U.field({ label: 'Members', inp: { icon: 'search', ph: 'Search people, groups and positions', state: o.err ? 'error' : '' }, err: o.err ? 'Choose at least one member.' : null }) + (o.err ? '' : chosen));
     if (o.edit) return SCR.modal(ctx, { title: 'Edit fee', cls: 'wide', body: '<div class="form mn-dlg">' + body + '</div>', foot: dlgFoot(ctx, g(ctx, 'Save fee', o.one ? 'toast:Saved.' : o.amt === '20.00' && !o.paidErr ? 'rs:money:overlay:editfeepaid' : o.paidErr ? 'close-overlay' : 'rs:money:overlay:changefee')), stack: true });
     return SCR.modal(ctx, { title: 'Add fee', body: '<div class="form mn-dlg">' + body + '</div>', cls: 'wide', foot: dlgFoot(ctx, g(ctx, o.one || o.err ? 'Add fee' : 'Add fee for 23 members', o.err ? 'close-overlay' : 'toast:' + (o.one ? 'Added Retreat bus fee for Jordan Lee.' : 'Added Spring formal ticket for 23 members.'))), stack: true });
@@ -456,9 +456,9 @@
     var bud = o.over ? 'VP Leadership' : 'Service Committee';
     var budget = out ? U.field({ label: 'Budget', opt: true, hint: 'Spending against a budget counts toward it.',
       input: U.input({ value: bud, select: true }) + (o.over ? '<div class="mn-warn">' + I('circle-alert', 16) + '<span>This puts VP Leadership $35.00 over its $150.00 budget. You can still save it.</span></div>' : '') }) : '';
-    var body = (o.err ? errFlash(['Money in or out', 'Amount', 'Category', 'What it was for']) : '') + '<div class="field"><div class="f-label">Money in or out</div>' + segs + (o.err ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose money in or money out.</span></div>' : '') + '</div>' + U.field({ label: 'Date', inp: { value: o.edit ? 'Sat, Mar 6' : 'Mon, Mar 15', cls: 'mn-date' } }) +
+    var body = (o.err ? errFlash(['Money in or out', 'Amount', 'Category', 'Description']) : '') + '<div class="field"><div class="f-label">Money in or out</div>' + segs + (o.err ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose money in or money out.</span></div>' : '') + '</div>' + U.field({ label: 'Date', inp: { value: o.edit ? 'Sat, Mar 6' : 'Mon, Mar 15', cls: 'mn-date' } }) +
       moneyField('Amount', blank ? '' : o.edit ? '86.40' : o.over ? '145.00' : out ? '24.50' : '210.00', { err: o.err ? 'Enter an amount, like 85.00.' : null }) + cat +
-      U.field({ label: 'Purpose', inp: { value: blank ? '' : o.edit ? 'Beach cleanup supplies' : o.over ? 'Workshop speaker' : out ? 'Trash bags and gloves' : 'Car wash', ph: 'Spring formal venue deposit', state: o.err ? 'error' : '' }, err: o.err ? 'Say what it was for.' : null }) + budget +
+      U.field({ label: 'Description', inp: { value: blank ? '' : o.edit ? 'Beach cleanup supplies' : o.over ? 'Workshop speaker' : out ? 'Trash bags and gloves' : 'Car wash', ph: 'Spring formal venue deposit', state: o.err ? 'error' : '' }, err: o.err ? 'Say what it was for.' : null }) + budget +
       (o.edit ? '<div style="margin-top:24px">' + U.btn('Delete entry…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:money:overlay:delentry' }) + '</div>' : '');
     return SCR.modal(ctx, { title: o.edit ? 'Edit entry' : act, cls: 'wide', body: '<div class="form mn-dlg">' + body + '</div>', foot: dlgFoot(ctx, g(ctx, act, o.err ? 'close-overlay' : 'toast:' + (o.edit ? 'Saved.' : 'Added.'))), stack: true });
   }
@@ -580,7 +580,7 @@
     if (late) hist = [{ t: 'Spring 2027 dues', date: 'Mon, Jan 25', meta: 'Actives', amt: '$85.00' }, { t: 'Late fee', date: 'Sat, Oct 24, 2026', meta: 'For Fall 2026 dues', amt: '$10.00', menu: 'fee' }, FALL];
     // Each "…": the edit first, then a divider, then what removes something.
     var MENUS = { pay: [['Edit payment', 'pencil', 'editpay'], '-', ['Remove payment…', 'trash-2', 'removepay', true]], fee: [['Edit fee', 'pencil', 'editfee'], '-', ['Remove fee…', 'trash-2', 'removefee', true]],
-      change: [['Change dues again…', 'pencil', 'change'], ['Put back to $85.00…', 'undo-2', 'putback']] };
+      change: [['Change dues again…', 'pencil', 'change'], ['Reset to $85.00…', 'undo-2', 'putback']] };
     MENUS.pay2 = MENUS.pay; MENUS.paydone = [MENUS.pay[0], '-', ['Remove payment…', 'trash-2', 'removepaydone', true]];
     var rowMenu = function (key, label) { return moreMenu(ctx, 'money-member', st, key, label, MENUS[key]); };
     var main = U.box({ title: 'To pay', counter: items.length, aside: '<span class="tnum strong mn-aside-amt">' + total + '</span>', body: items.map(function (it) { return payRow(it); }).join('') }) + '<div class="mn-gap"></div>' +
@@ -600,7 +600,7 @@
     if (o === 'change' || o === 'changezero' || o === 'changeerr' || o === 'changemulti') ov = duesDialog(ctx, { zero: o === 'changezero', err: o === 'changeerr', multi: o === 'changemulti' });
     if (o === 'removepay') ov = confirm(ctx, { title: 'Remove this payment?', text: 'Jordan Lee will owe $30.00 more on Spring 2027 dues. The audit log keeps a record.', btn: 'Remove payment', act: 'toast:Removed.' });
     if (o === 'removepaydone') ov = confirm(ctx, { title: 'Remove this payment?', text: 'Jordan Lee will owe $55.00 more on Spring 2027 dues, and their dues task opens again. The audit log keeps a record.', btn: 'Remove payment', act: 'toast:Removed.' });
-    if (o === 'putback') ov = confirm(ctx, { title: 'Put Jordan Lee’s dues back to $85.00?', green: true, text: 'Jordan Lee will owe $40.00 more for Spring 2027 dues.', btn: 'Put back', act: 'toast:Saved.' });
+    if (o === 'putback') ov = confirm(ctx, { title: 'Reset Jordan Lee’s dues to $85.00?', green: true, text: 'Jordan Lee will owe $40.00 more for Spring 2027 dues.', btn: 'Reset dues', act: 'toast:Saved.' });
     var facts = U.box({ cls: 'mn-acct', body: '<div class="fact-l"><span class="k">Owes</span><span><span class="tnum strong">' + total + '</span><div class="t-small muted tnum">' + (clear ? 'No dues or fees' : late ? '$180.00 in dues and fees' : (paid ? '$40.00' : w === 'done' ? '$55.00' : '$95.00') + ' in dues and fees') + '</div></span></div><div class="fact-l"><span class="k">Email</span><span class="mn-wrap"><a href="#" data-act="toast:Opens your email app.">' + esc(m.email).replace('@', '<wbr>@') + '</a></span></div>' });
     var bar = clear ? null : U.btn('Record payment', { v: 'primary', size: 'bar', cls: 'grow', act: 'rs:money-member:overlay:pay' });
     // Tablet and desktop: the detail page's two columns. Tablets leave Record payment in the sticky action bar.
@@ -643,7 +643,7 @@
     var form = (err ? errFlash(['Due date', 'PNMs']) : '') +
       (isNew ? U.field({ label: 'Term', inp: { value: 'Spring 2027', select: true } }) : '') +
       U.field({ label: 'Due date', hint: 'Members get a notification as it comes due.', inp: { value: err ? '' : 'Fri, Mar 19', ph: 'Date', state: err ? 'error' : '', cls: 'mn-date' }, err: err ? 'Enter a due date.' : null }) +
-      '<div class="field"><div class="f-label">Amounts</div><div class="f-hint">Leave one empty to use the account type it builds on. A type that builds on nothing and has no amount doesn’t pay dues. Enter 0.00 for dues of $0.</div>' + U.box({ body: rows }) + '</div>';
+      '<div class="field"><div class="f-label">Amounts</div><div class="f-hint">Leave empty to use the amount of the type it builds on. Enter 0.00 for no dues.</div>' + U.box({ body: rows }) + '</div>';
     var green = function (size, cls) { return U.btn('Save dues', { v: 'primary', size: size, cls: cls, act: lines ? 'rs:money-dues-form:overlay:confirm' : 'toast:Saved.' }); };
     var cancel = function (size) { return U.btn('Cancel', { v: 'invisible', size: size, act: 'rs:money:tab:dues' }); };
     var b = bar2(ctx, green, cancel);
@@ -659,7 +659,7 @@
   S.moneyLateFees = function (ctx, st) {
     st = st || {};
     var on = !!st.on;
-    var form = '<div class="field" style="margin-top:0">' + U.check(on, 'Add a late fee automatically', 'Each member gets at most one late fee for each term’s dues.', 'rs:money-late-fees:on:' + (!on)) + '</div>';
+    var form = '<div class="field" style="margin-top:0">' + U.check(on, 'Add a late fee automatically', 'At most one per member for each term’s dues.', 'rs:money-late-fees:on:' + (!on)) + '</div>';
     // st.hitCheck: a flow rings the checkbox (a label, not a button or link).
     if (st.hitCheck) form = form.replace('class="check-row"', 'class="check-row fl-hit"');
     if (on) {
@@ -697,7 +697,7 @@
     if (st.overlay === 'edit') ov = budgetDialog(ctx, { edit: true, people: true });
     if (st.overlay === 'vis') ov = budgetDialog(ctx, { visOnly: true, people: true });
     if (!p) {
-      var facts = U.box({ body: '<div class="fact-l"><span class="k">For</span><span><a href="#" data-act="' + (b[1] === 'Group' ? 'rs:group:id:' + (b[0] === 'Service Committee' ? 'service' : 'fellowship') : 'go:position') + '">' + esc(b[0]) + '</a></span></div><div class="fact-l"><span class="k">Who can see this</span><span>Chair, executive board and 2 more' + (viewer ? '' : '<div><a href="#" data-act="rs:money-budget:overlay:vis">Change</a></div>') + '</span></div>' });
+      var facts = U.box({ body: '<div class="fact-l"><span class="k">For</span><span><a href="#" data-act="' + (b[1] === 'Group' ? 'rs:group:id:' + (b[0] === 'Service Committee' ? 'service' : 'fellowship') : 'go:position') + '">' + esc(b[0]) + '</a></span></div><div class="fact-l"><span class="k">Visibility</span><span>Chair, executive board and 2 more' + (viewer ? '' : '<div><a href="#" data-act="rs:money-budget:overlay:vis">Change</a></div>') + '</span></div>' });
       if (viewer) return { nav: 'money', back: 'Money', body: '<div class="detail"><div>' + title + main + '</div><div class="side">' + facts + '</div></div>' };
       // Desktop: Delete last in the right column. Tablet: Record spending stays in the action bar, Delete is last on the page.
       var delB = U.btn('Delete budget…', { v: 'danger-outline', size: d ? 'md' : 'lg', act: 'rs:money-budget:overlay:delete' });
