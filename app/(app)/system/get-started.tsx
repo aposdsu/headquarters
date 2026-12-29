@@ -33,23 +33,33 @@ export async function GetStarted({ db }: { db: Database }) {
       done: s.nameAndLogo,
       name: "Give the app its name and logo",
       line: "Members see it in the menu, on the sign-in page and in emails.",
-      href: "/system/settings",
+      href: "/system/settings/name-and-logo",
       Icon: ImageIcon,
-    },
-    {
-      done: s.firstAdmin,
-      name: "Invite the first admin",
-      line: "An admin sets up the chapter: its terms, members and permissions.",
-      href: "/system/admins",
-      Icon: Shield,
     },
     {
       done: s.features,
       name: "Turn features on",
-      line: `All ${s.switches} are off in a new copy, so members see nothing yet.`,
+      line: `All ${s.switches} are off in a new copy, so members see nothing yet. Start with Invitations and Roles and grants, so the first admin can join.`,
       href: "/system/feature-switches",
       Icon: ToggleRight,
     },
+    // An invitation sent before these are on would reach someone who can't
+    // accept it, so until then the step points at the switches.
+    s.admitsAdmins
+      ? {
+          done: s.firstAdmin,
+          name: "Invite the first admin",
+          line: "An admin sets up the chapter: its terms, members and permissions.",
+          href: "/system/admins",
+          Icon: Shield,
+        }
+      : {
+          done: s.firstAdmin,
+          name: "Invite the first admin",
+          line: "Turn on Invitations and Roles and grants first. Until then, an invitation can't be accepted.",
+          href: "/system/feature-switches",
+          Icon: Shield,
+        },
     {
       done: s.secondSystemAdmin,
       name: "Add a second system admin",
@@ -63,7 +73,7 @@ export async function GetStarted({ db }: { db: Database }) {
   return (
     <Box title="Get started" aside={`${done} of ${steps.length} done`}>
       {steps.map(({ done, name, line, href, Icon }, i) => (
-        <li key={href} className="border-t border-border-muted first:border-0">
+        <li key={name} className="border-t border-border-muted first:border-0">
           <Link
             href={href}
             className="flex items-start gap-3 px-4 py-3 focus-inside hover:bg-control-hover"

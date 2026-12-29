@@ -19,7 +19,8 @@ export type SavedSwitch = {
   chosen: string[];
 };
 
-const sameChoice = (a: string[], b: string[]) =>
+/** Whether two lists choose the same people, in any order. */
+export const sameChoice = (a: string[], b: string[]) =>
   [...a].sort().join() === [...b].sort().join();
 
 /** Whether the draft would change who sees the feature. */
@@ -47,7 +48,7 @@ export const changesCount = (n: number) =>
 export const saveLabel = (n: number) =>
   n === 1 ? "Save change" : `Save ${n} changes`;
 
-/** "Off to Everyone", for the Not saved line and the save question. */
+/** "Off to Everyone": what a change does. */
 export function fromTo(saved: SavedSwitch, draft: Draft): string {
   if (saved.state === draft.state) {
     // Placeholder copy, not yet worded by the designer.
@@ -55,6 +56,10 @@ export function fromTo(saved: SavedSwitch, draft: Draft): string {
   }
   return `${WORD[saved.state]} to ${WORD[draft.state]}`;
 }
+
+/** What a changed row reads out, since its bar can't be heard: "Blog, Everyone, not saved, was Off". */
+export const unsavedWords = (saved: SavedSwitch, draft: Draft) =>
+  `${saved.label}, ${WORD[draft.state]}, not saved, was ${WORD[saved.state]}`;
 
 /** What the live region says once the drafts have changed. */
 export function stillToSave(n: number): string {

@@ -20,7 +20,11 @@ import {
   seen,
   type Rect,
 } from "./large-text-helpers";
-import { asSystemAdmin, signInAsSystemAdmin, test } from "./system-page-helpers";
+import {
+  asSystemAdmin,
+  signInAsSystemAdmin,
+  test,
+} from "./system-page-helpers";
 import { SEEDED, shot } from "./shell-helpers";
 
 // HQ's own Google accounts, on screen. They are settings of the server, so
