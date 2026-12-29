@@ -243,13 +243,13 @@ function report(
   const rows = asWordedFor(
     sql,
     place,
-    asSeen(sql, place, [...before.reverse(), reported], seenEdits),
+    asSeen(sql, place, [...before.reverse(), reported], seenEdits ?? {}),
   );
   const earlier = earlierWording(
     sql,
     place,
     rows.filter((row) => !wordsErased(row, now)),
-    seenEdits,
+    seenEdits ?? {},
   );
   const files = filesOf(
     sql,

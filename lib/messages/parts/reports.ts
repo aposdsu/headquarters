@@ -62,7 +62,7 @@ export default part({
         seenEdits: z
           .record(messageId, z.number().int().nullable())
           .refine((seen) => Object.keys(seen).length <= 11)
-          .default({}),
+          .optional(),
       }),
       /** Oldest first. `found` is false when the reporter can't see the message. */
       answer: z.object({
