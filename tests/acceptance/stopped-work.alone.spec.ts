@@ -446,7 +446,7 @@ test("Confirm Try now works for the system admin, after which the calendar row i
   await page.goto("/system");
   const again = page.locator("#google-calendar");
   await click(again.getByRole("button", { name: "Try now" }));
-  await expect(again).not.toContainText("Not working");
+  await expect(again).toHaveCount(0);
   expect(await stops()).toBe(0);
   await removeSystemAdminRow(admin.id);
 });
