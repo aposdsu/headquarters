@@ -410,6 +410,8 @@ const slashes = (p: string) => p.replaceAll("\\", "/");
 
 type Scenario = {
   part?: "load" | "limits" | "connections";
+  /** What was typed in the "confirm" box. */
+  confirm?: string;
   loadFails?: boolean;
   deployFails?: boolean;
   /** The deploy that deletes the objects' data fails. */
@@ -479,12 +481,12 @@ function play(scenario: Scenario = {}) {
       { get: (_, name) => `made-up-${String(name)}-value` },
     ) as Record<string, string>,
     vars: {},
-    inputs: { part },
+    inputs: { part, confirm: scenario.confirm ?? "" },
     github: {
       ref: "refs/heads/main",
       ref_name: "main",
       event_name: "workflow_dispatch",
-      event: { inputs: { part } },
+      event: { inputs: { part, confirm: scenario.confirm ?? "" } },
       run_id: "1",
       workspace: slashes(repo),
       repository: "made-up/repository",
@@ -819,11 +821,19 @@ describe("The messages load test's workflow", () => {
   }, 120_000);
 
   it("Confirm the connections part is passed to the script, and the typed phrase reaches it only through the environment", () => {
-    const run = play({ part: "connections" });
+    const typed = "typed-phrase-7c1e";
+    const run = play({ part: "connections", confirm: typed });
     const call = run.calls.find((c) => c.kind === "load");
     expect(call, `the script ran${run.output}`).toBeDefined();
-    const given = [...call!.args, ...Object.values(call!.env)];
-    expect(given.some((value) => /(^|=)connections$/.test(value))).toBe(true);
+    const at = call!.args.indexOf("--part");
+    expect(at, "--part is on the script's command line").toBeGreaterThan(-1);
+    expect(call!.args[at + 1], "the part chosen").toBe("connections");
+    expect(call!.env.PART, "the chosen part is in its environment").toBe(
+      "connections",
+    );
+    expect(call!.env.CONFIRM, "the typed phrase is in its environment").toBe(
+      typed,
+    );
     expectRemoved(run);
     const running = steps(theJob()).find((s) => /--part/.test(s.run ?? ""));
     expect(running, "a step runs the script").toBeDefined();
@@ -831,8 +841,15 @@ describe("The messages load test's workflow", () => {
       running!.run,
       "the phrase isn't written into the script",
     ).not.toMatch(/\$\{\{\s*inputs\.confirm/);
+    expect(
+      running!.run,
+      "the part isn't written into the script",
+    ).not.toMatch(/\$\{\{\s*inputs\.part/);
     expect(Object.values(running!.env).join("\n")).toMatch(
       /\$\{\{\s*inputs\.confirm\s*\}\}/,
+    );
+    expect(Object.values(running!.env).join("\n")).toMatch(
+      /\$\{\{\s*inputs\.part\s*\}\}/,
     );
   }, 120_000);
 
