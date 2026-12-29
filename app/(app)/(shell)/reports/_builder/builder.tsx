@@ -624,9 +624,7 @@ function OpenBuilder({
               </Button>
             </div>
           ) : (
-            <p className="px-4 py-3 text-fg-muted">
-              {EMPTY_PREVIEW[subject]}
-            </p>
+            <p className="px-4 py-3 text-fg-muted">{EMPTY_PREVIEW[subject]}</p>
           )}
         </section>
       )}
