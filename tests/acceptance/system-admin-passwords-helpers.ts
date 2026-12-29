@@ -28,7 +28,7 @@ import {
 } from "../../server/db/schema.ts";
 import { expect } from "../support/test";
 import { makeMember } from "./roster-helpers";
-import { click } from "./shell-helpers";
+import { click, isPhone } from "./shell-helpers";
 import { makeSystemAdmin } from "./system-page-helpers";
 import { madeUpLastName } from "./system-admin-names-helpers";
 
@@ -380,9 +380,15 @@ export async function makeAdminMember() {
   };
 }
 
-/** The audit log's row for a change, opened as the seeded admin, on a computer. */
+/**
+ * The audit log's row for a change, opened as the seeded admin: a table row
+ * (a list item on phones), found by who made it and the record, since the
+ * sentence is only the entry's title.
+ */
 export function auditEntry(page: Page, ...texts: string[]): Locator {
-  let rows = page.getByRole("main").getByRole("row");
+  let rows = page
+    .getByRole("main")
+    .getByRole(isPhone(page) ? "listitem" : "row");
   for (const t of texts) rows = rows.filter({ hasText: t });
   return rows.first();
 }

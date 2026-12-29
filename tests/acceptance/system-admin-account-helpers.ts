@@ -11,7 +11,9 @@
 //   new password", with one button whose name has "password" in it.
 import type { Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
+import { appName, getChapterSettings } from "../../server/chapter-settings.ts";
 import { getDb } from "../../server/db/index.ts";
+import { systemAdminLinkEmail } from "../../server/email/system-admin-link.ts";
 import { sendSystemAdminSignInEmail } from "../../server/email/system-admin-sign-in.ts";
 import { auditLog } from "../../server/db/schema.ts";
 import { expect } from "../support/test";
@@ -78,14 +80,32 @@ export async function mailTo(address: string): Promise<string[]> {
   const rows = await emailsFor(address);
   const out: string[] = [];
   for (const raw of rows) {
-    out.push(raw);
     let payload: { to?: string } | undefined;
     try {
       payload = JSON.parse(raw);
     } catch {
+      out.push(raw);
       continue;
     }
-    if (payload?.to?.toLowerCase() !== address.toLowerCase()) continue;
+    if (payload?.to?.toLowerCase() !== address.toLowerCase()) {
+      out.push(raw);
+      continue;
+    }
+    if ("what" in (payload as object)) {
+      const p = payload as {
+        what: "email" | "password";
+        firstName: string | null;
+        url: string;
+      };
+      const { subject, lines } = systemAdminLinkEmail(
+        p,
+        appName(await getChapterSettings(getDb())),
+      );
+      const [greeting, what, after] = lines;
+      out.push(`${subject}\n${greeting}\n\n${what}\n${p.url}\n\n${after}\n`);
+      continue;
+    }
+    out.push(raw);
     if (!("news" in (payload as object))) continue;
     await sendSystemAdminSignInEmail(async ({ emails }) => {
       for (const e of emails) out.push(`${e.subject}\n${e.text}`);

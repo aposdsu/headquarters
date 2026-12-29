@@ -216,7 +216,7 @@ test("Confirm changing the password needs the current one, refuses a wrong or to
       page.viewportSize(),
     );
     try {
-      const entry = auditEntry(p, me.full, "system admin");
+      const entry = auditEntry(p, me.full);
       await expect(entry).toBeVisible();
       await shot(p, testInfo, "audit-password-changed");
     } finally {
@@ -369,7 +369,7 @@ test("Confirm setting up two-step sign-in again needs the password first, makes 
     );
     const { ctx, p } = await openAudit(browser, baseURL, page.viewportSize());
     try {
-      await expect(auditEntry(p, me.full, "system admin")).toBeVisible();
+      await expect(auditEntry(p, me.full)).toBeVisible();
     } finally {
       await ctx.close();
     }
@@ -501,7 +501,7 @@ test("Confirm new backup codes need the password and a code from the authenticat
     for (const c of newCodes) expect(codesNotice).not.toContain(c);
     const { ctx, p } = await openAudit(browser, baseURL, page.viewportSize());
     try {
-      await expect(auditEntry(p, me.full, "system admin")).toBeVisible();
+      await expect(auditEntry(p, me.full)).toBeVisible();
     } finally {
       await ctx.close();
     }
@@ -909,7 +909,7 @@ test("Confirm a backup code works for Confirm your identity and a wrong one is r
   }
 });
 
-test("Confirm adding a system admin asks Confirm your identity first when this session hasn't confirmed lately, a wrong code or Cancel adds nobody, the right code adds them at once and shows the setup link, and once confirmed Add asks nothing", async ({
+test("Confirm adding a system admin asks Confirm your identity first when this session hasn't confirmed lately, a wrong code or Cancel adds nobody, the right code opens the Add dialog, adding shows the setup link, and once confirmed Add asks nothing", async ({
   page,
 }, testInfo) => {
   test.skip(isPhone(page), "A desktop screen");
@@ -928,10 +928,11 @@ test("Confirm adding a system admin asks Confirm your identity first when this s
     const auth = await signInAndSetUp(page, me);
     await page.goto(SYSTEM_ADMINS);
 
-    // Not confirmed yet: Add asks for a code first.
-    await addSystemAdmin(page, first);
+    // Not confirmed yet: Add asks for a code first, before its own dialog.
+    await click(page.getByRole("button", { name: "Add a system admin" }));
     const dialog = confirmDialog(page);
     await expect(dialog).toBeVisible();
+    await expect(addDialog(page)).toHaveCount(0);
     await expect(dialog.getByLabel("6-digit code")).toBeFocused();
     await expect(dialog.getByLabel(/password/i)).toHaveCount(0);
     await shot(page, testInfo, "add-asks-confirm-your-identity");
@@ -942,22 +943,28 @@ test("Confirm adding a system admin asks Confirm your identity first when this s
     await fillConfirmCode(page, wrongCodeFor(auth.secret));
     await wrong;
     await expect(dialog.getByText(BAD_CONFIRM_CODE)).toBeVisible();
+    await expect(addDialog(page)).toHaveCount(0);
     expect(await added(first)).toBe(0);
 
     // Cancel adds nobody either.
     await click(dialog.getByRole("button", { name: "Cancel" }));
     await expect(dialog).toBeHidden();
+    await expect(addDialog(page)).toHaveCount(0);
     await expect(rowFor(page, first)).toHaveCount(0);
     expect(await added(first)).toBe(0);
 
-    // The right code adds them straight away: no "are you sure" step.
-    // The Add dialog is still open with the email typed.
-    await click(
-      addDialog(page).getByRole("button", { name: "Add system admin" }),
-    );
+    // The right code opens the Add dialog; adding then shows the setup link.
+    await click(page.getByRole("button", { name: "Add a system admin" }));
     await expect(dialog).toBeVisible();
     const right = await codeAfter(auth.secret, auth.counter);
     await fillConfirmCode(page, right.code);
+    await expect(dialog).toBeHidden();
+    await expect(addDialog(page)).toBeVisible();
+    await expect(added(first)).resolves.toBe(0);
+    await addDialog(page).getByLabel("Email").fill(first);
+    await click(
+      addDialog(page).getByRole("button", { name: "Add system admin" }),
+    );
     const shown = setupLinkDialog(page);
     await expect(shown).toBeVisible();
     await expect(shown).toContainText(first);
@@ -1022,7 +1029,12 @@ test("Confirm Add asks for the code again when the server no longer holds the co
 
       // The 15 minutes run out behind the page's back.
       await expireConfirmation(me.id);
-      await addSystemAdmin(page, email);
+      await click(page.getByRole("button", { name: "Add a system admin" }));
+      await expect(addDialog(page)).toBeVisible();
+      await addDialog(page).getByLabel("Email").fill(email);
+      await click(
+        addDialog(page).getByRole("button", { name: "Add system admin" }),
+      );
       await expect(confirmDialog(page)).toBeVisible();
       expect(await added()).toBe(0);
 

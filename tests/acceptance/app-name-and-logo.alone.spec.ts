@@ -288,40 +288,60 @@ test("Confirm system Settings lists Name and logo under The app, and the page sh
     await click(link);
     await expect(page).toHaveURL(/\/system\/settings\/name-and-logo$/);
 
-    await expect(nameField(page)).toBeVisible();
+    await expect(nameField(page).filter({ visible: true })).toBeVisible();
     await expect(
-      page.getByText(
-        "What members call the app. It shows in the menu, on the sign-in page, in every email and in the browser tab.",
-      ),
+      page
+        .getByText(
+          "What members call the app. It shows in the menu, on the sign-in page, in every email and in the browser tab.",
+        )
+        .filter({ visible: true }),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Upload logo" }),
+      page
+        .getByRole("button", { name: "Upload logo" })
+        .filter({ visible: true }),
     ).toBeVisible();
-    await expect(colorField(page)).toBeVisible();
+    await expect(colorField(page).filter({ visible: true })).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "Preview, before you save" }),
+      page
+        .getByRole("heading", { name: "Preview, before you save" })
+        .filter({ visible: true }),
     ).toBeVisible();
-    await expect(page.getByText("App icon").first()).toBeVisible();
+    await expect(
+      page.getByText("App icon").filter({ visible: true }).first(),
+    ).toBeVisible();
 
     await expect(
-      page.getByRole("heading", { name: "When members see it" }),
+      page
+        .getByRole("heading", { name: "When members see it" })
+        .filter({ visible: true }),
     ).toBeVisible();
     await expect(
-      page.getByText("Menu, sign-in page and browser tab"),
+      page
+        .getByText("Menu, sign-in page and browser tab")
+        .filter({ visible: true }),
     ).toBeVisible();
     await expect(
-      page.getByText("At once, the next time a page opens."),
-    ).toBeVisible();
-    await expect(page.getByText("From the next email sent.")).toBeVisible();
-    await expect(
-      page.getByText(
-        "When the phone next checks, usually within a day. Some phones only after the app is added again.",
-      ),
+      page
+        .getByText("At once, the next time a page opens.")
+        .filter({ visible: true }),
     ).toBeVisible();
     await expect(
-      page.getByText(
-        "Admins can change these too, in the chapter's Settings › General. It's the same name and logo.",
-      ),
+      page.getByText("From the next email sent.").filter({ visible: true }),
+    ).toBeVisible();
+    await expect(
+      page
+        .getByText(
+          "When the phone next checks, usually within a day. Some phones only after the app is added again.",
+        )
+        .filter({ visible: true }),
+    ).toBeVisible();
+    await expect(
+      page
+        .getByText(
+          "Admins can change these too, in the chapter's Settings › General. It's the same name and logo.",
+        )
+        .filter({ visible: true }),
     ).toBeVisible();
     await proven(page, testInfo, "name-and-logo-page");
   });
