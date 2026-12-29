@@ -6,7 +6,7 @@
 // a pretend account in a file. Nothing reaches Cloudflare and no load is made.
 // No YAML parser is installed as a direct dependency, so the workflow is read as
 // text.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -1054,22 +1054,32 @@ describe("The connections part of the load test", () => {
     expect(read(`${LOAD_DIR}/run.ts`)).toMatch(/--messages/);
   });
 
-  it("Confirm the connections part prints how many were answered, how many reached the object, the rows written and whether calls still answer, without burning rows", () => {
-    const report = path.join(tempDir(), "report.md");
-    const run = spawnSync(
-      process.execPath,
+  it("Confirm the connections part prints how many were answered, how many reached the object, the rows written and whether calls still answer, without burning rows", async () => {
+    const home = tempDir();
+    const report = path.join(home, "report.md");
+    const log = path.join(home, "copy.json");
+    const server = path.join(home, "copy.cjs");
+    const preload = path.join(home, "preload.cjs");
+    writeFileSync(server, PRETEND_COPY);
+    // The script starts the service with wrangler, which isn't installed here:
+    // the preload makes that start the pretend copy instead.
+    writeFileSync(
+      preload,
+      `const cp = require("node:child_process");
+const real = cp.spawn;
+cp.spawn = (command, args, options) =>
+  /wrangler\\.js$/.test(String(args?.[0]))
+    ? real(command, [${JSON.stringify(server)}, ...args.slice(1)], options)
+    : real(command, args, options);`,
+    );
+    const run = await runScript(
       [
-        "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
-        "load/run.ts",
+        ...["--require", preload],
+        ...["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "load/run.ts"],
         ...["--part", "connections", "--messages", "1000"],
         ...["--report", report],
       ],
-      {
-        cwd: at(SERVICE_DIR),
-        encoding: "utf8",
-        timeout: 240_000,
-        env: { ...process.env, CI: "true" },
-      },
+      { PRETEND_COPY_LOG: log },
     );
     const said = `${run.stdout}\n${run.stderr}`;
     expect(said).not.toMatch(/Writing stopped after/);
@@ -1089,5 +1099,147 @@ describe("The connections part of the load test", () => {
     expect(said).toMatch(/Calls still answer afterwards: yes/);
     expect(readFileSync(report, "utf8")).toMatch(/reached the object/);
     expect(run.status).toBe(0);
-  }, 300_000);
+    const seen = JSON.parse(readFileSync(log, "utf8"));
+    expect(seen.connections, "100 connections were held").toBe(100);
+    expect(seen.received, "the copy was sent every message").toBe(1000);
+  }, 120_000);
 });
+
+/**
+ * A pretend throwaway copy, in the place of the Worker that wrangler would run
+ * on this computer. It answers HQ's calls, counts what it's asked, and answers
+ * every "visible" command on a connection without writing a row, as the real
+ * one does. What it counted is kept in the file PRETEND_COPY_LOG.
+ */
+const PRETEND_COPY = String.raw`
+const http = require("node:http");
+const crypto = require("node:crypto");
+const fs = require("node:fs");
+const args = process.argv;
+const port = Number(args[args.indexOf("--port") + 1]);
+const counted = { started: crypto.randomUUID(), rows: 0, received: 0, connections: 0 };
+const keep = () =>
+  fs.writeFileSync(process.env.PRETEND_COPY_LOG, JSON.stringify(counted));
+keep();
+const server = http.createServer((request, response) => {
+  const chunks = [];
+  request.on("data", (chunk) => chunks.push(chunk));
+  request.on("end", () => {
+    const send = (status, body) => {
+      response.writeHead(status, { "Content-Type": "application/json" });
+      response.end(JSON.stringify(body));
+    };
+    if (request.url === "/v1/status") return send(200, { ok: true, pausedUntil: null });
+    if (!Object.keys(request.headers).some((h) => /sign|auth/i.test(h)))
+      return send(401, { failure: { name: "unsigned", message: "not signed" } });
+    if (request.url === "/load") {
+      const asked = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      if (asked.do !== "usage") return send(400, {});
+      return send(200, {
+        started: counted.started,
+        rowsRead: 0,
+        rowsWritten: counted.rows,
+        alarms: 0,
+        alarmRuns: 0,
+        received: counted.received,
+      });
+    }
+    // A member or a chat told to the object is a row written each.
+    counted.rows += 1;
+    keep();
+    response.writeHead(200).end();
+  });
+});
+const frame = (opcode, payload) => {
+  const head =
+    payload.length < 126
+      ? Buffer.from([0x80 | opcode, payload.length])
+      : Buffer.from([0x80 | opcode, 126, payload.length >> 8, payload.length & 255]);
+  return Buffer.concat([head, payload]);
+};
+server.on("upgrade", (request, socket) => {
+  const offered = String(request.headers["sec-websocket-protocol"] || "");
+  if (request.url !== "/v1/connect" || !offered.includes("app-messages.v1"))
+    return void socket.destroy();
+  const accept = crypto
+    .createHash("sha1")
+    .update(request.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
+    .digest("base64");
+  socket.write(
+    [
+      "HTTP/1.1 101 Switching Protocols",
+      "Upgrade: websocket",
+      "Connection: Upgrade",
+      "Sec-WebSocket-Accept: " + accept,
+      "Sec-WebSocket-Protocol: app-messages.v1",
+      "",
+      "",
+    ].join("\r\n"),
+  );
+  counted.connections += 1;
+  keep();
+  let pending = Buffer.alloc(0);
+  socket.on("error", () => {});
+  socket.on("data", (data) => {
+    pending = Buffer.concat([pending, data]);
+    for (;;) {
+      if (pending.length < 2) return;
+      const opcode = pending[0] & 15;
+      let length = pending[1] & 127;
+      let at = 2;
+      if (length === 126) {
+        if (pending.length < 4) return;
+        length = pending.readUInt16BE(2);
+        at = 4;
+      } else if (length === 127) {
+        if (pending.length < 10) return;
+        length = Number(pending.readBigUInt64BE(2));
+        at = 10;
+      }
+      if (pending.length < at + 4 + length) return;
+      const mask = pending.subarray(at, at + 4);
+      const payload = Buffer.from(
+        pending.subarray(at + 4, at + 4 + length).map((b, i) => b ^ mask[i % 4]),
+      );
+      pending = pending.subarray(at + 4 + length);
+      if (opcode === 8) return void socket.end(frame(8, payload));
+      if (opcode !== 1) continue;
+      const text = payload.toString("utf8");
+      if (text === "ping") {
+        socket.write(frame(1, Buffer.from("pong")));
+        continue;
+      }
+      const sent = JSON.parse(text);
+      if (sent.type === "visible") {
+        counted.received += 1;
+        keep();
+      }
+      socket.write(
+        frame(1, Buffer.from(JSON.stringify({ type: "done", requestId: sent.requestId }))),
+      );
+    }
+  });
+});
+server.listen(port, "127.0.0.1");
+`;
+
+/** The load script with these arguments, run on this computer. */
+function runScript(args: string[], env: Record<string, string>) {
+  return new Promise<{ status: number | null; stdout: string; stderr: string }>(
+    (resolve) => {
+      const child = spawn(process.execPath, args, {
+        cwd: at(SERVICE_DIR),
+        env: { ...process.env, CI: "true", ...env },
+      });
+      let stdout = "";
+      let stderr = "";
+      child.stdout.on("data", (data) => (stdout += data));
+      child.stderr.on("data", (data) => (stderr += data));
+      const timer = setTimeout(() => child.kill(), 100_000);
+      child.on("close", (status) => {
+        clearTimeout(timer);
+        resolve({ status, stdout, stderr });
+      });
+    },
+  );
+}
