@@ -16,7 +16,7 @@ import { AdminsBox } from "../../(shell)/permissions/admins";
 import { Page } from "../../_shell/page-frame";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
-import { admitsAdmins } from "@/server/get-started";
+import { adminsNeed, type AdminSwitch } from "@/server/get-started";
 import { PeopleLine } from "../people";
 import { loadPermissionSources } from "@/server/permissions/sources";
 import { dropAdmin, forceReset, resetTwoStep } from "./actions";
@@ -46,7 +46,8 @@ export default async function AdminsPage() {
   // Read at request time: who's an admin changes, and the switch reads the clock.
   await connection();
   const db = getDb();
-  const admits = await admitsAdmins(db);
+  const missing = await adminsNeed(db);
+  const admits = missing.length === 0;
   const [admins, can, everyone, { timeZone }] = await Promise.all([
     listAdmins(db),
     whoCanChangePermissions(db),
@@ -98,7 +99,7 @@ export default async function AdminsPage() {
         noMembers || !admits ? undefined : <AddAnAdmin people={people} />
       }
     >
-      {!admits && <SwitchesFirst />}
+      {!admits && <SwitchesFirst missing={missing} />}
       <AdminsBox
         variant="system"
         admins={admins.map((a) => ({
@@ -109,7 +110,7 @@ export default async function AdminsPage() {
           meta: `Admin since ${formatChapterTime(a.addedAt, timeZone, "MMM d, yyyy")} · Added by ${a.addedBy?.name ?? bySystemAdmin(a.addedBySystemAdmin)}`,
         }))}
         last={can.size === 1 && ids.has([...can][0]) ? [...can][0] : null}
-        remove={dropAdmin}
+        remove={missing.includes("roles-and-grants") ? undefined : dropAdmin}
         resetTwoStep={resetTwoStep}
         forceReset={resets ? forceReset : undefined}
         emptyAction={
@@ -143,12 +144,28 @@ function AdminsLine() {
   );
 }
 
+const NEEDS = {
+  invitations: [
+    "Admins need Invitations turned on.",
+    "Until it’s on for everyone, an invitation can’t be sent or accepted, so no admin can be added.",
+  ],
+  "roles-and-grants": [
+    "Admins need Roles and grants turned on.",
+    "Until it’s on for everyone, the admin role can’t be given or removed.",
+  ],
+  both: [
+    "Admins need Invitations and Roles and grants turned on.",
+    "Until both are on for everyone, nobody can be invited or made an admin.",
+  ],
+} as const;
+
 /**
- * Until Invitations and Roles and grants are on for everyone, an invitation
- * couldn't be accepted, so this stands in for the ways to add an admin. Who
- * already is one is listed as usual: a switch never hides who has access.
+ * While a switch adding an admin needs is off, this stands in for the ways to
+ * add one and says which is missing. Who already is an admin is listed as
+ * usual: a switch never hides who has access.
  */
-function SwitchesFirst() {
+function SwitchesFirst({ missing }: { missing: AdminSwitch[] }) {
+  const [title, line] = missing.length > 1 ? NEEDS.both : NEEDS[missing[0]!];
   return (
     <Flash
       variant="info"
@@ -162,13 +179,8 @@ function SwitchesFirst() {
         </Link>
       }
     >
-      <span className="font-semibold">
-        Admins need Invitations and Roles and grants turned on.
-      </span>
-      <span className="block">
-        Until both are on for everyone, an invitation can&apos;t be accepted and
-        admins aren&apos;t listed here.
-      </span>
+      <span className="font-semibold">{title}</span>
+      <span className="block">{line}</span>
     </Flash>
   );
 }
