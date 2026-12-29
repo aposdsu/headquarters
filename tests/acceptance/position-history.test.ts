@@ -338,8 +338,16 @@ describe("moving a position", () => {
   });
 
   it("Confirm a move or board change that would leave nobody who can change permissions, or by someone who can't change them, is refused", async () => {
+    // Only leading the committee gives it, so a move off the board and a
+    // change of board both take it away.
+    await saved(
+      updateGroup(w.db, w.ada, {
+        groupId: w.service,
+        ledByPositionId: w.vpService,
+      }),
+    );
     await w.grant("Keeps permissions", ["change-permissions"], {
-      groupId: w.board,
+      groupId: w.service,
     });
     const byOfficer = await move(w.vpService, w.fellowship, w.olive);
     expect(byOfficer).toMatchObject({ ok: false, error: "invalid-input" });
@@ -372,6 +380,7 @@ describe("moving a position", () => {
       }),
     ).toEqual(LAST);
     expect((await w.row(w.vpService)).groupId).toBe(w.board);
+    expect(await w.leader(w.service)).toBe(w.vpService);
     expect(await officerIds(w.db, w.spring)).toEqual([w.ann]);
   });
 });

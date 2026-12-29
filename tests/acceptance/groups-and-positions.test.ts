@@ -690,6 +690,7 @@ describe("permissions across terms", () => {
     const w = await world();
     const position = await grantedPosition(w, [w.fall.id, w.spring.id]);
     const early = await w.member();
+    await pin("2026-11-10T20:00:00Z");
     const r = await w.actions.addHolders(w.db, w.actor, {
       positionId: position.id,
       termId: w.spring.id,
@@ -726,6 +727,8 @@ describe("permissions across terms", () => {
     const position = await grantedPosition(w, [w.fall.id, w.spring.id]);
     const outgoing = await w.member();
     const incoming = await w.member();
+    // While Fall is running: adding to a term that's over only records it.
+    await pin("2026-11-10T20:00:00Z");
     await w.assign(w.fall.id, [
       { positionId: position.id, memberIds: [outgoing.id] },
     ]);
@@ -756,6 +759,7 @@ describe("permissions across terms", () => {
     });
     const position = await grantedPosition(w, [w.spring.id, summer.id]);
     const keeper = await w.member();
+    await pin("2027-02-10T20:00:00Z");
     await w.assign(w.spring.id, [
       { positionId: position.id, memberIds: [keeper.id] },
     ]);
