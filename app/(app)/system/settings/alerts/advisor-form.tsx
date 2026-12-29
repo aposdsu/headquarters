@@ -9,8 +9,7 @@ import { saveAdvisor } from "../actions";
 import { saveSettings } from "../save";
 
 // The advisor's email address, which the alerts' "The advisor" choice and the
-// overdue backup email go to. The wording is placeholder copy, not yet worded
-// by the designer.
+// overdue backup email go to.
 export const AdvisorForm = startsAfresh(OpenAdvisorForm);
 
 function OpenAdvisorForm({ saved }: { saved: string }) {
@@ -55,8 +54,8 @@ function OpenAdvisorForm({ saved }: { saved: string }) {
             id="advisor-email"
             label="Advisor email"
             optional
+            hint="For the chapter's advisor, who doesn't need an account here."
             error={error}
-            below={saved ? undefined : "No advisor email is set."}
           >
             {(props) => (
               <input

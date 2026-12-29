@@ -12,7 +12,7 @@ import { requireSystemPage } from "@/server/system-page-access";
 // files go.
 export const instant = false;
 export default async function UploadsSettingsPage() {
-  await requireSystemPage("/system/settings/uploads");
+  await requireSystemPage();
   await connection();
   const db = getDb();
   // Shown from the first testers on, so it's set up before everyone has it.

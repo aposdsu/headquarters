@@ -4,7 +4,7 @@ import { ChangePasswordForm } from "./change-password-form";
 // Settings › Your account › Change password.
 export const instant = false;
 export default async function ChangePasswordPage() {
-  await requireSystemPage("/system/settings/account/password");
+  await requireSystemPage();
   const { email } = await requestVisit();
   return <ChangePasswordForm email={email ?? ""} />;
 }

@@ -15,7 +15,7 @@ import {
   projectMonth,
   readUsage,
 } from "./database-hours.ts";
-import { newestBackupAt, OVERDUE_MS } from "./backups.ts";
+import { newestBackupAt, nextBackupAt, OVERDUE_MS } from "./backups.ts";
 import type { Database } from "./db/index.ts";
 import { failedJobs } from "./jobs/failed-jobs.ts";
 import { countJobsWaiting } from "./jobs/stopped-jobs.ts";
@@ -229,7 +229,9 @@ export function startSystemPage(deps: Deps) {
       read: true as const,
       newestAt: newest,
       hoursAgo: age === null ? null : Math.floor(age / HOUR_MS),
-      overdue: age === null || age > OVERDUE_MS,
+      // Overdue counts from the first backup: a new copy's first day isn't late.
+      overdue: age !== null && age > OVERDUE_MS,
+      firstAt: newest ? null : nextBackupAt(readAt),
     };
   }).then((r) => r ?? { read: false as const });
 

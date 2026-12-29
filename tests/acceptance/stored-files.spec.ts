@@ -14,12 +14,7 @@ import { signIn } from "../support/auth";
 import { expect } from "../support/test";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import { THIS_TERM, makeMember } from "./roster-helpers";
-import {
-  asSystemAdmin,
-  setBackups,
-  signInMember,
-  test,
-} from "./system-page-helpers";
+import { asSystemAdmin, setBackups, test } from "./system-page-helpers";
 import {
   KB,
   entries,
@@ -108,10 +103,13 @@ test("Confirm the system admin opens Stored files from the System page and sees 
   });
   try {
     await asSystemAdmin(page, async () => {
-      const storage = page.locator("section").filter({
-        has: page.getByRole("heading", { level: 2, name: "File storage" }),
-      });
-      await click(storage.getByRole("link", { name: "Stored files" }));
+      // The Files stored row of the one Limits box ends with the link.
+      await click(
+        box(page, "Limits").getByRole("link", {
+          name: "Stored files",
+          exact: true,
+        }),
+      );
       await expect(page).toHaveURL(/\/system\/files/);
       await expect(
         page.getByRole("heading", { level: 1, name: "Stored files" }),
@@ -196,8 +194,6 @@ test("Confirm only the system admin opens the page: a member, an admin and an ad
   await signIn(context, SEEDED.plain);
   await refusedFor(page, "/system/files");
   await signIn(context, SEEDED.admin);
-  await refusedFor(page, "/system/files");
-  await signInMember(context, { admin: true, grant: true });
   await refusedFor(page, "/system/files");
 });
 
@@ -735,7 +731,7 @@ test("Confirm a file with no record can be deleted from the list of files HQ has
     await asSystemAdmin(page, async () => {
       await openFiles(page, t);
       const row = entry(page, key);
-      await expect(row).toContainText("No record");
+      await expect(row).toContainText("Leftover");
       await click(rowMenu(row));
       await click(page.getByRole("menuitem", { name: "Delete file…" }));
       await click(
@@ -752,7 +748,7 @@ test("Confirm a file with no record can be deleted from the list of files HQ has
   }
 });
 
-test("Confirm the System page's File storage box says how many files in R2 HQ has no record of and links to them, and says nothing when there are none", async ({
+test("Confirm the System page's Limits box says how many leftover files HQ found in R2 with no record and links to them, and says nothing when there are none", async ({
   page,
   shared,
 }) => {
@@ -770,14 +766,14 @@ test("Confirm the System page's File storage box says how many files in R2 HQ ha
   await $client.query("delete from unrecorded_files");
   try {
     await asSystemAdmin(page, async () => {
-      const storage = box(page, "File storage");
-      await expect(storage.getByText(/no record of/)).toHaveCount(0);
+      const storage = box(page, "Limits");
+      await expect(storage.getByText(/leftover file/)).toHaveCount(0);
 
       for (let i = 1; i <= 3; i++)
         await seedUnrecorded(`e2e-stored-files-${t}/stray-${i}.png`);
       await page.goto("/system");
       const line = storage.getByRole("link", {
-        name: "3 files in R2 that HQ has no record of",
+        name: "3 leftover files",
       });
       await expect(line).toHaveAttribute(
         "href",
@@ -787,7 +783,7 @@ test("Confirm the System page's File storage box says how many files in R2 HQ ha
       await expect(page).toHaveURL(/\/system\/files\?status=no-record/);
       await search(page).fill(t);
       await expect(entries(page, t)).toHaveCount(3);
-      await expect(entries(page, t).first()).toContainText("No record");
+      await expect(entries(page, t).first()).toContainText("Leftover");
     });
   } finally {
     await tidy(t);

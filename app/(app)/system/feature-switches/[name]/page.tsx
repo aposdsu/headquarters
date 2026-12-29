@@ -19,7 +19,7 @@ async function LoadedBoard({ name }: { name: string }) {
 export default async function SwitchPage({
   params,
 }: PageProps<"/system/feature-switches/[name]">) {
-  await requireSystemPage("/system/feature-switches/[name]");
+  await requireSystemPage();
   const { name } = await params;
   if (!isFeature(name)) notFound();
   return (

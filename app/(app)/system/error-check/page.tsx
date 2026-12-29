@@ -6,7 +6,7 @@ import { ErrorButtons } from "./error-buttons";
 // error tracking on the live site receives them all. Nothing links here.
 export const instant = false;
 export default async function ErrorCheckPage() {
-  await requireSystemPage("/system/error-check");
+  await requireSystemPage();
   return (
     <Page title="Error check" width="reading">
       <ErrorButtons />

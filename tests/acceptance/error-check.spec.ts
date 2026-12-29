@@ -363,16 +363,8 @@ test("Confirm signed out, members, admins with either system grant and a system 
   await expectRefused(page, "a member");
 
   await context.clearCookies();
-  await signInMember(context, { admin: true, grant: true });
-  await expectRefused(page, "an admin who sees the System page");
-
-  await context.clearCookies();
-  const switcher = await signInMember(context, { admin: true });
-  await getDb().$client.query(
-    "insert into system_grants (member_id, permission) values ($1, 'change-feature-switches')",
-    [switcher.id],
-  );
-  await expectRefused(page, "an admin who changes feature switches");
+  await signInMember(context, { admin: true });
+  await expectRefused(page, "an admin");
 });
 
 test("Confirm the form action refuses a replay of the system admin's request by anyone else", async ({

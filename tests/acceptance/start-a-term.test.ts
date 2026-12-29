@@ -34,7 +34,7 @@
 //   term and isn't over. In a carried term, everyone already named stays and HQ
 //   fills only what's empty. A row may exist unsettled (reviewed before the
 //   switch was on); HQ never starts a term that isn't settled as carried.
-//   server/actions/feature-switches.ts  saveSwitch and saveSwitchAsSystemAdmin
+//   server/actions/feature-switches.ts  saveSwitchFor and saveSwitchAsSystemAdmin
 //                            turn it on, with terms { carry, leave }: the ids
 //                            of the ticked and unticked terms, in any order.
 //                            Not needed when no term has a tick box.
@@ -1313,29 +1313,6 @@ describe("Turning the switch on", () => {
 
     await w.switchTo("everyone");
     expect(await w.switchState()).toBe("everyone");
-  });
-
-  it("Confirm an admin who may change switches is asked the same", async () => {
-    const w = await emptyFall();
-    await w.insert(w.s.systemGrants, {
-      memberId: w.admin.id,
-      permission: "change-feature-switches",
-    });
-    const { saveSwitch } = await load(
-      "@root/server/actions/feature-switches.ts",
-    );
-    const input = { name: "start-a-term", state: "everyone" };
-    const without = await saveSwitch(w.db, w.actor, input);
-    expect(without.ok).toBe(false);
-    expect(without.fieldErrors?.terms).toBeTruthy();
-    await w.ok(
-      saveSwitch(w.db, w.actor, {
-        ...input,
-        terms: w.agreed(await w.shown()),
-      }),
-    );
-    expect(await w.switchState()).toBe("everyone");
-    await w.expectToCarry(w.fall);
   });
 
   it("Confirm with no term to tick, it's turned on without an answer", async () => {

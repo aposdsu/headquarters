@@ -18,7 +18,7 @@ import { requireSystemPage } from "@/server/system-page-access";
 // The system admin's usage alerts, one row per meter.
 export const instant = false;
 export default async function AlertsPage() {
-  await requireSystemPage("/system/settings/alerts");
+  await requireSystemPage();
   // Read when the page is served, not when it is built.
   await connection();
   const db = getDb();

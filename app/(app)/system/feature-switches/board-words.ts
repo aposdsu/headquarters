@@ -19,7 +19,8 @@ export type SavedSwitch = {
   chosen: string[];
 };
 
-const sameChoice = (a: string[], b: string[]) =>
+/** Whether two lists choose the same people, in any order. */
+export const sameChoice = (a: string[], b: string[]) =>
   [...a].sort().join() === [...b].sort().join();
 
 /** Whether the draft would change who sees the feature. */
@@ -47,13 +48,63 @@ export const changesCount = (n: number) =>
 export const saveLabel = (n: number) =>
   n === 1 ? "Save change" : `Save ${n} changes`;
 
-/** "Off to Everyone", for the Not saved line and the save question. */
-export function fromTo(saved: SavedSwitch, draft: Draft): string {
-  if (saved.state === draft.state) {
-    // Placeholder copy, not yet worded by the designer.
-    return "Some people, chosen again";
+/** One side of a change: "Off", "Some people (7 people)". */
+const side = (state: SwitchState, reach?: number) =>
+  state === "some" && reach !== undefined
+    ? `${WORD.some} (${people(reach)})`
+    : WORD[state];
+
+/** Whether only the people changed, and as many are chosen as before. */
+const sameCount = (
+  saved: SwitchState,
+  draft: SwitchState,
+  savedReach?: number,
+  draftReach?: number,
+): draftReach is number =>
+  saved === "some" &&
+  draft === "some" &&
+  savedReach !== undefined &&
+  savedReach === draftReach;
+
+/**
+ * What a change does: "Off to Everyone", "Some people (7 people) to Some
+ * people (6 people)", or "Some people (7 people) to a different 7 people".
+ */
+export function fromTo(
+  saved: SavedSwitch,
+  draft: Draft,
+  savedReach?: number,
+  draftReach?: number,
+): string {
+  const before = side(saved.state, savedReach);
+  return sameCount(saved.state, draft.state, savedReach, draftReach)
+    ? `${before} to a different ${people(draftReach)}`
+    : `${before} to ${side(draft.state, draftReach)}`;
+}
+
+/**
+ * What a changed row reads out, since its bar can't be heard: "Blog,
+ * Everyone, not saved, was Off", or when only the people changed, "Blog,
+ * Some people (6 people), not saved, was 7 people".
+ */
+export function unsavedWords(
+  saved: SavedSwitch,
+  draft: Draft,
+  savedReach?: number,
+  draftReach?: number,
+): string {
+  if (
+    saved.state === "some" &&
+    draft.state === "some" &&
+    savedReach !== undefined &&
+    draftReach !== undefined
+  ) {
+    const was = sameCount(saved.state, draft.state, savedReach, draftReach)
+      ? `a different ${people(savedReach)}`
+      : people(savedReach);
+    return `${saved.label}, ${side("some", draftReach)}, not saved, was ${was}`;
   }
-  return `${WORD[saved.state]} to ${WORD[draft.state]}`;
+  return `${saved.label}, ${WORD[draft.state]}, not saved, was ${WORD[saved.state]}`;
 }
 
 /** What the live region says once the drafts have changed. */

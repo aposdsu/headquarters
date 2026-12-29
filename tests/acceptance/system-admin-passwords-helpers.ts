@@ -372,10 +372,6 @@ export async function makeAdminMember() {
     accountId: account!.id,
     release: async () => {
       try {
-        await getDb().$client.query(
-          "delete from system_grants where member_id = $1",
-          [member.id],
-        );
         await getDb().delete(admins).where(eq(admins.memberId, member.id));
       } finally {
         await lock.end();
@@ -447,4 +443,20 @@ export async function expireConfirmation(adminId: string) {
         like(systemAdminVerifications.identifier, "confirmed-it-is-you-%"),
       ),
     );
+}
+
+// --- adding a system admin: the page's button, its dialog, then the link ---------
+
+export const addDialog = (page: Page) =>
+  page.getByRole("dialog", { name: "Add a system admin" });
+
+export const setupLinkDialog = (page: Page) =>
+  page.getByRole("dialog", { name: "Send them their setup link" });
+
+/** Opens "Add a system admin", types the email and presses Add system admin. */
+export async function addSystemAdmin(page: Page, email: string) {
+  await click(page.getByRole("button", { name: "Add a system admin" }));
+  const dialog = addDialog(page);
+  await dialog.getByLabel("Email").fill(email);
+  await click(dialog.getByRole("button", { name: "Add system admin" }));
 }

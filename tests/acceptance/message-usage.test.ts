@@ -23,6 +23,8 @@
 //     needsLook kinds "messages-unreadable" and "messages-near-limit".
 //   server/jobs/work wires checkMessageUsage() into the daily sweep.
 import { inspect } from "node:util";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 import { jobWorkSource } from "./job-work-source.ts";
@@ -265,6 +267,41 @@ async function world({ switchState = "everyone", token = true } = {}) {
         needsLook: (page.needsLook as { kind: string }[])
           .map((n) => n.kind)
           .filter((kind) => kind.startsWith("messages-")),
+      };
+    },
+    /** The System page's Limits box and Problems, as the words on them. */
+    async shown(at = SWEEP) {
+      clock.pinClock(new Date(at));
+      const { readSystemPage } = await load("@root/server/system-page.ts");
+      const reading = await readSystemPage({
+        db,
+        env,
+        fetch: (async () => {
+          throw new Error("offline");
+        }) as typeof fetch,
+      });
+      const { Limits } = await load("@root/app/(app)/system/limits.tsx");
+      const { Problems } = await load("@root/app/(app)/system/problems.tsx");
+      const words = (markup: string) =>
+        markup
+          .replace(/<[^>]*>/g, " ")
+          .replace(/&#x27;|&#39;/g, "'")
+          .replace(/&amp;/g, "&")
+          .replace(/\s+/g, " ")
+          .trim();
+      const limits = renderToStaticMarkup(createElement(Limits, { reading }));
+      const messagesRow = limits.slice(limits.indexOf('id="messages"'));
+      const problems = renderToStaticMarkup(
+        await Problems({
+          reading: Promise.resolve(reading),
+          failedJobs: Promise.resolve([]),
+          env: {},
+        }),
+      );
+      return {
+        /** The Messages row of the Limits box, from its id to the next row. */
+        row: words(messagesRow.split(/<div id="(?!messages")/)[0]!),
+        problems: words(problems),
       };
     },
     async saveAlert(input: Record<string, unknown>) {
@@ -579,6 +616,75 @@ describe("The messages service's usage", () => {
 
   it("Confirm the real daily sweep is wired to the messages usage check", () => {
     expect(jobWorkSource()).toMatch(/checkMessageUsage\s*\(/);
+  });
+});
+
+describe("The System page's Messages row in the Limits box", () => {
+  const ENDS_AT = /messages stop for everyone until \d{1,2}:\d{2} [AP]M\./;
+
+  it("Confirm storage nearest its limit says there's no daily reset, and messages stop until space is freed", async () => {
+    const w = await world();
+    w.cloudflare.state.numbers = {
+      ...QUIET,
+      storedBytes: LIMITS.stored * 0.9,
+    };
+    await w.sweep();
+    const { row, problems } = await w.shown();
+    expect(row).toContain("Messages");
+    expect(row).toContain("No daily reset");
+    expect(row).toContain(
+      "Private chats between members. At the limit, messages stop for everyone until space is freed.",
+    );
+    expect(row).not.toMatch(/Counted for/);
+    expect(row).not.toMatch(ENDS_AT);
+    expect(problems).toContain(
+      "At the limit, messages stop for everyone until space is freed. The rest of the app keeps working.",
+    );
+    expect(problems).not.toContain("when Cloudflare's day starts again");
+  });
+
+  it("Confirm run time nearest its limit shows the day it was counted and when messages start again", async () => {
+    const w = await world();
+    w.cloudflare.state.numbers = {
+      ...QUIET,
+      duration: LIMITS.runTime * 0.9,
+    };
+    await w.sweep();
+    const { row, problems } = await w.shown();
+    expect(row).toContain("11,700 of 13,000 GB-seconds");
+    expect(row).toContain("Counted for Feb 19");
+    expect(row).toMatch(ENDS_AT);
+    expect(row).not.toContain("No daily reset");
+    expect(row).not.toContain("space is freed");
+    expect(problems).toMatch(
+      /At the limit, messages stop for everyone until \d{1,2}:\d{2} [AP]M, when Cloudflare's day starts again\. The rest of the app keeps working\./,
+    );
+  });
+
+  it("Confirm the row follows whichever of run time and storage is nearer", async () => {
+    const w = await world();
+    w.cloudflare.state.numbers = {
+      ...QUIET,
+      duration: LIMITS.runTime * 0.85,
+      storedBytes: LIMITS.stored * 0.5,
+    };
+    await w.sweep();
+    expect((await w.shown()).row).toContain("Counted for Feb 19");
+
+    w.cloudflare.state.numbers = {
+      ...QUIET,
+      duration: LIMITS.runTime * 0.5,
+      storedBytes: LIMITS.stored * 0.85,
+    };
+    await w.sweep();
+    expect((await w.shown()).row).toContain("No daily reset");
+  });
+
+  it("Confirm the row says the app, not HQ, can't read Cloudflare's numbers yet when there is no token", async () => {
+    const w = await world({ token: false });
+    const { row } = await w.shown();
+    expect(row).toContain("The app can't read Cloudflare's numbers yet.");
+    expect(row).not.toContain("HQ can't");
   });
 });
 

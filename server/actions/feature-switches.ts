@@ -1,12 +1,11 @@
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { admins, featureSwitches, systemGrants } from "../db/schema.ts";
+import { featureSwitches } from "../db/schema.ts";
 import { clearSwitchCache, defaultState } from "../features/check.ts";
 import { FEATURES, type Feature } from "../features/list.ts";
 import { loadAudience, storeSwitch, type Target } from "../features/store.ts";
-import { loadMemberNames } from "../members/name.ts";
 import { keepingAccessInStep } from "../messages/access.ts";
 import {
   settleTermsAtSwitchOn,
@@ -14,26 +13,16 @@ import {
   type SwitchOnTerm,
 } from "../term-start.ts";
 import {
-  CHANGE_FEATURE_SWITCHES,
-  memberChangesSwitches,
-} from "../system-access.ts";
-import {
-  defineAction,
   defineSystemAction,
-  Forbidden,
   InvalidInput,
-  NotFound,
   parse,
-  type Action,
   type ActionOptions,
   type ActionResult,
   type Actor,
   type AuditEntry,
 } from "./define.ts";
 
-// The Feature switches page's changes. The system admin always may; an admin
-// only with the grant the system admin gives, which isn't a permission, so
-// that admins can't give it to themselves on the Permissions page.
+// The Feature switches page's changes, which only system admins make.
 
 const ids = z.array(z.uuid()).max(500).default([]);
 
@@ -191,25 +180,6 @@ const forgetting =
     return result;
   };
 
-export const saveSwitches = forgetting(
-  defineAction({
-    name: "feature-switches.change",
-    input: changes,
-    permission: "any-member",
-    // Turning on "Start a new term" can start one, which carries over what last
-    // term's holders had. That's the app's own work, allowed by whoever turns
-    // it on. Anything else added here that writes them has to be checked.
-    permissionGiversCheck: false,
-    run: async ({ tx, actor, input }) => {
-      if (!(await memberChangesSwitches(tx, actor.memberId))) {
-        throw new Forbidden();
-      }
-      return saveAll(tx, input.changes, actor.memberId);
-    },
-    audit: auditAll,
-  }),
-);
-
 export const saveSwitchesAsSystemAdmin = forgetting(
   defineSystemAction({
     name: "feature-switches.change",
@@ -236,19 +206,6 @@ function answerFor(
   return result;
 }
 
-/** One switch, saved the way several are. */
-export async function saveSwitch(
-  db: Database,
-  actor: Actor | null,
-  input: unknown,
-  options?: ActionOptions,
-): Promise<ActionResult<Saved>> {
-  return answerFor(
-    await saveSwitches(db, actor, { changes: [input] }, options),
-    input,
-  );
-}
-
 /** One switch, saved the way several are, as the system admin. */
 export async function saveSwitchAsSystemAdmin(
   db: Database,
@@ -261,64 +218,6 @@ export async function saveSwitchAsSystemAdmin(
   );
 }
 
-const person = z.object({ memberId: z.uuid() }).strict();
-type Granted = { id: string; name: string; changed: boolean };
-
-const nameOf = async (tx: Database, memberId: string) =>
-  (await loadMemberNames(tx, [memberId])).get(memberId)?.name ?? "";
-
-const granted =
-  (summary: string) =>
-  (_input: unknown, g: Granted): AuditEntry | null =>
-    g.changed
-      ? { summary, recordType: "member", recordId: g.id, recordName: g.name }
-      : null;
-
-export const allowSwitchChangesAsSystemAdmin = defineSystemAction({
-  name: "feature-switches.allow",
-  input: person,
-  run: async ({ tx, input: { memberId } }) => {
-    const [admin] = await tx
-      .select({ memberId: admins.memberId })
-      .from(admins)
-      .where(eq(admins.memberId, memberId));
-    if (!admin) throw new NotFound("That admin");
-    const made = await tx
-      .insert(systemGrants)
-      .values({ memberId, permission: CHANGE_FEATURE_SWITCHES })
-      .onConflictDoNothing()
-      .returning({ memberId: systemGrants.memberId });
-    return {
-      id: memberId,
-      name: await nameOf(tx, memberId),
-      changed: made.length > 0,
-    };
-  },
-  audit: granted("Let them change feature switches"),
-});
-
-export const removeSwitchChangesAsSystemAdmin = defineSystemAction({
-  name: "feature-switches.disallow",
-  input: person,
-  run: async ({ tx, input: { memberId } }) => {
-    const gone = await tx
-      .delete(systemGrants)
-      .where(
-        and(
-          eq(systemGrants.memberId, memberId),
-          eq(systemGrants.permission, CHANGE_FEATURE_SWITCHES),
-        ),
-      )
-      .returning({ memberId: systemGrants.memberId });
-    return {
-      id: memberId,
-      name: await nameOf(tx, memberId),
-      changed: gone.length > 0,
-    };
-  },
-  audit: granted("Stopped them changing feature switches"),
-});
-
 type SystemAction<T> = (
   db: Database,
   input: unknown,
@@ -326,13 +225,13 @@ type SystemAction<T> = (
 ) => Promise<ActionResult<T>>;
 
 /**
- * Saves for whoever is asking: the system admin, or a member with the grant.
- * When the terms it asks about have changed since they were shown, it answers
- * with them as they are now. Anyone else is refused before anything they sent
- * is read.
+ * Saves for whoever is asking, who must be a system admin: members, admins
+ * included, are refused before anything they sent is read. When the terms it
+ * asks about have changed since they were shown, it answers with them as they
+ * are now.
  */
 const forWhoever =
-  <T>(asMember: Action<T>, asSystemAdmin: SystemAction<T>) =>
+  <T>(asSystemAdmin: SystemAction<T>) =>
   async (
     db: Database,
     who: Actor | "system-admin" | null,
@@ -341,16 +240,8 @@ const forWhoever =
     by?: string,
   ): Promise<ActionResult<T> & { terms?: SwitchOnTerm[] }> => {
     if (!who) return { ok: false, error: "not-signed-in" };
-    if (
-      who !== "system-admin" &&
-      !(await memberChangesSwitches(db, who.memberId))
-    ) {
-      return { ok: false, error: "forbidden" };
-    }
-    const result =
-      who === "system-admin"
-        ? await asSystemAdmin(db, input, { by })
-        : await asMember(db, who, input);
+    if (who !== "system-admin") return { ok: false, error: "forbidden" };
+    const result = await asSystemAdmin(db, input, { by });
     return !result.ok &&
       result.error === "invalid-input" &&
       result.fieldErrors.terms
@@ -359,10 +250,7 @@ const forWhoever =
   };
 
 /** One switch. */
-export const saveSwitchFor = forWhoever(saveSwitch, saveSwitchAsSystemAdmin);
+export const saveSwitchFor = forWhoever(saveSwitchAsSystemAdmin);
 
 /** Several switches, all of them or none. */
-export const saveSwitchesFor = forWhoever(
-  saveSwitches,
-  saveSwitchesAsSystemAdmin,
-);
+export const saveSwitchesFor = forWhoever(saveSwitchesAsSystemAdmin);

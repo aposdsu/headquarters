@@ -8,6 +8,6 @@ export default async function FeatureSwitchesLayout({
 }: {
   children: ReactNode;
 }) {
-  await requireSystemPage("/system/feature-switches");
+  await requireSystemPage();
   return <DraftsKept>{children}</DraftsKept>;
 }
