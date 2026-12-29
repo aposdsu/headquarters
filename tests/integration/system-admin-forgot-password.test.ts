@@ -64,7 +64,9 @@ it("queues the set-a-new-password email for a system admin who is set up", async
     to: "ready@example.test",
     what: "password",
   });
-  expect(String(sent[0]?.payload.url)).toContain("/system/reset-password?token=");
+  expect(String(sent[0]?.payload.url)).toContain(
+    "/system/reset-password?token=",
+  );
 });
 
 it("resetting a system admin's sign-in cancels a waiting email change", async () => {
