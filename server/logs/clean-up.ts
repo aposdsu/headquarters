@@ -1,12 +1,7 @@
 import { lt } from "drizzle-orm";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import {
-  emailLog,
-  errorLog,
-  jobLog,
-  systemSignInLog,
-} from "../db/schema.ts";
+import { emailLog, errorLog, jobLog, systemSignInLog } from "../db/schema.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

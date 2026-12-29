@@ -94,9 +94,21 @@ const time: LogColumn = {
   tabular: true,
   text: (r) => r.time,
 };
-const person: LogColumn = { id: "person", label: "Person", text: (r) => r.person };
-const action: LogColumn = { id: "action", label: "Action", text: (r) => r.action };
-const record: LogColumn = { id: "record", label: "Record", text: (r) => r.record };
+const person: LogColumn = {
+  id: "person",
+  label: "Person",
+  text: (r) => r.person,
+};
+const action: LogColumn = {
+  id: "action",
+  label: "Action",
+  text: (r) => r.action,
+};
+const record: LogColumn = {
+  id: "record",
+  label: "Record",
+  text: (r) => r.record,
+};
 const detail: LogColumn = {
   id: "detail",
   label: "Detail",
@@ -126,7 +138,12 @@ export const LOG_COLUMNS: Record<LogTab, readonly LogColumn[]> = {
     },
     { id: "location", label: "Location", text: (r) => r.location },
     { id: "error", label: "Error", text: (r) => r.error },
-    { id: "first", label: "First seen", tabular: true, text: (r) => r.firstSeen },
+    {
+      id: "first",
+      label: "First seen",
+      tabular: true,
+      text: (r) => r.firstSeen,
+    },
   ],
   "sign-ins": [
     time,
@@ -151,7 +168,12 @@ export const LOG_COLUMNS: Record<LogTab, readonly LogColumn[]> = {
     time,
     status,
     { id: "job", label: "Job", text: (r) => r.record },
-    { id: "tries", label: "Tries", tabular: true, text: (r) => String(r.tries) },
+    {
+      id: "tries",
+      label: "Tries",
+      tabular: true,
+      text: (r) => String(r.tries),
+    },
     detail,
   ],
 };
@@ -170,7 +192,8 @@ export const TAB_LINES: Record<LogTab, string> = {
   all: "Everything the app records, together.",
   changes: "Every change, and each new version.",
   errors: "What went wrong, the same error counted as one.",
-  "sign-ins": "System admins' sign-ins, wrong passwords and codes, and lockouts.",
+  "sign-ins":
+    "System admins' sign-ins, wrong passwords and codes, and lockouts.",
   emails: "Each email the app sent or couldn't.",
   jobs: "Reminders, calendar updates and backups.",
 };

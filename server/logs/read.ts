@@ -74,7 +74,10 @@ const escapeLike = (words: string) => words.replace(/[\\%_]/g, (c) => `\\${c}`);
 function between(q: LogQuery, timeZone: string) {
   const today = chapterToday(timeZone);
   const back = (days: number) =>
-    format(subDays(new TZDate(`${today}T12:00:00`, timeZone), days), "yyyy-MM-dd");
+    format(
+      subDays(new TZDate(`${today}T12:00:00`, timeZone), days),
+      "yyyy-MM-dd",
+    );
   const days =
     q.dates === "today"
       ? { from: today, to: today }
@@ -230,7 +233,6 @@ const jobRow = (e: typeof jobLog.$inferSelect, w: Words): LogRow => {
   };
 };
 
-
 /** Narrows one kind by the filters it has: a status filter keeps only the kinds that have that status. */
 function narrow(
   q: LogQuery,
@@ -240,9 +242,7 @@ function narrow(
   words: SQL | undefined,
 ): SQL | null {
   const wanted: readonly ProblemStatus[] =
-    q.status === "problems"
-      ? PROBLEMS
-      : PROBLEMS.filter((p) => p === q.status);
+    q.status === "problems" ? PROBLEMS : PROBLEMS.filter((p) => p === q.status);
   const status = q.status ? statuses(wanted) : undefined;
   if (status === null) return null;
   return (
@@ -284,7 +284,11 @@ const readChanges: Reader = async (db, q, range, w, take) => {
   // A system admin's changes carry their name then, not their id.
   const admin = q.person
     ? await db
-        .select({ f: systemAdmins.firstName, l: systemAdmins.lastName, e: systemAdmins.email })
+        .select({
+          f: systemAdmins.firstName,
+          l: systemAdmins.lastName,
+          e: systemAdmins.email,
+        })
         .from(systemAdmins)
         .where(eq(systemAdmins.id, q.person))
     : [];
@@ -306,10 +310,7 @@ const readChanges: Reader = async (db, q, range, w, take) => {
     ),
   );
   if (!where) return none;
-  const filter = and(
-    where,
-    name ? eq(auditLog.actorName, name) : undefined,
-  );
+  const filter = and(where, name ? eq(auditLog.actorName, name) : undefined);
   const [counted, rows] = await Promise.all([
     db
       .select({ n: sql<number>`count(*)::int` })
@@ -409,7 +410,10 @@ const readSignIns: Reader = async (db, q, range, w, take) => {
         device: systemSignInLog.device,
       })
       .from(systemSignInLog)
-      .leftJoin(systemAdmins, eq(systemAdmins.id, systemSignInLog.systemAdminId));
+      .leftJoin(
+        systemAdmins,
+        eq(systemAdmins.id, systemSignInLog.systemAdminId),
+      );
   const [counted, rows] = await Promise.all([
     db
       .select({ n: sql<number>`count(*)::int` })
@@ -611,7 +615,9 @@ export async function openEntry(
   const split = key.indexOf(":");
   const kind = key.slice(0, split);
   const id = key.slice(split + 1);
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id))
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)
+  )
     return null;
   const w: Words = { timeZone, today: now() };
   const entry = (
@@ -667,7 +673,10 @@ export async function openEntry(
         ...(e.detail ? [{ label: "Detail", value: e.detail }] : []),
       ],
       row.problem
-        ? { before: await changesBefore(db, e.at, timeZone), retry: e.willRetry }
+        ? {
+            before: await changesBefore(db, e.at, timeZone),
+            retry: e.willRetry,
+          }
         : {},
     );
   }
@@ -685,7 +694,10 @@ export async function openEntry(
         ...(e.detail ? [{ label: "Detail", value: e.detail }] : []),
       ],
       row.problem
-        ? { before: await changesBefore(db, e.at, timeZone), retry: e.willRetry }
+        ? {
+            before: await changesBefore(db, e.at, timeZone),
+            retry: e.willRetry,
+          }
         : {},
     );
   }
@@ -700,7 +712,10 @@ export async function openEntry(
         device: systemSignInLog.device,
       })
       .from(systemSignInLog)
-      .leftJoin(systemAdmins, eq(systemAdmins.id, systemSignInLog.systemAdminId))
+      .leftJoin(
+        systemAdmins,
+        eq(systemAdmins.id, systemSignInLog.systemAdminId),
+      )
       .where(eq(systemSignInLog.id, id));
     if (!e) return null;
     const row = signInRow(e, w);

@@ -7,7 +7,10 @@ import { useEffect, useState, useTransition } from "react";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { DownloadCsvButton } from "@/components/download-csv-button";
 import { EntryDetails, EntryPanel } from "@/components/log/entry-panel";
-import { LogTable, type LogColumn as TableColumn } from "@/components/log/log-table";
+import {
+  LogTable,
+  type LogColumn as TableColumn,
+} from "@/components/log/log-table";
 import { ViewMenu } from "@/components/log/view-menu";
 import { Button, buttonClass } from "@/components/ui/button";
 import { DateFilter } from "@/components/ui/date-filter";
@@ -58,7 +61,10 @@ function Status({ row }: { row: LogRow }) {
   );
 }
 
-function tableColumns(tab: LogTab, hidden: readonly string[]): TableColumn<LogRow>[] {
+function tableColumns(
+  tab: LogTab,
+  hidden: readonly string[],
+): TableColumn<LogRow>[] {
   return LOG_COLUMNS[tab]
     .filter((c, i) => i < 2 || !hidden.includes(c.id))
     .map((c) => ({
@@ -163,7 +169,12 @@ export function LogsView({
   const at = open ? rows.findIndex((r) => r.key === open.key) : -1;
   const offset = (page - 1) * pageSize;
   const openRow = (row: LogRow | null) => go({ entry: row?.key ?? "" });
-  const columns = tableColumns(tab, LOG_COLUMNS[tab].map((c) => c.id).filter((id) => !view.columns.includes(id)));
+  const columns = tableColumns(
+    tab,
+    LOG_COLUMNS[tab]
+      .map((c) => c.id)
+      .filter((id) => !view.columns.includes(id)),
+  );
   const groups =
     view.group === "day"
       ? [...new Set(rows.map((r) => r.day))].map((day) => ({
@@ -297,10 +308,7 @@ export function LogsView({
         )}
       </div>
 
-      <div
-        aria-busy={pending}
-        className={cn(open && wide && "md:mr-[480px]")}
-      >
+      <div aria-busy={pending} className={cn(open && wide && "md:mr-[480px]")}>
         {!empty && (
           <p className={cn("mb-2 text-fg-muted tabular-nums", TYPE.small)}>
             {total.toLocaleString("en-US")}{" "}
@@ -340,9 +348,7 @@ export function LogsView({
             rows={rows}
             rowKey={(r) => r.key}
             sort={{ by: "time", dir: query.dir }}
-            onSort={() =>
-              filter({ dir: query.dir === "desc" ? "asc" : "" })
-            }
+            onSort={() => filter({ dir: query.dir === "desc" ? "asc" : "" })}
             rowHeight={view.rowHeight}
             groups={groups}
             groupOf={(r) => r.day}

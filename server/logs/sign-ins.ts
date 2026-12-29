@@ -15,10 +15,7 @@ import { logError } from "../log.ts";
 // anything typed at a sign-in that failed.
 
 export type SignInStatus =
-  | "signed-in"
-  | "wrong-password"
-  | "wrong-code"
-  | "locked-out";
+  "signed-in" | "wrong-password" | "wrong-code" | "locked-out";
 
 const ACTIONS: Record<SignInStatus, string> = {
   "signed-in": "Signed in",
@@ -98,7 +95,8 @@ export async function recordSignInStep(db: Database, ctx: Hook) {
   const returned = ctx.context.returned;
   const userAgent = ctx.headers?.get("user-agent");
   if (isAPIError(returned)) {
-    const code = ctx.path === "/sign-in/email" ? "wrong-password" : "wrong-code";
+    const code =
+      ctx.path === "/sign-in/email" ? "wrong-password" : "wrong-code";
     // A request over the limit is a lockout, answered before this runs.
     await recordSignIn(db, {
       status: code,

@@ -42,7 +42,11 @@ export async function OpenErrors({
   if (total === 0) return null;
   const today = now();
   return (
-    <Box id="open-errors" title="Open errors" aside={<Counter>{total}</Counter>}>
+    <Box
+      id="open-errors"
+      title="Open errors"
+      aside={<Counter>{total}</Counter>}
+    >
       <ul>
         {newest.map((e) => (
           <li
