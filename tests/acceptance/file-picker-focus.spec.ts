@@ -87,7 +87,7 @@ test("Confirm Tab reaches each file field once, on the button in sight, which En
     );
   }
   await expect(choose("file-field-error")).toHaveAccessibleDescription(
-    /HQ can't use this kind of file\. Choose a CSV\./,
+    /The app can't use this kind of file\. Choose a CSV\./,
   );
   await shot(page, testInfo, "file-fields-keyboard");
 
@@ -163,7 +163,7 @@ test.describe("on screens with the chapter's data", () => {
       buffer: Buffer.from("Not a picture."),
     });
     await expect(reason).toHaveText(
-      "HQ can't use videos. Choose a PNG or JPG.",
+      "The app can't use videos. Choose a PNG or JPG.",
     );
     await chooseByKeyboard(page, choose, {
       name: "flyer.pdf",
@@ -171,7 +171,7 @@ test.describe("on screens with the chapter's data", () => {
       buffer: Buffer.from("%PDF-1.4"),
     });
     await expect(reason).toHaveText(
-      "HQ can't use this kind of file. Choose a PNG or JPG.",
+      "The app can't use this kind of file. Choose a PNG or JPG.",
     );
     const { rows } = await getDb().$client.query(
       "select id from stored_files where uploaded_by = $1",

@@ -26,7 +26,7 @@ import {
   type OrderStatus,
 } from "@/lib/store";
 import { TABLET_UP, useMedia } from "@/lib/use-media";
-import { cn, within15s } from "@/lib/utils";
+import { cn, couldnt, within15s } from "@/lib/utils";
 import { Pagination, type PageSize } from "../members/pagination";
 import {
   markNotPaid,
@@ -57,16 +57,18 @@ export type OrderRow = {
 
 const SHOW_LABEL: Record<Show, string> = { ...STATUS_LABEL, all: "All" };
 
-// Placeholder copy, not yet worded by the designer, except "not paid".
 const EMPTY: Record<Show, string> = {
   "not-paid": "No orders waiting to be paid.",
   paid: "No paid orders waiting to be picked up.",
-  "picked-up": "No orders picked up yet.",
+  "picked-up": "No orders have been picked up yet.",
   all: "No orders yet.",
 };
 
 const STEP = 50;
-const NOT_SAVED = "Couldn't save the change. Try again.";
+const notMarked = (rows: number, to: "paid" | "picked-up") =>
+  `mark ${rows === 1 ? "the order" : `${rows} orders`} ${
+    to === "paid" ? "paid" : "picked up"
+  }`;
 
 export function OrdersTable({
   orders,
@@ -114,7 +116,7 @@ export function OrdersTable({
       if (!result.ok) {
         const message =
           result.error === "invalid-input" ? result.fieldErrors[""]?.[0] : null;
-        toast.error(message ?? NOT_SAVED);
+        toast.error(message ?? couldnt(notMarked(rows.length, to), null));
         return;
       }
       setSelected([]);
@@ -126,21 +128,19 @@ export function OrdersTable({
         toast.success(
           rows.length === 1
             ? `Marked paid. ${rows[0]!.memberName} was notified.`
-            : // Placeholder copy, not yet worded by the designer.
-              `Marked ${rows.length} paid. Each member was notified.`,
+            : `Marked ${rows.length} paid. Each member was notified.`,
           undo,
         );
       } else {
         toast.success(
-          // Placeholder copy, not yet worded by the designer.
           rows.length === 1
             ? "Marked picked up."
             : `Marked ${rows.length} picked up.`,
           undo,
         );
       }
-    } catch {
-      toast.error(NOT_SAVED);
+    } catch (error) {
+      toast.error(couldnt(notMarked(rows.length, to), error));
     } finally {
       setBusy(null);
     }

@@ -5,9 +5,8 @@ import {
   type ExportColumn,
 } from "@/server/members/apoonline-export";
 
-// Reading an imported file, in the browser: the file never goes to HQ, only
-// the cells the officer matched. Placeholder copy in the messages, not yet
-// worded by the designer.
+// Reading an imported file, in the browser: the file never goes to the app, only
+// the cells the officer matched.
 
 /** The most people one import takes (the same limit the server enforces). */
 export const MAX_PEOPLE = 1000;
@@ -90,7 +89,7 @@ export async function readFile(
   return readCsv(decodeCsv(await file.arrayBuffer()), most);
 }
 
-/** HQ's field for a column; for an APOonline export, the export's heading. */
+/** The app's field for a column; for an APOonline export, the export's heading. */
 export type Field = "name" | "first" | "last" | "email" | "skip" | ExportColumn;
 
 /** The field a column's heading most likely means. */
@@ -130,7 +129,7 @@ export const hasName = (mapping: readonly Field[]) =>
 
 /**
  * The name and email cells of every person, from the matched columns. For an
- * APOonline export, also the export's cells by heading, which HQ reads; the
+ * APOonline export, also the export's cells by heading, which the app reads; the
  * name and email are then only for the preview.
  */
 export function mappedRows(

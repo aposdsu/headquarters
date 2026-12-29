@@ -30,9 +30,8 @@ import {
 } from "./define.ts";
 import { insertMember } from "./members.ts";
 
-// Inviting people to join HQ: the member's record is made with their
+// Inviting people to join the app: the member's record is made with their
 // invitation, and the email with the link goes out through the outbox.
-// Placeholder copy throughout, not yet worded by the designer.
 
 const name = (what: string) =>
   z
@@ -73,7 +72,7 @@ export const inviteMember = defineAction({
     firstName: name("first name"),
     lastName: name("last name"),
     email,
-    accountTypeId: z.uuid("Choose their account type."),
+    accountTypeId: z.uuid("Choose a status."),
   }),
   permission: "invite-and-import-members",
   feature: "invitations",
@@ -95,7 +94,10 @@ export const inviteMember = defineAction({
           existing.lastName !== input.lastName) &&
           !(await sentBefore(tx, "invitations.invite", actor.memberId, id)))
       ) {
-        throw new InvalidInput("id", "That id belongs to another member.");
+        throw new InvalidInput(
+          "id",
+          "This form was already used. Reload the page and try again.",
+        );
       }
       return { id, name: memberName(existing), sent: false };
     }
@@ -152,13 +154,13 @@ export const resendInvitation = defineAction({
     if (row.acceptedAt) {
       throw new InvalidInput(
         "invitationId",
-        "They already accepted this invitation.",
+        `${memberName(row)} already accepted this invitation.`,
       );
     }
     if (!row.email || row.bouncedAt) {
       throw new InvalidInput(
         "invitationId",
-        "Fix their email before sending the invitation again.",
+        `Fix ${shownFirstName(row)}'s email first, then send the invitation again.`,
       );
     }
     const person = { id: row.id, name: memberName(row) };
@@ -212,7 +214,7 @@ export const changeInvitationEmail = defineAction({
     if (row.acceptedAt) {
       throw new InvalidInput(
         "email",
-        "They already accepted their invitation.",
+        `${memberName(row)} already accepted their invitation.`,
       );
     }
     const refused = await firstEmailRefused(tx, access, {

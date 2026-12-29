@@ -145,6 +145,43 @@ test("Confirm changing one person's credit gives them that amount and everyone e
   expect(amount(ev.reject, ev.fellowship)).toBe(120);
 });
 
+test("Confirm changing credit for a counter requirement takes a whole number and saves it", async ({
+  browser,
+}) => {
+  const organiser = await officer(`Org${tag()}`);
+  const ev = await endedEvent(organiser.id);
+  await getDb()
+    .update(requirements)
+    .set({ kind: "counter" })
+    .where(eq(requirements.id, ev.service.id));
+  const page = await sessionFor(browser, organiser.email);
+  await page.goto(`/events/${ev.id}/close`);
+
+  const row = personRow(page, ev.approve.name).first();
+  await click(row.getByRole("radio", { name: "Approved" }));
+  await click(row.getByRole("button", { name: "More actions" }));
+  await click(page.getByRole("menuitem", { name: "Change credit…" }));
+  const sheet = page.getByRole("dialog", { name: "Change credit" });
+  await sheet.getByLabel(ev.service.name).fill("3");
+  await click(sheet.getByRole("button", { name: "Save credit" }));
+  await expect(page.getByText("Credit changed.").first()).toBeVisible();
+  await expect(sheet).toBeHidden();
+
+  await click(page.getByRole("button", { name: "Close event" }).first());
+  await click(
+    page.getByRole("dialog").getByRole("button", { name: "Close event" }),
+  );
+  await expect
+    .poll(async () => {
+      const given = await eventCredit(ev.id);
+      return given.find(
+        (c) =>
+          c.memberId === ev.approve.id && c.requirementId === ev.service.id,
+      )?.amount;
+    })
+    .toBe(3);
+});
+
 test("Confirm reopening a closed event takes back exactly the credit closing gave and keeps credit added by hand", async ({
   browser,
 }, testInfo) => {
