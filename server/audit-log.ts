@@ -366,7 +366,11 @@ async function sortedEntries(
     .leftJoin(actorMember, eq(actorMember.id, auditLog.actorMemberId))
     .where(filter)
     .orderBy(
-      sql`${rank} ${dir} nulls last, ${key}, ${sortBy} ${dir} nulls last, ${auditLog.at} desc, ${auditLog.id} desc`,
+      // A constant can't stand in ORDER BY, so with no grouping the group's
+      // place and key are left out.
+      q.group === "none"
+        ? sql`${sortBy} ${dir} nulls last, ${auditLog.at} desc, ${auditLog.id} desc`
+        : sql`${rank} ${dir} nulls last, ${key}, ${sortBy} ${dir} nulls last, ${auditLog.at} desc, ${auditLog.id} desc`,
     );
   const rows = await (page
     ? listed.limit(page.limit).offset(page.offset)

@@ -27,6 +27,7 @@ const RECORD = [
   "server/announcements.ts › liveBanners",
   "server/announcements.ts › toViews",
   "server/audit-log.ts › listAuditLog",
+  "server/audit-log.ts › recordNameSql",
   "server/closing.ts › getClosingList",
   "server/closing.ts › listEventsToClose",
   "server/credit.ts › listCredits",
