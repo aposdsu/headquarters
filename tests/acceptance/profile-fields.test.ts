@@ -17,8 +17,10 @@
 //                         "phone", "email", "birthday", "birth-year",
 //                         "home-address", "national-id", "graduation-class",
 //                         "nickname", "suffix", "maiden-name",
-//                         "chapter-id-number", "registered-on-apoonline",
-//                         "last-signed-in-apoonline"), null for the chapter's own
+//                         "chapter-id-number", "registered-on-apoonline"), null
+//                         for the chapter's own. The day someone last signed in
+//                         to APOonline ("last-signed-in-apoonline") is still
+//                         stored, but is not one of these: nothing lists it
 //                       kind: "short-text" | "paragraph" | "date" | "choice"
 //                       options: string[] (a choice's list, else [])
 //                       visibility: "everyone" | "some" | "officers" | "private"
@@ -51,15 +53,14 @@
 //                       (recordType "member", recordId the member's id).
 //
 // Starting settings, kind and who edits the built-ins, in this order (the
-// first nine, then the APOonline ones in any order):
+// first nine, then the ones taken from APOonline in any order):
 //   Name, Contact phone, Contact email: everyone, chapter decides, onboarding
 //   Pronouns, Birthday, Graduation class, Nickname, Suffix: everyone, member
 //   Birth year, Home address: private, member
-//   National ID, Chapter ID number, Registered on APOonline, Last signed in to
-//   APOonline: officers, chapter
+//   National ID, Chapter ID number, Registered: officers, chapter
 //   Maiden name: officers, member
-//   The member and officers edit all of them (nobody edits the two APOonline
-//   dates: the import fills them).
+//   The member and officers edit all of them but Registered, which nobody
+//   edits: the import fills it.
 //
 // An officer here is someone holding a position in the executive board group
 // this term. "Officers who manage the roster" hold "manage-the-roster" and see
@@ -159,20 +160,7 @@ const BUILT_IN_STARTS: [
   ["suffix", "Suffix", "everyone", "member", false],
   ["maiden-name", "Maiden name", "officers", "member", false],
   ["chapter-id-number", "Chapter ID number", "officers", "chapter", false],
-  [
-    "registered-on-apoonline",
-    "Registered on APOonline",
-    "officers",
-    "chapter",
-    false,
-  ],
-  [
-    "last-signed-in-apoonline",
-    "Last signed in to APOonline",
-    "officers",
-    "chapter",
-    false,
-  ],
+  ["registered-on-apoonline", "Registered", "officers", "chapter", false],
 ];
 
 async function world() {
@@ -359,14 +347,13 @@ describe("The built-in fields", () => {
     expect(names.slice(9).sort()).toEqual(
       [
         "Chapter ID number",
-        "Last signed in to APOonline",
         "Maiden name",
         "Nickname",
-        "Registered on APOonline",
+        "Registered",
         "Suffix",
       ].sort(),
     );
-    expect(all).toHaveLength(15);
+    expect(all).toHaveLength(14);
     for (const f of all) expect(f.builtIn, f.name).toBe(true);
     expect(names.some((n) => /APOonline ID/i.test(n))).toBe(false);
   });
@@ -395,7 +382,7 @@ describe("The built-in fields", () => {
     expect((await w.byKey("graduation-class")).kind).toBe("choice");
     expect((await w.byKey("national-id")).kind).toBe("short-text");
     expect((await w.byKey("registered-on-apoonline")).kind).toBe("date");
-    expect((await w.byKey("last-signed-in-apoonline")).kind).toBe("date");
+    expect(await w.byKey("last-signed-in-apoonline")).toBeFalsy();
   });
 
   it("Confirm the APOonline ID is stored for each member in a column of its own and is on no profile field", async () => {
@@ -930,24 +917,34 @@ describe("Who edits a field", () => {
     ).toBe("Good");
   });
 
-  it("Confirm nobody can edit Registered on APOonline or Last signed in to APOonline, not the member, not an officer, not an admin", async () => {
+  it("Confirm nobody can edit Registered or the day someone last signed in to APOonline, and no profile shows that day", async () => {
     const w = await world();
     const me = await w.member();
     const manager = await w.grantedOnly("manage-the-roster");
     const admin = await w.member();
     await w.insert(w.s.admins, { memberId: admin.id });
-    for (const key of ["registered-on-apoonline", "last-signed-in-apoonline"]) {
-      const f = await w.byKey(key);
+    const { rows } = await w.db.$client.query(
+      "select id from profile_fields where key = 'last-signed-in-apoonline'",
+    );
+    const lastThere = String(rows[0]!.id);
+    const registered = (await w.byKey("registered-on-apoonline")).id;
+    for (const id of [registered, lastThere]) {
       for (const actor of [me, manager, admin]) {
         const r = await w.save(actor.id, me.id, {
-          answers: { [f.id]: "2024-01-15" },
+          answers: { [id]: "2024-01-15" },
         });
-        expect(r.ok, `${key} by ${actor.id}`).toBe(false);
+        expect(r.ok, `${id} by ${actor.id}`).toBe(false);
       }
-      expect(
-        (await w.shown(manager.id, me.id)).find((x) => x.key === key)?.value ??
-          null,
-      ).toBeNull();
+    }
+    // What an import stored.
+    await w.db.$client.query(
+      "insert into profile_answers (member_id, field_id, value) values ($1, $2, '2011-11-30')",
+      [me.id, lastThere],
+    );
+    for (const viewer of [me, manager, admin]) {
+      const shown = await w.shown(viewer.id, me.id);
+      expect(shown.map((x) => x.id)).not.toContain(lastThere);
+      expect(shown.map((x) => x.value)).not.toContain("2011-11-30");
     }
   });
 });

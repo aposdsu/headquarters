@@ -17,6 +17,7 @@ import {
   officerWith,
   openPanel,
   openTable,
+  cell,
 } from "./officer-table-helpers";
 import { openSearch } from "./search-helpers";
 import {
@@ -1025,16 +1026,16 @@ test("Confirm moving along the text editor's toolbar with the arrow keys on a ph
 });
 
 /**
- * Scrolls the table sideways until the field is cut off at `side`, the window's
+ * Scrolls the table sideways until the cell is cut off at `side`, the window's
  * right edge or the column of names, with 48px of it showing. Answers where the
  * middle of that part is and how far the table has been scrolled.
  */
 const cutFieldAt = (field: Locator, side: "right" | "left") =>
   field.evaluate((el, side) => {
     el.scrollIntoView({ block: "center" });
-    const box = el.closest("table")!.parentElement!;
-    const column = [...el.closest("tr")!.children].find(
-      (c) => getComputedStyle(c).position === "sticky",
+    const box = el.closest('[role="grid"]')!.parentElement!;
+    const column = [...el.closest("tr")!.children].find((c) =>
+      c.matches('th, [role="rowheader"]'),
     )!;
     const start = column.getBoundingClientRect().right;
     const end =
@@ -1052,7 +1053,7 @@ const cutFieldAt = (field: Locator, side: "right" | "left") =>
     };
   }, side);
 
-test("Confirm clicking a text field cut off at either edge of the members table being edited never scrolls it, and Tab then brings the next field wholly into sight", async ({
+test("Confirm clicking a cell cut off at either edge of the members table being edited selects that cell and brings it wholly into sight, as Tab does the next one", async ({
   context,
   page,
 }, testInfo) => {
@@ -1071,41 +1072,43 @@ test("Confirm clicking a text field cut off at either edge of the members table 
   await closePanel(page);
   await click(page.getByRole("button", { name: "Edit table" }));
 
-  // At this width Phone can be cut off at the right edge and Email, which starts
-  // further left, at the names.
+  /** Whether all of it shows between the names and the row's "…". */
+  const inSight = (at: Locator) =>
+    at.evaluate((el) => {
+      const cells = [...el.closest('[role="row"], tr')!.children];
+      const names = cells.find((c) => c.matches('th, [role="rowheader"]'))!;
+      const more = cells.at(-1)!.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return (
+        box.left >= names.getBoundingClientRect().right - 1 &&
+        box.right <= more.left + 1
+      );
+    });
   const cases = [
     { side: "right", clicked: "Phone", next: "Pronouns" },
     { side: "left", clicked: "Email", next: "Phone" },
   ] as const;
   for (const [i, { side, clicked, next }] of cases.entries()) {
-    const fieldFor = (column: string) =>
-      page.getByRole("textbox", {
-        name: new RegExp(`^${column} for .*Edit${i}${mark}$`),
-      });
-    const field = fieldFor(clicked);
-    const at = await cutFieldAt(field, side);
-    expect(at.cut, `the field is cut off on the ${side}`).toBeGreaterThan(1);
+    const name = `Pat Edit${i}${mark}`;
+    const target = await cell(page, name, clicked);
+    const at = await cutFieldAt(target, side);
+    expect(at.cut, `the cell is cut off on the ${side}`).toBeGreaterThan(1);
     expect(at.showing, "enough shows to press").toBeGreaterThan(32);
 
-    await page.mouse.move(at.x, at.y);
-    await page.mouse.down();
-    await page.mouse.move(at.x + 1, at.y);
-    await page.mouse.up();
-    await expect(field).toBeFocused();
-    await settle(page);
-    expect(
-      await field.evaluate(
-        (el) => el.closest("table")!.parentElement!.scrollLeft,
-      ),
-      `a click on the ${side} leaves the table where it was`,
-    ).toBe(at.scrollLeft);
+    await page.mouse.click(at.x, at.y);
+    await expect(target).toBeFocused();
+    await expect
+      .poll(() => inSight(target), { message: `clicked on the ${side}` })
+      .toBe(true);
 
     await page.keyboard.press("Tab");
-    await expect(fieldFor(next)).toBeFocused();
-    await settle(page);
-    expect(await cutOff(page), `after a click on the ${side}`).toBeNull();
+    const after = await cell(page, name, next);
+    await expect(after).toBeFocused();
+    await expect
+      .poll(() => inSight(after), { message: `Tab after the ${side}` })
+      .toBe(true);
   }
-  await shot(page, testInfo, "clicked-field-stays");
+  await shot(page, testInfo, "clicked-cell-in-sight");
 });
 
 test("Confirm a date calendar opened while the menu that led to it is still closing stays open once the menu is gone, with focus still in it", async ({

@@ -19,6 +19,7 @@ import {
   query,
   signInAndOpen,
   cell,
+  openText,
   row,
   saveButton,
   startEditing,
@@ -230,14 +231,17 @@ test("Confirm the officer table shows phones in the standard form, finds a membe
   }
 
   await startEditing(page);
-  const field = (await cell(page, name, "Phone")).getByRole("textbox");
+  const field = await openText(page, name, "Phone");
   await expect(field).toHaveValue(number.standard);
-  await field.focus();
   await expectPhoneField(page, field, "another member's");
   const next = ownNumber();
   await type(field, next.digits);
   await expect(field).toHaveValue(next.standard);
   await shot(page, testInfo, "phone-in-table-cell");
+  await field.press("Enter");
+  await expect(await cell(page, name, "Phone")).toHaveAccessibleName(
+    new RegExp(`^${next.standard.replace(/[+()]/g, "\\$&")},? changed$`),
+  );
   await click(saveButton(page));
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
   expect(await storedPhone(member.id)).toBe(next.standard);

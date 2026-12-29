@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { saveMemberRows } from "../../server/actions/officer-table.ts";
+import { filterMembers } from "../../server/members/filter-members.ts";
+import { loadAccess } from "../../server/permissions/check.ts";
 import {
   accountTypes,
   grants,
@@ -162,6 +164,62 @@ describe("saving the officer table", () => {
           })
           .from(profileAnswers),
       ).toEqual([{ memberId: fine.id, value: "Biology" }]);
+    } finally {
+      await close();
+    }
+  });
+});
+
+describe("a saved filter on a removed field", () => {
+  it("Confirm a filter on the day members last signed in to APOonline covers nobody, so a group email never reaches more people than chosen", async () => {
+    const { db, close } = await createTestDb();
+    try {
+      const [term] = await db
+        .insert(terms)
+        .values(currentTestTerm())
+        .returning({ id: terms.id });
+      const [officer] = await db
+        .insert(members)
+        .values({
+          firstName: "Pat",
+          lastName: "Officer",
+          email: "officer@example.test",
+        })
+        .returning({ id: members.id });
+      const [role] = await db
+        .insert(roles)
+        .values({ name: "Roster" })
+        .returning({ id: roles.id });
+      await db
+        .insert(rolePermissions)
+        .values({ roleId: role!.id, permission: "manage-the-roster" });
+      await db
+        .insert(grants)
+        .values({ roleId: role!.id, termId: term!.id, memberId: officer!.id });
+      const [field] = await db
+        .select({ id: profileFields.id })
+        .from(profileFields)
+        .where(eq(profileFields.key, "last-signed-in-apoonline"));
+      // The import still keeps the date.
+      await db.insert(profileAnswers).values({
+        memberId: officer!.id,
+        fieldId: field!.id,
+        value: "2026-11-30",
+      });
+
+      const access = await loadAccess(db, officer!.id);
+      for (const [condition, value] of [
+        ["after", "2000-01-01"],
+        ["before", "2100-01-01"],
+      ] as const) {
+        expect(
+          await filterMembers(db, access, {
+            rows: [{ column: field!.id, condition, value }],
+          }),
+          condition,
+        ).toEqual([]);
+      }
+      expect(await filterMembers(db, access, {})).toEqual([officer!.id]);
     } finally {
       await close();
     }

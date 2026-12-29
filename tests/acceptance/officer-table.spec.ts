@@ -1,9 +1,11 @@
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { seedAccountTypes, seedGroups } from "../../server/db/seed.ts";
 import { positions } from "../../server/db/schema.ts";
+import { readFile } from "node:fs/promises";
 import { sessionCookies, signIn } from "../support/auth";
 import { test, expect, checkAccessibility } from "../support/test";
+import { bigOf, lineIn, world } from "./family-tree-helpers";
 import { sidewaysScroll } from "./layout-helpers";
 import {
   INVITATIONS,
@@ -15,6 +17,21 @@ import {
   TABLE,
   auditFor,
   cell,
+  cellDialog,
+  chooseInCell,
+  dragEdge,
+  edgeOf,
+  grid,
+  header,
+  nextSave,
+  openChoice,
+  openText,
+  option,
+  shownWhole,
+  textField,
+  tickIn,
+  typeIn,
+  widthOf,
   closePanel,
   headers,
   main,
@@ -55,6 +72,7 @@ import {
   shot,
 } from "./shell-helpers";
 import { optionTexts } from "./select-helpers";
+import { whileChangingPermissions } from "./two-step-reset-helpers";
 
 // The officer table: the Members tab of Membership, where officers change
 // member records one at a time or many at once. What the menu's Membership
@@ -128,12 +146,9 @@ test("Confirm the menu's Membership entry opens the Members tab, one table with 
     /Email bounces|Missing/,
   );
   // Read only until Edit table.
-  await expect(main(page).getByRole("table").getByRole("textbox")).toHaveCount(
-    0,
-  );
-  await expect(main(page).getByRole("table").getByRole("combobox")).toHaveCount(
-    0,
-  );
+  await expect(grid(page)).toHaveAttribute("aria-readonly", "true");
+  await expect(grid(page).getByRole("textbox")).toHaveCount(0);
+  await expect(grid(page).getByRole("combobox")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Edit table" })).toHaveCount(
     isPhone(page) ? 0 : 1,
   );
@@ -141,7 +156,7 @@ test("Confirm the menu's Membership entry opens the Members tab, one table with 
 
   // Clear search goes away once pressed, so focus goes to the emptied field.
   await searchField(page).fill(`Nobody${t}`);
-  await expect(page.getByText(`No members match “Nobody${t}”.`)).toBeVisible();
+  await expect(page.getByText("No members found.")).toBeVisible();
   await click(page.getByRole("button", { name: "Clear search" }));
   await expect(searchField(page)).toHaveValue("");
   await expect(searchField(page)).toBeFocused();
@@ -168,7 +183,7 @@ test("Confirm an officer who can only remove members sees the table without Edit
     [403, 404].includes(res?.status() ?? 0) ||
     /not found|don.t have permission|no permission/i.test(await bodyText(page));
   expect(refused, `${TABLE} refuses this member`).toBe(true);
-  await expect(main(page).getByRole("table")).toHaveCount(0);
+  await expect(main(page).getByRole("grid")).toHaveCount(0);
 });
 
 // --- Columns ----------------------------------------------------------------
@@ -434,7 +449,7 @@ test("Confirm the Position, Last signed in, Email bounces and Two-step sign-in o
   panel = await openPanel(page, "Filter");
   await pick(panel.getByRole("combobox", { name: "Position" }), `Chair ${t}`);
   await closePanel(page);
-  await expect(page.getByText("No members match these filters.")).toBeVisible();
+  await expect(page.getByText("No members found.")).toBeVisible();
 });
 
 test("Confirm an officer marks a bouncing email as working from the member's profile, with nothing to confirm, and the member leaves the Email bounces filter, and the keyboard keeps its place from the Change sign-in email dialog and on the officer's own profile", async ({
@@ -467,11 +482,7 @@ test("Confirm an officer marks a bouncing email as working from the member's pro
   await click(more);
   await expect(item).toContainText("Bounced Mar 13");
   await click(item);
-  await expect(
-    page.getByText(
-      "HQ emails Jordan again. If one bounces, the mark comes back.",
-    ),
-  ).toBeVisible();
+  await expect(page.getByText("Email marked as working.")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   await click(more);
@@ -486,7 +497,7 @@ test("Confirm an officer marks a bouncing email as working from the member's pro
   const panel = await openPanel(page, "Filter");
   await click(panel.getByRole("checkbox", { name: "Email bounces" }));
   await closePanel(page);
-  await expect(page.getByText("No members match")).toBeVisible();
+  await expect(page.getByText("No members found.")).toBeVisible();
   await expect(row(page, name)).toHaveCount(0);
 
   const bounceAgain = () =>
@@ -494,9 +505,7 @@ test("Confirm an officer marks a bouncing email as working from the member's pro
       "update members set email_bounced_at = '2026-03-13T20:00:00Z' where id = $1",
       [member.id],
     );
-  const working = page.getByText(
-    "HQ emails Jordan again. If one bounces, the mark comes back.",
-  );
+  const working = page.getByText("Email marked as working.");
   const bouncedAt = async () =>
     (
       await query("select email_bounced_at from members where id = $1", [
@@ -553,11 +562,7 @@ test("Confirm an officer marks a bouncing email as working from the member's pro
   await dialog
     .getByRole("button", { name: "Mark email as working" })
     .press("Enter");
-  await expect(
-    page.getByText(
-      "HQ emails Jordan again. If one bounces, the mark comes back.",
-    ),
-  ).toBeVisible();
+  await expect(page.getByText("Email marked as working.")).toBeVisible();
   await expect(dialog).toHaveCount(0);
   await expect(more).toBeFocused();
 
@@ -568,9 +573,7 @@ test("Confirm an officer marks a bouncing email as working from the member's pro
   await expect(page.getByRole("menuitem")).toHaveCount(1);
   await expect(item).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(
-    page.getByText("HQ emails Pat again. If one bounces, the mark comes back."),
-  ).toBeVisible();
+  await expect(page.getByText("Email marked as working.")).toBeVisible();
   await expect(more).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
 });
@@ -641,41 +644,28 @@ test("Confirm an officer edits Status, Phone, Email, Position and a profile fiel
   await closePanel(page);
   await searchField(page).fill(t);
   await startEditing(page);
-  await expect(main(page).getByRole("table").getByRole("checkbox")).toHaveCount(
-    0,
-  );
+  // Row numbers take the checkboxes' place.
+  await expect(grid(page).getByRole("checkbox")).toHaveCount(0);
   for (const readOnly of ["Name", "PNM class", "Last signed in"]) {
-    const c = await cell(page, full(`Sta${t}`), readOnly);
-    await expect(c.getByRole("textbox")).toHaveCount(0);
-    await expect(c.getByRole("combobox")).toHaveCount(0);
+    await expect(
+      await cell(page, full(`Sta${t}`), readOnly),
+      readOnly,
+    ).toHaveAttribute("aria-readonly", "true");
   }
 
-  await pick(
-    (await cell(page, full(`Sta${t}`), "Status")).getByRole("combobox"),
-    to.name,
-  );
-  await (
-    await cell(page, full(`Pho${t}`), "Phone")
-  )
-    .getByRole("textbox")
-    .fill("619-555-0177");
+  await chooseInCell(page, full(`Sta${t}`), "Status", to.name);
+  await typeIn(page, full(`Pho${t}`), "Phone", "619-555-0177");
   const email = `changed-${t}@example.test`;
-  await (
-    await cell(page, full(`Ema${t}`), "Email")
-  )
-    .getByRole("textbox")
-    .fill(email);
-  await pick(
-    (await cell(page, full(`Hol${t}`), "Position")).getByRole("combobox"),
-    `Chair ${t}`,
-  );
-  await page.keyboard.press("Escape");
-  await (
-    await cell(page, full(`Maj${t}`), major.name)
-  )
-    .getByRole("textbox")
-    .fill("Biology");
-  await page.keyboard.press("Tab");
+  await typeIn(page, full(`Ema${t}`), "Email", email);
+  await tickIn(page, full(`Hol${t}`), "Position", [`Chair ${t}`]);
+  await typeIn(page, full(`Maj${t}`), major.name, "Biology");
+  await expect(
+    await cell(page, full(`Maj${t}`), major.name),
+  ).toHaveAccessibleName(/^Biology,? changed$/);
+  // Nothing is saved until Save changes.
+  expect(await statusNow(s!.id, THIS_TERM)).toBe(from.id);
+  expect((await memberNow(p!.id)).phone).toBeNull();
+  expect((await memberNow(e!.id)).email).toBe(e!.email);
   await expect(page.getByText("5 unsaved changes").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Discard" })).toBeVisible();
   await shot(page, testInfo, "unsaved-changes");
@@ -716,23 +706,29 @@ test("Confirm a row with an invalid email is not saved, says why, and keeps what
   const good = await makeMember({ lastName: `Good${t}` });
   await signInAndOpen(page, officer, t);
   await startEditing(page);
-  const field = async () =>
-    (await cell(page, full(`Bad${t}`), "Email")).getByRole("textbox");
-  await (await field()).fill("not-an-email");
-  await (
-    await cell(page, full(`Good${t}`), "Phone")
-  )
-    .getByRole("textbox")
-    .fill("619-555-0188");
+  const wrong = "Enter an email address, like name@example.com.";
+  const field = await openText(page, full(`Bad${t}`), "Email");
+  await field.fill("not-an-email");
+  await field.press("Enter");
+  // Leaving a wrong value by Enter keeps the selection there, with the message.
+  const at = await cell(page, full(`Bad${t}`), "Email");
+  await expect(at).toBeFocused();
+  await expect(at).toHaveAttribute("aria-invalid", "true");
+  await expect(at).toHaveAccessibleDescription(wrong);
+  await typeIn(page, full(`Good${t}`), "Phone", "619-555-0188");
   await click(saveButton(page));
 
   await expect(
-    page.getByText("1 row wasn't saved. Everything else was."),
+    page.getByText("1 row wasn't saved.", { exact: true }),
   ).toBeVisible();
-  await expect(
-    page.getByText(/enter an email address, like name@example\.com/i).first(),
-  ).toBeVisible();
-  await expect(await field()).toHaveValue("not-an-email");
+  await click(
+    main(page).getByRole("link", {
+      name: `${full(`Bad${t}`)}: ${wrong}`,
+      exact: true,
+    }),
+  );
+  await expect(at).toBeFocused();
+  await expect(at).toHaveAccessibleName(/^not-an-email,? changed$/);
   await shot(page, testInfo, "row-not-saved");
   await expect
     .poll(async () => (await memberNow(good.id)).phone)
@@ -750,25 +746,20 @@ test("Confirm a row with an email over 254 characters is not saved, says why, an
   const good = await makeMember({ lastName: `Good${t}` });
   await signInAndOpen(page, officer, t);
   await startEditing(page);
-  const field = (await cell(page, full(`Long${t}`), "Email")).getByRole(
-    "textbox",
-  );
   const email = `${"a".repeat(250)}@example.test`;
-  await field.fill(email);
-  await (
-    await cell(page, full(`Good${t}`), "Phone")
-  )
-    .getByRole("textbox")
-    .fill("619-555-0199");
+  await typeIn(page, full(`Long${t}`), "Email", email);
+  await typeIn(page, full(`Good${t}`), "Phone", "619-555-0199");
   await click(saveButton(page));
 
   await expect(
-    page.getByText("1 row wasn't saved. Everything else was."),
+    page.getByText("1 row wasn't saved.", { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByText(/enter an email address, like name@example\.com/i).first(),
   ).toBeVisible();
-  await expect(field).toHaveValue(email);
+  await expect(
+    await cell(page, full(`Long${t}`), "Email"),
+  ).toHaveAccessibleName(new RegExp(`^${email},? changed$`));
   await shot(page, testInfo, "row-with-long-email-not-saved");
   await expect
     .poll(async () => (await memberNow(good.id)).phone)
@@ -785,10 +776,7 @@ test("Confirm when the only changed row can't be saved, the table says so and ke
   const bad = await makeMember({ lastName: `Only${t}` });
   await signInAndOpen(page, officer, t);
   await startEditing(page);
-  const field = (await cell(page, full(`Only${t}`), "Email")).getByRole(
-    "textbox",
-  );
-  await field.fill("not-an-email");
+  await typeIn(page, full(`Only${t}`), "Email", "not-an-email");
   await click(saveButton(page));
 
   // One sentence in place of both: there was nothing else to save.
@@ -803,7 +791,9 @@ test("Confirm when the only changed row can't be saved, the table says so and ke
   await expect(
     page.getByText(/enter an email address, like name@example\.com/i).first(),
   ).toBeVisible();
-  await expect(field).toHaveValue("not-an-email");
+  await expect(
+    await cell(page, full(`Only${t}`), "Email"),
+  ).toHaveAccessibleName(/^not-an-email,? changed$/);
   await shot(page, testInfo, "only-row-not-saved");
   expect((await memberNow(bad.id)).email).toBe(bad.email);
 });
@@ -819,12 +809,7 @@ test("Confirm Discard puts the table back, and leaving with unsaved changes asks
   await signInAndOpen(page, officer, t);
   const type = async () => {
     await startEditing(page);
-    await (
-      await cell(page, name, "Phone")
-    )
-      .getByRole("textbox")
-      .fill("619-555-0199");
-    await page.keyboard.press("Tab");
+    await typeIn(page, name, "Phone", "619-555-0199");
     await expect(page.getByText("1 unsaved change").first()).toBeVisible();
   };
   await type();
@@ -838,10 +823,10 @@ test("Confirm Discard puts the table back, and leaving with unsaved changes asks
   await expect(dialog.getByText("Leave without saving?")).toBeVisible();
   await expect(dialog.getByText("1 change will be lost.")).toBeVisible();
   await shot(page, testInfo, "leave-without-saving");
-  await click(dialog.getByRole("button", { name: "Stay" }));
-  await expect(
-    (await cell(page, name, "Phone")).getByRole("textbox"),
-  ).toHaveValue("+1 (619) 555-0199");
+  await click(dialog.getByRole("button", { name: "Keep editing" }));
+  await expect(await cell(page, name, "Phone")).toHaveAccessibleName(
+    /^\+1 \(619\) 555-0199,? changed$/,
+  );
   await click(row(page, name).getByRole("link", { name, exact: true }));
   await click(dialog.getByRole("button", { name: "Leave" }));
   await expect(page).toHaveURL(new RegExp(`/members/${pat.id}$`));
@@ -867,11 +852,7 @@ test("Confirm an email changed in the table sends a new invitation to someone wh
   await signInAndOpen(page, officer, t);
   await startEditing(page);
   const email = `fixed-${t}@example.test`;
-  await (
-    await cell(page, invited.name, "Email")
-  )
-    .getByRole("textbox")
-    .fill(email);
+  await typeIn(page, invited.name, "Email", email);
   await click(saveButton(page));
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
   expect((await memberNow(invited.memberId)).email).toBe(email);
@@ -891,15 +872,25 @@ test("Confirm Status, Email and Position are read only for an officer without th
   await signInAndOpen(page, officer, t);
   await startEditing(page);
   const name = full(`Ro${t}`);
-  await expect(
-    (await cell(page, name, "Phone")).getByRole("textbox"),
-  ).toBeVisible();
+  await expect(await cell(page, name, "Phone")).not.toHaveAttribute(
+    "aria-readonly",
+    "true",
+  );
   for (const column of ["Status", "Email", "Position"]) {
-    const c = await cell(page, name, column);
-    await expect(c.getByRole("textbox"), column).toHaveCount(0);
-    await expect(c.getByRole("combobox"), column).toHaveCount(0);
-    await expect(c.getByRole("button"), column).toHaveCount(0);
+    const at = await cell(page, name, column);
+    await expect(at, column).toHaveAttribute("aria-readonly", "true");
+    await click(at);
+    await page.keyboard.press("F2");
+    await expect(at, column).toHaveAccessibleDescription(
+      "No permission to edit.",
+    );
+    await expect(page.getByRole("listbox"), column).toHaveCount(0);
+    await expect(page.getByRole("dialog"), column).toHaveCount(0);
+    await expect(textField(page, name, column), column).toHaveCount(0);
   }
+  await expect(await cell(page, name, "PNM class")).toHaveAccessibleDescription(
+    "Set automatically.",
+  );
   await expect(await cell(page, name, "Status")).toContainText(type.name);
   await shot(page, testInfo, "read-only-columns");
 });
@@ -922,25 +913,10 @@ test("Confirm HQ refuses a status, email or position change on the server once t
   );
   await signInAndOpen(page, officer, t);
   await startEditing(page);
-  await pick(
-    (await cell(page, full(`Sta${t}`), "Status")).getByRole("combobox"),
-    to.name,
-  );
-  await (
-    await cell(page, full(`Ema${t}`), "Email")
-  )
-    .getByRole("textbox")
-    .fill(`refused-${t}@example.test`);
-  await pick(
-    (await cell(page, full(`Hol${t}`), "Position")).getByRole("combobox"),
-    `Chair ${t}`,
-  );
-  await page.keyboard.press("Escape");
-  await (
-    await cell(page, full(`Pho${t}`), "Phone")
-  )
-    .getByRole("textbox")
-    .fill("619-555-0166");
+  await chooseInCell(page, full(`Sta${t}`), "Status", to.name);
+  await typeIn(page, full(`Ema${t}`), "Email", `refused-${t}@example.test`);
+  await tickIn(page, full(`Hol${t}`), "Position", [`Chair ${t}`]);
+  await typeIn(page, full(`Pho${t}`), "Phone", "619-555-0166");
 
   // Taken away while the table is open, so only the server can refuse.
   for (const permission of ALL.slice(1)) await revoke(officer.id, permission);
@@ -996,6 +972,10 @@ test("Confirm on a phone Edit details in a row's menu opens a page for that memb
 // --- Many at once -----------------------------------------------------------
 
 async function optionsOf(list: Locator) {
+  if ((await list.getAttribute("role")) === "listbox") {
+    const texts = await list.getByRole("option").allInnerTexts();
+    return texts.map((o) => o.replace(/\s*Previous$/, ""));
+  }
   if ((await list.evaluate((el) => el.tagName)) === "SELECT") {
     return list.locator("option").allTextContents();
   }
@@ -1026,10 +1006,11 @@ test("Confirm someone who can change statuses but not manage the roster changes 
     status = dialog.getByRole("combobox", { name: "Status" });
   } else {
     await startEditing(page);
-    await expect(
-      (await cell(page, who, "Email")).getByRole("textbox"),
-    ).toHaveCount(0);
-    status = (await cell(page, who, "Status")).getByRole("combobox");
+    await expect(await cell(page, who, "Email")).toHaveAttribute(
+      "aria-readonly",
+      "true",
+    );
+    status = await openChoice(page, who, "Status");
   }
   // The blank "—" entry is no type: a status can't be taken away.
   const options = (await optionsOf(status))
@@ -1040,7 +1021,8 @@ test("Confirm someone who can change statuses but not manage the roster changes 
   );
   // The seeded Alumni type comes third in Account types, and is listed last.
   expect(options.at(-1)).toBe(seedAccountTypes.alumni.name);
-  await pick(status, types[2]!.name);
+  if (isPhone(page)) await pick(status, types[2]!.name);
+  else await click(option(status, types[2]!.name));
   await shot(page, testInfo, "status-alumni-last");
   if (isPhone(page)) {
     await click(page.getByRole("button", { name: "Edit 1 member" }));
@@ -1101,15 +1083,16 @@ test("Confirm an officer whose only Membership permission is Change a member's s
   } else {
     await page.keyboard.press("Escape");
     await startEditing(page);
-    await expect(
-      (await cell(page, name, "Status")).getByRole("combobox"),
-    ).toBeVisible();
-    await expect(
-      main(page).getByRole("table").getByRole("combobox"),
-    ).toHaveCount(1);
-    await expect(
-      main(page).getByRole("table").getByRole("textbox"),
-    ).toHaveCount(0);
+    await expect(await cell(page, name, "Status")).not.toHaveAttribute(
+      "aria-readonly",
+      "true",
+    );
+    for (const column of STARTING_COLUMNS.filter((c) => c !== "Status")) {
+      await expect(await cell(page, name, column), column).toHaveAttribute(
+        "aria-readonly",
+        "true",
+      );
+    }
     await click(page.getByRole("button", { name: "Done" }));
   }
 
@@ -1240,19 +1223,25 @@ test("Confirm choosing All in Rows per page shows the whole filtered list on one
   const t = tag();
   const type = await makeAccountType(`Type${t}`);
   const officer = await officerWith("manage-the-roster");
-  await makeMany(`Page${t}`, 60, type.id);
+  await makeMany(`Page${t}`, 300, type.id);
   await signInAndOpen(page, officer, t);
   const rows = main(page)
     .getByRole("row")
     .filter({ hasText: `Page${t}` });
   await expect(rows).toHaveCount(50);
   await pick(page.getByRole("combobox", { name: "Rows per page" }), "All");
-  await expect(rows).toHaveCount(60);
-  await expect(page.getByText("1–60 of 60")).toBeVisible();
+  // A few hundred rows draw in reasonable time, and the last is usable.
+  await expect(rows).toHaveCount(300, { timeout: 10_000 });
+  await expect(page.getByText("1–300 of 300")).toBeVisible();
   await expect(page.getByRole("button", { name: "Next" })).toBeDisabled();
+  await expect(grid(page)).toHaveAttribute("aria-rowcount", "301");
+  const last = await cell(page, `Pat Page${t}299`, "Email");
+  await click(last);
+  await expect(last).toBeFocused();
+  await expect(last).toBeInViewport();
   await shot(page, testInfo, "all-rows");
   await openTable(page, t);
-  await expect(rows).toHaveCount(60);
+  await expect(rows).toHaveCount(300, { timeout: 10_000 });
 });
 
 test("Confirm an officer who can also invite reaches Invitations from the Members tab", async ({
@@ -1279,16 +1268,14 @@ test("Confirm Membership's table scrolls inside its box, never the whole page, o
     expect
       .soft(await sidewaysScroll(page), `the page at ${width}px`)
       .toBeLessThanOrEqual(0);
-    const inBox = await main(page)
-      .getByRole("table")
-      .evaluate((table) => {
-        for (let at = table.parentElement; at; at = at.parentElement) {
-          if (at.tagName === "MAIN") break;
-          const scrolls = /auto|scroll/.test(getComputedStyle(at).overflowX);
-          if (scrolls && at.scrollWidth > at.clientWidth) return true;
-        }
-        return false;
-      });
+    const inBox = await grid(page).evaluate((table) => {
+      for (let at = table.parentElement; at; at = at.parentElement) {
+        if (at.tagName === "MAIN") break;
+        const scrolls = /auto|scroll/.test(getComputedStyle(at).overflowX);
+        if (scrolls && at.scrollWidth > at.clientWidth) return true;
+      }
+      return false;
+    });
     expect.soft(inBox, `the table scrolls in its box at ${width}px`).toBe(true);
     await shot(page, testInfo, `membership-table-${width}`);
   }
@@ -1313,16 +1300,8 @@ test("Confirm a row whose positions someone else changed meanwhile says what the
   const other = await makeMember({ lastName: `Oth${t}` });
   await signInAndOpen(page, officer, t);
   await startEditing(page);
-  await pick(
-    (await cell(page, full(`Cla${t}`), "Position")).getByRole("combobox"),
-    `Picked ${t}`,
-  );
-  await page.keyboard.press("Escape");
-  await (
-    await cell(page, full(`Oth${t}`), "Phone")
-  )
-    .getByRole("textbox")
-    .fill("619-555-0199");
+  await tickIn(page, full(`Cla${t}`), "Position", [`Picked ${t}`]);
+  await typeIn(page, full(`Oth${t}`), "Phone", "619-555-0199");
 
   // Another officer gives them a position while the table is open.
   await query(
@@ -1332,26 +1311,19 @@ test("Confirm a row whose positions someone else changed meanwhile says what the
   await click(saveButton(page));
 
   await expect(
-    page.getByText("1 row wasn't saved. Everything else was."),
+    page.getByText("1 row wasn't saved.", { exact: true }),
   ).toBeVisible();
-  const said = `${full(`Cla${t}`)}'s positions changed since you opened the table. Pat now holds Given ${t}.`;
-  await expect(row(page, full(`Cla${t}`)).getByText(said)).toBeVisible();
+  const said = `Changed by another officer. Current: Given ${t}.`;
+  // The name keeps its capital letter and the message is word for word.
   await expect(
     main(page).getByRole("link", {
-      name: said,
+      name: `${full(`Cla${t}`)}: ${said}`,
       exact: true,
     }),
   ).toBeVisible();
-  // A message that starts with a person's name keeps its capital letter.
-  await expect(
-    main(page).getByRole("link", {
-      name: `${said.charAt(0).toLowerCase()}${said.slice(1)}`,
-      exact: true,
-    }),
-  ).toHaveCount(0);
-  await expect(
-    row(page, full(`Cla${t}`)).locator('[aria-invalid="true"]'),
-  ).not.toHaveCount(0);
+  const chosen = await cell(page, full(`Cla${t}`), "Position");
+  await expect(chosen).toHaveAttribute("aria-invalid", "true");
+  await expect(chosen).toHaveAccessibleDescription(said);
   await expect(
     row(page, full(`Oth${t}`)).locator('[aria-invalid="true"]'),
   ).toHaveCount(0);
@@ -1367,11 +1339,9 @@ test("Confirm a row whose positions someone else changed meanwhile says what the
   expect(await held()).toEqual([{ position_id: theirs!.id }]);
 
   // The officer's choice is still in the cell.
-  await expect(
-    (await cell(page, full(`Cla${t}`), "Position")).getByRole("button", {
-      name: `Remove Picked ${t}`,
-    }),
-  ).toBeVisible();
+  await expect(chosen).toHaveAccessibleName(
+    new RegExp(`^Picked ${t},? changed$`),
+  );
   await click(saveButton(page));
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Edit table" })).toBeVisible();
@@ -1406,7 +1376,7 @@ async function positionsAndTakenAddress() {
     theirs: theirs!.id,
     taken: other.email,
     free: `free-${t}@example.test`,
-    refusal: `${full(`Two${t}`)}'s positions changed since you opened the table. Pat now holds Given ${t}.`,
+    refusal: `Changed by another officer. Current: Given ${t}.`,
     giveMeanwhile: () =>
       query(
         "insert into position_holders (position_id, member_id, term_id) values ($1, $2, $3)",
@@ -1430,25 +1400,23 @@ test("Confirm in the table, after a save refused for a taken email, positions so
   await signInAndOpen(page, w.officer, w.t);
   await startEditing(page);
   const position = () => cell(page, w.name, "Position");
-  const email = async () =>
-    (await cell(page, w.name, "Email")).getByRole("textbox");
-  await pick((await position()).getByRole("combobox"), w.picked);
-  await page.keyboard.press("Escape");
-  await (await email()).fill(w.taken);
+  const email = () => cell(page, w.name, "Email");
+  await tickIn(page, w.name, "Position", [w.picked]);
+  await typeIn(page, w.name, "Email", w.taken);
 
   await w.giveMeanwhile();
   await click(saveButton(page));
   await expect(await email()).toHaveAttribute("aria-invalid", "true");
   expect(await w.held()).toEqual([w.theirs]);
 
-  await (await email()).fill(w.free);
+  await typeIn(page, w.name, "Email", w.free);
   await click(saveButton(page));
-  await expect(row(page, w.name).getByText(w.refusal)).toBeVisible();
+  await expect(await position()).toHaveAccessibleDescription(w.refusal);
   await shot(page, testInfo, "row-refused-again");
   expect(await w.held()).toEqual([w.theirs]);
-  await expect(
-    (await position()).getByRole("button", { name: `Remove ${w.picked}` }),
-  ).toBeVisible();
+  await expect(await position()).toHaveAccessibleName(
+    new RegExp(`^${w.picked},? changed$`),
+  );
 
   await click(saveButton(page));
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
@@ -1566,4 +1534,1141 @@ test("Confirm going Back to a member's edit page after saving a new position sho
   ).toHaveCount(0);
   await shot(page, testInfo, "saved-again-after-going-back");
   expect(await held()).toEqual([second!.id]);
+});
+
+// --- Column widths ----------------------------------------------------------
+
+// The starting widths below are the design's, padding included. At the desktop
+// width the columns are wider than their box, so nothing is shared out.
+const NAME_WIDTH = 222;
+const STATUS_WIDTH = 188;
+const PNM_WIDTH = 110;
+const EMAIL_WIDTH = 196;
+const STEP = 16;
+
+const near = (at: Locator, width: number) =>
+  expect
+    .poll(async () => Math.abs((await widthOf(at)) - width), {
+      message: `a width of ${width}px`,
+    })
+    .toBeLessThanOrEqual(1);
+
+/** Gives an officer these columns after Name, as Columns would have saved them. */
+const giveColumns = (officerId: string, columns: string[]) =>
+  query(
+    `insert into officer_table_views (member_id, columns) values ($1, $2)
+     on conflict (member_id) do update set columns = excluded.columns`,
+    [officerId, JSON.stringify(columns)],
+  );
+
+const RESIZE_ONLY = "Phones don't resize columns.";
+
+test("Confirm dragging a column's edge widens only that column, keeps the width for that officer alone, and Reset puts it back", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), RESIZE_ONLY);
+  const t = tag();
+  const officer = await officerWith("manage-the-roster");
+  const other = await officerWith("manage-the-roster");
+  await makeMember({ lastName: `Wid${t}` });
+  await signInAndOpen(page, officer, t);
+  await near(header(page, "Name"), NAME_WIDTH);
+  await near(header(page, "Status"), STATUS_WIDTH);
+  const emailAt = (await header(page, "Email").boundingBox())!.x;
+
+  const saved = nextSave(page);
+  await dragEdge(page, "Status", 60);
+  await near(header(page, "Status"), STATUS_WIDTH + 60);
+  await near(header(page, "Name"), NAME_WIDTH);
+  await near(header(page, "PNM class"), PNM_WIDTH);
+  // The ones after it slide along.
+  expect(
+    Math.abs((await header(page, "Email").boundingBox())!.x - emailAt - 60),
+  ).toBeLessThanOrEqual(1);
+  await saved;
+  await shot(page, testInfo, "column-resized");
+
+  // Kept with the account, not in this browser.
+  await context.clearCookies();
+  await page.evaluate(() => localStorage.clear());
+  await signInAndOpen(page, officer, t);
+  await near(header(page, "Status"), STATUS_WIDTH + 60);
+
+  // A column taken off and shown again has the width it had.
+  let panel = await openPanel(page, "Columns");
+  const status = panel.getByRole("checkbox", { name: "Status", exact: true });
+  await click(status);
+  await expect(header(page, "Status")).toHaveCount(0);
+  await click(status);
+  await closePanel(page);
+  await near(header(page, "Status"), STATUS_WIDTH + 60);
+
+  await context.clearCookies();
+  await signInAndOpen(page, other, t);
+  await near(header(page, "Status"), STATUS_WIDTH);
+
+  await context.clearCookies();
+  await signInAndOpen(page, officer, t);
+  panel = await openPanel(page, "Columns");
+  await click(control(panel, "Reset to the starting columns"));
+  await closePanel(page);
+  await near(header(page, "Status"), STATUS_WIDTH);
+  await openTable(page, t);
+  await near(header(page, "Status"), STATUS_WIDTH);
+});
+
+test("Confirm dragging, double-clicking or clicking a column's edge never sorts, and Escape during a drag puts the width back", async ({
+  page,
+}) => {
+  test.skip(isPhone(page), RESIZE_ONLY);
+  const t = tag();
+  const officer = await officerWith("manage-the-roster");
+  await makeMember({ lastName: `Aa${t}` });
+  await makeMember({ lastName: `Bb${t}` });
+  const names = [full(`Aa${t}`), full(`Bb${t}`)];
+  await signInAndOpen(page, officer, t);
+  const position = header(page, "Position");
+  const unsorted = async () => {
+    await expect(position).toHaveAttribute("aria-sort", "none");
+    await expect(header(page, "PNM class")).toHaveAttribute(
+      "aria-sort",
+      "none",
+    );
+    expect(await order(page, names)).toEqual(names);
+  };
+  await unsorted();
+  const start = await widthOf(position);
+
+  // Let go over its own title, then over the next column's.
+  await dragEdge(page, "Position", -60);
+  await near(position, start - 60);
+  await unsorted();
+  await dragEdge(page, "Position", 40);
+  await near(position, start - 20);
+  await unsorted();
+
+  let edge = await edgeOf(page, "Position");
+  await page.mouse.move(edge.x, edge.y);
+  await page.mouse.down();
+  await page.mouse.move(edge.x + 50, edge.y, { steps: 5 });
+  await near(position, start + 30);
+  await page.keyboard.press("Escape");
+  await near(position, start - 20);
+  await page.mouse.up();
+  await near(position, start - 20);
+  await unsorted();
+
+  edge = await edgeOf(page, "Position");
+  await page.mouse.dblclick(edge.x, edge.y);
+  await unsorted();
+  await page.keyboard.press("Escape");
+  edge = await edgeOf(page, "Position");
+  await page.mouse.click(edge.x, edge.y);
+  await expect(page.getByRole("menuitem", { name: "Wider" })).toBeVisible();
+  await unsorted();
+});
+
+test("Confirm double-clicking an edge, the edge's Wider, Narrower and Fit menu, and Shift with the arrows or Enter on a header resize a column, within 80 and 640 pixels", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), RESIZE_ONLY);
+  const t = tag();
+  const officer = await officerWith("manage-the-roster");
+  const email = `a-rather-long-address-that-does-not-fit-${t}@example.test`;
+  await makeMember({ lastName: `Fit${t}`, email });
+  await giveColumns(officer.id, ["email", "status"]);
+  await signInAndOpen(page, officer, t);
+  const column = header(page, "Email");
+  await near(column, EMAIL_WIDTH);
+  expect(await shownWhole(page, email)).toBe(false);
+
+  let edge = await edgeOf(page, "Email");
+  await page.mouse.dblclick(edge.x, edge.y);
+  await expect.poll(() => shownWhole(page, email)).toBe(true);
+  const fitted = await widthOf(column);
+  expect(fitted).toBeGreaterThan(EMAIL_WIDTH);
+  await shot(page, testInfo, "column-fitted");
+
+  // One click without dragging, for someone who can't drag.
+  await page.keyboard.press("Escape");
+  edge = await edgeOf(page, "Email");
+  await page.mouse.click(edge.x, edge.y);
+  const item = (name: string) => page.getByRole("menuitem", { name });
+  await click(item("Wider"));
+  await near(column, fitted + STEP);
+  await click(item("Narrower"));
+  await click(item("Narrower"));
+  await near(column, fitted - STEP);
+  await click(item("Fit"));
+  await expect(item("Fit")).toHaveCount(0);
+  await near(column, fitted);
+
+  const sort = column.getByRole("button", { name: "Email" });
+  await sort.focus();
+  await page.keyboard.press("Shift+ArrowRight");
+  await near(column, fitted + STEP);
+  await page.keyboard.press("Shift+ArrowLeft");
+  await page.keyboard.press("Shift+ArrowLeft");
+  await near(column, fitted - STEP);
+  await expect(
+    page.getByText(/^Email column, \d+ pixels wide$/),
+  ).toBeAttached();
+  await page.keyboard.press("Shift+Enter");
+  await near(column, fitted);
+  await expect(column).toHaveAttribute("aria-sort", "none");
+
+  await dragEdge(page, "Email", -900);
+  await near(column, 80);
+  await sort.focus();
+  for (let i = 0; i < 40; i++) await page.keyboard.press("Shift+ArrowRight");
+  await near(column, 640);
+
+  // A width set from the keyboard is kept once the header is left.
+  const saved = nextSave(page);
+  await page.keyboard.press("Shift+ArrowLeft");
+  await page.keyboard.press("Tab");
+  await saved;
+  await openTable(page, t);
+  await near(column, 640 - STEP);
+
+  // The first column never takes more than half the box.
+  await header(page, "Name").getByRole("button", { name: "Name" }).focus();
+  for (let i = 0; i < 40; i++) await page.keyboard.press("Shift+ArrowRight");
+  const box = await grid(page).evaluate((el) => el.parentElement!.clientWidth);
+  expect(await widthOf(header(page, "Name"))).toBeLessThanOrEqual(box / 2 + 1);
+});
+
+test("Confirm on a tablet rows are 44 pixels, a column's edge resizes by dragging or tapping down to 120 pixels, and there is one Save changes button", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own width");
+  await page.setViewportSize({ width: 768, height: 1024 });
+  const t = tag();
+  const officer = await officerWith("manage-the-roster");
+  await makeMember({ lastName: `Tab${t}` });
+  await giveColumns(officer.id, ["phone", "email", "status"]);
+  await signInAndOpen(page, officer, t);
+  const name = full(`Tab${t}`);
+  expect(
+    Math.abs((await row(page, name).boundingBox())!.height - 44),
+  ).toBeLessThanOrEqual(1);
+
+  await dragEdge(page, "Phone", -300);
+  await near(header(page, "Phone"), 120);
+  const edge = await edgeOf(page, "Phone");
+  await page.mouse.click(edge.x, edge.y);
+  await click(page.getByRole("menuitem", { name: "Wider" }));
+  await near(header(page, "Phone"), 120 + STEP);
+  await page.keyboard.press("Escape");
+
+  await startEditing(page);
+  await typeIn(page, name, "Phone", "619-555-0111");
+  await expect(page.getByText("1 unsaved change").first()).toBeVisible();
+  await expect(saveButton(page)).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Discard" })).toHaveCount(1);
+  await shot(page, testInfo, "tablet-editing");
+});
+
+// --- Reading a value that doesn't fit ---------------------------------------
+
+/** A member holding positions whose names can't all fit in their column. */
+async function holding(t: string, memberId: string) {
+  const names = ["Alpha", "Bravo", "Charlie"].map(
+    (n) => `${n} coordinator ${t}`,
+  );
+  const made = await getDb()
+    .insert(positions)
+    .values(names.map((name) => ({ groupId: seedGroups.service.id, name })))
+    .returning({ id: positions.id });
+  for (const p of made) {
+    await query(
+      "insert into position_holders (position_id, member_id, term_id) values ($1, $2, $3)",
+      [p.id, memberId, THIS_TERM],
+    );
+  }
+  return { names, ids: made.map((p) => p.id) };
+}
+
+test("Confirm selecting a cell that's cut short shows the whole value, every position included, which Ctrl+C copies and Escape closes", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Phones show it in a sheet.");
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const t = tag();
+  const officer = await officerWith("manage-the-roster");
+  const email = `a-rather-long-address-that-does-not-fit-${t}@example.test`;
+  const member = await makeMember({ lastName: `Cut${t}`, email });
+  const held = await holding(t, member.id);
+  const name = full(`Cut${t}`);
+  await signInAndOpen(page, officer, t);
+
+  const at = await cell(page, name, "Email");
+  await expect(at).toHaveAccessibleName(email);
+  expect(await shownWhole(page, email)).toBe(false);
+  await click(at);
+  await expect(at).toBeFocused();
+  await expect.poll(() => shownWhole(page, email)).toBe(true);
+  await shot(page, testInfo, "cut-off-value");
+  await page.keyboard.press("Control+c");
+  await expect(page.getByText("Copied.", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(email);
+  await page.keyboard.press("Escape");
+  await expect.poll(() => shownWhole(page, email)).toBe(false);
+
+  const several = await cell(page, name, "Position");
+  for (const position of held.names) {
+    await expect(several).toHaveAccessibleName(new RegExp(position));
+  }
+  await expect(several).toContainText("+2");
+  await click(several);
+  for (const position of held.names) {
+    await expect
+      .poll(() => shownWhole(page, position), { message: position })
+      .toBe(true);
+  }
+});
+
+test("Confirm on a phone tapping a cell that's cut short opens a sheet with the whole value and Copy, a cell that fits does nothing, and columns don't resize", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Tablet and desktop show it over the cell.");
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const t = tag();
+  const officer = await officerWith("manage-the-roster");
+  const email = `a-rather-long-address-that-does-not-fit-${t}@example.test`;
+  const type = await makeAccountType(`Ok${t}`.slice(0, 8));
+  await makeMember({ lastName: `Cut${t}`, email, typeId: type.id });
+  await giveColumns(officer.id, ["email", "status"]);
+  await signInAndOpen(page, officer, t);
+  const name = full(`Cut${t}`);
+
+  await click(await cell(page, name, "Status"));
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await click(await cell(page, name, "Email"));
+  const sheet = page.getByRole("dialog", { name: "Email" });
+  await expect(sheet).toContainText(name);
+  await expect(sheet).toContainText(email);
+  await shot(page, testInfo, "cut-off-sheet");
+  await click(sheet.getByRole("button", { name: "Copy" }));
+  await expect(page.getByText("Copied.", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(email);
+  await closePanel(page);
+
+  await header(page, "Email").scrollIntoViewIfNeeded();
+  const before = await widthOf(header(page, "Email"));
+  const edge = await edgeOf(page, "Email");
+  await page.mouse.click(edge.x, edge.y);
+  await expect(page.getByRole("menuitem", { name: "Wider" })).toHaveCount(0);
+  expect(await widthOf(header(page, "Email"))).toBe(before);
+});
+
+// --- The grid ---------------------------------------------------------------
+
+/** How far the middle of a cell's text is below the middle of the cell. */
+const textDrop = (at: Locator, text: string) =>
+  at.evaluate((el, wanted) => {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.textContent?.includes(wanted)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const words = range.getBoundingClientRect();
+      // Skips the copy kept for screen readers.
+      if (words.width < 2) continue;
+      const box = el.getBoundingClientRect();
+      return words.top + words.height / 2 - (box.top + box.height / 2);
+    }
+    return Number.NaN;
+  }, text);
+
+test("Confirm every row is 36 pixels and nothing moves when editing starts, a locked email included", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), DESKTOP_ONLY);
+  const t = tag();
+  const officer = await officerWith(...ALL);
+  const locked = await makeMember({ lastName: `Still${t}`, signIn: true });
+  await signInAndOpen(page, officer, t);
+  const name = full(`Still${t}`);
+  const at = await cell(page, name, "Email");
+  const before = (await at.boundingBox())!;
+  expect(Math.abs(before.height - 36)).toBeLessThanOrEqual(1);
+  const dropBefore = await textDrop(at, locked.email);
+  expect(Math.abs(dropBefore)).toBeLessThanOrEqual(1);
+
+  await startEditing(page);
+  await expect(at).toHaveAttribute("aria-readonly", "true");
+  const after = (await at.boundingBox())!;
+  for (const side of ["x", "y", "width", "height"] as const) {
+    expect(Math.abs(after[side] - before[side]), side).toBeLessThanOrEqual(1);
+  }
+  expect(
+    Math.abs((await textDrop(at, locked.email)) - dropBefore),
+  ).toBeLessThanOrEqual(1);
+  await shot(page, testInfo, "nothing-moves");
+});
+
+test("Confirm opening Position by click, Enter or a second click never takes a position off, and one unticked is only gone after Save changes", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), DESKTOP_ONLY);
+  const t = tag();
+  const officer = await officerWith(...ALL);
+  const member = await makeMember({ lastName: `Keep${t}` });
+  const held = await holding(t, member.id);
+  const first = held.names[0]!;
+  const name = full(`Keep${t}`);
+  const holds = async () =>
+    (
+      await query(
+        "select position_id from position_holders where member_id = $1 and term_id = $2",
+        [member.id, THIS_TERM],
+      )
+    ).length;
+  await signInAndOpen(page, officer, t);
+  await startEditing(page);
+  const at = await cell(page, name, "Position");
+  const dialog = cellDialog(page, name, "Position");
+  const unchanged = async () => {
+    for (const position of held.names) {
+      await expect(at).toHaveAccessibleName(new RegExp(position));
+    }
+    await expect(at).not.toHaveAccessibleName(/changed/);
+    await expect(page.getByText(/unsaved change/)).toHaveCount(0);
+  };
+
+  await click(at);
+  await expect(dialog).toBeVisible();
+  // Nothing is highlighted, so Enter closes the list instead of unticking.
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await unchanged();
+
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.type(first);
+  await page.keyboard.press("Enter");
+  await expect(
+    dialog.getByRole("option", { name: first, selected: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await unchanged();
+
+  await at.dblclick();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await page.keyboard.press("Delete");
+  await unchanged();
+
+  await click(at);
+  const options = () => dialog.getByRole("option").allInnerTexts();
+  const listed = await options();
+  await click(dialog.getByRole("option", { name: first }));
+  // It stays where it was, and the list says what will happen.
+  expect(await options()).toEqual(listed);
+  await expect(dialog.getByText(`Removes ${first}`)).toBeVisible();
+  const mistake = { name: `Added to ${first} by mistake` };
+  await expect(
+    dialog
+      .getByRole("checkbox", mistake)
+      .or(dialog.getByRole("option", mistake)),
+  ).toBeVisible();
+  await shot(page, testInfo, "position-unticked");
+  await click(dialog.getByRole("button", { name: "Done" }));
+  await click(at);
+  await page.keyboard.press("Escape");
+  await expect(at).toHaveAccessibleName(/changed/);
+  await expect(at).toHaveAccessibleDescription(
+    new RegExp(`^Previous: ${first}`),
+  );
+  expect(await holds()).toBe(3);
+
+  await click(saveButton(page));
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  expect(await holds()).toBe(2);
+});
+
+test("Confirm a changed cell is only marked, says what it was, and Escape, Ctrl+Z, Undo row changes or Discard put it back without saving", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), DESKTOP_ONLY);
+  const t = tag();
+  const from = await makeAccountType(`From${t}`);
+  const to = await makeAccountType(`To${t}`);
+  const officer = await officerWith(...ALL);
+  const member = await makeMember({
+    lastName: `Undo${t}`,
+    typeId: from.id,
+    phone: "+1 (619) 555-0134",
+  });
+  const name = full(`Undo${t}`);
+  await signInAndOpen(page, officer, t);
+  await startEditing(page);
+  const status = await cell(page, name, "Status");
+  const phone = await cell(page, name, "Phone");
+  const back = async () => {
+    await expect(status).toHaveAccessibleName(from.name);
+    await expect(phone).toHaveAccessibleName("+1 (619) 555-0134");
+    await expect(page.getByText(/unsaved change/)).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Done", exact: true }),
+    ).toBeVisible();
+  };
+
+  // Opening a status and leaving it changes nothing, and Delete never does.
+  let list = await openChoice(page, name, "Status");
+  await expect(option(list, "None")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Delete");
+  await back();
+
+  await chooseInCell(page, name, "Status", to.name);
+  await expect(status).toHaveAccessibleName(
+    new RegExp(`^${to.name},? changed$`),
+  );
+  await expect(status).toHaveAccessibleDescription(`Previous: ${from.name}`);
+  list = await openChoice(page, name, "Status");
+  await expect(
+    list.getByRole("option", { name: `${from.name} Previous` }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await shot(page, testInfo, "changed-cell");
+  // Escape on the changed cell puts the saved value back.
+  await page.keyboard.press("Escape");
+  await back();
+
+  await click(phone);
+  await page.keyboard.press("Delete");
+  await expect(phone).toHaveAccessibleName(/^Empty,? changed$/);
+  await expect(phone).toHaveAccessibleDescription(
+    "Previous: +1 (619) 555-0134",
+  );
+  await page.keyboard.press("Control+z");
+  await back();
+
+  await chooseInCell(page, name, "Status", to.name);
+  await typeIn(page, name, "Phone", "619-555-0177");
+  await expect(page.getByText("2 unsaved changes").first()).toBeVisible();
+  expect(await statusNow(member.id, THIS_TERM)).toBe(from.id);
+  expect((await memberNow(member.id)).phone).toBe("+1 (619) 555-0134");
+  await click(
+    row(page, name).getByRole("button", { name: `More for ${name}` }),
+  );
+  await expect(page.getByRole("menuitem").first()).toHaveText(
+    "Undo row changes",
+  );
+  await click(page.getByRole("menuitem", { name: "Undo row changes" }));
+  await back();
+
+  await chooseInCell(page, name, "Status", to.name);
+  await click(page.getByRole("button", { name: "Discard" }));
+  await expect(page.getByRole("button", { name: "Edit table" })).toBeVisible();
+  await expect(status).toHaveAccessibleName(from.name);
+  expect(await statusNow(member.id, THIS_TERM)).toBe(from.id);
+  expect(await auditFor(member.id, officer.id)).toHaveLength(0);
+});
+
+test("Confirm the grid's keys move between cells, read only and editing, with one Tab stop, and only one pasted cell is taken", async ({
+  context,
+  page,
+}) => {
+  test.skip(isPhone(page), DESKTOP_ONLY);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const t = tag();
+  const officer = await officerWith(...ALL);
+  const a = await makeMember({ lastName: `Keya${t}` });
+  await makeMember({ lastName: `Keyb${t}` });
+  const [A, B] = [full(`Keya${t}`), full(`Keyb${t}`)];
+  await signInAndOpen(page, officer, t);
+  const press = (key: string) => page.keyboard.press(key);
+
+  await expect(grid(page)).toHaveAccessibleDescription(
+    "Arrow keys move between cells.",
+  );
+  await expect(grid(page)).toHaveAttribute("aria-rowcount", "3");
+  await expect(grid(page)).toHaveAttribute("aria-colcount", "9");
+  await expect(row(page, A)).toHaveAttribute("aria-rowindex", "2");
+  await expect(grid(page).locator('[tabindex="0"]')).toHaveCount(1);
+  await click(await cell(page, A, "Phone"));
+  await expect(await cell(page, A, "Phone")).toBeFocused();
+  await press("ArrowLeft");
+  await expect(await cell(page, A, "Email")).toBeFocused();
+  await press("ArrowDown");
+  await expect(await cell(page, B, "Email")).toBeFocused();
+  await press("ArrowUp");
+  await press("ArrowUp");
+  await expect(
+    header(page, "Email").getByRole("button", { name: "Email" }),
+  ).toBeFocused();
+  await press("ArrowDown");
+  await press("Home");
+  await expect(row(page, A).getByRole("checkbox")).toBeFocused();
+  await press("Space");
+  await expect(row(page, A).getByRole("checkbox")).toBeChecked();
+  await press("Space");
+  await press("End");
+  await expect(
+    row(page, A).getByRole("button", { name: `More for ${A}` }),
+  ).toBeFocused();
+  await expect(grid(page).locator('[tabindex="0"]')).toHaveCount(1);
+  await press("Tab");
+  await expect(grid(page).locator(":focus")).toHaveCount(0);
+
+  await startEditing(page);
+  await expect(grid(page)).toHaveAccessibleDescription(
+    "Arrow keys move between cells. Enter changes a cell. Escape goes to Done.",
+  );
+  await expect(await cell(page, A, "Status")).toBeFocused();
+  for (const column of ["Position", "Email", "Phone"]) {
+    await press("Tab");
+    await expect(await cell(page, A, column), column).toBeFocused();
+  }
+  // PNM class and Last signed in can't change, so Tab passes them.
+  await press("Tab");
+  await expect(await cell(page, B, "Status")).toBeFocused();
+  await press("Shift+Tab");
+  await expect(await cell(page, A, "Phone")).toBeFocused();
+  await press("Escape");
+  await expect(
+    page.getByRole("button", { name: "Done", exact: true }),
+  ).toBeFocused();
+
+  await click(await cell(page, A, "Status"));
+  await expect(
+    page.getByRole("listbox", { name: `Status for ${A}` }),
+  ).toBeFocused();
+  await press("Escape");
+  await expect(await cell(page, A, "Status")).toBeFocused();
+
+  // Typing starts a new value; Enter keeps it and moves down.
+  await click(await cell(page, A, "Phone"));
+  await page.keyboard.type("6195550122");
+  await expect(textField(page, A, "Phone")).toHaveValue("+1 (619) 555-0122");
+  await press("Enter");
+  await expect(await cell(page, B, "Phone")).toBeFocused();
+  await press("Enter");
+  await expect(textField(page, B, "Phone")).toBeFocused();
+  await page.keyboard.type("619");
+  await press("Escape");
+  await expect(await cell(page, B, "Phone")).toHaveAccessibleName("Empty");
+
+  const email = await cell(page, A, "Email");
+  await click(email);
+  const paste = async (text: string) => {
+    await page.evaluate((v) => navigator.clipboard.writeText(v), text);
+    await press("Control+v");
+  };
+  await paste(`one@example.test\ttwo@example.test`);
+  await expect(
+    page.getByText("Paste one cell at a time.", { exact: true }),
+  ).toBeVisible();
+  await expect(email).toHaveAccessibleName(a.email);
+  await paste(`  pasted-${t}@example.test \n`);
+  await expect(email).toHaveAccessibleName(
+    new RegExp(`^pasted-${t}@example\\.test,? changed$`),
+  );
+  await press("Control+z");
+  await expect(email).toHaveAccessibleName(a.email);
+  expect((await memberNow(a.id)).email).toBe(a.email);
+});
+
+test("Confirm the chapter's own choice, long text and date fields edit in their cells and are saved", async ({
+  page,
+}) => {
+  test.skip(isPhone(page), DESKTOP_ONLY);
+  const t = tag();
+  const shirt = await makeField("Shirt", {
+    kind: "choice",
+    options: ["Small", "Large"],
+  });
+  const story = await makeField("Story", { kind: "paragraph" });
+  const joined = await makeField("Sworn", { kind: "date" });
+  const officer = await officerWith("manage-the-roster");
+  const member = await makeMember({ lastName: `Kind${t}` });
+  await giveColumns(officer.id, [shirt.id, story.id, joined.id]);
+  await signInAndOpen(page, officer, t);
+  await startEditing(page);
+  const name = full(`Kind${t}`);
+
+  const list = await openChoice(page, name, shirt.name);
+  await expect(list.getByRole("option").first()).toHaveText(/^None/);
+  await click(option(list, "Large"));
+
+  const long = await openText(page, name, story.name);
+  await long.pressSequentially("First line");
+  await long.press("Shift+Enter");
+  await long.pressSequentially("Second line");
+  await long.press("Enter");
+
+  await click(await cell(page, name, joined.name));
+  const date = page.getByLabel(`${joined.name} for ${name}`, { exact: true });
+  await date.fill("2027-03-05");
+  await date.press("Enter");
+
+  await click(saveButton(page));
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  const answers = await query<{ field_id: string; value: string }>(
+    "select field_id, value from profile_answers where member_id = $1",
+    [member.id],
+  );
+  const answered = Object.fromEntries(
+    answers.map((r) => [r.field_id, r.value]),
+  );
+  expect(answered).toEqual({
+    [shirt.id]: "Large",
+    [story.id]: "First line\nSecond line",
+    [joined.id]: "2027-03-05",
+  });
+});
+
+test("Confirm a locked cell says why when it's selected", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), DESKTOP_ONLY);
+  const t = tag();
+  const officer = await officerWith(
+    "manage-the-roster",
+    "edit-member-details",
+    "force-a-password-reset",
+  );
+  const joined = await makeMember({ lastName: `Joined${t}`, signIn: true });
+  const waiting = await makeMember({ lastName: `Waiting${t}` });
+  await whileChangingPermissions([joined.id, waiting.id], async () => {
+    await signInAndOpen(page, officer, t);
+    await startEditing(page);
+    for (const [who, why] of [
+      [officer.lastName, "Edit in Settings."],
+      [joined.lastName, "Only the member can edit this."],
+      [waiting.lastName, "Only an admin can edit this."],
+    ] as const) {
+      const at = await cell(page, full(who), "Email");
+      await click(at);
+      await expect(at, why).toHaveAttribute("aria-readonly", "true");
+      await expect(at, why).toHaveAccessibleDescription(why);
+      await expect(page.getByText(why, { exact: true }).first()).toBeVisible();
+      await expect(textField(page, full(who), "Email"), why).toHaveCount(0);
+    }
+    await shot(page, testInfo, "locked-reason");
+  });
+});
+
+// --- Birthdays --------------------------------------------------------------
+
+const birthdayNow = async (id: string) =>
+  (
+    await query(
+      "select birthday_month as month, birthday_day as day from members where id = $1",
+      [id],
+    )
+  )[0]!;
+
+const BOTH = "Choose both the month and the day.";
+
+test("Confirm choosing only a birthday's day in the table never fills in a month, asks for both, and February 30 is refused", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), DESKTOP_ONLY);
+  const t = tag();
+  const officer = await officerWith("manage-the-roster");
+  const member = await makeMember({ lastName: `Born${t}` });
+  await giveColumns(officer.id, ["birthday"]);
+  await signInAndOpen(page, officer, t);
+  await startEditing(page);
+  const name = full(`Born${t}`);
+  const popover = cellDialog(page, name, "Birthday");
+  const month = popover.getByRole("combobox", { name: "Month" });
+  const day = popover.getByRole("combobox", { name: "Day" });
+  const done = popover.getByRole("button", { name: "Done" });
+  const open = async () => {
+    if (!(await popover.isVisible())) {
+      await click(await cell(page, name, "Birthday"));
+    }
+    await expect(popover).toBeVisible();
+  };
+
+  await open();
+  await day.selectOption({ label: "14" });
+  await expect(month).toHaveValue("");
+  await click(done);
+  await expect(page.getByText(BOTH).first()).toBeVisible();
+  await shot(page, testInfo, "birthday-day-only");
+  if (!(await popover.isVisible())) await click(saveButton(page));
+  expect(await birthdayNow(member.id)).toEqual({ month: null, day: null });
+
+  await open();
+  await month.selectOption({ label: "February" });
+  await day.selectOption({ label: "30" });
+  await click(done);
+  await expect(
+    page
+      .getByText("That month doesn't have that day. Choose another day.")
+      .first(),
+  ).toBeVisible();
+
+  await open();
+  await month.selectOption({ label: "March" });
+  await day.selectOption({ label: "14" });
+  await click(done);
+  await click(saveButton(page));
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  expect(await birthdayNow(member.id)).toEqual({ month: 3, day: 14 });
+});
+
+test("Confirm on a member's edit page choosing only a birthday's day never fills in January, and nothing is saved until both are chosen", async ({
+  page,
+}) => {
+  const t = tag();
+  const officer = await officerWith("manage-the-roster");
+  const member = await makeMember({ lastName: `Born${t}` });
+  await signIn(page.context(), officer.email);
+  await page.goto(`${TABLE}/${member.id}`);
+  const month = page.getByRole("combobox", { name: /(^|: )month$/i });
+  const day = page.getByRole("combobox", { name: /(^|: )day$/i });
+  await day.selectOption({ label: "14" });
+  await expect(month).toHaveValue("");
+  await click(page.getByRole("button", { name: "Save changes" }));
+  await expect(page.getByText(BOTH).first()).toBeVisible();
+  expect(await birthdayNow(member.id)).toEqual({ month: null, day: null });
+});
+
+// --- Family, Bigs and Littles -----------------------------------------------
+
+const linksOf = (littleId: string) =>
+  query("select big_id, official from family_links where little_id = $1", [
+    littleId,
+  ]);
+
+async function showColumns(page: Page, columns: string[]) {
+  const panel = await openPanel(page, "Columns");
+  for (const column of columns) {
+    await click(panel.getByRole("checkbox", { name: column, exact: true }));
+  }
+  await closePanel(page);
+}
+
+test("Confirm the Family, Bigs and Littles columns show each member's family, bigs and littles, marking an unofficial big, and Family filters", async ({
+  page,
+}, testInfo) => {
+  const t = tag();
+  const w = await world();
+  const family = await w.family(`Oak${t}`);
+  const big = await w.person("Bea");
+  const extra = await w.person("Uma");
+  const little = await w.person("Lil");
+  await lineIn(big, family);
+  await bigOf(big, little);
+  await bigOf(extra, little, false);
+  const officer = await officerWith("manage-the-roster");
+  await signInAndOpen(page, officer, w.t);
+  await showColumns(page, ["Family", "Bigs", "Littles"]);
+
+  await expect(await cell(page, little.name, "Family")).toHaveAccessibleName(
+    new RegExp(family.name),
+  );
+  const bigs = await cell(page, little.name, "Bigs");
+  await expect(bigs).toHaveAccessibleName(new RegExp(big.name));
+  await expect(bigs).toHaveAccessibleName(
+    new RegExp(`${extra.name} \\(unofficial\\)`),
+  );
+  await expect(await cell(page, big.name, "Littles")).toHaveAccessibleName(
+    little.name,
+  );
+  await expect(await cell(page, big.name, "Bigs")).toHaveAccessibleName(
+    "Empty",
+  );
+  await shot(page, testInfo, "family-columns");
+
+  const panel = await openPanel(page, "Filter");
+  await click(panel.getByRole("button", { name: "Add a filter" }));
+  await pick(panel.getByRole("combobox", { name: "Column" }), "Family");
+  await pick(panel.getByRole("combobox", { name: "Condition" }), "is");
+  await pick(panel.getByRole("combobox", { name: "Value" }), family.name);
+  await closePanel(page);
+  await expect(row(page, little.name)).toBeVisible();
+  await expect(row(page, extra.name)).toHaveCount(0);
+});
+
+test("Confirm an officer with Edit the family tree changes bigs and littles in the table, saved with Save changes, and a big the tree refuses says why", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), DESKTOP_ONLY);
+  const w = await world();
+  const big = await w.person("Bea");
+  const little = await w.person("Lil");
+  const officer = await officerWith(
+    "manage-the-roster",
+    "edit-the-family-tree",
+  );
+  await giveColumns(officer.id, ["family", "bigs", "littles"]);
+  await signInAndOpen(page, officer, w.t);
+  await startEditing(page);
+  await expect(await cell(page, little.name, "Family")).toHaveAttribute(
+    "aria-readonly",
+    "true",
+  );
+
+  const add = async (
+    who: string,
+    column: "Bigs" | "Littles",
+    other: string,
+  ) => {
+    await click(await cell(page, who, column));
+    const dialog = cellDialog(page, who, column);
+    await dialog.getByRole("combobox").fill(other);
+    await expect(dialog.getByRole("option", { name: other })).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(
+      dialog.getByRole("option", { name: other, selected: true }),
+    ).toBeVisible();
+    return dialog;
+  };
+  const dialog = await add(little.name, "Bigs", big.name);
+  const unofficial = { name: `${big.name} is an unofficial big` };
+  await click(
+    dialog
+      .getByRole("checkbox", unofficial)
+      .or(dialog.getByRole("option", unofficial)),
+  );
+  await click(dialog.getByRole("button", { name: "Done" }));
+  expect(await linksOf(little.id)).toEqual([]);
+  await click(saveButton(page));
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  expect(await linksOf(little.id)).toEqual([
+    { big_id: big.id, official: false },
+  ]);
+
+  // The little can't also be their big's big.
+  await startEditing(page);
+  const loop = await add(big.name, "Bigs", little.name);
+  await click(loop.getByRole("button", { name: "Done" }));
+  await click(saveButton(page));
+  const refused = await cell(page, big.name, "Bigs");
+  await expect(refused).toHaveAttribute("aria-invalid", "true");
+  await expect(refused).toHaveAccessibleDescription(/is already below/);
+  await shot(page, testInfo, "big-refused");
+  expect(await linksOf(big.id)).toEqual([]);
+});
+
+test("Confirm Bigs and Littles are read only without Edit the family tree, and a change sent after it's taken away is refused", async ({
+  page,
+}) => {
+  test.skip(isPhone(page), DESKTOP_ONLY);
+  const w = await world();
+  const big = await w.person("Bea");
+  const little = await w.person("Lil");
+  const officer = await officerWith(
+    "manage-the-roster",
+    "edit-the-family-tree",
+  );
+  await giveColumns(officer.id, ["bigs", "littles", "phone"]);
+  await signInAndOpen(page, officer, w.t);
+  await startEditing(page);
+  await click(await cell(page, big.name, "Littles"));
+  const dialog = cellDialog(page, big.name, "Littles");
+  await dialog.getByRole("combobox").fill(little.name);
+  await click(dialog.getByRole("option", { name: little.name }));
+  await click(dialog.getByRole("button", { name: "Done" }));
+  await revoke(officer.id, "edit-the-family-tree");
+  await click(saveButton(page));
+  await expect(page.getByText("Nothing was saved.")).toBeVisible();
+  expect(await linksOf(little.id)).toEqual([]);
+
+  await openTable(page, w.t);
+  await startEditing(page);
+  for (const column of ["Bigs", "Littles"]) {
+    const at = await cell(page, big.name, column);
+    await expect(at, column).toHaveAttribute("aria-readonly", "true");
+    await expect(at, column).toHaveAccessibleDescription(
+      "No permission to edit.",
+    );
+  }
+});
+
+// --- Members with no email --------------------------------------------------
+
+test("Confirm officers who can add an email are told how many members have none, and Show turns on the No email filter", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await officerWith("manage-the-roster");
+  const statusOnly = await officerWith("change-a-members-status");
+  await makeMember({ lastName: `Has${t}` });
+  await makeMember({ lastName: `None${t}`, email: null });
+  const [H, N] = [full(`Has${t}`), full(`None${t}`)];
+  await signInAndOpen(page, officer, t);
+  // Other tests' members count too, so only the words are fixed.
+  const told = page.getByText(
+    /^\d+ members? (has|have) no email and can't sign in\./,
+  );
+  await expect(told).toBeVisible();
+  for (const column of ["Email", "Last signed in"]) {
+    await expect(await cell(page, N, column), column).toHaveText("No email");
+  }
+  await shot(page, testInfo, "no-email-flash");
+
+  await click(control(page, "Show members with no email"));
+  await expect(
+    page.getByRole("button", { name: "No email, remove" }),
+  ).toBeVisible();
+  await expect(row(page, N)).toBeVisible();
+  await expect(row(page, H)).toHaveCount(0);
+  await expect(
+    page.getByText("Adding an email sends their invitation."),
+  ).toBeVisible();
+  await expect(told).toHaveCount(0);
+
+  await click(page.getByRole("button", { name: "No email, remove" }));
+  await expect(row(page, H)).toBeVisible();
+  const panel = await openPanel(page, "Filter");
+  await click(panel.getByRole("checkbox", { name: "No email" }));
+  await closePanel(page);
+  await expect(row(page, H)).toHaveCount(0);
+  await expect(row(page, N)).toBeVisible();
+
+  await context.clearCookies();
+  await signInAndOpen(page, statusOnly, t);
+  await expect(row(page, N)).toBeVisible();
+  await expect(page.getByText(/no email and can't sign in/)).toHaveCount(0);
+});
+
+// --- The dates from APOonline -----------------------------------------------
+
+const fieldId = async (key: string) =>
+  String(
+    (await query("select id from profile_fields where key = $1", [key]))[0]!.id,
+  );
+
+/** A member imported from APOonline, who has never signed in to the app. */
+async function imported(t: string) {
+  const member = await makeMember({ lastName: `Apo${t}` });
+  const lastThere = await fieldId("last-signed-in-apoonline");
+  await query(
+    "insert into profile_answers (member_id, field_id, value) values ($1, $2, '2019-08-27'), ($1, $3, '2011-11-30')",
+    [member.id, await fieldId("registered-on-apoonline"), lastThere],
+  );
+  return { member, name: full(`Apo${t}`), lastThere };
+}
+
+test("Confirm the day a member last signed in to APOonline is offered in no column, filter or download, never fills Last signed in, and Registered keeps its date under that name", async ({
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await officerWith(
+    "manage-the-roster",
+    "download-csvs",
+    "view-reports",
+  );
+  const { name } = await imported(t);
+  await signInAndOpen(page, officer, t);
+  await expect(await cell(page, name, "Last signed in")).toHaveAccessibleName(
+    "Empty",
+  );
+
+  const columns = await openPanel(page, "Columns");
+  await expect(
+    columns.getByRole("checkbox", { name: "Registered", exact: true }),
+  ).toBeVisible();
+  await expect(
+    columns.getByRole("checkbox", { name: /APOonline/ }),
+  ).toHaveCount(0);
+  await shot(page, testInfo, "columns-without-apoonline");
+  await click(
+    columns.getByRole("checkbox", { name: "Registered", exact: true }),
+  );
+  await closePanel(page);
+
+  const filter = await openPanel(page, "Filter");
+  await pick(filter.getByRole("combobox", { name: "Last signed in" }), "Never");
+  await click(filter.getByRole("button", { name: "Add a filter" }));
+  const offered = await optionsOf(
+    filter.getByRole("combobox", { name: "Column" }),
+  );
+  expect(offered).toContain("Registered");
+  expect(offered.join("|")).not.toMatch(/APOonline/);
+  await page.keyboard.press("Escape");
+  await closePanel(page);
+  await expect(row(page, name)).toBeVisible();
+
+  if (!isPhone(page)) {
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      click(control(main(page), "Download CSV")),
+    ]);
+    const csv = await readFile(await download.path(), "utf8");
+    expect(csv).toContain("Registered");
+    expect(csv).not.toMatch(/APOonline|2011/);
+  }
+
+  await page.goto("/reports/member-details");
+  await expect(
+    main(page).getByRole("heading", { level: 1 }).first(),
+  ).toBeVisible();
+  await expect(main(page)).toContainText("Registered");
+  await expect(main(page)).not.toContainText("APOonline");
+});
+
+test("Confirm an officer who had the APOonline sign-in column just loses it, keeping the other columns' order and widths", async ({
+  page,
+}) => {
+  test.skip(isPhone(page), RESIZE_ONLY);
+  const t = tag();
+  const officer = await officerWith("manage-the-roster");
+  const { lastThere } = await imported(t);
+  await giveColumns(officer.id, ["email", "status"]);
+  await signInAndOpen(page, officer, t);
+  const saved = nextSave(page);
+  await dragEdge(page, "Status", 60);
+  await saved;
+  await giveColumns(officer.id, ["email", lastThere, "status"]);
+  await openTable(page, t);
+  const known = ["Name", "Email", "Status"];
+  expect(
+    (await headers(page)).filter((h) => known.includes(h) || /APO/.test(h)),
+  ).toEqual(known);
+  await near(header(page, "Status"), STATUS_WIDTH + 60);
+});
+
+test("Confirm a saved filter on the APOonline sign-in date matches nobody and says Removed field until that row is taken off", async ({
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await officerWith("manage-the-roster");
+  const { name, lastThere } = await imported(t);
+  const saved = `Old ${t}`;
+  await query(
+    "insert into saved_filters (member_id, name, filter) values ($1, $2, $3)",
+    [
+      officer.id,
+      saved,
+      JSON.stringify({
+        status: [],
+        position: [],
+        pnmClass: [],
+        signedIn: "",
+        bounces: false,
+        twoStepOff: false,
+        rows: [{ column: lastThere, condition: "after", value: "2000-01-01" }],
+      }),
+    ],
+  );
+  await signInAndOpen(page, officer, t);
+  await expect(row(page, name)).toBeVisible();
+  let panel = await openPanel(page, "Filter");
+  await pick(panel.getByRole("combobox", { name: "Saved filters" }), saved);
+  await expect(panel).toContainText("Removed field");
+  await closePanel(page);
+  await expect(row(page, name)).toHaveCount(0);
+  await expect(page.getByText("No members found.")).toBeVisible();
+  const chip = page.getByRole("button", { name: /Removed field.*, remove$/ });
+  await expect(chip).toBeVisible();
+  await shot(page, testInfo, "removed-field-filter");
+
+  await click(chip);
+  await expect(row(page, name)).toBeVisible();
+  panel = await openPanel(page, "Filter");
+  await expect(panel).not.toContainText("Removed field");
 });
