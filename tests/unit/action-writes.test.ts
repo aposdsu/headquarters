@@ -32,8 +32,8 @@ const COLUMNS = {
 const STARTS_A_TERM = ["terms.change-dates", "terms.create", "terms.update"];
 
 // Accepting an invitation as an admin: a system admin decided that when they
-// invited them, and the invited person already counts as able to change
-// permissions, so joining changes nobody's way to.
+// invited them, and the person joining can't change permissions yet, so the
+// check would refuse it.
 const DECIDED_BEFORE = ["members.accept-invitation"];
 
 // Reading every action's source takes a while on a busy computer.

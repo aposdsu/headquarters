@@ -344,12 +344,12 @@ function problemsOf(
         // With the two keys wrong, no maker is named: nobody gets push.
         const who =
           makers.length > 0
-            ? `${makers.map((m) => PUSH_BROWSERS[m.maker] ?? m.maker).join(", ")} get`
-            : "Nobody gets";
+            ? `${makers.map((m) => PUSH_BROWSERS[m.maker] ?? m.maker).join(", ")} get no push.`
+            : "Nobody gets push.";
         return {
           name: "Push notifications not working",
           href: "#push",
-          says: `${who} no push. Email and the bell still work. The steps are below.`,
+          says: `${who} Email and the bell still work. The steps are below.`,
           danger: true,
           harm: HARM.push,
         };
