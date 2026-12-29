@@ -2508,7 +2508,7 @@ test("Confirm Bigs and Littles are read only without Edit the family tree, and a
 
 // --- Members with no email --------------------------------------------------
 
-test("Confirm officers who can add an email are told how many members have none, and Show turns on the No email filter", async ({
+test("Confirm a member with no email reads No email once in their row, nothing above the table repeats it, and the No email filter finds them for officers who can add one", async ({
   context,
   page,
 }, testInfo) => {
@@ -2519,39 +2519,118 @@ test("Confirm officers who can add an email are told how many members have none,
   await makeMember({ lastName: `None${t}`, email: null });
   const [H, N] = [full(`Has${t}`), full(`None${t}`)];
   await signInAndOpen(page, officer, t);
-  // Other tests' members count too, so only the words are fixed.
-  const told = page.getByText(
-    /^\d+ members? (has|have) no email and can't sign in\./,
-  );
-  await expect(told).toBeVisible();
-  for (const column of ["Email", "Last signed in"]) {
-    await expect(await cell(page, N, column), column).toHaveText("No email");
-  }
-  await shot(page, testInfo, "no-email-flash");
+  await expect(await cell(page, N, "Email")).toHaveText("No email");
+  const last = await cell(page, N, "Last signed in");
+  await expect(last).toHaveText("—");
+  await expect(last).toHaveAccessibleName("Empty");
 
-  await click(control(page, "Show members with no email"));
+  // Nothing above the table repeats it, with the filter off or on.
+  const nothingAbove = async () => {
+    await expect(page.getByText(/no email and can't sign in/)).toHaveCount(0);
+    await expect(control(page, "Show members with no email")).toHaveCount(0);
+    await expect(
+      page.getByText("Adding an email sends their invitation."),
+    ).toHaveCount(0);
+  };
+  await nothingAbove();
+  await shot(page, testInfo, "no-email-row");
+
+  const panel = await openPanel(page, "Filter");
+  await click(panel.getByRole("checkbox", { name: "No email" }));
+  await closePanel(page);
   await expect(
     page.getByRole("button", { name: "No email, remove" }),
   ).toBeVisible();
   await expect(row(page, N)).toBeVisible();
   await expect(row(page, H)).toHaveCount(0);
-  await expect(
-    page.getByText("Adding an email sends their invitation."),
-  ).toBeVisible();
-  await expect(told).toHaveCount(0);
+  await nothingAbove();
 
   await click(page.getByRole("button", { name: "No email, remove" }));
   await expect(row(page, H)).toBeVisible();
-  const panel = await openPanel(page, "Filter");
-  await click(panel.getByRole("checkbox", { name: "No email" }));
-  await closePanel(page);
-  await expect(row(page, H)).toHaveCount(0);
-  await expect(row(page, N)).toBeVisible();
 
   await context.clearCookies();
   await signInAndOpen(page, statusOnly, t);
   await expect(row(page, N)).toBeVisible();
-  await expect(page.getByText(/no email and can't sign in/)).toHaveCount(0);
+  await nothingAbove();
+  const theirs = await openPanel(page, "Filter");
+  await expect(theirs.getByRole("checkbox", { name: "No email" })).toHaveCount(
+    0,
+  );
+});
+
+// --- The count and the search row -------------------------------------------
+
+test("Confirm the box above the table says how many members only while a search or filter is on, and on phones its header row is gone otherwise", async ({
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await officerWith("manage-the-roster");
+  await makeMember({ lastName: `One${t}` });
+  await makeMember({ lastName: `Two${t}`, email: null });
+  await signInAndOpen(page, officer);
+  const count = main(page).getByRole("heading", { name: /^\d+ members?$/ });
+  // How far down the box the table starts: nothing but the border when the
+  // box has no header row.
+  const above = async () => {
+    const box = main(page).getByRole("region", {
+      name: "Members",
+      exact: true,
+    });
+    return (await grid(page).boundingBox())!.y - (await box.boundingBox())!.y;
+  };
+  const uncounted = async () => {
+    await expect(count).toHaveCount(0);
+    if (isPhone(page)) await expect.poll(above).toBeLessThanOrEqual(2);
+  };
+  await uncounted();
+  await shot(page, testInfo, "members-uncounted");
+
+  await searchField(page).fill(t);
+  await expect(count).toHaveText("2 members");
+  await searchField(page).fill(full(`One${t}`));
+  await expect(count).toHaveText("1 member");
+  await shot(page, testInfo, "members-counted");
+  await searchField(page).fill("");
+  await uncounted();
+
+  // A filter with no search counts too.
+  const panel = await openPanel(page, "Filter");
+  await click(panel.getByRole("checkbox", { name: "No email" }));
+  await closePanel(page);
+  await expect(count).toBeVisible();
+  await click(page.getByRole("button", { name: "No email, remove" }));
+  await uncounted();
+});
+
+test("Confirm the search field stops at 640px on a wide window, with Filter and Columns right after it in the same row", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own width");
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const officer = await officerWith("manage-the-roster");
+  await signInAndOpen(page, officer);
+
+  const field = (await searchField(page).boundingBox())!;
+  expect(field.width, "the field's width").toBeLessThanOrEqual(640.5);
+  // It still takes the room it's allowed.
+  expect(field.width, "the field's width").toBeGreaterThan(600);
+
+  let end = field.x + field.width;
+  for (const name of ["Filter", "Columns"]) {
+    const button = (await main(page)
+      .getByRole("button", { name: new RegExp(`^${name}`) })
+      .boundingBox())!;
+    expect(
+      Math.abs(button.y + button.height / 2 - (field.y + field.height / 2)),
+      `${name} is in the field's row`,
+    ).toBeLessThanOrEqual(2);
+    expect(button.x - end, `the space before ${name}`).toBeGreaterThanOrEqual(
+      0,
+    );
+    expect(button.x - end, `the space before ${name}`).toBeLessThanOrEqual(16);
+    end = button.x + button.width;
+  }
+  await shot(page, testInfo, "members-search-row");
 });
 
 // --- The dates from APOonline -----------------------------------------------
