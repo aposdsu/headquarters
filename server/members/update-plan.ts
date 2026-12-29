@@ -111,10 +111,10 @@ const TREE_HEADINGS = ["family", "bigs", "littles"];
 
 function leftOutReason(column: Column | undefined, heading: string): string {
   if (heading === "name") return NAMES;
-  if (column) return LEFT_OUT[column.id] ?? "The app keeps this itself.";
+  if (column) return LEFT_OUT[column.id] ?? "The app keeps these itself.";
   return TREE_HEADINGS.includes(heading)
     ? FAMILY_TREE
-    : "The app doesn't have this column.";
+    : "Not one of the app's columns.";
 }
 
 /** "A, B or C". */
@@ -297,7 +297,7 @@ export async function planMemberUpdate(
         ? { value: option.value, shown: option.label }
         : bad(
             "Bad status",
-            `“${cell}” isn't a status in HQ. Use ${either(column.options!.map((o) => o.label))}.`,
+            `“${cell}” isn't a status in the app. Use ${either(column.options!.map((o) => o.label))}.`,
           );
     }
     const field = column.fieldId ? fields.get(column.fieldId) : undefined;

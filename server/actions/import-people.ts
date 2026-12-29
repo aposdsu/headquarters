@@ -218,7 +218,7 @@ const isInHq = (same: SameName | null) =>
 
 const SAME_NAME: Record<SameName, string> = {
   "in-hq":
-    "Same name as someone already in the app. Check they aren't the same person.",
+    "Same name as someone who already has a profile. Check they aren't the same person.",
   deleted:
     "Same name as someone whose account was deleted. Check they aren't the same person.",
   "in-file": "Same name as another row. Check they aren't the same person.",
@@ -581,7 +581,7 @@ export const importPeople = defineAction({
     if (changed) {
       throw new InvalidInput(
         "changed",
-        "The members in the app changed since the preview. Nothing was imported.",
+        "The members changed since the preview. Nothing was imported.",
       );
     }
     const people = rows.flatMap((row, i) =>
@@ -808,7 +808,7 @@ export const importPeople = defineAction({
           recordId: input.id,
           recordName: [
             `${result.imported} ${result.imported === 1 ? "person" : "people"}`,
-            ...(result.updated ? [`${result.updated} already in the app`] : []),
+            ...(result.updated ? [`${result.updated} already added`] : []),
           ].join(", "),
         },
 });

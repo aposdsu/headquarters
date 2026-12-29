@@ -1,5 +1,6 @@
 "use client";
 
+import { useShell } from "@/app/(app)/_shell/nav";
 import { Check, ChevronDown, Eye } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
@@ -122,6 +123,7 @@ function OpenEditProfileForm({
   names: Record<(typeof NAMES)[number], string>;
   fields: EditField[];
 }) {
+  const { appName } = useShell();
   const router = useRouter();
   const byKey = new Map(fields.map((f) => [f.key, f]));
   const [names, setNames] = useState(savedNames);
@@ -441,7 +443,7 @@ function OpenEditProfileForm({
         {nameField("lastName", "Last name", "family-name")}
         {nameField("preferredFirstName", "Preferred first name", "nickname", {
           optional: true,
-          hint: "Shown everywhere in the app.",
+          hint: `Shown everywhere in ${appName}.`,
         })}
 
         {field(

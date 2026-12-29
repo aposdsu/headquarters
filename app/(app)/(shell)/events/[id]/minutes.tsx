@@ -548,7 +548,7 @@ export function LinkMinutesDialog({
                   icon={Check}
                   tone="success"
                   title="Anyone can open it"
-                  detail={passed.turnedOn ? "Turned on by HQ." : undefined}
+                  detail={passed.turnedOn ? "Turned on by the app." : undefined}
                 />
               </div>
               <div className={cn("text-fg-muted", TYPE.small)}>
