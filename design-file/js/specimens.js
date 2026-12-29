@@ -147,7 +147,7 @@ window.SPEC = (function () {
     if (ph) return grid([cell('Phone: values only; tapping a row opens its sheet', U.box({ body: t }), 360), cell('The row’s sheet: its fields stacked, its own Save', sheet, 360)]);
     var head = d ? '<h2 class="t-section">2 unsaved changes</h2>' : '<h2 class="t-section">615 members</h2><span class="t-small muted" style="margin-left:auto">2 unsaved changes</span>';
     return grid([cell(d ? 'Default, changed (not saved), wrong, focus. Saving in the box header' : 'Tablet: the header only counts changes; saving is in the sticky bar', U.box({ head: head, aside: d ? U.btn('Discard', { size: 'md' }) + U.btn('Save changes', { v: 'primary', size: 'md' }) : '', body: t }), 620),
-      cell('When some rows fail', U.flash('danger', '1 row wasn’t saved. Everything else was.', '<a href="#">Grace Liu: enter an email address, like name@example.com.</a>'), 460),
+      cell('When some rows fail', U.flash('danger', '1 row wasn’t saved. Everything else was.', '<a href="#">Grace Liu: Enter an email address, like name@example.com.</a>'), 460),
       d ? '' : cell('Tablet: the sticky bar while there are changes', bar, 420)]);
   };
 

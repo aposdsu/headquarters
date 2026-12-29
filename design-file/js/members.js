@@ -477,7 +477,7 @@
       if (!p && rows.length) aside = U.btn('Download CSV', { icon: 'download', size: d ? 'sm' : 'md', act: 'toast:Downloaded members-2027-03-15.csv.' }) + U.btn('Edit table', { icon: 'pencil', size: d ? 'sm' : 'md', act: 'rsm:members:edit=1|sel=|selAll=false' });
     }
     var box = '<section class="box ot-box' + (nSel ? ' ot-sel' : '') + '"><div class="box-h"' + (nSel ? ' style="padding:0"' : '') + '>' + headH + (aside ? '<div class="aside">' + aside + '</div>' : '') + '</div>' + body + '</section>';
-    var flash = st.failed === true || st.failed === 'true' ? (!p ? U.flash('danger', '1 row wasn’t saved. Everything else was.', '<a href="#" data-act="rsm:members:failed=fixed">Grace Liu: enter an email address, like name@example.com.</a>') + '<div style="height:16px"></div>' : '') : '';
+    var flash = st.failed === true || st.failed === 'true' ? (!p ? U.flash('danger', '1 row wasn’t saved. Everything else was.', '<a href="#" data-act="rsm:members:failed=fixed">Grace Liu: Enter an email address, like name@example.com.</a>') + '<div style="height:16px"></div>' : '') : '';
     var pager = !rows.length ? '' : !p ? (flagged && nRows <= 25 ? '' : U.pager({ total: flagged ? nRows : OT_TOTAL })) : flagged ? '' : U.showMore({ shown: st.more ? Math.max(100, shownRows.length) : Math.min(50, OT_TOTAL), total: OT_TOTAL, act: 'rs:members:more:true' }); // rule B of How a list loads more
     // Members with no email can't sign in (Kingsley, 2026-12-17): a flash while any has none, linking to the No email filter.
     var nNo = OT === BASE.table ? 9 : OT.filter(function (r) { return !val(r, 'email'); }).length, noFlash = '';

@@ -88,7 +88,7 @@
     var inner;
     switch (s) {
       case 'ask': case 'checking':
-        inner = U.mark(48) + '<h1>Check in to ' + EVENT + '</h1><p class="ci-line">HQ checks that you’re at the event. It uses your location once and doesn’t keep it.</p><div class="ci-act">' + U.btn('Share my location', { v: 'primary', full: true, size: 'lg', act: 'rs:checkin-page:state:ok', loading: s === 'checking', loadingText: 'Checking…' }) + '</div>'; break;
+        inner = U.mark(48) + '<h1>Check in to ' + EVENT + '</h1><p class="ci-line">The app checks that you’re at the event. It uses your location once and doesn’t keep it.</p><div class="ci-act">' + U.btn('Share my location', { v: 'primary', full: true, size: 'lg', act: 'rs:checkin-page:state:ok', loading: s === 'checking', loadingText: 'Checking…' }) + '</div>'; break;
       case 'ok': inner = result('circle-check', 'ok', 'You’re checked in', EVENT + ', 1:58 PM', back); break;
       case 'already': inner = result('circle-check', 'ok', 'You’re already checked in', 'You checked in at 1:58 PM.', back); break;
       case 'walkin': inner = result('circle-check', 'ok', 'You’re checked in', 'You weren’t signed up, so HQ added you to the list.', back); break;
