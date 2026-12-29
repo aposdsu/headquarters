@@ -615,6 +615,76 @@ describe("What a report keeps", () => {
     expect(texts(await w.rowOf(id))).toEqual(["First time", "Second time"]);
   });
 
+  it("Confirm what the reporter's screen showed is sent to the service, and the saved report holds that wording and not a later edit", async () => {
+    const w = await world();
+    const { ana, ben, chatId, messageId } = await w.pair();
+    const at = now().getTime();
+    const firstEdit = at + MINUTE;
+    const history = ["Seen wording", "Edited after the screen showed it"];
+    // The stand-in doesn't edit, so this service answers as the real one does
+    // for what the request says the screen showed.
+    w.answer((path) => {
+      if (!path.endsWith("/report")) return undefined;
+      const { seenEdits } = JSON.parse(w.calls.at(-1)!.body);
+      const sawLater = seenEdits?.[messageId] === undefined || seenEdits[messageId] >= firstEdit + MINUTE;
+      return Response.json({
+        found: true,
+        messages: [
+          {
+            id: messageId,
+            from: ben.id,
+            at,
+            text: sawLater ? history[1] : history[0],
+            earlier: sawLater ? [{ text: history[0], until: firstEdit + MINUTE }] : [],
+            gone: null,
+            eventId: null,
+            poll: null,
+            files: [],
+          },
+        ],
+      });
+    });
+
+    w.pass();
+    const result = await reportMessage(w.db, ana.actor, {
+      id: randomUUID(),
+      chatId,
+      messageId,
+      reason: "spam",
+      seenEdits: { [messageId]: null },
+    } as never);
+    if (!result.ok) throw new Error(JSON.stringify(result));
+    const id = (result.data as { id: string }).id;
+
+    const sent = JSON.parse(
+      w.calls.find((c) => c.path === `/v1/chats/${chatId}/report`)!.body,
+    );
+    expect(sent.seenEdits).toEqual({ [messageId]: null });
+    expect(texts(await w.rowOf(id))).toEqual(["Seen wording"]);
+    expect(JSON.stringify((await w.rowOf(id))!.messages)).not.toContain(
+      "Edited after the screen showed it",
+    );
+  });
+
+  it("Confirm a report with more than 11 seen messages is refused", async () => {
+    const w = await world();
+    const { ana, chatId, messageId } = await w.pair();
+    const seenEdits = Object.fromEntries(
+      Array.from({ length: 12 }, () => [randomUUID(), null]),
+    );
+
+    const result = await reportMessage(w.db, ana.actor, {
+      id: randomUUID(),
+      chatId,
+      messageId,
+      reason: "spam",
+      seenEdits,
+    } as never);
+
+    expect(result.ok).toBe(false);
+    expect(await w.reports()).toEqual([]);
+  });
+
   it("Confirm a report keeps a deleted or removed message's text and an edited one's earlier wording, as the service gives them", async () => {
     const w = await world();
     const { ana, ben, chatId, messageId } = await w.pair();
