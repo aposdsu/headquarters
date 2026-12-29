@@ -39,6 +39,9 @@ export const acceptInvitation = defineAction({
       .min(MIN_PASSWORD_LENGTH, "Use at least 8 characters.")
       .max(MAX_PASSWORD_LENGTH, TOO_LONG),
   }),
+  // A system admin who invited them as an admin decided it then, and
+  // they counted as able to change permissions from that moment.
+  permissionGiversCheck: false,
   permission: "any-member",
   run: async ({ tx, actor, input }) => {
     if (!(await invitationsOpen(tx))) throw new NotFound("That invitation");

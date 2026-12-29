@@ -73,7 +73,7 @@ type Before = {
   menuPageGroups: Record<string, unknown>;
   signedInPaths: Record<string, boolean>;
 };
-const before: Before = JSON.parse(
+const savedBefore: Before = JSON.parse(
   readFileSync(
     join(root, "tests/acceptance/fixtures/app-lists-before.json"),
     "utf8",
@@ -98,16 +98,26 @@ const SETTINGS = {
 const NO_SETTINGS = { order: [], hidden: [], links: [] };
 // JSON drops undefined fields, as the saved lists did.
 const plain = (x: unknown) => JSON.parse(JSON.stringify(x));
-// Pages added since the lists moved are pinned by their own tests.
+// Pages added since the lists moved are pinned by their own tests. System and
+// Feature switches left the members' and admins' menu: DESIGN.md gives them to
+// the system admin's own menu (SYSTEM_MENU), so they are left out of the
+// comparison with the old menu.
 const ADDED_PAGES = ["/messages", "/message-reports"];
+const MOVED_TO_SYSTEM_MENU = ["/system", "/system/feature-switches"];
 const asBefore = (x: unknown) =>
   JSON.parse(
     JSON.stringify(x, (_key, value) =>
       Array.isArray(value)
-        ? value.filter((entry) => !ADDED_PAGES.includes(entry?.href))
+        ? value.filter(
+            (entry) =>
+              !ADDED_PAGES.includes(entry?.href) &&
+              !MOVED_TO_SYSTEM_MENU.includes(entry?.href),
+          )
         : value,
     ),
   );
+// The saved menu is compared with the same two pages left out.
+const before: Before = asBefore(savedBefore);
 
 describe("Feature switches are the same list as before", () => {
   it("Confirm the feature switches are the same switches with the same fields, whatever their order", async () => {

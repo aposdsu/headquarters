@@ -2,8 +2,8 @@
 // open. Every save goes through within15s (lib/utils.ts), which tells the page
 // here, so no form has to recognise that answer itself.
 
-/** What was refused: a file, a copy to the clipboard, or anything else. */
-export type Refused = "download" | "copy" | "save";
+/** What was refused: a file, a copy to the clipboard, a code, or anything else. */
+export type Refused = "download" | "copy" | "check" | "save";
 
 type Listener = {
   /** A request was refused because nobody is signed in. */

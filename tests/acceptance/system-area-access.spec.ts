@@ -73,7 +73,7 @@ test("Confirm the Permissions page offers no System page access or Change featur
   await expect(page.getByText(/Who else can/i)).toHaveCount(0);
 });
 
-test("Confirm the system admin's menu lists System, Feature switches, Admins, System admins, Settings, then Help and the person's own name, never System admin in place of it, and on a phone the tabs are System, Feature switches and Settings", async ({
+test("Confirm the system admin's menu lists System, Feature switches, Admins, System admins, Settings, then Help and the person's own name (the account button on a desktop, Your account on a phone), never System admin in place of it, and on a phone the tabs are System, Feature switches and Settings", async ({
   page,
   shared,
 }, testInfo) => {
@@ -82,8 +82,15 @@ test("Confirm the system admin's menu lists System, Feature switches, Admins, Sy
     const phone = isPhone(page);
     if (phone) {
       const tabs = page.getByRole("navigation", { name: "Main pages" });
+      // Under 30rem the tab labels are hidden and the links are named by aria-label.
       expect(
-        (await tabs.getByRole("link").allInnerTexts()).map((t) => t.trim()),
+        await tabs
+          .getByRole("link")
+          .evaluateAll((links) =>
+            links.map(
+              (a) => a.getAttribute("aria-label") ?? a.textContent?.trim(),
+            ),
+          ),
       ).toEqual(["System", "Feature switches", "Settings"]);
       await click(page.getByRole("button", { name: "Open menu" }));
     }
@@ -97,7 +104,11 @@ test("Confirm the system admin's menu lists System, Feature switches, Admins, Sy
       link("System admins"),
       link("Settings"),
       link("Help"),
-      [`${me.firstName} ${me.lastName}`, "link"],
+      // The desktop's account button holds the person's name; the phone's
+      // drawer ends with Your account, since the name is on the avatar there.
+      phone
+        ? link("Your account")
+        : [`${me.firstName} ${me.lastName}`, "button"],
     ]);
     await expect(scope.getByText("System admin", { exact: true })).toHaveCount(
       0,

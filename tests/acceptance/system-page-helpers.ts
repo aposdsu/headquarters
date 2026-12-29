@@ -42,7 +42,7 @@ export async function addSentEmails(n: number) {
 export async function addStoredFiles(rows: number, size: number) {
   await getDb().$client.query(
     `insert into stored_files (key, bucket, kind, size, content_type, confirmed_at, belongs_to_type, belongs_to_id)
-     select 'e2e-system-page-' || gen_random_uuid(), 'hq-e2e-private', 'e2e', $2::int, 'image/png', now(), 'e2e', 'e2e'
+     select 'e2e-system-page-' || gen_random_uuid(), 'hq-e2e-private', 'e2e', $2::bigint, 'image/png', now(), 'e2e', 'e2e'
      from generate_series(1, $1::int)`,
     [rows, size],
   );

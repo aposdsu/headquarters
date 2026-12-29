@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { offURL } from "../support/ports";
@@ -15,15 +16,18 @@ import {
 // Get started and Admins while Invitations and Roles and grants aren't on for
 // everyone, which is every feature off here (the second server). An invitation
 // couldn't be accepted yet, so the invite step points at Feature switches and
-// Admins offers no way to make an admin. With both on, the same pages are in
-// system-page.alone.spec.ts and system-admins.alone.spec.ts. They change the
-// chapter's admins and name, so they run apart from all other specs.
+// Admins offers no way to make an admin, but still lists the admins it has. With
+// both on, the same pages are in system-page.alone.spec.ts and
+// system-admins.alone.spec.ts. One switch off alone can't be shown here, since
+// both servers force every switch to one state: system-get-started.test.ts
+// checks which are missing. They change the chapter's admins and name, so they
+// run apart from all other specs.
 
 test.use({ baseURL: offURL });
 
 const FIRST_LINE = "Admins need Invitations and Roles and grants turned on.";
 const SECOND_LINE =
-  "Until both are on for everyone, an invitation can't be accepted and admins aren't listed here.";
+  "Until both are on for everyone, nobody can be invited or made an admin.";
 
 const getStarted = (page: Page) =>
   page.locator("section").filter({
@@ -117,13 +121,16 @@ test("Confirm Admins in a new copy with features off shows the info flash with O
   );
 });
 
-test("Confirm Admins with an admin already shows the same flash and no Add an admin while features are off", async ({
+test("Confirm Admins with an admin already lists that admin and shows the same flash and no Add an admin while features are off, and the row's menu has no Remove admin role", async ({
   page,
   shared,
 }) => {
   void shared;
   test.setTimeout(60_000);
-  const member = await makeMember({ lastName: "NeedsFeatures", signIn: true });
+  const member = await makeMember({
+    lastName: `NeedsFeatures${randomUUID().slice(0, 6)}`,
+    signIn: true,
+  });
   await withoutAdmins(() =>
     asSystemAdmin(page, async () => {
       await getDb().$client.query(
@@ -140,6 +147,18 @@ test("Confirm Admins with an admin already shows the same flash and no Add an ad
           .or(main.getByRole("button", { name: "Open feature switches" })),
       ).toBeVisible();
       await expectNoWayToAddAnAdmin(page);
+
+      const row = main
+        .getByRole("listitem")
+        .filter({ hasText: member.lastName });
+      await expect(row).toBeVisible();
+      await expect(row).toContainText(/Admin since \w{3} \d{1,2}, \d{4}/);
+      await click(row.getByRole("button", { name: /^More for / }));
+      const menu = page.locator('[role="menu"][data-state="open"]');
+      await expect(menu).toBeVisible();
+      await expect(
+        menu.getByRole("menuitem", { name: "Remove admin role…" }),
+      ).toHaveCount(0);
     }),
   );
 });

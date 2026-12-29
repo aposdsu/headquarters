@@ -6,6 +6,7 @@ import { formatChapterTime } from "@/server/chapter-time";
 import { nextTryAt, sinceWhen } from "@/server/google/stopped-words";
 import type { readFailedJobs, SystemPage } from "@/server/system-page";
 import { PUSH_BROWSERS } from "./broken";
+import { cloudflareDayStarts } from "./limits";
 import { count } from "./system-box";
 
 // Problems, right under the title: each named by what's wrong, then who it
@@ -78,9 +79,7 @@ const ACCOUNT = {
   files: "Files account",
 } as const;
 
-// What a stopped account holds up, for its sentence. Placeholder copy for the
-// calendar and files accounts, not yet worded by the designer; the sending
-// account's is the design's.
+// What a stopped account holds up, for its sentence.
 function heldUp(
   account: keyof typeof ACCOUNT,
   since: string | null,
@@ -96,7 +95,9 @@ function heldUp(
   if (account === "calendar") {
     return `No calendar change has gone out${from}.${after} The steps are below.`;
   }
-  return `Uploads to shared files are off${from}. The steps are below.`;
+  return since
+    ? `Uploads to shared files have been off since ${since}. The steps are below.`
+    : "Uploads to shared files are off. The steps are below.";
 }
 
 /** Every problem the reading holds, worst first. */
@@ -125,10 +126,7 @@ function problemsOf(
     says: `${service} didn't answer. The rest of this page still works.`,
     harm: HARM.unreadable,
   });
-  const google_ = (
-    account: keyof typeof ACCOUNT,
-    what: string,
-  ): Problem => ({
+  const google_ = (account: keyof typeof ACCOUNT, what: string): Problem => ({
     name: `${ACCOUNT[account]} ${what}`,
     href: `#google-${account}`,
     says: heldUp(account, stoppedSince(account), waitingFor(account)),
@@ -139,17 +137,16 @@ function problemsOf(
   const list = reading.needsLook.map(({ kind }): Problem => {
     switch (kind) {
       case "time-zone-unreadable":
-        // Placeholder copy, not yet worded by the designer.
         return {
           name: "Couldn't read the chapter's time zone",
-          says: "Times on this page are in UTC until it can be read.",
+          says: "The app's database didn't answer, so times on this page are in UTC. The rest of this page still works.",
           harm: HARM.unreadable,
         };
       case "compute-runs-out": {
-        const reached = database.read && database.hours.status === "limit-reached";
+        const reached =
+          database.read && database.hours.status === "limit-reached";
         const until = database.read ? day(database.hours.resetsAt) : "the 1st";
         return {
-          // Placeholder copy for one already used up, not yet worded by the designer.
           name: reached
             ? `Database hours used up until ${until}`
             : database.read && database.hours.runsOutAt
@@ -168,7 +165,6 @@ function problemsOf(
       case "transfer-used-up": {
         const until = database.read ? day(database.hours.resetsAt) : "the 1st";
         const reached = kind === "transfer-used-up";
-        // Placeholder copy for one already used up, not yet worded by the designer.
         return {
           name: reached
             ? `Data transfer used up until ${until}`
@@ -185,10 +181,16 @@ function problemsOf(
         };
       }
       case "database-unreadable":
-        return couldntRead("Couldn't read database hours", "#database-hours", "Neon");
+        return couldntRead(
+          "Couldn't read database hours",
+          "#database-hours",
+          "Neon",
+        );
       case "emails-held": {
         const at =
-          emails.read && emails.held && nextTryAt(emails.held.nextTry, timeZone);
+          emails.read &&
+          emails.held &&
+          nextTryAt(emails.held.nextTry, timeZone);
         const waiting = waitingFor("sending");
         const project = emails.read && emails.held?.kind === "project";
         return {
@@ -202,11 +204,10 @@ function problemsOf(
       }
       case "emails-run-out":
         if (emails.read && emails.status === "limit-reached") {
-          // Placeholder copy, not yet worded by the designer.
           return {
             name: "Emails are near Gmail's limit",
             href: "#emails",
-            says: "Gmail can stop taking email at any time. Emails it doesn't take wait, and go out later by themselves. Hold any group email until tomorrow.",
+            says: "Gmail can stop taking email at any time. Any it refuses wait, and go out later by themselves. Hold any group email until tomorrow.",
             harm: HARM.email,
           };
         }
@@ -226,7 +227,6 @@ function problemsOf(
         const resets = jobs.read
           ? formatChapterTime(jobs.resetsAt, timeZone, "h:mm a")
           : null;
-        // Placeholder copy, not yet worded by the designer.
         return {
           name: reached
             ? `Jobs used up until ${resets}`
@@ -234,7 +234,9 @@ function problemsOf(
               ? `Jobs run out around ${hour(jobs.runsOutAt)}`
               : "Jobs run out",
           href: "#jobs",
-          says: "Past the limit, reminders and other timed work can run late. They go out by themselves once it resets.",
+          says: reached
+            ? "Reminders and other timed work can run late until then. They go out by themselves once it resets."
+            : `Past the limit, reminders and other timed work can run late. They go out by themselves once it resets${resets ? ` at ${resets}` : ""}.`,
           harm: HARM.email,
         };
       }
@@ -262,13 +264,16 @@ function problemsOf(
           harm: HARM.storage,
         };
       case "storage-unreadable":
-        return couldntRead("Couldn't read file storage", "#storage", "Cloudflare");
+        return couldntRead(
+          "Couldn't read file storage",
+          "#storage",
+          "Cloudflare",
+        );
       case "google-not-working":
-        // Placeholder copy, not yet worded by the designer.
         return {
           name: "Google accounts not working",
           href: "#google-accounts",
-          says: "Google refuses the app's own sign-in details, so no email, calendar change or upload goes out. The steps are below.",
+          says: "Google refuses the app's own sign-in details. Email and calendar changes wait, and go out by themselves once it's fixed. Uploads to shared files are off until then. The steps are below.",
           danger: true,
           harm: HARM.google,
         };
@@ -292,14 +297,15 @@ function problemsOf(
         return google_("files", "not set up");
       case "sending-cant-send":
         return google_("sending", "needs a permission");
-      case "calendar-paused":
-        // Placeholder copy, not yet worded by the designer.
+      case "calendar-paused": {
+        const waiting = waitingFor("calendar");
         return {
           name: "Calendar changes paused",
           href: "#google-calendar",
-          says: "Google takes no more calendar changes for now. The app tries again by itself. There's nothing to do.",
+          says: `Google's limit for calendar changes is reached. ${waiting ? `${waitingAnd(waiting)}the app` : "The app"} tries again by itself. There's nothing to do.`,
           harm: HARM.email,
         };
+      }
       case "google-unreadable":
         return couldntRead(
           "Couldn't read the app's Google accounts",
@@ -315,18 +321,16 @@ function problemsOf(
           harm: HARM.backup,
         };
       case "backups-unreadable":
-        // Placeholder copy, not yet worded by the designer.
         return {
           name: "Couldn't read the last backup",
           says: "The app's database didn't answer. The rest of this page still works.",
           harm: HARM.unreadable,
         };
       case "messages-near-limit":
-        // Placeholder copy, not yet worded by the designer.
         return {
           name: "Messages is at or near a free limit",
           href: "#messages",
-          says: "At the limit, private messages stop for everyone until the next day.",
+          says: `At the limit, messages stop for everyone until ${cloudflareDayStarts(timeZone)}, when Cloudflare's day starts again. The rest of the app keeps working.`,
           harm: HARM.messages,
         };
       case "messages-unreadable":
@@ -337,27 +341,26 @@ function problemsOf(
         );
       case "push-refused": {
         const makers = push.read && !push.keysWrong ? push.refused : [];
+        // With the two keys wrong, no maker is named: nobody gets push.
         const who =
           makers.length > 0
-            ? makers.map((m) => PUSH_BROWSERS[m.maker] ?? m.maker).join(", ")
-            : // Placeholder copy, not yet worded by the designer.
-              "No device";
+            ? `${makers.map((m) => PUSH_BROWSERS[m.maker] ?? m.maker).join(", ")} get`
+            : "Nobody gets";
         return {
           name: "Push notifications not working",
           href: "#push",
-          says: `${who} get${makers.length > 0 ? "" : "s"} no push. Email and the bell still work. The steps are below.`,
+          says: `${who} no push. Email and the bell still work. The steps are below.`,
           danger: true,
           harm: HARM.push,
         };
       }
       case "push-other-key":
-        // Placeholder copy for the sentence, not yet worded by the designer.
         return {
           name: push.read
             ? `Push is off on ${plural(push.otherKey, "device")} since its key changed`
             : "Push is off on some devices since its key changed",
           href: "#push",
-          says: "They turned push on with another key. The steps are below.",
+          says: "They turned push on with another key, so they get no push. Email and the bell still work. The steps are below.",
           danger: push.read && push.devices === 0,
           harm: HARM.push,
         };
@@ -388,14 +391,13 @@ function problemsOf(
       ),
     );
   } else if (failed.total > 0) {
-    // Placeholder copy for the sentence, not yet worded by the designer.
     list.push({
       name:
         failed.total === 1
           ? "1 job keeps failing"
           : `${count(failed.total)} jobs keep failing`,
       href: "#failed-jobs",
-      says: "The app tries each one again every morning. There's nothing to do unless it keeps failing.",
+      says: "The app tries each one again every morning. Their last errors are below, in case one needs fixing.",
       harm: HARM.failing,
     });
   }
@@ -449,7 +451,10 @@ export async function Problems({
   if (problems.length === 0) {
     return (
       <div className="flex items-start gap-2">
-        <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-success-fg" />
+        <CircleCheck
+          aria-hidden
+          className="mt-0.5 size-4 shrink-0 text-success-fg"
+        />
         <div>
           <p className="font-semibold">No problems found</p>
           <p className={cn("text-fg-muted", TYPE.small)}>
