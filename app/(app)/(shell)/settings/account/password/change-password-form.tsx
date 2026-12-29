@@ -104,7 +104,6 @@ function OpenChangePasswordForm({
         router.push(BACK);
         router.refresh();
       } else {
-        // Placeholder copy, not yet worded by the designer.
         setFailed("Couldn't set your password. Try again.");
       }
       return;
@@ -137,8 +136,7 @@ function OpenChangePasswordForm({
         ? answer.code === TOO_MANY_TODAY
           ? "You've reached today's limit for changing your password. Try again tomorrow."
           : "Too many tries. Try again in a few minutes."
-        : // Placeholder copy, not yet worded by the designer.
-          "Couldn't change your password. Try again.",
+        : "Couldn't change your password. Try again.",
     );
   }
 

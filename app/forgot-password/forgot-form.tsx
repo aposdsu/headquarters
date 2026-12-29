@@ -37,7 +37,7 @@ const WAIT_SECONDS = 60;
 
 const noChange = () => () => {};
 
-export function ForgotForm({ app }: { app: string }) {
+export function ForgotForm({ app }: { app: React.ReactNode }) {
   // Filled in when it came from Settings; kept out of the address.
   const saved = useSyncExternalStore(
     noChange,
@@ -74,8 +74,9 @@ export function ForgotForm({ app }: { app: string }) {
     setFailed(
       answer.status === 429
         ? tooManyResets(answer.code)
-        : // Placeholder copy, not yet worded by the designer.
-          "Couldn't send the link. Check your connection and try again.",
+        : answer.status === 0
+          ? "Couldn't send the link. Check your connection and try again."
+          : "Couldn't send the link. Try again.",
     );
   }
 
@@ -97,14 +98,27 @@ export function ForgotForm({ app }: { app: string }) {
 
   if (asked) {
     const stopped = asked.email === "stopped";
-    const whose = `If ${maskEmail(asked.to)} has an ${app} account, a link`;
+    const whose = (
+      <>
+        If {maskEmail(asked.to)} has an {app} account, a link
+      </>
+    );
     return (
       <AuthScreen
         heading={stopped ? "HQ can't send email right now" : "Check your email"}
         line={
-          stopped
-            ? `${whose} may still come. It works for 1 hour from when you asked. If it doesn't come, try again later, or ask an officer for help.`
-            : `${whose} to set a new password is on its way. It works for 1 hour from when you asked.`
+          stopped ? (
+            <>
+              {whose} may still come. It works for 1 hour from when you asked.
+              If it doesn&apos;t come, try again later, or ask an officer for
+              help.
+            </>
+          ) : (
+            <>
+              {whose} to set a new password is on its way. It works for 1 hour
+              from when you asked.
+            </>
+          )
         }
       >
         {asked.email === "paused" && <EmailPausedLine />}

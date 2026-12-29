@@ -46,7 +46,7 @@ export function ImportExamples() {
           hint="A CSV file with a column of names and, if you have them, a column of emails."
           accept=".csv"
           file={null}
-          error="HQ can't use this kind of file. Choose a CSV."
+          error="The app can't use this kind of file. Choose a CSV."
           onChoose={noop}
           onRemove={noop}
         />

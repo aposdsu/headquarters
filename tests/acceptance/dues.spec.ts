@@ -2857,3 +2857,41 @@ test("Confirm Dues and fees for a later term whose dues are set before anyone ha
   await expect(totals).not.toContainText("0 of 0");
   await shot(page, testInfo, "later term with nobody in it yet");
 });
+
+test("Confirm Who owes what says no one still owes anything from the term when nobody owes from an earlier term, and not that no one owes anything", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  // A term before every seeded one, so it counts as earlier and nobody has
+  // been charged in it.
+  const name = `Winter 2001 ${t}`;
+  const [{ id: termId }] = await query<{ id: string }>(
+    "insert into terms (name, starts_on, ends_on) values ($1, '2001-01-10', '2001-05-10') returning id",
+    [name],
+  );
+  try {
+    await signIn(context, treasurer.email);
+    await page.goto(`/money?term=${slugOf(name)}`);
+    const show = main(page).getByRole("combobox", { name: "Show" });
+    await expect(show).toBeVisible();
+    if (!/^Owe\b/.test((await show.textContent())!.trim())) {
+      await click(show);
+      await click(page.getByRole("option", { name: /^Owe \(/ }));
+    }
+    await expect(searchBox(page)).toHaveValue("");
+
+    await expect(
+      main(page).getByText(`No one still owes anything from ${name}.`, {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      main(page).getByText("No one owes anything.", { exact: true }),
+    ).toHaveCount(0);
+    await shot(page, testInfo, "no one still owes from an earlier term");
+  } finally {
+    await query("delete from terms where id = $1", [termId]);
+  }
+});

@@ -29,7 +29,7 @@ describe("a banner or pop-up's window", () => {
         now,
         posting,
       ),
-    ).toBe("Pick a time after the banner starts.");
+    ).toBe("Choose a time after the banner starts.");
     expect(
       windowError(
         "banner",
@@ -48,7 +48,7 @@ describe("a banner or pop-up's window", () => {
         now,
         now,
       ),
-    ).toBe("Pick a time that hasn't passed.");
+    ).toBe("Choose a time that hasn't passed.");
   });
 
   it("runs up to 30 days and no more", () => {

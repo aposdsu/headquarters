@@ -1,5 +1,5 @@
 import { toast } from "sonner";
-import { within15s } from "@/lib/utils";
+import { couldnt, within15s } from "@/lib/utils";
 import type { ActionResult } from "@/server/actions/define";
 
 /** Saves a settings form: the toast, and the fields' errors when refused. */
@@ -23,10 +23,11 @@ export async function saveSettings(
         ),
       };
     }
-  } catch {
-    // Falls through to the toast; the form keeps what was typed.
+  } catch (error) {
+    // The form keeps what was typed either way.
+    toast.error(couldnt("save", error));
+    return { ok: false, errors: {} };
   }
-  // Placeholder copy, not yet worded by the designer.
   toast.error("Couldn't save. Try again.");
   return { ok: false, errors: {} };
 }

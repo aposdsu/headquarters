@@ -1,7 +1,8 @@
 import type { FeatureEntry } from "../list.ts";
 
 export default {
-  order: 300,
+  order: 260,
+  area: "events",
   name: "month-calendar",
   label: "Calendar views",
   // Placeholder copy, not yet worded by the designer.

@@ -1,461 +1,915 @@
-// The Feature switches page: the list at /system/feature-switches and a page
-// per switch at /system/feature-switches/{name}, for the system admin and for
-// admins it gave "Change feature switches". The server side is in
+// The Feature switches page: every feature on one list at
+// /system/feature-switches, changed together and saved once, by system admins
+// only. The server side is in
 // feature-switches-page.test.ts. These change the switches' stored rows, which
 // the whole chapter shares, so this file runs apart from all other specs.
+import type { Page } from "@playwright/test";
 import { addDays } from "../../lib/term-dates.ts";
 import { monthDay } from "../../lib/term-changes.ts";
 import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { chapterToday } from "../../server/chapter-time.ts";
-import { TESTERS_GROUP_ID } from "../../server/db/schema.ts";
 import { getDb } from "../../server/db/index.ts";
-import { changeSwitch } from "../../server/features/command.ts";
-import { listReach } from "../../server/features/check.ts";
+import { seedPositions, seedTerms } from "../../server/db/seed.ts";
 import { FEATURES } from "../../server/features/list.ts";
 import { signIn } from "../support/auth";
 import { checkAccessibility, expect } from "../support/test";
 import {
+  announcements,
+  selectedCount,
+  askToSave,
+  auditCount,
   box,
+  browserWouldAsk,
+  bulk,
+  clearAudit,
   clearSwitch,
+  confirmSave,
   dialog,
-  dropSwitchGrant,
+  edgeOf,
+  expectNotUnsaved,
   expectRefused,
+  expectUnsaved,
   expectSwitchPage,
-  makeHolder,
+  labelOf,
   newPerson,
+  openFeature,
   pick,
+  pressRow,
   radio,
-  save,
+  rowOf,
+  saveBar,
+  saveButton,
+  seedStates,
+  selectBox,
   setSwitch,
   signInSwitchAdmin,
   storedState,
   test,
 } from "./feature-switches-page-helpers";
+import { back } from "./discard-helpers";
 import { tag } from "./roster-helpers";
-import {
-  click,
-  control,
-  expectMenuOrder,
-  expectNotInMenu,
-  heading,
-  isPhone,
-  link,
-  openMenu,
-  shot,
-} from "./shell-helpers";
+import { click, isPhone, openMenu, SEEDED, shot } from "./shell-helpers";
 import { asSystemAdmin } from "./system-page-helpers";
-import { seedGroups, seedPositions, seedTerms } from "../../server/db/seed.ts";
 
 const LIST = "/system/feature-switches";
 const at = (name: string) => `${LIST}/${name}`;
-const BOX = "Who can change feature switches";
+const AREAS = [
+  "Sign-in and accounts",
+  "Members and roles",
+  "Terms and requirements",
+  "Events and calendars",
+  "Money and the store",
+  "News, messages and files",
+  "Reports",
+  "Running the app",
+];
+const AUDIT = labelOf("audit-log");
+const NOTIFICATIONS = labelOf("notifications");
+const ROSTER = labelOf("roster");
+const TWO_STEP = labelOf("two-step-sign-in");
+const notReady = FEATURES.find((f) => (f as { notReady?: string }).notReady) as
+  { name: string; label: string; notReady: string } | undefined;
+/** The usual starting point: Audit log, Notifications and Members are Off. */
+const startOff = () =>
+  seedStates((name) =>
+    ["audit-log", "notifications", "roster"].includes(name)
+      ? "off"
+      : "everyone",
+  );
 
-test("Confirm the system admin sees every switch in the code's order with what it covers, who sees it and who last changed it", async ({
-  page,
-}, testInfo) => {
-  test.setTimeout(90_000);
-  const changer = await newPerson();
-  const chosen = await newPerson();
-  await setSwitch("audit-log", "off");
-  await setSwitch("notifications", "everyone", { by: changer.id });
-  await setSwitch("roster", "some", {
-    groupId: TESTERS_GROUP_ID,
-    memberId: chosen.id,
-  });
-  await clearSwitch("requirements");
-  const reached = (await listReach(getDb(), "roster")).length;
-
-  await asSystemAdmin(page, async () => {
-    await page.goto(LIST);
-    await expectSwitchPage(page, "Feature switches");
-    await expect(
-      page.getByText(
-        "Features still being built. Changes reach everyone within a minute.",
-      ),
-    ).toBeVisible();
-
-    const main = page.getByRole("main");
-    await expect(main.getByText(FEATURES[0].covers)).toBeVisible();
-    const text = await main.innerText();
-    const positions = FEATURES.map((f) => text.indexOf(f.covers));
-    expect(positions, "every switch is listed").not.toContain(-1);
-    expect(positions, "in the code's order").toEqual(
-      [...positions].sort((a, b) => a - b),
-    );
-
-    // A table row on desktop, a link row on phones.
-    const row = (name: string) => {
-      const f = FEATURES.find((x) => x.name === name)!;
-      return main
-        .getByRole(isPhone(page) ? "link" : "row")
-        .filter({ hasText: f.covers });
-    };
-    for (const f of FEATURES) {
-      await expect(row(f.name)).toContainText(f.label);
-    }
-    await expect(row("audit-log")).toContainText("Off");
-    await expect(row("audit-log")).toContainText(
-      /[A-Z][a-z]{2} \d{1,2} by a developer/,
-    );
-    await expect(row("notifications")).toContainText("Everyone");
-    await expect(row("notifications")).toContainText(`by ${changer.name}`);
-    await expect(row("roster")).toContainText("Some people");
-    await expect(row("roster")).toContainText("Testers");
-    await expect(row("roster")).toContainText(chosen.name);
-    await expect(row("roster")).toContainText(
-      new RegExp(`· ${reached} (person|people)`),
-    );
-    if (!isPhone(page)) {
-      await expect(row("requirements")).toContainText("Never changed");
-    }
-    await shot(page, testInfo, "switches-listed");
-
-    await click(main.getByRole("link", { name: /^Audit log/ }));
-    await expect(page).toHaveURL(new RegExp(`${at("audit-log")}$`));
-    await expectSwitchPage(page, "Audit log");
-  });
-});
-
-test("Confirm the system admin turns a switch on for the Testers and whoever holds VP Service, and the page says how many people see it", async ({
-  page,
-}, testInfo) => {
-  test.setTimeout(90_000);
-  const t = tag();
-  const title = `VP Service ${t}`;
-  const vp = await makeHolder(seedGroups.service.id, title);
-  const tester = await makeHolder(TESTERS_GROUP_ID, `Trial ${tag()}`);
-  await clearSwitch("requirements");
-
-  await asSystemAdmin(page, async (admin) => {
-    await page.goto(at("requirements"));
-    await expectSwitchPage(page, "Requirements");
-    await click(radio(page, "Some people"));
-    // The Testers group is already chosen the first time.
-    await expect(
-      page.getByRole("button", { name: "Remove Testers" }),
-    ).toBeVisible();
-    await pick(page, page.getByRole("combobox"), t, new RegExp(title));
-    await expect(
-      page.getByRole("button", { name: new RegExp(`^Remove ${title}`) }),
-    ).toBeVisible();
-    await shot(page, testInfo, "switch-some-people-chosen");
-    await save(page);
-    await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
-
-    expect(await storedState("requirements")).toBe("some");
-    const reached = await listReach(getDb(), "requirements");
-    expect(reached).toContain(vp.id);
-    expect(reached).toContain(tester.id);
-    await page.reload();
-    await expect(radio(page, "Some people")).toBeChecked();
-    await expect(
-      page.getByText(`${reached.length} people see it.`),
-    ).toBeVisible();
-    await expect(
-      box(page, "Changes").getByRole("listitem").first(),
-    ).toContainText(
-      `${admin.fullName}, system admin, turned it on for some people`,
-    );
-    await click(control(page, "See who"));
-    await expect(dialog(page)).toContainText(vp.name);
-    await expect(dialog(page)).toContainText(tester.name);
-    await shot(page, testInfo, "switch-see-who");
-  });
-});
-
-test("Confirm saving Some people with nobody chosen is refused and changes nothing", async ({
+test("Confirm the list shows every feature on one page, in a box for each area, with who sees each one", async ({
   page,
   context,
 }, testInfo) => {
-  await setSwitch("requirements", "off");
+  test.setTimeout(90_000);
+  const stateAt = (i: number) =>
+    i % 3 === 0 ? "off" : i % 3 === 1 ? "some" : "everyone";
+  await seedStates((_, i) => stateAt(i));
   await signInSwitchAdmin(context);
-  await page.goto(at("requirements"));
+  await page.goto(LIST);
+  await expectSwitchPage(page, "Feature switches");
+
+  let last = -1;
+  for (const area of AREAS) {
+    const title = page.getByRole("heading", { name: area });
+    await expect(title, area).toBeVisible();
+    const y = (await title.boundingBox())!.y;
+    expect(y, `${area} comes after the one before`).toBeGreaterThan(last);
+    last = y;
+    await expect(
+      page.getByRole("checkbox", { name: `Select every feature in ${area}` }),
+    ).toBeVisible();
+  }
+  await expect(
+    page.getByRole("checkbox", { name: /^Select (?!every feature)/ }),
+  ).toHaveCount(FEATURES.length);
+  for (const [i, f] of FEATURES.entries()) {
+    const row = rowOf(page, f.label);
+    await expect(row, f.name).toContainText(f.covers);
+    await expect(row, f.name).toContainText(
+      ["Off", "Some people", "Everyone"][i % 3]!,
+    );
+  }
+  await shot(page, testInfo, "switches-one-page");
+});
+
+test("Confirm a new copy with every feature off says so, and the flash tells the system admin to start with Invitations and Roles and grants so the first admin can join, then Members, Events and Requirements", async ({
+  page,
+  context,
+}, testInfo) => {
+  test.setTimeout(90_000);
+  await seedStates(() => "off");
+  await getDb().$client.query(
+    "delete from audit_log where record_type = 'feature-switch'",
+  );
+  await signInSwitchAdmin(context);
+  await page.goto(LIST);
+  await expectSwitchPage(page, "Feature switches");
+  const main = page.getByRole("main");
+  await expect(
+    main.getByText("Every feature is off in a new copy of the app."),
+  ).toBeVisible();
+  await expect(
+    main.getByText(
+      "Members see an almost empty app until you turn features on. Start with Invitations and Roles and grants, so the first admin can join, then Members, Events and Requirements.",
+    ),
+  ).toBeVisible();
+  await shot(page, testInfo, "switches-new-copy");
+});
+
+const MEANS = {
+  Off: "Nobody has it. Its pages say “Page not found”. Nothing in it is deleted.",
+  "Some people": "Only the people and groups you choose, to try it first.",
+  Everyone: "Every member whose permissions allow it.",
+} as const;
+
+async function expectChoices(page: Page) {
+  for (const choice of ["Off", "Some people", "Everyone"] as const) {
+    await expect(radio(page, choice), choice).toBeVisible();
+    await expect(
+      page.getByText(MEANS[choice]).filter({ visible: true }),
+      choice,
+    ).toBeVisible();
+  }
+}
+
+test("Confirm one feature and several are offered the same three choices in the same words, and nothing chosen shows what each choice means", async ({
+  page,
+  context,
+}, testInfo) => {
+  await startOff();
+  await signInSwitchAdmin(context);
+  await page.goto(LIST);
+  await expect(box(page, "Who sees the features now")).toHaveCount(0);
+
+  if (isPhone(page)) {
+    await openFeature(page, AUDIT);
+    await expectSwitchPage(page, AUDIT);
+    await expectChoices(page);
+    await click(
+      page
+        .getByRole("banner")
+        .getByRole("link", { name: "Feature switches", exact: true }),
+    );
+    await click(selectBox(page, AUDIT));
+    await click(selectBox(page, NOTIFICATIONS));
+    await click(
+      page.getByRole("button", { name: "Change visibility", exact: true }),
+    );
+    await expect(
+      dialog(page).getByRole("heading", { name: "2 features" }),
+    ).toBeVisible();
+    await expectChoices(page);
+    await shot(page, testInfo, "same-choices-for-several");
+    return;
+  }
+
+  const nothing = box(page, "Choose a feature");
+  await expect(nothing).toBeVisible();
+  await expect(nothing).toContainText(
+    "Pick one from the list to change who has it and see its history. Tick several to change them together.",
+  );
+  for (const choice of Object.values(MEANS))
+    await expect(nothing.getByText(choice)).toBeVisible();
+  await expect(page.getByRole("radio")).toHaveCount(0);
+
+  await openFeature(page, AUDIT);
+  await expect(box(page, AUDIT)).toBeVisible();
+  await expectChoices(page);
+  await click(selectBox(page, AUDIT));
+  await click(selectBox(page, NOTIFICATIONS));
+  await expect(box(page, "2 features")).toBeVisible();
+  await expectChoices(page);
+  await expect(page.getByRole("radio")).toHaveCount(3);
+  await shot(page, testInfo, "same-choices-for-several");
+});
+
+test("Confirm while anything is ticked pressing a row ticks or unticks it, the rows lose their chevron and open mark, and Clear goes back to choosing one", async ({
+  page,
+  context,
+}) => {
+  await startOff();
+  await signInSwitchAdmin(context);
+  await page.goto(LIST);
+  const chevron = (label: string) =>
+    rowOf(page, label).locator("svg.lucide-chevron-right");
+  const openMark = page.getByRole("main").locator("li [aria-current]");
+
+  if (!isPhone(page)) {
+    await expect(chevron(AUDIT)).toBeVisible();
+    await openFeature(page, AUDIT);
+    await expect(openMark).toHaveCount(1);
+  }
+  await click(selectBox(page, ROSTER));
+  await expect(selectedCount(page, "1 selected")).toBeVisible();
+  await expect(chevron(AUDIT)).not.toBeVisible();
+  await expect(openMark).toHaveCount(0);
+
+  await pressRow(page, NOTIFICATIONS);
+  await expect(selectBox(page, NOTIFICATIONS)).toBeChecked();
+  await expect(selectBox(page, ROSTER)).toBeChecked();
+  await expect(selectedCount(page, "2 selected")).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`${LIST}$`));
+  await expect(openMark).toHaveCount(0);
+
+  await pressRow(page, NOTIFICATIONS);
+  await expect(selectBox(page, NOTIFICATIONS)).not.toBeChecked();
+  await expect(selectedCount(page, "1 selected")).toBeVisible();
+
+  await click(page.getByRole("button", { name: "Clear", exact: true }));
+  await expect(selectedCount(page, /\d+ selected/)).toHaveCount(0);
+  if (!isPhone(page)) await expect(chevron(AUDIT)).toBeVisible();
+  await pressRow(page, NOTIFICATIONS);
+  if (isPhone(page))
+    await expect(page).toHaveURL(new RegExp(at("notifications")));
+  else await expect(box(page, NOTIFICATIONS)).toBeVisible();
+});
+
+test("Confirm ticking several features or a whole area shows how many are selected with Clear, and the bar has no button that turns them all on or off", async ({
+  page,
+  context,
+}, testInfo) => {
+  await startOff();
+  await signInSwitchAdmin(context);
+  await page.goto(LIST);
+  await expect(selectedCount(page, /\d+ selected/)).toHaveCount(0);
+
+  await click(selectBox(page, AUDIT));
+  await click(selectBox(page, NOTIFICATIONS));
+  await expect(selectedCount(page, "2 selected")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Turn on for everyone", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Turn off", exact: true }),
+  ).toHaveCount(0);
+  if (isPhone(page))
+    await expect(
+      page.getByRole("button", { name: "Change visibility", exact: true }),
+    ).toBeVisible();
+  await click(page.getByRole("button", { name: "Clear", exact: true }));
+  await expect(selectedCount(page, /\d+ selected/)).toHaveCount(0);
+  await expect(selectBox(page, AUDIT)).not.toBeChecked();
+
+  const inArea = (await box(page, "Reports").getByRole("checkbox").count()) - 1;
+  await click(
+    page.getByRole("checkbox", { name: "Select every feature in Reports" }),
+  );
+  await expect(selectedCount(page, `${inArea} selected`)).toBeVisible();
+  await shot(page, testInfo, "area-ticked");
+  await click(page.getByRole("checkbox", { name: "Clear selection" }));
+  await expect(selectedCount(page, /\d+ selected/)).toHaveCount(0);
+});
+
+test("Confirm a change applies to nobody until saved, and Save stays in view in the sticky bar with the count not saved and Cancel, wherever the list is scrolled", async ({
+  page,
+  context,
+}, testInfo) => {
+  await startOff();
+  await signInSwitchAdmin(context);
+  await page.goto(LIST);
+  await expect(saveButton(page)).toHaveCount(0);
+  await bulk(page, [AUDIT, NOTIFICATIONS], "Everyone");
+
+  expect(await storedState("audit-log")).toBe("off");
+  expect(await storedState("notifications")).toBe("off");
+  await expect(saveBar(page)).toContainText(
+    isPhone(page) ? "2 not saved" : "2 changes not saved",
+  );
+  await expect(
+    page.getByRole("button", { name: "Save 2 changes", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Cancel", exact: true }),
+  ).toBeVisible();
+
+  // The list is as long as the features there are, so the bar has to stay put
+  // while the first and the last row take turns being on screen.
+  for (const feature of [FEATURES[FEATURES.length - 1]!, FEATURES[0]!]) {
+    await rowOf(page, feature.label).scrollIntoViewIfNeeded();
+    await expect(saveButton(page)).toBeInViewport({ ratio: 1 });
+    const at = (await saveButton(page).boundingBox())!;
+    const window = page.viewportSize()!;
+    expect(at.y, "Save is in the lower half of the window").toBeGreaterThan(
+      window.height / 2,
+    );
+  }
+  await shot(page, testInfo, "save-bar");
+
+  await click(page.getByRole("button", { name: "Cancel", exact: true }));
+  const ask = dialog(page);
+  await expect(
+    ask.getByRole("heading", { name: "Discard your changes?" }),
+  ).toBeVisible();
+  await expect(
+    ask.getByText("2 changes to feature switches will be lost."),
+  ).toBeVisible();
+  await click(ask.getByRole("button", { name: "Keep editing" }));
+  await expect(saveButton(page)).toBeVisible();
+  await click(page.getByRole("button", { name: "Cancel", exact: true }));
+  await click(ask.getByRole("button", { name: "Discard" }));
+  await expect(page.getByText("Changes discarded.").first()).toBeVisible();
+  await expect(announcements(page)).toContainText(
+    "Changes discarded. Nothing to save.",
+  );
+  await expect(saveButton(page)).toHaveCount(0);
+  await expectNotUnsaved(rowOf(page, AUDIT));
+  expect(await storedState("audit-log")).toBe("off");
+});
+
+test("Confirm a changed feature is read out as not saved with its new and old value and marked by one bar on its row, each change is announced with the count, and setting it back clears both", async ({
+  page,
+  context,
+}, testInfo) => {
+  await startOff();
+  await signInSwitchAdmin(context);
+  await page.goto(LIST);
+
+  await openFeature(page, AUDIT);
+  await click(radio(page, "Everyone"));
+  await expect(announcements(page)).toContainText(
+    `${AUDIT} set to Everyone. Not saved. 1 change not saved.`,
+  );
+  // Away from the changed row, so neither the open mark nor a tick is on it.
+  if (isPhone(page))
+    await click(
+      page
+        .getByRole("banner")
+        .getByRole("link", { name: "Feature switches", exact: true }),
+    );
+  else await openFeature(page, NOTIFICATIONS);
+  const row = rowOf(page, AUDIT);
+  await expectUnsaved(row, "Everyone", "Off");
+  await expectNotUnsaved(rowOf(page, ROSTER));
+  const marked = await edgeOf(page, row);
+  const plain = await edgeOf(page, rowOf(page, ROSTER));
+  expect(marked.equals(plain), "the changed row's edge carries the bar").toBe(
+    false,
+  );
+  await shot(page, testInfo, "row-not-saved");
+
+  await openFeature(page, AUDIT);
+  await click(radio(page, "Off"));
+  await expect(announcements(page)).toContainText(
+    `${AUDIT} is back to Off. Nothing to save.`,
+  );
+  if (isPhone(page))
+    await click(
+      page
+        .getByRole("banner")
+        .getByRole("link", { name: "Feature switches", exact: true }),
+    );
+  await expectNotUnsaved(rowOf(page, AUDIT));
+  await expect(saveButton(page)).toHaveCount(0);
+
+  await bulk(page, [AUDIT, NOTIFICATIONS, ROSTER], "Everyone");
+  await expect(announcements(page)).toContainText(
+    "3 features set to Everyone. Not saved. 3 changes not saved.",
+  );
+  await expectUnsaved(rowOf(page, NOTIFICATIONS), "Everyone", "Off");
+  await click(page.getByRole("checkbox", { name: "Clear selection" }));
+  await openFeature(page, AUDIT);
+  await click(radio(page, "Off"));
+  await expect(announcements(page)).toContainText(
+    `${AUDIT} is back to Off. 2 changes not saved.`,
+  );
+});
+
+test("Confirm Save asks once naming every feature being changed, one confirmation saves them all, and the list stays up to date", async ({
+  page,
+  context,
+}, testInfo) => {
+  await startOff();
+  await signInSwitchAdmin(context);
+  await page.goto(LIST);
+  await bulk(page, [AUDIT, NOTIFICATIONS], "Everyone");
+  await bulk(page, [TWO_STEP], "Off");
+
+  const ask = await askToSave(page);
+  await expect(
+    ask.getByRole("heading", { name: "Save these 3 changes?" }),
+  ).toBeVisible();
+  await expect(ask).toContainText(`${AUDIT}: Off to Everyone`);
+  await expect(ask).toContainText(`${NOTIFICATIONS}: Off to Everyone`);
+  await expect(ask).toContainText(`${TWO_STEP}: Everyone to Off`);
+  await shot(page, testInfo, "save-question");
+  await click(ask.getByRole("button", { name: "Cancel" }));
+  expect(await storedState("audit-log")).toBe("off");
+
+  await askToSave(page);
+  await confirmSave(page);
+  await expect(page).toHaveURL(new RegExp(`${LIST}$`));
+  await expect(
+    page.getByText("Saved 3 changes. They reach members within a minute."),
+  ).toBeVisible();
+  expect(await storedState("audit-log")).toBe("everyone");
+  expect(await storedState("notifications")).toBe("everyone");
+  expect(await storedState("two-step-sign-in")).toBe("off");
+  await expect(saveButton(page)).toHaveCount(0);
+  await expectNotUnsaved(rowOf(page, AUDIT));
+  await expect(rowOf(page, AUDIT)).toContainText("Everyone");
+  await checkAccessibility(page);
+  await shot(page, testInfo, "saved-together");
+});
+
+test("Confirm several features saved together each get their own audit log entry", async ({
+  page,
+  context,
+}) => {
+  await startOff();
+  const before = {
+    audit: await auditCount("audit-log"),
+    notifications: await auditCount("notifications"),
+    roster: await auditCount("roster"),
+  };
+  await signInSwitchAdmin(context);
+  await page.goto(LIST);
+  await bulk(page, [AUDIT, NOTIFICATIONS, ROSTER], "Everyone");
+  await askToSave(page);
+  await confirmSave(page);
+  await expect.poll(() => auditCount("audit-log")).toBe(before.audit + 1);
+  expect(await auditCount("notifications")).toBe(before.notifications + 1);
+  expect(await auditCount("roster")).toBe(before.roster + 1);
+});
+
+test.describe("a save that fails", () => {
+  // The save is held back, so the service worker must not have the page.
+  test.use({ serviceWorkers: "block" });
+
+  test("Confirm when the save fails none change and the dialog says nothing was saved, with every change still there to save again", async ({
+    page,
+    context,
+  }, testInfo) => {
+    await startOff();
+    await signInSwitchAdmin(context);
+    await page.goto(LIST);
+    await bulk(page, [AUDIT, NOTIFICATIONS], "Everyone");
+    await askToSave(page);
+    await page.route(`**${LIST}`, (route) =>
+      route.request().method() === "POST"
+        ? route.fulfill({ status: 500, body: "" })
+        : route.continue(),
+    );
+    await click(dialog(page).getByRole("button", { name: "Save 2 changes" }));
+    const failed = dialog(page);
+    await expect(
+      failed.getByRole("heading", { name: "Nothing was saved" }),
+    ).toBeVisible();
+    await expect(failed).toContainText("2 changes");
+    await expect(
+      failed.getByRole("button", { name: "Try again" }),
+    ).toBeVisible();
+    expect(await storedState("audit-log")).toBe("off");
+    expect(await storedState("notifications")).toBe("off");
+    await click(failed.getByRole("button", { name: "Close" }));
+    await expectUnsaved(rowOf(page, AUDIT), "Everyone", "Off");
+    await expect(
+      page.getByRole("button", { name: "Save 2 changes", exact: true }),
+    ).toBeVisible();
+    await shot(page, testInfo, "nothing-saved");
+  });
+});
+
+test("Confirm a switch saved the way it already was gets no history line, and one never changed gets none", async ({
+  page,
+  context,
+}) => {
+  await seedStates(() => "everyone");
+  await clearSwitch("audit-log");
+  await clearAudit("audit-log");
+  await signInSwitchAdmin(context);
+  const before = await auditCount("audit-log");
+  await page.goto(LIST);
+  // A switch never changed is at Everyone here: turning it on for everyone is no change.
+  await bulk(page, [AUDIT], "Everyone");
+  await expect(saveButton(page)).toHaveCount(0);
+  expect(await auditCount("audit-log")).toBe(before);
+
+  // Changed and put back before saving is no change either.
+  await bulk(page, [ROSTER], "Off");
+  await bulk(page, [ROSTER], "Everyone");
+  await expect(saveButton(page)).toHaveCount(0);
+
+  await openFeature(page, AUDIT);
+  await expect(box(page, "History")).toContainText("Not changed yet.");
+});
+
+test("Confirm leaving by the menu, Back or a reload with unsaved changes warns, and staying keeps every change", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(90_000);
+  await startOff();
+  await asSystemAdmin(page, async () => {
+    const menu = await openMenu(page);
+    await click(menu.getByRole("link", { name: "Feature switches" }));
+    await expectSwitchPage(page, "Feature switches");
+    await bulk(page, [AUDIT, NOTIFICATIONS], "Everyone");
+    expect(await browserWouldAsk(page)).toBe(true);
+
+    const again = await openMenu(page);
+    await click(again.getByRole("link", { name: "System", exact: true }));
+    const ask = dialog(page);
+    await expect(
+      ask.getByRole("heading", { name: "Discard your changes?" }),
+    ).toBeVisible();
+    await expect(
+      ask.getByText("2 changes to feature switches will be lost."),
+    ).toBeVisible();
+    await shot(page, testInfo, "leave-without-saving");
+    await click(ask.getByRole("button", { name: "Keep editing" }));
+    await expect(page).toHaveURL(new RegExp(`${LIST}$`));
+    await expectUnsaved(rowOf(page, AUDIT), ".+", ".+");
+    await expectUnsaved(rowOf(page, NOTIFICATIONS), ".+", ".+");
+
+    await back(page);
+    await expect(
+      dialog(page).getByRole("heading", { name: "Discard your changes?" }),
+    ).toBeVisible();
+    await click(dialog(page).getByRole("button", { name: "Keep editing" }));
+    await expect(page).toHaveURL(new RegExp(`${LIST}$`));
+    await expectUnsaved(rowOf(page, AUDIT), ".+", ".+");
+
+    // Leaving for good discards them.
+    const last = await openMenu(page);
+    await click(last.getByRole("link", { name: "System", exact: true }));
+    await click(dialog(page).getByRole("button", { name: "Discard" }));
+    await expect(page).toHaveURL(/\/system$/);
+    expect(await storedState("audit-log")).toBe("off");
+  });
+});
+
+test("Confirm nothing is asked when leaving with nothing changed or just after saving", async ({
+  page,
+}) => {
+  await startOff();
+  await asSystemAdmin(page, async () => {
+    const menu = await openMenu(page);
+    await click(menu.getByRole("link", { name: "Feature switches" }));
+    await expectSwitchPage(page, "Feature switches");
+    expect(await browserWouldAsk(page)).toBe(false);
+
+    await bulk(page, [AUDIT], "Everyone");
+    await askToSave(page);
+    await confirmSave(page);
+    expect(await browserWouldAsk(page)).toBe(false);
+    const again = await openMenu(page);
+    await click(again.getByRole("link", { name: "System", exact: true }));
+    await expect(page).toHaveURL(/\/system$/);
+    await expect(dialog(page)).toHaveCount(0);
+  });
+});
+
+test("Confirm choosing another feature, or moving between the list and a feature's own page, keeps every change and asks nothing", async ({
+  page,
+  context,
+}, testInfo) => {
+  await startOff();
+  await signInSwitchAdmin(context);
+  await page.goto(LIST);
+  await bulk(page, [AUDIT], "Everyone");
+
+  await openFeature(page, NOTIFICATIONS);
+  if (isPhone(page)) {
+    await expect(page).toHaveURL(new RegExp(at("notifications")));
+    await click(radio(page, "Everyone"));
+    await click(
+      page
+        .getByRole("banner")
+        .getByRole("link", { name: "Feature switches", exact: true }),
+    );
+    await expectSwitchPage(page, "Feature switches");
+  } else {
+    await expect(box(page, NOTIFICATIONS)).toBeVisible();
+    await click(radio(page, "Everyone"));
+    await openFeature(page, ROSTER);
+    await expect(box(page, ROSTER)).toBeVisible();
+  }
+  await expect(dialog(page)).toHaveCount(0);
+  await expectUnsaved(rowOf(page, AUDIT), ".+", ".+");
+  await expectUnsaved(rowOf(page, NOTIFICATIONS), ".+", ".+");
+  await expect(
+    page.getByRole("button", { name: "Save 2 changes" }),
+  ).toBeVisible();
+  await shot(page, testInfo, "changes-kept-between-views");
+});
+
+test("Confirm on a computer pressing a feature shows its details beside the list, with who has it, choosing people and History, and choosing another replaces them", async ({
+  page,
+  context,
+}, testInfo) => {
+  test.skip(isPhone(page), "Phones open the feature's own page");
+  await startOff();
+  await signInSwitchAdmin(context);
+  await page.goto(LIST);
+  await openFeature(page, AUDIT);
+
+  const detail = box(page, AUDIT);
+  await expect(detail).toBeVisible();
+  await expect(box(page, "Choose a feature")).toHaveCount(0);
+  await expect(selectBox(page, ROSTER)).toBeVisible();
+  await expectChoices(page);
+  await expect(radio(page, "Off")).toBeChecked();
+  await expect(box(page, "History")).toBeVisible();
+
+  await click(radio(page, "Some people"));
+  await expect(
+    page.getByRole("button", { name: "Remove Testers" }),
+  ).toBeVisible();
+  await expect(page.getByPlaceholder("Add a person or group")).toBeVisible();
+  await expectUnsaved(rowOf(page, AUDIT), "Some people", "Off");
+  await shot(page, testInfo, "feature-chosen");
+
+  await openFeature(page, NOTIFICATIONS);
+  await expect(box(page, NOTIFICATIONS)).toBeVisible();
+  await expect(box(page, AUDIT)).toHaveCount(0);
+  // There is nothing behind a chosen feature to close back to.
+  await expect(
+    page.getByRole("button", { name: "Close, and show the totals" }),
+  ).toHaveCount(0);
+});
+
+test("Confirm on a phone pressing a feature opens its own page, and ticking several still works from the list", async ({
+  page,
+  context,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Computers show the details beside the list");
+  await startOff();
+  await signInSwitchAdmin(context);
+  await page.goto(LIST);
+  await openFeature(page, AUDIT);
+  await expect(page).toHaveURL(new RegExp(`${at("audit-log")}$`));
+  await expectSwitchPage(page, AUDIT);
+  await expect(box(page, "History")).toBeVisible();
+  await click(radio(page, "Everyone"));
+  await expect(saveButton(page)).toBeVisible();
+  await shot(page, testInfo, "feature-own-page");
+  await click(
+    page
+      .getByRole("banner")
+      .getByRole("link", { name: "Feature switches", exact: true }),
+  );
+  await bulk(page, [NOTIFICATIONS], "Everyone");
+  await expect(
+    page.getByRole("button", { name: "Save 2 changes" }),
+  ).toBeVisible();
+});
+
+test("Confirm an old address for one switch still opens it: the list with that feature chosen on a computer, the feature's own page on a phone", async ({
+  page,
+  context,
+}) => {
+  await startOff();
+  await signInSwitchAdmin(context);
+  await page.goto(at("audit-log"));
+  if (isPhone(page)) {
+    await expectSwitchPage(page, AUDIT);
+  } else {
+    await expectSwitchPage(page, "Feature switches");
+    await expect(box(page, AUDIT)).toBeVisible();
+    await expect(radio(page, "Off")).toBeChecked();
+    await expect(selectBox(page, ROSTER)).toBeVisible();
+  }
+  await expectRefused(page, at("not-a-feature"));
+});
+
+test("Confirm each feature's history lists its saved changes, with who made them", async ({
+  page,
+  context,
+}, testInfo) => {
+  await startOff();
+  const admin = await signInSwitchAdmin(context);
+  await page.goto(LIST);
+  await bulk(page, [AUDIT], "Everyone");
+  await askToSave(page);
+  await confirmSave(page);
+  await openFeature(page, AUDIT);
+  const history = box(page, "History");
+  await expect(history).toContainText(
+    `${admin.fullName}, system admin, turned it on for everyone`,
+  );
+  await expect(history).toContainText(
+    /[A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d\d\s[AP]M/,
+  );
+  await shot(page, testInfo, "feature-history");
+});
+
+test("Confirm a search and the filters show only the matching features with their counts, and what was ticked stays ticked with how many are not shown", async ({
+  page,
+  context,
+}, testInfo) => {
+  await seedStates((name) =>
+    name === "audit-log" ? "off" : name === "roster" ? "some" : "everyone",
+  );
+  await signInSwitchAdmin(context);
+  await page.goto(LIST);
+  const search = page
+    .getByRole("searchbox", { name: "Search features" })
+    .or(page.getByRole("textbox", { name: "Search features" }));
+  await click(selectBox(page, AUDIT));
+  await click(selectBox(page, NOTIFICATIONS));
+
+  if (isPhone(page)) {
+    await expect(
+      page.getByRole("button", { name: /^Show: All \(\d+\)/ }),
+    ).toBeVisible();
+  } else {
+    const everyone = FEATURES.length - 2;
+    await expect(
+      page.getByRole("tab", { name: `All ${FEATURES.length}` }),
+    ).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Off 1" })).toBeVisible();
+    await expect(
+      page.getByRole("tab", { name: "Some people 1" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("tab", { name: `Everyone ${everyone}` }),
+    ).toBeVisible();
+    await click(page.getByRole("tab", { name: "Off 1" }));
+    await expect(
+      page.getByRole("checkbox", { name: /^Select (?!every feature)/ }),
+    ).toHaveCount(1);
+    await expect(selectBox(page, AUDIT)).toBeChecked();
+    await expect(page.getByText("1 not shown")).toBeVisible();
+    await click(
+      page.getByRole("tab", { name: new RegExp(`^All ${FEATURES.length}`) }),
+    );
+  }
+  await click(search);
+  await page.keyboard.type(NOTIFICATIONS);
+  await expect(selectBox(page, NOTIFICATIONS)).toBeVisible();
+  await expect(selectBox(page, ROSTER)).toHaveCount(0);
+  await expect(selectBox(page, NOTIFICATIONS)).toBeChecked();
+  await expect(page.getByText("1 not shown")).toBeVisible();
+  await expect(selectedCount(page, "2 selected")).toBeVisible();
+  await shot(page, testInfo, "search-keeps-ticks");
+
+  await search.fill("zzzz nothing like this");
+  await expect(page.getByText("No features match")).toBeVisible();
+  await expect(page.getByText("Try another word, or show All.")).toBeVisible();
+});
+
+test("Confirm a feature that isn't ready says why, can't be set to Some people or Everyone, and Turn on for everyone skips it and says so", async ({
+  page,
+  context,
+}, testInfo) => {
+  expect(notReady, "a switch marked not ready in the code").toBeTruthy();
+  const stuck = notReady!;
+  await seedStates((name) => (name === "audit-log" ? "off" : "everyone"));
+  await setSwitch(stuck.name, "off");
+  await signInSwitchAdmin(context);
+  await page.goto(LIST);
+  await expect(rowOf(page, stuck.label)).toContainText(
+    `Not ready: ${stuck.notReady}`,
+  );
+
+  await bulk(page, [stuck.label, AUDIT], "Everyone");
+  await expect(
+    page.getByText(`${stuck.label} isn't ready, so it stays Off.`).first(),
+  ).toBeVisible();
+  await expect(announcements(page)).toContainText(
+    `${stuck.label} isn't ready, so it stays Off.`,
+  );
+  await expectUnsaved(rowOf(page, AUDIT), ".+", ".+");
+  await expectNotUnsaved(rowOf(page, stuck.label));
+  await expect(page.getByRole("button", { name: "Save change" })).toBeVisible();
+  await shot(page, testInfo, "not-ready-skipped");
+  await askToSave(page);
+  await confirmSave(page);
+  expect(await storedState("audit-log")).toBe("everyone");
+  expect(await storedState(stuck.name)).toBe("off");
+
+  await openFeature(page, stuck.label);
+  await expect(radio(page, "Some people")).toBeDisabled();
+  await expect(radio(page, "Everyone")).toBeDisabled();
+  await expect(radio(page, "Off")).toBeEnabled();
+});
+
+test("Confirm Some people with nobody chosen can't be saved, the question says so, and the other changes save while it stays not saved", async ({
+  page,
+  context,
+}, testInfo) => {
+  await startOff();
+  await signInSwitchAdmin(context);
+  await page.goto(LIST);
+  await bulk(page, [NOTIFICATIONS, ROSTER], "Everyone");
+  await openFeature(page, AUDIT);
   await click(radio(page, "Some people"));
   await click(page.getByRole("button", { name: "Remove Testers" }));
-  await save(page);
   await expect(
     page.getByText(
       "Choose at least one person, group, position or account type.",
     ),
   ).toBeVisible();
-  await shot(page, testInfo, "nobody-chosen");
-  expect(await storedState("requirements")).toBe("off");
-});
-
-test("Confirm turning a switch on for everyone or off asks first and changes it only on confirming", async ({
-  page,
-  context,
-}, testInfo) => {
-  await setSwitch("audit-log", "off");
-  await signInSwitchAdmin(context);
-  await page.goto(at("audit-log"));
-
-  const steps = [
-    {
-      pickIt: "Everyone",
-      title: "Turn on Audit log for everyone?",
-      body: "Every member sees it within a minute.",
-      yes: "Turn on for everyone",
-      before: "off",
-      after: "everyone",
-    },
-    {
-      pickIt: "Off",
-      title: "Turn off Audit log?",
-      body: "People stop seeing its pages within a minute. Nothing in it is deleted.",
-      yes: "Turn off",
-      before: "everyone",
-      after: "off",
-    },
-  ] as const;
-
-  for (const step of steps) {
-    await click(radio(page, step.pickIt));
-    await save(page);
-    const ask = dialog(page);
-    await expect(ask.getByRole("heading", { name: step.title })).toBeVisible();
-    await expect(ask.getByText(step.body)).toBeVisible();
-    await shot(page, testInfo, `confirm-${step.after}`);
-    await click(ask.getByRole("button", { name: "Cancel" }));
-    await expect(ask).toBeHidden();
-    expect(await storedState("audit-log")).toBe(step.before);
-
-    await save(page);
-    await click(ask.getByRole("button", { name: step.yes }));
-    await expect.poll(() => storedState("audit-log")).toBe(step.after);
-    await expect(ask).toBeHidden();
-  }
-});
-
-test("Confirm an admin finds no Feature switches until the system admin adds them, then can change switches until removed", async ({
-  page,
-  browser,
-}, testInfo) => {
-  test.setTimeout(90_000);
-  await setSwitch("audit-log", "off");
-  const theirs = await browser.newContext();
-  try {
-    const own = await theirs.newPage();
-    await asSystemAdmin(page, async () => {
-      const admin = await newPerson({ admin: true });
-      // With the System page too, so the order in the Admin group shows.
-      await getDb().$client.query(
-        "insert into system_grants (member_id, permission) values ($1, 'see-the-system-page')",
-        [admin.id],
-      );
-      await signIn(theirs, admin.email);
-
-      // Before being added there is no menu item and no page for them.
-      await own.goto("/");
-      let menu = await openMenu(own);
-      await expectNotInMenu(own, menu, [link("Feature switches")]);
-      await expectRefused(own, LIST);
-      await expectRefused(own, at("audit-log"));
-
-      await page.goto("/system/admins");
-      const who = box(page, BOX);
-      await expect(
-        who.getByText(
-          "These admins find Feature switches in their Admin menu and can turn features still being built on or off.",
-        ),
-      ).toBeVisible();
-      await expect(
-        who.getByText("Only you can change feature switches."),
-      ).toBeVisible();
-      await pick(
-        page,
-        who.getByRole("combobox", { name: "Add an admin" }),
-        admin.lastName,
-        new RegExp(admin.lastName),
-      );
-      await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
-      await expect(who).toContainText(admin.name);
-      await shot(page, testInfo, "admin-added-to-switches");
-
-      await own.goto("/");
-      menu = await openMenu(own);
-      await expectMenuOrder(own, menu, [
-        heading("Admin"),
-        link("System"),
-        link("Feature switches"),
-      ]);
-      await click(menu.getByRole("link", { name: "Feature switches" }));
-      await expectSwitchPage(own, "Feature switches");
-      await click(
-        own.getByRole("main").getByRole("link", { name: /^Audit log/ }),
-      );
-      await click(radio(own, "Everyone"));
-      await save(own);
-      await click(
-        dialog(own).getByRole("button", { name: "Turn on for everyone" }),
-      );
-      await expect.poll(() => storedState("audit-log")).toBe("everyone");
-      await checkAccessibility(own);
-      await shot(own, testInfo, "granted-admin-changes-a-switch");
-
-      await click(who.getByRole("button", { name: `Remove ${admin.name}` }));
-      await expect(
-        who.getByText("Only you can change feature switches."),
-      ).toBeVisible();
-      await own.goto("/");
-      menu = await openMenu(own);
-      await expectNotInMenu(own, menu, [link("Feature switches")]);
-      await expectRefused(own, LIST);
-    });
-  } finally {
-    await theirs.close();
-  }
-});
-
-test("Confirm removing someone's admin role takes away their Feature switches", async ({
-  page,
-  browser,
-}, testInfo) => {
-  test.setTimeout(90_000);
-  const theirs = await browser.newContext();
-  try {
-    const own = await theirs.newPage();
-    await asSystemAdmin(page, async () => {
-      const admin = await signInSwitchAdmin(theirs);
-      await own.goto(LIST);
-      await expectSwitchPage(own, "Feature switches");
-
-      await page.goto("/system/admins");
-      await expect(box(page, BOX)).toContainText(admin.name);
-      await click(page.getByRole("button", { name: `More for ${admin.name}` }));
-      await click(page.getByRole("menuitem", { name: "Remove admin role…" }));
-      await click(
-        dialog(page).getByRole("button", { name: "Remove admin role" }),
-      );
-      await expect(dialog(page)).toBeHidden();
-      await expect(box(page, BOX)).not.toContainText(admin.name);
-      await shot(page, testInfo, "admin-role-removed");
-
-      await expectRefused(own, LIST);
-      await own.goto("/");
-      const menu = await openMenu(own);
-      await expectNotInMenu(own, menu, [link("Feature switches")]);
-    });
-  } finally {
-    await theirs.close();
-  }
-});
-
-test("Confirm the Permissions page doesn't offer Change feature switches, even to an admin who has it", async ({
-  page,
-  context,
-}, testInfo) => {
-  await signInSwitchAdmin(context);
-  await page.goto(LIST);
-  await expectSwitchPage(page, "Feature switches");
-
-  await page.goto("/permissions");
-  await click(page.getByRole("main").getByRole("button", { name: "New role" }));
-  await expect(
-    page.getByRole("checkbox", { name: /^Edit all calendars/ }),
-  ).toBeVisible();
-  await expect(page.getByText(/Change feature switches/i)).toHaveCount(0);
-  await shot(page, testInfo, "permissions-without-switches");
-});
-
-/**
- * Changes a switch as a developer's command does, one state after another, and
- * gives each entry its own time a second after the last, all in the past. The
- * page lists entries by time and then by a random id, so two written in the
- * same millisecond would come out in either order. The switch's earlier entries
- * are removed first, so the ones left from an earlier run (an admin's, written
- * at the real time, would sort above these) can't change the order on screen.
- */
-async function developerChanges(name: string, states: string[]) {
-  await getDb().$client.query(
-    "delete from audit_log where record_type = 'feature-switch' and record_id = $1",
-    [name],
-  );
-  const first = Date.now() - 60_000;
-  for (const [i, state] of states.entries()) {
-    const since = new Date();
-    await changeSwitch(getDb(), name, state, []);
-    // The earlier entries are already in the past, so the one just written is
-    // the only one at or after `since`.
-    await getDb().$client.query(
-      "update audit_log set at = $3 where record_type = 'feature-switch' and record_id = $1 and at >= $2",
-      [name, since, new Date(first + i * 1000)],
+  if (isPhone(page)) {
+    await click(
+      page
+        .getByRole("banner")
+        .getByRole("link", { name: "Feature switches", exact: true }),
     );
   }
-}
+  await expect(rowOf(page, AUDIT)).toContainText("Nobody chosen");
+  await expectUnsaved(rowOf(page, AUDIT), ".+", ".+");
 
-test("Confirm a switch's Changes box lists every change, newest first, with who made it", async ({
-  page,
-  context,
-}, testInfo) => {
-  await developerChanges(
-    "backup-overdue-email",
-    Array.from({ length: 10 }, (_, i) => (i % 2 === 0 ? "everyone" : "off")),
+  await click(saveButton(page));
+  const ask = dialog(page);
+  await expect(ask).toContainText(
+    `${AUDIT} can't be saved yet: choose at least one person for it, or pick Off or Everyone.`,
   );
-  const admin = await signInSwitchAdmin(context);
-  await page.goto(at("backup-overdue-email"));
-  await click(radio(page, "Some people"));
-  await save(page);
-  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
-  await page.reload();
-
-  const rows = box(page, "Changes")
-    .getByRole("listitem")
-    .filter({ hasText: "turned it" });
-  await expect(rows).toHaveCount(10);
-  await expect(rows.nth(0)).toContainText(
-    `${admin.name} turned it on for some people (Testers).`,
-  );
-  await expect(rows.nth(0)).toContainText(
-    /[A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d\d\s[AP]M/,
-  );
-  await expect(rows.nth(1)).toContainText("A developer turned it off.");
-  await expect(rows.nth(2)).toContainText(
-    "A developer turned it on for everyone.",
-  );
-  await shot(page, testInfo, "switch-changes");
-
-  await click(page.getByRole("button", { name: "Show more" }));
-  await expect.poll(() => rows.count()).toBeGreaterThan(10);
+  await shot(page, testInfo, "nobody-chosen-question");
+  await click(ask.getByRole("button", { name: "Save the other 2" }));
+  await expect(ask).toBeHidden();
+  expect(await storedState("notifications")).toBe("everyone");
+  expect(await storedState("roster")).toBe("everyone");
+  expect(await storedState("audit-log")).toBe("off");
+  await expectUnsaved(rowOf(page, AUDIT), ".+", ".+");
+  await expect(page.getByRole("button", { name: "Save change" })).toBeVisible();
 });
 
-test("Confirm a switch on for everyone for 14 days says a developer can now take it out of HQ", async ({
+test("Confirm the list, the choices and the save question work from the keyboard, and each change is announced", async ({
   page,
   context,
-}, testInfo) => {
-  const ready =
-    /On for everyone since [A-Z][a-z]{2} \d{1,2}\. A developer can now take this switch out of HQ\./;
-  await setSwitch("audit-log", "everyone", { daysAgo: 14.1 });
-  await setSwitch("notifications", "everyone", { daysAgo: 13 });
+}) => {
+  await startOff();
   await signInSwitchAdmin(context);
-
-  await page.goto(at("audit-log"));
-  await expect(page.getByText(ready)).toBeVisible();
-  await shot(page, testInfo, "ready-to-come-out");
-
-  await page.goto(at("notifications"));
-  await expectSwitchPage(page, "Notifications");
-  await expect(page.getByText(ready)).toHaveCount(0);
+  await page.goto(LIST);
+  const tickAudit = selectBox(page, AUDIT);
+  await tickAudit.focus();
+  await page.keyboard.press("Space");
+  await expect(tickAudit).toBeChecked();
+  await expect(announcements(page)).toContainText("1 selected");
+  if (isPhone(page)) {
+    await page
+      .getByRole("button", { name: "Change visibility", exact: true })
+      .focus();
+    await page.keyboard.press("Enter");
+  }
+  await radio(page, "Everyone").focus();
+  await page.keyboard.press("Space");
+  if (isPhone(page)) {
+    await dialog(page).getByRole("button", { name: "Done" }).focus();
+    await page.keyboard.press("Enter");
+  }
+  await expect(announcements(page)).toContainText(
+    `${AUDIT} set to Everyone. Not saved. 1 change not saved.`,
+  );
+  await expectUnsaved(rowOf(page, AUDIT), "Everyone", "Off");
+  await saveButton(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    dialog(page).getByRole("heading", { name: "Save this change?" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toHaveCount(0);
+  expect(await storedState("audit-log")).toBe("off");
 });
 
-test("Confirm a save the server refuses shows the error toast and keeps what was chosen", async ({
+test("Confirm choosing people for Some people with the picker shows who it reaches, and See who lists them", async ({
   page,
-  context,
 }, testInfo) => {
-  await setSwitch("audit-log", "everyone");
-  const admin = await signInSwitchAdmin(context);
-  await page.goto(at("audit-log"));
-  await click(radio(page, "Off"));
-  // Taken away while the page is open, so the server refuses the save.
-  await dropSwitchGrant(admin.id);
-  await save(page);
-  await click(dialog(page).getByRole("button", { name: "Turn off" }));
-  await expect(
-    page.getByText("Couldn't change Audit log. Try again."),
-  ).toBeVisible();
-  await expect(radio(page, "Off")).toBeChecked();
-  expect(await storedState("audit-log")).toBe("everyone");
-  await shot(page, testInfo, "save-failed");
+  test.skip(isPhone(page), "The phone's sheet is its own flow");
+  await startOff();
+  const person = await newPerson();
+  await asSystemAdmin(page, async () => {
+    await page.goto(LIST);
+    await openFeature(page, AUDIT);
+    await click(radio(page, "Some people"));
+    await pick(
+      page,
+      page.getByRole("combobox"),
+      person.lastName,
+      new RegExp(person.lastName),
+    );
+    await expect(
+      page.getByRole("button", { name: new RegExp(`^Remove ${person.name}`) }),
+    ).toBeVisible();
+    await expect(page.getByText(/\d+ (person|people) see it\./)).toBeVisible();
+    await askToSave(page);
+    await confirmSave(page);
+    expect(await storedState("audit-log")).toBe("some");
+    await click(page.getByRole("button", { name: "See who" }));
+    await expect(dialog(page)).toContainText(person.name);
+    await shot(page, testInfo, "see-who");
+  });
 });
 
 // What each switch covers, in the words members see on screen.
@@ -484,7 +938,11 @@ const COVERS: Record<string, string> = {
   "member-timeline":
     "The timeline on a member's profile, and officers' private notes",
   notifications:
-    "The bell, the Notifications page, and the notifications HQ sends",
+    "The bell, the Notifications page, and the notifications the app sends",
+  "push-notifications":
+    "Notifications on a phone or computer, even while the app is closed",
+  "google-calendars":
+    "A public Google calendar for each requirement and chapter calendar, kept in step with the app's events",
   invitations:
     "Inviting by email, importing a spreadsheet, and accepting an invitation",
   roster: "The Members page, profiles, and the chapter's profile fields",
@@ -493,23 +951,21 @@ const COVERS: Record<string, string> = {
   requirements: "Manage requirements: what members owe each term",
 };
 
-test("Confirm each feature switch says what it covers in members' words", async ({
+test("Confirm each feature says what it covers in members' words", async ({
   page,
   context,
 }, testInfo) => {
   await signInSwitchAdmin(context);
   await page.goto(LIST);
   await expectSwitchPage(page, "Feature switches");
-  const main = page.getByRole("main");
   for (const [name, covers] of Object.entries(COVERS)) {
     const feature = FEATURES.find((f) => f.name === name);
     expect(feature, `${name} has a switch`).toBeTruthy();
-    const row = main
-      .getByRole(isPhone(page) ? "link" : "row")
-      .filter({ has: page.getByText(feature!.label, { exact: true }) });
-    await expect(row).toHaveCount(1);
     await expect
-      .soft(row.getByText(covers, { exact: true }), name)
+      .soft(
+        rowOf(page, feature!.label).getByText(covers, { exact: true }),
+        name,
+      )
       .toBeVisible({ timeout: 1_000 });
   }
   await shot(page, testInfo, "switch-descriptions");
@@ -521,11 +977,11 @@ test("Confirm the picker's placeholder shows in full on a 320px phone", async ({
 }, testInfo) => {
   test.skip(!isPhone(page), "About the narrowest phone");
   await page.setViewportSize({ width: 320, height: 640 });
-  await setSwitch("requirements", "some", { groupId: TESTERS_GROUP_ID });
+  await seedStates((name) => (name === "requirements" ? "some" : "off"));
   await signInSwitchAdmin(context);
   await page.goto(at("requirements"));
 
-  const field = page.getByPlaceholder("Add who sees it", { exact: true });
+  const field = page.getByPlaceholder("Add a person or group", { exact: true });
   await expect(field).toBeVisible();
   const spare = await field.evaluate((el: HTMLInputElement) => {
     const style = getComputedStyle(el);
@@ -542,67 +998,25 @@ test("Confirm the picker's placeholder shows in full on a 320px phone", async ({
   await shot(page, testInfo, "picker-placeholder-320");
 });
 
-test("Confirm the chosen switch admins run the box's full width while the search field stops at 640px", async ({
+test("Confirm the Permissions page doesn't offer Change feature switches, even to an admin", async ({
   page,
+  context,
 }, testInfo) => {
-  test.skip(isPhone(page), "Phones are narrower than the field's cap");
-  await asSystemAdmin(page, async () => {
-    const admin = await newPerson({ admin: true });
-    await getDb().$client.query(
-      "insert into system_grants (member_id, permission) values ($1, 'change-feature-switches')",
-      [admin.id],
-    );
-    await page.goto("/system/admins");
-    const who = box(page, BOX);
-    const remove = who.getByRole("button", { name: `Remove ${admin.name}` });
-    await expect(remove).toBeVisible();
-    await shot(page, testInfo, "switch-admins-full-width");
-
-    const outer = (await who.boundingBox())!;
-    const row = who.getByRole("listitem").filter({
-      has: page.getByRole("button", { name: `Remove ${admin.name}` }),
-    });
-    const inner = (await row.boundingBox())!;
-    // The box's own 1px border is all that sits outside the row and its line.
-    expect(inner.x - outer.x, "left edge").toBeLessThanOrEqual(1.5);
-    expect(
-      outer.x + outer.width - (inner.x + inner.width),
-      "right edge",
-    ).toBeLessThanOrEqual(1.5);
-    await expect(row).toHaveCSS("border-top-width", "1px");
-    const x = (await remove.boundingBox())!;
-    expect(
-      outer.x + outer.width - (x.x + x.width),
-      "the x sits at the box's right edge",
-    ).toBeLessThanOrEqual(17);
-    const field = (await who
-      .getByRole("combobox", { name: "Add an admin" })
-      .boundingBox())!;
-    expect(field.width).toBeCloseTo(640, 0);
-  });
+  await signIn(context, SEEDED.admin);
+  await page.goto("/permissions");
+  await click(page.getByRole("main").getByRole("button", { name: "New role" }));
+  await expect(
+    page.getByRole("checkbox", { name: /^Edit all calendars/ }),
+  ).toBeVisible();
+  await expect(page.getByText(/Change feature switches/i)).toHaveCount(0);
+  await shot(page, testInfo, "permissions-without-switches");
 });
 
-// Turning "Start a new term" on decides, for good, what HQ does with every term
-// there, so these put the terms' start records and jobs back too.
-test.describe("turning on Start a new term", () => {
+test.describe("turning on Start a new term with other switches", () => {
   const FALL = seedTerms.fall2026.id;
   const SPRING = seedTerms.spring2027.id;
   const SPRING_RECORDS = ["grants", "position_holders", "member_account_types"];
-  const ASK = "Turn on Start a new term for everyone?";
-  const BOX_BEFORE = "What happens to your terms";
-  const BOX_AFTER = "What was chosen for your terms";
-  const FINAL = "What you choose here is final for the terms there are:";
-  const AFTERWARDS = "Each term added from now on is carried over.";
-  const STANDS = "What was chosen when it was first switched on still stands:";
-  const UNDER_WAY = "Left as it is: it's under way";
-  const NONE =
-    "There are no terms to decide about. Each term added from now on is carried over from the one before it.";
-  const STOPS =
-    "Within a minute, no term starts by itself and no reminders go out.";
-  const CHANGED =
-    "The terms changed while you had this open, so nothing was saved.";
-  const CHECK_AGAIN =
-    "What's below is the latest. Check what's ticked before you turn it on.";
+  const START = labelOf("start-a-term");
 
   const rows = async (sql: string, values: unknown[] = []) =>
     (await getDb().$client.query(sql, values)).rows as Record<
@@ -617,7 +1031,6 @@ test.describe("turning on Start a new term", () => {
     starts: Record<string, unknown>[];
     jobs: Record<string, unknown>[];
   } | null = null;
-  let added: string[] = [];
 
   const setDays = (id: string, from: unknown, to: unknown) =>
     rows("update terms set starts_on = $2, ends_on = $3 where id = $1", [
@@ -625,36 +1038,24 @@ test.describe("turning on Start a new term", () => {
       from,
       to,
     ]);
-  const fallEnds = (day: string) =>
-    rows("update terms set ends_on = $2 where id = $1", [FALL, day]);
-  const springStarts = (days: number) =>
-    setDays(SPRING, addDays(today, days), addDays(today, days + 100));
-  /** Nobody in Spring 2027, so it's one HQ would carry. */
-  const emptySpring = async () => {
-    for (const table of SPRING_RECORDS) {
-      await rows(`delete from ${table} where term_id = $1`, [SPRING]);
-    }
-  };
-  /** Another empty term further ahead. */
-  const addTerm = async (startsIn: number) => {
-    const name = `Later ${tag()}`;
-    const [made] = await rows(
-      "insert into terms (name, starts_on, ends_on) values ($1, $2, $3) returning id",
-      [name, addDays(today, startsIn), addDays(today, startsIn + 10)],
-    );
-    added.push(made!.id as string);
-    return name;
-  };
   const putBack = (table: string, list: Record<string, unknown>[]) =>
     rows(
       `insert into ${table} select * from jsonb_populate_recordset(null::${table}, $1::jsonb)`,
       [JSON.stringify(list)],
     );
+  const emptySpring = async () => {
+    for (const table of SPRING_RECORDS) {
+      await rows(`delete from ${table} where term_id = $1`, [SPRING]);
+    }
+  };
+  const startRecords = () =>
+    rows(
+      `select term_id as id, left_alone_because as because
+         from term_starts where settled_at is not null`,
+    );
 
   test.beforeEach(async () => {
     today = chapterToday((await getChapterSettings(getDb())).timeZone);
-    // HQ remembers the term that last ran. A deleted term left there, by this
-    // file's own test or another's, would leave nothing to carry over.
     await rows("delete from chapter_settings where name = 'lastTerm'");
     const records: Record<string, Record<string, unknown>[]> = {};
     for (const table of SPRING_RECORDS) {
@@ -674,9 +1075,14 @@ test.describe("turning on Start a new term", () => {
     };
     await rows("delete from term_starts");
     // Fall 2026 is under way and ends soon; Spring 2027 is well ahead.
-    await springStarts(60);
-    await fallEnds(addDays(today, 3));
-    await setSwitch("start-a-term", "off");
+    await setDays(SPRING, addDays(today, 60), addDays(today, 160));
+    await rows("update terms set ends_on = $2 where id = $1", [
+      FALL,
+      addDays(today, 3),
+    ]);
+    await seedStates((name) =>
+      name === "start-a-term" || name === "audit-log" ? "off" : "everyone",
+    );
   });
 
   test.afterEach(async () => {
@@ -684,10 +1090,7 @@ test.describe("turning on Start a new term", () => {
     await rows("delete from chapter_settings where name = 'lastTerm'");
     await rows("delete from scheduled_job where kind = 'term-start'");
     await rows("delete from term_starts");
-    await rows("delete from terms where id = any($1)", [added]);
-    added = [];
     await emptySpring();
-    // Spring first, so Fall's own days never run into it.
     for (const t of saved.terms) await setDays(t.id as string, t.from, t.to);
     for (const table of SPRING_RECORDS) {
       await putBack(table, saved.records[table]!);
@@ -697,13 +1100,14 @@ test.describe("turning on Start a new term", () => {
     saved = null;
   });
 
-  const startRecords = () =>
-    rows(
-      `select term_id as id, left_alone_because as because
-         from term_starts where settled_at is not null`,
-    );
-  /** Two officers and one status already in Spring 2027. */
-  const nameEarly = async () => {
+  const tickSpring = (within: ReturnType<typeof dialog>) =>
+    within.getByRole("checkbox", { name: "Carry over into Spring 2027" });
+
+  test("Confirm Start a new term ticked with others still asks which terms carry over, and saves them all", async ({
+    page,
+    context,
+  }, testInfo) => {
+    // Two officers named early in Spring 2027, which the question says it keeps.
     await emptySpring();
     for (const position of [seedPositions.president, seedPositions.treasurer]) {
       await rows(
@@ -713,320 +1117,83 @@ test.describe("turning on Start a new term", () => {
         [SPRING, FALL, position.id],
       );
     }
-    await rows(
-      `insert into member_account_types (member_id, term_id, account_type_id)
-         select member_id, $1, account_type_id from member_account_types
-          where term_id = $2 limit 1`,
-      [SPRING, FALL],
-    );
-  };
-
-  type Within = ReturnType<typeof dialog>;
-  async function open(page: Parameters<typeof save>[0]) {
-    await page.goto(at("start-a-term"));
-    await click(radio(page, "Everyone"));
-    await save(page);
-    const ask = dialog(page);
-    await expect(ask.getByRole("heading", { name: ASK })).toBeVisible();
-    return ask;
-  }
-  const tick = (within: Within, name: string) =>
-    within.getByRole("checkbox", { name: `Carry over into ${name}` });
-  /** Confirms the question and waits for the switch to be on. */
-  async function turnOn(page: Parameters<typeof save>[0]) {
-    const ask = dialog(page);
-    await click(ask.getByRole("button", { name: "Turn on for everyone" }));
-    await expect.poll(() => storedState("start-a-term")).toBe("everyone");
-    await expect(ask).toBeHidden();
-  }
-  const springDay = () => monthDay(addDays(today, 60));
-  const fromFall = () =>
-    `Officers, roles, requirements and statuses from Fall 2026, on ${springDay()}.`;
-  const byHand = () =>
-    `It starts on ${springDay()} with only what's been set up by hand.`;
-  const newest = (page: Parameters<typeof save>[0]) =>
-    box(page, "Changes").getByRole("listitem").first();
-
-  test("Confirm the page lists what happens to each term and the question ticks Spring 2027, keeping who is already named, and Cancel changes nothing", async ({
-    page,
-    context,
-  }, testInfo) => {
-    await nameEarly();
     await signInSwitchAdmin(context);
-    await page.goto(at("start-a-term"));
-    const terms = box(page, BOX_BEFORE);
-    await expect(terms).toContainText(UNDER_WAY);
-    await expect(terms).toContainText(
-      `Carried over from Fall 2026 on ${springDay()}, unless you choose otherwise when you turn this on`,
-    );
-    await expect(terms.getByRole("checkbox")).toHaveCount(0);
-    await shot(page, testInfo, "start-a-term-before");
+    await page.goto(LIST);
+    await bulk(page, [START, AUDIT], "Everyone");
+    const ask = await askToSave(page);
+    await expect(
+      ask.getByRole("heading", { name: "Save these 2 changes?" }),
+    ).toBeVisible();
+    await expect(ask).toContainText("Start a new term: your terms");
+    await expect(tickSpring(ask)).toBeChecked();
+    await expect(ask).toContainText("Keeps the 2 people already named.");
+    await expect(ask).toContainText("Left as it is: it's under way");
+    await shot(page, testInfo, "start-a-term-with-others");
 
-    await click(radio(page, "Everyone"));
-    await save(page);
-    const ask = dialog(page);
-    await expect(ask.getByRole("heading", { name: ASK })).toBeVisible();
-    await expect(ask).toContainText(FINAL);
-    await expect(ask).toContainText("Your terms");
-    await expect(ask).toContainText(UNDER_WAY);
-    await expect(tick(ask, "Fall 2026")).toHaveCount(0);
-    await expect(tick(ask, "Spring 2027")).toBeChecked();
-    await expect(ask).toContainText(fromFall());
-    await expect(ask).toContainText(
-      "Keeps the 2 people already named and the 1 status already set.",
-    );
-    await expect(ask).toContainText(AFTERWARDS);
-    await shot(page, testInfo, "start-a-term-turn-on");
-
-    await click(ask.getByRole("button", { name: "Cancel" }));
-    await expect(ask).toBeHidden();
-    expect(await storedState("start-a-term")).toBe("off");
-    expect(await startRecords()).toEqual([]);
-
-    await save(page);
-    await turnOn(page);
-    const records = await startRecords();
-    expect(records).toContainEqual({ id: SPRING, because: null });
-    expect(records).toContainEqual({ id: FALL, because: "under-way" });
-    await expect(box(page, BOX_BEFORE)).toHaveCount(0);
-    await expect(newest(page)).toContainText(
-      "turned it on for everyone, carrying over Spring 2027",
-    );
+    await confirmSave(page);
+    expect(await storedState("start-a-term")).toBe("everyone");
+    expect(await storedState("audit-log")).toBe("everyone");
+    expect(await startRecords()).toContainEqual({ id: SPRING, because: null });
+    expect(await startRecords()).toContainEqual({
+      id: FALL,
+      because: "under-way",
+    });
   });
 
-  test("Confirm a term unticked in the question is left alone, and says so once the switch is off again", async ({
+  test("Confirm a term unticked in the question is left alone, and the history says no terms were carried over", async ({
     page,
     context,
   }) => {
     await emptySpring();
     await signInSwitchAdmin(context);
-    const ask = await open(page);
-    await click(tick(ask, "Spring 2027"));
-    await expect(tick(ask, "Spring 2027")).not.toBeChecked();
-    await expect(ask).toContainText(byHand());
-    await expect(ask).not.toContainText(fromFall());
-    await turnOn(page);
+    await page.goto(LIST);
+    await bulk(page, [START, AUDIT], "Everyone");
+    const ask = await askToSave(page);
+    await click(tickSpring(ask));
+    await expect(tickSpring(ask)).not.toBeChecked();
+    await expect(ask).toContainText(
+      `It starts on ${monthDay(addDays(today, 60))} with only what's been set up by hand.`,
+    );
+    await confirmSave(page);
     expect(await startRecords()).toContainEqual({
       id: SPRING,
       because: "chosen",
     });
-    await expect(newest(page)).toContainText(
+    await openFeature(page, START);
+    await expect(box(page, "History")).toContainText(
       "turned it on for everyone, carrying over no terms",
     );
-
-    // Nothing waits to be carried, so only what stops is said.
-    await click(radio(page, "Off"));
-    await save(page);
-    await expect(ask).toContainText(STOPS);
-    await expect(ask).not.toContainText("officers on");
-    await click(ask.getByRole("button", { name: "Turn off" }));
-    await expect.poll(() => storedState("start-a-term")).toBe("off");
-    await page.reload();
-    await expect(box(page, BOX_AFTER)).toContainText(
-      `Left as it is: chosen on ${monthDay(today)}`,
-    );
   });
 
-  test("Confirm a term starting within 7 days is unticked and says why, unless it has been reviewed", async ({
+  test("Confirm terms that change while the question is open are shown again and nothing is saved", async ({
     page,
     context,
   }, testInfo) => {
-    await emptySpring();
-    // Terms can't share a day, so Fall ends before Spring is moved up to it.
-    await fallEnds(today);
-    await springStarts(3);
-    const admin = await signInSwitchAdmin(context);
-    await page.goto(at("start-a-term"));
-    await expect(box(page, BOX_BEFORE)).toContainText(
-      "Starts in 3 days, so it isn't carried over unless you choose it when you turn this on",
-    );
-    let ask = await open(page);
-    await expect(tick(ask, "Spring 2027")).not.toBeChecked();
-    await expect(ask).toContainText(
-      `Not ticked, because it starts in 3 days and there's little time to review it. It starts on ${monthDay(addDays(today, 3))} with only what's been set up by hand.`,
-    );
-    await shot(page, testInfo, "start-a-term-turn-on-soon");
-
-    await springStarts(1);
-    ask = await open(page);
-    await expect(ask).toContainText(
-      "Not ticked, because it starts tomorrow and there's little time to review it.",
-    );
-
+    await signInSwitchAdmin(context);
+    await page.goto(LIST);
+    await bulk(page, [START, AUDIT], "Everyone");
+    const ask = await askToSave(page);
+    await click(tickSpring(ask));
+    const later = `Later ${tag()}`;
     await rows(
-      "insert into term_starts (term_id, reviewed_at, reviewed_by_member_id, reviewed_from_term_id) values ($1, now(), $2, $3)",
-      [SPRING, admin.id, FALL],
+      "insert into terms (name, starts_on, ends_on) values ($1, $2, $3)",
+      [later, addDays(today, 200), addDays(today, 210)],
     );
-    ask = await open(page);
-    await expect(tick(ask, "Spring 2027")).toBeChecked();
-    await expect(ask).not.toContainText("Not ticked");
-  });
-
-  test("Confirm turning it off, or to Some people, says who won't have officers, and turning it on again shows what was chosen", async ({
-    page,
-    context,
-  }, testInfo) => {
-    await emptySpring();
-    await signInSwitchAdmin(context);
-    await open(page);
-    await turnOn(page);
-    const ask = dialog(page);
-    const warning = `${STOPS} Spring 2027 won't have last term's officers on ${springDay()} unless this is back on by then.`;
-    const carried = `Carried over from Fall 2026 on ${springDay()}`;
-
-    await click(radio(page, "Some people"));
-    await save(page);
-    await expect(
-      ask.getByRole("heading", { name: "Stop starting terms by itself?" }),
-    ).toBeVisible();
-    await expect(ask).toContainText(warning);
-    await click(ask.getByRole("button", { name: "Save changes" }));
-    await expect.poll(() => storedState("start-a-term")).toBe("some");
-    await expect(ask).toBeHidden();
-
-    // No term was starting by itself, so it asks as any switch does.
-    await click(radio(page, "Off"));
-    await save(page);
-    await expect(
-      ask.getByRole("heading", { name: "Turn off Start a new term?" }),
-    ).toBeVisible();
-    await expect(ask).toContainText(
-      "People stop seeing its pages within a minute. Nothing in it is deleted.",
-    );
-    await click(ask.getByRole("button", { name: "Turn off" }));
-    await expect.poll(() => storedState("start-a-term")).toBe("off");
-    await expect(ask).toBeHidden();
-
-    await open(page);
-    await expect(ask).toContainText(STANDS);
-    await expect(ask).toContainText(carried);
-    await expect(ask.getByRole("checkbox")).toHaveCount(0);
-    await expect(ask).not.toContainText(AFTERWARDS);
-    await click(ask.getByRole("button", { name: "Cancel" }));
-    await expect(box(page, BOX_AFTER)).toContainText(carried);
-    await expect(box(page, BOX_AFTER)).toContainText(UNDER_WAY);
-    await shot(page, testInfo, "start-a-term-chosen-before");
-
-    await click(radio(page, "Everyone"));
-    await save(page);
-    await turnOn(page);
-    await click(radio(page, "Off"));
-    await save(page);
-    await expect(
-      ask.getByRole("heading", { name: "Turn off Start a new term?" }),
-    ).toBeVisible();
-    await expect(ask).toContainText(warning);
-    await shot(page, testInfo, "start-a-term-turn-off");
-  });
-
-  test("Confirm going from Off to Some people asks nothing and settles no term", async ({
-    page,
-    context,
-  }) => {
-    await signInSwitchAdmin(context);
-    await page.goto(at("start-a-term"));
-    await click(radio(page, "Some people"));
-    await save(page);
-    await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
-    expect(await storedState("start-a-term")).toBe("some");
-    expect(await startRecords()).toEqual([]);
-  });
-
-  test("Confirm with only a term under way there's nothing to tick, and with none that isn't over there's nothing to decide", async ({
-    page,
-    context,
-  }) => {
-    await setDays(SPRING, "2019-01-10", "2019-05-10");
-    await signInSwitchAdmin(context);
-    let ask = await open(page);
-    await expect(ask).toContainText(
-      "HQ leaves the term that's under way as it is:",
-    );
-    await expect(ask).toContainText(UNDER_WAY);
-    await expect(ask.getByRole("checkbox")).toHaveCount(0);
-
-    await fallEnds(addDays(today, -1));
-    ask = await open(page);
-    await expect(ask).toContainText(NONE);
-    await expect(box(page, BOX_BEFORE)).toHaveCount(0);
-    await turnOn(page);
-  });
-
-  test("Confirm terms that change while the question is open are shown again before it turns on", async ({
-    page,
-    context,
-  }, testInfo) => {
-    await signInSwitchAdmin(context);
-    const ask = await open(page);
-    await click(tick(ask, "Spring 2027"));
-    const later = await addTerm(200);
-    await click(ask.getByRole("button", { name: "Turn on for everyone" }));
-
-    const alert = ask.getByRole("alert");
-    await expect(alert).toContainText(CHANGED);
-    await expect(alert).toContainText(CHECK_AGAIN);
-    // The second sentence is on its own line.
-    await expect(alert).toContainText(
-      /nothing was saved\.\s*\n\s*What's below/,
-      {
-        useInnerText: true,
-      },
-    );
-    await expect(alert).toBeFocused();
-    expect((await alert.boundingBox())!.y).toBeLessThan(
-      (await ask.getByText(FINAL).boundingBox())!.y,
-    );
-    await expect(tick(ask, later)).toBeChecked();
-    await expect(tick(ask, "Spring 2027")).not.toBeChecked();
-    expect(await storedState("start-a-term")).toBe("off");
-    expect(await startRecords()).toEqual([]);
-    await shot(page, testInfo, "start-a-term-terms-changed");
-
-    await turnOn(page);
-    expect(await startRecords()).toContainEqual({
-      id: SPRING,
-      because: "chosen",
-    });
-  });
-
-  test("Confirm a term with nothing to carry over yet is ticked like the others, says so, and isn't left alone", async ({
-    page,
-    context,
-  }, testInfo) => {
-    const NOTHING = "Nothing to carry over yet: the term before it was deleted";
-    // The term HQ last started from is gone, and no other one includes today.
-    await rows(
-      "insert into chapter_settings (name, value) values ('lastTerm', gen_random_uuid()::text)",
-    );
-    await emptySpring();
-    await fallEnds(addDays(today, -1));
-    await signInSwitchAdmin(context);
-    await page.goto(at("start-a-term"));
-    await expect(box(page, BOX_BEFORE)).toContainText(NOTHING);
-
-    const ask = await open(page);
-    const looks = `${NOTHING}. HQ looks again the evening before ${springDay()}.`;
-    await expect(tick(ask, "Spring 2027")).toBeChecked();
-    await expect(ask).toContainText(looks);
-    await click(tick(ask, "Spring 2027"));
-    await expect(ask).toContainText(byHand());
-    await expect(ask).not.toContainText(looks);
-    await click(tick(ask, "Spring 2027"));
-    await shot(page, testInfo, "start-a-term-nothing-yet");
-    await turnOn(page);
-    expect(await startRecords()).toContainEqual({
-      id: SPRING,
-      because: null,
-    });
-
-    // The next time there's no choice, and it still waits for its night.
-    await click(radio(page, "Off"));
-    await save(page);
-    await click(ask.getByRole("button", { name: "Turn off" }));
-    await expect.poll(() => storedState("start-a-term")).toBe("off");
-    await expect(ask).toBeHidden();
-    await open(page);
-    await expect(ask).toContainText(NOTHING);
-    await expect(ask.getByRole("checkbox")).toHaveCount(0);
+    try {
+      await click(ask.getByRole("button", { name: /^Save \d+ changes$/ }));
+      const alert = ask.getByRole("alert");
+      await expect(alert).toContainText(
+        "The terms changed while you had this open, so nothing was saved.",
+      );
+      await expect(alert).toBeFocused();
+      await expect(
+        ask.getByRole("checkbox", { name: `Carry over into ${later}` }),
+      ).toBeChecked();
+      expect(await storedState("start-a-term")).toBe("off");
+      expect(await storedState("audit-log")).toBe("off");
+      await shot(page, testInfo, "start-a-term-terms-changed");
+    } finally {
+      await rows("delete from terms where name = $1", [later]);
+    }
   });
 });

@@ -49,7 +49,6 @@ export const CLOSES_LABELS: Record<CheckInCloses, string> = {
 export const TOO_SHORT =
   "Check-in has to stay open for at least 30 minutes. Choose a later time.";
 export const OUTSIDE_EVENT = "Choose a time during the event.";
-// Placeholder copy, not yet worded by the designer.
 export const BEFORE_HALFWAY = "Choose a time after halfway through.";
 
 type Times = { starts: Date; ends: Date };

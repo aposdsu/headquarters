@@ -249,6 +249,12 @@ jobs:
         run: |
           git fetch --no-tags --depth=1 origin "$BASE"
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-messages-classes.ts "$BASE"
+      - name: No new placeholder marks
+        env:
+          BASE: ${{ needs.changes.outputs.base }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE"
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-placeholder-marks.ts "$BASE"
       # Vercel's preview build runs the same check before it migrates the shared
       # development database (vercel.json).
       - name: Migrations can land beside main's
@@ -510,13 +516,13 @@ jobs:
     if: needs.e2e-plan.outputs.full == 'true'
     runs-on: ubuntu-24.04
     # A shard should finish in under two thirds of this, so a slow runner or a
-    # retried test doesn't drop a pull request whose tests all pass. With about
-    # 1,900 tests at each width, run two at a time, a fifth of a width should take
-    # 14 to 20 minutes, and half of a width's -alone specs 12 to 16. A queue run
-    # has 18 jobs side by side, and the account runs 20 at once. That leaves two
-    # for a pull request's checks, so when one shard takes much longer than the
-    # rest, balance them before adding another. Keep launch-check.yml the same.
-    timeout-minutes: 30
+    # retried test doesn't drop a pull request whose tests all pass. A fifth of a
+    # width now takes 18 to 28 minutes, and one that took 31 was cut off in the
+    # merge queue with every test passing, so this allows 45. A queue run has 18
+    # jobs side by side, and the account runs 20 at once. That leaves two for a
+    # pull request's checks, so when one shard takes much longer than the rest,
+    # balance them before adding another. Keep launch-check.yml the same.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:

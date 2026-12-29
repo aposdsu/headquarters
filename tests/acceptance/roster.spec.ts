@@ -534,7 +534,7 @@ test("Confirm an officer corrects a member's PNM class on Edit profile, and undo
     termId: LAST_TERM,
   });
   const officer = await makeOfficer(`Fix${t}`);
-  const workedOut = "Worked out by HQ (Spring 2026)";
+  const workedOut = "Worked out by the app (Spring 2026)";
   const timeline = page.getByRole("region", { name: "Timeline", exact: true });
   const setClass = async (option: string) => {
     await page.goto(`${profilePath(member.id)}/edit`);
@@ -865,7 +865,7 @@ test("Confirm Edit profile starts with a Name section after the photo: first, mi
     y = at.y;
   }
   await expect(
-    page.getByText("Shown everywhere in HQ.", { exact: true }),
+    page.getByText("Shown everywhere in APO App.", { exact: true }),
   ).toBeVisible();
   await expect(boxes.first).toHaveValue("Pat");
   await expect(boxes.middle).toHaveValue("");

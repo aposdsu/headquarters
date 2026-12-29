@@ -22,7 +22,7 @@ const NEAR = 0.8;
 export default async function StoredFilesPage({
   searchParams,
 }: PageProps<"/system/files">) {
-  await requireSystemPage("/system/files");
+  await requireSystemPage();
   await connection();
   const db = getDb();
   const [view, { timeZone }, params] = await Promise.all([

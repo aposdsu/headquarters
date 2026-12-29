@@ -51,6 +51,10 @@ Errors in members' browsers and on HQ's server come out of the same 100,000. The
 
 **Never sent:** what someone typed, cookies, addresses with their questions, database values, or who was signed in.
 
+## What we ask
+
+Only Services' PostHog page asks PostHog anything (`docs/adr/0024-reading-counts-from-posthog.md`): three queries, `POST /api/projects/{project_id}/query/` on `us.posthog.com`, with `POSTHOG_READ_KEY` (only "Query: Read"). People a day for the 13 days before today (`uniq(person_id)`), visits by page address for 7 days, and this month's `$exception` events. Each answers rows of counts; the app turns each address into the menu page it's under, and drops the rest, so no id or email reaches the screen. They're asked when the page opens, on coming back after more than a minute, and on Refresh, but not again within 30 seconds of the last answer. PostHog allows 240 queries a minute, 2,400 an hour and 3 at once for a project. Over its hourly budget it answers 429, and the page says PostHog didn't answer.
+
 ## Limits
 
 On the free plan, PostHog stops collecting a product's data when its month's allowance is used up, until the allowance starts again the next month, and never charges [T6, T7]. Nothing in HQ breaks.

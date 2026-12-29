@@ -101,7 +101,12 @@ export function deletedOn(createdAt: Date) {
   });
 }
 
-export type Said = { from: Person; text: string; was?: string };
+export type Said = {
+  from: Person;
+  text: string;
+  was?: string;
+  gone?: "deleted" | "removed";
+};
 
 type Made = Awaited<ReturnType<typeof makePerson>>;
 
@@ -141,7 +146,7 @@ export async function makeReport(
       at,
       text: one.text,
       earlier: one.was ? [{ text: one.was, until: at + 1000 }] : [],
-      gone: null,
+      gone: one.gone ?? null,
       eventId: null,
       poll: null,
       files: [],

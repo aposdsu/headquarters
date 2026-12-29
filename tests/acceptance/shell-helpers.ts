@@ -65,12 +65,16 @@ async function yOf(
   page: Page,
   scope: Locator,
   name: string,
-  kind: "link" | "text",
+  kind: "link" | "text" | "button",
 ): Promise<number | null> {
+  // A button's name also holds its avatar's initials, so it is matched by
+  // containing the name.
   const found =
     kind === "link"
       ? scope.getByRole("link", { name, exact: true })
-      : scope.getByText(name, { exact: true });
+      : kind === "button"
+        ? scope.getByRole("button", { name })
+        : scope.getByText(name, { exact: true });
   for (const item of await found.all()) {
     const box = await item.boundingBox();
     if (!box || !(await item.isVisible())) continue;
@@ -80,7 +84,7 @@ async function yOf(
   return null;
 }
 
-export type Entry = [name: string, kind: "link" | "text"];
+export type Entry = [name: string, kind: "link" | "text" | "button"];
 export const link = (name: string): Entry => [name, "link"];
 /** A group heading, such as "Chapter". */
 export const heading = (name: string): Entry => [name, "text"];

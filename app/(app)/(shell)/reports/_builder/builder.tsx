@@ -38,6 +38,7 @@ import {
   filterRows,
   offered,
   sortRows,
+  EMPTY_PREVIEW,
   SUBJECT_LABELS,
   type Definition,
   type ReportData,
@@ -53,7 +54,7 @@ import {
 } from "@/lib/report-chart";
 import { shortDate } from "@/lib/term-dates";
 import { TABLET_UP, useMedia } from "@/lib/use-media";
-import { cn, within15s } from "@/lib/utils";
+import { cn, failedText, within15s } from "@/lib/utils";
 import { CONDITIONS, rowIsOn } from "@/server/members/table-view";
 import { TablePanel } from "../../members/manage/table-panel";
 import { actionBar, actionBarButton } from "../../groups/parts";
@@ -368,10 +369,9 @@ function OpenBuilder({
             ? result.fieldErrors.name?.[0]
             : undefined;
         if (error && saving) setSaving({ ...saving, error });
-        // Placeholder copy, not yet worded by the designer.
         else toast.error("Couldn't save the report. Try again.");
-      } catch {
-        toast.error("Couldn't save the report. Try again.");
+      } catch (error) {
+        toast.error(failedText(error, "Couldn't save the report."));
       }
     });
   }
@@ -576,8 +576,7 @@ function OpenBuilder({
             variant="danger"
             action={<Button onClick={() => read(definition)}>Try again</Button>}
           >
-            HQ couldn&rsquo;t load this page. Check your connection and try
-            again.
+            Couldn&rsquo;t load this page. Check your connection and try again.
           </Flash>
         </div>
       ) : (
@@ -625,8 +624,7 @@ function OpenBuilder({
               </Button>
             </div>
           ) : (
-            // Placeholder copy, not yet worded by the designer.
-            <p className="px-4 py-3 text-fg-muted">Nothing to report yet.</p>
+            <p className="px-4 py-3 text-fg-muted">{EMPTY_PREVIEW[subject]}</p>
           )}
         </section>
       )}
@@ -707,7 +705,7 @@ function OpenBuilder({
                 )}
               </label>
               <RadioGroup
-                label="Who can see it"
+                label="Visibility"
                 value={saving.shared}
                 onChange={(shared) => setSaving({ ...saving, shared })}
                 options={[

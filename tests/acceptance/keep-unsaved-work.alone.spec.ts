@@ -17,7 +17,8 @@ import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import {
   CHANGED,
-  FAILED,
+  expectNoFailedSave,
+  FAILED_REFUSED,
   NO_PERMISSION,
   changedFlash,
   expectChangedNotice,
@@ -97,7 +98,8 @@ const savedToast = (page: Page) =>
 
 // ---- A profile field ------------------------------------------------------------
 
-const NOBODY_CHOSEN = /Choose .* who can see it\./;
+const NOBODY_CHOSEN =
+  /Choose who can see it: account types, groups or positions\./;
 const askAtOnboarding = (page: Page) =>
   page.getByRole("checkbox", { name: "Ask for it during onboarding" });
 const fieldName = (page: Page) => page.getByLabel("Name", { exact: true });
@@ -891,6 +893,7 @@ const CHECK_IN_ROWS = [
 const EVENT_ROWS = ["cancelAfterStart", "chairsCanEditEvents"];
 const GENERAL_ROWS = [
   "name",
+  "appName",
   "timeZone",
   "color",
   "workspaceDomain",
@@ -918,7 +921,7 @@ async function fillGeneral(page: Page): Promise<Filled> {
   const typed = `replies-${tag()}@example.test`;
   await replies.fill(typed);
   return {
-    firstField: page.getByLabel("Name", { exact: true }),
+    firstField: page.getByLabel("App name", { exact: true }),
     submit: save(page),
     expectKept: () => expect(replies).toHaveValue(typed),
     stored: () => settingRows(GENERAL_ROWS),
@@ -1101,7 +1104,7 @@ for (const [form, path, submit] of [
     await expect(ask(page)).toHaveCount(0);
     await expect(why).toBeFocused();
     await expect(why).toBeInViewport();
-    await expect(page.getByText(FAILED)).toHaveCount(0);
+    await expectNoFailedSave(page);
     await expect(picked(page, "President")).toHaveText(new RegExp(chief.name));
     await expect(picked(page, "Treasurer")).toHaveText(new RegExp(purser.name));
     expect(await chosenPositions()).toEqual(before);
@@ -1208,11 +1211,13 @@ test("Confirm a new logo whose upload never arrived says to upload it again at t
   await pressRenewing(page, form.submit);
 
   const logo = page.getByRole("group", { name: "Logo", exact: true });
-  await expect(logo.getByText("Upload the logo again.")).toBeVisible();
+  await expect(
+    logo.getByText("The logo didn't upload correctly. Upload it again."),
+  ).toBeVisible();
   await expect
     .poll(() => logo.evaluate((el) => el.contains(document.activeElement)))
     .toBe(true);
-  await expect(page.getByText(FAILED)).toHaveCount(0);
+  await expectNoFailedSave(page);
   await form.expectKept();
   expect(await form.stored()).toEqual(before);
 });
@@ -1229,7 +1234,7 @@ test("Confirm a save that really fails still says to try again, and keeps what w
   );
   await click(form.submit);
 
-  await expect(page.getByText(FAILED)).toBeVisible();
+  await expect(page.getByText(FAILED_REFUSED)).toBeVisible();
   await form.expectKept();
   expect(await form.stored()).toEqual(before);
 });

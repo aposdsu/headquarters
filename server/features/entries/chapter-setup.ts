@@ -1,7 +1,8 @@
 import type { FeatureEntry } from "../list.ts";
 
 export default {
-  order: 50,
+  order: 460,
+  area: "running",
   name: "chapter-setup",
   label: "Chapter setup",
   covers:

@@ -14,8 +14,10 @@ import {
   periodEnd,
   projectMonth,
   readUsage,
+  type Usage,
 } from "./database-hours.ts";
-import { newestBackupAt, OVERDUE_MS } from "./backups.ts";
+import { neonUsage } from "./services/readings.ts";
+import { newestBackupAt, nextBackupAt, OVERDUE_MS } from "./backups.ts";
 import type { Database } from "./db/index.ts";
 import { failedJobs } from "./jobs/failed-jobs.ts";
 import { countJobsWaiting } from "./jobs/stopped-jobs.ts";
@@ -143,7 +145,12 @@ export function startSystemPage(deps: Deps) {
   // The page shows its times in this one when the chapter's can't be read.
   const timeZone = zoneRead.then((z) => z ?? CHAPTER_SETTING_DEFAULTS.timeZone);
 
-  const database = readDatabase(fetchImpl, env, readAt, timeZone);
+  // Neon is read through the kept answer, so a visit within 30 seconds of
+  // another page's reading doesn't ask Neon again. A caller that brings its
+  // own fetch reads directly.
+  const readNeon = () =>
+    deps.fetch ? readUsage(fetchImpl, env) : neonUsage(db, env);
+  const database = readDatabase(readNeon, readAt, timeZone);
 
   const google = attempt(async () => {
     await tryNewAccess(db, { env, fetch: deps.fetch });
@@ -229,7 +236,9 @@ export function startSystemPage(deps: Deps) {
       read: true as const,
       newestAt: newest,
       hoursAgo: age === null ? null : Math.floor(age / HOUR_MS),
-      overdue: age === null || age > OVERDUE_MS,
+      // Overdue counts from the first backup: a new copy's first day isn't late.
+      overdue: age !== null && age > OVERDUE_MS,
+      firstAt: newest ? null : nextBackupAt(readAt),
     };
   }).then((r) => r ?? { read: false as const });
 
@@ -376,12 +385,11 @@ export function readSystemPage(deps: Deps) {
 }
 
 async function readDatabase(
-  fetchImpl: typeof fetch,
-  env: Env,
+  readNeon: () => Promise<Usage>,
   readAt: Date,
   timeZone: Promise<string>,
 ) {
-  const usage = await attempt(() => readUsage(fetchImpl, env));
+  const usage = await attempt(readNeon);
   if (!usage) return { read: false as const };
   const zone = await timeZone;
   const pace = (used: number, free: number) =>

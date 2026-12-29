@@ -20,7 +20,10 @@ let t: Awaited<ReturnType<typeof createTestDb>>;
 beforeEach(async () => {
   t = await createTestDb();
 });
+const zone = process.env.TZ;
 afterEach(async () => {
+  if (zone === undefined) delete process.env.TZ;
+  else process.env.TZ = zone;
   unpinClock();
   vi.unstubAllGlobals();
   await t.close();
@@ -69,6 +72,55 @@ it("deletes finished email and push jobs after 30 days, and nothing else", async
     "push-waiting",
     "usage",
   ]);
+});
+
+// The cutoff is 30 days to the millisecond. Counted as 30 days on the machine's
+// wall clock it moves an hour when a daylight-saving change falls inside, so a
+// job finished a minute either side of the cutoff goes the wrong way. CI runs
+// in UTC, which has no such change, so each case sets its own zone.
+it.each([
+  {
+    name: "clocks going forward in Los Angeles",
+    zone: "America/Los_Angeles",
+    // Changes on 2027-03-14, so the wall clock's cutoff is an hour late.
+    today: "2027-04-10T13:00:00Z",
+    cutoff: "2027-03-11T13:00:00Z",
+  },
+  {
+    name: "clocks going back in Los Angeles",
+    zone: "America/Los_Angeles",
+    // Changes on 2027-11-07, so the wall clock's cutoff is an hour early.
+    today: "2027-12-01T13:00:00Z",
+    cutoff: "2027-11-01T13:00:00Z",
+  },
+  {
+    name: "clocks going back in Sydney",
+    zone: "Australia/Sydney",
+    // Changes on 2027-04-04, so the wall clock's cutoff is an hour early.
+    today: "2027-05-01T13:00:00Z",
+    cutoff: "2027-04-01T13:00:00Z",
+  },
+])("keeps the 30 days to the millisecond with $name", async (c) => {
+  process.env.TZ = c.zone;
+  // The zone really has the change the case is about.
+  const offset = (iso: string) => new Date(iso).getTimezoneOffset();
+  expect(offset(c.today)).not.toBe(offset(c.cutoff));
+  pinClock(new Date(c.today));
+  const cutoff = new Date(c.cutoff).getTime();
+  const done = (key: string, at: number) => ({
+    key,
+    kind: "push",
+    payload: {},
+    doneAt: new Date(at),
+  });
+  await t.db
+    .insert(outbox)
+    .values([
+      done("minute-before", cutoff - 60_000),
+      done("minute-after", cutoff + 60_000),
+    ]);
+  await deleteFinishedDeliveries(t.db);
+  expect(await keys()).toEqual(["minute-after"]);
 });
 
 it("is part of the daily sweep", async () => {

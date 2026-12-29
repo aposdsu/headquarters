@@ -158,7 +158,6 @@ function OpenUploadsForm({
       </div>
       <FormButtons
         submit="Save changes"
-        // Placeholder copy, not yet worded by the designer.
         busyLabel="Saving…"
         busy={busy}
         onCancel={() => leaving.go("/system/settings")}

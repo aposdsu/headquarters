@@ -12,7 +12,7 @@ import { StatusLabel } from "@/components/ui/status-label";
 import { saidKeptFirst } from "@/lib/kept-first";
 import { money } from "@/lib/money";
 import { priceRange } from "@/lib/store";
-import { cn, within15s } from "@/lib/utils";
+import { cn, couldnt, within15s } from "@/lib/utils";
 import { order } from "../actions";
 import { ItemPhoto } from "../parts";
 
@@ -30,7 +30,6 @@ type Item = {
 };
 
 const CHOOSE_SIZE = "Choose a size.";
-// Placeholder copy, not yet worded by the designer.
 const NOT_ORDERED = "Couldn't place your order. Try again.";
 
 export function ItemView({ item, canEdit }: { item: Item; canEdit: boolean }) {
@@ -83,14 +82,13 @@ export function ItemView({ item, canEdit }: { item: Item; canEdit: boolean }) {
           quantity: result.fieldErrors.quantity?.[0],
         });
       } else if (result.error === "not-found") {
-        // Placeholder copy, not yet worded by the designer.
-        toast.error("This item isn't in the store anymore.");
+        toast.error("This item was removed.");
       } else {
         toast.error(NOT_ORDERED);
       }
       setBusy(false);
-    } catch {
-      toast.error(NOT_ORDERED);
+    } catch (error) {
+      toast.error(couldnt("place your order", error));
       setBusy(false);
     }
   }
@@ -203,7 +201,6 @@ export function ItemView({ item, canEdit }: { item: Item; canEdit: boolean }) {
                       }}
                       className={cn(fieldClass(errors.size), "md:w-80")}
                     >
-                      {/* Placeholder copy, not yet worded by the designer. */}
                       <option value="">Choose a size</option>
                       {item.sizes.map((s) => (
                         <option key={s.size} value={s.size}>

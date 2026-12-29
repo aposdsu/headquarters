@@ -10,7 +10,7 @@ import { deleteAccountByOfficer } from "./delete-account-helpers";
 import { chooseKind, requirementWithCredit } from "./form-errors-helpers";
 import {
   CHANGED,
-  FAILED,
+  expectNoFailedSave,
   NO_PERMISSION,
   changedFlash,
   expectChangedNotice,
@@ -548,7 +548,7 @@ test("Confirm agreeing to remove answers on a task deleted meanwhile closes the 
 
 // ---- A store item --------------------------------------------------------------
 
-const PHOTO_REFUSED = "Upload the photo again.";
+const PHOTO_REFUSED = "The photo didn't upload. Choose it again.";
 const description = (page: Page) => field(page, "Description (Optional)");
 
 async function storeItem() {
@@ -820,7 +820,7 @@ test("Confirm Edit profile says which profile field was deleted meanwhile, under
     );
     await expect(page.getByText(gone("field"))).toBeVisible();
     await expect(missing).toBeFocused();
-    await expect(page.getByText(FAILED)).toHaveCount(0);
+    await expectNoFailedSave(page);
     await expect(missing).toHaveValue("Answer with nowhere to go");
     await expect(field(page, staying.name)).toHaveValue("Kept answer");
     await expect(preferredName(page)).toHaveValue(typed);

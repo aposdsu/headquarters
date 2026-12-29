@@ -38,10 +38,15 @@ erDiagram
 
 **`backups`**: each nightly backup that reached the bucket, inserted by the backup workflow.
 
+**`service_accounts`**: who signs in to each outside service, as a system admin recorded it on the service's page. Key: `service` (the page's address, such as `neon`), `account` and `others` (emails as typed, never a password), `updated_at`. No row: "Not recorded". Changed only by `system.service-account`, which writes an audit entry naming the service and not the addresses (`server/services/accounts.ts`).
+
+**`service_readings`**: each service's last answer to the Services pages, as the pages show it (`reading`, JSON of counts and words, never a person), and `read_at`. A visit within 30 seconds of `read_at` uses it instead of asking the service again; Refresh always asks. A failure is never stored. The row `neon-usage` holds Neon's raw usage, kept the same way, ready for the System page to share. Read and written by `server/services/readings.ts`.
+
 ### Actions
 
-- **feature switches** (`feature-switches.ts`): `feature-switches.change` · in run (system grant "Change feature switches"); system actions `feature-switches.change`, `feature-switches.allow`, `feature-switches.disallow`.
+- **feature switches** (`feature-switches.ts`): system action `feature-switches.change`, only for system admins. Members, admins included, are refused (`saveSwitchFor`, `saveSwitchesFor`).
+- Only system admins open the system admin area. The two grants a system admin could once give an admin, `system-page.allow`/`system-page.disallow` ("See the System page") and `feature-switches.allow`/`feature-switches.disallow` ("Change feature switches"), are gone with their table; the migration that dropped `system_grants` wrote an audit entry (`*.disallow`, by a developer) for each grant it removed.
 - **chapter settings** (`chapter-settings.ts`): `chapter-settings.change` · change-chapter-settings; `chapter-settings.set-logo` · change-chapter-settings (feature `chapter-setup`).
 - **menu** (`menu.ts`, feature `chapter-setup`, permission change-the-menu): `menu.show-page`, `menu.move-page`, `menu.add-link`, `menu.edit-link`, `menu.move-link`, `menu.remove-link`. The menu is one `chapter_settings` row.
 - **reports** (`reports.ts`, feature `reports`): reads `viewMemberDetails`, `viewAttendance`, `viewProgressReport` · view-reports; `reports.download-member-details`, `reports.download-attendance`, `reports.download-progress` · download-csvs; read `copyMemberContacts` · view-reports (Who owes what's list: manage-dues-and-fees, feature `dues`).
-- **system admin**: `system.alert-settings`, `system.advisor-email`.
+- **system admin**: `system.alert-settings`, `system.advisor-email`, `system.service-account` (`service-accounts.ts`: a service's account and others with access).

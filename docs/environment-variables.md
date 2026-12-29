@@ -64,7 +64,8 @@ Some services need the same value in two places. The table below says where, and
 | [`NEXT_PUBLIC_POSTHOG_KEY`](#usage-and-errors-posthog) | Sends usage and errors to PostHog | Vercel: Production | No | No |
 | [`NEXT_PUBLIC_POSTHOG_HOST`](#usage-and-errors-posthog) | PostHog's address | Vercel: Production | No | No |
 | [`POSTHOG_API_KEY`](#usage-and-errors-posthog) | Makes error reports readable | Vercel: Production | Yes | No |
-| [`POSTHOG_PROJECT_ID`](#usage-and-errors-posthog) | Which PostHog project gets them | Vercel: Production | No | Yes, while `POSTHOG_API_KEY` is set |
+| [`POSTHOG_PROJECT_ID`](#usage-and-errors-posthog) | Which PostHog project gets them, and which one Services reads counts from | Vercel: Production | No | Yes, while `POSTHOG_API_KEY` or `POSTHOG_READ_KEY` is set |
+| [`POSTHOG_READ_KEY`](#usage-and-errors-posthog) | Reads counts for PostHog's page on Services: a personal key with only "Query: Read" | Vercel: Production | Yes | No |
 | [`GITHUB_APP_ID`](#bug-reports-github-app) | Which GitHub App files bug reports | Vercel: Production | No | No, but bug reports fail |
 | [`GITHUB_APP_PRIVATE_KEY`](#bug-reports-github-app) | Proves the app is that GitHub App | Vercel: Production | Yes | No, but bug reports fail |
 | [`GITHUB_APP_REPOSITORY`](#bug-reports-github-app) | Where bug reports go | Vercel: Production | No | No, but bug reports fail |
@@ -76,6 +77,9 @@ Some services need the same value in two places. The table below says where, and
 | [`MESSAGES_SECRET_DEV_NEXT`](#private-messages-cloudflare-workers) | GitHub's name for the Preview value of `MESSAGES_SECRET_NEXT` | GitHub `messages-live`. Nowhere, the rest of the time | Yes | No |
 | [`CLOUDFLARE_DEPLOY_TOKEN`](#private-messages-cloudflare-workers) | Puts the messages service online, and the load test's throwaway copy | GitHub `messages-live` | Yes | No |
 | [`CLOUDFLARE_ANALYTICS_TOKEN`](#private-messages-cloudflare-workers) | Reads how much of Cloudflare's free plan messages use | Vercel: Production | Yes | No |
+| [`CLOUDFLARE_READ_TOKEN`](#the-services-pages-cloudflare) | Reads the Cloudflare account's changes and the domain's registration for Services | Vercel: Production | Yes | No |
+| [`CLOUDFLARE_DOMAIN`](#the-services-pages-cloudflare) | The domain Services watches, when it isn't the one the app's address is on | Vercel: Production | No | No |
+| [`CLOUDFLARE_DOMAIN_ACCOUNT_ID`](#the-services-pages-cloudflare) | The Cloudflare account the domain is registered in, when it isn't the app's own (`R2_ACCOUNT_ID`) | Vercel: Production | No | No |
 | [`BACKUP_DATABASE_URL`](#the-nightly-backup) | The database the backup copies | GitHub repository secret | Yes | No, but backups stop |
 | [`BACKUP_PASSPHRASE`](#the-nightly-backup) | Locks and opens every backup | GitHub repository secret, password manager | Yes | No, but backups stop |
 | [`BACKUP_R2_BUCKET`](#the-nightly-backup) | Where backups are kept | GitHub repository secret | No | No, but backups stop |
@@ -227,7 +231,7 @@ For the test database, do the same in `aposdsu-app-dev`, for Vercel's Preview en
 
 ### The chapter's name and contact address
 
-**`CHAPTER_NAME`** is the chapter's short name. The About page, the privacy notice and the sign-in screens call the app `<name> App`. Google compares it with the name on its own sign-in screen, so keep the two the same.
+**`CHAPTER_NAME`** is the chapter's short name. The About page and the privacy notice call the app `<name> App`. Google compares it with the name on its own sign-in screen, so keep the two the same, and keep the App name saved in Settings › Name and logo the same too: the sign-in screens and the rest of the app show that one, and before the first page opens with it they show `<name> App`.
 
 **`CHAPTER_CONTACT_EMAIL`** is where the About page and privacy notice send questions and requests to delete data. Push services get it too, as the sender's contact. Use a Google Group that officers read, never one person's address.
 
@@ -315,7 +319,7 @@ You need this code on a computer, with its packages installed, and the logins fo
 3. In a terminal, in the code's folder, run `pnpm google-account sending` (or `calendar`, `files`, or no name for all three). Paste the client's ID and the new secret when it asks. The secret doesn't show.
 4. Type the account's address. On Google's page, sign in as that account, tick every box and press **Continue**. If your browser is signed in as someone else, choose **Use another account**.
 5. The value is now on your clipboard. In Vercel, under **Settings › Environment Variables**, add or edit the variable the terminal names, as a **Secret** for **Production** only. Paste, save, and press Enter in the terminal, which clears the clipboard.
-6. Redeploy, sign in as the system admin and open **System**. That tries each new value, and the account says **Connected**.
+6. Redeploy, sign in as the system admin and open **System**. That tries each new value, and once they work, the **Google accounts** box goes.
 7. Back in Google Cloud, press **Disable** on the secret from step 2, then delete it. The access stays. Take care not to delete the older one.
 
 The values don't need a copy in the password manager: the command makes new ones. To see how it goes without Google, add `--made-up` to the command.
@@ -369,7 +373,7 @@ Changed by mistake? Put the old pair back and redeploy: every device that used i
 
 ### Usage and errors (PostHog)
 
-PostHog shows how members use the app, and its errors. Organization **APOSDSU**, on US Cloud. All four are Production only, so test visits never mix with real ones.
+PostHog shows how members use the app, and its errors. Organization **APOSDSU**, on US Cloud. All five are Production only, so test visits never mix with real ones.
 
 | Variable | What it is | Where to find it |
 |---|---|---|
@@ -377,6 +381,7 @@ PostHog shows how members use the app, and its errors. Organization **APOSDSU**,
 | `NEXT_PUBLIC_POSTHOG_HOST` | Always `https://us.i.posthog.com` | Fixed for US Cloud |
 | `POSTHOG_PROJECT_ID` | The project's number | **Settings › Project** |
 | `POSTHOG_API_KEY` | A personal key that lets each live build upload its source maps, so an error points to the right line of code | Shown once, when it's made |
+| `POSTHOG_READ_KEY` | A personal key with only **Query: Read**, for this project, so Services can show people a day, the most opened pages and the month's errors. Counts only (`docs/adr/0024-reading-counts-from-posthog.md`) | Shown once, when it's made: account settings › **Personal API keys › Create a personal API key**, limited to this project, scope **Query: Read** only |
 
 **How we got them:** the token and address on 2026-12-09, and the other two on 2026-12-22.
 
@@ -387,11 +392,21 @@ PostHog shows how members use the app, and its errors. Organization **APOSDSU**,
 3. Save it in Vercel and redeploy. A failed upload doesn't stop a build, so look for a source map error in the build's log.
 4. Delete the old key.
 
+`POSTHOG_READ_KEY` is replaced the same way, with only **Query: Read**. Without it, PostHog's page on Services says the app has no key yet.
+
 **To replace the project token:** regenerate it in **Settings › Project**. The old one stops at once, so nothing is recorded until you save the new one in Vercel and redeploy. There's rarely a reason to, because it's public.
+
+### The Services pages (Cloudflare)
+
+Services reads two things from Cloudflare's API: who changed what in the app's account, and when the domain is paid until and whether it renews by itself. Both need **`CLOUDFLARE_READ_TOKEN`**, a token that can only read, made at **Cloudflare › My Profile › API Tokens › Create Token › Custom token** with two permissions: **Account › Audit Logs › Read** for account **APOSDSU**, and **Account › Registrar: Domains › Read** for the account the domain is in. Save it as a Secret in Vercel's Production, then redeploy and open Services › Cloudflare and the domain's page. Without it, both pages say the app has no key yet, and nothing else changes.
+
+The domain is the app's address with its first part left off (`app.aposdsu.org` is on `aposdsu.org`). Set **`CLOUDFLARE_DOMAIN`** only to watch another one. While the domain is in someone's own Cloudflare account rather than the app's, set **`CLOUDFLARE_DOMAIN_ACCOUNT_ID`** to that account's id (the dashboard's address shows it), and make the token from a login that's a member of both.
+
+To replace the token, make a new one with the same two permissions, save it, redeploy, check both pages show their numbers, then delete the old one in Cloudflare.
 
 ### Bug reports (GitHub App)
 
-Bug reports sent from the app become GitHub issues, filed by a GitHub App that the `aposdsu` organization owns. It's installed only on this repository, with **Issues: Read and write** and nothing else.
+Bug reports sent from the app become GitHub issues, filed by a GitHub App that the `aposdsu` organization owns. It's installed only on this repository, with **Issues: Read and write** to file reports, and for Services' GitHub page **Contents**, **Commit statuses** and **Actions**, each **Read-only**. Services asks GitHub for a token narrowed to read only, so it can't write. Until the three read permissions are added to the App and the installation accepts them, GitHub's page on Services says it didn't answer; bug reports are unaffected.
 
 **How we got them:** we made the GitHub App and added all three on 2026-12-22, for Production only.
 
@@ -518,7 +533,7 @@ You may see these in the code. Don't add them to Vercel.
 
 - **Set by the host:** `VERCEL`, `VERCEL_ENV` and the `VERCEL_GIT_` names from Vercel, the `GITHUB_` names from GitHub Actions (except the three `GITHUB_APP_` ones above), and `NODE_ENV`, `NEXT_RUNTIME` and `PORT`.
 - **Set by the app's own settings as it's built:** `APP_STAND_IN`, which keeps the made-up messages service out of the live site.
-- **Test only:** `APP_MOCKS`, `APP_SWITCHES`, `APP_TEST_PAGES`, `GOOGLE_TEST_URL`, `GITHUB_TEST_URL`, `NEON_API_URL`, `R2_TEST_URL` and `LINK_TEST_ADDRESS`. The live site refuses to start if one of them is set. The tests also set `TEST_DATABASE_FOLDER`, `TEST_WORKER_INDEX`, `FAKE_GITHUB_PRIVATE_KEY`, `BOX_COLOR`, `MESSAGES_PORT`, `MESSAGES_STATE` and the names starting with `E2E_`.
+- **Test only:** `APP_MOCKS`, `APP_SWITCHES`, `APP_TEST_PAGES`, `GOOGLE_TEST_URL`, `GITHUB_TEST_URL`, `NEON_API_URL`, `R2_TEST_URL`, `CLOUDFLARE_TEST_URL`, `POSTHOG_TEST_URL`, `STATUS_TEST_URL` and `LINK_TEST_ADDRESS`. The live site refuses to start if one of them is set. The tests also set `TEST_DATABASE_FOLDER`, `TEST_WORKER_INDEX`, `FAKE_GITHUB_PRIVATE_KEY`, `BOX_COLOR`, `MESSAGES_PORT`, `MESSAGES_STATE` and the names starting with `E2E_`.
 - **Preview only:** `PREVIEW_DATABASE` is the name of the preview's own database, and `OPEN_PULL_REQUESTS` lists the pull requests whose databases to keep. The preview job sets both for each build.
 
 ## Adding or removing a variable

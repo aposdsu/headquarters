@@ -69,11 +69,15 @@ export function ChapterRequirements({
               className="border-border-muted not-first:border-t"
             >
               <Link
-                href={`/reports/progress?term=${slug}&sort=${r.requirementId}`}
+                href={
+                  nobodyOwes(r) && maySet
+                    ? `/requirements/${r.requirementId}?term=${slug}&tab=required-amounts`
+                    : `/reports/progress?term=${slug}&sort=${r.requirementId}`
+                }
                 prefetch={false}
                 className="flex items-center gap-2 px-4 py-3 focus-inside hover:bg-control-hover"
               >
-                <Row r={r} />
+                <Row r={r} maySet={maySet} />
                 <ChevronRight
                   aria-hidden
                   className="size-4 shrink-0 text-fg-muted"
@@ -99,7 +103,12 @@ function done(r: ChapterRequirement): string {
   return `${total} ${r.total === 1 ? "event" : "events"} done`;
 }
 
-function Row({ r }: { r: ChapterRequirement }) {
+/** A percentage requirement nobody owes: there's nobody to work out attendance for. */
+function nobodyOwes(r: ChapterRequirement): boolean {
+  return r.owing === 0 && r.kind === "percentage";
+}
+
+function Row({ r, maySet }: { r: ChapterRequirement; maySet: boolean }) {
   const name = <span className={TYPE.itemTitle}>{r.name}</span>;
   // Nothing is asked of anyone, so there's only what's been done.
   if (r.owing === 0) {
@@ -107,12 +116,19 @@ function Row({ r }: { r: ChapterRequirement }) {
       <span className="min-w-0 flex-1">
         <span className="block">{name}</span>
         <span className={cn("block tabular-nums", TYPE.small)}>
-          {/* Placeholder copy, not yet worded by the designer. Attendance is
+          {/* Attendance is
               only worked out for members who owe a percentage requirement, so
               a 0 here would say nobody came. */}
-          {r.kind === "percentage"
-            ? "Nobody owes this yet"
-            : `${totalFigure(r.kind, r.total)} this term`}
+          {r.kind === "percentage" ? (
+            <span className="flex flex-wrap justify-between gap-x-2">
+              Nobody owes it yet
+              {maySet && (
+                <span className="text-link">Set required amounts</span>
+              )}
+            </span>
+          ) : (
+            `${totalFigure(r.kind, r.total)} this term`
+          )}
         </span>
       </span>
     );

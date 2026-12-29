@@ -262,7 +262,7 @@ function HomeLink({
       aria-label={name ? undefined : `${appName}, home`}
       className={cn("flex min-w-0 items-center gap-2", className)}
     >
-      <LogoMark className={logo} logoUrl={logoUrl} />
+      <LogoMark className={logo} name={appName} logoUrl={logoUrl} />
       {name}
     </Link>
   );
@@ -487,49 +487,54 @@ function SidebarBottom({ iconsOnly }: { iconsOnly: boolean }) {
   const help = useHelp();
   return (
     <div className="pb-4">
-      {iconsOnly ? (
-        <IconButton
-          label="Help"
-          href={help.href}
-          icon={CircleQuestionMark}
-          current={help.current}
-          className="h-8 w-10 focus-inside"
-          side="right"
-        />
-      ) : (
-        <Link
-          href={help.href}
-          aria-current={help.current ? "page" : undefined}
-          className={cn(
-            navItem("sidebar"),
-            "focus-inside",
-            help.current && "bg-control-hover font-semibold",
-          )}
-        >
-          <CircleQuestionMark aria-hidden className="size-4 text-fg-muted" />
-          Help
-        </Link>
-      )}
-      {bugReports &&
-        reportBug &&
-        (iconsOnly ? (
+      <div className={cn("flex flex-col gap-1", iconsOnly && "items-center")}>
+        {iconsOnly ? (
           <IconButton
-            label="Report a bug"
-            onClick={reportBug}
-            icon={Bug}
+            label="Help"
+            href={help.href}
+            icon={CircleQuestionMark}
+            current={help.current}
             className="h-8 w-10 focus-inside"
             side="right"
           />
         ) : (
-          <button
-            type="button"
-            onClick={reportBug}
-            className={cn(navItem("sidebar"), "w-full text-left focus-inside")}
+          <Link
+            href={help.href}
+            aria-current={help.current ? "page" : undefined}
+            className={cn(
+              navItem("sidebar"),
+              "focus-inside",
+              help.current && "bg-control-hover font-semibold",
+            )}
           >
-            <Bug aria-hidden className="size-4 text-fg-muted" />
-            Report a bug
-          </button>
-        ))}
+            <CircleQuestionMark aria-hidden className="size-4 text-fg-muted" />
+            Help
+          </Link>
+        )}
+        {bugReports &&
+          reportBug &&
+          (iconsOnly ? (
+            <IconButton
+              label="Report a bug"
+              onClick={reportBug}
+              icon={Bug}
+              className="h-8 w-10 focus-inside"
+              side="right"
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={reportBug}
+              className={cn(
+                navItem("sidebar"),
+                "w-full text-left focus-inside",
+              )}
+            >
+              <Bug aria-hidden className="size-4 text-fg-muted" />
+              Report a bug
+            </button>
+          ))}
+      </div>
       <hr className="my-2 border-border-muted" />
       <AccountMenu variant={iconsOnly ? "strip" : "sidebar"} />
     </div>
@@ -791,49 +796,62 @@ function AccountGroup({
   return (
     <>
       <hr className="my-2 border-border-muted" />
-      {withProfile && profileOn && (
-        <Link href="/profile" className={item}>
-          <User aria-hidden className={icon} />
-          Your profile
+      <div className="flex flex-col gap-1">
+        {withProfile && profileOn && (
+          <Link href="/profile" className={item}>
+            <User aria-hidden className={icon} />
+            Your profile
+          </Link>
+        )}
+        {!systemAdmin && (
+          <Link href="/settings" className={item} onClick={onClose}>
+            <Settings aria-hidden className={icon} />
+            Settings
+          </Link>
+        )}
+        <Link
+          href={help.href}
+          aria-current={help.current ? "page" : undefined}
+          className={cn(item, help.current && "bg-control-hover font-semibold")}
+          onClick={onClose}
+        >
+          <CircleQuestionMark aria-hidden className={icon} />
+          Help
         </Link>
-      )}
-      {!systemAdmin && (
-        <Link href="/settings" className={item} onClick={onClose}>
-          <Settings aria-hidden className={icon} />
-          Settings
-        </Link>
-      )}
-      <Link
-        href={help.href}
-        aria-current={help.current ? "page" : undefined}
-        className={cn(item, help.current && "bg-control-hover font-semibold")}
-        onClick={onClose}
-      >
-        <CircleQuestionMark aria-hidden className={icon} />
-        Help
-      </Link>
-      {bugReports && reportBug && (
-        <button
-          type="button"
-          onClick={() => {
-            onClose?.();
-            reportBug();
-          }}
+        {/* The system admin's own account is a page of their Settings. */}
+        {systemAdmin && (
+          <Link
+            href="/system/settings/account"
+            className={item}
+            onClick={onClose}
+          >
+            <User aria-hidden className={icon} />
+            Your account
+          </Link>
+        )}
+        {bugReports && reportBug && (
+          <button
+            type="button"
+            onClick={() => {
+              onClose?.();
+              reportBug();
+            }}
+            className={item}
+          >
+            <Bug aria-hidden className={icon} />
+            Report a bug
+          </button>
+        )}
+        <SignOutForm
+          to={signInPage}
+          onFail={onClose}
+          system={systemAdmin}
           className={item}
         >
-          <Bug aria-hidden className={icon} />
-          Report a bug
-        </button>
-      )}
-      <SignOutForm
-        to={signInPage}
-        onFail={onClose}
-        system={systemAdmin}
-        className={item}
-      >
-        <LogOut aria-hidden className={icon} />
-        Sign out
-      </SignOutForm>
+          <LogOut aria-hidden className={icon} />
+          Sign out
+        </SignOutForm>
+      </div>
     </>
   );
 }
@@ -967,7 +985,7 @@ function Rail() {
           </Link>
         );
       })}
-      {/* The system admin's four pages all fit, so it has no More. */}
+      {/* The system admin's pages all fit, so it has no More. */}
       {!systemAdmin && (
         <MenuPageLink
           onOpen={() => setMoreOpen(true)}
@@ -1019,12 +1037,16 @@ function MessagesBadge({ href }: { href: string }) {
   );
 }
 
-/** Phones: the bottom tab bar, the menu's top group. */
+/**
+ * Phones: the bottom tab bar, the menu's top group. The system admin's has
+ * only its pages marked as tabs; the drawer holds the rest.
+ */
 function TabBar() {
-  const { menu } = useShell();
+  const { menu, systemAdmin } = useShell();
   const unread = useMessagesCount();
   const current = useCurrentHref();
-  const top = menu.find((g) => g.heading === null)?.items ?? [];
+  const group = menu.find((g) => g.heading === null)?.items ?? [];
+  const top = systemAdmin ? group.filter((i) => i.tab) : group;
   return (
     <nav
       aria-label="Main pages"

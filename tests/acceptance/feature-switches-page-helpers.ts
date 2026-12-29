@@ -5,7 +5,7 @@
 // lets go. The e2e servers force every switch on, so changing a row never
 // hides another test's pages.
 import { randomUUID } from "node:crypto";
-import type { BrowserContext, Page } from "@playwright/test";
+import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { eq, inArray } from "drizzle-orm";
 import pg from "pg";
 import { getDb } from "../../server/db/index.ts";
@@ -14,12 +14,18 @@ import {
   featureSwitches,
   positionHolders,
   positions,
+  TESTERS_GROUP_ID,
   terms,
 } from "../../server/db/schema.ts";
-import { signIn } from "../support/auth";
+import { FEATURES } from "../../server/features/list.ts";
 import { expect, test as base } from "../support/test";
 import { makeMember, tag } from "./roster-helpers";
 import { click, isPhone } from "./shell-helpers";
+import {
+  makeSystemAdmin,
+  removeSystemAdminRow,
+  signInSystemAdmin,
+} from "./system-page-helpers";
 
 const SWITCH_LOCK = 40_000_140;
 // Shared with the other specs that add admins: some expect the seeded admin to
@@ -38,6 +44,7 @@ const query = (sql: string, params: unknown[] = []) =>
 
 let adminsLock: Awaited<ReturnType<typeof takeLock>> | null = null;
 let madeAdmins: string[] = [];
+let madeSystemAdmins: string[] = [];
 let madePositions: string[] = [];
 let madeTerms: string[] = [];
 
@@ -57,11 +64,11 @@ async function tidyUp() {
     await db.delete(terms).where(inArray(terms.id, madeTerms));
     madeTerms = [];
   }
+  for (const id of madeSystemAdmins) await removeSystemAdminRow(id);
+  madeSystemAdmins = [];
   if (!adminsLock) return;
-  for (const id of madeAdmins) {
-    await query("delete from system_grants where member_id = $1", [id]);
+  for (const id of madeAdmins)
     await query("delete from admins where member_id = $1", [id]);
-  }
   madeAdmins = [];
   await adminsLock.release();
   adminsLock = null;
@@ -149,22 +156,13 @@ export async function newPerson(opts: { admin?: boolean } = {}) {
   return { ...m, name: `Pat ${m.lastName}` };
 }
 
-/** Signs in a new admin the system admin gave "Change feature switches". */
+/** Signs this browser in as a new system admin, the only people who change switches. */
 export async function signInSwitchAdmin(context: BrowserContext) {
-  const m = await newPerson({ admin: true });
-  await query(
-    "insert into system_grants (member_id, permission) values ($1, 'change-feature-switches')",
-    [m.id],
-  );
-  await signIn(context, m.email);
-  return m;
+  const admin = await makeSystemAdmin();
+  madeSystemAdmins.push(admin.id);
+  await signInSystemAdmin(context, admin.email);
+  return admin;
 }
-
-export const dropSwitchGrant = (memberId: string) =>
-  query(
-    "delete from system_grants where member_id = $1 and permission = 'change-feature-switches'",
-    [memberId],
-  );
 
 /** A new position in a group, held today by a new member. */
 export async function makeHolder(groupId: string, title: string) {
@@ -205,9 +203,9 @@ export async function makeHolder(groupId: string, title: string) {
 
 /** A box on a page, found by its title. */
 export const box = (page: Page, title: string) =>
-  page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: title }) });
+  page.locator("section").filter({
+    has: page.getByRole("heading", { name: title, exact: true }),
+  });
 
 /** Types in a picker, chooses the result and closes the picker. */
 export async function pick(
@@ -245,3 +243,202 @@ export async function expectRefused(page: Page, path: string) {
   const res = await page.goto(path);
   expect(res?.status(), `${path} is refused`).toBe(404);
 }
+
+// ---- The one-page list --------------------------------------------------
+
+type State = "off" | "some" | "everyone";
+
+/** Puts every switch in a state of the test's choosing, "some" for the Testers. */
+export async function seedStates(
+  stateOf: (name: string, index: number) => State,
+) {
+  const db = getDb();
+  await db.delete(featureSwitchAudience);
+  await db.delete(featureSwitches);
+  const at = new Date(Date.now() - 86_400_000);
+  const rows = FEATURES.map((f, i) => ({
+    name: f.name,
+    state: stateOf(f.name, i),
+    changedAt: at,
+  }));
+  await db.insert(featureSwitches).values(rows);
+  const some = rows.filter((r) => r.state === "some");
+  if (some.length)
+    await db
+      .insert(featureSwitchAudience)
+      .values(
+        some.map((r) => ({ switchName: r.name, groupId: TESTERS_GROUP_ID })),
+      );
+}
+
+export const labelOf = (name: string) =>
+  FEATURES.find((f) => f.name === name)!.label;
+
+/** The checkbox in a feature's row. */
+export const selectBox = (page: Page, label: string) =>
+  page.getByRole("checkbox", { name: `Select ${label}`, exact: true });
+
+/** A feature's row in the list, found from its checkbox. */
+export const rowOf = (page: Page, label: string) =>
+  selectBox(page, label)
+    .locator(
+      "xpath=ancestor::li[1] | ancestor::tr[1] | ancestor::*[@role='row'][1] | ancestor::*[@role='listitem'][1]",
+    )
+    .last();
+
+/** Presses a row, whatever is ticked: while anything is, that ticks or unticks it. */
+export const pressRow = (page: Page, label: string) =>
+  click(rowOf(page, label).getByText(label, { exact: true }).first());
+
+/**
+ * Chooses one feature: its column on a computer, its own page on a phone.
+ * While anything is ticked pressing a row only ticks it, so any ticks are
+ * cleared first, as a person would with Clear.
+ */
+export async function openFeature(page: Page, label: string) {
+  const clear = page.getByRole("checkbox", { name: "Clear selection" });
+  if (await clear.isVisible()) await click(clear);
+  await pressRow(page, label);
+}
+
+/** The page's one polite live region. */
+export const announcements = (page: Page) =>
+  page.getByRole("main").locator('[aria-live="polite"]:visible');
+
+/** The bulk bar's "N selected", not the page's own live region saying it too. */
+export const selectedCount = (page: Page, words: string | RegExp) =>
+  page.getByText(words).and(page.locator(":not([aria-live])"));
+
+export type Choice = "Off" | "Some people" | "Everyone";
+
+/**
+ * Ticks the features and gives them one of the three choices: in the column
+ * that takes the ticked features' place on a computer, in the dialog that
+ * "Change visibility" opens on a phone. The choices are the same ones a single
+ * feature has.
+ */
+export async function bulk(page: Page, labels: string[], choice: Choice) {
+  // Ticks stay after a choice, so start from none: the choice is for these.
+  const clear = page.getByRole("checkbox", { name: "Clear selection" });
+  if (await clear.isVisible()) await click(clear);
+  for (const label of labels) await click(selectBox(page, label));
+  if (isPhone(page)) {
+    await click(
+      page.getByRole("button", { name: "Change visibility", exact: true }),
+    );
+    await click(radio(page, choice));
+    await click(
+      page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Done", exact: true }),
+    );
+  } else {
+    await click(radio(page, choice));
+  }
+}
+
+/** The sticky bar that counts what isn't saved, with Cancel and Save. */
+export const saveBar = (page: Page) =>
+  page
+    .getByRole("button", { name: /^Save (\d+ changes?|change)$/ })
+    .locator("xpath=ancestor::*[@data-bottom-bar][1]");
+
+/** The Save button of the sticky bar, on every size. */
+export const saveButton = (page: Page) =>
+  page.getByRole("button", { name: /^Save (\d+ changes?|change)$/ });
+
+/** Everything a screen reader gets with a row: its text and the labels inside it. */
+export const readOut = (row: Locator) =>
+  row.evaluate((el) =>
+    [el, ...el.querySelectorAll("*")]
+      .flatMap((node) => [
+        node.getAttribute("aria-label") ?? "",
+        node.children.length === 0 ? (node.textContent ?? "") : "",
+      ])
+      .join(" | "),
+  );
+
+/**
+ * The row says, with its new value, that it isn't saved and what it was:
+ * "Blog, Everyone, not saved, was Off". The words are what a screen reader
+ * hears, since the mark itself is only a bar down the row's edge.
+ */
+export async function expectUnsaved(row: Locator, now: string, was: string) {
+  await expect
+    .poll(() => readOut(row), { message: "the row's words" })
+    .toMatch(new RegExp(`${now}, not saved, was ${was}`));
+}
+
+/** The row carries no word about unsaved changes. */
+export async function expectNotUnsaved(row: Locator) {
+  await expect
+    .poll(() => readOut(row), { message: "the row's words" })
+    .not.toMatch(/not saved/i);
+}
+
+/**
+ * What the leftmost 3px of a row look like, as pixels. A row with an unsaved
+ * change has a bar there and one without doesn't, so the two differ.
+ */
+export async function edgeOf(page: Page, row: Locator) {
+  // A screenshot clip must sit inside the window, and on a phone the row can
+  // be below it, so bring the row into view and read its box after that.
+  await row.scrollIntoViewIfNeeded();
+  const box = (await row.boundingBox())!;
+  const windowHeight = page.viewportSize()?.height ?? box.y + box.height;
+  const top = Math.max(box.y + 2, 0);
+  const bottom = Math.min(box.y + box.height - 2, windowHeight);
+  return page.screenshot({
+    clip: {
+      x: Math.max(box.x, 0),
+      y: top,
+      width: 3,
+      height: Math.max(bottom - top, 1),
+    },
+  });
+}
+
+/** Presses Save and returns the question. */
+export async function askToSave(page: Page) {
+  await click(saveButton(page));
+  const ask = dialog(page);
+  await expect(
+    ask.getByRole("heading", {
+      name: /^Save (these \d+ changes|this change)\?$/,
+    }),
+  ).toBeVisible();
+  return ask;
+}
+
+/** Confirms the question and waits for it to close. */
+export async function confirmSave(page: Page) {
+  const ask = dialog(page);
+  await click(
+    ask.getByRole("button", { name: /^Save (\d+ changes?|change)$/ }),
+  );
+  await expect(ask).toBeHidden();
+}
+
+/** How many entries the audit log holds for a switch. */
+export async function auditCount(name: string) {
+  const { rows } = await getDb().$client.query(
+    "select count(*)::int as n from audit_log where record_type = 'feature-switch' and record_id = $1",
+    [name],
+  );
+  return (rows[0] as { n: number }).n;
+}
+
+/** Removes a feature's history, as if it had never been changed. */
+export const clearAudit = (name: string) =>
+  getDb().$client.query(
+    "delete from audit_log where record_type = 'feature-switch' and record_id = $1",
+    [name],
+  );
+
+/** Whether leaving now would be stopped by the browser's own question. */
+export const browserWouldAsk = (page: Page) =>
+  page.evaluate(() => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  });

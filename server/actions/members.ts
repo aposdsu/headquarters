@@ -23,7 +23,6 @@ import {
   members,
   profileAnswers,
   storedFiles,
-  systemGrants,
   terms,
 } from "../db/schema.ts";
 import { forgetStoppedDriver } from "../carpools.ts";
@@ -81,6 +80,7 @@ import { forgetGoogleCalendar } from "./google-calendar.ts";
 import {
   defineAction,
   defineRead,
+  defineSystemAction,
   Forbidden,
   InvalidInput,
   NotFound,
@@ -93,7 +93,6 @@ import { leaveUpcomingEvents } from "./waitlist.ts";
 
 // Members' records. Adding a member by hand needs
 // "Manage the roster"; a member edits their own profile without it.
-// Placeholder copy throughout, not yet worded by the designer.
 
 /** Text a member may leave empty: "" and null both clear it. */
 export const optionalText = (max: number, tooLong: string) =>
@@ -130,7 +129,7 @@ export async function insertMember(
   if (!term) {
     throw new InvalidInput(
       "accountTypeId",
-      "Set up this term before adding members.",
+      "Add a term first, in Settings › Terms.",
     );
   }
   const [type] = await tx
@@ -185,7 +184,7 @@ export const addMember = defineAction({
       .nullable()
       .optional()
       .transform((v) => v || null),
-    accountTypeId: z.uuid("Choose their status."),
+    accountTypeId: z.uuid("Choose a status."),
   }),
   permission: "manage-the-roster",
   feature: "roster",
@@ -205,18 +204,24 @@ export const addMember = defineAction({
           existing.lastName !== input.lastName) &&
         !(await sentBefore(tx, "members.add", actor.memberId, id))
       ) {
-        throw new InvalidInput("id", "That id belongs to another member.");
+        throw new InvalidInput(
+          "id",
+          "This form was already used. Reload the page and try again.",
+        );
       }
       return { id, name: memberName(existing), added: false };
     }
 
     if (input.email) {
       const [taken] = await tx
-        .select({ id: members.id })
+        .select(memberNameColumns)
         .from(members)
         .where(sql`lower(${members.email}) = lower(${input.email})`);
       if (taken) {
-        throw new InvalidInput("email", "A member already has this email.");
+        throw new InvalidInput(
+          "email",
+          `This email belongs to ${memberName(taken)}.`,
+        );
       }
     }
 
@@ -252,7 +257,7 @@ const correctedName = (what: string) =>
     .max(50, `Keep the ${what} to 50 characters or fewer.`);
 
 /**
- * What keeps a copy of the name HQ shows for a member: their sign-in account,
+ * What keeps a copy of the name the app shows for a member: their sign-in account,
  * and the blog's public files while they have a public post. Everything else
  * reads it from the member. What was already sent keeps the name of the time.
  */
@@ -314,7 +319,10 @@ export const updateProfile = defineAction({
           Date.UTC(2000, i.birthdayMonth - 1, i.birthdayDay),
         ).getUTCMonth() ===
           i.birthdayMonth - 1,
-      { path: ["birthdayDay"], message: "That month doesn't have that day." },
+      {
+        path: ["birthdayDay"],
+        message: "That month doesn't have that day. Choose another day.",
+      },
     ),
   permission: "manage-the-roster",
   orOwnRecord: (input) => input.memberId,
@@ -368,7 +376,7 @@ export const updateProfile = defineAction({
 
 /**
  * An officer changing a member's email. For someone who signs in, it's their
- * sign-in email too, so nothing switches yet: HQ emails a link to the new
+ * sign-in email too, so nothing switches yet: the app emails a link to the new
  * address and tells the old one at once (with "force a password reset",
  * behind its switch), but never for someone who can change permissions, nor
  * within a day of their two-step sign-in being reset. The address they already
@@ -457,7 +465,7 @@ export const changeMemberEmail = defineAction({
     });
     if (refused) throw new InvalidInput("email", refused);
     const [taken] = await tx
-      .select({ id: members.id })
+      .select(memberNameColumns)
       .from(members)
       .where(
         and(
@@ -465,9 +473,11 @@ export const changeMemberEmail = defineAction({
           ne(members.id, input.memberId),
         ),
       );
-    // Placeholder copy, not yet worded by the designer.
     if (taken) {
-      throw new InvalidInput("email", "Another member already has this email.");
+      throw new InvalidInput(
+        "email",
+        `This email belongs to ${memberName(taken)}.`,
+      );
     }
     const changed =
       target.recordEmail?.toLowerCase() !== input.email.toLowerCase();
@@ -485,7 +495,7 @@ export const changeMemberEmail = defineAction({
     if (!member) throw new NotFound("That member");
     // Someone who hasn't accepted their invitation, such as a person imported
     // without an email, is invited at the address just saved, but only for an
-    // officer who has invitations switched on: the switch is what stops HQ
+    // officer who has invitations switched on: the switch is what stops the app
     // emailing real people before launch.
     const [pending] = await tx
       .select({
@@ -555,7 +565,7 @@ export const changeMemberEmail = defineAction({
 });
 
 /**
- * An officer saying a bouncing address works, so HQ emails it again. What was
+ * An officer saying a bouncing address works, so the app emails it again. What was
  * skipped meanwhile isn't sent. Only an email sent after this can bring the
  * mark back (readBounces). Someone still invited isn't done here: they need
  * the invitation that bounced sent again, and that clears the mark.
@@ -601,6 +611,58 @@ export const markEmailWorking = defineAction({
 
 /**
  * Signs a member out everywhere and stops their old password working, then
+ * queues the email with a link to set a new one, naming who reset it.
+ */
+async function forceReset(
+  tx: Database,
+  memberId: string,
+  by: { byMemberId: string } | { bySystemAdmin: string },
+) {
+  const [member] = await tx
+    .select({ ...memberNameColumns, accountId: members.accountId })
+    .from(members)
+    .where(eq(members.id, memberId));
+  if (!member?.accountId) throw new NotFound("That member");
+  if ((await resetOffer(tx, member.id)).blocked) {
+    throw new InvalidInput(
+      "memberId",
+      `${shownFirstName(member)} hasn't set a password yet, so there's none to reset.`,
+    );
+  }
+  // The account before its sessions, as every other change locks them. The
+  // email can have changed while this waited for the account.
+  const [account] = await tx
+    .update(accounts)
+    .set({ passwordResetForcedAt: now() })
+    .where(eq(accounts.id, member.accountId))
+    .returning({ email: accounts.email });
+  if (!account) throw new NotFound("That member");
+  const googleEnded = await endGoogleSignIn(tx, member.accountId);
+  await endSessions(tx, member.accountId);
+  await forgetWrongPasswords(tx, account.email);
+  // Only the link in this reset's own email sets the new password.
+  await forgetResetLinks(tx, member.accountId);
+  await queueOfficerResetEmail(tx, {
+    accountId: member.accountId,
+    googleEnded,
+    ...by,
+  });
+  return { id: member.id, name: memberName(member) };
+}
+
+// The member's name only, never the link.
+const forcedResetAudit = (
+  _input: unknown,
+  member: { id: string; name: string },
+) => ({
+  summary: "Forced a member's password reset",
+  recordType: "member",
+  recordId: member.id,
+  recordName: member.name,
+});
+
+/**
+ * Signs a member out everywhere and stops their old password working, then
  * emails them a link to set a new one, through the outbox. Their old password
  * gets them the "Set a new password" page until they use the link.
  */
@@ -611,43 +673,29 @@ export const forcePasswordReset = defineAction({
   feature: "force-password-reset",
   lastAdminCheck: true,
   run: async ({ tx, actor, input }) => {
-    const [member] = await tx
-      .select({ ...memberNameColumns, accountId: members.accountId })
-      .from(members)
-      .where(eq(members.id, input.memberId));
-    if (!member?.accountId) throw new NotFound("That member");
-    if ((await resetOffer(tx, member.id)).blocked) {
-      // Placeholder copy, not yet worded by the designer.
-      throw new InvalidInput("memberId", "They haven't set a password yet.");
-    }
     await countOfficerWork(tx, "password-resets", actor.memberId);
-    // The account before its sessions, as every other change locks them. The
-    // email can have changed while this waited for the account.
-    const [account] = await tx
-      .update(accounts)
-      .set({ passwordResetForcedAt: now() })
-      .where(eq(accounts.id, member.accountId))
-      .returning({ email: accounts.email });
-    if (!account) throw new NotFound("That member");
-    const googleEnded = await endGoogleSignIn(tx, member.accountId);
-    await endSessions(tx, member.accountId);
-    await forgetWrongPasswords(tx, account.email);
-    // Only the link in this reset's own email sets the new password.
-    await forgetResetLinks(tx, member.accountId);
-    await queueOfficerResetEmail(tx, {
-      accountId: member.accountId,
-      byMemberId: actor.memberId,
-      googleEnded,
-    });
-    return { id: member.id, name: memberName(member) };
+    return forceReset(tx, input.memberId, { byMemberId: actor.memberId });
   },
-  // The member's name only, never the link.
-  audit: (_input, member) => ({
-    summary: "Forced a member's password reset",
-    recordType: "member",
-    recordId: member.id,
-    recordName: member.name,
-  }),
+  audit: forcedResetAudit,
+});
+
+/**
+ * The system admin forcing an admin's password reset, from the Admins page:
+ * the same reset and email, naming the system admin. It goes through for the
+ * only admin too, since they can still set a new password from the email.
+ */
+export const forceAdminPasswordResetAsSystemAdmin = defineSystemAction({
+  name: FORCE_RESET_ACTION,
+  input: z.object({ memberId: z.uuid() }),
+  run: async ({ tx, input, by }) => {
+    const [admin] = await tx
+      .select({ id: admins.memberId })
+      .from(admins)
+      .where(eq(admins.memberId, input.memberId));
+    if (!by || !admin) throw new NotFound("That admin");
+    return forceReset(tx, input.memberId, { bySystemAdmin: by });
+  },
+  audit: forcedResetAudit,
 });
 
 /**
@@ -904,10 +952,8 @@ export const deleteAccount = defineAction({
       .delete(groupEmailSkipped)
       .where(eq(groupEmailSkipped.memberId, member.id));
     // They can never use a permission again, so none stays listed: the admin
-    // role, what the system admin gave them, and roles given to them alone
-    // in terms that haven't ended.
+    // role, and roles given to them alone in terms that haven't ended.
     await tx.delete(admins).where(eq(admins.memberId, member.id));
-    await tx.delete(systemGrants).where(eq(systemGrants.memberId, member.id));
     const termIds = await unendedTermIds(tx);
     if (termIds.length > 0) {
       await tx
@@ -968,7 +1014,6 @@ export const answerText = z
 
 /** What an answer to each kind of field may be; a message for the form when it isn't. */
 export function checkAnswer(field: ProfileField, value: string): string | null {
-  // Placeholder copy throughout, not yet worded by the designer.
   switch (field.key) {
     case "pronouns":
       return value.length > 40 ? PRONOUNS_TOO_LONG : null;
@@ -984,7 +1029,7 @@ export function checkAnswer(field: ProfileField, value: string): string | null {
         // 2000 was a leap year, so February 29 counts.
         new Date(Date.UTC(2000, Number(m) - 1, Number(d))).getUTCDate() ===
           Number(d);
-      return ok ? null : "Choose the month and the day.";
+      return ok ? null : "Choose both the month and the day.";
     }
     case "birth-year": {
       const year = Number(value);
@@ -1007,10 +1052,12 @@ export function checkAnswer(field: ProfileField, value: string): string | null {
         : "Enter a date.";
     case "paragraph":
       return value.length > 2000
-        ? "Keep it to 2,000 characters or fewer."
+        ? `Keep the ${field.name.toLowerCase()} to 2,000 characters or fewer.`
         : null;
     case "short-text":
-      return value.length > 200 ? "Keep it to 200 characters or fewer." : null;
+      return value.length > 200
+        ? `Keep the ${field.name.toLowerCase()} to 200 characters or fewer.`
+        : null;
   }
 }
 
@@ -1125,7 +1172,10 @@ export const saveProfileAnswers = defineAction({
     for (const [id, choice] of Object.entries(input.visibility ?? {})) {
       const f = field(id);
       if (f.whoDecides !== "member") {
-        throw new InvalidInput(id, "The chapter decides who sees this.");
+        throw new InvalidInput(
+          id,
+          "Who sees this is now set by the chapter. Reload the page.",
+        );
       }
       if (choice === "some" && f.visibility !== "some") {
         throw new InvalidInput(id, "Choose who can see it.");
@@ -1231,11 +1281,17 @@ export const setMemberPhoto = defineAction({
         file.belongsToType !== photoOwner(size) ||
         file.belongsToId !== input.memberId
       ) {
-        throw new InvalidInput("fileId", "Your photo didn't save. Try again.");
+        throw new InvalidInput(
+          "fileId",
+          "Couldn't save your photo. Try again.",
+        );
       }
       const confirmed = await confirmUpload(tx, actor, { fileId });
       if (!confirmed.ok) {
-        throw new InvalidInput("fileId", "Your photo didn't save. Try again.");
+        throw new InvalidInput(
+          "fileId",
+          "Couldn't save your photo. Try again.",
+        );
       }
     }
     await removePhotoFiles(

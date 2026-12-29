@@ -30,7 +30,7 @@ window.SPEC = (function () {
   };
 
   C.labels = function (ctx) {
-    var words = [['success', ['On pace', 'Approved', 'Paid', 'Sent', 'Accepted', 'Connected', 'On', 'Within budget', 'Checked in', 'Ready']], ['danger', ['Behind', 'Can’t meet', 'Overdue', 'Sent back', 'Cancelled', 'No longer available', 'Disconnected', 'Wrong account', 'Not working', 'Over budget', 'Limit reached', 'Bad email', 'Bad status', 'Bad phone', 'Bad choice', 'Bad date', 'Missing name', 'Duplicate', 'Email bounces']], ['attention', ['Waiting for approval', 'Due soon', 'Waiting list', 'Proposed', 'Sending', 'Expired', 'Paused', 'Not paid', 'To review', 'Clash', 'Missing fields', 'Important']], ['done', ['Met', 'Done', 'Closed', 'Picked up', 'Attended']], ['accent', ['Signed up', 'You', 'Current', 'Public', 'Featured']], ['requirement', ['Service 3h', 'Fellowship 1', 'Leadership 1', 'Chapter meetings 1']], ['', ['Treasurer', 'Guest', 'Excused', 'Didn’t attend', 'Full', 'Sign-ups locked', 'No credit', 'Testing', 'Waiting', 'Removed', 'Account deleted', 'Private', 'Required', 'No change', 'This event', 'Not yet due', 'Hand entry off', 'Not connected', 'Off', 'Executive board', 'Built in', 'Admin', 'Next term', 'Not started', 'In progress', 'Hidden', 'No email', 'Couldn’t read', 'Exec board', 'Pinned', 'Scheduled', 'Members only', 'Draft']]];
+    var words = [['success', ['On pace', 'Approved', 'Paid', 'Sent', 'Accepted', 'On', 'Within budget', 'Checked in', 'Ready']], ['danger', ['Behind', 'Can’t meet', 'Overdue', 'Sent back', 'Cancelled', 'No longer available', 'Disconnected', 'Wrong account', 'Not working', 'Over budget', 'Limit reached', 'Bad email', 'Bad status', 'Bad phone', 'Bad choice', 'Bad date', 'Missing name', 'Duplicate', 'Email bounces']], ['attention', ['Waiting for approval', 'Due soon', 'Waiting list', 'Proposed', 'Sending', 'Expired', 'Paused', 'Not paid', 'To review', 'Clash', 'Missing fields', 'Important']], ['done', ['Met', 'Done', 'Closed', 'Picked up', 'Attended']], ['accent', ['Signed up', 'You', 'Current', 'Public', 'Featured']], ['requirement', ['Service 3h', 'Fellowship 1', 'Leadership 1', 'Chapter meetings 1']], ['', ['Treasurer', 'Guest', 'Excused', 'Didn’t attend', 'Full', 'Sign-ups locked', 'No credit', 'Testing', 'Waiting', 'Removed', 'Account deleted', 'Private', 'Required', 'No change', 'This event', 'Not yet due', 'Hand entry off', 'Not connected', 'Off', 'Executive board', 'Built in', 'Admin', 'Next term', 'Not started', 'In progress', 'Hidden', 'No email', 'Couldn’t read', 'Exec board', 'Pinned', 'Scheduled', 'Members only', 'Draft']]];
     return sub('Status label variants and their words') + words.map(function (w) {
       return '<div class="spec-row"><div class="spec-k">' + (w[0] || 'default') + '</div><div class="spec-v labels">' + w[1].map(function (t) { return w[0] === 'requirement' ? U.reqLbl(t) : U.lbl(w[0], t, t === 'Met' ? 'check' : null); }).join('') + '</div></div>';
     }).join('') + sub('Counter') + grid([cell('In a box header', U.box({ title: 'My tasks', counter: 3, body: U.emptyRow('…') }), 300), cell('Values', '<div class="labels">' + U.counter(0) + U.counter(3) + U.counter(52) + U.counter(531) + '</div>', 240)]);
@@ -96,11 +96,15 @@ window.SPEC = (function () {
       cell('A requirement set to 0 (the member’s account type overrides it): Met, nothing done, credit anyway, a percentage', U.box({ title: 'Progress', body: [D.progressZero.none, D.progressZero.credit, D.progressZero.pct].map(U.progRow).join('') }), 440)]);
   };
 
+  // Each meter's description, as the System page shows it (System page › Under each meter's name).
+  var WHAT = { 'Database hours': 'How long the database has been awake this month. It wakes whenever someone uses the app. At 100 hours the app stops for everyone until the 1st.', 'Data transfer': 'What the database has sent out this month. At 5 GB the app stops for everyone until the 1st.' };
+  var described = function (mt) { return Object.assign({ what: WHAT[mt.name] }, mt); };
   C.meter = function (ctx) {
     var m = D.meters[0].items, h = D.meters[1].items;
     return grid([cell('Within the limit; running out early', U.box({ title: 'Database', aside: 'Neon free plan', body: U.meterRow(m[1]) + U.meterRow(m[0]) }), 440),
       cell('Couldn’t read', U.box({ title: 'Hosting', aside: 'Vercel Hobby plan', body: U.meterRow(h[1]) }), 440),
-      cell('Loading: each meter reads on its own', U.box({ title: 'Database', aside: 'Neon free plan', body: U.meterRow(m[0], true) + U.meterRow(m[1]) }), 440)]);
+      cell('Loading: each meter reads on its own', U.box({ title: 'Database', aside: 'Neon free plan', body: U.meterRow(m[0], true) + U.meterRow(m[1]) }), 440),
+      cell('With a description: 4px under the name, the bar 10px under it; it shows while loading too', U.box({ title: 'Limits', body: U.meterRow(described(m[0])) + U.meterRow(described(m[1]), true) }), 440)]);
   };
 
   C.facts = function (ctx) {
@@ -143,7 +147,7 @@ window.SPEC = (function () {
     if (ph) return grid([cell('Phone: values only; tapping a row opens its sheet', U.box({ body: t }), 360), cell('The row’s sheet: its fields stacked, its own Save', sheet, 360)]);
     var head = d ? '<h2 class="t-section">2 unsaved changes</h2>' : '<h2 class="t-section">615 members</h2><span class="t-small muted" style="margin-left:auto">2 unsaved changes</span>';
     return grid([cell(d ? 'Default, changed (not saved), wrong, focus. Saving in the box header' : 'Tablet: the header only counts changes; saving is in the sticky bar', U.box({ head: head, aside: d ? U.btn('Discard', { size: 'md' }) + U.btn('Save changes', { v: 'primary', size: 'md' }) : '', body: t }), 620),
-      cell('When some rows fail', U.flash('danger', '1 row wasn’t saved. Everything else was.', '<a href="#">Grace Liu: enter an email address, like name@example.com.</a>'), 460),
+      cell('When some rows fail', U.flash('danger', '1 row wasn’t saved. Everything else was.', '<a href="#">Grace Liu: Enter an email address, like name@example.com.</a>'), 460),
       d ? '' : cell('Tablet: the sticky bar while there are changes', bar, 420)]);
   };
 
@@ -184,7 +188,7 @@ window.SPEC = (function () {
     var tf = function (cap, o, err) { return cell(cap, U.field({ label: 'Email', inp: o, err: err }), 300); };
     return sub('Text field') + grid([tf('Placeholder', { ph: 'name@example.com' }), tf('Filled', { value: 'alex.kim@example.edu' }), tf('Focus', { value: 'alex.kim@example.edu', state: 'focus' }), tf('Error', { value: 'alex.kim@', state: 'error' }, 'Enter an email address, like name@example.com.'), tf('Disabled', { value: 'alex.kim@example.edu', state: 'disabled' })]) +
       sub('Labels, hints, search, select, textarea, date') + grid([
-        cell('Optional and hint', U.field({ label: 'Preferred first name', opt: true, hint: 'Shown everywhere in HQ.', inp: { value: 'Alex' } }), 300),
+        cell('Optional and hint', U.field({ label: 'Preferred first name', opt: true, hint: 'Shown everywhere in APO App.', inp: { value: 'Alex' } }), 300),
         cell('Search, empty and with text', U.input({ icon: 'search', ph: 'Search members' }) + '<div style="height:8px"></div>' + U.input({ icon: 'search', value: 'Priya', clear: true }), 300),
         cell('Select', U.field({ label: 'Account type', inp: { value: 'Active', select: true } }), 300),
         cell('Textarea (3 lines, grows to 12)', U.field({ label: 'About', input: '<div class="ta">We’ll meet at the north lot at 1:45 PM.</div>' }), 300),
@@ -208,8 +212,8 @@ window.SPEC = (function () {
     var field = d ? '<div class="drop">' + I('upload', 24) + '<div class="lead">Drag files here or <a href="#">choose files</a></div><div class="t-small">Flyers and photos (PNG or JPG), or PDFs up to 10 MB.</div></div>' : '<div class="f-hint">Flyers and photos (PNG or JPG), or PDFs up to 10 MB.</div>' + U.btn('Choose files', { icon: 'upload', full: ctx.size === 'phone', size: 'lg' });
     var over = '<div class="drop over">' + I('upload', 24) + '<div class="lead">Drop to upload</div></div>';
     var files = U.box({ body: U.fileRow({ name: 'Flyer.png', meta: 'PNG · 820 KB', icon: 'image', saved: true }) + U.fileRow({ name: 'Sign-in sheet.pdf', meta: 'PDF · 1.4 MB', icon: 'file-text', saved: true }) + U.fileRow({ name: 'Group photo.jpg', uploading: '1.2 of 3.4 MB', pct: 35, icon: 'image' }) });
-    var errs = U.box({ body: U.fileRow({ name: 'Notes.docx', bad: 'HQ can’t use this kind of file. Choose a PNG, JPG or PDF.' }) + U.fileRow({ name: 'Car wash.mp4', bad: 'HQ can’t use videos. Choose a PNG, JPG or PDF.' }) + U.fileRow({ name: 'Slideshow.pdf', bad: 'This file is over 10 MB. Choose a smaller one.' }) + U.fileRow({ name: 'Poster.png', bad: '<span>Couldn’t upload.<span style="display:block;margin-top:8px">' + U.btn('Try again', { size: 'sm' }) + '</span></span>' }) });
-    var errsImg = U.box({ body: U.fileRow({ name: 'Flyer.pdf', bad: 'HQ can’t use this kind of file. Choose a PNG or JPG.' }) + U.fileRow({ name: 'Car wash.mp4', bad: 'HQ can’t use videos. Choose a PNG or JPG.' }) });
+    var errs = U.box({ body: U.fileRow({ name: 'Notes.docx', bad: 'The app can’t use this kind of file. Choose a PNG, JPG or PDF.' }) + U.fileRow({ name: 'Car wash.mp4', bad: 'The app can’t use videos. Choose a PNG, JPG or PDF.' }) + U.fileRow({ name: 'Slideshow.pdf', bad: 'This file is over 10 MB. Choose a smaller one.' }) + U.fileRow({ name: 'Poster.png', bad: '<span>Couldn’t upload.<span style="display:block;margin-top:8px">' + U.btn('Try again', { size: 'sm' }) + '</span></span>' }) });
+    var errsImg = U.box({ body: U.fileRow({ name: 'Flyer.pdf', bad: 'The app can’t use this kind of file. Choose a PNG or JPG.' }) + U.fileRow({ name: 'Car wash.mp4', bad: 'The app can’t use videos. Choose a PNG or JPG.' }) });
     var one = U.box({ body: U.fileRow({ name: 'apoonline-members.csv', meta: 'CSV · 48 KB', icon: 'file-spreadsheet', one: true }) });
     return grid([cell(d ? 'Desktop drop area' : ctx.size === 'tablet' ? 'Tablet: the button at its natural width' : 'Phone: a full-width button', '<div class="f-label">Files</div>' + field, 400), d ? cell('A file dragged over it', over, 400) : '', cell('Uploaded, uploading', files, 420), cell('Errors', errs, 420), cell('Errors where only images fit', errsImg, 420), cell('One file only: Replace beside Remove', one, 420),
       cell('While anything uploads', U.btn('Uploading…', { v: 'primary', disabled: true }), 200)]);
@@ -253,7 +257,7 @@ window.SPEC = (function () {
       cell('Danger', U.flash('danger', 'Incorrect email or password.'), 420),
       cell('Success (rare; prefer a toast)', U.flash('success', 'Your calendar is connected.'), 420),
       cell('Dismissable', U.flash('info', 'Your profile is missing a phone number.', null, { dismiss: true }), 420),
-      cell('Not a flash: an admin-wide warning is a banner, full width under the page header, with no x', U.banner('attention', '<b>HQ can’t send email.</b> Google ended its access to the sending account. 37 emails are waiting. Ask the system admin to fix it. The System page tells them how.'), 520)]);
+      cell('Not a flash: an admin-wide warning is a banner, full width under the page header, with no x', U.banner('attention', '<b>The app can’t send email.</b> Google ended its access to the sending account. 37 emails are waiting. Ask the system admin to fix it. The System page tells them how.'), 520)]);
   };
 
   C.toast = function (ctx) {
@@ -367,7 +371,7 @@ window.SPEC = (function () {
       cell('No permission', U.box({ body: U.empty({ icon: 'lock', title: 'You don’t have permission to see this.', text: 'Ask an admin if you think you should.' }) }), 400),
       cell('Not found', U.box({ body: U.empty({ icon: 'search', title: 'This event doesn’t exist or was deleted.', btn: U.btn('Back to Events', { size: sz }) }) }), 400),
       cell('Offline flash', U.flash('attention', 'You’re offline. Changes won’t save until you reconnect.'), 420),
-      cell('Offline page (installed app)', U.box({ body: U.empty({ icon: 'wifi-off', title: 'You’re offline', text: 'HQ needs a connection to load this page.', btn: U.btn('Try again', { size: sz }) }) }), 400),
+      cell('Offline page (installed app)', U.box({ body: U.empty({ icon: 'wifi-off', title: 'You’re offline', text: 'The app needs a connection to load this page.', btn: U.btn('Try again', { size: sz }) }) }), 400),
       cell('An action failed', U.toast('Couldn’t sign you up. Try again.', 'error'), 380)]);
   };
 

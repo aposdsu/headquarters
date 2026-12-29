@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import type { ReactNode } from "react";
 import { alertsSummary } from "@/lib/alerts";
 import { twoStepSummary } from "@/lib/two-step";
+import { appName, getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
 import { savedGroupLimit } from "@/server/messages/chats";
 import { getAlertSettings, shownMeters } from "@/server/meter-alerts";
@@ -17,9 +18,10 @@ export async function systemSettingsGroups(): Promise<FrameGroup[]> {
   // Read when the page is served, not when it is built.
   await connection();
   const db = getDb();
-  const [visit, alerts, meters, uploads, twoStep, mostPeople] =
+  const [visit, settings, alerts, meters, uploads, twoStep, mostPeople] =
     await Promise.all([
       requestVisit(),
+      getChapterSettings(db),
       getAlertSettings(db),
       shownMeters(db),
       getUploadSettings(db),
@@ -38,6 +40,14 @@ export async function systemSettingsGroups(): Promise<FrameGroup[]> {
       summary: `${visit.name} · two-step sign-in on`,
     },
     {
+      slug: "name-and-logo",
+      section: theApp,
+      label: "Name and logo",
+      href: "/system/settings/name-and-logo",
+      icon: "image",
+      summary: `${appName(settings)} · ${settings.logoFileKey ? "your logo" : "the letter mark"}`,
+    },
+    {
       slug: "alerts",
       section: theApp,
       label: "Alerts",
@@ -50,7 +60,7 @@ export async function systemSettingsGroups(): Promise<FrameGroup[]> {
       section: theApp,
       label: "Uploads",
       href: "/system/settings/uploads",
-      icon: "image",
+      icon: "upload",
       summary: `Photos ${uploads.photo.quality}, graphics ${uploads.graphic.quality}`,
     },
     {
@@ -83,7 +93,7 @@ export default async function SystemSettingsLayout({
 }: {
   children: ReactNode;
 }) {
-  await requireSystemPage("/system/settings");
+  await requireSystemPage();
   return (
     <SettingsFrame groups={await systemSettingsGroups()}>
       {children}

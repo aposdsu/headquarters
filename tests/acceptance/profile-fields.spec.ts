@@ -148,9 +148,11 @@ test("Confirm a built-in field's form shows its name read only, and Name, Contac
   );
   expect(await notEditable(page, "Name")).toBe(true);
   await expect(
-    page.getByText("Built into HQ, so it can't be renamed or deleted."),
+    page.getByText(
+      "This field comes with the app, so it can't be renamed or deleted.",
+    ),
   ).toBeVisible();
-  await expect(page.getByText("HQ always asks for this.")).toBeVisible();
+  await expect(page.getByText("The app always asks for this.")).toBeVisible();
   await expect(
     page.getByRole("checkbox", { name: "Ask for it during onboarding" }),
   ).toBeDisabled();
@@ -448,7 +450,9 @@ test("Confirm a member who saves a too-long answer from a field hidden behind th
   }
   await click(page.getByRole("button", { name: /^Save/ }));
 
-  const message = page.getByText("Keep it to 200 characters or fewer.");
+  const message = page.getByText(
+    `Keep the ${field.name.toLowerCase()} to 200 characters or fewer.`,
+  );
   await expect(message).toBeVisible();
   await expect
     .poll(() => uncovered(message), { message: "the message is on screen" })

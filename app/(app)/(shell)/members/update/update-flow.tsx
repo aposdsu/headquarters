@@ -20,7 +20,7 @@ import { StepIndicator } from "@/components/ui/step-indicator";
 import { TYPE } from "@/components/ui/type";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { dayLimitOf, RefusalFlash, refusalOf } from "@/components/refusal";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, failedText } from "@/lib/utils";
 import type { Plan } from "@/server/members/update-plan";
 import { FormButtons } from "../form-buttons";
 import type { EmailState } from "@/server/email/state";
@@ -184,9 +184,8 @@ export function UpdateFlow({
       setNothingUpdated(false);
       setTab("changes");
       go(2);
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't check the file. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't check the file."));
     } finally {
       setChecking(false);
     }
@@ -257,9 +256,8 @@ export function UpdateFlow({
       setFile(null);
       setSheet(null);
       go(3);
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't update the members. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't update the members."));
     } finally {
       setSaving(false);
     }
@@ -295,8 +293,8 @@ export function UpdateFlow({
             }}
           >
             <p>
-              Start from HQ&apos;s member list: download it, change what needs
-              fixing, then choose it here.
+              Start from the member list: download it, change what needs fixing,
+              then choose it here.
             </p>
             {canDownload && (
               <div className="mt-3">
@@ -311,7 +309,7 @@ export function UpdateFlow({
               <FileUploadField
                 id="update-file"
                 label="Choose a file"
-                hint="HQ finds each member by the file's HQ ID column, so leave that column as it is."
+                hint="The app finds each member by the file's HQ ID column, so leave that column as it is."
                 accept=".csv,text/csv"
                 file={file}
                 error={fileError}
@@ -341,8 +339,8 @@ export function UpdateFlow({
               />
             ) : (
               <p className="text-fg-muted">
-                Nothing is saved until you update, and HQ doesn&apos;t keep the
-                file.
+                Nothing is saved until you update, and the app doesn&apos;t keep
+                the file.
               </p>
             )}
             <p className="mt-3">
@@ -356,8 +354,8 @@ export function UpdateFlow({
               )}
             </p>
             <p className={cn("text-fg-muted", TYPE.small)}>
-              {count(checked.unchanged, "row matches", "rows match")} what HQ
-              has.
+              {count(checked.unchanged, "row matches", "rows match")} what the
+              app has.
             </p>
             {invitations > 0 && held && (
               <InvitationsGoOut
@@ -387,7 +385,9 @@ export function UpdateFlow({
             ) : (
               <div className="mt-4 flex max-w-[640px] flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
                 <p className={TYPE.sectionTitle}>Nothing to change</p>
-                <p className="text-fg-muted">Every row matches what HQ has.</p>
+                <p className="text-fg-muted">
+                  Every row matches what the app has.
+                </p>
                 <Button onClick={chooseAnother}>Choose another file</Button>
               </div>
             )}
@@ -416,7 +416,7 @@ export function UpdateFlow({
             >
               <DialogContent
                 title={`${update}?`}
-                description={`HQ changes ${count(details.length, "detail")}.${setsOff.length ? ` ${setsOff.join(", and ")}.` : ""}`}
+                description={`The app changes ${count(details.length, "detail")}.${setsOff.length ? ` ${setsOff.join(", and ")}.` : ""}`}
                 footer={
                   <>
                     <DialogClose asChild>

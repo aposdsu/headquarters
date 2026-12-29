@@ -223,11 +223,11 @@
     st = st || {}; if (ctx.msgs) st.msgsOn = true;
     var d = isD(ctx), push = st.push || 'off';
     var fl = { off: U.flash('info', 'Push goes to devices where you turn it on.', null, { extra: '<div style="margin-top:8px">' + U.btn('Turn on push for this device', { size: d ? 'md' : 'lg', act: 'set-pushon' }) + '</div>' }),
-      blocked: U.flash('attention', 'This browser blocks notifications from HQ.', 'Allow them in the browser’s site settings to get push here.'),
+      blocked: U.flash('attention', 'This browser blocks notifications from APO App.', 'Allow them in the browser’s site settings to get push here.'),
       // This device was set up with a key HQ no longer uses (DESIGN.md › Stopped work › Push notifications)
       old: U.flash('attention', 'Push stopped on this device.', 'HQ’s setup for push changed. Turn it on again to keep getting it here.', { extra: '<div style="margin-top:8px">' + U.btn('Turn on push for this device', { size: d ? 'md' : 'lg', act: 'set-pushon' }) + '</div>' }),
       none: U.flash('info', 'This browser can’t get push.', 'Your choices still count on your other devices.'),
-      ios: U.flash('info', 'To get push on an iPhone or iPad, add HQ to your Home Screen and open it from there.', '<a href="#" data-go="help">How to add HQ</a>') }[push] || '';
+      ios: U.flash('info', 'To get push on an iPhone or iPad, add APO App to your Home Screen and open it from there.', '<a href="#" data-go="help">How to add APO App</a>') }[push] || '';
     var head = '<thead><tr><th><span class="sr-only">Notification</span></th>' + CH.map(function (c) { return '<th class="c">' + c + '</th>'; }).join('') + '</tr></thead>';
     var rows;
     if (st.loading) {
@@ -242,7 +242,7 @@
       }).join('');
     }
     var table = st.failed ? U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: d ? 'md' : 'lg' }) + '</div>' })
-      : '<p class="set-note" style="margin:0 0 8px">Everything shows in HQ. Choose where else it reaches you.</p><div class="box"><div class="tbl-wrap"><table class="tbl ntbl' + (st.offline ? ' off' : '') + '">' + head + '<tbody>' + rows + '</tbody></table></div></div>' +
+      : '<p class="set-note" style="margin:0 0 8px">Everything shows in APO App. Choose where else it reaches you.</p><div class="box"><div class="tbl-wrap"><table class="tbl ntbl' + (st.offline ? ' off' : '') + '">' + head + '<tbody>' + rows + '</tbody></table></div></div>' +
         (push === 'on' && !st.loading ? '<p class="set-note">Push is on for this device. <a href="#" data-act="set-pushoff">Turn it off</a></p>' : '');
     var r = frame(ctx, 'notifications', 'Notifications', table, { flash: st.failed || st.loading ? '' : fl, toast: st.toast });
     if (st.offline) r.gflash = U.flash('attention', 'You’re offline. Changes won’t save until you reconnect.', null, { cls: 'global-flash' });

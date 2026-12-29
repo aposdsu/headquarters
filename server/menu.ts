@@ -12,6 +12,7 @@ import menuEntries from "./menu-entries/index.generated.ts";
 
 export type MenuIcon =
   | "house"
+  | "server"
   | "calendar-days"
   | "list-checks"
   | "wallet"
@@ -47,6 +48,11 @@ export type MenuItem = {
   icon: MenuIcon;
   /** A chapter link: opens in a new tab. */
   external?: true;
+  /**
+   * One of the phone's bottom tabs in the system admin's menu. Their other
+   * pages are in the phone's drawer; every page is in every other menu.
+   */
+  tab?: true;
 };
 export type MenuGroup = {
   /** No heading for the top group. */
@@ -55,29 +61,25 @@ export type MenuGroup = {
 };
 
 /**
- * The system admins' own short navigation: they aren't chapter members, so
- * they have no chapter pages.
+ * The system admins' own menu, one line a page, in the order every size
+ * shows it: they aren't chapter members, so they have no chapter pages.
  */
-export const SYSTEM_MENU: MenuGroup[] = [
+const SYSTEM_PAGES: MenuItem[] = [
+  { label: "System", href: "/system", icon: "gauge", tab: true },
+  { label: "Services", href: "/system/services", icon: "server", tab: true },
   {
-    heading: null,
-    items: [
-      { label: "System", href: "/system", icon: "gauge" },
-      { label: "Admins", href: "/system/admins", icon: "shield" },
-      // Placeholder name and icon.
-      {
-        label: "System admins",
-        href: "/system/system-admins",
-        icon: "key-round",
-      },
-      {
-        label: "Feature switches",
-        href: "/system/feature-switches",
-        icon: "toggle-right",
-      },
-      { label: "Settings", href: "/system/settings", icon: "settings" },
-    ],
+    label: "Feature switches",
+    href: "/system/feature-switches",
+    icon: "toggle-right",
+    tab: true,
   },
+  { label: "Admins", href: "/system/admins", icon: "shield" },
+  { label: "System admins", href: "/system/system-admins", icon: "key-round" },
+  { label: "Settings", href: "/system/settings", icon: "settings", tab: true },
+];
+
+export const SYSTEM_MENU: MenuGroup[] = [
+  { heading: null, items: SYSTEM_PAGES },
 ];
 
 /** A link the chapter adds to everyone's menu, under Links. */
@@ -123,10 +125,6 @@ type Entry = MenuItem & {
   adminOnly?: boolean;
   /** Shown to admins and the executive board: who they are, not a permission. */
   boardOnly?: true;
-  /** Shown to an admin the system admin gave "see the System page". */
-  systemPage?: true;
-  /** Shown to an admin the system admin gave "Change feature switches". */
-  switches?: true;
   feature?: Feature;
   /** Also shown to someone who can see a budget, while budgets are on. */
   orBudgets?: true;
@@ -188,10 +186,6 @@ export type MenuAccess = {
   isOn: (feature: Feature) => boolean;
   /** They hold a position on the executive board. */
   onExecutiveBoard?: boolean;
-  /** An admin the system admin gave "see the System page". */
-  canSeeSystemPage?: boolean;
-  /** An admin the system admin gave "Change feature switches". */
-  canChangeSwitches?: boolean;
   /** Setup isn't finished, so the Setup checklist leads the Admin group. */
   setupPending?: boolean;
   /** They can edit at least one calendar. */
@@ -220,8 +214,6 @@ export function buildMenu(
           (!e.unless || !access.isOn(e.unless)) &&
           (!e.adminOnly || access.isAdmin) &&
           (!e.boardOnly || access.isAdmin || access.onExecutiveBoard) &&
-          (!e.systemPage || access.canSeeSystemPage) &&
-          (!e.switches || access.canChangeSwitches) &&
           (!e.anyOf ||
             e.anyOf.some(access.can) ||
             (!!e.orEditor && !!access.editsCalendars) ||
@@ -413,12 +405,7 @@ const TAB_ADDRESSES = new Set([
  * isn't, since signed out it's the sign-in screen.
  */
 export function isSignedInPath(pathname: string): boolean {
-  // The System page and Feature switches are the system admin's too, whose
-  // sign-in lives under /system: the system gate decides those requests, not
-  // this check.
-  const items = MENU.flatMap((g) => g.items).filter(
-    (e) => !e.systemPage && !e.switches,
-  );
+  const items = MENU.flatMap((g) => g.items);
   return [...items, ...OTHER_TOP_LEVEL].some(
     ({ href }) =>
       href !== "/" && (pathname === href || pathname.startsWith(`${href}/`)),

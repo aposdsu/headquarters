@@ -95,9 +95,11 @@ async function forRunning(tx: Database, actor: Actor, eventId: string) {
   ) {
     throw eventRefusal(access, await getEvent(tx, eventId));
   }
-  // Placeholder copy, not yet worded by the designer.
   if (event.cancelledAt)
-    throw new InvalidInput("", "This event was cancelled.");
+    throw new InvalidInput(
+      "",
+      "This event was cancelled, so no one can be checked in.",
+    );
   return event;
 }
 

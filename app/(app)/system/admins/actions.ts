@@ -4,13 +4,11 @@ import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import {
   addAdminAsSystemAdmin,
+  inviteAdminAsSystemAdmin,
   removeAdminAsSystemAdmin,
 } from "@/server/actions/admins";
-import {
-  allowSwitchChangesAsSystemAdmin,
-  removeSwitchChangesAsSystemAdmin,
-} from "@/server/actions/feature-switches";
 import type { ActionOptions, ActionResult } from "@/server/actions/define";
+import { forceAdminPasswordResetAsSystemAdmin } from "@/server/actions/members";
 import { resetAdminTwoStepAsSystemAdmin } from "@/server/actions/two-step";
 import { getDb, type Database } from "@/server/db";
 import { isOn } from "@/server/features/check";
@@ -49,10 +47,25 @@ export const makeAdmin = async (
 ) => asSystemAdmin(addAdminAsSystemAdmin, input, undefined, askAbout(checked));
 export const dropAdmin = async (input: { memberId: string }) =>
   asSystemAdmin(removeAdminAsSystemAdmin, input);
-// Feature switches aren't behind a switch, so neither is who may change them.
-export const allowSwitches = async (input: { memberId: string }) =>
-  asSystemAdmin(allowSwitchChangesAsSystemAdmin, input, null);
-export const stopSwitches = async (input: { memberId: string }) =>
-  asSystemAdmin(removeSwitchChangesAsSystemAdmin, input, null);
+export const inviteAdmin = async (input: {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+}) =>
+  // Roles and grants, as for every action here, and Invitations too: an
+  // invitation sent while it's off couldn't be accepted.
+  asSystemAdmin(async (db, raw, options) => {
+    if (!(await isOn(db, "invitations", null))) {
+      return { ok: false, error: "not-found" } as const;
+    }
+    return inviteAdminAsSystemAdmin(db, raw, options);
+  }, input);
 export const resetTwoStep = async (input: { memberId: string }) =>
   asSystemAdmin(resetAdminTwoStepAsSystemAdmin, input, "force-password-reset");
+export const forceReset = async (input: { memberId: string }) =>
+  asSystemAdmin(
+    forceAdminPasswordResetAsSystemAdmin,
+    input,
+    "force-password-reset",
+  );

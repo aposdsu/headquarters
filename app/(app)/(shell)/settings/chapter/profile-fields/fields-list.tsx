@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { StatusLabel } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, failedText } from "@/lib/utils";
 import { moveField } from "../../actions";
 import { DeleteFieldDialog } from "./delete-dialog";
 import { LIST, rowLine, type FieldRow } from "./rows";
@@ -40,9 +40,8 @@ export function FieldsList({ rows }: { rows: FieldRow[] }) {
       if (!result.ok) throw new Error(result.error);
       setFocus(`more-${field.id}`);
       toast.success("Moved.");
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't move the field. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't move the field."));
     } finally {
       setBusy(false);
     }
@@ -107,7 +106,7 @@ export function FieldsList({ rows }: { rows: FieldRow[] }) {
     <div>
       <p className={cn("mb-4 text-fg-muted", TYPE.small)}>
         Profiles show these in this order. The first {rows.length - own.length}{" "}
-        are built into HQ.
+        are built into the app.
       </p>
       <section
         aria-labelledby="profile-fields-box"

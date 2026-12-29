@@ -1,7 +1,8 @@
 import type { FeatureEntry } from "../list.ts";
 
 export default {
-  order: 270,
+  order: 210,
+  area: "events",
   name: "waiting-list",
   label: "Waiting lists",
   // Placeholder copy, not yet worded by the designer.

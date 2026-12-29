@@ -36,6 +36,8 @@ const NeonProject = z.object({
     compute_time_seconds: z.number().nonnegative(),
     data_transfer_bytes: z.number().nonnegative(),
     consumption_period_start: z.string().datetime(),
+    // The project's storage, every branch's together.
+    synthetic_storage_size: z.number().nonnegative().optional(),
   }),
 });
 
@@ -44,6 +46,7 @@ export type Usage = {
   hours: number;
   transferBytes: number;
   periodStart: Date;
+  storageBytes?: number;
 };
 
 export async function readUsage(
@@ -69,7 +72,56 @@ export async function readUsage(
     hours: project.compute_time_seconds / 3600,
     transferBytes: project.data_transfer_bytes,
     periodStart: new Date(project.consumption_period_start),
+    ...(project.synthetic_storage_size !== undefined && {
+      storageBytes: project.synthetic_storage_size,
+    }),
   };
+}
+
+const NeonOperations = z.object({
+  operations: z.array(
+    z.object({
+      action: z.string(),
+      status: z.string(),
+      created_at: z.string().datetime(),
+      total_duration_ms: z.number().nonnegative().optional(),
+    }),
+  ),
+});
+
+export type Operation = {
+  action: string;
+  failed: boolean;
+  at: Date;
+  durationMs: number | null;
+};
+
+/** The project's newest operations, such as the database waking or sleeping. */
+export async function readOperations(
+  fetchImpl: typeof fetch,
+  env: Record<string, string | undefined>,
+  count: number,
+): Promise<Operation[]> {
+  const { NEON_API_KEY: key, NEON_PROJECT_ID: id } = env;
+  const base = env.NEON_API_URL || "https://console.neon.tech/api/v2";
+  if (!key || !id) {
+    throw new Error("NEON_API_KEY and NEON_PROJECT_ID aren't both set.");
+  }
+  const response = await fetchImpl(
+    `${base}/projects/${encodeURIComponent(id)}/operations?limit=${count}`,
+    {
+      headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    },
+  );
+  if (!response.ok) throw new Error(`Neon answered ${response.status}.`);
+  const { operations } = NeonOperations.parse(await response.json());
+  return operations.map((o) => ({
+    action: o.action,
+    failed: o.status === "failed" || o.status === "error",
+    at: new Date(o.created_at),
+    durationMs: o.total_duration_ms ?? null,
+  }));
 }
 
 export function periodEnd(start: Date): Date {

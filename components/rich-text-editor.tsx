@@ -539,7 +539,6 @@ function ImageWordsPopover({
   const [adding, setAdding] = useState(false);
   const add = async () => {
     if (!description.trim()) {
-      // Placeholder copy, not yet worded by the designer.
       setError("Describe the image for members who use a screen reader.");
       return;
     }
@@ -592,7 +591,6 @@ function ImageWordsPopover({
             />
           )}
         </Field>
-        {/* Placeholder copy, not yet worded by the designer. */}
         <Button
           variant="primary"
           busy={adding}

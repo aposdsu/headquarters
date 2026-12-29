@@ -104,7 +104,6 @@ export const graduateMembers = defineAction({
     const { terms, statuses } = current
       ? await loadOpenStatuses(tx, current.id, ids)
       : { terms: [], statuses: {} };
-    // Placeholder copy, not yet worded by the designer.
     if (!terms.some((t) => t.id === input.termId)) {
       throw new InvalidInput("termId", "Choose this term or a later one.");
     }

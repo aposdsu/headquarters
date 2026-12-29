@@ -23,7 +23,6 @@ import { shownValue, type Column, type TableMember } from "./table-view.ts";
 // stored now. The preview shows it and the update applies it, so the two can't
 // disagree. Rows find their member by HQ ID alone, never by name. An empty
 // cell leaves what HQ has: a file can add and correct, not erase.
-// Placeholder copy where the design has none.
 
 export type SkipLabel =
   | "Unknown HQ ID"
@@ -103,7 +102,7 @@ const LEFT_OUT: Record<string, string> = {
     "It comes from when each member joined, so it isn't changed here.",
   position:
     "Positions aren't member details. Change them in Groups and positions.",
-  status: "Needs Change a member's status.",
+  status: "Changing a status needs the permission to change a member's status.",
 };
 
 /** Columns of the family tree, which the table doesn't hold. */
@@ -111,10 +110,10 @@ const TREE_HEADINGS = ["family", "bigs", "littles"];
 
 function leftOutReason(column: Column | undefined, heading: string): string {
   if (heading === "name") return NAMES;
-  if (column) return LEFT_OUT[column.id] ?? "HQ keeps these itself.";
+  if (column) return LEFT_OUT[column.id] ?? "The app keeps these itself.";
   return TREE_HEADINGS.includes(heading)
     ? FAMILY_TREE
-    : "Not one of HQ's columns.";
+    : "Not one of the app's columns.";
 }
 
 /** "A, B or C". */
@@ -297,7 +296,7 @@ export async function planMemberUpdate(
         ? { value: option.value, shown: option.label }
         : bad(
             "Bad status",
-            `“${cell}” isn't a status in HQ. Use ${either(column.options!.map((o) => o.label))}.`,
+            `“${cell}” isn't a status in the app. Use ${either(column.options!.map((o) => o.label))}.`,
           );
     }
     const field = column.fieldId ? fields.get(column.fieldId) : undefined;
@@ -353,7 +352,6 @@ export async function planMemberUpdate(
       return skip("Unknown HQ ID", `No member has HQ ID ${id.slice(0, 8)}.`);
     }
     if (member.deletedAt) {
-      // Placeholder copy, not yet worded by the designer.
       return skip(
         "Account deleted",
         "This account was deleted, so nothing about it can be changed.",
@@ -405,10 +403,10 @@ export async function planMemberUpdate(
         if (!allowed) {
           refused.push(
             !signIn
-              ? `Changing ${first}'s email needs Edit member details.`
+              ? `Changing ${first}'s email needs the permission to manage members.`
               : id === actorId
-                ? "Change your own sign-in email under Settings."
-                : `Changing ${first}'s sign-in email needs Force a password reset.`,
+                ? "Change your own sign-in email in Settings, under Account."
+                : `Changing ${first}'s sign-in email needs the permission to force a password reset.`,
           );
           continue;
         }

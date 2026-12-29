@@ -716,7 +716,7 @@ export const setCalendarEditors = defineAction({
     if (calendar.subscribedGoogleId) {
       throw new InvalidInput(
         "editors",
-        "Its events come from Google, so nobody edits them in HQ.",
+        "Its events come from Google, so nobody edits them here.",
       );
     }
     const chosenRows = byEditor(input.editors);
@@ -795,8 +795,10 @@ export const setCalendarEditors = defineAction({
       found.reduce((a, b) => a + b, 0) !==
       roleIds.length + positionIds.length + groupIds.length + memberIds.length
     ) {
-      // Placeholder copy, not yet worded by the designer.
-      throw new InvalidInput("editors", "Some of them were removed.");
+      throw new InvalidInput(
+        "editors",
+        "One of the people or groups you chose was removed. Reload the page and choose again.",
+      );
     }
     await tx
       .delete(calendarEditors)
@@ -831,7 +833,7 @@ async function checkNotInHq(db: Database, googleId: string) {
       ),
     );
   if (taken) {
-    throw new InvalidInput("idOrLink", `${taken.name} is already in HQ.`);
+    throw new InvalidInput("idOrLink", `${taken.name} is already added.`);
   }
 }
 
@@ -865,7 +867,7 @@ export const findSubscribedCalendar = defineRead({
       if (cannotSee(error)) {
         throw new InvalidInput(
           "idOrLink",
-          `HQ can't see this calendar yet. Ask its owner to share it with ${googleAddress("calendar") ?? "HQ's calendar account"}, or to make it public, then try again.`,
+          `The app can't see this calendar yet. Ask its owner to share it with ${googleAddress("calendar") ?? "the app's calendar account"}, or to make it public, then try again.`,
         );
       }
       throw new InvalidInput("idOrLink", UNREACHED_ERROR);

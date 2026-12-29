@@ -123,7 +123,9 @@ export async function saveGeneral(input: unknown) {
           throw new Refused({
             ok: false,
             error: "invalid-input",
-            fieldErrors: { fileId: ["Upload the logo again."] },
+            fieldErrors: {
+              fileId: ["The logo didn't upload correctly. Upload it again."],
+            },
           });
         }
         await step(Promise.resolve(upload));

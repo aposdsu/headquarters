@@ -123,8 +123,7 @@ class GiversOnly extends InvalidInput {
 class CheckAddresses extends InvalidInput {
   readonly people: AddressToCheck[];
   constructor(people: AddressToCheck[]) {
-    // Placeholder copy, not yet worded by the designer.
-    super("", "Check their email address first.");
+    super("", "Check their email addresses first, then try again.");
     this.people = people;
   }
 }
@@ -246,7 +245,7 @@ type Checked<S extends z.ZodType> =
     }
   | Refusal;
 
-function parse<S extends z.ZodType>(
+export function parse<S extends z.ZodType>(
   schema: S,
   raw: unknown,
 ): { ok: true; input: z.output<S> } | Refusal {

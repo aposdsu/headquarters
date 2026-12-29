@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { fullAppName } from "./app-name.ts";
 
 // The reading pages (/about, /privacy, /help) are built from the approved text
 // in content/ when the app is built, so they're static and never touch the
@@ -107,13 +106,14 @@ export type ReadingPage = {
 };
 
 /**
- * The app's name on pages built without the database (the reading pages and
- * the sign-in screens), from CHAPTER_NAME when the app is built.
+ * The app's name on pages built without the database (the reading pages, and
+ * the sign-in screens until the saved name arrives), from CHAPTER_NAME when
+ * the app is built.
  */
 export function staticAppName(
   env: Record<string, string | undefined> = process.env,
 ): string {
-  return fullAppName(env.CHAPTER_NAME ?? "[Chapter name]");
+  return `${env.CHAPTER_NAME ?? "[Chapter name]"} App`;
 }
 
 export function readingPage(

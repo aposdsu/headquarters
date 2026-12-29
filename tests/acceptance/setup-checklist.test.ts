@@ -963,7 +963,7 @@ describe("the steps", () => {
     clock.pinClock(new Date("2027-01-05T20:00:00Z"));
     expect(await w.step("terms")).toMatchObject({
       done: true,
-      note: "Officers can't use their permissions until Jan 19, when this term starts. If it has already started, change its first day.",
+      note: "Only admins have their permissions until Jan 19, when this term starts. If it has already started, change its first day.",
     });
     expect((await w.progress()).startsLater).toEqual({
       name: "Spring 2027",
@@ -1347,7 +1347,7 @@ describe("finishing", () => {
     });
     expect(await w.step("terms")).toMatchObject({
       done: true,
-      note: "Officers can't use their permissions until Jan 19, when Spring 2027 starts. If it has already started, change its first day.",
+      note: "Only admins have their permissions until Jan 19, when Spring 2027 starts. If it has already started, change its first day.",
     });
 
     await w.ok(w.actions.finishSetup(w.db, w.actor, {}));

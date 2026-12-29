@@ -1,5 +1,6 @@
 "use client";
 
+import { useShell } from "@/app/(app)/_shell/nav";
 import Link from "next/link";
 import { Mail, Pencil, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -18,7 +19,7 @@ import { CheckboxRow } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
-import { cn, within15s } from "@/lib/utils";
+import { cn, failedText, within15s } from "@/lib/utils";
 import {
   addPositionHolders,
   removeAccount,
@@ -88,8 +89,8 @@ export function Holders({
   async function remove(h: Holder) {
     setSaving(true);
     setRefused(null);
-    // Placeholder copy, not yet worded by the designer.
-    const failed = "Couldn't remove them. Try again.";
+    const couldnt = `Couldn't remove ${h.name}.`;
+    const failed = `${couldnt} Try again.`;
     try {
       const result = await within15s(
         removePositionHolder({
@@ -100,13 +101,12 @@ export function Holders({
         }),
       );
       if (result.ok) {
-        // Placeholder copy, not yet worded by the designer.
-        toast.success("Removed.");
+        toast.success(`Removed ${h.name} from ${positionName}.`);
         setRemoving(null);
       } else if (refusalOf(result)) setRefused(refusalOf(result));
       else toast.error(failed);
-    } catch {
-      toast.error(failed);
+    } catch (error) {
+      toast.error(failedText(error, couldnt));
     } finally {
       setSaving(false);
     }
@@ -126,7 +126,7 @@ export function Holders({
         }),
       );
       if (result.ok) {
-        toast.success("Removed.");
+        toast.success(`Removed the record of ${h.name}.`);
         setForgetting(null);
       } else if (refusalOf(result)) setRefused(refusalOf(result));
       else toast.error(failed);
@@ -140,8 +140,14 @@ export function Holders({
   async function add() {
     setSaving(true);
     setRefused(null);
-    // Placeholder copy, not yet worded by the designer.
-    const failed = "Couldn't add them. Try again.";
+    const added = chosen.flatMap(
+      (id) => members.find((m) => m.id === id)?.name ?? [],
+    );
+    const couldnt =
+      added.length === 1 && chosen.length === 1
+        ? `Couldn't add ${added[0]}.`
+        : "Couldn't add the people.";
+    const failed = `${couldnt} Try again.`;
     try {
       const result = await withCheck((checked) =>
         within15s(
@@ -153,21 +159,19 @@ export function Holders({
       );
       if (!result) return;
       if (result.ok) {
-        const added = chosen.flatMap(
-          (id) => members.find((m) => m.id === id)?.name ?? [],
-        );
         toast.success(
           result.data.transition
             ? `Added ${new Intl.ListFormat("en").format(added)}. The hand-over task is on both terms' holders' task lists.`
-            : // Placeholder copy, not yet worded by the designer.
-              "Added.",
+            : chosen.length === 1 && added.length === 1
+              ? `Added ${added[0]} to ${positionName}.`
+              : `Added ${chosen.length} people to ${positionName}.`,
         );
         setAdding(false);
         setChosen([]);
       } else if (refusalOf(result)) setRefused(refusalOf(result));
       else toast.error(failed);
-    } catch {
-      toast.error(failed);
+    } catch (error) {
+      toast.error(failedText(error, couldnt));
     } finally {
       setSaving(false);
     }
@@ -294,7 +298,7 @@ export function Holders({
                 checked={mistake}
                 onCheckedChange={setMistake}
                 disabled={saving}
-                detail="HQ keeps no record that they held it."
+                detail="The app keeps no record that they held it."
               >
                 They were added by mistake
               </CheckboxRow>
@@ -311,7 +315,7 @@ export function Holders({
         {forgetting && (
           <DialogContent
             title={`Remove the record of ${forgetting.name}?`}
-            description={`HQ will no longer show that they held ${positionName} (${forgetting.dates}). Do this if they were added by mistake.`}
+            description={`The app will no longer show that they held ${positionName} (${forgetting.dates}). Do this if they were added by mistake.`}
             footer={
               <>
                 <DialogClose asChild>
@@ -398,8 +402,8 @@ export function RenamePosition({
       return;
     }
     setSaving(true);
-    // Placeholder copy, not yet worded by the designer.
-    const failed = "Couldn't rename the position. Try again.";
+    const couldnt = "Couldn't rename the position.";
+    const failed = `${couldnt} Try again.`;
     try {
       const result = await within15s(
         renameOnePosition({ positionId: position.id, name }),
@@ -410,8 +414,8 @@ export function RenamePosition({
       } else if (result.error === "invalid-input") {
         setError(result.fieldErrors.name?.[0] ?? failed);
       } else toast.error(failed);
-    } catch {
-      toast.error(failed);
+    } catch (error) {
+      toast.error(failedText(error, couldnt));
     } finally {
       setSaving(false);
     }
@@ -504,21 +508,20 @@ export function DeletePosition({
   async function remove() {
     setSaving(true);
     setRefused(null);
-    // Placeholder copy, not yet worded by the designer.
-    const failed = "Couldn't delete the position. Try again.";
+    const couldnt = "Couldn't delete the position.";
+    const failed = `${couldnt} Try again.`;
     try {
       const result = await within15s(
         removePosition({ positionId: position.id }),
       );
       if (result.ok) {
-        // Placeholder copy, not yet worded by the designer.
         toast.success("Position deleted.");
         setOpen(false);
         router.push(`/groups/${groupId}`);
       } else if (refusalOf(result)) setRefused(refusalOf(result));
       else toast.error(failed);
-    } catch {
-      toast.error(failed);
+    } catch (error) {
+      toast.error(failedText(error, couldnt));
     } finally {
       setSaving(false);
     }
@@ -585,6 +588,7 @@ export function PositionAccount({
   canSetDomain: boolean;
   editable: boolean;
 }) {
+  const { appName } = useShell();
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [value, setValue] = useState(email ?? "");
@@ -602,7 +606,8 @@ export function PositionAccount({
     <p className={cn("text-fg-muted", TYPE.small)}>
       {canSetDomain ? (
         <>
-          Set the chapter&apos;s Google Workspace domain first.{" "}
+          Add the chapter&apos;s Google Workspace domain first, in Settings,
+          under General.{" "}
           <Link
             href="/settings/chapter/general#workspace-domain"
             className="text-link underline"
@@ -619,24 +624,22 @@ export function PositionAccount({
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!value.trim()) {
-      // Placeholder copy, not yet worded by the designer.
-      setError("Enter the account's address.");
+      setError("Enter the account's email address.");
       return;
     }
     setSaving(true);
-    // Placeholder copy, not yet worded by the designer.
-    const failed = "Couldn't save the account. Try again.";
+    const couldnt = "Couldn't save the account.";
+    const failed = `${couldnt} Try again.`;
     try {
       const result = await within15s(saveAccount({ positionId, email: value }));
       if (result.ok) {
-        // Placeholder copy, not yet worded by the designer.
         toast.success("Saved.");
         setOpen(false);
       } else if (result.error === "invalid-input") {
         setError(result.fieldErrors.email?.[0] ?? failed);
       } else toast.error(failed);
-    } catch {
-      toast.error(failed);
+    } catch (error) {
+      toast.error(failedText(error, couldnt));
     } finally {
       setSaving(false);
     }
@@ -644,16 +647,16 @@ export function PositionAccount({
 
   async function remove() {
     setSaving(true);
-    // Placeholder copy, not yet worded by the designer.
-    const failed = "Couldn't remove the account. Try again.";
+    const couldnt = "Couldn't remove the account.";
+    const failed = `${couldnt} Try again.`;
     try {
       const result = await within15s(removeAccount({ positionId }));
       if (result.ok) {
-        toast.success("Removed.");
+        toast.success("Position account removed.");
         setConfirming(false);
       } else toast.error(failed);
-    } catch {
-      toast.error(failed);
+    } catch (error) {
+      toast.error(failedText(error, couldnt));
     } finally {
       setSaving(false);
     }
@@ -773,7 +776,7 @@ export function PositionAccount({
       >
         <DialogContent
           title="Remove the position account?"
-          description={`The ${positionName} stops using ${email} in HQ. The Google account itself isn't touched, and you can add it again.`}
+          description={`The ${positionName} stops using ${email} in ${appName}. The Google account itself isn't touched, and you can add it again.`}
           footer={
             <>
               <DialogClose asChild>

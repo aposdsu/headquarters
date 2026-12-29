@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, gte, inArray, isNull, lt } from "drizzle-orm";
 import { z } from "zod";
-import { getChapterSettings } from "../chapter-settings.ts";
+import { appName, getChapterSettings } from "../chapter-settings.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
@@ -478,9 +478,8 @@ export async function queueCatchUp(
 
 // Carrying out the copies.
 
-// Placeholder copy, not yet worded by the designer.
-const copyDescription = (eventId: string) =>
-  `Cancel in HQ, not here: ${eventLink(eventId)}`;
+const copyDescription = (eventId: string, app: string) =>
+  `Deleting this doesn't cancel your sign-up. Cancel it in ${app}: ${eventLink(eventId)}`;
 
 /**
  * Brings one member's copy of one event in line. Access that ended stops it
@@ -559,13 +558,14 @@ async function syncCopy(
       adding?.googleCalendarId ??
       (await memberCalendars(access, true)).find((c) => c.primary)?.id;
     if (!calendarId) throw new Error("The member has no main calendar.");
-    const { timeZone } = await getChapterSettings(db);
+    const settings = await getChapterSettings(db);
+    const { timeZone } = settings;
     const chapter = googleBody(event!, timeZone);
     const body = {
       id: googleId,
       status: "confirmed",
       summary: chapter.summary,
-      description: copyDescription(eventId),
+      description: copyDescription(eventId, appName(settings)),
       location: chapter.location,
       start: chapter.start,
       end: chapter.end,
