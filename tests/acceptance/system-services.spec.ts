@@ -149,7 +149,7 @@ const PAGES = ["/system/services", "/system/services/neon", "/system/help"];
 test("Confirm a chapter admin who isn't a system admin can't see Services or Help", async ({
   page,
 }) => {
-  await signInMember(page.context(), { admin: true, grant: true });
+  await signInMember(page.context(), { admin: true });
   for (const path of PAGES) {
     for (const headers of [{ RSC: "1" }, {}] as Record<string, string>[]) {
       const res = await page.request.get(path, { headers, maxRedirects: 0 });
