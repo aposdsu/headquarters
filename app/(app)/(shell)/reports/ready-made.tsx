@@ -10,11 +10,9 @@ export function ReadyMade({
 }: {
   /** While it's on, two of them open in the report view. */
   builder: boolean;
-  /** Also "Who owes what", for those who may see money. */
+  /** Also "Balances", for those who may see money. */
   money: boolean;
 }) {
-  // Descriptions other than the first are placeholder copy, not yet worded by
-  // the designer.
   const reports = [
     {
       href: "/reports/attendance",
@@ -25,8 +23,8 @@ export function ReadyMade({
       ? [
           {
             href: builder ? "/reports/new?ready=who-owes-what" : "/money",
-            name: "Who owes what",
-            about: "What each member still owes.",
+            name: "Balances",
+            about: "Dues, fees and store orders not paid",
           },
         ]
       : []),
@@ -35,7 +33,7 @@ export function ReadyMade({
         ? "/reports/new?ready=member-details"
         : "/reports/member-details",
       name: "Member details",
-      about: "Every member, with the details you can see.",
+      about: "Contact details and profile fields you can see",
     },
   ];
   return (

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
+import { reportSignedOut } from "@/lib/signed-out";
 import { cn, within15s } from "@/lib/utils";
 import { confirm } from "./actions";
 
@@ -15,6 +16,11 @@ import { confirm } from "./actions";
 
 export const TOO_MANY_CODES =
   "Too many wrong codes. Wait 15 minutes and try again.";
+
+// The same line before every action it guards: the dialog's title and the
+// button pressed already say which.
+const WHY =
+  "System admins can change anything in the app, so this needs a code from your authenticator app first.";
 
 type Kind = "app" | "backup";
 
@@ -48,15 +54,12 @@ export function ConfirmItsYou({
   onConfirmed,
   onTooMany,
   onClose,
-  why = "Changing another system admin's sign-in needs a code from your authenticator app first.",
 }: {
   /** The code was right: until when it isn't asked again. */
   onConfirmed: (until: string) => void;
   /** Every code is refused for now: the page says why. */
   onTooMany: () => void;
   onClose: () => void;
-  /** What needs it, under the title. */
-  why?: string;
 }) {
   const [kind, setKind] = useState<Kind>("app");
   const [code, setCode] = useState("");
@@ -83,8 +86,7 @@ export function ConfirmItsYou({
     if (result.ok) return onConfirmed(result.until);
     if (result.error === "too-many") return onTooMany();
     if (result.error === "signed-out") {
-      // Placeholder copy, as the page's other signed-out words.
-      toast.error("You've been signed out. Sign in again to continue.");
+      reportSignedOut("check");
       return onClose();
     }
     setError(words.wrong);
@@ -106,7 +108,7 @@ export function ConfirmItsYou({
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent
         title="Confirm it's you"
-        description={why}
+        description={WHY}
         changed={false}
         onInteractOutside={(e) => busy && e.preventDefault()}
         onEscapeKeyDown={(e) => busy && e.preventDefault()}

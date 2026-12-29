@@ -962,7 +962,7 @@ describe("deleting a term that only money records belong to", () => {
       },
     },
     {
-      what: "an account type change",
+      what: "a status change",
       add: async (w) =>
         w.insert(w.s.memberAccountTypeChanges, {
           memberId: (await w.member()).id,

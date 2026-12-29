@@ -4,6 +4,7 @@ import { CircleAlert, X } from "lucide-react";
 import { useEffect } from "react";
 import type { ChatView } from "@/lib/messages/shapes";
 import { now } from "@/server/clock";
+import { clockTime } from "../words";
 import { useMessages, useModel } from "../context";
 import type { Box } from "../part";
 import { Thumb } from "./card";
@@ -22,7 +23,7 @@ const TYPED_MS = 500;
 
 /** The card of the link that's about to be sent, above the box. */
 export function LinkAboveBox({ chat, box }: { chat: ChatView; box: Box }) {
-  const { model } = useMessages();
+  const { model, timeZone } = useMessages();
   const { chatId } = chat;
   const { text } = box;
   const address = linkIn(text);
@@ -57,7 +58,22 @@ export function LinkAboveBox({ chat, box }: { chat: ChatView; box: Box }) {
   const isPrivate = useModel(
     (state) => shownWith(state, chatId, text)?.isPrivate,
   );
+  const paused = useModel((state) => shownWith(state, chatId, text)?.paused);
   if (!address) return null;
+  if (paused)
+    return (
+      <p
+        role="status"
+        className="flex items-center gap-2 px-4 pt-2 pb-0.5 text-sm text-fg-muted"
+      >
+        <CircleAlert aria-hidden className="size-4 shrink-0" />
+        {`Link previews are paused for today. You can still send the link.${
+          paused.until
+            ? ` Previews return after ${clockTime(paused.until, timeZone)}.`
+            : ""
+        }`}
+      </p>
+    );
   if (isPrivate)
     return (
       <p

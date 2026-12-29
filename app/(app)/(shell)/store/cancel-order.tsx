@@ -6,11 +6,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { money } from "@/lib/money";
-import { cn, within15s } from "@/lib/utils";
+import { cn, couldnt, within15s } from "@/lib/utils";
 import { cancel } from "./actions";
-
-// Placeholder copy, not yet worded by the designer.
-const NOT_CANCELLED = "Couldn't cancel the order. Try again.";
 
 type Order = { id: string; number: number; totalCents: number };
 
@@ -36,6 +33,7 @@ export function CancelOrderDialog({
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const notCancelled = `Couldn't cancel order ${order.number}. Try again.`;
 
   async function confirm() {
     setBusy(true);
@@ -51,11 +49,11 @@ export function CancelOrderDialog({
       }
       toast.error(
         result.error === "invalid-input"
-          ? (result.fieldErrors[""]?.[0] ?? NOT_CANCELLED)
-          : NOT_CANCELLED,
+          ? (result.fieldErrors[""]?.[0] ?? notCancelled)
+          : notCancelled,
       );
-    } catch {
-      toast.error(NOT_CANCELLED);
+    } catch (error) {
+      toast.error(couldnt(`cancel order ${order.number}`, error));
     }
     setBusy(false);
     onOpenChange(false);

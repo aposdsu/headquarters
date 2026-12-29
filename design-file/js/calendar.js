@@ -652,7 +652,7 @@
     var d = ctx.size === 'desktop';
     var body;
     if (state === 'loading') {
-      body = '<div class="stack">' + U.box({ body: U.skelRows(1) }) + U.box({ title: 'Show in HQ', body: U.skelRows(3) }) + U.box({ title: 'Events you sign up for', body: U.skelRows(1) }) + '</div>';
+      body = '<div class="stack">' + U.box({ body: U.skelRows(1) }) + U.box({ title: 'Show in APO App', body: U.skelRows(3) }) + U.box({ title: 'Events you sign up for', body: U.skelRows(1) }) + '</div>';
     } else if (state === 'none' || state === 'cancelled' || state === 'failed') {
       var fl = state === 'cancelled' ? U.flash('attention', 'Google Calendar wasn’t connected. Connect it when you’re ready.') + '<div style="height:16px"></div>'
         : state === 'failed' ? U.flash('danger', 'Couldn’t connect to Google. Try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: d ? 'md' : 'lg', act: 'calconnect' }) + '</div>' }) + '<div style="height:16px"></div>' : '';
@@ -661,13 +661,13 @@
       var catchup = state === 'catchup' || state === 'adding' ? U.flash('info', 'You’re signed up for 6 events this term that aren’t in your Google Calendar.', null, { extra: '<div style="margin-top:8px">' + U.btn(state === 'adding' ? 'Adding…' : 'Add 6 events to Personal', { size: 'sm', loading: state === 'adding', loadingText: 'Adding…', act: 'caladd6' }) + '</div>' }) + '<div style="height:16px"></div>' : '';
       var auto = st.auto !== false;
       body = catchup + U.box({ body: U.fact('calendar', 'alex.kim@gmail.com', 'Connected Mon, Mar 15') }) +
-        '<div style="height:16px"></div>' + U.box({ title: 'Show in HQ', body: '<div style="padding:4px 16px">' + D.googleCals.map(function (c, i) { return U.switchRow(c, true, 'toast:Saved.'); }).join('') + '</div>' }) +
-        '<p class="t-small muted" style="margin-top:8px">Hidden calendars don’t show in HQ and don’t count toward your free time.</p>' +
+        '<div style="height:16px"></div>' + U.box({ title: 'Show in APO App', body: '<div style="padding:4px 16px">' + D.googleCals.map(function (c, i) { return U.switchRow(c, true, 'toast:Saved.'); }).join('') + '</div>' }) +
+        '<p class="t-small muted" style="margin-top:8px">Hidden calendars don’t show in APO App and don’t count toward your free time.</p>' +
         '<div style="height:16px"></div>' + U.box({ title: 'Events you sign up for', body: '<div style="padding:4px 16px 16px">' + U.switchRow('Add events I sign up for to Google Calendar', auto, 'calauto') +
-          (auto ? '<div style="margin-top:8px">' + U.field({ label: 'Add them to', inp: { value: 'Personal', select: true } }) + '</div><p class="t-small muted" style="margin-top:8px">Cancelling in HQ takes the event off again.</p>' : '') + '</div>' }) +
+          (auto ? '<div style="margin-top:8px">' + U.field({ label: 'Add them to', inp: { value: 'Personal', select: true } }) + '</div><p class="t-small muted" style="margin-top:8px">Cancelling in APO App takes the event off again.</p>' : '') + '</div>' }) +
         '<div style="margin-top:24px">' + U.btn('Disconnect Google Calendar…', { v: 'danger-outline', act: 'caldisconnect' }) + '</div>';
     }
-    var overlay = st.overlay === 'disconnect' ? SCR.modal(ctx, { title: 'Disconnect Google Calendar?', body: '<p>HQ stops reading your calendars and deletes the busy times it kept. Events HQ added to your Google Calendar stay there.</p>',
+    var overlay = st.overlay === 'disconnect' ? SCR.modal(ctx, { title: 'Disconnect Google Calendar?', body: '<p>The app stops reading your calendars and deletes the busy times it kept. Events it added to your Google Calendar stay there.</p>',
       foot: d ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Disconnect', { v: 'danger', act: 'caldodisconnect' }) : U.btn('Disconnect', { v: 'danger', size: 'lg', act: 'caldodisconnect' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }), stack: true }) : '';
     // Shown inside the member's Settings (settings.js): the sub-navigation on desktop, its own page with "Settings" as the back button on phones and tablets.
     return window.SETTINGS_FRAME(ctx, 'gcal', 'Google Calendar', body, { overlay: overlay, toast: st.toast });

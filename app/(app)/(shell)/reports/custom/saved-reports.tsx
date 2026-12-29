@@ -19,15 +19,12 @@ import { fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { SUBJECT_LABELS } from "@/lib/report-builder";
 import { shortDate } from "@/lib/term-dates";
-import { cn, within15s } from "@/lib/utils";
+import { cn, failedText, within15s } from "@/lib/utils";
 import type { SavedReport } from "@/server/report-builder";
 import { remove, rename, save } from "../_builder/actions";
 
 // The saved reports: the viewer's own and every shared one, with rename,
 // share and delete on those they may change.
-
-// Placeholder copy, not yet worded by the designer.
-const FAILED = "Couldn't change the report. Try again.";
 
 export function SavedReports({ reports }: { reports: SavedReport[] }) {
   const router = useRouter();
@@ -40,31 +37,38 @@ export function SavedReports({ reports }: { reports: SavedReport[] }) {
   const [busy, startBusy] = useTransition();
 
   /** Runs a change and reads the list again; false when it was refused. */
-  async function change(action: () => Promise<{ ok: boolean }>) {
+  async function change(
+    action: () => Promise<{ ok: boolean }>,
+    failed: string,
+  ) {
     try {
       const result = await within15s(action());
       if (!result.ok) throw new Error("refused");
       router.refresh();
       return true;
-    } catch {
-      toast.error(FAILED);
+    } catch (error) {
+      toast.error(failedText(error, failed));
       return false;
     }
   }
 
   const share = (r: SavedReport, shared: boolean) =>
-    change(() =>
-      save({
-        id: r.id,
-        name: r.name,
-        subject: r.subject,
-        term: r.term,
-        columns: r.columns,
-        filters: r.filters,
-        view: r.view,
-        chart: r.chart,
-        shared,
-      }),
+    change(
+      () =>
+        save({
+          id: r.id,
+          name: r.name,
+          subject: r.subject,
+          term: r.term,
+          columns: r.columns,
+          filters: r.filters,
+          view: r.view,
+          chart: r.chart,
+          shared,
+        }),
+      shared
+        ? "Couldn't share the report."
+        : "Couldn't make the report private.",
     );
 
   function submitRename() {
@@ -74,7 +78,12 @@ export function SavedReports({ reports }: { reports: SavedReport[] }) {
       return;
     }
     startBusy(async () => {
-      if (await change(() => rename(renaming.id, renaming.name))) {
+      if (
+        await change(
+          () => rename(renaming.id, renaming.name),
+          "Couldn't rename the report.",
+        )
+      ) {
         toast.success("Renamed.");
         setRenaming(null);
       }
@@ -257,7 +266,12 @@ export function SavedReports({ reports }: { reports: SavedReport[] }) {
                   busy={busy}
                   onClick={() =>
                     startBusy(async () => {
-                      if (await change(() => remove(deleting.id))) {
+                      if (
+                        await change(
+                          () => remove(deleting.id),
+                          "Couldn't delete the report.",
+                        )
+                      ) {
                         toast.success("Report deleted.");
                         setDeleting(null);
                       }

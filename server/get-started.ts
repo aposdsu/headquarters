@@ -44,16 +44,27 @@ export async function readGetStarted(db: Database): Promise<GetStarted> {
   };
 }
 
-const ADMITTING: Feature[] = ["invitations", "roles-and-grants"];
+const ADMITTING = [
+  "invitations",
+  "roles-and-grants",
+] as const satisfies Feature[];
+
+export type AdminSwitch = (typeof ADMITTING)[number];
 
 /**
- * Whether an admin can be made yet: accepting an invitation needs Invitations,
- * and the admins list needs Roles and grants, both on for everyone. Until then
- * an invitation would reach someone who can't accept it.
+ * Which of the switches adding an admin needs aren't on for everyone yet:
+ * accepting an invitation needs Invitations, and giving the admin role needs
+ * Roles and grants. Until both are, an invitation would reach someone who
+ * can't accept it.
  */
-export async function admitsAdmins(db: Database): Promise<boolean> {
-  const each = await mapIn(db, ADMITTING, async (f) => {
+export async function adminsNeed(db: Database): Promise<AdminSwitch[]> {
+  const on = await mapIn(db, ADMITTING, async (f) => {
     return forcedSwitch(f) ?? (await switchState(db, f)) === "everyone";
   });
-  return each.every(Boolean);
+  return ADMITTING.filter((_, i) => !on[i]);
+}
+
+/** Whether an admin can be added yet: see adminsNeed. */
+export async function admitsAdmins(db: Database): Promise<boolean> {
+  return (await adminsNeed(db)).length === 0;
 }

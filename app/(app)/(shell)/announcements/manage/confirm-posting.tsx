@@ -161,8 +161,8 @@ function AsMembersSee({
           {reach.notified
             ? `${plural(reach.notified, "member")}, ${
                 urgent
-                  ? "in HQ and by push whatever they chose, and by email if they turned it on"
-                  : "in HQ, and by push or email if they turned it on"
+                  ? "in the app and by push whatever they chose, and by email if they turned it on"
+                  : "in the app, and by push or email if they turned it on"
               }`
             : "Nobody"}
         </Fact>

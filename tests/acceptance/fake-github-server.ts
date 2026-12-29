@@ -9,13 +9,19 @@
 //   GET  /repos/{owner}/{name}/installation           app JWT -> {id}
 //   POST /app/installations/{id}/access_tokens              app JWT -> {token, expires_at}
 //   POST /repos/{owner}/{name}/issues                 installation token -> {number, html_url}
-//   GET  /repos/{owner}/{name}/issues                 installation token -> issues, newest first
+//   GET  /repos/{owner}/{name}/issues                 installation token -> issues, newest first  (counted as a github read)
 //     (labels, state, per_page and page; only open ones unless state=all)
 //   GET  /{owner}/{name}/issues/{number}              the issue's page (html_url)
 // The app JWT must be RS256, signed with the test private key, with the test app
 // id as its issuer and no more than 10 minutes long.
+// Reads the Services page makes (no auth needed; an installation token is accepted):
+//   GET  /repos/{owner}/{name}/actions/runs?per_page=N    -> {total_count, workflow_runs}   (github)
+//   GET  /search/issues?q=...                             -> {total_count, incomplete_results, items}  (github)
+//   GET  /repos/{owner}/{name}/commits/{ref}/status       -> {state, statuses:[Vercel], sha}  (vercel)
+//   GET  /repos/{owner}/{name}/commits?sha=main&per_page=N -> [{sha, commit}]                 (vercel)
 // The tests' control API:
 //   GET  /__fake/issues      every issue filed: {number, title, body, labels, html_url}
+//   GET  /__fake/reads?service=github|vercel   how many of those reads were made
 // Set `dropLabels` (in-process only) to file issues without their labels and say nothing, as GitHub
 // does when the app may not set them.
 // Creating an issue whose title or body holds "[github-down]" answers 503, so
@@ -98,6 +104,7 @@ const send = (res: ServerResponse, status: number, body: unknown) => {
 export async function startFakeGitHub(port = 0) {
   const issues: FakeIssue[] = [];
   const tokens = new Set<string>();
+  const reads = { github: 0, vercel: 0 };
   const fake = {
     url: "",
     issues,
@@ -125,7 +132,73 @@ export async function startFakeGitHub(port = 0) {
           '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Issue</title></head><body><main><h1>Issue</h1></main></body></html>',
         );
       }
+      if (path === "/__fake/reads")
+        return send(res, 200, {
+          reads: reads[query.get("service") as "github" | "vercel"] ?? 0,
+        });
       if (fake.down) return send(res, 503, { message: "Service unavailable" });
+
+      if (method === "GET") {
+        const ago = (minutes: number) =>
+          new Date(Date.now() - minutes * 60_000).toISOString();
+        if (/^\/repos\/[^/]+\/[^/]+\/actions\/runs$/.test(path)) {
+          reads.github += 1;
+          const run = (n: number, conclusion: string) => ({
+            name: "CI",
+            display_title: `Change number ${n}`,
+            status: "completed",
+            conclusion,
+            created_at: ago(n * 60 + 5),
+            run_started_at: ago(n * 60 + 4),
+            updated_at: ago(n * 60),
+            html_url: `http://${req.headers.host}/${GITHUB_APP_REPOSITORY}/actions/runs/${n}`,
+          });
+          return send(res, 200, {
+            total_count: 3,
+            workflow_runs: [
+              run(1, "success"),
+              run(2, "success"),
+              run(3, "failure"),
+            ],
+          });
+        }
+        if (path === "/search/issues") {
+          reads.github += 1;
+          return send(res, 200, {
+            total_count: 0,
+            incomplete_results: false,
+            items: [],
+          });
+        }
+        if (/^\/repos\/[^/]+\/[^/]+\/commits\/[^/]+\/status$/.test(path)) {
+          reads.vercel += 1;
+          return send(res, 200, {
+            state: "success",
+            sha: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+            statuses: [
+              {
+                context: "Vercel",
+                state: "success",
+                target_url: "https://vercel.example.test/deployments/1",
+                description: "Deployment has completed",
+                created_at: ago(30),
+              },
+            ],
+          });
+        }
+        if (/^\/repos\/[^/]+\/[^/]+\/commits$/.test(path)) {
+          reads.vercel += 1;
+          return send(res, 200, [
+            {
+              sha: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+              commit: {
+                message: "Change the thing\n\nMore detail",
+                committer: { date: ago(35) },
+              },
+            },
+          ]);
+        }
+      }
 
       const installation = method === "GET" && path === `${REPO}/installation`;
       const tokenRequest =
@@ -145,6 +218,7 @@ export async function startFakeGitHub(port = 0) {
       if (method === "GET" && path === `${REPO}/issues`) {
         if (!bearer || !tokens.has(bearer))
           return send(res, 401, { message: "Bad credentials" });
+        reads.github += 1;
         const label = query.get("labels");
         const size = Number(query.get("per_page") ?? 30);
         const from = (Number(query.get("page") ?? 1) - 1) * size;

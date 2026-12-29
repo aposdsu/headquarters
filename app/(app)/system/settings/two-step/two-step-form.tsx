@@ -23,7 +23,7 @@ import {
   type TwoStepSettings,
 } from "@/lib/two-step";
 import { plural } from "@/lib/family-tree";
-import { cn, saved as succeeded } from "@/lib/utils";
+import { cn, couldnt, within15s } from "@/lib/utils";
 import { FormButtons } from "../../../(shell)/members/form-buttons";
 import { saveTwoStep } from "./actions";
 
@@ -146,12 +146,14 @@ function OpenTwoStepForm({
   async function save() {
     if (busy) return;
     setBusy(true);
-    const ok = await succeeded(saveTwoStep(fields));
+    const failed = await within15s(saveTwoStep(fields)).then(
+      (result) => (result.ok ? null : "Couldn't save. Try again."),
+      (error: unknown) => couldnt("save", error),
+    );
     setBusy(false);
     setConfirm(null);
-    if (!ok) {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save. Try again.");
+    if (failed) {
+      toast.error(failed);
       return;
     }
     toast.success("Saved.");
@@ -264,7 +266,6 @@ function OpenTwoStepForm({
       {switchedOn && (
         <FormButtons
           submit="Save changes"
-          // Placeholder copy, not yet worded by the designer.
           busyLabel="Saving…"
           busy={busy && !confirm}
           onCancel={() => leaving.go("/system/settings")}

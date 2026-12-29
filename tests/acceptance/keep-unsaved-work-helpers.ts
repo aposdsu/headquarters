@@ -12,9 +12,16 @@ export const CHANGED = "This has changed since you opened it.";
 export const REPLACES = "If you save, your version replaces theirs.";
 
 export const NO_PERMISSION = "You don't have permission to do that.";
-/** The toast for a save that failed for no reason HQ can name. */
-export const FAILED =
-  /Couldn't save your changes\. (Check your connection and try again|Try again)\./;
+/** The toast for a save that got no answer: it says to check the connection. */
+export const FAILED_NO_ANSWER =
+  /Couldn't save your changes\. Check your connection and try again\./;
+/** The toast for a save the server answered with an error: no connection advice. */
+export const FAILED_REFUSED = /Couldn't save your changes\. Try again\./;
+/** Neither failed-save toast is shown. */
+export async function expectNoFailedSave(page: Page) {
+  await expect(page.getByText(FAILED_NO_ANSWER)).toHaveCount(0);
+  await expect(page.getByText(FAILED_REFUSED)).toHaveCount(0);
+}
 
 export const changedFlash = (page: Page) => page.getByText(CHANGED);
 /** The whole flash that says this, which is what takes focus. */
@@ -37,7 +44,7 @@ export async function expectWhyAtTop(
     firstField.boundingBox(),
   ]);
   expect(whyBox!.y).toBeLessThan(fieldBox!.y);
-  await expect(page.getByText(FAILED)).toHaveCount(0);
+  await expectNoFailedSave(page);
 }
 export const replacesWarning = (page: Page) => page.getByText(REPLACES);
 export const loadLatest = (page: Page) => control(page, "Load the latest");

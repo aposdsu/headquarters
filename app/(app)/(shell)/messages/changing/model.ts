@@ -1,9 +1,10 @@
 import { toast } from "sonner";
-import type { Refusal } from "@/lib/messages/contract";
+import type { MessagesEvent, Refusal } from "@/lib/messages/contract";
 import { may } from "@/lib/messages/may";
 import { LIMITS, type ChatView, type MessageView } from "@/lib/messages/shapes";
 import { mentionsFor } from "../mentioning/model";
 import type { Asked, MessagesModel } from "../model";
+import { refusedSays } from "./limits";
 
 // Reacting to a message, editing or deleting your own, and removing someone
 // else's: what may be done, and what's being done now. It draws nothing.
@@ -133,15 +134,23 @@ function createChanging(model: MessagesModel) {
     }
   });
 
-  /** Null once it's done, or why it wasn't. */
-  async function ask(command: Change): Promise<Refusal | "offline" | null> {
-    if (model.state.connection.is !== "open") return "offline";
+  /** Null once it's done, or why it wasn't, with the service's answer. */
+  async function ask(
+    command: Change,
+  ): Promise<[Refusal | "offline" | null, MessagesEvent | null]> {
+    if (model.state.connection.is !== "open") return ["offline", null];
     const answer = await model.ask(command);
-    if (answer?.type === "done") return null;
-    return answer?.type === "refused" ? answer.why : "failed";
+    if (answer?.type === "done") return [null, answer];
+    return [answer?.type === "refused" ? answer.why : "failed", answer];
   }
-  const say = (why: Refusal | "offline", failed: string) =>
-    toast.error(why === "offline" ? OFFLINE : failed);
+  const say = (
+    why: Refusal | "offline",
+    failed: string,
+    answer: MessagesEvent | null,
+  ) =>
+    toast.error(
+      why === "offline" ? OFFLINE : refusedSays(model, answer, failed),
+    );
 
   return {
     /** Reacts, or takes it back when it's the one they have. */
@@ -151,11 +160,12 @@ function createChanging(model: MessagesModel) {
       const has =
         waiting === undefined ? yoursIn(message.reactions, me) : waiting;
       const next = has === emoji ? null : emoji;
-      if (model.state.connection.is !== "open") return void say("offline", "");
+      if (model.state.connection.is !== "open")
+        return void say("offline", "", null);
       const turn = Symbol();
       newest.set(id, turn);
       set({ reacting: { ...now().reacting, [id]: next } });
-      const why = await ask({
+      const [why, answer] = await ask({
         type: "react",
         chatId,
         messageId: id,
@@ -165,7 +175,7 @@ function createChanging(model: MessagesModel) {
         newest.delete(id);
         set({ reacting: without(now().reacting, id) });
       }
-      if (why) say(why, "Couldn't add your reaction. Try again.");
+      if (why) say(why, "Couldn't add your reaction. Try again.", answer);
     },
 
     startEditing(message: MessageView) {
@@ -188,7 +198,7 @@ function createChanging(model: MessagesModel) {
       if (!text && !holdsFiles(model.state, chatId, messageId)) return;
       setEditing(chatId, { ...editing, saving: true });
       const mentions = mentionsFor(model.state, chatId, text, messageId);
-      const why = await ask({
+      const [why, answer] = await ask({
         type: "edit",
         chatId,
         messageId,
@@ -203,13 +213,13 @@ function createChanging(model: MessagesModel) {
       }
       // Cancelled, or another one opened, while it was being saved.
       if (after?.messageId !== messageId) {
-        if (why) say(why, "Couldn't save your change. Try again.");
+        if (why) say(why, "Couldn't save your change. Try again.", answer);
         return;
       }
       if (!why) return setEditing(chatId, null);
       if (why !== "edit-too-late") {
         setEditing(chatId, { ...after, saving: false });
-        return void say(why, "Couldn't save your change. Try again.");
+        return void say(why, "Couldn't save your change. Try again.", answer);
       }
       // The words stay in the box, to send as a new one, over what was there.
       const draft = model.state.drafts[chatId];
@@ -221,8 +231,12 @@ function createChanging(model: MessagesModel) {
 
     /** Whether it's deleted now. */
     async remove({ chatId, id }: MessageView): Promise<boolean> {
-      const why = await ask({ type: "delete", chatId, messageId: id });
-      if (why) say(why, "Couldn't delete the message. Try again.");
+      const [why, answer] = await ask({
+        type: "delete",
+        chatId,
+        messageId: id,
+      });
+      if (why) say(why, "Couldn't delete the message. Try again.", answer);
       else if (now().editing[chatId]?.messageId === id)
         setEditing(chatId, null);
       return !why;
@@ -230,8 +244,12 @@ function createChanging(model: MessagesModel) {
 
     /** Takes someone else's from everyone in a chapter chat. */
     async removeTheirs({ chatId, id }: MessageView): Promise<void> {
-      const why = await ask({ type: "remove", chatId, messageId: id });
-      if (why) say(why, "Couldn't remove the message. Try again.");
+      const [why, answer] = await ask({
+        type: "remove",
+        chatId,
+        messageId: id,
+      });
+      if (why) say(why, "Couldn't remove the message. Try again.", answer);
       else toast.success("Message removed.");
     },
   };

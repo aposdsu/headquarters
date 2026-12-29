@@ -42,7 +42,7 @@ export function PermissionManagers({ people }: { people: Person[] }) {
           >
             <PersonAvatar initials={p.initials} />
             <div className="flex min-w-0 flex-1 flex-col items-start gap-2 md:flex-row md:items-center md:justify-between">
-              <div className="min-w-0 max-w-full">
+              <div className="max-w-full min-w-0">
                 <p className={cn("truncate", TYPE.itemTitle)}>{p.name}</p>
                 <p className={cn("text-fg-muted", TYPE.small)}>{p.from}</p>
               </div>

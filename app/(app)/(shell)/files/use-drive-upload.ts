@@ -124,7 +124,7 @@ export function useDriveUpload(
         ? `${file.name} is ${fileSize(file.size)}. Files can be up to ${MAX_UPLOAD_MB} MB.`
         : contentType
           ? null
-          : "HQ takes PDFs, images, and Word, Excel and PowerPoint files.";
+          : "The app takes PDFs, images, and Word, Excel and PowerPoint files.";
     if (message || !contentType) {
       setUpload({ state: "refused", file, message: message ?? "" });
       return;

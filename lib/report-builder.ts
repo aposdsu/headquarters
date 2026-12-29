@@ -29,6 +29,15 @@ export const SUBJECT_LABELS: Record<Subject, string> = {
   money: "Money",
 };
 
+/** What the preview says when a report of each kind has no rows and no filters. */
+export const EMPTY_PREVIEW: Record<Subject, string> = {
+  members: "No members yet.",
+  credit: "No credit has been added yet.",
+  events: "No events yet.",
+  attendance: "No attendance has been recorded yet.",
+  money: "Nothing has been charged or paid yet.",
+};
+
 /** The columns a new report of each kind starts with. */
 export const DEFAULT_COLUMNS: Record<Subject, string[]> = {
   members: ["name"],
@@ -44,7 +53,7 @@ export const DEFAULT_COLUMNS: Record<Subject, string[]> = {
  */
 export const READY_MADE = {
   "who-owes-what": {
-    name: "Who owes what",
+    name: "Balances",
     subject: "money",
     columns: ["member", "owes", "next-due", "dues", "fees"],
     // Only those who still owe.

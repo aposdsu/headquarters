@@ -23,6 +23,8 @@
 //     needsLook kinds "messages-unreadable" and "messages-near-limit".
 //   server/jobs/work wires checkMessageUsage() into the daily sweep.
 import { inspect } from "node:util";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 import { jobWorkSource } from "./job-work-source.ts";
@@ -93,6 +95,8 @@ function fakeCloudflare() {
     numbers: { ...QUIET },
     fails: null as null | "network" | "unauthorized" | "errors",
     unknownField: null as string | null,
+    /** Several storage rows for the day; the biggest is what's stored. */
+    storageRows: null as number[] | null,
   };
   const fetch = (async (input: string | URL, init?: RequestInit) => {
     const request = new Request(input, init);
@@ -117,22 +121,46 @@ function fakeCloudflare() {
     const n = state.numbers;
     const datasets = {
       durableObjectsInvocationsAdaptiveGroups: {
-        sum: { requests: n.requests },
+        // Requests and run time are asked for in separate requests, so the
+        // row carries only the fields the query names.
+        sum: {
+          ...(query.includes("requests") && { requests: n.requests }),
+          ...(query.includes("wallTime") && {
+            wallTime: Math.round((n.duration / 0.128) * 1e6),
+          }),
+        },
       },
       durableObjectsPeriodicGroups: {
         sum: {
           rowsRead: n.rowsRead,
           rowsWritten: n.rowsWritten,
-          duration: n.duration,
         },
       },
-      durableObjectsStorageGroups: { max: { storedBytes: n.storedBytes } },
     };
-    const account = Object.fromEntries(
-      Object.entries(datasets)
-        .filter(([name]) => query.includes(name))
-        .map(([name, row]) => [name, [row]]),
+    // Source-backed: durableObjectsStorageGroups with max { storedBytes }, in
+    // bytes (Cloudflare docs); and sum { wallTime } on
+    // durableObjectsInvocationsAdaptiveGroups, the same data set and date
+    // filter as requests (the grafana-do-dashboard repo's dashboard.json).
+    // Unverified: that wallTime is in microseconds (its docs state no unit),
+    // and that invocation wall time equals the billed duration. Run time in
+    // GB-s is wallTime / 1e6 * 0.128 (128 MB per object; free plan limit
+    // 13,000 GB-s a day), so the test's `duration` GB-s is turned back into
+    // microseconds here.
+    const storage = (state.storageRows ?? [n.storedBytes]).map(
+      (storedBytes) => ({
+        max: { storedBytes },
+      }),
     );
+    const account = {
+      ...Object.fromEntries(
+        Object.entries(datasets)
+          .filter(([name]) => query.includes(name))
+          .map(([name, row]) => [name, [row]]),
+      ),
+      ...(query.includes("durableObjectsStorageGroups") && {
+        durableObjectsStorageGroups: storage,
+      }),
+    };
     return Response.json({
       data: { viewer: { accounts: [account] } },
       errors: null,
@@ -241,6 +269,41 @@ async function world({ switchState = "everyone", token = true } = {}) {
           .filter((kind) => kind.startsWith("messages-")),
       };
     },
+    /** The System page's Limits box and Problems, as the words on them. */
+    async shown(at = SWEEP) {
+      clock.pinClock(new Date(at));
+      const { readSystemPage } = await load("@root/server/system-page.ts");
+      const reading = await readSystemPage({
+        db,
+        env,
+        fetch: (async () => {
+          throw new Error("offline");
+        }) as typeof fetch,
+      });
+      const { Limits } = await load("@root/app/(app)/system/limits.tsx");
+      const { Problems } = await load("@root/app/(app)/system/problems.tsx");
+      const words = (markup: string) =>
+        markup
+          .replace(/<[^>]*>/g, " ")
+          .replace(/&#x27;|&#39;/g, "'")
+          .replace(/&amp;/g, "&")
+          .replace(/\s+/g, " ")
+          .trim();
+      const limits = renderToStaticMarkup(createElement(Limits, { reading }));
+      const messagesRow = limits.slice(limits.indexOf('id="messages"'));
+      const problems = renderToStaticMarkup(
+        await Problems({
+          reading: Promise.resolve(reading),
+          failedJobs: Promise.resolve([]),
+          env: {},
+        }),
+      );
+      return {
+        /** The Messages row of the Limits box, from its id to the next row. */
+        row: words(messagesRow.split(/<div id="(?!messages")/)[0]!),
+        problems: words(problems),
+      };
+    },
     async saveAlert(input: Record<string, unknown>) {
       const { saveAlertSettings } = await load(
         "@root/server/actions/alert-settings.ts",
@@ -276,8 +339,8 @@ async function world({ switchState = "everyone", token = true } = {}) {
   };
 }
 
-// Cloudflare doesn't document the field names or units for run time and
-// storage, so HQ doesn't ask for them until its schema has been checked.
+// Run time is asked for on its own, so a refused or unknown run time field
+// loses only run time: it stays not read.
 const NOT_READ = { used: null, status: "within-limit" };
 
 /** What the page shows for these numbers, by each limit's name. */
@@ -376,7 +439,7 @@ describe("With messages switched off", () => {
 });
 
 describe("The messages service's usage", () => {
-  it("Confirm the System page shows yesterday's numbers against their limits, run time and storage as not read, asked with the token in the header only", async () => {
+  it("Confirm the System page shows yesterday's numbers against their limits, storage and run time read in GB-s, asked with the token in the header only", async () => {
     const w = await world();
     await w.sweep();
 
@@ -392,8 +455,8 @@ describe("The messages service's usage", () => {
       requests: within(1_234, LIMITS.requests),
       rowsWritten: within(2_000, LIMITS.rowsWritten),
       rowsRead: within(30_000, LIMITS.rowsRead),
-      runTime: { ...NOT_READ, limit: LIMITS.runTime },
-      stored: { ...NOT_READ, limit: LIMITS.stored },
+      runTime: within(QUIET.duration, LIMITS.runTime),
+      stored: within(QUIET.storedBytes, LIMITS.stored),
     });
     expect(needsLook).toEqual([]);
 
@@ -405,9 +468,65 @@ describe("The messages service's usage", () => {
       expect(request.body).toContain(ACCOUNT);
       expect(request.body).toContain(YESTERDAY);
       expect(request.body).not.toContain("2027-02-18");
-      expect(request.body).not.toContain("duration");
-      expect(request.body).not.toContain("storedBytes");
     }
+    const asked = w.cloudflare.requests.map((r) => r.body).join("\n");
+    expect(asked).toContain("wallTime");
+    // Run time has its own request, apart from the one for requests.
+    for (const request of w.cloudflare.requests) {
+      expect(
+        request.body.includes("wallTime") && request.body.includes("requests"),
+      ).toBe(false);
+    }
+    expect(asked).toContain("durableObjectsStorageGroups");
+    expect(asked).toContain("storedBytes");
+  });
+
+  it("Confirm several storage rows give the biggest one, never their sum", async () => {
+    const w = await world();
+    w.cloudflare.state.storageRows = [1_000, 2_000_000_000, 2_000];
+    await w.sweep();
+    const { messages } = await w.page();
+    expect(limitsByName(messages).stored).toMatchObject({
+      used: 2_000_000_000,
+      limit: LIMITS.stored,
+      status: "within-limit",
+    });
+  });
+
+  it("Confirm storage at 80% of its limit reads as near it and a full one as reached, and the page says to look", async () => {
+    const w = await world();
+    w.cloudflare.state.numbers = {
+      ...QUIET,
+      storedBytes: LIMITS.stored * 0.8,
+    };
+    await w.sweep();
+    let page = await w.page();
+    expect(limitsByName(page.messages).stored).toMatchObject({
+      status: "near-limit",
+    });
+    expect(page.needsLook).toEqual(["messages-near-limit"]);
+
+    w.cloudflare.state.numbers = { ...QUIET, storedBytes: LIMITS.stored };
+    await w.sweep();
+    page = await w.page();
+    expect(limitsByName(page.messages).stored).toMatchObject({
+      status: "limit-reached",
+    });
+  });
+
+  it("Confirm a refused storage question loses only what's stored", async () => {
+    const w = await world();
+    w.cloudflare.state.unknownField = "storedBytes";
+    await w.sweep();
+    const { messages } = await w.page();
+    expect(messages).toMatchObject({ read: true, day: YESTERDAY });
+    expect(limitsByName(messages)).toMatchObject({
+      requests: { used: 1_234 },
+      rowsWritten: { used: 2_000 },
+      rowsRead: { used: 30_000 },
+      runTime: { used: QUIET.duration },
+      stored: NOT_READ,
+    });
   });
 
   it("Confirm a number at 80% of its limit reads as near it, a full one as reached, and the page says to look", async () => {
@@ -487,8 +606,8 @@ describe("The messages service's usage", () => {
     const limits = limitsByName(messages);
     expect(limits).toMatchObject({
       requests: { used: 1_234 },
-      runTime: NOT_READ,
-      stored: NOT_READ,
+      runTime: { used: QUIET.duration },
+      stored: { used: QUIET.storedBytes },
       rowsWritten: { used: null, status: "within-limit" },
     });
     // Rows read may be asked for together with rows written, and be lost too.
@@ -497,6 +616,75 @@ describe("The messages service's usage", () => {
 
   it("Confirm the real daily sweep is wired to the messages usage check", () => {
     expect(jobWorkSource()).toMatch(/checkMessageUsage\s*\(/);
+  });
+});
+
+describe("The System page's Messages row in the Limits box", () => {
+  const ENDS_AT = /messages stop for everyone until \d{1,2}:\d{2} [AP]M\./;
+
+  it("Confirm storage nearest its limit says there's no daily reset, and messages stop until space is freed", async () => {
+    const w = await world();
+    w.cloudflare.state.numbers = {
+      ...QUIET,
+      storedBytes: LIMITS.stored * 0.9,
+    };
+    await w.sweep();
+    const { row, problems } = await w.shown();
+    expect(row).toContain("Messages");
+    expect(row).toContain("No daily reset");
+    expect(row).toContain(
+      "Private chats between members. At the limit, messages stop for everyone until space is freed.",
+    );
+    expect(row).not.toMatch(/Counted for/);
+    expect(row).not.toMatch(ENDS_AT);
+    expect(problems).toContain(
+      "At the limit, messages stop for everyone until space is freed. The rest of the app keeps working.",
+    );
+    expect(problems).not.toContain("when Cloudflare's day starts again");
+  });
+
+  it("Confirm run time nearest its limit shows the day it was counted and when messages start again", async () => {
+    const w = await world();
+    w.cloudflare.state.numbers = {
+      ...QUIET,
+      duration: LIMITS.runTime * 0.9,
+    };
+    await w.sweep();
+    const { row, problems } = await w.shown();
+    expect(row).toContain("11,700 of 13,000 GB-seconds");
+    expect(row).toContain("Counted for Feb 19");
+    expect(row).toMatch(ENDS_AT);
+    expect(row).not.toContain("No daily reset");
+    expect(row).not.toContain("space is freed");
+    expect(problems).toMatch(
+      /At the limit, messages stop for everyone until \d{1,2}:\d{2} [AP]M, when Cloudflare's day starts again\. The rest of the app keeps working\./,
+    );
+  });
+
+  it("Confirm the row follows whichever of run time and storage is nearer", async () => {
+    const w = await world();
+    w.cloudflare.state.numbers = {
+      ...QUIET,
+      duration: LIMITS.runTime * 0.85,
+      storedBytes: LIMITS.stored * 0.5,
+    };
+    await w.sweep();
+    expect((await w.shown()).row).toContain("Counted for Feb 19");
+
+    w.cloudflare.state.numbers = {
+      ...QUIET,
+      duration: LIMITS.runTime * 0.5,
+      storedBytes: LIMITS.stored * 0.85,
+    };
+    await w.sweep();
+    expect((await w.shown()).row).toContain("No daily reset");
+  });
+
+  it("Confirm the row says the app, not HQ, can't read Cloudflare's numbers yet when there is no token", async () => {
+    const w = await world({ token: false });
+    const { row } = await w.shown();
+    expect(row).toContain("The app can't read Cloudflare's numbers yet.");
+    expect(row).not.toContain("HQ can't");
   });
 });
 
@@ -539,21 +727,64 @@ describe("Messages usage alerts", () => {
     expect(w.sentTo()).toEqual(sorted(3));
   });
 
-  it("Confirm run time and storage never raise an alert, even where Cloudflare would report them over their limits", async () => {
+  it("Confirm a refused run time question loses only run time, and the rest of the sweep runs", async () => {
     const w = await world();
-    w.cloudflare.state.numbers = {
-      ...QUIET,
-      duration: LIMITS.runTime * 2,
-      storedBytes: LIMITS.stored * 2,
-    };
+    w.cloudflare.state.unknownField = "wallTime";
     await w.sweep();
-    expect(w.sentTo()).toEqual([]);
-    const { messages, needsLook } = await w.page();
+    const { messages } = await w.page();
+    expect(messages).toMatchObject({ read: true, day: YESTERDAY });
     expect(limitsByName(messages)).toMatchObject({
+      requests: { used: 1_234 },
+      rowsWritten: { used: 2_000 },
+      rowsRead: { used: 30_000 },
       runTime: NOT_READ,
-      stored: NOT_READ,
+      stored: { used: QUIET.storedBytes },
     });
-    expect(needsLook).toEqual([]);
+  });
+
+  it("Confirm run time at 80% of its limit reads as near it and a full one as reached, and the page says to look", async () => {
+    const w = await world();
+    w.cloudflare.state.numbers = { ...QUIET, duration: LIMITS.runTime * 0.8 };
+    await w.sweep();
+    let page = await w.page();
+    expect(limitsByName(page.messages).runTime).toMatchObject({
+      used: LIMITS.runTime * 0.8,
+      status: "near-limit",
+    });
+    expect(page.needsLook).toEqual(["messages-near-limit"]);
+
+    w.cloudflare.state.numbers = { ...QUIET, duration: LIMITS.runTime };
+    await w.sweep();
+    page = await w.page();
+    expect(limitsByName(page.messages).runTime).toMatchObject({
+      status: "limit-reached",
+    });
+  });
+
+  it("Confirm run time passing 60% and then 80% of its limit emails the system admin and the advisor once per level", async () => {
+    const w = await world();
+    const both = [ADVISOR, ADMIN].sort();
+    w.cloudflare.state.numbers = { ...QUIET, duration: LIMITS.runTime * 0.6 };
+    await w.sweep();
+    await w.sweep();
+    expect(w.sentTo()).toEqual(both);
+    w.cloudflare.state.numbers = { ...QUIET, duration: LIMITS.runTime * 0.8 };
+    await w.sweep();
+    await w.sweep();
+    expect(w.sentTo()).toEqual([...both, ...both].sort());
+  });
+
+  it("Confirm storage passing 60% and then 80% of its limit emails the system admin and the advisor once per level", async () => {
+    const w = await world();
+    const both = [ADVISOR, ADMIN].sort();
+    w.cloudflare.state.numbers = { ...QUIET, storedBytes: LIMITS.stored * 0.6 };
+    await w.sweep();
+    await w.sweep();
+    expect(w.sentTo()).toEqual(both);
+    w.cloudflare.state.numbers = { ...QUIET, storedBytes: LIMITS.stored * 0.8 };
+    await w.sweep();
+    await w.sweep();
+    expect(w.sentTo()).toEqual([...both, ...both].sort());
   });
 
   it("Confirm the messages alert emails nobody when off, and follows changed levels and people", async () => {

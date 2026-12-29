@@ -1712,6 +1712,34 @@ describe("The member progress file", () => {
     expect(await w.downloads()).toHaveLength(2);
   });
 
+  it("Confirm a search over 200 characters is refused with 'Keep the search to 200 characters or fewer.', and one of 200 is fine", async () => {
+    const w = await progressWorld();
+    await scene(w);
+    const downloader = await w.officer(
+      "Dan",
+      "Downer",
+      "view-reports",
+      "download-csvs",
+    );
+
+    const refused = await w.download(downloader, {
+      filters: { search: "x".repeat(201) },
+    });
+    expect(refused.ok).toBe(false);
+    expect(refused.error).toBe("invalid-input");
+    expect(JSON.stringify(refused.fieldErrors)).toContain(
+      "Keep the search to 200 characters or fewer.",
+    );
+    expect(JSON.stringify(refused.fieldErrors)).not.toContain(
+      "Use 200 characters or fewer",
+    );
+    expect(await w.downloads()).toHaveLength(0);
+    expect(
+      (await w.download(downloader, { filters: { search: "x".repeat(200) } }))
+        .ok,
+    ).toBe(true);
+  });
+
   it("Confirm the file needs both View reports and Download CSVs, and a signed-out visitor is refused", async () => {
     const w = await progressWorld();
     await scene(w);

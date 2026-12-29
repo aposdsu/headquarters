@@ -323,8 +323,7 @@ export function SortButton({
 
 export function Chips({ filters, choices, onChange }: Props) {
   const named = (list: { id: string; name: string }[], id: string) =>
-    // Placeholder copy, not yet worded by the designer.
-    list.find((x) => x.id === id)?.name ?? "Not found";
+    list.find((x) => x.id === id)?.name ?? "Removed";
   const labelled = (
     list: readonly { value: string; label: string }[],
     value: string,

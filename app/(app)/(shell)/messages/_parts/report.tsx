@@ -13,7 +13,7 @@ import {
   type Reason,
 } from "@/lib/messages/report-reasons";
 import type { ChatView, MessageView } from "@/lib/messages/shapes";
-import { cn } from "@/lib/utils";
+import { cn, failedText } from "@/lib/utils";
 import { BlockQuestion } from "../blocking/question";
 import { useBlocked } from "../blocking/use-blocked";
 import { useMessages, useModel } from "../context";
@@ -75,10 +75,30 @@ const quote = cn(
   TYPE.body,
 );
 
+/** The edit time shown for the message and the 10 before it, as they are on screen. */
+function seenOnScreen(
+  model: MessagesModel,
+  chat: ChatView,
+  message: MessageView | null,
+): Record<string, number | null> {
+  if (!message) return {};
+  const items = model.state.rooms[chat.chatId]?.items ?? [];
+  const shown = items.filter(
+    (item): item is MessageView =>
+      item.kind === "message" && item.n <= message.n,
+  );
+  return Object.fromEntries(
+    shown.slice(-11).map((item) => [item.id, item.editedAt]),
+  );
+}
+
 function ReportForm({ chat, message }: About) {
   const { model, service, nameOf, says, showSheet } = useMessages();
   // One for this dialog, so trying again never makes a second report.
   const [id] = useState(() => crypto.randomUUID());
+  // What the screen shows as the dialog opens: a message edited after that is
+  // reported as it was here.
+  const [seenEdits] = useState(() => seenOnScreen(model, chat, message));
   const [reason, setReason] = useState<Reason | "">("");
   const [missing, setMissing] = useState(false);
   const [note, setNote] = useState("");
@@ -92,6 +112,7 @@ function ReportForm({ chat, message }: About) {
       return;
     }
     keep(model, { sending: true });
+    let failure: unknown;
     const sent = await service
       ?.report({
         id,
@@ -99,11 +120,15 @@ function ReportForm({ chat, message }: About) {
         messageId: message?.id ?? null,
         reason,
         note,
+        seenEdits,
       })
-      .catch(() => false);
+      .catch((error: unknown) => {
+        failure = error;
+        return false;
+      });
     keep(model, { sending: false });
     if (!sent) {
-      toast.error("Couldn't send the report. Try again.");
+      toast.error(failedText(failure, "Couldn't send the report."));
       return;
     }
     if (message)
@@ -133,9 +158,8 @@ function ReportForm({ chat, message }: About) {
         <p className="font-semibold">{name ?? chat.name ?? "This group"}</p>
         <p className="whitespace-pre-wrap">
           {message
-            ? // Placeholder copy for a removed one, not yet worded by the designer.
-              message.gone
-              ? `This message was ${message.gone}. HQ can still send it with your report.`
+            ? message.gone
+              ? `This message was ${message.gone}. It can still be sent with your report.`
               : message.text || says(message)
             : chat.description}
         </p>

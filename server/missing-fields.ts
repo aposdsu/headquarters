@@ -259,10 +259,9 @@ export async function profilesToFixRows(
       .map((p) => [
         toFix(p).name,
         (sees(p.id) && p.email) || "",
-        // Blank would read as nothing missing. Placeholder copy, not yet
-        // worded by the designer.
+        // Blank would read as nothing missing.
         p.isFinished
-          ? `${finished!.pluralName} aren't included`
+          ? `Not checked, because ${finished!.pluralName} aren't included.`
           : p.fields.map((f) => f.name).join(", "),
         p.bouncedAt
           ? formatChapterTime(p.bouncedAt, timeZone, "MMM d, yyyy")

@@ -31,6 +31,8 @@ export type ReportInput = {
   messageId: string | null;
   reason: Reason;
   note: string;
+  /** The edit time the screen showed for each message it showed, so the report holds that wording. */
+  seenEdits?: Record<string, number | null>;
 };
 
 /** What a change to a group answers. `words` say why not, when it's something the member can act on. */

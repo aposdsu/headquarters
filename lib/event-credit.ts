@@ -1,6 +1,5 @@
 type Row = { requirementId: string };
 
-// Placeholder copy, not yet worded by the designer.
 export const ALREADY_LISTED =
   "This requirement is already on the list. Choose another one.";
 

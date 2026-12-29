@@ -236,9 +236,8 @@ test("Confirm opening the System page asks Google about an account whose token w
     await expect(
       page.locator("#google-files").getByText("Disconnected", { exact: true }),
     ).toBeVisible();
-    await expect(
-      page.locator("#google-sending").getByText("Connected", { exact: true }),
-    ).toBeVisible();
+    // The account HQ can still use has no row: the box shows only trouble.
+    await expect(page.locator("#google-sending")).toHaveCount(0);
   } finally {
     await endAtGoogle("files@example.test", false);
   }

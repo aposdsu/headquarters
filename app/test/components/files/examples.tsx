@@ -37,7 +37,7 @@ const wrongKind: UploadState = {
   key: "wrong-kind",
   name: "Cleanup video.mov",
   contentType: "video/quicktime",
-  problem: "HQ can't use this kind of file. Choose a PNG, JPG or PDF.",
+  problem: "The app can't use this kind of file. Choose a PNG, JPG or PDF.",
   retry: undefined,
 };
 

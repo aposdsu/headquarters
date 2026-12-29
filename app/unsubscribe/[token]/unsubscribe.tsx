@@ -14,7 +14,7 @@ type Shown =
   | { kind: "off"; about: string }
   | { kind: "back-on" }
   | { kind: "broken" }
-  // HQ didn't answer (offline, or too slow): the link may still work.
+  // The app didn't answer (offline, or too slow): the link may still work.
   | { kind: "failed" };
 
 const about = (kind: SettingKind) =>
@@ -74,11 +74,11 @@ export function Unsubscribe() {
     return (
       <AuthScreen
         heading="Emails turned off"
-        line={`You won't get emails about ${shown.about} anymore. You'll still see them in HQ.`}
+        line={`You won't get emails about ${shown.about} anymore. You'll still see them in the app.`}
       >
         {undoFailed && (
           <Flash variant="danger" className="mt-4">
-            Couldn&apos;t save. Try again.
+            Couldn&apos;t turn the emails back on. Try again.
           </Flash>
         )}
         <Button
@@ -106,7 +106,6 @@ export function Unsubscribe() {
       </AuthScreen>
     );
   }
-  // Placeholder copy for waiting and failing, not yet worded by the designer.
   return (
     <AuthScreen
       heading={
@@ -124,7 +123,7 @@ export function Unsubscribe() {
       {shown.kind === "failed" && (
         <>
           <Flash variant="danger" className="mt-4">
-            HQ didn&apos;t answer. Check your connection and try again.
+            The app didn&apos;t answer. Check your connection and try again.
           </Flash>
           <Button onClick={() => void open()} size="page" className="mt-4">
             Try again

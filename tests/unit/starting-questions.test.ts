@@ -104,7 +104,7 @@ it("still asks when HQ says saving starts it and the page didn't know", () => {
     ask("2027-08-23", { saved: null, carries: null, startsNow: true })[0]!
       .description,
   ).toMatch(
-    /^Its first day is tomorrow, and HQ starts a term just before midnight\. Last term's officers/,
+    /^Its first day is tomorrow, and the app starts a term just before midnight\. Last term's officers/,
   );
   // New dates saved late the evening before.
   expect(
@@ -112,7 +112,7 @@ it("still asks when HQ says saving starts it and the page didn't know", () => {
   ).toMatchObject([
     {
       description:
-        "With these dates it starts tomorrow, and HQ starts a term just before midnight, so what's ticked in What carries over takes effect as soon as you save.",
+        "With these dates it starts tomorrow, and the app starts a term just before midnight, so what's ticked in What carries over takes effect as soon as you save.",
       button: "Save and start",
     },
   ]);
