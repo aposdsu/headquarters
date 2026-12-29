@@ -176,8 +176,9 @@ window.SCR = (function () {
     return '<div class="content' + (p.width === 'full' ? ' full' : p.width === 'feed' ? ' feed' : '') + '">' + (p.urgent ? '<div class="bn-top bn-urgent">' + p.urgent + '</div>' : '') + headerRow(ctx, p, html, back) + '</div>';
   }
   // The page header (DESIGN.md › Page patterns › Page header, Kingsley 2026-12-07). Tablet and desktop: one 48px row, level with
-  // the sidebar's top row: the way back, the title, (desktop) the page's underline tabs right beside it and the search and
-  // filters, then the actions on the right. Tablets and phones keep the tabs on the next line (624px can't hold them all).
+  // the sidebar's top row: the way back, the title, (desktop) the page's underline tabs right beside it, then the actions
+  // on the right. Tablets and phones keep the tabs on the next line (624px can't hold them all). What narrows a list (search,
+  // filters, sort, Show) is never in the row: it goes above the list, at the list's left edge (Kingsley, 2026-12-29).
   // A banner (p.banner) is a full-width strip under the header, on every size.
   function headerRow(ctx, p, html, back) {
     if (typeof document === 'undefined') return back + html;
@@ -200,15 +201,8 @@ window.SCR = (function () {
       var gap = document.createElement('span'); gap.className = 'ph-gap'; (h1 || head.firstChild).after(gap);
       var nx = after.nextElementSibling, tabs = nx && nx.matches('nav.tabs') ? nx : nx && nx.classList.contains('bleed') && nx.children.length === 1 && nx.firstElementChild.matches('nav.tabs') ? nx.firstElementChild : null;
       if (tabs && isD(ctx)) { if (tabs !== nx) nx.remove(); tabs.classList.add('ph-tabs'); gap.before(tabs); head.classList.add('has-tabs'); nx = after.nextElementSibling; }
-      // The search and filters join the row only beside a single action; a page with more actions keeps them on their own line.
-      var nActs = head.querySelectorAll(':scope > .btn, :scope > .btn-row > .btn, :scope > .ph-acts > .btn, :scope > .ph-acts > .menu-anchor > .btn').length;
-      if (isD(ctx) && nx && nx.classList.contains('searchrow') && nActs <= 1) { nx.classList.add('in-ph'); gap.after(nx); }
-      // Never a lone button on an empty row (Kingsley, 2026-12-09): a search row with no search field (Leaderboards' Filter) sits
-      // on the title row on tablet and desktop, before the actions, and stays there when the tabs drop to their own line.
-      var lone = nx && nx.classList.contains('searchrow') ? nx : nx && (nx.matches('nav.tabs') || nx.classList.contains('bleed')) && nx.nextElementSibling && nx.nextElementSibling.classList.contains('searchrow') ? nx.nextElementSibling : null;
-      if (lone && !lone.querySelector(':scope > .inp')) { lone.classList.add('in-ph', 'ctl-only'); if (lone.parentElement !== head) gap.after(lone); }
     }
-    // The row sits in a wrapper the width of the page, so it can tell when its search and filters no longer fit beside the title.
+    // The row sits in a wrapper the width of the page, so it can tell when its tabs no longer fit beside the title.
     if (head.classList.contains('row1')) { var pw = document.createElement('div'); pw.className = 'ph-wrap'; head.before(pw); pw.appendChild(head); if (after === head) after = pw; }
     // The line under the header (Kingsley, 2026-12-09): every page header ends in one 1px line. Tabs in the row (desktop) or on
     // their own line under it (phones, tablets) carry it; otherwise it goes under the sub line, or under the header row itself.
@@ -1280,12 +1274,12 @@ window.SCR = (function () {
     if (per && !st.end) { var upTo = per * (+st.pages || 1) + (+st.arrived || 0); if (shown.length > upTo) { shown = shown.slice(0, upTo); st = Object.assign({}, st, { more: true }); } else st = Object.assign({}, st, { end: true }); }
     // Only the newest held spot's "Accept spot" is green: it's the page's one green button.
     var green = (list.filter(function (n) { return n.action === 'spot' && !n.done; })[0] || {}).id;
-    var fBtn = '<button type="button" class="btn lg' + (d ? '' : ' icon-txt') + '" aria-expanded="' + (st.fopen === 'true' || st.fopen === true) + '" data-act="rsm:notifications:fopen=' + (st.fopen ? '' : 'true') + '">' + I('sliders-horizontal', 16) + '<span class="lt">Filter</span>' + (nf ? U.counter(nf) : '') + '</button>';
+    var fBtn = '<button type="button" class="btn lg" aria-expanded="' + (st.fopen === 'true' || st.fopen === true) + '" data-act="rsm:notifications:fopen=' + (st.fopen ? '' : 'true') + '">' + I('sliders-horizontal', 16) + '<span class="lt">Filter</span>' + (nf ? U.counter(nf) : '') + '</button>';
     var fPanel = st.fopen ? ntFilter(ctx, st, list, fk, shown.length) : '';
     var head = '<div class="ph c"><div style="flex:1;min-width:0"><h1 class="t-page">Notifications</h1></div><div class="btn-row nt-head">' +
-      (d && fPanel ? '<span class="menu-anchor nt-fanchor">' + fBtn + fPanel + '</span>' : fBtn) +
       (d ? U.btn('Notification settings', { icon: 'settings', size: 'lg', go: 'set-notifications' })
-        : U.btn('', { v: 'icon', icon: 'settings', aria: 'Notification settings', size: 'lg', go: 'set-notifications' })) + '</div></div>';
+        : U.btn('', { v: 'icon', icon: 'settings', aria: 'Notification settings', size: 'lg', go: 'set-notifications' })) + '</div></div>' +
+      '<div class="searchrow flt-row"><span class="menu-anchor nt-fanchor">' + fBtn + (d ? fPanel : '') + '</span></div>';
     var CLR = 'rsm:notifications:fk=|fneeds=|fimp=|ffrom=';
     var chip = function (label, val, act) { return '<button type="button" class="chip" aria-label="Remove filter: ' + label + ' ' + val + '" data-act="' + act + '">' + label + ' <b>' + val + '</b>' + I('x', 16) + '</button>'; };
     var chips = nf ? '<div class="chips nt-chips">' + fk.map(function (k) { return chip('Kind', NT_KINDS.filter(function (x) { return x[0] === k; })[0][1], 'rsm:notifications:fk=' + fk.filter(function (y) { return y !== k; }).join(',')); }).join('') +

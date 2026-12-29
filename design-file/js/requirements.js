@@ -810,14 +810,14 @@
     var total = rows.length;
     var fOpen = st.overlay === 'filter' || st.overlay === 'filter-cls' || st.overlay === 'filter-task', nOn = (task ? 1 : 0) + (who ? 1 : 0) + (compare ? 1 : 0);
     var fBtn = '<button type="button" class="btn' + (isP(ctx) ? ' lg' : '') + '" aria-haspopup="dialog" aria-expanded="' + fOpen + '" data-act="rs:leaderboards:overlay:' + (fOpen ? '' : 'filter') + '">' + I('sliders-horizontal', 16) + '<span class="lt">Filter</span>' + (nOn ? U.counter(nOn) : '') + '</button>';
-    var fPop = fOpen && !isP(ctx) ? '<div class="popover menu open-in ro-fpop" role="dialog" aria-label="Filter the leaderboard">' + lbFilterBody(ctx, st, who, compare, classes) + '<div style="margin-top:16px"><a href="#" data-act="rsm:leaderboards:task=|cls=|group=|sort=|dir=|page=1|more=|overlay=filter">Clear all</a></div></div>' : '';
+    var fPop = fOpen && !isP(ctx) ? '<div class="popover menu open-in ro-fpop rp-fpop" role="dialog" aria-label="Filter the leaderboard">' + lbFilterBody(ctx, st, who, compare, classes) + '<div style="margin-top:16px"><a href="#" data-act="rsm:leaderboards:task=|cls=|group=|sort=|dir=|page=1|more=|overlay=filter">Clear all</a></div></div>' : '';
     var chip = function (k, v, act) { return '<button type="button" class="chip" aria-label="Remove filter: ' + esc(k + ' ' + v) + '" data-act="' + act + '">' + esc(k) + ' <b>' + esc(v) + '</b>' + I('x', 16) + '</button>'; };
     var chips = nOn ? '<div class="chips">' + (task ? chip('Task', task[0], 'rsm:leaderboards:task=|sort=|dir=|page=1|more=') : '') + (who ? chip('PNM class', who, 'rsm:leaderboards:cls=|who=|page=1|more=') : '') + (compare ? chip('Grouped by', 'PNM class', 'rsm:leaderboards:group=|who=|sort=|dir=|page=1') : '') +
       '<a href="#" data-act="rsm:leaderboards:task=|cls=|who=|group=|sort=|dir=|page=1|more=">Clear filters</a></div>' : '';
     var top = '<div class="ph c">' + SCR.termTitle(ctx, 'Leaderboards', { next: false }) + '</div>' + // the term in the title, ‹ Spring 2027 › (Kingsley, 2026-12-07)
       '<div class="bleed rq-lbtabs">' + U.tabs(td('lb.reqs', LB_REQS).map(function (r) { return { t: r, cur: !task && r === req, act: 'rsm:leaderboards:req=' + r + '|task=|sort=|dir=|page=1|more=' }; })) + '</div>' +
-      // No Who select (Kingsley, 2026-12-08): the Filter button, on desktop in the header row, then the filter chips.
-      '<div class="searchrow rq-lbbar"><span class="menu-anchor r">' + fBtn + fPop + '</span></div>' + chips;
+      // No Who select (Kingsley, 2026-12-08): the Filter button above the board, then the filter chips.
+      '<div class="searchrow flt-row"><span class="menu-anchor">' + fBtn + fPop + '</span></div>' + chips;
     var mine = rows.filter(function (r) { return r.m.id === D.me; })[0];
     var aside = mine && !st.empty ? 'You’re ' + ord(mine.rank) + ' of ' + total : '';
     var perRaw = String(st.per || 50), per = perRaw.charAt(0) === ':' ? LB_PER[+perRaw.slice(1)] : +perRaw;

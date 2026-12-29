@@ -692,27 +692,29 @@
     else if (d) { // the table
       body = '<div class="tbl-wrap' + (st.overlay === 'waitmenu' ? ' rs-menu-open' : '') + '"><table class="tbl"><thead><tr><th>Name</th><th>Email</th><th>Invitation</th><th>Sent</th><th>Expires</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>' + list.map(function (x, i) {
         var l = INV_LBL[x.st];
-        var email = x.email ? (x.st === 'bounce' ? esc(x.email) + '<div class="t-small danger-text">' + x.when + '</div>' : esc(x.email) + (x.st === 'notsent' ? '<div class="t-small muted">' + x.when + '</div>' : '')) : '<span class="muted">No email</span>';
+        var email = x.email ? (x.st === 'bounce' ? esc(x.email) + '<div class="t-small danger-text">' + x.when + '</div>' : esc(x.email) + (x.st === 'notsent' ? '<div class="t-small muted">' + x.when + '</div>' : '')) : '<span class="muted">—</span>'; // the label says No email
         var nameH = x.st === 'accepted' ? '<a href="#" class="strong mb-name" data-go="profile:' + x.id + '">' + esc(nm(x.id)) + '</a>' : '<span class="strong">' + esc(nm(x.id)) + '</span>';
-        return '<tr><td class="nw">' + nameH + '</td><td>' + email + '</td><td>' + U.lbl(l[0], l[1]) + '</td><td class="nw tnum">' + (x.st === 'none' ? x.when : x.sent) + '</td><td class="nw">' + (x.st === 'expired' || x.st === 'accepted' ? x.exp.replace(/^(Expired|Accepted) /, '$1 ') : x.exp) + '</td><td class="r"><span class="mb-iacts">' + button(x) + more2(x, i, list.length) + '</span></td></tr>';
+        return '<tr><td class="nw">' + nameH + '</td><td>' + email + '</td><td>' + U.lbl(l[0], l[1]) + '</td><td class="nw tnum">' + (x.st === 'none' ? x.when : x.sent) + '</td><td class="nw">' + x.exp.replace(/^Expired /, '') + '</td><td class="r"><span class="mb-iacts">' + button(x) + more2(x, i, list.length) + '</span></td></tr>';
       }).join('') + '</tbody></table></div>';
     } else {
       body = list.map(function (x, i) {
         var l = INV_LBL[x.st], a = button(x);
         var lines = '<div class="mb-inv-top"><span class="row-title">' + esc(nm(x.id)) + '</span>' + U.lbl(l[0], l[1]) + more2(x, i, list.length) + '</div>' +
-          '<div class="row-meta">' + (x.email ? esc(x.email) : 'No email') + '</div><div class="row-meta' + (x.st === 'bounce' ? ' danger-text' : '') + '">' + x.when + '</div>' +
+          (x.email ? '<div class="row-meta">' + esc(x.email) + '</div>' : '') + '<div class="row-meta' + (x.st === 'bounce' ? ' danger-text' : '') + '">' + x.when + '</div>' +
           (a ? '<div style="margin-top:8px">' + a + '</div>' : '');
         if (x.st === 'accepted') return '<a href="#" class="row row-link" data-go="profile:' + x.id + '"><div class="row-main">' + lines + '</div>' + I('chevron-right', 16, 'chev') + '</a>';
         return '<div class="row"><div class="row-main">' + lines + '</div></div>';
       }).join('');
     }
-    var aside = '<span class="t-small muted">Show</span>' + U.input({ value: st.canceled ? SHOW[show].replace('(25)', '(24)').replace('(12)', '(11)').replace('(205)', '(204)') : st.sent && st.newPerson ? SHOW[show].replace('(25)', '(26)').replace('(12)', '(13)').replace('(205)', '(206)') : st.emptyShow ? SHOW[show].replace(/\(\d+\)/, '(0)') : st.going ? 'Going out (' + (st.goOne ? 1 : 412) + ')' : SHOW[show], select: true, cls: 'mb-show', aria: 'Show' });
-    return goFlash + '<div style="height:16px"></div>' + U.box({ cls: st.overlay === 'waitmenu' ? 'ev-ovf' : '', head: '<h2 class="t-section">Invitations</h2>', aside: aside, body: body });
+    // Show narrows the list, so it sits above it; the tab already says Invitations and how many aren't accepted, so the box has no header
+    // and the closed select has no count (its list has one beside each choice).
+    var showRow = '<div class="searchrow mb-showrow"><span class="t-small muted">Show</span>' + U.input({ value: (st.going ? SHOW.going : SHOW[show]).replace(/ \(\d+\)$/, ''), select: true, cls: 'mb-show', aria: 'Show' }) + '</div>';
+    return goFlash + showRow + U.box({ cls: st.overlay === 'waitmenu' ? 'ev-ovf' : '', body: body });
   }
 
   function removed(ctx, st) {
     var d = isD(ctx);
-    if (st.empty || !REMOVED.length) return '<div style="height:16px"></div>' + U.box({ head: '<h2 class="t-section">0 removed</h2>', body: U.emptyRow('No one has been removed.') });
+    if (st.empty || !REMOVED.length) return '<div style="height:16px"></div>' + U.box({ body: U.emptyRow('No one has been removed.') });
     var who = M, any = !!st.who && st.overlay === 'delmenu';
     var more3 = function (id) { // someone removed can still have their account deleted
       var open = any && st.who === id;
@@ -732,7 +734,7 @@
         return '<div class="row">' + U.av(m, 40) + '<div class="row-main"><div class="row-title">' + esc(U.name(m)) + '</div><div class="row-meta">' + r[1] + '</div>' + '<div style="margin-top:8px">' + U.btn('Restore…', { icon: 'undo-2', size: 'sm', act: 'rs:members:overlay:restore' }) + '</div>' + '</div>' + '<div style="flex:none">' + more3(r[0]) + '</div></div>';
       }).join('');
     }
-    return '<div style="height:16px"></div>' + U.box({ cls: any ? 'ev-ovf' : '', head: '<h2 class="t-section">' + list.length + ' removed</h2>', body: body });
+    return '<div style="height:16px"></div>' + U.box({ cls: any ? 'ev-ovf' : '', body: body });
   }
 
   /* ---------- The page's overlays ---------- */
