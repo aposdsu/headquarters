@@ -674,7 +674,9 @@ test("Confirm an uploaded transparent logo sits on the chapter color, never whit
     await page.goto("/");
     if (isPhone(page))
       await click(page.getByRole("button", { name: "Open menu" }));
-    const mark = page.locator(".logo-mark img").filter({ visible: true });
+    // On a phone the open drawer covers the app bar's mark, so read its own.
+    const menu = isPhone(page) ? page.getByRole("dialog") : page;
+    const mark = menu.locator(".logo-mark img").filter({ visible: true });
     await expect(mark.first()).toBeVisible();
     await expect
       .poll(() => logoAsSeen(page, mark.first()))
