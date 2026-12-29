@@ -404,3 +404,80 @@ test("Confirm an invitation link, open or unknown, and an onboarding step each h
   await page.goto("/welcome/not-a-step");
   await expectGonePage(page);
 });
+
+test.describe("while the first onboarding step is on its way", () => {
+  // The service worker would keep the held request from page.route.
+  test.use({ serviceWorkers: "block" });
+
+  test("Confirm after Create account the form stays up, busy, until About you opens, with no other screen flashing first", async ({
+    page,
+  }, testInfo) => {
+    const invited = await invitePerson();
+    await openLink(page, invited.link);
+    await passwordField(page).fill(PASSWORD);
+
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    await page.route(
+      (url) => url.pathname === "/welcome",
+      async (route) => {
+        await released;
+        await route.continue();
+      },
+    );
+
+    // While a page load is held back, the test can't ask the page anything, so
+    // the page reports what it shows: at each change, however brief, and once
+    // more when it has had time to draw after starting to leave.
+    const shown: { headings: string[]; buttons: string[] }[] = [];
+    let settled = false;
+    await page.exposeFunction(
+      "reportScreen",
+      (screen: (typeof shown)[number], last: boolean) => {
+        shown.push(screen);
+        settled ||= last;
+      },
+    );
+    await page.evaluate(() => {
+      const report = (last = false) => {
+        const texts = (selector: string) =>
+          [...document.querySelectorAll<HTMLElement>(selector)]
+            .filter((element) => element.checkVisibility())
+            .map((element) => element.innerText.trim());
+        void (
+          window as unknown as {
+            reportScreen: (screen: object, last: boolean) => void;
+          }
+        ).reportScreen(
+          { headings: texts("h1"), buttons: texts("main button") },
+          last,
+        );
+      };
+      new MutationObserver(() => report()).observe(document, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+        attributes: true,
+      });
+      (
+        window as unknown as { navigation: EventTarget }
+      ).navigation.addEventListener("navigate", () =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => requestIdleCallback(() => report(true))),
+        ),
+      );
+    });
+
+    await click(createAccountButton(page));
+    await expect.poll(() => settled).toBe(true);
+
+    const headings = [...new Set(shown.flatMap((screen) => screen.headings))];
+    expect(headings).not.toContain(USED);
+    expect(headings).toEqual([expect.stringMatching(/^Join .*App$/)]);
+    expect(shown.at(-1)!.buttons).toEqual(["Creating account…"]);
+
+    release();
+    await expectStep(page, "about");
+    await shot(page, testInfo, "invitation-accepted-no-flash");
+  });
+});
