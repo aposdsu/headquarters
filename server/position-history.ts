@@ -10,7 +10,7 @@ import {
   terms,
 } from "./db/schema.ts";
 import { loadMemberNames, type MemberName } from "./members/name.ts";
-import { listEndedHoldings } from "./position-holdings.ts";
+import { listEveryEndedHolding } from "./position-holdings.ts";
 import { heldEver } from "./position-removal.ts";
 import { positionsThen, type PositionThen } from "./position-terms.ts";
 
@@ -75,7 +75,7 @@ export async function positionHistory(
     .select()
     .from(positionHolders)
     .where(eq(positionHolders.positionId, positionId));
-  const ended = await listEndedHoldings(db, positionId);
+  const ended = await listEveryEndedHolding(db, positionId);
   const names = await loadMemberNames(
     db,
     [...held, ...ended].map((h) => h.memberId),

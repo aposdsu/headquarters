@@ -167,7 +167,7 @@ export async function dropGiven(
   );
   await tx
     .update(calendarAudiences)
-    .set({ positionId: null })
+    .set({ positionId: null, nobody: true })
     .where(eq(calendarAudiences.positionId, positionId));
   return given;
 }
@@ -242,7 +242,7 @@ export async function putBackGiven(
     if (now.some((r) => r.id === row.id)) {
       await tx
         .update(calendarAudiences)
-        .set({ positionId })
+        .set({ positionId, nobody: false })
         .where(eq(calendarAudiences.id, row.id));
     } else if (now.length) {
       await tx.insert(calendarAudiences).values(row);

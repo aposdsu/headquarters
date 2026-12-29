@@ -81,8 +81,7 @@ const COLUMNS: Record<string, string> = {
     "Roles from terms that have ended, with the positions they held then. This term's and later ones go.",
   "grants.approver_member_id": "Never set: approval of grants isn't built.",
   "position_overrides.set_by_member_id": did,
-  "position_undos.by_member_id":
-    "Who can undo a change to a position, for a minute. An id alone.",
+  "position_undos.by_member_id": CLEARED,
   "position_undos.removed": nobody,
   "position_holders.member_id": "Positions they held in terms that have ended.",
   "ended_position_holdings.member_id":
@@ -546,6 +545,14 @@ async function fillEverything() {
     memberId,
     name: "home",
     value: secret("preference"),
+  });
+  const undone = await add(s.groups, { name: "Undone" });
+  await add(s.positionUndos, {
+    positionId: (await add(s.positions, { groupId: undone.id, name: "Clerk" }))
+      .id,
+    byMemberId: memberId,
+    until: AT,
+    removed: {},
   });
   await add(s.messageBlocks, {
     blockerMemberId: memberId,

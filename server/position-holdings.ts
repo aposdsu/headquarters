@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, lt, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, lt } from "drizzle-orm";
 import { heldInTerm, type HeldDates } from "../lib/held-dates.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday, formatChapterTime } from "./chapter-time.ts";
@@ -149,17 +149,7 @@ export async function giveHoldings(tx: Database, given: Given[]) {
         return { ...h, heldFrom: ended ? ended.heldFrom : today };
       }),
     )
-    // Whoever holds it stays as they are, unless they were only on its record
-    // and the term's dates have changed since.
-    .onConflictDoUpdate({
-      target: [
-        positionHolders.positionId,
-        positionHolders.memberId,
-        positionHolders.termId,
-      ],
-      set: { recordOnly: false, heldFrom: sql`excluded.held_from` },
-      setWhere: sql`${positionHolders.recordOnly} and not excluded.record_only`,
-    })
+    .onConflictDoNothing()
     .returning();
   const resumed = added.flatMap((h) => before(h)?.id ?? []);
   if (resumed.length) {
@@ -167,6 +157,31 @@ export async function giveHoldings(tx: Database, given: Given[]) {
       .delete(endedPositionHoldings)
       .where(inArray(endedPositionHoldings.id, resumed));
   }
+}
+
+/**
+ * A term that was over and isn't any more, once its dates or the time zone
+ * change: whoever was only on its record holds the position again, as the page
+ * says. For the checks on who can change permissions to see, so call it before
+ * they compare.
+ */
+export async function countReopened(tx: Database) {
+  const today = chapterToday((await getChapterSettings(tx)).timeZone);
+  await tx
+    .update(positionHolders)
+    .set({ recordOnly: false })
+    .where(
+      and(
+        eq(positionHolders.recordOnly, true),
+        inArray(
+          positionHolders.termId,
+          tx
+            .select({ id: terms.id })
+            .from(terms)
+            .where(gte(terms.endsOn, today)),
+        ),
+      ),
+    );
 }
 
 /**
@@ -235,11 +250,22 @@ const shown = async (db: Database) =>
     ? undefined
     : eq(endedPositionHoldings.positionDisabled, true);
 
-/** Who was taken off this position while a term ran, in one term or all of them. */
-export async function listEndedHoldings(
+/** Who was taken off this position while the term ran. */
+export const listEndedHoldings = async (
   db: Database,
   positionId: string,
-  termId?: string,
+  termId: string,
+): Promise<({ memberId: string } & HeldDates)[]> =>
+  (await listEveryEndedHolding(db, positionId)).flatMap((h) =>
+    h.termId === termId
+      ? [{ memberId: h.memberId, from: h.from, until: h.until }]
+      : [],
+  );
+
+/** The same for every term. `disabled` when the position was, which ended it. */
+export async function listEveryEndedHolding(
+  db: Database,
+  positionId: string,
 ): Promise<
   ({ memberId: string; termId: string; disabled: boolean } & HeldDates)[]
 > {
@@ -255,11 +281,7 @@ export async function listEndedHoldings(
     .from(endedPositionHoldings)
     .innerJoin(terms, eq(terms.id, endedPositionHoldings.termId))
     .where(
-      and(
-        eq(endedPositionHoldings.positionId, positionId),
-        termId ? eq(endedPositionHoldings.termId, termId) : undefined,
-        await shown(db),
-      ),
+      and(eq(endedPositionHoldings.positionId, positionId), await shown(db)),
     )
     .orderBy(asc(endedPositionHoldings.endedOn), asc(endedPositionHoldings.id));
   return rows.flatMap((r) => {

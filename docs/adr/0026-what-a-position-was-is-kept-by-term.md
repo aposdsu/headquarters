@@ -22,7 +22,9 @@ that's no longer used is disabled and can be enabled years later.
 - **`position_holders.record_only` marks someone who is history and nothing
   else**: added once the term was over, or a last holder of a position that was
   disabled and enabled between terms. Permissions, audiences, budgets and the
-  next term's start leave them out. The import of past holders sets it too.
+  next term's start leave them out. The import of past holders sets it too. If
+  the term's dates or the time zone change so that it isn't over, they hold it
+  again, and that goes through the checks on who can change permissions.
 - **Undo is a row in `position_undos`** with what the change took away, who made
   it and until when: one minute. It covers a disable that took nobody off (the
   others ask first) and a move. Enabling later restores nothing.
@@ -41,8 +43,11 @@ need them copied, and one that was missed would show today's name.
 - Changing a position's name or group, a group's name or the executive board
   calls `keepPastTerms` first. Anything listing who held what in a past term
   reads names through `positionsThen`.
-- A calendar whose last audience row names a disabled position keeps the row with
-  nobody in it, since no rows means everyone.
-- The migration only adds, loosens one check and disables the deleted positions
+- A calendar row keeps naming exactly one target, or says `nobody`. Pointing the
+  row at the disabled position instead would open the calendar to whoever is
+  assigned after it's enabled, and enabling gives nothing back.
+- A calendar whose last audience row names a disabled position keeps the row,
+  marked `nobody`, since no rows means everyone.
+- The migration only adds, lets a calendar audience row say nobody, and disables the deleted positions
   someone has held. A version still running ignores the new columns. A held
   position it deletes in those minutes isn't marked as disabled.

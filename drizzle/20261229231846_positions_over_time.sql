@@ -16,6 +16,7 @@ CREATE TABLE "position_undos" (
 );
 --> statement-breakpoint
 ALTER TABLE "calendar_audiences" DROP CONSTRAINT "calendar_audiences_one";--> statement-breakpoint
+ALTER TABLE "calendar_audiences" ADD COLUMN "nobody" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "position_holders" ADD COLUMN "record_only" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "positions" ADD COLUMN "disabled_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "ended_position_holdings" ADD COLUMN "position_disabled" boolean DEFAULT false NOT NULL;--> statement-breakpoint
@@ -25,7 +26,7 @@ ALTER TABLE "position_terms" ADD CONSTRAINT "position_terms_group_id_groups_id_f
 ALTER TABLE "position_undos" ADD CONSTRAINT "position_undos_position_id_positions_id_fk" FOREIGN KEY ("position_id") REFERENCES "public"."positions"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "position_undos" ADD CONSTRAINT "position_undos_by_member_id_members_id_fk" FOREIGN KEY ("by_member_id") REFERENCES "public"."members"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "position_terms_term_idx" ON "position_terms" USING btree ("term_id");--> statement-breakpoint
-ALTER TABLE "calendar_audiences" ADD CONSTRAINT "calendar_audiences_one" CHECK (num_nonnulls("calendar_audiences"."account_type_id", "calendar_audiences"."group_id", "calendar_audiences"."position_id", "calendar_audiences"."member_id") <= 1);--> statement-breakpoint
+ALTER TABLE "calendar_audiences" ADD CONSTRAINT "calendar_audiences_one" CHECK (num_nonnulls("calendar_audiences"."account_type_id", "calendar_audiences"."group_id", "calendar_audiences"."position_id", "calendar_audiences"."member_id") = case when "calendar_audiences"."nobody" then 0 else 1 end);--> statement-breakpoint
 ALTER TABLE "positions" ADD CONSTRAINT "positions_disabled_is_gone" CHECK ("positions"."disabled_at" is null or "positions"."deleted_at" is not null);--> statement-breakpoint
 -- A position deleted before this that anyone has held becomes disabled, so its
 -- history shows and it can be enabled. One nobody ever held stays deleted.

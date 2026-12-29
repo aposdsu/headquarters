@@ -2019,11 +2019,14 @@ export const calendarAudiences = pgTable(
     memberId: uuid("member_id").references(() => members.id, {
       onDelete: "cascade",
     }),
+    // Its last target was a position that's been disabled. The calendar is for
+    // nobody until someone chooses again: with no rows it would be for everyone.
+    nobody: boolean("nobody").notNull().default(false),
   },
   (t) => [
     check(
       "calendar_audiences_one",
-      sql`num_nonnulls(${t.accountTypeId}, ${t.groupId}, ${t.positionId}, ${t.memberId}) <= 1`,
+      sql`num_nonnulls(${t.accountTypeId}, ${t.groupId}, ${t.positionId}, ${t.memberId}) = case when ${t.nobody} then 0 else 1 end`,
     ),
     index("calendar_audiences_calendar_idx").on(t.calendarId),
   ],

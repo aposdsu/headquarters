@@ -6,11 +6,18 @@ import {
   movePosition,
   undoPositionChange,
 } from "@/server/actions/position-changes.ts";
-import { createPosition } from "@/server/actions/groups.ts";
+import { addHolders, createPosition } from "@/server/actions/groups.ts";
 import { setMemberPositions } from "@/server/actions/officer-table.ts";
+import { canSeeCalendar } from "@/server/audience.ts";
+import {
+  loadCalendarAudiences,
+  whoCanSeeCalendar,
+} from "@/server/calendars.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   admins,
+  calendarAudiences,
+  calendars,
   grants,
   groups,
   members,
@@ -24,6 +31,7 @@ import {
   termStarts,
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
+import { loadAccess } from "@/server/permissions/check.ts";
 import type { Permission } from "@/server/permissions/list.ts";
 import {
   deleteGroupImpact,
@@ -155,6 +163,36 @@ it("stops showing a profile field to a disabled position, and enabling it doesn'
   });
   await ok(enablePosition(t.db, olive, { positionId: ids.clerk }));
   expect((await audience()).positionIds).toEqual([]);
+});
+
+it("shows a calendar only for a disabled position to nobody new, even once it's enabled, and still to who manages calendars", async () => {
+  const [calendar] = await t.db
+    .insert(calendars)
+    .values({ name: "Clerks", color: "blue" })
+    .returning();
+  await t.db
+    .insert(calendarAudiences)
+    .values({ calendarId: calendar!.id, positionId: ids.clerk });
+  const whoSees = async () => {
+    const audience = whoCanSeeCalendar(
+      await loadCalendarAudiences(t.db),
+      calendar!.id,
+    );
+    const sees = async (id: string) =>
+      canSeeCalendar(await loadAccess(t.db, id), { audience });
+    return [await sees(olive.memberId), await sees(ids.maya)];
+  };
+  await ok(disablePosition(t.db, olive, { positionId: ids.clerk }));
+  expect(await whoSees()).toEqual([true, false]);
+  await ok(enablePosition(t.db, olive, { positionId: ids.clerk }));
+  await ok(
+    addHolders(t.db, olive, {
+      positionId: ids.clerk,
+      termId: ids.term,
+      memberIds: [ids.maya],
+    }),
+  );
+  expect(await whoSees()).toEqual([true, false]);
 });
 
 it("puts back a profile field and what was chosen for next term's grants", async () => {

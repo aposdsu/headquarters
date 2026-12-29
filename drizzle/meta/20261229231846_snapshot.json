@@ -1,5 +1,5 @@
 {
-  "id": "d067ca53-11c9-46c4-aa4e-51d24de713bf",
+  "id": "f4f897cc-c266-42e7-84bf-d65ac01c907f",
   "prevId": "7a2b940e-38bb-43d0-9b6e-4ad19d3def94",
   "version": "7",
   "dialect": "postgresql",
@@ -2214,6 +2214,13 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
+        },
+        "nobody": {
+          "name": "nobody",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         }
       },
       "indexes": {
@@ -2306,7 +2313,7 @@
       "checkConstraints": {
         "calendar_audiences_one": {
           "name": "calendar_audiences_one",
-          "value": "num_nonnulls(\"calendar_audiences\".\"account_type_id\", \"calendar_audiences\".\"group_id\", \"calendar_audiences\".\"position_id\", \"calendar_audiences\".\"member_id\") <= 1"
+          "value": "num_nonnulls(\"calendar_audiences\".\"account_type_id\", \"calendar_audiences\".\"group_id\", \"calendar_audiences\".\"position_id\", \"calendar_audiences\".\"member_id\") = case when \"calendar_audiences\".\"nobody\" then 0 else 1 end"
         }
       },
       "isRLSEnabled": false
