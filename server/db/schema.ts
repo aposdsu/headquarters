@@ -1041,6 +1041,34 @@ export const unrecordedFiles = pgTable("unrecorded_files", {
 });
 
 /**
+ * Who signs in to each outside service the app runs on, as a system admin
+ * recorded it on the service's page. Emails only, never a password. No row:
+ * not recorded yet.
+ */
+export const serviceAccounts = pgTable("service_accounts", {
+  // The service's address on the Services pages, such as "neon".
+  service: text("service").primaryKey(),
+  account: text("account").notNull(),
+  // Others who can sign in, as typed; may be empty.
+  others: text("others").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$defaultFn(now),
+});
+
+/**
+ * The last answer each outside service gave the Services pages, so a page
+ * shows it at once while it asks again, and a service just asked isn't asked
+ * again by the next visit. Only answers are kept, never a failure.
+ */
+export const serviceReadings = pgTable("service_readings", {
+  service: text("service").primaryKey(),
+  readAt: timestamp("read_at", { withTimezone: true }).notNull(),
+  reading: jsonb("reading").notNull(),
+});
+
+/**
  * Each nightly backup that reached the backup bucket. The backup
  * workflow inserts the row with psql (.github/workflows/backup.yml); the
  * daily sweep and the System page read the newest.

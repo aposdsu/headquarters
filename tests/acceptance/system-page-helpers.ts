@@ -73,6 +73,11 @@ export async function setNeon(state: Neon) {
     body: JSON.stringify(state),
   });
   expect(res.ok).toBe(true);
+  // The app keeps Neon's last answer for 30 seconds, so a test that changes
+  // what Neon says would otherwise be shown the previous test's numbers.
+  await getDb().$client.query(
+    "delete from service_readings where service = 'neon-usage'",
+  );
 }
 
 export async function neonReads(): Promise<number> {

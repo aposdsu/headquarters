@@ -1,21 +1,16 @@
 "use client";
 
 import { RotateCcw } from "lucide-react";
-import { useRouter } from "next/navigation";
-import {
-  createContext,
-  useContext,
-  useTransition,
-  type ReactNode,
-} from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
+import { useFreshPage } from "./fresh-on-visit";
 
 // Rechecking the System page: Refresh in its header and Try again on a number
 // that couldn't be read both read the whole page again, and while they do the
-// check line says so. The page reads only when it opens or is asked, never on
-// a timer, since a page left open all day would use up the limits it shows.
+// check line says so. The page also reads again when someone comes back to it
+// after more than a minute. It never reads on a timer, since a page left open all day would use up the limits it shows.
 
 const Checking = createContext<{ pending: boolean; check: () => void }>({
   pending: false,
@@ -24,10 +19,10 @@ const Checking = createContext<{ pending: boolean; check: () => void }>({
 
 /** Shares one recheck between the header's line, its button and Try again. */
 export function CheckingProvider({ children }: { children: ReactNode }) {
-  const router = useRouter();
-  const [pending, start] = useTransition();
+  // Neon's usage is asked again past its 30 seconds before the page reads.
+  const { checking, refresh } = useFreshPage(["neon"]);
   return (
-    <Checking value={{ pending, check: () => start(() => router.refresh()) }}>
+    <Checking value={{ pending: checking, check: refresh }}>
       {children}
     </Checking>
   );

@@ -9,7 +9,7 @@ import neonError from "../../server/mocks/answers/neon/error.json";
 import nearlyUsed from "../../server/mocks/answers/neon/project-transfer-nearly-used.json";
 import neonProject from "../../server/mocks/answers/neon/project.json";
 import { readUsage } from "@/server/database-hours.ts";
-import { fileBugIssue } from "@/server/github.ts";
+import { fileBugIssue, readDeployments } from "@/server/github.ts";
 
 // The example answers on the services' pages, read by the code that reads the
 // real ones, so a page and the code can't disagree about an answer's shape.
@@ -86,6 +86,28 @@ describe("GitHub's examples", () => {
       url: filedWithoutLabel.html_url,
     });
     expect(asked).not.toContain("POST /repos/octocat/Hello-World/issues");
+  });
+
+  it("asks for a token that can only read when it reads the commits and runs", async () => {
+    let asked: unknown = null;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const { pathname } = new URL(url);
+      if (pathname.endsWith("/installation")) return json(installation);
+      if (pathname.endsWith("/access_tokens")) {
+        asked = JSON.parse(String(init?.body));
+        return json(installationToken, 201);
+      }
+      return json([]);
+    });
+    await readDeployments(3, env);
+    expect(asked).toEqual({
+      permissions: {
+        contents: "read",
+        statuses: "read",
+        actions: "read",
+        issues: "read",
+      },
+    });
   });
 
   it("throws with the status when GitHub refuses", async () => {

@@ -361,6 +361,32 @@ export default {
     app: true,
     email: true,
   })),
+  "/system/services/actions.saveAccount": systemAdmin(() => ({
+    service: "neon",
+    account: "services@example.test",
+    others: "",
+  })),
+  // A service with nothing to read, so the check asks no outside service.
+  "POST /api/system-services": systemAdmin(
+    () => ({ body: { service: "google-search-console" } }),
+    {
+      call: async (_w, _asker, input) => {
+        const { POST } = await import("@/app/api/system-services/route.ts");
+        const { body } = input as { body: unknown };
+        return POST(
+          new Request("http://localhost:3000/api/system-services", {
+            method: "POST",
+            headers: {
+              origin: "http://localhost:3000",
+              host: "localhost:3000",
+            },
+            body: JSON.stringify(body),
+          }),
+        );
+      },
+      saysYes: (answer) => (answer as Response).status === 200,
+    },
+  ),
   "POST /api/error-check": systemAdmin(() => ({ body: { kind: "route" } }), {
     call: async (_w, _asker, input) => {
       const { POST } = await import("@/app/api/error-check/route.ts");
