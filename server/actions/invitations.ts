@@ -94,7 +94,10 @@ export const inviteMember = defineAction({
           existing.lastName !== input.lastName) &&
           !(await sentBefore(tx, "invitations.invite", actor.memberId, id)))
       ) {
-        throw new InvalidInput("id", "That id belongs to another member.");
+        throw new InvalidInput(
+          "id",
+          "This form was already used. Reload the page and try again.",
+        );
       }
       return { id, name: memberName(existing), sent: false };
     }

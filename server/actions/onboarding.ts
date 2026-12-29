@@ -150,7 +150,7 @@ export const saveAboutYou = defineAction({
     lastName: requiredName("last name"),
     preferredFirstName: optionalText(
       50,
-      "Keep the preferred first name to 50 characters or fewer.",
+      "Keep your preferred first name to 50 characters or fewer.",
     ),
     pronouns: optionalText(40, "Keep your pronouns to 40 characters or fewer."),
   }),
@@ -176,7 +176,7 @@ export const saveContact = defineAction({
       .string()
       .trim()
       .min(1, "Enter your phone number.")
-      .max(30, "Keep the phone number to 30 characters or fewer.")
+      .max(30, "Keep your phone number to 30 characters or fewer.")
       .regex(/^[0-9+().\-\s]+$/, "Enter a phone number, like (619) 555-0134."),
   }),
   permission: "any-member",

@@ -205,7 +205,10 @@ export const addMember = defineAction({
           existing.lastName !== input.lastName) &&
         !(await sentBefore(tx, "members.add", actor.memberId, id))
       ) {
-        throw new InvalidInput("id", "That id belongs to another member.");
+        throw new InvalidInput(
+          "id",
+          "This form was already used. Reload the page and try again.",
+        );
       }
       return { id, name: memberName(existing), added: false };
     }
@@ -1172,7 +1175,10 @@ export const saveProfileAnswers = defineAction({
     for (const [id, choice] of Object.entries(input.visibility ?? {})) {
       const f = field(id);
       if (f.whoDecides !== "member") {
-        throw new InvalidInput(id, "The chapter decides who sees this.");
+        throw new InvalidInput(
+          id,
+          "Who sees this is now set by the chapter. Reload the page.",
+        );
       }
       if (choice === "some" && f.visibility !== "some") {
         throw new InvalidInput(id, "Choose who can see it.");
