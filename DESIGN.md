@@ -3731,6 +3731,7 @@ A part that answers none of these is left out. A new part says in this file whic
 
 - **Header:** "Logs", then the tab's own line and "Pacific time." in small `fg-muted`, and "Download CSV", which has the tab that's open.
 - **Tabs,** because each kind needs its own columns and is kept for its own time. All starts, for lining things up.
+  - **Each tab's own line** under "Logs": All "Everything the app records, together." Changes "Every change, and each new version." Errors "What went wrong, the same error counted as one." Sign-ins "System admins' sign-ins, wrong passwords and codes, and lockouts." Emails "Each email the app sent or couldn't." Jobs "Reminders, calendar updates and backups."
 
 | Tab | Holds | Columns | Kept |
 |---|---|---|---|
@@ -3746,7 +3747,7 @@ A part that answers none of these is left out. A new part says in this file whic
 - **One error** opens beside the list: Status, Last seen, First seen, Times, Location, Error, App version, Page, Entry ID.
   - **"Changes before it started",** the three changes just before it was first seen, new versions included. The cause is usually one of them.
   - **"Mark as fixed"** closes it, and it opens again by itself if it comes back. **"Open in PostHog"** goes to the line of code, for a developer.
-- **A failed email or job** has the same "Changes before it started", and says whether it will be tried again.
+- **A failed email or job** has the same "Changes before it started", and says whether it will be tried again: "It will be tried again." or "It won't be tried again."
 - **On System:** "Open errors", a box over Recent changes with a counter, the three newest and "See all errors".
 - **Never recorded:** passwords, codes, keys, links, what a message or email says, the addresses it went to, members' contact details, a sign-in's location or network address, or what was typed at a failed sign-in. **Members' own sign-ins and the pages they open aren't here:** this is for keeping the app running, not for watching people.
 - **What it can't show:** while the database itself is down, nothing can be written here. PostHog still gets the errors, so Services links to it.
