@@ -430,9 +430,9 @@ test("Confirm Try now works for the system admin, after which the account reads 
   await expect(
     said(page, "Working again. HQ is making 2 waiting calendar changes now."),
   ).toBeVisible();
-  await expect(calendar.getByText("Connected", { exact: true })).toBeVisible();
-  await expect(calendar).not.toContainText("Not working");
-  await expect(tryNow(calendar)).toHaveCount(0);
+  // A working account has no row: the Google accounts box shows only what's
+  // wrong, and never labels an account "Connected".
+  await expect(calendar).toHaveCount(0);
   await shot(page, testInfo, "working-again");
   expect(await stops()).toBe(0);
   await switchTo(context, SEEDED.admin);
