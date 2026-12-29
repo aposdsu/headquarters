@@ -96,11 +96,15 @@ window.SPEC = (function () {
       cell('A requirement set to 0 (the member’s account type overrides it): Met, nothing done, credit anyway, a percentage', U.box({ title: 'Progress', body: [D.progressZero.none, D.progressZero.credit, D.progressZero.pct].map(U.progRow).join('') }), 440)]);
   };
 
+  // Each meter's description, as the System page shows it (System page › Under each meter's name).
+  var WHAT = { 'Database hours': 'How long the database has been awake this month. It wakes whenever someone uses the app. At 100 hours the app stops for everyone until the 1st.', 'Data transfer': 'What the database has sent out this month. At 5 GB the app stops for everyone until the 1st.' };
+  var described = function (mt) { return Object.assign({ what: WHAT[mt.name] }, mt); };
   C.meter = function (ctx) {
     var m = D.meters[0].items, h = D.meters[1].items;
     return grid([cell('Within the limit; running out early', U.box({ title: 'Database', aside: 'Neon free plan', body: U.meterRow(m[1]) + U.meterRow(m[0]) }), 440),
       cell('Couldn’t read', U.box({ title: 'Hosting', aside: 'Vercel Hobby plan', body: U.meterRow(h[1]) }), 440),
-      cell('Loading: each meter reads on its own', U.box({ title: 'Database', aside: 'Neon free plan', body: U.meterRow(m[0], true) + U.meterRow(m[1]) }), 440)]);
+      cell('Loading: each meter reads on its own', U.box({ title: 'Database', aside: 'Neon free plan', body: U.meterRow(m[0], true) + U.meterRow(m[1]) }), 440),
+      cell('With a description: 4px under the name, the bar 10px under it; it shows while loading too', U.box({ title: 'Limits', body: U.meterRow(described(m[0])) + U.meterRow(described(m[1]), true) }), 440)]);
   };
 
   C.facts = function (ctx) {
