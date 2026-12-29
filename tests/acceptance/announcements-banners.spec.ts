@@ -3,6 +3,7 @@ import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import { optionTexts } from "./select-helpers";
+import { getDb } from "../../server/db/index.ts";
 import { sidewaysScroll } from "./layout-helpers";
 import { openNotifications, row, rows } from "./notifications-helpers";
 import {
@@ -16,7 +17,7 @@ import {
   postButton,
   confirmPost,
   choose,
-  pickAudience,
+  makeType,
   whoFor,
   rowOf,
   said,
@@ -410,12 +411,55 @@ test("Confirm the pop-up preview's audience line names the members chosen by nam
   const window = preview(page, "popup");
   await expect(window).toContainText("Chosen people");
   for (const reader of readers) {
-    await pickAudience(page, new RegExp(reader.lastName));
+    // The first pick can leave its picker open, so a second search box shows;
+    // the newest one is the one to type in.
+    await click(
+      page
+        .getByPlaceholder("Search people, groups and positions")
+        .filter({ visible: true })
+        .last(),
+    );
+    await page.keyboard.type(reader.lastName);
+    await click(
+      page.getByRole("option", { name: new RegExp(reader.lastName) }).first(),
+    );
+    const done = page.getByRole("button", { name: "Done" });
+    if (isPhone(page) && (await done.isVisible())) await click(done);
+    else await page.keyboard.press("Escape");
   }
   for (const reader of readers) {
     await expect(window).toContainText(`Rae ${reader.lastName}`);
   }
   await expect(window).not.toContainText("Chosen people");
+});
+
+test("Confirm editing an announcement whose audience holds an account type that has since been deleted opens the form and shows the pop-up preview", async ({
+  context,
+  page,
+}) => {
+  const poster = await makePoster();
+  const { type } = await makeAudience("Kept");
+  const gone = await makeType(`Gone${tag()}`, 9100);
+  const text = textOf("Deleted type news");
+  await seed(poster, {
+    text,
+    audience: toAccountTypes(type, gone),
+    ...popupFor(textOf("Deleted type pop-up"), "The pop-up's text."),
+  });
+  await getDb().$client.query("delete from account_types where id = $1", [
+    gone.id,
+  ]);
+
+  await signIn(context, poster.email);
+  await page.goto("/announcements/manage");
+  await click(
+    rowOf(page, text).getByRole("button", {
+      name: /^More for .*announcement$/,
+    }),
+  );
+  await click(page.getByRole("menuitem", { name: "Edit…" }));
+  await expect(textBox(page)).toHaveValue(text);
+  await expect(preview(page, "popup")).toBeVisible();
 });
 
 test("Confirm a poster posts a banner and a pop-up from the form, readers in the audience get both and the notification says it is urgent, and editing the announcement with the banner collapsed ends the banner early", async ({

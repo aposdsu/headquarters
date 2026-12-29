@@ -1229,13 +1229,13 @@ test("Confirm a second try the server refuses for the words clears the lost try'
   await signIn(context, poster.email);
   await postWithAnswerLost(page, poster.id, type.plural, text);
 
-  // The form catches empty words itself, so they're emptied on the way.
-  await click(postButton(page));
-  await expect(confirmDialog(page)).toBeVisible();
   const lostTry = page.getByText(
     "Couldn't post the announcement. Check your connection and try again.",
   );
   await expect(lostTry).toBeVisible();
+  // The form catches empty words itself, so they're emptied on the way.
+  await click(postButton(page));
+  await expect(confirmDialog(page)).toBeVisible();
   await page.route("**/*", async (route) => {
     const request = route.request();
     const body = request.postData();
