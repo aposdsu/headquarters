@@ -66,7 +66,9 @@ export async function saveItem(input: unknown) {
           throw new Refused({
             ok: false,
             error: "invalid-input",
-            fieldErrors: { photoFileId: ["The photo didn't upload. Choose it again."] },
+            fieldErrors: {
+              photoFileId: ["The photo didn't upload. Choose it again."],
+            },
           });
         }
         if (!upload.ok) throw new Refused(upload);
