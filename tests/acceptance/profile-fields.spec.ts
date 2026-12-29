@@ -376,8 +376,9 @@ test("Confirm a member edits a field they may edit and it is saved and audited, 
     "select actor_member_id from audit_log where action = 'members.saveProfileAnswers' and record_id = $1",
     [me.id],
   );
-  expect(rows).toHaveLength(1);
-  expect(rows[0]!.actor_member_id).toBe(me.id);
+  // One entry for each field that changed: Free and Story.
+  expect(rows).toHaveLength(2);
+  for (const r of rows) expect(r.actor_member_id).toBe(me.id);
 
   await context.clearCookies();
   await signIn(context, roster.email);

@@ -654,18 +654,30 @@ test("Confirm saving a new name and a new logo each add an audit log entry that 
 
     await signIn(context, SEEDED.admin);
     await page.goto("/admin/audit");
+    // The row names the record ("Chapter settings"); what changed is in the
+    // entry's sentence, which the search finds.
+    await page
+      .getByRole("main")
+      .getByRole("searchbox", { name: "Search changes" })
+      .fill("app name");
     const nameEntry = page
       .getByRole("row")
       .or(page.getByRole("listitem"))
-      .filter({ hasText: /app name/i })
-      // The log names a system admin by their sign-in, or as "System admin".
+      .filter({ hasText: "Chapter settings" })
+      // The log names a system admin by their name, or by email until they have one.
       .filter({
         hasText: new RegExp(
-          `System admin|${admin.email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`,
+          [`${admin.firstName} ${admin.lastName}`, admin.email]
+            .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+            .join("|"),
         ),
       })
       .first();
     await expect(nameEntry).toBeVisible();
+    await click(nameEntry);
+    await expect(
+      page.getByRole("heading", { name: "Changed Chapter settings" }),
+    ).toBeVisible();
     await shot(page, testInfo, "name-and-logo-audit");
   });
 });

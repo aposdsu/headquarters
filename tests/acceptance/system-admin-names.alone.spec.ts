@@ -10,7 +10,7 @@ import {
   openFeature,
   test,
 } from "./feature-switches-page-helpers";
-import { isPhone, SEEDED, shot } from "./shell-helpers";
+import { click, isPhone, SEEDED, shot } from "./shell-helpers";
 import {
   makeSystemAdmin,
   removeSystemAdminRow,
@@ -62,11 +62,17 @@ test("Confirm a feature switch's history and the audit log name the system admin
       .first();
     await expect(entry).toBeVisible();
     if (isPhone(page)) {
-      await expect(entry).toContainText(`${full}, system admin, turned`);
+      await expect(entry).toContainText(full);
+      await expect(entry).toContainText(/Changed: .*On/);
     } else {
-      const who = entry.getByRole("cell").nth(1);
-      await expect(who).toContainText(full);
-      await expect(who).toContainText("System admin");
+      await expect(entry.getByRole("cell").nth(1)).toContainText(full);
+      // Role is left to View.
+      await click(page.getByRole("main").getByRole("button", { name: "View" }));
+      await click(page.getByRole("menuitemcheckbox", { name: "Role" }));
+      await page.keyboard.press("Escape");
+      await expect(
+        entry.getByRole("cell", { name: "System admin", exact: true }),
+      ).toBeVisible();
     }
     await shot(page, testInfo, "audit-log-names-the-system-admin");
   } finally {

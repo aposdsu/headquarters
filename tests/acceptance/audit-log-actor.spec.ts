@@ -45,6 +45,13 @@ async function cellOf(page: Page, entry: Locator, column: string) {
   return (await entry.getByRole("cell").nth(at).innerText()).trim();
 }
 
+/** Who made the change: the Person cell, or the phone row's third line. */
+async function personOf(page: Page, entry: Locator) {
+  if (!isPhone(page)) return cellOf(page, entry, "Person");
+  const line = await entry.locator("button > span").last().innerText();
+  return line.split(" · ")[0]!.trim();
+}
+
 // How often the words appear in everything a row says.
 const timesSaid = async (entry: Locator) =>
   (await entry.innerText()).match(/a developer/gi)?.length ?? 0;
@@ -54,7 +61,9 @@ async function changeWithCommand(context: BrowserContext, page: Page) {
   await changeSwitch(getDb(), "calendar-reading", "everyone", []);
   await signIn(context, SEEDED.admin);
   await page.goto("/admin/audit");
-  const entry = row(page, "Calendar reading on for everyone").first();
+  const entry = row(page, "Calendar reading")
+    .filter({ hasText: "On for everyone" })
+    .first();
   await expect(entry).toBeVisible();
   return entry;
 }
@@ -117,8 +126,14 @@ test("Confirm an older entry that starts with A developer keeps its sentence as 
   const entry = row(page, label).first();
   await expect(entry).toBeVisible();
   // Once, as who made the change; the sentence is the entry panel's title.
-  expect(await timesSaid(entry)).toBe(1);
-  await expect(entry).not.toContainText(/turned .* on for everyone/i);
+  expect(await personOf(page, entry)).toBe("A developer");
+  if (isPhone(page)) {
+    // The phone row's second line is an older entry's sentence.
+    await expect(entry).toContainText(/turned .* on for everyone/i);
+  } else {
+    expect(await timesSaid(entry)).toBe(1);
+    await expect(entry).not.toContainText(/turned .* on for everyone/i);
+  }
   await click(entry);
   await expect(
     page.getByRole("heading", {
@@ -142,10 +157,13 @@ test("Confirm the Person filter offers A developer beside System admin and HQ, a
     await click(page.getByRole("button", { name: /^Filter/ }));
   }
   await click(page.getByRole("combobox", { name: "Person" }));
+  const people = page.getByRole("listbox", { name: "People" });
   for (const name of ["System admin", "HQ", "A developer"]) {
-    await expect(page.getByRole("option", { name, exact: true })).toBeVisible();
+    await expect(
+      people.getByRole("option", { name, exact: true }),
+    ).toBeVisible();
   }
-  await click(page.getByRole("option", { name: "A developer", exact: true }));
+  await click(people.getByRole("option", { name: "A developer", exact: true }));
   if (isPhone(page)) {
     await click(page.getByRole("button", { name: /^Show \d+ changes?$/ }));
   }
@@ -184,8 +202,8 @@ test("Confirm a change the system admin made still shows System admin as who mad
 
   const entry = row(page, record).first();
   await expect(entry).toBeVisible();
-  await expect(entry.getByText("System admin", { exact: true })).toBeVisible();
-  await expect(entry.getByText("A developer", { exact: true })).toHaveCount(0);
+  expect(await personOf(page, entry)).toBe("System admin");
+  await expect(entry).not.toContainText("A developer");
   await shot(page, testInfo, "audit-log-actor-system-admin");
 });
 
@@ -217,9 +235,9 @@ test("Confirm entries recorded before names stay as recorded: no system admin re
   await signIn(context, SEEDED.admin);
   await page.goto("/admin/audit");
 
-  await expect(row(page, recorded).first()).toContainText(email);
+  expect(await personOf(page, row(page, recorded).first())).toBe(email);
   const plain = row(page, unrecorded).first();
-  await expect(plain.getByText("System admin", { exact: true })).toBeVisible();
+  expect(await personOf(page, plain)).toBe("System admin");
   await expect(plain).not.toContainText("@");
   await shot(page, testInfo, "audit-log-before-names");
 });
