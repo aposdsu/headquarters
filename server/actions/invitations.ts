@@ -72,7 +72,7 @@ export const inviteMember = defineAction({
     firstName: name("first name"),
     lastName: name("last name"),
     email,
-    accountTypeId: z.uuid("Choose their account type."),
+    accountTypeId: z.uuid("Choose a status."),
   }),
   permission: "invite-and-import-members",
   feature: "invitations",
