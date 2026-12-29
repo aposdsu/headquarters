@@ -448,7 +448,7 @@ test("Confirm a PNM class that names no HQ term shows its warning in the preview
 
   const row = previewRow(page, `Wren Warned${t}`);
   const warning = row.getByText(
-    "PNM class \u201cFall 1987\u201d isn't one of the chapter's terms. It's kept as written.",
+    "PNM class \u201cFall 1987\u201d isn't one of HQ's terms. It's kept as written.",
   );
   await expect(warning).toBeVisible();
   // The warning never changes the label.
@@ -479,7 +479,7 @@ test("Confirm a PNM class that names no HQ term shows its warning in the preview
     // reused there; match the cell by the warning's text instead.
     const result = row
       .getByRole("cell")
-      .filter({ hasText: "isn't one of the chapter's terms" });
+      .filter({ hasText: "isn't one of HQ's terms" });
     await expect(result).toHaveCount(1);
     const resultBox = (await result.boundingBox())!;
     expect(Math.round(resultBox.width)).toBeGreaterThanOrEqual(240);
@@ -530,7 +530,7 @@ test("Confirm the preview counts the rows with a name to check and lists them on
 
   await signIn(context, officer.email);
   await toPreviewOf([wren]);
-  await expect(rowOfWren).toContainText("isn't one of the chapter's terms");
+  await expect(rowOfWren).toContainText("isn't one of HQ's terms");
   await expect(summary).toContainText("1 ready");
   await expect(summary).not.toContainText("to check");
   await expect(tabs).toHaveText([/^All/, /^Ready/, /^Won.t import/]);

@@ -140,7 +140,7 @@ describe("saving the officer table", () => {
           {
             memberId: longAnswer.id,
             field: field!.id,
-            message: "Keep the about me to 2,000 characters or fewer.",
+            message: "Keep it to 2,000 characters or fewer.",
           },
         ]),
       );

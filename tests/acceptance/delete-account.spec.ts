@@ -162,7 +162,7 @@ test("Confirm an officer deletes an account from the More menu: the dialog says 
   ).toBeVisible();
   await expect(
     d.getByText(
-      "This can't be undone. The app deletes their personal details and keeps their name only in the chapter's own records.",
+      "This can't be undone. HQ deletes their personal details and keeps their name only in the chapter's own records.",
     ),
   ).toBeVisible();
   await expect(d.getByText("What changes")).toBeVisible();

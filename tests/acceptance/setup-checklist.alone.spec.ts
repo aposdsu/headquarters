@@ -579,7 +579,7 @@ test("Confirm with the current term still ahead, the checklist and the finish co
 
   const note = shown(
     page,
-    `Only admins have their permissions until ${day}, when this term starts. If it has already started, change its first day.`,
+    `Officers can't use their permissions until ${day}, when this term starts. If it has already started, change its first day.`,
   );
   await expect(note).toBeVisible();
   const title = (name: string) =>

@@ -533,13 +533,13 @@ test("Confirm typing a first day still ahead for the current term says, before s
   });
   await expect(current).toBeChecked();
   const warning = main(page).getByText(
-    /Only admins have their permissions until/,
+    /Officers can't use their permissions until/,
   );
   await expect(warning).toHaveCount(0);
 
   await page.getByLabel("First day").fill(ahead);
   await expect(warning).toHaveText(
-    `Only admins have their permissions until ${monthDay(ahead)}, when this term starts. If it has already started, change its first day.`,
+    `Officers can't use their permissions until ${monthDay(ahead)}, when this term starts. If it has already started, change its first day.`,
   );
   expect((await warning.boundingBox())!.y).toBeGreaterThan(
     (await current.boundingBox())!.y,

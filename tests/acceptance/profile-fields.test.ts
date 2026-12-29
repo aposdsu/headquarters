@@ -1158,7 +1158,7 @@ describe("Only some people, with account types that build on others", () => {
 
 describe("A long-text answer has a limit", () => {
   const LIMIT = 2000;
-  const TOO_LONG = "Keep the story to 2,000 characters or fewer.";
+  const TOO_LONG = "Keep it to 2,000 characters or fewer.";
   const OVER = [2001, 50_000];
 
   /** A member on onboarding's last step, asked two long-text questions. */

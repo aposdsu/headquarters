@@ -1182,11 +1182,15 @@ test("Confirm a row whose positions someone else changed meanwhile says what the
   await expect(
     page.getByText("1 row wasn't saved. Everything else was."),
   ).toBeVisible();
-  const said = `${full(`Cla${t}`)}'s positions changed since you opened the table. Pat now holds Given ${t}.`;
-  await expect(row(page, full(`Cla${t}`)).getByText(said)).toBeVisible();
+  const now = `They hold Given ${t} now.`;
+  await expect(
+    row(page, full(`Cla${t}`)).getByText(
+      `Their positions changed meanwhile. ${now}`,
+    ),
+  ).toBeVisible();
   await expect(
     main(page).getByRole("link", {
-      name: `${full(`Cla${t}`)}: ${said.charAt(0).toLowerCase()}${said.slice(1)}`,
+      name: `${full(`Cla${t}`)}: their positions changed meanwhile. ${now}`,
     }),
   ).toBeVisible();
   await expect(
@@ -1246,7 +1250,7 @@ async function positionsAndTakenAddress() {
     theirs: theirs!.id,
     taken: other.email,
     free: `free-${t}@example.test`,
-    refusal: `${full(`Two${t}`)}'s positions changed since you opened the table. Pat now holds Given ${t}.`,
+    refusal: `Their positions changed meanwhile. They hold Given ${t} now.`,
     giveMeanwhile: () =>
       query(
         "insert into position_holders (position_id, member_id, term_id) values ($1, $2, $3)",
@@ -1401,9 +1405,9 @@ test("Confirm going Back to a member's edit page after saving a new position sho
   await click(save);
   await expect(saved).toBeVisible();
   await expect(page).toHaveURL(table);
-  await expect(
-    page.getByText("positions changed since you opened the table"),
-  ).toHaveCount(0);
+  await expect(page.getByText("Their positions changed meanwhile")).toHaveCount(
+    0,
+  );
   await shot(page, testInfo, "saved-again-after-going-back");
   expect(await held()).toEqual([second!.id]);
 });
