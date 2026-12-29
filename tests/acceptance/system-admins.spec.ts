@@ -850,14 +850,18 @@ test("Confirm Add an admin offers a member to pick or Invite someone who isn't a
     await expect(
       dialog.getByRole("heading", { name: ADD_ADMIN }),
     ).toBeVisible();
-    await expect(dialog.getByRole("combobox", { name: "Member" })).toBeVisible();
+    await expect(
+      dialog.getByRole("combobox", { name: "Member" }),
+    ).toBeVisible();
     await expect(dialog.getByText("Only members can be admins.")).toBeVisible();
     await expect(
       dialog.getByText(
         "Admins can change every permission in the chapter until you or another admin remove the role.",
       ),
     ).toBeVisible();
-    await expect(dialog.getByRole("button", { name: "Add admin" })).toBeVisible();
+    await expect(
+      dialog.getByRole("button", { name: "Add admin" }),
+    ).toBeVisible();
     await shot(page, testInfo, "add-an-admin-dialog");
 
     const invite = dialog
@@ -870,7 +874,9 @@ test("Confirm Add an admin offers a member to pick or Invite someone who isn't a
     await expect(dialog.getByLabel("First name")).toBeVisible();
     await expect(dialog.getByLabel("Last name")).toBeVisible();
     await expect(dialog.getByLabel("Email")).toBeVisible();
-    await expect(dialog.getByRole("combobox", { name: "Member" })).toHaveCount(0);
+    await expect(dialog.getByRole("combobox", { name: "Member" })).toHaveCount(
+      0,
+    );
     await expect(
       dialog.getByText(
         "They get an email to join the chapter. Once they've set up their account, they're a member and an admin.",
