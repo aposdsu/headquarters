@@ -14,12 +14,17 @@ import { repoFileExists, repoFileOf } from "./system-services-helpers";
 //   (an svg or img); the list has ten.
 // - The choice is kept in the browser (storage), not on the server.
 
-const serviceLinks = (scope: Page | ReturnType<Page["locator"]>) =>
+const serviceLinks = (page: Page, scope: Page | ReturnType<Page["locator"]>) =>
   // Only the menu's own list: on a wide screen the scope is the whole page,
-  // whose table links to each service too.
+  // whose table links to each service too. The arrow is looked for inside the
+  // row, so it is built from the page, not from the scope.
   scope
     .getByRole("listitem")
-    .filter({ has: arrow(scope) })
+    .filter({
+      has: page.getByRole("button", {
+        name: /(Show|Hide) each of the services/,
+      }),
+    })
     .locator('a[href^="/system/services/"]');
 
 const arrow = (scope: Page | ReturnType<Page["locator"]>) =>
@@ -32,14 +37,14 @@ test("Confirm the arrow beside Services lists every service with its logo withou
     // Closed on a page that isn't Services.
     const menu = await openMenu(page);
     await expect(arrow(menu)).toHaveAttribute("aria-expanded", "false");
-    await expect(serviceLinks(menu)).toHaveCount(0);
+    await expect(serviceLinks(page, menu)).toHaveCount(0);
 
     await click(arrow(menu));
     await expect(page).toHaveURL(/\/system$/);
     await expect(arrow(menu)).toHaveAttribute("aria-expanded", "true");
     await expect(arrow(menu)).toHaveAccessibleName("Hide each of the services");
-    await expect(serviceLinks(menu)).toHaveCount(10);
-    for (const a of await serviceLinks(menu).all())
+    await expect(serviceLinks(page, menu)).toHaveCount(10);
+    for (const a of await serviceLinks(page, menu).all())
       await expect(a.locator("svg, img").first()).toBeVisible();
     await shot(page, testInfo, "services-menu-open");
 
@@ -47,7 +52,7 @@ test("Confirm the arrow beside Services lists every service with its logo withou
     await page.goto("/system");
     const again = await openMenu(page);
     await expect(arrow(again)).toHaveAttribute("aria-expanded", "true");
-    await expect(serviceLinks(again)).toHaveCount(10);
+    await expect(serviceLinks(page, again)).toHaveCount(10);
 
     // Closed by choice on Services, where it would start open, and kept closed.
     await page.goto("/system/services");
@@ -68,9 +73,16 @@ test("Confirm the Services list starts open on Services and on a service's page"
     await page.goto("/system/services");
     let menu = await openMenu(page);
     await expect(arrow(menu)).toHaveAttribute("aria-expanded", "true");
-    await expect(serviceLinks(menu)).toHaveCount(10);
+    await expect(serviceLinks(page, menu)).toHaveCount(10);
 
+    // A phone shows a back link, not the menu, on a service's own page.
     await page.goto("/system/services/neon");
+    if (isPhone(page)) {
+      await expect(
+        page.getByRole("banner").getByRole("link", { name: "Services" }),
+      ).toBeVisible();
+      return;
+    }
     menu = await openMenu(page);
     await expect(arrow(menu)).toHaveAttribute("aria-expanded", "true");
     await expect(menu.getByRole("link", { name: /Neon/ })).toHaveAttribute(

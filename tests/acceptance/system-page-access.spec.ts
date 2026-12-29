@@ -55,7 +55,12 @@ test("Confirm a system admin who hasn't finished two-step setup gets not found f
     const sent: Record<string, string>[] = [];
     page.on("request", (r) => {
       const h = r.headers();
-      if (h["rsc"] && new URL(r.url()).pathname === "/system/admins")
+      // Opening the drawer makes Next prefetch the link; only the navigation counts.
+      if (
+        h["rsc"] &&
+        !h["next-router-prefetch"] &&
+        new URL(r.url()).pathname === "/system/admins"
+      )
         sent.push({ ...h, "x-search": new URL(r.url()).search });
     });
     // On a phone the Admins link is only in the drawer, which has no links
