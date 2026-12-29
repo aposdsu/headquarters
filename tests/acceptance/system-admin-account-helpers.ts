@@ -35,8 +35,14 @@ export const SETUP_LINK = /https?:\/\/\S+\/system\/set-up\/[\w-]+/;
 
 /** Presses the name in the menu (the avatar on phones) and chooses Your account. */
 export async function openAccountFromMenu(page: Page, fullName: string) {
-  await click(accountButton(page, fullName));
-  await click(page.getByRole("menuitem", { name: "Your account" }));
+  const item = page.getByRole("menuitem", { name: "Your account" });
+  // The menu can be pressed before the page is ready for it, and pressing it
+  // again while it is open would close it, so press only while it isn't open.
+  await expect(async () => {
+    if (!(await item.isVisible())) await accountButton(page, fullName).click();
+    await expect(item).toBeVisible({ timeout: 3_000 });
+  }).toPass({ timeout: 20_000 });
+  await click(item);
   await expect(page).toHaveURL(/\/system\/account$/);
 }
 
