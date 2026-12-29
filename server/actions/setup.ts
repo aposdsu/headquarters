@@ -238,10 +238,9 @@ export const finishSetup = defineAction({
       throw new InvalidInput("", "Finish the required steps first.");
     }
     if (!term) {
-      // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput(
         "",
-        "Every term is over. Add the term you're in, or the next one, first.",
+        "Every term is over. Add the current term, or the next one, in Settings › Terms, then finish setup.",
       );
     }
     for (const role of STARTING_ROLES) {

@@ -542,6 +542,55 @@ describe("Report builder: saved reports", () => {
   });
 });
 
+describe("Report builder: what a refused report says", () => {
+  /** Every message the refusal puts under a field, whichever field. */
+  const said = (r: { ok: boolean; error?: string; fieldErrors?: object }) => {
+    expect(r.ok, JSON.stringify(r)).toBe(false);
+    expect(r.error).toBe("invalid-input");
+    return JSON.stringify(r.fieldErrors ?? {});
+  };
+
+  it("Confirm saving a report with no column left says to add at least one column", async () => {
+    const w = await world();
+    const viewer = await w.officer("Viewer", "view-reports");
+
+    const words = said(await w.save(viewer, { columns: [] }));
+
+    expect(words).toContain("Add at least one column.");
+    expect(words).not.toContain("Choose at least one column.");
+    expect(await w.stored()).toEqual([]);
+  });
+
+  it("Confirm a filter over 200 characters says to keep the filter to 200 characters or fewer, and 200 is fine", async () => {
+    const w = await world();
+    const viewer = await w.officer("Viewer", "view-reports");
+    const filtered = (value: string) => ({
+      filters: contains("name", value),
+    });
+
+    const words = said(await w.save(viewer, filtered("x".repeat(201))));
+    expect(words).toContain("Keep the filter to 200 characters or fewer.");
+    expect(words).not.toContain("Use 200 characters or fewer");
+    expect((await w.save(viewer, filtered("x".repeat(200)))).ok).toBe(true);
+  });
+
+  it("Confirm a name over 100 characters says to keep the name to 100 characters or fewer, and an empty one says to enter a name", async () => {
+    const w = await world();
+    const viewer = await w.officer("Viewer", "view-reports");
+
+    const long = said(await w.save(viewer, { name: "n".repeat(101) }));
+    expect(long).toContain("Keep the name to 100 characters or fewer.");
+    expect(long).not.toContain("Use 100 characters or fewer.");
+    expect(said(await w.save(viewer, { name: "  " }))).toContain(
+      "Enter a name for the report.",
+    );
+    const id = await w.saved(viewer, { name: "Short" });
+    expect(said(await w.rename(viewer, id, "n".repeat(101)))).toContain(
+      "Keep the name to 100 characters or fewer.",
+    );
+  });
+});
+
 describe("Report builder: columns a viewer may not see", () => {
   it("Confirm a private profile field is refused to someone who can't see it, as a column or a filter", async () => {
     const w = await world();

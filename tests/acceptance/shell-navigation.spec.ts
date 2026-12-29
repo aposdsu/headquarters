@@ -1750,8 +1750,8 @@ test("Confirm the system admin's menu items sit 4px apart in the sidebar, the st
       );
       await expectGap(
         menuItem(drawer, "System"),
-        menuItem(drawer, "Feature switches"),
-        "System and Feature switches in the system admin's drawer",
+        menuItem(drawer, "Services"),
+        "System and Services in the system admin's drawer",
       );
       await shot(page, testInfo, "system-admin-drawer-spacing");
       return;
@@ -1765,8 +1765,8 @@ test("Confirm the system admin's menu items sit 4px apart in the sidebar, the st
     );
     await expectGap(
       menuItem(menu, "System"),
-      menuItem(menu, "Feature switches"),
-      "System and Feature switches in the system admin's sidebar",
+      menuItem(menu, "Services"),
+      "System and Services in the system admin's sidebar",
     );
     await expectHelpGap(menu, "the system admin's sidebar");
     await shot(page, testInfo, "system-admin-sidebar-spacing");
@@ -1775,8 +1775,8 @@ test("Confirm the system admin's menu items sit 4px apart in the sidebar, the st
     const strip = page.getByRole("navigation", { name: "Menu" });
     await expectGap(
       menuItem(strip, "System"),
-      menuItem(strip, "Feature switches"),
-      "System and Feature switches in the system admin's strip",
+      menuItem(strip, "Services"),
+      "System and Services in the system admin's strip",
     );
 
     await page.setViewportSize(MENU_TABLET);
@@ -1784,8 +1784,8 @@ test("Confirm the system admin's menu items sit 4px apart in the sidebar, the st
     const rail = page.getByRole("navigation", { name: "Main pages" });
     await expectGap(
       menuItem(rail, "System"),
-      menuItem(rail, "Feature switches"),
-      "System and Feature switches in the system admin's rail",
+      menuItem(rail, "Services"),
+      "System and Services in the system admin's rail",
     );
     await shot(page, testInfo, "system-admin-rail-spacing");
   } finally {

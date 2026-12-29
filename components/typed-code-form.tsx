@@ -59,7 +59,6 @@ export function TypedCodeForm({
     // The "You're signed out" dialog says so; the code stays typed.
     if (isSignedOut(answer)) return;
     if (!answer?.ok) {
-      // Placeholder copy, not yet worded by the designer.
       return refuse("Couldn't check you in. Try again.");
     }
     const { data } = answer;

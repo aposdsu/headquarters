@@ -42,7 +42,12 @@ import { setupFinished } from "@/server/setup";
 import { getRequestAccess, getRequestActor } from "@/server/request";
 import { signDownload } from "@/server/storage/client";
 import type { MessagesBarSetup } from "./messages-bar";
-import { SIDEBAR_COOKIE } from "./sidebar-cookie";
+import {
+  SERVICE_SLUGS,
+  serviceFor,
+  type ServiceSlug,
+} from "@/server/services/list";
+import { SERVICES_LIST_COOKIE, SIDEBAR_COOKIE } from "./sidebar-cookie";
 
 export type Shell = {
   /**
@@ -70,6 +75,14 @@ export type Shell = {
   /** The bell: how many notifications are new, or null with the feature off (no bell). */
   notifications: { count: number } | null;
   collapsed: boolean;
+  /**
+   * The system admin's services, listed under Services in the menu, and
+   * whether this browser chose to show or hide the list (none: not chosen).
+   */
+  services?: {
+    list: { slug: ServiceSlug; name: string }[];
+    shown: "open" | "closed" | null;
+  };
   /** A new member who hasn't finished onboarding, which comes before the app. */
   onboarding?: true;
   /** The admins' warning; null for anyone else and while nothing is broken. */
@@ -218,11 +231,21 @@ export async function loadSystemShell(who: {
     member: { name: who.name, initials: who.initials, email: who.email },
     notifications: null,
     collapsed: cookieStore.get(SIDEBAR_COOKIE)?.value === "collapsed",
+    services: {
+      list: SERVICE_SLUGS.map((slug) => ({
+        slug,
+        name: serviceFor(slug).name,
+      })),
+      shown: shownList(cookieStore.get(SERVICES_LIST_COOKIE)?.value),
+    },
     googleWarning: null,
     banners: [],
     popups: [],
   };
 }
+
+const shownList = (value: string | undefined) =>
+  value === "open" || value === "closed" ? value : null;
 
 /** A link that opens the chapter's logo for an hour, or null with none. */
 export async function chapterLogoUrl(

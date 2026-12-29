@@ -162,7 +162,12 @@ export const inviteAdminAsSystemAdmin = defineSystemAction({
       ) {
         throw new InvalidInput("id", "That id belongs to another member.");
       }
-      return { id, name: memberName(existing), email: input.email, sent: false };
+      return {
+        id,
+        name: memberName(existing),
+        email: input.email,
+        sent: false,
+      };
     }
     const owner = await emailOwner(tx, input.email);
     if (owner) {
@@ -170,8 +175,7 @@ export const inviteAdminAsSystemAdmin = defineSystemAction({
         "email",
         owner.invitationId
           ? "There's already an invitation for that email. It's on its way to them."
-          : // Placeholder copy, not yet worded by the designer.
-            `This email belongs to ${owner.name}.`,
+          : `${owner.name} already has an account with this email. Choose them with “Add an admin” instead.`,
       );
     }
     const [member] = await tx

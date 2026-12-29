@@ -202,7 +202,7 @@ it("warns when someone in the file has the name of a member invited by hand", as
         {
           result: "no-email",
           warnings: [
-            "Same name as someone already in HQ. Check they aren't the same person.",
+            "Same name as someone who already has a profile. Check they aren't the same person.",
           ],
         },
         { result: "no-email", warnings: [] },

@@ -145,14 +145,14 @@ test("Confirm a PDF an officer uploads goes straight from the browser to Google 
     await expect(dialog.getByText(`${name}.pdf`)).toBeVisible();
     await expect(dialog.getByText("PDF · 2.4 MB")).toBeVisible();
     await expect(
-      dialog.getByRole("textbox", { name: "Name in HQ" }),
+      dialog.getByRole("textbox", { name: "Name in APO App" }),
     ).toHaveValue(name);
     await expect(
-      dialog.getByText("Only changes the name in HQ."),
+      dialog.getByText("Only changes the name in APO App."),
     ).toBeVisible();
     await expect(
       dialog.getByText(
-        "HQ keeps it in HQ shared files, in the chapter's Drive, where anyone with the link can open it. Every member gets a notification.",
+        "The app keeps it in the chapter's Drive, where anyone with the link can open it. Every member gets a notification.",
       ),
     ).toBeVisible();
     await addIsOff(dialog);
@@ -231,9 +231,9 @@ test("Confirm a file uploaded from inside a folder on Manage shared files lands 
   const name = `Agenda ${t}`;
   await fileInput(dialog).setInputFiles(pdfFile(`${name}.pdf`, pdfOf(2000)));
   await expect(uploadDone(dialog)).toBeVisible();
-  // The name in HQ can be changed before it's added.
+  // The name in the app can be changed before it's added.
   const renamed = `Rush agenda ${t}`;
-  await dialog.getByRole("textbox", { name: "Name in HQ" }).fill(renamed);
+  await dialog.getByRole("textbox", { name: "Name in APO App" }).fill(renamed);
   await click(addButton(dialog));
   await expect(
     page.getByText(`Added ${renamed}. Members will be notified.`),
@@ -286,7 +286,7 @@ test("Confirm a file over 50 MB, or of a kind HQ doesn't take, is refused as soo
   });
   await expect(
     dialog.getByText(
-      "HQ takes PDFs, images, and Word, Excel and PowerPoint files.",
+      "The app takes PDFs, images, and Word, Excel and PowerPoint files.",
     ),
   ).toBeVisible();
   await expect(dialog.getByText(/is 64 MB/)).toHaveCount(0);
@@ -495,7 +495,7 @@ test("Confirm when Google won't share an uploaded file just yet, Try again adds 
     await click(addButton(dialog));
     await expect(
       dialog.getByText(
-        "Google is getting too many files from HQ at once. Try again in a few minutes.",
+        "Google is getting too many files from the app at once. Try again in a few minutes.",
       ),
     ).toBeVisible();
     await expect(tryAgain).toBeVisible();
@@ -597,7 +597,7 @@ test("Confirm with no upload folder an officer is told uploads aren't set up and
   ).toBeVisible();
 });
 
-test("Confirm an officer's upload, once Google ended the files account's access, says HQ can't upload files right now and offers a link instead", async ({
+test("Confirm an officer's upload, once Google ended the files account's access, says the app can't upload files right now and offers a link instead", async ({
   context,
   page,
 }) => {
@@ -610,7 +610,7 @@ test("Confirm an officer's upload, once Google ended the files account's access,
   await fileInput(dialog).setInputFiles(pdfFile(`Flyer ${t}.pdf`, pdfOf(2000)));
   await expect(
     dialog.getByText(
-      "HQ can't upload files right now. Ask the system admin to fix it. The System page tells them how. You can attach a link instead.",
+      "The app can't upload files right now. Ask the system admin to fix it. The System page tells them how. You can attach a link instead.",
     ),
   ).toBeVisible();
   await addIsOff(dialog);
@@ -770,7 +770,7 @@ test("Confirm Cancel after a new version has finished uploading, but before Upda
   expect(await rowNamed(name)).toEqual(row);
 });
 
-test("Confirm removing an uploaded file says it stays in HQ shared files in the chapter's Drive, and it does", async ({
+test("Confirm removing an uploaded file says it stays in the chapter's Drive, and it does", async ({
   context,
   page,
 }, testInfo) => {
@@ -795,7 +795,7 @@ test("Confirm removing an uploaded file says it stays in HQ shared files in the 
     .or(page.getByRole("alertdialog"))
     .filter({ hasText: `Remove ${name}?` });
   await expect(confirm).toContainText(
-    "The file stays in HQ shared files in the chapter's Drive",
+    "Members won't see it in APO App anymore. It stays in the chapter's Drive, where anyone with its link can still open it. Nobody is notified.",
   );
   await shot(page, testInfo, "remove-uploaded-file");
   await click(confirm.getByRole("button", { name: "Remove file" }));
@@ -828,7 +828,7 @@ async function signedOutNamingUpload(context: BrowserContext, page: Page) {
   ) => {
     await fileInput(dialog).setInputFiles(chosen);
     await expect(uploadDone(dialog)).toBeVisible();
-    return dialog.getByRole("textbox", { name: "Name in HQ" });
+    return dialog.getByRole("textbox", { name: "Name in APO App" });
   };
 
   const first = await openAddFile(page);

@@ -120,7 +120,7 @@
         { label: 'No account types yet', steps: [st('ch-types', { empty: true }, 'No account types yet', 'Like Potential New Member, Active and Alumni.', 'Taps <b>New account type</b>', 'New account type', D), st('ch-type', { mode: 'new' }, 'New account type', null, null, null, D)] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-fields', title: 'Profile fields', who: ['Admin'], ref: 'Members and access › Profile fields',
-      intro: 'Profiles show these fields in this order. The first seven are built into HQ and can’t be moved or deleted; the chapter adds its own after them.',
+      intro: 'Profiles show these fields in this order. The first seven are built into the app and can’t be moved or deleted; the chapter adds its own after them.',
       lanes: [
         { label: 'Adding a field', steps: [
           st('profile-fields', {}, 'Profile fields', 'Each row: the kind, who sees it, who decides that, and who edits it.', 'Taps <b>Add field</b>', 'Add field', d('pf')),
@@ -161,8 +161,8 @@
           st('google-warn', { which: 'send' }, 'The admins’ warning', 'On every page, for admins. Never sent by email.', null, null, D),
           st('sam', { page: 'system', rs: { system: { ok: true, gbroken: true } } }, 'System page', 'Names the command to run and the setting to change.', 'Runs the command, saves the new value on Vercel and redeploys', null, at(SA, 600)),
           st('sam', { page: 'system', rs: { system: { ok: true } } }, 'Working again', 'Opening the page tries the new access. The waiting emails go out.', null, null, at(SA, 600))] },
-        { label: 'The calendar account', steps: [st('google-warn', { which: 'cal' }, 'HQ can’t update calendars', '5 changes are waiting.', null, null, D)] },
-        { label: 'The sending and calendar accounts', steps: [st('google-warn', { which: 'both' }, 'HQ lost its Google connection', null, null, null, D)] }
+        { label: 'The calendar account', steps: [st('google-warn', { which: 'cal' }, 'The app can’t update calendars', '5 changes are waiting.', null, null, D)] },
+        { label: 'The sending and calendar accounts', steps: [st('google-warn', { which: 'both' }, 'The app lost its Google connection', null, null, null, D)] }
       ] },
 
     /* ---------- Groups, positions and permissions ---------- */

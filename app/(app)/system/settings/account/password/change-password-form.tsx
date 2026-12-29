@@ -97,7 +97,6 @@ export function ChangePasswordForm({ email }: { email: string }) {
       return show({ password: "Use at least 8 characters." });
     if (answer?.error === "too-many") return setFailed(TOO_MANY);
     if (answer?.error === "too-many-today") {
-      // Placeholder copy, as a member's daily limit on changing it.
       return setFailed(
         "You've reached today's limit for changing your password. Try again tomorrow.",
       );

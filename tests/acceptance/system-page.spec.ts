@@ -212,7 +212,8 @@ test("Confirm a month on pace to run out shows the date and the paid plan's cost
   // Data on pace to pass 5 GB at 20% used, hours low, and storage at 80%.
   await setNeon({ hours: 10, periodDaysAgo: 5, transferBytes: 1_000_000_000 });
   await setBackups([6]);
-  await addStoredFiles(1, 8_000_000_000);
+  // stored_files.size is an integer column, so 8 GB is four rows of 2 GB.
+  await addStoredFiles(4, 2_000_000_000);
   const opened = Date.now();
   await asSystemAdmin(page, async () => {
     await expect(meter(page, /Data transfer/)).toHaveAttribute(

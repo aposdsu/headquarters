@@ -8,7 +8,7 @@ import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import type { SwitchOnTerm } from "@/server/term-start";
 import type { BoardSwitch } from "./board-data";
-import { WORD, changesCount, people, saveLabel } from "./board-words";
+import { changesCount, fromTo, saveLabel } from "./board-words";
 import type { Draft } from "./drafts";
 import { TermsBox } from "./term-rows";
 import {
@@ -46,12 +46,6 @@ export const asksAboutTerms = (list: Pending[]) =>
       p.draft.state === "everyone" &&
       p.s.state !== "everyone",
   );
-
-function side(state: Draft["state"], reach?: number) {
-  return state === "some" && reach !== undefined
-    ? `${WORD.some} (${people(reach)})`
-    : WORD[state];
-}
 
 /** "Save these 2 changes?": every change, what it means, and the terms question. */
 export function SaveQuestion({
@@ -162,7 +156,7 @@ export function SaveQuestion({
                 </Flash>
                 <p>
                   <strong className="font-semibold">{p.s.label}</strong>
-                  {`: ${side(p.s.state, p.savedReach)} to ${side(p.draft.state, p.draftReach)}`}
+                  {`: ${fromTo(p.s, p.draft, p.savedReach, p.draftReach)}`}
                 </p>
               </div>
             ))}
@@ -171,7 +165,7 @@ export function SaveQuestion({
                 {ok.map((p) => (
                   <li key={p.s.name}>
                     <strong className="font-semibold">{p.s.label}</strong>
-                    {`: ${side(p.s.state, p.savedReach)} to ${side(p.draft.state, p.draftReach)}`}
+                    {`: ${fromTo(p.s, p.draft, p.savedReach, p.draftReach)}`}
                     {stops && p === term && (
                       <span className="block text-attention-fg">
                         {stopWords(terms)}
@@ -225,6 +219,18 @@ export function SaveQuestion({
   );
 }
 
+/** Why nothing was saved when no one feature stopped it. */
+function blameless(count: number, answered: boolean): string {
+  if (answered) {
+    return count === 1
+      ? "The app couldn't save your change. It's still here to save again."
+      : `The app couldn't save them, so none of the ${changesCount(count)} were. They're all still here to save again.`;
+  }
+  return count === 1
+    ? "The app didn't answer, so your change wasn't saved. Check your connection and try again."
+    : `The app didn't answer, so none of the ${changesCount(count)} were saved. Check your connection and try again.`;
+}
+
 /** "Nothing was saved": the changes went together, so none of them did. */
 export function NothingSaved({
   failed,
@@ -232,7 +238,8 @@ export function NothingSaved({
   onClose,
   busy,
 }: {
-  failed: { label: string | null; count: number } | null;
+  /** `answered` is false when no answer came back, such as a lost connection. */
+  failed: { label: string | null; count: number; answered: boolean } | null;
   onRetry: () => void;
   onClose: () => void;
   busy: boolean;
@@ -240,9 +247,7 @@ export function NothingSaved({
   const words = !failed
     ? ""
     : failed.label === null
-      ? // Placeholder copy, not yet worded by the designer: a save that
-        // failed without naming a feature, such as a lost connection.
-        `The app couldn't save them, so none of the ${changesCount(failed.count)} were. They're all still here to save again.`
+      ? blameless(failed.count, failed.answered)
       : failed.count === 1
         ? `${failed.label} couldn't be saved, so its change wasn't either. It's still here to save again.`
         : `${failed.label} couldn't be saved, so none of the ${failed.count} changes were. They're all still here to save again.`;

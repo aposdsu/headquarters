@@ -273,6 +273,38 @@
           "reads": ["number", "html_url"],
           "example": "server/mocks/answers/github/issue-filed.json",
           "errors": ["403", "404", "422"]
+        },
+        {
+          "what": "the newest commits on main, for Services",
+          "method": "GET",
+          "path": "/repos/{owner}/{repo}/commits",
+          "sends": ["sha", "per_page"],
+          "reads": ["sha", "commit.committer.date"]
+        },
+        {
+          "what": "how Vercel's build of a commit went, for Services",
+          "method": "GET",
+          "path": "/repos/{owner}/{repo}/commits/{ref}/status",
+          "reads": [
+            "statuses",
+            "statuses.context",
+            "statuses.state",
+            "statuses.created_at"
+          ]
+        },
+        {
+          "what": "the newest finished workflow runs, for Services",
+          "method": "GET",
+          "path": "/repos/{owner}/{repo}/actions/runs",
+          "sends": ["status", "per_page"],
+          "reads": [
+            "workflow_runs",
+            "workflow_runs.name",
+            "workflow_runs.conclusion",
+            "workflow_runs.run_started_at",
+            "workflow_runs.created_at",
+            "workflow_runs.updated_at"
+          ]
         }
       ]
     },
@@ -292,9 +324,23 @@
             "project.compute_time_seconds",
             "project.data_transfer_bytes",
             "project.consumption_period_start",
-            "project.consumption_period_end"
+            "project.consumption_period_end",
+            "project.synthetic_storage_size"
           ],
           "example": "server/mocks/answers/neon/project.json"
+        },
+        {
+          "what": "the project's newest operations, for Services",
+          "method": "GET",
+          "path": "/projects/{project_id}/operations",
+          "sends": ["limit"],
+          "reads": [
+            "operations",
+            "operations.action",
+            "operations.status",
+            "operations.created_at",
+            "operations.total_duration_ms"
+          ]
         }
       ]
     },
@@ -329,6 +375,19 @@
           "what": "remove a schedule",
           "method": "DELETE",
           "path": "/v2/schedules/{scheduleId}"
+        },
+        {
+          "what": "what QStash did lately, for Services",
+          "method": "GET",
+          "path": "/v2/logs",
+          "sends": ["count"],
+          "reads": ["logs", "logs.url", "logs.state", "logs.time"]
+        },
+        {
+          "what": "the messages QStash couldn't deliver, for Services",
+          "method": "GET",
+          "path": "/v2/dlq",
+          "reads": ["messages"]
         }
       ]
     },

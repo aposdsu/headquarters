@@ -615,7 +615,7 @@ test("Confirm an admin sets a position's chapter Google account, an address outs
   await click(page.getByRole("button", { name: "Change" }));
   await click(dialog(page).getByRole("button", { name: "Remove account" }));
   await click(dialog(page).getByRole("button", { name: "Remove account" }));
-  await expect(page.getByText("Removed.")).toBeVisible();
+  await expect(page.getByText("Position account removed.")).toBeVisible();
   await expect(
     page.getByText("No chapter Google account for this position."),
   ).toBeVisible();

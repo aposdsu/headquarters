@@ -31,7 +31,6 @@ export function carpoolsOver(event: {
   cancelled: unknown;
   closedAt: Date | null;
 }): string | null {
-  // Placeholder copy below, not yet worded by the designer.
   if (event.cancelled) {
     return "This event was cancelled, so its carpools can't be changed.";
   }

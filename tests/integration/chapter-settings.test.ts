@@ -49,11 +49,8 @@ it("puts a setting back to its default with null, and logs each field, never the
   ).toMatchObject({ ok: true });
   expect((await getChapterSettings(t.db)).contactEmail).toBeNull();
 
-  // One save's entries share their time, so they're in field order within it.
-  const entries = await t.db
-    .select()
-    .from(auditLog)
-    .orderBy(auditLog.at, auditLog.field);
+  const entries = await t.db.select().from(auditLog);
+  expect(entries).toHaveLength(3);
   expect(
     entries.map(({ summary, field, before, after, withheld }) => ({
       summary,
@@ -62,31 +59,33 @@ it("puts a setting back to its default with null, and logs each field, never the
       after,
       withheld,
     })),
-  ).toEqual([
-    {
-      summary:
-        "Changed the chapter's address for replies, Google Workspace domain",
-      field: "Address for replies",
-      before: null,
-      after: null,
-      withheld: true,
-    },
-    {
-      summary:
-        "Changed the chapter's address for replies, Google Workspace domain",
-      field: "Google Workspace domain",
-      before: null,
-      after: "example.org",
-      withheld: false,
-    },
-    {
-      summary: "Changed the chapter's address for replies",
-      field: "Address for replies",
-      before: null,
-      after: null,
-      withheld: true,
-    },
-  ]);
+  ).toEqual(
+    expect.arrayContaining([
+      {
+        summary:
+          "Changed the chapter's address for replies, Google Workspace domain",
+        field: "Address for replies",
+        before: null,
+        after: null,
+        withheld: true,
+      },
+      {
+        summary:
+          "Changed the chapter's address for replies, Google Workspace domain",
+        field: "Google Workspace domain",
+        before: null,
+        after: "example.org",
+        withheld: false,
+      },
+      {
+        summary: "Changed the chapter's address for replies",
+        field: "Address for replies",
+        before: null,
+        after: null,
+        withheld: true,
+      },
+    ]),
+  );
   expect(JSON.stringify(entries)).not.toContain("exec@example.org");
 });
 

@@ -59,8 +59,9 @@ export default async function SetupPage() {
       {finished && (
         <Flash variant="success" className="mb-4">
           <strong className="block font-semibold">Setup is finished.</strong>
-          {/* The words for an unknown finisher are a placeholder, not yet worded by the designer. */}
-          {finished.by ? `${finished.by} finished it on` : "It was finished on"}{" "}
+          {finished.by
+            ? `${finished.by} finished it on`
+            : "It was finished on"}{" "}
           {formatChapterTime(finished.at, settings.timeZone, "EEE, MMM d")}.
           Starting permissions were given then.
           {startsLater && ` ${startsLine("They", startsLater)}`}

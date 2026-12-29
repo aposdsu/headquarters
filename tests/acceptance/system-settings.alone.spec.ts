@@ -447,7 +447,9 @@ test("Confirm the system admin sees that no advisor email is set, saves one, and
       await page.goto(ALERTS);
       await expect(advisorEmail(page)).toHaveValue("");
       await expect(advisorBox(page)).toContainText("Optional");
-      await expect(advisorBox(page)).toContainText(/No advisor email is set/);
+      await expect(advisorBox(page)).toContainText(
+        "For the chapter's advisor, who doesn't need an account here.",
+      );
       await proven(page, testInfo, "advisor-none");
 
       await advisorEmail(page).fill(address);
@@ -455,9 +457,6 @@ test("Confirm the system admin sees that no advisor email is set, saves one, and
       await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
       await page.goto(ALERTS);
       await expect(advisorEmail(page)).toHaveValue(address);
-      await expect(advisorBox(page)).not.toContainText(
-        /No advisor email is set/,
-      );
       await proven(page, testInfo, "advisor-saved");
       await openAlert(page, "Database hours");
       await expect(page.getByRole("main")).toContainText(address);
@@ -468,7 +467,9 @@ test("Confirm the system admin sees that no advisor email is set, saves one, and
       await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
       await page.goto(ALERTS);
       await expect(advisorEmail(page)).toHaveValue("");
-      await expect(advisorBox(page)).toContainText(/No advisor email is set/);
+      await expect(advisorBox(page)).toContainText(
+        "For the chapter's advisor, who doesn't need an account here.",
+      );
       await openAlert(page, "Database hours");
       await expect(box(page, /advisor/i)).toBeVisible();
       await expect(page.getByRole("main")).toContainText(

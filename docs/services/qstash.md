@@ -136,6 +136,10 @@ None directly. A message only makes us do work we'd already saved. What a repeat
 
 **Don't use `QSTASH_DEV=true` or `devMode`** with it. They make Upstash's library download and start a program by itself, and ignore the address, token and keys we give it [Q4].
 
+## Read for Services
+
+Services' QStash page reads `GET /v2/logs?count=15` (what QStash did lately; it keeps 3 days on the free plan) and `GET /v2/dlq` (messages it couldn't deliver), with `QSTASH_TOKEN`: QStash has no read-only token. Neither sends a message, so neither counts against the 1,000 a day. Asked when the page opens, on coming back after more than a minute and on Refresh, never within 30 seconds of the last answer. Without the token, the page says the app has no key yet.
+
 ## Sources
 
 Read on 2026-12-23. None of these pages shows when it was updated.

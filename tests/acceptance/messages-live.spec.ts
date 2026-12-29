@@ -2113,6 +2113,54 @@ async function messageOptions(page: Page, words: string) {
   );
 }
 
+test("Confirm sending a report with no answer from the app says to check the connection", async ({
+  browser,
+}, testInfo) => {
+  const [alice, bob] = [await liveMember(), await liveMember()];
+  const chat = await liveChat(alice, bob);
+  const words = `Offline report ${randomUUID().slice(0, 8)}`;
+  try {
+    const b = await browserFor(browser, testInfo, bob);
+    await openChat(b.page, chat.id, alice.name);
+    const a = await browserFor(browser, testInfo, alice);
+    await openChat(a.page, chat.id, bob.name);
+    await send(a.page, bob.name, words);
+    await expect(said(b.page, words)).toBeVisible();
+
+    await messageOptions(b.page, words);
+    await click(b.page.getByRole("menuitem", { name: "Report", exact: true }));
+    const report = b.page.getByRole("dialog");
+    await expect(report).toHaveAccessibleName("Report this message?");
+    await click(
+      report.getByRole("radio", {
+        name: "Harassment or bullying",
+        exact: true,
+      }),
+    );
+    await b.page.route("**/*", (route) => {
+      const request = route.request();
+      return request.headers()["next-action"] &&
+        request.postData()?.includes(chat.id)
+        ? route.abort("failed")
+        : route.fallback();
+    });
+    await click(
+      report.getByRole("button", { name: "Send report", exact: true }),
+    );
+    await expect(
+      b.page
+        .getByText(
+          "Couldn't send the report. Check your connection and try again.",
+          { exact: true },
+        )
+        .first(),
+    ).toBeVisible();
+    await expect(report).toHaveAccessibleName("Report this message?");
+  } finally {
+    await sql("delete from message_reports where chat_id = $1", [chat.id]);
+  }
+});
+
 test("Confirm a reported message reaches an officer with its words, and removing it shows it removed in both members' open chats", async ({
   browser,
   context,

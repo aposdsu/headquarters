@@ -15,7 +15,7 @@
 // are the ones members read; where the screens give no exact accessible name
 // the helpers say so):
 // - the form's two optional sections are one button each, named "Show a banner"
-//   and "Show a pop-up when members open HQ", with aria-expanded;
+//   and "Show a pop-up when members open the app", with aria-expanded;
 // - the banner's fields are "Banner text", a radio group "Tone" (Urgent,
 //   Warning, Notice) and, named after the date and time pickers' own
 //   pattern ("Start date", "Start time"), "Show from date", "Show from time",
@@ -326,7 +326,7 @@ export const sectionRow = (page: Page, section: Section) =>
     name:
       section === "banner"
         ? /^Show a banner/
-        : /^Show a pop-up when members open HQ/,
+        : /^Show a pop-up when members open the app/,
   });
 
 /** Opens the section if it's collapsed. */

@@ -35,7 +35,10 @@ export type Moment =
   | "report-fails"
   | "search-limit"
   | "search-failed"
-  | "search-slow";
+  | "search-slow"
+  | "change-too-fast"
+  | "change-day-limit"
+  | "links-day-limit";
 
 export type Staged = Connection & {
   /** Lets go of everything that was waiting for an answer. */
@@ -44,6 +47,16 @@ export type Staged = Connection & {
 
 /** When the service's day starts again: midnight UTC. */
 const nextDay = () => now().setUTCHours(24, 0, 0, 0);
+
+/** Reactions, edits and deletes refused for a limit, at the moments that say so. */
+function changeLimit(
+  moment: Moment | null,
+  type: Command["type"],
+): "too-fast" | "day-limit" | null {
+  if (type !== "react" && type !== "edit" && type !== "delete") return null;
+  if (moment === "change-too-fast") return "too-fast";
+  return moment === "change-day-limit" ? "day-limit" : null;
+}
 
 export function stage(
   standIn: StandIn,
@@ -137,6 +150,27 @@ export function stage(
         const until = moment === "too-fast" ? undefined : nextDay();
         setTimeout(() =>
           tell({ type: "refused", requestId, why: moment, until }),
+        );
+        return "sent";
+      }
+      const limited = changeLimit(moment, command.type);
+      if (limited) {
+        const { requestId } = command;
+        const until = limited === "too-fast" ? undefined : nextDay();
+        setTimeout(() =>
+          tell({ type: "refused", requestId, why: limited, until }),
+        );
+        return "sent";
+      }
+      if (moment === "links-day-limit" && command.type === "read-link") {
+        const { requestId } = command;
+        setTimeout(() =>
+          tell({
+            type: "refused",
+            requestId,
+            why: "links-day-limit",
+            until: nextDay(),
+          }),
         );
         return "sent";
       }

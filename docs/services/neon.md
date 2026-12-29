@@ -89,6 +89,10 @@ Asking again is always safe: it only reads.
 
 Answer 200, 429, 500, something broken, and nothing at all. Give a month with the hours or the 5 GB nearly used. For the database itself: refuse with `53000`, be asleep, close a connection in the middle, and be full.
 
+## Read for Services
+
+Services' Neon page reads the project's details (above, now also `synthetic_storage_size` for storage) and `GET /projects/{project_id}/operations?limit=5`, the newest operations, such as the database waking and sleeping. Both with `NEON_API_KEY`, which can also change the project: Neon offers no read-only key. Asked when the page opens, on coming back after more than a minute and on Refresh, never within 30 seconds of the last answer. Neon allows 700 requests a minute.
+
 ## Sources
 
 Read on 2026-12-23.

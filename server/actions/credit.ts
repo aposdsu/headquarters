@@ -109,10 +109,9 @@ export const addCredit = defineAction({
     if (!memberName) throw new NotFound("That member");
     await holdMembership(tx, [input.memberId]);
     if ((await deletedAmong(tx, [input.memberId])).size) {
-      // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput(
         "memberId",
-        `${memberName}'s account was deleted, so credit can't be added for them.`,
+        `${memberName}'s account was deleted, so credit can't be added.`,
       );
     }
 

@@ -82,11 +82,10 @@ const matches = (s: BoardSwitch, words: string) => {
   );
 };
 
-// Placeholder copy, following the design's wording for pages that need JavaScript.
 const NO_JAVASCRIPT = (
   <NeedsJavaScriptNote>
     Feature switches need JavaScript. Turn it on in your browser to change who
-    sees them.
+    has them.
   </NeedsJavaScriptNote>
 );
 
@@ -106,6 +105,7 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
   const [failed, setFailed] = useState<{
     label: string | null;
     count: number;
+    answered: boolean;
   } | null>(null);
   const [ticks, setTicks] = useState<Ticks>({});
   const [terms, setTerms] = useState(board.terms);
@@ -246,6 +246,7 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
       setFailed({
         label: stopped ? byName.get(stopped)!.label : null,
         count: list.length,
+        answered: result !== null,
       });
       return;
     }
@@ -673,7 +674,14 @@ function Row({
             aria-hidden
             className="absolute inset-y-0 left-0 w-[3px] bg-attention-fg"
           />
-          <span className="sr-only">{unsavedWords(s, draft)}</span>
+          <span className="sr-only">
+            {unsavedWords(
+              s,
+              draft,
+              s.state === "some" ? s.reach : undefined,
+              reach,
+            )}
+          </span>
         </>
       )}
       <span className="flex min-h-11 items-center lg:min-h-12">

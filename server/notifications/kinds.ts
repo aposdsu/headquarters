@@ -31,9 +31,7 @@ type Row = {
   /** What happened, as a notification's `kind` says it. */
   happenings: readonly string[];
   /**
-   * In "You won't get emails about … anymore." Placeholder copy except
-   * "meeting minutes", "new messages" and "reported messages", not yet worded
-   * by the designer.
+   * In "You won't get emails about … anymore."
    */
   about: string;
   /** The row shows only while this feature is on. */
@@ -235,7 +233,6 @@ const ROWS = [
     push: false,
     email: false,
     happenings: ["blog-post-published"],
-    // Placeholder copy, not yet worded by the designer.
     about: "new blog posts",
     feature: "blog",
   },
@@ -246,7 +243,6 @@ const ROWS = [
     push: true,
     email: true,
     happenings: ["own-blog-post-published", "own-blog-post-sent-back"],
-    // Placeholder copy, not yet worded by the designer.
     about: "your blog posts being published or sent back",
     feature: "blog",
   },
@@ -332,7 +328,6 @@ const ROWS = [
     push: true,
     email: false,
     happenings: ["blog-post-to-approve"],
-    // Placeholder copy, not yet worded by the designer.
     about: "blog posts waiting for your approval",
     feature: "blog",
     permission: "publish-blog-posts",
@@ -377,7 +372,6 @@ const ROWS = [
     push: true,
     email: false,
     happenings: ["event-to-approve"],
-    // Placeholder copy, not yet worded by the designer.
     about: "closed events waiting for your approval",
     feature: "events",
     // Also shown to anyone who organises an event.
@@ -392,7 +386,7 @@ const ROWS = [
     push: true,
     email: true,
     happenings: ["term-review-due", "term-started-unreviewed", "no-next-term"],
-    about: "new terms that need you",
+    about: "terms that need setting up",
     feature: "start-a-term",
     permission: "change-chapter-settings",
   },

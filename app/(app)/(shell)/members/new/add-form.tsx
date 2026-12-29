@@ -15,9 +15,6 @@ import { useOnLeave } from "@/lib/use-on-leave";
 import { add } from "../actions";
 import { FormButtons } from "../form-buttons";
 
-// Placeholder copy throughout this form (hints, messages, the toast), not yet
-// worded by the designer.
-
 type Fields = {
   firstName: string;
   lastName: string;
@@ -30,7 +27,7 @@ function check(f: Fields): Errors {
   const errors: Errors = {};
   if (!f.firstName.trim()) errors.firstName = "Enter their first name.";
   if (!f.lastName.trim()) errors.lastName = "Enter their last name.";
-  if (!f.accountTypeId) errors.accountTypeId = "Choose their status.";
+  if (!f.accountTypeId) errors.accountTypeId = "Choose a status.";
   return errors;
 }
 
@@ -97,7 +94,7 @@ function OpenAddMemberForm({
             onClick: () => router.push(`/members/manage/${id}`),
           })
         ) {
-          toast.success("Member added.");
+          toast.success(`Added ${result.data.name}.`);
         }
         leaving.saved(EMPTY);
         // Gone back to, it's empty, with a new id, for the next member.
@@ -136,8 +133,8 @@ function OpenAddMemberForm({
   return (
     <form onSubmit={save} noValidate className="pb-17.25 lg:pb-0">
       {leaving.question}
-      {/* Placeholder copy. Saving needs JavaScript, so say so instead of
-          letting the button do nothing. */}
+      {/* Saving needs JavaScript, so say so instead of letting the button
+          do nothing. */}
       <noscript>
         <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
           Adding a member needs JavaScript. Turn it on in your browser to add

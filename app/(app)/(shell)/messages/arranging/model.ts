@@ -2,6 +2,7 @@ import { toast } from "sonner";
 import { withUndo } from "@/components/ui/undo";
 import { LIMITS, type ChatView } from "@/lib/messages/shapes";
 import { now } from "@/server/clock";
+import { limitSays } from "../changing/limits";
 import type { MessagesModel, Asked } from "../model";
 import type { Tools } from "../part";
 import { untilTime } from "../words";
@@ -31,7 +32,7 @@ async function ask(model: MessagesModel, command: Arrange): Promise<boolean> {
   toast.error(
     answer?.type === "refused" && answer.why === "pinned-chats-full"
       ? `You can pin up to ${LIMITS.pinnedChats}. Unpin one first.`
-      : DIDNT_SAVE,
+      : (limitSays(answer, model.timeZone) ?? DIDNT_SAVE),
   );
   return false;
 }

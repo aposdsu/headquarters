@@ -265,6 +265,8 @@ const COLUMNS: Record<string, string> = {
   "outbox.payload":
     "Work for them goes, and their address and id come out of the rest.",
   "scheduled_job.payload": "Work for them goes.",
+  "service_readings.reading":
+    "Counts and statuses read from the services. Never a member's.",
   "google_connections.email": google,
   "google_connections.connected_by": did,
 };

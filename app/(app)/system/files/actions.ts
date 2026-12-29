@@ -29,6 +29,6 @@ export async function deleteFiles(input: {
 export async function saveRowsPerPage(rows: unknown) {
   const db = getDb();
   const visit = await systemAdminVisit(await headers(), db);
-  if (visit.status !== "ready") return false;
+  if (visit.status !== "ready" || !visit.id) return false;
   return saveSystemAdminPreference(db, visit.id, "stored-files-rows", rows);
 }
