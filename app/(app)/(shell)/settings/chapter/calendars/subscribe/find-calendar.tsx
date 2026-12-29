@@ -43,7 +43,7 @@ function OpenFindCalendar({
   const [finding, setFinding] = useState(false);
   const [found, setFound] = useState<Found | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
-  const unseen = error?.startsWith("HQ can't see");
+  const unseen = error?.startsWith("The app can't see");
   const unreached = error === UNREACHED;
   const fieldError = unseen || unreached ? undefined : error;
 
