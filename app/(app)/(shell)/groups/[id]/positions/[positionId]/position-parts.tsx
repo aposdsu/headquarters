@@ -14,6 +14,7 @@ import {
 } from "@/components/member-picker";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { RefusalFlash, refusalOf } from "@/components/refusal";
+import type { ActionResult } from "@/server/actions/define";
 import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
@@ -518,7 +519,7 @@ export function DeletePosition({
     const couldnt = "Couldn't delete the position.";
     const failed = `${couldnt} Try again.`;
     try {
-      const result = await within15s(
+      const result = await within15s<ActionResult<{ id: string }>>(
         held
           ? disableOnePosition({ positionId: position.id, holderIds })
           : removePosition({ positionId: position.id }),
