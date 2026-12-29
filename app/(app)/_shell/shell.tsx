@@ -820,11 +820,7 @@ function AccountGroup({
         </Link>
         {/* The system admin's own account is a page of their Settings. */}
         {systemAdmin && (
-          <Link
-            href="/system/account"
-            className={item}
-            onClick={onClose}
-          >
+          <Link href="/system/account" className={item} onClick={onClose}>
             <User aria-hidden className={icon} />
             Your account
           </Link>

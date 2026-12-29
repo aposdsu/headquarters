@@ -61,11 +61,17 @@ it("sends a link to the new address and a notice to the old, and changes the ema
   const answer = await requestOwnEmailChange(t.db, "me", {
     email: " New@Example.test ",
   });
-  expect(answer).toMatchObject({ ok: true, data: { email: "new@example.test" } });
+  expect(answer).toMatchObject({
+    ok: true,
+    data: { email: "new@example.test" },
+  });
   const sent = await queued();
   const link = sent.find((row) => row.kind === "system-admin-link-email");
   const notice = sent.find((row) => row.kind === "system-admin-sign-in-email");
-  expect(link?.payload).toMatchObject({ to: "new@example.test", what: "email" });
+  expect(link?.payload).toMatchObject({
+    to: "new@example.test",
+    what: "email",
+  });
   expect(notice?.payload).toMatchObject({
     to: "me@example.test",
     news: "email-change",
