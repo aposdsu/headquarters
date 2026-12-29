@@ -400,6 +400,11 @@ test("Confirm nobody can edit Registered on Edit profile, and neither the APOonl
   const t = tag();
   const me = await makeMember({ lastName: `Apo${t}`, signIn: true });
   const roster = await makeOfficer(`ApoKeeper${t}`);
+  const apoId = `apo-id-${t}`;
+  await getDb().$client.query(
+    "update members set apoonline_id = $2 where id = $1",
+    [me.id, apoId],
+  );
   await getDb().$client.query(
     `insert into profile_answers (member_id, field_id, value)
      select $1, id, case key when 'registered-on-apoonline' then '2019-08-27' else '2011-11-30' end
@@ -416,7 +421,14 @@ test("Confirm nobody can edit Registered on Edit profile, and neither the APOonl
     for (const path of [editPath(me.id), profilePath(me.id)]) {
       await page.goto(path);
       await expect(main(page).getByRole("heading").first()).toBeVisible();
-      expect(await bodyText(page), path).not.toMatch(/APOonline|\b2011\b/);
+      // The hint on a field only an import fills names the import, and is
+      // the one place the source is named.
+      const text = (await bodyText(page)).replaceAll(
+        "Filled in by the APOonline import.",
+        "",
+      );
+      expect(text, path).not.toMatch(/APOonline|\b2011\b/);
+      expect(text, path).not.toContain(apoId);
     }
   }
   // The officer's view of the profile still has the day they registered.

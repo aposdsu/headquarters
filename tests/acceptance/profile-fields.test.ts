@@ -582,7 +582,7 @@ describe("Managing the chapter's fields", () => {
       whoEdits: "only-officers",
     });
 
-    const tail = async () => (await w.list()).slice(15).map((f) => f.name);
+    const tail = async () => (await w.list()).slice(14).map((f) => f.name);
     expect(await tail()).toEqual(["Alpha", "Beta two"]);
     const moved = await w.audited(() =>
       w.fieldActions.moveProfileField(w.db, w.adminActor, {
@@ -596,7 +596,7 @@ describe("Managing the chapter's fields", () => {
       id: b.id,
       direction: "up",
     });
-    expect((await w.list()).slice(0, 15).every((f) => f.builtIn)).toBe(true);
+    expect((await w.list()).slice(0, 14).every((f) => f.builtIn)).toBe(true);
     expect(await tail()).toEqual(["Beta two", "Alpha"]);
     await w.fieldActions.moveProfileField(w.db, w.adminActor, {
       id: a.id,

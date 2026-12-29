@@ -1538,8 +1538,10 @@ test("Confirm going Back to a member's edit page after saving a new position sho
 
 // --- Column widths ----------------------------------------------------------
 
-// The starting widths below are the design's, padding included. At the desktop
-// width the columns are wider than their box, so nothing is shared out.
+// The starting widths below are the design's, padding included. Room left over
+// in the box is shared out until the officer resizes a column, so a test that
+// expects a starting width gives columns that are wider than their box: the
+// starting set is at the desktop width, and WIDE_COLUMNS is too.
 const NAME_WIDTH = 222;
 const STATUS_WIDTH = 188;
 const PNM_WIDTH = 110;
@@ -1560,6 +1562,16 @@ const giveColumns = (officerId: string, columns: string[]) =>
      on conflict (member_id) do update set columns = excluded.columns`,
     [officerId, JSON.stringify(columns)],
   );
+
+/** Email first, so it's on screen, with enough after it to leave no room. */
+const WIDE_COLUMNS = [
+  "email",
+  "status",
+  "position",
+  "pnm-class",
+  "phone",
+  "last-signed-in",
+];
 
 const RESIZE_ONLY = "Phones don't resize columns.";
 
@@ -1677,7 +1689,7 @@ test("Confirm double-clicking an edge, the edge's Wider, Narrower and Fit menu, 
   const officer = await officerWith("manage-the-roster");
   const email = `a-rather-long-address-that-does-not-fit-${t}@example.test`;
   await makeMember({ lastName: `Fit${t}`, email });
-  await giveColumns(officer.id, ["email", "status"]);
+  await giveColumns(officer.id, WIDE_COLUMNS);
   await signInAndOpen(page, officer, t);
   const column = header(page, "Email");
   await near(column, EMAIL_WIDTH);
@@ -2234,6 +2246,13 @@ test("Confirm a locked cell says why when it's selected", async ({
     "edit-member-details",
     "force-a-password-reset",
   );
+  // The table is narrowed to this test's tag, which the officer's own row
+  // needs in its name too.
+  officer.lastName = `Self${t}`;
+  await query("update members set last_name = $2 where id = $1", [
+    officer.id,
+    officer.lastName,
+  ]);
   const joined = await makeMember({ lastName: `Joined${t}`, signIn: true });
   const waiting = await makeMember({ lastName: `Waiting${t}` });
   await whileChangingPermissions([joined.id, waiting.id], async () => {
@@ -2620,8 +2639,13 @@ test("Confirm an officer who had the APOonline sign-in column just loses it, kee
   const { lastThere } = await imported(t);
   await giveColumns(officer.id, ["email", "status"]);
   await signInAndOpen(page, officer, t);
+  // So few columns share the box's spare room, so they're measured, not
+  // assumed to be at their starting widths.
+  const email = await widthOf(header(page, "Email"));
+  const status = await widthOf(header(page, "Status"));
   const saved = nextSave(page);
   await dragEdge(page, "Status", 60);
+  await near(header(page, "Status"), status + 60);
   await saved;
   await giveColumns(officer.id, ["email", lastThere, "status"]);
   await openTable(page, t);
@@ -2629,7 +2653,8 @@ test("Confirm an officer who had the APOonline sign-in column just loses it, kee
   expect(
     (await headers(page)).filter((h) => known.includes(h) || /APO/.test(h)),
   ).toEqual(known);
-  await near(header(page, "Status"), STATUS_WIDTH + 60);
+  await near(header(page, "Email"), email);
+  await near(header(page, "Status"), status + 60);
 });
 
 test("Confirm a saved filter on the APOonline sign-in date matches nobody and says Removed field until that row is taken off", async ({
