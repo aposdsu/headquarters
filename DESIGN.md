@@ -6907,7 +6907,7 @@ The family tree's Tree view (see Screens designed so far › Family tree). Laid 
 | Favicon | 16 | Chapter color | Letter 11px, 700, or the logo fitted in 86% | 3px |
 
 - **With the chapter's uploaded logo:** it replaces the letter mark everywhere, the in-app mark included (on the sign-in, invitation and reading pages, the next time HQ is updated). HQ never has a chapter's logo in its code.
-  - The chapter color is behind the logo in every full-color icon and in the in-app mark, as behind the letter. The logo is a transparent PNG, so the color shows around it.
+  - The chapter color is behind the logo in every full-color icon and in the in-app mark, as behind the letter. The logo is a transparent PNG, so the color shows around it. A logo drawn in the chapter color itself would disappear into it: the chapter picks a logo and color that contrast, which the previews show before saving.
   - The logo keeps its proportions, centred in the square sizes in the table. It's never stretched or recolored.
   - The monochrome icon is the logo's shape (its transparent background cut away), in white. A logo with no transparent background can't be cut out, so the monochrome icon falls back to the letter.
   - A detailed logo blurs at 16px to 32px. HQ uses the chapter's file as it is; a simpler logo reads better small.

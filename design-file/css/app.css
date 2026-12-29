@@ -2167,7 +2167,6 @@
 
 /* ---------- Search and the sidebar's top row (DESIGN.md › The shell › Desktop; Components › Search) ---------- */
 .app-ui .sb-home { flex: 1; }
-.app-ui .sb-home .appname { min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* a long name is cut short; the buttons never move */
 .app-ui .sb-tools { display: flex; gap: 4px; flex: none; }
 .app-ui .ibtn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--fg-muted); cursor: pointer; transition: background-color 80ms; }
 .app-ui .ibtn:hover, .app-ui .ibtn.is-hover, .app-ui .ibtn.cur { background: var(--control-hover); }
