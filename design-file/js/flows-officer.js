@@ -138,11 +138,11 @@
         { label: 'A form waiting for approval', from: 'wd', act: 'Opens Ryan Cooper’s waiting row', steps: [
           st('submission', { waiver: true }, 'Ryan Cooper’s waiver', 'His answers and the signed waiver.', 'Taps <b>Approve</b>', 'Approve', D),
           st('submission', { waiver: true, approved: true, toast: T('Approved. Ryan Cooper’s files were deleted.') }, 'Approved', 'Files go after approval, when the form says so. Only Reopen… is left.', null, null, D)] },
-        { label: 'Nothing waiting', from: 'wd', act: 'Taps <b>Waiting for approval</b>', steps: [st('task-members', { tab: 'waiting', none: true }, 'Nothing waiting', '“Nothing is waiting for approval.”', null, null, D)] },
+        { label: 'Nothing waiting', from: 'wd', act: 'Taps <b>Waiting for approval</b>', steps: [st('task-members', { tab: 'waiting', none: true }, 'Nothing waiting', '“None waiting for approval.”', null, null, D)] },
         { label: 'Changing who it’s for', steps: [
           st('task', { officer: true }, 'The task', null, 'Taps <b>Edit task</b>', 'Edit task', D),
           st('task-edit', {}, 'Edit the task', null, 'Changes who it’s for, taps <b>Save changes</b>', 'Save changes', W({ id: 'te', full: true })),
-          st('task-edit', { overlay: 'audience' }, 'Save who it’s for?', '12 members get it and 3 lose it.', 'Taps <b>Save changes</b>', null, W({ next: 'Saved' }))] },
+          st('task-edit', { overlay: 'audience' }, 'Save the audience?', '12 members get it and 3 lose it.', 'Taps <b>Save changes</b>', null, W({ next: 'Saved' }))] },
         { label: 'Deleting it', from: 'te', act: 'Taps <b>Delete task…</b>', steps: [
           st('task-edit', { overlay: 'delete' }, 'Delete task?', 'The record of who did it goes too.', 'Taps <b>Delete task</b>', null, W({ next: 'Deleted' }))] }
       ] },
@@ -152,11 +152,11 @@
       intro: 'Reports is the chapter’s report card for one term: where everyone stands on each requirement, who’s behind, each member’s progress, and the profiles that need fixing. Fixing a detail happens in Membership.',
       lanes: [
         { label: 'From the report card to one member', steps: [
-          st('reports', {}, 'Overview', 'Each requirement split by members on pace and behind; the term, events, money and profiles on the right.', 'Taps <b>See all 84 in Member progress</b>', 'See all 84 in Member progress', W({ id: 'rc', full: true })),
-          st('reports', { tab: 'progress', show: 'behind' }, 'Member progress: Behind on something', 'Every requirement as a column, most behind first. Copy emails or phones for all of them.', 'Taps <b>Service</b> to sort', 'Service', W({ hitN: 2 })),
+          st('reports', {}, 'Overview', 'Each requirement split by members on pace and behind; the term, events, money and profiles on the right.', 'Taps <b>See all</b>', 'See all', W({ id: 'rc', full: true })),
+          st('reports', { tab: 'progress', show: 'behind' }, 'Member progress: Behind', 'Every requirement as a column, most behind first. Copy emails or phones for all of them.', 'Taps <b>Service</b> to sort', 'Service', W({ hitN: 2 })),
           st('reports', { tab: 'progress', show: 'behind', sort: 'Service' }, 'Sorted by Service', 'Least done first.', 'Opens a member', null, D),
           st('profile', { id: 'nw' }, 'Their profile', 'Their progress on every requirement.', null, null, D)] },
-        { label: 'Profiles to fix', from: 'rc', act: 'Taps <b>See who</b> in Profiles', steps: [
+        { label: 'Profiles to fix', from: 'rc', act: 'Taps <b>View members</b> in Profiles', steps: [
           st('reports', { tab: 'profiles' }, 'Profiles', 'Who’s missing which fields, and whose email bounces.', 'Taps <b>Fix in Membership</b>', 'Fix in Membership', W({ next: 'Membership, filtered to them' }))] },
         { label: 'An officer without money or member-details permissions', steps: [st('reports', { limited: true }, 'Overview', 'No Money or Profiles boxes, no Profiles tab, no Download CSV.', null, null, D)] },
         { label: 'A new chapter', steps: [st('reports', { none: true }, 'Nothing set up', 'No requirements yet; the figures read 0.', null, null, D)] }
@@ -175,7 +175,7 @@
         { label: 'A line chart: another saved report, Chapter meetings by week', steps: [
           st('report', { view: 'line' }, 'Line chart', 'By week or month.', 'Taps a week', null, D),
           st('report', { view: 'line', tip: 1 }, 'One week', 'The tooltip repeats what the table has.', null, null, D)] },
-        { label: 'Nothing matches', from: 'rp', act: 'Adds a filter', steps: [st('report', { empty: true }, 'Nothing matches', '“Nothing matches these filters.”', 'Taps <b>Clear filters</b>', 'Clear filters', W({ next: 'Every row again' }))] }
+        { label: 'Nothing matches', from: 'rp', act: 'Adds a filter', steps: [st('report', { empty: true }, 'Nothing matches', '“No results.”', 'Taps <b>Clear filters</b>', 'Clear filters', W({ next: 'Every row again' }))] }
       ] },
 
     /* ---------- Membership, stages and graduating ---------- */
@@ -231,7 +231,7 @@
         { label: 'Restoring', steps: [
           st('members', { tab: 'removed' }, 'Removed tab', 'Everyone removed, newest first.', 'Taps <b>Restore…</b> on Omar Haddad', 'Restore', D),
           st('members', { tab: 'removed', overlay: 'restore' }, 'Restore Omar Haddad?', 'Old positions, sign-ups, tasks and shared Google calendars don’t come back.', 'Taps <b>Restore</b>', null, W({ next: '“Restored. Omar Haddad can sign in again.”' }))] },
-        { label: 'No one removed', steps: [st('members', { tab: 'removed', empty: true }, 'Empty', '“No one has been removed.”', null, null, D)] }
+        { label: 'No one removed', steps: [st('members', { tab: 'removed', empty: true }, 'Empty', '“No removed members.”', null, null, D)] }
       ] },
     { page: 'Officer work', id: 'off-delete', title: 'Deleting an account', who: ['Officer with “delete an account”'], ref: 'Members and access › Delete account; The last admin',
       intro: 'It can’t be undone, so the name has to be typed first. The name stays on past events, credit and payments. The chapter’s only admin gets the same refusal as removing.',

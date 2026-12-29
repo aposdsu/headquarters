@@ -112,8 +112,8 @@
       var mine = e[1] === 'Secretary' && st.editor;
       return U.row({ lead: mem ? U.av(e[1], 32) : U.av(null, 32, { icon: KIND_IC[e[0]] }), title: esc(name) + (e[3] ? ' ' + U.lbl('', 'Made it') : ''), meta: esc(e[2]),
         right: U.btn('', { v: 'icon', icon: 'x', aria: 'Remove ' + name, size: bsz(ctx), act: mine ? 'rs:' + R + ':overlay:removeme' : 'rsm:' + R + ':removed=' + idx + '|toast=' }), cls: 'cl-ed' });
-    }).join('') || U.emptyRow('Nobody is listed. Only people with Edit all calendars can edit its events.');
-    var all = '<div class="row cl-ed cl-all">' + U.av(null, 32, { icon: 'shield' }) + '<div class="row-main"><div class="row-title">Everyone with Edit all calendars</div><div class="row-meta">They edit every calendar without being listed. The executive board, to start.</div></div></div>';
+    }).join('') || U.emptyRow('No editors. Only people with Edit all calendars can edit its events.');
+    var all = '<div class="row cl-ed cl-all">' + U.av(null, 32, { icon: 'shield' }) + '<div class="row-main"><div class="row-title">Everyone with Edit all calendars</div><div class="row-meta">Can edit every calendar.</div></div></div>';
     var lead = '<div class="t-small muted cl-edlead">Editors can create, change, cancel and delete every event on ' + esc(calName) + ', and share edit access with others.</div>';
     var addAct = 'rs:' + R + ':overlay:add';
     return '<div class="cl-edits">' + U.box({ title: 'Edit access', counter: list.length, aside: isP(ctx) ? '' : U.btn('Add editors', { size: 'sm', icon: 'plus', act: addAct }), body: lead + rows + all +
@@ -135,7 +135,7 @@
       return U.chosen({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: p[0] }), name: p[1], meta: p[2] });
     }).join('') + '</div>' : '';
     var body = '<div class="field"><div class="f-label"><span>Editors</span></div>' + U.input({ icon: 'search', ph: 'Search positions, groups, roles and members', state: picked ? '' : 'focus' }) +
-      '<div class="f-hint" style="margin-top:8px">Mostly positions, so edit access follows whoever holds the job each term.</div>' + results + chosenList + '</div>';
+      '<div class="f-hint" style="margin-top:8px">Choose positions, so access follows the holder each term.</div>' + results + chosenList + '</div>';
     var go = U.btn(picked ? 'Add 2 editors' : 'Add editors', { v: 'primary', size: bsz(ctx), disabled: !picked, act: 'rsm:' + R + ':overlay=|toast=2 editors added.' });
     var cancel = U.btn('Cancel', { size: bsz(ctx), act: close });
     return isP(ctx) ? SCR.sheet(ctx, { title: 'Add editors', body: body, foot: go + cancel, stack: true }) : SCR.dialog(ctx, { title: 'Add editors', body: body, foot: cancel + go });
