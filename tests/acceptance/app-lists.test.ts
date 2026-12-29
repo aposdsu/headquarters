@@ -99,8 +99,8 @@ const NO_SETTINGS = { order: [], hidden: [], links: [] };
 // JSON drops undefined fields, as the saved lists did.
 const plain = (x: unknown) => JSON.parse(JSON.stringify(x));
 // Pages added since the lists moved are pinned by their own tests. System and
-// Feature switches left the members' and admins' menu: DESIGN.md gives them to
-// the system admin's own menu (SYSTEM_MENU), so they are left out of the
+// Feature switches left the members' and admins' menu: they belong to the
+// system admin's own menu (SYSTEM_MENU), so they are left out of the
 // comparison with the old menu.
 const ADDED_PAGES = ["/messages", "/message-reports"];
 const MOVED_TO_SYSTEM_MENU = ["/system", "/system/feature-switches"];
