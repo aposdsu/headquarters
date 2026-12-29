@@ -1,7 +1,6 @@
 // Acceptance tests for who leads a group, server side. A group can be led by one
 // position on the executive board, and whoever holds it is part of the group
-// without holding a position in it. The screens are in
-// groups-and-positions.spec.ts.
+// without holding a position in it.
 //
 // The interface these tests build to, beyond what's there already:
 //   server/actions/groups.ts
@@ -801,6 +800,13 @@ describe("only someone who can change permissions changes who else can, through 
     });
     await t.db.delete(admins);
     const ann = { memberId: w.ann };
+    // Nobody holds it, so leading from it would leave no one to change them.
+    const vacant = await one(
+      t.db
+        .insert(positions)
+        .values({ groupId: w.board, name: "VP Alumni" })
+        .returning(),
+    );
 
     const attempts = {
       "clear the leader": () =>
@@ -811,7 +817,7 @@ describe("only someone who can change permissions changes who else can, through 
       "change the leader": () =>
         updateGroup(t.db, ann, {
           groupId: w.service,
-          ledByPositionId: w.vpFellowship,
+          ledByPositionId: vacant.id,
         }),
       "come off the leading position": () =>
         removeHolder(t.db, ann, {
