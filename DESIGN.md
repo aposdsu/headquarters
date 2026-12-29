@@ -4898,7 +4898,7 @@ HQ uses lucide icons for these, never Google's product icons. A link to a file e
 1. **To start:** the file upload field for one file, with the hint "PDFs, images, and Word, Excel and PowerPoint files, up to 50 MB." Choosing a file starts its upload at once.
 2. **Uploading:** in the field's place, the file as a row: the preview square with the kind's icon, the name, and the kind and size in small `fg-muted` ("PDF · 2.4 MB"). Under it, 16px down, a progress bar (the meter from Components, `accent-emphasis`, 8px) and "Uploading… 45%" in small `fg-muted`; done, a `success-fg` `check` icon and "Uploaded to the chapter's Drive". Then:
    - the field "Name in APO App", filled with the file's name without its extension, with the hint "Only changes the name in APO App." (in Drive it keeps the name it had on the device);
-   - in small `fg-muted`: "The app keeps it in HQ shared files, in the chapter's Drive, where anyone with the link can open it. Every member gets a notification.";
+   - in small `fg-muted`: "The app keeps it in the chapter's Drive, where anyone with the link can open it. Every member gets a notification.";
    - green "Add file", disabled until the upload finishes ("Adding…" while it saves), and default "Cancel". Cancel stops the upload and HQ deletes the half-made file.
 3. **Added:** the dialog closes, the toast says "Added Spring formal flyer. Members will be notified.", and the file is at the top of the list. "Added by" is the officer who uploaded it.
    - Members are told a little later, in one notice for files added close together: "**Priya Raman** added **10 files** to shared files" (one file: its name), email subject "10 files were added to shared files" ("Spring formal flyer was added to shared files").

@@ -455,7 +455,7 @@
             : '<div class="pbar meter cm-upbar" role="progressbar" aria-label="Uploading ' + esc(file[1]) + '" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + pct + '%"></i></div><div class="t-small muted tnum" aria-live="polite">Uploading… ' + pct + '%</div>';
           body += '<div class="af-side">' + fileR + '<div style="margin-top:16px">' + status + '</div>' +
             (o.ev ? '' : '<div style="margin-top:16px">' + U.field({ label: 'Name in APO App', hint: 'Only changes the name in APO App.', inp: { value: 'Spring formal flyer' } }) + '</div>' +
-              '<p class="t-small muted" style="margin-top:16px">The app keeps it in HQ shared files, in the chapter’s Drive, where anyone with the link can open it. Every member gets a notification.</p>') + '</div>';
+              '<p class="t-small muted" style="margin-top:16px">The app keeps it in the chapter’s Drive, where anyone with the link can open it. Every member gets a notification.</p>') + '</div>';
           primary = fbtn(ctx, 'Add file', { v: 'primary', act: 'af:add:' + r, disabled: !done, loading: u === 'adding', loadingText: 'Adding…' });
           busy = u === 'adding';
         }
@@ -863,7 +863,7 @@
         : '<div class="pbar meter cm-upbar" role="progressbar" aria-label="Uploading Spring_formal_flyer.pdf" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + pct + '%"></i></div><div class="t-small muted tnum" aria-live="polite">Uploading… ' + pct + '%</div>';
       body = fileR + '<div style="margin-top:16px">' + status + '</div>' +
         (ver ? '<p class="t-small muted" style="margin-top:16px">This replaces the file members see now. The old version stays in the file’s history in Google Drive for 30 days.</p>' : '<div style="margin-top:16px">' + U.field({ label: 'Name in APO App', hint: 'Only changes the name in APO App.', inp: { value: 'Spring formal flyer' } }) + '</div>' +
-          '<p class="t-small muted" style="margin-top:16px">The app keeps it in HQ shared files, in the chapter’s Drive, where anyone with the link can open it. Every member gets a notification.</p>');
+          '<p class="t-small muted" style="margin-top:16px">The app keeps it in the chapter’s Drive, where anyone with the link can open it. Every member gets a notification.</p>');
       var addAct = ver ? 'seq:rs:files:up:adding~600~rsm:files:overlay=|up=|pct=|ver=false|uploaded=' + (st.uploaded === true ? 'true' : 'earlier') + '|newver=true|toast=Updated. The link stays the same.'
         : 'seq:rs:files:up:adding~600~rsm:files:overlay=|up=|pct=|uploaded=true|toast=Added Spring formal flyer. Members will be notified.';
       var primary = fbtn(ctx, ver ? 'Update file' : 'Add file', { v: 'primary', act: addAct, disabled: !done, loading: u === 'adding', loadingText: ver ? 'Updating…' : 'Adding…' });
