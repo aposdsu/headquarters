@@ -5061,7 +5061,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **"Waiting for approval" tab** (publishers): one box of rows, oldest first, so nobody waits longest: the author's 32px avatar, the title, meta "Jordan Lee · submitted Sun, Mar 14" (or "Changes to a published post · Jordan Lee · Mon, Mar 15"), opening the post page with the approval actions. Empty: "Nothing is waiting for approval." as a muted row.
 
 **Writing a post** (`/blog/new`, `/blog/{id}/edit`; the form page pattern, 640px)
-- **Title:** "New post" or "Edit post". Under it, the small `fg-muted` save line: "Draft · Saved a moment ago" (then "Saved 2 minutes ago"), "Saving…" while it saves, or "Couldn't save. HQ keeps trying." in `danger-fg` with its icon. A new post's line reads "Draft" until its first save. Drafts save by themselves 2 seconds after the last change and when the member leaves the page, so there's no "Leave without saving?".
+- **Title:** "New post" or "Edit post". Under it, the small `fg-muted` save line: "Draft · Saved a moment ago" (then "Saved 2 minutes ago"), "Saving…" while it saves, or "Couldn't save. Trying again." in `danger-fg` with its icon (when the app has said no, and trying again won't help: "Couldn't save. Reload the page, then try again."). A new post's line reads "Draft" until its first save. Drafts save by themselves 2 seconds after the last change and when the member leaves the page, so there's no "Leave without saving?".
 - **Sent back:** an attention flash above the fields: "**Diego Flores** sent this back on Mon, Mar 15: "Add who drove and the total hours."", second line "Make your changes and submit it again." It stays until the post is submitted again.
 - **Fields,** in this order:
   - **"Title":** a text field. Error: "Give the post a title."
@@ -5069,7 +5069,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
   - **"Cover description"** (only with a cover): a text field, hint "For members who use a screen reader.", which becomes its alt text. Error: "Describe the cover for members who use a screen reader."
   - **"Categories":** a checkbox dropdown: a select button reading the chosen ones ("Recap, Service") or "Choose categories" in `fg-muted`, opening a popover (a sheet on phones, "Categories") with a checkbox per category in the chapter's order. Hint: "Choose one or two." With two ticked, the rest are disabled, and a small `fg-muted` line at the list's foot says "You can choose two." Error: "Choose at least one category." With no categories in the chapter, the field is left out.
   - **"Post":** the Rich-text editor, placeholder "Tell the chapter what happened.", with link preview cards and images. Error: "Write the post."
-  - **"Visibility":** a select with descriptions: "Members only" (to start; "Only members, signed in to HQ.") and "Public" ("Members, and anyone on the chapter website.").
+  - **"Visibility":** a select with descriptions: "Members only" (to start; "Only members who are signed in.") and "Public" ("Members, and anyone on the chapter website.").
 - **Buttons** (the form's footer on desktop; the sticky action bar on phones and tablets):
   - **With Publish blog posts:** green "Publish" ("Publishing…") and default "Save draft". Editing a published post: green "Publish changes" and "Save draft".
   - **Without it:** green "Submit for approval" ("Submitting…") and default "Save draft". Editing a published post: green "Submit changes for approval". The published version stays up, unchanged, until a publisher approves the changes.
@@ -5088,7 +5088,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **One reading column,** 720px at most, on the page's left edge: the cover at the column's full width, 16:9, 6px radius with a 1px inner `border-muted` outline (no cover, no space); 16px, the category labels (links, as on the cards); 12px, the title in page title type; 12px, the byline: the author's 32px avatar, their name (a link to their author page) in 600, and under it "Fri, Mar 12, 2027 · 4 min read" in small `fg-muted`, with the "Members only" or "Public" label on the right of the byline (phones: in the category label line instead); 24px, the post in the Rich-text editor's styles, link preview cards and images as readers see them.
 - **For the author and publishers:** "Edit" (default, `pencil`) and a "…" icon button (`aria-label` "More for this post") 16px under the byline, 8px apart, 32px on desktop and 40px on phones and tablets. The menu: "Unpublish…", a divider, "Delete…" in `danger-fg`. The author of a published post without Publish blog posts gets "Edit" (changes go for approval) and "Delete…" only.
 - **Unpublish:** the confirmation pattern with a green button (nothing is lost): "Unpublish Beach cleanup recap?", "It goes back to Jordan Lee's drafts. Members stop seeing it, and it leaves the chapter website." (members only: without the last part), green "Unpublish". Toast "Unpublished. It's in Jordan Lee's drafts."
-- **Delete:** "Delete Beach cleanup recap?", "It's gone for good, from HQ and the chapter website.", red "Delete post". Back to the Blog with the toast "Deleted."
+- **Delete:** "Delete Beach cleanup recap?", "It's gone for good, and it leaves the chapter website." (members only: "It's gone for good."), red "Delete post". Back to the Blog with the toast "Deleted."
 - **Not found:** "This post doesn't exist or was deleted." with "Back to Blog". **Loading:** a skeleton block for the cover, bars for the title and byline, then five text bars. **Failed:** Page failed to load.
 
 **Chapter settings › Blog** (`/settings/chapter/blog`, for people with Publish blog posts; the Chapter settings frame)
@@ -5110,7 +5110,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **Featured post:** publishers pin one post to the top of the feed ("Feature at the top" in the post's "…"; "Stop featuring" to undo; featuring another replaces it). It shows first on the Feed tab only with no search or filters and Newest order: an accent "Featured" label (with `pin`) first in its label line, and its cover on top at the card's full width at every size (16:9 on phones; 280px tall, cropped, on tablet and desktop). Toast: "Featured at the top of the Blog."
 - **Categories and tags:** besides one or two categories, a post has free tags: the "Tags" field in the editor (optional, after Categories), a text field where Enter or a comma turns the words into a chip (the Filter chip's shape, with its x), up to 8 tags of up to 24 characters each, lower case, suggesting tags already used as the member types. On the post page they're a line of default labels after the post ("#beach", "#mission-bay"), each a link that filters the Blog by it (a "Tag **beach**" chip).
   - **Keyboard focus in the Tags field:** removing a tag with the keyboard moves focus to the text field. A tap or click doesn't, so a phone's keyboard never opens by itself. At 8 tags the text field turns read-only, not disabled: it keeps focus and takes no more text, and Backspace still removes the last tag.
-- **Excerpt:** an optional "Excerpt" textarea in the editor, after the post, hint "Leave it empty and HQ uses the post's first 30 words." Cards, Search results and the feed files use it.
+- **Excerpt:** an optional "Excerpt" textarea in the editor, after the post, hint "Leave it empty and the post's first 30 words are used." Cards, Search results and the feed files use it.
 - **Images in the post** come from the Rich-text editor's Image button. A file that isn't an image is refused as soon as it's chosen, with the editor's error toast. Its steps are the editor's own (Rich-text editor › Image). The caption shows under the image in small `fg-muted`, 8px below; the description is its alt text.
 - **Views:** a post counts each member who opens it once. The author and publishers see "212 views" in the post page's byline line and on Your drafts' published rows; other members never see the count. "Most read" sorts by it.
 - **Former members** (Kingsley, 2026-12-17: when a member's account is deleted, their blog posts and comments stay, shown as "Former member"):
@@ -5135,6 +5135,22 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **Previous and Next:** at the end of the post, two boxes side by side (stacked on phones), "Previous post" and "Next post" in small `fg-muted` with the title in item title type, each one link, by publishing date among the posts the member can read.
 - **Related posts:** under them, a box "Related posts" with up to 3 rows: a 72 × 40 cover (or none), the title and "Mar 4 · 6 min read". Posts sharing a category or tag, newest first; none, no box.
 - **States:** the author page, comments and related posts each load with skeleton rows and fail with their own box's "Couldn't load…" and "Try again", so the post still reads.
+
+- **Wording of the placeholders** (2026-12-28; Wording of messages). Every "Couldn't {action}. Try again." below also has its no-answer form, "Couldn't {action}. Check your connection and try again.", and a failure names its action, never "it" or "that":
+  - **Liking:** "Couldn't like the post." or "Couldn't like the comment." to like, "Couldn't remove your like." to unlike (either one). Copy link: "Couldn't copy the link."
+  - **Comments:** "Couldn't post the comment.", "Couldn't post the reply.", "Couldn't delete the comment." The reply box is labelled "Reply to {name}", its button "Reply".
+  - **The post's "…" menu:** each action by name: "Couldn't feature the post.", "Couldn't stop featuring the post.", "Couldn't turn comments off.", "Couldn't turn comments on.", "Couldn't unpublish the post.", "Couldn't delete the post." Never "Couldn't do that."
+  - **Approving:** "Couldn't publish the post.", "Couldn't send the post back." Published: "Published. {name} was notified." (or "Published. {name} and members were notified." the first time).
+  - **The editor:** a published post's changes: "Changes published." Publishing: "Published. Members were notified." or "Published." Failing: "Couldn't publish the post." (publishers), "Couldn't schedule the post." (scheduling) or "Couldn't submit the post." Also "Couldn't delete the draft.", "Couldn't restore the version.", "Couldn't add the image." (any image, the cover included; with "Try again", or "Check your connection and try again" when there's no answer, like the rest). The cover's file row shows the file's name, or "Cover", with "16:9". Version history failing to load: "Couldn't load the versions." with "Try again".
+  - **Tags:** the suggestions list is named "Tags used before" (for a screen reader).
+  - **"For the chapter website" image:** "Its own image" with "Used in place of the cover"; "The cover" with "Uses the cover until you replace it"; "No image yet" with "Add a cover, or choose an image here."
+  - **A filter chip whose category or author is gone** reads "Removed".
+  - **The blog's list failing to load:** "Couldn't load the posts. Check your connection and try again.", with the "Try again" button (the list no longer says "HQ couldn't load this page.").
+  - **An image deleted since it was added:** "The image was deleted. Add it again."
+  - **The post page:** "Couldn't load the other posts." with "Try again". The Previous and Next links are a navigation named "More posts".
+  - **The image in the post:** the popover's "Add image" button, and when the description is empty "Describe the image for members who use a screen reader."
+  - **Checks on the server:** the cover or sharing image removed meanwhile: "The image was deleted. Add it again.", the editor's own words, under that image's field; the address is taken: "Another post has this address. Enter a different one." (under the Address field); a time off the quarter hour: "Choose a time on the quarter hour, like 2:15 PM."; a time gone: "Choose a time that hasn't passed."; a send-back with no note: "Write a note so {author's first name} knows what to change."
+  - **The activity log** names a post that isn't public yet "A blog draft", so a title nobody has published never shows there.
 
 **The public feed, for engineers.** When a post is published, changed or unpublished, HQ rebuilds two static files: the RSS feed and the JSON list of every public post (id, title, excerpt, sanitised body with image alt text and captions, cover image and its alt text, categories, tags, the author's preferred name ("Former member" for a deleted account), date, edited date, read time, link, and the slug, meta description and social image). Likes, comments and views are members only: they never touch the files, and changing them never rebuilds them. They're served from cache or storage, so a visit never queries the database. The chapter website does its own search, filters and sorting over the JSON list. Public posts' images need a public address (the tech lead decides how). Neither file holds members-only posts, drafts or anything else. HQ draws no public pages.
 
@@ -6631,10 +6647,12 @@ The small messages a form, a button or a list needs, worded one way everywhere, 
 |---|---|
 | Manage announcements, a row's menu | Couldn't pin the announcement. Try again. (or "unpin", "post", "delete") |
 | Announcement form | Couldn't post the announcement. Try again. (or "schedule", or "save" when editing) A banner with no text: Enter the banner text. |
-| Writing a blog post | Couldn't publish the post. Try again. (or "schedule") Changes to a published one: Changes published. Its address is taken: Another post has this address. Enter a different one. |
+| Writing a blog post | Couldn't publish the post. Try again. (or "Couldn't schedule the post. Try again.") Changes to a published one: Changes published. Its address is taken: Another post has this address. Enter a different one. |
 | A blog post's website preview with no cover | No image yet, then "Add a cover, or choose an image here." |
 | Choose from Google Drive, when it doesn't open | Couldn't open Google Drive. Try again. |
 | A blog post's menu | Couldn't feature the post. Try again. (or "stop featuring", "pin", "unpublish", "delete") |
+| A blog list that didn't load | Couldn't load the posts. Check your connection and try again. With a "Try again" button. |
+| A blog image deleted since it was added | The image was deleted. Add it again. |
 | Change sign-in email (officer) | Couldn't send the link. Try again. For its cancel: Couldn't cancel the change. Try again. |
 | Mark email as working | Couldn't mark the email as working. Try again. |
 | Settings › Account, the waiting email change | Couldn't send the link again. Try again. / Couldn't cancel the change. Try again. |
@@ -6663,7 +6681,7 @@ The small messages a form, a button or a list needs, worded one way everywhere, 
 | A guest's answer | Couldn't save {name}'s answer. Try again. |
 | Shared files | Couldn't rename {name}. Try again. / Couldn't move {name}. Try again. / Couldn't remove {name}. Try again. |
 | Record payment, Add fee | Couldn't record the payment. Try again. / Couldn't add the fee. Try again. / Couldn't save the fee. Try again. |
-| Like, on a blog post or comment | Couldn't save your like. Try again. |
+| Like, on a blog post or comment | Couldn't like the post. Try again. / Couldn't like the comment. Try again. / Couldn't remove your like. Try again. |
 | Family tree and a family's form | Couldn't save the change. Someone may have changed the tree since you opened it. Reload the page and try again. |
 | Two-step sign-in's ten minutes ran out | Your sign-in timed out. Sign in again, then enter your code. (After 5 wrong codes in one step: Too many wrong codes. Sign in again, then enter your code.) |
 | Removing or restoring a member | Couldn't remove {name}. Try again. / Couldn't restore {name}. Try again. |
