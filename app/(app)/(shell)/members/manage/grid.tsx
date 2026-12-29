@@ -398,13 +398,13 @@ function Cell({
           {s.noEmail ? "No email" : more ? several[0] : s.shown || "—"}
         </span>
         {more > 0 && (
-          // The cell's name already holds every value.
+          // Drawn by CSS: the cell's name already holds every value, and what
+          // a label shows has to be part of its name.
           <span
             aria-hidden
-            className="shrink-0 rounded-full border border-border-default px-1.5 text-xs leading-4.5 text-fg-muted"
-          >
-            +{more}
-          </span>
+            data-label={`+${more}`}
+            className="shrink-0 rounded-full border border-border-default px-1.5 text-xs leading-4.5 text-fg-muted after:content-[attr(data-label)]"
+          />
         )}
       </span>
       {s.changed && (
