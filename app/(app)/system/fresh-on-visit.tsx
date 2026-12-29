@@ -1,5 +1,6 @@
 "use client";
 
+import { now } from "@/server/clock";
 import { RotateCcw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
@@ -54,7 +55,7 @@ export async function askService(
   } catch {
     return {
       slug: service,
-      at: new Date().toISOString(),
+      at: now().toISOString(),
       reading: { kind: "no-answer" },
     };
   }
