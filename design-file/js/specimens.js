@@ -96,11 +96,15 @@ window.SPEC = (function () {
       cell('A requirement set to 0 (the member’s account type overrides it): Met, nothing done, credit anyway, a percentage', U.box({ title: 'Progress', body: [D.progressZero.none, D.progressZero.credit, D.progressZero.pct].map(U.progRow).join('') }), 440)]);
   };
 
+  // Each meter's description, as the System page shows it (System page › Under each meter's name).
+  var WHAT = { 'Database hours': 'How long the database has been awake this month. It wakes whenever someone uses the app. At 100 hours the app stops for everyone until the 1st.', 'Data transfer': 'What the database has sent out this month. At 5 GB the app stops for everyone until the 1st.' };
+  var described = function (mt) { return Object.assign({ what: WHAT[mt.name] }, mt); };
   C.meter = function (ctx) {
     var m = D.meters[0].items, h = D.meters[1].items;
     return grid([cell('Within the limit; running out early', U.box({ title: 'Database', aside: 'Neon free plan', body: U.meterRow(m[1]) + U.meterRow(m[0]) }), 440),
       cell('Couldn’t read', U.box({ title: 'Hosting', aside: 'Vercel Hobby plan', body: U.meterRow(h[1]) }), 440),
-      cell('Loading: each meter reads on its own', U.box({ title: 'Database', aside: 'Neon free plan', body: U.meterRow(m[0], true) + U.meterRow(m[1]) }), 440)]);
+      cell('Loading: each meter reads on its own', U.box({ title: 'Database', aside: 'Neon free plan', body: U.meterRow(m[0], true) + U.meterRow(m[1]) }), 440),
+      cell('With a description: 4px under the name, the bar 10px under it; it shows while loading too', U.box({ title: 'Limits', body: U.meterRow(described(m[0])) + U.meterRow(described(m[1]), true) }), 440)]);
   };
 
   C.facts = function (ctx) {
@@ -184,7 +188,7 @@ window.SPEC = (function () {
     var tf = function (cap, o, err) { return cell(cap, U.field({ label: 'Email', inp: o, err: err }), 300); };
     return sub('Text field') + grid([tf('Placeholder', { ph: 'name@example.com' }), tf('Filled', { value: 'alex.kim@example.edu' }), tf('Focus', { value: 'alex.kim@example.edu', state: 'focus' }), tf('Error', { value: 'alex.kim@', state: 'error' }, 'Enter an email address, like name@example.com.'), tf('Disabled', { value: 'alex.kim@example.edu', state: 'disabled' })]) +
       sub('Labels, hints, search, select, textarea, date') + grid([
-        cell('Optional and hint', U.field({ label: 'Preferred first name', opt: true, hint: 'Shown everywhere in the app.', inp: { value: 'Alex' } }), 300),
+        cell('Optional and hint', U.field({ label: 'Preferred first name', opt: true, hint: 'Shown everywhere in APO App.', inp: { value: 'Alex' } }), 300),
         cell('Search, empty and with text', U.input({ icon: 'search', ph: 'Search members' }) + '<div style="height:8px"></div>' + U.input({ icon: 'search', value: 'Priya', clear: true }), 300),
         cell('Select', U.field({ label: 'Account type', inp: { value: 'Active', select: true } }), 300),
         cell('Textarea (3 lines, grows to 12)', U.field({ label: 'About', input: '<div class="ta">We’ll meet at the north lot at 1:45 PM.</div>' }), 300),
@@ -208,8 +212,8 @@ window.SPEC = (function () {
     var field = d ? '<div class="drop">' + I('upload', 24) + '<div class="lead">Drag files here or <a href="#">choose files</a></div><div class="t-small">Flyers and photos (PNG or JPG), or PDFs up to 10 MB.</div></div>' : '<div class="f-hint">Flyers and photos (PNG or JPG), or PDFs up to 10 MB.</div>' + U.btn('Choose files', { icon: 'upload', full: ctx.size === 'phone', size: 'lg' });
     var over = '<div class="drop over">' + I('upload', 24) + '<div class="lead">Drop to upload</div></div>';
     var files = U.box({ body: U.fileRow({ name: 'Flyer.png', meta: 'PNG · 820 KB', icon: 'image', saved: true }) + U.fileRow({ name: 'Sign-in sheet.pdf', meta: 'PDF · 1.4 MB', icon: 'file-text', saved: true }) + U.fileRow({ name: 'Group photo.jpg', uploading: '1.2 of 3.4 MB', pct: 35, icon: 'image' }) });
-    var errs = U.box({ body: U.fileRow({ name: 'Notes.docx', bad: 'HQ can’t use this kind of file. Choose a PNG, JPG or PDF.' }) + U.fileRow({ name: 'Car wash.mp4', bad: 'HQ can’t use videos. Choose a PNG, JPG or PDF.' }) + U.fileRow({ name: 'Slideshow.pdf', bad: 'This file is over 10 MB. Choose a smaller one.' }) + U.fileRow({ name: 'Poster.png', bad: '<span>Couldn’t upload.<span style="display:block;margin-top:8px">' + U.btn('Try again', { size: 'sm' }) + '</span></span>' }) });
-    var errsImg = U.box({ body: U.fileRow({ name: 'Flyer.pdf', bad: 'HQ can’t use this kind of file. Choose a PNG or JPG.' }) + U.fileRow({ name: 'Car wash.mp4', bad: 'HQ can’t use videos. Choose a PNG or JPG.' }) });
+    var errs = U.box({ body: U.fileRow({ name: 'Notes.docx', bad: 'The app can’t use this kind of file. Choose a PNG, JPG or PDF.' }) + U.fileRow({ name: 'Car wash.mp4', bad: 'The app can’t use videos. Choose a PNG, JPG or PDF.' }) + U.fileRow({ name: 'Slideshow.pdf', bad: 'This file is over 10 MB. Choose a smaller one.' }) + U.fileRow({ name: 'Poster.png', bad: '<span>Couldn’t upload.<span style="display:block;margin-top:8px">' + U.btn('Try again', { size: 'sm' }) + '</span></span>' }) });
+    var errsImg = U.box({ body: U.fileRow({ name: 'Flyer.pdf', bad: 'The app can’t use this kind of file. Choose a PNG or JPG.' }) + U.fileRow({ name: 'Car wash.mp4', bad: 'The app can’t use videos. Choose a PNG or JPG.' }) });
     var one = U.box({ body: U.fileRow({ name: 'apoonline-members.csv', meta: 'CSV · 48 KB', icon: 'file-spreadsheet', one: true }) });
     return grid([cell(d ? 'Desktop drop area' : ctx.size === 'tablet' ? 'Tablet: the button at its natural width' : 'Phone: a full-width button', '<div class="f-label">Files</div>' + field, 400), d ? cell('A file dragged over it', over, 400) : '', cell('Uploaded, uploading', files, 420), cell('Errors', errs, 420), cell('Errors where only images fit', errsImg, 420), cell('One file only: Replace beside Remove', one, 420),
       cell('While anything uploads', U.btn('Uploading…', { v: 'primary', disabled: true }), 200)]);

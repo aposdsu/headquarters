@@ -308,12 +308,12 @@ describe("Finding a calendar", () => {
     expect(await w.db.select().from(w.s.calendars)).toEqual([]);
   });
 
-  it("Confirm a calendar already in the app is refused by its name in HQ", async () => {
+  it("Confirm a calendar already added is refused by its name in HQ", async () => {
     const w = await world();
     await w.added();
     const r = await w.find(GAMMA);
     expect(r.fieldErrors?.idOrLink).toEqual([
-      "Gamma Omicron is already in the app.",
+      "Gamma Omicron is already added.",
     ]);
   });
 

@@ -716,7 +716,7 @@ export const setCalendarEditors = defineAction({
     if (calendar.subscribedGoogleId) {
       throw new InvalidInput(
         "editors",
-        "Its events come from Google, so nobody edits them in the app.",
+        "Its events come from Google, so nobody edits them here.",
       );
     }
     const chosenRows = byEditor(input.editors);
@@ -833,7 +833,7 @@ async function checkNotInHq(db: Database, googleId: string) {
       ),
     );
   if (taken) {
-    throw new InvalidInput("idOrLink", `${taken.name} is already in the app.`);
+    throw new InvalidInput("idOrLink", `${taken.name} is already added.`);
   }
 }
 

@@ -865,7 +865,7 @@ test("Confirm Edit profile starts with a Name section after the photo: first, mi
     y = at.y;
   }
   await expect(
-    page.getByText("Shown everywhere in the app.", { exact: true }),
+    page.getByText("Shown everywhere in APO App.", { exact: true }),
   ).toBeVisible();
   await expect(boxes.first).toHaveValue("Pat");
   await expect(boxes.middle).toHaveValue("");

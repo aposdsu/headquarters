@@ -563,7 +563,7 @@ test("Confirm Rename… and Move to… start afresh each time they open, with no
 
   // A rename that was refused and given up, then another file's.
   const rename = page.getByRole("dialog", { name: "Rename file" });
-  const field = rename.getByRole("textbox", { name: "Name in the app" });
+  const field = rename.getByRole("textbox", { name: "Name in APO App" });
   const save = rename.getByRole("button", { name: "Save", exact: true });
   const refusal = rename.getByText("Give the file a name.");
   await fromMenu(page, agenda.name, `Rename${ELLIPSIS}`);

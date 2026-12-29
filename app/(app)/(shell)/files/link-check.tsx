@@ -361,7 +361,7 @@ const FAILURES: Record<string, [string, string]> = {
   ],
   "not-shared": [
     "Only people given access can open it.",
-    "HQ can turn on link sharing for you, or you can do it in Google Drive.",
+    "The app can turn on link sharing for you, or you can do it in Google Drive.",
   ],
   "not-found": [
     "That page doesn't exist.",

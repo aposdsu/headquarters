@@ -384,7 +384,7 @@ test("Confirm a position holder can choose the minutes with Google's picker and 
   ]);
   await shot(page, testInfo, "minutes-not-shared");
   await click(dialog.getByRole("button", { name: "Turn on link sharing" }));
-  await expect(dialog.getByText("Turned on by HQ.")).toBeVisible();
+  await expect(dialog.getByText("Turned on by the app.")).toBeVisible();
   await click(
     dialog.getByRole("button", { name: "Link minutes", exact: true }),
   );

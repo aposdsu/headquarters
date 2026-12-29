@@ -291,7 +291,7 @@ test("Confirm a calendar whose only choice was deleted shows nothing chosen, and
   }
 });
 
-test("Confirm the delete dialog of a calendar only some people can see says the same people see each event in HQ and people outside the chapter still see none", async ({
+test("Confirm the delete dialog of a calendar only some people can see says the same people see each event in APO App and people outside the chapter still see none", async ({
   context,
   page,
 }, testInfo) => {
@@ -304,7 +304,7 @@ test("Confirm the delete dialog of a calendar only some people can see says the 
     await click(page.getByRole("button", { name: "Delete calendar…" }));
     await expect(
       dialog(page).getByText(
-        "The same people can see each event in HQ, and people outside the chapter still can't see any of them.",
+        "The same people can see each event in APO App, and people outside the chapter still can't see any of them.",
         { exact: true },
       ),
     ).toBeVisible();
@@ -370,11 +370,11 @@ async function openToEveryone(page: Page, id: string, name?: string) {
 
 for (const { what, onlySome, hidden, sentences } of [
   {
-    what: "how many of its events only some people can see in HQ and how many stay hidden",
+    what: "how many of its events only some people can see in APO App and how many stay hidden",
     onlySome: 3,
     hidden: 2,
     sentences: [
-      "That includes 3 events only some people can see in HQ.",
+      "That includes 3 events only some people can see in APO App.",
       "2 events that came from another calendar only some people can see stay hidden from them.",
     ],
   },
@@ -383,7 +383,7 @@ for (const { what, onlySome, hidden, sentences } of [
     onlySome: 1,
     hidden: 1,
     sentences: [
-      "That includes 1 event only some people can see in HQ.",
+      "That includes 1 event only some people can see in APO App.",
       "1 event that came from another calendar only some people can see stays hidden from them.",
     ],
   },
@@ -454,7 +454,7 @@ test("Confirm opening a calendar whose events changed while the question was ope
     await signIn(context, SEEDED.admin);
     await openToEveryone(page, c.id, `Renamed ${t}`);
     await expect(dialog(page)).toContainText(
-      "That includes 1 event only some people can see in HQ.",
+      "That includes 1 event only some people can see in APO App.",
     );
     await expect(dialog(page)).not.toContainText(UNASKED);
     await eventsOn(c, `later ${t}`, 1, 0);
@@ -463,7 +463,7 @@ test("Confirm opening a calendar whose events changed while the question was ope
     await click(save);
     await expectChangedNotice(page, [
       BECOMES_PUBLIC,
-      "That includes 2 events only some people can see in HQ.",
+      "That includes 2 events only some people can see in APO App.",
     ]);
     expect(await c.name()).toBe(`Choices ${t}`);
     expect(await c.groupIds()).toEqual([c.groups[0]!.id]);

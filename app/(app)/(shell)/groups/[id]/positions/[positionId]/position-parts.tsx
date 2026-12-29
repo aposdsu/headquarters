@@ -1,5 +1,6 @@
 "use client";
 
+import { useShell } from "@/app/(app)/_shell/nav";
 import Link from "next/link";
 import { Mail, Pencil, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -587,6 +588,7 @@ export function PositionAccount({
   canSetDomain: boolean;
   editable: boolean;
 }) {
+  const { appName } = useShell();
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [value, setValue] = useState(email ?? "");
@@ -774,7 +776,7 @@ export function PositionAccount({
       >
         <DialogContent
           title="Remove the position account?"
-          description={`The ${positionName} stops using ${email} in the app. The Google account itself isn't touched, and you can add it again.`}
+          description={`The ${positionName} stops using ${email} in ${appName}. The Google account itself isn't touched, and you can add it again.`}
           footer={
             <>
               <DialogClose asChild>
