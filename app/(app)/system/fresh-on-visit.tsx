@@ -54,7 +54,7 @@ export async function askService(
   } catch {
     return {
       slug: service,
-      at: new Date(performance.timeOrigin + performance.now()).toISOString(),
+      at: new Date().toISOString(),
       reading: { kind: "no-answer" },
     };
   }
