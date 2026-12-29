@@ -474,6 +474,36 @@ test("Confirm renaming a saved report with no answer from the app says to check 
   await page.unroute("**/*");
 });
 
+test("Confirm saving a new report with no answer from the app says to check the connection", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const viewer = await officer(`Offline${t}`, "view-reports");
+  await signIn(context, viewer.email);
+  await page.goto(NEW);
+  await pickSetting(page, "Report on", "Members");
+  await click(page.getByRole("button", { name: "Save", exact: true }));
+  const dialog = page.getByRole("dialog", { name: "Save report" });
+  await dialog.getByRole("textbox", { name: "Name" }).fill(`Offline ${t}`);
+  await page.route("**/*", (route) =>
+    route.request().method() === "POST" ? route.abort() : route.fallback(),
+  );
+  await click(dialog.getByRole("button", { name: "Save report" }));
+  await expect(
+    page
+      .getByText(
+        "Couldn't save the report. Check your connection and try again.",
+        {
+          exact: true,
+        },
+      )
+      .first(),
+  ).toBeVisible();
+  await expect(page).toHaveURL(NEW);
+  await page.unroute("**/*");
+});
+
 test("Confirm an admin can delete someone else's shared report and never sees their private one", async ({
   context,
   page,

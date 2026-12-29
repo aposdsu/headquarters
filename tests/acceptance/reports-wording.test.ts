@@ -1,6 +1,6 @@
-// The words of Reports and notifications that the 2026-12-28 wording pass set
-// (DESIGN.md, Wording of messages). Vitest + PGlite. The screens are in
-// reports.spec.ts, reports.alone.spec.ts and notifications-unsubscribe.spec.ts.
+// The exact words the Reports pages and the unsubscribe page use. Vitest +
+// PGlite. The screens are in reports.spec.ts, reports.alone.spec.ts and
+// notifications-unsubscribe.spec.ts.
 //
 //   The Reports pages with no term yet say, by who can add one (Change chapter
 //   settings): "Add a term first, in Settings › Terms." to them, and "There's
