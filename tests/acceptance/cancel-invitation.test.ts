@@ -597,6 +597,27 @@ describe("The app's own marks", () => {
     expect(result.ok, JSON.stringify(result)).toBe(true);
     await expectGone(w, who.memberId);
   });
+
+  it("Confirm being left out of a group email doesn't stop cancelling", async () => {
+    const { w } = await pglite();
+    const who = await w.invite();
+    const email = await w.insert(w.s.groupEmails, {
+      id: randomUUID(),
+      subject: "Meeting",
+      body: "<p>Tonight</p>",
+      recipientCount: 1,
+      skippedBounced: 1,
+    });
+    await w.insert(w.s.groupEmailSkipped, {
+      groupEmailId: email.id,
+      memberId: who.memberId,
+      reason: "bounces",
+    });
+
+    const result = await w.cancel(who.invitationId);
+    expect(result.ok, JSON.stringify(result)).toBe(true);
+    await expectGone(w, who.memberId);
+  });
 });
 
 describe("Who may cancel", () => {
@@ -639,6 +660,56 @@ describe("Who may cancel", () => {
 
     expect((await w.cancel(who.invitationId, w.admin)).ok).toBe(true);
     await expectGone(w, who.memberId);
+  });
+
+  it("Confirm only someone who can change permissions can cancel the invitation of someone a system admin invited as an admin", async () => {
+    const { w } = await pglite();
+    const { inviteAdminAsSystemAdmin } = await load(
+      "@root/server/actions/admins.ts",
+    );
+    const memberId = randomUUID();
+    const invited = await inviteAdminAsSystemAdmin(w.db, {
+      id: memberId,
+      firstName: "Liam",
+      lastName: "Patel",
+      email: EMAIL,
+    });
+    expect(invited.ok, JSON.stringify(invited)).toBe(true);
+    const { id: invitationId } = await w.invitationOf(memberId);
+    const before = await kept(w, []);
+
+    const refused = await w.cancel(invitationId);
+    expect(refused, JSON.stringify(refused)).toMatchObject({
+      ok: false,
+      error: "invalid-input",
+    });
+    expect(Object.values(refused.fieldErrors).flat()).toEqual([
+      "Only someone who can change permissions can cancel Liam's invitation, because Liam will be able to change them. Ask an admin to do it.",
+    ]);
+    expect(await kept(w, [])).toEqual(before);
+
+    expect((await w.cancel(invitationId, w.admin)).ok).toBe(true);
+    await expectGone(w, memberId);
+  });
+
+  it("Confirm a page left open can't give a role to someone whose invitation was cancelled", async () => {
+    const { w } = await pglite();
+    const { grantRole } = await load("@root/server/actions/roles.ts");
+    const role = await w.insert(w.s.roles, { name: "Helper" });
+    await w.insert(w.s.rolePermissions, {
+      roleId: role.id,
+      permission: PERMISSION,
+    });
+    const who = await w.invite();
+    expect((await w.cancel(who.invitationId)).ok).toBe(true);
+
+    expect(
+      await grantRole(w.db, w.as(w.admin), {
+        roleId: role.id,
+        termId: w.term.id,
+        memberId: who.memberId,
+      }),
+    ).toMatchObject({ ok: false, error: "not-found" });
   });
 });
 

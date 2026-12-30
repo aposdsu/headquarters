@@ -24,7 +24,12 @@ const rowMenu = (page: Page, name: string) =>
     .getByRole("button", { name: `More for ${name}`, exact: true });
 
 /** Files to move, and a folder holding enough folders to fill a tall dialog. */
-async function setUp(page: Page, size: typeof PHONE, as?: string) {
+async function setUp(
+  page: Page,
+  size: typeof PHONE,
+  as?: string,
+  otherName = "Budget",
+) {
   await page.setViewportSize(size);
   const mark = tag();
   const officer = await makeOfficer(`Toastdialog${mark}`);
@@ -43,7 +48,7 @@ async function setUp(page: Page, size: typeof PHONE, as?: string) {
   const file = (name: string) =>
     seedFile({ name: `${name} ${mark}`, addedBy: officer.id });
   const moved = await file("Agenda");
-  const other = await file("Budget");
+  const other = await file(otherName);
   await page.goto("/files/manage");
   return { folder, moved, other };
 }
@@ -117,12 +122,13 @@ async function under(shown: Locator, controls: Locator) {
   return covered;
 }
 
-/** No button of the dialog is under the toast, and Cancel can be pressed. */
+/** The toast is off the dialog and its buttons, and Cancel can be pressed. */
 async function expectClear(shown: Locator, dialog: Locator) {
   await atRest(shown, dialog);
   const covered = await under(shown, dialog.getByRole("button"));
   await expect(shown, "the toast is still up").toBeVisible();
   expect(covered, "buttons under the toast").toEqual([]);
+  expect(await under(shown, dialog), "the toast over the dialog").toEqual([]);
   await dialog
     .getByRole("button", { name: "Cancel", exact: true })
     .click({ timeout: 2_000 });
@@ -165,6 +171,25 @@ for (const [device, size, fills] of [
     await expectClear(shown, dialog);
   });
 }
+
+// Its middle is half the screen down, where a sheet of the same height would
+// start at the bottom. A name this long makes the dialog that tall.
+test("Confirm on a tablet a toast still showing does not overlap a dialog taller than half the screen", async ({
+  page,
+}, testInfo) => {
+  const long = "Budget for the spring retreat ".repeat(32).trim();
+  const { folder, moved, other } = await setUp(page, TABLET, undefined, long);
+  const shown = await raiseToast(page, moved.name, folder.name);
+  await openFromMenu(page, other.name, "Remove…");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await atRest(shown, dialog);
+  const { height } = (await dialog.boundingBox())!;
+  expect(height).toBeGreaterThan(TABLET.height * 0.5);
+  expect(height).toBeLessThan(TABLET.height * 0.8);
+  await shot(page, testInfo, "toast-mid-dialog-tablet");
+  await expectClear(shown, dialog);
+});
 
 test("Confirm on a tablet a tall dialog's Cancel button does not move when the toast goes", async ({
   page,
