@@ -50,7 +50,8 @@ import {
 // on tablets and phones), and everything done there. The rules themselves are
 // tested in the Vitest files; what needs a moved term date or the chapter's
 // terms changed is in groups-and-positions.alone.spec.ts and
-// position-page.alone.spec.ts.
+// position-page.alone.spec.ts. Who carries on into a term waiting to be started
+// is in start-a-term.alone.spec.ts: the seed's next term isn't waiting.
 //
 // SHARED STATE: each test tags the names it makes and sweeps them away after.
 // This term is Fall 2026 and next term Spring 2027 (the seed's).
@@ -578,9 +579,6 @@ test("Confirm Holders lists next term, this term and past terms, and next term's
       name: new RegExp(`Spring 2026.*${past.name}`),
     }),
   ).toBeVisible();
-  await expect(
-    holders.getByText(`If not assigned, ${now.name} continues.`),
-  ).toHaveCount(switchOn("start-a-term") ? 1 : 0);
   // Newest first.
   const top = async (text: string) =>
     (await holders.getByText(text).first().boundingBox())!.y;
@@ -849,10 +847,15 @@ test("Confirm moving a position takes it to the other group with Undo, and into 
   await hold(from.ids[0]!, holder.id, THIS_TERM);
   await signIn(context, SEEDED.admin);
   const move = async (position: string, group: string) => {
-    await click(details(page, position).getByRole("button", { name: "Move" }));
+    await click(
+      details(page, position).getByRole("button", {
+        name: "Move",
+        exact: true,
+      }),
+    );
     const form = dialog(page);
     await form.getByLabel("Group").selectOption({ label: group });
-    await click(form.getByRole("button", { name: "Move" }));
+    await click(form.getByRole("button", { name: "Move", exact: true }));
     return form;
   };
   const groupOf = () => column("positions", from.ids[0]!, "group_id");
@@ -874,7 +877,7 @@ test("Confirm moving a position takes it to the other group with Undo, and into 
   await expect(form).toContainText("Becomes an officer.");
   await shot(page, testInfo, "move-shows-who");
   expect(await groupOf()).toBe(from.id);
-  await click(form.getByRole("button", { name: "Move" }));
+  await click(form.getByRole("button", { name: "Move", exact: true }));
   await expect(form).toBeHidden();
   expect(await groupOf()).toBe(BOARD.id);
 });
