@@ -386,6 +386,10 @@ test("Confirm when two-step sign-in is Optional a member sets it up from Setting
           `You'll sign in with only your password${switchOn("google-sign-in") ? " or Google" : ""}. Your authenticator app and backup codes stop working.`,
         ),
       ).toBeVisible();
+      await click(
+        dialog.getByRole("button", { name: "Turn off", exact: true }),
+      );
+      await expect(dialog.getByText("Enter your password.")).toBeVisible();
       await dialog
         .getByLabel("Password", { exact: true })
         .fill("not-the-password-at-all");
@@ -393,6 +397,9 @@ test("Confirm when two-step sign-in is Optional a member sets it up from Setting
         dialog.getByRole("button", { name: "Turn off", exact: true }),
       );
       await expect(dialog.getByText("That's not your password.")).toBeVisible();
+      await expect(dialog.getByLabel("Password", { exact: true })).toHaveValue(
+        "",
+      );
       await dialog.getByLabel("Password", { exact: true }).fill(PASSWORD);
       await shot(m, testInfo, "turn-off");
       await click(
