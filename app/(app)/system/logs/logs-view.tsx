@@ -374,10 +374,7 @@ export function LogsView({
                   onOpen={openRow}
                 />
               ) : (
-                <PhoneRows
-                  rows={rows}
-                  onOpen={openRow}
-                />
+                <PhoneRows rows={rows} onOpen={openRow} />
               )
             }
           </ByWidth>
