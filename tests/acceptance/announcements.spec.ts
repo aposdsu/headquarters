@@ -591,12 +591,15 @@ test("Confirm a link pasted on a line of its own shows its card under the text b
   await openForm(page);
   const main = MAIN(page);
   const cards = main.getByRole("button", { name: "Remove preview" });
+  // The form's own cards: the list it was opened from can stay in the page,
+  // hidden, with the same article on an announcement someone already posted.
+  const preview = main.getByTestId("link-preview-card");
 
   await textBox(page).fill(`${text}\n`);
   await paste(page, url);
   await expect(cards).toHaveCount(1);
   await expect(
-    main.getByText("Spring Food Drive Wrap-up", { exact: true }),
+    preview.getByText("Spring Food Drive Wrap-up", { exact: true }),
   ).toBeVisible();
   expect(await textBox(page).inputValue()).toContain(url);
   await shot(page, testInfo, "card-under-the-text-box");
@@ -615,9 +618,9 @@ test("Confirm a link pasted on a line of its own shows its card under the text b
   await textBox(page).press("Enter");
   await paste(page, other);
   await expect(cards).toHaveCount(1);
-  await expect(main.getByText("Plain Title")).toBeVisible();
+  await expect(preview.getByText("Plain Title")).toBeVisible();
   await expect(
-    main.getByText("Spring Food Drive Wrap-up", { exact: true }),
+    preview.getByText("Spring Food Drive Wrap-up", { exact: true }),
   ).toHaveCount(0);
 
   // Post it: readers see the card (the lone link) under the text.
