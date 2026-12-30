@@ -46,13 +46,14 @@ test("Confirm with no next term, there's no Assign button and Holders offers Add
   const group = await newGroup(`Lanterns ${t}`);
   const name = `Lamplighter ${t}`;
   const position = await newPosition(group, name);
+  // The next term is the first to start after today, whether or not today is in
+  // a term.
   moved = await query<Term>(
-    `select id, starts_on::text, ends_on::text from terms
-       where starts_on > (select ends_on from terms where $1 between starts_on and ends_on)`,
+    "select id, starts_on::text, ends_on::text from terms where starts_on > $1",
     [chapterToday("America/Los_Angeles")],
   );
   for (const [i, term] of moved.entries()) {
-    await setDates(term.id, `${1990 + i}-01-01`, `${1990 + i}-05-01`);
+    await setDates(term.id, `${1960 + i}-01-01`, `${1960 + i}-05-01`);
   }
 
   await signIn(context, SEEDED.admin);

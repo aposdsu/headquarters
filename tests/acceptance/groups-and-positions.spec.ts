@@ -244,10 +244,16 @@ test("Confirm choosing a position shows its details and address, a reload and Ba
   await expect(pane).toBeVisible();
   await page.goto("/groups");
   await openGroup(page, g.name);
+  // On a desktop, pressing a group also chooses it, so Back returns to it; a
+  // phone only opens it.
+  const before = new RegExp(
+    isPhone(page) ? "/groups$" : `/groups\\?group=${g.id}$`,
+  );
+  await expect(page).toHaveURL(before);
   await click(positionRow(page, name!));
   await expect(pane).toBeVisible();
   await page.goBack();
-  await expect(page).toHaveURL(/\/groups$/);
+  await expect(page).toHaveURL(before);
   await expect(list(page)).toBeVisible();
 });
 
@@ -760,6 +766,8 @@ test("Confirm a position nobody holds is disabled at once with Undo, and enablin
     await click(pane.getByRole("button", { name: "Disable" }));
     await expect(page.getByText(`Disabled ${name}.`)).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
+    // The message can come before the details are read again.
+    await expect(pane.getByRole("button", { name: "Enable" })).toBeVisible();
   };
 
   await disable();
@@ -1008,6 +1016,14 @@ test("Confirm making a group the executive board says who becomes an officer, in
   await shot(page, testInfo, "new-executive-board-one");
   await click(form.getByRole("button", { name: "Cancel" }));
 
+  // The setup step asks about the board only when a group would lose its
+  // leader, so give it one; otherwise what it asks depends on other records.
+  const led = await groupWith("Led");
+  const leader = await newPosition(BOARD.id, `Vice ${t}`);
+  await query(
+    "insert into group_leaders (group_id, from_day, position_id) values ($1, '2000-01-01', $2)",
+    [led.id, leader],
+  );
   await page.goto("/setup/leaders");
   await page.getByLabel("Executive board").selectOption({ label: g.name });
   await page.getByLabel("Treasurer").selectOption(g.ids[0]!);
