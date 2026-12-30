@@ -154,7 +154,9 @@ export async function startEditing(page: Page) {
   await expect(page.getByText("Editing", { exact: true })).toBeVisible();
 }
 
-const exactly = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** A string as a regular expression that matches it and nothing else. */
+export const exactly = (text: string) =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** An option by its text, whether or not it's marked as the saved one. */
 export const option = (list: Locator, name: string) =>
@@ -242,15 +244,18 @@ export const widthOf = async (at: Locator) => (await at.boundingBox())!.width;
  */
 export async function settledBox(at: Locator) {
   let box = await at.boundingBox();
+  let last = "";
   await expect
     .poll(
       async () => {
-        const before = JSON.stringify(await at.boundingBox());
-        await new Promise((done) => setTimeout(done, 250));
         box = await at.boundingBox();
-        return JSON.stringify(box) === before;
+        const now = JSON.stringify(box);
+        const same = now === last;
+        last = now;
+        return same;
       },
-      { message: "the layout to settle" },
+      // Two readings this far apart have to agree.
+      { message: "the layout to settle", intervals: [250] },
     )
     .toBe(true);
   return box!;

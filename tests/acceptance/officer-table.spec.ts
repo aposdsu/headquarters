@@ -2220,7 +2220,10 @@ test("Confirm the chapter's own choice, long text and date fields edit in their 
   await click(await cell(page, name, joined.name));
   const date = page.getByLabel(`${joined.name} for ${name}`, { exact: true });
   await date.fill("2027-03-05");
-  await date.press("Enter");
+  // The browser's calendar is open over the field and takes the keys, so Enter
+  // would choose its highlighted day. Leaving the field keeps what was typed.
+  await click(page.getByText("Editing", { exact: true }));
+  await expect(date).toHaveCount(0);
 
   await click(saveButton(page));
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible();

@@ -19,6 +19,7 @@ import {
   query,
   signInAndOpen,
   cell,
+  exactly,
   openText,
   row,
   saveButton,
@@ -240,7 +241,7 @@ test("Confirm the officer table shows phones in the standard form, finds a membe
   await shot(page, testInfo, "phone-in-table-cell");
   await field.press("Enter");
   await expect(await cell(page, name, "Phone")).toHaveAccessibleName(
-    new RegExp(`^${next.standard.replace(/[+()]/g, "\\$&")},? changed$`),
+    new RegExp(`^${exactly(next.standard)},? changed$`),
   );
   await click(saveButton(page));
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
