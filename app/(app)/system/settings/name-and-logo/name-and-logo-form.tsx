@@ -62,7 +62,6 @@ function OpenNameAndLogoForm({
     typed,
     showsSaved: true,
     saving,
-    loss: "Your changes to the name and logo won't be saved.",
   });
 
   const set = (key: keyof Fields) => (value: string) => {
