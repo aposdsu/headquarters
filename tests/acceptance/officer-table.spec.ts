@@ -2116,6 +2116,8 @@ test("Confirm clicking a value shown in full where it covers another cell select
 
   await startEditing(page);
   const field = textField(page, name, "Email");
+  // Editing starts with Email selected, where a click would open it.
+  await click(await cell(page, below, "Phone"));
   await click(mail);
   await clickOver(email, phone);
   await expect(phone).toBeFocused();
