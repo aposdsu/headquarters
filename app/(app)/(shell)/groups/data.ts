@@ -13,16 +13,15 @@ import { listed } from "./words";
 /** The terms Groups and positions goes by. */
 export async function pageTerms(db: Database) {
   const today = chapterToday((await getChapterSettings(db)).timeZone);
-  const [term, running, [next]] = await Promise.all([
-    termForToday(db),
-    termIncludingToday(db),
-    db
-      .select()
-      .from(terms)
-      .where(gt(terms.startsOn, today))
-      .orderBy(asc(terms.startsOn))
-      .limit(1),
-  ]);
+  // One at a time: a transaction takes one query at once.
+  const term = await termForToday(db);
+  const running = await termIncludingToday(db);
+  const [next] = await db
+    .select()
+    .from(terms)
+    .where(gt(terms.startsOn, today))
+    .orderBy(asc(terms.startsOn))
+    .limit(1);
   return {
     today,
     /** The term marked current, or the one running. */

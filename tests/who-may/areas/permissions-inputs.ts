@@ -38,15 +38,17 @@ export default {
   "groups.addPositionOverride": { add: { permission: "view-reports" } },
   "groups.setPositionAccount": {
     who: "admins only",
-    add: email,
+    input: (w) => ({ positionId: w.position, ...email }),
     allowed: ["admin"],
     refused: ["only:manage-groups-and-positions"],
     stopsLater: true,
   },
   "groups.removePositionAccount": {
     who: "admins only",
+    input: (w) => ({ positionId: w.position }),
     allowed: ["admin"],
     refused: ["only:manage-groups-and-positions"],
+    stopsLater: true,
   },
   "invitations.changeInvitationEmail": { add: email },
   "invitations.inviteMember": { add: email },
