@@ -107,8 +107,7 @@ test("Confirm the Profile fields list shows the built-in fields in order, each w
     "Suffix",
     "Maiden name",
     "Chapter ID number",
-    "Registered on APOonline",
-    "Last signed in to APOonline",
+    "Registered",
   ]) {
     expect(
       text.indexOf(name, at),
@@ -116,6 +115,9 @@ test("Confirm the Profile fields list shows the built-in fields in order, each w
     ).toBeGreaterThan(at);
   }
   expect(text).not.toMatch(/APOonline ID/);
+  expect(text).not.toMatch(
+    /Last signed in to APOonline|Registered on APOonline/,
+  );
 
   const pronouns = main(page).getByText(
     "Short text · Every member · Each member chooses · The member and officers edit it",
@@ -392,27 +394,47 @@ test("Confirm a member edits a field they may edit and it is saved and audited, 
   await expect(main(page).getByText(`kept-${t}`)).toBeVisible();
 });
 
-test("Confirm nobody can edit Registered on APOonline or Last signed in to APOonline on Edit profile, and the APOonline ID is on no profile", async ({
+test("Confirm nobody can edit Registered on Edit profile, and neither the APOonline ID nor the day someone last signed in there is on a profile or Edit profile", async ({
   context,
   page,
 }) => {
   const t = tag();
   const me = await makeMember({ lastName: `Apo${t}`, signIn: true });
   const roster = await makeOfficer(`ApoKeeper${t}`);
+  const apoId = `apo-id-${t}`;
+  await getDb().$client.query(
+    "update members set apoonline_id = $2 where id = $1",
+    [me.id, apoId],
+  );
+  await getDb().$client.query(
+    `insert into profile_answers (member_id, field_id, value)
+     select $1, id, case key when 'registered-on-apoonline' then '2019-08-27' else '2011-11-30' end
+     from profile_fields
+     where key in ('registered-on-apoonline', 'last-signed-in-apoonline')`,
+    [me.id],
+  );
   for (const email of [me.email, roster.email]) {
     await context.clearCookies();
     await signIn(context, email);
     await page.goto(editPath(me.id));
     await expect(page.getByLabel(/preferred first name/i)).toBeVisible();
-    expect(await notEditable(page, "Registered on APOonline"), email).toBe(
-      true,
-    );
-    expect(await notEditable(page, "Last signed in to APOonline"), email).toBe(
-      true,
-    );
-    await page.goto(profilePath(me.id));
-    expect(await bodyText(page)).not.toMatch(/APOonline ID/i);
+    expect(await notEditable(page, "Registered"), email).toBe(true);
+    for (const path of [editPath(me.id), profilePath(me.id)]) {
+      await page.goto(path);
+      await expect(main(page).getByRole("heading").first()).toBeVisible();
+      // The hint on a field only an import fills names the import, and is
+      // the one place the source is named.
+      const text = (await bodyText(page)).replaceAll(
+        "Filled in by the APOonline import.",
+        "",
+      );
+      expect(text, path).not.toMatch(/APOonline|\b2011\b/);
+      expect(text, path).not.toContain(apoId);
+    }
   }
+  // The officer's view of the profile still has the day they registered.
+  await expect(main(page)).toContainText("Registered");
+  await expect(main(page)).toContainText("2019");
 });
 
 test("Confirm a member who saves a too-long answer from a field hidden behind the Save changes bar on Edit profile is brought to the field and its message, with what they typed kept", async ({

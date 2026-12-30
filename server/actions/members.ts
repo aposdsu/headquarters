@@ -1067,13 +1067,12 @@ export function checkAnswer(field: ProfileField, value: string): string | null {
         : null;
     case "birthday": {
       const [, m, d] = /^(\d{2})-(\d{2})$/.exec(value) ?? [];
-      const ok =
-        m &&
-        d &&
-        // 2000 was a leap year, so February 29 counts.
-        new Date(Date.UTC(2000, Number(m) - 1, Number(d))).getUTCDate() ===
-          Number(d);
-      return ok ? null : "Choose both the month and the day.";
+      if (!m || !d) return "Choose both the month and the day.";
+      // 2000 was a leap year, so February 29 counts.
+      return new Date(Date.UTC(2000, Number(m) - 1, Number(d))).getUTCDate() ===
+        Number(d)
+        ? null
+        : "That month doesn't have that day. Choose another day.";
     }
     case "birth-year": {
       const year = Number(value);

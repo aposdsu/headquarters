@@ -17,6 +17,7 @@ import {
   officerWith,
   openPanel,
   openTable,
+  cell,
 } from "./officer-table-helpers";
 import { openSearch } from "./search-helpers";
 import {
@@ -629,8 +630,8 @@ const cutOff = (page: Page) =>
 
 /**
  * Tabs from a table's first heading to past its last control and back, and
- * returns the headings reached, every control that was cut off or behind the
- * name column, and whether the first heading showed when focus came back to it.
+ * returns the headings reached and every control that was cut off or behind the
+ * name column.
  * With `headingsOnly`, for a table with any number of rows, Tab turns back at
  * the first control under the headings.
  */
@@ -643,7 +644,6 @@ async function acrossTable(
   await first.focus();
   const headings = new Set<string>();
   const failures = new Set<string>();
-  let nameShows = false;
 
   for (const key of ["Tab", "Shift+Tab"] as const) {
     let inTable = true;
@@ -652,18 +652,10 @@ async function acrossTable(
       await settle(page);
       const at = await page.evaluate(() => {
         const el = document.activeElement!;
-        const box = el.getBoundingClientRect();
         const heading = el.closest("main table thead");
         return {
           inTable: !!el.closest("main table"),
           heading: heading ? (el.textContent ?? "").trim() : null,
-          first: el === heading?.querySelector("button"),
-          painted: el.contains(
-            document.elementFromPoint(
-              box.left + box.width / 2,
-              box.top + box.height / 2,
-            ),
-          ),
         };
       });
       inTable =
@@ -672,14 +664,50 @@ async function acrossTable(
       const cut = await cutOff(page);
       if (cut) failures.add(`${where}, ${key}: ${cut}`);
       if (at.heading) headings.add(at.heading);
-      if (key === "Shift+Tab" && at.first) nameShows = at.painted;
       for (const found of (await focusedStop(page)).covered)
         if (/ is behind <t[hd]>/.test(found))
           failures.add(`${where}, ${key}: ${found}`);
     }
     expect(inTable, `${where}: ${key} leaves the table`).toBe(false);
   }
-  return { headings: [...headings], failures: [...failures], nameShows };
+  return { headings: [...headings], failures: [...failures] };
+}
+
+/**
+ * What's wrong with the focused heading of a grid: cut off by the table's box,
+ * under a column that stays put at either side, or not what's painted where it
+ * is. Null when it's wholly in sight.
+ */
+async function headingOutOfSight(page: Page) {
+  const cut = await cutOff(page);
+  if (cut) return cut;
+  return page.evaluate(() => {
+    const el = document.activeElement as HTMLElement;
+    const cell = el.closest("th, td, [role='columnheader']")!;
+    const at = el.getBoundingClientRect();
+    const name = (el.getAttribute("aria-label") || el.textContent || el.tagName)
+      .replace(/\s+/g, " ")
+      .trim();
+    for (const other of cell.parentElement!.children) {
+      const style = getComputedStyle(other);
+      if (other === cell || style.position !== "sticky") continue;
+      const column = other.getBoundingClientRect();
+      // 1px is rounding.
+      if (
+        (style.left !== "auto" &&
+          cell.compareDocumentPosition(other) &
+            Node.DOCUMENT_POSITION_PRECEDING &&
+          at.left < column.right - 1) ||
+        (style.right !== "auto" && at.right > column.left + 1)
+      )
+        return `"${name}" is under the column that stays put, "${(other.textContent ?? "").trim()}"`;
+    }
+    const hit = document.elementFromPoint(
+      at.left + at.width / 2,
+      at.top + at.height / 2,
+    );
+    return el.contains(hit) ? null : `"${name}" is behind something`;
+  });
 }
 
 test("Confirm moving along the app bar's controls with the keyboard leaves a scrolled page where it was", async ({
@@ -724,7 +752,7 @@ test("Confirm moving along the app bar's controls with the keyboard leaves a scr
   expect(moved, moved.join("\n")).toEqual([]);
 });
 
-test("Confirm tabbing through the column headings on Manage members on a phone keeps the focused heading wholly in sight, clear of the Name column", async ({
+test("Confirm moving through the column headings on Manage members on a phone with the arrow keys keeps the focused heading wholly in sight, clear of the Name column", async ({
   context,
   page,
 }, testInfo) => {
@@ -735,17 +763,57 @@ test("Confirm tabbing through the column headings on Manage members on a phone k
   for (let i = 0; i < 3; i++) await makeMember({ lastName: `Head${i}${mark}` });
   await signIn(context, roster.email);
   await openTable(page, mark);
-  await expect(
-    page.getByRole("main").getByRole("link", { name: new RegExp(mark) }),
-  ).toHaveCount(3);
+  const grid = page.getByRole("main").getByRole("grid", { name: "Members" });
+  await expect(grid.getByRole("link", { name: new RegExp(mark) })).toHaveCount(
+    3,
+  );
+  expect(
+    await grid.evaluate((el) => {
+      const box = el.parentElement!;
+      return box.scrollWidth - box.clientWidth;
+    }),
+    "the table scrolls",
+  ).toBeGreaterThan(0);
 
-  const across = await acrossTable(page, "Manage members");
+  const name = grid
+    .getByRole("columnheader", { name: "Name", exact: true })
+    .getByRole("button", { name: "Name" });
+  await name.focus();
+
+  const headings = new Set<string>();
+  const failures: string[] = [];
+  /** Presses the arrow once. False when focus was already at that edge. */
+  const move = async (key: "ArrowRight" | "ArrowLeft") => {
+    const before = await page.evaluateHandle(() => document.activeElement);
+    await page.keyboard.press(key);
+    await settle(page);
+    if (await before.evaluate((el) => el === document.activeElement))
+      return false;
+    const heading = await page.evaluate(() => {
+      const el = document.activeElement!;
+      return el.closest('[role="grid"] thead')
+        ? (el.textContent ?? "").trim()
+        : null;
+    });
+    expect(heading, `${key} stays among the headings`).not.toBeNull();
+    headings.add(heading!);
+    const found = await headingOutOfSight(page);
+    if (found) failures.push(`${key}: ${found}`);
+    return true;
+  };
+
+  let right = 0;
+  while (right < 30 && (await move("ArrowRight"))) right++;
   await shot(page, testInfo, "column-headings");
-  expect(across.headings).toEqual(
+  expect([...headings]).toEqual(
     expect.arrayContaining(["Position", "Email", "Phone"]),
   );
-  expect(across.failures, across.failures.join("\n")).toEqual([]);
-  expect(across.nameShows, "tabbing back to Name shows Name").toBe(true);
+
+  for (let i = 0; i < right; i++) await move("ArrowLeft");
+  await expect(name, "the arrows come back to Name").toBeFocused();
+  const hidden = await headingOutOfSight(page);
+  if (hidden) failures.push(`Back at Name: ${hidden}`);
+  expect(failures, failures.join("\n")).toEqual([]);
 });
 
 test("Confirm tabbing across the progress report on a phone keeps the focused control wholly in sight, clear of the name column", async ({
@@ -1025,20 +1093,19 @@ test("Confirm moving along the text editor's toolbar with the arrow keys on a ph
 });
 
 /**
- * Scrolls the table sideways until the field is cut off at `side`, the window's
- * right edge or the column of names, with 48px of it showing. Answers where the
- * middle of that part is and how far the table has been scrolled.
+ * Scrolls the table sideways until the cell is cut off at `side`, the column of
+ * each row's "…" or the column of names, both of which stay put over the table,
+ * with 48px of it showing. Answers where the middle of that part is and how far
+ * the table has been scrolled.
  */
 const cutFieldAt = (field: Locator, side: "right" | "left") =>
   field.evaluate((el, side) => {
     el.scrollIntoView({ block: "center" });
-    const box = el.closest("table")!.parentElement!;
-    const column = [...el.closest("tr")!.children].find(
-      (c) => getComputedStyle(c).position === "sticky",
-    )!;
+    const box = el.closest('[role="grid"]')!.parentElement!;
+    const cells = [...el.closest("tr")!.children];
+    const column = cells.find((c) => c.matches('th, [role="rowheader"]'))!;
     const start = column.getBoundingClientRect().right;
-    const end =
-      box.getBoundingClientRect().left + box.clientLeft + box.clientWidth;
+    const end = cells.at(-1)!.getBoundingClientRect().left;
     const now = el.getBoundingClientRect();
     box.scrollLeft +=
       side === "right" ? now.left - (end - 48) : now.right - (start + 48);
@@ -1052,7 +1119,7 @@ const cutFieldAt = (field: Locator, side: "right" | "left") =>
     };
   }, side);
 
-test("Confirm clicking a text field cut off at either edge of the members table being edited never scrolls it, and Tab then brings the next field wholly into sight", async ({
+test("Confirm clicking a cell cut off at either edge of the members table being edited selects that cell and brings it wholly into sight, as Tab does the next one", async ({
   context,
   page,
 }, testInfo) => {
@@ -1070,42 +1137,60 @@ test("Confirm clicking a text field cut off at either edge of the members table 
     await panel.getByRole("checkbox", { name, exact: true }).check();
   await closePanel(page);
   await click(page.getByRole("button", { name: "Edit table" }));
+  // Editing starts on a cell of its own choosing.
+  await expect(page.locator('[role="gridcell"]:focus')).toHaveCount(1);
 
-  // At this width Phone can be cut off at the right edge and Email, which starts
-  // further left, at the names.
+  /** Whether all of it shows between the names and the row's "…". */
+  const inSight = (at: Locator) =>
+    at.evaluate((el) => {
+      const cells = [...el.closest('[role="row"], tr')!.children];
+      const names = cells.find((c) => c.matches('th, [role="rowheader"]'))!;
+      const more = cells.at(-1)!.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return (
+        box.left >= names.getBoundingClientRect().right - 1 &&
+        box.right <= more.left + 1
+      );
+    });
   const cases = [
     { side: "right", clicked: "Phone", next: "Pronouns" },
     { side: "left", clicked: "Email", next: "Phone" },
   ] as const;
   for (const [i, { side, clicked, next }] of cases.entries()) {
-    const fieldFor = (column: string) =>
-      page.getByRole("textbox", {
-        name: new RegExp(`^${column} for .*Edit${i}${mark}$`),
-      });
-    const field = fieldFor(clicked);
-    const at = await cutFieldAt(field, side);
-    expect(at.cut, `the field is cut off on the ${side}`).toBeGreaterThan(1);
+    const name = `Pat Edit${i}${mark}`;
+    const target = await cell(page, name, clicked);
+    // A selected cell that's cut off shows its whole value over its neighbours,
+    // where it would take the press. The row's number never does.
+    await page.keyboard.press("Home");
+    const at = await cutFieldAt(target, side);
+    expect(at.cut, `the cell is cut off on the ${side}`).toBeGreaterThan(1);
     expect(at.showing, "enough shows to press").toBeGreaterThan(32);
 
-    await page.mouse.move(at.x, at.y);
-    await page.mouse.down();
-    await page.mouse.move(at.x + 1, at.y);
-    await page.mouse.up();
-    await expect(field).toBeFocused();
-    await settle(page);
-    expect(
-      await field.evaluate(
-        (el) => el.closest("table")!.parentElement!.scrollLeft,
-      ),
-      `a click on the ${side} leaves the table where it was`,
-    ).toBe(at.scrollLeft);
+    await expect
+      .poll(
+        () =>
+          target.evaluate(
+            (el, { x, y }) => el.contains(document.elementFromPoint(x, y)),
+            at,
+          ),
+        { message: `nothing covers the cell cut off on the ${side}` },
+      )
+      .toBe(true);
+
+    await page.mouse.click(at.x, at.y);
+    await expect(target).toBeFocused();
+    await expect
+      .poll(() => inSight(target), { message: `clicked on the ${side}` })
+      .toBe(true);
 
     await page.keyboard.press("Tab");
-    await expect(fieldFor(next)).toBeFocused();
-    await settle(page);
-    expect(await cutOff(page), `after a click on the ${side}`).toBeNull();
+    const after = await cell(page, name, next);
+    await expect(after).toBeFocused();
+    await expect
+      .poll(() => inSight(after), { message: `Tab after the ${side}` })
+      .toBe(true);
   }
-  await shot(page, testInfo, "clicked-field-stays");
+  await shot(page, testInfo, "clicked-cell-in-sight");
 });
 
 test("Confirm a date calendar opened while the menu that led to it is still closing stays open once the menu is gone, with focus still in it", async ({

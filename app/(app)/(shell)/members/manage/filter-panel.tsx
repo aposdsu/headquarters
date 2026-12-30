@@ -59,6 +59,7 @@ export function FilterPanel({
   onChange,
   saved,
   onSave,
+  offersNoEmail,
 }: {
   columns: Column[];
   filter: Filter;
@@ -66,6 +67,8 @@ export function FilterPanel({
   /** The officer's saved filters, or null when they can't save or use them. */
   saved: { id: string; name: string; filter: unknown }[] | null;
   onSave: () => void;
+  /** Whether the officer can give a member with no email one. */
+  offersNoEmail: boolean;
 }) {
   const all = [NAME_COLUMN, ...columns];
   const column = (id: string) => all.find((c) => c.id === id);
@@ -130,6 +133,14 @@ export function FilterPanel({
         </select>
       </Labelled>
       <div>
+        {offersNoEmail && column("email") && (
+          <CheckboxRow
+            checked={filter.noEmail}
+            onCheckedChange={(noEmail) => onChange({ ...filter, noEmail })}
+          >
+            No email
+          </CheckboxRow>
+        )}
         {column("email-bounces") && (
           <CheckboxRow
             checked={filter.bounces}
@@ -183,6 +194,11 @@ export function FilterPanel({
                       <option value="" disabled>
                         Column
                       </option>
+                      {row.column && !chosen && (
+                        <option value={row.column} disabled>
+                          Removed field
+                        </option>
+                      )}
                       {all.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.label}
@@ -208,7 +224,9 @@ export function FilterPanel({
                   }
                   value={
                     needsValue &&
-                    (chosen?.options && chosen.type !== "date" ? (
+                    (chosen?.options &&
+                    chosen.type !== "date" &&
+                    chosen.type !== "names" ? (
                       <select
                         aria-label="Value"
                         value={row.value}

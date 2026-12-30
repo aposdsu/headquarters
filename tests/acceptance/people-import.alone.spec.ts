@@ -281,7 +281,7 @@ test("Confirm the import's last step says HQ can't send email, and that the invi
     await importThroughTheScreens(page, people);
     await expect(
       page.getByText(
-        "HQ can't send email right now. The invitations go out by themselves once an admin fixes it. You don't need to resend any.",
+        "Email isn't working. An admin needs to fix it. The invitations are sent once it's fixed.",
       ),
     ).toBeVisible();
     await expect(

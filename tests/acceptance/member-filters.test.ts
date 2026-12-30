@@ -443,6 +443,7 @@ describe("saving a filter", () => {
       position: ["a", "b"],
       pnmClass: ["Fall 2026", "Spring 2027"],
       signedIn: "not-30",
+      noEmail: true,
       bounces: true,
       twoStepOff: true,
       rows,

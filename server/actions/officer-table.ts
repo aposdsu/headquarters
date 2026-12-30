@@ -5,6 +5,7 @@ import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
 import {
   accountTypes,
+  familyLinks,
   memberAccountTypeChanges,
   memberAccountTypes,
   members,
@@ -40,6 +41,7 @@ import {
   type ActionResult,
   type Actor,
 } from "./define.ts";
+import { lockTree, setBigs, setLittles } from "./family-tree.ts";
 import { changeMemberEmail, saveProfileAnswers } from "./members.ts";
 
 // What the officer table saves. A row is saved by the same actions as
@@ -233,10 +235,7 @@ export const setMemberPositions = defineAction({
         changedSince(inChapter(ids), inChapter(input.loaded), now).length > 0
       ) {
         const called = await loadPositionNames(tx);
-        const line = holdsNow(
-          member,
-          now.positions.map((id) => called.get(id)!),
-        );
+        const line = holdsNow(now.positions.map((id) => called.get(id)!));
         throw new InvalidInput("positionIds", line, {
           positionIds: [line],
           [HOLDS]: now.positions,
@@ -289,6 +288,13 @@ export const setMemberPositions = defineAction({
   }),
 });
 
+const linkChange = z.object({
+  add: z
+    .array(z.object({ memberId: z.uuid(), official: z.boolean() }))
+    .max(100),
+  remove: z.array(z.uuid()).max(100),
+});
+
 const rowSchema = z.object({
   memberId: z.uuid(),
   status: z.uuid().optional(),
@@ -301,6 +307,8 @@ const rowSchema = z.object({
   // long fails its row and not the whole save.
   email: z.string().trim().optional(),
   answers: z.record(z.uuid(), z.string().nullable()).optional(),
+  bigs: linkChange.optional(),
+  littles: linkChange.optional(),
 });
 const rowsSchema = z.array(rowSchema).max(2000);
 
@@ -328,6 +336,28 @@ export type SaveRowsResult = {
   linked: string[];
 };
 
+/** A member's bigs or littles with what the officer added and took off. */
+async function relinked(
+  tx: Database,
+  side: "bigs" | "littles",
+  memberId: string,
+  { add, remove }: z.output<typeof linkChange>,
+) {
+  const [own, other] =
+    side === "bigs"
+      ? (["littleId", "bigId"] as const)
+      : (["bigId", "littleId"] as const);
+  const now = await tx
+    .select()
+    .from(familyLinks)
+    .where(eq(familyLinks[own], memberId))
+    .orderBy(familyLinks.seq);
+  const links = new Map(now.map((l) => [l[other], l.official]));
+  for (const id of remove) links.delete(id);
+  for (const l of add) links.set(l.memberId, l.official);
+  return [...links].map(([id, official]) => ({ memberId: id, official }));
+}
+
 // "Chair, Historian and Treasurer": British English leaves out the last comma,
 // as the app does.
 const ALL_OF_THEM = new Intl.ListFormat("en-GB");
@@ -336,20 +366,15 @@ const ALL_OF_THEM = new Intl.ListFormat("en-GB");
 const HOLDS = "holds";
 
 /** A row's positions that someone else changed, with what they are now. */
-const holdsNow = (
-  member: { name: string; firstName: string },
-  positions: string[],
-) =>
-  `${member.name}'s positions changed since you opened the table. ${
+const holdsNow = (positions: string[]) =>
+  `Changed by another officer. Current: ${
     positions.length
-      ? `${member.firstName} now holds ${ALL_OF_THEM.format(
-          positions.sort((a, b) => a.localeCompare(b)),
-        )}.`
-      : `${member.firstName} no longer holds a position.`
-  }`;
+      ? ALL_OF_THEM.format(positions.sort((a, b) => a.localeCompare(b)))
+      : "Not assigned"
+  }.`;
 
-const FORBIDDEN = "You don't have permission to change this.";
-const GONE = "This row can't be changed anymore. Reload the page.";
+const FORBIDDEN = "No permission to edit.";
+const GONE = "This record changed. Reload the page.";
 
 class Refused extends Error {
   readonly failure: Omit<RowFailure, "memberId">;
@@ -379,9 +404,9 @@ async function saveRow(
 ) {
   const { memberId } = row;
   if (!manages) {
-    const other = (["email", "positionIds", "answers"] as const).find(
-      (key) => row[key] !== undefined,
-    );
+    const other = (
+      ["email", "positionIds", "answers", "bigs", "littles"] as const
+    ).find((key) => row[key] !== undefined);
     if (other) {
       const field = other === "positionIds" ? "position" : other;
       throw new Refused(field, FORBIDDEN);
@@ -435,6 +460,14 @@ async function saveRow(
       ),
     );
   }
+  if (row.bigs) {
+    const bigs = await relinked(tx, "bigs", memberId, row.bigs);
+    check("bigs", await setBigs(tx, actor, { memberId, bigs }));
+  }
+  if (row.littles) {
+    const littles = await relinked(tx, "littles", memberId, row.littles);
+    check("littles", await setLittles(tx, actor, { memberId, littles }));
+  }
   if (row.answers && Object.keys(row.answers).length) {
     check(
       "answers",
@@ -470,6 +503,9 @@ export async function saveMemberRows(
     ) {
       await lockLastAdminCheck(tx);
     }
+    // Before any member, as a change to the tree itself takes it, and before
+    // the links are read, so another change can't come between.
+    if (rows.data.some((r) => r.bigs || r.littles)) await lockTree(tx);
     // Every change from the table also needs "Manage the roster", whatever
     // else the row needs, except a status, which its own permission covers.
     const access = await accessNow(tx, actor);
@@ -514,11 +550,15 @@ export async function saveMemberRows(
   return result;
 }
 
-/** Remembers an officer's columns and rows per page. */
+/** Remembers an officer's columns, their widths and rows per page. */
 export const saveOfficerTableView = defineAction({
   name: "members.save-officer-table-view",
   input: z.object({
     columns: z.array(z.string().max(64)).max(200).nullable().optional(),
+    widths: z
+      .record(z.string().max(64), z.int().min(80).max(640))
+      .nullable()
+      .optional(),
     rowsPerPage: z.enum(["25", "50", "100", "All"]).optional(),
   }),
   permission: "any-member",
@@ -526,6 +566,7 @@ export const saveOfficerTableView = defineAction({
   run: async ({ tx, actor, input }) => {
     const set = {
       ...(input.columns !== undefined && { columns: input.columns }),
+      ...(input.widths !== undefined && { widths: input.widths }),
       ...(input.rowsPerPage && { rowsPerPage: input.rowsPerPage }),
     };
     if (!Object.keys(set).length) return;
