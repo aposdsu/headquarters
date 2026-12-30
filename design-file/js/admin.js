@@ -548,14 +548,16 @@
   /* ================= Audit log ================= */
   var AUDIT = [['pr', 'changed {r}’s last day from Dec 10 to Dec 17.', 'Fall 2027', 'Term', 'Mar 15, 9:41 AM'], ['df', 'changed {r}’s status to Active.', 'Maya Chen', 'Member', 'Mar 15, 9:12 AM'],
     ['mc', 'approved Jordan Lee’s attendance at {r}.', 'Park cleanup at Balboa', 'Event', 'Mar 14, 6:05 PM'], ['app', 'added the task {r}.', 'Close Blood drive volunteers', 'Task', 'Mar 14, 9:00 AM'],
-    ['pr', 'gave {r} the admin role.', 'Hannah Park', 'Member', 'Mar 13, 4:22 PM'], ['sys', 'changed the alerts’ recipients.', 'Alerts', 'System setting', 'Mar 13, 10:03 AM', true],
-    ['jl', 'changed {r}’s home address.', 'Jordan Lee', 'Member', 'Mar 12, 8:47 PM'], ['am', 'deleted the event {r}.', 'Bake sale', 'Event', 'Mar 12, 3:30 PM', false, true]];
+    ['pr', 'gave {r} the admin role.', 'Hannah Park', 'Member', 'Mar 13, 4:22 PM'], ['sys', 'changed the alerts’ recipients.', 'Alerts', 'Setting', 'Mar 13, 10:03 AM', true],
+    ['jl', 'changed {r}’s home address.', 'Jordan Lee', 'Member', 'Mar 12, 8:47 PM'], ['am', 'deleted the event {r}.', 'Bake sale', 'Event', 'Mar 12, 3:30 PM', false, true],
+    // A download (the audit log's own), and an entry from before values were kept, which has only its sentence.
+    ['pr', 'downloaded the audit log.', 'Audit log', 'Report', 'Mar 15, 10:02 AM'], ['df', 'changed the chapter’s colors.', 'Settings › General', 'Setting', 'Jan 4, 3:15 PM']];
   // Filtered to Priya Raman, last 7 days: her two rows above and more of her changes, newest first (38 in all; the newest 10 drawn).
   var AUDIT_PR = [AUDIT[0], ['pr', 'changed {r}’s first day from Aug 30 to Aug 24.', 'Fall 2027', 'Term', 'Mar 15, 9:30 AM'], ['pr', 'added the menu link {r}.', 'Service hour form', 'Menu link', 'Mar 14, 5:12 PM'],
     ['pr', 'granted Event organiser to {r} for Spring 2027.', 'Service Chair', 'Position', 'Mar 14, 11:48 AM'], ['pr', 'added the account type {r}.', 'Honorary', 'Account type', 'Mar 13, 4:40 PM'], AUDIT[4],
-    ['pr', 'changed the time zone in {r}.', 'Settings › General', 'Chapter setting', 'Mar 12, 2:05 PM'], ['pr', 'renamed the position {r}.', 'Publicity', 'Position', 'Mar 11, 10:17 AM'],
+    ['pr', 'changed the time zone in {r}.', 'Settings › General', 'Setting', 'Mar 12, 2:05 PM'], ['pr', 'renamed the position {r}.', 'Publicity', 'Position', 'Mar 11, 10:17 AM'],
     ['pr', 'added the profile field {r}.', 'Hometown', 'Profile field', 'Mar 10, 7:55 PM'], ['pr', 'made {r} the executive board.', 'Executive Board', 'Group', 'Mar 9, 1:22 PM']];
-  var AUDIT_GO = { Task: 'tasks', Term: 'ch-terms', Event: 'event:p1', Dues: 'money-dues-form', 'System setting': 'system', 'Menu link': 'ch-menu', Position: 'position', 'Account type': 'ch-types', 'Chapter setting': 'ch-general', 'Profile field': 'profile-fields', Group: 'groups' };
+  var AUDIT_GO = { Task: 'tasks', Term: 'ch-terms', Event: 'event:p1', Dues: 'money-dues-form', Alerts: 'system', 'Audit log': 'audit', 'Menu link': 'ch-menu', Position: 'position', 'Account type': 'ch-types', Setting: 'ch-general', 'Profile field': 'profile-fields', Group: 'groups' };
   function auditWho(id, size) {
     if (id === 'app') return [U.av(null, size, { icon: 'cog' }), 'HQ'];
     if (id === 'dev') return [U.av(null, size, { icon: 'user-cog' }), 'A developer'];
@@ -569,7 +571,8 @@
     return id.indexOf('sys:') === 0 ? [w[0], w[1]] : /^(app|dev)$/.test(id) ? w : [w[0], w[1], 'Admin'];
   }
   // Each entry is also kept in parts, one kind of data to a column: [action, field, before, after]. By the entry's sentence.
-  var AU_PARTS = { 'changed {r}’s last day from Dec 10 to Dec 17.': ['Changed', 'Last day', 'Dec 10', 'Dec 17'], 'changed {r}’s status to Active.': ['Changed', 'Status', 'Provisional', 'Active'], 'approved Jordan Lee’s attendance at {r}.': ['Approved', 'Jordan Lee’s attendance', 'Waiting', 'Approved'],
+  // An entry from before values were kept has no parts: ['', '', '', ''].
+  var AU_PARTS = { 'downloaded the audit log.': ['Downloaded', '', '', ''], 'changed the chapter’s colors.': ['', '', '', ''], 'changed {r}’s last day from Dec 10 to Dec 17.': ['Changed', 'Last day', 'Dec 10', 'Dec 17'], 'changed {r}’s status to Active.': ['Changed', 'Status', 'Provisional', 'Active'], 'approved Jordan Lee’s attendance at {r}.': ['Approved', 'Jordan Lee’s attendance', 'Waiting', 'Approved'],
     'added the task {r}.': ['Added', '', '', ''], 'gave {r} the admin role.': ['Added', 'Admin role', '', 'Admin'], 'changed the alerts’ recipients.': ['Added', 'Recipient', '', 'Priya Raman'], 'changed {r}’s home address.': ['Changed', 'Home address', '', ''], 'deleted the event {r}.': ['Deleted', '', '', ''],
     'changed {r}’s first day from Aug 30 to Aug 24.': ['Changed', 'First day', 'Aug 30', 'Aug 24'], 'added the menu link {r}.': ['Added', '', '', ''], 'granted Event organiser to {r} for Spring 2027.': ['Added', 'Permission', '', 'Event organiser, Spring 2027'], 'added the account type {r}.': ['Added', '', '', ''], 'changed the time zone in {r}.': ['Changed', 'Time zone', 'Mountain', 'Pacific'],
     'renamed the position {r}.': ['Changed', 'Name', 'PR Chair', 'Publicity'], 'added the profile field {r}.': ['Added', '', '', ''], 'made {r} the executive board.': ['Changed', 'Executive board', 'No', 'Yes'],
@@ -579,7 +582,7 @@
   var AU_SECRET = /^(Home address|Password|Password, two-step sign-in)$/; // changed, but the values are never kept
   var AU_DATES = ['Any time', 'Today', 'Last 7 days', 'Last 30 days', 'This term', 'Choose dates…'], AU_NOW = new Date('Mar 15, 2027 11:59 PM').getTime();
   // The columns: key, header, width on desktop, first press of its sort ('' doesn't sort). Time and Action always show.
-  var AU_COLS = [['date', 'Time', 150, 'desc'], ['person', 'Person', 116, 'asc'], ['role', 'Role', 112, ''], ['action', 'Action', 88, 'asc'], ['type', 'Type', 118, 'asc'], ['record', 'Record', 150, 'asc'], ['field', 'Field', 150, ''], ['before', 'Before', 116, ''], ['after', 'After', 0, '']];
+  var AU_COLS = [['date', 'Time', 150, 'desc'], ['person', 'Person', 116, 'asc'], ['role', 'Role', 112, ''], ['action', 'Action', 104, 'asc'], ['type', 'Type', 118, 'asc'], ['record', 'Record', 150, 'asc'], ['field', 'Field', 150, ''], ['before', 'Before', 116, ''], ['after', 'After', 0, '']];
   // The system admins' Logs page (js/sysadmin.js) draws every kind of entry with this same table. Each tab has the columns its kind needs.
   // An entry that isn't a change carries its own parts in a[8]: { k: errors | signins | emails | jobs, s: status, p: [action, detail], n, first, id, facts }.
   var LG_COLS = {
@@ -607,7 +610,7 @@
     var part = function (a) { return a[8] ? [a[8].p[0], a[8].p[1], '', ''] : AU_PARTS[a[1]] || ['Changed', '', '', '']; }, nameOf = function (a) { return a[0] === '' ? '' : st.log && a[0] === 'app' ? 'App' : auditWho(a[0], 24)[1]; };
     var roleOf = function (a) { return a[0] === 'app' ? 'App' : a[0] === 'dev' ? 'Developer' : /^sys/.test(a[0]) ? 'System admin' : /^(pr|df|hp)$/.test(a[0]) ? 'Admin' : 'Member'; };
     var val = { date: function (a) { return a[4]; }, person: nameOf, role: roleOf, action: function (a) { return part(a)[0]; }, type: function (a) { return a[3]; }, record: function (a) { return a[2]; }, field: function (a) { return part(a)[1]; }, before: function (a) { return part(a)[2]; }, after: function (a) { return part(a)[3]; }, status: function (a) { return a[8] ? a[8].s : ''; }, kind: function (a) { return LG_KIND[kindOf(a)]; }, times: function (a) { return a[8] && a[8].n != null ? String(a[8].n) : ''; }, first: function (a) { return a[8] && a[8].first || ''; } };
-    var uniq = function (l) { return l.filter(function (x, i) { return l.indexOf(x) === i; }).sort(); }, opts = function (all, k) { return [all].concat(uniq(src.map(val[k]))); };
+    var uniq = function (l) { return l.filter(function (x, i) { return l.indexOf(x) === i; }).sort(); }, opts = function (all, k) { return [all].concat(uniq(src.map(val[k]).filter(Boolean))); };
     var people = opts('All people', 'person'), acts = opts('All actions', 'action'), types = opts('All types', 'type'), stats = ['Any status'].concat(src.some(function (a) { return LG_BAD.test(val.status(a)); }) ? ['Problems'] : [], uniq(src.map(val.status).filter(Boolean)));
     var pick = function (v, list) { v = v == null || v === '' ? '' : typeof v === 'string' && v.charAt(0) === ':' ? list[+v.slice(1)] : v; return v === list[0] ? '' : v; };
     if (st.filtered || st.nomatch) { st.per = st.per || (st.sys ? 'Sam Okafor' : 'Priya Raman'); st.when = st.when || ':2'; }
@@ -644,7 +647,9 @@
         (nf ? '<div class="chips">' + (per ? chip('Person', per, 'per') : '') + (act ? chip('Action', act, 'act') : '') + (typ ? chip('Type', typ, 'typ') : '') + (sta ? chip('Status', sta, 'sta') : '') + (when ? chip('Dates', range ? 'Mar 1 to Mar 15' : when, 'when') : '') + '<a href="#" data-act="' + AU_CLEAR + '">Clear filters</a></div>' : '');
     var count = '<div class="au-count t-small muted" role="status">' + (st.loading ? 'Loading…' : total.toLocaleString('en-US') + ' ' + W[total === 1 ? 1 : 0] + (any ? ' match' + (total === 1 ? 'es' : '') + ' · <a href="#" data-act="' + AU_CLEAR + '">Clear filters</a>' : '')) + '</div>';
     // A record opens its own page (a member's profile, the event, the term…), from the entry.
-    var recGo = function (a) { if (st.sys) return a[7] || ''; var m = (D.members || []).filter(function (x) { return U.name(x) === a[2]; })[0]; return a[3] === 'Member' && m ? 'profile:' + m.id : AUDIT_GO[a[3]] || 'home'; };
+    var recGo = function (a) { if (st.sys) return a[7] || ''; var m = (D.members || []).filter(function (x) { return U.name(x) === a[2]; })[0]; return a[3] === 'Member' && m ? 'profile:' + m.id : AUDIT_GO[a[2]] || AUDIT_GO[a[3]] || 'home'; };
+    // What an entry's title and rows say: the verb, the record and the field, or an older entry's own sentence.
+    var said = function (a) { return cap(a[1].replace('{r}', a[2])).replace(/\.$/, ''); }, vals = function (x) { return x[2] && x[3] ? ': ' + esc(x[2]) + ' → <b>' + esc(x[3]) + '</b>' : x[3] ? ': <b>' + esc(x[3]) + '</b>' : x[2] ? ': ' + esc(x[2]) : ''; };
     var cur = st.overlay === 'entry' ? src[+st.sel || 0] : null, open = function (a) { return 'rsm:audit:overlay=entry|om=|sel=' + src.indexOf(a); };
     var body;
     if (st.failed) body = failFlash(ctx);
@@ -654,14 +659,15 @@
       var cell = { date: function (v, a) { return '<a href="#" class="au-open" data-act="' + open(a) + '">' + v + '</a>'; }, before: function (v) { return '<span class="muted">' + v + '</span>'; }, status: function (v) { return LG_BAD.test(v) ? U.lbl('danger', v) : v === 'Waiting' ? U.lbl('attention', v) : '<span class="muted">' + v + '</span>'; } };
       var th = function (c) { var x = c[0], o = sort === x, cw = chg && c === cols[cols.length - 1] ? 0 : d ? c[2] : chg ? { date: 158, person: 112, action: 92, record: 130 }[x] : c[2] && Math.min(c[2], 158), w = cw ? ' style="width:' + cw + 'px"' : ''; if (!c[3]) return '<th' + w + '>' + c[1] + '</th>'; return '<th' + w + ' aria-sort="' + (o ? (dir === 'asc' ? 'ascending' : 'descending') : 'none') + '"><button class="sort' + (o ? ' on' : '') + '" type="button" data-act="rsm:audit:sort=' + x + '|dir=' + (o ? (dir === 'asc' ? 'desc' : 'asc') : c[3]) + '">' + c[1] + ' ' + I(o ? (dir === 'asc' ? 'arrow-up' : 'arrow-down') : 'arrow-up-down', 16) + '</button></th>'; };
       var tr = function (a) { return '<tr class="link' + (a === cur ? ' dp-on' : '') + '" data-act="' + open(a) + '">' + cols.map(function (c) { var v = esc(val[c[0]](a)); return '<td' + (/^(date|times|first)$/.test(c[0]) ? ' class="tnum"' : '') + ' title="' + v + '">' + (cell[c[0]] ? cell[c[0]](v, a) : v) + '</td>'; }).join('') + '</tr>'; };
+      // A group counter counts every matching entry in the group (g[1] is the whole group, not a page of it).
       var tb = st.loading ? [1, 2, 3, 4, 5, 6, 7, 8].map(function (i) { return '<tr>' + Array(cols.length + 1).join('<td><span class="skel" style="width:' + [85, 60, 75, 55, 70, 80, 65, 50][i - 1] + '%"></span></td>') + '</tr>'; }).join('')
-        : groups.map(function (g) { return (gkey ? '<tr class="au-grp"><th scope="rowgroup" colspan="' + cols.length + '">' + esc(g[0]) + ' ' + U.counter(g[1].length) + '</th></tr>' : '') + g[1].map(tr).join(''); }).join('');
+        : groups.map(function (g) { var n = g[1].length; return (gkey ? '<tr class="au-grp"><th scope="rowgroup" colspan="' + cols.length + '">' + esc(g[0]) + ' ' + U.counter(n) + '</th></tr>' : '') + g[1].map(tr).join(''); }).join('');
       body = count + U.box({ body: '<div class="tbl-wrap"><table class="tbl au-tbl' + (d && !roomy ? ' compact' : '') + '"><thead><tr>' + cols.map(th).join('') + '</tr></thead><tbody>' + tb + '</tbody></table></div>' }) + (st.loading ? '' : U.pager({ total: total, noAll: true }));
     } else {
       // Phones: two lines a row, what changed and then who and when. The entry holds the rest.
       body = count + U.box({ body: st.loading ? U.skelRows(5) : rows.map(function (a) { var x = part(a);
         if (a[8]) return '<a class="row row-link au-row" href="#" data-act="' + open(a) + '"><div class="row-main"><div class="row-title">' + esc(a[2] || x[0]) + '</div><div class="row-meta au-val">' + (LG_BAD.test(a[8].s) ? '<b class="ad-bad">' + a[8].s + '</b>' : a[8].s) + (x[1] ? ' · ' + esc(x[1]) : '') + '</div><div class="row-meta">' + (nameOf(a) ? esc(nameOf(a)) + ' · ' : '') + a[4] + '</div></div>' + I('chevron-right', 16, 'chev') + '</a>';
-        return '<a class="row row-link au-row" href="#" data-act="' + open(a) + '"><div class="row-main"><div class="row-title">' + esc(a[2] + (x[1] ? ': ' + x[1] : '')) + '</div><div class="row-meta au-val">' + esc(x[0]) + (x[2] || x[3] ? ': ' + (x[2] ? esc(x[2]) + ' → ' : '') + '<b>' + esc(x[3]) + '</b>' : '') + '</div><div class="row-meta">' + esc(nameOf(a)) + ' · ' + a[4] + '</div></div>' + I('chevron-right', 16, 'chev') + '</a>';
+        return '<a class="row row-link au-row" href="#" data-act="' + open(a) + '"><div class="row-main"><div class="row-title">' + esc(a[2] + (x[1] ? ': ' + x[1] : '')) + '</div><div class="row-meta au-val">' + (x[0] ? esc(x[0]) + vals(x) : esc(said(a))) + '</div><div class="row-meta">' + esc(nameOf(a)) + ' · ' + a[4] + '</div></div>' + I('chevron-right', 16, 'chev') + '</a>';
       }).join('') }) + (st.loading ? '' : U.showMore({ shown: Math.min(50, total), total: total }));
     }
     var overlay = '', box = function (o) { return !p ? SCR.dialog(ctx, o) : SCR.sheet(ctx, o); };
@@ -670,9 +676,9 @@
       var none = '<span class="muted">Not kept, to protect it</span>', earlier = src.filter(function (a) { return a !== cur && a[2] === cur[2]; });
       var info = U.box({ body: fact('Time', cur[4].replace(/, (\d+:\d+)/, ', 2027, $1:08') + (auAt(cur) < new Date('Mar 14, 2027 2:00 AM').getTime() ? ' PST' : ' PDT')) + fact('Person', esc(nameOf(cur))) + fact('Role', roleOf(cur)) + fact('Action', x[0]) + fact('Type', esc(cur[3])) + fact('Record', cur[6] ? esc(cur[2]) + ' <span class="muted">(deleted)</span>' : !recGo(cur) ? esc(cur[2]) : '<a href="#" data-go="' + recGo(cur) + '">' + esc(cur[2]) + '</a>') + fact('Field', esc(x[1])) +
         (secret ? fact('Before', none) + fact('After', none) : fact('Before', esc(x[2])) + fact('After', x[3] ? '<b>' + esc(x[3]) + '</b>' : '')) + fact('Entry ID', '<span class="t-mono">au_' + (8412 - src.indexOf(cur)) + '</span>') });
-      var hist = '<div style="height:16px"></div>' + U.box({ title: 'Other changes to ' + cur[2], body: earlier.length ? earlier.map(function (a) { var y = part(a); return U.row({ title: esc(y[0] + (y[1] ? ': ' + y[1] : '')), meta: esc(nameOf(a)) + ' · ' + a[4], link: true, act: open(a) }); }).join('') : U.emptyRow('None.') });
+      var hist = '<div style="height:16px"></div>' + U.box({ title: 'Other changes to ' + cur[2], body: earlier.length ? earlier.map(function (a) { var y = part(a); return U.row({ title: esc(y[0] ? y[0] + (y[1] ? ': ' + y[1] : '') : said(a)), meta: esc(nameOf(a)) + ' · ' + a[4], link: true, act: open(a) }); }).join('') : U.emptyRow('None.') });
       var foot = U.btn('Filter by person', { size: sz, act: 'rsm:audit:overlay=|filtered=|per=' + nameOf(cur) }) + U.btn('Filter by record', { size: sz, act: 'rsm:audit:overlay=|q=' + cur[2] });
-      var eb = '<h2 class="t-section" style="margin-bottom:12px">' + esc(x[0] + ' ' + cur[2] + (x[1] ? ': ' + x[1] : '')) + '</h2>' + info + hist;
+      var eb = '<h2 class="t-section" style="margin-bottom:12px">' + esc(x[0] ? x[0] + ' ' + cur[2] + (x[1] ? ': ' + x[1] : '') : said(cur)) + '</h2>' + info + hist;
       overlay = p ? SCR.sheet(ctx, { title: 'Change', body: eb, foot: foot, stack: true }) : SCR.detailsPanel(ctx, { title: 'Change', body: eb, foot: foot, beside: true, pos: n >= 0 ? (n + 1) + ' of ' + total.toLocaleString('en-US') : '', first: n <= 0, last: n >= rows.length - 1, prevAct: n > 0 ? open(rows[n - 1]) : '', nextAct: n < rows.length - 1 ? open(rows[n + 1]) : '' });
     }
     if (cur && cur[8]) overlay = lgEntry(ctx, { a: cur, all: all0, rows: rows, total: total, open: open, nameOf: nameOf, part: part, tab: tab, fixed: st.fixed, sz: sz });

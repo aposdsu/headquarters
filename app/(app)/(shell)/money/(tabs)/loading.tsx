@@ -9,7 +9,7 @@ import { BesideTotals, TableShape } from "../loading-shape";
 // shape of the first.
 export default function MoneyLoading() {
   return (
-    <Page title="Money" width="list">
+    <Page title="Money" width="full">
       <BesideTotals>
         <TableShape />
       </BesideTotals>

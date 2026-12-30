@@ -3358,6 +3358,57 @@ const PYTHON_STAND_IN =
 
 const slashes = (p: string) => p.replaceAll("\\", "/");
 
+/** What GitHub tells a run about the repository and what it's for. */
+type Repository = {
+  /** The branch new pull requests are opened against. */
+  defaultBranch?: string;
+  /** The branch a queued change is to land on, as GitHub names it. */
+  queueRef?: string;
+  devSite?: string;
+};
+
+/** A step's `env` and script, with GitHub's expressions filled in. */
+function stepOf(id: string, event: string, at: Repository) {
+  const job = workflow("ci.yml").jobs.get("changes") ?? "";
+  const step = job
+    .split(/^(?= {6}- )/m)
+    .find((s) => new RegExp(`^(?: {6}- | {8})id:\\s*${id}\\s*$`, "m").test(s));
+  expect(step, `the changes job has a step with the id ${id}`).toBeDefined();
+  const contexts = {
+    github: {
+      event_name: event,
+      token: "made-up-token",
+      event: {
+        repository: { default_branch: at.defaultBranch ?? "main" },
+        merge_group:
+          event === "merge_group"
+            ? { base_ref: at.queueRef, base_sha: "queued-ahead" }
+            : {},
+        pull_request: event === "pull_request" ? { number: 9 } : {},
+      },
+    },
+    vars: { DEV_SITE: at.devSite ?? "" },
+    steps: { diff: { outputs: { base: "compared-with" } } },
+  };
+  const fill = (text: string) =>
+    text.replace(/\$\{\{([\s\S]*?)\}\}/g, (_, expr: string) =>
+      String(
+        new Function(...Object.keys(contexts), `return (${expr});`)(
+          ...Object.values(contexts),
+        ) ?? "",
+      ),
+    );
+  const lines = step!.split("\n");
+  const env: Record<string, string> = {};
+  const from = lines.findIndex((line) => /^ {8}env:\s*$/.test(line));
+  for (const line of from < 0 ? [] : lines.slice(from + 1)) {
+    const pair = line.match(/^ {10}([\w-]+):\s*(.*)$/);
+    if (!pair) break;
+    env[pair[1]] = fill(pair[2].replace(/^(["'])(.*)\1$/, "$2"));
+  }
+  return { lines, env, fill };
+}
+
 /**
  * The `changes` job's own shell step, run for real after `standIns`, the shell
  * lines that answer for what it can't reach. Returns the outputs it wrote.
@@ -3365,17 +3416,26 @@ const slashes = (p: string) => p.replaceAll("\\", "/");
 function diffStep(
   event: string,
   standIns: string[],
-  { cwd, env }: { cwd?: string; env: Record<string, string> },
+  {
+    cwd,
+    env,
+    id = "diff",
+    repository = {},
+  }: {
+    cwd?: string;
+    env: Record<string, string>;
+    id?: string;
+    repository?: Repository;
+  },
 ) {
-  const job = workflow("ci.yml").jobs.get("changes") ?? "";
-  const step = job.slice(job.indexOf("id: diff"));
-  const lines = step.split("\n");
+  const step = stepOf(id, event, repository);
+  const { lines } = step;
   const start = lines.findIndex((line) => /^ {8}run: \|/.test(line));
-  expect(start, "the job lists the changed files").toBeGreaterThan(-1);
+  expect(start, "the step has a script").toBeGreaterThan(-1);
   const body: string[] = [];
   for (const line of lines.slice(start + 1)) {
     if (line.trim() && !line.startsWith(" ".repeat(10))) break;
-    body.push(line.slice(10));
+    body.push(step.fill(line.slice(10)));
   }
 
   const dir = tempDir();
@@ -3393,6 +3453,7 @@ function diffStep(
       GITHUB_SHA: "change",
       GITHUB_EVENT_NAME: event,
       GITHUB_OUTPUT: slashes(output),
+      ...step.env,
       ...env,
     },
   });
@@ -3405,6 +3466,7 @@ function changes(
   files: string[],
   event = "pull_request",
   settings = UNCHANGED,
+  repository: Repository = {},
 ) {
   const dir = tempDir();
   for (const side of ["base", "head"] as const) {
@@ -3417,18 +3479,21 @@ function changes(
       // Git answers with the made-up change, where main is and either side's
       // agency.json, and fetches nothing. GitHub answers where a branch left
       // main.
-      'git() { case "$1" in diff) printf "%s\\n" "$FILES" ;; rev-parse) echo base ;; ls-remote) [ "$3" = refs/heads/main ] || return 9; printf "main-now\\trefs/heads/main\\n" ;; show) case "$2" in "$COMPARED:agency.json") cat "$SETTINGS/base" 2> /dev/null || return 128 ;; HEAD:agency.json) cat "$SETTINGS/head" 2> /dev/null || return 128 ;; *) return 9 ;; esac ;; fetch) ;; *) return 9 ;; esac; }',
-      'gh() { [ "$1" = api ] || return 9; echo branch-point; }',
+      'git() { case "$1" in diff) printf "%s\\n" "$FILES" ;; rev-parse) echo base ;; ls-remote) [ "$3" = "$TARGET" ] || return 9; printf "target-now\\t%s\\n" "$3" ;; show) case "$2" in "$COMPARED:agency.json") cat "$SETTINGS/base" 2> /dev/null || return 128 ;; HEAD:agency.json) cat "$SETTINGS/head" 2> /dev/null || return 128 ;; *) return 9 ;; esac ;; fetch) ;; *) return 9 ;; esac; }',
+      'gh() { [ "$1" = api ] || return 9; case "$2" in */compare/"$DEFAULT"...change) echo branch-point ;; *) return 9 ;; esac; }',
     ],
     {
+      repository,
       env: {
+        TARGET: repository.queueRef ?? "refs/heads/main",
+        DEFAULT: repository.defaultBranch ?? "main",
         FILES: files.join("\n"),
         SETTINGS: slashes(dir),
         COMPARED:
           event === "pull_request"
             ? "base"
             : event === "merge_group"
-              ? "main-now"
+              ? "target-now"
               : "branch-point",
         // What GitHub says the queued change was merged onto.
         QUEUE_BASE: "queued-ahead",
@@ -3437,13 +3502,161 @@ function changes(
   );
 }
 
+// Changes land on `main` until the repository's default branch is `staging`,
+// and from then on there, with `main` holding the version members have.
+describe("What a change is compared with when changes land on staging", () => {
+  const BEFORE = { defaultBranch: "main" };
+  const AFTER = { defaultBranch: "staging" };
+  const compared = (event: string, repository: Repository) =>
+    changes(["app/page.tsx"], event, UNCHANGED, repository);
+
+  it("Confirm a queued change is compared with the branch its queue lands on", () => {
+    for (const repository of [BEFORE, AFTER])
+      for (const branch of ["main", "staging"])
+        expect(
+          compared("merge_group", {
+            ...repository,
+            queueRef: `refs/heads/${branch}`,
+          }),
+          branch,
+        ).toContain("base=target-now");
+  }, 120_000);
+
+  it("Confirm a run started by hand is compared with where the branch left the default branch", () => {
+    for (const repository of [BEFORE, AFTER])
+      expect(
+        compared("workflow_dispatch", repository),
+        repository.defaultBranch,
+      ).toContain("base=branch-point");
+  }, 60_000);
+
+  /** The commit the job says members have, with main at `on-main`. */
+  const membersHave = (repository: Repository) =>
+    diffStep(
+      "pull_request",
+      [
+        'git() { case "$1" in ls-remote) case "$3" in refs/heads/main) printf "on-main\\t%s\\n" "$3" ;; esac ;; fetch) ;; *) return 9 ;; esac; }',
+      ],
+      { id: "live", repository, env: {} },
+    )
+      .filter((line) => line.startsWith("commit="))
+      .join();
+
+  it("Confirm until the switch the version members have is the one compared with, whatever DEV_SITE says", () => {
+    for (const devSite of ["", "off", "on", "hold"])
+      expect(membersHave({ ...BEFORE, devSite }), devSite).toBe(
+        "commit=compared-with",
+      );
+  }, 60_000);
+
+  it("Confirm after the switch the version members have is the one on main, whatever DEV_SITE says", () => {
+    for (const devSite of ["", "off", "on", "hold"])
+      expect(membersHave({ ...AFTER, devSite }), devSite).toBe(
+        "commit=on-main",
+      );
+  }, 60_000);
+
+  it("Confirm the landing check is told which branch pull requests are opened against", () => {
+    for (const repository of [BEFORE, AFTER])
+      expect(
+        stepOf("landing", "pull_request", repository).env.DEFAULT_BRANCH,
+      ).toBe(repository.defaultBranch);
+  });
+});
+
+/** Stands in for GitHub's own command inside the landing check's process. */
+const GH_STAND_IN = `
+import childProcess from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
+const github = JSON.parse(process.env.MADE_UP_GITHUB);
+const real = childProcess.execFileSync;
+childProcess.execFileSync = (command, args, options) => {
+  if (command !== "gh") return real(command, args, options);
+  const path = args[1];
+  const lines = (items) => items.map((item) => JSON.stringify(item)).join("\\n");
+  if (path.includes("/pulls?")) return lines(github.pulls.filter((p) => p.state === "open"));
+  const runs = path.match(/commits\\/(\\w+)\\/check-runs/);
+  if (runs) return lines(github.checks[runs[1]] ?? []);
+  const number = Number(path.match(/pulls\\/(\\d+)$/)[1]);
+  return JSON.stringify(github.pulls.find((p) => p.number === number));
+};
+syncBuiltinESMExports();
+`;
+
+describe("A landing pull request when changes land on staging", () => {
+  useOwnGitSettings();
+
+  /** What the command prints for a group holding #1, opened against `base`. */
+  function ask(base: string, defaultBranch?: string) {
+    const repo = landingRepository();
+    repo.work("a");
+    repo.land("a");
+    repo.git("checkout", "-q", "--detach", "main");
+    repo.git("merge", "-q", "--no-ff", "--no-edit", "landing");
+    const pull = (number: number, branch: string, against: string) => ({
+      number,
+      body: null,
+      state: "open",
+      merged_at: null,
+      base: { ref: against },
+      head: { sha: repo.sha(branch), repo: { full_name: REPO } },
+      labels: number === ITSELF ? [{ name: "landing group" }] : [],
+    });
+    const preload = path.join(tempDir(), "gh.mjs");
+    writeFileSync(preload, GH_STAND_IN);
+    const env: NodeJS.ProcessEnv = { ...process.env, ...WHO };
+    delete env.DEFAULT_BRANCH;
+    const r = spawnSync(
+      process.execPath,
+      [
+        "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
+        `--import=${pathToFileURL(preload).href}`,
+        at(LANDING),
+        repo.sha("main"),
+      ],
+      {
+        cwd: repo.cwd,
+        encoding: "utf8",
+        timeout: 60_000,
+        env: {
+          ...env,
+          ...(defaultBranch ? { DEFAULT_BRANCH: defaultBranch } : {}),
+          GITHUB_REPOSITORY: REPO,
+          PR_NUMBER: String(ITSELF),
+          MADE_UP_GITHUB: JSON.stringify({
+            pulls: [
+              pull(1, "a", base),
+              pull(ITSELF, "landing", defaultBranch ?? "main"),
+            ],
+            checks: { [repo.sha("a")]: PASSED },
+          }),
+        },
+      },
+    );
+    expect(r.status, r.stderr).toBe(0);
+    return r.stdout;
+  }
+
+  it("Confirm it counts the pull requests opened against the default branch", () => {
+    expect(ask("main")).toBe("true\n");
+    expect(ask("staging", "staging")).toBe("true\n");
+  }, 90_000);
+
+  it("Confirm it counts no pull request opened against another branch", () => {
+    expect(ask("main", "staging")).toBe("false\n");
+    expect(ask("staging")).toBe("false\n");
+  }, 90_000);
+});
+
 // The messages service is a package of its own in workers/messages/, deployed
 // to Cloudflare. The app never installs, checks or builds it.
 const SERVICE_DIR = "workers/messages";
 
 describe("The messages service's checks", () => {
   it("Confirm a queued change is compared with main, not with the queued change ahead of it", () => {
-    expect(changes(["app/page.tsx"], "merge_group")).toContain("base=main-now");
+    expect(changes(["app/page.tsx"], "merge_group")).toContain(
+      "base=target-now",
+    );
     expect(workflow("ci.yml").jobs.get("changes")).not.toMatch(
       /merge_group\.base_sha/,
     );
@@ -3801,7 +4014,7 @@ describe("The nightly run of everything", () => {
     );
   }, 90_000);
 
-  it("Confirm it looks for what broke a spec only after a failure on main, and can't write to the repository's contents", () => {
+  it("Confirm it looks for what broke a spec only after a failure on main or staging, and can't write to the repository's contents", () => {
     const { text, head, jobs } = nightly();
     const cause = [...jobs.values()].filter((job) =>
       job.includes("scripts/nightly-cause.ts"),
@@ -3817,6 +4030,8 @@ describe("The nightly run of everything", () => {
       });
     expect(runs("main", true), condition).toBe(true);
     expect(runs("main", false), condition).toBe(false);
+    expect(runs("staging", true), condition).toBe(true);
+    expect(runs("staging", false), condition).toBe(false);
     expect(runs("some-branch", true), condition).toBe(false);
 
     expect(head).toMatch(/^permissions:\s*\n {2}contents:\s*read\s*$/m);

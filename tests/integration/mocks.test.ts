@@ -411,14 +411,14 @@ describe("where they're on", () => {
   it("gives a server made-up keys in place of real ones, and the dev site starts with them twice", async () => {
     const env: Record<string, string | undefined> = {
       VERCEL_ENV: "preview",
-      VERCEL_GIT_COMMIT_REF: "main",
-      VERCEL_BRANCH_URL: "main.example.test",
+      VERCEL_GIT_COMMIT_REF: "staging",
+      VERCEL_BRANCH_URL: "staging.example.test",
       VERCEL_URL: "build.example.test",
     };
     checkTestSettings(env);
     await setUpMocks(env);
     checkTestSettings(env);
-    expect(env.BETTER_AUTH_URL).toBe("https://main.example.test");
+    expect(env.BETTER_AUTH_URL).toBe("https://staging.example.test");
     expect(env.BETTER_AUTH_TRUSTED_ORIGINS).toContain(
       "https://build.example.test",
     );
@@ -474,7 +474,7 @@ describe("where they're on", () => {
     };
     const real = { R2_SECRET_ACCESS_KEY: "a-real-one" };
     const computer = { APP_MOCKS: "1", DATABASE_URL: LOCAL };
-    const devSite = { VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "main" };
+    const devSite = { VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "staging" };
     const madeUp = expect.stringMatching(/^made-up-for-the-mocks-/);
     expect(await keyOf({ ...computer, ...real })).toEqual(madeUp);
     expect(await keyOf(devSite)).toEqual(madeUp);

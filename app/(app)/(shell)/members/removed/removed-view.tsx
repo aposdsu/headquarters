@@ -66,7 +66,7 @@ export function RemovedView({
     );
 
   return (
-    <Page title="Membership" width="list">
+    <Page title="Membership" width="full">
       <UnderlineTabs
         label="Membership"
         tabs={[

@@ -5,7 +5,7 @@ import { TableShape } from "../../loading-shape";
 // and not each budget's own page.
 export default function BudgetsLoading() {
   return (
-    <Page title="Money" width="list">
+    <Page title="Money" width="full">
       <TableShape />
     </Page>
   );

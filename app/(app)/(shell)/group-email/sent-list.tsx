@@ -49,7 +49,7 @@ function ListFrame({ children }: { children: ReactNode }) {
   return (
     <Page
       title="Group email"
-      width="list"
+      width="full"
       actions={tablet ? newEmail : undefined}
     >
       <div className="max-md:pb-24">{children}</div>

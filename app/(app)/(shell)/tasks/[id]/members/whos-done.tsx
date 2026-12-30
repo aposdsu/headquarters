@@ -48,6 +48,47 @@ const EMPTY: Record<WhoTab, string> = {
   done: "None completed.",
 };
 
+/** The tabs, in the page's header: they choose what the table under it shows. */
+export function WhosDoneTabs({
+  rows,
+  overdue,
+  hasForm,
+}: {
+  rows: WhoRowView[];
+  overdue: boolean;
+  hasForm: boolean;
+}) {
+  const [{ tab }, set] = useWhosDoneFilter();
+  const pending: WhoTab = overdue ? "overdue" : "not-yet-due";
+  const count = (t: WhoTab) => rows.filter((r) => inTab(t, r.state)).length;
+  return (
+    <UnderlineTabs
+      label="Completion"
+      tabs={[
+        { value: "all", label: "All", count: rows.length },
+        {
+          value: pending,
+          label: overdue ? "Overdue" : "Not yet due",
+          count: count(pending),
+        },
+        ...(hasForm
+          ? [
+              {
+                value: "waiting-for-approval" as const,
+                label: "Waiting for approval",
+                count: count("waiting-for-approval"),
+              },
+            ]
+          : []),
+        { value: "done", label: "Done", count: count("done") },
+      ]}
+      value={tab}
+      onChange={(value) => set({ tab: value })}
+      className="mb-4 border-b border-border-default max-md:-mx-4 max-md:px-4"
+    />
+  );
+}
+
 export function WhosDone({
   rows,
   overdue,
@@ -61,37 +102,12 @@ export function WhosDone({
 }) {
   const [{ tab, search }, set] = useWhosDoneFilter();
   const pending: WhoTab = overdue ? "overdue" : "not-yet-due";
-  const count = (t: WhoTab) => rows.filter((r) => inTab(t, r.state)).length;
   const shown = rows.filter(
     (r) => inTab(tab, r.state) && matchesSearch(r.name, search),
   );
 
   return (
     <>
-      <UnderlineTabs
-        label="Completion"
-        tabs={[
-          { value: "all", label: "All", count: rows.length },
-          {
-            value: pending,
-            label: overdue ? "Overdue" : "Not yet due",
-            count: count(pending),
-          },
-          ...(hasForm
-            ? [
-                {
-                  value: "waiting-for-approval" as const,
-                  label: "Waiting for approval",
-                  count: count("waiting-for-approval"),
-                },
-              ]
-            : []),
-          { value: "done", label: "Done", count: count("done") },
-        ]}
-        value={tab}
-        onChange={(value) => set({ tab: value })}
-        className="mb-4 border-b border-border-default max-md:-mx-4 max-md:px-4"
-      />
       <SearchField
         label="Search members"
         className="mb-4 md:w-[320px]"

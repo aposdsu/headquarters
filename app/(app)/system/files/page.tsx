@@ -11,7 +11,8 @@ import { STORAGE_BYTES, storageFigures } from "@/server/meter-alerts";
 import { listStoredFiles } from "@/server/storage/listing";
 import { Page } from "../../_shell/page-frame";
 import { FilesTable, type FileRowView } from "./files-table";
-import { requireSystemPage } from "@/server/system-page-access";
+import { getSystemAdminPreference } from "@/server/system-admin-preferences";
+import { requestVisit, requireSystemPage } from "@/server/system-page-access";
 
 // Everything HQ keeps in R2, for the system admin to see and clear. Only
 // the system admin, with two-step sign-in done, sees it.
@@ -25,10 +26,14 @@ export default async function StoredFilesPage({
   await requireSystemPage();
   await connection();
   const db = getDb();
-  const [view, { timeZone }, params] = await Promise.all([
+  const visit = await requestVisit();
+  const [view, { timeZone }, params, rowsPerPage] = await Promise.all([
     listStoredFiles(db, { deleted: true }),
     getChapterSettings(db),
     searchParams,
+    visit.status === "ready" && visit.id
+      ? getSystemAdminPreference(db, visit.id, "stored-files-rows")
+      : 50,
   ]);
   const day = (d: Date | null, pattern: string) =>
     d ? formatChapterTime(d, timeZone, pattern) : null;
@@ -82,6 +87,7 @@ export default async function StoredFilesPage({
           }))}
           today={formatChapterTime(now(), timeZone, "yyyy-MM-dd")}
           initialStatus={status}
+          rowsPerPage={rowsPerPage}
         />
       </div>
     </Page>

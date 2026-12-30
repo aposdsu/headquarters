@@ -6,7 +6,7 @@ import { seedGroups, seedTerms } from "../../server/db/seed.ts";
 import { shortDate } from "../../lib/term-dates.ts";
 import { signIn } from "../support/auth";
 import { switchOn } from "../support/switches";
-import { test, expect } from "../support/test";
+import { checkAccessibility, test, expect } from "../support/test";
 import {
   SEEDED,
   click,
@@ -217,6 +217,30 @@ test("Confirm a closed group counts its positions and those not assigned, an ope
   await expect(row).toContainText("2 positions");
   await expect(row).toContainText("1 not assigned");
 
+  // The pointed-at and the chosen row are darker than the others, and the label
+  // on them has to stay readable in both themes. Only beside the details can a
+  // row be pointed at or chosen.
+  if (!isPhone(page)) {
+    const scanBothThemes = async () => {
+      for (const colorScheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme });
+        await checkAccessibility(page);
+      }
+      await page.emulateMedia({ colorScheme: "light" });
+    };
+    await row.hover();
+    await scanBothThemes();
+
+    // Opened and chosen, then closed again, with the pointer elsewhere.
+    await click(row);
+    await expect(row).toHaveAttribute("aria-current", "true");
+    await click(row);
+    await expect(row).toHaveAttribute("aria-expanded", "false");
+    await page.mouse.move(0, 0);
+    await expect(row).toContainText("1 not assigned");
+    await scanBothThemes();
+  }
+
   await openGroup(page, g.name);
   await expect(row).not.toContainText("positions");
   await expect(row).not.toContainText("not assigned");
@@ -246,7 +270,30 @@ test("Confirm a closed group counts its positions and those not assigned, an ope
   await shot(page, testInfo, "list-open-group");
 });
 
-test("Confirm choosing a position shows its details and address, a reload and Back keep their place, and on a phone they take the list's place with a way back", async ({
+/**
+ * The list's rows drawn as the open one: tinted, or with the 3px bar beside
+ * them.
+ */
+const markedRows = (page: import("@playwright/test").Page) =>
+  list(page)
+    .getByRole("button")
+    .evaluateAll((rows) => {
+      const probe = document.body.appendChild(document.createElement("div"));
+      probe.style.backgroundColor = "var(--accent-muted)";
+      const tint = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return rows
+        .filter((row) => {
+          const bar = getComputedStyle(row, "::before");
+          return (
+            getComputedStyle(row).backgroundColor === tint ||
+            (bar.content !== "none" && bar.width === "3px")
+          );
+        })
+        .map((row) => row.textContent);
+    });
+
+test("Confirm choosing a position shows its details and address, a reload and Back keep their place, and on a phone they take the list's place with a way back and the list marks no row as open", async ({
   context,
   page,
 }, testInfo) => {
@@ -254,9 +301,21 @@ test("Confirm choosing a position shows its details and address, a reload and Ba
   const [name] = g.names;
   await signIn(context, SEEDED.admin);
   await page.goto("/groups");
-  if (!isPhone(page)) {
+  if (isPhone(page)) {
+    // No details show beside the list, so no row is the open one, the
+    // position a desktop shows by default included.
+    await click(list(page).getByRole("button", { name: "Expand all" }));
+    await expect(positionRow(page, name!)).toBeVisible();
+    await expect
+      .configure({ soft: true })
+      .poll(() => markedRows(page))
+      .toEqual([]);
+    // Nor is any row announced as the current one.
+    await expect(list(page).locator("[aria-current]")).toHaveCount(0);
+  } else {
     // The first position is chosen, so the second column is never empty.
     await expect(list(page).locator('[aria-current="true"]')).toHaveCount(1);
+    await expect.poll(() => markedRows(page)).toHaveLength(1);
   }
   await openGroup(page, g.name);
   await click(positionRow(page, name!));
@@ -274,6 +333,10 @@ test("Confirm choosing a position shows its details and address, a reload and Ba
       "true",
     );
     await expect(positionRow(page, name!)).toBeFocused();
+    await expect
+      .configure({ soft: true })
+      .poll(() => markedRows(page))
+      .toEqual([]);
     await openPosition(page, g.ids[0]!, name!);
   } else {
     await expect(positionRow(page, name!)).toHaveAttribute(

@@ -10,6 +10,7 @@ import { Page } from "../_shell/page-frame";
 import { FailedJobsBox, GoogleBox, JobsBox, PushBox } from "./broken";
 import { GetStarted } from "./get-started";
 import { Limits } from "./limits";
+import { OpenErrors } from "./open-errors";
 import { Problems } from "./problems";
 import { CheckingProvider, CheckLine, Refresh } from "./read-again";
 import { RecentChanges } from "./recent-changes";
@@ -74,6 +75,9 @@ export default async function SystemPage() {
           </Suspense>
           <Suspense>
             <FailedJobsBox reading={failedJobs} readings={readings} />
+          </Suspense>
+          <Suspense>
+            <OpenErrors db={db} timeZone={readings.timeZone} />
           </Suspense>
           {/* Two equal columns on desktop; one on phones and tablets. */}
           <div className="grid gap-6 lg:grid-cols-2 lg:items-start">

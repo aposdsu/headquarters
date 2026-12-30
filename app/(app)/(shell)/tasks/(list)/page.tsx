@@ -31,7 +31,7 @@ export default async function RequirementsPage() {
   ]);
   if (!progress && !tasks) notFound();
   return (
-    <Page title="Requirements" width="full">
+    <Page title="Requirements" width="list">
       <NeedsJavaScript />
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
         {progress && (

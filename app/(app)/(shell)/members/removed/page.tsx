@@ -25,7 +25,7 @@ export default async function RemovedPage() {
   const access = await getRequestAccess();
   if (!access || !seesRemoved(access)) {
     return (
-      <Page title="Membership" width="list">
+      <Page title="Membership" width="full">
         <NoPermission />
       </Page>
     );

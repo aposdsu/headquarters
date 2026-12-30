@@ -56,7 +56,7 @@ it("keeps a current term on each later day, and leaves what people changed", asy
 
 it("says which changes its database has had, only when asked", async () => {
   vi.stubEnv("VERCEL_ENV", "preview");
-  vi.stubEnv("VERCEL_GIT_COMMIT_REF", "main");
+  vi.stubEnv("VERCEL_GIT_COMMIT_REF", "staging");
   vi.stubEnv("VERCEL_GIT_PULL_REQUEST_ID", undefined);
   vi.stubEnv("PREVIEW_DATABASE", undefined);
   vi.stubEnv("VERCEL_GIT_COMMIT_SHA", "a".repeat(40));

@@ -32,14 +32,19 @@ const OPEN_PATHS = new Set([
   "/two-factor/enable",
   "/two-factor/verify-totp",
   "/two-factor/verify-backup-code",
+  "/request-password-reset",
   "/ok",
   "/error",
 ]);
 
+/** The link's own address, and the form that sets the password with its token. */
+const isResetPath = (path: string) =>
+  path === "/reset-password" || path.startsWith("/reset-password/");
+
 /** Better Auth's before hook for the system admins' login. */
 export async function systemAdminRules(ctx: HookContext) {
   // HQ's own calls on the server may use the rest.
-  if (ctx.request && !OPEN_PATHS.has(ctx.path)) {
+  if (ctx.request && !OPEN_PATHS.has(ctx.path) && !isResetPath(ctx.path)) {
     throw new APIError("NOT_FOUND");
   }
   const body = (ctx.body ?? {}) as Record<string, unknown>;
@@ -74,7 +79,7 @@ export type SystemAdminVisit = {
   id?: string;
   email?: string;
   /**
-   * This browser's session: "Confirm it's you" lasts for it alone, and
+   * This browser's session: "Confirm your identity" lasts for it alone, and
    * changing the password keeps it while every other ends.
    */
   sessionId?: string;

@@ -12,9 +12,10 @@ import {
   terms,
 } from "../db/schema.ts";
 import { memberName } from "../members/name.ts";
-import { isPermission } from "../permissions/list.ts";
+import { isPermission, PERMISSIONS } from "../permissions/list.ts";
 import { hiddenPermissions } from "../permissions/offered.ts";
 import { loadPositionNames } from "../position-names.ts";
+import { fieldEntries, listValue } from "../audit-changes.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 import { refuseDeleted } from "./not-deleted.ts";
 
@@ -93,6 +94,18 @@ export const createRole = defineAction({
     role.created ? roleAudit("Added a role", role) : null,
 });
 
+/** The names of a role's permissions, as the role's page shows them. */
+async function permissionLabels(tx: Database, roleId: string) {
+  const held = await tx
+    .select({ permission: rolePermissions.permission })
+    .from(rolePermissions)
+    .where(eq(rolePermissions.roleId, roleId));
+  return held.flatMap(
+    ({ permission }) =>
+      PERMISSIONS.find((p) => p.name === permission)?.label ?? [],
+  );
+}
+
 /**
  * The role's permissions that no form shows, because their feature is off for
  * everyone or HQ no longer has them: going back a version needs those. A form
@@ -120,6 +133,11 @@ export const updateRole = defineAction({
   permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     await checkRoleName(tx, input.name, input.roleId);
+    const [was] = await tx
+      .select({ name: roles.name })
+      .from(roles)
+      .where(eq(roles.id, input.roleId));
+    const heldBefore = await permissionLabels(tx, input.roleId);
     const [role] = await tx
       .update(roles)
       .set({ name: input.name })
@@ -130,9 +148,20 @@ export const updateRole = defineAction({
       ...input.permissions,
       ...(await keptWhileHidden(tx, role.id)),
     ]);
-    return role;
+    return {
+      ...role,
+      changes: [
+        { field: "Name", before: was?.name ?? null, after: role.name },
+        {
+          field: "Permissions",
+          before: listValue(heldBefore),
+          after: listValue(await permissionLabels(tx, role.id)),
+        },
+      ],
+    };
   },
-  audit: (_input, role) => roleAudit("Changed a role", role),
+  audit: (_input, role) =>
+    fieldEntries(roleAudit("Changed a role", role), role.changes),
 });
 
 /** Deletes a role; its grants go with it. */

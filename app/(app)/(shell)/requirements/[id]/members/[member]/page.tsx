@@ -2,6 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
+import { getChapterSettings } from "@/server/chapter-settings";
+import { formatChapterTime } from "@/server/chapter-time";
+import { handCreditByMember, listCredits } from "@/server/credit";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
@@ -10,15 +13,17 @@ import { getRequestAccess, getRequestActor } from "@/server/request";
 import { currentTerm, getRequirement, listTerms } from "@/server/requirements";
 import { Page } from "../../../../../_shell/page-frame";
 import { Box } from "../../../../groups/parts";
-import { amountFigure } from "../../../figures";
+import { amountFigure, capFigure } from "../../../figures";
+import { NeedsJavaScript } from "../../../needs-javascript";
 import { ProgressRows } from "../../../progress-rows";
 import { AdjustButton } from "../../adjust";
 import { loadAdjustable, loadAdjustments } from "../../adjustments";
+import { AddCredit, MemberCredits } from "../../credit";
 
 // One member on one requirement, for officers who can set requirements: what
 // they owe this term, from their account type or an adjustment, the reason for
-// it, and their progress. Anyone else gets not found. Their credit isn't shown
-// yet.
+// it, their progress and their credit, with "Add credit" for those who may
+// also add it by hand. Anyone else gets not found.
 export const instant = false;
 
 type Props = {
@@ -48,18 +53,69 @@ export default async function MemberRequirementPage({
   const term = terms.find((t) => t.id === asked) ?? now;
   const r = term ? await getRequirement(db, id, term.id) : null;
   if (!term || !r) notFound();
-  const [[member], [adjusted], progress] = await Promise.all([
-    loadAdjustable(db, r, [memberId]),
-    loadAdjustments(db, actor, r, memberId),
-    memberProgress(db, { memberId, termId: term.id }),
-  ]);
+  const [[member], [adjusted], progress, credits, { timeZone }] =
+    await Promise.all([
+      loadAdjustable(db, r, [memberId]),
+      loadAdjustments(db, actor, r, memberId),
+      memberProgress(db, { memberId, termId: term.id }),
+      listCredits(db, {
+        requirementId: r.id,
+        termId: term.id,
+        memberId,
+        viewer: access,
+      }),
+      getChapterSettings(db),
+    ]);
   if (!member) notFound();
   const row = progress.filter((p) => p.requirementId === r.id);
   const editable = term.isCurrent;
   const termQuery = editable ? "" : `&term=${term.id}`;
+  const requirement = {
+    id: r.id,
+    name: r.name,
+    color: r.color,
+    kind: r.kind,
+    cap: r.cap,
+    parts: r.partIds.map((id, i) => ({ id, name: r.parts[i] })),
+  };
+  const adds = editable && can(access, "add-credit-by-hand");
+  const handSoFar = handCreditByMember(credits);
+  const held = credits.some((c) => c.counted < c.amount);
+  // Credit from events first, then hand credit, each newest first.
+  const shown = [...credits]
+    .sort((a, b) => Number(b.fromEvent) - Number(a.fromEvent))
+    .map(({ createdAt, ...c }) => ({
+      ...c,
+      date: formatChapterTime(createdAt, timeZone, "MMM d"),
+    }));
 
   return (
-    <Page title={member.name} width="list">
+    <Page
+      title={member.name}
+      width="list"
+      phoneActionsRow
+      actions={
+        adds &&
+        !r.blockHandCredit &&
+        memberId !== access.memberId && (
+          <AddCredit
+            requirement={requirement}
+            members={[
+              {
+                id: member.id,
+                name: member.name,
+                initials: member.initials,
+                detail: "",
+              },
+            ]}
+            handSoFar={handSoFar}
+            meId={access.memberId}
+            only
+          />
+        )
+      }
+    >
+      <NeedsJavaScript />
       <p className={cn("-mt-2 mb-4 text-fg-muted", TYPE.small)}>
         <Link
           href={`/requirements/${r.id}?tab=required-amounts${termQuery}`}
@@ -119,11 +175,35 @@ export default async function MemberRequirementPage({
             </div>
           )}
         </div>
-        {row.length > 0 && (
-          <Box title="Progress">
-            <ProgressRows rows={row} own={false} />
-          </Box>
-        )}
+        <div className="flex min-w-0 flex-col gap-4">
+          {row.length > 0 && (
+            <Box title="Progress">
+              <ProgressRows rows={row} own={false} />
+            </Box>
+          )}
+          <div>
+            <MemberCredits
+              requirement={requirement}
+              credits={shown}
+              canDelete={adds}
+              meId={access.memberId}
+            />
+            {held && r.cap !== null && (
+              <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
+                Up to {capFigure(r.kind, r.cap)} of hand credit counts.{" "}
+                {member.firstName} has{" "}
+                {capFigure(
+                  r.kind,
+                  credits.reduce(
+                    (sum, c) => sum + (c.fromEvent ? 0 : c.counted),
+                    0,
+                  ),
+                )}{" "}
+                of it.
+              </p>
+            )}
+          </div>
+        </div>
       </div>
     </Page>
   );

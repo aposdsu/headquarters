@@ -96,24 +96,27 @@ export default async function PermissionsPage({
   return (
     <Page
       title="Permissions"
-      width="list"
+      width="full"
       actions={primary("primary", "max-md:hidden")}
     >
-      {primary("default", "mt-4 w-full md:hidden")}
-      <NeedsJavaScript>
-        Changing tabs and terms, making roles and granting them need JavaScript.
-        Turn it on in your browser to use them.
-      </NeedsJavaScript>
-      {people && (
-        <LookUpPerson
-          people={people.map((m) => ({
-            id: m.id,
-            name: m.name,
-            initials: m.initials,
-            detail: m.status?.name ?? "",
-          }))}
-        />
-      )}
+      {/* The page is as wide as the window only for its tabs' line. */}
+      <div className="max-w-[1280px]">
+        {primary("default", "mt-4 w-full md:hidden")}
+        <NeedsJavaScript>
+          Changing tabs and terms, making roles and granting them need
+          JavaScript. Turn it on in your browser to use them.
+        </NeedsJavaScript>
+        {people && (
+          <LookUpPerson
+            people={people.map((m) => ({
+              id: m.id,
+              name: m.name,
+              initials: m.initials,
+              detail: m.status?.name ?? "",
+            }))}
+          />
+        )}
+      </div>
       <PermissionTabs
         tab={tab}
         counts={{
@@ -122,7 +125,7 @@ export default async function PermissionsPage({
           admins: admins.length,
         }}
       />
-      <div className="mt-4">
+      <div className="mt-4 max-w-[1280px]">
         {adminsTab ? (
           <AdminsBox
             variant="chapter"

@@ -359,7 +359,7 @@ export function InvitationsView({
   );
 
   return (
-    <Page title="Membership" width="list" actions={invite}>
+    <Page title="Membership" width="full" actions={invite}>
       <UnderlineTabs
         label="Membership"
         tabs={[
