@@ -767,12 +767,15 @@ export function MembersGrid({
     if (!d) return;
     const by = edgeX(e) - d.x;
     if (!d.next && Math.abs(by) < 3) return;
+    const was = d.next?.[d.col] ?? d.width;
     d.next = resized(d.col, d.width + by);
     onWidths(d.next);
     const outer = box.current!.getBoundingClientRect();
     // Past the box's edge the table scrolls along. Only past it: a drag that
-    // ends near the edge widens by what was dragged and no more.
-    if (e.clientX > outer.right) box.current!.scrollLeft += 16;
+    // ends near the edge widens by what was dragged and no more. A column at its
+    // widest or narrowest has nothing further to follow.
+    if (e.clientX > outer.right && d.next[d.col] !== was)
+      box.current!.scrollLeft += 16;
     const cell = element({ row: "", col: d.col })!;
     setDragging({
       col: d.col,
@@ -1046,6 +1049,23 @@ export function MembersGrid({
     });
     return () => cancelAnimationFrame(frame);
   });
+
+  // The value in full lets the pointer through, so the wheel over it is read
+  // here to scroll one that's taller than it shows.
+  useEffect(() => {
+    if (!full) return;
+    const wheel = (e: WheelEvent) => {
+      const el = overlay.current;
+      if (!el || el.scrollHeight <= el.clientHeight) return;
+      const r = el.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right) return;
+      if (e.clientY < r.top || e.clientY > r.bottom) return;
+      e.preventDefault();
+      el.scrollTop += e.deltaY;
+    };
+    window.addEventListener("wheel", wheel, { passive: false });
+    return () => window.removeEventListener("wheel", wheel);
+  }, [full]);
 
   // Editing starts on the first member's first cell that can change.
   const wasEditing = useRef(editing);
@@ -1390,21 +1410,9 @@ export function MembersGrid({
           place="over"
           minWidth={0}
           maxWidth={360}
-          tabIndex={-1}
-          onKeyDown={(e) => e.key === "Escape" && setDismissed(full.at)}
-          onClick={() => {
-            if (window.getSelection()?.toString()) return;
-            if (here.col === "name") {
-              element(here)?.querySelector("a")?.click();
-            } else activate(here, { pressed: true });
-          }}
-          // Keeps the focus on the cell, where the keys work.
-          onMouseDown={(e) => e.stopPropagation()}
-          onPointerUp={() => {
-            if (!window.getSelection()?.toString()) focus(here);
-          }}
           className={cn(
-            "max-h-60 w-max overflow-y-auto bg-canvas px-3 py-2 break-words whitespace-pre-wrap shadow-overlay select-text",
+            // A click goes to whatever cell is under it, as in a spreadsheet.
+            "pointer-events-none max-h-60 w-max overflow-y-auto bg-canvas px-3 py-2 break-words whitespace-pre-wrap shadow-overlay",
             "text-[0.9375rem] leading-5.5 lg:py-2 lg:text-sm lg:leading-5",
             ring,
           )}
