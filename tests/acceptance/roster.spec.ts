@@ -47,6 +47,12 @@ import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 // Not automated (QA checks by eye): the 96px photo circle on cards and the
 // 128px avatar on desktop profiles, the 24px table avatar, the layout of
 // the profile's columns, and the look of the marked row.
+import {
+  answers,
+  closeAgain,
+  openWithoutScripts,
+  topOf,
+} from "./first-drawing-helpers";
 
 needsDatabase();
 
@@ -1043,4 +1049,79 @@ test("Confirm an officer is told who sees someone's middle name, and their first
       ),
     )
     .toBe(1);
+});
+
+test("Confirm the Members list on a phone and a tablet is drawn as rows before the page's scripts run, never as a computer's table, and the first member stays where they were drawn", async ({
+  context,
+  page,
+}) => {
+  test.skip(!isPhone(page), "Sets the phone's and the tablet's widths itself.");
+  const t = tag();
+  const type = await makeAccountType(`Type${t}`);
+  // More than a page of them: a computer's table pages at 50, rows don't.
+  await makeMany(`Row${t}`, 55, type.id);
+  const reader = await makeMember({ lastName: `Reader${t}`, signIn: true });
+  await signIn(context, reader.email);
+
+  for (const width of [390, 820]) {
+    const { tab, runScripts } = await openWithoutScripts(
+      context,
+      `/members?tab=${type.id}&q=Row${t}`,
+    );
+    await tab.setViewportSize({ width, height: 900 });
+    const m = main(tab);
+    const first = m.getByRole("listitem").filter({ hasText: `Row${t}000` });
+    // The member's link, in whichever layout is showing.
+    const link = m.getByRole("link", { name: `Pat Row${t}000` });
+    const expectRows = async () => {
+      // Waits for the list itself before saying what it isn't.
+      await expect(link).toBeVisible();
+      await expect(m.getByRole("table"), `a table at ${width}px`).toHaveCount(
+        0,
+      );
+      await expect(first, `rows at ${width}px`).toBeVisible();
+      await expect(
+        m.getByText("Rows per page").filter({ visible: true }),
+      ).toHaveCount(0);
+    };
+
+    await expectRows();
+    const drawnAt = await topOf(first);
+
+    runScripts();
+    // The running page writes the view into its address.
+    await expect(tab).toHaveURL(/view=list/);
+
+    await expectRows();
+    expect(Math.abs((await topOf(first)) - drawnAt)).toBeLessThanOrEqual(1);
+    await tab.close();
+  }
+});
+
+test("Confirm the status tabs on a tablet are drawn with the same tabs and More before the page's scripts run as after, with none run off the page", async ({
+  context,
+  page,
+}) => {
+  test.skip(isPhone(page), "Sets the tablet's width itself.");
+  const t = tag();
+  // A long name, so the tabs can't all fit whatever else the database holds.
+  await makeAccountType(`Zz honorary and visiting members ${t}`);
+  const reader = await makeMember({ lastName: `Reader${t}`, signIn: true });
+  await signIn(context, reader.email);
+
+  const { tab, runScripts } = await openWithoutScripts(context, "/members");
+  await tab.setViewportSize({ width: 820, height: 1180 });
+  const row = main(tab).getByRole("tablist", { name: "Members by status" });
+  const names = () => row.getByRole("tab").allInnerTexts();
+  const more = row.getByRole("tab", { name: "More" });
+
+  await expect(more).toBeVisible();
+  const drawn = await names();
+
+  runScripts();
+  const menu = tab.getByRole("menu");
+  await answers(more, menu);
+  await closeAgain(tab, menu);
+
+  expect(await names()).toEqual(drawn);
 });

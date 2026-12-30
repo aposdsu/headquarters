@@ -63,6 +63,30 @@ export async function googleRows(userId: string) {
   return rows as Record<string, string | null>[];
 }
 
+/**
+ * What a member's connecting of Google sign-in left behind: their audit log
+ * entries for it, and the emails queued to them about it.
+ */
+export async function connectRecords(member: Member) {
+  const client = getDb().$client;
+  const audit = await client.query(
+    `select a.summary from audit_log a
+       join members m on m.id = a.actor_member_id
+      where m.account_id = $1 and a.action = 'google-sign-in.connect'`,
+    [member.userId],
+  );
+  const emails = await client.query(
+    `select 1 from outbox
+      where kind = 'google-sign-in-email'
+        and payload->>'to' = $1 and payload->>'connected' = 'true'`,
+    [member.email],
+  );
+  return {
+    audit: (audit.rows as { summary: string }[]).map((r) => r.summary),
+    emails: emails.rows.length,
+  };
+}
+
 /** How many HQ accounts and member records have this email. */
 export async function recordsFor(email: string) {
   const client = getDb().$client;
@@ -121,16 +145,9 @@ export async function linkGoogle(userId: string) {
     });
 }
 
-/** The dialog that asks for the password before Google is connected. */
-export const connectDialog = (page: Page) =>
-  page.getByRole("dialog", { name: "Connect Google sign-in" });
-
-/** Presses Continue with Google and gives the password, which opens Google. */
+/** Presses Continue with Google, which opens Google's screen. */
 export async function startConnecting(page: Page) {
   await click(button(googleBox(page), "Continue with Google"));
-  const dialog = connectDialog(page);
-  await dialog.getByLabel("Password", { exact: true }).fill(PASSWORD);
-  await click(dialog.getByRole("button", { name: "Continue", exact: true }));
 }
 
 /** Connects Google from Settings > Account, as the member does. */
