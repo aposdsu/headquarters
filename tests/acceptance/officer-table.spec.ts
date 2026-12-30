@@ -2129,6 +2129,171 @@ test("Confirm clicking a value shown in full where it covers another cell select
   await expect(field).toHaveValue(email);
 });
 
+/** A member whose paragraph is far taller than a value shown in full gets. */
+async function withALongStory(page: Page) {
+  const t = tag();
+  const field = await makeField("Story", { kind: "paragraph" });
+  const officer = await officerWith("manage-the-roster");
+  const type = await makeAccountType(`St${t}`.slice(0, 8));
+  const member = await makeMember({ lastName: `Aa${t}`, typeId: type.id });
+  // Enough rows under it that the table has somewhere to scroll to.
+  await makeMany(`Zz${t}`, 30, type.id);
+  const lines = Array.from(
+    { length: 30 },
+    (_, i) => `Line ${String(i + 1).padStart(2, "0")} of ${t}`,
+  );
+  const story = lines.join("\n");
+  await query(
+    "insert into profile_answers (member_id, field_id, value) values ($1, $2, $3)",
+    [member.id, field.id, story],
+  );
+  await giveColumns(officer.id, [field.id, "phone", "status"]);
+  await signInAndOpen(page, officer, t);
+  await expect(
+    row(page, full(`Zz${t}029`)),
+    "the table has more rows below",
+  ).not.toBeInViewport();
+  return {
+    story,
+    last: lines.at(-1)!,
+    at: await cell(page, full(`Aa${t}`), field.name),
+    under: await cell(page, full(`Zz${t}000`), field.name),
+  };
+}
+
+/**
+ * Where the value shown in full is, and whether these words of it can be read
+ * inside it, not scrolled out of sight.
+ */
+const shownInFull = (page: Page, words: string) =>
+  page.evaluate((wanted) => {
+    for (const root of document.querySelectorAll<HTMLElement>("body div")) {
+      if (root.closest('[role="grid"]')) continue;
+      if (!["fixed", "absolute"].includes(getComputedStyle(root).position)) {
+        continue;
+      }
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const start = node.textContent?.indexOf(wanted) ?? -1;
+        if (start < 0) continue;
+        const range = document.createRange();
+        range.setStart(node, start);
+        range.setEnd(node, start + wanted.length);
+        const text = range.getBoundingClientRect();
+        const box = root.getBoundingClientRect();
+        if (box.width <= 2) continue;
+        return {
+          x: box.x + box.width / 2,
+          y: box.y + box.height / 2,
+          top: box.top,
+          bottom: box.bottom,
+          read: text.top >= box.top - 1 && text.bottom <= box.bottom + 1,
+        };
+      }
+    }
+    return null;
+  }, words);
+
+test("Confirm a value taller than it shows scrolls under the mouse wheel without moving the table, and a click on it goes to the cell underneath", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Phones show it in a sheet.");
+  const { story, last, at, under } = await withALongStory(page);
+  await click(at);
+  await expect.poll(() => shownWhole(page, story)).toBe(true);
+  expect((await shownInFull(page, last))!.read).toBe(false);
+  const table = await grid(page).boundingBox();
+
+  const value = (await shownInFull(page, last))!;
+  await page.mouse.move(value.x, value.y);
+  await expect
+    .poll(
+      async () => {
+        await page.mouse.wheel(0, 200);
+        return (await shownInFull(page, last))?.read;
+      },
+      { message: "the end of the value, after turning the wheel" },
+    )
+    .toBe(true);
+  expect(await grid(page).boundingBox(), "the table stayed put").toEqual(table);
+  await shot(page, testInfo, "long-value-wheeled");
+
+  const over = await floatOver(page, story, under);
+  await page.mouse.click(over.x, over.y);
+  await expect(under).toBeFocused();
+});
+
+test.describe("on a touch tablet", () => {
+  test.use({
+    viewport: { width: 768, height: 1024 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  test("Confirm on a tablet a value taller than it shows scrolls under a finger without moving the table, and a tap on it goes to the cell underneath", async ({
+    page,
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name !== "desktop",
+      "Sets its own tablet screen, so one run is enough.",
+    );
+    const { story, last, at, under } = await withALongStory(page);
+    // Real touches, sent to Chromium, so a drag scrolls as a finger's would.
+    const touches = await page.context().newCDPSession(page);
+    const touch = (
+      type: "touchStart" | "touchMove" | "touchEnd",
+      x = 0,
+      y = 0,
+    ) =>
+      touches.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: type === "touchEnd" ? [] : [{ x, y }],
+      });
+    const tap = async (x: number, y: number) => {
+      await touch("touchStart", x, y);
+      await touch("touchEnd");
+    };
+    const box = (await at.boundingBox())!;
+    await tap(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(at).toBeFocused();
+    await expect.poll(() => shownWhole(page, story)).toBe(true);
+    expect((await shownInFull(page, last))!.read).toBe(false);
+    const table = await grid(page).boundingBox();
+
+    for (let drag = 0; drag < 8; drag++) {
+      const value = await shownInFull(page, last);
+      if (!value || value.read) break;
+      const from = value.bottom - 20;
+      const to = value.top + 20;
+      await touch("touchStart", value.x, from);
+      for (let step = 1; step <= 8; step++) {
+        await touch("touchMove", value.x, from + ((to - from) * step) / 8);
+      }
+      await touch("touchEnd");
+      // Lets the screen draw what the finger did before looking again.
+      await page.evaluate(
+        () =>
+          new Promise((done) =>
+            requestAnimationFrame(() => requestAnimationFrame(done)),
+          ),
+      );
+    }
+    await expect.soft
+      .poll(async () => (await shownInFull(page, last))?.read, {
+        message: "the end of the value, after dragging a finger up it",
+      })
+      .toBe(true);
+    expect(await grid(page).boundingBox(), "the table stayed put").toEqual(
+      table,
+    );
+    await shot(page, testInfo, "long-value-dragged");
+
+    const over = await floatOver(page, story, under);
+    await tap(over.x, over.y);
+    await expect(under).toBeFocused();
+  });
+});
+
 test("Confirm on a phone tapping a cell that's cut short opens a sheet with the whole value and Copy, a cell that fits does nothing, and columns don't resize", async ({
   context,
   page,
