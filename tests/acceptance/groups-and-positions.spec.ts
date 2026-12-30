@@ -360,7 +360,7 @@ test("Confirm on a phone opening a position's or a group's details moves focus t
   await click(
     list(page)
       .getByRole("listitem")
-      .filter({ has: groupRow(page, g.name) })
+      .filter({ has: page.locator(`[data-row="${g.id}"]`) })
       .getByRole("button", { name: "Group details" }),
   );
   await expect(
