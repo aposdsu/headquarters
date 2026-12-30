@@ -48,11 +48,18 @@ export const LIVE_VERSION_FAILED =
 export const changesDatabase = (files: string[]) =>
   files.some((file) => file.startsWith("drizzle/"));
 
-/** The command for the journeys, at one width: a table is the same at both. */
-export function journeysCommand(
+/** What picks the tests made for desktop alone, as the config does. */
+export const DESKTOP_ONLY = "@desktop(?![\\w-])";
+
+/**
+ * The commands for the journeys: every test that runs at phone size, then the
+ * ones marked for desktop alone, which phone size leaves out. A test marked
+ * for both runs in the first, so nothing runs twice.
+ */
+export function journeysCommands(
   e2e: string,
   exists: (spec: string) => boolean,
-): string {
+): string[] {
   // One this change renames has its new name here and its old one there.
   const specs = JOURNEYS.filter(exists);
   if (specs.length === 0)
@@ -61,7 +68,11 @@ export function journeysCommand(
     );
   // Retried once, so a test that fails now and then isn't blamed on the change.
   // Ten failures say enough, and a broken table would fail every test slowly.
-  return `${e2e} ${specs.join(" ")} --project=phone --retries=1 --max-failures=10`;
+  const options = "--retries=1 --max-failures=10";
+  return [
+    `${e2e} ${specs.join(" ")} --project=phone ${options}`,
+    `${e2e} ${specs.join(" ")} --project=desktop --grep "${DESKTOP_ONLY}" --pass-with-no-tests ${options}`,
+  ];
 }
 
 function run(command: string): boolean {
@@ -93,9 +104,10 @@ if (import.meta.main) {
       appendFileSync(process.env.GITHUB_OUTPUT, `database=${changed}\n`);
   } else if (mode === "try") {
     const { commands } = JSON.parse(readFileSync("agency.json", "utf8"));
-    const journeys = journeysCommand(commands.e2e, existsSync);
+    const journeys = journeysCommands(commands.e2e, existsSync);
     if (!run("pnpm db:migrate")) fail(MIGRATION_FAILED);
-    if (!run(journeys)) fail(LIVE_VERSION_FAILED);
+    for (const journey of journeys)
+      if (!run(journey)) fail(LIVE_VERSION_FAILED);
   } else {
     console.error("Usage: live-on-changed.ts changed <ref> | try");
     process.exit(1);
