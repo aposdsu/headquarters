@@ -50,7 +50,14 @@ import {
   dropLeadersThatCannot,
   setLeader,
 } from "./group-leaders.ts";
-import { defineAction, InvalidInput, NotFound } from "./define.ts";
+import {
+  accessNow,
+  defineAction,
+  Forbidden,
+  InvalidInput,
+  NotFound,
+  type Actor,
+} from "./define.ts";
 import { refuseDeleted } from "./not-deleted.ts";
 import {
   checkHoldersAsked,
@@ -540,6 +547,11 @@ export const renamePosition = defineAction({
         ),
 });
 
+/** A position's account signs in as the chapter, so only admins change it. */
+async function adminsOnly(tx: Database, actor: Actor) {
+  if (!(await accessNow(tx, actor)).isAdmin) throw new Forbidden();
+}
+
 /**
  * Sets a position's own chapter Google account. It has to be an address in
  * the chapter's Google Workspace: HQ can't sign in to or check anything else.
@@ -563,7 +575,8 @@ export const setPositionAccount = defineAction({
   permission: PERMISSION,
   feature: FEATURE,
   permissionGiversCheck: true,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
+    await adminsOnly(tx, actor);
     const position = await livePosition(tx, input.positionId);
     const { workspaceDomain } = await getChapterSettings(tx);
     if (!workspaceDomain) {
@@ -595,7 +608,8 @@ export const removePositionAccount = defineAction({
   permission: PERMISSION,
   feature: FEATURE,
   permissionGiversCheck: true,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
+    await adminsOnly(tx, actor);
     const position = await livePosition(tx, input.positionId);
     const gone = await tx
       .update(positions)

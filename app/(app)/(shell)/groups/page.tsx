@@ -1,9 +1,10 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { Network } from "lucide-react";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { Banner } from "@/components/ui/banner";
-import { getDb } from "@/server/db";
-import { positionHolders } from "@/server/db/schema";
+import { getDb, type Database } from "@/server/db";
+import { positionHolders, positions } from "@/server/db/schema";
 import { requireFeature } from "@/server/features/page";
 import { executiveBoardChange, leaderChange, leading } from "@/server/groups";
 import { loadMemberNames } from "@/server/members/name";
@@ -87,6 +88,10 @@ export default async function GroupsPage({ searchParams }: Props) {
       </Page>
     );
   }
+
+  // Answered before anything is drawn, so that without scripts the page
+  // still says it can't show this.
+  if (positionId && !(await positionShows(db, positionId))) notFound();
 
   const assigning = Boolean(terms.next && query.assign === terms.next.id);
   const { list, groups } = await loadList(db, terms, assigning);
@@ -226,6 +231,7 @@ export default async function GroupsPage({ searchParams }: Props) {
                   data={form}
                   leader={leader}
                   startOpen={query.edit !== undefined}
+                  explicit={explicit}
                 />
               )}
             </div>
@@ -234,4 +240,16 @@ export default async function GroupsPage({ searchParams }: Props) {
       </Page>
     </div>
   );
+}
+
+/** Whether there's a position to show: one that's there or disabled. */
+async function positionShows(db: Database, id: string) {
+  const [position] = await db
+    .select({
+      deletedAt: positions.deletedAt,
+      disabledAt: positions.disabledAt,
+    })
+    .from(positions)
+    .where(eq(positions.id, id));
+  return Boolean(position && (!position.deletedAt || position.disabledAt));
 }

@@ -22,6 +22,8 @@ export const DESKTOP = "(min-width: 64rem)";
 export const onDesktop = () => window.matchMedia(DESKTOP).matches;
 
 // Kept while the app is open, so coming back finds the list as it was left.
+// Only effects write these: they never run on the server, where one copy of
+// this file answers everyone.
 const opened = new Set<string>();
 let started = false;
 let lastRow: string | null = null;
@@ -57,19 +59,20 @@ export function GroupList({
       )
     : undefined;
   const [open, setOpen] = useState(() => {
-    if (!started) {
-      started = true;
-      for (const g of data.groups) if (g.executive) opened.add(g.id);
-    }
-    if (holding && chosen?.explicit) opened.add(holding.id);
-    return new Set(opened);
+    const first = new Set(
+      started
+        ? opened
+        : data.groups.filter((g) => g.executive).map((g) => g.id),
+    );
+    if (holding && chosen?.explicit) first.add(holding.id);
+    return first;
   });
-  const root = useRef<HTMLElement>(null);
-  const keep = (next: Set<string>) => {
+  useEffect(() => {
+    started = true;
     opened.clear();
-    next.forEach((id) => opened.add(id));
-    setOpen(next);
-  };
+    open.forEach((id) => opened.add(id));
+  }, [open]);
+  const root = useRef<HTMLElement>(null);
 
   // Something chosen from outside the list opens its group and comes into view.
   const explicit = chosen?.explicit ? chosen.id : null;
@@ -77,7 +80,7 @@ export function GroupList({
   if (seen !== explicit) {
     setSeen(explicit);
     if (explicit && holding && !open.has(holding.id)) {
-      keep(new Set(open).add(holding.id));
+      setOpen(new Set(open).add(holding.id));
     }
   }
   const before = useRef<string | null>(null);
@@ -105,7 +108,7 @@ export function GroupList({
   const toggle = (id: string) => {
     const next = new Set(open);
     if (!next.delete(id)) next.add(id);
-    keep(next);
+    setOpen(next);
   };
   const press = (g: ListGroup) => {
     if (!onDesktop()) return toggle(g.id);
@@ -156,7 +159,7 @@ export function GroupList({
             variant="invisible"
             size="small"
             onClick={() =>
-              keep(new Set(allOpen ? [] : data.groups.map((g) => g.id)))
+              setOpen(new Set(allOpen ? [] : data.groups.map((g) => g.id)))
             }
           >
             {allOpen ? "Collapse all" : "Expand all"}

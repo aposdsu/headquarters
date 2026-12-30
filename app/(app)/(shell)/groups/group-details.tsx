@@ -7,6 +7,7 @@ import type { GroupRow } from "@/server/groups";
 import { endsAChat, listChapterChats } from "@/server/messages/chapter-chats";
 import type { Access } from "@/server/permissions/check";
 import { GroupChat } from "./chat-box";
+import { DetailTitle } from "./title";
 import { DeleteGroup, GroupButtons } from "./group-buttons";
 import type { GroupFormData } from "./group-form";
 
@@ -18,6 +19,7 @@ export async function GroupDetails({
   data,
   leader,
   startOpen,
+  explicit,
 }: {
   group: GroupRow;
   access: Access;
@@ -25,6 +27,8 @@ export async function GroupDetails({
   /** The leading position and who holds it. */
   leader: { id: string; name: string; holders: string[] } | null;
   startOpen: boolean;
+  /** Chosen, not only shown because nothing is. */
+  explicit: boolean;
 }) {
   const db = getDb();
   const positionIds = group.positions.map((p) => p.id);
@@ -42,9 +46,9 @@ export async function GroupDetails({
       className="flex min-w-0 flex-col gap-4 pb-6"
     >
       <div className="flex flex-col gap-1">
-        <h2 className="text-xl leading-7 font-semibold wrap-anywhere">
+        <DetailTitle key={group.id} opened={explicit}>
           {group.name}
-        </h2>
+        </DetailTitle>
         {(group.isExecutiveBoard || group.isTesters) && (
           <p className={cn("text-fg-muted", TYPE.small)}>
             {group.isExecutiveBoard

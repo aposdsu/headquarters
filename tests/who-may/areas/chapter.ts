@@ -232,6 +232,10 @@ export default {
     saysYes: (answer) =>
       (answer as { data?: { count: number } }).data?.count === 1,
   },
+  // Old addresses: they only send people on, and the page there checks.
+  "GET /groups/[id]": { who: "no sign-in" },
+  "GET /groups/[id]/positions/[positionId]": { who: "no sign-in" },
+  "GET /groups/assign": { who: "no sign-in" },
   "GET /api/notifications": { who: "everyone", allowed: ["plain"] },
   "GET /api/link-preview/image": {
     who: "everyone",

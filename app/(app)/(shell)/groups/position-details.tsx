@@ -32,6 +32,7 @@ import { byFirstName, type PageTerms } from "./data";
 import { Holders, type HoldersData, type PastTerm } from "./holders";
 import { Permissions } from "./permissions";
 import { Enable, PositionButtons } from "./position-buttons";
+import { DetailTitle } from "./title";
 
 // A chosen position's details. Its holders see them read only, on their own.
 
@@ -151,9 +152,9 @@ export async function PositionDetails({
     >
       <div className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-xl leading-7 font-semibold wrap-anywhere">
+          <DetailTitle key={positionId} opened={explicit}>
             {history.name}
-          </h2>
+          </DetailTitle>
           {disabled && <StatusLabel>Disabled</StatusLabel>}
         </div>
         <p
@@ -238,7 +239,7 @@ export async function PositionDetails({
             can(access, "change-chapter-settings") &&
             (await isOn(db, "chapter-setup", access))
           }
-          editable={manage && access.isAdmin}
+          editable={manage && access.isAdmin && !disabled}
         />
       )}
 
