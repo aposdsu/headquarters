@@ -42,6 +42,7 @@ export default async function BlogPage({
     <Page
       title="Blog"
       width="list"
+      tabs={<BlogTabs value={tab} {...counts} />}
       actions={
         <Link
           href="/blog/new"
@@ -57,7 +58,6 @@ export default async function BlogPage({
         </Link>
       }
     >
-      <BlogTabs value={tab} {...counts} />
       {tab === "feed" ? (
         <Feed db={db} access={access} params={params} />
       ) : (

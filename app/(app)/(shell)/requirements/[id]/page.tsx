@@ -55,7 +55,7 @@ export default async function RequirementPage({ params, searchParams }: Props) {
   const adds = Boolean(access && can(access, "add-credit-by-hand"));
   if (!access || (!sets && !adds)) {
     return (
-      <Page title="Requirement" width="list">
+      <Page title="Requirement" width="full">
         <NoPermission />
       </Page>
     );
@@ -132,7 +132,7 @@ export default async function RequirementPage({ params, searchParams }: Props) {
   return (
     <Page
       title={r.name}
-      width="list"
+      width="full"
       phoneActionsRow
       actions={
         term.isCurrent &&

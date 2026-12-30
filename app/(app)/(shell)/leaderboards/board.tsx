@@ -177,22 +177,28 @@ export function Board({
   );
 
   return (
-    <Page title="Leaderboards" width="list" period={period} actions={header}>
-      <UnderlineTabs
-        label="Requirements"
-        tabs={boards.map((b) => ({ value: b.id, label: b.name }))}
-        value={requirementId}
-        onChange={(id) => {
-          setRequirementId(id);
-          const url = new URL(window.location.href);
-          url.searchParams.set("requirement", id);
-          window.history.replaceState(null, "", url);
-        }}
-        // Pinned under the app bar on phones and tablets, so changing board
-        // never means scrolling back up. A short window has no pinned app bar.
-        className="sticky top-14 z-10 border-b border-border-default bg-canvas max-md:-mx-4 max-md:px-4 lg:relative lg:top-auto lg:z-auto [@media(max-height:499px)]:top-0"
-      />
-
+    <Page
+      title="Leaderboards"
+      width="list"
+      period={period}
+      actions={header}
+      tabs={
+        <UnderlineTabs
+          label="Requirements"
+          tabs={boards.map((b) => ({ value: b.id, label: b.name }))}
+          value={requirementId}
+          onChange={(id) => {
+            setRequirementId(id);
+            const url = new URL(window.location.href);
+            url.searchParams.set("requirement", id);
+            window.history.replaceState(null, "", url);
+          }}
+          // Pinned under the app bar on phones and tablets, so changing board
+          // never means scrolling back up. A short window has no pinned app bar.
+          className="sticky top-14 z-10 border-b border-border-default bg-canvas max-md:-mx-4 max-md:px-4 lg:relative lg:top-auto lg:z-auto [@media(max-height:499px)]:top-0"
+        />
+      }
+    >
       {/* What's focused by keyboard stops below the pinned tabs. */}
       <div className="max-lg:**:scroll-mt-12">
         {/* Phones: the Filter button under the tabs, opening a sheet. */}

@@ -201,7 +201,7 @@ export function MembersDirectory({
   return (
     <Page
       title="Members"
-      width={pickedMember ? "full" : "list"}
+      width="full"
       actions={
         <>
           {familyTree && (

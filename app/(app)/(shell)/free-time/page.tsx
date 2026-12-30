@@ -34,7 +34,7 @@ function idsOf(value: string | string[] | undefined): string[] {
 export default async function FreeTimePage({ searchParams }: Props) {
   await requireFeature("calendar-reading");
   return (
-    <Page title="Free time" width="list">
+    <Page title="Free time" width="full">
       <Suspense fallback={<HeatMapSkeleton />}>
         <FreeTimeBody searchParams={searchParams} />
       </Suspense>

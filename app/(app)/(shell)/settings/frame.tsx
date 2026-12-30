@@ -98,6 +98,14 @@ const FORM_PAGES: Record<string, string> = {
   "/system/settings/alerts/messages": "Messages",
 };
 
+/** The groups that are a list or a table. */
+const LISTS = [
+  "/settings/chapter/terms",
+  "/settings/chapter/account-types",
+  "/settings/chapter/profile-fields",
+  "/settings/chapter/calendars",
+];
+
 /** A heading's id: "The app" is `settings-the-app`. */
 const sectionId = (section: string) =>
   `settings-${section.toLowerCase().replaceAll(" ", "-")}`;
@@ -129,8 +137,14 @@ export function SettingsFrame({
       );
   const parent = parentOf(pathname, useShell().menu);
   const title = FORM_PAGES[pathname] ?? current?.label;
+  // A group that is a list or a table fills the space beside the menu; its
+  // forms, at addresses of their own, stay a field's width.
+  const fills =
+    current !== undefined &&
+    LISTS.includes(current.href) &&
+    (onList || pathname === current.href);
   return (
-    <div className="w-full max-w-[1280px]">
+    <div className="w-full">
       <header className="flex min-h-12 flex-wrap items-center gap-2 border-b border-border-default py-2 lg:mt-1">
         {parent && <WayBack parent={parent} className="settings-menu:hidden" />}
         <h1
@@ -144,7 +158,7 @@ export function SettingsFrame({
           <span className="hidden settings-menu:inline">Settings</span>
         </h1>
       </header>
-      <div className="pt-4 settings-menu:flex settings-menu:gap-6">
+      <div className="max-w-[1280px] pt-4 settings-menu:flex settings-menu:gap-6">
         {groups.length > 0 && (
           <nav
             aria-label="Settings"
@@ -187,7 +201,7 @@ export function SettingsFrame({
             ))}
           </nav>
         )}
-        <div className="min-w-0 flex-1 md:max-w-[640px]">
+        <div className={cn("min-w-0 flex-1", !fills && "md:max-w-[640px]")}>
           {title && (
             <h2 className="mb-4 hidden border-b border-border-muted pb-2 text-base leading-6 font-semibold settings-menu:block">
               {title}
