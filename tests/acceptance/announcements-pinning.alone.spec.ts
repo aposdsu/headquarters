@@ -18,7 +18,7 @@ import {
   toAccountTypes,
   daysAhead,
 } from "./announcements-helpers";
-import { openNotifications, row } from "./notifications-helpers";
+import { openNotifications, rows } from "./notifications-helpers";
 import { click, needsDatabase, shot } from "./shell-helpers";
 
 needsDatabase();
@@ -113,7 +113,7 @@ test("Confirm pinning moves an announcement first with a Pinned label on Manage 
 
       // Posting told the reader three times; pinning added nothing.
       await openNotifications(reader.page);
-      await expect(row(reader.page, /posted an announcement/)).toHaveCount(3);
+      await expect(rows(reader.page, /posted an announcement/)).toHaveCount(3);
     } finally {
       await reader.context.close();
     }
