@@ -873,8 +873,19 @@ test("Confirm changing a member's phone is recorded as a change to that field, w
 }, testInfo) => {
   test.skip(isPhone(page), "The columns are read on a computer.");
   const t = tag();
-  const oldPhone = `555-01${Math.floor(Math.random() * 90 + 10)}`;
-  const newPhone = `555-02${Math.floor(Math.random() * 90 + 10)}`;
+  const oldTail = `01${Math.floor(Math.random() * 90 + 10)}`;
+  const newTail = `02${Math.floor(Math.random() * 90 + 10)}`;
+  const oldPhone = `212-555-${oldTail}`;
+  const newPhone = `212-555-${newTail}`;
+  // The app may write the digits with any formatting, so look for the last
+  // seven digits in each of the ways they could be spelled.
+  const forms = (tail: string) => [
+    `555-${tail}`,
+    `555${tail}`,
+    `555 ${tail}`,
+    `555.${tail}`,
+  ];
+  const kept = [...forms(oldTail), ...forms(newTail)];
   const me = await makeMember({
     firstName: "Alexandra",
     lastName: `Secret${t}`,
@@ -888,8 +899,8 @@ test("Confirm changing a member's phone is recorded as a change to that field, w
   await expect(page).toHaveURL(new RegExp(`/members/${me.id}$`));
 
   const { rows } = await getDb().$client.query(
-    "select count(*)::int as n from audit_log where audit_log::text like '%' || $1 || '%' or audit_log::text like '%' || $2 || '%'",
-    [oldPhone, newPhone],
+    "select count(*)::int as n from audit_log where audit_log::text like any (select '%' || unnest($1::text[]) || '%')",
+    [kept],
   );
   expect(rows[0].n, "neither number is kept in any entry").toBe(0);
 
@@ -903,8 +914,9 @@ test("Confirm changing a member's phone is recorded as a change to that field, w
   expect(await cellOf(page, row, "After")).toBe("");
   await click(row.getByRole("cell").nth(0));
   await expect(page.getByText("Not kept, to protect it")).toHaveCount(2);
-  await expect(page.getByText(oldPhone)).toHaveCount(0);
-  await expect(page.getByText(newPhone)).toHaveCount(0);
+  for (const form of kept) {
+    await expect(page.getByText(form)).toHaveCount(0);
+  }
   await shot(page, testInfo, "audit-log-not-kept");
 });
 
