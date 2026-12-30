@@ -120,7 +120,6 @@
     "family-tree",
     "file-picker-focus",
     "flash",
-    "graduation",
     "groups-and-positions",
     "invitations",
     "leaving-flows",
@@ -279,7 +278,6 @@
   "app/(app)/(shell)/settings/chapter": ["chapter-settings"],
   "app/(app)/(shell)/settings/chapter/account-types": [
     "account-types",
-    "graduation",
     "keep-unsaved-work",
     "who-gives-permissions"
   ],

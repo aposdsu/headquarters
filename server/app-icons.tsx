@@ -112,7 +112,7 @@ export function letterStyle(name: IconName, color: string) {
 
 /**
  * The icon as a PNG: the letter mark, or, given a link to the chapter's
- * uploaded logo, the logo fitted on white.
+ * uploaded logo, the logo fitted on the chapter color.
  */
 export function drawIcon(
   name: IconName,
@@ -142,7 +142,7 @@ export function drawIcon(
     <div
       style={{
         ...square,
-        background: "#FFFFFF",
+        background: look.color,
         borderRadius: cornerRadius(kind, size),
       }}
     >

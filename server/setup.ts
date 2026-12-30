@@ -1,3 +1,4 @@
+import { loadLeaders } from "./group-members.ts";
 import { and, count, desc, eq, inArray, or } from "drizzle-orm";
 import { listAccountTypes } from "./account-types.ts";
 import { appName, getChapterSettings } from "./chapter-settings.ts";
@@ -172,6 +173,9 @@ async function termsWithRoles(
     ...(treasurerId ? [treasurerId] : []),
   ];
   if (!board && !positionIds.length) return new Set();
+  const led = [...(await loadLeaders(db))].flatMap(([groupId, by]) =>
+    positionIds.includes(by) ? [groupId] : [],
+  );
   const rows = await db
     .selectDistinct({ termId: grants.termId })
     .from(grants)
@@ -180,6 +184,7 @@ async function termsWithRoles(
         eq(grants.needsApproval, false),
         or(
           board && eq(grants.groupId, board.id),
+          led.length ? inArray(grants.groupId, led) : undefined,
           positionIds.length
             ? inArray(grants.positionId, positionIds)
             : undefined,

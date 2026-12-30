@@ -342,12 +342,8 @@ it("counts a role that lets holders change permissions when it's given only for 
 it("does what the officer saw: someone unticked stays out when their status changes later", async () => {
   const [alumni] = await t.db
     .insert(accountTypes)
-    .values({ name: "Alumni", pluralName: "Alumni", graduationPlace: 2 })
+    .values({ name: "Alumni", pluralName: "Alumni" })
     .returning();
-  await t.db
-    .update(accountTypes)
-    .set({ graduationPlace: 1 })
-    .where(eq(accountTypes.name, "Active"));
   const status = (accountTypeId: string) =>
     t.db.update(memberAccountTypes).set({ accountTypeId });
   await status(alumni.id);
@@ -365,15 +361,11 @@ it("does what the officer saw: someone unticked stays out when their status chan
   expect(await holdersIn(ids.fall)).toEqual([ids.historian]);
 });
 
-it("leaves out someone ticked who graduated after the review", async () => {
+it("leaves out someone ticked who became an alum after the review", async () => {
   const [alumni] = await t.db
     .insert(accountTypes)
-    .values({ name: "Alumni", pluralName: "Alumni", graduationPlace: 2 })
+    .values({ name: "Alumni", pluralName: "Alumni" })
     .returning();
-  await t.db
-    .update(accountTypes)
-    .set({ graduationPlace: 1 })
-    .where(eq(accountTypes.name, "Active"));
   await reviewAsAdmin([
     { positionId: ids.historian, memberId: ids.maya, carry: true },
     { positionId: ids.president, memberId: ids.maya, carry: true },

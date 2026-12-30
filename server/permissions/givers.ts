@@ -13,8 +13,10 @@ import { timeZoneSummary } from "../../lib/time-zones.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
+import { groupsLed } from "../group-members.ts";
 import {
   accountTypes,
+  groups,
   admins,
   grants,
   memberAccountTypes,
@@ -34,7 +36,7 @@ import { holdersOf } from "./last-admin.ts";
 import type { Permission } from "./list.ts";
 
 // Who can change permissions, and through what: an admin, a grant of their
-// own, or a position or status that has it.
+// own, or a position or status that has it, or a group their position leads.
 // Actions that could change this compare it before and after their work
 // (`permissionGiversCheck` in actions/define.ts).
 
@@ -86,6 +88,17 @@ const isOpen = (termId: SQLWrapper) =>
  * term the next start copies counts as one that hasn't ended, except with
  * `openOnly`, which goes by the dates alone.
  */
+/** A grant in `giving` counts for a position held in this term. */
+const givenFor = (heldIn: SQLWrapper) =>
+  sql`(giving.term_id = ${heldIn}
+    or (${isOpen(sql`giving.term_id`)} and ${isOpen(heldIn)})
+    or exists (
+      select 1 from ${positionTransitions}
+      where ${positionTransitions.positionId} = ${positions.id}
+        and ${positionTransitions.fromTermId} = giving.term_id
+        and ${positionTransitions.toTermId} = ${heldIn}
+    ))`;
+
 export async function permissionGivings(
   db: Database,
   { openOnly = false } = {},
@@ -118,14 +131,23 @@ export async function permissionGivings(
         select 1 from giving
         where (giving.position_id = ${positions.id}
             or giving.group_id = ${positions.groupId})
-          and (giving.term_id = ${heldIn}
-            or (${isOpen(sql`giving.term_id`)} and ${isOpen(heldIn)})
-            or exists (
-              select 1 from ${positionTransitions}
-              where ${positionTransitions.positionId} = ${positions.id}
-                and ${positionTransitions.fromTermId} = giving.term_id
-                and ${positionTransitions.toTermId} = ${heldIn}
-            ))
+          and ${givenFor(heldIn)}
+      )
+      union all
+      select ${positionHolders.memberId},
+        'lead ' || led.group_id || ' ' || ${heldIn} || ' ' || ${positions.id},
+        ${isOpen(heldIn)}
+      from ${positionHolders}
+      join ${positions} on ${positions.id} = ${positionHolders.positionId}
+        and ${positions.deletedAt} is null
+      join ${terms} on ${terms.id} = ${heldIn}
+      cross join lateral unnest(${groupsLed(
+        // An open term has whoever leads now, the one the next start copies too.
+        sql`case when ${isOpen(heldIn)} then 'infinity'::date else ${terms.endsOn} end`,
+      )}) as led(group_id)
+      where exists (
+        select 1 from giving
+        where giving.group_id::text = led.group_id and ${givenFor(heldIn)}
       )
       union all
       select ${memberAccountTypes.memberId},
@@ -184,15 +206,18 @@ export async function termGivings(db: Database): Promise<TermGivings> {
     : [];
   const inIt = [...open]
     .map((line) => line.split(" "))
-    .some(
-      ([id, by, heldId, termId]) =>
+    .some(([id, by, heldId, termId, ledBy]) => {
+      // A line through a led group names the position that leads it last.
+      const positionId = by === "position" ? heldId : ledBy;
+      return (
         holders.has(id!) &&
         (termId === term?.id ||
-          (by === "position" &&
+          ((by === "position" || by === "lead") &&
             handedOver.some(
-              (h) => h.positionId === heldId && h.termId === termId,
-            ))),
-    );
+              (h) => h.positionId === positionId && h.termId === termId,
+            )))
+      );
+    });
   return {
     lines: new Set([...open, ...[...holders].map((id) => `${id} today`)]),
     until: term && inIt ? term.endsOn : null,
@@ -240,7 +265,8 @@ export async function givesPermissions(
       ) or exists (
         select 1 from giving
         where (giving.position_id = ${positions.id}
-            or giving.group_id = ${positions.groupId})
+            or giving.group_id = ${positions.groupId}
+            or giving.group_id::text = any(${groupsLed("now")}))
           and (${isOpen(sql`giving.term_id`)}
             or ${inArray(sql`giving.term_id`, termIds)})
       )
@@ -264,6 +290,10 @@ export type GivingCauses = {
   back: boolean;
   positions: string[];
   statuses: string[];
+  /** Groups it came through whoever leads them. */
+  groups?: string[];
+  /** Whether a position's own grants or overrides are part of it too. */
+  own?: boolean;
 };
 
 /**
@@ -278,8 +308,14 @@ export async function givingCauses(
   const gone = [...before].filter((line) => !after.has(line));
   const added = [...after].filter((line) => !before.has(line));
   const lines = [...gone, ...added].map((line) => {
-    const [memberId, by, id] = line.split(" ") as [string, string, string?];
-    return { memberId, by, id, removed: line.endsWith(" removed") };
+    const [memberId, by, id, , leader] = line.split(" ") as [
+      string,
+      string,
+      string?,
+      string?,
+      string?,
+    ];
+    return { memberId, by, id, leader, removed: line.endsWith(" removed") };
   });
   if (lines.length === 0) return null;
   const rows = await db
@@ -301,11 +337,14 @@ export async function givingCauses(
   const from = (by: string) => [
     ...new Set(lines.filter((l) => l.by === by).map((l) => l.id!)),
   ];
+  const leading = lines.flatMap((l) => (l.by === "lead" ? [l.leader!] : []));
   return {
     people: moved.map((r) => r.id),
     back: moved.every((r) => !r.removedAt),
-    positions: from("position"),
+    positions: [...new Set([...from("position"), ...leading])],
     statuses: from("status"),
+    groups: from("lead"),
+    own: lines.some((l) => l.by === "position"),
   };
 }
 
@@ -316,9 +355,13 @@ const listed = (names: string[]) =>
     : names.join(" and ");
 
 /** Who sees the names of positions, statuses and people it could be about. */
-const KNOWS: Record<"people" | "positions" | "statuses", Permission[]> = {
+const KNOWS: Record<
+  "people" | "positions" | "statuses" | "groups",
+  Permission[]
+> = {
   people: ["remove-members", "delete-an-account"],
   positions: ["manage-groups-and-positions"],
+  groups: ["manage-groups-and-positions"],
   statuses: [
     "change-a-members-status",
     "change-chapter-settings",
@@ -367,7 +410,7 @@ export async function giversOnly(
   const say = (why: string, ask = ASK_AN_ADMIN) =>
     `${only("do this", why)}${place === "row" ? "" : `\n${ask}`}`;
   const knows = (what: keyof typeof KNOWS) =>
-    causes[what].length > 0 && KNOWS[what].some((p) => can(access, p));
+    (causes[what]?.length ?? 0) > 0 && KNOWS[what].some((p) => can(access, p));
 
   if (causes.people.length > 0) {
     if (!knows("people")) return say(WHO_ELSE);
@@ -376,6 +419,20 @@ export async function giversOnly(
     return say(
       `${who} ${causes.back ? "could change them again" : "can change them"}`,
     );
+  }
+  // Changed through who leads a group and nothing else: the group is what
+  // lets people change them.
+  if (place === "save" && !causes.own && causes.groups && knows("groups")) {
+    const rows = await db
+      .select({ name: groups.name })
+      .from(groups)
+      .where(inArray(groups.id, causes.groups));
+    const names = rows.map((r) => r.name).sort();
+    if (names.length > 0) {
+      return say(
+        `${listed(names)} ${names.length === 1 ? "lets whoever is part of it" : "let whoever is part of them"} change them`,
+      );
+    }
   }
   if (knows("positions")) {
     const names = await lettingPositions(db, causes.positions);

@@ -164,6 +164,19 @@ test("Confirm a member with no grants gets no access to the account type address
   }
 });
 
+test("Confirm Account types has no graduation order section or column", async ({
+  context,
+  page,
+}) => {
+  await signIn(context, SEEDED.admin);
+  await page.goto(LIST);
+  await expect(more(page, "Active")).toBeVisible();
+  await expect(main(page).getByText(/graduat/i)).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Add an account type" }),
+  ).toHaveCount(0);
+});
+
 test("Confirm the list shows each account type with what it builds on and its members this term, and a New account type link", async ({
   context,
   page,

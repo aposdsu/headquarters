@@ -88,25 +88,18 @@ const CALLED_PNM = /^(potential new members?|pnms?)$/i;
 const calledPnm = (type: { name: string; pluralName: string }) =>
   CALLED_PNM.test(type.name.trim()) || CALLED_PNM.test(type.pluralName.trim());
 
-/**
- * The chapter's account types for PNMs: the ones called that, or else the
- * first step of its graduation order, for a chapter with its own word.
- */
+/** The chapter's account types for PNMs: the ones called that. */
 async function pnmTypes(db: Database): Promise<{ id: string; name: string }[]> {
   const types = await db
     .select({
       id: accountTypes.id,
       name: accountTypes.name,
       pluralName: accountTypes.pluralName,
-      place: accountTypes.graduationPlace,
     })
     .from(accountTypes)
     .where(isNull(accountTypes.deletedAt))
-    .orderBy(asc(accountTypes.graduationPlace));
-  const called = types.filter(calledPnm);
-  if (called.length) return called;
-  const order = types.filter((t) => t.place !== null);
-  return order.length > 1 ? order.slice(0, 1) : [];
+    .orderBy(asc(accountTypes.sortOrder), asc(accountTypes.name));
+  return types.filter(calledPnm);
 }
 
 /**

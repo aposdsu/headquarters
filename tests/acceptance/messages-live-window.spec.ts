@@ -415,6 +415,13 @@ test("Confirm toasts and every page's last row clear the bar, and turning the ba
   await page.setViewportSize({ width: 1280, height: 500 });
   await page.goto("/settings/privacy");
   await expect(bar(page)).toBeVisible();
+  // The bar is there while the page is still its short loading skeleton, with
+  // nothing to scroll, so wait for the page's own last box.
+  await expect(
+    page
+      .getByRole("main")
+      .getByRole("region", { name: "People you blocked", exact: true }),
+  ).toBeVisible();
 
   await page.evaluate(() =>
     window.scrollTo(0, document.documentElement.scrollHeight),

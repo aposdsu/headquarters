@@ -457,10 +457,9 @@ export const accountTypes = pgTable(
     buildsOnId: uuid("builds_on_id").references(
       (): AnyPgColumn => accountTypes.id,
     ),
-    // The place in the graduation order, or null when it isn't in it.
+    // Neither is read or written: there's no graduation order any more. They
+    // stay because the version running during a deploy still reads them.
     graduationPlace: integer("graduation_place"),
-    // No longer read or written: the graduation order alone decides what
-    // graduating does. Kept until no running version of HQ uses it.
     graduatesTo: boolean("graduates_to").notNull().default(false),
     // Deleting a type that past terms used only sets this, so those terms'
     // records keep it. A deleted type is gone from every list, and its
@@ -539,6 +538,26 @@ export const positions = pgTable(
     uniqueIndex("positions_name_in_group")
       .on(t.groupId, t.name)
       .where(sql`${t.deletedAt} is null`),
+  ],
+);
+
+/**
+ * Who leads each group: the position on the executive board whose holders are
+ * part of the group. A row says who led it from that day on, so a term that's
+ * over still says who led it then. No position means nobody.
+ */
+export const groupLeaders = pgTable(
+  "group_leaders",
+  {
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => groups.id),
+    fromDay: date("from_day").notNull(),
+    positionId: uuid("position_id").references(() => positions.id),
+  },
+  (t) => [
+    primaryKey({ columns: [t.groupId, t.fromDay] }),
+    index("group_leaders_position_idx").on(t.positionId),
   ],
 );
 

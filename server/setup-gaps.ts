@@ -1,3 +1,4 @@
+import { loadLeaders } from "./group-members.ts";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import { addDays } from "../lib/term-dates.ts";
 import { includesDay } from "../lib/term-changes.ts";
@@ -108,11 +109,17 @@ export async function setupGaps(
   },
 ): Promise<Gap[]> {
   const checked = termsToCheck(terms, today, forHome);
+  const leaders = await loadLeaders(db);
   const all = groups.flatMap((g) =>
     g.positions.map((p) => ({
       id: p.id,
       groupId: g.id,
       onBoard: g.isExecutiveBoard,
+      // What its holders are in: its own group, and those it leads.
+      inGroups: [
+        g.id,
+        ...[...leaders].flatMap(([led, by]) => (by === p.id ? [led] : [])),
+      ],
     })),
   );
   const sides = [
@@ -176,7 +183,7 @@ export async function setupGaps(
         or(
           inArray(
             grants.groupId,
-            positions.map((p) => p.groupId),
+            positions.flatMap((p) => p.inGroups),
           ),
           inArray(grants.positionId, positionIds),
         ),
@@ -204,7 +211,8 @@ export async function setupGaps(
         (g.termId === termId ||
           carrying.some((c) => c.to === termId && c.grantIds.has(g.id))) &&
         g.permission === permission &&
-        (g.positionId === position.id || g.groupId === position.groupId),
+        (g.positionId === position.id ||
+          (g.groupId !== null && position.inGroups.includes(g.groupId))),
     );
   }
 

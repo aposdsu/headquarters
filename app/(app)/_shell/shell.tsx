@@ -543,7 +543,7 @@ function SidebarBottom({ iconsOnly }: { iconsOnly: boolean }) {
 
 /** Desktop: the sidebar, 280px at normal text size. */
 function Sidebar({ onCollapse }: { onCollapse: () => void }) {
-  const { appName, menu, systemAdmin } = useShell();
+  const { menu, systemAdmin } = useShell();
   const openSearch = useOpenSearch();
   const pathname = usePathname();
   return (
@@ -553,13 +553,9 @@ function Sidebar({ onCollapse }: { onCollapse: () => void }) {
     >
       <div className="flex h-full flex-col short-sidebar:overflow-y-auto">
         {/* With enlarged text the buttons share a second line. */}
-        <div className="flex min-h-14 shrink-0 items-center gap-x-2 gap-y-1 py-3 pr-2 pl-4 @max-[17rem]:flex-wrap">
-          <HomeLink
-            className="flex-1 font-semibold @max-[17rem]:basis-full"
-            logo="size-8"
-            name={<span className="truncate">{appName}</span>}
-          />
-          <div className="flex gap-1 @max-[17rem]:w-full @max-[17rem]:[&>*]:flex-1">
+        <div className="flex min-h-14 shrink-0 items-center gap-x-2 gap-y-1 py-3 pr-2 pl-4 @max-[13rem]:flex-wrap">
+          <HomeLink logo="size-8" />
+          <div className="ml-auto flex gap-1 @max-[13rem]:w-full @max-[13rem]:[&>*]:flex-1">
             {!systemAdmin && (
               <IconButton
                 label="Search"

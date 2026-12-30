@@ -1,3 +1,4 @@
+import { groupsLed, groupsOf } from "./group-members.ts";
 import {
   and,
   asc,
@@ -204,13 +205,16 @@ async function reached(
   if (list.length === 0) return list;
   const chairRole = await chairRoleId(db);
   const now = await dayThatCounts(db);
-  const holding = (when?: SQL) =>
+  const holding = (asOf: "now" | "term", when?: SQL) =>
     db
       .select({
         termId: positionHolders.termId,
         positionId: positionHolders.positionId,
         groupId: positions.groupId,
         executive: groups.isExecutiveBoard,
+        // The groups they're in: the position's own and those it leads.
+        groupIds: groupsOf(asOf),
+        led: groupsLed(asOf),
       })
       .from(positionHolders)
       .innerJoin(positions, eq(positions.id, positionHolders.positionId))
@@ -219,8 +223,8 @@ async function reached(
       .where(and(eq(positionHolders.memberId, memberId), when));
   const [inTerms, holdingNow, chairs, people] = await allIn(db, [
     async () =>
-      holding(now ? ne(positionHolders.termId, now.termId) : undefined),
-    async () => (now ? holding(holdsOn(db, now.day)) : []),
+      holding("term", now ? ne(positionHolders.termId, now.termId) : undefined),
+    async () => (now ? holding("now", holdsOn(db, now.day)) : []),
     async () =>
       chairRole
         ? db
@@ -246,8 +250,11 @@ async function reached(
       mine.some((h) =>
         b.positionId
           ? h.positionId === b.positionId
-          : h.groupId === b.groupId &&
-            chairKeys.has(`${b.termId}:${h.positionId}`),
+          : // Whoever leads the committee is its chair, and so is whoever
+            // holds a chair position in it.
+            h.led.includes(b.groupId!) ||
+            (h.groupId === b.groupId &&
+              chairKeys.has(`${b.termId}:${h.positionId}`)),
       );
     return (
       holder ||
@@ -256,7 +263,7 @@ async function reached(
         (p) =>
           p.budgetId === b.id &&
           (p.memberId === memberId ||
-            mine.some((h) => h.groupId === p.groupId)),
+            mine.some((h) => h.groupIds.includes(p.groupId!))),
       )
     );
   });

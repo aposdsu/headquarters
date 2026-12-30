@@ -1,13 +1,12 @@
 /* Members and access (DESIGN.md › Layout › Members and access):
    the Membership page (Members, Invitations and Removed tabs), inviting one person, fixing and resending
-   invitations, graduating members, removing, deleting and resetting from a profile, the member timeline, membership
+   invitations, removing, deleting and resetting from a profile, the member timeline, membership
    stages, profile fields, and the member's "Set a new password" page. Every name, email and date is placeholder data.
    In the demo, buttons marked rs:<route>:<key>:<value> change that screen's state (demo.js). */
 (function () {
   var D = window.DATA, U = window.U, I = window.I, esc = U.esc, SCR = window.SCR, S = SCR.S;
   // Three Lucide icons this section names that icons.js doesn't have (ISC licence, copied from lucide main, 2026-12-04).
   window.ICONS['user-minus'] = '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><line x1="22" x2="16" y1="11" y2="11" />';
-  window.ICONS['graduation-cap'] = '<path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z" /><path d="M22 10v6" /><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" />';
   window.ICONS['undo-2'] = '<path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" />';
 
   var isD = function (ctx) { return ctx.size === 'desktop'; };
@@ -90,7 +89,7 @@
   /* ================= The page ================= */
   // st.tab: members | invitations | removed ; st.show ; st.loading ; st.empty ; st.q (the officer table's search)
   // st.canceled (Liam's invitation cancelled) ; st.deleted (a member id whose account was just deleted, first on the Removed tab)
-  // st.overlay: invite | invite-member | invite-waiting | fix | add | change | rowmenu | waitmenu | cancelinv | graduate | graduate-none | restore | lastadmin
+  // st.overlay: invite | invite-member | invite-waiting | fix | add | change | rowmenu | waitmenu | cancelinv | restore | lastadmin
   //   and for the officer table: filter | cols | editdet | bulkedit | savefilter | leave (see The officer table below)
   S.members = function (ctx, st) {
     st = st || {};
@@ -214,7 +213,6 @@
   var OT_EMAIL = { nw: 'noah.williams@example.ed', gl: 'grace.liu@example', zm: 'zoe.martinez@exmaple.edu', bc: '', ra: '' };
   var OT_BOUNCE = { nw: 1, gl: 1, zm: 1 };
   var OT_MISSING = { nw: ['phone', 'major'], sg: ['bday'], lp: ['bday', 'major'], bc: ['email'], ra: ['email'] };
-  var ORDER = ['Potential New Member', 'Active', 'Alumni']; // the graduation order
   // Chapter settings › Account types' order (the Members directory's tabs): the Status column sorts in it, alumni last (Kingsley, 2026-12-09).
   var TYPES = ['Active', 'Potential New Member', 'Associate', 'Half active', 'Leave of absence', 'Bad standing', 'Alumni'];
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -263,8 +261,6 @@
     if (picked != null) return picked.split(':')[1] ? picked.split(':')[1].split('/').map(function (x) { var p = x.split('~'); return [p[0], p[1] || 'official']; }) : [];
     return k === 'bigs' ? bigsOf(id) : littlesOf(id);
   }
-  // A row as the officer table reads it (st.graduated: Diego, Jordan and Maya were just graduated).
-  function otRow(r0, st) { return st.graduated && ['df', 'jl', 'mc'].indexOf(r0[0]) >= 0 ? [r0[0], 'Alumni'].concat(r0.slice(2)) : r0; }
   function val(r, k) {
     var id = r[0], m = M(id);
     switch (k) {
@@ -291,7 +287,7 @@
     if (k === 'phone') return '(619) 555-0186';
     if (k === 'major') return v || 'Undeclared';
     if (k === 'bday') return v || 'Apr 2';
-    if (k === 'status') return ORDER[(ORDER.indexOf(v) + 1) % ORDER.length];
+    if (k === 'status') return v === 'Potential New Member' ? 'Active' : v === 'Active' ? 'Alumni' : 'Potential New Member';
     if (k === 'pos') return v || 'Historian';
     return v;
   }
@@ -315,7 +311,7 @@
     return true;
   }
   function otFiltered(st) {
-    var q = String(st.q || '').toLowerCase().trim(), rows = OT.map(function (r) { return otRow(r, st); });
+    var q = String(st.q || '').toLowerCase().trim(), rows = OT.slice();
     if (q) rows = rows.filter(function (r) { var m = M(r[0]); return (U.name(m) + ' ' + val(r, 'email') + ' ' + val(r, 'phone')).toLowerCase().indexOf(q) >= 0; });
     // The everyday filters (Kingsley, 2026-12-09): Status, Position, PNM class (several each, "/"-joined), Last signed in.
     var any = function (key, k) { var vs = st[key] ? String(st[key]).split('/') : []; if (vs.length) rows = rows.filter(function (r) { return vs.indexOf(String(val(r, k))) >= 0; }); };
@@ -463,7 +459,7 @@
     if (nSel && !ed) {
       var copyN = function (what) { return 'toast:Copied ' + nSel + ' ' + what + (nSel === 1 ? '' : 's') + '.'; };
       headH = '<div class="bulk-bar ot-bulk"><b>' + nSel + ' selected</b>' + (nHid ? '<span class="muted">' + nHid + ' not shown</span>' : '') + (pageSel && !selAll ? '<a href="#" data-act="rs:members:selAll:true">Select all ' + OT_TOTAL + '</a>' : '') + '<a href="#" data-act="rsm:members:sel=|selAll=false">Clear</a>' +
-        '<span class="ot-bulk-btns">' + U.btn('Edit…', { icon: 'pencil', size: 'sm', act: 'rsm:members:overlay=bulkedit|bfo=|bvo=' }) + U.btn('Graduate…', { icon: 'graduation-cap', size: 'sm', act: 'rs:members:overlay:graduate' }) + U.btn('Email…', { icon: 'mail', size: 'sm', go: 'email-new' }) + '</span></div>';
+        '<span class="ot-bulk-btns">' + U.btn('Edit…', { icon: 'pencil', size: 'sm', act: 'rsm:members:overlay=bulkedit|bfo=|bvo=' }) + U.btn('Email…', { icon: 'mail', size: 'sm', go: 'email-new' }) + '</span></div>';
       // Copy emails and Copy phones are in Reports now (Kingsley, 2026-12-09), not on Membership.
     } else if (nChg && ed) {
       headH = '<h2 class="t-section">' + nChg + (nChg === 1 ? ' unsaved change' : ' unsaved changes') + '</h2>';
@@ -603,7 +599,7 @@
 
   // Edit details (phones; DESIGN.md › The officer table › Phones): one member's editable columns stacked, a page of its own.
   function editDetails(ctx, st) {
-    var r = otRow(OT.filter(function (x) { return x[0] === (st.who || 'nw'); })[0] || OT[3], st), mm = M(r[0]);
+    var r = OT.filter(function (x) { return x[0] === (st.who || 'nw'); })[0] || OT[3], mm = M(r[0]);
     // Every editable column, the shown ones in their order first; a bouncing email first of all (Kingsley, 2026-12-09).
     var shownEd = otCols(st).filter(function (k) { return COLS[k].ed; });
     var keys = shownEd.concat(COL_LIST.filter(function (k) { return COLS[k].ed && shownEd.indexOf(k) < 0; }));
@@ -626,7 +622,7 @@
         '<span class="sw' + (on ? ' on' : '') + '" role="switch" tabindex="0" aria-checked="' + on + '" aria-label="' + esc(name) + '" data-act="rsm:members:' + key + '=' + (on ? '' : '1') + '|toast=' + (on ? toastOff : toastOn) + '"></span></div>';
     };
     // st.pnmNone: HQ can't tell which status is for PNMs
-    var body = (st.pnmNone ? '<div style="margin-bottom:16px">' + U.flash('attention', 'HQ can’t tell which status is for PNMs, so everyone sees these. In Settings, under Account types, name it Potential New Member or put it first in the graduation order.') + '</div>' : '<p class="muted" style="margin-bottom:16px">PNMs don’t see these until you turn them on. Everyone else always does. PNMs are members whose status is Potential New Member.</p>') +
+    var body = (st.pnmNone ? '<div style="margin-bottom:16px">' + U.flash('attention', 'The app can’t tell which status is for PNMs, so everyone sees these. In Settings, under Account types, name it Potential New Member.') + '</div>' : '<p class="muted" style="margin-bottom:16px">PNMs don’t see these until you turn them on. Everyone else always does. PNMs are members whose status is Potential New Member.</p>') +
       U.box({ body: row('pnmFam', 'Families', 'Family names on profiles, in Members and in Search.', !!st.pnmFam, 'PNMs now see families.', 'Families are hidden from PNMs.') +
         row('pnmLines', 'Lines, bigs and littles', 'The family tree, and every big and little on profiles, in Members and in Search.', !!st.pnmLines, 'PNMs now see lines, bigs and littles.', 'Lines, bigs and littles are hidden from PNMs.') });
     var close = function (size) { return U.btn('Close', { size: size, act: 'close-overlay', attrs: { 'data-autofocus': '' } }); };
@@ -643,8 +639,8 @@
     var control;
     if (c.ed === 'text') control = '<div class="inp is-focus"><input type="text" value="' + esc(v) + '" aria-label="' + esc(c.t) + '"></div>';
     else control = miniSelect({ aria: c.t, value: v, isOpen: !!st.bvo, open: 'rsm:members:bvo=' + (st.bvo ? '' : 'true') + '|bfo=', icon: c.ed === 'combo' ? 'search' : null, items: c.opts.map(function (o) { return [o, 'rsm:members:bv=' + o + '|bvFor=' + f + '|bvo=', o === v]; }) });
-    // Who changes, as Graduate members shows it: each person's value now, then the new one; those who already have it in a box after.
-    var now = function (id) { var r0 = OT.filter(function (x) { return x[0] === id; })[0]; return r0 ? String(val(otRow(r0, st), f) || '') : ''; };
+    // Who changes: each person's value now, then the new one; those who already have it in a box after.
+    var now = function (id) { var r0 = OT.filter(function (x) { return x[0] === id; })[0]; return r0 ? String(val(r0, f) || '') : ''; };
     var same = ids.filter(function (id) { return now(id) === v; }), change = ids.filter(function (id) { return now(id) !== v; }), nCh = n - same.length, shown = change.slice(0, 10);
     var who = nCh ? U.box({ title: 'Affected members', counter: nCh, body: shown.map(function (id) { return U.row({ lead: U.av(M(id), 32), title: esc(nm(id)), meta: esc((now(id) || 'Empty') + ', then ' + v) }); }).join('') +
       (nCh > shown.length ? '<a href="#" class="row row-link" data-act="toast:Showing all ' + nCh + '."><div class="row-main" style="color:var(--link)">Show ' + (nCh - shown.length) + ' more</div></a>' : '') }) : '';
@@ -761,32 +757,6 @@
     }
     if (ov === 'rowmenu') return menuPop(ctx, rowMenu(ctx, 'jl', true), menuPos(ctx, 'row'));
     if (ov === 'cancelinv') return modal(ctx, { title: 'Cancel ' + nm(whoI) + '’s invitation?', body: '<p>' + (inv0.st === 'none' ? 'HQ deletes the record made for them, with anything imported.' : 'Their link stops working, and HQ deletes the member record made for them.') + ' You can invite them again later.</p>', foot: foot(ctx, dangerBtn('Cancel invitation', 'rsx:members:overlay,canceled:,true:Invitation cancelled.'), 'Keep invitation') });
-    if (/^graduate/.test(ov)) {
-      // The selected rows (st.sel), each with its status; st.show 'mixed': 12 PNMs, 3 Actives, an Alumni and an Associate.
-      var picked = ov === 'graduate-none' ? ['bc', 'ah'] : st.gradMixed ? ['lp', 'zm', 'rc', 'ed', 'kt', 'lr', 'im', 'vr', 'f05', 'qp0', 'qp1', 'qp2', 'df', 'jl', 'mc', 'bc', 'ah'] : otSel(st).length ? otSel(st) : ['df', 'jl', 'mc', 'bc'];
-      var byName = function (a, b) { return nm(a[0]) < nm(b[0]) ? -1 : 1; };
-      var list = picked.map(function (id) { var r = OT.filter(function (x) { return x[0] === id; })[0], k = r ? r[1] : M(id).type; return [id, k === 'Alum' ? 'Alumni' : k]; }).sort(byName);
-      var next = function (w) { return ORDER[ORDER.indexOf(w[1]) + 1]; };
-      var moves = list.filter(function (w) { return ORDER.indexOf(w[1]) >= 0 && next(w); }), stays = list.filter(function (w) { return moves.indexOf(w) < 0; }), n = moves.length;
-      var PL = { 'Potential New Member': 'Potential New Members', Active: 'Actives' };
-      var boxes = ORDER.map(function (t) {
-        var g = moves.filter(function (w) { return w[1] === t; }); if (!g.length) return '';
-        return U.box({ title: g.length === 1 ? '1 ' + t + ' becomes ' + next(g[0]) : g.length + ' ' + PL[t] + ' become ' + next(g[0]), body: g.slice(0, st.gradAll ? 99 : 5).map(function (w) { return U.row({ lead: U.av(M(w[0]), 32), title: esc(nm(w[0])) }); }).join('') +
-          (g.length > 5 && !st.gradAll ? '<a href="#" class="row row-link" data-act="rs:members:gradAll:1"><div class="row-main" style="color:var(--link)">Show ' + (g.length - 5) + ' more</div></a>' : '') });
-      }).filter(Boolean);
-      if (stays.length) boxes.push(U.box({ title: stays.length === 1 ? '1 person doesn’t change' : stays.length + ' people don’t change', body: stays.slice(0, 5).map(function (w) {
-        return U.row({ lead: U.av(M(w[0]), 32), title: esc(nm(w[0])), meta: w[1] + (ORDER.indexOf(w[1]) < 0 ? ', not in the graduation order' : ', the last status in the order') });
-      }).join('') + (stays.length > 5 ? '<a href="#" class="row row-link"><div class="row-main" style="color:var(--link)">Show ' + (stays.length - 5) + ' more</div></a>' : '') }));
-      var keep = moves.filter(function (w) { return M(w[0]).pos; }).map(function (w) { return M(w[0]).first; });
-      var gbody = (ov === 'graduate-failed' ? U.flash('danger', 'Nobody’s status changed. Try again.') + '<div style="height:16px"></div>' : '') +
-        U.field({ label: 'Term', hint: 'Each person moves to the next status in the graduation order for this term. Earlier terms don’t change.', inp: { value: 'Spring 2027', select: true } }) +
-        (ov === 'graduate-noorder' ? '<div style="margin-top:16px">' + U.flash('attention', 'HQ doesn’t know which status comes next. Set the graduation order in <a href="#" class="link" data-go="ch-types">Account types</a> first.') + '</div>'
-          : boxes.map(function (b) { return '<div style="margin-top:16px">' + b + '</div>'; }).join('') +
-            (n ? '<p class="t-small muted" style="margin:16px 0 0">Their requirements and dues for Spring 2027 change to match their new status.' + (keep.length ? ' ' + (keep.length === 1 ? keep[0] : keep.slice(0, -1).join(', ') + ' and ' + keep[keep.length - 1]) + (keep.length === 1 ? ' keeps their position.' : ' keep their positions.') : '') + '</p>' : ''));
-      if (ov === 'graduate-noorder') n = 0;
-      var none = !n;
-      return modal(ctx, { title: 'Graduate ' + list.length + (list.length === 1 ? ' member' : ' members'), cls: 'wide tall', body: gbody, foot: foot(ctx, greenBtn('Graduate ' + n + (n === 1 ? ' member' : ' members'), 'rsx:members:overlay,sel:,:Graduated ' + n + (n === 1 ? ' member.' : ' members.'), { disabled: none })) });
-    }
     // Omar's status was deleted while they were away: restore-status asks for one; restore-noperm is for an officer who can't give one
     if (ov === 'restore-status') return modal(ctx, { title: 'Restore Omar Haddad?', body: '<p>They can sign in again. Their old positions, sign-ups, tasks and shared Google calendars don’t come back.</p><div style="margin-top:16px">' + U.field({ label: 'Status', hint: 'Theirs, Honorary, was deleted.', inp: { value: '', ph: 'Choose a status', select: true, state: st.err ? 'error' : '' }, err: st.err ? 'Choose a status.' : null }) + '</div>', foot: foot(ctx, greenBtn('Restore', 'rsm:members:err=true')) });
     if (ov === 'restore-noperm') { var clo = U.btn('Close', { size: isD(ctx) ? 'md' : 'lg', act: 'close-overlay', attrs: { 'data-autofocus': '' } }); return modal(ctx, { title: 'Omar Haddad can’t be restored yet', body: '<p>Their status, Honorary, was deleted, and you can’t give them another. Ask an admin to restore them.</p>', foot: clo }); }
@@ -1136,23 +1106,7 @@
     return { bar: isD(ctx) ? null : g('bar', 'grow') + c('bar'), deskFoot: isD(ctx) ? '<div class="btn-row" style="margin-top:24px">' + g('md') + c('md') + '</div>' : '' };
   }
 
-  // Membership stages: the form section at the bottom of Chapter settings › Account types (admin.js draws the group around it).
-  // st.stageAdded (Associate added as a stage) ; st.stageMenu (Add a stage open)
-  function stagesSection(ctx, st) {
-    st = st || {};
-    var order = ['Potential New Member', 'Active', 'Alumni'].concat(st.stageAdded ? ['Associate'] : []);
-    var sz = isD(ctx) ? 'md' : 'lg';
-    var rows = order.map(function (t, i) {
-      return '<div class="row mb-stage"><span class="muted tnum mb-n">' + (i + 1) + '.</span><span class="row-title" style="flex:1">' + t + '</span>' +
-        U.btn('', { v: 'icon', icon: 'arrow-up', aria: 'Move ' + t + ' up', size: sz, disabled: i === 0 }) + U.btn('', { v: 'icon', icon: 'arrow-down', aria: 'Move ' + t + ' down', size: sz, disabled: i === order.length - 1 }) + U.btn('', { v: 'icon', icon: 'x', aria: 'Remove ' + t + ' from the graduation order', size: sz }) + '</div>';
-    }).join('');
-    var addBtn = st.stageAdded ? '' : '<div class="menu-anchor up" style="position:relative;display:inline-block;margin-top:8px">' + U.btn('Add an account type', { icon: 'plus', size: sz, act: 'rs:ch-types:stageMenu:' + (st.stageMenu ? 'false' : 'true') }) +
-      (st.stageMenu ? '<div class="popover menu open-in" role="menu">' + ['Associate', 'Half active', 'Leave of absence', 'Bad standing'].map(function (t) { return '<a href="#" class="menu-item" role="menuitem" data-act="rsm:ch-types:stageAdded=true|stageMenu=false">' + t + '</a>'; }).join('') + '</div>' : '') + '</div>';
-    // Graduation order (was "Membership stages"; Kingsley, 2026-12-08): the order "Graduate members" moves people along.
-    return '<div class="form-section"><h2 class="t-section">Graduation order</h2><p class="f-hint" style="margin-top:8px">The order Graduate members moves people along, like Potential New Member to Active to Alumni.</p>' +
-      '<div class="mb-stage-box" style="margin-top:12px">' + U.box({ title: 'Graduation order', counter: order.length, body: rows }) + '</div>' + addBtn + '<div style="margin-top:24px">' + U.btn('Save changes', { v: 'primary', size: sz, act: 'toast:Saved.' }) + '</div></div>';
-  }
-  window.MB = { stagesSection: stagesSection, saveBar: saveBar, reset2: function (ctx, mm, act) { return modal(ctx, reset2(ctx, mm, false, act)); } };
+  window.MB = { saveBar: saveBar, reset2: function (ctx, mm, act) { return modal(ctx, reset2(ctx, mm, false, act)); } };
 
   // The list row's line: the kind, who sees it, who decides that, and who edits it.
   function fieldMeta(f) { return f.kind + ' · ' + SEE_META[f.see] + ' · ' + (f.who === 'chapter' ? 'The chapter decides' : 'Each member chooses') + ' · ' + (f.edit === 'officers' ? 'Only officers edit it' : 'The member and officers edit it'); }

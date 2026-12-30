@@ -19,10 +19,10 @@
 //                              positionIds, adminMemberId? }  data { id }
 //                            `adminMemberId` is for a maker who isn't one of
 //                            its people. Choosing every account type but the
-//                            last in the graduation order, which is how former
-//                            members are told apart, makes it the whole
-//                            chapter's. An order of fewer than two tells
-//                            nobody apart, so then no choice does.
+//                            one called Alumni (by name or plural name), which
+//                            is how former members are told apart, makes it
+//                            the whole chapter's. With no such type nobody is
+//                            told apart, so then no choice does.
 //     setChapterChatPeople   { chatId, accountTypeIds, groupIds, positionIds }
 //     setChapterChatEarlier  { chatId, on }
 //     deleteChapterChat      { chatId }
@@ -74,10 +74,6 @@ import {
   undoDeleteChapterChat,
 } from "@/server/actions/chapter-chats.ts";
 import { saveSwitchAsSystemAdmin } from "@/server/actions/feature-switches.ts";
-import {
-  graduateMembers,
-  setGraduationOrder,
-} from "@/server/actions/graduation.ts";
 import {
   addHolders,
   deleteGroup,
@@ -257,7 +253,6 @@ async function world() {
         "remove-members",
         "groups-and-positions",
         "chapter-setup",
-        "graduation-order",
         "invitations",
         "apoonline-import",
         "force-password-reset",
@@ -296,11 +291,11 @@ async function world() {
       .returning(),
   );
 
-  const accountType = (name: string, graduationPlace?: number) =>
+  const accountType = (name: string) =>
     one(
       db
         .insert(accountTypes)
-        .values({ name, pluralName: `${name} members`, graduationPlace })
+        .values({ name, pluralName: `${name} members` })
         .returning(),
     );
   const group = (name: string) =>
@@ -308,10 +303,10 @@ async function world() {
   const position = (groupId: string, name: string) =>
     one(db.insert(positions).values({ groupId, name }).returning());
 
-  const rookie = await accountType("Rookie", 1);
-  const regular = await accountType("Regular", 2);
-  // The last in the graduation order, so its members are former ones.
-  const alum = await accountType("Alum", 3);
+  const rookie = await accountType("Rookie");
+  const regular = await accountType("Regular");
+  // Called Alumni (or Alum), so its members are former ones.
+  const alum = await accountType("Alum");
   const service_ = await group("Service Committee");
   const socials = await group("Socials Committee");
   const chair = await position(service_.id, "Service Chair");
@@ -1347,14 +1342,12 @@ describe("Keeping a chat in step, in the same save", () => {
     expect(await w.inIt(chatId)).toEqual(ids(ana, cal));
   });
 
-  it("Confirm graduating members keeps chats in step, in the same save", async () => {
+  it("Confirm changing several members' statuses at once keeps chats in step, in the same save", async () => {
     const { w, ana, ben, chatId } = await rookies();
-    expectOk(
-      await graduateMembers(w.db, w.officer.actor, {
-        termId: w.spring,
-        members: [{ id: ben.id, from: w.rookie, to: w.regular }],
-      }),
-    );
+    const saved = await saveMemberRows(w.db, w.officer.actor, [
+      { memberId: ben.id, status: w.regular },
+    ]);
+    expect(saved).toMatchObject({ saved: [ben.id], failed: [] });
     expect(await w.inIt(chatId)).toEqual(ids(ana));
   });
 
@@ -1705,10 +1698,17 @@ describe("The whole chapter's chat", () => {
     (answer as { data: { id: string } }).data.id;
   const audienceRows = (w: World, chatId: string) =>
     w.db.select().from(chatAudiences).where(eq(chatAudiences.chatId, chatId));
-  const order = (w: World, accountTypeIds: string[]) =>
-    w.done(setGraduationOrder(w.db, w.officer.actor, { accountTypeIds }));
+  const rename = (w: World, id: string, name: string) =>
+    w.done(
+      editAccountType(w.db, w.officer.actor, {
+        id,
+        name,
+        pluralName: `${name} members`,
+        buildsOnId: null,
+      }),
+    );
 
-  it("Confirm choosing every account type but the last in the graduation order makes the whole chapter's chat, for current members and those of no type", async () => {
+  it("Confirm choosing every account type but Alumni makes the whole chapter's chat, for current members and those of no type", async () => {
     const w = await world();
     const ana = await w.person("Ana", { type: w.rookie });
     const ben = await w.person("Ben", { type: w.regular });
@@ -1739,7 +1739,7 @@ describe("The whole chapter's chat", () => {
     expect(await w.inIt(chatId)).toContain(cal.id);
   });
 
-  it("Confirm someone who graduates to the last status leaves the whole chapter's chat, in the same save", async () => {
+  it("Confirm someone made an alum leaves the whole chapter's chat, in the same save", async () => {
     const w = await world();
     const ana = await w.person("Ana", { type: w.rookie });
     const ben = await w.person("Ben", { type: w.regular });
@@ -1747,9 +1747,9 @@ describe("The whole chapter's chat", () => {
     expect(await w.inIt(chatId)).toContain(ben.id);
 
     expectOk(
-      await graduateMembers(w.db, w.officer.actor, {
-        termId: w.spring,
-        members: [{ id: ben.id, from: w.regular, to: w.alum }],
+      await setMemberStatus(w.db, w.officer.actor, {
+        memberId: ben.id,
+        accountTypeId: w.alum,
       }),
     );
 
@@ -1815,7 +1815,7 @@ describe("The whole chapter's chat", () => {
     expect(inIt).not.toContain(former.id);
   });
 
-  it("Confirm between terms, the latest status decides who has graduated, also one from a later term that has ended", async () => {
+  it("Confirm between terms, the latest status decides who is an alum, also one from a later term that has ended", async () => {
     const w = await world();
     const ana = await w.person("Ana", { type: w.rookie });
     const gone = await w.person("Gia", { type: w.rookie });
@@ -1844,7 +1844,7 @@ describe("The whole chapter's chat", () => {
     expect(inIt).not.toContain(gone.id);
   });
 
-  it("Confirm choosing the last account type as well makes an ordinary mix, not the whole chapter's chat", async () => {
+  it("Confirm choosing Alumni as well makes an ordinary mix, not the whole chapter's chat", async () => {
     const w = await world();
     const ana = await w.person("Ana", { type: w.rookie });
     const untyped = await w.person("Uma");
@@ -1861,9 +1861,9 @@ describe("The whole chapter's chat", () => {
     await w.done(create(w, ana));
   });
 
-  it("Confirm with no graduation order, choosing every account type makes an ordinary mix that's refused past 500", async () => {
+  it("Confirm with no account type called Alumni, choosing every account type makes an ordinary mix that's refused past 500", async () => {
     const w = await world();
-    await order(w, []);
+    await rename(w, w.alum, "Emeritus");
     const ana = await w.person("Ana", { type: w.rookie });
     const types = await everyType(w);
 
@@ -1880,7 +1880,7 @@ describe("The whole chapter's chat", () => {
     expect(await w.db.$count(chats)).toBe(1);
   });
 
-  it("Confirm emptying the graduation order leaves the whole chapter's chat its people, through the sweep, until there's an order again", async () => {
+  it("Confirm renaming Alumni away leaves the whole chapter's chat its people, through the sweep, until a type is called Alumni again", async () => {
     const w = await world();
     const ana = await w.person("Ana", { type: w.rookie });
     const ben = await w.person("Ben", { type: w.regular });
@@ -1888,7 +1888,7 @@ describe("The whole chapter's chat", () => {
     const chatId = idOf(await w.done(create(w, ana)));
     const before = await w.rowsOf(chatId);
 
-    await order(w, []);
+    await rename(w, w.alum, "Emeritus");
     await w.done(
       setMemberStatus(w.db, w.officer.actor, {
         memberId: ben.id,
@@ -1899,7 +1899,8 @@ describe("The whole chapter's chat", () => {
     expect(await w.rowsOf(chatId)).toEqual(before);
     expect((await w.chatRow(chatId)).everyone).toBe(true);
 
-    await order(w, [w.rookie, w.regular, w.alum]);
+    await rename(w, w.alum, "Alumni");
+    await w.sweep();
     const inIt = await w.inIt(chatId);
     expect(inIt).toContain(ana.id);
     expect(inIt).not.toContain(ben.id);
