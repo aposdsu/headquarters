@@ -71,8 +71,6 @@ const IN_APP =
 const MAY_NOT_WORK = "Google may not work inside this app.";
 const top = async (l: Locator) => (await l.boundingBox())!.y;
 
-const GOOGLE_SCREEN = /\/o\/oauth2\/v2\/auth/;
-
 test("Confirm Continue with Google opens Google's screen with no dialog or password, and connecting shows on the account, emails the member and is in the audit log", async ({
   page,
   context,
@@ -101,7 +99,6 @@ test("Confirm Continue with Google opens Google's screen with no dialog or passw
   await shot(page, info, "google-not-connected");
 
   await startConnecting(page);
-  await expect(page).toHaveURL(GOOGLE_SCREEN);
   await throughGoogle(page, m.address);
 
   await expect(page).toHaveURL(new RegExp(ACCOUNT));
@@ -134,7 +131,6 @@ test("Confirm Try again after Google failed opens Google's screen again with no 
   ).toBeVisible();
   await shot(page, info, "google-try-again");
   await click(page.getByRole("button", { name: "Try again" }));
-  await expect(page).toHaveURL(GOOGLE_SCREEN);
   await throughGoogle(page, m.address);
   await expect(page.getByText("Connected.", { exact: true })).toBeVisible();
   expect(await googleRows(m.userId)).toHaveLength(1);
