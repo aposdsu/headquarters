@@ -45,7 +45,8 @@ import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 //   in it applies at once and Escape closes it;
 // - a real table with column headers Member, Progress, Required, Needed by
 //   now and Pace at desktop (the status sits under the member's name, as on
-//   tablets, with no Status column; some columns are folded into other cells
+//   tablets, with no Status column while the totals show (hiding the totals
+//   adds a Status column at desktop); some columns are folded into other cells
 //   on phones and tablets, so only Member, Progress and Required are
 //   asserted); a member's
 //   row holds a link named by their name, the progress figure ("1h"), the
@@ -682,9 +683,11 @@ test(
     await expect(header(page, "From")).toBeVisible();
     await expect(header(page, "Part")).toHaveCount(0);
     await expect(header(page, "Note")).toHaveCount(0);
-    const from = credit
-      .getByRole("cell")
-      .filter({ hasText: `Added by ${officer.lastName}` });
+    const from = credit.getByRole("cell").filter({
+      hasText: new RegExp(
+        `Added by .*${officer.lastName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`,
+      ),
+    });
     await expect(from).toContainText(part);
     await expect(from).toContainText(note);
 
