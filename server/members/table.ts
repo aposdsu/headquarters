@@ -146,14 +146,7 @@ export async function loadOfficerTable(
         .select({ id: positions.id, name: positions.name })
         .from(positions)
         .innerJoin(groups, eq(groups.id, positions.groupId))
-        // A disabled one can't be given, and nobody holds it now.
-        .where(
-          and(
-            isNull(positions.deletedAt),
-            isNull(positions.disabledAt),
-            isNull(groups.deletedAt),
-          ),
-        )
+        .where(and(isNull(positions.deletedAt), isNull(groups.deletedAt)))
         .orderBy(positions.name),
     async () => loadPositionNames(db, { deleted: false }),
     async () => db.select().from(terms),

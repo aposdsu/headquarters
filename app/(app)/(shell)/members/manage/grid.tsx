@@ -765,6 +765,9 @@ export function MembersGrid({
     d.next = resized(d.col, d.width + by);
     onWidths(d.next);
     const outer = box.current!.getBoundingClientRect();
+    // Past the box's edge the table scrolls along. Only past it: a drag that
+    // ends near the edge widens by what was dragged and no more.
+    if (e.clientX > outer.right) box.current!.scrollLeft += 16;
     const cell = element({ row: "", col: d.col })!;
     setDragging({
       col: d.col,
