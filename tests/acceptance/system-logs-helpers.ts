@@ -223,10 +223,18 @@ export async function choose(page: Page, field: string, option: string) {
   const control = main(page).getByRole("combobox", { name: field });
   if ((await control.evaluate((el) => el.tagName)) === "SELECT") {
     await control.selectOption({ label: option });
+    await expect
+      .poll(() =>
+        control.evaluate(
+          (el) => (el as HTMLSelectElement).selectedOptions[0]?.label ?? "",
+        ),
+      )
+      .toBe(option);
     return;
   }
   await control.click();
   await page.getByRole("option", { name: option, exact: true }).click();
+  await expect(control).toContainText(option);
 }
 
 /** The label that shows a status in a row, which is not its Kind or Detail text. */

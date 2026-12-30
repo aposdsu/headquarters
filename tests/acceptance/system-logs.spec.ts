@@ -239,9 +239,11 @@ test("Confirm the Status filter's Problems is Open, Failed and Locked out togeth
     await choose(page, "Person", `Ben Fil${t}`);
     await expect(rowsOf(page, `Fil${t}`)).toHaveCount(1);
     await choose(page, "Person", "Any person");
+    await expect(rowsOf(page, `Fil${t}`)).toHaveCount(3);
     await choose(page, "Status", "Locked out");
     await expect(rowsOf(page, `Fil${t}`)).toHaveCount(1);
     await choose(page, "Status", "Any status");
+    await expect(rowsOf(page, `Fil${t}`)).toHaveCount(3);
 
     const times = async () => {
       const out: string[] = [];
