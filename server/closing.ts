@@ -10,11 +10,12 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import { extraLine } from "../lib/closing-words.ts";
+import { extraLine, gotWords } from "../lib/closing-words.ts";
 import { formatDuration } from "../lib/duration.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { formatChapterTime } from "./chapter-time.ts";
 import { now } from "./clock.ts";
+import { listCredits } from "./credit.ts";
 import type { Database } from "./db/index.ts";
 import {
   credits as creditTable,
@@ -969,4 +970,104 @@ async function tellLinkedCreditGiven(
       why: set?.name ?? last.title,
     });
   }
+}
+
+/** What a closed event's page tells a member about their own part in it. */
+export type ClosedOutcome = {
+  /** Null while nobody decided whether they came. */
+  label: "Attended" | "Excused" | "Didn't attend" | null;
+  line: string | null;
+};
+
+const OUTCOME_LABELS = {
+  approved: "Attended",
+  excused: "Excused",
+  rejected: "Didn't attend",
+} as const;
+
+/**
+ * What an approved close meant for the member looking, from the same credit
+ * their progress counts. Null when they weren't on its closing list.
+ * `organiser` is who to tell if it's wrong, null when there's nobody.
+ */
+export async function closedOutcome(
+  db: Database,
+  access: Access,
+  event: {
+    id: string;
+    attendCredit: { requirementId: string }[];
+    driverCredit: { requirementId: string }[];
+  },
+  organiser: string | null,
+): Promise<ClosedOutcome | null> {
+  const me = access.memberId;
+  const given = await db
+    .selectDistinct({
+      requirementId: creditTable.requirementId,
+      termId: creditTable.termId,
+    })
+    .from(creditTable)
+    .where(
+      and(
+        eq(creditTable.eventId, event.id),
+        eq(creditTable.memberId, me),
+        ne(creditTable.source, "hand"),
+      ),
+    );
+  // A chair's extra credit stays theirs after the chapter stops giving it,
+  // which takes them off the list.
+  if (!given.length && !(await onTheList(db, event.id)).has(me)) return null;
+  const [decided] = await db
+    .select({ decision: eventAttendanceDecisions.decision })
+    .from(eventAttendanceDecisions)
+    .where(
+      and(
+        eq(eventAttendanceDecisions.eventId, event.id),
+        eq(eventAttendanceDecisions.memberId, me),
+      ),
+    );
+  const decision = decided?.decision as Decision | undefined;
+  const label = decision ? OUTCOME_LABELS[decision] : null;
+
+  // In the order the event lists its credit.
+  const listed = [...event.attendCredit, ...event.driverCredit].map(
+    (c) => c.requirementId,
+  );
+  const place = (id: string) =>
+    listed.includes(id) ? listed.indexOf(id) : listed.length;
+  const got = await Promise.all(
+    given
+      .sort((a, b) => place(a.requirementId) - place(b.requirementId))
+      .map(async (g) => ({
+        requirementId: g.requirementId,
+        amount: (await listCredits(db, { ...g, memberId: me, viewer: access }))
+          .filter((c) => c.event?.id === event.id)
+          .reduce((sum, c) => sum + c.counted, 0),
+      })),
+  );
+  if (got.length) {
+    const names = await requirementsById(
+      db,
+      got.map((g) => g.requirementId),
+    );
+    return { label, line: gotWords(got, [...names.values()]) };
+  }
+  if (decision === "excused") {
+    return { label, line: "No credit, and it doesn't count against you." };
+  }
+  // Nothing to be wrong about: the event gives none, or a linked set's comes
+  // after every part.
+  if (decision === "approved") {
+    const [{ linkId }] = await db
+      .select({ linkId: events.linkId })
+      .from(events)
+      .where(eq(events.id, event.id));
+    if (linkId || !listed.length) return { label, line: null };
+  }
+  return {
+    label,
+    line: organiser
+      ? `No credit. If that's wrong, tell ${organiser}.`
+      : "No credit.",
+  };
 }

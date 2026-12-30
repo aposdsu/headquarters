@@ -22,6 +22,7 @@ import { cn, within15s, couldnt } from "@/lib/utils";
 import type { Kind } from "@/server/requirements";
 import { addCreditByHand, removeCredit } from "../actions";
 import { capFigure } from "../figures";
+import { Box, MutedRow } from "../../groups/parts";
 
 // One requirement's Credit tab, "Add credit" and "Delete credit…". Every rule
 // (who may, hand entry, the cap) is the server's; the cap warning here only
@@ -67,23 +68,29 @@ function readAmount(kind: Kind, typed: string): number | null {
   return /^\d+$/.test(t) && Number(t) > 0 ? Number(t) : null;
 }
 
-/** The green "Add credit" button and its dialog. */
+/**
+ * The green "Add credit" button and its dialog. With `only`, it's for the one
+ * member in `members`, as on their own page.
+ */
 export function AddCredit({
   requirement: r,
   members,
   handSoFar,
   meId,
+  only = false,
 }: {
   requirement: CreditRequirement;
   members: PickableMember[];
   /** Hand credit each member already has here this term. */
   handSoFar: Record<string, number>;
   meId: string;
+  only?: boolean;
 }) {
+  const fixed = only ? members[0] : undefined;
   const [open, setOpen] = useState(false);
   const [key, setKey] = useState("");
   const [memberId, setMemberId] = useState<string | null>(null);
-  const [partId, setPartId] = useState(r.parts[0]?.id ?? "");
+  const [partId, setPartId] = useState("");
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
@@ -93,8 +100,8 @@ export function AddCredit({
   function start() {
     // A new id each time it opens, so a double submit adds one credit.
     setKey(crypto.randomUUID());
-    setMemberId(null);
-    setPartId(r.parts[0]?.id ?? "");
+    setMemberId(fixed?.id ?? null);
+    setPartId("");
     setAmount("");
     setNote("");
     setErrors({});
@@ -111,6 +118,7 @@ export function AddCredit({
     if (saving) return;
     const found = {
       member: memberId ? undefined : "Choose a member.",
+      part: r.parts.length > 0 && !partId ? "Choose a part." : undefined,
       amount:
         value === null
           ? r.kind === "hours"
@@ -120,7 +128,9 @@ export function AddCredit({
       note: note.trim() ? undefined : "Add a note.",
     };
     setErrors(found);
-    const first = (["member", "amount", "note"] as const).find((k) => found[k]);
+    const first = (["member", "part", "amount", "note"] as const).find(
+      (k) => found[k],
+    );
     if (first) {
       document.getElementById(`credit-${first}`)?.focus();
       return;
@@ -201,24 +211,34 @@ export function AddCredit({
             noValidate
             className="flex flex-col gap-4"
           >
-            <Field id="credit-member" label="Member" error={errors.member}>
-              {(props) => (
-                <PickOne
-                  id={props.id}
-                  describedBy={props["aria-describedby"]}
-                  items={members}
-                  value={memberId}
-                  onChange={(id) => {
-                    setMemberId(id);
-                    setErrors((e) => ({ ...e, member: undefined }));
-                  }}
-                  label="Search members"
-                  title="Choose a member"
-                  error={errors.member}
-                  inDialog
-                />
-              )}
-            </Field>
+            {fixed ? (
+              <div>
+                <p className="font-semibold">Member</p>
+                <p className="mt-2 flex items-center gap-2">
+                  <MemberAvatar initials={fixed.initials} size={24} />
+                  {fixed.name}
+                </p>
+              </div>
+            ) : (
+              <Field id="credit-member" label="Member" error={errors.member}>
+                {(props) => (
+                  <PickOne
+                    id={props.id}
+                    describedBy={props["aria-describedby"]}
+                    items={members}
+                    value={memberId}
+                    onChange={(id) => {
+                      setMemberId(id);
+                      setErrors((e) => ({ ...e, member: undefined }));
+                    }}
+                    label="Search members"
+                    title="Choose a member"
+                    error={errors.member}
+                    inDialog
+                  />
+                )}
+              </Field>
+            )}
             <div>
               <p className="font-semibold">Requirement</p>
               <RequirementLabel color={r.color} className="mt-2">
@@ -226,12 +246,17 @@ export function AddCredit({
               </RequirementLabel>
             </div>
             {r.parts.length > 0 && (
-              <Field id="credit-part" label="Part">
+              <Field id="credit-part" label="Part" error={errors.part}>
                 {(props) => (
                   <Select
                     {...props}
                     value={partId}
-                    onChange={setPartId}
+                    onChange={(id) => {
+                      setPartId(id);
+                      setErrors((e) => ({ ...e, part: undefined }));
+                    }}
+                    placeholder="Choose a part"
+                    error={errors.part}
                     options={r.parts.map((p) => ({
                       value: p.id,
                       label: p.name,
@@ -303,28 +328,25 @@ export function AddCredit({
 const addedBy = (c: ShownCredit) =>
   c.addedBy ? `Added by ${c.addedBy}` : "Added by hand";
 
-/** The Credit tab: every credit this term, newest first. */
-export function CreditTab({
+/** The rows of a requirement's credit, each hand one with its "…". */
+function CreditTable({
   requirement: r,
   credits,
-  blocked,
   canDelete,
   meId,
+  onDelete,
+  oneMember = false,
 }: {
   requirement: CreditRequirement;
   credits: ShownCredit[];
-  blocked: boolean;
   /** Has "Add credit by hand", in the current term. */
   canDelete: boolean;
   meId: string;
+  onDelete: (credit: ShownCredit) => void;
+  /** Every row is one member's, so none names them. */
+  oneMember?: boolean;
 }) {
-  const [search, setSearch] = useState("");
-  const [deleting, setDeleting] = useState<ShownCredit | null>(null);
   const fig = (n: number) => capFigure(r.kind, n);
-  const needle = search.trim().toLocaleLowerCase();
-  const shown = needle
-    ? credits.filter((c) => c.memberName.toLocaleLowerCase().includes(needle))
-    : credits;
   const from = (c: ShownCredit) => {
     if (!c.fromEvent) return addedBy(c);
     if (!c.event) return "From an event you can't see";
@@ -349,12 +371,118 @@ export function CreditTab({
         variant="invisible"
         size="icon"
         aria-label="Delete credit…"
-        onClick={() => setDeleting(c)}
+        onClick={() => onDelete(c)}
       >
         <Ellipsis aria-hidden className="text-fg-muted" />
       </Button>
     );
 
+  return (
+    <table className="w-full text-left">
+      <thead className="bg-canvas-subtle max-lg:hidden">
+        <tr className={cn("text-fg-muted", TYPE.small)}>
+          {!oneMember && <th className="px-4 py-2 font-semibold">Member</th>}
+          <th className="px-4 py-2 text-right font-semibold">Amount</th>
+          {r.parts.length > 0 && (
+            <th className="px-4 py-2 font-semibold">Part</th>
+          )}
+          <th className="px-4 py-2 font-semibold">From</th>
+          <th className="px-4 py-2 font-semibold">Note</th>
+          <th className="px-4 py-2 font-semibold">Date</th>
+          <th className="w-8">
+            <span className="sr-only">Actions</span>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {credits.map((c) => (
+          <tr
+            key={c.id}
+            className="border-t border-border-muted align-top first:border-0 lg:first:border-t"
+          >
+            <td
+              className={cn(
+                "py-3 pl-4 lg:px-4 lg:py-2",
+                oneMember && "lg:hidden",
+              )}
+            >
+              <div className="flex gap-3 lg:items-center lg:gap-2">
+                {!oneMember && (
+                  <MemberAvatar
+                    initials={c.memberInitials}
+                    size={32}
+                    className="lg:size-6 lg:text-xs"
+                  />
+                )}
+                <div className="min-w-0">
+                  {!oneMember && (
+                    <p className="max-lg:font-semibold">{c.memberName}</p>
+                  )}
+                  <div className="lg:hidden">
+                    <p className={cn("text-fg-muted", TYPE.small)}>
+                      {from(c)} · {c.date}
+                      {c.partName && ` · ${c.partName}`}
+                    </p>
+                    {c.note && <p>{c.note}</p>}
+                    {over(c) && (
+                      <p className={cn("text-attention-fg", TYPE.small)}>
+                        {over(c)}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </td>
+            <td className="px-4 py-3 text-right tabular-nums lg:py-2">
+              {fig(c.amount)}
+              {over(c) && (
+                <span
+                  className={cn(
+                    "block text-attention-fg max-lg:hidden",
+                    TYPE.small,
+                  )}
+                >
+                  {over(c)}
+                </span>
+              )}
+            </td>
+            {r.parts.length > 0 && (
+              <td className="px-4 py-2 max-lg:hidden">{c.partName}</td>
+            )}
+            <td className="px-4 py-2 max-lg:hidden">{from(c)}</td>
+            <td className="px-4 py-2 max-lg:hidden">{c.note}</td>
+            <td className="px-4 py-2 whitespace-nowrap max-lg:hidden">
+              {c.date}
+            </td>
+            <td className="w-8 py-1 pr-2 max-lg:py-2">{more(c)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** The Credit tab: every credit this term, newest first. */
+export function CreditTab({
+  requirement: r,
+  credits,
+  blocked,
+  canDelete,
+  meId,
+}: {
+  requirement: CreditRequirement;
+  credits: ShownCredit[];
+  blocked: boolean;
+  /** Has "Add credit by hand", in the current term. */
+  canDelete: boolean;
+  meId: string;
+}) {
+  const [search, setSearch] = useState("");
+  const [deleting, setDeleting] = useState<ShownCredit | null>(null);
+  const needle = search.trim().toLocaleLowerCase();
+  const shown = needle
+    ? credits.filter((c) => c.memberName.toLocaleLowerCase().includes(needle))
+    : credits;
   return (
     <>
       <div role="tabpanel" aria-label="Credit">
@@ -387,94 +515,62 @@ export function CreditTab({
               // button: phones show the member cell's own lines, the
               // amount and "…"; desktop shows every column.
               <div className="overflow-hidden rounded-md border border-border-default">
-                <table className="w-full text-left">
-                  <thead className="bg-canvas-subtle max-lg:hidden">
-                    <tr className={cn("text-fg-muted", TYPE.small)}>
-                      <th className="px-4 py-2 font-semibold">Member</th>
-                      <th className="px-4 py-2 text-right font-semibold">
-                        Amount
-                      </th>
-                      {r.parts.length > 0 && (
-                        <th className="px-4 py-2 font-semibold">Part</th>
-                      )}
-                      <th className="px-4 py-2 font-semibold">From</th>
-                      <th className="px-4 py-2 font-semibold">Note</th>
-                      <th className="px-4 py-2 font-semibold">Date</th>
-                      <th className="w-8">
-                        <span className="sr-only">Actions</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {shown.map((c) => (
-                      <tr
-                        key={c.id}
-                        className="border-t border-border-muted align-top first:border-0 lg:first:border-t"
-                      >
-                        <td className="py-3 pl-4 lg:px-4 lg:py-2">
-                          <div className="flex gap-3 lg:items-center lg:gap-2">
-                            <MemberAvatar
-                              initials={c.memberInitials}
-                              size={32}
-                              className="lg:size-6 lg:text-xs"
-                            />
-                            <div className="min-w-0">
-                              <p className="max-lg:font-semibold">
-                                {c.memberName}
-                              </p>
-                              <div className="lg:hidden">
-                                <p className={cn("text-fg-muted", TYPE.small)}>
-                                  {from(c)} · {c.date}
-                                  {c.partName && ` · ${c.partName}`}
-                                </p>
-                                {c.note && <p>{c.note}</p>}
-                                {over(c) && (
-                                  <p
-                                    className={cn(
-                                      "text-attention-fg",
-                                      TYPE.small,
-                                    )}
-                                  >
-                                    {over(c)}
-                                  </p>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-right tabular-nums lg:py-2">
-                          {fig(c.amount)}
-                          {over(c) && (
-                            <span
-                              className={cn(
-                                "block text-attention-fg max-lg:hidden",
-                                TYPE.small,
-                              )}
-                            >
-                              {over(c)}
-                            </span>
-                          )}
-                        </td>
-                        {r.parts.length > 0 && (
-                          <td className="px-4 py-2 max-lg:hidden">
-                            {c.partName}
-                          </td>
-                        )}
-                        <td className="px-4 py-2 max-lg:hidden">{from(c)}</td>
-                        <td className="px-4 py-2 max-lg:hidden">{c.note}</td>
-                        <td className="px-4 py-2 whitespace-nowrap max-lg:hidden">
-                          {c.date}
-                        </td>
-                        <td className="w-8 py-1 pr-2 max-lg:py-2">{more(c)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <CreditTable
+                  requirement={r}
+                  credits={shown}
+                  canDelete={canDelete}
+                  meId={meId}
+                  onDelete={setDeleting}
+                />
               </div>
             )}
           </>
         )}
       </div>
+      <DeleteCredit
+        requirement={r}
+        credit={deleting}
+        credits={credits}
+        onDone={() => setDeleting(null)}
+      />
+    </>
+  );
+}
+
+/**
+ * One member's credits on a requirement, as the box on their page, in the
+ * order given.
+ */
+export function MemberCredits({
+  requirement: r,
+  credits,
+  canDelete,
+  meId,
+}: {
+  requirement: CreditRequirement;
+  credits: ShownCredit[];
+  canDelete: boolean;
+  meId: string;
+}) {
+  const [deleting, setDeleting] = useState<ShownCredit | null>(null);
+  return (
+    <>
+      <Box title="Credit" count={credits.length}>
+        {credits.length === 0 ? (
+          <MutedRow>No credit for {r.name} yet this term.</MutedRow>
+        ) : (
+          <li>
+            <CreditTable
+              requirement={r}
+              credits={credits}
+              canDelete={canDelete}
+              meId={meId}
+              onDelete={setDeleting}
+              oneMember
+            />
+          </li>
+        )}
+      </Box>
       <DeleteCredit
         requirement={r}
         credit={deleting}
