@@ -432,7 +432,9 @@ test("Confirm a wrong password at the system admin sign-in appears in Sign-ins a
       await p.getByLabel("Email").fill(admin.email);
       await p.getByLabel("Password", { exact: true }).fill(typed);
       await click(p.getByRole("button", { name: "Sign in", exact: true }));
-      await expect(p).toHaveURL(/\/system\/sign-in/);
+      // The address is already this one before the press, so only the refusal
+      // shows the try reached the server: closing sooner cuts it off.
+      await expect(p.getByText("Incorrect email or password.")).toBeVisible();
     } finally {
       await fresh.close();
     }
