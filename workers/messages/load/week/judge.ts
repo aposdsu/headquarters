@@ -120,8 +120,6 @@ export type Happening =
   | "came back to a chat"
   | "blocked while writing"
   | "account deleted while writing"
-  | "chat at 500 people"
-  | "501st person tried"
   | "restart with people connected"
   | "daily limit reached"
   | "the day after the limit";

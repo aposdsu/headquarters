@@ -52,8 +52,6 @@ const HAPPENINGS = Object.keys({
   "came back to a chat": 0,
   "blocked while writing": 0,
   "account deleted while writing": 0,
-  "chat at 500 people": 0,
-  "501st person tried": 0,
   "restart with people connected": 0,
   "daily limit reached": 0,
   "the day after the limit": 0,

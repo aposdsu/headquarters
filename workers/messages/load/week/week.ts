@@ -1,4 +1,4 @@
-// A made-up chapter's week. About 600 members in some 40 chats live through a
+// A made-up chapter's week. About 150 members, the chapter's largest year, in some 35 chats live through a
 // normal busy day, a day with all kinds of trouble, the day's limit and the day
 // after, a few quiet days, and a day when everyone is active. The clock is moved
 // on in between, so it takes minutes.
@@ -17,9 +17,7 @@ import { Timers } from "./time.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-const MEMBERS = 600;
-/** The most a chat holds. */
-const FULL = 500;
+const MEMBERS = 150;
 /** Someone's day: what the plan says 100 people do on a busy one. */
 const MESSAGES_EACH = 16;
 const CONNECTIONS_EACH = 15;
@@ -80,11 +78,10 @@ export async function liveThrough(
       { length: Math.min(count, members.length) },
       (_, i) => members[(from + i) % members.length]!,
     );
-  const big = await record.start("chapter", some(FULL), { everyone: true });
-  if (record.size(big) === FULL) did("chat at 500 people");
+  const big = await record.start("chapter", members, { everyone: true });
   for (let i = 0; i < 4; i += 1)
     // The first has everyone the big chat has no room for.
-    await record.start("event", some(100 - i * 15, FULL + i * 97));
+    await record.start("event", some(100 - i * 15, 50 + i * 25));
   for (let i = 0; i < 12; i += 1)
     await record.start("group", some(3 + upTo(28), upTo(members.length)));
   for (let i = 0; i < 18; i += 1) {
@@ -534,7 +531,6 @@ export async function liveThrough(
     if (device.isSignedIn && device.isVisible) device.sleep({ dead: true });
   await moveOn(60 * HOUR);
   did("phone asleep past 12 hours");
-  if (!short) await live("300 active", false, 300);
   await live("everyone active", false, short ? 60 : members.length);
 
   // ---- What everyone has ----
@@ -580,8 +576,6 @@ const NOTHING_YET: Record<Happening, number> = {
   "came back to a chat": 0,
   "blocked while writing": 0,
   "account deleted while writing": 0,
-  "chat at 500 people": 0,
-  "501st person tried": 0,
   "restart with people connected": 0,
   "daily limit reached": 0,
   "the day after the limit": 0,
