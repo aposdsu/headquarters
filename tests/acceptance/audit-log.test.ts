@@ -108,13 +108,18 @@ async function world(switchState: "everyone" | "off" = "everyone") {
     actor: { memberId: string } | null,
     query: Record<string, unknown> = {},
   ) => listAuditLog(db, actor, query);
-  const past = (actorMemberId: string, action: string, summary: string) =>
+  const past = (
+    actorMemberId: string,
+    action: string,
+    summary: string,
+    recordType = "member",
+  ) =>
     insert(s.auditLog, {
       at: new Date("2027-02-01T18:00:00Z"),
       actorMemberId,
       action,
       summary,
-      recordType: "member",
+      recordType,
       recordId: action,
       recordName: "Pat Lee",
     });
@@ -228,6 +233,7 @@ describe("entries about graduating members, written before that was removed", ()
       admin.id,
       "graduation.set-order",
       "Changed the graduation order",
+      "graduation-order",
     );
     const summaries = async (query?: Record<string, unknown>) => {
       const r = await w.list({ memberId: admin.id }, query);
@@ -239,10 +245,10 @@ describe("entries about graduating members, written before that was removed", ()
       "Changed the graduation order",
       "Graduated a member from Active to Alumni",
     ]);
-    expect(await summaries({ kind: "members" })).toEqual([
+    expect(await summaries({ type: "member" })).toEqual([
       "Graduated a member from Active to Alumni",
     ]);
-    expect(await summaries({ kind: "settings" })).toEqual([
+    expect(await summaries({ type: "graduation-order" })).toEqual([
       "Changed the graduation order",
     ]);
   });
