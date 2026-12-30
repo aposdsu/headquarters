@@ -1071,20 +1071,22 @@
     var head = '<div class="ph c"><div style="flex:1;min-width:0"><h1 class="t-page">Closing queue</h1></div></div>' + sugBox + apBox +
       (st.only ? '' : '<div class="bleed">' + U.tabs([{ t: 'Mine', n: st.empty ? 0 : mineN, cur: tab === 'mine', act: 'ev:qtab:mine' }, { t: 'All', n: st.empty ? 0 : QUEUE.length - (st.p1closed ? 1 : 0), cur: tab === 'all', act: 'ev:qtab:all' }]) + '</div><div style="height:16px"></div>');
     var go = function (q) { return 'close:' + (ctx.size === 'phone' ? 'p1' : q.id); }; // every row's page is drawn from p1's placeholder data
+    // The tabs say what's here and how many. Someone with only their own events has no tabs, so there the box says it.
+    var qBox = function (n, b) { return U.box(st.only ? { title: 'Waiting to be closed', counter: n, body: b } : { label: 'Waiting to be closed', body: b }); };
     var body;
-    if (st.failed) body = U.box({ title: 'Waiting to be closed', body: '<div class="row" style="display:block">' + U.flash('danger', 'Couldn’t load the closing queue.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'sm' }) + '</div>' }) + '</div>' });
-    else if (st.loading) body = U.box({ title: 'Waiting to be closed', body: d ? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Event</th><th>Ended</th><th class="r">Waiting</th><th class="r">On the list</th><th class="r">Sent attendance</th><th>Credit</th></tr></thead></table></div>' + U.skelRows(5) : U.skelRows(3) });
-    else if (!rows.length) body = U.box({ title: 'Waiting to be closed', counter: 0, body: U.emptyRow('No events waiting to be closed.') });
+    if (st.failed) body = qBox(null, '<div class="row" style="display:block">' + U.flash('danger', 'Couldn’t load the closing queue.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'sm' }) + '</div>' }) + '</div>');
+    else if (st.loading) body = qBox(null, d ? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Event</th><th>Ended</th><th class="r">Waiting</th><th class="r">On the list</th><th class="r">Sent attendance</th><th>Credit</th></tr></thead></table></div>' + U.skelRows(5) : U.skelRows(3));
+    else if (!rows.length) body = qBox(0, U.emptyRow('No events waiting to be closed.'));
     else if (d) {
-      body = U.box({ title: 'Waiting to be closed', counter: rows.length, body: '<div class="tbl-wrap"><table class="tbl ev-q"><thead><tr><th>Event</th><th>Ended</th><th class="r">Waiting</th><th class="r">On the list</th><th class="r">Sent attendance</th><th>Credit</th></tr></thead><tbody>' + rows.map(function (q) {
+      body = qBox(rows.length, '<div class="tbl-wrap"><table class="tbl ev-q"><thead><tr><th>Event</th><th>Ended</th><th class="r">Waiting</th><th class="r">On the list</th><th class="r">Sent attendance</th><th>Credit</th></tr></thead><tbody>' + rows.map(function (q) {
         var over = q.days > 7;
         return '<tr class="row-link" data-go="' + go(q) + '"><td><a href="#" class="strong" data-go="' + go(q) + '">' + esc(q.title) + '</a></td><td class="nw tnum">' + esc(q.ended) + '</td><td class="r nw">' + (over ? '<span class="ev-over">' + U.lbl('danger', 'Overdue') + '<span class="tnum">' + waitTxt(q) + '</span></span>' : '<span class="tnum">' + waitTxt(q) + '</span>') + '</td><td class="r tnum">' + q.list + '</td><td class="r tnum">' + q.sent + '</td><td><div class="labels">' + q.credit.map(function (c) { return U.reqLbl(c); }).join('') + '</div></td></tr>';
-      }).join('') + '</tbody></table></div>' });
+      }).join('') + '</tbody></table></div>');
     } else {
-      body = U.box({ title: 'Waiting to be closed', counter: rows.length, body: rows.map(function (q) {
+      body = qBox(rows.length, rows.map(function (q) {
         var over = q.days > 7;
         return U.row({ title: esc(q.title), meta: 'Ended ' + esc(q.ended) + ' · waiting ' + waitTxt(q) + ' · ' + q.list + ' on the list' + (q.sent ? ' · ' + q.sent + ' sent attendance' : ''), link: true, go: go(q), extra: '<div class="labels row-labels">' + (over ? U.lbl('danger', 'Overdue') : '') + q.credit.map(function (c) { return U.reqLbl(c); }).join('') + '</div>' });
-      }).join('') });
+      }).join(''));
     }
     // Details panel (tablet and desktop): a row opens its closing page in the panel.
     body = SCR.panelRows(ctx, body, 'close', 'closing', st.panel);
