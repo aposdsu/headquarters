@@ -31,6 +31,8 @@ import {
   statusLabel,
   table,
 } from "./system-logs-helpers";
+import { openWithoutScripts, topOf } from "./first-drawing-helpers";
+import { expectHydrated } from "./people-import-helpers";
 import {
   makeSystemAdmin,
   signInMember,
@@ -562,4 +564,71 @@ test("Confirm on a phone each entry is a row with its status, detail, person and
     ),
   ).toBe(true);
   await shot(page, testInfo, "logs-phone");
+});
+
+test("Confirm Logs is drawn with each width's own layout, filters and View menu before the page's scripts run", async ({
+  page,
+  context,
+}) => {
+  test.skip(isPhone(page), "It sets each screen width itself.");
+  const t = tag();
+  for (const n of [1, 2, 3]) {
+    await seedEmail({
+      kind: `Drawn ${t} ${n}`,
+      status: "sent",
+      detail: `Note ${t}`,
+    });
+  }
+  await signInAsSystemAdmin(context);
+
+  // Phones get rows and no View menu; tablets and computers a table and View.
+  const screens = [
+    { width: 390, table: 0, rows: 3, view: 0 },
+    { width: 820, table: 1, rows: 0, view: 1 },
+    { width: 1280, table: 1, rows: 0, view: 1 },
+  ];
+  for (const { width, ...expected } of screens) {
+    const { tab, runScripts } = await openWithoutScripts(
+      context,
+      `/system/logs?q=${t}`,
+      width,
+    );
+    const rows = main(tab)
+      .getByRole("listitem")
+      .getByRole("button")
+      .filter({ hasText: `Note ${t}` });
+    const first = expected.table ? rowsOf(tab, t).first() : rows.first();
+    const shown = async () => ({
+      table: await main(tab).getByRole("table").count(),
+      columns: await main(tab).getByRole("columnheader").allInnerTexts(),
+      rows: await rows.count(),
+      search: await searchBox(tab).count(),
+      selects: await Promise.all(
+        ["Status", "Person", "Dates"].map((name) =>
+          main(tab).getByRole("combobox", { name, exact: true }).count(),
+        ),
+      ),
+      view: await main(tab)
+        .getByRole("button", { name: "View", exact: true })
+        .count(),
+    });
+
+    // The page's content arrives after its frame.
+    await expect(searchBox(tab)).toBeVisible();
+    const drawn = await shown();
+    expect(drawn, `first drawing at ${width}`).toMatchObject({
+      ...expected,
+      search: 1,
+      selects: [1, 1, 1],
+    });
+    const drawnAt = await topOf(first);
+
+    runScripts();
+    await expectHydrated(searchBox(tab));
+    await expect
+      .poll(shown, { message: `loaded page at ${width}` })
+      .toEqual(drawn);
+    expect(Math.abs((await topOf(first)) - drawnAt)).toBeLessThanOrEqual(1);
+    await tab.close();
+  }
 });
