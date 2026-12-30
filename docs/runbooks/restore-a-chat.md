@@ -6,40 +6,39 @@ Puts one damaged chat back as it was at a time in the last 30 days. Every other 
 - **How long:** a few minutes, or more than a day for a very big chat ("Look" says so). The chat is closed to everyone meanwhile.
 - **What runs:** `.github/workflows/messages-restore.yml`, which runs `scripts/messages/restore-chat.ts`.
 
-**Tried on Cloudflare on December 29, 2026, on the previews' copy.** Opening a chat again after a restore hasn't been tried there yet.
+**It works on Cloudflare's free plan.** Tried twice on December 29, 2026, on the previews' copy:
 
-- **It works on the free plan.** Cloudflare gave its copy from 16 minutes before the damage.
-- **Look** ([run](https://github.com/aposdsu/headquarters/actions/runs/52635177381)): 300 messages in the copy, 297 there, 3 to bring back, about 6 rows to write.
-- **Restore** ([run](https://github.com/aposdsu/headquarters/actions/runs/52635574943)): brought back 3 and mended none. Counted in Data Studio afterwards: all 300, numbers 1 to 300.
-- **The chat stayed closed for good.** Its preview's database was already gone, and only that preview could have opened it. "The first try" now says how to avoid that.
+- **A group chat, all the way** ([run](https://github.com/aposdsu/headquarters/actions/runs/52641649033)). Three of its six messages were deleted, and two more were sent. The restore brought back the three. While the chat was closed, it said "This chat is being restored", and another chat still took messages. Changing its name opened it, with every message in order, the two newer ones included.
+- **A chat between two people** ([look](https://github.com/aposdsu/headquarters/actions/runs/52635177381), [restore](https://github.com/aposdsu/headquarters/actions/runs/52635574943)). It had 300 messages, and the three that were deleted came back. It stayed closed for good, because its preview's database had been deleted.
+
+Not tried on Cloudflare: the live copy, a run that opens the chat by itself, damaged messages (these were missing), votes and cards, and a chat that needs more than a day. The automated tests cover these on a made-up database.
 
 ## Before the first run
 
 GitHub needs the environment `messages-restore`: see `docs/setup-accounts.md`, section 12, step 8. The messages service has to be deployed from a version of `main` that has this workflow.
 
-## The first try, on the previews' copy
+## Try it on the previews' copy
 
-Cloudflare's pages don't say whether a copy from an earlier time works on the free plan. This finds out, and changes nothing.
+Do this after a change to the restore, or to practise. The chat has to be one that can be opened again:
 
-To try a whole restore afterwards, the chat has to be one that can be opened again:
-
-- **Use a preview of a pull request that's still open,** and finish before it merges. Each preview has a database of its own. Building that preview again wipes it, and once the pull request is closed, the next preview built for any other one deletes it.
+- **Use a preview of a pull request that stays open** until you're done, and say so in a comment there. Each preview has a database of its own. Building that preview again wipes it, and once the pull request is closed, a later preview of another one deletes it.
 - **Use a group chat.** The chat is opened by changing its name, and a chat between two people has none.
 
-1. On that preview, start a group chat and send a few messages. Wait 10 minutes.
-2. Copy the chat's ID: it's the last part of the address when the chat is open.
-3. Run this, with that ID and a time after the messages were sent:
+1. On that preview, start two group chats and send six messages in each. Wait 10 minutes.
+2. Copy the ID of the first one: it's the last part of the address when the chat is open.
+3. Note the time, and damage the first chat. Open **Cloudflare › Durable Objects › app-messages-dev › ChapterMessages › Data Studio**, choose the object named `chapter`, and run `DELETE FROM messages WHERE chat_id = '<id>' AND n < 4`. Never do this in `app-messages`: that's the live one.
+4. Send two more messages in each chat.
+5. Restore the first chat, with a time after its first six messages and a few minutes before the damage:
 
    ```
-   gh workflow run messages-restore.yml -f do=look -f copy=previews -f chat=<id> -f time=2027-03-14T09:00:00-07:00
+   gh workflow run messages-restore.yml -f do=restore -f copy=previews -f chat=<id> -f time=2027-03-14T09:00:00-07:00 -f hq=none
    ```
 
-4. Approve it under **Actions › messages-restore**, and open the run.
+6. Have it approved under **Actions › messages-restore**. It should be green and say it brought back 3 messages.
+7. Open the first chat. It says "This chat is being restored". Send a message in the second one, which still works.
+8. Change the first chat's name. It opens, with all eight messages in order.
 
-- **It works** if the run is green and counts the messages you sent. Then try a whole restore (below), on the same chat.
-- **It doesn't** if it's red with "Cloudflare refused to give the copy" and a reason about the plan. Then restoring one chat isn't possible, and "Take every chat back" at the end is the only way.
-
-To damage a chat on purpose, open **Cloudflare › Durable Objects › app-messages-dev › ChapterMessages › Data Studio**, choose the object named `chapter`, and run `DELETE FROM messages WHERE chat_id = '<id>' AND n < 4`. Never do this in `app-messages`: that's the live one.
+If it's red with "Cloudflare refused to give the copy" and a reason about the plan, the plan has changed. Then restoring one chat isn't possible, and "Take every chat back" at the end is the only way.
 
 ## 1. Choose the chat and the time
 
@@ -68,7 +67,7 @@ For previews, use `copy=previews` and add the preview's address, such as `-f hq=
 
 The chat is open again when the run is green and ends with "It's open again." HQ's audit log then has "Restored a chat to 9:00 AM on Mar 14". It works the same with the `messages` switch off.
 
-**A preview that GitHub can't open** (Vercel asks for a sign-in): use `-f hq=none`. The run ends with the chat still closed. Then change the chat's name on that preview. HQ sends the chat's state with the change, and that opens it. Messages has to be on for someone there. It has to be the same preview, with its database still there ("The first try" says when it's deleted).
+**A preview that GitHub can't open** (Vercel asks for a sign-in): use `-f hq=none`. The run ends with the chat still closed. Then change the chat's name on that preview. HQ sends the chat's state with the change, and that opens it. Messages has to be on for someone there. It has to be the same preview, with its database still there ("Try it on the previews' copy" says when it's deleted).
 
 **A chat that needs more than a day:** the run stops, red, and says when restores may go on: midnight UTC, which is 4:00 PM in San Diego in winter and 5:00 PM in summer. Nothing goes on by itself. After that, start the same run again with the same time.
 
