@@ -338,8 +338,9 @@ export async function liveThrough(
           { [direct]: "one-to-one", [group]: "group" },
           // Whoever is hidden from someone goes offline for them with the same
           // words as someone who closed HQ, which is what the one whose
-          // Messages is off does too, so neither says who is blocked.
-          i === 0 ? blocker.memberId : off.memberId,
+          // Messages is off does too, so neither says who is blocked. Both are
+          // left out of both twins, which may share chats with either.
+          [blocker.memberId, off.memberId],
         ),
       );
     }
@@ -610,12 +611,14 @@ function withoutNames(
   { heard }: Device,
   roles: Record<string, Record<string, string>>,
   chats: Record<string, string>,
-  hidden: string,
+  hidden: string[],
 ): string[] {
   const ids = new Map<string, string>();
   const shown = heard.flatMap((event): object[] => {
     if (event.type !== "online") return [event];
-    const people = event.people.filter(({ memberId }) => memberId !== hidden);
+    const people = event.people.filter(
+      ({ memberId }) => !hidden.includes(memberId),
+    );
     return people.length > 0 ? [{ ...event, people }] : [];
   });
   return shown.map((event) => {
