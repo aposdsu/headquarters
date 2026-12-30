@@ -17,8 +17,6 @@ const RECORD = [
   "app/(app)/(shell)/events/[id]/page.tsx › minutesOf",
   "app/(app)/(shell)/events/[id]/suggested-event.tsx › SuggestedEvent",
   "app/(app)/(shell)/events/form-data.ts › loadFormData",
-  "app/(app)/(shell)/groups/[id]/positions/[positionId]/page.tsx › PositionPage",
-  "app/(app)/(shell)/groups/assign/page.tsx › AssignPage",
   "app/(app)/(shell)/money/(tabs)/page.tsx › MoneyPage",
   "app/(app)/(shell)/requirements/[id]/adjustments.ts › loadAdjustments",
   "app/(app)/system/recent-changes.tsx › RecentChanges",
@@ -68,8 +66,8 @@ const RECORD = [
 /** Only names people who are still in the chapter, or removed but not deleted. */
 const HERE = [
   "app/(app)/(shell)/announcements/manage/form-data.ts › loadFormData",
-  "app/(app)/(shell)/groups/[id]/page.tsx › GroupPage",
-  "app/(app)/(shell)/groups/page.tsx › GroupsPage",
+  "app/(app)/(shell)/groups/data.ts › loadList",
+  "app/(app)/(shell)/groups/page.tsx › formData",
   "app/(app)/(shell)/requirements/[id]/adjustments.ts › loadAdjustable",
   "app/(app)/(shell)/requirements/[id]/progress-data.ts › loadProgressTable",
   "app/(app)/(shell)/settings/chapter/calendars/who-can-see.ts › audienceNames",

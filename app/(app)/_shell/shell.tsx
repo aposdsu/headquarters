@@ -693,8 +693,11 @@ function useOpenOnThisPage() {
 function AppBar() {
   const { appName, menu, systemAdmin } = useShell();
   const pathname = usePathname();
-  const parent = parentOf(pathname, menu);
   const back = useWayBack(pathname);
+  // A top-level page with something open over its list names its own way back.
+  const parent =
+    parentOf(pathname, menu) ??
+    (back?.href ? { href: back.href, label: back.label } : null);
   const [drawerOpen, setDrawerOpen] = useOpenOnThisPage();
   const openSearch = useOpenSearch();
   return (

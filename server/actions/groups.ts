@@ -74,7 +74,7 @@ const FEATURE = "groups-and-positions";
 const name = z
   .string()
   .trim()
-  .min(1, "Give it a name.")
+  .min(1, "Enter a name.")
   .max(80, "Keep the name to 80 characters or fewer.");
 
 type Named = { id: string; name: string };
@@ -467,10 +467,11 @@ async function checkPositionName(
       ),
     );
   if (taken && taken.id !== self) {
-    throw new InvalidInput(
-      "name",
-      `There's already a position called ${taken.name} in this group. Enter a different name.`,
-    );
+    const [group] = await tx
+      .select({ name: groups.name })
+      .from(groups)
+      .where(eq(groups.id, groupId));
+    throw new InvalidInput("name", `${group!.name} already has ${taken.name}.`);
   }
 }
 

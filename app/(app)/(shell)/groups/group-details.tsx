@@ -1,0 +1,87 @@
+import { TYPE } from "@/components/ui/type";
+import { cn } from "@/lib/utils";
+import { getChapterSettings } from "@/server/chapter-settings";
+import { getDb } from "@/server/db";
+import { isOn } from "@/server/features/check";
+import type { GroupRow } from "@/server/groups";
+import { endsAChat, listChapterChats } from "@/server/messages/chapter-chats";
+import type { Access } from "@/server/permissions/check";
+import { GroupChat } from "./chat-box";
+import { DeleteGroup, GroupButtons } from "./group-buttons";
+import type { GroupFormData } from "./group-form";
+
+// A chosen group's details: only what the list doesn't already say.
+
+export async function GroupDetails({
+  group,
+  access,
+  data,
+  leader,
+  startOpen,
+}: {
+  group: GroupRow;
+  access: Access;
+  data: GroupFormData;
+  /** The leading position and who holds it. */
+  leader: { id: string; name: string; holders: string[] } | null;
+  startOpen: boolean;
+}) {
+  const db = getDb();
+  const positionIds = group.positions.map((p) => p.id);
+  const plain = !group.isExecutiveBoard && !group.isTesters;
+  const [chats, endsChat, { timeZone }] = await Promise.all([
+    listChapterChats(db, access, { groupId: group.id }),
+    isOn(db, "messages", access).then(
+      (on) => on && endsAChat(db, { id: group.id, positionIds }),
+    ),
+    getChapterSettings(db),
+  ]);
+  return (
+    <section
+      aria-label={group.name}
+      className="flex min-w-0 flex-col gap-4 pb-6"
+    >
+      <div className="flex flex-col gap-1">
+        <h2 className="text-xl leading-7 font-semibold wrap-anywhere">
+          {group.name}
+        </h2>
+        {(group.isExecutiveBoard || group.isTesters) && (
+          <p className={cn("text-fg-muted", TYPE.small)}>
+            {group.isExecutiveBoard
+              ? "Holders are officers."
+              : "Holders can use features in testing."}
+          </p>
+        )}
+      </div>
+      <GroupButtons
+        key={group.id}
+        group={{
+          id: group.id,
+          name: group.name,
+          executive: group.isExecutiveBoard,
+          ledBy: group.ledBy ?? null,
+        }}
+        data={data}
+        startOpen={startOpen}
+        leader={plain ? leader : undefined}
+      />
+      {chats && (
+        <GroupChat
+          key={group.id}
+          group={{ id: group.id, name: group.name }}
+          chats={chats.filter((chat) => chat.readOnlyUntil === null)}
+          me={access.memberId}
+          timeZone={timeZone}
+        />
+      )}
+      {plain && (
+        <DeleteGroup
+          key={group.id}
+          group={{ id: group.id, name: group.name }}
+          leader={leader?.name ?? null}
+          endsChat={endsChat}
+        />
+      )}
+    </section>
+  );
+}
