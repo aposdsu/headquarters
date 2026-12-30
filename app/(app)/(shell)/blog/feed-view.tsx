@@ -150,6 +150,7 @@ export function FeedView({
       <div
         className={cn(
           "mt-4",
+          choices.months.length === 0 && "max-w-[800px]",
           choices.months.length > 0 &&
             "lg:grid lg:grid-cols-[minmax(0,800px)_256px] lg:items-start lg:gap-6",
         )}

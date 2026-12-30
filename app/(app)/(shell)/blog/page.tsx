@@ -61,7 +61,9 @@ export default async function BlogPage({
       {tab === "feed" ? (
         <Feed db={db} access={access} params={params} />
       ) : (
-        <Rows db={db} access={access} tab={tab} />
+        <div className="max-w-[800px]">
+          <Rows db={db} access={access} tab={tab} />
+        </div>
       )}
     </Page>
   );
