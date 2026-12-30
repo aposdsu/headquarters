@@ -51,7 +51,11 @@ import {
   test,
   wrongCodeFor,
 } from "./system-admin-passwords-helpers";
-import { removeSystemAdminRow, signInSystemAdmin } from "./system-page-helpers";
+import {
+  removeSystemAdminRow,
+  signInMember,
+  signInSystemAdmin,
+} from "./system-page-helpers";
 
 // A system admin's Your account page, changing your own email, Forgot password
 // on the system admin sign-in, Confirm your identity before changing another
@@ -789,6 +793,53 @@ test("Confirm opening the link sent to the new address makes it the email the sy
     await removeSystemAdminRow(me.id);
   }
 });
+
+const CHANGED = (address: string) => `You sign in with ${address} now.`;
+
+for (const who of ["nobody signed in", "an ordinary member signed in"]) {
+  test(`Confirm the emailed new-email link opens its confirmation page for ${who}, in the sign-in layout, not the sign-in page or a 404`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(240_000);
+    const baseURL = testInfo.project.use.baseURL;
+    const me = await makeSignInAdmin();
+    const address = `moved-${madeUpLastName().toLowerCase()}@example.test`;
+    const visitor = await browser.newContext({ baseURL });
+    try {
+      const auth = await signInAndSetUp(page, me);
+      await openAccountFromMenu(page, me.full);
+      await click(
+        rowFor(page, me.email)
+          .filter({ hasText: "Email" })
+          .first()
+          .getByRole("button", { name: "Change email" }),
+      );
+      await confirmIdentity(page, auth.secret, auth.counter);
+      const dialog = page.getByRole("dialog", { name: "Change email" });
+      await dialog.getByLabel("New email").fill(address);
+      await click(dialog.getByRole("button", { name: "Send link" }));
+      await expect(page.getByText(`Link sent to ${address}.`)).toBeVisible();
+      const link = await waitForLinkTo(address);
+
+      if (who !== "nobody signed in") await signInMember(visitor, {});
+      const there = await visitor.newPage();
+      await there.goto(link);
+      await expect(
+        there.getByRole("heading", { name: "Email changed" }),
+      ).toBeVisible();
+      await expect(there.getByText(CHANGED(address))).toBeVisible();
+      await expect(there).not.toHaveURL(/\/system\/sign-in/);
+      await shot(there, testInfo, "new-email-link-without-sign-in");
+      await expect
+        .poll(async () => (await adminRow(me.id))?.email)
+        .toBe(address);
+    } finally {
+      await visitor.close();
+      await removeSystemAdminRow(me.id);
+    }
+  });
+}
 
 test("Confirm nobody can change another system admin's email: their menu on System admins offers no email change", async ({
   page,
