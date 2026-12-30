@@ -18,6 +18,7 @@ import { cn, within15s, failedText } from "@/lib/utils";
 import { moveField } from "../../actions";
 import { DeleteFieldDialog } from "./delete-dialog";
 import { LIST, rowLine, type FieldRow } from "./rows";
+import { HeadingAction } from "../../frame";
 
 // Profile fields: one box, a row per field in the order profiles show them.
 // The built-in fields come first and can't move; the chapter's own have a

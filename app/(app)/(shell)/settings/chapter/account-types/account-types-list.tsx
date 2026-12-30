@@ -25,6 +25,7 @@ import { cn, within15s, failedText } from "@/lib/utils";
 import type { AccountTypeRow, GivenToType } from "@/server/account-types";
 import { moveType } from "../../actions";
 import { DeleteAccountTypeDialog, rosterTab } from "./delete-dialog";
+import { HeadingAction } from "../../frame";
 
 // Account types: rows on phones, a table from tablet up, every action on the
 // row's "…" menu. Each change saves on its own.
@@ -226,7 +227,7 @@ export function AccountTypesList({
           </table>
         </div>
       </section>
-      <div className="mt-2 md:hidden">{add("w-full h-9")}</div>
+      <div className="mt-2 settings-menu:hidden">{add("w-full h-9")}</div>
 
       <DeleteAccountTypeDialog
         type={deleting}
