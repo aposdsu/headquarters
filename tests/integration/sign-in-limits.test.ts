@@ -7,7 +7,6 @@ import { requestEmailChange } from "@/server/actions/email-change.ts";
 import { forcePasswordReset } from "@/server/actions/members.ts";
 import { createAuth } from "@/server/auth.ts";
 import { createSystemAuth } from "@/server/system-auth.ts";
-import { tryOwnPassword } from "@/server/own-password.ts";
 import { now, pinClock, unpinClock } from "@/server/clock.ts";
 import {
   accounts,
@@ -512,18 +511,42 @@ describe("An officer's reset", () => {
   });
 });
 
+const WRONG = "That's not your password.";
+const TOO_MANY = "Too many tries. Try again in a few minutes.";
+
+/** What a screen that asks for the password says to this one. */
+async function passwordAnswer(
+  memberId: string,
+  email: string,
+  password: string,
+) {
+  const result = await requestEmailChange(
+    t.db,
+    { memberId },
+    { email, password },
+  );
+  if (result.ok) return "right";
+  return result.error === "invalid-input"
+    ? result.fieldErrors.password?.[0]
+    : result.error;
+}
+
 describe("Asking for the password again before a change", () => {
   it("counts wrong ones with every other screen that asks, and no right one", async () => {
     const [email] = await people(1);
-    const [account] = await t.db.select().from(accounts);
-    const tried = (password: string) =>
-      tryOwnPassword(t.db, account!.id, password);
+    const [member] = await t.db.select().from(members);
+    // Their own address, while their record has another, asks for the password
+    // and sends no link.
+    const tried = async (password: string) => {
+      await t.db.update(members).set({ email: "old@example.test" });
+      return passwordAnswer(member!.id, email!, password);
+    };
     const cookie = cookiesFrom(
       await post("/sign-in/email", { email, password: PASSWORD }),
     );
     for (let i = 0; i < 12; i++) expect(await tried(PASSWORD)).toBe("right");
 
-    for (let i = 0; i < 5; i++) expect(await tried("guess")).toBe("wrong");
+    for (let i = 0; i < 5; i++) expect(await tried("guess")).toBe(WRONG);
     for (let i = 0; i < 5; i++) {
       const res = await post(
         "/change-password",
@@ -534,7 +557,7 @@ describe("Asking for the password again before a change", () => {
       expect(res.status).toBe(400);
     }
 
-    expect(await tried(PASSWORD)).toBe("too-many");
+    expect(await tried(PASSWORD)).toBe(TOO_MANY);
     const setUp = await post(
       "/two-step/setup",
       { password: PASSWORD },
@@ -550,7 +573,18 @@ describe("Asking for the password again before a change", () => {
     await t.db
       .insert(accounts)
       .values({ id: "no-password", name: "Pat", email: "pat@example.test" });
-    expect(await tryOwnPassword(t.db, "no-password", PASSWORD)).toBe("wrong");
+    const [member] = await t.db
+      .insert(members)
+      .values({
+        firstName: "Pat",
+        lastName: "Doe",
+        email: "old@example.test",
+        accountId: "no-password",
+      })
+      .returning();
+    expect(await passwordAnswer(member!.id, "pat@example.test", PASSWORD)).toBe(
+      WRONG,
+    );
   });
 });
 
