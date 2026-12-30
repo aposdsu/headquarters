@@ -1,0 +1,100 @@
+import { randomUUID } from "node:crypto";
+import { importPeople } from "../../server/actions/import-people.ts";
+import { getDb } from "../../server/db/index.ts";
+import { fees, memberFees } from "../../server/db/schema.ts";
+import { signIn } from "../support/auth";
+import { expect } from "../support/test";
+import { askToCancel, NONE, ONE, recordsOf } from "./cancel-invitation-helpers";
+import {
+  invitationRow,
+  makeAccountType,
+  makeInviter,
+  openInvitations,
+  seedInvitation,
+  tag,
+} from "./invitations-helpers";
+import { THIS_TERM } from "./roster-helpers";
+import { test } from "./sending-account-helpers";
+import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
+
+// The other two things the "Cancel invitation?" dialog can say. The officer's
+// whole journey is in cancel-invitation.alone.spec.ts.
+
+needsDatabase();
+test.use({ everyTestNeedsEmail: true });
+test.beforeEach(async ({ page }) => {
+  test.skip(isPhone(page), "The dialog's words don't change with the width");
+});
+
+test("Confirm cancelling someone imported without an email says the record is deleted with anything imported, and deletes it", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Invitee${t}`);
+  const officer = await makeInviter(`Inviter${t}`);
+  const memberId = randomUUID();
+  const name = `Pat Noemail${t}`;
+  const imported = await importPeople(
+    getDb(),
+    { memberId: officer.id },
+    {
+      id: randomUUID(),
+      rows: [{ id: memberId, name, email: "" }],
+      accountTypeId: type.id,
+    },
+  );
+  expect(imported).toMatchObject({ ok: true, data: { imported: 1 } });
+  await signIn(context, officer.email);
+  await openInvitations(page);
+
+  const row = invitationRow(page, name);
+  await expect(row).toBeVisible();
+  const dialog = await askToCancel(page, row, name);
+  await expect(
+    dialog.getByText(
+      "The record made for them is deleted, with anything imported. You can invite them again later.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await shot(page, testInfo, "cancel-without-email");
+  await click(dialog.getByRole("button", { name: "Cancel invitation" }));
+  await expect(page.getByText("Invitation cancelled.")).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await expect(row).toHaveCount(0);
+  expect(await recordsOf(memberId)).toEqual(NONE);
+});
+
+test("Confirm cancelling someone who has other records says so inside the dialog and deletes nothing", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Invitee${t}`);
+  const officer = await makeInviter(`Inviter${t}`);
+  const person = await seedInvitation(officer, {
+    lastName: `Owes${t}`,
+    typeId: type.id,
+  });
+  const feeId = randomUUID();
+  await getDb()
+    .insert(fees)
+    .values({ id: feeId, termId: THIS_TERM, name: `Shirt ${t}` });
+  await getDb()
+    .insert(memberFees)
+    .values({ feeId, memberId: person.memberId, cents: 100 });
+  await signIn(context, officer.email);
+  await openInvitations(page);
+
+  const row = invitationRow(page, person.name);
+  const dialog = await askToCancel(page, row, person.name);
+  await click(dialog.getByRole("button", { name: "Cancel invitation" }));
+  await expect(dialog.getByRole("alert")).toContainText(
+    `${person.name} has other records in the app, so use Remove from chapter instead.`,
+  );
+  await shot(page, testInfo, "cancel-refused");
+  await click(dialog.getByRole("button", { name: "Keep invitation" }));
+  await expect(dialog).toBeHidden();
+  await expect(row).toBeVisible();
+  expect(await recordsOf(person.memberId)).toEqual(ONE);
+});
