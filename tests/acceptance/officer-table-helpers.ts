@@ -89,7 +89,15 @@ export async function openTable(page: Page, search?: string) {
     page.getByRole("heading", { name: "Membership", level: 1 }),
   ).toBeVisible();
   await expect(grid(page)).toBeVisible();
-  if (search) await searchField(page).fill(search);
+  if (!search) return;
+  await searchField(page).fill(search);
+  // The unmatched rows are gone once the narrowed list says how many it has.
+  await expect(
+    main(page)
+      .getByRole("heading", { name: /^\d+ members?$/ })
+      .or(page.getByText("No members found."))
+      .first(),
+  ).toBeVisible();
 }
 
 export async function signInAndOpen(
@@ -227,6 +235,35 @@ export const header = (page: Page, column: string) =>
   grid(page).getByRole("columnheader", { name: column, exact: true });
 
 export const widthOf = async (at: Locator) => (await at.boundingBox())!.width;
+
+/**
+ * Where something is once the table has stopped laying out. Fewer rows can take
+ * the page's scrollbar away, and the spare room is then shared out again.
+ */
+export async function settledBox(at: Locator) {
+  let box = await at.boundingBox();
+  await expect
+    .poll(
+      async () => {
+        const before = JSON.stringify(await at.boundingBox());
+        await new Promise((done) => setTimeout(done, 250));
+        box = await at.boundingBox();
+        return JSON.stringify(box) === before;
+      },
+      { message: "the layout to settle" },
+    )
+    .toBe(true);
+  return box!;
+}
+
+/**
+ * Escape for a menu that using a column's edge may have left open. The mouse can
+ * leave the keyboard in the search field, where Escape would empty the search.
+ */
+export async function escapeOutsideSearch(page: Page) {
+  await searchField(page).blur();
+  await page.keyboard.press("Escape");
+}
 
 /** Where a column's right edge is, where it's taken hold of. */
 export async function edgeOf(page: Page, column: string) {

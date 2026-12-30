@@ -21,6 +21,8 @@ import {
   chooseInCell,
   dragEdge,
   edgeOf,
+  escapeOutsideSearch,
+  settledBox,
   grid,
   header,
   nextSave,
@@ -1650,7 +1652,7 @@ test("Confirm dragging, double-clicking or clicking a column's edge never sorts,
     expect(await order(page, names)).toEqual(names);
   };
   await unsorted();
-  const start = await widthOf(position);
+  const start = (await settledBox(position)).width;
 
   // Let go over its own title, then over the next column's.
   await dragEdge(page, "Position", -60);
@@ -1674,7 +1676,7 @@ test("Confirm dragging, double-clicking or clicking a column's edge never sorts,
   edge = await edgeOf(page, "Position");
   await page.mouse.dblclick(edge.x, edge.y);
   await unsorted();
-  await page.keyboard.press("Escape");
+  await escapeOutsideSearch(page);
   edge = await edgeOf(page, "Position");
   await page.mouse.click(edge.x, edge.y);
   await expect(page.getByRole("menuitem", { name: "Wider" })).toBeVisible();
@@ -1703,7 +1705,7 @@ test("Confirm double-clicking an edge, the edge's Wider, Narrower and Fit menu, 
   await shot(page, testInfo, "column-fitted");
 
   // One click without dragging, for someone who can't drag.
-  await page.keyboard.press("Escape");
+  await escapeOutsideSearch(page);
   edge = await edgeOf(page, "Email");
   await page.mouse.click(edge.x, edge.y);
   const item = (name: string) => page.getByRole("menuitem", { name });
@@ -1772,7 +1774,7 @@ test("Confirm on a tablet rows are 44 pixels, a column's edge resizes by draggin
   await page.mouse.click(edge.x, edge.y);
   await click(page.getByRole("menuitem", { name: "Wider" }));
   await near(header(page, "Phone"), 120 + STEP);
-  await page.keyboard.press("Escape");
+  await escapeOutsideSearch(page);
 
   await startEditing(page);
   await typeIn(page, name, "Phone", "619-555-0111");
@@ -1906,7 +1908,7 @@ test("Confirm every row is 36 pixels and nothing moves when editing starts, a lo
   await signInAndOpen(page, officer, t);
   const name = full(`Still${t}`);
   const at = await cell(page, name, "Email");
-  const before = (await at.boundingBox())!;
+  const before = await settledBox(at);
   expect(Math.abs(before.height - 36)).toBeLessThanOrEqual(1);
   const dropBefore = await textDrop(at, locked.email);
   expect(Math.abs(dropBefore)).toBeLessThanOrEqual(1);
@@ -2720,8 +2722,8 @@ test("Confirm an officer who had the APOonline sign-in column just loses it, kee
   await signInAndOpen(page, officer, t);
   // So few columns share the box's spare room, so they're measured, not
   // assumed to be at their starting widths.
-  const email = await widthOf(header(page, "Email"));
-  const status = await widthOf(header(page, "Status"));
+  const email = (await settledBox(header(page, "Email"))).width;
+  const status = (await settledBox(header(page, "Status"))).width;
   const saved = nextSave(page);
   await dragEdge(page, "Status", 60);
   await near(header(page, "Status"), status + 60);
