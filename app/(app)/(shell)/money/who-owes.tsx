@@ -24,7 +24,6 @@ import { dueLabel } from "@/lib/due-label";
 import { money } from "@/lib/money";
 import {
   filterOwes,
-  owesHeading,
   type OwesFilters,
   type OwesShow,
 } from "@/lib/report-filters";
@@ -159,13 +158,9 @@ export function WhoOwes({
     shown.reduce((s, r) => s + pick(r), 0);
   const owed = total((r) => r.owedCents);
   const filters = Number(Boolean(status)) + Number(overdue);
+  // The tab says how many owe, so the box counts only what lists other rows.
+  const narrowed = Boolean(term) || filters > 0 || show !== "owe";
   const download = () => downloadWhoOwes(termId, listed);
-  const copyButton = canCopyEmails && shown.length > 0 && (
-    <CopyContactButtons
-      fields={["email"]}
-      copy={() => copyEmails(termId, listed)}
-    />
-  );
   const clear = () => {
     setStatus("");
     setOverdue(false);
@@ -232,7 +227,7 @@ export function WhoOwes({
       }
     >
       <div className="flex min-w-0 flex-col gap-4">
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <SearchField
             label="Search members"
             className="min-w-32 flex-1 md:max-w-[320px]"
@@ -272,6 +267,42 @@ export function WhoOwes({
               </CheckboxRow>
             </PopoverContent>
           </Popover>
+          {/* A line of its own on phones. */}
+          <div className="flex items-center gap-2 max-md:basis-full md:contents">
+            <Select
+              aria-label="Show"
+              value={show}
+              onChange={(v) => setShow(v as Show)}
+              className="w-38 max-md:flex-1"
+              options={[
+                { value: "owe", closed: "Owe", label: `Owe (${counts.owe})` },
+                {
+                  value: "paid",
+                  closed: "Paid up",
+                  label: `Paid up (${counts.paid})`,
+                },
+                {
+                  value: "everyone",
+                  closed: "Everyone",
+                  label: `Everyone (${counts.everyone})`,
+                },
+              ]}
+            />
+            <span className="ml-auto flex items-center gap-2">
+              {canCopyEmails && shown.length > 0 && (
+                <CopyContactButtons
+                  fields={["email"]}
+                  copy={() => copyEmails(termId, listed)}
+                />
+              )}
+              {/* Its box is hidden; on phones it never is. */}
+              {hidden && canDownload && (
+                <span className="max-md:hidden">
+                  <DownloadCsvButton download={download} />
+                </span>
+              )}
+            </span>
+          </div>
         </div>
         {filters > 0 && (
           <div className="flex flex-wrap gap-2">
@@ -287,38 +318,15 @@ export function WhoOwes({
           </div>
         )}
 
-        <section className="overflow-hidden rounded-md border border-border-default bg-canvas">
-          <div className="flex min-h-12 flex-wrap items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-2">
-            <h2 className={cn(TYPE.sectionTitle, "tabular-nums")}>
-              {owesHeading(show, shown, onlyTerm ? termName : undefined)}
-            </h2>
-            <span className="ml-auto flex items-center gap-2">
-              {/* Its box is hidden; on phones it never is. */}
-              {hidden && canDownload && (
-                <span className="max-md:hidden">
-                  <DownloadCsvButton download={download} />
-                </span>
-              )}
-              <span className="max-md:hidden">{copyButton}</span>
-              <span className={cn("text-fg-muted", TYPE.small)} id="owes-show">
-                Show
-              </span>
-              <Select
-                aria-labelledby="owes-show"
-                value={show}
-                onChange={(v) => setShow(v as Show)}
-                className="w-40"
-                options={[
-                  { value: "owe", label: `Owe (${counts.owe})` },
-                  { value: "paid", label: `Paid up (${counts.paid})` },
-                  { value: "everyone", label: `Everyone (${counts.everyone})` },
-                ]}
-              />
-            </span>
-          </div>
-          {copyButton && (
-            <div className="border-b border-border-muted px-4 py-2 md:hidden">
-              {copyButton}
+        <section
+          aria-label="Who owes what"
+          className="overflow-hidden rounded-md border border-border-default bg-canvas"
+        >
+          {narrowed && shown.length > 0 && (
+            <div className="flex min-h-12 items-center border-b border-border-default bg-canvas-subtle px-4 py-2">
+              <h2 className={cn(TYPE.sectionTitle, "tabular-nums")}>
+                {shown.length} {shown.length === 1 ? "member" : "members"}
+              </h2>
             </div>
           )}
           {shown.length === 0 ? (

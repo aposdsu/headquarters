@@ -1,7 +1,6 @@
 "use client";
 
 import { Pencil } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -62,13 +61,11 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 export function BudgetSide({
   budget: b,
   spentCents,
-  holderLink,
   choices,
   keeps,
 }: {
   budget: EditedBudget;
   spentCents: number;
-  holderLink: string | null;
   /** For whoever may choose who sees it. */
   choices: BudgetChoices | null;
   /** For whoever keeps the ledger, who always has the choices too. */
@@ -109,15 +106,6 @@ export function BudgetSide({
         ) : (
           <Fact label="Left">{money(-over)}</Fact>
         )}
-        <Fact label="For">
-          {holderLink ? (
-            <Link href={holderLink} className="text-link">
-              {b.name}
-            </Link>
-          ) : (
-            b.name
-          )}
-        </Fact>
         <div className="py-1 max-md:hidden">
           <dt className="text-fg-muted">Who can see this</dt>
           <dd>

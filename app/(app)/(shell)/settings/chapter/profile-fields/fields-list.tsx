@@ -108,19 +108,11 @@ export function FieldsList({ rows }: { rows: FieldRow[] }) {
         Profiles show these in this order. The first {rows.length - own.length}{" "}
         are built into the app.
       </p>
+      <HeadingAction>{add()}</HeadingAction>
       <section
-        aria-labelledby="profile-fields-box"
+        aria-label="Profile fields"
         className="overflow-hidden rounded-md border border-border-default"
       >
-        <div className="flex min-h-12 items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-3">
-          <h3 id="profile-fields-box" className={TYPE.sectionTitle}>
-            Profile fields
-          </h3>
-          <span className="min-w-5.5 rounded-full bg-counter-bg px-[7px] text-center text-xs leading-5 font-medium tabular-nums">
-            {rows.length}
-          </span>
-          <div className="ml-auto hidden md:block">{add()}</div>
-        </div>
         <ul>
           {rows.map((field) => (
             <li
@@ -141,7 +133,7 @@ export function FieldsList({ rows }: { rows: FieldRow[] }) {
           ))}
         </ul>
       </section>
-      <div className="mt-2 md:hidden">{add("h-9 w-full")}</div>
+      <div className="mt-2 settings-menu:hidden">{add("h-9 w-full")}</div>
 
       <DeleteFieldDialog
         field={deleting}
