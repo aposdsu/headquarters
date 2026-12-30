@@ -23,7 +23,7 @@ import {
 import { Field, fieldClass } from "@/components/ui/field";
 import { Counter } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
-import { TABLET_UP, useMedia } from "@/lib/use-media";
+import { TABLET_UP, useHydrated, useMedia } from "@/lib/use-media";
 import { cn, saved, within15s, failedText } from "@/lib/utils";
 import type { getBlogSettings } from "@/server/blog/read";
 import {
@@ -40,6 +40,9 @@ const used = (posts: number) => `${posts} ${posts === 1 ? "post" : "posts"}`;
 /** The blog's categories in the chapter's order. Each change saves on its own. */
 export function CategoriesBox({ categories }: { categories: Category[] }) {
   const tabletUp = useMedia(TABLET_UP);
+  // Until the scripts run both places of "Add category" are drawn, and the
+  // styles show the one that fits.
+  const hydrated = useHydrated();
   const [open, setOpen] = useState<
     { ask: "name"; category?: Category } | { ask: "delete"; category: Category }
   >();
@@ -80,11 +83,11 @@ export function CategoriesBox({ categories }: { categories: Category[] }) {
     setBusy(false);
   }
 
-  const add = (
+  const add = (inHeader: boolean) => (
     <Button
-      size={tabletUp ? "small" : "control"}
+      size={inHeader ? "small" : "control"}
       onClick={() => setOpen({ ask: "name" })}
-      className={cn(tabletUp ? "ml-auto" : "mt-3 w-full")}
+      className={inHeader ? "ml-auto max-md:hidden" : "mt-3 w-full md:hidden"}
     >
       <Plus aria-hidden />
       Add category
@@ -101,7 +104,7 @@ export function CategoriesBox({ categories }: { categories: Category[] }) {
             Categories
           </h3>
           <Counter>{categories.length}</Counter>
-          {tabletUp && add}
+          {(!hydrated || tabletUp) && add(true)}
         </div>
         {categories.length === 0 && (
           <p className="px-4 py-3 text-fg-muted">No categories yet.</p>
@@ -175,7 +178,7 @@ export function CategoriesBox({ categories }: { categories: Category[] }) {
           ))}
         </ul>
       </section>
-      {!tabletUp && add}
+      {(!hydrated || !tabletUp) && add(false)}
       {open?.ask === "name" && (
         <NameDialog
           category={open.category}

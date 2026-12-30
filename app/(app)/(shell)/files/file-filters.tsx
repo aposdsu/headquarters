@@ -64,14 +64,12 @@ const adderChoices = (adders: Adders) => [
 
 const SORT_ORDER: Sort[] = ["name", "added", "updated"];
 
+/** An icon button on phones, the icon and "Sort" from tablet up. */
 export function SortMenu({
   address,
-  iconOnly,
   onSort,
 }: {
   address: FilesAddress;
-  /** Phones: a 40px icon button. */
-  iconOnly: boolean;
   onSort: (sort: Sort) => void;
 }) {
   const Way = address.dir === "asc" ? ArrowUp : ArrowDown;
@@ -80,11 +78,14 @@ export function SortMenu({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          aria-label={iconOnly ? "Sort" : undefined}
-          className={buttonClass("default", iconOnly ? "icon" : "control")}
+          className={buttonClass(
+            "default",
+            "control",
+            "max-md:size-9 max-md:p-0",
+          )}
         >
           <ArrowUpDown aria-hidden />
-          {!iconOnly && "Sort"}
+          <span className="max-md:sr-only">Sort</span>
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-52">

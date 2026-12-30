@@ -387,7 +387,7 @@ window.CATALOG = (function () {
         sr('Back from Google: refused or failed', 'set-account', { google: 'none', flash: 'failed' }),
         sr('New email waiting to be confirmed', 'set-account', { google: 'none', flash: 'pending', toast: window.U.toast('Link sent.') }),
         sr('Email link expired', 'set-account', { google: 'none', flash: 'expired' }),
-        sr('Connect Google sign-in: password first', 'set-account', { google: 'none', overlay: 'gconn' }, { viewport: true }), sr('The wrong password', 'set-account', { google: 'none', overlay: 'gconn', pw: 'wrong' }, { viewport: true }), sr('No password set: that comes first', 'set-account', { google: 'none-nopass' }), sr('Disconnect Google sign-in?', 'set-account', { google: 'connected', overlay: 'gdisc' }, { viewport: true }),
+        sr('No password set: that comes first', 'set-account', { google: 'none-nopass' }), sr('Disconnect Google sign-in?', 'set-account', { google: 'connected', overlay: 'gdisc' }, { viewport: true }),
         sr('Change authenticator app: password first', 'set-account', { google: 'connected', overlay: 'tfchange' }, { viewport: true }),
         sr('Make new backup codes? Wrong password', 'set-account', { google: 'connected', overlay: 'tfcodes', pw: 'wrong' }, { viewport: true }),
         sr('Turn off two-step sign-in? (only when it isn’t required)', 'set-account', { google: 'connected', tf: 'optional', overlay: 'tfoff', pw: 'typed' }, { viewport: true }),

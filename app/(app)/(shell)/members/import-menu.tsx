@@ -17,7 +17,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { TABLET_UP, useMedia } from "@/lib/use-media";
+import { TABLET_UP, useHydrated, useMedia } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import type { PnmSight } from "@/server/family-sight";
 import { WhatPnmsSee } from "./what-pnms-see";
@@ -64,17 +64,29 @@ export function ImportMenu({
   pnmsSee: PnmSight | null;
 }) {
   const wide = useMedia(TABLET_UP);
+  // Until the scripts run the buttons of both widths are drawn, and the styles
+  // show the ones that fit.
+  const hydrated = useHydrated();
+  const onWide = !hydrated || wide;
+  const onPhone = !hydrated || !wide;
   const [open, setOpen] = useState(false);
   const [pnmsOpen, setPnmsOpen] = useState(false);
   const choices = [...(add ? [ADD] : []), ...(update ? [UPDATE] : [])];
 
   const imports = () => {
     if (choices.length === 0) return null;
+    // With What PNMs see, a phone has "…" in this button's place.
+    const trigger = cn(PHONE_ICON, pnmsSee && "max-md:hidden");
     if (choices.length === 1) {
       return (
         <Link
           href={choices[0]!.href}
-          className={cn(buttonClass("default"), PHONE_ICON)}
+          // Without JavaScript "…" does nothing, so phones keep the link.
+          className={cn(
+            buttonClass("default"),
+            trigger,
+            pnmsSee && "max-md:noscript:inline-flex",
+          )}
         >
           {inside}
         </Link>
@@ -84,7 +96,7 @@ export function ImportMenu({
       return (
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
-            <Button className={PHONE_ICON}>{inside}</Button>
+            <Button className={trigger}>{inside}</Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             {choices.map(({ href, label, icon: Icon }) => (
@@ -100,7 +112,7 @@ export function ImportMenu({
       );
     }
     return (
-      <Button className={PHONE_ICON} onClick={() => setOpen(true)}>
+      <Button className={trigger} onClick={() => setOpen(true)}>
         {inside}
       </Button>
     );
@@ -108,23 +120,29 @@ export function ImportMenu({
 
   return (
     <>
-      {pnmsSee && wide && (
-        <Button size="control" onClick={() => setPnmsOpen(true)}>
+      {pnmsSee && onWide && (
+        <Button
+          size="control"
+          onClick={() => setPnmsOpen(true)}
+          className="max-md:hidden"
+        >
           <Eye aria-hidden />
           What PNMs see
         </Button>
       )}
-      {pnmsSee && !wide ? (
+      {(!pnmsSee || onWide) && imports()}
+      {pnmsSee && onPhone && (
         <Button
           size="icon"
           aria-label="More for Membership"
           onClick={() => setOpen(true)}
-          className="max-md:order-last"
+          className={cn(
+            "max-md:order-last md:hidden",
+            choices.length === 1 && "noscript:hidden",
+          )}
         >
           <Ellipsis aria-hidden />
         </Button>
-      ) : (
-        imports()
       )}
       {!wide && (
         <Dialog open={open} onOpenChange={setOpen}>

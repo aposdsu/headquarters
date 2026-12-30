@@ -1,5 +1,4 @@
 import { expect, test, type Page } from "@playwright/test";
-import { SEED_PASSWORD } from "@/server/db/seed.ts";
 import { allow, menu, signIn } from "./google";
 
 // Connecting Google accounts with no outside account at all: HQ sends the
@@ -31,9 +30,6 @@ test("Confirm a member connects Google and signs in with it", async ({
   await page.goto("/settings/account");
   const box = page.getByRole("region", { name: "Sign in with Google" });
   await box.getByRole("button", { name: "Continue with Google" }).click();
-  const dialog = page.getByRole("dialog", { name: "Connect Google sign-in" });
-  await dialog.getByLabel("Password", { exact: true }).fill(SEED_PASSWORD);
-  await dialog.getByRole("button", { name: "Continue", exact: true }).click();
   await allow(page, MEMBER);
   await expect(box.getByText(MEMBER)).toBeVisible();
 

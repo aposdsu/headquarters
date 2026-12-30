@@ -72,11 +72,10 @@ export default {
     refused: [resendFor((w) => w.people.admin)],
   },
   "/settings/account/actions.connectGoogleSignIn": {
-    who: "the member themself, with their password",
+    who: "the member themself, while they have a password",
     given: (w) => hasPassword(w),
-    input: () => PASSWORD,
     allowed: ["plain"],
-    refused: [{ as: "plain", input: () => "wrong" }, "other"],
+    refused: ["other"],
     saysYes: isOk,
   },
   "/settings/account/password/actions.setFirstPassword": {

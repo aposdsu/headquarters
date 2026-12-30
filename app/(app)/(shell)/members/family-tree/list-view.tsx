@@ -46,7 +46,7 @@ export function Path({
   steps: Step[];
   go: Go;
   /** Phones hide the middle of a long path behind "…". */
-  shorten: boolean;
+  shorten: boolean | "phones";
 }) {
   return (
     <BreadcrumbPath
