@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import type { Locator, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
@@ -10,6 +11,7 @@ import {
   requirements,
   requirementTargets,
   requirementTerms,
+  terms,
 } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { test, expect, checkAccessibility } from "../support/test";
@@ -413,4 +415,93 @@ test("Confirm the progress table shows hours waiting to be counted under a membe
     // Left unclosed, they would stay in other specs' closing queues.
     for (const id of made) await db.delete(events).where(eq(events.id, id));
   }
+});
+
+/** An officer who can open requirements, with the permissions given. */
+async function officerWith(...permissions: string[]) {
+  const m = await makeMember({ lastName: `Off${tag()}`, signIn: true });
+  for (const permission of permissions) await grantOnly(m.id, permission);
+  return m;
+}
+
+const totalsBox = (page: Page) =>
+  page.getByRole("complementary", { name: "Totals" });
+
+test("Confirm the Progress tab has a totals box headed with the term, counting members, behind, on pace, met and credit added this week", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await setUp([{ minutes: 60 }, { minutes: 120 }, { minutes: 6000 }]);
+  const [term] = await getDb()
+    .select({ name: terms.name })
+    .from(terms)
+    .where(eq(terms.id, THIS_TERM));
+  await signIn(context, SEEDED.exec);
+  await openProgress(page, s.id);
+
+  const box = totalsBox(page);
+  await expect(box).toBeVisible();
+  await expect(box.getByRole("heading", { name: term!.name })).toBeVisible();
+  await expect(box).toContainText(/Members\s*3/);
+  await expect(box).toContainText(/Behind\s*2/);
+  await expect(box).toContainText(/On pace\s*0/);
+  await expect(box).toContainText(/Met\s*1/);
+  // 1h + 2h + 100h, all added just now, in the requirement's unit.
+  await expect(box).toContainText(/Credit this week\s*103h/);
+  await expect(box).not.toContainText("Events so far");
+  await expect(box).not.toContainText("can't meet");
+  await shot(page, testInfo, "requirement-progress-totals");
+});
+
+test("Confirm Download CSV in the totals box gives a file named for the requirement and term, holding the members the filters leave, with a Downloaded toast", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await setUp([{ minutes: 60 }, { minutes: 6000 }]);
+  const [behind, met] = s.members as [Person, Person];
+  const [term] = await getDb()
+    .select({ name: terms.name })
+    .from(terms)
+    .where(eq(terms.id, THIS_TERM));
+  const viewer = await officerWith("set-requirements", "download-csvs");
+  await signIn(context, viewer.email);
+  await openProgress(page, s.id);
+  await filterBy(page, "Pace", "Behind");
+  await expect(rowOf(page, met)).toHaveCount(0);
+
+  const file = `progress-table-${s.t}-${term!.name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")}.csv`;
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    click(totalsBox(page).getByRole("button", { name: "Download CSV" })),
+  ]);
+  expect(download.suggestedFilename()).toBe(file);
+  await expect(page.getByText(`Downloaded ${file}.`)).toBeVisible();
+  const csv = (await readFile(await download.path(), "utf8")).replace(
+    /^\uFEFF/,
+    "",
+  );
+  expect(csv.split(/\r?\n/)[0]).toBe(
+    "Member,Account type,Progress,Required,Needed by now,Pace",
+  );
+  expect(csv).toContain(behind.lastName);
+  expect(csv).toContain("Behind");
+  expect(csv).not.toContain(met.lastName);
+  await shot(page, testInfo, "requirement-progress-download");
+});
+
+test("Confirm an officer who can open the requirement but not Download CSVs sees the totals with no Download CSV button, not even disabled", async ({
+  context,
+  page,
+}) => {
+  const s = await setUp([{ minutes: 60 }]);
+  const viewer = await officerWith("set-requirements");
+  await signIn(context, viewer.email);
+  await openProgress(page, s.id);
+  await expect(totalsBox(page)).toContainText(/Members\s*1/);
+  await expect(page.getByRole("button", { name: "Download CSV" })).toHaveCount(
+    0,
+  );
+  await expect(page.getByText("Download CSV")).toHaveCount(0);
 });
