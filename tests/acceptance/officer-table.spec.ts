@@ -1724,6 +1724,76 @@ test("Confirm dragging a column's edge past the right of the table scrolls the t
   expect(await widthOf(column)).toBeGreaterThan(width + past - edge.x + 100);
 });
 
+test("Confirm a column dragged to its widest stops the table scrolling, so dragging back narrows it at once", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), RESIZE_ONLY);
+  const t = tag();
+  const officer = await officerWith("manage-the-roster");
+  await makeMember({ lastName: `Max${t}` });
+  // Wide columns on both sides, so Status has plenty left to scroll to.
+  await query(
+    "insert into officer_table_views (member_id, columns, widths) values ($1, $2, $3)",
+    [
+      officer.id,
+      JSON.stringify(["email", "status", "position", "phone", "pnm-class"]),
+      JSON.stringify({ email: 600, position: 500, phone: 500 }),
+    ],
+  );
+  await signInAndOpen(page, officer, t);
+  const column = header(page, "Status");
+  await settledBox(column);
+  const scrolled = () =>
+    grid(page).evaluate((el) => el.parentElement!.scrollLeft);
+  const outer = await grid(page).evaluate((el) =>
+    el.parentElement!.getBoundingClientRect().toJSON(),
+  );
+  expect(
+    page.viewportSize()!.width,
+    "there's window past the table to drag into",
+  ).toBeGreaterThan(outer.right + 10);
+  // Its edge near the right of the table, clear of each row's menu.
+  const to = (await edgeOf(page, "Status")).x - (outer.right - 80);
+  await grid(page).evaluate((el, by) => {
+    el.parentElement!.scrollLeft += by;
+  }, to);
+
+  const edge = await edgeOf(page, "Status");
+  const past = outer.right + 8;
+  await page.mouse.move(edge.x, edge.y);
+  await page.mouse.down();
+  let moves = 0;
+  const moveOn = () => page.mouse.move(past + (moves++ % 2), edge.y);
+  await expect
+    .poll(
+      async () => {
+        await moveOn();
+        return widthOf(column);
+      },
+      { message: "the column reaches its widest", intervals: [50] },
+    )
+    .toBeGreaterThan(639);
+  const atWidest = await scrolled();
+  const left = await grid(page).evaluate(
+    (el) =>
+      el.parentElement!.scrollWidth -
+      el.parentElement!.clientWidth -
+      el.parentElement!.scrollLeft,
+  );
+  expect(left, "there's still table to scroll to").toBeGreaterThan(400);
+
+  for (let i = 0; i < 25; i++) await moveOn();
+  // One step of the scroll may still land after the column is full.
+  expect((await scrolled()) - atWidest).toBeLessThanOrEqual(16);
+
+  await page.mouse.move(past - 60, edge.y);
+  await expect
+    .poll(() => widthOf(column), { message: "dragging back narrows it" })
+    .toBeLessThanOrEqual(600);
+  await shot(page, testInfo, "column-narrowed-from-widest");
+  await page.mouse.up();
+});
+
 test("Confirm dragging, double-clicking or clicking a column's edge never sorts, and Escape during a drag puts the width back", async ({
   page,
 }) => {
@@ -1960,6 +2030,102 @@ test("Confirm selecting a cell that's cut short shows the whole value, every pos
       .poll(() => shownWhole(page, position), { message: position })
       .toBe(true);
   }
+});
+
+/**
+ * The middle of where a value shown in full lies over this cell, found by some
+ * of its words.
+ */
+async function floatOver(page: Page, words: string, under: Locator) {
+  await expect.poll(() => shownWhole(page, words)).toBe(true);
+  const float = await page.evaluate((wanted) => {
+    const holds = (el: Element) => !!el.textContent?.includes(wanted);
+    let at = [...document.querySelectorAll<HTMLElement>("body div")].find(
+      (el) =>
+        !el.closest('[role="grid"]') &&
+        holds(el) &&
+        ![...el.children].some(holds) &&
+        el.getBoundingClientRect().width > 2,
+    );
+    while (
+      at &&
+      !["fixed", "absolute"].includes(getComputedStyle(at).position)
+    ) {
+      at = at.parentElement ?? undefined;
+    }
+    return at?.getBoundingClientRect().toJSON();
+  }, words);
+  expect(float, "the value shown in full").toBeTruthy();
+  const cell = (await under.boundingBox())!;
+  const left = Math.max(float.left, cell.x);
+  const right = Math.min(float.right, cell.x + cell.width);
+  const top = Math.max(float.top, cell.y);
+  const bottom = Math.min(float.bottom, cell.y + cell.height);
+  expect(right - left, "it covers the cell from side to side").toBeGreaterThan(
+    8,
+  );
+  expect(bottom - top, "it covers the cell from top to bottom").toBeGreaterThan(
+    8,
+  );
+  return { x: (left + right) / 2, y: (top + bottom) / 2 };
+}
+
+test("Confirm clicking a value shown in full where it covers another cell selects that cell, the row below included, and over its own cell it stays selected or opens", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Phones show it in a sheet.");
+  const t = tag();
+  const officer = await officerWith(...ALL);
+  const email = `a-rather-long-address-that-does-not-fit-${t}@example.test`;
+  const member = await makeMember({ lastName: `Aa${t}`, email });
+  await makeMember({ lastName: `Bb${t}` });
+  const held = await holding(t, member.id);
+  await giveColumns(officer.id, [
+    "email",
+    "phone",
+    "status",
+    "position",
+    "pnm-class",
+    "last-signed-in",
+  ]);
+  await signInAndOpen(page, officer, t);
+  const name = full(`Aa${t}`);
+  const below = full(`Bb${t}`);
+  const mail = await cell(page, name, "Email");
+  const phone = await cell(page, name, "Phone");
+  const positions = await cell(page, name, "Position");
+  const positionsBelow = await cell(page, below, "Position");
+  const clickOver = async (words: string, under: Locator) => {
+    const at = await floatOver(page, words, under);
+    await page.mouse.click(at.x, at.y);
+  };
+
+  await click(mail);
+  await clickOver(email, phone);
+  await expect(phone).toBeFocused();
+  await expect.poll(() => shownWhole(page, email)).toBe(false);
+
+  await click(positions);
+  await clickOver(held.names[0]!, positionsBelow);
+  await expect(positionsBelow).toBeFocused();
+
+  await click(positions);
+  await clickOver(held.names[0]!, positions);
+  await expect(positions).toBeFocused();
+  await expect.poll(() => shownWhole(page, held.names[2]!)).toBe(true);
+
+  await startEditing(page);
+  const field = textField(page, name, "Email");
+  await click(mail);
+  await clickOver(email, phone);
+  await expect(phone).toBeFocused();
+  await expect(field).toHaveCount(0);
+  await shot(page, testInfo, "covered-cell-selected");
+
+  await click(mail);
+  await clickOver(email, mail);
+  await expect(field).toBeVisible();
+  await expect(field).toHaveValue(email);
 });
 
 test("Confirm on a phone tapping a cell that's cut short opens a sheet with the whole value and Copy, a cell that fits does nothing, and columns don't resize", async ({
