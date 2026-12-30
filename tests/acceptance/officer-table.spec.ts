@@ -2431,6 +2431,19 @@ test("Confirm the grid's keys move between cells, read only and editing, with on
   await expect(await cell(page, B, "Status")).toBeFocused();
   await press("Shift+Tab");
   await expect(await cell(page, A, "Phone")).toBeFocused();
+  // Past the last cell that can change, and before the first, Tab leaves.
+  for (let i = 0; i < 3; i++) await press("ArrowLeft");
+  await expect(await cell(page, A, "Status")).toBeFocused();
+  await press("Shift+Tab");
+  await expect(page.getByRole("button", { name: /^Columns/ })).toBeFocused();
+  await click(await cell(page, B, "Phone"));
+  await expect(await cell(page, B, "Phone")).toBeFocused();
+  await press("Tab");
+  await expect(
+    page.getByRole("button", { name: "Done", exact: true }),
+  ).toBeFocused();
+  await click(await cell(page, A, "Phone"));
+  await expect(await cell(page, A, "Phone")).toBeFocused();
   await press("Escape");
   await expect(
     page.getByRole("button", { name: "Done", exact: true }),
