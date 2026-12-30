@@ -354,9 +354,9 @@
   }
   function showEmpty(st, per) {
     if (st.show === 'fits' && st.gc === false) return null;
-    return st.show === 'signed' ? 'You’re not signed up for anything ' + inPeriod(st, per) + '.' : st.show === 'fits' ? 'Nothing fits your free time ' + inPeriod(st, per) + '.' : null;
+    return st.show === 'signed' ? 'No sign-ups ' + inPeriod(st, per) + '.' : st.show === 'fits' ? 'No events fit your free time ' + inPeriod(st, per) + '.' : null;
   }
-  function connectEmpty(sz) { return U.empty({ icon: 'calendar', title: 'Connect Google Calendar to see events that fit your free time.', btn: U.btn('Connect Google Calendar', { size: sz, go: 'gcal' }) }); }
+  function connectEmpty(sz) { return U.empty({ icon: 'calendar', title: 'See events that fit your free time.', btn: U.btn('Connect Google Calendar', { size: sz, go: 'gcal' }) }); }
   // List: the period's days, one box each. This month starts at today, with "Show earlier days" above.
   function list(ctx, st, per) {
     var hidden = (st.hidden || []).length, sz = big(ctx) ? 'md' : 'lg';
@@ -370,7 +370,7 @@
     if (st.show === 'fits' && noGoogle(st)) return U.box({ body: U.empty({ icon: 'calendar', title: NO_GOOGLE }) });
     var earlier = trimmed && st.show !== 'fits' ? '<div class="ev-earlier">' + U.btn('Show earlier days', { v: 'invisible', size: sz, act: 'calearly' }) + '</div>' : '';
     var why = st.show === 'fits' && days.length && whyFirst() ? '<p class="cal-note ev-why">' + whyFirst(true) + '</p>' : '';
-    if (!days.length && st.gives) return U.box({ body: U.empty({ icon: 'calendar', title: 'No events to sign up for give ' + st.gives + ' credit right now.', text: { Service: 'An officer can also add credit for service outside the chapter, up to 5h this term.', Leadership: 'An officer can also add credit for leadership outside the chapter, up to 1 this term.' }[st.gives], btn: U.btn('Show all events', { go: 'events', size: sz }) }) });
+    if (!days.length && st.gives) return U.box({ body: U.empty({ icon: 'calendar', title: 'No open events give ' + st.gives + ' credit.', text: { Service: 'An officer can also add credit for service outside the chapter, up to 5h this term.', Leadership: 'An officer can also add credit for leadership outside the chapter, up to 1 this term.' }[st.gives], btn: U.btn('Show all events', { go: 'events', size: sz }) }) });
     if (!days.length) {
       var se = showEmpty(st, per);
       return earlier + U.box({ body: U.empty({ icon: 'calendar', title: se || (hidden ? 'No events in the calendars you’re showing.' : 'No events in ' + per.name + '.'), btn: se ? U.btn('Show all events', { act: 'calshow:all', size: sz }) : hidden ? U.btn('Show all calendars', { act: 'calshowall', size: sz }) : '' }) });
@@ -391,8 +391,8 @@
     var link = function (show) { return '<div class="ev-side-link">' + (st.show === show ? '<a href="#" data-act="calshow:all">Show all events</a>' : '<a href="#" data-act="calshow:' + show + '">Show on calendar</a>') + '</div>'; };
     var list = function (rows, lead) { return (lead || '') + '<div class="ev-sbody" tabindex="0" role="region" aria-label="' + rows.length + ' events">' + rows.map(sideRow).join('') + '</div>'; };
     var mineRows = upcoming(st, mine, 999);
-    var boxes = [U.box({ cls: mineRows.length ? 'ev-sbox' : '', head: '<h2 class="t-section">Your sign-ups</h2>' + U.counter(c.signed), body: mineRows.length ? list(mineRows) + link('signed') : U.emptyRow('You’re not signed up for anything coming up.') })];
-    if (st.gc === false) boxes.push(U.box({ title: 'Fits your free time', body: '<div class="row-empty">Connect Google Calendar to see events that fit your free time.<div style="margin-top:8px">' + U.btn('Connect Google Calendar', { size: 'md', go: 'gcal' }) + '</div></div>' }));
+    var boxes = [U.box({ cls: mineRows.length ? 'ev-sbox' : '', head: '<h2 class="t-section">Your sign-ups</h2>' + U.counter(c.signed), body: mineRows.length ? list(mineRows) + link('signed') : U.emptyRow('No upcoming sign-ups.') })];
+    if (st.gc === false) boxes.push(U.box({ title: 'Fits your free time', body: '<div class="row-empty">See events that fit your free time.<div style="margin-top:8px">' + U.btn('Connect Google Calendar', { size: 'md', go: 'gcal' }) + '</div></div>' }));
     else if (noGoogle(st)) boxes.push(U.box({ title: 'Fits your free time', body: U.emptyRow(NO_GOOGLE) }));
     else { var fitRows = fitList(st); boxes.push(U.box({ cls: fitRows.length ? 'ev-sbox' : '', head: '<h2 class="t-section">Fits your free time</h2>' + U.counter(c.fits), body: fitRows.length ? list(fitRows, whyFirst() ? '<div class="row t-small muted ev-swhy">' + whyFirst() + '</div>' : '') + link('fits') : U.emptyRow('No open events fit your free time right now.') })); }
     return boxes;
@@ -429,9 +429,9 @@
   function listPanel(ctx, st, which) {
     var c = counts(st), mineL = which === 'mine', show = mineL ? 'signed' : 'fits', t = mineL ? 'Your sign-ups' : 'Fits your free time';
     var ng = !mineL && noGoogle(st), rows = ng ? [] : mineL ? upcoming(st, mine, 999) : fitList(st), off = !mineL && st.gc === false;
-    var body = off ? '<div class="ev-lempty">Connect Google Calendar to see events that fit your free time.<div style="margin-top:8px">' + U.btn('Connect Google Calendar', { size: 'lg', go: 'gcal' }) + '</div></div>'
+    var body = off ? '<div class="ev-lempty">See events that fit your free time.<div style="margin-top:8px">' + U.btn('Connect Google Calendar', { size: 'lg', go: 'gcal' }) + '</div></div>'
       : rows.length ? (mineL || !whyFirst() ? '' : '<div class="t-small muted ev-lwhy">' + whyFirst() + '</div>') + '<div class="ev-lrows" tabindex="0" role="region" aria-label="' + rows.length + ' events">' + rows.map(sideRow).join('') + '</div>'
-      : '<div class="ev-lempty">' + (mineL ? 'You’re not signed up for anything coming up.' : ng ? NO_GOOGLE : 'No open events fit your free time right now.') + '</div>';
+      : '<div class="ev-lempty">' + (mineL ? 'No upcoming sign-ups.' : ng ? NO_GOOGLE : 'No open events fit your free time right now.') + '</div>';
     var on = st.show === show, act = on ? 'callistshow:all' : 'callistshow:' + show, words = on ? 'Show all events' : 'Show on calendar';
     if (!big(ctx)) return SCR.sheet(ctx, { title: t, body: '<div class="ev-lsheet">' + body + '</div>', foot: off || !rows.length ? '' : U.btn(words, { size: 'lg', full: true, act: act }), cls: 'tall' });
     return '<div class="popover menu open-in ev-lpop" style="top:96px;right:24px" data-anchor="callist:' + which + '" data-place="below" role="dialog" aria-label="' + t + '">' +
@@ -623,11 +623,11 @@
     if (st.view !== 'list' && !st.loading && !st.failed) {
       // An empty grid says it's empty by itself, and a Show filter's chip or the hidden-calendars line says why (Kingsley, 2026-12-09:
       // "No events on Mon, Mar 15" was a wasted line). The only line left is the one that needs an action: connecting Google.
-      if (st.show === 'fits' && st.gc === false) notes += '<p class="cal-note">Connect Google Calendar to see events that fit your free time. <a href="#" data-go="gcal">Connect Google Calendar</a></p>';
+      if (st.show === 'fits' && st.gc === false) notes += '<p class="cal-note">See events that fit your free time. <a href="#" data-go="gcal">Connect Google Calendar</a></p>';
     }
     if (st.tz) notes += '<p class="cal-note">Times are Pacific</p>';
     if (st.gfail) notes += '<div class="ev-flash">' + U.flash('attention', 'Couldn’t load your Google Calendar. Chapter events are still here.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'sm' }) + '</div>' }) + '</div>';
-    else if (st.gend) notes += '<div class="ev-flash">' + U.flash('attention', 'Google Calendar stopped working. Reconnect it to see your own events.', '<a href="#" data-go="gcal">Reconnect</a>') + '</div>';
+    else if (st.gend) notes += '<div class="ev-flash">' + U.flash('attention', 'Reconnect Google Calendar to see your own events.', '<a href="#" data-go="gcal">Reconnect</a>') + '</div>';
     var view;
     if (st.failed) view = U.flash('danger', 'Couldn’t load the calendar. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: big(ctx) ? 'md' : 'lg' }) + '</div>' });
     else if (st.view === 'month') view = month(ctx, st);
@@ -654,17 +654,17 @@
     if (state === 'loading') {
       body = '<div class="stack">' + U.box({ body: U.skelRows(1) }) + U.box({ title: 'Show in the app', body: U.skelRows(3) }) + U.box({ title: 'Events you sign up for', body: U.skelRows(1) }) + '</div>';
     } else if (state === 'none' || state === 'cancelled' || state === 'failed') {
-      var fl = state === 'cancelled' ? U.flash('attention', 'Google Calendar wasn’t connected. Connect it when you’re ready.') + '<div style="height:16px"></div>'
+      var fl = state === 'cancelled' ? U.flash('attention', 'Google Calendar wasn’t connected.') + '<div style="height:16px"></div>'
         : state === 'failed' ? U.flash('danger', 'Couldn’t connect to Google. Try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: d ? 'md' : 'lg', act: 'calconnect' }) + '</div>' }) + '<div style="height:16px"></div>' : '';
       body = fl + U.box({ body: U.empty({ icon: 'calendar', title: 'Google Calendar isn’t connected', text: 'Connect it to see your own events next to the chapter’s' + (st.adding === false ? '' : ' and add events you sign up for to your calendar') + '. Officers only ever see how many people are free, never who or why.', btn: U.btn('Connect Google Calendar', { v: 'primary', size: d ? 'md' : 'lg', act: 'calconnect' }) }) });
     } else {
       var catchup = state === 'catchup' || state === 'adding' ? U.flash('info', 'You’re signed up for 6 events this term that aren’t in your Google Calendar.', null, { extra: '<div style="margin-top:8px">' + U.btn(state === 'adding' ? 'Adding…' : 'Add 6 events to Personal', { size: 'sm', loading: state === 'adding', loadingText: 'Adding…', act: 'caladd6' }) + '</div>' }) + '<div style="height:16px"></div>' : '';
       var auto = st.auto !== false;
       body = catchup + U.box({ body: U.fact('calendar', 'alex.kim@gmail.com', 'Connected Mon, Mar 15') }) +
-        '<div style="height:16px"></div>' + U.box({ title: 'Show in the app', body: '<div style="padding:4px 16px">' + D.googleCals.map(function (c, i) { return U.switchRow(c, true, 'toast:Saved.'); }).join('') + '</div>' }) +
-        '<p class="t-small muted" style="margin-top:8px">Hidden calendars don’t show in the app and don’t count toward your free time.</p>' +
+        '<div style="height:16px"></div>' + U.box({ title: 'Show in APO App', body: '<div style="padding:4px 16px">' + D.googleCals.map(function (c, i) { return U.switchRow(c, true, 'toast:Saved.'); }).join('') + '</div>' }) +
+        '<p class="t-small muted" style="margin-top:8px">Hidden calendars aren’t shown or counted in your free time.</p>' +
         '<div style="height:16px"></div>' + U.box({ title: 'Events you sign up for', body: '<div style="padding:4px 16px 16px">' + U.switchRow('Add events I sign up for to Google Calendar', auto, 'calauto') +
-          (auto ? '<div style="margin-top:8px">' + U.field({ label: 'Add them to', inp: { value: 'Personal', select: true } }) + '</div><p class="t-small muted" style="margin-top:8px">Cancelling in the app takes the event off again.</p>' : '') + '</div>' }) +
+          (auto ? '<div style="margin-top:8px">' + U.field({ label: 'Add them to', inp: { value: 'Personal', select: true } }) + '</div><p class="t-small muted" style="margin-top:8px">Cancelling your sign-up removes the event.</p>' : '') + '</div>' }) +
         '<div style="margin-top:24px">' + U.btn('Disconnect Google Calendar…', { v: 'danger-outline', act: 'caldisconnect' }) + '</div>';
     }
     var overlay = st.overlay === 'disconnect' ? SCR.modal(ctx, { title: 'Disconnect Google Calendar?', body: '<p>The app stops reading your calendars and deletes the busy times it kept. Events it added to your Google Calendar stay there.</p>',

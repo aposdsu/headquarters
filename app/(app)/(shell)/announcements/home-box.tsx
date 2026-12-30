@@ -58,12 +58,13 @@ export async function AnnouncementsBox() {
       <li className="border-t border-border-muted">
         <Link
           href="/announcements"
+          aria-label="See all announcements"
           className={cn(
             "flex items-center justify-between px-4 py-2.5 text-link focus-inside hover:bg-control-hover",
             TYPE.body,
           )}
         >
-          See all announcements
+          See all
           <ChevronRight aria-hidden className="size-4 text-fg-muted" />
         </Link>
       </li>

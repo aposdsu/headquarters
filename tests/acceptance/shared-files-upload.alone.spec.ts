@@ -494,9 +494,7 @@ test("Confirm when Google won't share an uploaded file just yet, Try again adds 
     await expect(uploadDone(dialog)).toBeVisible();
     await click(addButton(dialog));
     await expect(
-      dialog.getByText(
-        "Google is getting too many files from the app at once. Try again in a few minutes.",
-      ),
+      dialog.getByText("Too many uploads at once. Try again in a few minutes."),
     ).toBeVisible();
     await expect(tryAgain).toBeVisible();
     expect(await rowNamed(name), "nothing is added yet").toBeNull();
@@ -597,7 +595,7 @@ test("Confirm with no upload folder an officer is told uploads aren't set up and
   ).toBeVisible();
 });
 
-test("Confirm an officer's upload, once Google ended the files account's access, says the app can't upload files right now and offers a link instead", async ({
+test("Confirm an officer's upload, once Google ended the files account's access, says uploads aren't working and offers a link instead", async ({
   context,
   page,
 }) => {
@@ -610,7 +608,7 @@ test("Confirm an officer's upload, once Google ended the files account's access,
   await fileInput(dialog).setInputFiles(pdfFile(`Flyer ${t}.pdf`, pdfOf(2000)));
   await expect(
     dialog.getByText(
-      "The app can't upload files right now. Ask the system admin to fix it. The System page tells them how. You can attach a link instead.",
+      "Uploads aren't working. Attach a link, or ask a system admin.",
     ),
   ).toBeVisible();
   await addIsOff(dialog);
@@ -795,7 +793,7 @@ test("Confirm removing an uploaded file says it stays in the chapter's Drive, an
     .or(page.getByRole("alertdialog"))
     .filter({ hasText: `Remove ${name}?` });
   await expect(confirm).toContainText(
-    "Members won't see it in APO App anymore. It stays in the chapter's Drive, where anyone with its link can still open it. Nobody is notified.",
+    "It stays in the chapter's Drive, where anyone with its link can still open it.",
   );
   await shot(page, testInfo, "remove-uploaded-file");
   await click(confirm.getByRole("button", { name: "Remove file" }));

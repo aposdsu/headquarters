@@ -22,17 +22,15 @@ const WHAT = [
 ];
 
 describe("A setting that waits for a switch", () => {
-  it("Confirm the text names what is waiting and says HQ's developers turn it on once it's ready", async () => {
+  it("Confirm the text names what is waiting and says it isn't available yet", async () => {
     const { waitsForSwitchText } = await load(
       "@root/components/waits-for-switch.tsx",
     );
     expect(waitsForSwitchText("Two-step sign-in for members")).toBe(
-      "Two-step sign-in for members isn't switched on yet. HQ's developers turn it on once it's ready.",
+      "Two-step sign-in for members isn't available yet.",
     );
     for (const what of WHAT) {
-      expect(waitsForSwitchText(what)).toBe(
-        `${what} isn't switched on yet. HQ's developers turn it on once it's ready.`,
-      );
+      expect(waitsForSwitchText(what)).toBe(`${what} isn't available yet.`);
     }
   });
 

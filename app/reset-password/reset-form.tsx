@@ -48,7 +48,7 @@ export function ResetForm() {
           href="/forgot-password"
           className={buttonClass("primary", "page", "mt-4")}
         >
-          Email me a new link
+          Send a new link
         </Link>
       </AuthScreen>
     );
@@ -111,10 +111,10 @@ export function ResetForm() {
       {(google.signIn || google.calendar) && (
         <p className={cn("mt-1 text-center text-fg-muted", TYPE.small)}>
           {google.signIn && google.calendar
-            ? "A new password disconnects Google sign-in and Google Calendar, if you use them. You can connect them again afterwards, in Settings."
+            ? "This disconnects Google sign-in and Google Calendar if they're connected. Reconnect them in Settings."
             : google.signIn
-              ? "If you sign in with Google, a new password disconnects it. You can connect it again afterwards, in Settings, under Account."
-              : "A new password disconnects Google Calendar, if you connected it. You can connect it again afterwards, in Settings, under Google Calendar."}
+              ? "This disconnects Google sign-in if it's connected. Reconnect it in Settings › Account."
+              : "This disconnects Google Calendar if it's connected. Reconnect it in Settings › Google Calendar."}
         </p>
       )}
       {(failed || problems > 1) && (
@@ -123,8 +123,7 @@ export function ResetForm() {
         </Flash>
       )}
       <NeedsJavaScriptNote>
-        Setting a new password needs JavaScript. Turn it on in your browser to
-        choose one.
+        This page needs JavaScript. Turn it on in your browser.
       </NeedsJavaScriptNote>
       <EarlyForm onSubmit={submit} noValidate className={panelClass}>
         <Field

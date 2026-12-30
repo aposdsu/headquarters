@@ -160,9 +160,7 @@ test("Confirm a member with no notifications sees No notifications yet and what 
   await openNotifications(page);
   await expect(page.getByText("No notifications yet")).toBeVisible();
   await expect(
-    page.getByText(
-      "The app tells you here when an event, task or payment needs you.",
-    ),
+    page.getByText("Updates about events, tasks and payments."),
   ).toBeVisible();
   await expect(page.getByText(END_MESSAGE)).toHaveCount(0);
 });

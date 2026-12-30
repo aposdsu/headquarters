@@ -433,7 +433,7 @@ test("Confirm the system admin's code step doesn't send them to an officer for a
     page.getByRole("heading", { name: "Two-step sign-in" }),
   ).toBeVisible();
   await expect(page.getByLabel("Code", { exact: true })).toBeVisible();
-  await expect(page.getByText(/Lost your phone/)).toHaveCount(0);
+  await expect(page.getByText(/lost your phone/i)).toHaveCount(0);
 });
 
 // --- chapter accounts are separate ---------------------------------------------------

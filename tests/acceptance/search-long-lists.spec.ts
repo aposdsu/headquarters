@@ -4,7 +4,13 @@ import { getDb } from "@/server/db/index.ts";
 import { seedAccountTypes, seedTerms } from "@/server/db/seed.ts";
 import { memberAccountTypes, members } from "@/server/db/schema.ts";
 import { test, expect } from "../support/test";
-import { SEEDED, click, needsDatabase } from "./shell-helpers";
+import {
+  SEEDED,
+  click,
+  needsDatabase,
+  seenText,
+  showMore,
+} from "./shell-helpers";
 
 // Long results. Needs more than 20 members, so each project adds 45
 // of its own (named after the project, so the phone and desktop runs don't
@@ -12,7 +18,7 @@ import { SEEDED, click, needsDatabase } from "./shell-helpers";
 // database; the seed has only 8 members.
 //
 // A single type is one flat list of 20 rows
-// and "Show 20 more", never endless scroll; several types are boxes of 5 rows
+// and "Show more", never endless scroll; several types are boxes of 5 rows
 // and "Show all 45 members".
 
 needsDatabase();
@@ -61,16 +67,17 @@ test("Confirm several types show boxes of 5 rows, and Show all 45 members shows 
   await page.goto(`/search?q=${q}&types=members,groups,events,pages`);
   await expect(rows(page, info.project.name)).toHaveCount(5);
   await expect(page.getByText("Members 45").first()).toBeVisible();
-  await click(
-    page
-      .getByRole("button", { name: "Show all 45 members" })
-      .or(page.getByRole("link", { name: "Show all 45 members" })),
-  );
+  const showAll = page
+    .getByRole("button", { name: "Show all 45 members" })
+    .or(page.getByRole("link", { name: "Show all 45 members" }));
+  // The button reads Show all; its name still says what and how many.
+  await expect.poll(() => seenText(showAll)).toBe("Show all");
+  await click(showAll);
   await expect(rows(page, info.project.name)).toHaveCount(COUNT);
   await expect(page).toHaveURL(/search/);
 });
 
-test("Confirm a single type shows 20 rows and Show 20 more shows the next 20, without scrolling", async ({
+test("Confirm a single type shows 20 rows and Show more shows the next 20, without scrolling", async ({
   context,
   page,
 }, info) => {
@@ -82,6 +89,6 @@ test("Confirm a single type shows 20 rows and Show 20 more shows the next 20, wi
   await page.mouse.wheel(0, 100_000);
   await page.waitForTimeout(500);
   await expect(rows(page, info.project.name)).toHaveCount(20);
-  await click(page.getByRole("button", { name: "Show 20 more" }));
+  await click(await showMore(page, 20, 45));
   await expect(rows(page, info.project.name)).toHaveCount(40);
 });

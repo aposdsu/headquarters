@@ -11,6 +11,7 @@ import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { makeMember, tag, THIS_TERM } from "./roster-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 
 // The audit log screen. Every e2e spec shares one seeded database that other
 // specs also write audit entries into, so each test makes its own people and
@@ -400,7 +401,7 @@ test("Confirm a member without 'See the audit log' is refused on the server and 
     const text = (await page.locator("body").innerText()).toLowerCase();
     const refused =
       [403, 404].includes(res?.status() ?? 0) ||
-      /not found|don.t have permission|no permission/.test(text);
+      REFUSED_OR_NOT_FOUND.test(text);
     expect(refused, `${path} refuses this member`).toBe(true);
     await expect(page.getByText(`Secret ${t}`)).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Audit log" })).toHaveCount(

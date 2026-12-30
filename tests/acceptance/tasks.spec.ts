@@ -10,6 +10,7 @@ import { SEEDED, isPhone, needsDatabase, shot } from "./shell-helpers";
 import { dayDate } from "../../lib/term-dates.ts";
 import { formTasksInEveryState } from "./form-row-helpers";
 import { makeFormTask, makeOfficer } from "./task-forms-helpers";
+import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 
 // A save can get past page.route while the service worker has the page, so
 // the worker is blocked for the tests here that intercept saves.
@@ -294,7 +295,7 @@ test("Confirm a member without Create tasks can't open the task form or edit a t
   const text = (await page.locator("body").innerText()).toLowerCase();
   const refused =
     [403, 404].includes(response?.status() ?? 0) ||
-    /not found|don.t have permission|no permission/.test(text);
+    REFUSED_OR_NOT_FOUND.test(text);
   expect(refused, "/tasks/new refuses this member").toBe(true);
   await expect(page.getByRole("button", { name: "Create task" })).toHaveCount(
     0,

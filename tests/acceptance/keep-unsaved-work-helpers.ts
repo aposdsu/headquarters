@@ -7,9 +7,9 @@ import type { Locator, Page } from "@playwright/test";
 import { expect } from "../support/test";
 import { click, control } from "./shell-helpers";
 
-export const CHANGED = "This has changed since you opened it.";
+export const CHANGED = "Someone else changed this.";
 // For a form whose save sends everything on it.
-export const REPLACES = "If you save, your version replaces theirs.";
+export const REPLACES = "Saving replaces their version.";
 
 export const NO_PERMISSION = "You don't have permission to do that.";
 /** The toast for a save that got no answer: it says to check the connection. */

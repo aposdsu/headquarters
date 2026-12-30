@@ -57,11 +57,11 @@
         { label: 'The usual way', steps: [
           st('ch-terms', { noNext: true }, 'Terms', 'Newest first. The current term has the Current label.', 'Taps <b>New term</b>', 'New term', D),
           st('ch-term', { mode: 'new' }, 'New term', 'Name, first day and last day.', 'Fills in Fall 2027, taps <b>Create term</b>', 'Create term', d('tn')),
-          st('ch-start', { toast: U.toast('Created Fall 2027.') }, 'What carries over to Fall 2027', 'It opens by itself. Everyone who’s staying is ticked.', 'Unticks anyone leaving, taps <b>Save choices</b>', 'Save choices', D),
+          st('ch-start', { toast: U.toast('Created Fall 2027.') }, 'Carry-over to Fall 2027', 'It opens by itself. Everyone who’s staying is ticked.', 'Unticks anyone leaving, taps <b>Save choices</b>', 'Save choices', D),
           st('ch-terms', { reviewed: true, toast: U.toast('Saved. Fall 2027 starts with these on Aug 24.') }, 'Saved', 'Fall 2027 starts by itself on its first day.', 'Taps the new term', 'Fall 2027', D),
           st('ch-term', { reviewed: true }, 'Fall 2027', 'Not current yet. To move requirements early, someone can make it current.', 'Ticks <b>This is the current term</b>', 'This is the current term', D),
           st('ch-term', { reviewed: true, overlay: 'current' }, 'Make Fall 2027 the current term?', 'Spring 2027 stops being current.', 'Taps <b>Make current</b>', 'Make current', D),
-          st('ch-start', { moved: true }, 'Requirements have moved', 'What carries over shows them as done. The rest waits for the first day.', null, null, D)] },
+          st('ch-start', { moved: true }, 'Requirements have moved', 'Carry-over shows them as done. The rest waits for the first day.', null, null, D)] },
         { label: 'Last day before the first', from: 'tn', act: 'Taps <b>Create term</b>', steps: [st('ch-term', { mode: 'new', err: 'dates' }, 'Dates refused', '“Enter a last day after the first day.”', null, null, D)] },
         { label: 'The dates overlap another term', from: 'tn', act: 'Taps <b>Create term</b>', steps: [st('ch-term', { mode: 'new', err: 'overlap' }, 'Overlaps Spring 2027', 'Names the other term and its dates.', null, null, D)] },
         { label: 'The name is taken', from: 'tn', act: 'Taps <b>Create term</b>', steps: [st('ch-term', { mode: 'new', err: 'name' }, 'Name taken', '“There’s already a term called Spring 2027.”', null, null, D)] },
@@ -217,11 +217,11 @@
       intro: 'Adding next term’s holders puts a hand-over task on both terms’ holders’ lists. The incoming holder takes over the position account first; when both sides tick it off, the permissions move.',
       lanes: [
         { label: 'The incoming holder', steps: [
-          st('handover', { who: 'incoming', steps: 2 }, 'Account steps half done', 'Tick off my part waits: “Finish the account steps first.”', 'Ticks the last two steps as each is done', null, { role: 'member', scroll: 360 }),
-          st('handover', { who: 'incoming', steps: 4, out: true }, 'Steps done, outgoing ticked', null, 'Taps <b>Tick off my part</b>', 'Tick off my part', M),
+          st('handover', { who: 'incoming', steps: 2 }, 'Account steps half done', 'Complete my part waits: “Finish the account steps first.”', 'Ticks the last two steps as each is done', null, { role: 'member', scroll: 360 }),
+          st('handover', { who: 'incoming', steps: 4, out: true }, 'Steps done, outgoing ticked', null, 'Taps <b>Complete my part</b>', 'Complete my part', M),
           st('handover', { who: 'incoming', done: true }, 'Hand-over done', 'Grace Liu has Treasurer’s permissions now. Maya Chen’s have ended.', null, null, M)] },
         { label: 'The outgoing holder ticks first', steps: [st('handover', { who: 'outgoing', mine: true }, 'Waiting', '“You ticked it off. Waiting for Grace Liu.”', null, null, M)] },
-        { label: 'A position with no account', steps: [st('handover', { who: 'incoming', noAccount: true }, 'No account steps', 'Only the tick-off box.', 'Taps <b>Tick off my part</b>', 'Tick off my part', M)] },
+        { label: 'A position with no account', steps: [st('handover', { who: 'incoming', noAccount: true }, 'No account steps', 'Only the tick-off box.', 'Taps <b>Complete my part</b>', 'Complete my part', M)] },
         { label: 'An admin completes it for them', steps: [
           st('groups', { at: 'Treasurer' }, 'Treasurer', 'Hand-over, under Fall 2027: In progress.', 'Taps <b>Open</b>', 'Open', D),
           st('handover', { who: 'admin' }, 'The task, for an admin', null, 'Taps <b>Complete it for them</b>', 'Complete it for them', D),
@@ -233,9 +233,9 @@
       intro: 'Every permission someone holds today, with each source written the same way everywhere. Ended grants and next term’s permissions aren’t listed.',
       lanes: [
         { label: 'An admin looks someone up', steps: [
-          st('permissions', { tab: 'roles' }, 'Permissions', '“See where someone’s permissions come from” sits above the tabs.', 'Picks Alex Kim in the look-up field (not ringed: it’s a search field, not a button)', null, D),
+          st('permissions', { tab: 'roles' }, 'Permissions', '“Find a member’s permissions” sits above the tabs.', 'Picks Alex Kim in the look-up field (not ringed: it’s a search field, not a button)', null, D),
           st('my-permissions', { own: false }, 'Alex Kim’s permissions', 'Sources under each one; a Taken away box for overrides.', null, null, d('mp'))] },
-        { label: 'Nothing beyond every member', from: 'mp', act: 'Looks up Liam Patel', steps: [st('my-permissions', { own: false, empty: true }, 'Nothing beyond every member', 'No button.', null, null, D)] },
+        { label: 'No extra permissions', from: 'mp', act: 'Looks up Liam Patel', steps: [st('my-permissions', { own: false, empty: true }, 'No extra permissions', 'No button.', null, null, D)] },
         { label: 'A member checks their own', steps: [
           st('my-permissions', {}, 'Your permissions', 'From Permissions in the facts box of their own profile.', 'Types “refund” in Search permissions', null, M),
           st('my-permissions', { q: 'refund' }, 'No match', null, 'Taps <b>Clear search</b>', 'Clear search', { role: 'member', hitLast: true }),
@@ -267,7 +267,7 @@
         { label: 'Already granted', steps: [st('grant-form', { dup: true }, 'Already granted', 'Event organiser is already granted to Service Chair for Spring 2027.', null, null, D)] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-chapter-admins', title: 'Adding or removing an admin', who: ['Admin'], ref: 'Groups, positions and permissions › Admins tab',
-      intro: 'Admins can change everyone’s permissions. The role has no term, and hand-overs never change it. HQ never leaves the chapter without someone who can change permissions.',
+      intro: 'Admins can change everyone’s permissions. The role doesn’t end with the term. HQ never leaves the chapter without someone who can change permissions.',
       lanes: [
         { label: 'Adding an admin', steps: [
           st('permissions', { tab: 'admins' }, 'Admins', null, 'Taps <b>Add an admin</b>', 'Add an admin', d('pa')),
@@ -303,7 +303,7 @@
           st('audit', {}, 'Every change', null, null, null, D)] },
         { label: 'Reading one entry', from: 'au', act: 'Taps a row', steps: [st('audit', { overlay: 'entry', sel: 0 }, 'The entry', 'All of it, beside the list, with the other changes to the same record.', 'Taps <b>Filter by record</b>', 'Filter by record', D), st('audit', { q: 'Fall 2027' }, 'Every change to Fall 2027', null, null, null, D)] },
         { label: 'Choosing dates', from: 'au', act: 'Picks <b>Choose dates…</b> in Dates', steps: [st('audit', { overlay: 'dates' }, 'Choose dates', null, 'Taps <b>Show changes</b>', 'Show changes', D)] },
-        { label: 'Nothing matches', from: 'au', act: 'Sets filters', steps: [st('audit', { nomatch: true }, 'Nothing matches these filters', null, 'Taps <b>Clear filters</b>', 'Clear filters', D), st('audit', {}, 'Every change', null, null, null, D)] },
+        { label: 'Nothing matches', from: 'au', act: 'Sets filters', steps: [st('audit', { nomatch: true }, 'No results', null, 'Taps <b>Clear filters</b>', 'Clear filters', D), st('audit', {}, 'Every change', null, null, null, D)] },
         { label: 'The page didn’t load', steps: [st('audit', { failed: true }, 'Failed to load', null, 'Taps <b>Try again</b>', 'Try again', D), st('audit', { loading: true }, 'Loading', null, null, null, D), st('audit', {}, 'Loaded', null, null, null, D)] },
         { label: 'A new copy of HQ', steps: [st('audit', { empty: true }, 'Nothing yet', '“Nothing has been recorded yet.”', null, null, D)] }
       ] },

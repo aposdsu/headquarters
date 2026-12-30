@@ -3102,7 +3102,6 @@
 .app-ui .bl-au:hover { text-decoration: underline; }
 .app-ui .bl-vis { margin-left: auto; }
 .app-ui.sz-phone .bl-by .bl-vis { flex-basis: 100%; margin: 4px 0 0; }
-.app-ui .bl-end { padding: 8px 0 16px; text-align: center; }
 .app-ui .bl-sentinel { height: 1px; }
 .app-ui .bl-sr .inp { flex: 1; min-width: 0; }
 .app-ui .bl-anchor { position: relative; display: inline-flex; }
@@ -3396,7 +3395,6 @@
 /* Show more (Page patterns › How a list loads more, rule B): the count over the button, centred 16px under the box. */
 .app-ui .more-row { text-align: center; margin-top: 16px; }
 .app-ui .more-row > p { margin: 0 0 8px; }
-.app-ui .more-end { text-align: center; margin: 16px 0 0; }
 
 /* ---------- The phone calendar (Kingsley, 2026-12-09: "the main thing people look at is the calendar itself, less its controls") ----------
    One 44px row of controls, Day's week strip, grids edge to edge, smaller type in the grids (Apple Calendar's sizes), 48px hours. */

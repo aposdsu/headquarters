@@ -153,7 +153,7 @@
           st('files-manage', { overlay: 'add', afm: 'link', afl: 'adding', aff: 'web', afurl: 'https://www.canva.com/design/DAFq2/view' }, 'Adding…', null, 'It’s added'),
           st('files-manage', { added: 'web', addedToast: true }, 'Added', '“Web page · canva.com”, at the top of the list. Every member gets a notification.')] },
         { label: 'Outside the chapter’s Drive', from: 'fc', act: 'It’s a Drive file someone else owns', steps: [
-          st('files-manage', { overlay: 'add', afm: 'link', afl: 'okext', aff: 'pdfx', afurl: 'https://drive.google.com/file/d/1Lm4Xo/view' }, 'A warning, not a block', '“If its owner deletes it or stops sharing it, it stops opening.” Add file is enabled.', 'Taps <b>Add file</b>', 'Add file')] },
+          st('files-manage', { overlay: 'add', afm: 'link', afl: 'okext', aff: 'pdfx', afurl: 'https://drive.google.com/file/d/1Lm4Xo/view' }, 'A warning, not a block', '“It stops working if its owner deletes or unshares it.” Add file is enabled.', 'Taps <b>Add file</b>', 'Add file')] },
         { label: 'It asks people to sign in', from: 'fc', act: 'A sign-in page answers', steps: [
           st('files-manage', { overlay: 'add', afm: 'link', afl: 'signin', afurl: 'https://onedrive.live.com/private/budget.xlsx' }, 'It asks people to sign in.', 'Share it so anyone with the link can view, then paste it again. Add file stays disabled.')] },
         { label: 'Their own Drive file, not shared', from: 'fc', act: 'Only people given access can open it', steps: [
@@ -179,7 +179,7 @@
         { label: 'No position account', steps: [
           st('files-manage', { role: 'noaccount', overlay: 'add', afm: 'link' }, 'Link without Choose from Google Drive', 'Pasting a link works the same. No line asking for a position account.')] },
         { label: 'No longer allowed to add files', from: 'fc', act: 'Their position or permission changed since the page loaded', steps: [
-          st('files-manage', { overlay: 'add', afno: true }, 'You can’t add files right now', 'Ask an admin if you think you should.', 'Taps <b>Close</b>', 'Close', { hitLast: true })] }
+          st('files-manage', { overlay: 'add', afno: true }, 'You can’t add files right now', 'Ask an admin for access.', 'Taps <b>Close</b>', 'Close', { hitLast: true })] }
       ] },
 
     /* ---------- Shared files: uploading ---------- */
@@ -251,14 +251,14 @@
           st('files', { overlay: 'sort' }, 'Sort', 'Date added, newest first, to start.', 'Closes it, searches “minutes”'),
           st('files', { q: 'minutes', nomatch: true }, 'No files match', null, 'Taps <b>Clear search</b>', 'Clear search')] },
         { label: 'Filters that find nothing', steps: [
-          st('files', { fkind: 7 }, 'Nothing matches these filters', null, 'Taps <b>Clear filters</b>', 'Clear filters')] },
+          st('files', { fkind: 7 }, 'No results', null, 'Taps <b>Clear filters</b>', 'Clear filters')] },
         { label: 'Large icons', steps: [
           st('files', { view: 'grid' }, 'Large icons', 'Each member’s choice of view is kept.')] },
         { label: 'A member opens a file', steps: [
           st('files-block', {}, 'Home: Recently shared files', 'The 3 newest.', 'Taps <b>All files</b>', 'All files', M),
           st('files', { role: 'member' }, 'Shared files', 'No Add button and no menus.', 'Taps a file', 'Rush week schedule', { role: 'member', next: 'It opens in Google, in a new tab.' })] },
         { label: 'Nothing shared yet', steps: [
-          st('files', { empty: true, role: 'member' }, 'Shared files', '“Files your officers share show up here.”', null, null, M),
+          st('files', { empty: true, role: 'member' }, 'Shared files', '“No shared files yet.”', null, null, M),
           st('files-manage', { empty: true }, 'Manage shared files', '“Add the files the chapter needs, like schedules and handbooks.”', null, null)] },
         { label: 'Loading, or it fails', steps: [
           st('files', { loading: true }, 'Loading', '3 skeleton rows.', null, null, M),
@@ -466,8 +466,8 @@
           st('money-member', { overlay: 'changeerr' }, 'Fix 2 problems', 'Jordan has paid $30.00, so $30.00 or more. And a note is required.', null, null, DK)] },
         { label: 'Dues owed for two terms', from: 'ma', act: 'Taps <b>Change dues…</b>', steps: [
           st('money-member', { overlay: 'changemulti' }, 'Choose which dues', 'A Dues select comes first.', null, null, DK)] },
-        { label: 'Putting them back', from: 'chg', act: 'Opens the change’s “…”, taps <b>Put back to $85.00…</b>', steps: [
-          st('money-member', { changed: true, overlay: 'putback' }, 'Put Jordan Lee’s dues back to $85.00?', 'Jordan will owe $40.00 more.', 'Taps <b>Put back</b>', 'Put back', DK)] },
+        { label: 'Putting them back', from: 'chg', act: 'Opens the change’s “…”, taps <b>Reset to $85.00…</b>', steps: [
+          st('money-member', { changed: true, overlay: 'putback' }, 'Reset Jordan Lee’s dues to $85.00?', 'Jordan will owe $40.00 more.', 'Taps <b>Reset dues</b>', 'Reset dues', DK)] },
         { label: 'A payment recorded wrong', steps: [
           st('money-member', { overlay: 'editpay' }, 'Edit payment', 'From the payment’s “…”.', 'Taps <b>Save payment</b>', 'Save payment', DK)] },
         { label: 'A payment that shouldn’t be there', steps: [
@@ -494,9 +494,9 @@
           st('money', { tab: 'ledger', filtered: true }, 'Filtered by category', null, 'Taps <b>Download CSV</b>', 'Download CSV', DK),
           st('money', { tab: 'ledger', filtered: true, toast: U.toast('Downloaded ledger-2027-01-26-to-2027-05-14.csv.') }, 'Downloaded', 'Every entry that matches, not only the page shown.', null, null, DK)] },
         { label: 'Nothing matches', steps: [
-          st('money', { tab: 'ledger', filtered: true, cat: 'Supplies', dates: true }, 'Nothing matches these filters', null, 'Taps <b>Clear filters</b>', 'Clear filters', DK)] },
+          st('money', { tab: 'ledger', filtered: true, cat: 'Supplies', dates: true }, 'No results', null, 'Taps <b>Clear filters</b>', 'Clear filters', DK)] },
         { label: 'Nothing recorded yet', steps: [
-          st('money', { tab: 'ledger', empty: true }, 'Nothing in the ledger yet', null, null, null, DK)] }
+          st('money', { tab: 'ledger', empty: true }, 'No entries', null, null, null, DK)] }
       ] },
 
     /* ---------- Money: budgets ---------- */
@@ -513,8 +513,8 @@
           st('money-budget', { overlay: 'record' }, 'Money out, this budget chosen', null, 'Fills it in, taps <b>Record spending</b>', 'Record spending', o(DK, { hitLast: true, next: 'Toast: “Added.”' }))] },
         { label: 'Over budget', from: 'bg', act: 'Taps <b>Fellowship Committee</b>', steps: [
           st('money-budget', { over: true }, 'Over budget', 'The label says so, and the facts say how much over.', null, null, DK)] },
-        { label: 'Visibility', from: 'bd', act: 'Taps <b>Change</b> under Who can see this', steps: [
-          st('money-budget', { overlay: 'vis' }, 'Who can see this budget', 'The chair, the executive board, and chosen people and groups.', 'Taps <b>Save</b>', 'Save', DK)] },
+        { label: 'Visibility', from: 'bd', act: 'Taps <b>Change</b> under Visibility', steps: [
+          st('money-budget', { overlay: 'vis' }, 'Visibility', 'The chair, the executive board, and chosen people and groups.', 'Taps <b>Save</b>', 'Save', DK)] },
         { label: 'Editing it', from: 'bd', act: 'Taps <b>Edit budget</b>', steps: [
           st('money-budget', { overlay: 'edit' }, 'Edit budget', null, 'Taps <b>Save budget</b>', 'Save budget', DK)] },
         { label: 'Deleting it', from: 'bd', act: 'Taps <b>Delete budget…</b>', steps: [
@@ -561,7 +561,7 @@
           st('errors', { kind: 'signedout' }, 'You’re signed out', 'What was typed is kept.', 'Taps <b>Sign in</b>', 'Sign in', M),
           st('signin', {}, 'Sign in', 'Then back to the form, filled in as it was.', null, null, M)] },
         { label: 'No permission', steps: [
-          st('errors', { kind: 'permission', title: 'Money', nav: 'money' }, 'You don’t have permission to see this', 'Ask an admin if you think you should.', null, null, M)] },
+          st('errors', { kind: 'permission', title: 'Money', nav: 'money' }, 'You don’t have access', 'Ask an admin for access.', null, null, M)] },
         { label: 'Not found', steps: [
           st('errors', { kind: 'notfound' }, 'This event doesn’t exist or was deleted', null, 'Taps <b>Back to Events</b>', 'Back to Events', M),
           st('events', {}, 'Events', null, null, null, M)] },

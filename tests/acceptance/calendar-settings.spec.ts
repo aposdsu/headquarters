@@ -19,6 +19,7 @@ import { makeMember } from "./calendar-helpers";
 import { makeAudienceEvent } from "./events-helpers";
 import { memberIdOf } from "./subscribed-calendar-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { REFUSED_PAGE } from "./refused-page";
 
 // Calendars in chapter settings, screens. Who sees what, Google and the
 // refusals are in calendar-settings.test.ts. The one calendar made here has a
@@ -120,9 +121,7 @@ test("Confirm a member without Manage calendars gets the no-permission state at 
   await signIn(context, SEEDED.plain);
   for (const path of [CALENDARS, `${CALENDARS}/new`]) {
     await page.goto(path);
-    await expect(
-      page.getByText(/don.t have permission|no permission/i).first(),
-    ).toBeVisible();
+    await expect(page.getByText(REFUSED_PAGE).first()).toBeVisible();
     await expect(page.getByLabel("Name")).toHaveCount(0);
   }
 });

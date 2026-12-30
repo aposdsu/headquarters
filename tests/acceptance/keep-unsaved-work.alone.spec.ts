@@ -551,9 +551,7 @@ test("Confirm Treasurer and President keep the picks and say why when the permis
   await expect(picked(page, "Treasurer")).toHaveText(new RegExp(purser.name));
 
   await page.goto(POSITIONS);
-  await expect(
-    page.getByText("You don't have permission to see this."),
-  ).toBeVisible();
+  await expect(page.getByText("You don't have access.")).toBeVisible();
 });
 
 // ---- A save refused for a reason -------------------------------------------------

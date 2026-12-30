@@ -11,6 +11,7 @@ import { keepEventsSettings } from "./chapter-settings-helpers";
 import { execMemberId } from "./events-helpers";
 import { makeMember } from "./roster-helpers";
 import { SEEDED, click, control, needsDatabase, shot } from "./shell-helpers";
+import { REFUSED_PAGE } from "./refused-page";
 
 // The waiting list's chapter setting ("Members can choose Ask me first") and
 // what it adds to the joining dialog. These tests change chapter-wide rows, so
@@ -132,9 +133,7 @@ test("Confirm an admin turns on Members can choose Ask me first from Chapter set
       await signIn(other, SEEDED.plain);
       const p = await other.newPage();
       await p.goto("/settings/chapter/events");
-      await expect(
-        p.getByText(/don.t have permission|no permission/i).first(),
-      ).toBeVisible();
+      await expect(p.getByText(REFUSED_PAGE).first()).toBeVisible();
       await expect(p.getByRole("checkbox", { name: SETTING })).toHaveCount(0);
     } finally {
       await other.close();

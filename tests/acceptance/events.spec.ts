@@ -1352,7 +1352,7 @@ test("Confirm saving an audience that holds a group removed after the form opene
 //
 // What these tests expect on the event page once the event has ended:
 // - "Submit attendance" opens a dialog (a sheet on phones) with a radio group
-//   "Summary" / "Times"; Summary has a textbox "What you did", Times has the
+//   "Summary" / "Times"; Summary has a textbox "Work done", Times has the
 //   fields "Arrived" and "Left", which read "2:00 PM" as the event form's do;
 // - an event is closed once events.closedAt is set.
 
@@ -1398,7 +1398,7 @@ test("Confirm a member on an ended event's list submits a short summary, sees it
       ),
     ).toBeVisible();
     await click(sheet.getByRole("radio", { name: "Summary" }));
-    const what = sheet.getByRole("textbox", { name: "What you did" });
+    const what = sheet.getByRole("textbox", { name: "Work done" });
     await expect(what).toHaveAttribute(
       "placeholder",
       "For example, came at 10 and sorted cans until noon.",
@@ -1431,11 +1431,11 @@ test("Confirm a member on an ended event's list submits a short summary, sees it
     await page.reload();
     await click(control(page, "Edit attendance").first());
     const again = page.getByRole("dialog");
-    await expect(
-      again.getByRole("textbox", { name: "What you did" }),
-    ).toHaveValue("Came at 2 and sorted cans");
+    await expect(again.getByRole("textbox", { name: "Work done" })).toHaveValue(
+      "Came at 2 and sorted cans",
+    );
     await again
-      .getByRole("textbox", { name: "What you did" })
+      .getByRole("textbox", { name: "Work done" })
       .fill("Came at 2 and drove the cans over");
     await click(again.getByRole("button", { name: "Save changes" }));
     await expect(again).toBeHidden();
@@ -1466,7 +1466,7 @@ test("Confirm a member sends the times they arrived and left, starting on the ev
     const sheet = page.getByRole("dialog", { name: "Submit attendance" });
     const summary = sheet.getByRole("radio", { name: "Summary" });
     const times = sheet.getByRole("radio", { name: "Times" });
-    const what = sheet.getByRole("textbox", { name: "What you did" });
+    const what = sheet.getByRole("textbox", { name: "Work done" });
     const arrived = sheet.getByLabel("Arrived", { exact: true });
     const left = sheet.getByLabel("Left", { exact: true });
 
@@ -1621,9 +1621,7 @@ test("Confirm sending attendance after the event closed says it was closed in th
     await click(control(page, "Submit attendance").first());
     const sheet = page.getByRole("dialog", { name: "Submit attendance" });
     await click(sheet.getByRole("radio", { name: "Summary" }));
-    await sheet
-      .getByRole("textbox", { name: "What you did" })
-      .fill("Sorted cans");
+    await sheet.getByRole("textbox", { name: "Work done" }).fill("Sorted cans");
     // The closer closes it while the sheet is open.
     await close(ev.id);
     const send = sheet.getByRole("button", { name: "Submit attendance" });

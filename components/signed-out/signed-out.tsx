@@ -37,10 +37,10 @@ const messagesNow = () => [
 // the copy goes once the form is saved, closed or left.
 
 const WORDS: Record<Refused, string> = {
-  save: "Your session ended, so this wasn't saved. Sign in again and you come back here with what you typed.",
+  save: "Your session ended before this was saved. Sign in to continue. What you typed is kept.",
   download:
-    "Your session ended, so the file didn't download. Sign in again and you come back here to download it.",
-  copy: "Your session ended, so nothing was copied. Sign in again and you come back here to try again.",
+    "Your session ended, so the file didn't download. Sign in, then try again.",
+  copy: "Your session ended, so nothing was copied. Sign in, then try again.",
   check:
     "Your session ended, so the code wasn't checked. Sign in again and you come back here.",
 };

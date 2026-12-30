@@ -489,9 +489,7 @@ for (const ending of ENDINGS) {
 
     await click(send);
     await expect(
-      page.getByText(
-        /That code has expired\.|No event has check-in open right now\./,
-      ),
+      page.getByText(/That code has expired\.|No check-in is open\./),
     ).toBeVisible();
     await expect(signedOutDialog(page)).toHaveCount(0);
   });

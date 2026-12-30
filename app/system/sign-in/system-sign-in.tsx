@@ -87,7 +87,7 @@ export function SystemSignIn({ heading }: { heading: React.ReactNode }) {
     },
     setup: {
       heading: "Set up two-step sign-in",
-      line: "Your account needs it before you continue.",
+      line: "Required for your account.",
     },
     codes: { heading: "Save your backup codes", line: undefined },
   }[step.name];
@@ -101,7 +101,7 @@ export function SystemSignIn({ heading }: { heading: React.ReactNode }) {
           </Flash>
         )}
         <NeedsJavaScriptNote>
-          Signing in needs JavaScript. Turn it on in your browser to continue.
+          This page needs JavaScript. Turn it on in your browser.
         </NeedsJavaScriptNote>
         {step.name === "password" && (
           <PasswordStep

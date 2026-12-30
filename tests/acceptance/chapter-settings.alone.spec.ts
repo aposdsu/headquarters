@@ -16,6 +16,7 @@ import {
 } from "./setup-checklist-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import { SERVER_ACCOUNTS } from "../support/google-accounts";
+import { REFUSED_PAGE } from "./refused-page";
 
 // Settings, Chapter, "Treasurer and President" (/settings/chapter/positions),
 // and the confirmation the setup step shares with it once setup is finished.
@@ -297,7 +298,7 @@ test("Confirm the Treasurer and President group is refused to someone who can't 
     await signIn(context, email);
     await page.goto(ADDRESS);
     await expect(
-      page.getByText(/don.t have permission/i).first(),
+      page.getByText(REFUSED_PAGE).first(),
       `${ADDRESS} refuses ${email}`,
     ).toBeVisible();
     await expect(select(page, "President")).toHaveCount(0);

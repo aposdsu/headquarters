@@ -58,8 +58,8 @@
   var AUD = [['PNMs', 'Account type · 84 members', 'Includes ' + U.atNames(U.atInclude('pnm'), 3)]]; // 84 with the types built on PNMs
   function chosenList(list) { return '<div class="box" style="margin-top:8px">' + list.map(function (a) { return U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: a[0], meta: a[1], meta2: a[2] }); }).join('') + '</div>'; }
   var whoField = function (label) { return U.field({ label: label || 'Who', inp: { icon: 'search', ph: 'Search account types, groups and positions' } }); };
-  var coverage = function () { return '<p class="hm-cover">' + I('info', 16) + '<span><b>34 of 84</b> have connected Google Calendar. You see how many are free, never who.</span></p>'; };
-  var lead = '<div class="ph-sub">How many people are free at each time, from those who connected Google Calendar.</div>';
+  var coverage = function () { return '<p class="hm-cover">' + I('info', 16) + '<span><b>34 of 84</b> have connected Google Calendar. Names aren’t shown.</span></p>'; };
+  var lead = '<div class="ph-sub">Members free at each time, from connected Google Calendars.</div>';
   // Phones: "Who" is one picker button summing up the choice; it opens the picker sheet (Components › Picker button).
   function whoButton(list) {
     var v = list.length ? list.map(function (a) { return a[0]; }).join(', ') + ' · ' + (/\d+/.exec(list[0][1]) || [0])[0] + ' people' : 'Choose who';
@@ -75,18 +75,18 @@
     var who = isP(ctx) ? whoButton(list) : whoField() + (list.length ? chosenList(list) : '');
     var box;
     if (s === 'nobody') box = '<section class="box hm-box">' + weekRow({ title: 'Mar 14 – 20', thisWeek: true }) + U.emptyRow('Choose who to see when they’re free.') + '</section>';
-    else if (s === 'nocal') box = '<section class="box hm-box">' + weekRow({ title: 'Mar 14 – 20', thisWeek: true }) + U.empty({ icon: 'calendar-x', title: 'No calendars connected', text: 'None of these 6 members have connected Google Calendar. The map shows as soon as one does.' }) + '</section>';
+    else if (s === 'nocal') box = '<section class="box hm-box">' + weekRow({ title: 'Mar 14 – 20', thisWeek: true }) + U.empty({ icon: 'calendar-x', title: 'No calendars connected', text: 'None of these 6 members have connected Google Calendar.' }) + '</section>';
     else if (s === 'loading') box = '<section class="box hm-box">' + weekRow({ title: 'Mar 14 – 20', thisWeek: true }) + '<div class="hm"><div class="hm-grid">' + dayHeads(7) + [0, 1, 2, 3, 4, 5].map(function () { return '<div></div>' + '<span class="skel hm-sk"></span>'.repeat(7); }).join('') + '</div></div></section>';
     else if (s === 'error') box = U.flash('danger', 'Couldn’t load free time.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'sm' }) + '</div>' });
     else box = mapBox({ wk: st.wk == null || st.wk === '' ? 1 : +st.wk });
     var cov = s === 'map' ? coverage() : s === 'loading' ? '<p class="hm-cover"><span class="skel" style="width:240px;display:inline-block"></span></p>' : '';
-    var note = s === 'map' ? '<p class="t-small muted" style="margin-top:8px">Shows 7:00 AM to 11:00 PM. The app looks 8 weeks ahead.</p><div style="margin-top:16px">' + U.btn('New event', { icon: 'plus', size: d ? 'md' : 'lg', full: isP(ctx), act: 'ev:new' }) + '</div>' : '';
+    var note = s === 'map' ? '<p class="t-small muted" style="margin-top:8px">7:00 AM to 11:00 PM, for the next 8 weeks.</p><div style="margin-top:16px">' + U.btn('New event', { icon: 'plus', size: d ? 'md' : 'lg', full: isP(ctx), act: 'ev:new' }) + '</div>' : '';
     // Phones: the coverage line moves under the map, so the map starts in the first view.
     // The picker sheet the phone's Who button opens (Components › Picker): the search at the top, what's chosen under it, Done.
     var whoSheet = st.overlay === 'who' ? SCR.sheet(ctx, { title: null, cls: 'tall', body: U.input({ icon: 'search', ph: 'Search account types, groups and positions', state: 'focus' }) + (list.length ? chosenList(list) : ''), foot: '<span class="muted" style="align-self:center">' + list.length + ' chosen</span><span style="flex:1"></span>' + U.btn('Done', { v: 'primary', size: 'lg', act: 'close-overlay' }) }) : '';
     if (isP(ctx)) return { nav: 'free-time', body: head + who + '<div style="margin-top:16px">' + box + '</div>' + (cov ? cov.replace('class="hm-cover"', 'class="hm-cover under"') : '') + note, overlay: whoSheet };
     if (!d) return { nav: 'free-time', body: head + '<div style="max-width:480px">' + who + '</div>' + cov + '<div style="margin-top:16px">' + box + '</div>' + note };
-    var side = U.box({ title: 'About these counts', body: U.fact('users', '<b>34 of 84</b> have connected Google Calendar', 'Counts come only from them.') + U.fact('lock', 'How many are free, never who', 'Names and event details never show here.') + U.fact('calendar', 'Busy times only', 'From the calendars each member chose to show, for the next 8 weeks.') });
+    var side = U.box({ title: 'About these counts', body: U.fact('users', '<b>34 of 84</b> have connected Google Calendar', 'Counts come only from them.') + U.fact('lock', 'Counts only, no names', 'Names and event details never show here.') + U.fact('calendar', 'Busy times only', 'From the calendars each member chose to show, for the next 8 weeks.') });
     // Desktop: the title in the main column, so the right column's top is level with it.
     return { nav: 'free-time', body: head + '<div class="detail"><div>' + '<div style="max-width:480px">' + who + '</div><div style="margin-top:16px">' + box + '</div>' + note + '</div><div>' + (s === 'map' ? side : '') + '</div></div>' };
   };
@@ -98,12 +98,12 @@
 
   /* ================= Setup checklist ================= */
   var STEPS = [
-    ['Chapter details', 'The app’s name, your time zone, color and logo, in Settings.', 'APO App · Pacific time', 'Open Settings'],
+    ['Chapter details', 'Name, time zone, color and logo.', 'APO App · Pacific time', 'Open Settings'],
     ['Terms', 'Add the current term with its start and end dates.', 'Spring 2027 · current', 'Add a term'],
     ['Account types', 'The kinds of member you have, such as Potential New Member, Active and Alumni.', 'Potential New Member, Active, Alumni', 'Add account types'],
     ['Groups and positions', 'Your executive board, committees and the positions in each.', '6 groups · 24 positions', 'Add groups'],
-    ['Executive board and Treasurer', 'Choose which group is your executive board, and which position is the Treasurer.', 'Executive board · Treasurer', 'Choose them', 3],
-    ['Roles', 'Look over the starting roles, such as Event organiser, and add your own.', '3 roles', 'Review roles', null, true],
+    ['Executive board and Treasurer', 'Choose which group is your executive board, and which position is the Treasurer.', 'Executive board · Treasurer', 'Choose', 3],
+    ['Roles', 'Review the starting roles and add your own.', '3 roles', 'Review roles', null, true],
     ['Invite members', 'Invite people one at a time, or import a spreadsheet.', '68 invited', 'Invite members', null, true]
   ];
   // Where each step's row and button go (the steps table's Opens column).
@@ -124,7 +124,7 @@
   var grantRows = function () { return GRANTS.map(function (g) { return '<div class="row"><div class="row-main"><div class="row-title">' + esc(g[0]) + ' <span class="t-small muted" style="font-weight:400">' + esc(g[1]) + '</span></div><div class="row-meta">' + esc(g[2]) + '</div></div></div>'; }).join(''); };
   function progress(n) { return '<p class="t-small muted su-prog"><b>' + n + ' of 5</b> required steps done</p><div class="pbar meter" role="progressbar" aria-label="' + n + ' of 5 required steps done"><i style="width:' + n * 20 + '%"></i></div>'; }
 
-  // st.state: progress (3 of 5) | four (4 of 5, "Choose them" next) | ready | done | loading. st.overlay: confirm
+  // st.state: progress (3 of 5) | four (4 of 5, "Choose" next) | ready | done | loading. st.overlay: confirm
   S.setup = function (ctx, st) {
     st = st || {};
     var s = st.state || 'progress', d = isD(ctx), four = s === 'four';
@@ -157,7 +157,7 @@
     return { nav: 'setup', body: side ? head + '<div class="detail"><div>' + main + '</div><div class="side">' + side + '</div></div>' : head + main, actionBar: bar, overlay: overlay, toast: st.toast };
   };
 
-  // The page "Choose them" opens: three selects, the President optional (DESIGN.md › Setup checklist, the steps table). Pass st.inSetup for the setup-time Admin menu.
+  // The page "Choose" opens: three selects, the President optional (DESIGN.md › Setup checklist, the steps table). Pass st.inSetup for the setup-time Admin menu.
   // st.none: no group has a position yet, so the flash stands in for the form (the page opened by its address)
   S.setupExec = function (ctx, st) {
     st = st || {};
@@ -165,8 +165,8 @@
     if (st.none) return { nav: 'setup', back: 'Set up APO App', width: 'form', body: '<h1 class="t-page set-h1">Executive board and Treasurer</h1>' +
       U.flash('attention', 'Add groups and positions first.', null, { extra: '<a href="#" data-go="groups">Groups and positions</a>' }) };
     var form = '<div class="form">' + U.field({ label: 'Executive board', hint: 'Members holding a position in this group are officers.', inp: { value: 'Executive Board', select: true } }) +
-      U.field({ label: 'Treasurer', hint: 'Whoever holds it this term is who members pay, and sees every budget.', inp: { value: 'Treasurer', select: true } }) +
-      U.field({ label: 'President', opt: true, hint: 'Whoever holds it this term sees every budget and can change who sees each one.', inp: { value: 'Not chosen', select: true } }) + '</div>';
+      U.field({ label: 'Treasurer', hint: 'Members pay this position. It sees every budget.', inp: { value: 'Treasurer', select: true } }) +
+      U.field({ label: 'President', opt: true, hint: 'Sees every budget and controls who sees each one.', inp: { value: 'Not chosen', select: true } }) + '</div>';
     var green = function (sz, cls) { return U.btn('Save', { v: 'primary', size: sz, cls: cls, act: 'rsm:setup:toast=Saved.' }); };
     var cancel = function (sz) { return U.btn('Cancel', { v: 'invisible', size: sz, go: 'setup' }); };
     return { nav: 'setup', back: 'Set up APO App', width: 'form', body: '<h1 class="t-page set-h1">Executive board and Treasurer</h1>' + form + (d ? '<div class="btn-row" style="margin-top:24px">' + green('md') + cancel('md') + '</div>' : ''),
@@ -179,14 +179,14 @@
     var done = window.TD ? TD.get('setup.done', 3) : 3, req = STEPS.filter(function (s) { return !s[5]; }), next = req[Math.min(done, req.length - 1)];
     var go = { 'Chapter details': 'ch-general', Terms: 'ch-terms', 'Account types': 'ch-types', 'Groups and positions': 'groups', 'Executive board and Treasurer': 'setup' }[next[0]] || 'setup';
     return U.box({ title: 'Set up APO App', aside: done + ' of ' + req.length + ' done', body: '<div class="row" style="display:block"><div class="pbar meter" style="margin:4px 0 0"><i style="width:' + Math.round(done / req.length * 100) + '%"></i></div></div>' +
-      U.fact('circle', '<span class="row-title">Next: ' + esc(next[0]) + '</span>', esc(next[1]), { link: true, act: 'go:' + go }) + '<a class="row row-link" href="#" style="color:var(--link)" data-go="setup">See all steps</a>' });
+      U.fact('circle', '<span class="row-title">Next: ' + esc(next[0]) + '</span>', esc(next[1]), { link: true, act: 'go:' + go }) + '<a class="row row-link" href="#" style="color:var(--link)" data-go="setup" aria-label="See all steps">See all</a>' });
   };
   // Getting a term ready (DESIGN.md › Setup checklist › Getting a term ready): the same place, once setup is finished.
   // st.ready: officers | review | next | now | first | deleted (nothing to carry over)
   S.readyHome = function (ctx, st) {
     var k = (st && st.ready) || 'officers', assign = 'rsm:groups-assign:term=' + (k === 'now' ? '' : 'next');
     var rows = { officers: [['Nobody is on the executive board yet', 'Assign someone in Groups and positions', assign], ['The Treasurer can’t manage dues and fees, manage the ledger or manage the store', 'Give them roles in Permissions, under Grants', 'go:permissions']],
-      review: [['Nobody has reviewed what carries over', 'It starts by itself, with last term’s officers', 'go:ch-start']],
+      review: [['Carry-over not reviewed', 'Last term’s officers carry over automatically', 'go:ch-start']],
       first: [['Nothing carries over to this term', 'No term before it has anything set up, so set this one up', 'rsm:ch-start:before=hand|none=first'], ['Nobody is on the executive board or holds Treasurer yet', 'Assign someone in Groups and positions', assign]],
       deleted: [['Nothing carries over to this term', 'The term before it was deleted, so set this one up', 'rsm:ch-start:before=hand|none=deleted'], ['Nobody is on the executive board or holds Treasurer yet', 'Assign someone in Groups and positions', assign]],
       next: [['There’s no term after Spring 2027', 'Only admins have their permissions until the next one starts', 'rs:ch-term:mode:new']],

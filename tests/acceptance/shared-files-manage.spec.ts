@@ -287,13 +287,10 @@ test("Confirm Remove… asks Remove <name>? with what happens to the Drive file,
   const confirm = dialogs(page).filter({ hasText: `Remove ${doc.name}?` });
   await expect(confirm).toBeVisible();
   await expect(confirm).toContainText(
-    "Members won't see it in APO App anymore.",
-  );
-  await expect(confirm).toContainText(
     "It stays in Google Drive, where anyone with its link can still open it.",
   );
-  await expect(confirm).toContainText("Nobody is notified.");
-  await expect(confirm).not.toContainText("The page or file at the link");
+  await expect(confirm).not.toContainText("Members won't see it");
+  await expect(confirm).not.toContainText("The page or file it links to");
   await shot(page, testInfo, "remove-file");
   await checkAccessibility(page);
 
@@ -334,7 +331,7 @@ test("Confirm Remove… asks Remove <name>? with what happens to the Drive file,
   await expect(MAIN(page)).toBeVisible();
 });
 
-test("Confirm removing a link from outside Drive says the page or file at the link isn't changed, and removing a file that no longer opens works the same", async ({
+test("Confirm removing a link from outside Drive says the page or file it links to isn't changed, and removing a file that no longer opens works the same", async ({
   context,
   page,
 }) => {
@@ -358,11 +355,9 @@ test("Confirm removing a link from outside Drive says the page or file at the li
   await click(menu.getByRole("menuitem", { name: `Remove${ELLIPSIS}` }));
   const confirm = dialogs(page).filter({ hasText: `Remove ${link.name}?` });
   await expect(confirm).toContainText(
-    "Members won't see it in APO App anymore.",
+    "The page or file it links to isn't changed.",
   );
-  await expect(confirm).toContainText(
-    "The page or file at the link isn't changed. Nobody is notified.",
-  );
+  await expect(confirm).not.toContainText("Members won't see it");
   await expect(confirm).not.toContainText("Google Drive");
   await checkAccessibility(page);
   await click(

@@ -112,7 +112,7 @@ async function Owed() {
     "flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-control-hover focus-inside";
   return box(
     <>
-      {rows.length === 0 && <MutedRow>You don&apos;t owe anything.</MutedRow>}
+      {rows.length === 0 && <MutedRow>Nothing to pay.</MutedRow>}
       {rows.slice(0, SHOWN).map((r) => (
         <li key={r.key} className="border-border-muted not-first:border-t">
           <Link href={r.href} className={row}>

@@ -385,12 +385,8 @@ test("Confirm a member without Edit all calendars is refused with the no-permiss
   await signIn(context, SEEDED.plain);
 
   await page.goto(url({ typeId: audience.typeId }));
-  await expect(
-    page.getByText("You don't have permission to see this."),
-  ).toBeVisible();
-  await expect(
-    page.getByText("Ask an admin if you think you should."),
-  ).toBeVisible();
+  await expect(page.getByText("You don't have access.")).toBeVisible();
+  await expect(page.getByText("Ask an admin for access.")).toBeVisible();
   await expect(page.getByRole("cell", { name: /free/ })).toHaveCount(0);
   await expect(page.getByText("No calendars connected")).toHaveCount(0);
   await shot(page, info);

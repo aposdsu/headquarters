@@ -309,9 +309,7 @@ test("Confirm a Drive file owned outside the chapter's Google Workspace that any
       dialog.getByText("This file isn't in the chapter's Drive."),
     ).toBeVisible();
     await expect(
-      dialog.getByText(
-        "If its owner deletes it or stops sharing it, it stops opening.",
-      ),
+      dialog.getByText("It stops working if its owner deletes or unshares it."),
     ).toBeVisible();
     await shot(page, testInfo, "outside-the-chapters-drive");
 

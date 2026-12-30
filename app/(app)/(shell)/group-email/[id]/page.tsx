@@ -106,7 +106,7 @@ export default async function GroupEmailDetailPage({
             {sending && paused && (
               <Flash variant="attention" className="mt-3">
                 <p className="font-semibold">
-                  Gmail isn&apos;t taking more email from the app for now.
+                  Gmail&apos;s sending limit is reached.
                 </p>
                 <p>
                   {nextTry
@@ -155,7 +155,7 @@ export default async function GroupEmailDetailPage({
                     </div>
                     {!paused && !email.cantSend && (
                       <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
-                        You can leave this page. Sending carries on.
+                        Sending continues if you leave this page.
                       </p>
                     )}
                   </>

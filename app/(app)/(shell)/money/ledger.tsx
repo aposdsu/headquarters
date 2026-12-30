@@ -472,6 +472,7 @@ export function Ledger({
           shown={v.entries.length}
           total={v.count}
           rows="#ledger-entries button"
+          things="entries"
         />
       )}
       <TablePages

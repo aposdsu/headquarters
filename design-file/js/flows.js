@@ -18,13 +18,13 @@
       r.body = r.body.replace('</h1>', '</h1>' + U.flash('success', 'Your password is set. Sign in with it now.'));
       return r;
     }
-    if (s === 'ask') inner = '<h1>Reset your password</h1><p class="mb-auth-line">Enter the email you sign in with. We’ll email you a link to set a new password.</p>' + stopped + '<div class="panel">' +
+    if (s === 'ask') inner = '<h1>Reset your password</h1><p class="mb-auth-line">Enter your sign-in email to get a link to set a new password.</p>' + stopped + '<div class="panel">' +
       U.field({ label: 'Email', inp: { value: 'alex.kim@example.edu' } }) + U.btn('Email me a link', { v: 'primary', full: true, size: 'lg', act: 'rs:forgot:state:sent' }) + '</div><div class="auth-foot"><a href="#" data-go="signin">Back to sign in</a></div>';
     if (s === 'sent') inner = (st.mail === 'stopped' ? '<h1>The app can’t send email right now</h1><p class="mb-auth-line">If a•••••@example.edu has an APO App account, a link may still come. It works for 1 hour. If it doesn’t come, try again later, or ask an officer for help.</p>' : '<h1>Check your email</h1><p class="mb-auth-line">If a•••••@example.edu has an APO App account, a link to set a new password is on its way. It works for 1 hour.</p>') + (st.mail === 'paused' ? '<p class="t-small muted" style="margin-top:8px;text-align:center">The app’s email is limited right now. If the link isn’t there in a few minutes, try again later.</p>' : '') +
       '<div class="auth-foot" style="display:flex;flex-direction:column;gap:8px"><span class="t-small muted">You can send it again in 45s</span><a href="#" data-go="signin">Back to sign in</a></div>';
-    if (s === 'set') inner = '<h1>Set a new password</h1><p class="mb-auth-line">If you sign in with Google, a new password disconnects it. You can connect it again afterwards, in Settings, under Account.</p><div class="panel">' + U.field({ label: 'New password', hint: 'At least 8 characters.', inp: { value: '••••••••••' } }) +
+    if (s === 'set') inner = '<h1>Set a new password</h1><p class="mb-auth-line">This disconnects Google sign-in if it’s connected. Reconnect it in Settings › Account.</p><div class="panel">' + U.field({ label: 'New password', hint: 'At least 8 characters.', inp: { value: '••••••••••' } }) +
       U.field({ label: 'Confirm new password', inp: { value: '••••••••••' } }) + U.btn('Set password', { v: 'primary', full: true, size: 'lg', act: 'rs:forgot:state:done' }) + '</div>';
-    if (s === 'expired') inner = '<h1>This link has expired</h1><p class="mb-auth-line">Links to set a new password work for 1 hour, and only once.</p><div class="ci-act">' + U.btn('Email me a new link', { v: 'primary', full: true, size: 'lg', act: 'rs:forgot:state:ask' }) + '</div>';
+    if (s === 'expired') inner = '<h1>This link has expired</h1><p class="mb-auth-line">Links to set a new password work for 1 hour, and only once.</p><div class="ci-act">' + U.btn('Send a new link', { v: 'primary', full: true, size: 'lg', act: 'rs:forgot:state:ask' }) + '</div>';
     return { bare: true, body: '<div class="auth">' + U.mark(48) + inner + '</div>' };
   };
 
@@ -117,7 +117,7 @@
           st('forgot', { state: 'sent' }, 'Check your email', 'Never says whether the account exists.', 'Opens the email’s link', null, { id: 'sent' }),
           st('forgot', { state: 'set' }, 'Set a new password', 'Other devices are signed out.', 'Taps <b>Set password</b>', 'Set password'),
           st('forgot', { state: 'done' }, 'Back to sign-in', 'With a success flash.')] },
-        { label: 'The link is over an hour old', from: 'sent', act: 'Opens the link after an hour', steps: [st('forgot', { state: 'expired' }, 'This link has expired', null, 'Taps <b>Email me a new link</b>', 'Email me a new link'), st('forgot', { state: 'ask' }, 'Reset your password', null)] }
+        { label: 'The link is over an hour old', from: 'sent', act: 'Opens the link after an hour', steps: [st('forgot', { state: 'expired' }, 'This link has expired', null, 'Taps <b>Send a new link</b>', 'Send a new link'), st('forgot', { state: 'ask' }, 'Reset your password', null)] }
       ] },
     { page: 'Getting in', id: 'join', title: 'Joining: invitation to first home page', who: ['Someone invited'], ref: 'Layout › Invitation and onboarding',
       intro: 'An officer invites someone (one at a time or by import). The email links to the Join page; onboarding asks for what the chapter needs before the dashboard.',
@@ -209,7 +209,7 @@
           st('flow-meeting-open', { of: 'home' }, 'My progress', 'Behind on Chapter meetings in red, with how many more to sign up for.', 'Taps <b>6 more to sign up for</b>', '6 more to sign up for', M),
           st('flow-meeting-open', { of: 'events', gives: 'Chapter meetings', over: { '21:Chaptermeeting': { k: 'c' } } }, 'Events', 'Only the events that give Chapter meetings credit and still take sign-ups.', 'Taps the next chapter meeting', 'Chapter meeting', { role: 'member', hitN: 2 }),
           st('event', { id: 'e4', my: 'none' }, 'Sign up', 'Each meeting attended counts toward Chapter meetings.', null, 'Sign up', M)] },
-        { label: 'Owes nothing this term (alumni, usually)', steps: [st('home', { owesNothing: true }, 'Home', '“You don’t owe any requirements this term.”', null, null, M)] },
+        { label: 'Owes nothing this term (alumni, usually)', steps: [st('home', { owesNothing: true }, 'Home', '“No requirements this term.”', null, null, M)] },
         { label: 'An officer checks who’s behind', steps: [
           st('req', { filtered: true }, 'Service: filtered to Behind', null, 'Taps <b>Add credit</b>', 'Add credit', { size: 'desktop' }),
           st('req', { overlay: 'add' }, 'Add credit', 'A note is required.', null, null, { size: 'desktop' })] }
@@ -255,10 +255,10 @@
     { page: 'People and admin', id: 'setup', title: 'Setting up the chapter', who: ['Admin'], ref: 'Layout › Setup checklist',
       intro: 'A new chapter’s admins work through the checklist. Finishing gives the starting permissions, once.',
       lanes: [{ label: 'The usual way', steps: [
-        st('setup-home', {}, 'Admin’s home', 'The setup box comes first.', 'Taps <b>See all steps</b>', 'See all steps'),
+        st('setup-home', {}, 'Admin’s home', 'The setup box comes first.', 'Taps <b>See all</b>', 'See all'),
         st('setup', {}, 'Steps, 3 of 5 done', 'The next required step has the green button.', 'Taps <b>Add groups</b>', 'Add groups'),
         st('groups', {}, 'Groups and positions', null, 'Adds them, comes back'),
-        st('setup', { state: 'four' }, 'Steps, 4 of 5 done', 'Executive board and Treasurer is next. It waits until there’s a group with a position.', 'Taps <b>Choose them</b>', 'Choose them'),
+        st('setup', { state: 'four' }, 'Steps, 4 of 5 done', 'Executive board and Treasurer is next. It waits until there’s a group with a position.', 'Taps <b>Choose</b>', 'Choose'),
         st('setup-exec', {}, 'Executive board and Treasurer', 'A group and a position, and the President if the chapter wants.', 'Taps <b>Save</b>', 'Save'),
         st('setup', { state: 'ready' }, 'All required done', null, 'Taps <b>Finish setup</b>', 'Finish setup', { full: true }),
         st('setup', { state: 'ready', overlay: 'confirm' }, 'Finish setup?', 'Lists the permissions it gives.', 'Taps <b>Finish setup</b>', 'Finish setup'),

@@ -23,7 +23,7 @@ import {
 needsDatabase();
 
 const WARNING =
-  "Reports are public. Anyone can read them on GitHub. Leave out names, phone numbers and anything private.";
+  "Reports are public on GitHub. Leave out names, phone numbers and anything private.";
 
 /** A member of this test's own, signed in. */
 async function newMember(context: BrowserContext) {
@@ -59,7 +59,7 @@ test("Confirm a member is told the report is public before they can send it", as
   await page.goto("/events");
   await openReport(page);
 
-  const warning = dialog(page).getByText("Anyone can read them on GitHub.");
+  const warning = dialog(page).getByText("Reports are public on GitHub.");
   await expect(warning).toBeVisible();
   await expect(dialog(page)).toContainText(WARNING);
   await expect(field(page)).toBeVisible();
@@ -71,7 +71,7 @@ test("Confirm a member is told the report is public before they can send it", as
   );
   // Outside the live site there's no recording to mention.
   await expect(dialog(page)).toContainText(
-    /HQ adds this page's address and your device \(.+, .+\)\. It doesn't add your name or email\./,
+    /Includes this page's address and your device \(.+, .+\), but not your name or email\./,
   );
   await expect(dialog(page)).not.toContainText("recording");
   await expect(sendButton(page)).toBeEnabled();
@@ -91,7 +91,7 @@ test("Confirm a sent report files one bug issue with the page and device, and th
   await page.goto(`/events?note=private-${marker.slice(7)}`);
   await openReport(page);
   const line = await dialog(page)
-    .getByText(/HQ adds this page's address/)
+    .getByText(/Includes this page's address/)
     .innerText();
   const device = /your device \((.+?)\)/.exec(line)![1];
   if (isPhone(page)) expect(device).toBe("Android, Chrome");

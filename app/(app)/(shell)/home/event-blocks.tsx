@@ -44,7 +44,7 @@ export function UpcomingEventsBox() {
       empty={
         <MutedRow>
           <span className="flex flex-1 flex-wrap items-center justify-between gap-2">
-            You&rsquo;re not signed up for anything.
+            No upcoming sign-ups.
             <Link href="/events" className={buttonClass("default")}>
               Browse events
             </Link>

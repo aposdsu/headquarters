@@ -731,9 +731,7 @@ test("Confirm a member without View reports is refused the report builder and sa
   await signIn(context, member.email);
   for (const path of [CUSTOM, NEW, `/reports/${id}`]) {
     await page.goto(path);
-    await expect(
-      main(page).getByText("You don't have permission to see this."),
-    ).toBeVisible();
+    await expect(main(page).getByText("You don't have access.")).toBeVisible();
     await expect(page.getByText(`Hidden ${t}`)).toHaveCount(0);
   }
 });
