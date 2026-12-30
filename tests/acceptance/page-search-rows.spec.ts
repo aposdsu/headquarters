@@ -6,7 +6,11 @@ import { endedEvent, execId } from "./closing-helpers";
 import { makePublisher, seedPost } from "./blog-helpers";
 import { makeMember as makeNotified, note } from "./notifications-helpers";
 import { SIZES, round } from "./page-width-helpers";
-import { searchField } from "./roster-helpers";
+import {
+  makeAccountType,
+  makeMember as makeRostered,
+  searchField,
+} from "./roster-helpers";
 import { SEEDED, needsDatabase } from "./shell-helpers";
 
 // What narrows a list goes with the list: a search and its buttons sit in one
@@ -53,6 +57,10 @@ test("Confirm a list's search and its buttons sit in one row directly above it, 
   await seedAnnouncement(poster, { text: `Search row ${mark}` });
   const publisher = await makePublisher();
   await seedPost(publisher, `Search row ${mark}`, "published");
+  // Members opens on its first account-type tab, which other specs can leave
+  // empty, so this opens a tab with a member of its own.
+  const type = await makeAccountType(`Row${mark}`);
+  await makeRostered({ lastName: `Row${mark}`, typeId: type.id });
 
   const lists: Searched[] = [
     {
@@ -85,7 +93,7 @@ test("Confirm a list's search and its buttons sit in one row directly above it, 
     {
       name: "Members",
       open: async (page) => {
-        await page.goto("/members");
+        await page.goto(`/members?tab=${type.id}`);
       },
       search: searchField,
       buttons: (page) =>
