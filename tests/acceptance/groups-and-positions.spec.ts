@@ -6,7 +6,7 @@ import { seedGroups, seedTerms } from "../../server/db/seed.ts";
 import { shortDate } from "../../lib/term-dates.ts";
 import { signIn } from "../support/auth";
 import { switchOn } from "../support/switches";
-import { test, expect } from "../support/test";
+import { checkAccessibility, test, expect } from "../support/test";
 import {
   SEEDED,
   click,
@@ -216,6 +216,30 @@ test("Confirm a closed group counts its positions and those not assigned, an ope
   await expect(row).toHaveAttribute("aria-expanded", "false");
   await expect(row).toContainText("2 positions");
   await expect(row).toContainText("1 not assigned");
+
+  // The pointed-at and the chosen row are darker than the others, and the label
+  // on them has to stay readable in both themes. Only beside the details can a
+  // row be pointed at or chosen.
+  if (!isPhone(page)) {
+    const scanBothThemes = async () => {
+      for (const colorScheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme });
+        await checkAccessibility(page);
+      }
+      await page.emulateMedia({ colorScheme: "light" });
+    };
+    await row.hover();
+    await scanBothThemes();
+
+    // Opened and chosen, then closed again, with the pointer elsewhere.
+    await click(row);
+    await expect(row).toHaveAttribute("aria-current", "true");
+    await click(row);
+    await expect(row).toHaveAttribute("aria-expanded", "false");
+    await page.mouse.move(0, 0);
+    await expect(row).toContainText("1 not assigned");
+    await scanBothThemes();
+  }
 
   await openGroup(page, g.name);
   await expect(row).not.toContainText("positions");

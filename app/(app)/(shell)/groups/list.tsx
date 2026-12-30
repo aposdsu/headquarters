@@ -216,7 +216,9 @@ export function GroupList({
                   )}
                 </span>
                 {empty > 0 && !isOpen && (
-                  <StatusLabel variant="attention">
+                  // Its own background: the pointed-at and the chosen row's are too
+                  // dark for this text.
+                  <StatusLabel variant="attention" className="bg-canvas">
                     {empty} not assigned
                   </StatusLabel>
                 )}
