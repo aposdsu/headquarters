@@ -80,7 +80,7 @@ export function WhatPnmsSee({
           <Flash variant="attention" className="mb-4">
             The app can&apos;t tell which status is for PNMs, so everyone sees
             these. In Settings, under Account types, name it Potential New
-            Member or put it first in the graduation order.
+            Member.
           </Flash>
         )}
         <ul className="overflow-hidden rounded-md border border-border-default bg-canvas">

@@ -1,3 +1,4 @@
+import { formatPhone } from "../lib/phone.ts";
 import { eq } from "drizzle-orm";
 import type { Database } from "./db/index.ts";
 import { accounts, members, profileAnswers } from "./db/schema.ts";
@@ -128,7 +129,7 @@ export async function loadOnboarding(
       lastName: member.lastName,
       preferredFirstName: member.preferredFirstName ?? "",
       pronouns: member.pronouns ?? "",
-      phone: member.phone ?? "",
+      phone: formatPhone(member.phone ?? ""),
       email,
     },
     fields: fields.map((f) => ({

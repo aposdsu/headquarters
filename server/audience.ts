@@ -4,6 +4,7 @@ import type { AnnouncementAudience } from "../lib/announcements.ts";
 import { type Reach, typeChain } from "../lib/audience.ts";
 import type { OfferedType } from "../lib/included-types.ts";
 import type { Database } from "./db/index.ts";
+import { groupsLed, groupsOf } from "./group-members.ts";
 import {
   accountTypes,
   admins,
@@ -19,7 +20,7 @@ import { dayThatCounts } from "./terms.ts";
 
 // Who an audience reaches: the one place HQ works it out, for every shape an
 // audience is stored in. In a term, a group reaches the holders of its live
-// positions, a position its holders, a member themself, and an account type
+// positions and of the position that leads it, a position its holders, a member themself, and an account type
 // its own members and those of every type that builds on it, however far
 // down: choosing a type always includes the types built on it. The executive
 // board is the group marked as it, with the chapter's admins. Removed members
@@ -242,8 +243,11 @@ export async function loadReach(
         .select({
           memberId: positionHolders.memberId,
           positionId: positionHolders.positionId,
+          // Read for a day, it's who leads now; else who did in that term.
+          led: groupsLed(day ? "now" : "term"),
         })
         .from(positionHolders)
+        .innerJoin(positions, eq(positions.id, positionHolders.positionId))
         .innerJoin(members, eq(members.id, positionHolders.memberId))
         .innerJoin(terms, eq(terms.id, positionHolders.termId))
         .where(
@@ -274,7 +278,7 @@ export async function loadReach(
     const group = reach.groupOf.get(h.positionId);
     if (!group) continue;
     add(`position:${h.positionId}`, h.memberId);
-    add(`group:${group}`, h.memberId);
+    for (const id of [group, ...h.led]) add(`group:${id}`, h.memberId);
   }
   return reach;
 }
@@ -340,10 +344,11 @@ export async function rowsReaching(
   const held = await db
     .select({
       positionId: positionHolders.positionId,
-      groupId: positions.groupId,
+      groupIds: groupsOf("term"),
     })
     .from(positionHolders)
     .innerJoin(positions, eq(positions.id, positionHolders.positionId))
+    .innerJoin(terms, eq(terms.id, positionHolders.termId))
     .where(
       and(
         eq(positionHolders.memberId, memberId),
@@ -377,7 +382,7 @@ export async function rowsReaching(
     ...any(table.accountTypeId, typeIds),
     ...any(
       table.groupId,
-      held.map((h) => h.groupId),
+      held.flatMap((h) => h.groupIds),
     ),
     ...any(
       table.positionId,

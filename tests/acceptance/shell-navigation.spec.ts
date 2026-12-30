@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { devices, type Locator, type Page } from "@playwright/test";
+import { appName, getChapterSettings } from "../../server/chapter-settings.ts";
 import { getDb } from "../../server/db/index.ts";
 import { eventSignUps } from "../../server/db/schema.ts";
 import { FEATURES } from "../../server/features/list.ts";
@@ -137,6 +138,67 @@ test("Confirm a desktop has no top bar, a sidebar top row with Search, the bell,
   const menuBox = (await menu.boundingBox())!;
   expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(box.y + 1);
   await shot(page, testInfo, "desktop-sidebar-account-menu");
+});
+
+/** The sidebar's top row is the logo mark alone, linking to `home`. */
+async function expectLogoAlone(page: Page, home: string) {
+  const name = appName(await getChapterSettings(getDb()));
+  const sidebar = page.getByRole("navigation", { name: "Menu" });
+  const logo = sidebar.getByRole("link", {
+    name: `${name}, home`,
+    exact: true,
+  });
+  await expect(logo).toBeVisible();
+  await expect(logo).toHaveAttribute("href", home);
+  await expect(sidebar.getByRole("link").first()).toHaveAttribute(
+    "aria-label",
+    `${name}, home`,
+  );
+  // Only the mark's 32px: nothing is written beside it.
+  expect((await logo.boundingBox())!.width).toBe(32);
+  await expect(sidebar).not.toContainText(name);
+}
+
+test("Confirm a desktop's expanded sidebar shows the logo alone, linking home, without the app name", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Desktop rules");
+  await signIn(context, SEEDED.exec);
+  await page.goto("/");
+  await expectLogoAlone(page, "/");
+  await shot(page, testInfo, "sidebar-logo-alone");
+});
+
+test("Confirm the system admin's expanded sidebar shows the logo alone, linking home, without the app name", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Desktop rules");
+  const me = await makeSystemAdmin();
+  try {
+    await signInSystemAdmin(context, me.email);
+    await page.goto("/system");
+    await expectLogoAlone(page, "/system");
+    await shot(page, testInfo, "system-admin-sidebar-logo-alone");
+  } finally {
+    await removeSystemAdminRow(me.id);
+  }
+});
+
+test("Confirm a tablet's app bar keeps the app's name beside the logo", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Opened at tablet width on the desktop project");
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await signIn(context, SEEDED.exec);
+  await page.goto("/");
+  const name = appName(await getChapterSettings(getDb()));
+  const home = page.getByRole("banner").getByRole("link", { name });
+  await expect(home).toHaveAttribute("href", "/");
+  await expect(home.getByText(name, { exact: true })).toBeVisible();
+  await shot(page, testInfo, "tablet-app-bar-name");
 });
 
 test("Confirm every page starts at the same left edge, 16px right of the sidebar on a desktop", async ({
@@ -905,8 +967,7 @@ for (const { how, width, height } of [
       ).toBeVisible();
       await enlarge(page, how);
       const sidebar = page.getByRole("navigation", { name: "Menu" });
-      // With the name beside it the logo's link is called by that name, so
-      // it's found as the sidebar's first link.
+      // The logo is the sidebar's first link.
       await expect(sidebar.getByRole("link").first()).toHaveAttribute(
         "href",
         "/",

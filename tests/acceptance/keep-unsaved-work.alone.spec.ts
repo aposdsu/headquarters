@@ -1,6 +1,5 @@
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
-import pg from "pg";
 import { addDays } from "../../lib/term-dates.ts";
 import { getDb } from "../../server/db/index.ts";
 import {
@@ -35,19 +34,12 @@ import {
 import { keepRows } from "./chapter-settings-helpers";
 import { back } from "./discard-helpers";
 import { leave } from "./leaving-helpers";
-import { asksBeforeLeaving } from "./sign-out-helpers";
 import {
   LIST as FIELDS,
   cleanUpFields,
   makeField,
 } from "./profile-fields-helpers";
-import {
-  THIS_TERM,
-  main,
-  makeAccountType,
-  makeMember,
-  tag,
-} from "./roster-helpers";
+import { THIS_TERM, main, makeMember, tag } from "./roster-helpers";
 import { holdSetupState, setPositions } from "./setup-checklist-helpers";
 import { makeMember as makeOfficer } from "./signed-out-helpers";
 import { SEEDED, click, control, needsDatabase } from "./shell-helpers";
@@ -61,7 +53,7 @@ test.use({ serviceWorkers: "block" });
 
 // What someone typed or chose stays when their save is refused or asks first,
 // even when the reply brings back a newer page: on a profile field, a term,
-// Treasurer and President, the graduation order and the chapter's settings.
+// Treasurer and President and the chapter's settings.
 // A save refused for a reason says the reason, not that trying again may work.
 // These are the whole chapter's, so the file runs apart from all other specs
 // and puts everything back.
@@ -564,298 +556,6 @@ test("Confirm Treasurer and President keep the picks and say why when the permis
   ).toBeVisible();
 });
 
-// ---- The graduation order --------------------------------------------------------
-
-const TYPES = "/settings/chapter/account-types";
-const REFUSED = /Couldn't save|was removed/;
-
-/** The order as the Graduation order box lists it. */
-const listed = async (page: Page) =>
-  (
-    await main(page)
-      .getByRole("button", { name: /from the graduation order$/ })
-      .evaluateAll((all) => all.map((b) => b.getAttribute("aria-label") ?? ""))
-  ).map((label) =>
-    label.replace(/^Remove (.*) from the graduation order$/, "$1"),
-  );
-
-const place = (id: string, at: number | null) =>
-  sql("update account_types set graduation_place = $2 where id = $1", [id, at]);
-
-/**
- * An order of two types of the test's own, with a third to add. The chapter's
- * order is held and put back.
- */
-async function openOrder(page: Page) {
-  const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await client.connect();
-  undo.push(() => client.end());
-  await client.query("select pg_advisory_lock(hashtext('graduation-order'))");
-  const found = await sql<{ id: string; at: number }>(
-    "select id, graduation_place as at from account_types where graduation_place is not null",
-  );
-  const t = tag();
-  const types: Awaited<ReturnType<typeof makeAccountType>>[] = [];
-  for (const name of [`First ${t}`, `Second ${t}`, `Third ${t}`]) {
-    types.push(await makeAccountType(name));
-  }
-  undo.push(async () => {
-    await sql("update account_types set graduation_place = null");
-    for (const { id, at } of found) await place(id, at);
-    await sql(
-      "update account_types set deleted_at = now() where id = any($1)",
-      [types.map((x) => x.id)],
-    );
-  });
-  const [first, second, third] = types as [
-    (typeof types)[number],
-    (typeof types)[number],
-    (typeof types)[number],
-  ];
-  await sql("update account_types set graduation_place = null");
-  await place(first.id, 1);
-  await place(second.id, 2);
-  await page.goto(TYPES);
-  await expect.poll(() => listed(page)).toEqual([first.name, second.name]);
-  return { first, second, third };
-}
-
-async function addToOrder(page: Page, name: string) {
-  await click(button(page, "Add an account type"));
-  await click(page.getByRole("menuitem", { name, exact: true }));
-}
-
-test("Confirm a graduation order changed by someone else keeps what was chosen when its save is refused, and Load the latest shows theirs", async ({
-  page,
-}) => {
-  const { first, second, third } = await openOrder(page);
-  await addToOrder(page, third.name);
-  // Someone else swaps the two and deletes the type being added.
-  await place(first.id, 2);
-  await place(second.id, 1);
-  await sql("update account_types set deleted_at = now() where id = $1", [
-    third.id,
-  ]);
-  await pressRenewing(page, save(page));
-
-  await expect(page.getByText(REFUSED).first()).toBeVisible();
-  expect(await listed(page)).toEqual([first.name, second.name, third.name]);
-  await expectChangedNotice(page);
-  // Why it was refused is said on its own, so this notice doesn't take focus.
-  await expect(flash(page, CHANGED)).not.toBeFocused();
-
-  await takeTheLatest(page);
-  await expect.poll(() => listed(page)).toEqual([second.name, first.name]);
-});
-
-test("Confirm a graduation order nobody else changed saves with no notice and keeps what was chosen", async ({
-  page,
-}) => {
-  const { first, second, third } = await openOrder(page);
-  await addToOrder(page, third.name);
-  await pressRenewing(page, save(page));
-
-  await expect(changedFlash(page)).toHaveCount(0);
-  const chosen = [first.name, second.name, third.name];
-  expect(await listed(page)).toEqual(chosen);
-  await page.goto(TYPES);
-  await expect.poll(() => listed(page)).toEqual(chosen);
-});
-
-test("Confirm a graduation order whose permission was taken away keeps what was chosen, with focus on why", async ({
-  context,
-  page,
-}) => {
-  const officer = await makeOfficer("change-chapter-settings");
-  await context.clearCookies();
-  await signIn(context, officer.email);
-  const { first, second, third } = await openOrder(page);
-  await addToOrder(page, third.name);
-  await sql("delete from grants where member_id = $1", [officer.id]);
-  await pressRenewing(page, save(page));
-
-  await expect(flash(page, NO_PERMISSION)).toBeFocused();
-  expect(await listed(page)).toEqual([first.name, second.name, third.name]);
-});
-
-test("Confirm correcting a refused graduation order saves it", async ({
-  page,
-}) => {
-  const { first, second, third } = await openOrder(page);
-  await addToOrder(page, third.name);
-  await sql("update account_types set deleted_at = now() where id = $1", [
-    third.id,
-  ]);
-  await pressRenewing(page, save(page));
-  await expect(page.getByText(REFUSED).first()).toBeVisible();
-
-  await click(button(page, `Remove ${third.name} from the graduation order`));
-  await click(button(page, `Move ${second.name} up`));
-  await click(save(page));
-  await expect(savedToast(page)).toBeVisible();
-  await page.goto(TYPES);
-  await expect.poll(() => listed(page)).toEqual([second.name, first.name]);
-});
-
-/** The … menu on an account type's row. */
-const rowMenu = (page: Page, name: string) =>
-  page
-    .getByRole("button", { name: `More for ${name}`, exact: true })
-    .filter({ visible: true })
-    .first();
-
-/**
- * A third type picked for the order and not saved, with four types next to each
- * other at the end of the list above: the two in the order, the one picked and
- * one outside it. With `refused`, a save has been refused first, because a type
- * also picked was deleted meanwhile.
- */
-async function pickedOrder(page: Page, refused: boolean) {
-  const places = await sql<{ id: string; at: number }>(
-    "select id, sort_order as at from account_types",
-  );
-  undo.push(async () => {
-    for (const { id, at } of places) {
-      await sql("update account_types set sort_order = $2 where id = $1", [
-        id,
-        at,
-      ]);
-    }
-  });
-  const { first, second, third } = await openOrder(page);
-  const spare = await makeAccountType(`Spare ${tag()}`);
-  const doomed = await makeAccountType(`Doomed ${tag()}`);
-  undo.push(() =>
-    sql("update account_types set deleted_at = now() where id = any($1)", [
-      [spare.id, doomed.id],
-    ]),
-  );
-  for (const [i, type] of [first, second, third, spare].entries()) {
-    await sql("update account_types set sort_order = $2 where id = $1", [
-      type.id,
-      100_000 + i,
-    ]);
-  }
-  await page.reload();
-  await addToOrder(page, third.name);
-  if (refused) {
-    await addToOrder(page, doomed.name);
-    await sql("update account_types set deleted_at = now() where id = $1", [
-      doomed.id,
-    ]);
-    await pressRenewing(page, save(page));
-    await expect(page.getByText(REFUSED).first()).toBeVisible();
-  }
-  /** The order on screen, leaving aside the type deleted to refuse the save. */
-  const kept = async () =>
-    (await listed(page)).filter((name) => name !== doomed.name);
-  await expect.poll(kept).toEqual([first.name, second.name, third.name]);
-  return { first, second, third, spare, kept };
-}
-
-async function deleteType(page: Page, name: string) {
-  await click(rowMenu(page, name));
-  await click(page.getByRole("menuitem", { name: "Delete…" }));
-  const dialog = page.getByRole("dialog", { name: `Delete ${name}?` });
-  await click(dialog.getByRole("button", { name: "Delete account type" }));
-  await expect(dialog).toBeHidden();
-  await expect(rowMenu(page, name)).toHaveCount(0);
-}
-
-for (const [when, refused] of [
-  ["", false],
-  [" after a refused save", true],
-] as const) {
-  test(`Confirm a graduation order picked and not saved${when} stays picked when an account type is moved in the list above`, async ({
-    page,
-  }) => {
-    const { first, second, third, kept } = await pickedOrder(page, refused);
-    const y = async (name: string) =>
-      (await rowMenu(page, name).boundingBox())?.y ?? NaN;
-    const settled = watchRequests(page);
-    await click(rowMenu(page, first.name));
-    await click(page.getByRole("menuitem", { name: "Move down" }));
-    await expect(page.getByText("Moved.", { exact: true })).toBeVisible();
-    await expect
-      .poll(async () => (await y(second.name)) < (await y(first.name)))
-      .toBe(true);
-    await settled();
-    expect(await kept()).toEqual([first.name, second.name, third.name]);
-    expect(await asksBeforeLeaving(page)).toBe(true);
-  });
-
-  test(`Confirm a graduation order picked and not saved${when} stays picked when an account type outside it is deleted`, async ({
-    page,
-  }) => {
-    const { first, second, third, spare, kept } = await pickedOrder(
-      page,
-      refused,
-    );
-    const settled = watchRequests(page);
-    await deleteType(page, spare.name);
-    await settled();
-    expect(await kept()).toEqual([first.name, second.name, third.name]);
-    expect(await asksBeforeLeaving(page)).toBe(true);
-  });
-
-  test(`Confirm a graduation order picked and not saved${when} loses only the deleted type when one in it is deleted`, async ({
-    page,
-  }) => {
-    const { first, second, third, kept } = await pickedOrder(page, refused);
-    const settled = watchRequests(page);
-    await deleteType(page, second.name);
-    await settled();
-    expect(await kept()).toEqual([first.name, third.name]);
-    expect(await asksBeforeLeaving(page)).toBe(true);
-  });
-}
-
-test("Confirm an account type moved after a refused graduation order shows in its new place", async ({
-  page,
-}) => {
-  // Moving one writes every type's place.
-  const places = await sql<{ id: string; at: number }>(
-    "select id, sort_order as at from account_types",
-  );
-  undo.push(async () => {
-    for (const { id, at } of places) {
-      await sql("update account_types set sort_order = $2 where id = $1", [
-        id,
-        at,
-      ]);
-    }
-  });
-  const { first, second, third } = await openOrder(page);
-  // Next to each other at the end of the list.
-  for (const [i, type] of [first, second, third].entries()) {
-    await sql("update account_types set sort_order = $2 where id = $1", [
-      type.id,
-      100_000 + i,
-    ]);
-  }
-  await page.reload();
-  const y = async (name: string) =>
-    (await rowMenu(page, name).boundingBox())?.y ?? NaN;
-  const expectAbove = (upper: string, lower: string) =>
-    expect
-      .poll(async () => (await y(upper)) < (await y(lower)), {
-        message: `${upper} is above ${lower}`,
-      })
-      .toBe(true);
-  await expectAbove(first.name, second.name);
-  await addToOrder(page, third.name);
-  await sql("update account_types set deleted_at = now() where id = $1", [
-    third.id,
-  ]);
-  await pressRenewing(page, save(page));
-  await expect(page.getByText(REFUSED).first()).toBeVisible();
-
-  await click(rowMenu(page, first.name));
-  await click(page.getByRole("menuitem", { name: "Move down" }));
-  await expect(page.getByText("Moved.", { exact: true })).toBeVisible();
-  await expectAbove(second.name, first.name);
-});
-
 // ---- A save refused for a reason -------------------------------------------------
 
 const settingRows = (names: string[]) =>
@@ -1147,36 +847,6 @@ test("Confirm Treasurer and President whose saved Treasurer was deleted meanwhil
     { name: "presidentPositionId", value: chief.id },
     { name: "treasurerPositionId", value: chief.id },
   ]);
-});
-
-test("Confirm a graduation order with account types deleted meanwhile keeps what was chosen and names them, with focus on why", async ({
-  page,
-}) => {
-  const { first, second, third } = await openOrder(page);
-  await addToOrder(page, third.name);
-  const chosen = [first.name, second.name, third.name];
-  const remove = (id: string) =>
-    sql("update account_types set deleted_at = now() where id = $1", [id]);
-  const refused = async (why: string) => {
-    await expectWhyAtTop(page, why, button(page, "Add an account type"));
-    expect(await listed(page)).toEqual(chosen);
-  };
-  await remove(third.id);
-  await pressRenewing(page, save(page));
-  await refused(
-    `${third.name} was removed. Take it out of the order, then save again.`,
-  );
-
-  await remove(second.id);
-  await click(save(page));
-  await refused(
-    `${second.name} and ${third.name} were removed. Take them out of the order, then save again.`,
-  );
-  expect(
-    await sql(
-      "select id from account_types where graduation_place is not null order by graduation_place",
-    ),
-  ).toEqual([{ id: first.id }, { id: second.id }]);
 });
 
 // ---- A field that's wrong, and a real failure -------------------------------------

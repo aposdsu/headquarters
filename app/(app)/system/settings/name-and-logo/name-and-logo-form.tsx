@@ -261,7 +261,7 @@ function PreviewTile({
         <span
           aria-hidden
           className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-[14px] shadow-[inset_0_0_0_1px_var(--logo-outline)]"
-          style={{ background: logoUrl ? "#FFFFFF" : color }}
+          style={{ background: color }}
         >
           {logoUrl ? (
             // A preview of a file that isn't saved yet, so not next/image.

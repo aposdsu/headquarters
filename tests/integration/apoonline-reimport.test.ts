@@ -116,7 +116,7 @@ it("fills only what a member doesn't have and refreshes the APOonline dates", as
   expect(
     await run({
       Nickname: "Reynard",
-      "Phone Number": "(619) 555-0134",
+      "Phone Number": "+1 (619) 555-0134",
       "Date Last Logged In": "2026-12-01",
     }),
   ).toMatchObject({ ok: true, data: { imported: 0, updated: 1 } });
@@ -127,5 +127,5 @@ it("fills only what a member doesn't have and refreshes the APOonline dates", as
   const { rows } = await t.client.query<{ phone: string }>(
     "select phone from members where apoonline_id = 'ao-reimport'",
   );
-  expect(rows).toEqual([{ phone: "(619) 555-0134" }]);
+  expect(rows).toEqual([{ phone: "+1 (619) 555-0134" }]);
 });

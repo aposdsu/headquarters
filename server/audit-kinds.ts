@@ -34,6 +34,7 @@ export const KINDS = [
     label: "Settings",
     prefixes: [
       "chapter-settings.",
+      // Nothing writes these now; past entries keep their kind.
       "graduation.",
       "menu.",
       "terms.",

@@ -18,6 +18,7 @@ import { loadMemberNames, memberName } from "./members/name.ts";
 import { holdsOn } from "./permissions/check.ts";
 import { isPermission, PERMISSIONS } from "./permissions/list.ts";
 import { loadPositionNames } from "./position-names.ts";
+import { groupsOf } from "./group-members.ts";
 import { allIn, mapIn } from "./in-turn.ts";
 
 // Roles and grants, read for the Permissions pages. The permission check
@@ -204,7 +205,7 @@ export async function audiences(
         .select({
           memberId: positionHolders.memberId,
           positionId: positionHolders.positionId,
-          groupId: positions.groupId,
+          groupIds: groupsOf(day ? "now" : "term"),
         })
         .from(positionHolders)
         .innerJoin(positions, eq(positions.id, positionHolders.positionId))
@@ -232,7 +233,7 @@ export async function audiences(
   const add = (key: string, memberId: string) =>
     reach.set(key, (reach.get(key) ?? new Set()).add(memberId));
   for (const h of held) {
-    add(`group:${h.groupId}`, h.memberId);
+    for (const id of h.groupIds) add(`group:${id}`, h.memberId);
     add(`position:${h.positionId}`, h.memberId);
   }
   const buildsOn = new Map(types.map((t) => [t.id, t.buildsOnId]));

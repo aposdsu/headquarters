@@ -20,6 +20,7 @@ import { followChapterChats } from "../messages/chapter-chats.ts";
 import { detailFields, invitationsOpen } from "../onboarding.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 import { answerText, checkAnswer, optionalText } from "./members.ts";
+import { PHONE_REFUSED, readPhone } from "../../lib/phone.ts";
 
 // Accepting an invitation and onboarding. These are the new member's own
 // actions, so they need no permission, and they're behind the invitations
@@ -193,7 +194,8 @@ export const saveContact = defineAction({
       .trim()
       .min(1, "Enter your phone number.")
       .max(30, "Keep your phone number to 30 characters or fewer.")
-      .regex(/^[0-9+().\-\s]+$/, "Enter a phone number, like (619) 555-0134."),
+      .refine((v) => readPhone(v) !== null, PHONE_REFUSED)
+      .transform((v) => readPhone(v)!),
   }),
   permission: "any-member",
   run: async ({ tx, actor, input }) => {
