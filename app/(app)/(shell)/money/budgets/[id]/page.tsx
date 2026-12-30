@@ -89,7 +89,7 @@ export default async function BudgetPage({ params }: Props) {
                 <Link
                   href={holderLink}
                   aria-label={`${holder}, ${budget.name}`}
-                  className="text-link"
+                  className="text-link underline"
                 >
                   {holder}
                 </Link>

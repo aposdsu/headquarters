@@ -50,6 +50,8 @@ export default async function TermsPage() {
   const adds = canCreate && rows.length > 0;
   return (
     <div className="flex flex-col gap-4">
+      {/* First, so focus reaches it before the notices it sits above. */}
+      {adds && <HeadingAction>{newTerm("small")}</HeadingAction>}
       {rows.length > 0 && !rows.some((t) => t.isCurrent) && (
         <Flash variant="attention">
           No term is current, so requirements are empty. Open the term
@@ -57,7 +59,6 @@ export default async function TermsPage() {
         </Flash>
       )}
       {coming && <ComingUpFlashes coming={coming} />}
-      {adds && <HeadingAction>{newTerm("small")}</HeadingAction>}
       <section
         aria-label="Terms"
         className="overflow-hidden rounded-md border border-border-default"

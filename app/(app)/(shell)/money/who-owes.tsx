@@ -268,12 +268,12 @@ export function WhoOwes({
             </PopoverContent>
           </Popover>
           {/* A line of its own on phones. */}
-          <div className="flex items-center gap-2 max-md:basis-full md:contents">
+          <div className="flex flex-wrap items-center gap-2 max-md:basis-full md:contents">
             <Select
               aria-label="Show"
               value={show}
               onChange={(v) => setShow(v as Show)}
-              className="w-38 max-md:flex-1"
+              className="w-38 max-md:min-w-38 max-md:flex-1"
               options={[
                 { value: "owe", closed: "Owe", label: `Owe (${counts.owe})` },
                 {
