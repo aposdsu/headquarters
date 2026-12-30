@@ -46,6 +46,7 @@ type Calendars =
 export function GoogleCalendarSettings({
   connection,
   calendars,
+  addsEvents,
   adding,
   addable,
   offer,
@@ -53,7 +54,10 @@ export function GoogleCalendarSettings({
 }: {
   connection: { email: string; connectedOn: string } | null;
   calendars: Calendars;
-  /** Null while HQ doesn't add events: no "Events you sign up for" box. */
+  /** Whether the app adds events to members' calendars at all. While it
+   * doesn't, nothing here may say it does. */
+  addsEvents: boolean;
+  /** Null while it doesn't: no "Events you sign up for" box. */
   adding: AddingSettings | null;
   /** The Google calendars the member owns, which copies can go to. */
   addable: { id: string; name: string }[];
@@ -80,7 +84,7 @@ export function GoogleCalendarSettings({
       )}
       {cameBack === "taken" && (
         <Flash variant="danger">
-          That Google account is connected to another HQ account. Choose a
+          That Google account is connected to another account. Choose a
           different one.
         </Flash>
       )}
@@ -102,12 +106,13 @@ export function GoogleCalendarSettings({
         <Connected
           connection={connection}
           calendars={calendars}
+          addsEvents={addsEvents}
           adding={adding}
           addable={addable}
           offer={offer}
         />
       ) : (
-        <NotConnected />
+        <NotConnected addsEvents={addsEvents} />
       )}
     </div>
   );
@@ -126,7 +131,7 @@ function ConnectButton({
 }
 
 /** Empty state inside a box: icon, title, one sentence and one button. */
-function NotConnected() {
+function NotConnected({ addsEvents }: { addsEvents: boolean }) {
   return (
     <section className="flex flex-col items-center gap-2 rounded-md border border-border-default bg-canvas p-8 text-center">
       <Calendar aria-hidden className="size-6 text-fg-muted" />
@@ -134,9 +139,9 @@ function NotConnected() {
         Google Calendar isn&apos;t connected
       </h3>
       <p className="max-w-[70ch] text-fg-muted">
-        Connect it to see your own events next to the chapter&apos;s and add
-        events you sign up for to your calendar. Officers only ever see how many
-        people are free, never who or why.
+        Connect it to see your own events next to the chapter&apos;s
+        {addsEvents && " and add events you sign up for to your calendar"}.
+        Officers only ever see how many people are free, never who or why.
       </p>
       <form action={connectGoogleCalendar} className="mt-2">
         <ConnectButton variant="primary" className={wrapsLabel}>
@@ -150,12 +155,14 @@ function NotConnected() {
 function Connected({
   connection,
   calendars,
+  addsEvents,
   adding,
   addable,
   offer,
 }: {
   connection: { email: string; connectedOn: string };
   calendars: Calendars;
+  addsEvents: boolean;
   adding: AddingSettings | null;
   addable: { id: string; name: string }[];
   offer: Offer;
@@ -210,14 +217,14 @@ function Connected({
 
       <div>
         <section
-          aria-labelledby="show-in-hq"
+          aria-labelledby="show-in-app"
           className="overflow-hidden rounded-md border border-border-default bg-canvas"
         >
           <h3
-            id="show-in-hq"
+            id="show-in-app"
             className="border-b border-border-default bg-canvas-subtle px-4 py-3 text-base leading-6 font-semibold"
           >
-            Show in HQ
+            Show in the app
           </h3>
           {calendars?.status === "failed" ? (
             <Flash
@@ -255,8 +262,8 @@ function Connected({
           )}
         </section>
         <p className={cn(SMALL, "mt-2 text-fg-muted")}>
-          Hidden calendars don&apos;t show in HQ and don&apos;t count toward
-          your free time.
+          Hidden calendars don&apos;t show in the app and don&apos;t count
+          toward your free time.
         </p>
       </div>
 
@@ -269,7 +276,7 @@ function Connected({
         />
       )}
 
-      <DisconnectButton />
+      <DisconnectButton addsEvents={addsEvents} />
     </>
   );
 }
@@ -369,7 +376,7 @@ function SignedUpEvents({
               />
             </label>
           ) : (
-            // Connected before HQ added events, or adding unticked on
+            // Connected before the app added events, or adding unticked on
             // Google's screen: Google is asked again for just that.
             <div className="flex flex-col items-start gap-3 px-4 py-3">
               <p>
@@ -397,14 +404,14 @@ function SignedUpEvents({
           )}
         </section>
         <p className={cn(SMALL, "mt-2 text-fg-muted")}>
-          Cancelling in HQ takes the event off again.
+          Cancelling in the app takes the event off again.
         </p>
       </div>
     </>
   );
 }
 
-function DisconnectButton() {
+function DisconnectButton({ addsEvents }: { addsEvents: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, startDisconnect] = useTransition();
@@ -429,7 +436,7 @@ function DisconnectButton() {
       </Button>
       <DialogContent
         title="Disconnect Google Calendar?"
-        description="HQ stops reading your calendars and deletes the busy times it kept. Events HQ added to your Google Calendar stay there."
+        description={`The app stops reading your calendars and deletes the busy times it kept.${addsEvents ? " Events it added to your Google Calendar stay there." : ""}`}
         footer={
           <>
             <DialogClose asChild>
