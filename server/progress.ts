@@ -646,7 +646,19 @@ export async function requirementTotals(
         ),
     () => getRequirement(db, where.requirementId, where.termId),
   ]);
-  const attendance = rows.find((r) => r.attendance)?.attendance;
+  // Each member's counts leave out the events they were excused from, so the
+  // term's own are the largest.
+  const attendance = rows
+    .flatMap((r) => (r.attendance ? [r.attendance] : []))
+    .reduce<Attendance | undefined>(
+      (most, a) =>
+        !most ||
+        a.total > most.total ||
+        (a.total === most.total && a.done > most.done)
+          ? a
+          : most,
+      undefined,
+    );
   return {
     members: rows.length,
     behind: rows.filter((r) => isBehind(r.status)).length,

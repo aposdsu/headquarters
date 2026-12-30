@@ -1,5 +1,5 @@
 import { Pencil } from "lucide-react";
-import { type ComponentProps, Suspense } from "react";
+import { type ComponentProps, type ReactNode, Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { buttonClass } from "@/components/ui/button";
@@ -34,6 +34,8 @@ import { loadAdjustable, loadAdjustments } from "./adjustments";
 import { AddCredit, CreditTab } from "./credit";
 import { StartDayNote } from "../start-day-note";
 import { ProgressTable } from "./progress";
+import { RequirementTotalsBox, TotalsBoxLoading } from "./totals-box";
+import { TotalsGrid } from "../../money/totals";
 import { RequirementTabs, type TabValue } from "./tabs";
 
 // One requirement: its header and three tabs: Progress (everyone's progress
@@ -192,7 +194,7 @@ export default async function RequirementPage({ params, searchParams }: Props) {
           <Suspense>
             <StartDayNote termId={term.id} className="mt-4" />
           </Suspense>
-          <Suspense fallback={<ProgressLoading />}>
+          <Suspense fallback={<ProgressLoading title={term.name} />}>
             <ProgressPanel
               requirement={{ id: r.id, name: r.name, kind: r.kind }}
               progress={progress}
@@ -203,16 +205,25 @@ export default async function RequirementPage({ params, searchParams }: Props) {
           </Suspense>
         </div>
       ) : tab === "credit" ? (
-        <CreditTab
-          requirement={requirement}
-          credits={credits.map(({ createdAt, ...c }) => ({
-            ...c,
-            date: formatChapterTime(createdAt, timeZone, "MMM d"),
-          }))}
-          blocked={r.blockHandCredit}
-          canDelete={canAdd}
-          meId={access.memberId}
-        />
+        <Suspense fallback={<CreditLoading title={term.name} />}>
+          <CreditPanel
+            requirement={{ id: r.id, kind: r.kind }}
+            progress={progress}
+            term={{ id: term.id, name: term.name }}
+            canDownload={can(access, "download-csvs")}
+          >
+            <CreditTab
+              requirement={requirement}
+              credits={credits.map(({ createdAt, ...c }) => ({
+                ...c,
+                date: formatChapterTime(createdAt, timeZone, "MMM d"),
+              }))}
+              blocked={r.blockHandCredit}
+              canDelete={canAdd}
+              meId={access.memberId}
+            />
+          </CreditPanel>
+        </Suspense>
       ) : (
         <RequiredAmounts
           requirement={r}
@@ -277,16 +288,60 @@ async function ProgressPanel({
   );
 }
 
-/** The Progress tab while it loads: the table's header row and 5 skeleton rows. */
-function ProgressLoading() {
+/** The Progress tab while it loads: the table's header row and 5 skeleton rows, and the totals box's shape. */
+function ProgressLoading({ title }: { title: string }) {
   return (
-    <div
-      aria-busy
-      className="mt-4 overflow-hidden rounded-md border border-border-default bg-canvas"
+    <TotalsGrid hidden={false} boxes={<TotalsBoxLoading title={title} />}>
+      <div
+        aria-busy
+        className="mt-4 overflow-hidden rounded-md border border-border-default bg-canvas lg:mt-0"
+      >
+        <div className="h-9 border-b border-border-default bg-canvas-subtle" />
+        <SkeletonRows widths={[60, 45, 70, 50, 65]} />
+      </div>
+    </TotalsGrid>
+  );
+}
+
+/** The Credit tab with the requirement's totals beside it. */
+async function CreditPanel({
+  requirement,
+  progress,
+  term,
+  canDownload,
+  children,
+}: {
+  requirement: { id: string; kind: Requirement["kind"] };
+  progress: Promise<ProgressTableData>;
+  term: { id: string; name: string };
+  canDownload: boolean;
+  children: ReactNode;
+}) {
+  const { totals } = await progress;
+  return (
+    <TotalsGrid
+      hidden={false}
+      boxes={
+        <RequirementTotalsBox
+          requirement={requirement}
+          termId={term.id}
+          termName={term.name}
+          totals={totals}
+          canDownload={canDownload}
+        />
+      }
     >
-      <div className="h-9 border-b border-border-default bg-canvas-subtle" />
-      <SkeletonRows widths={[60, 45, 70, 50, 65]} />
-    </div>
+      {children}
+    </TotalsGrid>
+  );
+}
+
+/** The Credit tab while the totals load. */
+function CreditLoading({ title }: { title: string }) {
+  return (
+    <TotalsGrid hidden={false} boxes={<TotalsBoxLoading title={title} />}>
+      <div aria-busy className="mt-4 lg:mt-0" />
+    </TotalsGrid>
   );
 }
 

@@ -9,7 +9,6 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { DownloadCsvButton } from "@/components/download-csv-button";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
@@ -22,17 +21,17 @@ import { cn } from "@/lib/utils";
 import type { ProgressMember } from "@/server/progress-table";
 import type { RequirementTotals } from "@/server/progress";
 import type { Kind } from "@/server/requirements";
-import { TotalsBox, TotalsGrid } from "../../money/totals";
+import { TotalsGrid } from "../../money/totals";
 import { TablePanel } from "../../members/manage/table-panel";
-import { downloadProgress } from "../actions";
+import { RequirementTotalsBox } from "./totals-box";
 import { amountFigure } from "../figures";
 import { neededWords, ProgressLabel } from "../progress-rows";
 
 // The Progress tab: everyone's progress on one requirement this term, for
 // officers. Search and two filters (pace, account type) narrow it; Member,
-// Progress and Status sort it, starting on least done first.
+// and Progress sort it, starting on least done first.
 
-type SortId = "member" | "progress" | "status";
+type SortId = "member" | "progress";
 const PACES: { value: Pace | "all"; label: string }[] = [
   { value: "all", label: "Everyone" },
   { value: "behind", label: "Behind" },
@@ -97,11 +96,7 @@ export function ProgressTable({
     )
     .sort((a, b) => {
       const by =
-        sort.id === "member"
-          ? a.name.localeCompare(b.name)
-          : sort.id === "status"
-            ? a.accountType.localeCompare(b.accountType)
-            : done(a) - done(b);
+        sort.id === "member" ? a.name.localeCompare(b.name) : done(a) - done(b);
       return sort.up ? by : -by;
     });
 
@@ -179,54 +174,15 @@ export function ProgressTable({
     </th>
   );
 
-  const behindRow = totals.cantMeet
-    ? `${totals.behind}, ${totals.cantMeet} can't meet`
-    : String(totals.behind);
   const box = (
-    <TotalsBox
-      id="requirement-totals"
-      title={termName}
-      rows={[
-        { name: "Members", figure: String(totals.members) },
-        {
-          name: "Behind",
-          figure: behindRow,
-          danger: totals.behind > 0,
-        },
-        { name: "On pace", figure: String(totals.onPace) },
-        { name: "Met", figure: String(totals.met) },
-        totals.eventsSoFar
-          ? {
-              name: "Events so far",
-              figure:
-                totals.eventsSoFar.total === 0
-                  ? "None yet"
-                  : `${totals.eventsSoFar.done} of ${totals.eventsSoFar.total}`,
-            }
-          : {
-              name: "Credit this week",
-              figure: amountFigure(r.kind, totals.creditThisWeek),
-            },
-      ]}
-    >
-      {canDownload && (
-        <div className="border-t border-border-muted p-4">
-          <DownloadCsvButton
-            label="Download CSV"
-            className="w-full"
-            download={() =>
-              downloadProgress({
-                requirementId: r.id,
-                termId,
-                search,
-                pace,
-                accountTypeId: type || undefined,
-              })
-            }
-          />
-        </div>
-      )}
-    </TotalsBox>
+    <RequirementTotalsBox
+      requirement={r}
+      termId={termId}
+      termName={termName}
+      totals={totals}
+      canDownload={canDownload}
+      filters={{ search, pace, accountTypeId: type }}
+    />
   );
 
   return (
@@ -352,7 +308,6 @@ export function ProgressTable({
                     "Member",
                     "sticky left-0 z-10 bg-canvas-subtle px-4",
                   )}
-                  {header("status", "Status", "max-lg:hidden")}
                   {header("progress", "Progress")}
                   {plain("Pace", "md:hidden")}
                   {plain("Required")}
@@ -383,7 +338,7 @@ export function ProgressTable({
                           )}
                           <span
                             className={cn(
-                              "block text-fg-muted max-md:hidden lg:hidden",
+                              "block text-fg-muted max-md:hidden",
                               TYPE.small,
                             )}
                           >
@@ -392,13 +347,10 @@ export function ProgressTable({
                         </span>
                       </span>
                     </td>
-                    <td className="px-3 py-2 whitespace-nowrap max-lg:hidden lg:px-4">
-                      {m.accountType}
-                    </td>
                     <td className="px-3 py-2 whitespace-nowrap lg:px-4">
                       <span className="flex items-center gap-2">
-                        {m.target !== null && (
-                          <span className="h-2 w-24 overflow-hidden rounded-full bg-progress-track max-lg:hidden">
+                        {m.target !== null && !m.attendance && (
+                          <span className="h-2 w-16 overflow-hidden rounded-full bg-progress-track max-lg:hidden">
                             <span
                               className={cn(
                                 "block h-full rounded-full",
