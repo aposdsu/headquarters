@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { dayLimitOf, RefusalFlash } from "@/components/refusal";
@@ -33,6 +34,7 @@ export function EmailDialog({
   onClose: () => void;
   onShowInvitation: (invitationId: string) => void;
 }) {
+  const router = useRouter();
   const [email, setEmail] = useState(current);
   const [error, setError] = useState<string>();
   const [dayLimit, setDayLimit] = useState<string | null>(null);
@@ -69,7 +71,10 @@ export function EmailDialog({
         setError(result.fieldErrors.email?.[0] ?? "Check the email address.");
         setOwner(result.owner);
       } else if (result.error === "not-found") {
-        toast.error("This invitation was removed.");
+        toast.info("This invitation was removed.");
+        router.refresh();
+        onClose();
+        return;
       } else {
         throw new Error(result.error);
       }
