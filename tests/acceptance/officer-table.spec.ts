@@ -1804,6 +1804,32 @@ async function holding(t: string, memberId: string) {
   return { names, ids: made.map((p) => p.id) };
 }
 
+/**
+ * The words drawn after anything showing in a cell, as a count of hidden values
+ * is. CSS draws them, so the cell's text doesn't hold what its name leaves out.
+ */
+const badgesShown = (at: Locator) =>
+  at.evaluate((cell) => {
+    const edges = cell.getBoundingClientRect();
+    return [...cell.querySelectorAll("*")].flatMap((el) => {
+      const box = el.getBoundingClientRect();
+      const seen =
+        el.checkVisibility({
+          opacityProperty: true,
+          visibilityProperty: true,
+        }) &&
+        box.width > 0 &&
+        box.left >= edges.left - 1 &&
+        box.right <= edges.right + 1;
+      if (!seen) return [];
+      const content = getComputedStyle(el, "::after").content;
+      const from = content.match(/^attr\((.+)\)$/);
+      return from
+        ? [el.getAttribute(from[1]) ?? ""]
+        : [content.replace(/^"(.*)"$/, "$1")];
+    });
+  });
+
 test("Confirm selecting a cell that's cut short shows the whole value, every position included, which Ctrl+C copies and Escape closes", async ({
   context,
   page,
@@ -1835,7 +1861,7 @@ test("Confirm selecting a cell that's cut short shows the whole value, every pos
   for (const position of held.names) {
     await expect(several).toHaveAccessibleName(new RegExp(position));
   }
-  await expect(several).toContainText("+2");
+  await expect.poll(() => badgesShown(several)).toContain("+2");
   await click(several);
   for (const position of held.names) {
     await expect

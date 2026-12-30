@@ -1093,20 +1093,19 @@ test("Confirm moving along the text editor's toolbar with the arrow keys on a ph
 });
 
 /**
- * Scrolls the table sideways until the cell is cut off at `side`, the window's
- * right edge or the column of names, with 48px of it showing. Answers where the
- * middle of that part is and how far the table has been scrolled.
+ * Scrolls the table sideways until the cell is cut off at `side`, the column of
+ * each row's "…" or the column of names, both of which stay put over the table,
+ * with 48px of it showing. Answers where the middle of that part is and how far
+ * the table has been scrolled.
  */
 const cutFieldAt = (field: Locator, side: "right" | "left") =>
   field.evaluate((el, side) => {
     el.scrollIntoView({ block: "center" });
     const box = el.closest('[role="grid"]')!.parentElement!;
-    const column = [...el.closest("tr")!.children].find((c) =>
-      c.matches('th, [role="rowheader"]'),
-    )!;
+    const cells = [...el.closest("tr")!.children];
+    const column = cells.find((c) => c.matches('th, [role="rowheader"]'))!;
     const start = column.getBoundingClientRect().right;
-    const end =
-      box.getBoundingClientRect().left + box.clientLeft + box.clientWidth;
+    const end = cells.at(-1)!.getBoundingClientRect().left;
     const now = el.getBoundingClientRect();
     box.scrollLeft +=
       side === "right" ? now.left - (end - 48) : now.right - (start + 48);
