@@ -763,6 +763,9 @@ describe("Who may cancel", () => {
   });
 });
 
+type World = Awaited<ReturnType<typeof world>>;
+type Who = Awaited<ReturnType<World["invite"]>>;
+
 describeOnPostgres("Cancelling at the same moment as something else", () => {
   async function postgres() {
     process.env.APP_SWITCHES = "on";
@@ -849,48 +852,68 @@ describeOnPostgres("Cancelling at the same moment as something else", () => {
     },
   );
 
-  it.each(["resending", "cancelling"])(
-    "Confirm resending and cancelling at once, %s first, leaves no record, working link or email",
-    async (firstUp) => {
-      const { t, w } = await postgres();
-      const who = await w.invite();
-      // Its first email has gone, so resending makes a new link.
-      await w.deliver();
-      const before = w.sent().length;
-      const resend = () =>
+  // Both give someone still waiting a new email, so cancelling beside either
+  // has to end the same way.
+  describe.each([
+    {
+      doing: "resending",
+      run: (w: World, who: Who) =>
         w.actions.resendInvitation(w.db, w.as(w.inviter), {
           invitationId: who.invitationId,
-        });
-      const cancel = () => w.cancel(who.invitationId);
-      const links = await w.tokens();
-
-      const results =
-        firstUp === "resending"
-          ? await together(t, who.memberId, resend, cancel)
-          : await together(t, who.memberId, cancel, resend);
-      const [resent, cancelled] =
-        firstUp === "resending" ? results : [results[1], results[0]];
-
-      expect(cancelled, JSON.stringify(cancelled)).toMatchObject({ ok: true });
-      if (!resent.ok) {
-        expect(resent, JSON.stringify(resent)).toMatchObject({
-          error: "not-found",
-        });
-      }
-      await expectGone(w, who.memberId);
-      for (const token of [...links, ...(await w.tokens())]) {
-        expect(await w.lib.readInvitationLink(w.db, token)).toEqual({
-          state: "expired",
-        });
-      }
-      expect(await w.deliver()).toMatchObject({ failed: 0 });
-      expect(w.sent()).toHaveLength(before);
-      expect(
-        await w.db
-          .select()
-          .from(w.s.members)
-          .where(eq(w.s.members.id, who.memberId)),
-      ).toHaveLength(0);
+        }),
     },
-  );
+    {
+      doing: "changing the email",
+      run: (w: World, who: Who) =>
+        w.actions.changeInvitationEmail(w.db, w.as(w.inviter), {
+          memberId: who.memberId,
+          email: "liam.new@example.test",
+        }),
+    },
+  ])("$doing", ({ doing, run }) => {
+    it.each([doing, "cancelling"])(
+      `Confirm ${doing} and cancelling at once, %s first, leaves no record, working link or email`,
+      async (firstUp) => {
+        const { t, w } = await postgres();
+        const who = await w.invite();
+        // Its first email has gone, so this makes a new link.
+        await w.deliver();
+        const before = w.sent().length;
+        const other = () => run(w, who);
+        const cancel = () => w.cancel(who.invitationId);
+        const links = await w.tokens();
+
+        const results =
+          firstUp === doing
+            ? await together(t, who.memberId, other, cancel)
+            : await together(t, who.memberId, cancel, other);
+        const [answered, cancelled] =
+          firstUp === doing ? results : [results[1], results[0]];
+
+        expect(cancelled, JSON.stringify(cancelled)).toMatchObject({
+          ok: true,
+        });
+        // Nothing threw, and the one that found nothing says so.
+        if (!answered.ok) {
+          expect(answered, JSON.stringify(answered)).toMatchObject({
+            error: "not-found",
+          });
+        }
+        await expectGone(w, who.memberId);
+        for (const token of [...links, ...(await w.tokens())]) {
+          expect(await w.lib.readInvitationLink(w.db, token)).toEqual({
+            state: "expired",
+          });
+        }
+        expect(await w.deliver()).toMatchObject({ failed: 0 });
+        expect(w.sent()).toHaveLength(before);
+        expect(
+          await w.db
+            .select()
+            .from(w.s.members)
+            .where(eq(w.s.members.id, who.memberId)),
+        ).toHaveLength(0);
+      },
+    );
+  });
 });

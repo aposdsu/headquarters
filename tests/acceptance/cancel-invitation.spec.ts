@@ -17,13 +17,14 @@ import { THIS_TERM } from "./roster-helpers";
 import { test } from "./sending-account-helpers";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
-// The other two things the "Cancel invitation?" dialog can say. The officer's
-// whole journey is in cancel-invitation.alone.spec.ts.
+// The other two things the "Cancel invitation?" dialog can say, and a page
+// left open on an invitation someone else has cancelled. The officer's whole
+// journey is in cancel-invitation.alone.spec.ts.
 
 needsDatabase();
 test.use({ everyTestNeedsEmail: true });
 test.beforeEach(async ({ page }) => {
-  test.skip(isPhone(page), "The dialog's words don't change with the width");
+  test.skip(isPhone(page), "Nothing here changes with the width");
 });
 
 test("Confirm cancelling someone imported without an email says the record is deleted with anything imported, and deletes it", async ({
@@ -97,4 +98,45 @@ test("Confirm cancelling someone who has other records says so inside the dialog
   await expect(dialog).toBeHidden();
   await expect(row).toBeVisible();
   expect(await recordsOf(person.memberId)).toEqual(ONE);
+});
+
+test("Confirm sending a new email for an invitation someone else cancelled closes the dialog, says it was removed and drops the row", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Invitee${t}`);
+  const officer = await makeInviter(`Inviter${t}`);
+  const person = await seedInvitation(officer, {
+    lastName: `Gone${t}`,
+    typeId: type.id,
+  });
+  await signIn(context, officer.email);
+  await openInvitations(page);
+  const row = invitationRow(page, person.name);
+  await click(row.getByRole("button", { name: `More for ${person.name}` }));
+  await click(page.getByRole("menuitem", { name: "Change email" }));
+  const dialog = page.getByRole("dialog", {
+    name: `Change the email for ${person.name}`,
+  });
+  await expect(dialog).toBeVisible();
+  // Gone after a reload.
+  await page.evaluate(() => Object.assign(window, { notReloaded: true }));
+
+  // Another officer cancels it, which deletes the record.
+  await getDb().$client.query("delete from members where id = $1", [
+    person.memberId,
+  ]);
+  expect(await recordsOf(person.memberId)).toEqual(NONE);
+  await click(dialog.getByRole("button", { name: "Send invitation" }));
+
+  await expect(dialog).toBeHidden();
+  await expect(
+    page
+      .locator("[data-sonner-toast]")
+      .filter({ hasText: "This invitation was removed." }),
+  ).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await shot(page, testInfo, "change-email-after-cancel");
+  expect(await page.evaluate(() => "notReloaded" in window)).toBe(true);
 });

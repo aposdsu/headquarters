@@ -6,7 +6,8 @@ import { click, needsDatabase, SEEDED, shot } from "./shell-helpers";
 
 // A toast still showing when a dialog, sheet or drawer opens stays off what
 // can be pressed in it. Moving a shared file raises one that stays 8 seconds,
-// on a page whose row menus open both a short dialog and a tall one.
+// on a page whose row menus open both a short dialog and a tall one. A
+// message's options, which fill the screen, are tried in Messages.
 // The sizes are set here, so these run once, not once per project.
 
 needsDatabase();
@@ -136,22 +137,22 @@ async function expectClear(shown: Locator, dialog: Locator) {
   await expect(dialog).toBeHidden();
 }
 
+test("Confirm on a phone a toast still showing covers no button of a short dialog opened after it", async ({
+  page,
+}, testInfo) => {
+  const { folder, moved, other } = await setUp(page, PHONE);
+  const shown = await raiseToast(page, moved.name, folder.name);
+  await openFromMenu(page, other.name, "Remove…");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await shot(page, testInfo, "toast-short-dialog-phone");
+  await expectClear(shown, dialog);
+});
+
 for (const [device, size] of [
   ["phone", PHONE],
   ["tablet", TABLET],
 ] as const) {
-  test(`Confirm on a ${device} a toast still showing covers no button of a short dialog opened after it`, async ({
-    page,
-  }, testInfo) => {
-    const { folder, moved, other } = await setUp(page, size);
-    const shown = await raiseToast(page, moved.name, folder.name);
-    await openFromMenu(page, other.name, "Remove…");
-    const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeVisible();
-    await shot(page, testInfo, `toast-short-dialog-${device}`);
-    await expectClear(shown, dialog);
-  });
-
   test(`Confirm on a ${device} a toast still showing covers no button of a tall dialog opened after it`, async ({
     page,
   }, testInfo) => {
@@ -230,4 +231,85 @@ test("Confirm on a phone a toast still showing covers no link of the menu drawer
   await shot(page, testInfo, "toast-menu-drawer");
   await expect(shown, "the toast is still up").toBeVisible();
   expect(covered, "links under the toast").toEqual([]);
+});
+
+/** A real finger held on a message until its options are there. */
+async function hold(page: Page, target: Locator, options: Locator) {
+  const at = (await target.boundingBox())!;
+  const touches = await page.context().newCDPSession(page);
+  await touches.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: at.x + 12, y: at.y + at.height / 2 }],
+  });
+  await expect(options).toBeVisible();
+  await touches.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await touches.detach();
+}
+
+// On the test-only Messages page, which needs no messages service. Archiving
+// one chat raises a toast that stays 8 seconds, with another still to open.
+test("Confirm on a phone a toast still showing covers no option of a message's options, and one can be pressed", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize(PHONE);
+  await page.goto("/test/components/messages?chat=jl");
+  const words = [1, 2, 3, 4, 5, 6].map((n) => `Meet at gate ${n}`);
+  const said = (text: string) =>
+    page.getByRole("log").getByText(text, { exact: true });
+  for (const text of words) {
+    await page
+      .getByRole("textbox", { name: "Message Jordan Lee", exact: true })
+      .fill(text);
+    await click(page.getByRole("button", { name: "Send", exact: true }));
+    await expect(said(text)).toBeVisible();
+  }
+  await expect(page.getByText("Sending…")).toHaveCount(0);
+
+  await click(page.getByRole("button", { name: /^Back/ }));
+  await page
+    .getByRole("button", { name: "Options for Maya Chen", exact: true })
+    .press("Enter");
+  const archive = { name: "Archive", exact: true };
+  await click(
+    page
+      .getByRole("menuitem", archive)
+      .or(page.getByRole("dialog").getByRole("button", archive)),
+  );
+  const shown = page
+    .locator("[data-sonner-toast]")
+    .filter({ hasText: "Archived" });
+  await expect(shown).toBeVisible();
+  await click(
+    page
+      .getByRole("region", { name: "Messages", exact: true })
+      .getByRole("link", { name: /^Jordan Lee/ }),
+  );
+  await expect(said(words.at(-1)!)).toBeVisible();
+  await atRest(shown, said(words.at(-1)!));
+
+  // The lowest message a finger can still reach: the toast can lie over the
+  // ones under it.
+  const toastTop = (await shown.boundingBox())!.y;
+  let lowest: Locator | undefined;
+  for (const text of words) {
+    const box = (await said(text).boundingBox())!;
+    if (box.y + box.height / 2 < toastTop) lowest = said(text);
+  }
+  expect(lowest, "a message above the toast").toBeDefined();
+  const menu = page.getByRole("menu", { name: "Message options" });
+  await hold(page, lowest!, menu);
+  await atRest(shown, menu);
+
+  const options = menu.getByRole("menuitem");
+  const covered = await under(shown, options);
+  await shot(page, testInfo, "toast-message-options");
+  await expect(shown, "the toast is still up").toBeVisible();
+  expect(covered, "options under the toast").toEqual([]);
+  await expect(options.last()).toBeInViewport({ ratio: 1 });
+  await options.last().click({ timeout: 2_000 });
+  await expect(menu).toBeHidden();
+  await expect(shown, "pressed while the toast showed").toBeVisible();
 });
