@@ -168,186 +168,195 @@ const totalsBox = (page: Page) =>
 const header = (page: Page, name: string) =>
   MAIN(page).getByRole("columnheader", { name, exact: true });
 
-test("Confirm an officer opening a requirement sees each member who owes it with progress, the required amount and the Behind mark, and a summary", async ({
-  context,
-  page,
-}, testInfo) => {
-  const reason = `Family emergency ${tag()}`;
-  const s = await setUp([
-    { minutes: 60 }, // 1h of 100h: behind
-    { minutes: 6000 }, // all of it: met
-    { minutes: 120, override: { amount: 60, reason } }, // 2h of an adjusted 1h: met
-    { minutes: 0, type: "none" }, // owes nothing
-  ]);
-  const [behind, met, adjusted, nobody] = s.members as [
-    Person,
-    Person,
-    Person,
-    Person,
-  ];
-  await signIn(context, SEEDED.exec);
-  await openProgress(page, s.id);
+// Both: the totals box sits beside the table on desktop and above it on a phone.
+test(
+  "Confirm an officer opening a requirement sees each member who owes it with progress, the required amount and the Behind mark, and a summary",
+  { tag: "@both" },
+  async ({ context, page }, testInfo) => {
+    const reason = `Family emergency ${tag()}`;
+    const s = await setUp([
+      { minutes: 60 }, // 1h of 100h: behind
+      { minutes: 6000 }, // all of it: met
+      { minutes: 120, override: { amount: 60, reason } }, // 2h of an adjusted 1h: met
+      { minutes: 0, type: "none" }, // owes nothing
+    ]);
+    const [behind, met, adjusted, nobody] = s.members as [
+      Person,
+      Person,
+      Person,
+      Person,
+    ];
+    await signIn(context, SEEDED.exec);
+    await openProgress(page, s.id);
 
-  await expect(page.getByRole("tab", { name: /^Progress/ })).toContainText("3");
-  const totals = totalsBox(page);
-  await expect(totals).toContainText(/Members\s*3/);
-  await expect(totals).toContainText(/Behind\s*1/);
-  await expect(totals).toContainText(/On pace\s*0/);
-  await expect(totals).toContainText(/Met\s*2/);
-  await expect(rowOf(page, nobody)).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: /^Progress/ })).toContainText(
+      "3",
+    );
+    const totals = totalsBox(page);
+    await expect(totals).toContainText(/Members\s*3/);
+    await expect(totals).toContainText(/Behind\s*1/);
+    await expect(totals).toContainText(/On pace\s*0/);
+    await expect(totals).toContainText(/Met\s*2/);
+    await expect(rowOf(page, nobody)).toHaveCount(0);
 
-  const first = rowOf(page, behind);
-  await expect(
-    first.getByRole("link", { name: behind.lastName }),
-  ).toBeVisible();
-  await expect(first).toContainText("1h");
-  await expect(first).toContainText("100h");
-  await expect(first).toContainText("Behind");
-  await expect(first).not.toContainText("Adjusted");
+    const first = rowOf(page, behind);
+    await expect(
+      first.getByRole("link", { name: behind.lastName }),
+    ).toBeVisible();
+    await expect(first).toContainText("1h");
+    await expect(first).toContainText("100h");
+    await expect(first).toContainText("Behind");
+    await expect(first).not.toContainText("Adjusted");
 
-  await expect(rowOf(page, met)).toContainText("100h");
-  await expect(rowOf(page, met)).toContainText("Met");
-  await expect(rowOf(page, met)).not.toContainText("Behind");
+    await expect(rowOf(page, met)).toContainText("100h");
+    await expect(rowOf(page, met)).toContainText("Met");
+    await expect(rowOf(page, met)).not.toContainText("Behind");
 
-  await expect(rowOf(page, adjusted)).toContainText("Adjusted");
-  await expect(rowOf(page, adjusted)).toContainText("2h");
-  // The reason for an adjustment is never on this screen.
-  await expect(page.getByText(reason)).toHaveCount(0);
-  await shot(page, testInfo, "requirement-progress-table");
-});
+    await expect(rowOf(page, adjusted)).toContainText("Adjusted");
+    await expect(rowOf(page, adjusted)).toContainText("2h");
+    // The reason for an adjustment is never on this screen.
+    await expect(page.getByText(reason)).toHaveCount(0);
+    await shot(page, testInfo, "requirement-progress-table");
+  },
+);
 
-test("Confirm the table starts on least done first and sorts the other way by Progress", async ({
-  context,
-  page,
-}) => {
-  const s = await setUp([{ minutes: 6000 }, { minutes: 120 }, { minutes: 60 }]);
-  const [done, some, little] = s.members as [Person, Person, Person];
-  await signIn(context, SEEDED.exec);
-  await openProgress(page, s.id);
+test(
+  "Confirm the table starts on least done first and sorts the other way by Progress",
+  { tag: "@desktop" },
+  async ({ context, page }) => {
+    const s = await setUp([
+      { minutes: 6000 },
+      { minutes: 120 },
+      { minutes: 60 },
+    ]);
+    const [done, some, little] = s.members as [Person, Person, Person];
+    await signIn(context, SEEDED.exec);
+    await openProgress(page, s.id);
 
-  expect(await order(page, s.members)).toEqual([2, 1, 0]);
-  await expect(header(page, "Progress")).toHaveAttribute(
-    "aria-sort",
-    "ascending",
-  );
+    expect(await order(page, s.members)).toEqual([2, 1, 0]);
+    await expect(header(page, "Progress")).toHaveAttribute(
+      "aria-sort",
+      "ascending",
+    );
 
-  await click(header(page, "Progress").getByRole("button"));
-  await expect(header(page, "Progress")).toHaveAttribute(
-    "aria-sort",
-    "descending",
-  );
-  expect(await order(page, s.members)).toEqual([0, 1, 2]);
+    await click(header(page, "Progress").getByRole("button"));
+    await expect(header(page, "Progress")).toHaveAttribute(
+      "aria-sort",
+      "descending",
+    );
+    expect(await order(page, s.members)).toEqual([0, 1, 2]);
 
-  await click(header(page, "Member").getByRole("button"));
-  await expect(header(page, "Member")).toHaveAttribute(
-    "aria-sort",
-    /ascending|descending/,
-  );
-  const byName = await order(page, s.members);
-  expect([...byName].sort()).toEqual([0, 1, 2]);
-  expect([done, some, little]).toHaveLength(3);
-});
+    await click(header(page, "Member").getByRole("button"));
+    await expect(header(page, "Member")).toHaveAttribute(
+      "aria-sort",
+      /ascending|descending/,
+    );
+    const byName = await order(page, s.members);
+    expect([...byName].sort()).toEqual([0, 1, 2]);
+    expect([done, some, little]).toHaveLength(3);
+  },
+);
 
-test("Confirm filtering to members who are behind, by account type or by name updates the table, and Clear filters brings everyone back", async ({
-  context,
-  page,
-}, testInfo) => {
-  const s = await setUp([
-    { minutes: 60, type: "a" },
-    { minutes: 6000, type: "a" },
-    { minutes: 120, type: "b" },
-  ]);
-  const [alphaBehind, alphaMet, betaBehind] = s.members as [
-    Person,
-    Person,
-    Person,
-  ];
-  await signIn(context, SEEDED.exec);
-  await openProgress(page, s.id);
+test(
+  "Confirm filtering to members who are behind, by account type or by name updates the table, and Clear filters brings everyone back",
+  { tag: "@desktop" },
+  async ({ context, page }, testInfo) => {
+    const s = await setUp([
+      { minutes: 60, type: "a" },
+      { minutes: 6000, type: "a" },
+      { minutes: 120, type: "b" },
+    ]);
+    const [alphaBehind, alphaMet, betaBehind] = s.members as [
+      Person,
+      Person,
+      Person,
+    ];
+    await signIn(context, SEEDED.exec);
+    await openProgress(page, s.id);
 
-  await filterBy(page, "Pace", "Behind");
-  await expect(rowOf(page, alphaBehind)).toBeVisible();
-  await expect(rowOf(page, betaBehind)).toBeVisible();
-  await expect(rowOf(page, alphaMet)).toHaveCount(0);
-  await shot(page, testInfo, "requirement-progress-behind");
+    await filterBy(page, "Pace", "Behind");
+    await expect(rowOf(page, alphaBehind)).toBeVisible();
+    await expect(rowOf(page, betaBehind)).toBeVisible();
+    await expect(rowOf(page, alphaMet)).toHaveCount(0);
+    await shot(page, testInfo, "requirement-progress-behind");
 
-  await filterBy(page, "Account type", s.typeB.name);
-  await expect(rowOf(page, betaBehind)).toBeVisible();
-  await expect(rowOf(page, alphaBehind)).toHaveCount(0);
+    await filterBy(page, "Account type", s.typeB.name);
+    await expect(rowOf(page, betaBehind)).toBeVisible();
+    await expect(rowOf(page, alphaBehind)).toHaveCount(0);
 
-  await filterBy(page, "Pace", "Met");
-  await expect(MAIN(page).getByText("No results.")).toBeVisible();
-  await click(MAIN(page).getByRole("button", { name: "Clear filters" }));
-  for (const m of s.members) await expect(rowOf(page, m)).toBeVisible();
+    await filterBy(page, "Pace", "Met");
+    await expect(MAIN(page).getByText("No results.")).toBeVisible();
+    await click(MAIN(page).getByRole("button", { name: "Clear filters" }));
+    for (const m of s.members) await expect(rowOf(page, m)).toBeVisible();
 
-  const search = MAIN(page)
-    .getByRole("searchbox", { name: "Search members" })
-    .or(MAIN(page).getByRole("textbox", { name: "Search members" }));
-  await search.fill(alphaMet.lastName);
-  await expect(rowOf(page, alphaMet)).toBeVisible();
-  await expect(rowOf(page, alphaBehind)).toHaveCount(0);
-});
+    const search = MAIN(page)
+      .getByRole("searchbox", { name: "Search members" })
+      .or(MAIN(page).getByRole("textbox", { name: "Search members" }));
+    await search.fill(alphaMet.lastName);
+    await expect(rowOf(page, alphaMet)).toBeVisible();
+    await expect(rowOf(page, alphaBehind)).toHaveCount(0);
+  },
+);
 
-test("Confirm a row opens that member's page for the requirement", async ({
-  context,
-  page,
-}) => {
-  const s = await setUp([{ minutes: 60 }]);
-  const [m] = s.members as [Person];
-  await signIn(context, SEEDED.exec);
-  await openProgress(page, s.id);
-  await clickReady(rowOf(page, m).getByRole("link", { name: m.lastName }));
-  await expect(page).toHaveURL(
-    new RegExp(`/requirements/${s.id}/members/${m.id}$`),
-  );
-});
+test(
+  "Confirm a row opens that member's page for the requirement",
+  { tag: "@desktop" },
+  async ({ context, page }) => {
+    const s = await setUp([{ minutes: 60 }]);
+    const [m] = s.members as [Person];
+    await signIn(context, SEEDED.exec);
+    await openProgress(page, s.id);
+    await clickReady(rowOf(page, m).getByRole("link", { name: m.lastName }));
+    await expect(page).toHaveURL(
+      new RegExp(`/requirements/${s.id}/members/${m.id}$`),
+    );
+  },
+);
 
-test("Confirm a requirement nobody owes says so, with no action", async ({
-  context,
-  page,
-}) => {
-  const s = await setUp([{ minutes: 0, type: "none" }]);
-  await signIn(context, SEEDED.exec);
-  await page.goto(`/requirements/${s.id}`);
-  await expect(
-    MAIN(page).getByText(`No one owes ${s.name} this term.`),
-  ).toBeVisible();
-  await expect(MAIN(page).getByRole("table")).toHaveCount(0);
-});
+test(
+  "Confirm a requirement nobody owes says so, with no action",
+  { tag: "@desktop" },
+  async ({ context, page }) => {
+    const s = await setUp([{ minutes: 0, type: "none" }]);
+    await signIn(context, SEEDED.exec);
+    await page.goto(`/requirements/${s.id}`);
+    await expect(
+      MAIN(page).getByText(`No one owes ${s.name} this term.`),
+    ).toBeVisible();
+    await expect(MAIN(page).getByRole("table")).toHaveCount(0);
+  },
+);
 
-test("Confirm someone who can add credit by hand sees the table, and a member with neither permission gets a real 404", async ({
-  context,
-  page,
-}) => {
-  const s = await setUp([{ minutes: 60 }]);
-  const [m] = s.members as [Person];
-  const clerk = await makeMember({
-    lastName: `Clerk${tag()}`,
-    signIn: true,
-  });
-  await grantOnly(clerk.id, "add-credit-by-hand");
+test(
+  "Confirm someone who can add credit by hand sees the table, and a member with neither permission gets a real 404",
+  { tag: "@desktop" },
+  async ({ context, page }) => {
+    const s = await setUp([{ minutes: 60 }]);
+    const [m] = s.members as [Person];
+    const clerk = await makeMember({
+      lastName: `Clerk${tag()}`,
+      signIn: true,
+    });
+    await grantOnly(clerk.id, "add-credit-by-hand");
 
-  await signIn(context, clerk.email);
-  await openProgress(page, s.id);
-  await expect(rowOf(page, m)).toContainText("Behind");
+    await signIn(context, clerk.email);
+    await openProgress(page, s.id);
+    await expect(rowOf(page, m)).toContainText("Behind");
 
-  await context.clearCookies();
-  await signIn(context, SEEDED.plain);
-  const res = await page.goto(`/requirements/${s.id}`);
-  expect(res?.status()).toBe(404);
-  await expect(MAIN(page).getByRole("table")).toHaveCount(0);
-  await expect(page.getByText(s.name)).toHaveCount(0);
-  await expect(page.getByText(m.lastName)).toHaveCount(0);
-});
+    await context.clearCookies();
+    await signIn(context, SEEDED.plain);
+    const res = await page.goto(`/requirements/${s.id}`);
+    expect(res?.status()).toBe(404);
+    await expect(MAIN(page).getByRole("table")).toHaveCount(0);
+    await expect(page.getByText(s.name)).toHaveCount(0);
+    await expect(page.getByText(m.lastName)).toHaveCount(0);
+  },
+);
 
 test("Confirm each filter chip on a phone is named by its visible text followed by ', remove', the page passes axe with the chips showing, and pressing a chip removes its filter", async ({
   context,
   page,
 }) => {
-  test.skip(
-    !isPhone(page),
-    "Chips show only on phones; wider screens show the filters in the toolbar.",
-  );
   const s = await setUp([
     { minutes: 60, type: "b" },
     { minutes: 6000, type: "b" },
@@ -380,52 +389,55 @@ test("Confirm each filter chip on a phone is named by its visible text followed 
   await expect(rowOf(page, met)).toBeVisible();
 });
 
-test("Confirm the progress table shows hours waiting to be counted under a member's figure, and nothing for hours only signed up for", async ({
-  context,
-  page,
-}, testInfo) => {
-  const s = await setUp([{ minutes: 60 }, { minutes: 60 }]);
-  const [waiting, signedUp] = s.members as [Person, Person];
-  const db = getDb();
-  const made: string[] = [];
-  // Over and not closed for one member; still to come for the other.
-  for (const [member, startsIn] of [
-    [waiting, -3],
-    [signedUp, 24],
-  ] as const) {
-    const startsAt = new Date(Date.now() + startsIn * 3_600_000);
-    const [e] = await db
-      .insert(events)
-      .values({
-        title: `Waiting ${s.t}`,
-        startsAt,
-        endsAt: new Date(startsAt.getTime() + 3_600_000),
-      })
-      .returning({ id: events.id });
-    made.push(e!.id);
-    await db.insert(eventCredits).values({
-      eventId: e!.id,
-      kind: "attending",
-      position: 0,
-      requirementId: s.id,
-      amount: 180,
-    });
-    await db
-      .insert(eventSignUps)
-      .values({ eventId: e!.id, memberId: member.id });
-  }
-  try {
-    await signIn(context, SEEDED.exec);
-    await openProgress(page, s.id);
-    await expect(rowOf(page, waiting).getByText("3h waiting")).toBeVisible();
-    await expect(rowOf(page, signedUp)).toBeVisible();
-    await expect(rowOf(page, signedUp)).not.toContainText(/waiting|signed up/);
-    await shot(page, testInfo, "requirement-progress-waiting");
-  } finally {
-    // Left unclosed, they would stay in other specs' closing queues.
-    for (const id of made) await db.delete(events).where(eq(events.id, id));
-  }
-});
+test(
+  "Confirm the progress table shows hours waiting to be counted under a member's figure, and nothing for hours only signed up for",
+  { tag: "@desktop" },
+  async ({ context, page }, testInfo) => {
+    const s = await setUp([{ minutes: 60 }, { minutes: 60 }]);
+    const [waiting, signedUp] = s.members as [Person, Person];
+    const db = getDb();
+    const made: string[] = [];
+    // Over and not closed for one member; still to come for the other.
+    for (const [member, startsIn] of [
+      [waiting, -3],
+      [signedUp, 24],
+    ] as const) {
+      const startsAt = new Date(Date.now() + startsIn * 3_600_000);
+      const [e] = await db
+        .insert(events)
+        .values({
+          title: `Waiting ${s.t}`,
+          startsAt,
+          endsAt: new Date(startsAt.getTime() + 3_600_000),
+        })
+        .returning({ id: events.id });
+      made.push(e!.id);
+      await db.insert(eventCredits).values({
+        eventId: e!.id,
+        kind: "attending",
+        position: 0,
+        requirementId: s.id,
+        amount: 180,
+      });
+      await db
+        .insert(eventSignUps)
+        .values({ eventId: e!.id, memberId: member.id });
+    }
+    try {
+      await signIn(context, SEEDED.exec);
+      await openProgress(page, s.id);
+      await expect(rowOf(page, waiting).getByText("3h waiting")).toBeVisible();
+      await expect(rowOf(page, signedUp)).toBeVisible();
+      await expect(rowOf(page, signedUp)).not.toContainText(
+        /waiting|signed up/,
+      );
+      await shot(page, testInfo, "requirement-progress-waiting");
+    } finally {
+      // Left unclosed, they would stay in other specs' closing queues.
+      for (const id of made) await db.delete(events).where(eq(events.id, id));
+    }
+  },
+);
 
 /** An officer who can open requirements, with the permissions given. */
 async function officerWith(...permissions: string[]) {
@@ -434,247 +446,256 @@ async function officerWith(...permissions: string[]) {
   return m;
 }
 
-test("Confirm the Progress tab has a totals box headed with the term, counting members, behind, on pace, met and credit added this week", async ({
-  context,
-  page,
-}, testInfo) => {
-  const s = await setUp([{ minutes: 60 }, { minutes: 120 }, { minutes: 6000 }]);
-  const [term] = await getDb()
-    .select({ name: terms.name })
-    .from(terms)
-    .where(eq(terms.id, THIS_TERM));
-  await signIn(context, SEEDED.exec);
-  await openProgress(page, s.id);
-
-  const box = totalsBox(page);
-  await expect(box).toBeVisible();
-  await expect(box.getByRole("heading", { name: term!.name })).toBeVisible();
-  await expect(box).toContainText(/Members\s*3/);
-  await expect(box).toContainText(/Behind\s*2/);
-  await expect(box).toContainText(/On pace\s*0/);
-  await expect(box).toContainText(/Met\s*1/);
-  // 1h + 2h + 100h, all added just now, in the requirement's unit.
-  await expect(box).toContainText(/Credit this week\s*103h/);
-  await expect(box).not.toContainText("Events so far");
-  await expect(box).not.toContainText("can't meet");
-  await shot(page, testInfo, "requirement-progress-totals");
-});
-
-test("Confirm Download CSV in the totals box gives a file named for the requirement and term, holding the members the filters leave, with a Downloaded toast", async ({
-  context,
-  page,
-}, testInfo) => {
-  const s = await setUp([{ minutes: 60 }, { minutes: 6000 }]);
-  const [behind, met] = s.members as [Person, Person];
-  const [term] = await getDb()
-    .select({ name: terms.name })
-    .from(terms)
-    .where(eq(terms.id, THIS_TERM));
-  const viewer = await officerWith("set-requirements", "download-csvs");
-  await signIn(context, viewer.email);
-  await openProgress(page, s.id);
-  await filterBy(page, "Pace", "Behind");
-  await expect(rowOf(page, met)).toHaveCount(0);
-
-  const file = `progress-table-${s.t}-${term!.name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")}.csv`;
-  const [download] = await Promise.all([
-    page.waitForEvent("download"),
-    click(totalsBox(page).getByRole("button", { name: "Download CSV" })),
-  ]);
-  expect(download.suggestedFilename()).toBe(file);
-  await expect(page.getByText(`Downloaded ${file}.`)).toBeVisible();
-  const csv = (await readFile(await download.path(), "utf8")).replace(
-    /^\uFEFF/,
-    "",
-  );
-  expect(csv.split(/\r?\n/)[0]).toBe(
-    "Member,Account type,Progress,Required,Needed by now,Pace",
-  );
-  expect(csv).toContain(behind.lastName);
-  expect(csv).toContain("Behind");
-  expect(csv).not.toContain(met.lastName);
-  await shot(page, testInfo, "requirement-progress-download");
-});
-
-test("Confirm an officer who can open the requirement but not Download CSVs sees the totals with no Download CSV button, not even disabled", async ({
-  context,
-  page,
-}) => {
-  const s = await setUp([{ minutes: 60 }]);
-  const viewer = await officerWith("set-requirements");
-  await signIn(context, viewer.email);
-  await openProgress(page, s.id);
-  await expect(totalsBox(page)).toContainText(/Members\s*1/);
-  await expect(page.getByRole("button", { name: "Download CSV" })).toHaveCount(
-    0,
-  );
-  await expect(page.getByText("Download CSV")).toHaveCount(0);
-});
-
-test("Confirm the Credit tab shows the same totals box, with Download CSV only for someone allowed to download", async ({
-  context,
-  page,
-}) => {
-  const s = await setUp([{ minutes: 60 }, { minutes: 6000 }]);
-  const viewer = await officerWith("set-requirements", "download-csvs");
-  await signIn(context, viewer.email);
-  await page.goto(`/requirements/${s.id}?tab=credit`);
-  await expect(page.getByRole("tab", { name: /^Credit/ })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
-  const box = totalsBox(page);
-  await expect(box).toBeVisible();
-  await expect(box).toContainText(/Members\s*2/);
-  await expect(box).toContainText(/Behind\s*1/);
-  await expect(box).toContainText(/Met\s*1/);
-  await expect(box.getByRole("button", { name: "Download CSV" })).toBeVisible();
-
-  const plain = await officerWith("set-requirements");
-  await signIn(context, plain.email);
-  await page.goto(`/requirements/${s.id}?tab=credit`);
-  await expect(totalsBox(page)).toContainText(/Members\s*2/);
-  await expect(page.getByRole("button", { name: "Download CSV" })).toHaveCount(
-    0,
-  );
-});
-
-test("Confirm Hide totals gives the table the full width with Download CSV in the search row, is kept after a reload, and Show totals brings the box back", async ({
-  context,
-  page,
-}) => {
-  test.skip(isPhone(page), "Phones have no Hide totals button");
-  const s = await setUp([{ minutes: 60 }, { minutes: 6000 }]);
-  const viewer = await officerWith("set-requirements", "download-csvs");
-  await signIn(context, viewer.email);
-  await openProgress(page, s.id);
-
-  const hide = page.getByRole("button", { name: "Hide totals", exact: true });
-  const show = page.getByRole("button", { name: "Show totals", exact: true });
-  const download = page.getByRole("button", {
-    name: "Download CSV",
-    exact: true,
-  });
-  const search = MAIN(page)
-    .getByRole("searchbox", { name: "Search members" })
-    .or(MAIN(page).getByRole("textbox", { name: "Search members" }));
-  const table = MAIN(page).getByRole("table");
-  const choose = (button: Locator) =>
-    Promise.all([
-      page.waitForResponse((r) => r.request().method() === "POST" && r.ok()),
-      click(button),
+// Both: the totals box sits beside the table on desktop and above it on a phone.
+test(
+  "Confirm the Progress tab has a totals box headed with the term, counting members, behind, on pace, met and credit added this week",
+  { tag: "@both" },
+  async ({ context, page }, testInfo) => {
+    const s = await setUp([
+      { minutes: 60 },
+      { minutes: 120 },
+      { minutes: 6000 },
     ]);
+    const [term] = await getDb()
+      .select({ name: terms.name })
+      .from(terms)
+      .where(eq(terms.id, THIS_TERM));
+    await signIn(context, SEEDED.exec);
+    await openProgress(page, s.id);
 
-  await expect(totalsBox(page)).toBeVisible();
-  await expect(show).toHaveCount(0);
-  const before = (await table.boundingBox())!.width;
+    const box = totalsBox(page);
+    await expect(box).toBeVisible();
+    await expect(box.getByRole("heading", { name: term!.name })).toBeVisible();
+    await expect(box).toContainText(/Members\s*3/);
+    await expect(box).toContainText(/Behind\s*2/);
+    await expect(box).toContainText(/On pace\s*0/);
+    await expect(box).toContainText(/Met\s*1/);
+    // 1h + 2h + 100h, all added just now, in the requirement's unit.
+    await expect(box).toContainText(/Credit this week\s*103h/);
+    await expect(box).not.toContainText("Events so far");
+    await expect(box).not.toContainText("can't meet");
+    await shot(page, testInfo, "requirement-progress-totals");
+  },
+);
 
-  await choose(hide);
-  await expect(totalsBox(page)).toBeHidden();
-  await expect(show).toBeVisible();
-  await expect(hide).toHaveCount(0);
-  await expect(download).toHaveCount(1);
-  // Download CSV sits in the same row as the search field.
-  const field = (await search.boundingBox())!;
-  const button = (await download.boundingBox())!;
-  expect(
-    Math.abs(button.y + button.height / 2 - (field.y + field.height / 2)),
-  ).toBeLessThan(field.height);
-  expect((await table.boundingBox())!.width).toBeGreaterThan(before);
+test(
+  "Confirm Download CSV in the totals box gives a file named for the requirement and term, holding the members the filters leave, with a Downloaded toast",
+  { tag: "@desktop" },
+  async ({ context, page }, testInfo) => {
+    const s = await setUp([{ minutes: 60 }, { minutes: 6000 }]);
+    const [behind, met] = s.members as [Person, Person];
+    const [term] = await getDb()
+      .select({ name: terms.name })
+      .from(terms)
+      .where(eq(terms.id, THIS_TERM));
+    const viewer = await officerWith("set-requirements", "download-csvs");
+    await signIn(context, viewer.email);
+    await openProgress(page, s.id);
+    await filterBy(page, "Pace", "Behind");
+    await expect(rowOf(page, met)).toHaveCount(0);
 
-  await page.reload();
-  await expect(show).toBeVisible();
-  await expect(totalsBox(page)).toBeHidden();
-  await expect(download).toHaveCount(1);
+    const file = `progress-table-${s.t}-${term!.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")}.csv`;
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      click(totalsBox(page).getByRole("button", { name: "Download CSV" })),
+    ]);
+    expect(download.suggestedFilename()).toBe(file);
+    await expect(page.getByText(`Downloaded ${file}.`)).toBeVisible();
+    const csv = (await readFile(await download.path(), "utf8")).replace(
+      /^\uFEFF/,
+      "",
+    );
+    expect(csv.split(/\r?\n/)[0]).toBe(
+      "Member,Account type,Progress,Required,Needed by now,Pace",
+    );
+    expect(csv).toContain(behind.lastName);
+    expect(csv).toContain("Behind");
+    expect(csv).not.toContain(met.lastName);
+    await shot(page, testInfo, "requirement-progress-download");
+  },
+);
 
-  await choose(show);
-  await expect(totalsBox(page)).toBeVisible();
-  await expect(hide).toBeVisible();
-  await expect(
-    totalsBox(page).getByRole("button", { name: "Download CSV" }),
-  ).toBeVisible();
-});
+test(
+  "Confirm an officer who can open the requirement but not Download CSVs sees the totals with no Download CSV button, not even disabled",
+  { tag: "@desktop" },
+  async ({ context, page }) => {
+    const s = await setUp([{ minutes: 60 }]);
+    const viewer = await officerWith("set-requirements");
+    await signIn(context, viewer.email);
+    await openProgress(page, s.id);
+    await expect(totalsBox(page)).toContainText(/Members\s*1/);
+    await expect(
+      page.getByRole("button", { name: "Download CSV" }),
+    ).toHaveCount(0);
+    await expect(page.getByText("Download CSV")).toHaveCount(0);
+  },
+);
 
-const isDesktop = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1280;
+test(
+  "Confirm the Credit tab shows the same totals box, with Download CSV only for someone allowed to download",
+  { tag: "@desktop" },
+  async ({ context, page }) => {
+    const s = await setUp([{ minutes: 60 }, { minutes: 6000 }]);
+    const viewer = await officerWith("set-requirements", "download-csvs");
+    await signIn(context, viewer.email);
+    await page.goto(`/requirements/${s.id}?tab=credit`);
+    await expect(page.getByRole("tab", { name: /^Credit/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    const box = totalsBox(page);
+    await expect(box).toBeVisible();
+    await expect(box).toContainText(/Members\s*2/);
+    await expect(box).toContainText(/Behind\s*1/);
+    await expect(box).toContainText(/Met\s*1/);
+    await expect(
+      box.getByRole("button", { name: "Download CSV" }),
+    ).toBeVisible();
 
-test("Confirm at desktop the Progress table has no Status column while the totals show, with the account type under the member's name, and a Status column once the totals are hidden", async ({
-  context,
-  page,
-}) => {
-  test.skip(!isDesktop(page), "Only desktop changes its columns");
-  const s = await setUp([{ minutes: 60 }]);
-  const [member] = s.members as [Person];
-  const viewer = await officerWith("set-requirements");
-  await signIn(context, viewer.email);
-  await openProgress(page, s.id);
+    const plain = await officerWith("set-requirements");
+    await signIn(context, plain.email);
+    await page.goto(`/requirements/${s.id}?tab=credit`);
+    await expect(totalsBox(page)).toContainText(/Members\s*2/);
+    await expect(
+      page.getByRole("button", { name: "Download CSV" }),
+    ).toHaveCount(0);
+  },
+);
 
-  await expect(totalsBox(page)).toBeVisible();
-  await expect(header(page, "Status")).toHaveCount(0);
-  await expect(header(page, "Pace")).toBeVisible();
-  await expect(rowOf(page, member).getByRole("cell").first()).toContainText(
-    s.typeA.name,
-  );
+test(
+  "Confirm Hide totals gives the table the full width with Download CSV in the search row, is kept after a reload, and Show totals brings the box back",
+  { tag: "@desktop" },
+  async ({ context, page }) => {
+    const s = await setUp([{ minutes: 60 }, { minutes: 6000 }]);
+    const viewer = await officerWith("set-requirements", "download-csvs");
+    await signIn(context, viewer.email);
+    await openProgress(page, s.id);
 
-  await Promise.all([
-    page.waitForResponse((r) => r.request().method() === "POST" && r.ok()),
-    click(page.getByRole("button", { name: "Hide totals", exact: true })),
-  ]);
-  await expect(totalsBox(page)).toBeHidden();
-  await expect(header(page, "Status")).toBeVisible();
-  await expect(header(page, "Pace")).toBeVisible();
-  await expect(rowOf(page, member)).toContainText(s.typeA.name);
-});
+    const hide = page.getByRole("button", { name: "Hide totals", exact: true });
+    const show = page.getByRole("button", { name: "Show totals", exact: true });
+    const download = page.getByRole("button", {
+      name: "Download CSV",
+      exact: true,
+    });
+    const search = MAIN(page)
+      .getByRole("searchbox", { name: "Search members" })
+      .or(MAIN(page).getByRole("textbox", { name: "Search members" }));
+    const table = MAIN(page).getByRole("table");
+    const choose = (button: Locator) =>
+      Promise.all([
+        page.waitForResponse((r) => r.request().method() === "POST" && r.ok()),
+        click(button),
+      ]);
 
-test("Confirm at desktop a hand credit's part and note sit under From while the totals show, with no Part or Note columns, and the columns return once the totals are hidden", async ({
-  context,
-  page,
-}) => {
-  test.skip(!isDesktop(page), "Only desktop changes its columns");
-  const s = await setUp([]);
-  const student = await makeMember({ lastName: `Stu${s.t}` });
-  const officer = await officerWith("set-requirements", "add-credit-by-hand");
-  const part = `Campus ${s.t}`;
-  const note = `Tutoring at Hoover ${s.t}`;
-  const [partRow] = await getDb()
-    .insert(requirementParts)
-    .values({ requirementId: s.id, name: part, position: 0 })
-    .returning({ id: requirementParts.id });
-  await getDb().insert(credits).values({
-    requirementId: s.id,
-    termId: THIS_TERM,
-    memberId: student.id,
-    amount: 120,
-    addedByMemberId: officer.id,
-    partId: partRow!.id,
-    note,
-  });
-  await signIn(context, officer.email);
-  await page.goto(`/requirements/${s.id}?tab=credit`);
-  await expect(page.getByRole("tab", { name: /^Credit/ })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+    await expect(totalsBox(page)).toBeVisible();
+    await expect(show).toHaveCount(0);
+    const before = (await table.boundingBox())!.width;
 
-  const credit = rowOf(page, student);
-  await expect(totalsBox(page)).toBeVisible();
-  await expect(header(page, "From")).toBeVisible();
-  await expect(header(page, "Part")).toHaveCount(0);
-  await expect(header(page, "Note")).toHaveCount(0);
-  const from = credit
-    .getByRole("cell")
-    .filter({ hasText: `Added by ${officer.lastName}` });
-  await expect(from).toContainText(part);
-  await expect(from).toContainText(note);
+    await choose(hide);
+    await expect(totalsBox(page)).toBeHidden();
+    await expect(show).toBeVisible();
+    await expect(hide).toHaveCount(0);
+    await expect(download).toHaveCount(1);
+    // Download CSV sits in the same row as the search field.
+    const field = (await search.boundingBox())!;
+    const button = (await download.boundingBox())!;
+    expect(
+      Math.abs(button.y + button.height / 2 - (field.y + field.height / 2)),
+    ).toBeLessThan(field.height);
+    expect((await table.boundingBox())!.width).toBeGreaterThan(before);
 
-  await Promise.all([
-    page.waitForResponse((r) => r.request().method() === "POST" && r.ok()),
-    click(page.getByRole("button", { name: "Hide totals", exact: true })),
-  ]);
-  await expect(totalsBox(page)).toBeHidden();
-  await expect(header(page, "Part")).toBeVisible();
-  await expect(header(page, "Note")).toBeVisible();
-  await expect(credit).toContainText(part);
-  await expect(credit).toContainText(note);
-});
+    await page.reload();
+    await expect(show).toBeVisible();
+    await expect(totalsBox(page)).toBeHidden();
+    await expect(download).toHaveCount(1);
+
+    await choose(show);
+    await expect(totalsBox(page)).toBeVisible();
+    await expect(hide).toBeVisible();
+    await expect(
+      totalsBox(page).getByRole("button", { name: "Download CSV" }),
+    ).toBeVisible();
+  },
+);
+
+test(
+  "Confirm at desktop the Progress table has no Status column while the totals show, with the account type under the member's name, and a Status column once the totals are hidden",
+  { tag: "@desktop" },
+  async ({ context, page }) => {
+    const s = await setUp([{ minutes: 60 }]);
+    const [member] = s.members as [Person];
+    const viewer = await officerWith("set-requirements");
+    await signIn(context, viewer.email);
+    await openProgress(page, s.id);
+
+    await expect(totalsBox(page)).toBeVisible();
+    await expect(header(page, "Status")).toHaveCount(0);
+    await expect(header(page, "Pace")).toBeVisible();
+    await expect(rowOf(page, member).getByRole("cell").first()).toContainText(
+      s.typeA.name,
+    );
+
+    await Promise.all([
+      page.waitForResponse((r) => r.request().method() === "POST" && r.ok()),
+      click(page.getByRole("button", { name: "Hide totals", exact: true })),
+    ]);
+    await expect(totalsBox(page)).toBeHidden();
+    await expect(header(page, "Status")).toBeVisible();
+    await expect(header(page, "Pace")).toBeVisible();
+    await expect(rowOf(page, member)).toContainText(s.typeA.name);
+  },
+);
+
+test(
+  "Confirm at desktop a hand credit's part and note sit under From while the totals show, with no Part or Note columns, and the columns return once the totals are hidden",
+  { tag: "@desktop" },
+  async ({ context, page }) => {
+    const s = await setUp([]);
+    const student = await makeMember({ lastName: `Stu${s.t}` });
+    const officer = await officerWith("set-requirements", "add-credit-by-hand");
+    const part = `Campus ${s.t}`;
+    const note = `Tutoring at Hoover ${s.t}`;
+    const [partRow] = await getDb()
+      .insert(requirementParts)
+      .values({ requirementId: s.id, name: part, position: 0 })
+      .returning({ id: requirementParts.id });
+    await getDb().insert(credits).values({
+      requirementId: s.id,
+      termId: THIS_TERM,
+      memberId: student.id,
+      amount: 120,
+      addedByMemberId: officer.id,
+      partId: partRow!.id,
+      note,
+    });
+    await signIn(context, officer.email);
+    await page.goto(`/requirements/${s.id}?tab=credit`);
+    await expect(page.getByRole("tab", { name: /^Credit/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+
+    const credit = rowOf(page, student);
+    await expect(totalsBox(page)).toBeVisible();
+    await expect(header(page, "From")).toBeVisible();
+    await expect(header(page, "Part")).toHaveCount(0);
+    await expect(header(page, "Note")).toHaveCount(0);
+    const from = credit
+      .getByRole("cell")
+      .filter({ hasText: `Added by ${officer.lastName}` });
+    await expect(from).toContainText(part);
+    await expect(from).toContainText(note);
+
+    await Promise.all([
+      page.waitForResponse((r) => r.request().method() === "POST" && r.ok()),
+      click(page.getByRole("button", { name: "Hide totals", exact: true })),
+    ]);
+    await expect(totalsBox(page)).toBeHidden();
+    await expect(header(page, "Part")).toBeVisible();
+    await expect(header(page, "Note")).toBeVisible();
+    await expect(credit).toContainText(part);
+    await expect(credit).toContainText(note);
+  },
+);
