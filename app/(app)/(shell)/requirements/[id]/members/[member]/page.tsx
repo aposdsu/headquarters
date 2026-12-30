@@ -14,6 +14,7 @@ import { currentTerm, getRequirement, listTerms } from "@/server/requirements";
 import { Page } from "../../../../../_shell/page-frame";
 import { Box } from "../../../../groups/parts";
 import { amountFigure, capFigure } from "../../../figures";
+import { NeedsJavaScript } from "../../../needs-javascript";
 import { ProgressRows } from "../../../progress-rows";
 import { AdjustButton } from "../../adjust";
 import { loadAdjustable, loadAdjustments } from "../../adjustments";
@@ -114,6 +115,7 @@ export default async function MemberRequirementPage({
         )
       }
     >
+      <NeedsJavaScript />
       <p className={cn("-mt-2 mb-4 text-fg-muted", TYPE.small)}>
         <Link
           href={`/requirements/${r.id}?tab=required-amounts${termQuery}`}

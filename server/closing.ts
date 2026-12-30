@@ -1059,7 +1059,17 @@ export async function closedOutcome(
       .select({ linkId: events.linkId })
       .from(events)
       .where(eq(events.id, event.id));
-    if (linkId || !listed.length) return { label, line: null };
+    const toCome = linkId
+      ? await db.$count(
+          events,
+          and(
+            eq(events.linkId, linkId),
+            isNull(events.cancelledAt),
+            isNull(events.closeApprovedAt),
+          ),
+        )
+      : 0;
+    if (toCome || !listed.length) return { label, line: null };
   }
   return {
     label,
