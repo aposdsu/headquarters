@@ -6,7 +6,13 @@ import {
   test,
 } from "./system-page-helpers";
 import { isPhone, needsDatabase } from "./shell-helpers";
-import { main } from "./stored-files-helpers";
+import {
+  main,
+  seedEvent,
+  seedEventFile,
+  tag,
+  tidy,
+} from "./stored-files-helpers";
 
 // Rows per page is kept for each person on the server, so it survives signing
 // in again and a different computer. The audit log's own test is in
@@ -19,6 +25,9 @@ test("Confirm the Rows per page chosen on Stored files is still chosen after sig
   page,
 }) => {
   test.skip(isPhone(page), "Phones show more instead of paging.");
+  const t = tag();
+  const eventId = await seedEvent(`Prefs ${t}`);
+  await seedEventFile(t, eventId, `Doc ${t}.pdf`, { object: false });
   const admin = await makeSystemAdmin();
   const other = await browser.newContext({ viewport: page.viewportSize() });
   try {
@@ -38,5 +47,6 @@ test("Confirm the Rows per page chosen on Stored files is still chosen after sig
   } finally {
     await other.close();
     await removeSystemAdminRow(admin.id);
+    await tidy(t);
   }
 });
