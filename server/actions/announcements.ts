@@ -785,7 +785,9 @@ export const pinAnnouncement = defineAction({
     if (!row.postedAt) throw new NotFound("That announcement");
     if (input.pinned && !row.pinned) {
       // One at a time, so two officers pinning together can't pass the limit.
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('announcement-pins'))`);
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext('announcement-pins'))`,
+      );
       const access = await loadAccess(tx, actor.memberId);
       // Only those the officer can see on Manage announcements count, so a
       // refusal never hints at an executive-board one they can't.
