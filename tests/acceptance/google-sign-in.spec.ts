@@ -11,8 +11,8 @@ import {
   PASSWORD,
   button,
   click,
-  connectDialog,
   connectGoogle,
+  connectRecords,
   expectHome,
   expectSignInScreen,
   googleBox,
@@ -37,9 +37,9 @@ import { needsDatabase, shot } from "./shell-helpers";
 // Assumed markup:
 // - Settings > Account has a box (a region) named "Sign in with Google", below
 //   "Email and password". Not connected: the text "Not connected" and a button
-//   "Continue with Google", which opens a dialog "Connect Google sign-in" with a
-//   "Password" field and buttons "Continue" and "Cancel". Connected: the Google address, the text "Connected
-//   Mon, Mar 15" (weekday, month, day) and a button "Disconnect…" whose
+//   "Continue with Google", which goes straight to Google's screen, showing
+//   "Connecting…" until it opens. Connected: the Google address, the text
+//   "Connected Mon, Mar 15" (weekday, month, day) and a button "Disconnect…" whose
 //   confirmation is a dialog named "Disconnect Google sign-in?" with buttons
 //   "Disconnect" and "Cancel". Connected with no password: no Disconnect
 //   button, and a "Set a password" link to the Change password page.
@@ -71,7 +71,7 @@ const IN_APP =
 const MAY_NOT_WORK = "Google may not work inside this app.";
 const top = async (l: Locator) => (await l.boundingBox())!.y;
 
-test("Confirm a signed-in member connects Google from Settings, Account, and the account shows it connected", async ({
+test("Confirm Continue with Google opens Google's screen with no dialog or password, and connecting shows on the account, emails the member and is in the audit log", async ({
   page,
   context,
 }, info) => {
@@ -111,54 +111,65 @@ test("Confirm a signed-in member connects Google from Settings, Account, and the
 
   // Kept by Better Auth, and still there after a reload.
   expect(await googleRows(m.userId)).toHaveLength(1);
+  expect(await connectRecords(m)).toEqual({
+    audit: ["Connected Google sign-in"],
+    emails: 1,
+  });
   await page.reload();
   await expect(box.getByText(m.address)).toBeVisible();
 });
 
-test("Confirm connecting asks for the password first: left empty or wrong it says so and stays, and the right one goes on to Google", async ({
+test("Confirm Try again after Google failed opens Google's screen again with no password asked for", async ({
   page,
   context,
 }, info) => {
-  const m = await makeMember({ password: true });
-  await signIn(context, m.email);
-  await page.goto(ACCOUNT);
-  await click(button(googleBox(page), "Continue with Google"));
-  const dialog = connectDialog(page);
-  await expect(dialog).toContainText(
-    "Enter your password, then choose your Google account.",
-  );
-  const password = dialog.getByLabel("Password", { exact: true });
-  const go = dialog.getByRole("button", { name: "Continue", exact: true });
-  await click(go);
-  await expect(dialog.getByText("Enter your password.")).toBeVisible();
-  await password.fill("not-the-password");
-  await click(go);
-  await expect(dialog.getByText("That's not your password.")).toBeVisible();
-  await expect(password).toHaveValue("");
-  await shot(page, info, "connect-google-wrong-password");
-  await expect(page).toHaveURL(new RegExp(`${ACCOUNT}$`));
-
-  await password.fill(PASSWORD);
-  await click(go);
-  await throughGoogle(page, m.address);
-  await expect(page.getByText("Connected.", { exact: true })).toBeVisible();
-  expect(await googleRows(m.userId)).toHaveLength(1);
-});
-
-test("Confirm Try again after Google failed opens the same password dialog", async ({
-  page,
-  context,
-}) => {
   const m = await makeMember({ password: true });
   await signIn(context, m.email);
   await page.goto(`${ACCOUNT}?error=unable_to_link_account`);
   await expect(
     page.getByText("Couldn't connect to Google. Try again."),
   ).toBeVisible();
+  await shot(page, info, "google-try-again");
   await click(page.getByRole("button", { name: "Try again" }));
-  await expect(
-    connectDialog(page).getByLabel("Password", { exact: true }),
-  ).toBeVisible();
+  await throughGoogle(page, m.address);
+  await expect(page.getByText("Connected.", { exact: true })).toBeVisible();
+  expect(await googleRows(m.userId)).toHaveLength(1);
+});
+
+test.describe("when connecting can't start", () => {
+  // The press is held back and dropped at the network, which a service worker
+  // would hide.
+  test.use({ serviceWorkers: "block" });
+
+  test("Confirm Continue with Google shows Connecting…, and with the connection lost says to check it and can be pressed again", async ({
+    page,
+    context,
+  }, info) => {
+    const m = await makeMember({ password: true });
+    await signIn(context, m.email);
+    await page.goto(ACCOUNT);
+    let drop = () => {};
+    const dropped = new Promise<void>((resolve) => (drop = resolve));
+    await page.route(`**${ACCOUNT}`, async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      await dropped;
+      await route.abort();
+    });
+
+    const box = googleBox(page);
+    await startConnecting(page);
+    await expect(button(box, "Connecting…")).toBeVisible();
+    drop();
+
+    await expect(
+      page.getByText(
+        "Couldn't connect Google sign-in. Check your connection and try again.",
+      ),
+    ).toBeVisible();
+    await shot(page, info, "google-connect-offline");
+    await expect(button(box, "Continue with Google")).toBeEnabled();
+    expect(await googleRows(m.userId)).toHaveLength(0);
+  });
 });
 
 test("Confirm HQ asks Google only for openid, email and profile", async ({
@@ -219,6 +230,7 @@ test("Confirm connecting a Google account with a different address connects noth
   await expect(googleBox(page).getByText("Not connected")).toBeVisible();
   await shot(page, info, "google-different-address");
   expect(await googleRows(m.userId)).toHaveLength(0);
+  expect(await connectRecords(m)).toEqual({ audit: [], emails: 0 });
   // Nothing was made for the other address either.
   expect(await recordsFor(other)).toEqual({ accounts: 0, members: 0 });
 });
