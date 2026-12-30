@@ -11,6 +11,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { BreadcrumbPath } from "@/components/ui/breadcrumb-path";
+import { ByWidth } from "@/components/ui/by-width";
 import { Button } from "@/components/ui/button";
 import { IconSegmentedControl } from "@/components/ui/segmented-control";
 import { TYPE } from "@/components/ui/type";
@@ -285,10 +286,11 @@ export function FilesList({
   // ---- what's on this page of the list ----
   const lastPage = Math.max(1, Math.ceil(total / address.size));
   const page = Math.min(address.page, lastPage);
-  const visible = desktop
-    ? rows.slice((page - 1) * address.size, page * address.size)
-    : rows.slice(0, address.show);
-  const hidden = total - visible.length;
+  const rowsFor = (wide: boolean) =>
+    wide
+      ? rows.slice((page - 1) * address.size, page * address.size)
+      : rows.slice(0, address.show);
+  const visible = rowsFor(desktop);
 
   // "Show more" moves focus to the first row it adds.
   const list = useRef<HTMLDivElement>(null);
@@ -325,19 +327,19 @@ export function FilesList({
     );
   }
 
-  const viewProps: ViewProps = {
+  const viewPropsFor = (wide: boolean): ViewProps => ({
     items: [
       // Folders come before every file, so they're on the first page only.
-      ...(desktop && page > 1 ? [] : folders).map((f) => ({
+      ...(wide && page > 1 ? [] : folders).map((f) => ({
         type: "folder" as const,
         ...f,
       })),
-      ...visible.map((f) => ({ type: "file" as const, ...f })),
+      ...rowsFor(wide).map((f) => ({ type: "file" as const, ...f })),
     ],
     folderHref: (slug: string) =>
       addressHref(pageOf(base, slug), { sort: asked.sort, dir: asked.dir }),
     saysFolder: searching,
-    drag: manage && desktop ? drag : null,
+    drag: manage && wide ? drag : null,
     path,
     // Opening a file keeps the search as typed, even before its pause is over.
     address: { ...asked, q: typed },
@@ -349,7 +351,7 @@ export function FilesList({
       takeTyped();
     },
     onAction: act,
-  };
+  });
   const searchBox = (
     <form
       role="search"
@@ -387,38 +389,46 @@ export function FilesList({
       <div className="flex flex-wrap items-center gap-2">
         {searchBox}
         <div className="flex max-w-full flex-wrap items-center gap-2">
-          {desktop ? (
-            <>
-              <DesktopFilters
-                address={asked}
-                adders={adders}
-                onChange={reshape}
-              />
-              <SortMenu address={asked} iconOnly={false} onSort={sortTo} />
-            </>
-          ) : (
-            <>
-              <SortMenu address={asked} iconOnly={!tablet} onSort={sortTo} />
-              {tablet ? (
-                <FilterPopover
-                  address={asked}
-                  adders={adders}
-                  onChange={reshape}
-                  onClear={clearFilters}
-                />
+          <ByWidth desktop={desktop}>
+            {(wide) =>
+              wide ? (
+                <>
+                  <DesktopFilters
+                    address={asked}
+                    adders={adders}
+                    onChange={reshape}
+                  />
+                  <SortMenu address={asked} iconOnly={false} onSort={sortTo} />
+                </>
               ) : (
-                <FilterSheet
-                  address={asked}
-                  adders={adders}
-                  total={total}
-                  open={panel}
-                  onOpen={setPanel}
-                  onChange={reshape}
-                  onClear={clearFilters}
-                />
-              )}
-            </>
-          )}
+                <>
+                  <SortMenu
+                    address={asked}
+                    iconOnly={!tablet}
+                    onSort={sortTo}
+                  />
+                  {tablet ? (
+                    <FilterPopover
+                      address={asked}
+                      adders={adders}
+                      onChange={reshape}
+                      onClear={clearFilters}
+                    />
+                  ) : (
+                    <FilterSheet
+                      address={asked}
+                      adders={adders}
+                      total={total}
+                      open={panel}
+                      onOpen={setPanel}
+                      onChange={reshape}
+                      onClear={clearFilters}
+                    />
+                  )}
+                </>
+              )
+            }
+          </ByWidth>
         </div>
       </div>
       <Chips
@@ -446,15 +456,19 @@ export function FilesList({
               </span>
             </h2>
           </div>
-          <Items
-            {...viewProps}
-            items={starred}
-            saysFolder
-            everyoneFirst
-            view={address.view}
-            desktop={desktop}
-            onSort={null}
-          />
+          <ByWidth desktop={desktop}>
+            {(wide) => (
+              <Items
+                {...viewPropsFor(wide)}
+                items={starred}
+                saysFolder
+                everyoneFirst
+                view={address.view}
+                desktop={wide}
+                onSort={null}
+              />
+            )}
+          </ByWidth>
         </section>
       )}
 
@@ -505,57 +519,71 @@ export function FilesList({
               </Button>
             </div>
           ) : (
-            <Items
-              {...viewProps}
-              view={address.view}
-              desktop={desktop}
-              onSort={sortTo}
-            />
+            <ByWidth desktop={desktop}>
+              {(wide) => (
+                <Items
+                  {...viewPropsFor(wide)}
+                  view={address.view}
+                  desktop={wide}
+                  onSort={sortTo}
+                />
+              )}
+            </ByWidth>
           )}
         </section>
 
-        {total > 0 &&
-          (desktop
-            ? total > PAGE_SIZES[0] && (
-                <Pagination
-                  all={false}
-                  size={String(address.size) as PageSize}
-                  onSize={(size) =>
-                    go({ size: parseAddress({ size }).size, page: 1 })
-                  }
-                  from={(page - 1) * address.size + 1}
-                  to={Math.min(page * address.size, total)}
-                  total={total}
-                  onPrevious={
-                    page > 1 ? () => go({ page: page - 1 }) : undefined
-                  }
-                  onNext={
-                    page < lastPage ? () => go({ page: page + 1 }) : undefined
-                  }
-                />
-              )
-            : total > PHONE_STEP && (
-                <div className="mt-4 flex flex-col items-center gap-2">
-                  {hidden > 0 && (
-                    <>
-                      <p
-                        className={cn("text-fg-muted tabular-nums", TYPE.small)}
-                      >
-                        {visible.length} of {total}
+        {total > 0 && (
+          <ByWidth desktop={desktop}>
+            {(wide) =>
+              wide
+                ? total > PAGE_SIZES[0] && (
+                    <Pagination
+                      all={false}
+                      size={String(address.size) as PageSize}
+                      onSize={(size) =>
+                        go({ size: parseAddress({ size }).size, page: 1 })
+                      }
+                      from={(page - 1) * address.size + 1}
+                      to={Math.min(page * address.size, total)}
+                      total={total}
+                      onPrevious={
+                        page > 1 ? () => go({ page: page - 1 }) : undefined
+                      }
+                      onNext={
+                        page < lastPage
+                          ? () => go({ page: page + 1 })
+                          : undefined
+                      }
+                    />
+                  )
+                : total > PHONE_STEP && (
+                    <div className="mt-4 flex flex-col items-center gap-2">
+                      {total > rowsFor(false).length && (
+                        <>
+                          <p
+                            className={cn(
+                              "text-fg-muted tabular-nums",
+                              TYPE.small,
+                            )}
+                          >
+                            {rowsFor(false).length} of {total}
+                          </p>
+                          <Button
+                            onClick={showMore}
+                            aria-label={`Show more files, ${rowsFor(false).length} of ${total} shown`}
+                          >
+                            Show more
+                          </Button>
+                        </>
+                      )}
+                      <p aria-live="polite" className="sr-only">
+                        Showing {rowsFor(false).length} of {total}.
                       </p>
-                      <Button
-                        onClick={showMore}
-                        aria-label={`Show more files, ${visible.length} of ${total} shown`}
-                      >
-                        Show more
-                      </Button>
-                    </>
-                  )}
-                  <p aria-live="polite" className="sr-only">
-                    Showing {visible.length} of {total}.
-                  </p>
-                </div>
-              ))}
+                    </div>
+                  )
+            }
+          </ByWidth>
+        )}
       </div>
 
       {shown && (
