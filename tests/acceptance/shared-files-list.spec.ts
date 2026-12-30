@@ -19,6 +19,7 @@ import {
   clearFilters,
   dayWord,
   entries,
+  expectListDrawnAtOnce,
   expectNoBrokenPicture,
   expectPicture,
   fileInAddress,
@@ -731,6 +732,14 @@ test("Confirm a PDF kept elsewhere shows the kind's icon until the work queued w
 
   await expect(kindIcon(tile("Corrupt"), "file")).toBeVisible();
   await expectNoBrokenPicture(tile("Corrupt"));
+});
+
+// ---- before the page's scripts run ---------------------------------------------------
+
+test("Confirm Shared files is drawn for the screen's width before the page's scripts run, and running them changes neither what the list says nor its height", async ({
+  context,
+}) => {
+  await expectListDrawnAtOnce(context, "/files");
 });
 
 // ---- long lists --------------------------------------------------------------------------
