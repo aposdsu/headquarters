@@ -15,6 +15,7 @@ import {
 } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { test, expect, checkAccessibility } from "../support/test";
+import { clickReady } from "./events-calendar-helpers";
 import { grantOnly } from "./invitations-helpers";
 import { THIS_TERM, makeAccountType, makeMember, tag } from "./roster-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
@@ -33,7 +34,8 @@ import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 // What the tests expect on screen (from the design):
 // - the tab "Progress" with a counter of members who owe it ("Progress 3"),
 //   selected by default;
-// - a summary line over the table: "3 members · 1 behind · 2 met";
+// - a "Totals" box beside the table with Members, Behind, On pace and Met rows
+//   (a small "N of M members" line shows only while a search or filter is on);
 // - a "Search members" field and two selects, "Pace" (Everyone, Behind, On
 //   pace, Met, Can't meet) and "Account type" (the design's second select is
 //   misspelled "Statusype"; it sits beside Pace and filters by account type,
@@ -157,6 +159,9 @@ async function filterBy(
   if (isPhone(page)) await page.keyboard.press("Escape");
 }
 
+const totalsBox = (page: Page) =>
+  page.getByRole("complementary", { name: "Totals" });
+
 const header = (page: Page, name: string) =>
   MAIN(page).getByRole("columnheader", { name, exact: true });
 
@@ -181,9 +186,11 @@ test("Confirm an officer opening a requirement sees each member who owes it with
   await openProgress(page, s.id);
 
   await expect(page.getByRole("tab", { name: /^Progress/ })).toContainText("3");
-  await expect(
-    MAIN(page).getByText(/3 members.*1 behind.*2 met/),
-  ).toBeVisible();
+  const totals = totalsBox(page);
+  await expect(totals).toContainText(/Members\s*3/);
+  await expect(totals).toContainText(/Behind\s*1/);
+  await expect(totals).toContainText(/On pace\s*0/);
+  await expect(totals).toContainText(/Met\s*2/);
   await expect(rowOf(page, nobody)).toHaveCount(0);
 
   const first = rowOf(page, behind);
@@ -286,7 +293,7 @@ test("Confirm a row opens that member's page for the requirement", async ({
   const [m] = s.members as [Person];
   await signIn(context, SEEDED.exec);
   await openProgress(page, s.id);
-  await click(rowOf(page, m).getByRole("link", { name: m.lastName }));
+  await clickReady(rowOf(page, m).getByRole("link", { name: m.lastName }));
   await expect(page).toHaveURL(
     new RegExp(`/requirements/${s.id}/members/${m.id}$`),
   );
@@ -423,9 +430,6 @@ async function officerWith(...permissions: string[]) {
   for (const permission of permissions) await grantOnly(m.id, permission);
   return m;
 }
-
-const totalsBox = (page: Page) =>
-  page.getByRole("complementary", { name: "Totals" });
 
 test("Confirm the Progress tab has a totals box headed with the term, counting members, behind, on pace, met and credit added this week", async ({
   context,
