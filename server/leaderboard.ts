@@ -17,7 +17,7 @@ import { loadMemberNames } from "./members/name.ts";
 import { classStart } from "./members/pnm-class.ts";
 import { loadDetails } from "./members/roster.ts";
 import { listRequirements, type Requirement } from "./requirements.ts";
-import { allIn } from "./in-turn.ts";
+import { allIn, mapIn } from "./in-turn.ts";
 import { loadAudience } from "./tasks.ts";
 
 // A requirement's leaderboard for one term: every member of the chapter that
@@ -150,30 +150,29 @@ export async function leaderboardTasks(
     .select({ id: tasks.id, title: tasks.title, dueOn: tasks.dueOn })
     .from(tasks)
     .where(and(eq(tasks.termId, termId), inArray(tasks.how, ["tick", "form"])));
-  const [{ timeZone }, done] = await Promise.all([
-    getChapterSettings(db),
-    rows.length
-      ? db
-          .select()
-          .from(taskCompletions)
-          .where(
-            inArray(
-              taskCompletions.taskId,
-              rows.map((r) => r.id),
-            ),
-          )
-      : [],
+  const [{ timeZone }, done] = await allIn(db, [
+    async () => getChapterSettings(db),
+    async () =>
+      rows.length
+        ? db
+            .select()
+            .from(taskCompletions)
+            .where(
+              inArray(
+                taskCompletions.taskId,
+                rows.map((r) => r.id),
+              ),
+            )
+        : [],
   ]);
-  const found = await Promise.all(
-    rows.map(async (task) => {
-      const ids = await reachedMembers(
-        db,
-        await loadAudience(db, task.id),
-        termId,
-      );
-      return { task, ids };
-    }),
-  );
+  const found = await mapIn(db, rows, async (task) => {
+    const ids = await reachedMembers(
+      db,
+      await loadAudience(db, task.id),
+      termId,
+    );
+    return { task, ids };
+  });
   const people = await loadPeople(db, [
     ...new Set(found.flatMap((f) => f.ids)),
   ]);
