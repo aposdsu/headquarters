@@ -424,7 +424,7 @@ export async function deploy(
   const { address, why } = await answers(env, copy, tries, pauseMs);
   if (why !== null) {
     throw new Stop(
-      `The new version of ${worker} is online at ${address} and doesn't work: ${why}${copy.env === "" ? " Going back is one run of this workflow: Actions > messages > Run workflow > go-back." : " The live copy wasn't touched."}`,
+      `The new version of ${worker} is online at ${address} and doesn't work: ${why}${copy.env === "" ? " Going back is one run of this workflow: Actions > messages > Run workflow, with Use workflow from: main, and go-back." : " The live copy wasn't touched."}`,
     );
   }
   return `${worker} is online at ${address}, version ${after}.`;

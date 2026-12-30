@@ -14,9 +14,9 @@ const PORT = 3109;
 const baseURL = devSite ?? `http://localhost:${PORT}`;
 const ci = Boolean(process.env.CI);
 const SITE = {
-  // What Vercel sets for a build of main that isn't the live site.
+  // What Vercel sets for a build of staging.
   VERCEL_ENV: "preview",
-  VERCEL_GIT_COMMIT_REF: "main",
+  VERCEL_GIT_COMMIT_REF: "staging",
   BETTER_AUTH_SECRET: "check-only-secret-not-used-anywhere-else-01234",
   BETTER_AUTH_URL: baseURL,
 };

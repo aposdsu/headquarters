@@ -2,7 +2,7 @@ This project runs on GitHub; see the `platform-github:platform` skill for how ea
 
 ## Branches and Vercel deployments
 
-Vercel's free plan allows 100 deployments a day across the account, and every push to a branch it deploys makes one. Skipping a build with an Ignored Build Step still counts. So `vercel.json` turns push deployments off for work branches (`feat/`, `fix/`, `chore/`, `refactor/`, `test/`, and the older automatic `claude/` and `ticket/` names) and for branches that change no app code (`design/`, `decisions/`, `docs/`). `main` still deploys to production on every merge, until the dev site is on ("The dev site" below).
+Vercel's free plan allows 100 deployments a day across the account, and every push to a branch it deploys makes one. Skipping a build with an Ignored Build Step still counts. So `vercel.json` turns push deployments off for work branches (`feat/`, `fix/`, `chore/`, `refactor/`, `test/`, and the older automatic `claude/` and `ticket/` names) and for branches that change no app code (`design/`, `decisions/`, `docs/`). `main` deploys to production on every push, before and after the switch to `staging` ("The dev site" below).
 
 Agent branches get previews only on request, from the `preview` workflow (`.github/workflows/preview.yml`). QA runs against a local production build, so most pull requests need none:
 
@@ -20,20 +20,21 @@ The `screenshots` label takes new component pictures and commits them to the pul
 
 ## The dev site
 
-Every version runs on a dev site before members get it (`docs/adr/0022-a-dev-site-before-the-live-site.md`). **It isn't on yet:** `docs/runbooks/turn-on-the-dev-site.md` has the steps. It's on when Vercel's production branch is `live`. From then on:
+A version runs on a dev site before members get it (`docs/adr/0022-a-dev-site-before-the-live-site.md`). **It isn't switched on yet:** `docs/runbooks/turn-on-the-dev-site.md` has the steps. Today changes land on `main`, which is the live site, and `staging`, once it exists, only follows `main` so the dev site can be tried. It's switched on when the repository's default branch is `staging`. From then on:
 
-- **A merge to `main` updates only the dev site.** The workflow `dev site` checks it there, moves the branch `live` to the same commit, and has Vercel build the live site, in about 12 minutes. A merged change is live when that run is green, not when it's merged.
-- **Never push to `live`, delete it or merge into it.** Only the workflow moves it.
+- **A merge to `staging` updates only the dev site.** The workflow `dev site` checks it there, moves `main` to the same commit, and Vercel builds the live site from that, in about 12 minutes. A merged change is live when that run is green, not when it's merged.
+- **Never push to `main` or merge into it.** Only the workflow moves it.
 - **Smoke tests and QA of what landed run on the dev site,** with its made-up people. Add your own people and events for anything you change. Don't change the seven people the check signs in as (`tests/dev-site/check.spec.ts`): their password, email, position or two-step sign-in. That would stop the next version from going live.
 - **A failed check** opens the issue "A version didn't reach the live site". It comes before other work, because nothing goes live until it's fixed. If it was a passing problem, run the failed jobs again. When Vercel's build failed, redeploy it in Vercel first: until it's ready, Vercel still says it failed.
-- **Run the workflow `messages` only when `live` is at the same commit as `main`.** It puts the messages service online from `main`, for the live app too.
+- **The messages service:** a merge to `staging` updates the previews' copy. The live copy follows when the version moves to `main`. To run `messages` by hand after the switch, choose **Use workflow from: main**, or pass `--ref main`.
 - **A change that breaks the check fails CI first,** in the screenshots job.
 
 ## Stacks and merging
 
 Conflicts are fixed while the work is being written, never right before it lands. Work that touches the same files as other open work is stacked on it, and the whole stack lands together.
 
-- **Before starting**, list the files the work will change and compare them with every open pull request (`gh pr list --state open`, then `gh pr diff <n> --name-only`). If one overlaps, or the work needs its changes, branch from the top of that pull request's stack now. Don't wait for it to merge. The new pull request's base stays `main`, because the merge queue only takes pull requests based on `main`, and its body starts "Builds on #P (review against `origin/<P's branch>`)". Work that shares no files with any open pull request branches from `main`.
+- **Where work lands.** Changes land on the repository's default branch: `main` today, and `staging` from the switch ("The dev site" above). Below, "the default branch" means that one, and branches start from it and pull requests target it.
+- **Before starting**, list the files the work will change and compare them with every open pull request (`gh pr list --state open`, then `gh pr diff <n> --name-only`). If one overlaps, or the work needs its changes, branch from the top of that pull request's stack now. Don't wait for it to merge. The new pull request's base stays the default branch, because the merge queue only takes pull requests based on it, and its body starts "Builds on #P (review against `origin/<P's branch>`)". Work that shares no files with any open pull request branches from the default branch.
 - **Migrations don't overlap.** New files in `drizzle/` never count as shared files: each migration is named after the moment it was made, a database applies every migration it hasn't run yet, and `pnpm db:check` fails, in the merge queue too, when two of them change the same part of the schema (`docs/adr/0020-migrations-from-parallel-pull-requests.md`). Migration pull requests aren't stacked, ordered or renumbered, and land in the merge queue together. `server/db/schema.ts` counts like any other file only where two pull requests change the same table.
 - **Keep the stack current.** Whenever a branch lower in the stack changes, merge it into the branch above (`git merge origin/<branch below>`), and so on up to the top, the same day. Fix each conflict in that merge, and run the checks again. Merge `main` in only when GitHub shows a conflict: the merge queue tests every pull request on top of `main` anyway. Never rebase or force-push. Merging keeps every branch's history, so nothing above it breaks.
 - **One line, never a tree.** Stack on the top of a stack, never on a pull request in its middle, so no two open pull requests that change the same files build on the same pull request. Two of them would conflict with each other again at landing.
