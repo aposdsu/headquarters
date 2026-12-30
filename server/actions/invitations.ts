@@ -311,20 +311,25 @@ export const cancelInvitation = defineAction({
     }
     // Whom a system admin invited as an admin isn't one until they accept, so
     // the check on who can change permissions doesn't see them.
+    const access = await loadAccess(tx, actor.memberId);
+    const first = shownFirstName(row);
     if (
       (await givesPermissions(tx, row.id)) &&
-      !can(await loadAccess(tx, actor.memberId), "change-permissions")
+      !can(access, "change-permissions")
     ) {
-      const first = shownFirstName(row);
       throw new InvalidInput(
         "",
-        `Only someone who can change permissions can cancel ${first}'s invitation, because ${first} will be able to change them. Ask an admin to do it.`,
+        `Only someone who can change permissions can cancel ${first}'s invitation, because ${first} will be able to change them.\nAsk an admin to do it.`,
       );
     }
     if (row.accountId || (await hasOtherRecords(tx, row.id))) {
       throw new InvalidInput(
         "",
-        `${name} has other records in the app, so use Remove from chapter instead.`,
+        `${name} has other records in the app. ${
+          can(access, "remove-members")
+            ? "Use Remove from chapter in the Members tab instead."
+            : `Ask an admin to remove ${first} from the chapter.`
+        }`,
       );
     }
     await stopSharingWith(tx, await addressesToStopSharing(tx, row));
@@ -333,6 +338,9 @@ export const cancelInvitation = defineAction({
   },
   audit: (_input, member) => ({
     summary: "Cancelled an invitation",
+    // Their record is gone, though they never had an account to delete.
+    verb: "deleted" as const,
+    change: { field: "Invitation" },
     recordType: "member",
     recordId: member.id,
     recordName: member.name,
