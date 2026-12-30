@@ -14,6 +14,7 @@ import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
+import { useTotalsChoice } from "./totals-choice";
 import { SearchField } from "@/components/ui/search-field";
 import { parseDuration } from "@/lib/duration";
 import { saidKeptFirst } from "@/lib/kept-first";
@@ -336,6 +337,7 @@ function CreditTable({
   meId,
   onDelete,
   oneMember = false,
+  folded = false,
 }: {
   requirement: CreditRequirement;
   credits: ShownCredit[];
@@ -345,8 +347,11 @@ function CreditTable({
   onDelete: (credit: ShownCredit) => void;
   /** Every row is one member's, so none names them. */
   oneMember?: boolean;
+  /** Part and Note sit under From, for a table with less width. */
+  folded?: boolean;
 }) {
   const fig = (n: number) => capFigure(r.kind, n);
+  const wideHidden = folded ? "hidden" : wideOnly;
   // One member's box sits beside their required amount on desktop, so its
   // columns only fit from a wider window.
   const wideOnly = oneMember ? "max-xl:hidden" : "max-lg:hidden";
@@ -389,10 +394,14 @@ function CreditTable({
           {!oneMember && <th className="px-4 py-2 font-semibold">Member</th>}
           <th className="px-4 py-2 text-right font-semibold">Amount</th>
           {r.parts.length > 0 && (
-            <th className="px-4 py-2 font-semibold">Part</th>
+            <th className={cn("px-4 py-2 font-semibold", folded && "hidden")}>
+              Part
+            </th>
           )}
           <th className="px-4 py-2 font-semibold">From</th>
-          <th className="px-4 py-2 font-semibold">Note</th>
+          <th className={cn("px-4 py-2 font-semibold", folded && "hidden")}>
+            Note
+          </th>
           <th className="px-4 py-2 font-semibold">Date</th>
           <th className="w-8">
             <span className="sr-only">Actions</span>
@@ -456,10 +465,17 @@ function CreditTable({
               )}
             </td>
             {r.parts.length > 0 && (
-              <td className={cn("px-4 py-2", wideOnly)}>{c.partName}</td>
+              <td className={cn("px-4 py-2", wideHidden)}>{c.partName}</td>
             )}
-            <td className={cn("px-4 py-2", wideOnly)}>{from(c)}</td>
-            <td className={cn("px-4 py-2", wideOnly)}>{c.note}</td>
+            <td className={cn("px-4 py-2", wideOnly)}>
+              {from(c)}
+              {folded && (c.partName || c.note) && (
+                <span className={cn("block text-fg-muted", TYPE.small)}>
+                  {[c.partName, c.note].filter(Boolean).join(" · ")}
+                </span>
+              )}
+            </td>
+            <td className={cn("px-4 py-2", wideHidden)}>{c.note}</td>
             <td className={cn("px-4 py-2 whitespace-nowrap", wideOnly)}>
               {c.date}
             </td>
@@ -497,6 +513,7 @@ export function CreditTab({
   trailing?: ReactNode;
 }) {
   const [search, setSearch] = useState("");
+  const { hidden: totalsHidden } = useTotalsChoice();
   const [deleting, setDeleting] = useState<ShownCredit | null>(null);
   const needle = search.trim().toLocaleLowerCase();
   const shown = needle
@@ -542,6 +559,7 @@ export function CreditTab({
                   credits={shown}
                   canDelete={canDelete}
                   meId={meId}
+                  folded={!totalsHidden}
                   onDelete={setDeleting}
                 />
               </div>

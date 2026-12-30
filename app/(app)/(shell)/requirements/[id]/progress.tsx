@@ -205,7 +205,7 @@ export function ProgressTable({
         <div className="flex flex-wrap gap-2 max-md:hidden">{selects}</div>
         {totalsHidden && canDownload && (
           <DownloadCsvButton
-            className="md:ml-auto"
+            className="max-md:hidden md:ml-auto"
             download={() =>
               downloadProgress({
                 requirementId: r.id,
@@ -325,6 +325,7 @@ export function ProgressTable({
                     "Member",
                     "sticky left-0 z-10 bg-canvas-subtle px-4",
                   )}
+                  {totalsHidden && plain("Status", "max-lg:hidden")}
                   {header("progress", "Progress")}
                   {plain("Pace", "md:hidden")}
                   {plain("Required")}
@@ -356,6 +357,7 @@ export function ProgressTable({
                           <span
                             className={cn(
                               "block text-fg-muted max-md:hidden",
+                              totalsHidden && "lg:hidden",
                               TYPE.small,
                             )}
                           >
@@ -364,10 +366,20 @@ export function ProgressTable({
                         </span>
                       </span>
                     </td>
+                    {totalsHidden && (
+                      <td className="px-3 py-2 whitespace-nowrap max-lg:hidden lg:px-4">
+                        {m.accountType}
+                      </td>
+                    )}
                     <td className="px-3 py-2 whitespace-nowrap lg:px-4">
                       <span className="flex items-center gap-2">
                         {m.target !== null && !m.attendance && (
-                          <span className="h-2 w-16 overflow-hidden rounded-full bg-progress-track max-lg:hidden">
+                          <span
+                            className={cn(
+                              "h-2 overflow-hidden rounded-full bg-progress-track max-lg:hidden",
+                              totalsHidden ? "w-24" : "w-16",
+                            )}
+                          >
                             <span
                               className={cn(
                                 "block h-full rounded-full",
