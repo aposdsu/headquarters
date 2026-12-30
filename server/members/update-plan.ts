@@ -95,7 +95,7 @@ export type Plan = {
 const NAMES = "Names are changed on each member's profile.";
 const FAMILY_TREE = "Changed on the family tree.";
 
-/** Why a column is left out, by its table column. */
+/** Why a column is left out, by its table column or, without one, heading. */
 const LEFT_OUT: Record<string, string> = {
   name: NAMES,
   "full-first-name": NAMES,
@@ -104,17 +104,16 @@ const LEFT_OUT: Record<string, string> = {
   position:
     "Positions aren't member details. Change them in Groups and positions.",
   status: "Changing a status needs the permission to change a member's status.",
+  family: FAMILY_TREE,
+  bigs: FAMILY_TREE,
+  littles: FAMILY_TREE,
 };
-
-/** Columns of the family tree, which the table doesn't hold. */
-const TREE_HEADINGS = ["family", "bigs", "littles"];
 
 function leftOutReason(column: Column | undefined, heading: string): string {
   if (heading === "name") return NAMES;
   if (column) return LEFT_OUT[column.id] ?? "The app keeps these itself.";
-  return TREE_HEADINGS.includes(heading)
-    ? FAMILY_TREE
-    : "Not one of the app's columns.";
+  // A file can have the family tree's columns when the table here doesn't.
+  return LEFT_OUT[heading] ?? "Not one of the app's columns.";
 }
 
 /** "A, B or C". */
@@ -177,6 +176,7 @@ export async function planMemberUpdate(
       // a refusal is reported with the member's name.
       (column?.editable || column?.id === "email") &&
       column.id !== "position" &&
+      column.type !== "names" &&
       !used.some((u) => u.column.id === column.id)
     ) {
       used.push({ at, column });

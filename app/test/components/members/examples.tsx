@@ -12,12 +12,14 @@ import { Cards, Rows } from "@/app/(app)/(shell)/members/directory";
 import { CellEditor } from "@/app/(app)/(shell)/members/manage/cell-editor";
 import { ColumnsPanel } from "@/app/(app)/(shell)/members/manage/columns-panel";
 import { FilterPanel } from "@/app/(app)/(shell)/members/manage/filter-panel";
+import { MembersGrid } from "@/app/(app)/(shell)/members/manage/grid";
 import { TimelineBox } from "@/app/(app)/(shell)/members/timeline-box";
 import type { RosterMember } from "@/server/members/roster";
 import {
   NO_FILTER,
   STARTING_COLUMNS,
   type Column,
+  type TableMember,
 } from "@/server/members/table-view";
 
 // Made-up members for the examples (example.test can't receive mail).
@@ -83,6 +85,31 @@ const COLUMNS = [
   column("two-step", "Two-step sign-in", "choice"),
   column("email-bounces", "Email bounces", "choice"),
 ];
+
+const GRID_COLUMNS = COLUMNS.filter((c) =>
+  ["status", "position", "email"].includes(c.id),
+);
+/** One row as it can be edited, one with a locked email. */
+const GRID_MEMBERS: TableMember[] = ["Ada Finch", "Ben Stone"].map(
+  (name, i) => ({
+    id: `00000000-0000-4000-8000-00000000020${i}`,
+    name,
+    firstName: name.split(" ")[0]!,
+    initials: i ? "BS" : "AF",
+    pronouns: null,
+    photoUrl: null,
+    values: {
+      status: "a",
+      email: `${name.replace(" ", ".").toLowerCase()}@example.test`,
+    },
+    positionIds: i ? [] : ["s", "h"],
+    emailEditable: i === 0,
+    emailLock: i ? "Only the member can edit this." : undefined,
+    bounced: false,
+    bouncedOn: null,
+    lastSignedIn: null,
+  }),
+);
 
 const VIEWS = [
   { value: "list", label: "List", icon: List },
@@ -246,6 +273,7 @@ export function MembersExamples() {
           onChange={setFilter}
           saved={[]}
           onSave={() => {}}
+          offersNoEmail
         />
       </section>
       <section
@@ -271,7 +299,39 @@ export function MembersExamples() {
         </div>
       </section>
       <section data-testid="table-columns" aria-label="Table columns">
-        <ColumnsPanel columns={COLUMNS} chosen={chosen} onChange={setChosen} />
+        <ColumnsPanel
+          columns={COLUMNS}
+          chosen={chosen}
+          onChange={setChosen}
+          onReset={() => setChosen(STARTING_COLUMNS)}
+        />
+      </section>
+      <section data-testid="members-grid" aria-label="Members grid">
+        <MembersGrid
+          columns={GRID_COLUMNS}
+          members={GRID_MEMBERS}
+          offset={0}
+          total={GRID_MEMBERS.length}
+          editing
+          phone={false}
+          desktop
+          sort={{ id: "status", direction: 1 }}
+          onSort={() => {}}
+          canSelect={false}
+          selected={new Set()}
+          onTick={() => {}}
+          onTickAll={() => {}}
+          drafts={{ [GRID_MEMBERS[0]!.id]: { email: "ada@example.test" } }}
+          failures={{}}
+          onChange={() => {}}
+          onUndo={() => false}
+          widths={null}
+          onWidths={() => {}}
+          onSaveWidths={() => {}}
+          rowMenu={() => null}
+          unsaved=""
+          jump={null}
+        />
       </section>
       <section data-testid="member-rows" aria-label="Member rows">
         <Rows members={MEMBERS} empty="No members this term." />

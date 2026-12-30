@@ -22,12 +22,13 @@ import { switchOn } from "../support/switches";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import {
-  cell,
   officerWith,
   pick,
   saveButton,
   signInAndOpen,
   startEditing,
+  typeIn,
+  chooseInCell,
 } from "./officer-table-helpers";
 import {
   chooseType,
@@ -293,22 +294,14 @@ test("Confirm the Membership table saves the other rows and says why it can't gi
       });
       await signInAndOpen(page, officer, t);
       await startEditing(page);
-      await pick(
-        (await cell(page, full(held), "Status")).getByRole("combobox"),
-        to.name,
-      );
-      await (
-        await cell(page, full(other), "Phone")
-      )
-        .getByRole("textbox")
-        .fill("619-555-0188");
-      await page.keyboard.press("Tab");
+      await chooseInCell(page, full(held), "Status", to.name);
+      await typeIn(page, full(other), "Phone", "619-555-0188");
       await click(saveButton(page));
 
       // The row's line, named in the table's message, with nothing to ask.
       await expect(
         page.getByText(
-          `${full(held)}: only someone who can change permissions can give or take away ${to.name}, because it lets members change them.`,
+          `${full(held)}: Only someone who can change permissions can give or take away ${to.name}, because it lets members change them.`,
         ),
       ).toBeVisible();
       await expect(page.getByText(/ask an admin/i)).toHaveCount(0);
@@ -392,10 +385,7 @@ test("Confirm the Membership table asks about a corrected address before a statu
   await whileOneWaits(async ({ officer, person, to, status }) => {
     await signInAndOpen(page, officer, person.lastName);
     await startEditing(page);
-    await pick(
-      (await cell(page, full(person), "Status")).getByRole("combobox"),
-      to.name,
-    );
+    await chooseInCell(page, full(person), "Status", to.name);
     await click(saveButton(page));
     await theQuestion(page, person);
     await shot(page, testInfo, "who-gives-check-address");
