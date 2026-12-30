@@ -669,7 +669,9 @@ test("Confirm the behind email's days refuses 0, 61 and a decimal with the form'
       await field.fill("7.5");
       await saveGeneral(page);
       await expect(
-        page.getByText("Enter a whole number of days, like 7.", { exact: true }),
+        page.getByText("Enter a whole number of days, like 7.", {
+          exact: true,
+        }),
       ).toBeVisible();
       await expect(page.getByText("Saved.", { exact: true })).toHaveCount(0);
       expect(await savedSetting("behindEmailDays")).toBeNull();
