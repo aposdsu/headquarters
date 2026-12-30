@@ -12,10 +12,18 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+} from "react";
 import { toast } from "sonner";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { MemberAvatar } from "@/components/ui/avatar";
+import { ByWidth, FIRST_ROWS } from "@/components/ui/by-width";
 import { buttonClass } from "@/components/ui/button";
 import { Counter, StatusLabel } from "@/components/ui/label";
 import { IconSegmentedControl } from "@/components/ui/segmented-control";
@@ -40,7 +48,8 @@ import { VIEW_COOKIE, type MembersView } from "./view-cookie";
 // Phones and tablets show rows (or cards) that open the profile; desktop
 // shows a table (or cards) where picking a member shows their basics in a
 // column beside it. The tab, search and view live in the address, so a
-// filtered list can be shared and survives a reload.
+// filtered list can be shared and survives a reload. The lists' photos are
+// lazy, so the layout the styles hide never asks for them.
 
 const OFFICERS = "officers";
 
@@ -153,10 +162,12 @@ export function MembersDirectory({
   );
 
   const perPage = size === "All" ? found.length : Number(size);
-  const paged = desktop && found.length > Number(PAGE_SIZES[0]);
+  const pageable = found.length > Number(PAGE_SIZES[0]);
   const pages = Math.max(1, Math.ceil(found.length / Math.max(perPage, 1)));
   const at = Math.min(page, pages - 1);
-  const shown = paged ? found.slice(at * perPage, (at + 1) * perPage) : found;
+  // Only desktop turns pages.
+  const shownFor = (wide: boolean) =>
+    wide && pageable ? found.slice(at * perPage, (at + 1) * perPage) : found;
 
   const pickedMember = desktop
     ? roster.members.find((m) => m.id === picked)
@@ -302,41 +313,64 @@ export function MembersDirectory({
             />
           )}
 
-          {/* With nobody in the open tab, only the other tabs' matches show. */}
-          {found.length === 0 && others.length > 0 ? null : view === "cards" ? (
-            <Cards
-              members={shown}
-              total={found.length}
-              picked={pickedMember?.id ?? null}
-              onOpen={open}
-              empty={empty}
-            />
-          ) : desktop ? (
-            <Table
-              members={shown}
-              picked={pickedMember?.id ?? null}
-              onOpen={open}
-              onPick={setPicked}
-              empty={empty}
-            />
-          ) : (
-            <Rows members={shown} empty={empty} />
-          )}
+          <ByWidth
+            desktop={desktop}
+            cut={found.length > FIRST_ROWS}
+            // A row is about 65px tall, a card (two or more abreast) 120px each.
+            reserve={
+              Math.max(0, found.length - FIRST_ROWS) *
+              (view === "cards" ? 120 : 70)
+            }
+          >
+            {(wide, first) => {
+              const members = first
+                ? shownFor(wide).slice(0, FIRST_ROWS)
+                : shownFor(wide);
+              return (
+                <>
+                  {/* With nobody in the open tab, only the other tabs'
+                    matches show. */}
+                  {found.length === 0 && others.length > 0 ? null : view ===
+                    "cards" ? (
+                    <Cards
+                      members={members}
+                      total={found.length}
+                      picked={pickedMember?.id ?? null}
+                      onOpen={open}
+                      empty={empty}
+                    />
+                  ) : wide ? (
+                    <Table
+                      members={members}
+                      picked={pickedMember?.id ?? null}
+                      onOpen={open}
+                      onPick={setPicked}
+                      empty={empty}
+                    />
+                  ) : (
+                    <Rows members={members} empty={empty} />
+                  )}
 
-          {paged && (
-            <Pagination
-              size={size}
-              onSize={(s) => {
-                setSize(s);
-                setPage(0);
-              }}
-              from={at * perPage + 1}
-              to={Math.min((at + 1) * perPage, found.length)}
-              total={found.length}
-              onPrevious={at > 0 ? () => setPage(at - 1) : undefined}
-              onNext={at < pages - 1 ? () => setPage(at + 1) : undefined}
-            />
-          )}
+                  {wide && pageable && (
+                    <Pagination
+                      size={size}
+                      onSize={(s) => {
+                        setSize(s);
+                        setPage(0);
+                      }}
+                      from={at * perPage + 1}
+                      to={Math.min((at + 1) * perPage, found.length)}
+                      total={found.length}
+                      onPrevious={at > 0 ? () => setPage(at - 1) : undefined}
+                      onNext={
+                        at < pages - 1 ? () => setPage(at + 1) : undefined
+                      }
+                    />
+                  )}
+                </>
+              );
+            }}
+          </ByWidth>
 
           {others.length > 0 && (
             <OtherTabs
@@ -426,16 +460,22 @@ function OtherTabs({
       {heading}
       {cards ? (
         <CardGrid members={shown} picked={picked} onOpen={onOpen} withStatus />
-      ) : desktop ? (
-        <TableRows
-          members={shown}
-          picked={picked}
-          onOpen={onOpen}
-          onPick={onPick}
-          withStatus
-        />
       ) : (
-        <RowList members={shown} withStatus />
+        <ByWidth desktop={desktop}>
+          {(wide) =>
+            wide ? (
+              <TableRows
+                members={shown}
+                picked={picked}
+                onOpen={onOpen}
+                onPick={onPick}
+                withStatus
+              />
+            ) : (
+              <RowList members={shown} withStatus />
+            )
+          }
+        </ByWidth>
       )}
       {more}
     </section>
@@ -494,6 +534,7 @@ function RowList({
               initials={m.initials}
               size={40}
               photoUrl={m.photoUrl}
+              lazyPhoto
             />
             <span className="min-w-0 flex-1">
               <span className={cn("block truncate", TYPE.itemTitle)}>
@@ -662,6 +703,7 @@ function TableRows({
                       initials={m.initials}
                       size={24}
                       photoUrl={m.photoUrl}
+                      lazyPhoto
                     />
                     <span className="font-semibold whitespace-nowrap">
                       {m.name}
@@ -711,10 +753,12 @@ export function Cards({
   onOpen: (m: RosterMember, e: MouseEvent) => void;
   empty: React.ReactNode;
 }) {
+  // Both layouts can be on the page at once, each with its own heading.
+  const countId = useId();
   if (members.length === 0) return <Empty>{empty}</Empty>;
   return (
-    <section aria-labelledby="cards-count">
-      <h2 id="cards-count" className={cn("mb-3", TYPE.sectionTitle)}>
+    <section aria-labelledby={countId}>
+      <h2 id={countId} className={cn("mb-3", TYPE.sectionTitle)}>
         {total === 1 ? "1 member" : `${total} members`}
       </h2>
       <CardGrid members={members} picked={picked} onOpen={onOpen} />
@@ -750,6 +794,7 @@ function CardGrid({
               initials={m.initials}
               size={96}
               photoUrl={m.photoUrl}
+              lazyPhoto
             />
             <span className="mt-3 font-semibold break-words">{m.name}</span>
             {withStatus && m.status && (

@@ -2,6 +2,11 @@ import type { Locator, Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
+import {
+  answers,
+  closeAgain,
+  openWithoutScripts,
+} from "./first-drawing-helpers";
 import { loseAnswer } from "./lost-answer-helpers";
 import { officerWith, query } from "./officer-table-helpers";
 import { pickerRow, searchIn } from "./member-filters-helpers";
@@ -1172,4 +1177,52 @@ test("Confirm the error from a failed count stays through leaving and picking th
     .press("Enter");
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(notCounted).toHaveCount(0);
+});
+
+test("Confirm on a computer a page further into the sent list, opened from its address, stays on that page", async ({
+  context,
+  page,
+}) => {
+  test.skip(isPhone(page), "Phones and tablets have rows, not pages.");
+  const t = tag();
+  const sender = await makeSender();
+  // More than a page of 50, sent long ago, so they sit after every other
+  // test's email and never push one off the first page.
+  await query(
+    `insert into group_emails (id, sent_by_member_id, subject, body, recipient_count, skipped_bounced, sent_at)
+       select gen_random_uuid(), $1, $2 || n, '<p>Hi</p>', 1, 0, timestamptz '2000-01-01' - n * interval '1 minute'
+       from generate_series(1, 55) as n`,
+    [sender.id, `Old news ${t} `],
+  );
+  try {
+    await signIn(context, sender.email);
+    const { tab, runScripts } = await openWithoutScripts(
+      context,
+      "/group-email?page=2",
+    );
+    // Every address the running page asks for that would show the list from
+    // its start instead.
+    const rewrites: string[] = [];
+    tab.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.searchParams.has("show")) rewrites.push(url.search);
+    });
+    const place = main(tab).getByText(/^51\u2013\d+ of \d+$/);
+    await expect(place).toBeVisible();
+
+    runScripts();
+    // Once the page runs, only the table is left, and its controls answer.
+    await expect(main(tab).locator("[data-sent-email]")).toHaveCount(0);
+    const menu = tab.getByRole("menu");
+    await answers(tab.getByRole("button", { name: /^Priya Officer/ }), menu);
+    await closeAgain(tab, menu);
+
+    expect(rewrites, "the page asks for the list from its start").toEqual([]);
+    expect(new URL(tab.url()).search).toBe("?page=2");
+    await expect(place).toBeVisible();
+  } finally {
+    await query("delete from group_emails where sent_by_member_id = $1", [
+      sender.id,
+    ]);
+  }
 });

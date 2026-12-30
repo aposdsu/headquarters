@@ -7,6 +7,7 @@ import {
   driveFileNow,
   driveWrites,
   entries,
+  expectListDrawnAtOnce,
   fileInAddress,
   makeMember,
   makeOfficer,
@@ -142,6 +143,14 @@ test("Confirm a member without 'manage shared files' has no More for button on S
     page.getByRole("menuitem", { name: /Rename|Remove/ }),
   ).toHaveCount(0);
   expect(await stillListed(doc.id)).toBe(true);
+});
+
+// ---- before the page's scripts run ---------------------------------------------------
+
+test("Confirm Manage shared files is drawn for the screen's width before the page's scripts run, and running them changes neither what the list says nor its height", async ({
+  context,
+}) => {
+  await expectListDrawnAtOnce(context, "/files/manage");
 });
 
 // ---- renaming ----------------------------------------------------------------------------

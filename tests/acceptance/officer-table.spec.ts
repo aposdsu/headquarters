@@ -84,6 +84,12 @@ import { whileChangingPermissions } from "./two-step-reset-helpers";
 //
 // SHARED STATE: every spec runs in parallel against one seeded database, so
 // each test makes its own officer and people and searches for them.
+import {
+  answers,
+  closeAgain,
+  openWithoutScripts,
+  topOf,
+} from "./first-drawing-helpers";
 
 needsDatabase();
 test.afterEach(cleanUpFields);
@@ -3251,4 +3257,33 @@ test("Confirm a saved filter on the APOonline sign-in date matches nobody and sa
   await expect(row(page, name)).toBeVisible();
   panel = await openPanel(page, "Filter");
   await expect(panel).not.toContainText("Removed field");
+});
+
+test("Confirm the officer table on a phone is drawn without a computer's Download CSV and Edit table before the page's scripts run, and its first member stays where they were drawn", async ({
+  context,
+  page,
+}) => {
+  test.skip(!isPhone(page), "A computer shows both buttons.");
+  const officer = await officerWith("manage-the-roster");
+  await signIn(context, officer.email);
+
+  const { tab, runScripts } = await openWithoutScripts(context, TABLE);
+  const list = main(tab).getByRole("region", { name: "Members", exact: true });
+  const first = list.getByRole("link").filter({ visible: true }).first();
+  const expectNoTableBar = async () => {
+    await expect(first).toBeVisible();
+    for (const name of [/Download CSV/, "Edit table"])
+      await expect(list.getByRole("button", { name })).toHaveCount(0);
+  };
+
+  await expectNoTableBar();
+  const drawnAt = await topOf(first);
+
+  runScripts();
+  const panel = tab.getByRole("dialog");
+  await answers(main(tab).getByRole("button", { name: /^Filter/ }), panel);
+  await closeAgain(tab, panel);
+
+  await expectNoTableBar();
+  expect(Math.abs((await topOf(first)) - drawnAt)).toBeLessThanOrEqual(1);
 });

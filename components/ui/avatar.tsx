@@ -34,6 +34,7 @@ export function MemberAvatar({
   size,
   photoUrl,
   onPhotoFailed,
+  lazyPhoto,
   className,
 }: {
   initials: string;
@@ -41,6 +42,8 @@ export function MemberAvatar({
   photoUrl?: string | null;
   /** Where something else than the initials takes its place. */
   onPhotoFailed?: () => void;
+  /** Asks for the photo only once it's near the screen, never while hidden. */
+  lazyPhoto?: boolean;
   className?: string;
 }) {
   if (!initials && !photoUrl) {
@@ -56,7 +59,9 @@ export function MemberAvatar({
       )}
     >
       {initials}
-      {photoUrl && <AvatarPhoto url={photoUrl} onFailed={onPhotoFailed} />}
+      {photoUrl && (
+        <AvatarPhoto url={photoUrl} onFailed={onPhotoFailed} lazy={lazyPhoto} />
+      )}
       <span className="pointer-events-none absolute inset-0 rounded-full shadow-[inset_0_0_0_1px_var(--logo-outline)]" />
     </span>
   );

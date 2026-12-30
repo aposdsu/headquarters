@@ -19,6 +19,11 @@ import {
   type Person,
 } from "./family-tree-helpers";
 import { back } from "./discard-helpers";
+import {
+  answers,
+  closeAgain,
+  openWithoutScripts,
+} from "./first-drawing-helpers";
 import { grantOnly } from "./invitations-helpers";
 import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
 
@@ -844,4 +849,100 @@ test("Confirm a deleted account is shown as Former member in their line, its nam
 
   await page.goto(`/members/${big.id}`);
   await expect(page.getByRole("main")).toContainText("Big: Former member");
+});
+
+test("Confirm on a tablet the diagram keeps the member's zoom and place when the tablet is turned and turned back", async ({
+  page,
+}) => {
+  test.skip(!isPhone(page), "Sets a tablet's widths itself, with touch.");
+  const w = await world();
+  const family = await w.family("Redwood");
+  const big = await w.person("Priya");
+  const little = await w.person("Alex");
+  await lineIn(big, family);
+  await bigOf(big, little);
+  await signInAs(page, w);
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await page.goto(`${TREE}?member=${big.id}`);
+
+  const node = card(page, big);
+  const diagram = page.getByRole("group", { name: "Family tree diagram" });
+  /** The card's size and its place in the diagram, as the member sees them. */
+  const seen = async () => {
+    const [box, around] = [
+      (await node.boundingBox())!,
+      (await diagram.boundingBox())!,
+    ];
+    return [box.width, box.x - around.x, box.y - around.y].map(Math.round);
+  };
+  await expect(node).toBeVisible();
+  const opened = await seen();
+
+  await click(page.getByRole("button", { name: "Zoom in" }));
+  const { x, y, height } = (await diagram.boundingBox())!;
+  await page.mouse.move(x + 20, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + 110, y + height / 2 + 60, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(seen).not.toEqual(opened);
+  const left = await seen();
+
+  // Desktop's cards are shorter, so their height says the page has redrawn.
+  for (const [width, high, cardHeight] of [
+    [1180, 820, 120],
+    [820, 1180, 128],
+  ] as const) {
+    await page.setViewportSize({ width, height: high });
+    await expect
+      .poll(() => node.evaluate((el) => (el as HTMLElement).offsetHeight))
+      .toBe(cardHeight);
+    await expect.poll(seen, `zoom and place at ${width}px`).toEqual(left);
+  }
+});
+
+test("Confirm on a phone the List view shows the same path and the same littles before the page's scripts run as after", async ({
+  context,
+  page,
+  baseURL,
+}) => {
+  test.skip(!isPhone(page), "A phone's shorter path and one generation.");
+  const w = await world();
+  const family = await w.family("Redwood");
+  const people = [];
+  for (const first of ["Ana", "Ben", "Cal", "Dee", "Eve", "Fay", "Gus"]) {
+    people.push(await w.person(first));
+  }
+  await lineIn(people[0]!, family);
+  for (let i = 1; i < people.length; i++) {
+    await bigOf(people[i - 1]!, people[i]!);
+  }
+  // Fifth in the line, so the path is long, with two generations below.
+  const [, , , , member, little, grandlittle] = people;
+  await signInAs(page, w);
+  await context.addCookies([
+    { name: "family-tree-view", value: "list", url: baseURL! },
+  ]);
+
+  const { tab, runScripts } = await openWithoutScripts(
+    context,
+    `${TREE}?member=${member!.id}`,
+  );
+  const path = tab
+    .getByRole("navigation", { name: "Where you are in the tree" })
+    .filter({ visible: true });
+  const rows = tab
+    .getByRole("region", { name: "Big and littles" })
+    .filter({ visible: true });
+  await expect(rows).toContainText(little!.name);
+  const drawn = [await path.innerText(), await rows.innerText()];
+
+  runScripts();
+  // The "..." only answers once the page runs.
+  const more = path.getByRole("button", { name: /^Show \d+ more$/ });
+  const menu = tab.getByRole("menu");
+  await answers(more, menu);
+  await closeAgain(tab, menu);
+  await expect(rows).not.toContainText(grandlittle!.name);
+
+  expect(drawn).toEqual([await path.innerText(), await rows.innerText()]);
 });

@@ -33,21 +33,38 @@ export function BreadcrumbPath({
 }: {
   label: string;
   steps: PathStep[];
-  /** Phones hide the middle of a long path behind "…". */
-  shorten: boolean;
+  /**
+   * Phones hide the middle of a long path behind "…". "phones" leaves it to
+   * the styles, while the screen's width isn't known.
+   */
+  shorten: boolean | "phones";
 }) {
   const router = useRouter();
   // The first, then "…", then the two above the current one and the current.
   const hidden =
     shorten && steps.length - 4 >= 2 ? steps.slice(1, steps.length - 3) : [];
+  const byStyles = shorten === "phones";
   const shown = hidden.length
-    ? [steps[0], null, ...steps.slice(steps.length - 3)]
+    ? [
+        steps[0],
+        null,
+        // Still on the page for the wider screens, which hide the "…".
+        ...(byStyles ? hidden : []),
+        ...steps.slice(steps.length - 3),
+      ]
     : steps;
   return (
     <nav aria-label={label}>
       <ol className="flex flex-wrap items-center gap-y-0.5 leading-5.5 lg:leading-5">
         {shown.map((step, i) => (
-          <li key={step?.href ?? "more"} className="flex">
+          <li
+            key={step?.href ?? "more"}
+            className={cn(
+              "flex",
+              byStyles && !step && "md:hidden",
+              byStyles && step && hidden.includes(step) && "max-md:hidden",
+            )}
+          >
             {i > 0 && (
               <span aria-hidden className="px-1.5 text-fg-muted">
                 /
