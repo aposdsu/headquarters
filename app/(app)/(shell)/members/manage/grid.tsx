@@ -1052,21 +1052,54 @@ export function MembersGrid({
     return () => cancelAnimationFrame(frame);
   });
 
-  // The value in full lets the pointer through, so the wheel over it is read
-  // here to scroll one that's taller than it shows.
+  // The value in full lets the pointer through, so the wheel and a finger drag
+  // over it are read here to scroll one that's taller than it shows.
   useEffect(() => {
     if (!full) return;
-    const wheel = (e: WheelEvent) => {
+    const tallAt = ({
+      clientX,
+      clientY,
+    }: {
+      clientX: number;
+      clientY: number;
+    }) => {
       const el = overlay.current;
-      if (!el || el.scrollHeight <= el.clientHeight) return;
+      if (!el || el.scrollHeight <= el.clientHeight) return null;
       const r = el.getBoundingClientRect();
-      if (e.clientX < r.left || e.clientX > r.right) return;
-      if (e.clientY < r.top || e.clientY > r.bottom) return;
+      if (clientX < r.left || clientX > r.right) return null;
+      return clientY < r.top || clientY > r.bottom ? null : el;
+    };
+    const wheel = (e: WheelEvent) => {
+      const el = tallAt(e);
+      if (!el) return;
       e.preventDefault();
-      el.scrollTop += e.deltaY;
+      // Some browsers count the wheel in lines or pages, not pixels.
+      el.scrollTop += e.deltaY * [1, 16, el.clientHeight][e.deltaMode];
+    };
+    let finger: { el: HTMLDivElement; x: number; y: number } | null = null;
+    const touch = (e: TouchEvent) => {
+      const [at] = e.touches;
+      const el = e.touches.length === 1 ? tallAt(at) : null;
+      finger = el && { el, x: at.clientX, y: at.clientY };
+    };
+    const drag = (e: TouchEvent) => {
+      if (!finger) return;
+      const [{ clientX: x, clientY: y }] = e.touches;
+      // A sideways swipe is the table's, and stays its until the finger lifts.
+      if (e.cancelable && Math.abs(y - finger.y) >= Math.abs(x - finger.x)) {
+        e.preventDefault();
+        finger.el.scrollTop += finger.y - y;
+        finger = { el: finger.el, x, y };
+      } else finger = null;
     };
     window.addEventListener("wheel", wheel, { passive: false });
-    return () => window.removeEventListener("wheel", wheel);
+    window.addEventListener("touchstart", touch, { passive: true });
+    window.addEventListener("touchmove", drag, { passive: false });
+    return () => {
+      window.removeEventListener("wheel", wheel);
+      window.removeEventListener("touchstart", touch);
+      window.removeEventListener("touchmove", drag);
+    };
   }, [full]);
 
   // Editing starts on the first member's first cell that can change.

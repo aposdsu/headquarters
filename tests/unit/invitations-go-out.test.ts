@@ -128,13 +128,13 @@ it("says after an update when its invitations and links go, if not now", () => {
     "Email isn't working. An admin needs to fix it. The invitation is sent once it's fixed.",
   );
   expect(after(0, [jordan], "stopped")).toBe(
-    `Email isn't working, so the link to Jordan waits until an admin fixes it. ${changes} it.`,
+    `The app can't send email right now, so the link to Jordan waits until an admin fixes it. ${changes} it.`,
   );
   expect(after(0, [jordan], "paused")).toBe(
     `Gmail's sending limit is reached, so the link to Jordan may take a day or so. ${changes} it.`,
   );
   expect(after(0, [jordan, "Sam Oh"], "stopped")).toBe(
-    "Email isn't working, so the links wait until an admin fixes it. 2 sign-in emails change once those members open their links.",
+    "The app can't send email right now, so the links wait until an admin fixes it. 2 sign-in emails change once those members open their links.",
   );
   expect(after(0, [jordan, "Sam Oh"], "paused")).toBe(
     "Gmail's sending limit is reached, so the links may take a day or so. 2 sign-in emails change once those members open their links.",

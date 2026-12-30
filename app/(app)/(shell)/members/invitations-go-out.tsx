@@ -119,7 +119,7 @@ export function updateSent(
       invitationsWentOut(held, deviceZone, { count: invitations, email }),
     wait &&
       (email === "stopped"
-        ? `${STOPPED}, so ${one ? `the link to ${first} waits` : "the links wait"} until an admin fixes it.`
+        ? `The app can't send email right now, so ${one ? `the link to ${first} waits` : "the links wait"} until an admin fixes it.`
         : `${PAUSED}, so ${one ? `the link to ${first}` : "the links"} may take a day or so.`),
     one &&
       `${name}'s sign-in email changes once ${first} opens ${wait ? "it" : "the link"}.`,
