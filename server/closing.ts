@@ -45,7 +45,7 @@ import { amountOf, tellCreditChanged } from "./notifications/credit.ts";
 import { termOnDay } from "./terms.ts";
 import { signDownload } from "./storage/client.ts";
 import type { RequirementColor } from "../lib/requirement-colors.ts";
-import { allIn } from "./in-turn.ts";
+import { allIn, mapIn } from "./in-turn.ts";
 
 // Who can close an event, and who can approve a close when the chapter asks
 // for a second approval. Everything about closing asks these two.
@@ -1035,16 +1035,13 @@ export async function closedOutcome(
   );
   const place = (id: string) =>
     listed.includes(id) ? listed.indexOf(id) : listed.length;
-  const got = await Promise.all(
-    given
-      .sort((a, b) => place(a.requirementId) - place(b.requirementId))
-      .map(async (g) => ({
-        requirementId: g.requirementId,
-        amount: (await listCredits(db, { ...g, memberId: me, viewer: access }))
-          .filter((c) => c.event?.id === event.id)
-          .reduce((sum, c) => sum + c.counted, 0),
-      })),
-  );
+  given.sort((a, b) => place(a.requirementId) - place(b.requirementId));
+  const got = await mapIn(db, given, async (g) => ({
+    requirementId: g.requirementId,
+    amount: (await listCredits(db, { ...g, memberId: me, viewer: access }))
+      .filter((c) => c.event?.id === event.id)
+      .reduce((sum, c) => sum + c.counted, 0),
+  }));
   if (got.length) {
     const names = await requirementsById(
       db,
