@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { eq } from "drizzle-orm";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { addCredit } from "../../server/actions/credit.ts";
@@ -731,4 +732,83 @@ test("Confirm a member's page offers no Add credit without 'Add credit by hand',
     },
   );
   expect(refused).toMatchObject({ ok: false, error: "forbidden" });
+});
+
+test("Confirm on a desktop window too narrow for every column beside the required amount, a member's page keeps each Delete credit button inside the Credit box", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name.startsWith("phone"), "Desktop widths.");
+  const officer = await officerFor();
+  const student = await makeMember({ lastName: `Student${tag()}` });
+  const service = await makeRequirement({
+    parts: ["On campus", "Off campus"],
+  });
+  const db = getDb();
+  const [event] = await db
+    .insert(events)
+    .values({
+      title: `Beach cleanup ${tag()}`,
+      startsAt: new Date("2026-09-13T17:00:00Z"),
+      endsAt: new Date("2026-09-13T19:00:00Z"),
+    })
+    .returning({ id: events.id });
+  await db.insert(credits).values({
+    requirementId: service.id,
+    termId: THIS_TERM,
+    memberId: student.id,
+    amount: 120,
+    source: "event",
+    eventId: event!.id,
+  });
+  await giveCredit(service.id, student.id, officer.id, 60, "Food drive");
+  const long = await giveCredit(
+    service.id,
+    student.id,
+    officer.id,
+    90,
+    "Tutoring",
+  );
+  await signIn(context, officer.email);
+
+  // A visibility check passes on a button the box cuts off, so compare where
+  // each one is drawn with where the box is.
+  const expectButtonsInside = async (width: number) => {
+    await page.setViewportSize({ width, height: 768 });
+    await page.goto(memberPage(service.id, student.id));
+    await expect(deleteButtons(page)).toHaveCount(2);
+    await page.evaluate(() => document.fonts.ready);
+    const box = (await creditBox(page).boundingBox())!;
+    for (const [i, button] of (await deleteButtons(page).all()).entries()) {
+      const at = (await button.boundingBox())!;
+      const which = `Delete credit button ${i + 1} at ${width}px`;
+      expect
+        .soft(at.x, `${which}: left edge`)
+        .toBeGreaterThanOrEqual(box.x - 1);
+      expect
+        .soft(at.x + at.width, `${which}: right edge`)
+        .toBeLessThanOrEqual(box.x + box.width + 1);
+      expect.soft(at.y, `${which}: top edge`).toBeGreaterThanOrEqual(box.y - 1);
+      expect
+        .soft(at.y + at.height, `${which}: bottom edge`)
+        .toBeLessThanOrEqual(box.y + box.height + 1);
+    }
+    await shot(page, testInfo, `member-credit-${width}`);
+  };
+
+  await expectButtonsInside(1024);
+
+  await db
+    .update(events)
+    .set({
+      title: `Intergenerational Neighborhood Revitalization Extravaganza ${tag()}`,
+    })
+    .where(eq(events.id, event!.id));
+  await db
+    .update(credits)
+    .set({
+      note: "Coordinated the intergenerational neighborhood revitalization orientation, registration and transportation arrangements",
+    })
+    .where(eq(credits.id, long));
+  await expectButtonsInside(1100);
 });
