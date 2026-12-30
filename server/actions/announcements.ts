@@ -355,7 +355,13 @@ async function managed(tx: Database, actor: Actor, id: string) {
 
 type Written = Omit<
   Saved,
-  "id" | "postedBy" | "postAt" | "postedAt" | "editedAt" | "createdAt"
+  | "id"
+  | "postedBy"
+  | "postAt"
+  | "postedAt"
+  | "editedAt"
+  | "createdAt"
+  | "pinned"
 >;
 
 /** What someone wrote, in one form, to tell whether two versions differ. */
