@@ -594,3 +594,181 @@ test("Confirm choosing another time zone with upcoming events asks first, Cancel
     await expect(zone).toHaveValue("America/Denver");
   });
 });
+
+// "You're behind" email days, the second field in General's Requirements group.
+const BEHIND_LABEL = /^"You're behind" email/;
+const BEHIND_HINT =
+  "Members behind on a requirement get one email this many days before the term ends.";
+const behindField = (page: Page) =>
+  page.getByRole("spinbutton", { name: BEHIND_LABEL });
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Makes the current term end this many days from now; returns its name and how to put the date back. */
+async function endCurrentTermIn(days: number) {
+  const { $client } = getDb();
+  const { rows } = await $client.query(
+    "select id, name, ends_on::text as ends_on from terms where is_current limit 1",
+  );
+  const term = rows[0] as { id: string; name: string; ends_on: string };
+  const date = new Date(Date.now() + days * DAY_MS).toISOString().slice(0, 10);
+  await $client.query("update terms set ends_on = $2 where id = $1", [
+    term.id,
+    date,
+  ]);
+  return {
+    name: term.name,
+    putBack: () =>
+      $client.query("update terms set ends_on = $2 where id = $1", [
+        term.id,
+        term.ends_on,
+      ]),
+  };
+}
+
+test("Confirm General's Requirements group has a \"You're behind\" email field under the radio group, a number starting on 14 with a days suffix and its hint", async ({
+  context,
+  page,
+}, testInfo) => {
+  const letGo = await holdChapterSettings(testInfo, "exclusive");
+  try {
+    const putBack = await keepGeneralSettings();
+    try {
+      await setSetting("behindEmailDays", null);
+      await signIn(context, SEEDED.admin);
+      await page.goto(GENERAL);
+      const field = behindField(page);
+      await expect(field).toBeVisible();
+      await expect(field).toHaveValue("14");
+      await expect(page.getByText("days", { exact: true })).toBeVisible();
+      await expect(page.getByText(BEHIND_HINT)).toBeVisible();
+
+      const width = (await field.boundingBox())!.width;
+      expect(Math.round(width)).toBe(136);
+
+      // Same group as the radios, 24px under them.
+      const radios = page.getByRole("radiogroup");
+      const gap =
+        (await field.boundingBox())!.y -
+        ((await radios.boundingBox())!.y +
+          (await radios.boundingBox())!.height);
+      const label = page.getByText(BEHIND_LABEL).first();
+      const labelGap =
+        (await label.boundingBox())!.y -
+        ((await radios.boundingBox())!.y +
+          (await radios.boundingBox())!.height);
+      expect(labelGap).toBeGreaterThanOrEqual(22);
+      expect(labelGap).toBeLessThanOrEqual(26);
+      expect(gap).toBeGreaterThan(labelGap);
+      await shot(page, testInfo, "behind-email-days-field");
+    } finally {
+      await putBack();
+    }
+  } finally {
+    await letGo();
+  }
+});
+
+test("Confirm the behind email's days refuses 0, 61 and a decimal with the form's messages and saves nothing", async ({
+  context,
+  page,
+}, testInfo) => {
+  const letGo = await holdChapterSettings(testInfo, "exclusive");
+  try {
+    const putBack = await keepGeneralSettings();
+    try {
+      await setSetting("behindEmailDays", null);
+      await signIn(context, SEEDED.admin);
+      await page.goto(GENERAL);
+      const field = behindField(page);
+      for (const bad of ["0", "61"]) {
+        await field.fill(bad);
+        await saveGeneral(page);
+        await expect(
+          page.getByText("Enter a number of days from 1 to 60.", {
+            exact: true,
+          }),
+        ).toBeVisible();
+      }
+      await field.fill("7.5");
+      await saveGeneral(page);
+      await expect(
+        page.getByText("Enter a whole number of days.", { exact: false }),
+      ).toBeVisible();
+      await expect(page.getByText("Saved.", { exact: true })).toHaveCount(0);
+      expect(await savedSetting("behindEmailDays")).toBeNull();
+      await shot(page, testInfo, "behind-email-days-error");
+    } finally {
+      await putBack();
+    }
+  } finally {
+    await letGo();
+  }
+});
+
+test("Confirm saving General stores the behind email's days and the field shows it again after a reload", async ({
+  context,
+  page,
+}, testInfo) => {
+  const letGo = await holdChapterSettings(testInfo, "exclusive");
+  try {
+    const putBack = await keepGeneralSettings();
+    try {
+      await setSetting("behindEmailDays", null);
+      await signIn(context, SEEDED.admin);
+      await page.goto(GENERAL);
+      await behindField(page).fill("7");
+      await saveGeneral(page);
+      await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+      expect(await savedSetting("behindEmailDays")).toBe("7");
+      await page.reload();
+      await expect(behindField(page)).toHaveValue("7");
+      await shot(page, testInfo, "behind-email-days-saved");
+    } finally {
+      await putBack();
+    }
+  } finally {
+    await letGo();
+  }
+});
+
+test("Confirm a term ending sooner than the behind email's days shows when its email goes out, and a term ending later shows no such line", async ({
+  context,
+  page,
+}, testInfo) => {
+  const letGo = await holdChapterSettings(testInfo, "exclusive");
+  try {
+    const putBack = await keepGeneralSettings();
+    try {
+      await setSetting("behindEmailDays", "14");
+      await signIn(context, SEEDED.admin);
+
+      const soon = await endCurrentTermIn(9);
+      try {
+        await page.goto(GENERAL);
+        await expect(
+          page.getByText(
+            `${soon.name} ends in 9 days, so this term's email goes out tomorrow.`,
+          ),
+        ).toBeVisible();
+        await shot(page, testInfo, "behind-email-term-ends-soon");
+      } finally {
+        await soon.putBack();
+      }
+
+      const later = await endCurrentTermIn(40);
+      try {
+        await page.goto(GENERAL);
+        await expect(behindField(page)).toBeVisible();
+        await expect(
+          page.getByText(/ends in \d+ days?, so this term's email/),
+        ).toHaveCount(0);
+      } finally {
+        await later.putBack();
+      }
+    } finally {
+      await putBack();
+    }
+  } finally {
+    await letGo();
+  }
+});
