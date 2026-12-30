@@ -52,6 +52,7 @@ import {
   notifications,
   notificationSeen,
   officerTableViews,
+  positionUndos,
   outbox,
   pnmClassCorrections,
   requirementOverrides,
@@ -294,6 +295,7 @@ async function forgetOwnThings(tx: Database, member: Leaving) {
   ]) {
     await tx.delete(table).where(eq(table.memberId, member.id));
   }
+  await tx.delete(positionUndos).where(eq(positionUndos.byMemberId, member.id));
   // Whom they blocked in Messages, and who blocked them.
   await tx
     .delete(messageBlocks)

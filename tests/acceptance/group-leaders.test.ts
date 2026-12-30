@@ -20,10 +20,10 @@ import {
   addHolders,
   createGroup,
   deleteGroup,
-  deletePosition,
   removeHolder,
   updateGroup,
 } from "@/server/actions/groups.ts";
+import { disablePosition } from "@/server/actions/position-changes.ts";
 import { chooseLeaders } from "@/server/actions/setup.ts";
 import { listAnnouncements, audienceMembers } from "@/server/announcements.ts";
 import {
@@ -755,7 +755,7 @@ describe("only someone who can change permissions changes who else can, through 
     expect(await reaches(w.service)).toEqual([]);
   });
 
-  it("Confirm someone who can't change permissions can't give or take away a position that leads a committee that can, delete it, delete the committee or mark another board", async () => {
+  it("Confirm someone who can't change permissions can't give or take away a position that leads a committee that can, disable it, delete the committee or mark another board", async () => {
     await w.grant("Keeps permissions", ["change-permissions"], {
       groupId: w.service,
     });
@@ -773,7 +773,10 @@ describe("only someone who can change permissions changes who else can, through 
         termId: w.spring,
         memberId: w.ann,
       }),
-      await deletePosition(t.db, w.olive, { positionId: w.vpService }),
+      await disablePosition(t.db, w.olive, {
+        positionId: w.vpService,
+        holderIds: [w.ann],
+      }),
       await deleteGroup(t.db, w.olive, { groupId: w.service }),
       await updateGroup(t.db, w.olive, {
         groupId: w.fellowship,
@@ -825,8 +828,11 @@ describe("only someone who can change permissions changes who else can, through 
           termId: w.spring,
           memberId: w.ann,
         }),
-      "delete the leading position": () =>
-        deletePosition(t.db, ann, { positionId: w.vpService }),
+      "disable the leading position": () =>
+        disablePosition(t.db, ann, {
+          positionId: w.vpService,
+          holderIds: [w.ann],
+        }),
       "delete the committee": () =>
         deleteGroup(t.db, ann, { groupId: w.service }),
       "mark another executive board": () =>
@@ -849,8 +855,11 @@ describe("only someone who can change permissions changes who else can, through 
 
 describe("a leading position that goes", () => {
   const board = {
-    "deleting the position": () =>
-      deletePosition(t.db, w.ada, { positionId: w.vpService }),
+    "disabling the position": () =>
+      disablePosition(t.db, w.ada, {
+        positionId: w.vpService,
+        holderIds: [w.ann],
+      }),
     "marking another group as the executive board": () =>
       updateGroup(t.db, w.ada, {
         groupId: w.fellowship,

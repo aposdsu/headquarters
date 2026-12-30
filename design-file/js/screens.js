@@ -164,15 +164,15 @@ window.SCR = (function () {
       '<button type="button" class="acct-btn' + (open ? ' is-open' : '') + '" data-act="account" aria-haspopup="menu" aria-expanded="' + (open ? 'true' : 'false') + '" aria-label="Account menu, ' + esc(U.name(me)) + '">' + U.av(me, 24) + '<span class="acct-name">' + esc(U.name(me)) + '</span>' + I('chevrons-up-down', 16) + '</button></div></aside>';
     return h;
   }
-  // Page width (DESIGN.md › The shell › Page width, Kingsley 2026-12-07): tables, the calendar's grids and home use the whole
-  // width right of the sidebar or rail (p.width 'full'); everything else stops at 1280px, on the same left edge; forms at 640px.
+  // Page width (DESIGN.md › The shell › Page width, Kingsley 2026-12-29): every page uses the whole width right of the sidebar or
+  // rail. A form page (p.width 'form') stops its fields at 640px, never its title line.
   function contentWrap(ctx, p) {
     // The shell › Desktop › The way back: a page with a back button on phones and tablets gets the same link, at the start of its header row.
     // p.deskPath: two or more levels down, every page above is a link in the way back's place ([name, go, folder]).
     var back = isD(ctx) && p.deskPath ? p.deskPath.map(function (x, i) { return '<a class="desk-back" href="#" data-go="' + x[1] + '" data-fdrop="' + x[2] + '">' + (i ? '' : I('chevron-left', 16)) + '<span>' + esc(x[0]) + '</span></a>'; }).join('') : isD(ctx) && p.back && p.deskBack !== false ? '<a class="desk-back" href="#" data-act="back">' + I('chevron-left', 16) + '<span>' + esc(p.back) + '</span></a>' : '';
     var html = p.width === 'form' ? '<div class="form-w">' + p.body + '</div>' : p.body;
     // An urgent announcement (p.urgent, Components › Banner, 2026-12-08) sits at the very top of the content, above the page's header.
-    return '<div class="content' + (p.width === 'full' ? ' full' : '') + '">' + (p.urgent ? '<div class="bn-top bn-urgent">' + p.urgent + '</div>' : '') + headerRow(ctx, p, html, back) + '</div>';
+    return '<div class="content">' + (p.urgent ? '<div class="bn-top bn-urgent">' + p.urgent + '</div>' : '') + headerRow(ctx, p, html, back) + '</div>';
   }
   // The page header (DESIGN.md › Page patterns › Page header, Kingsley 2026-12-07). Tablet and desktop: one 48px row, level with
   // the sidebar's top row: the way back, the title, (desktop) the page's underline tabs right beside it and the search and
@@ -305,7 +305,7 @@ window.SCR = (function () {
     var grp = [];
     (window.PM_GROUPS || []).forEach(function (g) {
       if (srchAt(g.name, q) >= 0) grp.push({ act: 'srch-go:rs|group:id:' + g.id, html: I('network', 16) + '<span class="sr-t">' + srchHl(g.name, q) + '</span><span class="sr-m">Group</span>' });
-      g.pos.forEach(function (p) { if (srchAt(p[0], q) >= 0) grp.push({ act: 'srch-go:rs|group:id:' + g.id, html: I('network', 16) + '<span class="sr-t">' + srchHl(p[0], q) + '</span><span class="sr-m">Position</span>' }); });
+      g.pos.forEach(function (p) { if (srchAt(p[0], q) >= 0) grp.push({ act: 'srch-go:rs|position:id:' + p[0], html: I('network', 16) + '<span class="sr-t">' + srchHl(p[0], q) + '</span><span class="sr-m">Position</span>' }); });
     });
     var evs = D.events.map(function (e) { return [e, false]; }).concat(D.past.map(function (e) { return [e, true]; })).filter(function (x) { return srchAt(x[0].title, q) >= 0; }).map(function (x) {
       return { two: true, act: 'srch-go:event:' + x[0].id, html: I('calendar-days', 16) + '<span class="sr-t">' + srchHl(x[0].title, q) + '<span class="sr-d">' + esc(x[0].date + ' · ' + evStart(x[0]) + (x[1] ? ' · Past' : '')) + '</span></span>' };

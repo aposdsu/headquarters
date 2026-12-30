@@ -463,6 +463,8 @@ async function audienceChange(
 
 /** Whether these rows are who can see it already. */
 function sameRows(was: CalendarAudience, rows: AudienceRow[]) {
+  // One left for nobody has a row that names no one: that isn't everyone.
+  if ((was === "everyone") !== (rows.length === 0)) return false;
   const key = (list: AudienceRow[]) =>
     list
       .map((r) => r.accountTypeId ?? r.groupId ?? r.positionId ?? r.memberId)

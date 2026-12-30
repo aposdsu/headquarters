@@ -4,11 +4,11 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import {
   addHolders,
   deleteGroup,
-  deletePosition,
   removeHolder,
   setPositionHolders,
 } from "@/server/actions/groups.ts";
 import { saveMemberRows } from "@/server/actions/officer-table.ts";
+import { disablePosition } from "@/server/actions/position-changes.ts";
 import { removeMember } from "@/server/actions/members.ts";
 import { correctPnmClass } from "@/server/actions/pnm-class.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
@@ -199,12 +199,12 @@ it("keeps the dates of someone removed from the chapter, for the term that's run
   ]);
 });
 
-it("still names a position someone was taken off once it, or its group, is deleted", async () => {
+it("still names a position someone was taken off once it's disabled and its group deleted", async () => {
   await add(ids.maya);
   on("2027-03-01");
   await takeOff(ids.maya);
   const held = [{ termId: ids.term, name: "Chair", group: "Service" }];
-  await ok(deletePosition(t.db, olive, { positionId: ids.chair }));
+  await ok(disablePosition(t.db, olive, { positionId: ids.chair }));
   expect(await endedHoldingsOf(t.db, ids.maya)).toMatchObject(held);
 
   const [group] = await t.db
@@ -248,7 +248,10 @@ it("is read by nothing but what shows it, so an ended position never counts as o
   expect(files.sort()).toEqual([
     // Shows and records it.
     "server/db/schema.ts",
+    "server/position-history.ts",
     "server/position-holdings.ts",
+    // Whether anyone ever held it, to refuse deleting it.
+    "server/position-removal.ts",
     // Counts it, to refuse deleting its term.
     "server/term-records.ts",
   ]);

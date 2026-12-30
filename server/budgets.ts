@@ -1,4 +1,4 @@
-import { groupsLed, groupsOf } from "./group-members.ts";
+import { groupIn, groupsLed, groupsOf } from "./group-members.ts";
 import {
   and,
   asc,
@@ -205,12 +205,14 @@ async function reached(
   if (list.length === 0) return list;
   const chairRole = await chairRoleId(db);
   const now = await dayThatCounts(db);
-  const holding = (asOf: "now" | "term", when?: SQL) =>
-    db
+  const holding = (asOf: "now" | "term", when?: SQL) => {
+    // A position that has moved since counts in the group it was in then.
+    const group = asOf === "term" ? groupIn(terms.id) : positions.groupId;
+    return db
       .select({
         termId: positionHolders.termId,
         positionId: positionHolders.positionId,
-        groupId: positions.groupId,
+        groupId: sql<string>`${group}`,
         executive: groups.isExecutiveBoard,
         // The groups they're in: the position's own and those it leads.
         groupIds: groupsOf(asOf),
@@ -218,9 +220,16 @@ async function reached(
       })
       .from(positionHolders)
       .innerJoin(positions, eq(positions.id, positionHolders.positionId))
-      .innerJoin(groups, eq(groups.id, positions.groupId))
       .innerJoin(terms, eq(terms.id, positionHolders.termId))
-      .where(and(eq(positionHolders.memberId, memberId), when));
+      .innerJoin(groups, sql`${groups.id} = ${group}`)
+      .where(
+        and(
+          eq(positionHolders.memberId, memberId),
+          eq(positionHolders.recordOnly, false),
+          when,
+        ),
+      );
+  };
   const [inTerms, holdingNow, chairs, people] = await allIn(db, [
     async () =>
       holding("term", now ? ne(positionHolders.termId, now.termId) : undefined),

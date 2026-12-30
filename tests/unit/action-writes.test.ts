@@ -31,6 +31,11 @@ const COLUMNS = {
 // is a decision: everything else an action writes has to be checked.
 const STARTS_A_TERM = ["terms.change-dates", "terms.create", "terms.update"];
 
+// A new time zone can bring back a term that was over, and with it whoever was
+// on its record. `changingTerm` compares who can change permissions before and
+// after that itself, and refuses it.
+const COMPARES_ITSELF = ["chapter-settings.change"];
+
 // Accepting an invitation as an admin: a system admin decided that when they
 // invited them, and the person joining can't change permissions yet, so the
 // check would refuse it.
@@ -58,7 +63,7 @@ it("every action that writes what decides who can change permissions checks who'
       .filter((a) => !a.checked)
       .map((a) => a.name)
       .sort(),
-  ).toEqual([...STARTS_A_TERM, ...DECIDED_BEFORE].sort());
+  ).toEqual([...STARTS_A_TERM, ...COMPARES_ITSELF, ...DECIDED_BEFORE].sort());
   // One that turns the check off says whose work it is, in a sentence.
   for (const a of writers) {
     if (a.unchecked !== undefined) {

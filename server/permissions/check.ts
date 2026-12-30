@@ -99,7 +99,8 @@ export type Access = {
 /**
  * Which rows of `position_holders` count on a day, for a query that joins their
  * `terms`: those of the term that includes it, unless the position's transition
- * to next term has finished, when next term's count instead.
+ * to next term has finished, when next term's count instead. One that's only a
+ * record never does.
  */
 export function holdsOn(db: Database, day: string): SQL {
   // The position's finished transition from this holding's term, or into it
@@ -124,13 +125,16 @@ export function holdsOn(db: Database, day: string): SQL {
           gte(fromTerms.endsOn, day),
         ),
       );
-  return or(
-    and(
-      lte(terms.startsOn, day),
-      gte(terms.endsOn, day),
-      not(exists(handedOver("from"))),
+  return and(
+    eq(positionHolders.recordOnly, false),
+    or(
+      and(
+        lte(terms.startsOn, day),
+        gte(terms.endsOn, day),
+        not(exists(handedOver("from"))),
+      ),
+      exists(handedOver("to")),
     ),
-    exists(handedOver("to")),
   )!;
 }
 
@@ -468,7 +472,12 @@ async function readAccess(
         )
         .where(
           and(
-            day ? holdsOn(db, day) : inArray(positionHolders.termId, inTerms),
+            day
+              ? holdsOn(db, day)
+              : and(
+                  inArray(positionHolders.termId, inTerms),
+                  eq(positionHolders.recordOnly, false),
+                ),
             inArray(positionHolders.memberId, who),
             // A deleted position gives nothing; its rows stay for past terms.
             isNull(positions.deletedAt),
