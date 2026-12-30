@@ -550,6 +550,48 @@ describe("Totals beside the table", () => {
       eventsSoFar: { done: 9, total: 12 },
     });
   });
+
+  it("Confirm events so far for a percentage requirement is the term's own count, the largest any member has, when someone is excused from some", async () => {
+    const w = await world();
+    const attendance = await w.requirement({ kind: "percentage" });
+    await w.insert(w.s.requirementTargets, {
+      requirementId: attendance.id,
+      termId: w.term.id,
+      accountTypeId: w.active.id,
+      amount: 80,
+    });
+    const full = await w.member();
+    const excused = await w.member();
+    for (let i = 0; i < 5; i++) {
+      const startsAt = new Date(`2027-09-0${i + 1}T18:00:00Z`);
+      const meeting = await w.insert(w.s.events, {
+        title: `Meeting ${i + 1}`,
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + 3_600_000),
+        closedAt: startsAt,
+        closeApprovedAt: startsAt,
+      });
+      await w.db.insert(w.s.eventCredits).values({
+        eventId: meeting.id,
+        kind: "attending",
+        position: 0,
+        requirementId: attendance.id,
+        amount: 1,
+      });
+      for (const who of [full, excused]) {
+        await w.db.insert(w.s.eventAttendanceDecisions).values({
+          eventId: meeting.id,
+          memberId: who.id,
+          decision: i < 2 && who === excused ? "excused" : "approved",
+        });
+      }
+    }
+    const totals = await w.progress.requirementTotals(w.db, {
+      requirementId: attendance.id,
+      termId: w.term.id,
+    });
+    expect(totals.eventsSoFar).toEqual({ done: 5, total: 5 });
+  });
 });
 
 describe("Downloading one requirement's progress", () => {

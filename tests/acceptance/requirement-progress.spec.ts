@@ -42,13 +42,15 @@ import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 //   so it is read as "Account type", with "Everyone" and then each type).
 //   On phones a "Filter" button opens a panel holding the same two; choosing
 //   in it applies at once and Escape closes it;
-// - a real table with column headers Member, Status, Progress, Required,
-//   Needed by now and Pace (some are folded into other cells on phones and
-//   tablets, so only Member, Progress and Required are asserted); a member's
+// - a real table with column headers Member, Progress, Required, Needed by
+//   now and Pace at desktop (the status sits under the member's name, as on
+//   tablets, with no Status column; some columns are folded into other cells
+//   on phones and tablets, so only Member, Progress and Required are
+//   asserted); a member's
 //   row holds a link named by their name, the progress figure ("1h"), the
 //   required amount ("100h") and the Pace label ("Behind", "Met"); an adjusted
 //   member's Required cell also says "Adjusted";
-// - sortable headers Member, Progress and Status, announced with aria-sort;
+// - sortable headers Member and Progress only (no Status sort), announced with aria-sort;
 //   the table starts on Progress, least done first;
 // - empty states "No one owes <name> this term." and "Nothing matches these
 //   filters." with a "Clear filters" button.
@@ -508,4 +510,32 @@ test("Confirm an officer who can open the requirement but not Download CSVs sees
     0,
   );
   await expect(page.getByText("Download CSV")).toHaveCount(0);
+});
+
+test("Confirm the Credit tab shows the same totals box, with Download CSV only for someone allowed to download", async ({
+  context,
+  page,
+}) => {
+  const s = await setUp([{ minutes: 60 }, { minutes: 6000 }]);
+  const viewer = await officerWith("set-requirements", "download-csvs");
+  await signIn(context, viewer.email);
+  await page.goto(`/requirements/${s.id}?tab=credit`);
+  await expect(page.getByRole("tab", { name: /^Credit/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  const box = totalsBox(page);
+  await expect(box).toBeVisible();
+  await expect(box).toContainText(/Members\s*2/);
+  await expect(box).toContainText(/Behind\s*1/);
+  await expect(box).toContainText(/Met\s*1/);
+  await expect(box.getByRole("button", { name: "Download CSV" })).toBeVisible();
+
+  const plain = await officerWith("set-requirements");
+  await signIn(context, plain.email);
+  await page.goto(`/requirements/${s.id}?tab=credit`);
+  await expect(totalsBox(page)).toContainText(/Members\s*2/);
+  await expect(page.getByRole("button", { name: "Download CSV" })).toHaveCount(
+    0,
+  );
 });
