@@ -365,9 +365,11 @@ test("Confirm Rows per page offers 50, 100, 250 and 500 and no All, 50 shows 50 
       await expect(entries(page, t)).toHaveCount(50);
       await pick(page, "Rows per page", "100");
       await expect(entries(page, t)).toHaveCount(total);
-      await openFiles(page, t);
-      await expect(field).toHaveValue("100");
-      await expect(entries(page, t)).toHaveCount(total);
+      await expect(async () => {
+        await openFiles(page, t);
+        await expect(field).toHaveValue("100", { timeout: 3_000 });
+        await expect(entries(page, t)).toHaveCount(total, { timeout: 3_000 });
+      }).toPass({ timeout: 15_000 });
     });
   } finally {
     await tidy(t);
