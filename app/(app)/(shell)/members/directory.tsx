@@ -23,7 +23,7 @@ import {
 import { toast } from "sonner";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { MemberAvatar } from "@/components/ui/avatar";
-import { ByWidth } from "@/components/ui/by-width";
+import { ByWidth, FIRST_ROWS } from "@/components/ui/by-width";
 import { buttonClass } from "@/components/ui/button";
 import { Counter, StatusLabel } from "@/components/ui/label";
 import { IconSegmentedControl } from "@/components/ui/segmented-control";
@@ -313,48 +313,63 @@ export function MembersDirectory({
             />
           )}
 
-          <ByWidth desktop={desktop}>
-            {(wide) => (
-              <>
-                {/* With nobody in the open tab, only the other tabs'
+          <ByWidth
+            desktop={desktop}
+            cut={found.length > FIRST_ROWS}
+            // A row is about 65px tall, a card (two or more abreast) 120px each.
+            reserve={
+              Math.max(0, found.length - FIRST_ROWS) *
+              (view === "cards" ? 120 : 70)
+            }
+          >
+            {(wide, first) => {
+              const members = first
+                ? shownFor(wide).slice(0, FIRST_ROWS)
+                : shownFor(wide);
+              return (
+                <>
+                  {/* With nobody in the open tab, only the other tabs'
                     matches show. */}
-                {found.length === 0 && others.length > 0 ? null : view ===
-                  "cards" ? (
-                  <Cards
-                    members={shownFor(wide)}
-                    total={found.length}
-                    picked={pickedMember?.id ?? null}
-                    onOpen={open}
-                    empty={empty}
-                  />
-                ) : wide ? (
-                  <Table
-                    members={shownFor(true)}
-                    picked={pickedMember?.id ?? null}
-                    onOpen={open}
-                    onPick={setPicked}
-                    empty={empty}
-                  />
-                ) : (
-                  <Rows members={shownFor(false)} empty={empty} />
-                )}
+                  {found.length === 0 && others.length > 0 ? null : view ===
+                    "cards" ? (
+                    <Cards
+                      members={members}
+                      total={found.length}
+                      picked={pickedMember?.id ?? null}
+                      onOpen={open}
+                      empty={empty}
+                    />
+                  ) : wide ? (
+                    <Table
+                      members={members}
+                      picked={pickedMember?.id ?? null}
+                      onOpen={open}
+                      onPick={setPicked}
+                      empty={empty}
+                    />
+                  ) : (
+                    <Rows members={members} empty={empty} />
+                  )}
 
-                {wide && pageable && (
-                  <Pagination
-                    size={size}
-                    onSize={(s) => {
-                      setSize(s);
-                      setPage(0);
-                    }}
-                    from={at * perPage + 1}
-                    to={Math.min((at + 1) * perPage, found.length)}
-                    total={found.length}
-                    onPrevious={at > 0 ? () => setPage(at - 1) : undefined}
-                    onNext={at < pages - 1 ? () => setPage(at + 1) : undefined}
-                  />
-                )}
-              </>
-            )}
+                  {wide && pageable && (
+                    <Pagination
+                      size={size}
+                      onSize={(s) => {
+                        setSize(s);
+                        setPage(0);
+                      }}
+                      from={at * perPage + 1}
+                      to={Math.min((at + 1) * perPage, found.length)}
+                      total={found.length}
+                      onPrevious={at > 0 ? () => setPage(at - 1) : undefined}
+                      onNext={
+                        at < pages - 1 ? () => setPage(at + 1) : undefined
+                      }
+                    />
+                  )}
+                </>
+              );
+            }}
           </ByWidth>
 
           {others.length > 0 && (

@@ -32,6 +32,7 @@ import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { FIRST_ROWS } from "@/components/ui/by-width";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
@@ -153,6 +154,8 @@ type RowProps = {
   phone: boolean;
   desktop: boolean;
   unsized: boolean;
+  /** Past the rows a phone is given until the scripts run. */
+  late: boolean;
   checked: boolean;
   canSelect: boolean;
   /** The selected column, when the selection is in this row. */
@@ -189,7 +192,14 @@ const Row = memo(
       "data-col": col,
     });
     return (
-      <tr id={`row-${m.id}`} aria-rowindex={p.rowIndex} className="group/row">
+      <tr
+        id={`row-${m.id}`}
+        aria-rowindex={p.rowIndex}
+        className={cn(
+          "group/row",
+          p.late && "max-md:hidden max-md:noscript:table-row",
+        )}
+      >
         {!p.phone && (
           <td
             role="gridcell"
@@ -238,10 +248,10 @@ const Row = memo(
           )}
         >
           <span className="flex min-w-0 items-center gap-2">
-            {(p.phone || p.unsized) && p.canSelect && (
+            {(p.phone || p.unsized) && !p.late && p.canSelect && (
               <span
                 data-control-box
-                className={cn("flex", p.unsized && "md:hidden")}
+                className={cn("flex", p.unsized && "md:hidden noscript:hidden")}
               >
                 <Checkbox
                   label={`Select ${m.name}`}
@@ -278,8 +288,13 @@ const Row = memo(
               </span>
             )}
             {/* Narrow windows have no arrow-key way to it. */}
-            {(p.phone || p.unsized) && (
-              <span className={cn("ml-auto", p.unsized && "md:hidden")}>
+            {(p.phone || p.unsized) && !p.late && (
+              <span
+                className={cn(
+                  "ml-auto",
+                  p.unsized && "md:hidden noscript:hidden",
+                )}
+              >
                 {p.menu(0)}
               </span>
             )}
@@ -1401,7 +1416,10 @@ export function MembersGrid({
                   {(phone || unsized) && canSelect && (
                     <span
                       data-control-box
-                      className={cn("flex pl-3", unsized && "md:hidden")}
+                      className={cn(
+                        "flex pl-3",
+                        unsized && "md:hidden noscript:hidden",
+                      )}
                     >
                       {tickAll(-1)}
                     </span>
@@ -1454,6 +1472,7 @@ export function MembersGrid({
                 phone={phone}
                 desktop={desktop}
                 unsized={unsized}
+                late={unsized && i >= FIRST_ROWS}
                 checked={selected.has(m.id)}
                 canSelect={canSelect}
                 selected={here?.row === m.id ? here.col : undefined}

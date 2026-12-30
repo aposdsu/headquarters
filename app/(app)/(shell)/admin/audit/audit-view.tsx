@@ -13,7 +13,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { MemberAvatar } from "@/components/ui/avatar";
-import { ByWidth } from "@/components/ui/by-width";
+import { ByWidth, FIRST_ROWS } from "@/components/ui/by-width";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { DateFilter } from "@/components/ui/date-filter";
@@ -267,8 +267,14 @@ export function AuditView({
             )}
           </div>
         ) : (
-          <ByWidth desktop={wide} at="md">
-            {(table) =>
+          <ByWidth
+            desktop={wide}
+            at="md"
+            cut={rows.length > FIRST_ROWS}
+            // An entry on a phone is three to five lines.
+            reserve={Math.max(0, rows.length - FIRST_ROWS) * 130}
+          >
+            {(table, first) =>
               table ? (
                 <div
                   role="region"
@@ -328,7 +334,7 @@ export function AuditView({
                 </div>
               ) : (
                 <ul className={box}>
-                  {rows.map((r) => {
+                  {(first ? rows.slice(0, FIRST_ROWS) : rows).map((r) => {
                     const body = (
                       <>
                         <span className="flex items-center gap-2 font-semibold">
@@ -376,7 +382,7 @@ export function AuditView({
         )}
 
         {!empty && (
-          <ByWidth desktop={wide} at="md">
+          <ByWidth desktop={wide} at="md" cut={rows.length > FIRST_ROWS}>
             {(paged) => (
               <div className="mt-4 flex items-center justify-between gap-4">
                 <span className={cn("text-fg-muted tabular-nums", TYPE.small)}>
@@ -536,8 +542,15 @@ function FilterControls({
           ))}
         </select>
       </div>
+      {/* Without scripts From, To and Apply are needed whatever was chosen; the
+          styles keep them out of a page whose scripts are still to run. */}
       {(filters.dates === "custom" || !hydrated) && (
-        <div className="flex items-center gap-2">
+        <div
+          className={cn(
+            "items-center gap-2",
+            filters.dates === "custom" ? "flex" : "hidden noscript:flex",
+          )}
+        >
           <label className={TYPE.small}>
             From
             <DateFilter
@@ -561,7 +574,14 @@ function FilterControls({
         </div>
       )}
       {!hydrated && (
-        <button type="submit" className={buttonClass("default")}>
+        <button
+          type="submit"
+          className={buttonClass(
+            "default",
+            "control",
+            "hidden noscript:inline-flex",
+          )}
+        >
           Apply
         </button>
       )}
