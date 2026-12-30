@@ -2,6 +2,10 @@ import type { Locator, Page, TestInfo } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { checkAccessibility, test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
+import { getChapterSettings } from "../../server/chapter-settings.ts";
+import { chapterToday } from "../../server/chapter-time.ts";
+import { behindEmailDay, behindEmailLine } from "../../lib/behind-email.ts";
+import { addDays, dayDate } from "../../lib/term-dates.ts";
 import { groups, positionHolders, positions } from "../../server/db/schema.ts";
 import { THIS_TERM, main, makeMember, tag } from "./roster-helpers";
 import {
@@ -706,6 +710,78 @@ test("Confirm saving General stores the behind email's days and the field shows 
       await putBack();
     }
   } finally {
+    await letGo();
+  }
+});
+
+test("Confirm the line under the behind email's days says when the current term's email goes out by the sweep's own rule, for a day ahead, tomorrow and one already past, and follows the days as they're typed", async ({
+  context,
+  page,
+}, testInfo) => {
+  const letGo = await holdChapterSettings(testInfo, "exclusive");
+  const { $client } = getDb();
+  const current = async () =>
+    (
+      await $client.query(
+        `select id, name, starts_on::text as "startsOn", ends_on::text as "endsOn"
+           from terms where is_current`,
+      )
+    ).rows[0] as { id: string; name: string; startsOn: string; endsOn: string };
+  const kept = await current();
+  try {
+    const putBack = await keepGeneralSettings();
+    try {
+      const today = chapterToday((await getChapterSettings(getDb())).timeZone);
+      await setSetting("behindEmailDays", "7");
+      await signIn(context, SEEDED.admin);
+
+      const cases = [
+        { ends: addDays(today, 30), days: 7, says: /goes out on / },
+        { ends: addDays(today, 8), days: 7, says: /goes out tomorrow\./ },
+        { ends: addDays(today, 3), days: 14, says: /won't go out\./ },
+      ];
+      for (const { ends, days, says } of cases) {
+        await $client.query("update terms set ends_on = $2 where id = $1", [
+          kept.id,
+          ends,
+        ]);
+        await setSetting("behindEmailDays", String(days));
+        await page.goto(GENERAL);
+        const expected = behindEmailLine(
+          { name: kept.name, endsOn: ends },
+          days,
+          today,
+        );
+        expect(expected).toMatch(says);
+        await expect(page.getByText(expected, { exact: true })).toBeVisible();
+        if (says.source.includes("on ")) {
+          expect(expected).toContain(dayDate(behindEmailDay(ends, days)));
+        }
+        await shot(page, testInfo, `behind-email-line-${days}-${ends}`);
+      }
+
+      // Typing another number of days changes the line before anything is saved.
+      await page.goto(GENERAL);
+      const typed = 3;
+      await behindField(page).fill(String(typed));
+      await expect(
+        page.getByText(
+          behindEmailLine(
+            { name: kept.name, endsOn: addDays(today, 3) },
+            typed,
+            today,
+          ),
+          { exact: true },
+        ),
+      ).toBeVisible();
+    } finally {
+      await putBack();
+    }
+  } finally {
+    await $client.query(
+      "update terms set starts_on = $2, ends_on = $3 where id = $1",
+      [kept.id, kept.startsOn, kept.endsOn],
+    );
     await letGo();
   }
 });
