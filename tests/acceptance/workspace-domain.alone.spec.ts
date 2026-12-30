@@ -445,7 +445,7 @@ test("Confirm a position's page passes the accessibility check in light and dark
       );
       await signIn(context, SEEDED.admin);
 
-      const remove = page.getByRole("button", { name: "Disable" });
+      const remove = page.getByRole("button", { name: "Disable", exact: true });
       const dialog = page.getByRole("dialog");
       const underlined = async (scope: Page | Locator) =>
         expect(settingsLink(scope)).toHaveCSS(
