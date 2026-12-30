@@ -63,7 +63,7 @@ export function ConfirmEmail({ app }: { app: string }) {
         line={
           shown.googleDisconnected
             ? `You now sign in with ${shown.email}. Google sign-in is disconnected. To use it again, connect an account with this address in Settings › Account.`
-            : `You sign in with ${shown.email} now.`
+            : `You now sign in with ${shown.email}.`
         }
       >
         <Link href="/" className={buttonClass("primary", "page", "mt-4")}>
