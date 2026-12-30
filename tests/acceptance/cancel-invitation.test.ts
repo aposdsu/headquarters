@@ -18,6 +18,7 @@ import { createPostgresDb, describeOnPostgres } from "../support/postgres.ts";
 import { accountSetting } from "../support/google-accounts.ts";
 import { acceptInvitation as giveAccount } from "./accept-invitation.ts";
 import { createFakeGoogle } from "./fake-google.ts";
+import { createFakeR2 } from "./support/fake-r2.ts";
 
 async function load(specifier: string): Promise<any> {
   const target = specifier.startsWith("@root/")
@@ -692,24 +693,35 @@ describe("Who may cancel", () => {
     await expectGone(w, memberId);
   });
 
-  it("Confirm a page left open can't give a role to someone whose invitation was cancelled", async () => {
+  it("Confirm a page left open can't upload a photo for someone whose invitation was cancelled", async () => {
     const { w } = await pglite();
-    const { grantRole } = await load("@root/server/actions/roles.ts");
-    const role = await w.insert(w.s.roles, { name: "Helper" });
+    const { requestUpload } = await load("@root/server/actions/files.ts");
+    const storage = await load("@root/server/storage/client.ts");
+    storage.setStorage(createFakeR2({ now: () => w.clock.now() }).storage);
+    open.push({ close: async () => storage.resetStorage() });
+    const role = await w.insert(w.s.roles, { name: "Roster keeper" });
     await w.insert(w.s.rolePermissions, {
       roleId: role.id,
-      permission: PERMISSION,
+      permission: "manage-the-roster",
+    });
+    await w.insert(w.s.grants, {
+      roleId: role.id,
+      termId: w.term.id,
+      memberId: w.plain.id,
     });
     const who = await w.invite();
     expect((await w.cancel(who.invitationId)).ok).toBe(true);
 
-    expect(
-      await grantRole(w.db, w.as(w.admin), {
-        roleId: role.id,
-        termId: w.term.id,
-        memberId: who.memberId,
-      }),
-    ).toMatchObject({ ok: false, error: "not-found" });
+    const link = await requestUpload(w.db, w.as(w.plain), {
+      kind: "profile-photo",
+      contentType: "image/jpeg",
+      size: 10_000,
+      belongsToType: "member",
+      belongsToId: who.memberId,
+    });
+
+    expect(link).toMatchObject({ ok: false, error: "not-found" });
+    expect(await w.rows(w.s.storedFiles)).toEqual([]);
   });
 });
 
