@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { DownloadCsvButton } from "@/components/download-csv-button";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
@@ -16,11 +17,14 @@ import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
 import { SearchField } from "@/components/ui/search-field";
 import { attendedWords } from "@/lib/attended-words";
-import { isBehind } from "@/lib/progress-status";
+import { inPace, isBehind, type Pace } from "@/lib/progress-status";
 import { cn } from "@/lib/utils";
-import type { ProgressStatus, RequirementProgressRow } from "@/server/progress";
+import type { ProgressMember } from "@/server/progress-table";
+import type { RequirementTotals } from "@/server/progress";
 import type { Kind } from "@/server/requirements";
+import { TotalsBox, TotalsGrid } from "../../money/totals";
 import { TablePanel } from "../../members/manage/table-panel";
+import { downloadProgress } from "../actions";
 import { amountFigure } from "../figures";
 import { neededWords, ProgressLabel } from "../progress-rows";
 
@@ -28,16 +32,7 @@ import { neededWords, ProgressLabel } from "../progress-rows";
 // officers. Search and two filters (pace, account type) narrow it; Member,
 // Progress and Status sort it, starting on least done first.
 
-export type ProgressMember = RequirementProgressRow & {
-  name: string;
-  initials: string;
-  accountTypeId: string | null;
-  accountType: string;
-};
-
 type SortId = "member" | "progress" | "status";
-type Pace = "" | "behind" | "on-pace" | "met" | "cant-meet" | "not-started";
-
 const PACES: { value: Pace | "all"; label: string }[] = [
   { value: "all", label: "Everyone" },
   { value: "behind", label: "Behind" },
@@ -46,10 +41,6 @@ const PACES: { value: Pace | "all"; label: string }[] = [
   { value: "cant-meet", label: "Can't meet" },
   { value: "not-started", label: "Not started" },
 ];
-
-/** Whether the Pace filter keeps a status. Behind keeps everyone "6 behind" counts. */
-export const inPace = (status: ProgressStatus, pace: Pace) =>
-  !pace || (pace === "behind" ? isBehind(status) : status === pace);
 
 const done = (m: ProgressMember) => {
   // A percentage asked of no events yet is all still to do.
@@ -62,10 +53,19 @@ export function ProgressTable({
   members,
   types,
   linked,
+  termId,
+  termName,
+  totals,
+  canDownload,
 }: {
   requirement: { id: string; name: string; kind: Kind };
   members: ProgressMember[];
   types: { id: string; name: string }[];
+  termId: string;
+  termName: string;
+  totals: RequirementTotals;
+  /** Download CSV is only drawn for someone who may. */
+  canDownload: boolean;
   /** Each name opens the member's page for this requirement. */
   linked: boolean;
 }) {
@@ -105,10 +105,6 @@ export function ProgressTable({
       return sort.up ? by : -by;
     });
 
-  // Members who owe it, as the tab's counter; counters aren't among them.
-  const owing = members.filter((m) => m.target !== null).length;
-  const behind = members.filter((m) => isBehind(m.status)).length;
-  const met = members.filter((m) => m.status === "met").length;
   const clear = () => {
     setPace("");
     setType("");
@@ -183,16 +179,64 @@ export function ProgressTable({
     </th>
   );
 
+  const behindRow = totals.cantMeet
+    ? `${totals.behind}, ${totals.cantMeet} can't meet`
+    : String(totals.behind);
+  const box = (
+    <TotalsBox
+      id="requirement-totals"
+      title={termName}
+      rows={[
+        { name: "Members", figure: String(totals.members) },
+        {
+          name: "Behind",
+          figure: behindRow,
+          danger: totals.behind > 0,
+        },
+        { name: "On pace", figure: String(totals.onPace) },
+        { name: "Met", figure: String(totals.met) },
+        totals.eventsSoFar
+          ? {
+              name: "Events so far",
+              figure:
+                totals.eventsSoFar.total === 0
+                  ? "None yet"
+                  : `${totals.eventsSoFar.done} of ${totals.eventsSoFar.total}`,
+            }
+          : {
+              name: "Credit this week",
+              figure: amountFigure(r.kind, totals.creditThisWeek),
+            },
+      ]}
+    >
+      {canDownload && (
+        <div className="border-t border-border-muted p-4">
+          <DownloadCsvButton
+            label="Download CSV"
+            className="w-full"
+            download={() =>
+              downloadProgress({
+                requirementId: r.id,
+                termId,
+                search,
+                pace,
+                accountTypeId: type || undefined,
+              })
+            }
+          />
+        </div>
+      )}
+    </TotalsBox>
+  );
+
   return (
-    <div>
-      <p className={cn("text-fg-muted", TYPE.small)}>
-        {owing} {owing === 1 ? "member" : "members"} ·{" "}
-        <span className={cn(behind > 0 && "font-semibold text-danger-fg")}>
-          {behind} behind
-        </span>{" "}
-        · {met} met
-      </p>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+    <TotalsGrid hidden={false} boxes={box}>
+      {(needle || pace || type) && (
+        <p className={cn("mb-3 text-fg-muted", TYPE.small)}>
+          {shown.length} of {members.length} members
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
         <SearchField
           label="Search members"
           className="max-w-160 min-w-[min(12rem,100%)] flex-1"
@@ -432,6 +476,6 @@ export function ProgressTable({
           </div>
         )}
       </section>
-    </div>
+    </TotalsGrid>
   );
 }

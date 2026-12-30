@@ -11,6 +11,7 @@ import {
   updateRequirement,
 } from "@/server/actions/requirements";
 import { addCredit, deleteCredit } from "@/server/actions/credit";
+import { downloadRequirementProgress } from "@/server/actions/progress";
 import { getDb } from "@/server/db";
 import { getRequestActor } from "@/server/request";
 
@@ -66,4 +67,10 @@ export async function unadjust(input: unknown) {
   const result = await removeOverride(getDb(), await getRequestActor(), input);
   if (result.ok) refresh();
   return result;
+}
+
+// One requirement's progress table as a file, with the search and filters on
+// screen.
+export async function downloadProgress(input: unknown) {
+  return downloadRequirementProgress(getDb(), await getRequestActor(), input);
 }

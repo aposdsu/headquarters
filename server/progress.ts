@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { isBehind } from "../lib/progress-status.ts";
 import { requirementsStarted } from "../lib/requirements-start.ts";
 import type { RequirementColor } from "../lib/requirement-colors.ts";
@@ -29,6 +29,7 @@ import {
   chapterTypes,
   effectiveTarget,
   type EffectiveTarget,
+  getRequirement,
   inChapter,
   type Kind,
   listRequirements,
@@ -608,6 +609,58 @@ export async function requirementProgress(
     as,
   );
   return all.get(where.requirementId) ?? [];
+}
+
+/** The figures in the box beside one requirement's progress table. */
+export type RequirementTotals = {
+  members: number;
+  /** Includes the members who can't meet it. */
+  behind: number;
+  cantMeet: number;
+  onPace: number;
+  met: number;
+  /** Credit added in the last 7 days, in the requirement's unit. */
+  creditThisWeek: number;
+  /** Percentage requirements only: events done of the term's events. */
+  eventsSoFar: { done: number; total: number } | null;
+};
+
+/** The totals over the same members requirementProgress lists. */
+export async function requirementTotals(
+  db: Database,
+  where: { requirementId: string; termId: string },
+): Promise<RequirementTotals> {
+  const [rows, [week], requirement] = await allIn(db, [
+    () => requirementProgress(db, where),
+    () =>
+      db
+        .select({ sum: sql<number>`coalesce(sum(${credits.amount}), 0)::int` })
+        .from(credits)
+        .where(
+          and(
+            eq(credits.requirementId, where.requirementId),
+            eq(credits.termId, where.termId),
+            gte(credits.createdAt, new Date(now().getTime() - 7 * 86_400_000)),
+            inChapter(db, credits.memberId),
+          ),
+        ),
+    () => getRequirement(db, where.requirementId, where.termId),
+  ]);
+  const attendance = rows.find((r) => r.attendance)?.attendance;
+  return {
+    members: rows.length,
+    behind: rows.filter((r) => isBehind(r.status)).length,
+    cantMeet: rows.filter((r) => r.status === "cant-meet").length,
+    onPace: rows.filter(
+      (r) => r.status === "on-pace" || r.status === "not-started",
+    ).length,
+    met: rows.filter((r) => r.status === "met").length,
+    creditThisWeek: week?.sum ?? 0,
+    eventsSoFar:
+      requirement?.kind === "percentage"
+        ? { done: attendance?.done ?? 0, total: attendance?.total ?? 0 }
+        : null,
+  };
 }
 
 /** A requirement as a form would save it, to see where members would stand. */

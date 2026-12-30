@@ -13,6 +13,8 @@ import { handCreditByMember, listCredits } from "@/server/credit";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
+import { loadProgressTable } from "@/server/progress-table";
+import { requirementTotals } from "@/server/progress";
 import { loadRoster } from "@/server/members/roster";
 import { getRequestAccess, getRequestViewer } from "@/server/request";
 import {
@@ -32,7 +34,6 @@ import { loadAdjustable, loadAdjustments } from "./adjustments";
 import { AddCredit, CreditTab } from "./credit";
 import { StartDayNote } from "../start-day-note";
 import { ProgressTable } from "./progress";
-import { loadProgressTable } from "./progress-data";
 import { RequirementTabs, type TabValue } from "./tabs";
 
 // One requirement: its header and three tabs: Progress (everyone's progress
@@ -90,7 +91,10 @@ export default async function RequirementPage({ params, searchParams }: Props) {
   const viewer = canAdd ? await getRequestViewer() : null;
   // Everyone's progress loads behind its own skeleton, so the page shows
   // without waiting for it.
-  const progress = loadProgressTable(db, r);
+  const progress = Promise.all([
+    loadProgressTable(db, r),
+    requirementTotals(db, { requirementId: r.id, termId: r.termId }),
+  ]).then(([table, totals]) => ({ ...table, totals }));
   const [credits, { timeZone }, roster] = await Promise.all([
     listCredits(db, {
       requirementId: r.id,
@@ -193,6 +197,8 @@ export default async function RequirementPage({ params, searchParams }: Props) {
               requirement={{ id: r.id, name: r.name, kind: r.kind }}
               progress={progress}
               linked={sets}
+              term={{ id: term.id, name: term.name }}
+              canDownload={can(access, "download-csvs")}
             />
           </Suspense>
         </div>
@@ -218,7 +224,9 @@ export default async function RequirementPage({ params, searchParams }: Props) {
   );
 }
 
-type ProgressTableData = Awaited<ReturnType<typeof loadProgressTable>>;
+type ProgressTableData = Awaited<ReturnType<typeof loadProgressTable>> & {
+  totals: Awaited<ReturnType<typeof requirementTotals>>;
+};
 
 /** The tabs, with the Progress counter once it's counted. */
 async function TabsWithCount({
@@ -245,18 +253,26 @@ async function ProgressPanel({
   requirement,
   progress,
   linked,
+  term,
+  canDownload,
 }: {
   requirement: { id: string; name: string; kind: Requirement["kind"] };
   progress: Promise<ProgressTableData>;
   linked: boolean;
+  term: { id: string; name: string };
+  canDownload: boolean;
 }) {
-  const { members, types } = await progress;
+  const { members, types, totals } = await progress;
   return (
     <ProgressTable
       requirement={requirement}
       members={members}
       types={types}
       linked={linked}
+      termId={term.id}
+      termName={term.name}
+      totals={totals}
+      canDownload={canDownload}
     />
   );
 }
