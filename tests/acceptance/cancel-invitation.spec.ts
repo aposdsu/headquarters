@@ -90,7 +90,7 @@ test("Confirm cancelling someone who has other records says so inside the dialog
   const dialog = await askToCancel(page, row, person.name);
   await click(dialog.getByRole("button", { name: "Cancel invitation" }));
   await expect(dialog.getByRole("alert")).toContainText(
-    `${person.name} has other records in the app, so use Remove from chapter instead.`,
+    `${person.name} has other records in the app. Ask an admin to remove ${person.firstName} from the chapter.`,
   );
   await shot(page, testInfo, "cancel-refused");
   await click(dialog.getByRole("button", { name: "Keep invitation" }));

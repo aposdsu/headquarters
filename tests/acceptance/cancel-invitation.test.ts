@@ -42,8 +42,10 @@ const ENV_KEYS = [
 
 const EMAIL = "liam.patel@example.test";
 const NAME = "Liam Patel";
-const OTHER_RECORDS = (name: string) =>
-  `${name} has other records in the app, so use Remove from chapter instead.`;
+/** For an officer who can't remove members. */
+const ASK_AN_ADMIN = `${NAME} has other records in the app. Ask an admin to remove Liam from the chapter.`;
+/** For an officer who can. */
+const REMOVE_THEM = `${NAME} has other records in the app. Use Remove from chapter in the Members tab instead.`;
 
 let savedEnv: Record<string, string | undefined> = {};
 const open: { close: () => Promise<void> }[] = [];
@@ -328,7 +330,7 @@ async function expectRefused(
   w: World,
   who: Person,
   tables: any[] = [],
-  name = NAME,
+  message = ASK_AN_ADMIN,
 ) {
   const before = await kept(w, tables);
   const result = await w.cancel(who.invitationId);
@@ -336,9 +338,7 @@ async function expectRefused(
     ok: false,
     error: "invalid-input",
   });
-  expect(Object.values(result.fieldErrors).flat()).toEqual([
-    OTHER_RECORDS(name),
-  ]);
+  expect(Object.values(result.fieldErrors).flat()).toEqual([message]);
   expect(await kept(w, tables)).toEqual(before);
 }
 
@@ -530,7 +530,18 @@ describe("A record that holds anything else", () => {
       });
       expect(updated).toMatchObject({ ok: true, data: { invitations: 1 } });
       const invitation = await w.invitationOf(memberId);
-      await expectRefused(w, { memberId, invitationId: invitation.id });
+      // This officer may remove members too, so is sent to do it themselves.
+      const role = (await w.rows(w.s.roles)).find((r) => r.name === "Inviter");
+      await w.insert(w.s.rolePermissions, {
+        roleId: role.id,
+        permission: "remove-members",
+      });
+      await expectRefused(
+        w,
+        { memberId, invitationId: invitation.id },
+        [],
+        REMOVE_THEM,
+      );
     },
   );
 
@@ -690,7 +701,7 @@ describe("Who may cancel", () => {
       error: "invalid-input",
     });
     expect(Object.values(refused.fieldErrors).flat()).toEqual([
-      "Only someone who can change permissions can cancel Liam's invitation, because Liam will be able to change them. Ask an admin to do it.",
+      "Only someone who can change permissions can cancel Liam's invitation, because Liam will be able to change them.\nAsk an admin to do it.",
     ]);
     expect(await kept(w, [])).toEqual(before);
 
