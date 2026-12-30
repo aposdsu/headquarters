@@ -104,6 +104,7 @@ async function giveCredit(
   addedBy: string,
   minutes: number,
   note: string,
+  createdAt?: Date,
 ) {
   const [row] = await getDb()
     .insert(credits)
@@ -114,6 +115,7 @@ async function giveCredit(
       amount: minutes,
       addedByMemberId: addedBy,
       note,
+      createdAt,
     })
     .returning({ id: credits.id });
   return row!.id;
@@ -629,13 +631,23 @@ test("Confirm a member's page says how much hand credit the cap counts while it 
     lastName: `Lee${tag()}`,
   });
   const service = await makeRequirement({ outsideCap: 300 });
-  await giveCredit(service.id, student.id, officer.id, 240, "Earlier hours");
+  // Set times, since two rows saved in the same millisecond are listed in either
+  // order. Both fall on one day in any US time zone.
+  await giveCredit(
+    service.id,
+    student.id,
+    officer.id,
+    240,
+    "Earlier hours",
+    new Date("2026-09-15T19:00:00Z"),
+  );
   const id = await giveCredit(
     service.id,
     student.id,
     officer.id,
     120,
     "Later hours",
+    new Date("2026-09-15T20:00:00Z"),
   );
   await signIn(context, officer.email);
   await page.goto(memberPage(service.id, student.id));
