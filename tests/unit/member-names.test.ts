@@ -67,7 +67,7 @@ const RECORD = [
 const HERE = [
   "app/(app)/(shell)/announcements/manage/form-data.ts › loadFormData",
   "app/(app)/(shell)/groups/data.ts › loadList",
-  "app/(app)/(shell)/groups/page.tsx › formData",
+  "app/(app)/(shell)/groups/page.tsx › GroupsPage",
   "app/(app)/(shell)/requirements/[id]/adjustments.ts › loadAdjustable",
   "app/(app)/(shell)/requirements/[id]/progress-data.ts › loadProgressTable",
   "app/(app)/(shell)/settings/chapter/calendars/who-can-see.ts › audienceNames",
