@@ -5,9 +5,10 @@ import { chapterSettings } from "../../server/db/schema";
 import { checkAccessibility, expect, test } from "../support/test";
 import { switchOn } from "../support/switches";
 import { click, needsDatabase } from "./shell-helpers";
-import { asSystemAdmin } from "./system-page-helpers";
+import { asSystemAdmin, atPhoneWidth } from "./system-page-helpers";
 
-// The system admin's Messages settings, and the System page's Messages box.
+// The system admin's Messages settings, and the System page's Messages row in
+// the Limits box.
 // What the server does with them is in message-usage.test.ts (Vitest).
 //
 // Other specs make groups, which follow this limit, so this file runs apart
@@ -22,10 +23,10 @@ import { asSystemAdmin } from "./system-page-helpers";
 //   "Groups up to 40 people".
 // - The same page has a number field "Space for photos and files" with the
 //   suffix "GB", 5 to start, saved by the same button.
-// - The System page has a box headed "Messages". The browser run has no
-//   Cloudflare token.
+// - The System page's Limits box has a row named "Messages", with the id
+//   "messages". The browser run has no Cloudflare token.
 // - While the messages switch is off there is no "Messages" row, the settings
-//   page is not found, and the System page has no Messages box.
+//   page is not found, and the System page has no Messages row.
 
 const PAGE = "/system/settings/messages";
 
@@ -73,23 +74,29 @@ test("Confirm the system admin sets the most people a group can have, a number o
     const db = getDb();
     const before = await db.select().from(chapterSettings).where(isLimit);
     await db.delete(chapterSettings).where(isLimit);
+    // Settings lists its groups with their summary lines on a phone only.
     const summary = (text: string) =>
-      expect(
-        page
-          .getByRole("main")
-          .getByRole("link", { name: /^Messages/ })
-          .filter({ hasText: text }),
-      ).toBeVisible();
+      atPhoneWidth(page, async () => {
+        await page.goto("/system/settings");
+        await expect(
+          page
+            .getByRole("main")
+            .getByRole("link", { name: /^Messages/ })
+            .filter({ hasText: text }),
+        ).toBeVisible();
+      });
     try {
-      await page.goto("/system/settings");
       await summary("Groups up to everyone");
-      await click(
-        // A computer has this link in the settings menu too.
-        page
-          .getByRole("main")
-          .getByRole("link", { name: /^Messages/ })
-          .first(),
-      );
+      await atPhoneWidth(page, async () => {
+        await click(
+          page
+            .getByRole("main")
+            .getByRole("link", { name: /^Messages/ })
+            .first(),
+        );
+        await expect(page).toHaveURL(/\/system\/settings\/messages$/);
+      });
+      await page.goto(PAGE);
       await expect(everyone(page)).toBeChecked();
       await expect(number(page)).toBeHidden();
       await expect(page.getByRole("main")).toContainText(
@@ -181,19 +188,21 @@ test("Confirm the system admin sets the space for photos and files, from 1 to 10
   });
 });
 
-test("Confirm the System page's Messages box says HQ can't read Cloudflare's numbers yet", async ({
+test("Confirm the System page's Messages row in the Limits box says the app can't read Cloudflare's numbers yet", async ({
   page,
 }, testInfo) => {
   await asSystemAdmin(page, async () => {
-    const box = page.locator("#messages");
+    const box = page.locator("#limits #messages");
     if (!switchOn("messages")) {
-      // A whole load, so a box that streams in late would be there by now.
+      // A whole load, so a row that streams in late would be there by now.
       await page.goto("/system");
       await expect(page.locator("#backups")).toBeVisible();
       await expect(box).toHaveCount(0);
       return;
     }
-    await expect(box).toContainText("HQ can't read Cloudflare's numbers yet.");
+    await expect(box).toContainText(
+      "The app can't read Cloudflare's numbers yet.",
+    );
     await checkAccessibility(page);
     await page.screenshot({
       path: testInfo.outputPath("system-page-messages.png"),

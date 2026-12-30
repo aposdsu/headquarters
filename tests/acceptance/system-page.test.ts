@@ -4,15 +4,8 @@
 // missing module fails only the test that needs it.
 //
 // Assumptions the build must meet:
-// - The page is /system. The system admin login sees it, and so does a chapter
-//   admin who has been given "see the System page". Any other member, an admin
-//   without that grant included, is refused.
-// - The grant is a row in a new table system_grants (member_id uuid, references
-//   members; permission text; granted_at; primary key (member_id, permission)),
-//   permission name "see-the-system-page". It is not one of the permissions in
-//   server/permissions/list.ts, so it never shows on the Permissions page.
-//   Removing someone's admin row means they no longer see the page even if the
-//   grant row remains.
+// - The page is /system. Only a system admin sees it; who may is tested in
+//   system-page-access.test.ts and the browser specs.
 // - Neon is read on the server when the page renders, never in the background,
 //   through the project-details call the database-hours alert already makes. An
 //   optional env var NEON_API_URL (default https://console.neon.tech/api/v2)
@@ -34,7 +27,8 @@
 //                         status: "within-limit" | "runs-out-early" | "limit-reached",
 //                         runsOutAt: Date | null } },  // by the hours' pace rule
 //       backups: { read: false }
-//         | { read: true, newestAt: Date | null, hoursAgo: number | null, overdue: boolean },
+//         | { read: true, newestAt: Date | null, hoursAgo: number | null, overdue: boolean,
+//             firstAt: Date | null },  // firstAt: the next scheduled run, only before any backup
 //       timeZone: string,                     // the chapter's, or UTC when its settings can't be read
 //       unrecordedFiles: number | null,       // files in R2 with no record, null when that can't be read
 //       needsLook: { kind: "compute-runs-out" | "transfer-runs-out" | "transfer-used-up"
@@ -51,10 +45,6 @@
 //     are compute_time_seconds / 3600; the pace rule and $0.106 per compute-hour
 //     are the database-hours alert's; no pace is judged in a period's first 3
 //     days; data transfer is measured against 5 GB (5e9 bytes).
-//   server/system-access.ts
-//     canSeeSystemPage(db, accountId) -> Promise<boolean>
-//       true for the system admin account; true for an account whose member
-//       has an admins row and a system_grants row; otherwise false.
 //
 // - The error tracker keeps a set number of errors a month and throws the rest
 //   away, and HQ notes when that happens:
@@ -385,7 +375,7 @@ describe("System page: backups", () => {
     expect(needsLook).toEqual([{ kind: "backup-overdue" }]);
   });
 
-  it("Confirm no backup at all, the normal state before launch, reads as overdue with no date and doesn't throw", async () => {
+  it("Confirm before the first backup, the normal state before launch, reads as not overdue with no date, shows when the first one runs, and doesn't throw", async () => {
     const w = await world();
     const { backups, needsLook } = await w.read({
       db: w.db,
@@ -396,118 +386,11 @@ describe("System page: backups", () => {
       read: true,
       newestAt: null,
       hoursAgo: null,
-      overdue: true,
+      overdue: false,
+      firstAt: expect.any(Date),
     });
-    expect(needsLook).toEqual([{ kind: "backup-overdue" }]);
-  });
-});
-
-// --- who may see it -----------------------------------------------------------
-
-async function people() {
-  const { createTestDb } = await load("@root/tests/support/db.ts");
-  const s = await load("@root/server/db/schema.ts");
-  const access = await load("@root/server/system-access.ts");
-  const t = await createTestDb();
-  open.push(t);
-  const { db, client } = t;
-
-  async function member(
-    key: string,
-    opts: { admin?: boolean; grant?: boolean | string } = {},
-  ) {
-    await db.insert(s.accounts).values({
-      id: `acct-${key}`,
-      name: key,
-      email: `${key}@example.test`,
-      emailVerified: true,
-    });
-    const [row] = await db
-      .insert(s.members)
-      .values({
-        firstName: key,
-        lastName: "Test",
-        email: `${key}@example.test`,
-        accountId: `acct-${key}`,
-      })
-      .returning({ id: s.members.id });
-    const id = row!.id as string;
-    if (opts.admin) await db.insert(s.admins).values({ memberId: id });
-    if (opts.grant) {
-      await client.query(
-        `insert into system_grants (member_id, permission) values ($1, $2)`,
-        [
-          id,
-          typeof opts.grant === "string" ? opts.grant : "see-the-system-page",
-        ],
-      );
-    }
-    return { id, accountId: `acct-${key}` };
-  }
-  const can = (accountId: string): Promise<boolean> =>
-    access.canSeeSystemPage(db, accountId);
-  return { ...t, s, member, can };
-}
-
-describe("System page: who can see it", () => {
-  it("Confirm a granted admin can see the page", async () => {
-    const p = await people();
-    const granted = await p.member("granted", { admin: true, grant: true });
-    expect(await p.can(granted.accountId)).toBe(true);
-  });
-
-  it("Confirm an admin without the grant, a granted member who isn't an admin, and a plain member are all refused", async () => {
-    const p = await people();
-    const ungranted = await p.member("ungranted", { admin: true });
-    const notAdmin = await p.member("notadmin", { grant: true });
-    const plain = await p.member("plain");
-    expect(await p.can(ungranted.accountId)).toBe(false);
-    expect(await p.can(notAdmin.accountId)).toBe(false);
-    expect(await p.can(plain.accountId)).toBe(false);
-    expect(await p.can("acct-nobody")).toBe(false);
-  });
-
-  it("Confirm a grant under another permission name doesn't open the page", async () => {
-    const p = await people();
-    const other = await p.member("other", {
-      admin: true,
-      grant: "change-feature-switches",
-    });
-    expect(await p.can(other.accountId)).toBe(false);
-  });
-
-  it("Confirm removing someone's admin row hides the page from them even though the grant row remains", async () => {
-    const p = await people();
-    const m = await p.member("demoted", { admin: true, grant: true });
-    expect(await p.can(m.accountId)).toBe(true);
-    await p.client.query(`delete from admins where member_id = $1`, [m.id]);
-    const left = await p.client.query(
-      `select count(*)::int as n from system_grants where member_id = $1`,
-      [m.id],
-    );
-    expect(left.rows[0]!.n).toBe(1);
-    expect(await p.can(m.accountId)).toBe(false);
-  });
-
-  it("Confirm system_grants holds one row per member and permission, and is not one of the permissions on the Permissions page", async () => {
-    const p = await people();
-    const m = await p.member("once", { admin: true, grant: true });
-    await expect(
-      p.client.query(
-        `insert into system_grants (member_id, permission) values ($1, 'see-the-system-page')`,
-        [m.id],
-      ),
-    ).rejects.toThrow();
-    const cols = await p.client.query(
-      `select column_name from information_schema.columns where table_name = 'system_grants' order by column_name`,
-    );
-    expect(
-      cols.rows.map((r: { column_name: string }) => r.column_name),
-    ).toEqual(["granted_at", "member_id", "permission"]);
-    const list = await load("@root/server/permissions/list.ts");
-    expect(list.PERMISSIONS.map((x: { name: string }) => x.name)).not.toContain(
-      "see-the-system-page",
-    );
+    expect(backups.firstAt.getTime()).toBeGreaterThan(new Date(NOW).getTime());
+    expect(needsLook).toEqual([]);
   });
 });
 
@@ -566,6 +449,14 @@ async function quiet(at = NOON) {
     .insert(w.s.backups)
     .values({ objectKey: "b.sql.gpg", finishedAt: new Date(at) });
   return w;
+}
+
+/** A backup 72 hours before NOON, the only one: overdue from then. */
+async function oldBackup(w: World) {
+  await w.db.insert(w.s.backups).values({
+    objectKey: "old.sql.gpg",
+    finishedAt: new Date(Date.parse(NOON) - 72 * HOUR),
+  });
 }
 
 async function sent(w: World, n: number, at: string) {
@@ -947,7 +838,8 @@ describe("System page: each reading fails on its own", () => {
   });
 
   it("Confirm the summary lists everything that needs a look in the boxes' order", async () => {
-    const w = await world(NOON); // no backup at all, so that is overdue too
+    const w = await world(NOON);
+    await oldBackup(w); // the only backup is over 48 hours old, so that is overdue
     await sent(w, 2000, "2027-02-10T09:00:00.000Z");
     await called(w, 1000);
     await files(w, [2e9, 2e9, 2e9, 2e9, 6e8]);
@@ -1014,7 +906,8 @@ describe("System page: errors thrown away", () => {
   });
 
   it("Confirm errors thrown away are listed last among what needs a look", async () => {
-    const w = await world(NOON); // no backup at all, so that is overdue too
+    const w = await world(NOON);
+    await oldBackup(w); // the only backup is over 48 hours old, so that is overdue
     await files(w, [2e9, 2e9, 2e9, 2e9, 6e8]);
     await refused(w, daysBefore(1));
     const page = await readAll(w);

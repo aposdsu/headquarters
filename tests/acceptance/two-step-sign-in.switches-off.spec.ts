@@ -4,7 +4,7 @@ import { expect, test } from "../support/test";
 import { makeMember } from "./google-sign-in-helpers";
 import { asSystemAdmin } from "./system-page-helpers";
 import { isPhone, needsDatabase, openMenu, shot } from "./shell-helpers";
-import { ACCOUNT, PASSWORD, SYSTEM_SETTINGS } from "./two-step-sign-in-helpers";
+import { ACCOUNT, PASSWORD, TWO_STEP } from "./two-step-sign-in-helpers";
 
 // With every feature switch off (second server, port 3101), two-step sign-in
 // for members looks like it doesn't exist: no box on Settings > Account, no
@@ -71,19 +71,13 @@ test("Confirm Better Auth's two-step endpoints answer not found for a member", a
   }
 });
 
-test("Confirm the system admin's Two-step sign-in settings say it isn't switched on yet and can't be changed", async ({
+test("Confirm the system admin's Two-step sign-in settings say it isn't available yet and can't be changed", async ({
   page,
 }, testInfo) => {
   await asSystemAdmin(page, async () => {
-    await page.goto(SYSTEM_SETTINGS);
-    const entry = page
-      .getByRole("main")
-      .getByRole("link", { name: /Two-step sign-in/ });
-    if (await entry.count()) await entry.first().click();
+    await page.goto(TWO_STEP);
     await expect(
-      page.getByText(
-        "Two-step sign-in for members isn't switched on yet. HQ's developers turn it on once it's ready.",
-      ),
+      page.getByText("Two-step sign-in for members isn't available yet."),
     ).toBeVisible();
     await expect(
       page.getByRole("combobox", { name: "For everyone" }),

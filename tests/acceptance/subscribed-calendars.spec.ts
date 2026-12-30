@@ -49,7 +49,7 @@ test("Confirm a member sees a subscribed calendar's events on Events, read only,
     await expect(popup).toContainText(`${calendar.name} calendar · Subscribed`);
     await expect(popup).toContainText("Bring a friend.");
     await expect(popup).toContainText(
-      "This event isn't run in HQ, so there's nothing to sign up for here.",
+      "Sign-ups for this event aren't in the app.",
     );
     await expect(
       popup.getByRole("button", { name: /sign up|waiting list|share/i }),
@@ -140,9 +140,7 @@ test("Confirm a calendar HQ can't read says Can't read with when it last worked,
     await expect(main).toContainText(calendar.googleName);
     await expect(main.getByRole("button", { name: "Try again" })).toBeVisible();
     await expect(
-      main.getByText(
-        "Its events come from Google, so nobody edits them in HQ.",
-      ),
+      main.getByText("Its events come from Google, so nobody edits them here."),
     ).toBeVisible();
     await expect(
       main.getByRole("heading", { name: "Who can edit" }),

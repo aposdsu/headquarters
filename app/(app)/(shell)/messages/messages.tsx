@@ -51,8 +51,7 @@ export function MessagesPage({
   return (
     <MessagesScreens {...props} nav={useView(addresses)}>
       <NeedsJavaScriptNote>
-        Messages need JavaScript. Turn it on in your browser to read and send
-        them.
+        This page needs JavaScript. Turn it on in your browser.
       </NeedsJavaScriptNote>
       <Panes />
       <StartWith />
@@ -75,7 +74,7 @@ export function MessagesScreens({
   nav: Nav;
   children: ReactNode;
 } & Partial<Pick<Messages, "corner" | "mayTakeFocus">>) {
-  const [model] = useState(() => createModel());
+  const [model] = useState(() => createModel({ timeZone }));
   const [service, setService] = useState<MessagesService | null>(null);
   const [people, setPeople] = useState<ReadonlyMap<string, Person> | null>(
     null,
@@ -335,7 +334,7 @@ function Panes() {
             times={times}
           />
         ) : (
-          <Nothing title="Pick a chat">Or start a new one.</Nothing>
+          <Nothing title="Choose a chat">Or start a new one.</Nothing>
         )}
       </section>
       <section

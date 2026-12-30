@@ -49,11 +49,20 @@ export function MutedRow({ children }: { children: ReactNode }) {
   );
 }
 
-/** A confirmation's "what changes" box: one row each, names under the ones that have them. */
+/**
+ * A confirmation's "what changes" box: one row each. A row can expand to names
+ * or to a line per thing, and can have a line under it that always shows.
+ */
 export function Affected({
   rows,
 }: {
-  rows: { label: ReactNode; key?: string; names?: string[] }[];
+  rows: {
+    label: ReactNode;
+    key?: string;
+    names?: string[];
+    lines?: string[];
+    note?: ReactNode;
+  }[];
 }) {
   return (
     <ul className="mt-3 overflow-hidden rounded-md border border-border-default">
@@ -62,22 +71,39 @@ export function Affected({
           key={r.key ?? String(r.label)}
           className="border-border-muted px-4 py-2 not-first:border-t"
         >
-          {r.names?.length ? (
+          {r.names?.length || r.lines?.length ? (
             <details className="group">
               <summary className="flex min-h-7 cursor-pointer list-none items-center gap-2 text-link">
                 <ChevronRight
                   aria-hidden
                   className="size-4 transition-transform group-open:rotate-90 motion-reduce:transition-none"
                 />
-                {r.label}
+                {r.label}{" "}
               </summary>
-              <p className={cn("mt-1 pl-6 text-fg-muted", TYPE.small)}>
-                {r.names.join(", ")}
-              </p>
+              {(r.lines ?? [r.names!.join(", ")]).map((line) => (
+                <p
+                  key={line}
+                  className={cn("mt-1 pl-6 text-fg-muted", TYPE.small)}
+                >
+                  {line}
+                </p>
+              ))}
             </details>
           ) : (
             r.label
+          )}{" "}
+          {r.note && (
+            <span
+              className={cn(
+                "block text-fg-muted",
+                (r.names?.length || r.lines?.length) && "pl-6",
+                TYPE.small,
+              )}
+            >
+              {r.note}
+            </span>
           )}
+          {/* So one row's words never run into the next. */}{" "}
         </li>
       ))}
     </ul>

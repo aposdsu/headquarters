@@ -9,6 +9,7 @@ import { getDb } from "../../server/db/index.ts";
 import { defaultPermissions } from "../../server/permissions/list.ts";
 import { seedGroups, seedPositions, seedTerms } from "../../server/db/seed.ts";
 import { THIS_TERM, main, makeMember, tag } from "./roster-helpers";
+import { hold, newGroup, newPosition, sweep } from "./groups-page-helpers";
 import {
   holdSetupState,
   savedPosition,
@@ -26,6 +27,7 @@ import {
   openMenu,
   shot,
 } from "./shell-helpers";
+import { REFUSED_PAGE } from "./refused-page";
 
 // The setup checklist's screens: /setup, its "Executive board and Treasurer"
 // form at /setup/leaders, and the box on an admin's home page. When each step
@@ -39,7 +41,7 @@ import {
 // setup is unfinished every admin's menu and home page change, so this file also
 // runs apart from all other specs. Some tests also take the current mark off
 // the terms, or move the current term's first day, which are put back the same
-// way. One takes this term's grants away, and one adds a term of
+// way. One takes every group's leader away for its length. One takes this term's grants away, and one adds a term of
 // its own and marks it current. A run that's killed doesn't put things back.
 //
 // Manual check (every spec shares groups and positions, so it can't be shown
@@ -56,6 +58,10 @@ let unmarkedTerm: string | undefined;
 let movedFirstDay: string | undefined;
 /** A copy of the grants a test took away, as JSON. */
 let takenGrants: string | undefined;
+/** A copy of the groups' leaders a test took away, as JSON. */
+let takenLeaders: string | undefined;
+/** The tag on a group a test made. */
+let madeGroup: string | undefined;
 /** A term a test added and marked current, and the roles it gave there. */
 let addedTerm: { id: string; roles: string[] } | undefined;
 
@@ -87,6 +93,19 @@ test.afterEach(async () => {
         [takenGrants],
       );
       takenGrants = undefined;
+    }
+    if (takenLeaders) {
+      await getDb().$client.query(
+        `insert into group_leaders
+           select * from json_populate_recordset(null::group_leaders, $1::json)
+           on conflict do nothing`,
+        [takenLeaders],
+      );
+      takenLeaders = undefined;
+    }
+    if (madeGroup) {
+      await sweep(madeGroup);
+      madeGroup = undefined;
     }
     if (addedTerm) {
       const { $client } = getDb();
@@ -432,7 +451,7 @@ test("Confirm someone who isn't an admin sees no setup box and no permission for
       for (const path of ["/setup", "/setup/leaders"]) {
         await page.goto(path);
         await expect(
-          page.getByText(/don.t have permission/i).first(),
+          page.getByText(REFUSED_PAGE).first(),
           `${path} refuses ${email}`,
         ).toBeVisible();
         await expect(finishButton(page)).toHaveCount(0);
@@ -486,6 +505,55 @@ test("Confirm setup asks which position is the President beside the Treasurer, a
 
   await page.goto("/setup/leaders");
   await expect(president.locator("option:checked")).toHaveText(name);
+});
+
+test("Confirm setup asks before another group becomes the executive board when it changes who is an officer, though no group loses its leader", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { $client } = getDb();
+  const { rows } = await $client.query(
+    "delete from group_leaders returning row_to_json(group_leaders) as leader",
+  );
+  takenLeaders = JSON.stringify(
+    (rows as { leader: unknown }[]).map((r) => r.leader),
+  );
+  const t = tag();
+  madeGroup = t;
+  const name = `Council ${t}`;
+  const groupId = await newGroup(name);
+  const positionId = await newPosition(groupId, `Speaker ${t}`);
+  const holder = await makeMember({ lastName: `Co${t}`, signIn: true });
+  await hold(positionId, holder.id, THIS_TERM);
+
+  await signIn(context, SEEDED.admin);
+  await page.goto("/setup/leaders");
+  await page
+    .getByRole("combobox", { name: /Executive board/ })
+    .selectOption(groupId);
+  await page
+    .getByRole("combobox", { name: /^Treasurer/ })
+    .selectOption(chapter!.position.id);
+  await press(page.getByRole("button", { name: /^Save/ }));
+
+  const ask = dialog(page);
+  await expect(ask).toContainText(`Make ${name} the executive board?`);
+  await expect(ask).toContainText("1 member becomes an officer");
+  await expect(ask).not.toContainText("no longer led by anyone");
+  await expect(ask.getByRole("button", { name: "Save" })).toBeVisible();
+  await shot(page, testInfo, "leaders-new-board-asks");
+
+  // Cancelling saves neither choice.
+  await press(ask.getByRole("button", { name: "Cancel" }));
+  await expect(ask).toBeHidden();
+  const board = await $client.query(
+    "select is_executive_board from groups where id = $1",
+    [groupId],
+  );
+  expect(
+    (board.rows as { is_executive_board: boolean }[])[0]!.is_executive_board,
+  ).toBe(false);
+  expect(await savedPosition("treasurerPositionId")).toBeFalsy();
 });
 
 test("Confirm with no term marked current the checklist says to make Fall 2026 current, and its button opens that term", async ({
@@ -579,7 +647,7 @@ test("Confirm with the current term still ahead, the checklist and the finish co
 
   const note = shown(
     page,
-    `Officers can't use their permissions until ${day}, when this term starts. If it has already started, change its first day.`,
+    `Only admins have their permissions until ${day}, when this term starts. If it has already started, change its first day.`,
   );
   await expect(note).toBeVisible();
   const title = (name: string) =>

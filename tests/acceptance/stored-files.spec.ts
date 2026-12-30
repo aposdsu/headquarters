@@ -14,12 +14,7 @@ import { signIn } from "../support/auth";
 import { expect } from "../support/test";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import { THIS_TERM, makeMember } from "./roster-helpers";
-import {
-  asSystemAdmin,
-  setBackups,
-  signInMember,
-  test,
-} from "./system-page-helpers";
+import { asSystemAdmin, setBackups, test } from "./system-page-helpers";
 import {
   KB,
   entries,
@@ -41,6 +36,7 @@ import {
   tidy,
 } from "./stored-files-helpers";
 import { sidewaysScroll } from "./layout-helpers";
+import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 
 // The system admin's Stored files page at /system/files. The server rules (what
 // is listed, what is refused, what a deletion changes) are in stored-files.test.ts.
@@ -82,8 +78,7 @@ const refusedFor = async (page: Page, path: string) => {
   const res = await page.goto(path);
   const text = (await page.locator("body").innerText()).toLowerCase();
   expect(
-    [403, 404].includes(res?.status() ?? 0) ||
-      /not found|don.t have permission|no permission/.test(text),
+    [403, 404].includes(res?.status() ?? 0) || REFUSED_OR_NOT_FOUND.test(text),
     `${path} is refused`,
   ).toBe(true);
   await expect(
@@ -108,10 +103,13 @@ test("Confirm the system admin opens Stored files from the System page and sees 
   });
   try {
     await asSystemAdmin(page, async () => {
-      const storage = page.locator("section").filter({
-        has: page.getByRole("heading", { level: 2, name: "File storage" }),
-      });
-      await click(storage.getByRole("link", { name: "Stored files" }));
+      // The Files stored row of the one Limits box ends with the link.
+      await click(
+        box(page, "Limits").getByRole("link", {
+          name: "Stored files",
+          exact: true,
+        }),
+      );
       await expect(page).toHaveURL(/\/system\/files/);
       await expect(
         page.getByRole("heading", { level: 1, name: "Stored files" }),
@@ -196,8 +194,6 @@ test("Confirm only the system admin opens the page: a member, an admin and an ad
   await signIn(context, SEEDED.plain);
   await refusedFor(page, "/system/files");
   await signIn(context, SEEDED.admin);
-  await refusedFor(page, "/system/files");
-  await signInMember(context, { admin: true, grant: true });
   await refusedFor(page, "/system/files");
 });
 
@@ -341,14 +337,16 @@ test("Confirm a search with no results says No files match these filters, and Cl
   }
 });
 
-test("Confirm Rows per page offers 25, 50 and 100 and no All, and 25 shows 25 of 30 files while 50 and 100 show all 30", async ({
+test("Confirm Rows per page offers 50, 100, 250 and 500 and no All, 50 shows 50 of 60 files, 100 shows all 60, and the choice is kept", async ({
   page,
 }) => {
   test.skip(isPhone(page), "Phones show more instead of paging.");
+  test.setTimeout(180_000);
   const t = tag();
+  const total = 60;
   const eventId = await seedEvent(`Paging ${t}`);
   try {
-    for (let i = 0; i < 30; i++)
+    for (let i = 0; i < total; i++)
       await seedEventFile(
         t,
         eventId,
@@ -362,13 +360,16 @@ test("Confirm Rows per page offers 25, 50 and 100 and no All, and 25 shows 25 of
       const offered = (await field.locator("option").allInnerTexts()).map((o) =>
         o.trim(),
       );
-      expect(offered).toEqual(["25", "50", "100"]);
-      await pick(page, "Rows per page", "25");
-      await expect(entries(page, t)).toHaveCount(25);
+      expect(offered).toEqual(["50", "100", "250", "500"]);
       await pick(page, "Rows per page", "50");
-      await expect(entries(page, t)).toHaveCount(30);
+      await expect(entries(page, t)).toHaveCount(50);
       await pick(page, "Rows per page", "100");
-      await expect(entries(page, t)).toHaveCount(30);
+      await expect(entries(page, t)).toHaveCount(total);
+      await expect(async () => {
+        await openFiles(page, t);
+        await expect(field).toHaveValue("100", { timeout: 3_000 });
+        await expect(entries(page, t)).toHaveCount(total, { timeout: 3_000 });
+      }).toPass({ timeout: 15_000 });
     });
   } finally {
     await tidy(t);
@@ -735,7 +736,7 @@ test("Confirm a file with no record can be deleted from the list of files HQ has
     await asSystemAdmin(page, async () => {
       await openFiles(page, t);
       const row = entry(page, key);
-      await expect(row).toContainText("No record");
+      await expect(row).toContainText("Leftover");
       await click(rowMenu(row));
       await click(page.getByRole("menuitem", { name: "Delete file…" }));
       await click(
@@ -752,7 +753,7 @@ test("Confirm a file with no record can be deleted from the list of files HQ has
   }
 });
 
-test("Confirm the System page's File storage box says how many files in R2 HQ has no record of and links to them, and says nothing when there are none", async ({
+test("Confirm the System page's Limits box says how many leftover files HQ found in R2 with no record and links to them, and says nothing when there are none", async ({
   page,
   shared,
 }) => {
@@ -770,14 +771,14 @@ test("Confirm the System page's File storage box says how many files in R2 HQ ha
   await $client.query("delete from unrecorded_files");
   try {
     await asSystemAdmin(page, async () => {
-      const storage = box(page, "File storage");
-      await expect(storage.getByText(/no record of/)).toHaveCount(0);
+      const storage = box(page, "Limits");
+      await expect(storage.getByText(/leftover file/)).toHaveCount(0);
 
       for (let i = 1; i <= 3; i++)
         await seedUnrecorded(`e2e-stored-files-${t}/stray-${i}.png`);
       await page.goto("/system");
       const line = storage.getByRole("link", {
-        name: "3 files in R2 that HQ has no record of",
+        name: "3 leftover files",
       });
       await expect(line).toHaveAttribute(
         "href",
@@ -787,7 +788,7 @@ test("Confirm the System page's File storage box says how many files in R2 HQ ha
       await expect(page).toHaveURL(/\/system\/files\?status=no-record/);
       await search(page).fill(t);
       await expect(entries(page, t)).toHaveCount(3);
-      await expect(entries(page, t).first()).toContainText("No record");
+      await expect(entries(page, t).first()).toContainText("Leftover");
     });
   } finally {
     await tidy(t);

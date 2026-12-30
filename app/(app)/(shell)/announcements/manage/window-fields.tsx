@@ -266,23 +266,26 @@ export const pictureWords = ({
 ];
 
 /**
- * "What members see", under a section's fields: inert, so its controls do
+ * "Preview", under a section's fields: inert, so its controls do
  * nothing. A screen reader skips what's inert, so `words` says it instead.
  */
 export function Preview({
-  title = "What members see",
+  title = "Preview",
+  name,
   words,
   children,
   className,
 }: {
   title?: string;
+  /** Tells apart two previews with the same heading on one page. */
+  name?: string;
   /** Every line the preview shows, in order; empty ones are left out. */
   words: (string | null | false)[];
   children: ReactNode;
   className?: string;
 }) {
   return (
-    <div className="relative">
+    <div className="relative" role={name && "group"} aria-label={name}>
       <p className={cn("font-semibold text-fg-muted", TYPE.small)}>{title}</p>
       <div className="sr-only">
         {words.map((line, i) => line && <p key={i}>{line}</p>)}
@@ -319,7 +322,11 @@ export function BannerPreview({
 }) {
   const lead = bannerLead(poster, execBoard);
   return (
-    <Preview title={title} words={[`${lead.bold}${lead.rest} ${text}`]}>
+    <Preview
+      title={title}
+      name={title ? undefined : "Banner preview"}
+      words={[`${lead.bold}${lead.rest} ${text}`]}
+    >
       <AnnouncementBannerStrip
         className="mx-0 md:mx-0 lg:mx-0"
         tone={tone}
@@ -343,6 +350,7 @@ export function PopupPreview({
   return (
     <Preview
       title={title}
+      name={title ? undefined : "Pop-up preview"}
       words={[
         popup.title,
         `${popup.poster.name} · ${popup.postedOn} · ${popup.audienceLine}`,
@@ -416,7 +424,7 @@ export function BannerSection({
         }
         error={
           tooLong
-            ? "Keep the banner to 120 characters."
+            ? "Keep the banner text to 120 characters or fewer."
             : (textError ?? undefined)
         }
       >

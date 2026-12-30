@@ -34,7 +34,7 @@ const SHAPES = {
     save: "Save photo",
     another: "Choose another photo",
     stage: "Your photo in the crop circle",
-    hint: "Drag to move your photo and zoom until you fit the circle. Members see what's inside it.",
+    hint: "Drag to move and zoom to fit. Members see what's inside the circle.",
     stageClass: "aspect-square",
     frameClass: "rounded-full",
     frame: (inner: number): Frame => inner,
@@ -43,9 +43,8 @@ const SHAPES = {
     title: "Crop the cover",
     save: "Save cover",
     another: "Choose another image",
-    // Placeholder copy, not yet worded by the designer.
     stage: "The cover in the crop frame",
-    hint: "Drag to move the image and zoom until the frame holds what you want. Readers see what's inside it.",
+    hint: "Drag to move and zoom to fit. Readers see what's inside the frame.",
     stageClass: "aspect-[4/3]",
     frameClass: "",
     frame: (inner: number): Frame => ({

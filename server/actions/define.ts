@@ -1,7 +1,11 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { CHECK_THIS } from "../../lib/refusals.ts";
-import { recordAudit, type AuditActor } from "../audit-record.ts";
+import {
+  recordAudit,
+  type AuditActor,
+  type AuditRecord,
+} from "../audit-record.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { members } from "../db/schema.ts";
@@ -17,6 +21,7 @@ import {
   whoCanChangePermissions,
 } from "../permissions/last-admin.ts";
 import { can, loadAccess, type Access } from "../permissions/check.ts";
+import { countReopened } from "../position-holdings.ts";
 import { rememberTerm } from "../term-source.ts";
 import {
   addressesToCheck,
@@ -69,13 +74,11 @@ export type ActionResult<T> =
   | { ok: false; error: "not-found" }
   | { ok: false; error: "closed" };
 
-/** What the audit log keeps: words and the record's id and name, never the input. */
-export type AuditEntry = {
-  summary: string;
-  recordType: string;
-  recordId: string;
-  recordName: string;
-};
+/**
+ * What the audit log keeps: words, the record's id and name, and the field
+ * that changed with its values where they're safe to keep; never the input.
+ */
+export type AuditEntry = Omit<AuditRecord, "action">;
 
 /**
  * Thrown by an action's work when something its input points at doesn't
@@ -123,8 +126,7 @@ class GiversOnly extends InvalidInput {
 class CheckAddresses extends InvalidInput {
   readonly people: AddressToCheck[];
   constructor(people: AddressToCheck[]) {
-    // Placeholder copy, not yet worded by the designer.
-    super("", "Check their email address first.");
+    super("", "Check their email addresses first, then try again.");
     this.people = people;
   }
 }
@@ -233,7 +235,7 @@ export type ActionOptions = {
   askFirst?: boolean;
   /** The addresses it asked about that are right: one corrected since is asked about again. */
   checked?: readonly CheckedAddress[];
-  /** For a system action, the signed-in system admin's email, so its audit entry names them. */
+  /** For a system action, the signed-in system admin's name (systemAdminVisit), so its audit entry names them. */
   by?: string;
 };
 
@@ -246,7 +248,7 @@ type Checked<S extends z.ZodType> =
     }
   | Refusal;
 
-function parse<S extends z.ZodType>(
+export function parse<S extends z.ZodType>(
   schema: S,
   raw: unknown,
 ): { ok: true; input: z.output<S> } | Refusal {
@@ -353,7 +355,12 @@ export type SystemActionSpec<S extends z.ZodType, T> = Pick<
   ActionSpec<S, T>,
   "name" | "input" | "audit" | "lastAdminCheck" | "permissionGiversCheck"
 > & {
-  run: (ctx: { tx: Database; input: z.output<S> }) => Promise<T>;
+  /** `by`: the system admin's name, as its audit entry records it. */
+  run: (ctx: {
+    tx: Database;
+    input: z.output<S>;
+    by: string | null;
+  }) => Promise<T>;
 };
 
 /**
@@ -378,7 +385,7 @@ export function defineSystemAction<S extends z.ZodType, T>(
       spec,
       options?.by ? { systemAdmin: options.by } : "system-admin",
       input,
-      (tx) => spec.run({ tx, input }),
+      (tx) => spec.run({ tx, input, by: options?.by ?? null }),
       spec.permissionGiversCheck && options?.askFirst
         ? async (tx, work) => {
             await lockLastAdminCheck(tx);
@@ -557,9 +564,14 @@ export async function changingTerm<T>(
   const access = await accessNow(tx, actor, permission);
   // Before it changes which term today is in.
   await rememberTerm(tx);
-  if (can(access, "change-permissions")) return change();
+  const changed = async () => {
+    const result = await change();
+    await countReopened(tx);
+    return result;
+  };
+  if (can(access, "change-permissions")) return changed();
   const before = await termGivings(tx);
-  const result = await change();
+  const result = await changed();
   if (termGivingsDiffer(before, await termGivings(tx))) {
     throw new InvalidInput("", refusal);
   }

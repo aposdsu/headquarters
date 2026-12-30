@@ -1,9 +1,9 @@
-import { gte } from "drizzle-orm";
+import { and, gte, inArray, isNotNull, isNull } from "drizzle-orm";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday, formatChapterTime } from "../chapter-time.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { terms } from "../db/schema.ts";
+import { invitations, terms } from "../db/schema.ts";
 import {
   can,
   loadAccess,
@@ -32,15 +32,37 @@ async function giversByTerm(db: Database, memberIds: readonly string[]) {
 }
 
 /**
+ * Which of these people a system admin invited to be an admin, who haven't
+ * joined yet: accepting makes them one, so whoever their invitation reaches
+ * can change permissions.
+ */
+async function adminsOnJoining(db: Database, memberIds: readonly string[]) {
+  if (memberIds.length === 0) return new Set<string>();
+  const rows = await db
+    .select({ memberId: invitations.memberId })
+    .from(invitations)
+    .where(
+      and(
+        inArray(invitations.memberId, [...memberIds]),
+        isNotNull(invitations.adminBySystemAdmin),
+        isNull(invitations.acceptedAt),
+      ),
+    );
+  return new Set(rows.map((r) => r.memberId));
+}
+
+/**
  * Whether someone can change permissions, as an admin or through a role, a
- * position or a grant, today or in a term still to come. Only the system admin
- * resets their two-step sign-in, and only they change their sign-in email.
+ * position or a grant, today or in a term still to come, or will once they
+ * accept an invitation to be an admin. Only the system admin resets their
+ * two-step sign-in, and only they change their sign-in email.
  */
 export async function givesPermissions(
   db: Database,
   memberId: string,
 ): Promise<boolean> {
   if (can(await loadAccess(db, memberId), GIVES)) return true;
+  if ((await adminsOnJoining(db, [memberId])).has(memberId)) return true;
   return (await giversByTerm(db, [memberId])).has(memberId);
 }
 
@@ -50,8 +72,13 @@ export async function permissionGivers(
   memberIds: readonly string[],
 ): Promise<Set<string>> {
   const today = await holdersOf(db, GIVES);
+  const joining = await adminsOnJoining(db, memberIds);
   const byTerm = await giversByTerm(db, memberIds);
-  return new Set(memberIds.filter((id) => today.has(id) || byTerm.has(id)));
+  return new Set(
+    memberIds.filter(
+      (id) => today.has(id) || joining.has(id) || byTerm.has(id),
+    ),
+  );
 }
 
 /**
@@ -69,9 +96,8 @@ export async function firstEmailRefused(
     : onlyGivers(member.firstName);
 }
 
-// Placeholder copy, not yet worded by the designer.
 export const onlyGivers = (firstName: string) =>
-  `Only someone who can change permissions can change ${firstName}'s email.`;
+  `Only someone who can change permissions can change ${firstName}'s email, because ${firstName} will be able to change them. Ask an admin to do it.`;
 
 /** How long a two-step reset and a new sign-in email are kept apart. */
 const APART_MS = 24 * 60 * 60 * 1000;

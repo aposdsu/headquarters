@@ -26,7 +26,7 @@ import { isPhone } from "./shell-helpers";
 export const TZ = "America/Los_Angeles";
 export const HOUR = 60 * 60 * 1000;
 export const DAY = 24 * HOUR;
-export const END_MESSAGE = "That's everything from the last 12 months.";
+export const END_MESSAGE = "End of the last 12 months.";
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

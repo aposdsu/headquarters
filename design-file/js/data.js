@@ -267,7 +267,7 @@ window.DATA = (function () {
     ],
     importRows: [
       ['Diego Flores', ['success', 'Ready'], 'diego.flores@example.edu', 'Fall 2023', '', 'Active', '(619) 555-0119'],
-      ['Devon Marsh', ['success', 'Ready'], 'devon.marsh@example.edu', 'Fall 1987', 'PNM class “Fall 1987” isn’t one of HQ’s terms. It’s kept as written.', 'Alumni', '(858) 555-0104'],
+      ['Devon Marsh', ['success', 'Ready'], 'devon.marsh@example.edu', 'Fall 1987', 'PNM class “Fall 1987” isn’t one of the chapter’s terms. It’s kept as written.', 'Alumni', '(858) 555-0104'],
       ['Maya Chen', ['danger', 'Bad email'], 'maya.chen@example', 'Spring 2025', '', 'Active', '(619) 555-0137'],
       ['—', ['danger', 'Missing name'], 'old.member@example.edu', 'Fall 2016', '', 'Alumni', ''],
       ['Diego Flores', ['danger', 'Duplicate'], 'diego.flores@example.edu', 'Fall 2023', '', 'Active', '(619) 555-0119'],
@@ -278,8 +278,7 @@ window.DATA = (function () {
 
     meters: [
       { box: 'Database', plan: 'Neon free plan', items: [
-        { name: 'Compute hours', state: 'out', pct: 71, fig: '71.3 of 100 hours', note: 'Runs out Mar 24 at this pace', cost: 'The paid plan would cost about $6.40 for the rest of March.', aria: 'Compute hours, 71.3 of 100 used, runs out early' },
-        { name: 'Storage', state: 'ok', pct: 36, fig: '0.18 of 0.5 GB', note: 'No monthly reset', aria: 'Storage, 0.18 of 0.5 GB used, within limit' },
+        { name: 'Database hours', state: 'out', pct: 71, fig: '71.3 of 100 hours', note: 'Runs out Mar 24 at this pace', cost: 'The paid plan would cost about $6.40 for the rest of March.', aria: 'Database hours, 71.3 of 100 used, runs out early' },
         { name: 'Data transfer', state: 'ok', pct: 24, fig: '1.2 of 5 GB', note: 'Resets Apr 1', aria: 'Data transfer, 1.2 of 5 GB used, within limit' } ] },
       { box: 'Hosting', plan: 'Vercel Hobby plan', items: [
         { name: 'Function time', state: 'ok', pct: 12, fig: '12 of 100 GB-hours', note: 'Resets Apr 1', aria: 'Function time, 12 of 100 used, within limit' },

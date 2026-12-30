@@ -15,7 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
-import { cn, within15s } from "@/lib/utils";
+import { cn, failedText, within15s } from "@/lib/utils";
 import type { AnnouncementView } from "@/server/announcements";
 import { Page } from "../../../_shell/page-frame";
 import { postNow, reachOf, remove } from "../actions";
@@ -50,6 +50,7 @@ export function ManageView({
     id: string,
     action: () => Promise<{ ok: boolean }>,
     done: string,
+    failed: string,
   ) => {
     setBusy(id);
     try {
@@ -57,9 +58,8 @@ export function ManageView({
       if (!result.ok) throw new Error("refused");
       toast.success(done);
       setDeleting(null);
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't do that. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, failed));
     }
     setBusy(null);
   };
@@ -93,8 +93,8 @@ export function ManageView({
     setBusy(id);
     try {
       await showBeforePosting(id);
-    } catch {
-      toast.error("Couldn't do that. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't post the announcement."));
     }
     setBusy(null);
   };
@@ -111,8 +111,8 @@ export function ManageView({
         await showBeforePosting(id);
         toast.error(result.fieldErrors.seen[0]);
       } else throw new Error(result.error);
-    } catch {
-      toast.error("Couldn't do that. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't post the announcement."));
     }
     setBusy(null);
   };
@@ -187,20 +187,22 @@ export function ManageView({
   return (
     <Page
       title="Manage announcements"
-      width="list"
+      width="feed"
       actions={newButton}
       phoneActionsRow
+      tabs={
+        <UnderlineTabs
+          label="Announcements"
+          tabs={[
+            { value: "posted", label: "Posted" },
+            { value: "scheduled", label: "Scheduled", count: scheduled.length },
+          ]}
+          value={tab}
+          onChange={setTab}
+          className="mb-4 border-b border-border-default"
+        />
+      }
     >
-      <UnderlineTabs
-        label="Announcements"
-        tabs={[
-          { value: "posted", label: "Posted" },
-          { value: "scheduled", label: "Scheduled", count: scheduled.length },
-        ]}
-        value={tab}
-        onChange={setTab}
-        className="mb-4 border-b border-border-default"
-      />
       {tab === "posted" ? (
         <AnnouncementsList
           key="posted"
@@ -245,7 +247,7 @@ export function ManageView({
             }
             description={
               deleting.postedAt
-                ? "Members won't see it anymore. Nobody is notified."
+                ? "It's removed for all members."
                 : "It won't post, and nobody is notified."
             }
             footer={
@@ -261,6 +263,7 @@ export function ManageView({
                       deleting.id,
                       () => remove({ id: deleting.id }),
                       "Deleted.",
+                      "Couldn't delete the announcement.",
                     )
                   }
                 >

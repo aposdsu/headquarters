@@ -72,7 +72,7 @@ const VIEWS = [
 
 const box = "overflow-hidden rounded-md border border-border-default bg-canvas";
 
-function Empty({ title, text }: { title: string; text: string }) {
+function Empty({ title, text }: { title: string; text?: string }) {
   return (
     <div
       className={cn(
@@ -82,7 +82,7 @@ function Empty({ title, text }: { title: string; text: string }) {
     >
       <Folder aria-hidden className="size-6 text-fg-muted" />
       <h2 className={TYPE.sectionTitle}>{title}</h2>
-      <p className="text-fg-muted">{text}</p>
+      {text && <p className="text-fg-muted">{text}</p>}
     </div>
   );
 }
@@ -318,7 +318,7 @@ export function FilesList({
           text={
             manage
               ? "Add the files the chapter needs, like schedules and handbooks."
-              : "Files your officers share show up here."
+              : undefined
           }
         />
       </div>
@@ -354,7 +354,7 @@ export function FilesList({
     <form
       role="search"
       onSubmit={(e) => e.preventDefault()}
-      className="min-w-32 flex-1"
+      className="max-w-160 min-w-32 flex-1"
     >
       <SearchField
         label="Search files"
@@ -494,7 +494,7 @@ export function FilesList({
             <div className="p-8 text-center">
               <p className="text-fg-muted">
                 {filtersOn(address) > 0
-                  ? "Nothing matches these filters."
+                  ? "No results."
                   : `No files match "${address.q}".`}
               </p>
               <Button
@@ -536,19 +536,20 @@ export function FilesList({
               )
             : total > PHONE_STEP && (
                 <div className="mt-4 flex flex-col items-center gap-2">
-                  <p className={cn("text-fg-muted tabular-nums", TYPE.small)}>
-                    {visible.length} of {total}
-                  </p>
-                  {hidden > 0 ? (
-                    <Button onClick={showMore}>
-                      {hidden < PHONE_STEP
-                        ? `Show the last ${hidden}`
-                        : `Show ${PHONE_STEP} more`}
-                    </Button>
-                  ) : (
-                    <p className={cn("text-fg-muted", TYPE.small)}>
-                      That&apos;s all {total}.
-                    </p>
+                  {hidden > 0 && (
+                    <>
+                      <p
+                        className={cn("text-fg-muted tabular-nums", TYPE.small)}
+                      >
+                        {visible.length} of {total}
+                      </p>
+                      <Button
+                        onClick={showMore}
+                        aria-label={`Show more files, ${visible.length} of ${total} shown`}
+                      >
+                        Show more
+                      </Button>
+                    </>
                   )}
                   <p aria-live="polite" className="sr-only">
                     Showing {visible.length} of {total}.

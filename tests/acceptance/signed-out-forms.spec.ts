@@ -82,7 +82,7 @@ function profileValues() {
   return {
     preferred: `Kept${t}`,
     pronouns: `ze-${t}`,
-    phone: `415 555 ${String(Math.floor(Math.random() * 10_000)).padStart(4, "0")}`,
+    phone: `+1 (415) 555-${String(Math.floor(Math.random() * 10_000)).padStart(4, "0")}`,
   };
 }
 
@@ -489,9 +489,7 @@ for (const ending of ENDINGS) {
 
     await click(send);
     await expect(
-      page.getByText(
-        /That code has expired\.|No event has check-in open right now\./,
-      ),
+      page.getByText(/That code has expired\.|No check-in is open\./),
     ).toBeVisible();
     await expect(signedOutDialog(page)).toHaveCount(0);
   });
@@ -742,7 +740,7 @@ async function signedOutNamingLink(context: BrowserContext, page: Page) {
   const fields = {
     dialog,
     link: dialog.getByRole("textbox", { name: "Link" }),
-    name: dialog.getByRole("textbox", { name: "Name in HQ" }),
+    name: dialog.getByRole("textbox", { name: "Name in APO App" }),
     add: dialog.getByRole("button", { name: "Add file", exact: true }),
   };
   await startSession(context, member);

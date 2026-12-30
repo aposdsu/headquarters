@@ -141,8 +141,7 @@ function TypedCodeChoice({
           call. The check-in screen shows a 6-character code for them to type.
           {links > 0 && links < filled.length && (
             <span className="block">
-              This event is in person and online. Tick it so people on the call
-              can check in.
+              Turn this on so people on the call can check in.
             </span>
           )}
           {onlineOnly(filled) && !checked && (

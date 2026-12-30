@@ -14,37 +14,9 @@
       "why": "Waits for Google's second review, which approves adding events to members' calendars.",
       "specs": []
     },
-    "blog": {
-      "why": "Waits until the chapter is ready to use it.",
-      "specs": ["blog"]
-    },
     "start-a-term": {
       "why": "Waits until Spring 2027 has begun or is current, since HQ would otherwise carry last term into it.",
       "specs": []
-    },
-    "google-sign-in": {
-      "why": "Waits for Google to approve the app's name, and for a test on the live site.",
-      "specs": ["google-sign-in"]
-    },
-    "google-calendars": {
-      "why": "Waits for the chapter's calendar account to be connected and tested.",
-      "specs": []
-    },
-    "calendar-sharing": {
-      "why": "Shares the calendars HQ keeps in Google, so it waits for them.",
-      "specs": ["calendar-sharing"]
-    },
-    "subscribed-calendars": {
-      "why": "Reads other chapters' calendars through the calendar account, so it waits for it.",
-      "specs": ["subscribed-calendars"]
-    },
-    "guests": {
-      "why": "Google emails guests their invitations, so it waits for the chapter's calendars in Google.",
-      "specs": ["guests"]
-    },
-    "apoonline-import": {
-      "why": "On only while the chapter's members are imported.",
-      "specs": ["apoonline-import"]
     }
   }
 }

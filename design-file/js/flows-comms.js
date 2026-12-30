@@ -25,7 +25,7 @@
           st('announcements', { overlay: 'image' }, 'The image, full size', 'A full-screen sheet on phones, a dialog on desktop.', null, null, M)] },
         // 2026-12-08: audience and link previews (Announcements › The form; Components › Link preview card)
         { label: 'For some account types only', steps: [
-          st('announcement-form', { audOpen: true }, 'Who it’s for', 'Everyone is the start. The list offers Some account types and Something else….', 'Chooses <b>Some account types</b>', 'Some account types', DK),
+          st('announcement-form', { audOpen: true }, 'Audience', 'Everyone is the start. The list offers Some account types and Something else….', 'Chooses <b>Some account types</b>', 'Some account types', DK),
           st('announcement-form', { aud: 'types' }, 'Some account types', 'A checkbox per account type, Actives ticked to start. Half actives, Leave of absence and Bad standing build on Actives, so they show ticked and locked: “Covers 63 members”.', 'Ticks <b>PNMs</b>', 'PNMs', DK),
           st('announcement-form', { aud: 'types', types: 'act,pnm' }, 'PNMs, and everyone who builds on them', 'Actives shows “Included with PNMs”, and Half actives, Leave of absence and Bad standing, which are under both ticked types, show “Included with Actives and PNMs”: “Covers 84 members”. The row will say “PNMs, Actives, Associates and 3 more”. To leave a type out, Something else… offers groups, positions and single members.', null, null, DK)] },
         { label: 'Pasting a link', steps: [
@@ -149,11 +149,11 @@
           st('files-manage', { overlay: 'add' }, 'Add file', 'It opens on Upload.', 'Taps <b>Link</b>', 'Link'),
           st('files-manage', { overlay: 'add', afm: 'link' }, 'Link', 'Add file waits for a link.', 'Pastes a Canva link', null, { id: 'fl' }),
           st('files-manage', { overlay: 'add', afm: 'link', afl: 'checking', afurl: 'https://www.canva.com/design/DAFq2/view' }, 'Checking the link…', 'Usually under 2 seconds.', 'The check passes', null, { id: 'fc' }),
-          st('files-manage', { overlay: 'add', afm: 'link', afl: 'ok', aff: 'web', afurl: 'https://www.canva.com/design/DAFq2/view' }, 'Anyone can open it', 'The title, kind and site. “Name in HQ” is filled from the title.', 'Taps <b>Add file</b>', 'Add file'),
+          st('files-manage', { overlay: 'add', afm: 'link', afl: 'ok', aff: 'web', afurl: 'https://www.canva.com/design/DAFq2/view' }, 'Anyone can open it', 'The title, kind and site. “Name in APO App” is filled from the title.', 'Taps <b>Add file</b>', 'Add file'),
           st('files-manage', { overlay: 'add', afm: 'link', afl: 'adding', aff: 'web', afurl: 'https://www.canva.com/design/DAFq2/view' }, 'Adding…', null, 'It’s added'),
           st('files-manage', { added: 'web', addedToast: true }, 'Added', '“Web page · canva.com”, at the top of the list. Every member gets a notification.')] },
         { label: 'Outside the chapter’s Drive', from: 'fc', act: 'It’s a Drive file someone else owns', steps: [
-          st('files-manage', { overlay: 'add', afm: 'link', afl: 'okext', aff: 'pdfx', afurl: 'https://drive.google.com/file/d/1Lm4Xo/view' }, 'A warning, not a block', '“If its owner deletes it or stops sharing it, it stops opening.” Add file is enabled.', 'Taps <b>Add file</b>', 'Add file')] },
+          st('files-manage', { overlay: 'add', afm: 'link', afl: 'okext', aff: 'pdfx', afurl: 'https://drive.google.com/file/d/1Lm4Xo/view' }, 'A warning, not a block', '“It stops working if its owner deletes or unshares it.” Add file is enabled.', 'Taps <b>Add file</b>', 'Add file')] },
         { label: 'It asks people to sign in', from: 'fc', act: 'A sign-in page answers', steps: [
           st('files-manage', { overlay: 'add', afm: 'link', afl: 'signin', afurl: 'https://onedrive.live.com/private/budget.xlsx' }, 'It asks people to sign in.', 'Share it so anyone with the link can view, then paste it again. Add file stays disabled.')] },
         { label: 'Their own Drive file, not shared', from: 'fc', act: 'Only people given access can open it', steps: [
@@ -163,7 +163,7 @@
         { label: 'Nothing there', from: 'fc', act: 'The page answers 404', steps: [
           st('files-manage', { overlay: 'add', afm: 'link', afl: 'missing', afurl: 'https://www.dropbox.com/s/404/agenda.pdf' }, 'That page doesn’t exist.', 'Check the link, or ask whoever sent it for a new one.')] },
         { label: 'No answer', from: 'fc', act: 'The site doesn’t answer', steps: [
-          st('files-manage', { overlay: 'add', afm: 'link', afl: 'unreach', afurl: 'https://chapter-files.unreachable.net/handbook' }, 'HQ couldn’t reach it.', 'Check the link and try again.')] },
+          st('files-manage', { overlay: 'add', afm: 'link', afl: 'unreach', afurl: 'https://chapter-files.unreachable.net/handbook' }, 'The app couldn’t reach it.', 'Check the link and try again.')] },
         { label: 'Not a link', from: 'fl', act: 'Types words, not an address', steps: [
           st('files-manage', { overlay: 'add', afm: 'link', afl: 'notlink', afurl: 'rush week schedule' }, 'That isn’t a link.', 'Paste a whole address, starting with https://.')] },
         { label: 'Already in the list', from: 'fc', act: 'Someone added it before', steps: [
@@ -179,18 +179,18 @@
         { label: 'No position account', steps: [
           st('files-manage', { role: 'noaccount', overlay: 'add', afm: 'link' }, 'Link without Choose from Google Drive', 'Pasting a link works the same. No line asking for a position account.')] },
         { label: 'No longer allowed to add files', from: 'fc', act: 'Their position or permission changed since the page loaded', steps: [
-          st('files-manage', { overlay: 'add', afno: true }, 'You can’t add files right now', 'Ask an admin if you think you should.', 'Taps <b>Close</b>', 'Close', { hitLast: true })] }
+          st('files-manage', { overlay: 'add', afno: true }, 'You can’t add files right now', 'Ask an admin for access.', 'Taps <b>Close</b>', 'Close', { hitLast: true })] }
       ] },
 
     /* ---------- Shared files: uploading ---------- */
     { page: P, id: 'com-files-upload', title: 'Uploading a shared file', who: ['Officer with “manage shared files”'], ref: 'Layout › Shared files › Adding a file › Upload',
-      intro: 'Add file opens on Upload. HQ puts the file in HQ shared files, in the chapter’s Drive, where anyone with the link can open it. One file at a time, up to 50 MB.',
+      intro: 'Add file opens on Upload. The app puts the file in the chapter’s Drive, where anyone with the link can open it. One file at a time, up to 50 MB.',
       lanes: [
         { label: 'Uploading a file', steps: [
           st('files-manage', {}, 'Shared files', null, 'Taps <b>Add file</b>', 'Add file'),
           st('files-manage', { overlay: 'add' }, 'Add file, on Upload', 'The drop area (on phones, Choose file).', 'Chooses a file on the device', null, { id: 'fu' }),
           st('files-manage', { overlay: 'add', afu: 'progress', afp: 45 }, 'Uploading… 45%', 'Add file waits for the upload.', 'The upload finishes', null, { id: 'fp' }),
-          st('files-manage', { overlay: 'add', afu: 'done' }, 'Uploaded to the chapter’s Drive', '“Name in HQ” starts as the file’s name.', 'Taps <b>Add file</b>', 'Add file'),
+          st('files-manage', { overlay: 'add', afu: 'done' }, 'Uploaded to the chapter’s Drive', '“Name in APO App” starts as the file’s name.', 'Taps <b>Add file</b>', 'Add file'),
           st('files-manage', { overlay: 'add', afu: 'adding' }, 'Adding…', null, 'It’s added'),
           st('files-manage', { uploaded: true, upToast: 'added' }, 'Added', 'At the top of the list. Every member gets a notification.', null, null, { id: 'fd' })] },
         { label: 'Switching to Link', from: 'fp', act: 'Taps <b>Link</b>', steps: [
@@ -251,14 +251,14 @@
           st('files', { overlay: 'sort' }, 'Sort', 'Date added, newest first, to start.', 'Closes it, searches “minutes”'),
           st('files', { q: 'minutes', nomatch: true }, 'No files match', null, 'Taps <b>Clear search</b>', 'Clear search')] },
         { label: 'Filters that find nothing', steps: [
-          st('files', { fkind: 7 }, 'Nothing matches these filters', null, 'Taps <b>Clear filters</b>', 'Clear filters')] },
+          st('files', { fkind: 7 }, 'No results', null, 'Taps <b>Clear filters</b>', 'Clear filters')] },
         { label: 'Large icons', steps: [
           st('files', { view: 'grid' }, 'Large icons', 'Each member’s choice of view is kept.')] },
         { label: 'A member opens a file', steps: [
           st('files-block', {}, 'Home: Recently shared files', 'The 3 newest.', 'Taps <b>All files</b>', 'All files', M),
           st('files', { role: 'member' }, 'Shared files', 'No Add button and no menus.', 'Taps a file', 'Rush week schedule', { role: 'member', next: 'It opens in Google, in a new tab.' })] },
         { label: 'Nothing shared yet', steps: [
-          st('files', { empty: true, role: 'member' }, 'Shared files', '“Files your officers share show up here.”', null, null, M),
+          st('files', { empty: true, role: 'member' }, 'Shared files', '“No shared files yet.”', null, null, M),
           st('files-manage', { empty: true }, 'Manage shared files', '“Add the files the chapter needs, like schedules and handbooks.”', null, null)] },
         { label: 'Loading, or it fails', steps: [
           st('files', { loading: true }, 'Loading', '3 skeleton rows.', null, null, M),
@@ -275,9 +275,9 @@
           st('members', { qBounce: true }, 'The officer table: Email bounces', 'The link opens the officer table filtered to Email bounces, with Noah and Grace, the two skipped. Their addresses are corrected in its cells.', null, null, { next: 'Then the officer emails them directly.' })] },
         { label: 'Nobody skipped', steps: [st('email-sent', { noskip: true }, 'Sent to everyone')] },
         { label: 'Gmail takes no more for now', from: 'es', act: 'Gmail refuses for a while', steps: [
-          st('email-sent', { state: 'limit' }, 'Paused', 'HQ tries again at 3:15 PM, and sends the other 42 once Gmail takes them.')] },
+          st('email-sent', { state: 'limit' }, 'Paused', 'The app tries again at 3:15 PM, and sends the other 42 once Gmail takes them.')] },
         { label: 'Gmail can’t be reached', from: 'es', act: 'Google ends HQ’s access', steps: [
-          st('email-sent', { state: 'nogmail' }, 'HQ can’t reach Gmail', 'It keeps trying. Admins see it on the System page.')] },
+          st('email-sent', { state: 'nogmail' }, 'The app can’t reach Gmail', 'It keeps trying. Admins see it on the System page.')] },
         { label: 'Coming back later', steps: [
           st('group-email', { sending: true }, 'Group email', 'The newest has a Sending label.', 'Taps it', 'Sunday’s meeting moves to Room 220'),
           st('email-sent', { loading: true }, 'Loading', null, 'It loads'),
@@ -300,7 +300,7 @@
 
     /* ---------- Notification settings ---------- */
     { page: P, id: 'com-notif', title: 'Choosing how notifications reach me', who: ['Every member'], ref: 'Layout › Member settings › Notifications',
-      intro: 'Everything shows in HQ. Each kind can also come by push, by email, both or neither. Each checkbox saves as it changes, so there’s no Save button.',
+      intro: 'Everything shows in APO App. Each kind can also come by push, by email, both or neither. Each checkbox saves as it changes, so there’s no Save button.',
       lanes: [
         { label: 'The usual way', steps: [
           st('set-notifications', { push: 'on', member: true }, 'Notifications', 'Push is on for this device.', 'Ticks a box', null, { role: 'member', id: 'nt' }),
@@ -314,7 +314,7 @@
         { label: 'The browser blocks notifications', steps: [
           st('set-notifications', { push: 'blocked', member: true }, 'Blocked in this browser', 'Allow them in the browser’s site settings.', null, null, M)] },
         { label: 'An iPhone without HQ on the Home Screen', steps: [
-          st('set-notifications', { push: 'ios', member: true }, 'Add HQ to the Home Screen', null, 'Taps <b>How to add HQ</b>', 'How to add HQ', M),
+          st('set-notifications', { push: 'ios', member: true }, 'Add APO App to the Home Screen', null, 'Taps <b>How to add APO App</b>', 'How to add APO App', M),
           st('help', {}, 'Help', null, null, null, M)] },
         { label: 'Loading, or it fails', steps: [
           st('set-notifications', { loading: true }, 'Loading', 'The header row and 5 skeleton rows.', 'It fails to load', null, M),
@@ -466,8 +466,8 @@
           st('money-member', { overlay: 'changeerr' }, 'Fix 2 problems', 'Jordan has paid $30.00, so $30.00 or more. And a note is required.', null, null, DK)] },
         { label: 'Dues owed for two terms', from: 'ma', act: 'Taps <b>Change dues…</b>', steps: [
           st('money-member', { overlay: 'changemulti' }, 'Choose which dues', 'A Dues select comes first.', null, null, DK)] },
-        { label: 'Putting them back', from: 'chg', act: 'Opens the change’s “…”, taps <b>Put back to $85.00…</b>', steps: [
-          st('money-member', { changed: true, overlay: 'putback' }, 'Put Jordan Lee’s dues back to $85.00?', 'Jordan will owe $40.00 more.', 'Taps <b>Put back</b>', 'Put back', DK)] },
+        { label: 'Putting them back', from: 'chg', act: 'Opens the change’s “…”, taps <b>Reset to $85.00…</b>', steps: [
+          st('money-member', { changed: true, overlay: 'putback' }, 'Reset Jordan Lee’s dues to $85.00?', 'Jordan will owe $40.00 more.', 'Taps <b>Reset dues</b>', 'Reset dues', DK)] },
         { label: 'A payment recorded wrong', steps: [
           st('money-member', { overlay: 'editpay' }, 'Edit payment', 'From the payment’s “…”.', 'Taps <b>Save payment</b>', 'Save payment', DK)] },
         { label: 'A payment that shouldn’t be there', steps: [
@@ -494,9 +494,9 @@
           st('money', { tab: 'ledger', filtered: true }, 'Filtered by category', null, 'Taps <b>Download CSV</b>', 'Download CSV', DK),
           st('money', { tab: 'ledger', filtered: true, toast: U.toast('Downloaded ledger-2027-01-26-to-2027-05-14.csv.') }, 'Downloaded', 'Every entry that matches, not only the page shown.', null, null, DK)] },
         { label: 'Nothing matches', steps: [
-          st('money', { tab: 'ledger', filtered: true, cat: 'Supplies', dates: true }, 'Nothing matches these filters', null, 'Taps <b>Clear filters</b>', 'Clear filters', DK)] },
+          st('money', { tab: 'ledger', filtered: true, cat: 'Supplies', dates: true }, 'No results', null, 'Taps <b>Clear filters</b>', 'Clear filters', DK)] },
         { label: 'Nothing recorded yet', steps: [
-          st('money', { tab: 'ledger', empty: true }, 'Nothing in the ledger yet', null, null, null, DK)] }
+          st('money', { tab: 'ledger', empty: true }, 'No entries', null, null, null, DK)] }
       ] },
 
     /* ---------- Money: budgets ---------- */
@@ -513,8 +513,8 @@
           st('money-budget', { overlay: 'record' }, 'Money out, this budget chosen', null, 'Fills it in, taps <b>Record spending</b>', 'Record spending', o(DK, { hitLast: true, next: 'Toast: “Added.”' }))] },
         { label: 'Over budget', from: 'bg', act: 'Taps <b>Fellowship Committee</b>', steps: [
           st('money-budget', { over: true }, 'Over budget', 'The label says so, and the facts say how much over.', null, null, DK)] },
-        { label: 'Who can see it', from: 'bd', act: 'Taps <b>Change</b> under Who can see this', steps: [
-          st('money-budget', { overlay: 'vis' }, 'Who can see this budget', 'The chair, the executive board, and chosen people and groups.', 'Taps <b>Save</b>', 'Save', DK)] },
+        { label: 'Visibility', from: 'bd', act: 'Taps <b>Change</b> under Visibility', steps: [
+          st('money-budget', { overlay: 'vis' }, 'Visibility', 'The chair, the executive board, and chosen people and groups.', 'Taps <b>Save</b>', 'Save', DK)] },
         { label: 'Editing it', from: 'bd', act: 'Taps <b>Edit budget</b>', steps: [
           st('money-budget', { overlay: 'edit' }, 'Edit budget', null, 'Taps <b>Save budget</b>', 'Save budget', DK)] },
         { label: 'Deleting it', from: 'bd', act: 'Taps <b>Delete budget…</b>', steps: [
@@ -543,12 +543,12 @@
       ] },
 
     /* ---------- Offline and errors ---------- */
-    { page: P, id: 'com-errors', title: 'When something fails', who: ['Every member'], ref: 'Components › Error states; Flash; Toast',
+    { page: P, id: 'com-errors', title: 'Failures', who: ['Every member'], ref: 'Components › Error states; Flash; Toast',
       intro: 'HQ says what failed and how to try again. What was typed stays. Offline, nothing that saves can be used until HQ is back online.',
       lanes: [
         { label: 'Offline', steps: [
           st('offline', {}, 'You’re offline', 'A flash under the app bar. Changes won’t save.', 'Opens a page that isn’t loaded', null, M),
-          st('offline', { page: true }, 'The offline page', 'HQ needs a connection to load it.', 'Taps <b>Try again</b>', 'Try again', M)] },
+          st('offline', { page: true }, 'The offline page', 'The app needs a connection to load it.', 'Taps <b>Try again</b>', 'Try again', M)] },
         { label: 'A page fails to load', steps: [
           st('errors', { kind: 'failed', title: 'Members', nav: 'roster' }, 'HQ couldn’t load this page', null, 'Taps <b>Try again</b>', 'Try again', M)] },
         { label: 'One box fails', steps: [
@@ -561,12 +561,12 @@
           st('errors', { kind: 'signedout' }, 'You’re signed out', 'What was typed is kept.', 'Taps <b>Sign in</b>', 'Sign in', M),
           st('signin', {}, 'Sign in', 'Then back to the form, filled in as it was.', null, null, M)] },
         { label: 'No permission', steps: [
-          st('errors', { kind: 'permission', title: 'Money', nav: 'money' }, 'You don’t have permission to see this', 'Ask an admin if you think you should.', null, null, M)] },
+          st('errors', { kind: 'permission', title: 'Money', nav: 'money' }, 'You don’t have access', 'Ask an admin for access.', null, null, M)] },
         { label: 'Not found', steps: [
           st('errors', { kind: 'notfound' }, 'This event doesn’t exist or was deleted', null, 'Taps <b>Back to Events</b>', 'Back to Events', M),
           st('events', {}, 'Events', null, null, null, M)] },
         { label: 'Admins only: Google disconnected', steps: [
-          st('errors', { kind: 'google' }, 'HQ can’t send email', 'On every page, until it’s fixed.')] }
+          st('errors', { kind: 'google' }, 'The app can’t send email', 'On every page, until it’s fixed.')] }
       ] }
   ]);
 })();

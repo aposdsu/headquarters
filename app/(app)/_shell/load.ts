@@ -39,18 +39,19 @@ import { newCount } from "@/server/notifications/read";
 import { can, editsACalendar } from "@/server/permissions/check";
 import { preferenceFrom } from "@/server/preferences";
 import { setupFinished } from "@/server/setup";
-import {
-  memberChangesSwitches,
-  memberSeesSystemPage,
-} from "@/server/system-access";
 import { getRequestAccess, getRequestActor } from "@/server/request";
 import { signDownload } from "@/server/storage/client";
 import type { MessagesBarSetup } from "./messages-bar";
-import { SIDEBAR_COOKIE } from "./sidebar-cookie";
+import {
+  SERVICE_SLUGS,
+  serviceFor,
+  type ServiceSlug,
+} from "@/server/services/list";
+import { SERVICES_LIST_COOKIE, SIDEBAR_COOKIE } from "./sidebar-cookie";
 
 export type Shell = {
   /**
-   * The system admin login's shell: its own four pages, no chapter pages,
+   * The system admin login's shell: its own pages, no chapter pages,
    * Search or settings button, and an account menu with only Sign out.
    */
   systemAdmin?: true;
@@ -74,6 +75,14 @@ export type Shell = {
   /** The bell: how many notifications are new, or null with the feature off (no bell). */
   notifications: { count: number } | null;
   collapsed: boolean;
+  /**
+   * The system admin's services, listed under Services in the menu, and
+   * whether this browser chose to show or hide the list (none: not chosen).
+   */
+  services?: {
+    list: { slug: ServiceSlug; name: string }[];
+    shown: "open" | "closed" | null;
+  };
   /** A new member who hasn't finished onboarding, which comes before the app. */
   onboarding?: true;
   /** The admins' warning; null for anyone else and while nothing is broken. */
@@ -164,10 +173,6 @@ export async function loadShell(): Promise<Shell | null> {
         can: (p) => can(access, p),
         isOn: (f) => on.has(f),
         editsCalendars: on.has("events") && editsACalendar(access),
-        canSeeSystemPage:
-          access.isAdmin && (await memberSeesSystemPage(db, actor.memberId)),
-        canChangeSwitches:
-          access.isAdmin && (await memberChangesSwitches(db, actor.memberId)),
         setupPending:
           access.isAdmin &&
           on.has("chapter-setup") &&
@@ -201,7 +206,11 @@ export async function loadShell(): Promise<Shell | null> {
 }
 
 /** The system admin's shell, for its pages under /system. */
-export async function loadSystemShell(email: string): Promise<Shell> {
+export async function loadSystemShell(who: {
+  name: string;
+  initials: string;
+  email: string;
+}): Promise<Shell> {
   const [settings, cookieStore] = await Promise.all([
     getChapterSettings(getDb()),
     cookies(),
@@ -219,14 +228,24 @@ export async function loadSystemShell(email: string): Promise<Shell> {
     bugReports: false,
     announcements: false,
     blog: false,
-    member: { name: "System admin", initials: "SA", email },
+    member: { name: who.name, initials: who.initials, email: who.email },
     notifications: null,
     collapsed: cookieStore.get(SIDEBAR_COOKIE)?.value === "collapsed",
+    services: {
+      list: SERVICE_SLUGS.map((slug) => ({
+        slug,
+        name: serviceFor(slug).name,
+      })),
+      shown: shownList(cookieStore.get(SERVICES_LIST_COOKIE)?.value),
+    },
     googleWarning: null,
     banners: [],
     popups: [],
   };
 }
+
+const shownList = (value: string | undefined) =>
+  value === "open" || value === "closed" ? value : null;
 
 /** A link that opens the chapter's logo for an hour, or null with none. */
 export async function chapterLogoUrl(

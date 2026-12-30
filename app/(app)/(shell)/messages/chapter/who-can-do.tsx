@@ -57,7 +57,7 @@ export function WhoCanDoWhat({
   const [step, setStep] = useState<"all" | "who" | "admins" | "delete" | Thing>(
     "all",
   );
-  const title = named && chat ? chat.name : "Who can do what";
+  const title = named && chat ? chat.name : "Chat permissions";
   if (!chat) {
     return (
       <DialogContent title={title} footer={null} changed={false}>
@@ -99,7 +99,7 @@ export function WhoCanDoWhat({
       >
         <Users aria-hidden />
         <Words
-          label="Who's in this chat"
+          label="Members"
           note={
             <>
               {chat.everyone ? ALL_CURRENT : some(chat.audienceNames)}
@@ -133,7 +133,7 @@ export function WhoCanDoWhat({
           note={
             chat.admins.length > 0
               ? `${some(chat.admins.map((a) => (a.id === shown.me ? "You" : a.name)))}. They can do all of this.`
-              : 'Nobody right now. People with "Manage chapter chats" can choose someone.'
+              : 'Not assigned. People with "Manage chapter chats" can assign someone.'
           }
         />
       </button>
@@ -238,7 +238,7 @@ function WhoIsInIt({
 
   return (
     <DialogContent
-      title="Who's in this chat"
+      title="Members"
       changed={changed}
       className="md:max-h-[82dvh]"
       footer={

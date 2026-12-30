@@ -126,7 +126,7 @@ test("Confirm the editor has its fields in order, starts Members only, asks for 
     "Tags",
     "Post",
     "Excerpt (Optional)",
-    "Who can read it",
+    "Visibility",
   ]) {
     await expect(
       MAIN(page).getByText(label, { exact: true }).first(),
@@ -221,7 +221,7 @@ test("Confirm a draft saves by itself after a pause and on leaving, with no ques
   await click(titleLink(page, `${title} again`));
   await click(button(page, "Delete draft…"));
   const confirm = page.getByRole("alertdialog").or(page.getByRole("dialog"));
-  await expect(confirm.getByText("It's gone for good.")).toBeVisible();
+  await expect(confirm.getByText("This can't be undone.")).toBeVisible();
   await click(confirm.getByRole("button", { name: "Delete draft" }));
   await expect(page.getByText("Draft deleted.")).toBeVisible();
   await click(tab(page, /Your drafts/));
@@ -277,7 +277,7 @@ test("Confirm a Public post shows For the chapter website, with its address, des
   await page.goto("/blog/new");
   await titleField(page).fill(`Spring Social ${t}`);
   await page.getByLabel("Excerpt").fill("A day at the park.");
-  await click(page.getByLabel("Who can read it"));
+  await click(page.getByLabel("Visibility"));
   await click(page.getByRole("option", { name: /^Public/ }));
   await expect(page.getByText("For the chapter website")).toBeVisible();
   const address = page.getByLabel("Address");
@@ -320,7 +320,7 @@ test("Confirm a publisher sends a post back with a required note that shows abov
   await click(button(page, "Send back…"));
   const dialog = page.getByRole("dialog", { name: `Send back ${title}` });
   await click(dialog.getByRole("button", { name: "Send back", exact: true }));
-  await expect(dialog.getByText(/^Write a note so /)).toBeVisible();
+  await expect(dialog.getByText("Enter a note.")).toBeVisible();
   await dialog.getByRole("textbox").fill("Add who drove.");
   await click(dialog.getByRole("button", { name: "Send back", exact: true }));
   await expect(page.getByText(`Sent back to ${writer.name}.`)).toBeVisible();
@@ -435,7 +435,7 @@ test("Confirm feed cards show categories, title, excerpt, author, read time and 
   await expect(button(page, "Clear filters")).toBeVisible();
 });
 
-test("Confirm the feed shows 20 posts, loads the next as the member scrolls and says That's every post, with no pages or Show more", async ({
+test("Confirm the feed shows 20 posts, loads the next as the member scrolls to the last one, with no pages or Show more", async ({
   context,
   page,
 }, testInfo) => {
@@ -461,8 +461,9 @@ test("Confirm the feed shows 20 posts, loads the next as the member scrolls and 
       return cards.count();
     })
     .toBe(23);
-  await expect(MAIN(page).getByText("That's every post.")).toBeVisible();
-  await shot(page, testInfo, "every-post");
+  // The list just ends: no line under it says so.
+  await expect(MAIN(page).getByText("That's every post.")).toHaveCount(0);
+  await shot(page, testInfo, "end-of-the-feed");
 });
 
 test("Confirm search, Filter and Sort narrow and reorder the feed, with a chip per filter and Clear filters", async ({
@@ -489,18 +490,18 @@ test("Confirm search, Filter and Sort narrow and reorder the feed, with a chip p
   await expect(titles).toHaveText([`Older ${t}`, `Newer ${t}`]);
 
   await click(button(page, /^Filter/));
-  for (const name of ["Category", "Author", "Who can read it", "Date"]) {
+  for (const name of ["Category", "Author", "Visibility", "Date"]) {
     await expect(page.getByLabel(name, { exact: true })).toBeVisible();
   }
   await expect(page.getByLabel("Month", { exact: true })).toHaveCount(
     isPhone(page) ? 1 : 0,
   );
-  await click(page.getByLabel("Who can read it", { exact: true }));
+  await click(page.getByLabel("Visibility", { exact: true }));
   await click(page.getByRole("option", { name: "Public", exact: true }));
   if (isPhone(page)) await click(button(page, /^Show \d+ posts?$/));
   else await page.keyboard.press("Escape");
   await expect(titles).toHaveText([`Older ${t}`]);
-  await expect(MAIN(page).getByText(/Who can read it\s*Public/)).toBeVisible();
+  await expect(MAIN(page).getByText(/Visibility\s*Public/)).toBeVisible();
   await shot(page, testInfo, "filtered");
   await click(button(page, "Clear filters"));
   await expect(titles).toHaveCount(2);
@@ -606,7 +607,7 @@ test("Confirm a member likes a post, comments and replies, and only the comment'
   const other = await makeWriter("Sam");
   await signIn(context, reader.email);
   await page.goto(`/blog/${id}`);
-  await expect(page.getByText("No comments yet. Be the first.")).toBeVisible();
+  await expect(page.getByText("No comments.")).toBeVisible();
   const like = button(page, /^Like/);
   await click(like);
   await expect(like).toHaveAttribute("aria-pressed", "true");
@@ -747,10 +748,10 @@ test("Confirm Search leaves blog posts out until asked, and another member's dra
   await page.goto("/");
   const field = await openSearch(page);
   await field.fill(word);
-  await expect(page.getByText("Nothing matches").first()).toBeVisible();
+  await expect(page.getByText(/^No results for /).first()).toBeVisible();
   await expect(page.getByText(/blog posts? match/)).toHaveCount(0);
   await click(choice(page, "Blog posts"));
-  await expect(page.getByText("Nothing matches").first()).toBeVisible();
+  await expect(page.getByText(/^No results for /).first()).toBeVisible();
   await expect(result(page, new RegExp(word))).toHaveCount(0);
 
   const publisher = await makePublisher();
@@ -902,7 +903,7 @@ test("Confirm Tags turns words into lower-case chips and suggests tags already u
   );
   await oneRing("its own", "a tag's chip");
 
-  await click(page.getByLabel("Who can read it"));
+  await click(page.getByLabel("Visibility"));
   await click(page.getByRole("option", { name: /^Public/ }));
   await page.getByLabel("Address").focus();
   await oneRing("around it", "the address");
@@ -1070,8 +1071,8 @@ test("Confirm an image's description and caption stay the words typed, in the ed
 
 // Why a picked file can't be an image in a post.
 const NOT_AN_IMAGE = {
-  other: "HQ can't use this kind of file. Choose a PNG or JPG.",
-  video: "HQ can't use videos. Choose a PNG or JPG.",
+  other: "The app can't use this kind of file. Choose a PNG or JPG.",
+  video: "The app can't use videos. Choose a PNG or JPG.",
 };
 
 const PNG_PIXEL =
@@ -1236,9 +1237,7 @@ test.describe("leaving the editor while its last save is still on the way", () =
 
     await page.goBack();
     await expect(titleField(page)).toHaveValue(after);
-    await expect(
-      page.getByText("Couldn't save. HQ keeps trying."),
-    ).toBeVisible();
+    await expect(page.getByText("Couldn't save. Trying again.")).toBeVisible();
     await shot(page, testInfo, "save-failed-on-leaving");
 
     // Waited for here, so that it's HQ trying again that saves them, not the
@@ -1287,9 +1286,9 @@ test.describe("leaving the editor while its last save is still on the way", () =
     }
   }
 
-  // The editor's message that the post was changed somewhere else.
+  // The editor's message that a newer version was saved elsewhere.
   const NEWER =
-    /This post was changed somewhere else, so you['’]re seeing the newer copy\. What you wrote is in Version history\./;
+    /This is a newer version, saved elsewhere\. Yours is in Version history\./;
   // The second line, which only something the member asked for adds.
   const STOPPED =
     /It hasn['’]t been|Your changes haven['’]t been|The time hasn['’]t been|The older version hasn['’]t been/;
@@ -1304,7 +1303,7 @@ test.describe("leaving the editor while its last save is still on the way", () =
       return (
         !!el &&
         !["BODY", "MAIN"].includes(el.tagName) &&
-        /changed somewhere else/.test(el.textContent ?? "") &&
+        /saved elsewhere/.test(el.textContent ?? "") &&
         !el.querySelector('[role="textbox"]')
       );
     });
@@ -1757,7 +1756,7 @@ test.describe("leaving the editor while its last save is still on the way", () =
   async function expectWords(page: Page, title: string, words: string) {
     await expect(titleField(page)).toHaveValue(title);
     await expect(postField(page)).toHaveText(words);
-    await expect(MAIN(page).getByText(/changed somewhere else/)).toHaveCount(0);
+    await expect(MAIN(page).getByText(/saved elsewhere/)).toHaveCount(0);
   }
 
   /** Leaves the editor, and finds the post once among the writer's own. */
@@ -2445,7 +2444,7 @@ test.describe("reloading a new post whose last words were sent twice", () => {
       await expect(titleField(page)).toHaveValue(title);
       if (failing) {
         await expect(
-          page.getByText("Couldn't save. HQ keeps trying."),
+          page.getByText("Couldn't save. Trying again."),
         ).toBeVisible();
       } else {
         await expect(savedLine(page)).toBeVisible();
@@ -2537,7 +2536,9 @@ test.describe("after a new post is finished somewhere else", () => {
     const changed = `${first} again`;
     await titleField(page).fill(changed);
     await expect(
-      page.getByText("Couldn't save.").filter({ visible: true }),
+      page
+        .getByText("Couldn't save. Reload the page, then try again.")
+        .filter({ visible: true }),
     ).toBeVisible();
     expect((await blogKeys(page)).join("\n")).toContain("blog-new-post:");
 
@@ -2590,7 +2591,7 @@ test.describe("after a new post is finished somewhere else", () => {
         await page.route(DRAFT_SAVE, (route) => route.fulfill({ status: 503 }));
         await titleField(page).fill(title);
         await expect(
-          page.getByText("Couldn't save. HQ keeps trying."),
+          page.getByText("Couldn't save. Trying again."),
         ).toBeVisible();
       }
       expect(
@@ -2701,9 +2702,7 @@ test.describe("deleting a post with its editor open", () => {
     await clickReady(titleField(page));
     await page.route(DRAFT_SAVE, (route) => route.fulfill({ status: 503 }));
     await titleField(page).fill(changed);
-    await expect(
-      page.getByText("Couldn't save. HQ keeps trying."),
-    ).toBeVisible();
+    await expect(page.getByText("Couldn't save. Trying again.")).toBeVisible();
 
     // The delete is a Server Action: a POST to the page with its own header.
     let refused = 0;
@@ -2723,7 +2722,9 @@ test.describe("deleting a post with its editor open", () => {
       confirm.getByRole("button", { name: "Delete draft", exact: true }),
     );
     await expect(
-      page.getByText("Couldn't delete the draft. Try again."),
+      page.getByText(
+        "Couldn't delete the draft. Check your connection and try again.",
+      ),
     ).toBeVisible();
     expect(refused, "the delete request was failed").toBeGreaterThan(0);
     // The dialog may still be open over the fields.
@@ -2793,7 +2794,9 @@ test.describe("deleting a post with its editor open", () => {
     if (await editor.isVisible()) {
       await editor.fill(`${title} typed after`);
       await expect(
-        page.getByText("Couldn't save.").filter({ visible: true }),
+        page
+          .getByText("Couldn't save. Reload the page, then try again.")
+          .filter({ visible: true }),
       ).toBeVisible({ timeout: 15_000 });
     } else {
       await expect(notFound).toBeVisible();

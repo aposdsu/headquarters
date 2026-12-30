@@ -47,7 +47,7 @@ export function ChapterSettings({ chat }: { chat: ChatView }) {
           }
         >
           <Shield aria-hidden />
-          Who can do what
+          Chat permissions
         </button>
       )}
       {edits(chat, tools) && (

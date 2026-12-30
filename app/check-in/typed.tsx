@@ -35,8 +35,7 @@ export function TypedCode({ timeZone }: { timeZone: string }) {
   return (
     <AuthScreen heading="Check in">
       <NeedsJavaScriptNote>
-        Checking in needs JavaScript. Turn it on in your browser to type the
-        code.
+        This page needs JavaScript. Turn it on in your browser.
       </NeedsJavaScriptNote>
       <p className="mt-4 text-center">
         Type the code from the organiser&apos;s screen.

@@ -12,7 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { TYPE } from "@/components/ui/type";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, couldnt } from "@/lib/utils";
 import type { ProgressSort } from "@/server/progress";
 import { sortProgress } from "../tasks/actions";
 
@@ -41,10 +41,9 @@ export function ProgressSortMenu({
     try {
       const result = await within15s(sortProgress({ sort: next }));
       if (!result.ok) throw new Error(result.error);
-    } catch {
+    } catch (error) {
       setChosen(before);
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't change the order. Try again.");
+      toast.error(couldnt("sort the list", error));
     }
   }
 

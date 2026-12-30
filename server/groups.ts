@@ -1,7 +1,6 @@
 import { and, asc, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "./db/index.ts";
 import {
-  auditLog,
   grants,
   groups,
   members,
@@ -11,11 +10,16 @@ import {
   roles,
   terms,
 } from "./db/schema.ts";
+import { heldThroughBreaks, loadReach } from "./audience.ts";
+import { loadLeaders } from "./group-members.ts";
 import { loadMemberNames, type MemberName } from "./members/name.ts";
 import { loadRoster } from "./members/roster.ts";
 import { isPermission, type Permission } from "./permissions/list.ts";
 import { loadPositionNames } from "./position-names.ts";
+import { heldEver } from "./position-removal.ts";
+import { openTerms, positionsThen } from "./position-terms.ts";
 import type { ProfileViewer } from "./profile-fields.ts";
+import { allIn } from "./in-turn.ts";
 
 // What Groups and positions reads. A deleted group or position is left out
 // of everything here; its holders' rows stay, so past terms keep their record.
@@ -27,6 +31,8 @@ export type GroupRow = {
   name: string;
   isExecutiveBoard: boolean;
   isTesters: boolean;
+  /** The position that leads it now; null for nobody. */
+  ledBy?: string | null;
   positions: {
     id: string;
     name: string;
@@ -41,41 +47,46 @@ export async function listGroups(
   db: Database,
   termId: string | null,
 ): Promise<GroupRow[]> {
-  const [groupRows, positionRows, held, called] = await Promise.all([
-    db
-      .select({
-        id: groups.id,
-        name: groups.name,
-        isExecutiveBoard: groups.isExecutiveBoard,
-        isTesters: groups.isTesters,
-      })
-      .from(groups)
-      .where(isNull(groups.deletedAt))
-      .orderBy(desc(groups.isExecutiveBoard), asc(groups.name)),
-    db
-      .select({
-        id: positions.id,
-        name: positions.name,
-        groupId: positions.groupId,
-      })
-      .from(positions)
-      .where(isNull(positions.deletedAt))
-      .orderBy(asc(positions.name)),
-    termId
-      ? db
-          .select({
-            positionId: positionHolders.positionId,
-            memberId: positionHolders.memberId,
-          })
-          .from(positionHolders)
-          .where(eq(positionHolders.termId, termId))
-      : [],
-    loadPositionNames(db, { deleted: false }),
+  const [groupRows, positionRows, held, called, leaders] = await allIn(db, [
+    async () =>
+      db
+        .select({
+          id: groups.id,
+          name: groups.name,
+          isExecutiveBoard: groups.isExecutiveBoard,
+          isTesters: groups.isTesters,
+        })
+        .from(groups)
+        .where(isNull(groups.deletedAt))
+        .orderBy(desc(groups.isExecutiveBoard), asc(groups.name)),
+    async () =>
+      db
+        .select({
+          id: positions.id,
+          name: positions.name,
+          groupId: positions.groupId,
+        })
+        .from(positions)
+        .where(isNull(positions.deletedAt))
+        .orderBy(asc(positions.name)),
+    async () =>
+      termId
+        ? db
+            .select({
+              positionId: positionHolders.positionId,
+              memberId: positionHolders.memberId,
+            })
+            .from(positionHolders)
+            .where(eq(positionHolders.termId, termId))
+        : [],
+    async () => loadPositionNames(db, { deleted: false }),
+    async () => loadLeaders(db),
   ]);
   const holders = Map.groupBy(held, (h) => h.positionId);
   const byGroup = Map.groupBy(positionRows, (p) => p.groupId);
   return groupRows.map((g) => ({
     ...g,
+    ledBy: leaders.get(g.id) ?? null,
     positions: (byGroup.get(g.id) ?? []).map((p) => ({
       id: p.id,
       name: p.name,
@@ -85,11 +96,32 @@ export async function listGroups(
   }));
 }
 
-/** Members holding a position in the executive board group in that term, whatever it's called. */
+/**
+ * Members holding a position in the executive board group in that term, whatever
+ * it's called. A term that's over goes by what it kept, disabled positions
+ * included.
+ */
 export async function officerIds(
   db: Database,
   termId: string,
 ): Promise<string[]> {
+  if (!(await openTerms(db)).some((t) => t.id === termId)) {
+    const held = await db
+      .select({
+        memberId: positionHolders.memberId,
+        positionId: positionHolders.positionId,
+      })
+      .from(positionHolders)
+      .where(eq(positionHolders.termId, termId));
+    const then = await positionsThen(db);
+    return [
+      ...new Set(
+        held
+          .filter((h) => then(h.positionId, termId).officers)
+          .map((h) => h.memberId),
+      ),
+    ];
+  }
   const rows = await db
     .selectDistinct({ memberId: positionHolders.memberId })
     .from(positionHolders)
@@ -124,19 +156,20 @@ export async function executiveBoardChange(
   groupId: string,
   termId: string,
 ): Promise<{ stopIds: string[]; startIds: string[] }> {
-  const [now, after] = await Promise.all([
-    officerIds(db, termId),
-    db
-      .selectDistinct({ memberId: positionHolders.memberId })
-      .from(positionHolders)
-      .innerJoin(positions, eq(positions.id, positionHolders.positionId))
-      .where(
-        and(
-          eq(positionHolders.termId, termId),
-          eq(positions.groupId, groupId),
-          isNull(positions.deletedAt),
+  const [now, after] = await allIn(db, [
+    async () => officerIds(db, termId),
+    async () =>
+      db
+        .selectDistinct({ memberId: positionHolders.memberId })
+        .from(positionHolders)
+        .innerJoin(positions, eq(positions.id, positionHolders.positionId))
+        .where(
+          and(
+            eq(positionHolders.termId, termId),
+            eq(positions.groupId, groupId),
+            isNull(positions.deletedAt),
+          ),
         ),
-      ),
   ]);
   const next = new Set(after.map((r) => r.memberId));
   const current = new Set(now);
@@ -159,43 +192,46 @@ export async function positionDeleteImpact(
 /**
  * What deleting these positions changes, by name: the people holding them in
  * that term or later, and the grants naming them (or the group, when given).
+ * `held` when anyone was ever on record in them.
  */
 export async function deleteDetail(
   db: Database,
   positionIds: string[],
   termId: string,
   groupId?: string,
-): Promise<{ holders: MemberName[]; grants: string[] }> {
+): Promise<{ holders: MemberName[]; grants: string[]; held: boolean }> {
   const [start] = await db
     .select({ startsOn: terms.startsOn })
     .from(terms)
     .where(eq(terms.id, termId));
-  const [held, granted] = await Promise.all([
-    start
-      ? db
-          .selectDistinct({ memberId: positionHolders.memberId })
-          .from(positionHolders)
-          .innerJoin(terms, eq(terms.id, positionHolders.termId))
-          .where(
-            and(
-              inArray(positionHolders.positionId, positionIds),
-              gte(terms.startsOn, start.startsOn),
-            ),
-          )
-      : [],
-    db
-      .select({ name: roles.name })
-      .from(grants)
-      .innerJoin(roles, eq(roles.id, grants.roleId))
-      .where(
-        groupId
-          ? or(
-              inArray(grants.positionId, positionIds),
-              eq(grants.groupId, groupId),
+  const [held, granted] = await allIn(db, [
+    async () =>
+      start
+        ? db
+            .selectDistinct({ memberId: positionHolders.memberId })
+            .from(positionHolders)
+            .innerJoin(terms, eq(terms.id, positionHolders.termId))
+            .where(
+              and(
+                inArray(positionHolders.positionId, positionIds),
+                gte(terms.startsOn, start.startsOn),
+              ),
             )
-          : inArray(grants.positionId, positionIds),
-      )
-      .orderBy(asc(roles.name)),
+        : [],
+    async () =>
+      db
+        .select({ name: roles.name })
+        .from(grants)
+        .innerJoin(roles, eq(roles.id, grants.roleId))
+        .where(
+          groupId
+            ? or(
+                inArray(grants.positionId, positionIds),
+                eq(grants.groupId, groupId),
+              )
+            : inArray(grants.positionId, positionIds),
+        )
+        .orderBy(asc(roles.name)),
   ]);
   const names = await loadMemberNames(
     db,
@@ -204,6 +240,7 @@ export async function deleteDetail(
   return {
     holders: [...names.values()].sort((a, b) => a.name.localeCompare(b.name)),
     grants: granted.map((g) => g.name),
+    held: (await heldEver(db, positionIds)).size > 0,
   };
 }
 
@@ -245,34 +282,6 @@ export async function listPositionOverrides(
   });
 }
 
-/** Who created a group or position, and when, from its audit log entry. */
-export async function createdBy(
-  db: Database,
-  recordType: "group" | "position",
-  recordId: string,
-): Promise<{ name: string; at: Date } | null> {
-  const [entry] = await db
-    .select({ memberId: auditLog.actorMemberId, at: auditLog.at })
-    .from(auditLog)
-    .where(
-      and(
-        eq(auditLog.recordType, recordType),
-        eq(auditLog.recordId, recordId),
-        eq(
-          auditLog.action,
-          recordType === "group" ? "groups.create" : "groups.create-position",
-        ),
-      ),
-    )
-    .orderBy(asc(auditLog.at))
-    .limit(1);
-  if (!entry?.memberId) return null;
-  const name = (await loadMemberNames(db, [entry.memberId])).get(
-    entry.memberId,
-  );
-  return name ? { name: name.name, at: entry.at } : null;
-}
-
 export type PickerMember = MemberName & { detail: string };
 
 /**
@@ -286,16 +295,16 @@ export async function pickerMembers(
   viewer: ProfileViewer,
   { withoutAccount = false } = {},
 ): Promise<PickerMember[]> {
-  const [roster, withAccount] = await Promise.all([
-    loadRoster(db, viewer),
-    db
-      .select({ id: members.id })
-      .from(members)
-      .where(sql`${members.accountId} is not null`),
+  const [roster, withAccount] = await allIn(db, [
+    async () => loadRoster(db, viewer),
+    async () =>
+      db
+        .select({ id: members.id })
+        .from(members)
+        .where(sql`${members.accountId} is not null`),
   ]);
   const ids = new Set(withAccount.map((m) => m.id));
-  // ponytail: no "Alumni" heading yet: HQ can't tell who's an alum without the
-  // graduation order, and never decides from an account type's name.
+  // ponytail: no "Alumni" heading yet.
   return roster.members
     .filter((m) => withoutAccount || ids.has(m.id))
     .map((m) => ({
@@ -307,4 +316,44 @@ export async function pickerMembers(
       initials: m.initials,
       detail: [m.pnmClass, m.status?.name].filter(Boolean).join(" · "),
     }));
+}
+
+/**
+ * Who has each position now, who's in each group by holding one of its
+ * positions, and who leads each group: what the questions about leaders are
+ * worked out from.
+ */
+export async function leading(db: Database) {
+  const reach = await loadReach(db, ...(await heldThroughBreaks(db)));
+  const leaders = await loadLeaders(db);
+  const holders = (positionId: string | null | undefined) => [
+    ...(reach.members.get(`position:${positionId}`) ?? []),
+  ];
+  const own = (groupId: string) =>
+    new Set(
+      [...reach.groupOf].flatMap(([positionId, group]) =>
+        group === groupId ? holders(positionId) : [],
+      ),
+    );
+  return { leaders, holders, own };
+}
+
+export type Leading = Awaited<ReturnType<typeof leading>>;
+
+/**
+ * Who would start and stop being part of a group if this position led it, or
+ * nobody did. Whoever holds a position in the group is part of it either way.
+ */
+export function leaderChange(
+  { leaders, holders, own }: Leading,
+  groupId: string,
+  positionId: string | null,
+): { startIds: string[]; stopIds: string[] } {
+  const inIt = own(groupId);
+  const before = holders(leaders.get(groupId));
+  const after = holders(positionId);
+  return {
+    startIds: after.filter((id) => !inIt.has(id) && !before.includes(id)),
+    stopIds: before.filter((id) => !inIt.has(id) && !after.includes(id)),
+  };
 }

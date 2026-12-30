@@ -10,6 +10,7 @@ import { SEEDED, isPhone, needsDatabase, shot } from "./shell-helpers";
 import { dayDate } from "../../lib/term-dates.ts";
 import { formTasksInEveryState } from "./form-row-helpers";
 import { makeFormTask, makeOfficer } from "./task-forms-helpers";
+import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 
 // A save can get past page.route while the service worker has the page, so
 // the worker is blocked for the tests here that intercept saves.
@@ -17,7 +18,7 @@ test.use({ serviceWorkers: "block" });
 
 // Tasks, screens: the Tasks section of Requirements (/tasks), the officer's
 // task list on Manage requirements (/requirements?tab=tasks), the task form
-// (/tasks/new), a task (/tasks/{id}) and Who's done (/tasks/{id}/members). The
+// (/tasks/new), a task (/tasks/{id}) and Completion (/tasks/{id}/members). The
 // rules (audiences, closing dates, refusals) are in tasks.test.ts, and the
 // progress rows on Requirements are in member-progress.spec.ts.
 //
@@ -108,7 +109,7 @@ test("Confirm Requirements shows a Progress section and a Tasks section with To 
       main.getByRole("tab", { name: new RegExp(`^${tab}`) }),
     ).toBeVisible();
   }
-  await expect(main.getByText("No tasks right now.")).toBeVisible();
+  await expect(main.getByText("No tasks.", { exact: true })).toBeVisible();
   const p = (await progress.boundingBox())!;
   const t = (await tasks.boundingBox())!;
   if (isPhone(page)) {
@@ -186,7 +187,9 @@ test("Confirm a task opens to its page with Mark as done, then Done and Mark as 
       mp.getByRole("heading", { name: a.title, level: 1 }),
     ).toBeVisible();
     // Only officers who manage the task get these.
-    await expect(mp.getByRole("link", { name: "Who's done" })).toHaveCount(0);
+    await expect(
+      mp.getByRole("link", { name: "Completion", exact: true }),
+    ).toHaveCount(0);
     await expect(mp.getByRole("link", { name: "Edit task" })).toHaveCount(0);
     await mp.getByRole("button", { name: "Mark as done" }).click();
     await expect(mp.getByText(/You marked it done on/)).toBeVisible();
@@ -294,7 +297,7 @@ test("Confirm a member without Create tasks can't open the task form or edit a t
   const text = (await page.locator("body").innerText()).toLowerCase();
   const refused =
     [403, 404].includes(response?.status() ?? 0) ||
-    /not found|don.t have permission|no permission/.test(text);
+    REFUSED_OR_NOT_FOUND.test(text);
   expect(refused, "/tasks/new refuses this member").toBe(true);
   await expect(page.getByRole("button", { name: "Create task" })).toHaveCount(
     0,
@@ -424,17 +427,17 @@ test("Confirm changing a ticked task to a form asks first with how many ticked i
   const task = await tickTask(2);
   await signIn(context, task.officer.email);
   await page.goto(`/tasks/${task.id}/edit`);
-  const how = page.getByLabel("How it's done");
+  const how = page.getByLabel("Completion method");
   await how.selectOption({ label: "A form" });
   const save = MAIN(page).getByRole("button", { name: "Save changes" });
   await save.click();
 
   const ask = question(page, "Make this task a form?");
   await expect(ask).toContainText(
-    "2 members have ticked it off. Their ticks are removed, and they fill in the form instead. Changing it back later doesn't bring the ticks back.",
+    "2 members have completed it. Their completions are removed for good, and they fill in the form instead.",
   );
   await expect(ask).toHaveAccessibleDescription(
-    /2 members have ticked it off\. Their ticks are removed/,
+    /2 members have completed it\. Their completions are removed/,
   );
   await shot(page, testInfo, "make-a-form-question");
   await ask.getByRole("button", { name: "Cancel" }).click();
@@ -474,9 +477,9 @@ test("Confirm changing who a ticked task is for and making it a form asks about 
     name: /Search account types, groups, positions and members/,
   });
   await pick(page, picker, other.name, new RegExp(other.name));
-  await page.getByLabel("How it's done").selectOption({ label: "A form" });
+  await page.getByLabel("Completion method").selectOption({ label: "A form" });
   const save = MAIN(page).getByRole("button", { name: "Save changes" });
-  const who = question(page, "Save who it's for?");
+  const who = question(page, "Save the audience?");
   const form = question(page, "Make this task a form?");
   const before = await task.stored();
 
@@ -506,7 +509,7 @@ test("Confirm changing who a ticked task is for and making it a form asks about 
     .toEqual({ how: "form", ticks: 0, audience: before.audience + 1 });
 });
 
-test("Confirm a double tap on Save changes in Save who it's for? doesn't also answer Make this task a form?", async ({
+test("Confirm a double tap on Save changes in Save the audience? doesn't also answer Make this task a form?", async ({
   context,
   page,
 }) => {
@@ -523,11 +526,11 @@ test("Confirm a double tap on Save changes in Save who it's for? doesn't also an
     name: /Search account types, groups, positions and members/,
   });
   await pick(page, picker, other.name, new RegExp(other.name));
-  await page.getByLabel("How it's done").selectOption({ label: "A form" });
+  await page.getByLabel("Completion method").selectOption({ label: "A form" });
   const before = await task.stored();
   await MAIN(page).getByRole("button", { name: "Save changes" }).click();
 
-  await question(page, "Save who it's for?")
+  await question(page, "Save the audience?")
     .getByRole("button", { name: "Save changes" })
     .dblclick();
 
@@ -552,7 +555,7 @@ test("Confirm after making a task a form and saving its questions, Edit task ope
   await page.goto(`/tasks/${task.id}`);
   const edit = MAIN(page).getByRole("link", { name: "Edit task" });
   // By role, which passes over the pages kept hidden behind this one.
-  const how = page.getByRole("combobox", { name: "How it's done" });
+  const how = page.getByRole("combobox", { name: "Completion method" });
   await edit.click();
   await how.selectOption({ label: "A form" });
   await MAIN(page).getByRole("button", { name: "Save changes" }).click();
@@ -605,7 +608,9 @@ test("Confirm a task saved with its answer lost, then changed and saved again, s
   const create = page.getByRole("button", { name: "Create task" });
   await create.click();
   await expect(
-    page.getByText("Couldn't save the task. Try again."),
+    page.getByText(
+      "Couldn't save the task. Check your connection and try again.",
+    ),
   ).toBeVisible();
   expect(lost.lost, "the answer to the save was lost").toBe(1);
 

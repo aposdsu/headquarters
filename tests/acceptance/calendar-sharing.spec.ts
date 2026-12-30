@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { createAccount } from "../../server/accounts.ts";
+import { appName, getChapterSettings } from "../../server/chapter-settings.ts";
 import { getDb } from "../../server/db/index.ts";
 import {
   calendarEditors,
@@ -196,7 +197,9 @@ test("Confirm a member whose sign-ups go to Google Calendar is warned that subsc
 
     await clickReady(sheet.getByRole("button", { name: "Turn off adding" }));
     await expect(
-      page.getByText("Saved. HQ no longer adds the events you sign up for."),
+      page.getByText(
+        `Saved. ${appName(await getChapterSettings(getDb()))} no longer adds the events you sign up for.`,
+      ),
     ).toBeVisible();
 
     sheet = await openCalendarSheet(page, calendar.name);
@@ -329,7 +332,7 @@ test("Confirm a member who can't edit the event gets only its link for members",
   const sheet = await openEventSheet(page, event.id);
 
   await expect(
-    sheet.getByText("Opens the event in HQ, for members who can see it."),
+    sheet.getByText("For members who can see it.", { exact: true }),
   ).toBeVisible();
   await expect(sheet).toContainText(`/events/${event.id}`);
   await expect(sheet.getByText("Public link")).toHaveCount(0);
@@ -350,9 +353,9 @@ test("Confirm an event on a private calendar has no public link, even for an adm
     const sheet = await openEventSheet(page, event.id);
 
     await expect(
-      sheet.getByText(
-        `Opens the event in HQ, for members who can see ${calendar.name}.`,
-      ),
+      sheet.getByText(`For members who can see ${calendar.name}.`, {
+        exact: true,
+      }),
     ).toBeVisible();
     await expect(sheet.getByText("Public link")).toHaveCount(0);
     await expect(sheet).not.toContainText("calendar.google.com");

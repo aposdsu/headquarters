@@ -36,7 +36,7 @@ const ADD = {
 };
 const UPDATE = {
   href: "/members/update",
-  label: "Update members from HQ's list",
+  label: "Update members from the member list",
   icon: RefreshCw,
 };
 

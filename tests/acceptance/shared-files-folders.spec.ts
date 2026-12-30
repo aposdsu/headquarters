@@ -272,9 +272,7 @@ test("Confirm a member opens a folder at its own page with the way back naming i
     MAIN(page).getByText("This folder is empty.", { exact: true }),
   ).toBeVisible();
   await page.goto(`/files/manage/${rush.slug}`);
-  await expect(
-    MAIN(page).getByText("You don't have permission to see this."),
-  ).toBeVisible();
+  await expect(MAIN(page).getByText("You don't have access.")).toBeVisible();
   await expect(entries(page, doc.name)).toHaveCount(0);
 });
 
@@ -563,7 +561,7 @@ test("Confirm Rename… and Move to… start afresh each time they open, with no
 
   // A rename that was refused and given up, then another file's.
   const rename = page.getByRole("dialog", { name: "Rename file" });
-  const field = rename.getByRole("textbox", { name: "Name in HQ" });
+  const field = rename.getByRole("textbox", { name: "Name in APO App" });
   const save = rename.getByRole("button", { name: "Save", exact: true });
   const refusal = rename.getByText("Give the file a name.");
   await fromMenu(page, agenda.name, `Rename${ELLIPSIS}`);

@@ -240,7 +240,7 @@ it("fails a row of Membership's table whose positions someone else changed, and 
       {
         memberId: maya,
         field: "position",
-        message: "Their positions changed meanwhile. They hold none now.",
+        message: "Changed by another officer. Current: Not assigned.",
       },
     ],
   });
@@ -282,8 +282,7 @@ it("saves the table's choice over what the refused row said, once the page has r
     saved: [],
     failed: [
       {
-        message:
-          "Their positions changed meanwhile. They hold Chair and Secretary now.",
+        message: "Changed by another officer. Current: Chair and Secretary.",
       },
     ],
   });
@@ -340,7 +339,7 @@ it("doesn't undo someone else's change when the first save failed on another cel
     {
       memberId: maya,
       field: "position",
-      message: "Their positions changed meanwhile. They hold none now.",
+      message: "Changed by another officer. Current: Not assigned.",
       holds: [],
     },
   ]);

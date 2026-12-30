@@ -8,7 +8,7 @@ import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useRefusedSave, type Refusal } from "@/components/refused-save";
 import { focusField } from "@/lib/focus-field";
-import { within15s } from "@/lib/utils";
+import { failedText, within15s } from "@/lib/utils";
 import { FormButtons } from "../../../members/form-buttons";
 import { savePositions } from "../../../setup/actions";
 import {
@@ -38,9 +38,8 @@ function OpenPositionsForm({
   const { keep, showLatest } = useKeptPage();
   const { refuse, clear, why, reload } = useRefusedSave();
 
-  function failed() {
-    // Placeholder copy, not yet worded by the designer.
-    toast.error("Couldn't save your changes. Try again.");
+  function failed(error?: unknown) {
+    toast.error(failedText(error, "Couldn't save your changes."));
   }
 
   async function write() {
@@ -55,8 +54,8 @@ function OpenPositionsForm({
       toast.success("Saved.");
       leaving.saved();
       showLatest();
-    } catch {
-      failed();
+    } catch (error) {
+      failed(error);
     }
   }
 
@@ -79,8 +78,8 @@ function OpenPositionsForm({
     keep();
     try {
       await access.ask(chosen, saved);
-    } catch {
-      failed();
+    } catch (error) {
+      failed(error);
     }
     setSaving(false);
   }

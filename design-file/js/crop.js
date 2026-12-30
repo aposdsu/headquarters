@@ -26,7 +26,7 @@ window.CROP = (function () {
       '<button type="button" class="btn icon md" aria-label="Zoom out" data-act="crop-zoom:-1"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3M8 11h6"/></svg></button>' +
       '<input type="range" class="crop-range" min="100" max="' + (ZMAX * 100) + '" step="1" value="100" aria-label="Zoom">' +
       '<button type="button" class="btn icon md" aria-label="Zoom in" data-act="crop-zoom:1"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/></svg></button></div>' +
-      '<p class="t-small muted" style="margin-top:12px">Drag to move your photo and zoom until you fit the circle. Members see what’s inside it.</p>';
+      '<p class="t-small muted" style="margin-top:12px">Drag to move and zoom to fit. Members see what’s inside the circle.</p>';
   }
 
   function clamp() {

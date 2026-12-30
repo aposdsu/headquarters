@@ -18,6 +18,7 @@ import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { outbox, scheduledJob } from "../db/schema.ts";
 import { logError, logLine } from "../log.ts";
+import { recordRun } from "../logs/runs.ts";
 import { inOrder } from "./priority.ts";
 import { appUrl, getQStash, type QStashClient } from "./qstash.ts";
 
@@ -454,6 +455,7 @@ export async function processOutbox(
         .update(outbox)
         .set({ doneAt: now(), claimedUntil: null })
         .where(eq(outbox.id, id));
+      await recordRun(db, row, "done", null, false);
       processed++;
       delivery.progress = true;
     } catch (error) {
@@ -464,6 +466,7 @@ export async function processOutbox(
       // 500 would only spend QStash's retries.
       if (error instanceof Waiting) {
         if (error instanceof OutOfTime) stoppedAt ??= i;
+        await recordRun(db, row, "waiting", error.message, true);
         const until = error instanceof LeftUntil ? error.until : null;
         await db
           .update(outbox)
@@ -481,6 +484,7 @@ export async function processOutbox(
         continue;
       }
       if (error instanceof UntilSweep) {
+        await recordRun(db, row, "waiting", error.message, true);
         await db
           .update(outbox)
           .set({
@@ -493,6 +497,13 @@ export async function processOutbox(
         continue;
       }
       failed++;
+      await recordRun(
+        db,
+        row,
+        "failed",
+        error instanceof Error ? error.message : String(error),
+        row.attempts + 1 < DELIVERY_MAX_ATTEMPTS,
+      );
       // The row had more to do when the time ran out, and failed as well.
       if (delivery.ranOut) stoppedAt ??= i;
       // Errors from outside services can quote an address, so the log names

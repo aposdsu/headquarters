@@ -1,11 +1,14 @@
 import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "../auth.ts";
+import { missingAnswer } from "../../lib/missing-answer.ts";
+import { TOO_LONG } from "../../lib/new-password.ts";
 import { createAccount } from "../accounts.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
   accounts,
+  admins,
   invitations,
   members,
   profileAnswers,
@@ -17,11 +20,11 @@ import { followChapterChats } from "../messages/chapter-chats.ts";
 import { detailFields, invitationsOpen } from "../onboarding.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 import { answerText, checkAnswer, optionalText } from "./members.ts";
+import { PHONE_REFUSED, readPhone } from "../../lib/phone.ts";
 
 // Accepting an invitation and onboarding. These are the new member's own
 // actions, so they need no permission, and they're behind the invitations
 // switch by whether it's off, not by who it reaches.
-// Placeholder copy throughout, not yet worded by the designer.
 
 /**
  * Makes the account for an invitation's link, with the chosen password, and
@@ -34,8 +37,12 @@ export const acceptInvitation = defineAction({
     password: z
       .string()
       .min(MIN_PASSWORD_LENGTH, "Use at least 8 characters.")
-      .max(MAX_PASSWORD_LENGTH, "Use 128 characters or fewer."),
+      .max(MAX_PASSWORD_LENGTH, TOO_LONG),
   }),
+  // Joining can make them an admin, which a system admin decided when they
+  // invited them; the invited person can't change permissions, so the check
+  // would refuse every admin invitation.
+  permissionGiversCheck: false,
   permission: "any-member",
   run: async ({ tx, actor, input }) => {
     if (!(await invitationsOpen(tx))) throw new NotFound("That invitation");
@@ -72,10 +79,21 @@ export const acceptInvitation = defineAction({
     await membersChanged(tx, [member.id]);
     // The chapter's chats take only people with an account.
     await followChapterChats(tx);
-    await tx
+    const [accepted] = await tx
       .update(invitations)
       .set({ acceptedAt: now() })
-      .where(eq(invitations.memberId, member.id));
+      .where(eq(invitations.memberId, member.id))
+      .returning({ adminBy: invitations.adminBySystemAdmin });
+    // A system admin invited them to be an admin: joining makes them one.
+    if (accepted && accepted.adminBy !== null) {
+      await tx
+        .insert(admins)
+        .values({
+          memberId: member.id,
+          addedBySystemAdmin: accepted.adminBy || null,
+        })
+        .onConflictDoNothing();
+    }
     return { id: member.id, name: memberName(member), email: link.email };
   },
   audit: (_input, member) => ({
@@ -149,7 +167,7 @@ export const saveAboutYou = defineAction({
     lastName: requiredName("last name"),
     preferredFirstName: optionalText(
       50,
-      "Keep the preferred first name to 50 characters or fewer.",
+      "Keep your preferred first name to 50 characters or fewer.",
     ),
     pronouns: optionalText(40, "Keep your pronouns to 40 characters or fewer."),
   }),
@@ -175,8 +193,9 @@ export const saveContact = defineAction({
       .string()
       .trim()
       .min(1, "Enter your phone number.")
-      .max(30, "Keep the phone number to 30 characters or fewer.")
-      .regex(/^[0-9+().\-\s]+$/, "Enter a phone number, like (619) 555-0134."),
+      .max(30, "Keep your phone number to 30 characters or fewer.")
+      .refine((v) => readPhone(v) !== null, PHONE_REFUSED)
+      .transform((v) => readPhone(v)!),
   }),
   permission: "any-member",
   run: async ({ tx, actor, input }) => {
@@ -202,10 +221,7 @@ export const saveDetails = defineAction({
     for (const field of fields) {
       const value = input.answers[field.id];
       if (!value) {
-        throw new InvalidInput(
-          field.id,
-          `Enter your ${field.name.toLowerCase()}.`,
-        );
+        throw new InvalidInput(field.id, missingAnswer(field));
       }
       const problem = checkAnswer(field, value);
       if (problem) throw new InvalidInput(field.id, problem);

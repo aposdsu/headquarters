@@ -25,7 +25,7 @@ export default async function ManageAnnouncementsPage({
   const access = await getRequestAccess();
   if (!access || !can(access, "post-announcements")) {
     return (
-      <Page title="Announcements" width="list">
+      <Page title="Announcements" width="feed">
         <NoPermission />
       </Page>
     );

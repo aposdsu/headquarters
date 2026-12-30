@@ -19,6 +19,7 @@ import {
 } from "./events.ts";
 import type { Access } from "./permissions/check.ts";
 import type { Kind } from "./requirements.ts";
+import { mapIn } from "./in-turn.ts";
 
 // Reads for linked events: the parts of an event's set, for the event form
 // and the event page, and the events the form's picker offers.
@@ -76,8 +77,10 @@ export async function getLinkedSet(
     .orderBy(asc(events.startsAt), asc(events.title));
   // ponytail: one full load per part; sets are a handful of events.
   const loaded = new Map(
-    await Promise.all(
-      parts.map(async (p) => [p.id, await getEvent(db, p.id)] as const),
+    await mapIn(
+      db,
+      parts,
+      async (p) => [p.id, await getEvent(db, p.id)] as const,
     ),
   );
   const attended = new Set(

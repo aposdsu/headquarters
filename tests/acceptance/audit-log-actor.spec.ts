@@ -26,6 +26,32 @@ const row = (page: Page, text: string) =>
     .getByRole(isPhone(page) ? "listitem" : "row")
     .filter({ hasText: text });
 
+/** A row's text under one column, found by the column's place in the header. */
+async function cellOf(page: Page, entry: Locator, column: string) {
+  const heads = (
+    await page
+      .getByRole("main")
+      .getByRole("table")
+      .first()
+      .getByRole("columnheader")
+      .allInnerTexts()
+  ).map((h) => h.trim());
+  const at = heads.findIndex(
+    (h) => h === column || h.startsWith(`${column}\n`),
+  );
+  expect(at, `column ${column} in ${heads.join(", ")}`).toBeGreaterThanOrEqual(
+    0,
+  );
+  return (await entry.getByRole("cell").nth(at).innerText()).trim();
+}
+
+/** Who made the change: the Person cell, or the phone row's third line. */
+async function personOf(page: Page, entry: Locator) {
+  if (!isPhone(page)) return cellOf(page, entry, "Person");
+  const line = await entry.locator("button > span").last().innerText();
+  return line.split(" · ")[0]!.trim();
+}
+
 // How often the words appear in everything a row says.
 const timesSaid = async (entry: Locator) =>
   (await entry.innerText()).match(/a developer/gi)?.length ?? 0;
@@ -35,39 +61,37 @@ async function changeWithCommand(context: BrowserContext, page: Page) {
   await changeSwitch(getDb(), "calendar-reading", "everyone", []);
   await signIn(context, SEEDED.admin);
   await page.goto("/admin/audit");
-  const entry = row(page, "Calendar reading on for everyone").first();
+  const entry = row(page, "Calendar reading")
+    .filter({ hasText: "On for everyone" })
+    .first();
   await expect(entry).toBeVisible();
   return entry;
 }
 
 switchTest(
-  "Confirm on a phone a switch changed with the command reads as A developer turned it, with A developer written once",
+  "Confirm on a phone a switch changed with the command reads as A developer once in its row, without the sentence",
   async ({ context, page }, testInfo) => {
     switchTest.skip(!isPhone(page), "The phone's row");
     const entry = await changeWithCommand(context, page);
 
-    await expect(entry).toContainText(
-      /A developer\s*turned Calendar reading on for everyone/i,
-    );
+    await expect(entry).toContainText("A developer");
     expect(await timesSaid(entry)).toBe(1);
+    await expect(entry).not.toContainText(/turned calendar reading on/i);
     await shot(page, testInfo, "audit-log-developer-once");
   },
 );
 
 switchTest(
-  "Confirm on desktop a switch changed with the command shows A developer with its square under Who, and What starts with Turned",
+  "Confirm on desktop a switch changed with the command shows A developer under Person, no avatar, and the sentence is not a column",
   async ({ context, page }, testInfo) => {
     switchTest.skip(isPhone(page), "The desktop table");
     const entry = await changeWithCommand(context, page);
 
-    // When, Who, What, Record.
-    const who = entry.getByRole("cell").nth(1);
-    await expect(who).toHaveText("A developer");
-    // The square is decorative, so only the icon's own name tells which it is.
-    await expect(who.locator("svg.lucide-user-cog")).toBeVisible();
-    await expect(entry.getByRole("cell").nth(2)).toHaveText(
-      /^Turned Calendar reading on for everyone\.?$/,
-    );
+    expect(await cellOf(page, entry, "Person")).toBe("A developer");
+    await expect(
+      entry.getByRole("cell").filter({ has: page.locator("img") }),
+    ).toHaveCount(0);
+    await expect(entry).not.toContainText(/turned calendar reading on/i);
     await shot(page, testInfo, "audit-log-developer-columns");
   },
 );
@@ -90,7 +114,7 @@ async function seed(
   });
 }
 
-test("Confirm an older entry that starts with A developer shows without those words", async ({
+test("Confirm an older entry that starts with A developer keeps its sentence as the entry panel title and shows A developer once in its row", async ({
   context,
   page,
 }, testInfo) => {
@@ -100,11 +124,29 @@ test("Confirm an older entry that starts with A developer shows without those wo
   await page.goto("/admin/audit");
 
   const entry = row(page, label).first();
-  await expect(entry).toContainText(
-    new RegExp(`turned ${label} on for everyone`, "i"),
-  );
-  // Once, as who made the change.
-  expect(await timesSaid(entry)).toBe(1);
+  await expect(entry).toBeVisible();
+  // Once, as who made the change; the sentence is the entry panel's title.
+  expect(await personOf(page, entry)).toBe("A developer");
+  if (isPhone(page)) {
+    // The phone row's second line is an older entry's sentence.
+    await expect(entry).toContainText(/turned .* on for everyone/i);
+    expect(await timesSaid(entry), "A developer is said once").toBe(1);
+  } else {
+    expect(await timesSaid(entry)).toBe(1);
+    await expect(entry).not.toContainText(/turned .* on for everyone/i);
+  }
+  await click(entry);
+  // The title is the sentence with the actor taken off and the first letter
+  // raised, never "A developer turned ...".
+  await expect(
+    page.getByRole("heading", {
+      name: `Turned ${label} on for everyone`,
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /^A developer/i }),
+  ).toHaveCount(0);
   await shot(page, testInfo, "audit-log-developer-old-entry");
 });
 
@@ -122,10 +164,13 @@ test("Confirm the Person filter offers A developer beside System admin and HQ, a
     await click(page.getByRole("button", { name: /^Filter/ }));
   }
   await click(page.getByRole("combobox", { name: "Person" }));
+  const people = page.getByRole("listbox", { name: "People" });
   for (const name of ["System admin", "HQ", "A developer"]) {
-    await expect(page.getByRole("option", { name, exact: true })).toBeVisible();
+    await expect(
+      people.getByRole("option", { name, exact: true }),
+    ).toBeVisible();
   }
-  await click(page.getByRole("option", { name: "A developer", exact: true }));
+  await click(people.getByRole("option", { name: "A developer", exact: true }));
   if (isPhone(page)) {
     await click(page.getByRole("button", { name: /^Show \d+ changes?$/ }));
   }
@@ -164,7 +209,42 @@ test("Confirm a change the system admin made still shows System admin as who mad
 
   const entry = row(page, record).first();
   await expect(entry).toBeVisible();
-  await expect(entry.getByText("System admin", { exact: true })).toBeVisible();
-  await expect(entry.getByText("A developer", { exact: true })).toHaveCount(0);
+  expect(await personOf(page, entry)).toBe("System admin");
+  await expect(entry).not.toContainText("A developer");
   await shot(page, testInfo, "audit-log-actor-system-admin");
+});
+
+test("Confirm entries recorded before names stay as recorded: no system admin recorded shows System admin, and one recorded with an email keeps showing that email", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const email = `before-names-${t}@example.test`;
+  const recorded = `Admin recorded ${t}`;
+  const unrecorded = `Admin unrecorded ${t}`;
+  for (const [record, actorName] of [
+    [recorded, email],
+    [unrecorded, null],
+  ] as const)
+    await getDb()
+      .insert(auditLog)
+      .values({
+        at: new Date(),
+        actorMemberId: null,
+        actorKind: "system-admin",
+        actorName,
+        action: "admins.add",
+        summary: `Made an admin ${record}`,
+        recordType: "member",
+        recordId: randomUUID(),
+        recordName: record,
+      });
+  await signIn(context, SEEDED.admin);
+  await page.goto("/admin/audit");
+
+  expect(await personOf(page, row(page, recorded).first())).toBe(email);
+  const plain = row(page, unrecorded).first();
+  expect(await personOf(page, plain)).toBe("System admin");
+  await expect(plain).not.toContainText("@");
+  await shot(page, testInfo, "audit-log-before-names");
 });

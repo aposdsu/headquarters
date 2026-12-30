@@ -42,6 +42,7 @@ import {
   withoutJavaScript,
 } from "./forms-without-javascript-helpers";
 import { expectGonePage, expectOnlyTitle } from "./title-helpers";
+import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 
 // Check-in, screens: the event form's two check-in fields, /events/{id}/check-in
 // (the organiser's screen), the member's "Check in" sheet on the event page and
@@ -415,7 +416,7 @@ test("Confirm a member who is not the organiser or a chair has no Open check-in 
     const text = (await m.page.locator("body").innerText()).toLowerCase();
     expect(
       [403, 404].includes(res?.status() ?? 0) ||
-        /not found|don.t have permission|no permission/.test(text),
+        REFUSED_OR_NOT_FOUND.test(text),
     ).toBe(true);
     await expect(m.page.getByRole("img", { name: "QR code" })).toHaveCount(0);
   } finally {
@@ -447,7 +448,7 @@ test("Confirm a signed-up member sees Check in on the event page while check-in 
 /** Where a scan's page sends its check-in. */
 const CHECK_IN_API = "**/api/check-in";
 const NO_ANSWER =
-  "Check your connection and try again. If it keeps failing, ask the organiser to check you in.";
+  "Check your connection and try again, or ask the organiser to check you in.";
 
 const checkInCount = async (eventId: string) =>
   (
@@ -470,7 +471,7 @@ test("Confirm a member near the organiser's phone who scans the current code and
     ).toBeVisible();
     await expect(
       m.page.getByText(
-        "HQ checks that you're at the event. It uses your location once and doesn't keep it.",
+        "Your location is used once to confirm you're at the event, and isn't kept.",
       ),
     ).toBeVisible();
     await click(m.page.getByRole("button", { name: "Share my location" }));
@@ -527,7 +528,7 @@ test("Confirm when the check-in request can't reach HQ the scan page says so ins
     expect(dropped, "the request was dropped").toBeGreaterThan(0);
     await expect(
       m.page.getByText(
-        "Check your connection and try again. If it keeps failing, ask the organiser to check you in.",
+        "Check your connection and try again, or ask the organiser to check you in.",
       ),
     ).toBeVisible();
     await expect(m.page.getByText("This code has expired")).toHaveCount(0);
@@ -725,7 +726,7 @@ test("Confirm a member far from the organiser's phone is refused and is not chec
     await m.page.goto(await currentPath(org.page));
     await click(m.page.getByRole("button", { name: "Share my location" }));
     await expect(
-      m.page.getByRole("heading", { name: "You seem to be too far away" }),
+      m.page.getByRole("heading", { name: "Too far from the event" }),
     ).toBeVisible();
     // Over 1,000 feet the distance is in miles.
     await expect(
@@ -1008,7 +1009,7 @@ test("Confirm the event form ticks the typed code for an online-only event and n
   await page.getByPlaceholder(PLACE).last().fill(ZOOM);
   await expect(typedBox(page)).not.toBeChecked();
   await expect(
-    page.getByText("Tick it so people on the call can check in."),
+    page.getByText("Turn this on so people on the call can check in."),
   ).toBeVisible();
 
   await click(page.getByRole("button", { name: "Remove location 2" }));
@@ -1425,7 +1426,7 @@ test("Confirm an online event without the typed code shows no code to type, and 
 
     const sheet = await openSheet(m.page, ev.id);
     await expect(
-      sheet.getByText("The organiser checks people in by hand at this event."),
+      sheet.getByText("The organiser checks people in."),
     ).toBeVisible();
     await expect(sheet.getByRole("textbox")).toHaveCount(0);
     await shot(m.page, testInfo, "online-by-hand-only");
@@ -1494,7 +1495,7 @@ test("Confirm a member too far to check in by scanning sends a photo that is mad
     ).toBeVisible();
     await expect(
       m.page.getByText(
-        "Take a photo that shows you're there, like the place or the group. The organiser reviews it, and it's deleted when the event closes.",
+        "Take a photo of the place or the group. The organiser reviews it. It's deleted when the event closes.",
       ),
     ).toBeVisible();
     await expect(
@@ -1681,7 +1682,7 @@ test("Confirm the Close event page shows a photo check-in as Sent a photo with a
     const row = personRow(page, `Thumb${ev.t}`).first();
     await expect(row).toContainText("Sent a photo");
     const thumbnail = row.getByRole("button", {
-      name: new RegExp(`^View Pat Thumb${ev.t}['’]s photo$`),
+      name: new RegExp(`^View Pat Thumb${ev.t}['’]s check-in photo$`),
     });
     await expect(thumbnail).toBeVisible();
     const box = (await thumbnail.boundingBox())!;
@@ -1737,10 +1738,10 @@ async function scriptless(
 const heading1 = (page: Page, name: string | RegExp) =>
   page.getByRole("heading", { name, level: 1 });
 const TYPE_LINE = "Type the code from the organiser's screen.";
-const PHOTO_LINE = /^Take a photo that shows you're there/;
-const PLACE_LINE = /^HQ checks that you're at the event\./;
+const PHOTO_LINE = /^Take a photo of the place or the group/;
+const PLACE_LINE = /^Your location is used once to confirm you're at the event/;
 
-test("Confirm without JavaScript the typed-code page says under its heading that checking in needs it", async ({
+test("Confirm without JavaScript the typed-code page says under its heading that the page needs JavaScript", async ({
   browser,
   baseURL,
   viewport,
@@ -1761,7 +1762,7 @@ test("Confirm without JavaScript the typed-code page says under its heading that
   }
 });
 
-test("Confirm without JavaScript the page a scan opens says under its heading to turn it on and scan again", async ({
+test("Confirm without JavaScript the page a scan opens says under its heading to turn JavaScript on", async ({
   browser,
   baseURL,
   viewport,
@@ -1813,7 +1814,7 @@ test("Confirm without JavaScript a scan at an online event says it needs JavaScr
   }
 });
 
-test("Confirm without JavaScript the photo check-in page says under its heading that sending a photo needs it", async ({
+test("Confirm without JavaScript the photo check-in page says under its heading that the page needs JavaScript", async ({
   browser,
   baseURL,
   viewport,

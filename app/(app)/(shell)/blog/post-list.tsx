@@ -3,8 +3,6 @@
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
-import { TYPE } from "@/components/ui/type";
-import { cn } from "@/lib/utils";
 import { PostCard, SkeletonCards } from "./post-card";
 import type { useEndlessPosts } from "./use-endless-posts";
 
@@ -37,7 +35,7 @@ export function PostList({
 }) {
   const failed = (
     <Flash variant="danger" action={<Button onClick={retry}>Try again</Button>}>
-      HQ couldn&apos;t load this page. Check your connection and try again.
+      Couldn&apos;t load the posts. Check your connection and try again.
     </Flash>
   );
   if (problem === "all") return failed;
@@ -47,7 +45,8 @@ export function PostList({
   return (
     <div
       aria-busy={changing || loadingMore}
-      className="flex flex-col gap-3 md:gap-4"
+      // Room for the last card's focus ring above a phone's bottom bar.
+      className="flex flex-col gap-3 max-md:pb-4 md:gap-4"
     >
       {posts.map((post) => (
         <PostCard
@@ -61,13 +60,7 @@ export function PostList({
       ))}
       {loadingMore && <SkeletonCards />}
       {problem === "more" && failed}
-      {hasMore ? (
-        <div ref={sentinel} aria-hidden className="h-px" />
-      ) : (
-        <p className={cn("pt-2 pb-4 text-center text-fg-muted", TYPE.small)}>
-          That&apos;s every post.
-        </p>
-      )}
+      {hasMore && <div ref={sentinel} aria-hidden className="h-px" />}
       <p className="sr-only" aria-live="polite">
         {announcement}
       </p>

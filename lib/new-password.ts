@@ -3,6 +3,7 @@
 
 export const MIN_PASSWORD_LENGTH = 8;
 export const MAX_PASSWORD_LENGTH = 128;
+export const TOO_LONG = "Keep the password to 128 characters or fewer.";
 
 export type NewPasswordErrors = { password?: string; confirm?: string };
 
@@ -14,8 +15,7 @@ export function checkNewPassword(
   if (password.length < MIN_PASSWORD_LENGTH) {
     errors.password = "Use at least 8 characters.";
   } else if (password.length > MAX_PASSWORD_LENGTH) {
-    // Placeholder copy, not yet worded by the designer.
-    errors.password = "Use 128 characters or fewer.";
+    errors.password = TOO_LONG;
   } else if (confirm !== password) {
     errors.confirm = mismatch;
   }

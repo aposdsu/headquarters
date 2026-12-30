@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   and,
+  desc,
   eq,
   inArray,
   isNotNull,
@@ -12,7 +13,12 @@ import {
 } from "drizzle-orm";
 import { z } from "zod";
 import { CHANGED_MEANWHILE } from "../../lib/event-changes.ts";
-import { changedPositionKey } from "../../lib/position-changes.ts";
+import { listed } from "../../lib/included-types.ts";
+import {
+  changedPositionKey,
+  DISABLED_POSITION,
+} from "../../lib/position-changes.ts";
+import type { AuditActor } from "../audit-record.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -24,22 +30,49 @@ import {
   positionHolders,
   positionOverrides,
   positions,
+  positionTerms,
   terms,
 } from "../db/schema.ts";
+import { loadMemberNames } from "../members/name.ts";
 import { isPermission, PERMISSIONS } from "../permissions/list.ts";
 import { deleteEnded, giveHoldings, keepEnded } from "../position-holdings.ts";
 import { loadPositionNames } from "../position-names.ts";
+import { dropGiven, heldEver } from "../position-removal.ts";
+import {
+  keepPastTerms,
+  keepPastTermsOf,
+  openTerms,
+} from "../position-terms.ts";
 import { transitionsOn, syncTransition } from "../transitions.ts";
 import { changedSince } from "./changed-since.ts";
-import { defineAction, InvalidInput, NotFound } from "./define.ts";
+import {
+  checkCanLead,
+  dropLeadersThatCannot,
+  setLeader,
+} from "./group-leaders.ts";
+import {
+  accessNow,
+  defineAction,
+  Forbidden,
+  InvalidInput,
+  NotFound,
+  type Actor,
+} from "./define.ts";
 import { refuseDeleted } from "./not-deleted.ts";
+import {
+  checkHoldersAsked,
+  disable,
+  disabledSummary,
+  lockPosition,
+} from "./position-changes.ts";
 
 // Groups and positions: the chapter's groups, the positions in each, who
 // holds each position in a term, and which group is the executive board (its
 // position holders are the officers). Groups never sit inside other groups,
 // so the inputs refuse any field they don't name. Deleting only marks a group
-// or position deleted, so past terms keep their records; what was given to it
-// (grants, overrides, feature switches) goes. Changing who holds a position
+// or position deleted, and what was given to it goes. A position anyone has
+// held is never deleted, only disabled, so past terms keep their records, and
+// they keep the names it had (position-terms.ts). Changing who holds a position
 // this term or next keeps its transition between them in step.
 
 const PERMISSION = "manage-groups-and-positions";
@@ -48,8 +81,10 @@ const FEATURE = "groups-and-positions";
 const name = z
   .string()
   .trim()
-  .min(1, "Give it a name.")
+  .min(1, "Enter a name.")
   .max(80, "Keep the name to 80 characters or fewer.");
+
+type Named = { id: string; name: string };
 
 const audit = (
   summary: string,
@@ -73,6 +108,7 @@ export const renameGroup = defineAction({
     .object({
       groupId: z.uuid(),
       name: z.string().trim().min(1).max(80),
+      alsoPastTerms: z.boolean().optional(),
     })
     .strict(),
   permission: PERMISSION,
@@ -80,15 +116,46 @@ export const renameGroup = defineAction({
   permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const [group] = await tx
-      .update(groups)
-      .set({ name: input.name })
+      .select({ id: groups.id, name: groups.name })
+      .from(groups)
       .where(and(eq(groups.id, input.groupId), isNull(groups.deletedAt)))
-      .returning({ id: groups.id, name: groups.name });
+      .for("update");
     if (!group) throw new NotFound("That group");
-    return group;
+    await saveGroupName(tx, group, input.name, input.alsoPastTerms);
+    return { id: group.id, name: input.name };
   },
-  audit: (_input, group) => audit("Renamed a group", "group", group),
+  audit: (input, group) =>
+    audit(`Renamed a group${pastToo(input)}`, "group", group),
 });
+
+/** For the audit log: the change reached past terms too. */
+const pastToo = (input: { alsoPastTerms?: boolean }) =>
+  input.alsoPastTerms ? ". Past terms changed too" : "";
+
+/**
+ * Saves a group's name. Past terms keep the old one, unless they're changed
+ * too: then those that had it get the new one.
+ */
+async function saveGroupName(
+  tx: Database,
+  group: { id: string; name: string },
+  name: string,
+  alsoPastTerms = false,
+) {
+  if (name === group.name) return;
+  await keepPastTermsOf(tx, [group.id]);
+  await tx.update(groups).set({ name }).where(eq(groups.id, group.id));
+  if (!alsoPastTerms) return;
+  await tx
+    .update(positionTerms)
+    .set({ groupName: name })
+    .where(
+      and(
+        eq(positionTerms.groupId, group.id),
+        eq(positionTerms.groupName, group.name),
+      ),
+    );
+}
 
 /** Refuses a name another group has. */
 async function checkGroupName(tx: Database, value: string, self?: string) {
@@ -102,16 +169,28 @@ async function checkGroupName(tx: Database, value: string, self?: string) {
       ),
     );
   if (taken && taken.id !== self) {
-    // Placeholder copy, not yet worded by the designer.
     throw new InvalidInput(
       "name",
-      `There's already a group called ${taken.name}.`,
+      `There's already a group called ${taken.name}. Enter a different name.`,
     );
   }
 }
 
-/** The one executive board: marking a group unmarks the one before it. */
-export async function markExecutiveBoard(tx: Database, groupId: string) {
+/**
+ * The one executive board: marking a group unmarks the one before it, and the
+ * groups its positions led are left without a leader. Past terms keep who was
+ * an officer.
+ */
+export async function markExecutiveBoard(
+  tx: Database,
+  by: AuditActor,
+  groupId: string,
+) {
+  const [before] = await tx
+    .select({ id: groups.id })
+    .from(groups)
+    .where(eq(groups.isExecutiveBoard, true));
+  await keepPastTermsOf(tx, [groupId, ...(before ? [before.id] : [])]);
   await tx
     .update(groups)
     .set({ isExecutiveBoard: false })
@@ -122,6 +201,7 @@ export async function markExecutiveBoard(tx: Database, groupId: string) {
     .update(groups)
     .set({ isExecutiveBoard: true })
     .where(eq(groups.id, groupId));
+  await dropLeadersThatCannot(tx, by);
 }
 
 /** The form sends a new id each time it opens, so sending it twice makes one group. */
@@ -132,13 +212,16 @@ export const createGroup = defineAction({
       id: z.uuid().optional(),
       name,
       isExecutiveBoard: z.boolean().optional(),
+      /** The position that leads it; null or left out for nobody. */
+      ledByPositionId: z.uuid().nullable().optional(),
     })
     .strict(),
   permission: PERMISSION,
   feature: FEATURE,
+  lastAdminCheck: true,
   permissionGiversCheck: true,
   once: (input) => input,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
     const id = input.id ?? randomUUID();
     const [already] = await tx
       .select({ id: groups.id, name: groups.name })
@@ -150,14 +233,25 @@ export const createGroup = defineAction({
       .insert(groups)
       .values({ id, name: input.name })
       .returning({ id: groups.id, name: groups.name });
-    if (input.isExecutiveBoard) await markExecutiveBoard(tx, id);
+    if (input.isExecutiveBoard) await markExecutiveBoard(tx, actor, id);
+    if (input.ledByPositionId) {
+      await checkCanLead(
+        tx,
+        { isExecutiveBoard: input.isExecutiveBoard ?? false },
+        input.ledByPositionId,
+      );
+      await setLeader(tx, actor, made!, input.ledByPositionId);
+    }
     return { ...made, created: true };
   },
   audit: (_input, group) =>
     group.created ? audit("Added a group", "group", group) : null,
 });
 
-/** Renames a group, or marks or unmarks it as the executive board. */
+/**
+ * Renames a group, marks or unmarks it as the executive board, or changes who
+ * leads it.
+ */
 export const updateGroup = defineAction({
   name: "groups.update",
   input: z
@@ -165,12 +259,17 @@ export const updateGroup = defineAction({
       groupId: z.uuid(),
       name: name.optional(),
       isExecutiveBoard: z.boolean().optional(),
+      /** The position that leads it, or null for nobody; left out, it stays. */
+      ledByPositionId: z.uuid().nullable().optional(),
+      /** With a new name: past terms that had the old one get it too. */
+      alsoPastTerms: z.boolean().optional(),
     })
     .strict(),
   permission: PERMISSION,
   feature: FEATURE,
+  lastAdminCheck: true,
   permissionGiversCheck: true,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
     const [group] = await tx
       .select()
       .from(groups)
@@ -179,51 +278,65 @@ export const updateGroup = defineAction({
     if (!group) throw new NotFound("That group");
     if (input.name !== undefined) {
       await checkGroupName(tx, input.name, group.id);
-      await tx
-        .update(groups)
-        .set({ name: input.name })
-        .where(eq(groups.id, group.id));
+      await saveGroupName(tx, group, input.name, input.alsoPastTerms);
     }
     if (input.isExecutiveBoard === true && !group.isExecutiveBoard) {
-      await markExecutiveBoard(tx, group.id);
+      await markExecutiveBoard(tx, actor, group.id);
     } else if (input.isExecutiveBoard === false && group.isExecutiveBoard) {
+      await keepPastTermsOf(tx, [group.id]);
       await tx
         .update(groups)
         .set({ isExecutiveBoard: false })
         .where(eq(groups.id, group.id));
+      await dropLeadersThatCannot(tx, actor);
     }
-    return { id: group.id, name: input.name ?? group.name };
+    const name = input.name ?? group.name;
+    if (input.ledByPositionId !== undefined) {
+      const isExecutiveBoard = input.isExecutiveBoard ?? group.isExecutiveBoard;
+      if (input.ledByPositionId) {
+        await checkCanLead(tx, { isExecutiveBoard }, input.ledByPositionId);
+      }
+      await setLeader(tx, actor, { id: group.id, name }, input.ledByPositionId);
+    }
+    return { id: group.id, name };
   },
-  audit: (_input, group) => audit("Changed a group", "group", group),
+  audit: (input, group) =>
+    audit(`Changed a group${pastToo(input)}`, "group", group),
 });
 
-/** Takes away what was given to these groups and positions: grants, overrides and feature switches. */
-async function dropWhatWasGiven(
+/** Deletes a position nobody has held, with everything it was given. */
+async function deleteUnheld(
   tx: Database,
-  groupIds: string[],
-  positionIds: string[],
+  by: AuditActor,
+  position: { id: string },
 ) {
-  const given = (t: typeof grants | typeof featureSwitchAudience) =>
-    or(inArray(t.groupId, groupIds), inArray(t.positionId, positionIds));
-  await tx.delete(grants).where(given(grants));
-  await tx.delete(featureSwitchAudience).where(given(featureSwitchAudience));
+  await dropGiven(tx, position.id);
   await tx
-    .delete(positionOverrides)
-    .where(inArray(positionOverrides.positionId, positionIds));
+    .update(positions)
+    .set({ deletedAt: now() })
+    .where(eq(positions.id, position.id));
+  await dropLeadersThatCannot(tx, by);
 }
 
 /**
- * Deletes a group and its positions. The executive board can't be deleted
- * while it's marked, and the Testers group never can.
+ * Deletes a group. Its positions that anyone has held are disabled, so their
+ * history stays, and the rest are deleted. The executive board can't be
+ * deleted while it's marked, and the Testers group never can. `holderIds` are
+ * the people the question named: with them, someone added since stops it.
  */
 export const deleteGroup = defineAction({
   name: "groups.delete",
-  input: z.object({ groupId: z.uuid() }).strict(),
+  input: z
+    .object({
+      groupId: z.uuid(),
+      holderIds: z.array(z.uuid()).max(500).optional(),
+    })
+    .strict(),
   permission: PERMISSION,
   feature: FEATURE,
   lastAdminCheck: true,
   permissionGiversCheck: true,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
     const [group] = await tx
       .select()
       .from(groups)
@@ -231,41 +344,67 @@ export const deleteGroup = defineAction({
       .for("update");
     if (!group) throw new NotFound("That group");
     if (group.isTesters) {
-      // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput("groupId", "The Testers group can't be deleted.");
     }
     if (group.isExecutiveBoard) {
-      // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput(
         "groupId",
         "Mark another group as the executive board first.",
       );
     }
-    const at = now();
-    const gone = await tx
-      .update(positions)
-      .set({ deletedAt: at })
+    const inIt = await tx
+      .select({ id: positions.id, name: positions.name })
+      .from(positions)
       .where(and(eq(positions.groupId, group.id), isNull(positions.deletedAt)))
-      .returning({ id: positions.id });
+      .orderBy(positions.name)
+      .for("update");
+    const held = await heldEver(
+      tx,
+      inIt.map((p) => p.id),
+    );
+    const called = await loadPositionNames(tx);
+    const gone: (Named & { summary: string })[] = [];
+    for (const { id, name } of inIt) {
+      const position = { id, name: called.get(id)! };
+      if (held.has(id)) {
+        if (input.holderIds) {
+          await checkHoldersAsked(tx, { id, name }, input.holderIds);
+        }
+        const { cameOff } = await disable(tx, actor, position);
+        const summary = await disabledSummary(tx, position.name, cameOff);
+        gone.push({ ...position, summary });
+      } else {
+        await deleteUnheld(tx, actor, position);
+        gone.push({ ...position, summary: `Deleted ${position.name}` });
+      }
+    }
     await tx
       .update(groups)
-      .set({ deletedAt: at })
+      .set({ deletedAt: now() })
       .where(eq(groups.id, group.id));
-    await dropWhatWasGiven(
-      tx,
-      [group.id],
-      gone.map((p) => p.id),
-    );
-    return { id: group.id, name: group.name };
+    await tx.delete(grants).where(eq(grants.groupId, group.id));
+    await tx
+      .delete(featureSwitchAudience)
+      .where(eq(featureSwitchAudience.groupId, group.id));
+    return { id: group.id, name: group.name, positions: gone };
   },
-  audit: (_input, group) => audit("Deleted a group", "group", group),
+  audit: (_input, group) => [
+    audit("Deleted a group", "group", group),
+    ...group.positions.map((p) => audit(p.summary, "position", p)),
+  ],
 });
 
 /** The form sends a new id each time it opens, so sending it twice makes one position. */
 export const createPosition = defineAction({
   name: "groups.create-position",
   input: z
-    .object({ id: z.uuid().optional(), groupId: z.uuid(), name })
+    .object({
+      id: z.uuid().optional(),
+      groupId: z.uuid(),
+      name,
+      /** Makes a new one even though a disabled one in the group has the name. */
+      separate: z.boolean().optional(),
+    })
     .strict(),
   permission: PERMISSION,
   feature: FEATURE,
@@ -285,6 +424,7 @@ export const createPosition = defineAction({
       .for("update");
     if (!group) throw new NotFound("That group");
     await checkPositionName(tx, input.groupId, input.name);
+    if (!input.separate) await offerDisabled(tx, input.groupId, input.name);
     const [made] = await tx
       .insert(positions)
       .values({ id, groupId: input.groupId, name: input.name })
@@ -294,6 +434,28 @@ export const createPosition = defineAction({
   audit: (_input, position) =>
     position.created ? audit("Added a position", "position", position) : null,
 });
+
+/** Refuses a name a disabled position in the group has, saying which it is. */
+async function offerDisabled(tx: Database, groupId: string, value: string) {
+  const [disabled] = await tx
+    .select({ id: positions.id, name: positions.name })
+    .from(positions)
+    .where(
+      and(
+        eq(positions.groupId, groupId),
+        isNotNull(positions.disabledAt),
+        sql`lower(${positions.name}) = lower(${value})`,
+      ),
+    )
+    .orderBy(desc(positions.disabledAt))
+    .limit(1);
+  if (!disabled) return;
+  const message = `${disabled.name} is disabled.`;
+  throw new InvalidInput("name", message, {
+    name: [message],
+    [DISABLED_POSITION]: [disabled.id],
+  });
+}
 
 async function checkPositionName(
   tx: Database,
@@ -312,11 +474,11 @@ async function checkPositionName(
       ),
     );
   if (taken && taken.id !== self) {
-    // Placeholder copy, not yet worded by the designer.
-    throw new InvalidInput(
-      "name",
-      `There's already a position called ${taken.name} in this group.`,
-    );
+    const [group] = await tx
+      .select({ name: groups.name })
+      .from(groups)
+      .where(eq(groups.id, groupId));
+    throw new InvalidInput("name", `${group!.name} already has ${taken.name}.`);
   }
 }
 
@@ -336,26 +498,59 @@ async function livePosition(tx: Database, positionId: string) {
 
 export const renamePosition = defineAction({
   name: "groups.rename-position",
-  input: z.object({ positionId: z.uuid(), name }).strict(),
+  input: z
+    .object({
+      positionId: z.uuid(),
+      name,
+      /** Past terms that had the old name get the new one too. */
+      alsoPastTerms: z.boolean().optional(),
+    })
+    .strict(),
   permission: PERMISSION,
   feature: FEATURE,
   permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const position = await livePosition(tx, input.positionId);
     await checkPositionName(tx, position.groupId, input.name, position.id);
-    await tx
-      .update(positions)
-      .set({ name: input.name })
-      .where(eq(positions.id, position.id));
+    if (input.name !== position.name) {
+      await keepPastTerms(tx, [position.id]);
+      await tx
+        .update(positions)
+        .set({ name: input.name })
+        .where(eq(positions.id, position.id));
+      if (input.alsoPastTerms) {
+        await tx
+          .update(positionTerms)
+          .set({ name: input.name })
+          .where(
+            and(
+              eq(positionTerms.positionId, position.id),
+              eq(positionTerms.name, position.name),
+            ),
+          );
+      }
+    }
     return {
       id: position.id,
       name: input.name,
+      was: position.name,
       called: await calledNow(tx, position.id),
     };
   },
-  audit: (_input, position) =>
-    audit("Renamed a position", "position", position),
+  audit: (input, position) =>
+    position.was === position.name
+      ? null
+      : audit(
+          `Renamed ${position.was} to ${position.name}${pastToo(input)}`,
+          "position",
+          position,
+        ),
 });
+
+/** A position's account signs in as the chapter, so only admins change it. */
+async function adminsOnly(tx: Database, actor: Actor) {
+  if (!(await accessNow(tx, actor)).isAdmin) throw new Forbidden();
+}
 
 /**
  * Sets a position's own chapter Google account. It has to be an address in
@@ -370,31 +565,30 @@ export const setPositionAccount = defineAction({
         .string()
         .trim()
         .toLowerCase()
-        // Placeholder copy, not yet worded by the designer.
         .pipe(
           z
-            .email("Enter an email address.")
-            .max(254, "Enter an email address."),
+            .email("Enter an email address, like name@example.com.")
+            .max(254, "Enter an email address, like name@example.com."),
         ),
     })
     .strict(),
   permission: PERMISSION,
   feature: FEATURE,
   permissionGiversCheck: true,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
+    await adminsOnly(tx, actor);
     const position = await livePosition(tx, input.positionId);
     const { workspaceDomain } = await getChapterSettings(tx);
     if (!workspaceDomain) {
-      // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput(
         "email",
-        "Set the chapter's Google Workspace domain in Settings first.",
+        "Add the chapter's Google Workspace domain first, in Settings, under General.",
       );
     }
     if (input.email.split("@").at(-1) !== workspaceDomain) {
       throw new InvalidInput(
         "email",
-        `Use an @${workspaceDomain} address. HQ can't use accounts outside the chapter's Google Workspace.`,
+        `Use an @${workspaceDomain} address. Accounts outside the chapter's Google Workspace don't work here.`,
       );
     }
     await tx
@@ -414,7 +608,8 @@ export const removePositionAccount = defineAction({
   permission: PERMISSION,
   feature: FEATURE,
   permissionGiversCheck: true,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
+    await adminsOnly(tx, actor);
     const position = await livePosition(tx, input.positionId);
     const gone = await tx
       .update(positions)
@@ -431,7 +626,10 @@ export const removePositionAccount = defineAction({
       : null,
 });
 
-/** Deletes a position: its grants and switches go, and its holders' rows stay for past terms. */
+/**
+ * Deletes a position nobody has held in any term, such as one added by
+ * mistake. One with anyone on record can only be disabled.
+ */
 export const deletePosition = defineAction({
   name: "groups.delete-position",
   input: z.object({ positionId: z.uuid() }).strict(),
@@ -439,17 +637,19 @@ export const deletePosition = defineAction({
   feature: FEATURE,
   lastAdminCheck: true,
   permissionGiversCheck: true,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
     const position = await livePosition(tx, input.positionId);
-    await tx
-      .update(positions)
-      .set({ deletedAt: now() })
-      .where(eq(positions.id, position.id));
-    await dropWhatWasGiven(tx, [], [position.id]);
+    if ((await heldEver(tx, [position.id])).size) {
+      throw new InvalidInput(
+        "",
+        `${position.name} has holders on record. Disable it instead.`,
+      );
+    }
+    await deleteUnheld(tx, actor, position);
     return position;
   },
   audit: (_input, position) =>
-    audit("Deleted a position", "position", position),
+    audit(`Deleted ${position.called}`, "position", position),
 });
 
 /** Refuses holders chosen from a page that no longer shows who holds a position. */
@@ -546,7 +746,9 @@ export const setPositionHolders = defineAction({
         and(inArray(positions.id, positionIds), isNull(positions.deletedAt)),
       )
       .for("update");
-    if (live.length !== positionIds.length) throw new NotFound("That position");
+    for (const id of positionIds) {
+      if (!live.some((p) => p.id === id)) await positionIn(tx, id, term.id);
+    }
     const known = memberIds.length
       ? await tx
           .select({ id: members.id })
@@ -607,7 +809,32 @@ export const setPositionHolders = defineAction({
   }),
 });
 
-/** Adds holders to one position for a term, keeping the ones it has. */
+/**
+ * A position whose holders in a term are being changed. Only one that isn't
+ * disabled can have them this term or later. A term that's over is a record,
+ * and a disabled position's can be corrected like any other. `notAdded` says
+ * what the refusal means for who was chosen.
+ */
+async function positionIn(
+  tx: Database,
+  positionId: string,
+  termId: string,
+  notAdded: () => Promise<string> = async () => ".",
+) {
+  const { id, name, groupId, disabledAt } = await lockPosition(tx, positionId);
+  const [term] = await tx.select().from(terms).where(eq(terms.id, termId));
+  if (!term) throw new NotFound("That term");
+  const over = !(await openTerms(tx)).some((t) => t.id === term.id);
+  if (disabledAt && !over) {
+    throw new InvalidInput("", `${name} was disabled${await notAdded()}`);
+  }
+  return { id, name, groupId, called: await calledNow(tx, id), over };
+}
+
+/**
+ * Adds holders to one position for a term, keeping the ones it has. For a term
+ * that's over they're only on its record: it gives them nothing.
+ */
 export const addHolders = defineAction({
   name: "groups.add-holders",
   input: z
@@ -615,6 +842,8 @@ export const addHolders = defineAction({
       positionId: z.uuid(),
       termId: z.uuid(),
       memberIds: z.array(z.uuid()).min(1).max(50),
+      /** The day they were given it, for a term that's over: Undo sends it. */
+      heldFrom: z.iso.date().optional(),
     })
     .strict(),
   permission: PERMISSION,
@@ -626,12 +855,19 @@ export const addHolders = defineAction({
   run: async ({ tx, actor, input }) => {
     const ids = [...new Set(input.memberIds)];
     await refuseDeleted(tx, ids);
-    const position = await livePosition(tx, input.positionId);
-    const [term] = await tx
-      .select({ id: terms.id })
-      .from(terms)
-      .where(eq(terms.id, input.termId));
-    if (!term) throw new NotFound("That term");
+    const { over, ...position } = await positionIn(
+      tx,
+      input.positionId,
+      input.termId,
+      async () => {
+        const names = await loadMemberNames(tx, ids);
+        const who = listed([...names.values()].map((m) => m.name).sort());
+        return `, so ${who} ${names.size === 1 ? "wasn't" : "weren't"} added.`;
+      },
+    );
+    if (input.heldFrom && !over) {
+      throw new InvalidInput("heldFrom", "Only a past term takes a day.");
+    }
     const known = await tx
       .select({ id: members.id })
       .from(members)
@@ -642,13 +878,14 @@ export const addHolders = defineAction({
       ids.map((memberId) => ({
         positionId: position.id,
         memberId,
-        termId: term.id,
+        termId: input.termId,
+        ...(input.heldFrom && { heldFrom: input.heldFrom }),
       })),
     );
     // Whether the ones added are in a transition, for the page to say so.
     const transition =
       (await transitionsOn(tx, actor.memberId)) &&
-      (await syncTransition(tx, position, term.id));
+      (await syncTransition(tx, position, input.termId));
     return { ...position, transition };
   },
   audit: (_input, position) =>
@@ -675,7 +912,7 @@ export const removeHolder = defineAction({
   lastAdminCheck: true,
   permissionGiversCheck: true,
   run: async ({ tx, actor, input }) => {
-    const position = await livePosition(tx, input.positionId);
+    const position = await positionIn(tx, input.positionId, input.termId);
     const gone = await tx
       .delete(positionHolders)
       .where(
@@ -690,7 +927,12 @@ export const removeHolder = defineAction({
     if (gone.length && (await transitionsOn(tx, actor.memberId))) {
       await syncTransition(tx, position, input.termId);
     }
-    return { ...position, removed: gone.length > 0 };
+    return {
+      ...position,
+      removed: gone.length > 0,
+      /** What putting them back on a past term's record needs. */
+      heldFrom: gone[0]?.heldFrom ?? null,
+    };
   },
   audit: (_input, position) =>
     position.removed
@@ -716,8 +958,10 @@ export const removeEndedHolding = defineAction({
   permission: PERMISSION,
   feature: FEATURE,
   run: async ({ tx, input }) => {
-    const position = await livePosition(tx, input.positionId);
-    return { ...position, removed: await deleteEnded(tx, input) };
+    // Also while it's disabled: this is only ever about the past.
+    const { id, name } = await lockPosition(tx, input.positionId);
+    const called = await calledNow(tx, id);
+    return { id, name, called, removed: await deleteEnded(tx, input) };
   },
   audit: (_input, position) =>
     position.removed

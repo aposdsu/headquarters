@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { StepIndicator } from "@/components/ui/step-indicator";
+import { appName, getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
 import {
   contactSeenBy,
@@ -39,6 +40,7 @@ export default async function OnboardingStepPage({
   if (!onboarding) redirect("/");
   const { reached, steps, member, fields } = onboarding;
   if (number > reached) redirect(stepPath(reached));
+  const app = appName(await getChapterSettings(db));
   return (
     <>
       <title>{TITLES[step]}</title>
@@ -57,6 +59,7 @@ export default async function OnboardingStepPage({
           member={member}
           whoSees={await contactSeenBy(db)}
           last={steps === 2}
+          app={app}
         />
       ) : (
         <DetailsForm
@@ -68,6 +71,7 @@ export default async function OnboardingStepPage({
             options: f.options,
             value: f.value,
           }))}
+          app={app}
         />
       )}
     </>

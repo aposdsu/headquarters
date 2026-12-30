@@ -14,9 +14,9 @@ import { money, moneyText, readMoney } from "@/lib/money";
 import { samePlain } from "@/lib/plain-text";
 import { dayDate } from "@/lib/term-dates";
 import { useOnOpen } from "@/lib/use-on-open";
-import { within15s } from "@/lib/utils";
+import { within15s, couldnt } from "@/lib/utils";
 import { addEntry, deleteEntry, editEntry } from "./actions";
-import { Confirm, DateInput, FAILED, refusals, WIDE } from "./dialogs";
+import { Confirm, DateInput, refusals, WIDE } from "./dialogs";
 
 // Add entry and Edit entry: one ledger entry, money in or out. The action
 // holds every rule; the dialog checks only what it can before sending.
@@ -105,9 +105,7 @@ export function EntryDialog({
     const found = {
       direction: f.direction ? undefined : DIRECTION_ERROR,
       amount: typeof cents === "object" ? cents.error : undefined,
-      // Placeholder copy, not yet worded by the designer.
       category: f.category.trim() ? undefined : "Choose a category.",
-      // Placeholder copy, not yet worded by the designer.
       note: f.note.trim() ? undefined : "Say what it was for.",
     };
     setErrors(found);
@@ -132,8 +130,8 @@ export function EntryDialog({
         return;
       }
       setErrors(refusals(result));
-    } catch {
-      toast.error(FAILED);
+    } catch (error) {
+      toast.error(couldnt("save the entry", error));
     }
     setSaving(false);
   }
@@ -150,8 +148,8 @@ export function EntryDialog({
         return;
       }
       throw new Error(result.error);
-    } catch {
-      toast.error(FAILED);
+    } catch (error) {
+      toast.error(couldnt("delete the entry", error));
     }
     setSaving(false);
   }

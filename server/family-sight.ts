@@ -11,6 +11,7 @@ import {
 import { isOn } from "./features/check.ts";
 import { can, loadAccess, type Access } from "./permissions/check.ts";
 import { termForToday } from "./terms.ts";
+import { allIn } from "./in-turn.ts";
 
 // Who may see families, and lines with every big and little. The one place
 // that decides it: whatever shows any of them asks here, on the server, and
@@ -62,7 +63,10 @@ export async function pnmSightFor(
   ) {
     return null;
   }
-  const [shown, types] = await Promise.all([whatPnmsSee(db), pnmTypes(db)]);
+  const [shown, types] = await allIn(db, [
+    async () => whatPnmsSee(db),
+    async () => pnmTypes(db),
+  ]);
   return { ...shown, statuses: types.map((t) => t.name) };
 }
 
@@ -84,25 +88,20 @@ const CALLED_PNM = /^(potential new members?|pnms?)$/i;
 const calledPnm = (type: { name: string; pluralName: string }) =>
   CALLED_PNM.test(type.name.trim()) || CALLED_PNM.test(type.pluralName.trim());
 
-/**
- * The chapter's account types for PNMs: the ones called that, or else the
- * first step of its graduation order, for a chapter with its own word.
- */
-async function pnmTypes(db: Database): Promise<{ id: string; name: string }[]> {
+/** The chapter's account types for PNMs: the ones called that. */
+export async function pnmTypes(
+  db: Database,
+): Promise<{ id: string; name: string }[]> {
   const types = await db
     .select({
       id: accountTypes.id,
       name: accountTypes.name,
       pluralName: accountTypes.pluralName,
-      place: accountTypes.graduationPlace,
     })
     .from(accountTypes)
     .where(isNull(accountTypes.deletedAt))
-    .orderBy(asc(accountTypes.graduationPlace));
-  const called = types.filter(calledPnm);
-  if (called.length) return called;
-  const order = types.filter((t) => t.place !== null);
-  return order.length > 1 ? order.slice(0, 1) : [];
+    .orderBy(asc(accountTypes.sortOrder), asc(accountTypes.name));
+  return types.filter(calledPnm);
 }
 
 /**
@@ -128,9 +127,9 @@ async function isPnm(db: Database, memberId: string): Promise<boolean> {
     .where(eq(memberAccountTypes.memberId, memberId))
     .orderBy(asc(terms.startsOn));
   if (statuses.length === 0) return false;
-  const [term, { timeZone }] = await Promise.all([
-    termForToday(db),
-    getChapterSettings(db),
+  const [term, { timeZone }] = await allIn(db, [
+    async () => termForToday(db),
+    async () => getChapterSettings(db),
   ]);
   const today = chapterToday(timeZone);
   const status =

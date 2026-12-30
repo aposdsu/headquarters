@@ -29,6 +29,7 @@ import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import { back } from "./discard-helpers";
 import { sidewaysScroll } from "./layout-helpers";
 import { makeAccountType } from "./roster-helpers";
+import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 
 // Account types, screens. What the actions do (create, edit, move, delete,
 // loops, the member count, permissions) is in account-types.test.ts
@@ -66,8 +67,7 @@ async function expectNoAccess(page: Page, path: string) {
   const res = await page.goto(path);
   const text = (await page.locator("body").innerText()).toLowerCase();
   const refused =
-    [403, 404].includes(res?.status() ?? 0) ||
-    /not found|don.t have permission|no permission/.test(text);
+    [403, 404].includes(res?.status() ?? 0) || REFUSED_OR_NOT_FOUND.test(text);
   expect(refused, `${path} refuses this member`).toBe(true);
   await expect(page.getByLabel("Name", { exact: true })).toHaveCount(0);
 }
@@ -162,6 +162,19 @@ test("Confirm a member with no grants gets no access to the account type address
   for (const path of [LIST, NEW, `${LIST}/${ACTIVE_ID}`]) {
     await expectNoAccess(page, path);
   }
+});
+
+test("Confirm Account types has no graduation order section or column", async ({
+  context,
+  page,
+}) => {
+  await signIn(context, SEEDED.admin);
+  await page.goto(LIST);
+  await expect(more(page, "Active")).toBeVisible();
+  await expect(main(page).getByText(/graduat/i)).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Add an account type" }),
+  ).toHaveCount(0);
 });
 
 test("Confirm the list shows each account type with what it builds on and its members this term, and a New account type link", async ({

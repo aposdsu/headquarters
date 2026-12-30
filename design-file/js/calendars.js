@@ -62,9 +62,9 @@
   function addBelow(ctx, text, go) { return isP(ctx) ? '<div style="margin-top:12px">' + U.btn(text, { size: 'lg', icon: 'plus', full: true, go: go }) + '</div>' : ''; }
   var lockIc = '<span class="cl-lockm">' + I('lock', 16) + '</span>';
   // HQ's calendar account as a code to copy (Components › Codes).
-  function codeRow(ctx) { return '<div class="row cl-code"><div class="row-main"><div class="row-meta mono">' + CALA + '</div></div>' + U.btn('', { v: 'icon', icon: 'copy', aria: 'Copy HQ’s calendar address', size: bsz(ctx), act: 'toast:Copied.' }) + '</div>'; }
+  function codeRow(ctx) { return '<div class="row cl-code"><div class="row-main"><div class="row-meta mono">' + CALA + '</div></div>' + U.btn('', { v: 'icon', icon: 'copy', aria: 'Copy the app’s calendar address', size: bsz(ctx), act: 'toast:Copied.' }) + '</div>'; }
 
-  /* ---------- Who can see it: announcements' four-option select, with a calendar's words ---------- */
+  /* ---------- Visibility: announcements' four-option select, with a calendar's words ---------- */
   // The account types and what builds on what are U.ATYPES (ui.js); the checkboxes are the announcement form's (screens.js › typeChecks).
   // st.who all|exec|types|other ; st.whoOpen ; st.types (ticked keys, comma-separated) ; st.ex committee|pnm (what Something else… picked) ; st.err who
   function whoField(ctx, R, st) {
@@ -82,15 +82,15 @@
     }
     after += '<p class="t-small muted cl-always">People with Manage calendars always see every calendar.</p>' +
       (st.opening === 'soon' ? '<p class="t-small muted cl-always">Google is opening it to people outside the chapter. That usually takes a few minutes.</p>' : '') +
-      (who === 'all' ? '' : '<p class="t-small muted cl-always">Only these people see it in HQ, and it’s private in Google.</p>');
-    return U.descSelect({ label: 'Who can see it', id: R + '-who', options: [['all', 'Everyone in the chapter', 'Every member can see it and its events. Covers all 615 members.'], ['exec', 'Executive board', 'This term’s executive board. Covers 11 members.'], ['types', 'Some account types', 'Choose which account types. Types that build on them are included.'], ['other', 'Something else…', 'Any mix of groups, positions, account types and single members.']],
+      (who === 'all' ? '' : '<p class="t-small muted cl-always">Only these people see it in APO App, and it’s private in Google.</p>');
+    return U.descSelect({ label: 'Visibility', id: R + '-who', options: [['all', 'Everyone in the chapter', 'Every member can see it and its events. Covers all 615 members.'], ['exec', 'Executive board', 'This term’s executive board. Covers 11 members.'], ['types', 'Some account types', 'Choose which account types. Types that build on them are included.'], ['other', 'Something else…', 'Any mix of groups, positions, account types and single members.']],
       cur: who, open: !!st.whoOpen, act: 'rs:' + R + ':whoOpen:' + !st.whoOpen, pick: 'rsm:' + R + ':whoOpen=false|err=|who=', w: isD(ctx) ? 320 : 0, after: after });
   }
   function colorField(ctx, R, name, cur, hint) {
     return '<div class="field"><div class="f-label"><span>Color</span></div>' + U.swatches(name, { row8: !isP(ctx), cur: cur, act: 'rs:' + R + ':color' }) + '<p class="f-hint" style="margin-top:8px">' + hint + '</p></div>';
   }
 
-  /* ---------- Who can edit (DESIGN.md › Chapter settings › Calendars › Who can edit; Kingsley, 2026-12-17) ---------- */
+  /* ---------- Edit access (DESIGN.md › Chapter settings › Calendars › Edit access; Kingsley, 2026-12-17) ---------- */
   // Each calendar's editors: [kind, name or member id, who it reaches this term, made it]. Kinds: pos, grp, role, mem.
   var EDITORS = {
     exec: [['pos', 'President', 'Position · Diego Flores'], ['pos', 'Secretary', 'Position · Alex Kim'], ['grp', 'Executive Board', 'Group · 9 members'], ['mem', 'df', 'Member', true]],
@@ -112,11 +112,11 @@
       var mine = e[1] === 'Secretary' && st.editor;
       return U.row({ lead: mem ? U.av(e[1], 32) : U.av(null, 32, { icon: KIND_IC[e[0]] }), title: esc(name) + (e[3] ? ' ' + U.lbl('', 'Made it') : ''), meta: esc(e[2]),
         right: U.btn('', { v: 'icon', icon: 'x', aria: 'Remove ' + name, size: bsz(ctx), act: mine ? 'rs:' + R + ':overlay:removeme' : 'rsm:' + R + ':removed=' + idx + '|toast=' }), cls: 'cl-ed' });
-    }).join('') || U.emptyRow('Nobody is listed. Only people with Edit all calendars can edit its events.');
-    var all = '<div class="row cl-ed cl-all">' + U.av(null, 32, { icon: 'shield' }) + '<div class="row-main"><div class="row-title">Everyone with Edit all calendars</div><div class="row-meta">They edit every calendar without being listed. The executive board, to start.</div></div></div>';
+    }).join('') || U.emptyRow('No editors. Only people with Edit all calendars can edit its events.');
+    var all = '<div class="row cl-ed cl-all">' + U.av(null, 32, { icon: 'shield' }) + '<div class="row-main"><div class="row-title">Everyone with Edit all calendars</div><div class="row-meta">Can edit every calendar.</div></div></div>';
     var lead = '<div class="t-small muted cl-edlead">Editors can create, change, cancel and delete every event on ' + esc(calName) + ', and share edit access with others.</div>';
     var addAct = 'rs:' + R + ':overlay:add';
-    return '<div class="cl-edits">' + U.box({ title: 'Who can edit', counter: list.length, aside: isP(ctx) ? '' : U.btn('Add editors', { size: 'sm', icon: 'plus', act: addAct }), body: lead + rows + all +
+    return '<div class="cl-edits">' + U.box({ title: 'Edit access', counter: list.length, aside: isP(ctx) ? '' : U.btn('Add editors', { size: 'sm', icon: 'plus', act: addAct }), body: lead + rows + all +
       (isP(ctx) ? '<div class="row cl-addrow">' + U.btn('Add editors', { size: 'lg', icon: 'plus', full: true, act: addAct }) + '</div>' : '') }) + '</div>';
   }
   // The Add editors dialog (the picker, choosing several: Positions, Groups, Roles, Members) and the remove-yourself confirmation.
@@ -135,7 +135,7 @@
       return U.chosen({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: p[0] }), name: p[1], meta: p[2] });
     }).join('') + '</div>' : '';
     var body = '<div class="field"><div class="f-label"><span>Editors</span></div>' + U.input({ icon: 'search', ph: 'Search positions, groups, roles and members', state: picked ? '' : 'focus' }) +
-      '<div class="f-hint" style="margin-top:8px">Mostly positions, so edit access follows whoever holds the job each term.</div>' + results + chosenList + '</div>';
+      '<div class="f-hint" style="margin-top:8px">Choose positions, so access follows the holder each term.</div>' + results + chosenList + '</div>';
     var go = U.btn(picked ? 'Add 2 editors' : 'Add editors', { v: 'primary', size: bsz(ctx), disabled: !picked, act: 'rsm:' + R + ':overlay=|toast=2 editors added.' });
     var cancel = U.btn('Cancel', { size: bsz(ctx), act: close });
     return isP(ctx) ? SCR.sheet(ctx, { title: 'Add editors', body: body, foot: go + cancel, stack: true }) : SCR.dialog(ctx, { title: 'Add editors', body: body, foot: cancel + go });
@@ -198,7 +198,7 @@
       var affected = toAll ? '' : '<div style="margin-top:16px">' + U.box({ body: lost.map(function (n, i) { return U.row({ title: esc(n), meta: i < 2 ? 'Signed up for Exec board meeting · Thu, Mar 18' : 'Active' }); }).join('') }) + '</div>';
       overlay = confirmIt(ctx, { title: 'Change who can see ' + c[1] + '?', green: true, go: 'Save changes', act: 'rsm:ch-calendars:toast=Saved.', cancel: close,
         top: st.again ? U.flash('danger', 'This changed while you had it open, so nothing was saved.', 'What’s below is the latest. Save again if it still looks right.') + '<div style="height:16px"></div>' : '',
-        text: toAll ? 'Everyone in the chapter will see it and its events. People outside the chapter can then see its events on Google too, past ones included: each one’s title, time, place and description. That includes 3 events only some people can see in HQ.'
+        text: toAll ? 'Everyone in the chapter will see it and its events. People outside the chapter can then see its events on Google too, past ones included: each one’s title, time, place and description. That includes 3 events only some people can see in APO App.'
           : lost.length + ' members can’t see it anymore, and its events leave their calendar. 2 of them are signed up for upcoming events on it: they keep their spot and still see those events.' + (c[3] ? '' : ' It becomes private in Google, so its public link and its events’ public links stop working.'),
         extra: affected });
     }
@@ -207,7 +207,7 @@
       var picked = st.overlay === 'delete-pick', missed = st.err === 'move'; // missed: Delete calendar pressed with nothing chosen
       var sel = '<div class="field" style="margin-top:16px"><div class="f-label"><span>Move its events to</span></div>' + U.input({ value: picked ? 'Chapter meetings' : '', ph: 'Choose a calendar', select: true, state: missed ? 'error' : '' }) +
         (!missed ? '' : '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose where its events go.</span></div>') + '</div>' +
-        '<p class="t-small muted" style="margin-top:8px">The same people can see each event in HQ, and people outside the chapter still can’t see any of them.</p>';
+        '<p class="t-small muted" style="margin-top:8px">The same people can see each event in APO App, and people outside the chapter still can’t see any of them.</p>';
       overlay = confirmIt(ctx, { title: 'Delete ' + c[1] + '?', go: 'Delete calendar', act: picked ? 'rsm:ch-calendars:gone=exec|toast=Calendar deleted. Its events moved to Chapter meetings.' : missed ? 'rsm:' + R + ':err=|overlay=delete-pick' : 'rs:' + R + ':err:move', cancel: close,
         text: 'Its ' + c[4] + ' events move to another calendar. Nothing is deleted, and nobody is notified.',
         extra: '<div style="margin-top:16px">' + U.box({ body: evs.map(function (e) { return U.row({ title: esc(e[0]), meta: e[1] }); }).join('') }) + '</div>' + sel });
@@ -217,8 +217,8 @@
     var eds = edit ? editBox(ctx, R, c[0], c[1], st) : '';
     overlay = overlay || (edit ? editOverlay(ctx, R, c[1], st) : '');
     if (edit && st.editor) {
-      // An editor without Manage calendars: the calendar's settings as facts, and only Who can edit to change.
-      var facts = U.box({ body: U.row({ title: 'Name', meta: esc(c[1]) }) + U.row({ title: 'Color', meta: '<span class="cl-dot">' + U.calDot(c[1], true) + '</span> ' + colorName(c[1]) }) + U.row({ title: 'Who can see it', meta: (c[3] ? lockIc : '') + esc(c[2]) }) }) +
+      // An editor without Manage calendars: the calendar's settings as facts, and only Edit access to change.
+      var facts = U.box({ body: U.row({ title: 'Name', meta: esc(c[1]) }) + U.row({ title: 'Color', meta: '<span class="cl-dot">' + U.calDot(c[1], true) + '</span> ' + colorName(c[1]) }) + U.row({ title: 'Visibility', meta: (c[3] ? lockIc : '') + esc(c[2]) }) }) +
         '<p class="t-small muted cl-always">People with Manage calendars change these.</p>';
       return frame(ctx, title, facts + '<div class="cl-gap"></div>' + editBox(ctx, R, c[0], c[1], st), { editor: true, back: 'Calendars', overlay: editOverlay(ctx, R, c[1], st), toast: removedToast(st) });
     }
@@ -230,7 +230,7 @@
   S['ch-reqcal'] = function (ctx, st) {
     st = st || {};
     var R = 'ch-reqcal', req = st.req || 'Service';
-    var facts = U.box({ body: U.row({ title: 'Requirement', meta: esc(req), link: true, go: 'requirements' }) + U.row({ title: 'Color', meta: '<span class="cl-dot">' + U.calDot(req, true) + '</span> ' + colorName(req) }) + U.row({ title: 'Who can see it', meta: 'Everyone in the chapter' }) }) +
+    var facts = U.box({ body: U.row({ title: 'Requirement', meta: esc(req), link: true, go: 'requirements' }) + U.row({ title: 'Color', meta: '<span class="cl-dot">' + U.calDot(req, true) + '</span> ' + colorName(req) }) + U.row({ title: 'Visibility', meta: 'Everyone in the chapter' }) }) +
       '<p class="t-small muted cl-always">Its name and color are set on the requirement, in Manage requirements.</p>';
     return frame(ctx, req, facts + '<div class="cl-gap"></div>' + editBox(ctx, R, req, req, st), { editor: !!st.editor, back: 'Calendars', overlay: editOverlay(ctx, R, req, st), toast: removedToast(st) });
   };
@@ -241,11 +241,11 @@
     st = st || {};
     var R = 'ch-subscribe', step = st.step || 'start', found = step === 'found';
     var typed = step === 'start' && !st.err ? '' : st.err === 'bad' ? 'https://www.gammaomicron.org/calendar' : st.err === 'dup' ? SUB.id : 'c_8b14d0f2a6e9@group.calendar.google.com';
-    var fieldErr = { bad: 'That isn’t a Google calendar ID or link. An ID looks like name@group.calendar.google.com.', dup: 'Gamma Omicron is already in HQ.' }[st.err];
+    var fieldErr = { bad: 'That isn’t a Google calendar ID or link. An ID looks like name@group.calendar.google.com.', dup: 'Gamma Omicron is already added.' }[st.err];
     var body;
     if (!found) {
-      var share = U.box({ title: 'It has to be shared with HQ', body: '<p class="t-small cl-sharep">Ask its owner to make it public, or to share it with HQ’s calendar account with See all event details:</p>' + codeRow(ctx) });
-      var flash = st.err === 'cant' ? U.flash('attention', 'HQ can’t see this calendar yet. Ask its owner to share it with ' + CALA + ', or to make it public, then try again.')
+      var share = U.box({ title: 'It has to be shared with the app', body: '<p class="t-small cl-sharep">Ask its owner to make it public, or to share it with the app’s calendar account with See all event details:</p>' + codeRow(ctx) });
+      var flash = st.err === 'cant' ? U.flash('attention', 'The app can’t see this calendar yet. Ask its owner to share it with ' + CALA + ', or to make it public, then try again.')
         : st.err === 'google' ? U.flash('danger', 'Couldn’t reach Google. Try again.') : '';
       body = '<div class="form ad-form">' + U.field({ label: 'Calendar ID or link', hint: 'The calendar’s owner finds its ID or public link in Google Calendar, in the calendar’s settings, under Integrate calendar. An iCal address or embed code works too.',
         inp: { value: typed, ph: 'name@group.calendar.google.com', state: fieldErr ? 'error' : step === 'start' && !st.err ? 'focus' : '', mono: !!typed }, err: fieldErr || null }) +
@@ -255,9 +255,9 @@
       return frame(ctx, 'Add subscribed calendar', body, { back: 'Calendars', toast: st.toast });
     }
     var nameErr = st.err === 'name' ? 'Enter the calendar’s name.' : null;
-    var foundBox = U.box({ body: U.row({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: 'calendar' }), title: esc(NEWSUB.google), meta: 'Shared with HQ · 21 events in the next 6 months', right: U.btn('Change', { v: 'invisible', size: 'sm', act: 'rsm:' + R + ':step=start|err=' }) }) });
+    var foundBox = U.box({ body: U.row({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: 'calendar' }), title: esc(NEWSUB.google), meta: 'Shared with the app · 21 events in the next 6 months', right: U.btn('Change', { v: 'invisible', size: 'sm', act: 'rsm:' + R + ':step=start|err=' }) }) });
     var form = foundBox +
-      U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ. In Google it stays ' + esc(NEWSUB.google) + '.', inp: { value: nameErr ? '' : NEWSUB.name, state: nameErr ? 'error' : '' }, err: nameErr }) +
+      U.field({ label: 'Name in APO App', hint: 'Only changes the name in APO App. In Google it stays ' + esc(NEWSUB.google) + '.', inp: { value: nameErr ? '' : NEWSUB.name, state: nameErr ? 'error' : '' }, err: nameErr }) +
       colorField(ctx, R, NEWSUB.name, st.color || 'blue', 'Its events and its dot on the calendar use this color.') +
       whoField(ctx, R, { who: st.who, whoOpen: st.whoOpen, types: st.types, ex: st.ex });
     var b = buttons(ctx, 'Add calendar', 'Adding…', 'rsm:ch-calendars:added=sub|toast=Calendar added. Its events are on Events now.', !!st.adding);
@@ -278,19 +278,19 @@
       '<div class="row"><div class="row-main"><div class="row-title">Calendar ID</div><div class="row-meta mono cl-id">' + SUB.id + '</div></div>' + U.btn('', { v: 'icon', icon: 'copy', aria: 'Copy calendar ID', size: bsz(ctx), act: 'toast:Copied.' }) + '</div>' +
       U.row({ title: 'Shared', meta: 'Public' }) +
       U.row({ title: 'Updated', meta: updated, right: cant ? '' : upd }) });
-    var flash = cant ? U.flash('attention', never ? 'HQ can’t read this calendar. Its owner may have stopped sharing it with HQ or made it private. Its events show on Events once HQ can read it.'
-      : 'HQ can’t read this calendar anymore. Its owner may have stopped sharing it with HQ or made it private. Members still see the events HQ read on Mon, Mar 15.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'sm', act: 'rs:' + R + ':err:still' }) + '</div>' }) : null;
+    var flash = cant ? U.flash('attention', never ? 'The app can’t read this calendar. Its owner may have stopped sharing it with the app or made it private. Its events show on Events once the app can read it.'
+      : 'The app can’t read this calendar anymore. Its owner may have stopped sharing it with the app or made it private. Members still see the events it read on Mon, Mar 15.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'sm', act: 'rs:' + R + ':err:still' }) + '</div>' }) : null;
     var errToast = { update: 'Couldn’t update ' + SUB.name + '. Try again.', still: 'Still can’t read it. Ask its owner to share it with ' + CALA + '.' }[st.err];
     var form = facts +
-      U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ. In Google it stays ' + esc(SUB.google) + '.', inp: { value: SUB.name } }) +
+      U.field({ label: 'Name in APO App', hint: 'Only changes the name in APO App. In Google it stays ' + esc(SUB.google) + '.', inp: { value: SUB.name } }) +
       colorField(ctx, R, SUB.name, st.color || 'gray', 'Its events and its dot on the calendar use this color.') +
       whoField(ctx, R, { who: st.who, whoOpen: st.whoOpen, types: st.types, ex: st.ex });
     var b = buttons(ctx, 'Save changes', 'Saving…', 'rsm:ch-calendars:toast=Saved.', false);
     var del = '<div class="ad-del">' + U.btn('Remove calendar…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:' + R + ':overlay:remove' }) + '</div>';
     // Removing failed: the dialog stays open with a danger flash at the top of its body, never a toast behind it.
-    var overlay = st.overlay === 'remove' || st.overlay === 'remove-failed' ? confirmIt(ctx, { title: 'Remove ' + SUB.name + ' from HQ?', go: 'Remove calendar', act: 'rsm:ch-calendars:gone=sub|toast=Calendar removed.', cancel: 'rs:' + R + ':overlay:', text: 'Its events leave everyone’s calendar in HQ. Nothing changes in Google.',
+    var overlay = st.overlay === 'remove' || st.overlay === 'remove-failed' ? confirmIt(ctx, { title: 'Remove ' + SUB.name + '?', go: 'Remove calendar', act: 'rsm:ch-calendars:gone=sub|toast=Calendar removed.', cancel: 'rs:' + R + ':overlay:', text: 'Its events leave Events for everyone. Nothing changes in Google.',
       top: st.overlay === 'remove-failed' ? U.flash('danger', 'Couldn’t remove ' + SUB.name + '. Try again.') + '<div style="height:16px"></div>' : '' }) : '';
-    var noEdit = '<p class="t-small muted cl-noedit">Its events come from Google, so nobody edits them in HQ.</p>';
+    var noEdit = '<p class="t-small muted cl-noedit">Its events come from Google, so nobody edits them here.</p>';
     return frame(ctx, SUB.name, '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : noEdit + del), { back: 'Calendars', flash: flash, bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? noEdit + del : ''), overlay: overlay, toast: errToast ? U.toast(errToast, 'error') : st.toast });
   };
 

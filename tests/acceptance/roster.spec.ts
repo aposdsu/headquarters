@@ -32,6 +32,7 @@ import {
   tag,
   viewChoice,
 } from "./roster-helpers";
+import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 
 // Member profiles and the roster, screens: tabs per account type with this
 // term's count, "Officers" second, and the desktop's picked-member box holding
@@ -76,8 +77,7 @@ async function expectRefused(page: Page, path: string) {
   const res = await page.goto(path);
   const text = (await bodyText(page)).toLowerCase();
   const refused =
-    [403, 404].includes(res?.status() ?? 0) ||
-    /not found|don.t have permission|no permission/.test(text);
+    [403, 404].includes(res?.status() ?? 0) || REFUSED_OR_NOT_FOUND.test(text);
   expect(refused, `${path} refuses this member`).toBe(true);
   await expect(page.getByLabel(/preferred first name/i)).toHaveCount(0);
   await expect(page.getByLabel("First name", { exact: true })).toHaveCount(0);
@@ -490,7 +490,7 @@ test("Confirm a member changes their own preferred first name, pronouns and phon
 
   await page.getByLabel(/preferred first name/i).fill("Rowan");
   await choose(page, "Pronouns", "they/them");
-  await page.getByLabel(/phone/i).fill("555-0177");
+  await page.getByLabel(/phone/i).fill("+1 (619) 555-0177");
   await shot(page, testInfo, "edit-profile");
   await click(page.getByRole("button", { name: /^Save/ }));
   // Edit profile opens the profile once it has saved; leaving earlier aborts the save.
@@ -501,7 +501,7 @@ test("Confirm a member changes their own preferred first name, pronouns and phon
     page.getByRole("heading", { name: `Rowan Quill${t}`, level: 1 }),
   ).toBeVisible();
   await expect(main(page).getByText("they/them").first()).toBeVisible();
-  await expect(main(page).getByText("555-0177").first()).toBeVisible();
+  await expect(main(page).getByText("+1 (619) 555-0177").first()).toBeVisible();
   // The full first name stays on file and on their own profile.
   await expect(main(page).getByText("Alexandra")).toBeVisible();
 
@@ -534,7 +534,7 @@ test("Confirm an officer corrects a member's PNM class on Edit profile, and undo
     termId: LAST_TERM,
   });
   const officer = await makeOfficer(`Fix${t}`);
-  const workedOut = "Worked out by HQ (Spring 2026)";
+  const workedOut = "Worked out by the app (Spring 2026)";
   const timeline = page.getByRole("region", { name: "Timeline", exact: true });
   const setClass = async (option: string) => {
     await page.goto(`${profilePath(member.id)}/edit`);
@@ -587,11 +587,11 @@ test("Confirm a member can save Edit profile again in the same visit, opened fro
   await page.goto(profilePath(me.id));
   // From here on only links and Back, so what the app keeps of a page stays.
   await openEdit();
-  await saveNumber("555-0101");
+  await saveNumber("+1 (619) 555-0101");
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
 
   await openEdit();
-  await expect(phone).toHaveValue("555-0101");
+  await expect(phone).toHaveValue("+1 (619) 555-0101");
   await expect(save).toBeEnabled();
   // Nothing changed, so Cancel goes to the profile without asking.
   await click(
@@ -603,16 +603,16 @@ test("Confirm a member can save Edit profile again in the same visit, opened fro
   await expectNoDialog(page);
 
   await openEdit();
-  await saveNumber("555-0102");
+  await saveNumber("+1 (619) 555-0102");
 
   await back(page);
   await expect(page).toHaveURL(edit);
   await expect(save).toBeEnabled();
-  await phone.fill("555-0103");
+  await phone.fill("+1 (619) 555-0103");
   await followLinkAway(page);
   await keepEditing(page);
   await expect(page).toHaveURL(edit);
-  await saveNumber("555-0103");
+  await saveNumber("+1 (619) 555-0103");
 });
 
 test("Confirm an officer with Manage the roster adds a member by hand with a name and no email and a status for this term, and the member appears on the Members page", async ({
@@ -865,7 +865,7 @@ test("Confirm Edit profile starts with a Name section after the photo: first, mi
     y = at.y;
   }
   await expect(
-    page.getByText("Shown everywhere in HQ.", { exact: true }),
+    page.getByText("Shown everywhere in APO App.", { exact: true }),
   ).toBeVisible();
   await expect(boxes.first).toHaveValue("Pat");
   await expect(boxes.middle).toHaveValue("");

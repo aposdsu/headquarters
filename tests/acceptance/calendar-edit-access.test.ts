@@ -661,7 +661,11 @@ describe("Choosing a calendar's editors", () => {
         ),
       ).toMatchObject({
         ok: false,
-        fieldErrors: { editors: ["Some of them aren't in HQ anymore."] },
+        fieldErrors: {
+          editors: [
+            "One of the people or groups you chose was removed. Reload the page and choose again.",
+          ],
+        },
       });
     }
     expect(await w.editorRows(w.meetings.id)).toEqual(now);

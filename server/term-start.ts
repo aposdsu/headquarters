@@ -47,7 +47,7 @@ import {
   termStarts,
 } from "./db/schema.ts";
 import { followAccountTypes } from "./dues-tasks.ts";
-import { getGraduationOrder } from "./graduation.ts";
+import { formerStatus } from "./former-status.ts";
 import type { DailyTask } from "./jobs/handlers.ts";
 import type { Carrying } from "./permissions/check.ts";
 import { deliverSoon, queuedWorkIn, type Handlers } from "./jobs/outbox.ts";
@@ -462,9 +462,9 @@ export const startDueTerms: DailyTask = async ({ db }) => {
  * where somebody keeps a position a few days too long.
  */
 export const startsTicked = {
-  /** Someone who has graduated out of the chapter doesn't keep a position. */
-  holder: (status: string | null, lastInOrder: string | undefined) =>
-    status === null || status !== lastInOrder,
+  /** Someone who has become an alum doesn't keep a position. */
+  holder: (status: string | null, former: string | null) =>
+    status === null || status !== former,
   /** A role given to one person was for something they did last term. */
   grant: (grant: { memberId: string | null }) => grant.memberId === null,
   requirement: () => true,
@@ -487,7 +487,7 @@ const keyOf = (t: Target) =>
 
 /**
  * What an officer chose for this term, where they chose something. `starts` is
- * how its checkbox would start out now: someone ticked who has graduated since
+ * how its checkbox would start out now: someone ticked who has become an alum since
  * they saved is left out after all.
  */
 export async function loadChoices(tx: Database, termId: string) {
@@ -949,6 +949,7 @@ export async function decideHolders(
     .where(
       and(
         eq(positionHolders.termId, from.id),
+        eq(positionHolders.recordOnly, false),
         isNull(positions.deletedAt),
         inChapter,
       ),
@@ -968,11 +969,11 @@ export async function decideHolders(
       ),
     );
   const settled = new Set([...named, ...handedOver].map((p) => p.id));
-  const last = (await getGraduationOrder(db)).accountTypeIds.at(-1);
+  const former = await formerStatus(db);
   return held
     .filter((h) => !settled.has(h.positionId))
     .map((h) => {
-      const starts = startsTicked.holder(h.status, last);
+      const starts = startsTicked.holder(h.status, former);
       return {
         ...h,
         starts,

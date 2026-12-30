@@ -49,6 +49,20 @@ export default part({
         /** Null for a report about the group itself. */
         messageId: messageId.nullable(),
         reporterId: id,
+        /**
+         * The group's photo as the report shows it, which HQ knows the reporter
+         * saw, so it's copied though they've left. Null for a message.
+         */
+        photoId: id.nullable().default(null),
+        /**
+         * For each message the reporter's screen showed, the edit time it
+         * showed (null when it showed it unedited). The copy holds that wording,
+         * not an edit made after. A message that isn't listed is copied as it is.
+         */
+        seenEdits: z
+          .record(messageId, z.number().int().nullable())
+          .refine((seen) => Object.keys(seen).length <= 11)
+          .optional(),
       }),
       /** Oldest first. `found` is false when the reporter can't see the message. */
       answer: z.object({

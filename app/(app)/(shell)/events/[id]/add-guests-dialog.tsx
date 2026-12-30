@@ -28,7 +28,6 @@ type Chosen = {
   problem: string | null;
 };
 
-// Placeholder copy, not yet worded by the designer.
 const NOT_EMAIL = "Not an email address.";
 const FAILED = "Couldn't add the guests. Try again.";
 const FULL = "The event is full. Raise the attendance limit to add guests.";
@@ -246,7 +245,7 @@ export function AddGuestsDialog({
             hint={
               side === "email"
                 ? `Google emails each one an invitation${calendarName ? ` from the ${calendarName} calendar` : ""}. They answer in Google.`
-                : "They're on the list, but nobody contacts them."
+                : "Added to the list without an invitation."
             }
           >
             {(props) => (

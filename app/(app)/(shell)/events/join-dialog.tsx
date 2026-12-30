@@ -44,8 +44,7 @@ export function JoinDialog({
     const refused = result?.error === "invalid-input" ? result : null;
     toast.error(
       refused?.fieldErrors[""]?.[0] ??
-        // Placeholder copy, not yet worded by the designer.
-        "Couldn't put you on the waiting list. Check your connection and try again.",
+        "Couldn't join the waiting list. Check your connection and try again.",
     );
     if (refused) {
       // Something changed since the page loaded, such as a spot opening: back
@@ -80,7 +79,7 @@ export function JoinDialog({
               options={[
                 {
                   value: "move",
-                  label: "Move me in at once",
+                  label: "Sign me up automatically",
                   hint: "You get the spot and a notification.",
                 },
                 { value: "ask", label: "Ask me first", hint: askFirstHint },
@@ -88,8 +87,8 @@ export function JoinDialog({
             />
           ) : (
             <p>
-              When a spot opens, you get it at once and HQ tells you. If you
-              can&apos;t go anymore, leave the waiting list.
+              When a spot opens, it&apos;s yours and you&apos;re notified. If
+              you can&apos;t go, leave the waiting list.
             </p>
           )}
         </div>

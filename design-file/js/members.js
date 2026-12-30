@@ -1,13 +1,12 @@
 /* Members and access (DESIGN.md › Layout › Members and access):
    the Membership page (Members, Invitations and Removed tabs), inviting one person, fixing and resending
-   invitations, graduating members, removing, deleting and resetting from a profile, the member timeline, membership
+   invitations, removing, deleting and resetting from a profile, the member timeline, membership
    stages, profile fields, and the member's "Set a new password" page. Every name, email and date is placeholder data.
    In the demo, buttons marked rs:<route>:<key>:<value> change that screen's state (demo.js). */
 (function () {
   var D = window.DATA, U = window.U, I = window.I, esc = U.esc, SCR = window.SCR, S = SCR.S;
   // Three Lucide icons this section names that icons.js doesn't have (ISC licence, copied from lucide main, 2026-12-04).
   window.ICONS['user-minus'] = '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><line x1="22" x2="16" y1="11" y2="11" />';
-  window.ICONS['graduation-cap'] = '<path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z" /><path d="M22 10v6" /><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" />';
   window.ICONS['undo-2'] = '<path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" />';
 
   var isD = function (ctx) { return ctx.size === 'desktop'; };
@@ -61,7 +60,7 @@
   var INVITES_N = function () { return INVITES === (BASE && BASE.invites) || !BASE ? 25 : INVITES.filter(function (x) { return x.st !== 'accepted'; }).length; }; // Typical's tab counts 25 not accepted
   var INV_LBL = { bounce: ['danger', 'Email bounces'], expired: ['attention', 'Expired'], none: ['', 'No email'], going: ['', 'Going out'], waiting: ['', 'Waiting'], accepted: ['success', 'Accepted'] };
   var SHOW = { open: 'Not accepted (25)', bounce: 'Email bounces (1)', expired: 'Expired (3)', none: 'No email (9)', going: 'Going out (0)', waiting: 'Waiting (12)', accepted: 'Accepted (180)', all: 'All (205)' };
-  var SHOW_EMPTY = { bounce: 'No invitations are bouncing.', expired: 'No invitations have expired.', none: 'Everyone has an email.', going: 'No invitations are going out.', waiting: 'No invitations are waiting.', accepted: 'No one has accepted yet.' };
+  var SHOW_EMPTY = { bounce: 'No invitations are bouncing.', expired: 'No invitations have expired.', none: 'Everyone has an email.', going: 'No invitations are going out.', waiting: 'None waiting.', accepted: 'None accepted.' };
   var REMOVED = [['oh', 'Removed Mar 15 by Diego Flores', 'Mar 15', 'Diego Flores'], ['cw', 'Removed Feb 20 by Maya Chen', 'Feb 20', 'Maya Chen'], ['jb', 'Removed Jan 28 by Diego Flores', 'Jan 28', 'Diego Flores']];
 
   /* ---------- The test data sets (js/testdata.js) ----------
@@ -90,7 +89,7 @@
   /* ================= The page ================= */
   // st.tab: members | invitations | removed ; st.show ; st.loading ; st.empty ; st.q (the officer table's search)
   // st.canceled (Liam's invitation cancelled) ; st.deleted (a member id whose account was just deleted, first on the Removed tab)
-  // st.overlay: invite | invite-member | invite-waiting | fix | add | change | rowmenu | waitmenu | cancelinv | graduate | graduate-none | restore | lastadmin
+  // st.overlay: invite | invite-member | invite-waiting | fix | add | change | rowmenu | waitmenu | cancelinv | restore | lastadmin
   //   and for the officer table: filter | cols | editdet | bulkedit | savefilter | leave (see The officer table below)
   S.members = function (ctx, st) {
     st = st || {};
@@ -98,8 +97,8 @@
     var tab = st.tab || (st.sent ? 'invitations' : 'members'), d = isD(ctx);
     // Tablet and desktop: default Import and green Invite someone on the title line, 8px apart, both 40px. Phone: the Invite someone
     // icon button, then a "…" whose sheet names the other three (Kingsley, 2026-12-08: no Roster check).
-    // Kingsley, 2026-12-09: "What PNMs see" (with Manage families) joins them, first.
-    var action = !isP(ctx) ? '<div class="btn-row">' + U.btn('What PNMs see', { icon: 'eye', size: 'lg', act: 'rs:members:overlay:pnm' }) + '<span class="menu-anchor r">' + U.btn('Import', { icon: 'upload', size: 'lg', act: 'rs:members:overlay:' + (st.overlay === 'importmenu' ? '' : 'importmenu'), attrs: { 'aria-expanded': st.overlay === 'importmenu' ? 'true' : 'false' } }) + (st.overlay === 'importmenu' ? importMenu() : '') + '</span>' + U.btn('Invite someone', { v: st.edit && tab === 'members' ? null : 'primary', size: 'lg', act: 'rs:members:overlay:invite' }) + '</div>'
+    // Kingsley, 2026-12-09: "PNM visibility" (with Manage families) joins them, first.
+    var action = !isP(ctx) ? '<div class="btn-row">' + U.btn('PNM visibility', { icon: 'eye', size: 'lg', act: 'rs:members:overlay:pnm' }) + '<span class="menu-anchor r">' + U.btn('Import', { icon: 'upload', size: 'lg', act: 'rs:members:overlay:' + (st.overlay === 'importmenu' ? '' : 'importmenu'), attrs: { 'aria-expanded': st.overlay === 'importmenu' ? 'true' : 'false' } }) + (st.overlay === 'importmenu' ? importMenu() : '') + '</span>' + U.btn('Invite someone', { v: st.edit && tab === 'members' ? null : 'primary', size: 'lg', act: 'rs:members:overlay:invite' }) + '</div>'
       : '<div class="btn-row" style="gap:8px">' + U.btn('', { icon: 'user-plus', aria: 'Invite someone', size: 'lg', cls: 'sq', act: 'rs:members:overlay:invite' }) + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for Membership', size: 'lg', act: 'rs:members:overlay:importmenu' }) + '</div>';
     var tabs = '<div class="bleed">' + U.tabs([{ t: 'Members', n: OT_TOTAL, cur: tab === 'members', act: 'rs:members:tab:members' }, { t: 'Invitations', n: st.empty && tab === 'invitations' ? 0 : st.canceled ? INVITES_N() - 1 : st.sent && st.newPerson ? INVITES_N() + 1 : INVITES_N(), cur: tab === 'invitations', act: 'rs:members:tab:invitations' }, { t: 'Removed', n: st.empty && tab === 'removed' ? 0 : REMOVED.filter(function (r) { return r[0] !== st.deleted; }).length, cur: tab === 'removed', act: 'rs:members:tab:removed' }]) + '</div>';
     if (st.overlay === 'editdet' && isP(ctx)) return editDetails(ctx, st);
@@ -109,10 +108,10 @@
     return { nav: 'members', width: d ? 'wide' : '', body: head(ctx, 'Membership', action) + tabs + body, actionBar: out.bar || null, overlay: ov || overlays(ctx, st), toast: st.toast ? U.toast(st.toast, st.tinfo ? 'info' : '') : null };
   };
   // Import is a menu (Kingsley, 2026-12-17): new people from a spreadsheet, or updating members from HQ's own list.
-  var IMPORT_ITEMS = [['New people from a spreadsheet', 'file-spreadsheet', 'import'], ['Update members from HQ’s list', 'refresh-cw', 'members-update']];
+  var IMPORT_ITEMS = [['New people from a spreadsheet', 'file-spreadsheet', 'import'], ['Update members from the member list', 'refresh-cw', 'members-update']];
   function importMenu() { return '<div class="popover menu open-in" role="menu" aria-label="Import">' + IMPORT_ITEMS.map(function (x) { return '<a href="#" class="menu-item" role="menuitem" data-go="' + x[2] + '">' + I(x[1], 16) + esc(x[0]) + '</a>'; }).join('') + '</div>'; }
-  /* ================= Update members from HQ's list (DESIGN.md › Update members from HQ's list) =================
-     Kingsley, 2026-12-17: an admin or exec member downloads HQ's member list, fixes emails or other details in a spreadsheet, and
+  /* ================= Update members from the member list (DESIGN.md › Update members from the member list) =================
+     Kingsley, 2026-12-17: an admin or exec member downloads the member list, fixes emails or other details in a spreadsheet, and
      imports it back. Rows are found by their HQ ID; nothing is saved until the confirmation. Every name and value is placeholder data.
      st: step 1 | 2 | 3 ; file none | chosen | nohq ; tab changes | skipped ; overlay confirm ; same (the same file twice: nothing to change) ;
      noStatus (the importer can't change statuses, so Status is a column left out) */
@@ -128,7 +127,7 @@
   var UP_SKIPPED = [['Sam Ortiz', 'Unknown HQ ID', 'No member has HQ ID 3f9c27d1.'], ['Maya Chen', 'Bad email', '“maya.chen@gmail” isn’t an email address.'], ['Ethan Brooks', 'Bad phone', '“619-555” isn’t a phone number.'], ['Theo King', 'Email in use', 'Grace Liu already uses this address.'], ['Owen Pratt', 'Account deleted', 'This account was deleted, so there’s nothing to update.']];
   var UP_NOTE = { inv: 'Their invitation goes out.', reinv: 'A new invitation goes to this address.' };
   function upNote(c, mm) {
-    if (c[3] === 'flag') return '<div class="up-flag">' + U.lbl('attention', 'Signs in with this') + '<div class="row-meta">' + esc(mm.first) + ' signs in with ' + esc(c[1]) + '. HQ emails a link to the new address, and the email changes once ' + esc(mm.first) + ' opens it.</div></div>';
+    if (c[3] === 'flag') return '<div class="up-flag">' + U.lbl('attention', 'Signs in with this') + '<div class="row-meta">' + esc(mm.first) + ' signs in with ' + esc(c[1]) + '. The app emails a link to the new address, and the email changes once ' + esc(mm.first) + ' opens it.</div></div>';
     return UP_NOTE[c[3]] ? '<div class="row-meta">' + UP_NOTE[c[3]] + '</div>' : '';
   }
   S['members-update'] = function (ctx, st) {
@@ -138,28 +137,28 @@
     var nDetails = UP_CHANGES.reduce(function (n, c) { return n + c[1].length; }, 0);
     if (step === 1) {
       var f = st.file || 'none';
-      var dl = '<p class="measure">Start from HQ’s member list: download it, change what needs fixing, then choose it here.</p><div style="margin:12px 0 24px">' + U.btn('Download member list', { icon: 'download', size: d ? 'md' : 'lg', act: 'toast:Downloaded members-2027-03-15.csv.' }) + '</div>';
+      var dl = '<p class="measure">Download the member list, edit it, then choose it here.</p><div style="margin:12px 0 24px">' + U.btn('Download member list', { icon: 'download', size: d ? 'md' : 'lg', act: 'toast:Downloaded members-2027-03-15.csv.' }) + '</div>';
       var upload = !p ? '<div class="drop" data-act="rs:' + R2 + ':file:chosen">' + I('upload', 24) + '<div class="lead">Drag a file here or <a href="#">choose a file</a></div></div>'
         : U.btn('Choose file', { icon: 'upload', full: true, size: 'lg', act: 'rs:' + R2 + ':file:chosen' });
       var fileBox = f === 'chosen' ? U.box({ body: U.fileRow({ name: 'members-2027-03-15.csv', meta: 'CSV · 61 KB', icon: 'file-spreadsheet', one: true }) })
         : f === 'nohq' ? U.box({ body: U.fileRow({ name: 'members-fixed.csv', bad: 'This file has no HQ ID column. Download the member list and change that file.' }) }) : '';
-      body = dl + '<div class="field"><div class="f-label">Member list</div><div class="f-hint">HQ finds each member by the file’s HQ ID column, so leave that column as it is.</div>' + (f === 'chosen' ? '' : upload) + (fileBox ? '<div style="margin-top:8px">' + fileBox + '</div>' : '') + '</div>';
+      body = dl + '<div class="field"><div class="f-label">Member list</div><div class="f-hint">Don’t change the HQ ID column. It matches each row to a member.</div>' + (f === 'chosen' ? '' : upload) + (fileBox ? '<div style="margin-top:8px">' + fileBox + '</div>' : '') + '</div>';
       next = U.btn('Check changes', { v: 'primary', size: sz, cls: d ? '' : 'grow', disabled: f !== 'chosen', act: 'rs:' + R2 + ':step:2' });
     } else if (step === 2) {
       var tab = st.tab || 'changes', same = !!st.same;
       var nC = same ? 0 : UP_CHANGES.length, nS = same ? 0 : UP_SKIPPED.length;
-      var intro = '<p class="measure">Nothing is saved until you update, and HQ doesn’t keep the file.</p>' + (same ? '<p style="margin-top:12px" class="tnum"><b>0</b> members change</p><p class="t-small muted" style="margin-top:4px">615 rows match what HQ has.</p>'
-        : '<p style="margin-top:12px" class="tnum"><b>' + nC + '</b> members change · <span class="danger-text strong">' + nS + ' rows skipped</span></p><p class="t-small muted" style="margin-top:4px">607 rows match what HQ has.</p>');
+      var intro = '<p class="measure">Nothing is saved until you update, and HQ doesn’t keep the file.</p>' + (same ? '<p style="margin-top:12px" class="tnum"><b>0</b> members change</p><p class="t-small muted" style="margin-top:4px">615 rows match what the app has.</p>'
+        : '<p style="margin-top:12px" class="tnum"><b>' + nC + '</b> members change · <span class="danger-text strong">' + nS + ' rows skipped</span></p><p class="t-small muted" style="margin-top:4px">607 rows match what the app has.</p>');
       var tabs = '<div class="bleed">' + U.tabs([{ t: 'Changes', n: nC, cur: tab === 'changes', act: 'rs:' + R2 + ':tab:changes' }, { t: 'Skipped', n: nS, cur: tab === 'skipped', act: 'rs:' + R2 + ':tab:skipped' }]) + '</div><div style="height:16px"></div>';
       var inner;
       if (tab === 'skipped') {
-        var left = [['Name, Full first name', 'Names are changed on each member’s profile.'], ['PNM class', 'It comes from when each member joined, so it isn’t changed here.'], ['Position', 'Positions aren’t member details. Change them in Groups and positions.'], ['Family, Bigs, Littles', 'Changed on the family tree.'], ['Last signed in, Two-step sign-in, Email bounces', 'HQ keeps these itself.']].concat(st.noStatus ? [['Status', 'Needs Change a member’s status.']] : [], [['Shoe size', 'Not one of HQ’s columns.']]);
+        var left = [['Name, Full first name', 'Names are changed on each member’s profile.'], ['PNM class', 'It comes from when each member joined, so it isn’t changed here.'], ['Position', 'Positions aren’t member details. Change them in Groups and positions.'], ['Family, Bigs, Littles', 'Changed on the family tree.'], ['Last signed in, Two-step sign-in, Email bounces', 'The app keeps these itself.']].concat(st.noStatus ? [['Status', 'Changing a status needs the permission to change a member’s status.']] : [], [['Shoe size', 'Not one of the app’s columns.']]);
         inner = U.box({ body: nS ? '<ul class="im-list" aria-label="Rows skipped">' + UP_SKIPPED.map(function (r) {
           return '<li class="row" style="display:block"><div class="im-top"><span class="row-title">' + esc(r[0]) + '</span>' + U.lbl('danger', r[1]) + '</div><div class="row-meta im-warn">' + esc(r[2]) + '</div></li>';
         }).join('') + '</ul>' : U.emptyRow('Nothing was skipped.') }) + '<div style="height:16px"></div>' +
           U.box({ title: 'Columns left out', counter: left.length, body: left.map(function (c) { return U.row({ title: esc(c[0]), meta: esc(c[1]) }); }).join('') });
       } else if (same) {
-        inner = U.box({ body: U.empty({ icon: 'check', title: 'Nothing to change', text: 'Every row matches what HQ has.', btn: U.btn('Choose another file', { size: d ? 'md' : 'lg', act: 'rsm:' + R2 + ':step=1|same=|file=none' }) }) });
+        inner = U.box({ body: U.empty({ icon: 'check', title: 'Nothing to change', text: 'Every row matches what the app has.', btn: U.btn('Choose another file', { size: d ? 'md' : 'lg', act: 'rsm:' + R2 + ':step=1|same=|file=none' }) }) });
       } else if (p) {
         // Phones: a row per member, one line per detail with what it was under it.
         inner = U.box({ body: '<ul class="im-list" aria-label="Changes">' + UP_CHANGES.map(function (c) {
@@ -182,7 +181,7 @@
       body = U.box({ body: U.empty({ icon: 'check', title: UP_CHANGES.length + ' members updated', text: U.goOutLine(st.mail) + ' Jordan Lee’s sign-in email changes once Jordan opens the link.', btn: U.btn('Back to Membership', { size: d ? 'md' : 'lg', go: 'members' }) }) });
     }
     var backBtn = step === 2 ? U.btn('Back', { size: sz, act: 'rsm:' + R2 + ':step=1|tab=' }) : step === 1 ? U.btn('Cancel', { v: 'invisible', size: sz, go: 'members' }) : '';
-    var overlay = st.overlay === 'confirm' ? modal(ctx, { title: 'Update ' + UP_CHANGES.length + ' members?', body: '<p>HQ changes ' + nDetails + ' details. 2 invitations go out, and 1 member gets a link to confirm a new sign-in email.</p>',
+    var overlay = st.overlay === 'confirm' ? modal(ctx, { title: 'Update ' + UP_CHANGES.length + ' members?', body: '<p>The app changes ' + nDetails + ' details. 2 invitations go out, and 1 member gets a link to confirm a new sign-in email.</p>',
       foot: foot(ctx, greenBtn('Update ' + UP_CHANGES.length + ' members', 'rsm:' + R2 + ':overlay=|step=3')) }) : '';
     var page = U.steps(step, 3) + '<h1 class="t-page" style="margin-bottom:16px">' + titles[step] + '</h1>' + body + (d && step < 3 && (next || backBtn) ? '<div class="btn-row" style="margin-top:24px">' + next + backBtn + '</div>' : '');
     return { nav: 'members', back: 'Membership', width: step === 2 ? '' : 'form', body: '<div class="form" style="max-width:640px">' + page + '</div>', actionBar: !d && step < 3 ? next + backBtn : null, overlay: overlay, toast: st.toast };
@@ -197,8 +196,8 @@
      "Members is a directory, not an auditor" (Kingsley, 2026-12-08): officers audit, filter, sort and fix everyone here.
      State (S.rs.members): cols (the shown columns in order, a comma list; empty = the starting columns) ; sort, dir ;
      q (search) ; fStatus, fPos, fCls (the everyday filters, several "/"-joined), fLast ; qBounce, q2fa (the checkboxes) ;
-     edit (Edit table pressed) ; picks, ta, taq, tai, tam (Bigs and Littles: picked names, the open cell, what's typed, the highlight,
-     a big chip's Official/Unofficial menu) ; frows (filter rows "column~condition~value;…",
+     edit (Edit table pressed) ; picks, ta, taq, tai, tam (Bigs and Littles: picked names, and on phones the open field, what's typed, the
+     highlight, a big chip's Official/Unofficial menu) ; cell, copen, typed, oops, w, edge (the grid, below) ; frows (filter rows "column~condition~value;…",
      several values joined with "/") ; fo (the open list in the Filter panel: saved | c0 | o0 | v0 …) ; saved ;
      chg (unsaved cells "id.column,…") ; failed (Grace's email refused) ; sel (selected ids, a comma list, or true) ; selAll ;
      who (the row whose … menu or Edit details is open) ; cpick (a column picked up in Columns) ; bf, bfo, bv, bvo (Edit…) ; more. */
@@ -214,7 +213,6 @@
   var OT_EMAIL = { nw: 'noah.williams@example.ed', gl: 'grace.liu@example', zm: 'zoe.martinez@exmaple.edu', bc: '', ra: '' };
   var OT_BOUNCE = { nw: 1, gl: 1, zm: 1 };
   var OT_MISSING = { nw: ['phone', 'major'], sg: ['bday'], lp: ['bday', 'major'], bc: ['email'], ra: ['email'] };
-  var ORDER = ['Potential New Member', 'Active', 'Alumni']; // the graduation order
   // Chapter settings › Account types' order (the Members directory's tabs): the Status column sorts in it, alumni last (Kingsley, 2026-12-09).
   var TYPES = ['Active', 'Potential New Member', 'Associate', 'Half active', 'Leave of absence', 'Bad standing', 'Alumni'];
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -233,6 +231,8 @@
     bday: { t: 'Birthday', g: 'Member', ed: 'text', k: 'date' },
     grad: { t: 'Graduation class', g: 'Member', ed: 'select', k: 'choice', opts: ['Spring 2027', 'Spring 2028', 'Fall 2028', 'Spring 2029', 'Spring 2030'] },
     natid: { t: 'National ID', g: 'Member', ed: 'text', k: 'text' },
+    // From APOonline, by the import only. The last sign-in there isn't a column (Kingsley, 2026-12-29).
+    reg: { t: 'Registered', g: 'Member', k: 'date' },
     family: { t: 'Family', g: 'Member', k: 'choice', opts: ['Phoenix', 'Redwood', 'Tidepool', 'No family'] },
     // Bigs and Littles (Kingsley, 2026-12-09): each a name type-ahead while editing (Components › Name type-ahead), a list of names when not.
     bigs: { t: 'Bigs', g: 'Member', ed: 'names', k: 'text' },
@@ -245,7 +245,7 @@
   };
   // Columns is one flat list (Kingsley, 2026-12-09: no groups; a field is just a column). No progress, money or missing-fields
   // columns: Reports reports on members.
-  var COL_LIST = ['status', 'cls', 'pos', 'pronouns', 'full', 'email', 'phone', 'bday', 'grad', 'natid', 'family', 'bigs', 'littles', 'major', 'hometown', 'last', 'tfa', 'bounces'];
+  var COL_LIST = ['status', 'cls', 'pos', 'pronouns', 'full', 'email', 'phone', 'bday', 'grad', 'natid', 'reg', 'family', 'bigs', 'littles', 'major', 'hometown', 'last', 'tfa', 'bounces'];
   var DEF_COLS = ['status', 'pos', 'cls', 'email', 'phone', 'last'];
   var CONDS = { text: ['contains', 'is', 'is empty', 'isn’t empty'], choice: ['is', 'isn’t'], number: ['more than', 'less than', 'is'], date: ['before', 'after', 'in the last 30 days'], progress: ['is'] };
   var SAVED = [['Actives', '', 'fStatus=Active'], ['No major yet', 'major~is empty~', '']]; // [name, filter rows, everyday filters]
@@ -263,17 +263,16 @@
     if (picked != null) return picked.split(':')[1] ? picked.split(':')[1].split('/').map(function (x) { var p = x.split('~'); return [p[0], p[1] || 'official']; }) : [];
     return k === 'bigs' ? bigsOf(id) : littlesOf(id);
   }
-  // A row as the officer table reads it (st.graduated: Diego, Jordan and Maya were just graduated).
-  function otRow(r0, st) { return st.graduated && ['df', 'jl', 'mc'].indexOf(r0[0]) >= 0 ? [r0[0], 'Alumni'].concat(r0.slice(2)) : r0; }
   function val(r, k) {
     var id = r[0], m = M(id);
     switch (k) {
       case 'status': return r[1];
       case 'cls': return m.cls; case 'pos': return r[2]; case 'pronouns': return m.pronouns; case 'full': return m.fullFirst || m.first;
       case 'email': return OT_EMAIL[id] != null ? OT_EMAIL[id] : m.email;
-      case 'phone': return id === 'nw' ? '' : m.phone;
+      case 'phone': return id === 'nw' ? '' : m.phone.replace(/^\(/, '+1 (');
       case 'bday': return OT_MISSING[id] && OT_MISSING[id].indexOf('bday') >= 0 ? '' : m.birthday ? m.birthday.slice(0, 3) + ' ' + m.birthday.split(' ')[1] : '';
       case 'grad': return valueOf('grad', m); case 'natid': return valueOf('natid', m);
+      case 'reg': var y = /\d{4}/.exec(m.cls); return y ? (/^Spring/.test(m.cls) ? 'Feb ' : 'Sep ') + (3 + id.charCodeAt(1) % 20) + ', ' + y[0] : '';
       case 'family': return window.FAMTREE && window.FAMTREE.famOf ? window.FAMTREE.famOf(id) : 'No family';
       case 'bigs': case 'littles': return namesOf(null, id, k).map(function (b) { return D.member(b[0]) ? U.name(D.member(b[0])) : ''; }).filter(Boolean).join(', ');
       case 'major': return OT_MISSING[id] && OT_MISSING[id].indexOf('major') >= 0 ? '' : id === 'en' ? 'Undeclared' : valueOf('major', m);
@@ -286,12 +285,13 @@
   }
   // What a changed cell holds in the demo (a fixed email, a new phone number…).
   function changedVal(r, k, st) {
-    var v = val(r, k), id = r[0];
+    var v = val(r, k), id = r[0], t = typedOf(st, id + '.' + k);
+    if (t != null) return t;
     if (k === 'email') return id === 'gl' ? (st.failed === 'fixed' ? 'grace.liu@example.edu' : 'grace.liu@example') : v ? v.replace('exmaple', 'example').replace(/\.ed$/, '.edu') : U.name(M(id)).toLowerCase().replace(' ', '.') + '@example.edu';
-    if (k === 'phone') return '(619) 555-0186';
+    if (k === 'phone') return '+1 (619) 555-0186';
     if (k === 'major') return v || 'Undeclared';
     if (k === 'bday') return v || 'Apr 2';
-    if (k === 'status') return ORDER[(ORDER.indexOf(v) + 1) % ORDER.length];
+    if (k === 'status') return v === 'Potential New Member' ? 'Active' : v === 'Active' ? 'Alumni' : 'Potential New Member';
     if (k === 'pos') return v || 'Historian';
     return v;
   }
@@ -315,7 +315,7 @@
     return true;
   }
   function otFiltered(st) {
-    var q = String(st.q || '').toLowerCase().trim(), rows = OT.map(function (r) { return otRow(r, st); });
+    var q = String(st.q || '').toLowerCase().trim(), rows = OT.slice();
     if (q) rows = rows.filter(function (r) { var m = M(r[0]); return (U.name(m) + ' ' + val(r, 'email') + ' ' + val(r, 'phone')).toLowerCase().indexOf(q) >= 0; });
     // The everyday filters (Kingsley, 2026-12-09): Status, Position, PNM class (several each, "/"-joined), Last signed in.
     var any = function (key, k) { var vs = st[key] ? String(st[key]).split('/') : []; if (vs.length) rows = rows.filter(function (r) { return vs.indexOf(String(val(r, k))) >= 0; }); };
@@ -338,32 +338,121 @@
   var nOn = function (st) { return (st.fStatus ? 1 : 0) + (st.fPos ? 1 : 0) + (st.fCls ? 1 : 0) + (st.fLast ? 1 : 0) + (st.qNoEmail ? 1 : 0) + (st.qBounce ? 1 : 0) + (st.q2fa ? 1 : 0) + otRows(st).length; };
   var CLEAR = 'rsm:members:fMiss=|fMissAll=|fStatus=|fPos=|fCls=|fLast=|qNoEmail=false|qBounce=false|q2fa=false|frows=|saved=|fo=|emptyQuick=false';
 
-  // A cell's content. The table is read only until "Edit table" (Kingsley, 2026-12-09): values, not fields. While editing (st.edit,
-  // tablet and desktop), every editable cell is an editable cell (Components › Table › Editable cells); Bigs and Littles are name
-  // type-aheads. Phones never edit in the table (Edit details).
-  function cellHtml(ctx, st, r, k, chg) {
-    var c = COLS[k], id = r[0], v = val(r, k), key = id + '.' + k, changed = chg.indexOf(key) >= 0;
-    var right = c.r ? ' r' : '';
-    if (c.ed === 'names') return namesCell(ctx, st, r, k, chg);
-    if (c.ed && !isP(ctx) && st.edit) {
-      var bad = st.failed && st.failed !== 'fixed' && key === 'gl.email' && changed;
-      var shown = changed ? changedVal(r, k, st) : v;
-      var act = bad ? 'rsm:members:failed=fixed' : 'rs:members:chg:' + (changed ? chg : chg.concat([key])).join(',');
-      return '<td class="edit ot-e-' + (c.ed === 'text' ? k : 'sel') + '" data-act="' + act + '">' + U.input({ value: shown, ph: c.ed === 'text' ? 'Add' : '', select: c.ed !== 'text', state: bad ? 'error changed' : changed ? 'changed' : '' }) +
-        (bad ? '<div class="f-err" style="white-space:normal">' + I('circle-alert', 16) + '<span>Enter an email address, like name@example.com.</span></div>' : '') + '</td>';
-    }
-    if (changed) v = changedVal(r, k, st); // a saved change still shows once the table is read only again
-    var h;
-    if (k === 'last') h = /^(Never|Not joined yet|No email)$/.test(v) ? '<span class="muted">' + esc(v) + '</span>' : esc(v);
-    else if (k === 'bounces') h = v === 'Yes' ? '<span class="danger-text">Yes</span>' : '<span class="muted">No</span>';
-    else if (k === 'pos' && v && !isP(ctx)) h = U.posLbl(D.member(id), v);
-    else if (!v) h = '<span class="muted">' + (k === 'email' ? 'No email' : '—') + '</span>';
-    else if (k === 'email' && OT_BOUNCE[id] && !changed) h = '<span class="danger-text">' + esc(v) + '</span>';
-    else h = esc(v);
-    return '<td class="nw' + right + '">' + h + '</td>';
+  /* ---------- The grid (Components › Table › Grid, Resizing columns, Editing in the grid; Kingsley, 2026-12-29) ----------
+     State: cell (the selected cell "id.column") ; copen (its editor is open: a list, or the text being typed) ; taq (what's typed in
+     a list's search) ; typed (values picked or typed, "id.column~encoded value;…", several joined with "/") ; oops (a position added
+     by mistake, "id~Position;…") ; w (widths, "column~px;…", empty = the starting ones) ; edge (the header edge whose menu is open).
+     The demo has the mouse and touch behaviour, and Shift+Left, Shift+Right and Shift+Enter on a header; DESIGN.md has the other keys. */
+  window.ICONS['move-horizontal'] = '<path d="m18 8 4 4-4 4" /><path d="M2 12h20" /><path d="m6 8-4 4 4 4" />'; // Lucide (ISC), 2026-12-29
+  var GW = { name: 222, status: 188, pos: 212, cls: 110, pronouns: 110, full: 140, email: 196, phone: 148, bday: 110, grad: 140, natid: 120, reg: 126, family: 140, bigs: 212, littles: 212, major: 160, hometown: 160, last: 126, tfa: 140, bounces: 126 };
+  var GROW = { status: 1, name: 2, pos: 3, email: 3 };
+  var pairs = function (s) { var o = {}; String(s || '').split(';').forEach(function (x) { var i = x.indexOf('~'); if (i > 0) o[x.slice(0, i)] = x.slice(i + 1); }); return o; };
+  var unpairs = function (o) { return Object.keys(o).map(function (k) { return k + '~' + o[k]; }).join(';'); };
+  var typedOf = function (st, key) { var t = pairs(st && st.typed)[key]; return t == null ? null : decodeURIComponent(t); };
+  // The columns someone picks from, and how: one (a list), many (a search and checkboxes), names, bday.
+  var pickKind = function (k) { return { status: 'one', pos: 'many', grad: 'one', bigs: 'names', littles: 'names', bday: 'bday' }[k] || ''; };
+  var canType = function (k) { return ['pronouns', 'email', 'phone', 'natid', 'major', 'hometown'].indexOf(k) >= 0; };
+  function lockWhy(id, k) {
+    if (k === 'email' && id === 'df') return 'Edit in Settings.';
+    if (k === 'email' && id === 'mc') return 'Only the member can edit this.';
+    return k === 'cls' ? 'Set automatically.' : '';
   }
-  // Bigs and Littles (Components › Name type-ahead, Kingsley 2026-12-09). Read only: the names, comma-separated, cut short.
-  // Editing: chips, then the caret; st.ta names the open cell ("hp.littles"), st.taq what's typed, st.tai the highlighted row
+  function wrongWhy(k, v) {
+    if (k === 'email' && v && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) return 'Enter an email address, like name@example.com.';
+    if (k === 'phone' && v && !/^\s*\+(?!1)/.test(v) && String(v).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '').length !== 10) return 'Use 10 digits, like +1 (619) 555-0134. Outside the US, start with + and the country code.';
+    return '';
+  }
+  // One cell as the grid reads it: its value, what it was, and why it's wrong or locked.
+  function gcell(st, r, k, chg) {
+    var id = r[0], key = id + '.' + k, was = val(r, k), changed = chg.indexOf(key) >= 0, names = pickKind(k) === 'names';
+    var v = names ? namesOf(st, id, k).map(function (b) { return U.name(D.member(b[0])) + (b[1] === 'unofficial' ? ' (unofficial)' : ''); }).join('/') : changed ? changedVal(r, k, st) : was;
+    if (names) was = String(was).split(', ').join('/');
+    var many = k === 'pos' || names, lock = lockWhy(id, k);
+    return { id: id, k: k, key: key, was: was, v: v, list: many ? String(v || '').split('/').filter(Boolean) : v ? [String(v)] : [], changed: changed, bad: changed ? wrongWhy(k, v) : '', lock: lock, can: !lock && !!(pickKind(k) || canType(k)), kind: pickKind(k) };
+  }
+  // Puts a value in a cell: the data-act pieces. Back to what it was, it's no longer a change.
+  function putAct(st, c, v) {
+    var t = pairs(st.typed), chg = otChg(st).filter(function (x) { return x !== c.key; });
+    if (v === c.was) delete t[c.key]; else { t[c.key] = encodeURIComponent(v); chg.push(c.key); }
+    return 'chg=' + chg.join(',') + '|typed=' + unpairs(t);
+  }
+  function gridTd(ctx, st, r, k, chg) {
+    var c = gcell(st, r, k, chg), ed = !!st.edit && !isP(ctx), can = ed && c.can, sel = st.cell === c.key && !isP(ctx), base = 'rsm:members:edge=|taq=|cell=' + c.key + '|copen=';
+    var soft = k === 'last' && /^(Never|Not joined yet|No email)$/.test(c.v) || k === 'bounces' && c.v === 'No';
+    var red = k === 'email' && OT_BOUNCE[c.id] && !c.changed || k === 'bounces' && c.v === 'Yes', all = k === 'last' && c.v === 'No email' ? '' : c.list.join(', ');
+    var h = all ? '<span class="ot-v' + (soft ? ' muted' : red ? ' danger-text' : '') + '"' + (c.list.length > 1 ? ' data-all="' + esc(c.list.join('/')) + '"' : '') + '>' + esc(all) + '</span>' : '<span class="ot-v muted">' + (k === 'email' ? 'No email' : '—') + '</span>';
+    var end = ed && c.bad ? I('circle-alert', 16) : ed && k === 'email' && c.lock ? I('lock', 12) : can && c.kind ? I('chevron-down', 16) : '';
+    var act = base + (!can ? '' : c.kind ? (sel && st.copen ? '' : '1') : sel ? '1' : '');
+    return '<td class="ot-c' + (c.kind ? ' ot-pick' : '') + (end ? ' ot-hasend' : '') + (ed ? can ? ' ot-rw' : ' ot-ro' : '') + (ed && c.changed ? ' ot-chg' : '') + (ed && c.bad ? ' ot-bad' : '') + (sel ? ' ot-on' : '') + '" role="gridcell" data-cell="' + c.key + '"' + (ed && !can ? ' aria-readonly="true"' : '') + (ed && c.bad ? ' aria-invalid="true"' : '') + (can && c.kind ? ' aria-haspopup="' + (c.kind === 'one' ? 'listbox' : 'dialog') + '" aria-expanded="' + !!(sel && st.copen) + '"' : '') + ' data-act="' + (isP(ctx) ? 'rsm:members:overlay=cell|cell=' + c.key : act) + '"><span class="ot-cv">' + h + '</span>' + (end ? '<span class="ot-end">' + end + '</span>' : '') + '</td>';
+  }
+  var gItem = function (on, text, act, cls, end, lead) { return '<a href="#" class="menu-item ot-gi' + (cls ? ' ' + cls : '') + '" role="option" aria-selected="' + !!on + '" data-act="' + act + '">' + lead + '<span class="ot-gt">' + text + '</span>' + (end || '') + '</a>'; };
+  var gBox = function (on) { return '<span class="cb' + (on ? ' on' : '') + '" aria-hidden="true">' + (on ? I('check', 16) : '') + '</span>'; };
+  // What floats over the grid for the selected cell: all of its value, its note, or its editor.
+  function gridFloat(ctx, st, chg) {
+    if (!st.cell || isP(ctx)) return '';
+    var p = String(st.cell).split('.'), r0 = OT.filter(function (x) { return x[0] === p[0]; })[0], k = p[1]; if (!r0 || !COLS[k]) return '';
+    var c = gcell(st, otRow(r0, st), k, chg), ed = !!st.edit, who = nm(c.id), open = ed && c.can && st.copen, sz = isD(ctx) ? 'sm' : 'md', S0 = 'rsm:members:';
+    var wrap = function (cls, h, attrs) { return '<div class="ot-float ' + cls + '" data-at="' + c.key + '"' + (attrs || '') + '>' + h + '</div>'; };
+    var pop = function (cls, h, role, label) { return wrap('popover menu ot-glist' + cls, h, ' role="' + role + '" aria-label="' + esc(label + ' for ' + who) + '"'); };
+    var foot = function (off) { return '<div class="ot-gfoot"><span class="t-small muted">' + esc(off || '') + '</span>' + U.btn('Done', { size: sz, act: S0 + 'copen=|taq=' }) + '</div>'; };
+    var q = String(st.taq || ''), find = function (ph) { return '<div class="inp ot-find focus" id="ot-find" tabindex="0" role="combobox" aria-expanded="true" aria-label="' + ph + '" data-taq="' + esc(q) + '">' + I('search', 16) + '<span class="v">' + (q ? esc(q) + '<span class="ta-caret"></span>' : '<span class="ta-caret"></span><span class="ph-text">' + ph + '</span>') + '</span></div>'; };
+    var many = function (ph, body, off) { return pop(' many', find(ph) + '<div class="ot-gscroll" role="listbox" aria-multiselectable="true" aria-label="' + COLS[k].t + '">' + body + '</div>' + foot(off), 'dialog', COLS[k].t); };
+    if (open && c.kind === 'one') {
+      return pop('', (k === 'status' ? ORDER.concat(TYPES.filter(function (x) { return ORDER.indexOf(x) < 0; })) : ['None'].concat(COLS[k].opts)).map(function (o) {
+        var v = o === 'None' ? '' : o, on = String(c.v || '') === v;
+        return gItem(on, esc(o), S0 + putAct(st, c, v) + '|copen=', '', c.changed && v === c.was ? '<span class="t-small muted">Previous</span>' : '', '<span class="sel-ck">' + (on ? I('check', 16) : '') + '</span>');
+      }).join(''), 'listbox', COLS[k].t);
+    }
+    if (open && c.kind === 'many') {
+      // The positions held come first and stay in place when unticked; a new one goes after them.
+      var held = String(c.was || '').split('/').filter(Boolean), now = c.list, oops = pairs(st.oops), all = held.concat(COLS[k].opts.filter(function (o) { return held.indexOf(o) < 0; }));
+      var opts = all.filter(function (o) { return !q || o.toLowerCase().indexOf(q.toLowerCase()) >= 0; }), gone = held.filter(function (o) { return now.indexOf(o) < 0; });
+      return many('Find a position', opts.map(function (o) {
+        var on = now.indexOf(o) >= 0, next = all.filter(function (x) { return x === o ? !on : now.indexOf(x) >= 0; }), row = gItem(on, esc(o), S0 + putAct(st, c, next.join('/')) + '|taq=', '', '', gBox(on));
+        if (held.indexOf(o) >= 0 && !on) { var o2 = pairs(st.oops), mark = oops[c.id] === o; if (mark) delete o2[c.id]; else o2[c.id] = o; row += gItem(mark, '<span aria-label="Added to ' + esc(o) + ' by mistake">Added by mistake</span>', S0 + 'oops=' + unpairs(o2), 'sub', '', gBox(mark)); }
+        return row;
+      }).join('') || '<div class="row-empty">No positions found.</div>', gone.length ? 'Removes ' + (gone.length === 1 ? gone[0] : gone.length + ' positions') : '');
+    }
+    if (open && c.kind === 'names') {
+      var list = namesOf(st, c.id, k), start = k === 'bigs' ? bigsOf(c.id) : littlesOf(c.id), off = start.filter(function (b) { return !list.some(function (x) { return x[0] === b[0]; }); });
+      var set = function (next) { var t = String(st.picks || '').split(';').filter(function (x) { return x && x.split(':')[0] !== c.key; }); return S0 + 'picks=' + t.concat([c.key + ':' + next.map(function (b) { return b[0] + (b[1] === 'unofficial' ? '~unofficial' : ''); }).join('/')]).join(';') + '|chg=' + (chg.indexOf(c.key) >= 0 ? chg : chg.concat([c.key])).join(',') + '|taq='; };
+      var person = function (b, on) {
+        var m = D.member(b[0]), un = b[1] === 'unofficial';
+        return gItem(on, esc(U.name(m)), set(on ? list.filter(function (x) { return x[0] !== b[0]; }) : list.concat([b])), '', '', gBox(on) + U.av(m, 24)) +
+          (on && k === 'bigs' ? gItem(un, '<span aria-label="' + esc(U.name(m)) + ' is an unofficial big">Unofficial</span>', set(list.map(function (x) { return x[0] === b[0] ? [x[0], un ? 'official' : 'unofficial'] : x; })), 'sub', '', gBox(un)) : '');
+      };
+      var chosen = list.map(function (b) { return person(b, true); }).join('') + off.map(function (b) { return person(b, false); }).join('');
+      return many('Find a member', chosen + (q ? (chosen ? '<div class="menu-div" role="separator"></div>' : '') + (suggestions(st, c.id, k).map(function (x) {
+        var m = D.member(x), tp = m.type === 'Potential New Member' ? 'PNM' : m.type;
+        return '<a href="#" class="menu-item ta-opt" role="option" aria-selected="false" data-act="' + set(list.concat([[x, 'official']])) + '">' + U.av(m, 24) + '<span class="ta-opt-t"><span>' + esc(U.name(m)) + '</span><span class="t-small muted">' + esc(tp + ' · ' + m.cls) + '</span></span></a>';
+      }).join('') || '<div class="row-empty">No members found.</div>') : ''));
+    }
+    if (open && c.kind === 'bday') {
+      var bd = String(c.v || '').split(' '), part = function (label, v) { return '<div class="inp select" role="combobox" aria-label="' + label + '"><span class="v">' + (v ? esc(v) : '<span class="ph-text">' + label + '</span>') + '</span>' + I('chevron-down', 16) + '</div>'; };
+      return pop(' ot-bday', '<div class="ob-bday">' + part('Month', bd[0]) + part('Day', bd[1]) + '</div><div class="ot-gfoot">' + U.btn('Clear', { v: 'invisible', size: sz, act: S0 + putAct(st, c, '') + '|copen=' }) + U.btn('Done', { size: sz, act: S0 + 'copen=' }) + '</div>', 'dialog', COLS[k].t);
+    }
+    var note = function (icon, text, cls) { return '<div class="ot-note' + (cls || '') + '">' + I(icon, 16) + '<span>' + esc(text) + '</span></div>'; };
+    if (open) {
+      var t0 = pairs(st.typed); delete t0[c.key];
+      return wrap('ot-type', '<input id="ot-type" class="ot-in" type="text" value="' + esc(c.v || '') + '" aria-label="' + esc(COLS[k].t + ' for ' + who) + '" autocomplete="off" data-was="' + esc(c.was || '') + '" data-chg="' + chg.filter(function (x) { return x !== c.key; }).join(',') + '" data-typed="' + esc(unpairs(t0)) + '">' + (k === 'phone' ? note('phone', 'Format: +1 (619) 555-0134') : ''));
+    }
+    var n = ed && c.bad ? note('circle-alert', c.bad, ' bad') : ed && c.changed ? note('undo-2', 'Previous: ' + (String(c.was || '').split('/').join(', ') || (k === 'pos' ? 'Not assigned' : 'Empty'))) : ed && c.lock ? note('lock', c.lock) : k === 'email' && OT_BOUNCE[c.id] ? note('circle-alert', 'Bounced Mar 13') : '';
+    return wrap('ot-full' + (ed && c.changed ? ' ot-chg' : ''), '<div class="ot-all">' + c.list.map(function (x) { return '<div>' + esc(x) + '</div>'; }).join('') + '</div>' + n);
+  }
+  // The menu a click or a tap on a header's edge opens.
+  function edgeMenu(ctx, st) {
+    if (!st.edge || isP(ctx)) return '';
+    var it = function (icon, t, how) { return '<a href="#" class="menu-item" role="menuitem" data-width="' + how + '">' + I(icon, 16) + t + '</a>'; };
+    return '<div class="ot-float popover menu ot-edgemenu" role="menu" data-edge-at="' + st.edge + '" aria-label="' + esc((st.edge === 'name' ? 'Name' : COLS[st.edge].t) + ' column width') + '">' + it('plus', 'Wider', '16') + it('minus', 'Narrower', '-16') + it('move-horizontal', 'Fit', 'fit') + '</div>';
+  }
+  // Phones: a tapped cell in full.
+  function cellSheet(ctx, st) {
+    var p = String(st.cell).split('.'), r = OT.filter(function (x) { return x[0] === p[0]; })[0], c = gcell(st, otRow(r, st), p[1], otChg(st));
+    return SCR.sheet(ctx, { title: COLS[p[1]].t, body: '<p class="t-small muted">' + esc(nm(p[0])) + '</p>' + c.list.map(function (x) { return '<div class="ot-sv">' + esc(x) + '</div>'; }).join(''), foot: U.btn('Copy', { icon: 'copy', size: 'lg', full: true, act: 'rsm:members:overlay=|cell=|toast=Copied.' }) });
+  }
+
+  // Bigs and Littles as a field of chips, on phones' Edit details (Components › Name type-ahead); the grid has its own list.
+  // Chips, then the caret; st.ta names the open cell ("hp.littles"), st.taq what's typed, st.tai the highlighted row
   // (none to start: Enter picks the first). Littles suggests PNMs first, Bigs actives first. A big chip's menu marks it Unofficial.
   var TA_POOL = ['lp', 'zm', 'rc', 'ed', 'kt', 'lr', 'ak', 'pr', 'jl', 'mc', 'df', 'hp', 'nw', 'am', 'en', 'gl', 'mb', 'sg', 'bc', 'ns', 'oh'];
   function suggestions(st, id, k) {
@@ -410,9 +499,9 @@
   function sortTh(st, k, label, right) {
     var cur = (st.sort || 'status') === k, dir = st.dir || 'asc', first = FIRST[k] || 'asc', next = cur ? (dir === 'asc' ? 'desc' : 'asc') : first;
     var icon = cur ? (dir === 'asc' ? 'arrow-up' : 'arrow-down') : 'arrow-up-down';
-    return '<button class="sort' + (cur ? ' on' : '') + '" type="button" data-act="rsm:members:sort=' + k + '|dir=' + next + '">' + esc(label) + ' ' + I(icon, 16) + '</button>';
+    return '<button class="sort' + (cur ? ' on' : '') + '" type="button" id="ot-h-' + k + '" data-act="rsm:members:cell=|copen=|edge=|sort=' + k + '|dir=' + next + '">' + esc(label) + ' ' + I(icon, 12) + '</button>';
   }
-  var ariaSort = function (st, k) { return (st.sort || 'status') === k ? ' aria-sort="' + ((st.dir || 'asc') === 'asc' ? 'ascending' : 'descending') + '"' : ''; };
+  var ariaSort = function (st, k) { return (st.sort || 'status') === k ? ' aria-sort="' + ((st.dir || 'asc') === 'asc' ? 'ascending' : 'descending') + '"' : ' aria-sort="none"'; };
   function moreBtn(ctx, st, id) {
     var open = st.overlay === 'rowmenu' && (st.who || 'jl') === id;
     return U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + nm(id), size: isD(ctx) ? 'sm' : 'lg', act: open ? 'rsm:members:overlay=|who=' : 'rsm:members:overlay=rowmenu|who=' + id, cls: isD(ctx) ? 'mb-more' : '', attrs: { 'data-ot-more': id, 'aria-expanded': open ? 'true' : 'false' } });
@@ -439,50 +528,52 @@
     var body;
     if (!rows.length) {
       var only = !q && n === 1 && (st.qBounce || st.qNoEmail);
-      var title = q ? 'No members match “' + q + '”.' : only ? (st.qNoEmail ? 'Everyone has an email.' : 'No emails are bouncing.') : 'No members match these filters.';
+      var title = !q && only ? (st.qNoEmail ? 'Everyone has an email.' : 'No emails are bouncing.') : 'No members found.';
       body = U.empty({ icon: only ? 'check' : 'search', title: title, btn: U.btn(q ? 'Clear search' : 'Clear filters', { act: q ? 'rs:members:q:' : CLEAR, size: d ? 'md' : 'lg' }) });
     } else {
-      var trs = shownRows.map(function (r) {
+      var wide = pairs(st.w), colW = function (k) { return !p && +wide[k] || (p && k === 'name' ? 240 : GW[k]); }, anyGrow = cols.some(function (k) { return GROW[k]; });
+      var trs = shownRows.map(function (r, i) {
         var id = r[0], m = M(id), on = selAll || sel.indexOf(id) >= 0;
         // No labels under the name (Kingsley, 2026-12-09): every row is one height; bounces show in the Email and Email bounces columns.
         var nameH = '<span class="mb-nm"><span class="ot-nl"><a href="#" class="strong mb-name" data-go="profile:' + id + '">' + esc(U.name(m)) + '</a>' + (d && m.pronouns ? ' <span class="muted t-small">' + esc(m.pronouns) + '</span>' : '') + '</span></span>';
-        var nameCell = '<span class="who">' + (p ? cbx(on, 'Select ' + U.name(m), toggle(id)) : '') + U.av(m, 24) + nameH + moreBtn(ctx, st, id) + '</span>';
-        return '<tr' + (on && !ed ? ' class="mb-on"' : '') + '>' + (w ? '<td class="cbcol">' + cbx(on, 'Select ' + U.name(m), toggle(id)) + '</td>' : '') + '<td class="sticky-col">' + nameCell + '</td>' +
-          cols.map(function (k) { return cellHtml(ctx, st, r, k, chg); }).join('') + '</tr>';
+        var nameCell = '<span class="who">' + (p ? cbx(on, 'Select ' + U.name(m), toggle(id)) : '') + U.av(m, 24) + nameH + (p ? moreBtn(ctx, st, id) : '') + '</span>';
+        return '<tr' + (on && !ed ? ' class="mb-on"' : '') + '>' + (p ? '' : ed ? '<td class="cbcol ot-num">' + (i + 1) + '</td>' : '<td class="cbcol">' + cbx(on, 'Select ' + U.name(m), toggle(id)) + '</td>') + '<td class="sticky-col' + (ed ? ' ot-ro' : '') + '" role="rowheader">' + nameCell + '</td>' +
+          cols.map(function (k) { return gridTd(ctx, st, r, k, chg); }).join('') + (p ? '' : '<td class="ot-fillc" aria-hidden="true"></td><td class="ot-more">' + moreBtn(ctx, st, id) + '</td>') + '</tr>';
       }).join('');
-      var th = '<thead><tr>' + (w ? '<th class="cbcol">' + cbx(pageSel, 'Select all', allAct) + '</th>' : '') + '<th class="sticky-col"' + ariaSort(st, 'name') + '>' + (!p ? '' : '<span class="who">' + cbx(pageSel, 'Select all', allAct) + '<span>') + sortTh(st, 'name', 'Name') + (!p ? '' : '</span></span>') + '</th>' +
-        cols.map(function (k) { return '<th' + (COLS[k].r ? ' class="r"' : '') + ariaSort(st, k) + '>' + sortTh(st, k, COLS[k].t) + '</th>'; }).join('') + '</tr></thead>';
-      body = '<div class="tbl-wrap" style="position:relative"><table class="tbl mb-tbl ot-tbl' + (!p && !d ? ' mb-tab' : '') + (ed ? ' ot-editing' : '') + '">' + th + '<tbody>' + trs + '</tbody></table><span class="fade-edge"></span></div>';
+      var edgeH = function (k) { return p ? '' : '<span class="ot-edge' + (st.edge === k ? ' is-on' : '') + '" data-edge="' + k + '" title="Drag to resize"></span>'; };
+      var colH = function (k) { return '<col data-col="' + k + '" data-w="' + colW(k) + '" data-grow="' + (GROW[k] || (anyGrow ? 0 : 1)) + '">'; };
+      var side = function (w0, cls) { return '<col' + (cls ? ' class="' + cls + '"' : '') + ' data-w="' + w0 + '" data-grow="0">'; };
+      var th = '<colgroup>' + (p ? '' : side(d ? 40 : 44)) + colH('name') + cols.map(colH).join('') + (p ? '' : side(0, 'ot-fill') + side(44)) + '</colgroup><thead><tr>' + (p ? '' : '<th class="cbcol">' + (ed ? '<span class="sr-only">Row</span>' : cbx(pageSel, 'Select all', allAct)) + '</th>') + '<th class="sticky-col"' + ariaSort(st, 'name') + '>' + (!p ? '' : '<span class="who">' + cbx(pageSel, 'Select all', allAct) + '<span>') + sortTh(st, 'name', 'Name') + (!p ? '' : '</span></span>') + edgeH('name') + '</th>' +
+        cols.map(function (k) { return '<th' + ariaSort(st, k) + '>' + sortTh(st, k, COLS[k].t) + edgeH(k) + '</th>'; }).join('') + (p ? '' : '<th class="ot-fillc" aria-hidden="true"></th><th class="ot-more"><span class="sr-only">Actions</span></th>') + '</tr></thead>';
+      body = '<div class="tbl-wrap" style="position:relative"><table class="tbl ot-tbl ot-grid' + (ed ? ' ot-editing' : '') + '" role="grid" aria-label="Members"' + (ed ? '' : ' aria-readonly="true"') + (st.w ? ' data-resized' : '') + '>' + th + '<tbody>' + trs + '</tbody></table></div><span class="fade-edge"></span>';
     }
     // The box header: the count; with selected rows, the bulk bar (Components › Table › Selected rows); with unsaved edits,
     // "2 unsaved changes" (desktop: with Discard and a green Save changes; tablet: the sticky bar holds them).
     // Saving or discarding returns the table to read only (Kingsley, 2026-12-09: "Edit table" first, so nobody changes data by accident).
-    var nChg = chg.length, saveAct = chg.indexOf('gl.email') >= 0 && st.failed !== 'fixed' && !st.failed ? 'rsm:members:chg=gl.email|failed=true' : 'rsm:members:chg=|failed=|edit=|ta=|taq=|tai=|tam=|toast=Saved.';
-    var discardAct = 'rsm:members:chg=|failed=|picks=|edit=|ta=|taq=|tai=|tam=';
+    var nChg = chg.length, saveAct = chg.indexOf('gl.email') >= 0 && st.failed !== 'fixed' && !st.failed ? 'rsm:members:chg=gl.email|failed=true' : 'rsm:members:chg=|typed=|oops=|cell=|copen=|failed=|edit=|taq=|toast=Saved.';
+    var discardAct = 'rsm:members:chg=|typed=|oops=|cell=|copen=|failed=|picks=|edit=|taq=';
     var headH, aside = '';
     if (nSel && !ed) {
       var copyN = function (what) { return 'toast:Copied ' + nSel + ' ' + what + (nSel === 1 ? '' : 's') + '.'; };
       headH = '<div class="bulk-bar ot-bulk"><b>' + nSel + ' selected</b>' + (nHid ? '<span class="muted">' + nHid + ' not shown</span>' : '') + (pageSel && !selAll ? '<a href="#" data-act="rs:members:selAll:true">Select all ' + OT_TOTAL + '</a>' : '') + '<a href="#" data-act="rsm:members:sel=|selAll=false">Clear</a>' +
-        '<span class="ot-bulk-btns">' + U.btn('Edit…', { icon: 'pencil', size: 'sm', act: 'rsm:members:overlay=bulkedit|bfo=|bvo=' }) + U.btn('Graduate…', { icon: 'graduation-cap', size: 'sm', act: 'rs:members:overlay:graduate' }) + U.btn('Email…', { icon: 'mail', size: 'sm', go: 'email-new' }) + '</span></div>';
+        '<span class="ot-bulk-btns">' + U.btn('Edit…', { icon: 'pencil', size: 'sm', act: 'rsm:members:overlay=bulkedit|bfo=|bvo=' }) + U.btn('Email…', { icon: 'mail', size: 'sm', go: 'email-new' }) + '</span></div>';
       // Copy emails and Copy phones are in Reports now (Kingsley, 2026-12-09), not on Membership.
     } else if (nChg && ed) {
       headH = '<h2 class="t-section">' + nChg + (nChg === 1 ? ' unsaved change' : ' unsaved changes') + '</h2>';
       if (d) aside = U.btn('Discard', { size: 'md', act: discardAct }) + U.btn('Save changes', { v: 'primary', size: 'md', act: saveAct });
-      else out.bar = U.btn('Save ' + nChg + (nChg === 1 ? ' change' : ' changes'), { v: 'primary', size: 'bar', cls: 'grow', act: saveAct }) + U.btn('Discard', { size: 'bar', act: discardAct });
+      else out.bar = U.btn('Save changes', { v: 'primary', size: 'bar', cls: 'grow', act: saveAct }) + U.btn('Discard', { size: 'bar', act: discardAct });
     } else if (ed) {
       headH = '<h2 class="t-section">Editing</h2>';
       aside = U.btn('Done', { size: d ? 'sm' : 'md', act: discardAct });
     } else {
-      headH = '<h2 class="t-section">' + (flagged ? nRows + (nRows === 1 ? ' member' : ' members') : OT_TOTAL + ' members') + '</h2>';
-      if (!p && rows.length) aside = U.btn('Download CSV', { icon: 'download', size: d ? 'sm' : 'md', act: 'toast:Downloaded members-2027-03-15.csv.' }) + U.btn('Edit table', { icon: 'pencil', size: d ? 'sm' : 'md', act: 'rsm:members:edit=1|sel=|selAll=false' });
+      headH = flagged ? '<h2 class="t-section">' + nRows + (nRows === 1 ? ' member' : ' members') + '</h2>' : '';
+      if (!p && rows.length) aside = U.btn('Download CSV', { icon: 'download', size: d ? 'sm' : 'md', act: 'toast:Downloaded members-2027-03-15.csv.' }) + U.btn('Edit table', { icon: 'pencil', size: d ? 'sm' : 'md', act: 'rsm:members:edit=1|sel=|selAll=false|cell=' + (rows[0] ? rows[0][0] : '') + '.status|copen=|edge=' });
     }
     var box = '<section class="box ot-box' + (nSel ? ' ot-sel' : '') + '"><div class="box-h"' + (nSel ? ' style="padding:0"' : '') + '>' + headH + (aside ? '<div class="aside">' + aside + '</div>' : '') + '</div>' + body + '</section>';
-    var flash = st.failed === true || st.failed === 'true' ? (!p ? U.flash('danger', '1 row wasn’t saved. Everything else was.', '<a href="#" data-act="rsm:members:failed=fixed">Grace Liu: enter an email address, like name@example.com.</a>') + '<div style="height:16px"></div>' : '') : '';
-    var pager = !rows.length ? '' : !p ? (flagged && nRows <= 25 ? '' : U.pager({ total: flagged ? nRows : OT_TOTAL })) : flagged ? '' : U.showMore({ shown: st.more ? Math.max(100, shownRows.length) : Math.min(50, OT_TOTAL), total: OT_TOTAL, act: 'rs:members:more:true' }); // rule B of How a list loads more
-    // Members with no email can't sign in (Kingsley, 2026-12-17): a flash while any has none, linking to the No email filter.
-    var nNo = OT === BASE.table ? 9 : OT.filter(function (r) { return !val(r, 'email'); }).length, noFlash = '';
-    if (nNo && !ed && !st.noFlash && !st.emptyQuick) noFlash = U.flash('info', st.qNoEmail ? 'Add an email to send each one their invitation.' : nNo + (nNo === 1 ? ' member has' : ' members have') + ' no email, so they can’t sign in. <a href="#" data-act="rsm:members:qNoEmail=true">Show them</a>') + '<div style="height:16px"></div>';
-    return noFlash + search + flash + box + pager;
+    if (rows.length) box = '<div class="ot-hold">' + box + gridFloat(ctx, st, chg) + edgeMenu(ctx, st) + '</div>';
+    var flash = st.failed === true || st.failed === 'true' ? (!p ? U.flash('danger', '1 row wasn’t saved.', '<a href="#" data-act="rsm:members:cell=gl.email|copen=">Grace Liu: Enter an email address, like name@example.com.</a>') + '<div style="height:16px"></div>' : '') : '';
+    var pager = !rows.length ? '' : !p ? (flagged && nRows <= 25 ? '' : U.pager({ total: flagged ? nRows : OT_TOTAL })) : flagged ? '' : U.showMore({ what: 'members', shown: st.more ? Math.max(100, shownRows.length) : Math.min(50, OT_TOTAL), total: OT_TOTAL, act: 'rs:members:more:true' }); // rule B of How a list loads more
+    return search + flash + box + pager;
   }
 
   function chipsHtml(st) {
@@ -573,7 +664,7 @@
         return '<div class="ot-crow' + (on ? ' on' : '') + (pick === k ? ' picked' : '') + '" data-col="' + k + '">' + U.check(on, COLS[k].t, null, 'rsm:members:cols=' + next.join(',') + '|cpick=') + handle + '</div>';
       }).join('');
     }).join('');
-    return '<div class="ot-cols" data-cols="' + cols.join(',') + '"' + (pick ? ' data-picked="' + pick + '"' : '') + '>' + body + '</div><div class="ot-pop-end">' + U.btn('Reset to the starting columns', { v: 'invisible', size: isD(ctx) ? 'md' : 'lg', act: 'rsm:members:cols=|cpick=' }) + '</div>';
+    return '<div class="ot-cols" data-cols="' + cols.join(',') + '"' + (pick ? ' data-picked="' + pick + '"' : '') + '>' + body + '</div><div class="ot-pop-end">' + U.btn('Reset', { v: 'invisible', size: isD(ctx) ? 'md' : 'lg', aria: 'Reset to the starting columns', act: 'rsm:members:cols=|cpick=|w=' }) + '</div>';
   }
 
   // The officer table's overlays: phones get the Filter and Columns sheets; the row's … menu; Edit details (phones); Edit… (bulk);
@@ -585,6 +676,7 @@
       var n = (OT !== BASE.table || st.q || st.fMiss || nOn(st) !== 1 ? 0 : st.qNoEmail ? 9 : { Active: 52, 'Potential New Member': 18, Alumni: 531 }[st.fStatus]) || otFiltered(st).length, flagged = nOn(st) || st.fMiss || st.q;
       return SCR.sheet(ctx, { title: 'Filter members', body: filterBody(ctx, st), cls: 'tall', foot: U.btn('Clear all', { v: 'invisible', size: 'lg', act: CLEAR }) + U.btn('Show ' + (flagged ? n : OT_TOTAL) + ' members', { v: 'primary', size: 'lg', cls: 'grow', act: 'rsm:members:overlay=|fo=', attrs: { style: 'flex:1' } }) });
     }
+    if (ov === 'cell' && p && st.cell) return cellSheet(ctx, st);
     if (ov === 'cols' && p) return SCR.sheet(ctx, { title: 'Columns', body: colsBody(ctx, st), cls: 'tall' });
     if (ov === 'rowmenu') {
       var id = st.who || 'jl', items = rowMenu(ctx, id, true);
@@ -603,13 +695,13 @@
 
   // Edit details (phones; DESIGN.md › The officer table › Phones): one member's editable columns stacked, a page of its own.
   function editDetails(ctx, st) {
-    var r = otRow(OT.filter(function (x) { return x[0] === (st.who || 'nw'); })[0] || OT[3], st), mm = M(r[0]);
+    var r = OT.filter(function (x) { return x[0] === (st.who || 'nw'); })[0] || OT[3], mm = M(r[0]);
     // Every editable column, the shown ones in their order first; a bouncing email first of all (Kingsley, 2026-12-09).
     var shownEd = otCols(st).filter(function (k) { return COLS[k].ed; });
     var keys = shownEd.concat(COL_LIST.filter(function (k) { return COLS[k].ed && shownEd.indexOf(k) < 0; }));
     var firstK = keys.filter(function (k) { return k === 'email' && OT_BOUNCE[r[0]]; }), rest = keys.filter(function (k) { return firstK.indexOf(k) < 0; });
     var fields = firstK.concat(rest).map(function (k) {
-      var c = COLS[k], hint = k === 'email' && OT_BOUNCE[r[0]] ? 'Emails to this address bounce. Check it with ' + esc(mm.first) + '. <a href="#" data-act="toast:' + esc(worksToast(mm)) + '">Mark email as working</a>' : null;
+      var c = COLS[k], hint = k === 'email' && OT_BOUNCE[r[0]] ? 'Bounced Mar 13. <a href="#" data-act="toast:' + esc(worksToast(mm)) + '">Mark email as working</a>' : null;
       if (c.ed === 'text') return U.field({ label: c.t, hint: hint, input: '<div class="inp"><input type="text" value="' + esc(val(r, k)) + '" placeholder="Add" aria-label="' + esc(c.t) + '"></div>' });
       if (c.ed === 'names') { var es = {}; for (var x in st) es[x] = st[x]; es.edit = true; return U.field({ label: c.t, input: namesCell({ size: 'tablet' }, es, r, k, []).replace(/^<td[^>]*>|<\/td>$/g, '') }); }
       var cur = st['ev_' + k] || val(r, k), open = st.eo === k;
@@ -618,7 +710,7 @@
     return { nav: 'members', back: 'Membership', width: 'form', body: head(ctx, 'Edit ' + U.name(mm)) + '<div class="form">' + fields + '</div>', actionBar: U.btn('Save changes', { v: 'primary', size: 'bar', cls: 'grow', act: 'rsx:members:overlay::Saved.' }) + U.btn('Cancel', { v: 'invisible', size: 'bar', act: 'rs:members:overlay:' }), toast: null };
   }
 
-  // What PNMs see (Kingsley, 2026-12-09; "Manage families"): two switches, both off to start, each saving as it's flipped.
+  // PNM visibility (Kingsley, 2026-12-09; "Manage families"): two switches, both off to start, each saving as it's flipped.
   // st.pnmFam, st.pnmLines: shown to PNMs.
   function pnmDialog(ctx, st) {
     var row = function (key, name, line, on, toastOn, toastOff) {
@@ -626,11 +718,11 @@
         '<span class="sw' + (on ? ' on' : '') + '" role="switch" tabindex="0" aria-checked="' + on + '" aria-label="' + esc(name) + '" data-act="rsm:members:' + key + '=' + (on ? '' : '1') + '|toast=' + (on ? toastOff : toastOn) + '"></span></div>';
     };
     // st.pnmNone: HQ can't tell which status is for PNMs
-    var body = (st.pnmNone ? '<div style="margin-bottom:16px">' + U.flash('attention', 'HQ can’t tell which status is for PNMs, so everyone sees these. In Settings, under Account types, name it Potential New Member or put it first in the graduation order.') + '</div>' : '<p class="muted" style="margin-bottom:16px">PNMs don’t see these until you turn them on. Everyone else always does. PNMs are members whose status is Potential New Member.</p>') +
+    var body = (st.pnmNone ? '<div style="margin-bottom:16px">' + U.flash('attention', 'The app can’t tell which status is for PNMs, so everyone sees these. In Settings, under Account types, name it Potential New Member.') + '</div>' : '<p class="muted" style="margin-bottom:16px">Hidden from PNMs until turned on. Everyone else always sees them. PNMs are members whose status is Potential New Member.</p>') +
       U.box({ body: row('pnmFam', 'Families', 'Family names on profiles, in Members and in Search.', !!st.pnmFam, 'PNMs now see families.', 'Families are hidden from PNMs.') +
         row('pnmLines', 'Lines, bigs and littles', 'The family tree, and every big and little on profiles, in Members and in Search.', !!st.pnmLines, 'PNMs now see lines, bigs and littles.', 'Lines, bigs and littles are hidden from PNMs.') });
     var close = function (size) { return U.btn('Close', { size: size, act: 'close-overlay', attrs: { 'data-autofocus': '' } }); };
-    return modal(ctx, { title: 'What PNMs see', body: body, foot: isD(ctx) ? close('md') : close('lg') });
+    return modal(ctx, { title: 'PNM visibility', body: body, foot: isD(ctx) ? close('md') : close('lg') });
   }
 
   // Edit… (bulk): "Field", a select of the editable columns, then the value control for that field, then what changes.
@@ -643,11 +735,11 @@
     var control;
     if (c.ed === 'text') control = '<div class="inp is-focus"><input type="text" value="' + esc(v) + '" aria-label="' + esc(c.t) + '"></div>';
     else control = miniSelect({ aria: c.t, value: v, isOpen: !!st.bvo, open: 'rsm:members:bvo=' + (st.bvo ? '' : 'true') + '|bfo=', icon: c.ed === 'combo' ? 'search' : null, items: c.opts.map(function (o) { return [o, 'rsm:members:bv=' + o + '|bvFor=' + f + '|bvo=', o === v]; }) });
-    // Who changes, as Graduate members shows it: each person's value now, then the new one; those who already have it in a box after.
-    var now = function (id) { var r0 = OT.filter(function (x) { return x[0] === id; })[0]; return r0 ? String(val(otRow(r0, st), f) || '') : ''; };
+    // Who changes: each person's value now, then the new one; those who already have it in a box after.
+    var now = function (id) { var r0 = OT.filter(function (x) { return x[0] === id; })[0]; return r0 ? String(val(r0, f) || '') : ''; };
     var same = ids.filter(function (id) { return now(id) === v; }), change = ids.filter(function (id) { return now(id) !== v; }), nCh = n - same.length, shown = change.slice(0, 10);
-    var who = nCh ? U.box({ title: 'Who changes', counter: nCh, body: shown.map(function (id) { return U.row({ lead: U.av(M(id), 32), title: esc(nm(id)), meta: esc((now(id) || 'Empty') + ', then ' + v) }); }).join('') +
-      (nCh > shown.length ? '<a href="#" class="row row-link" data-act="toast:Showing all ' + nCh + '."><div class="row-main" style="color:var(--link)">Show ' + (nCh - shown.length) + ' more</div></a>' : '') }) : '';
+    var who = nCh ? U.box({ title: 'Affected members', counter: nCh, body: shown.map(function (id) { return U.row({ lead: U.av(M(id), 32), title: esc(nm(id)), meta: esc((now(id) || 'Empty') + ', then ' + v) }); }).join('') +
+      (nCh > shown.length ? '<a href="#" class="row row-link" data-act="toast:Showing all ' + nCh + '."><div class="row-main" style="color:var(--link)">Show more</div></a>' : '') }) : '';
     if (same.length) who += (who ? '<div style="height:16px"></div>' : '') + U.box({ title: same.length === 1 ? '1 person doesn’t change' : same.length + ' people don’t change', body: same.map(function (id) { return U.row({ lead: U.av(M(id), 32), title: esc(nm(id)), meta: 'Already ' + esc(v) }); }).join('') });
     var mem = nCh === 1 ? ' member' : ' members';
     return modal(ctx, { title: 'Edit ' + n + (n === 1 ? ' member' : ' members'), cls: 'wide tall', body: U.field({ label: 'Field', input: fieldSel }) + U.field({ label: c.t, input: control }) + '<div style="margin-top:16px">' + who + '</div>', foot: foot(ctx, greenBtn('Edit ' + nCh + mem, 'rsx:members:overlay,sel,selAll,bf,bv:,,false,,:Updated ' + nCh + mem + '.', { disabled: !nCh })) });
@@ -666,10 +758,10 @@
     var list = pool.filter(function (x) { return show === 'all' || (show === 'open' ? x.st !== 'accepted' : x.st === show); });
     if (show === 'notsent') list = NOT_SENT;
     // st.going: due and not gone yet (DESIGN.md › Invitations tab › Going out): true | paused (Gmail takes no more) | stopped (HQ can't send) | before (their day hasn't come). st.goOne: one left
-    if (st.going) list = [['lp', 'liam.patel@example.edu'], ['lr', 'lucia.romero@example.edu'], ['kt', 'kai.tanaka@example.edu']].map(function (g) { return { id: g[0], email: g[1], st: 'going', when: st.going === 'before' ? 'Goes out Jan 1' : 'Due Jan 1 · goes out by itself', sent: st.going === 'before' ? 'Goes out Jan 1' : 'Due Jan 1', exp: '—' }; }).slice(0, st.goOne ? 1 : 3);
-    var one = st.goOne, NO_NEED = 'You don’t need to do anything, or resend ' + (one ? 'it.' : 'any.');
-    var goFlash = !st.going || st.going === 'before' ? '' : '<div style="height:16px"></div>' + (st.going === 'stopped' ? U.flash('attention', one ? '1 invitation hasn’t gone out yet.' : '412 invitations haven’t gone out yet.', 'HQ can’t send email right now. ' + (one ? 'The invitation goes out by itself once an admin fixes it. You don’t need to resend it.' : 'They go out by themselves once an admin fixes it. You don’t need to resend any.'))
-      : U.flash('info', one ? '1 invitation is still going out.' : '412 invitations are still going out.', (st.going === 'paused' ? 'Gmail isn’t taking more email from HQ for now. HQ sends the ' + (one ? 'invitation' : 'rest') + ' by itself, within a day or so. ' : one ? 'HQ sends it by itself. ' : 'HQ sends them by itself, a few at a time. ') + NO_NEED));
+    if (st.going) list = [['lp', 'liam.patel@example.edu'], ['lr', 'lucia.romero@example.edu'], ['kt', 'kai.tanaka@example.edu']].map(function (g) { return { id: g[0], email: g[1], st: 'going', when: st.going === 'before' ? 'Goes out Jan 1' : 'Due Jan 1 · sent automatically', sent: st.going === 'before' ? 'Goes out Jan 1' : 'Due Jan 1', exp: '—' }; }).slice(0, st.goOne ? 1 : 3);
+    var one = st.goOne, NO_NEED = 'No action needed.';
+    var goFlash = !st.going || st.going === 'before' ? '' : '<div style="height:16px"></div>' + (st.going === 'stopped' ? U.flash('attention', one ? '1 invitation hasn’t gone out yet.' : '412 invitations haven’t gone out yet.', 'Email isn’t working. An admin needs to fix it. ' + (one ? 'It’s sent once it’s fixed.' : 'They’re sent once it’s fixed.'))
+      : U.flash('info', one ? '1 invitation is still going out.' : '412 invitations are still going out.', (st.going === 'paused' ? 'Gmail’s sending limit is reached. ' + (one ? 'The invitation is' : 'The rest are') + ' sent within a day or so. ' : one ? 'Not sent yet. It’s sent automatically. ' : 'Sent a few at a time. ') + NO_NEED));
     if (st.emptyShow) list = [];
     // The visible button is each state's quickest fix; the "…" holds the rest, for every invitation not accepted yet.
     var button = function (x) {
@@ -692,27 +784,30 @@
     else if (d) { // the table
       body = '<div class="tbl-wrap' + (st.overlay === 'waitmenu' ? ' rs-menu-open' : '') + '"><table class="tbl"><thead><tr><th>Name</th><th>Email</th><th>Invitation</th><th>Sent</th><th>Expires</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>' + list.map(function (x, i) {
         var l = INV_LBL[x.st];
-        var email = x.email ? (x.st === 'bounce' ? esc(x.email) + '<div class="t-small danger-text">' + x.when + '</div>' : esc(x.email) + (x.st === 'notsent' ? '<div class="t-small muted">' + x.when + '</div>' : '')) : '<span class="muted">No email</span>';
+        var email = x.email ? (x.st === 'bounce' ? esc(x.email) + '<div class="t-small danger-text">' + x.when + '</div>' : esc(x.email) + (x.st === 'notsent' ? '<div class="t-small muted">' + x.when + '</div>' : '')) : '<span class="muted">—</span>'; // the label says No email
         var nameH = x.st === 'accepted' ? '<a href="#" class="strong mb-name" data-go="profile:' + x.id + '">' + esc(nm(x.id)) + '</a>' : '<span class="strong">' + esc(nm(x.id)) + '</span>';
-        return '<tr><td class="nw">' + nameH + '</td><td>' + email + '</td><td>' + U.lbl(l[0], l[1]) + '</td><td class="nw tnum">' + (x.st === 'none' ? x.when : x.sent) + '</td><td class="nw">' + (x.st === 'expired' || x.st === 'accepted' ? x.exp.replace(/^(Expired|Accepted) /, '$1 ') : x.exp) + '</td><td class="r"><span class="mb-iacts">' + button(x) + more2(x, i, list.length) + '</span></td></tr>';
+        return '<tr><td class="nw">' + nameH + '</td><td>' + email + '</td><td>' + U.lbl(l[0], l[1]) + '</td><td class="nw tnum">' + (x.st === 'none' ? x.when : x.sent) + '</td><td class="nw">' + x.exp.replace(/^Expired /, '') + '</td><td class="r"><span class="mb-iacts">' + button(x) + more2(x, i, list.length) + '</span></td></tr>';
       }).join('') + '</tbody></table></div>';
     } else {
       body = list.map(function (x, i) {
         var l = INV_LBL[x.st], a = button(x);
         var lines = '<div class="mb-inv-top"><span class="row-title">' + esc(nm(x.id)) + '</span>' + U.lbl(l[0], l[1]) + more2(x, i, list.length) + '</div>' +
-          '<div class="row-meta">' + (x.email ? esc(x.email) : 'No email') + '</div><div class="row-meta' + (x.st === 'bounce' ? ' danger-text' : '') + '">' + x.when + '</div>' +
+          (x.email ? '<div class="row-meta">' + esc(x.email) + '</div>' : '') + '<div class="row-meta' + (x.st === 'bounce' ? ' danger-text' : '') + '">' + x.when + '</div>' +
           (a ? '<div style="margin-top:8px">' + a + '</div>' : '');
         if (x.st === 'accepted') return '<a href="#" class="row row-link" data-go="profile:' + x.id + '"><div class="row-main">' + lines + '</div>' + I('chevron-right', 16, 'chev') + '</a>';
         return '<div class="row"><div class="row-main">' + lines + '</div></div>';
       }).join('');
     }
-    var aside = '<span class="t-small muted">Show</span>' + U.input({ value: st.canceled ? SHOW[show].replace('(25)', '(24)').replace('(12)', '(11)').replace('(205)', '(204)') : st.sent && st.newPerson ? SHOW[show].replace('(25)', '(26)').replace('(12)', '(13)').replace('(205)', '(206)') : st.emptyShow ? SHOW[show].replace(/\(\d+\)/, '(0)') : st.going ? 'Going out (' + (st.goOne ? 1 : 412) + ')' : SHOW[show], select: true, cls: 'mb-show', aria: 'Show' });
-    return goFlash + '<div style="height:16px"></div>' + U.box({ cls: st.overlay === 'waitmenu' ? 'ev-ovf' : '', head: '<h2 class="t-section">Invitations</h2>', aside: aside, body: body });
+    // Show says which invitations are listed, so it's the box's title (never a row with only a filter in it, Kingsley 2026-12-09). The tab
+    // already says Invitations and how many aren't accepted, so the closed select has no count (its list has one beside each choice).
+    var head = U.input({ value: (st.going ? SHOW.going : SHOW[show]).replace(/ \(\d+\)$/, ''), select: true, cls: 'mb-show', aria: 'Show' }) +
+      (show !== 'open' && !st.going ? U.counter(SHOW[show].replace(/^.*\((\d+)\)$/, '$1')) : ''); // the tab counts only the first choice
+    return goFlash + U.box({ cls: st.overlay === 'waitmenu' ? 'ev-ovf' : '', head: head, headCls: 'flt-h', label: 'Invitations', body: body });
   }
 
   function removed(ctx, st) {
     var d = isD(ctx);
-    if (st.empty || !REMOVED.length) return '<div style="height:16px"></div>' + U.box({ head: '<h2 class="t-section">0 removed</h2>', body: U.emptyRow('No one has been removed.') });
+    if (st.empty || !REMOVED.length) return '<div style="height:16px"></div>' + U.box({ body: U.emptyRow('No removed members.') });
     var who = M, any = !!st.who && st.overlay === 'delmenu';
     var more3 = function (id) { // someone removed can still have their account deleted
       var open = any && st.who === id;
@@ -732,7 +827,7 @@
         return '<div class="row">' + U.av(m, 40) + '<div class="row-main"><div class="row-title">' + esc(U.name(m)) + '</div><div class="row-meta">' + r[1] + '</div>' + '<div style="margin-top:8px">' + U.btn('Restore…', { icon: 'undo-2', size: 'sm', act: 'rs:members:overlay:restore' }) + '</div>' + '</div>' + '<div style="flex:none">' + more3(r[0]) + '</div></div>';
       }).join('');
     }
-    return '<div style="height:16px"></div>' + U.box({ cls: any ? 'ev-ovf' : '', head: '<h2 class="t-section">' + list.length + ' removed</h2>', body: body });
+    return '<div style="height:16px"></div>' + U.box({ cls: any ? 'ev-ovf' : '', body: body });
   }
 
   /* ---------- The page's overlays ---------- */
@@ -745,7 +840,7 @@
     var ov = st.overlay, d = isD(ctx);
     if (!ov) return '';
     var whoI = st.who || { fix: 'zm', add: 'bc' }[ov] || 'lp', inv0 = INVITES.filter(function (x) { return x.id === whoI; })[0] || {}; // the invitation a dialog is about
-    if (ov === 'importmenu') return isP(ctx) ? SCR.sheet(ctx, { title: 'Membership', body: '<div class="more-list">' + IMPORT_ITEMS.map(function (x) { return '<a href="#" class="menu-item" data-go="' + x[2] + '">' + I(x[1], 16) + '<span>' + esc(x[0]) + '</span></a>'; }).join('') + '<a href="#" class="menu-item" data-act="rs:members:overlay:pnm">' + I('eye', 16) + '<span>What PNMs see</span></a></div>' }) : '';
+    if (ov === 'importmenu') return isP(ctx) ? SCR.sheet(ctx, { title: 'Membership', body: '<div class="more-list">' + IMPORT_ITEMS.map(function (x) { return '<a href="#" class="menu-item" data-go="' + x[2] + '">' + I(x[1], 16) + '<span>' + esc(x[0]) + '</span></a>'; }).join('') + '<a href="#" class="menu-item" data-act="rs:members:overlay:pnm">' + I('eye', 16) + '<span>PNM visibility</span></a></div>' }) : '';
     if (ov === 'invite' || ov === 'invite-member' || ov === 'invite-waiting') {
       var err = ov === 'invite-member' ? 'This email belongs to Jordan Lee. <a href="#" data-go="profile:jl">View profile</a>' : ov === 'invite-waiting' ? 'This email already has an invitation. Resend it from <a href="#" data-act="rs:members:tab:invitations">the invitation list</a>.' : null;
       // st.newPerson: someone not on the roster yet (Olivia Wong); otherwise Liam Patel, as before
@@ -761,32 +856,6 @@
     }
     if (ov === 'rowmenu') return menuPop(ctx, rowMenu(ctx, 'jl', true), menuPos(ctx, 'row'));
     if (ov === 'cancelinv') return modal(ctx, { title: 'Cancel ' + nm(whoI) + '’s invitation?', body: '<p>' + (inv0.st === 'none' ? 'HQ deletes the record made for them, with anything imported.' : 'Their link stops working, and HQ deletes the member record made for them.') + ' You can invite them again later.</p>', foot: foot(ctx, dangerBtn('Cancel invitation', 'rsx:members:overlay,canceled:,true:Invitation cancelled.'), 'Keep invitation') });
-    if (/^graduate/.test(ov)) {
-      // The selected rows (st.sel), each with its status; st.show 'mixed': 12 PNMs, 3 Actives, an Alumni and an Associate.
-      var picked = ov === 'graduate-none' ? ['bc', 'ah'] : st.gradMixed ? ['lp', 'zm', 'rc', 'ed', 'kt', 'lr', 'im', 'vr', 'f05', 'qp0', 'qp1', 'qp2', 'df', 'jl', 'mc', 'bc', 'ah'] : otSel(st).length ? otSel(st) : ['df', 'jl', 'mc', 'bc'];
-      var byName = function (a, b) { return nm(a[0]) < nm(b[0]) ? -1 : 1; };
-      var list = picked.map(function (id) { var r = OT.filter(function (x) { return x[0] === id; })[0], k = r ? r[1] : M(id).type; return [id, k === 'Alum' ? 'Alumni' : k]; }).sort(byName);
-      var next = function (w) { return ORDER[ORDER.indexOf(w[1]) + 1]; };
-      var moves = list.filter(function (w) { return ORDER.indexOf(w[1]) >= 0 && next(w); }), stays = list.filter(function (w) { return moves.indexOf(w) < 0; }), n = moves.length;
-      var PL = { 'Potential New Member': 'Potential New Members', Active: 'Actives' };
-      var boxes = ORDER.map(function (t) {
-        var g = moves.filter(function (w) { return w[1] === t; }); if (!g.length) return '';
-        return U.box({ title: g.length === 1 ? '1 ' + t + ' becomes ' + next(g[0]) : g.length + ' ' + PL[t] + ' become ' + next(g[0]), body: g.slice(0, st.gradAll ? 99 : 5).map(function (w) { return U.row({ lead: U.av(M(w[0]), 32), title: esc(nm(w[0])) }); }).join('') +
-          (g.length > 5 && !st.gradAll ? '<a href="#" class="row row-link" data-act="rs:members:gradAll:1"><div class="row-main" style="color:var(--link)">Show ' + (g.length - 5) + ' more</div></a>' : '') });
-      }).filter(Boolean);
-      if (stays.length) boxes.push(U.box({ title: stays.length === 1 ? '1 person doesn’t change' : stays.length + ' people don’t change', body: stays.slice(0, 5).map(function (w) {
-        return U.row({ lead: U.av(M(w[0]), 32), title: esc(nm(w[0])), meta: w[1] + (ORDER.indexOf(w[1]) < 0 ? ', not in the graduation order' : ', the last status in the order') });
-      }).join('') + (stays.length > 5 ? '<a href="#" class="row row-link"><div class="row-main" style="color:var(--link)">Show ' + (stays.length - 5) + ' more</div></a>' : '') }));
-      var keep = moves.filter(function (w) { return M(w[0]).pos; }).map(function (w) { return M(w[0]).first; });
-      var gbody = (ov === 'graduate-failed' ? U.flash('danger', 'Nobody’s status changed. Try again.') + '<div style="height:16px"></div>' : '') +
-        U.field({ label: 'Term', hint: 'Each person moves to the next status in the graduation order for this term. Earlier terms don’t change.', inp: { value: 'Spring 2027', select: true } }) +
-        (ov === 'graduate-noorder' ? '<div style="margin-top:16px">' + U.flash('attention', 'HQ doesn’t know which status comes next. Set the graduation order in <a href="#" class="link" data-go="ch-types">Account types</a> first.') + '</div>'
-          : boxes.map(function (b) { return '<div style="margin-top:16px">' + b + '</div>'; }).join('') +
-            (n ? '<p class="t-small muted" style="margin:16px 0 0">Their requirements and dues for Spring 2027 change to match their new status.' + (keep.length ? ' ' + (keep.length === 1 ? keep[0] : keep.slice(0, -1).join(', ') + ' and ' + keep[keep.length - 1]) + (keep.length === 1 ? ' keeps their position.' : ' keep their positions.') : '') + '</p>' : ''));
-      if (ov === 'graduate-noorder') n = 0;
-      var none = !n;
-      return modal(ctx, { title: 'Graduate ' + list.length + (list.length === 1 ? ' member' : ' members'), cls: 'wide tall', body: gbody, foot: foot(ctx, greenBtn('Graduate ' + n + (n === 1 ? ' member' : ' members'), 'rsx:members:overlay,sel:,:Graduated ' + n + (n === 1 ? ' member.' : ' members.'), { disabled: none })) });
-    }
     // Omar's status was deleted while they were away: restore-status asks for one; restore-noperm is for an officer who can't give one
     if (ov === 'restore-status') return modal(ctx, { title: 'Restore Omar Haddad?', body: '<p>They can sign in again. Their old positions, sign-ups, tasks and shared Google calendars don’t come back.</p><div style="margin-top:16px">' + U.field({ label: 'Status', hint: 'Theirs, Honorary, was deleted.', inp: { value: '', ph: 'Choose a status', select: true, state: st.err ? 'error' : '' }, err: st.err ? 'Choose a status.' : null }) + '</div>', foot: foot(ctx, greenBtn('Restore', 'rsm:members:err=true')) });
     if (ov === 'restore-noperm') { var clo = U.btn('Close', { size: isD(ctx) ? 'md' : 'lg', act: 'close-overlay', attrs: { 'data-autofocus': '' } }); return modal(ctx, { title: 'Omar Haddad can’t be restored yet', body: '<p>Their status, Honorary, was deleted, and you can’t give them another. Ask an admin to restore them.</p>', foot: clo }); }
@@ -803,7 +872,7 @@
   }
   // Only while their email bounces: no dialog, since the next bounce brings the mark back (DESIGN.md › The officer table)
   function WORKS(mm) { return { t: 'Mark email as working', icon: 'mail-check', note: 'Bounced Mar 13', act: 'rsx:profile:overlay::' + worksToast(mm) }; }
-  function worksToast(mm) { return 'HQ emails ' + mm.first + ' again. If one bounces, the mark comes back.'; }
+  function worksToast(mm) { return 'Email marked as working.'; }
   function rowMenu(ctx, id, withProfile, o) {
     o = o || {};
     var items = [];
@@ -884,6 +953,7 @@
     // Added 2026-12-06: APO's member number, and the term the member graduates in.
     { key: 'natid', name: 'National ID', kind: 'Short text', see: 'officers', who: 'chapter', edit: 'both', builtin: true },
     { key: 'grad', name: 'Graduation class', kind: 'Choice from a list', see: 'every', who: 'member', edit: 'both', builtin: true },
+    { key: 'reg', name: 'Registered', kind: 'Date', see: 'officers', who: 'chapter', edit: 'nobody', builtin: true },
     { key: 'major', name: 'Major', kind: 'Short text', see: 'every', who: 'member', edit: 'both', req: true },
     { key: 'cls', name: 'PNM class', kind: 'Choice from a list', see: 'every', who: 'chapter', edit: 'officers' },
     { key: 'hometown', name: 'Hometown', kind: 'Short text', see: 'every', who: 'member', edit: 'both' }
@@ -939,7 +1009,7 @@
     var edit = own || officer || msg ? '<div class="mb-edit' + (st.removed ? ' mb-edit-gone' : '') + '">' + (st.removed ? '' : msg + (!own && !officer ? '' : U.btn('Edit profile', { icon: 'pencil', go: own ? 'profile-edit' : 'mprofile-edit', size: d ? 'md' : 'lg', cls: 'grow' }))) + (canMore ? '<span class="sel-anchor mb-anchor">' + U.btn('', { icon: 'ellipsis', aria: 'More for ' + U.name(mm), size: d ? 'md' : 'lg', cls: 'sq', act: 'rs:profile:overlay:' + (menuOpen ? '' : 'menu') }) +
       (menuOpen ? menuPop(ctx, rowMenu(ctx, mm.id, false, { bounce: st.overlay === 'menu-bounce', google: st.overlay === 'menu-google', admin: st.overlay === 'menu-admin', removed: st.removed }), 'right:0;top:calc(100% + 4px)') : '') + '</span>' : '') + '</div>' : '';
     var icoBtn = function (aria) { return U.btn('', { v: 'icon', icon: 'copy', aria: aria, act: 'toast:Copied.', size: d ? 'md' : 'lg' }); };
-    // st.asPnm: the profile as a PNM sees it (Membership › What PNMs see, Kingsley 2026-12-09). With lines hidden, no family tree
+    // st.asPnm: the profile as a PNM sees it (Membership › PNM visibility, Kingsley 2026-12-09). With lines hidden, no family tree
     // fact (bigs, littles, line); with families hidden too, no family name. Nothing says anything is hidden.
     var pLines = !st.asPnm || !!st.pnmLines, pFam = !st.asPnm || !!st.pnmFam, FTm = window.FAMTREE;
     var famFact = !FTm ? '' : pLines ? FTm.profileFact(ctx, mm) : pFam && FTm.famOf(mm.id) !== 'No family' ? U.fact('network', esc(FTm.famOf(mm.id)) + ' family') : '';
@@ -996,14 +1066,14 @@
     return { nav: 'members', back: 'Membership', width: 'form', body: inner };
   }
 
-  function whatChanges(rows) { return U.box({ title: 'What changes', body: rows }); }
+  function whatChanges(rows) { return U.box({ title: 'Changes', body: rows }); }
   function profileOverlay(ctx, st, mm) {
     var ov = st.overlay, name = U.name(mm), d = isD(ctx);
     if (!ov) return '';
     if (ov === 'menu' || ov === 'menu-google' || ov === 'menu-admin') return ''; // drawn under its button (S.memberProfile)
     if (ov === 'remove' || ov === 'remove-none' || ov === 'remove-nomoney' || ov === 'remove-cal') {
       var rows = ov === 'remove-none' ? U.emptyRow('No positions, upcoming sign-ups or open tasks.') :
-        U.fact('briefcase', 'Leaves 1 position', 'Historian, Spring 2027') + U.fact('map-pin', 'Comes off 3 upcoming sign-ups', 'Beach cleanup at Mission Bay, Thu, Mar 18, and 2 more') + U.fact('list-checks', '2 open tasks no longer apply', 'Spring transcript, Read the chapter bylaws') + (ov === 'remove-nomoney' ? '' : U.fact('wallet', 'Still owes $123.00', 'Leaves Who owes what. It comes back if they’re restored.') + (ov !== 'remove-cal' ? '' : U.fact('calendar-x', 'Loses the Google calendars shared with them', 'If they’re restored, someone has to share them again.') + U.fact('calendar', 'An email of theirs keeps its Google calendars', 'It’s also where replies to HQ’s emails go. If that should change, change it in Settings, under General, before you remove them.')));
+        U.fact('briefcase', 'Leaves 1 position', 'Historian, Spring 2027') + U.fact('map-pin', 'Comes off 3 upcoming sign-ups', 'Beach cleanup at Mission Bay, Thu, Mar 18, and 2 more') + U.fact('list-checks', '2 open tasks no longer apply', 'Spring transcript, Read the chapter bylaws') + (ov === 'remove-nomoney' ? '' : U.fact('wallet', 'Still owes $123.00', 'Leaves Balances. It comes back if they’re restored.') + (ov !== 'remove-cal' ? '' : U.fact('calendar-x', 'Loses the Google calendars shared with them', 'If they’re restored, someone has to share them again.') + U.fact('calendar', 'An email of theirs keeps its Google calendars', 'It’s also where replies to HQ’s emails go. If that should change, change it in Settings, under General, before you remove them.')));
       return modal(ctx, { title: 'Remove ' + name + ' from the chapter?', body: '<p>They’re signed out and can’t sign in. Their history and their place in the family tree stay, and you can restore them later.</p><div style="margin-top:16px">' + whatChanges(rows) + '</div>' + (ov === 'remove-nomoney' ? '<p class="t-small muted" style="margin-top:8px">You can’t see what they owe. Check with the Treasurer first.</p>' : ''),
         foot: foot(ctx, dangerBtn('Remove from chapter', 'rsx:profile:removed:true:Removed. Jordan Lee can’t sign in.')) });
     }
@@ -1012,14 +1082,14 @@
         (st.blog ? U.fact('newspaper', 'Blog posts and comments stay', 'Shown as Former member. 2 drafts are deleted.') : ''); // st.blog: they posted or commented
       var typed = !!st.typed;
       var confirmF = '<div class="field" style="margin-top:16px"><div class="f-label"><span>Type <b>' + esc(name) + '</b> to confirm</span></div><div data-act="rs:profile:typed:true">' + U.input({ value: typed ? name : '', state: 'focus' }) + '</div></div>';
-      return modal(ctx, { title: 'Delete ' + name + '’s account?', body: '<p>This can’t be undone. HQ deletes their personal details and keeps their name only in the chapter’s own records.</p><div style="margin-top:16px">' + whatChanges(drows) + '</div>' + confirmF,
+      return modal(ctx, { title: 'Delete ' + name + '’s account?', body: '<p>This can’t be undone. The app deletes their personal details and keeps their name only in the chapter’s own records.</p><div style="margin-top:16px">' + whatChanges(drows) + '</div>' + confirmF,
         foot: foot(ctx, dangerBtn('Delete account', 'rsx:members:tab:removed:Account deleted.', { disabled: !typed })) });
     }
     // st.mail, on any of the resets: 'stopped' (HQ can't send email) | 'paused' (Gmail takes no more for now). The reset still works.
     var ANYWAY = ' If someone else may be using the account, reset it anyway: it signs them out at once.';
-    var noMail = st.mail === 'stopped' ? '<div style="margin-top:16px">' + U.flash('attention', 'HQ can’t send email right now.', mm.first + ' can’t sign in until it’s working again. If no link comes then, Forgot password sends one.' + ANYWAY) + '</div>'
-      : st.mail === 'paused' ? '<div style="margin-top:16px">' + U.flash('attention', 'Gmail isn’t taking more email from HQ for now.', 'The link may not get through, and ' + mm.first + ' can’t sign in until one does. If none comes, Forgot password sends another.' + ANYWAY) + '</div>' : '';
-    var after = st.mail === 'stopped' ? name + ' can’t sign in until HQ can send email again.' : st.mail === 'paused' ? 'HQ will try to send ' + name + ' a link.' : name + ' was emailed a link.';
+    var noMail = st.mail === 'stopped' ? '<div style="margin-top:16px">' + U.flash('attention', 'The app can’t send email right now.', mm.first + ' can’t sign in until it’s working again. If no link comes then, Forgot password sends one.' + ANYWAY) + '</div>'
+      : st.mail === 'paused' ? '<div style="margin-top:16px">' + U.flash('attention', 'Gmail’s sending limit is reached.', 'The link may not get through, and ' + mm.first + ' can’t sign in until one does. If none comes, Forgot password sends another.' + ANYWAY) + '</div>' : '';
+    var after = st.mail === 'stopped' ? name + ' can’t sign in until the app can send email again.' : st.mail === 'paused' ? 'The app will try to send ' + name + ' a link.' : name + ' was emailed a link.';
     // They sign in with Google only: a reset disconnects it and emails a link to set a password.
     if (ov === 'reset-google') return modal(ctx, { title: 'Reset how ' + name + ' signs in?', body: '<p>They’re signed out on every device and Google sign-in is disconnected. HQ emails them a link to set a password. They can connect Google again afterwards, in Settings.</p>' + noMail,
       foot: foot(ctx, dangerBtn('Reset sign-in', 'rsx:profile:overlay::Sign-in reset. ' + after)) });
@@ -1040,7 +1110,7 @@
       var fn = mm.first, links = function (a, b) { return '<div class="mb-links">' + a + b + '</div>'; };
       var eb = '<p>' + fn + ' signs in with this address, and members see it as ' + fn + '’s contact email. It changes once ' + fn + ' opens the link we send to the new address.</p>';
       if (ov === 'email-google') eb += '<div style="margin-top:16px">' + U.flash('attention', fn + ' signs in with Google. When ' + fn + ' opens the link, HQ disconnects Google sign-in first, because a connected Google account must use the HQ email.', fn + ' can connect a Google account with the new address afterwards.') + '</div>';
-      if (ov === 'email-bounce') eb += '<div style="margin-top:16px">' + U.flash('attention', 'Emails to ' + esc(mm.email) + ' have bounced since Mar 13.', 'If ' + fn + ' says the address works, there’s no need to change it.', { extra: '<div style="margin-top:8px">' + U.btn('Mark email as working', { size: 'sm', act: 'rsx:profile:overlay::' + worksToast(mm) }) + '</div>' }) + '</div>';
+      if (ov === 'email-bounce') eb += '<div style="margin-top:16px">' + U.flash('attention', 'This address bounced Mar 13.', '', { extra: '<div style="margin-top:8px">' + U.btn('Mark email as working', { size: 'sm', act: 'rsx:profile:overlay::' + worksToast(mm) }) + '</div>' }) + '</div>';
       if (ov === 'email-apart') eb += '<div style="margin-top:16px">' + U.flash('attention', fn + ' signs in with ' + esc(mm.email) + ', but ' + fn + '’s profile shows jlee@gmail.com.', 'To keep the sign-in email, use it on the profile too. It needs no link.', { extra: '<div style="margin-top:8px">' + U.btn('Use the sign-in email', { size: 'sm', act: 'rsx:profile:overlay::Saved.' }) + '</div>' }) + '</div>';
       if (ov === 'email-pending') eb += '<div style="margin-top:16px">' + U.flash('info', 'Waiting for ' + fn + ' to confirm jordan.lee@gmail.com.', 'We sent the link Mar 15.', { extra: links('<a href="#" data-act="rsx:profile:overlay::Link sent.">Send it again</a>', '<a href="#" data-act="rsx:profile:overlay,emailPending:,false:Change cancelled.">Cancel the change</a>') }) + '</div>';
       var ev = ov === 'email-err' ? 'maya.chen@example.edu' : ov === 'email-pending' || ov === 'email-apart' ? '' : 'jordan.lee@gmail.com';
@@ -1089,7 +1159,7 @@
     var emailHint = own ? 'You also sign in with this. Change it in Settings, under Account.' : mm.first + ' also signs in with this. <a href="#" data-act="rsx:profile:overlay,id:email,jl:">Change sign-in email</a>';
     var form = '<div class="field"><div class="f-label">Profile photo<span class="opt">Optional</span></div>' + photo + '</div>' +
       '<div class="form-section"><h2 class="t-section">Name</h2>' + U.field({ id: st.errs ? 'pe-first' : null, label: 'First name', inp: { value: st.errs ? '' : full, state: st.errs ? 'error' : '' }, err: st.errs ? 'Enter a first name.' : null }).slice(0, -6) + onlyLine + '</div>' + U.field({ label: 'Middle name', opt: true, inp: {} }).slice(0, -6) + onlyLine + '</div>' + U.field({ id: st.errs ? 'pe-last' : null, label: 'Last name', inp: { value: st.errs ? '' : mm.last, state: st.errs ? 'error' : '' }, err: st.errs ? 'Enter a last name.' : null }) +
-        withUnder(U.field({ label: 'Preferred first name', opt: true, hint: 'Shown everywhere in HQ.', inp: { value: mm.first } }), 'name') +
+        withUnder(U.field({ label: 'Preferred first name', opt: true, hint: 'Shown everywhere in APO App.', inp: { value: mm.first } }), 'name') +
         withUnder(U.field({ label: 'Pronouns', opt: true, inp: { value: mm.pronouns ? mm.pronouns.charAt(0).toUpperCase() + mm.pronouns.slice(1) : '', ph: 'Choose your pronouns', select: true } }), 'pronouns') + '</div>' +
       '<div class="form-section"><h2 class="t-section">Contact</h2>' + withUnder(U.field({ id: st.errs ? 'pe-phone' : null, label: 'Phone', inp: { value: st.errs ? '619 555 013' : mm.phone, state: st.errs ? 'error' : '' }, err: st.errs ? 'Enter a phone number with 10 digits, like 619 555 0134.' : null }), 'phone') +
         withUnder(U.field({ label: 'Email', hint: emailHint, inp: { value: mm.email, state: 'disabled' } }), 'email') +
@@ -1126,7 +1196,7 @@
     o = o || {};
     if (!isP(ctx)) {
       var sub = SCR.setSub(ctx, group);
-      return { nav: 'chapter', body: '<h1 class="t-page set-h1">Settings</h1><div class="set-cols">' + sub + '<div class="set-main"><h2 class="t-section set-h2">' + esc(title) + '</h2>' + inner + (isD(ctx) ? o.deskFoot || '' : '') + '</div></div>', actionBar: isD(ctx) ? null : o.bar, overlay: o.overlay, toast: o.toast };
+      return { nav: 'chapter', body: '<h1 class="t-page set-h1">Settings</h1><div class="set-cols">' + sub + '<div class="set-main">' + SCR.setHead(title, o.act) + inner + (isD(ctx) ? o.deskFoot || '' : '') + '</div></div>', actionBar: isD(ctx) ? null : o.bar, overlay: o.overlay, toast: o.toast };
     }
     return { nav: 'chapter', back: o.back || 'Settings', width: 'form', body: '<h1 class="t-page set-h1">' + esc(title) + '</h1>' + inner, actionBar: o.bar, overlay: o.overlay, toast: o.toast };
   }
@@ -1136,26 +1206,10 @@
     return { bar: isD(ctx) ? null : g('bar', 'grow') + c('bar'), deskFoot: isD(ctx) ? '<div class="btn-row" style="margin-top:24px">' + g('md') + c('md') + '</div>' : '' };
   }
 
-  // Membership stages: the form section at the bottom of Chapter settings › Account types (admin.js draws the group around it).
-  // st.stageAdded (Associate added as a stage) ; st.stageMenu (Add a stage open)
-  function stagesSection(ctx, st) {
-    st = st || {};
-    var order = ['Potential New Member', 'Active', 'Alumni'].concat(st.stageAdded ? ['Associate'] : []);
-    var sz = isD(ctx) ? 'md' : 'lg';
-    var rows = order.map(function (t, i) {
-      return '<div class="row mb-stage"><span class="muted tnum mb-n">' + (i + 1) + '.</span><span class="row-title" style="flex:1">' + t + '</span>' +
-        U.btn('', { v: 'icon', icon: 'arrow-up', aria: 'Move ' + t + ' up', size: sz, disabled: i === 0 }) + U.btn('', { v: 'icon', icon: 'arrow-down', aria: 'Move ' + t + ' down', size: sz, disabled: i === order.length - 1 }) + U.btn('', { v: 'icon', icon: 'x', aria: 'Remove ' + t + ' from the graduation order', size: sz }) + '</div>';
-    }).join('');
-    var addBtn = st.stageAdded ? '' : '<div class="menu-anchor up" style="position:relative;display:inline-block;margin-top:8px">' + U.btn('Add an account type', { icon: 'plus', size: sz, act: 'rs:ch-types:stageMenu:' + (st.stageMenu ? 'false' : 'true') }) +
-      (st.stageMenu ? '<div class="popover menu open-in" role="menu">' + ['Associate', 'Half active', 'Leave of absence', 'Bad standing'].map(function (t) { return '<a href="#" class="menu-item" role="menuitem" data-act="rsm:ch-types:stageAdded=true|stageMenu=false">' + t + '</a>'; }).join('') + '</div>' : '') + '</div>';
-    // Graduation order (was "Membership stages"; Kingsley, 2026-12-08): the order "Graduate members" moves people along.
-    return '<div class="form-section"><h2 class="t-section">Graduation order</h2><p class="f-hint" style="margin-top:8px">The order Graduate members moves people along, like Potential New Member to Active to Alumni.</p>' +
-      '<div class="mb-stage-box" style="margin-top:12px">' + U.box({ title: 'Graduation order', counter: order.length, body: rows }) + '</div>' + addBtn + '<div style="margin-top:24px">' + U.btn('Save changes', { v: 'primary', size: sz, act: 'toast:Saved.' }) + '</div></div>';
-  }
-  window.MB = { stagesSection: stagesSection, saveBar: saveBar, reset2: function (ctx, mm, act) { return modal(ctx, reset2(ctx, mm, false, act)); } };
+  window.MB = { saveBar: saveBar, reset2: function (ctx, mm, act) { return modal(ctx, reset2(ctx, mm, false, act)); } };
 
   // The list row's line: the kind, who sees it, who decides that, and who edits it.
-  function fieldMeta(f) { return f.kind + ' · ' + SEE_META[f.see] + ' · ' + (f.who === 'chapter' ? 'The chapter decides' : 'Each member chooses') + ' · ' + (f.edit === 'officers' ? 'Only officers edit it' : 'The member and officers edit it'); }
+  function fieldMeta(f) { return f.kind + ' · ' + SEE_META[f.see] + ' · ' + (f.who === 'chapter' ? 'The chapter decides' : 'Each member chooses') + ' · ' + (f.edit === 'nobody' ? 'Only the APOonline import fills it' : f.edit === 'officers' ? 'Only officers edit it' : 'The member and officers edit it'); }
   // st.overlay: fieldmenu | delete ; st.loading ; st.added (a new field, T-shirt size, last) ; st.deleted (Major gone)
   S.profileFields = function (ctx, st) {
     st = st || {};
@@ -1172,15 +1226,15 @@
           : U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + f.name, size: d ? 'md' : 'lg', act: f.key === 'major' ? 'rs:profile-fields:overlay:fieldmenu' : null })) + '</div>';
     }).join('');
     var add = U.btn('Add field', { icon: 'plus', size: 'sm', act: 'rsm:profile-field:id=new|see=|seeOpen=|who=|err=|choice=' });
-    var box = st.loading ? U.box({ title: 'Profile fields', body: U.skelRows(3) }) : U.box({ title: 'Profile fields', counter: list.length, aside: d ? add : '', body: rows, cls: st.overlay === 'fieldmenu' ? 'ad-open' : '' });
-    var under = d ? '' : '<div style="margin-top:12px">' + U.btn('Add field', { icon: 'plus', size: 'lg', full: true, act: 'rsm:profile-field:id=new|see=|seeOpen=|who=|err=|choice=' }) + '</div>';
-    var lead = '<p class="t-small muted" style="margin-bottom:16px">Profiles show these in this order. The first nine are built into HQ.</p>';
+    var box = st.loading ? U.box({ label: 'Profile fields', body: U.skelRows(3) }) : U.box({ label: 'Profile fields', body: rows, cls: st.overlay === 'fieldmenu' ? 'ad-open' : '' });
+    var under = !isP(ctx) ? '' : '<div style="margin-top:12px">' + U.btn('Add field', { icon: 'plus', size: 'lg', full: true, act: 'rsm:profile-field:id=new|see=|seeOpen=|who=|err=|choice=' }) + '</div>';
+    var lead = '<p class="t-small muted" style="margin-bottom:16px">Profiles show these in this order. Built-in fields come first.</p>';
     var ov = '';
     if (st.overlay === 'delete') ov = modal(ctx, { title: 'Delete the Major field?', body: '<p>It comes off every profile, and the answers 48 members gave are deleted.</p>', foot: foot(ctx, dangerBtn('Delete field', 'rsx:profile-fields:overlay,deleted:,true:Field deleted.')) });
-    return chapterFrame(ctx, 'Profile fields', 'Profile fields', lead + box + under, { overlay: ov, toast: st.toast ? U.toast(st.toast) : null });
+    return chapterFrame(ctx, 'Profile fields', 'Profile fields', lead + box + under, { act: add, overlay: ov, toast: st.toast ? U.toast(st.toast) : null });
   };
   // A field's form. st.id: a field (major, name, phone, birthyear …; 'birth' is Birth year) | new ; st.choice (kind = Choice from a list) ; st.err
-  // st.see (every | some | officers | private, or ':n' from the select) ; st.seeOpen (the "Who can see it" list open) ; st.who (chapter | member)
+  // st.see (every | some | officers | private, or ':n' from the select) ; st.seeOpen (the "Visibility" list open) ; st.who (chapter | member)
   S.profileField = function (ctx, st) {
     st = st || {};
     var key = st.id === 'birth' ? 'birthyear' : st.id || 'major', isNew = key === 'new', f = F[key] || { key: 'new', name: '', kind: 'Short text', see: 'every', who: 'member', edit: 'both' };
@@ -1190,18 +1244,18 @@
     var nameF = U.field({ label: 'Name', hint: builtin ? 'Built into HQ, so it can’t be renamed or deleted.' : null, inp: { value: isNew ? '' : f.name, state: builtin ? 'disabled' : st.err ? 'error' : isNew ? 'focus' : '' }, err: st.err ? 'Give the field a name.' : null });
     var kindF = U.field({ label: 'Kind', inp: { value: kind, select: true, state: builtin ? 'disabled' : '' } });
     var opts = st.choice ? '<div class="field"><div class="f-label">Options</div>' + ['Biology', 'Business administration', 'Computer science', 'Nursing'].map(function (o) { return '<div class="fe-opt">' + U.input({ value: o, cls: 'grow' }) + U.btn('', { v: 'icon', icon: 'x', aria: 'Remove option ' + o, size: bsz(ctx) }) + '</div>'; }).join('') + '<a href="#" class="fe-add">Add option</a></div>' : '';
-    // Who can see it: a select (decided 2026-12-06). "Only some people…" shows the picker under it.
+    // Visibility: a select (decided 2026-12-06). "Only some people…" shows the picker under it.
     var seeRaw = st.see != null && st.see !== '' ? String(st.see) : f.see, see = seeRaw.charAt(0) === ':' ? SEE_KEYS[+seeRaw.slice(1)] : seeRaw;
-    var seeSel = U.selectBtn({ value: SEE_WORDS[see], aria: 'Who can see it', act: nameLocked ? null : 'rs:profile-field:seeOpen:' + !st.seeOpen, open: !!st.seeOpen, options: SEE_KEYS.map(function (k) { return SEE_WORDS[k]; }), cur: SEE_WORDS[see], pick: 'rsm:profile-field:seeOpen=false|see=', disabled: nameLocked });
+    var seeSel = U.selectBtn({ value: SEE_WORDS[see], aria: 'Visibility', act: nameLocked ? null : 'rs:profile-field:seeOpen:' + !st.seeOpen, open: !!st.seeOpen, options: SEE_KEYS.map(function (k) { return SEE_WORDS[k]; }), cur: SEE_WORDS[see], pick: 'rsm:profile-field:seeOpen=false|see=', disabled: nameLocked });
     var picker = see === 'some' ? '<div class="mb-some">' + U.input({ icon: 'search', ph: 'Search account types, groups and positions' }) +
       '<div class="box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: 'users' }), name: 'PNMs', meta: 'Account type · ' + U.atMembers(U.atCount('pnm')) + ' · includes ' + U.atNames(U.atInclude('pnm'), 3) }) + U.chosen({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: 'users' }), name: 'Actives', meta: 'Account type · ' + U.atMembers(U.atCount('act')), meta2: 'Included with PNMs' }) + '</div></div>' : '';
-    var seeF = '<div class="field"><div class="f-label">Who can see it</div><div class="f-hint">' + (nameLocked ? 'Every member always sees names.' : 'Officers who manage members always see every field, whatever’s chosen.') + '</div>' + seeSel + picker + '</div>';
+    var seeF = '<div class="field"><div class="f-label">Visibility</div><div class="f-hint">' + (nameLocked ? 'Every member always sees names.' : 'Officers who manage members always see every field.') + '</div>' + seeSel + picker + '</div>';
     var who = st.who || f.who;
-    var whoF = '<div class="field"><div class="f-label">Who decides</div><div class="radios' + (nameLocked ? ' mb-locked' : '') + '">' +
-      U.radio(who === 'chapter', 'The chapter', 'Everyone’s answer shows to the people chosen above. Use this for what everyone needs to reach a member, like phone and email.', nameLocked ? null : 'rs:profile-field:who:chapter') +
-      U.radio(who === 'member', 'Each member', 'What’s chosen above is where everyone starts. Each member can change who sees their own answer on Edit profile.', nameLocked ? null : 'rs:profile-field:who:member') + '</div></div>';
-    var editF = '<div class="field"><div class="f-label">Who can edit it</div><div class="radios">' + U.radio(f.edit !== 'officers', 'The member and officers') + U.radio(f.edit === 'officers', 'Only officers', 'Officers who manage members.') + '</div></div>';
-    var req = always ? '<div class="field"><label class="check-row"><span class="cb on locked" role="checkbox" aria-checked="true" aria-disabled="true">' + I('check', 16) + '</span><span><span>Ask for it during onboarding</span><div class="row-meta">HQ always asks for this.</div></span></label></div>' : '<div class="field">' + U.check(!!f.req, 'Ask for it during onboarding', 'New members fill it in before they reach HQ. Officers see who’s missing it in Reports.') + '</div>';
+    var whoF = '<div class="field"><div class="f-label">Edit rights</div><div class="radios' + (nameLocked ? ' mb-locked' : '') + '">' +
+      U.radio(who === 'chapter', 'The chapter', 'The visibility above applies to every member.', nameLocked ? null : 'rs:profile-field:who:chapter') +
+      U.radio(who === 'member', 'Each member', 'Members can change it for their own answer in Edit profile.', nameLocked ? null : 'rs:profile-field:who:member') + '</div></div>';
+    var editF = '<div class="field"><div class="f-label">Edit access</div><div class="radios">' + U.radio(f.edit !== 'officers', 'The member and officers') + U.radio(f.edit === 'officers', 'Only officers', 'Officers who manage members.') + '</div></div>';
+    var req = always ? '<div class="field"><label class="check-row"><span class="cb on locked" role="checkbox" aria-checked="true" aria-disabled="true">' + I('check', 16) + '</span><span><span>Ask for it during onboarding</span><div class="row-meta">HQ always asks for this.</div></span></label></div>' : '<div class="field">' + U.check(!!f.req, 'Ask for it during onboarding', 'Missing answers show in Reports.') + '</div>';
     var del = !builtin && !isNew ? '<div style="margin-top:24px">' + U.btn('Delete field…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:profile-fields:overlay:delete' }) + '</div>' : '';
     var sb = saveBar(ctx, isNew ? 'Add field' : 'Save field', isNew && !st.err ? 'rs:profile-field:err:true' : 'rsx:profile-fields:overlay::Saved.', 'profile-fields');
     var form = '<div class="form">' + nameF + kindF + opts + seeF + whoF + editF + req + del + '</div>';
@@ -1237,10 +1291,10 @@
   S.emailChanged = function (ctx, st) {
     st = st || {};
     var w = st.which || 'done', inner = U.mark(48);
-    if (w === 'setpw') inner += '<h1>Set a password</h1><p class="mb-auth-line">You sign in with jordan.lee@gmail.com now. Google sign-in was disconnected, so set a password to sign in with.</p>' +
+    if (w === 'setpw') inner += '<h1>Set a password</h1><p class="mb-auth-line">You now sign in with jordan.lee@gmail.com. Google sign-in was disconnected, so set a password to sign in with.</p>' +
       '<div class="mb-auth-form">' + U.field({ label: 'New password', hint: 'At least 8 characters.', inp: { value: '', state: 'focus' } }) + U.field({ label: 'Confirm new password', inp: {} }) + '</div><div class="ci-act">' + U.btn('Set password', { v: 'primary', full: true, size: 'lg', go: 'home' }) + '</div>';
     else if (w === 'expired') inner += '<h1>This link has expired</h1><p class="mb-auth-line">You still sign in with jordan.lee@example.edu. To try again, ask an officer to send a new link.</p><div class="auth-foot"><a href="#" data-go="signin">Back to sign in</a></div>';
-    else inner += '<h1>Email changed</h1><p class="mb-auth-line">You sign in with jordan.lee@gmail.com now' + (w === 'done-google' ? ', and Google sign-in is disconnected. To use Google again, connect an account that uses this address in Settings, under Account.' : '.') + '</p><div class="ci-act">' + U.btn('Continue to HQ', { v: 'primary', full: true, size: 'lg', go: 'home' }) + '</div>';
+    else inner += '<h1>Email changed</h1><p class="mb-auth-line">You now sign in with jordan.lee@gmail.com' + (w === 'done-google' ? '. Google sign-in is disconnected. To use it again, connect an account with this address in Settings › Account.' : '.') + '</p><div class="ci-act">' + U.btn('Continue to HQ', { v: 'primary', full: true, size: 'lg', go: 'home' }) + '</div>';
     return { bare: true, body: '<div class="auth">' + inner + '</div>' };
   };
 
@@ -1325,6 +1379,129 @@
     else if (e.key === 'Backspace') { e.preventDefault(); if (q) fire(f, 'rsm:members:taq=' + q.slice(0, -1) + '|tai='); else { var x = f.querySelectorAll('.ta-x'); if (x.length) x[x.length - 1].click(); } }
     else if (e.key.length === 1 && /[\w '-]/.test(e.key)) { e.preventDefault(); fire(f, 'rsm:members:taq=' + q + e.key + '|tai='); }
   });
+  /* ---------- The grid in the demo: sizing, the floating pieces, resizing, typing ---------- */
+  var gScale = function (app) { return (app.getBoundingClientRect().width / (app.offsetWidth || 1)) || 1; };
+  function sizeGrid(t) {
+    var wrap = t.parentNode, cols = [].slice.call(t.querySelectorAll('col')), room = wrap.clientWidth; if (!room) return;
+    var ws = cols.map(function (c) { return +c.getAttribute('data-w'); }), sum = ws.reduce(function (a, b) { return a + b; }, 0), left = room - sum, fixed = t.hasAttribute('data-resized');
+    if (left > 0 && !fixed) {
+      var g = cols.map(function (c) { return +c.getAttribute('data-grow'); }), tot = g.reduce(function (a, b) { return a + b; }, 0) || 1, last = g.lastIndexOf(Math.max.apply(null, g)), used = 0;
+      ws = ws.map(function (w, i) { var a = Math.floor(left * g[i] / tot); used += a; return w + a; }); ws[last] += left - used;
+    }
+    cols.forEach(function (c, i) { c.style.width = (c.classList.contains('ot-fill') ? fixed ? Math.max(0, left) : 0 : ws[i]) + 'px'; });
+    t.style.width = Math.max(sum, room) + 'px';
+    var hold = t.closest('.ot-hold'); if (hold) hold.classList.toggle('ot-over', sum > room);
+    // Several values that don't fit: the first, then "+2".
+    t.querySelectorAll('.ot-v[data-all]').forEach(function (v) {
+      var all = v.getAttribute('data-all').split('/'); if (v.nextSibling) v.nextSibling.remove(); v.textContent = all.join(', ');
+      if (v.scrollWidth > v.clientWidth) { v.textContent = all[0]; v.setAttribute('aria-label', all.join(', ')); v.insertAdjacentHTML('afterend', '<span class="ot-plus" aria-hidden="true">+' + (all.length - 1) + '</span>'); }
+    });
+  }
+  function placeFloats(hold) {
+    var app = hold.closest('.app-ui'), s = gScale(app), h = hold.getBoundingClientRect();
+    hold.querySelectorAll('.ot-float').forEach(function (f) {
+      var at = f.getAttribute('data-at'), t = hold.querySelector(at ? '[data-cell="' + at + '"]' : '[data-edge="' + f.getAttribute('data-edge-at') + '"]'); if (!t) { f.hidden = true; return; }
+      var b = t.getBoundingClientRect(), x = (b.left - h.left) / s, y = (b.top - h.top) / s, w = b.width / s, bh = b.height / s;
+      if (f.classList.contains('ot-full') || f.classList.contains('ot-type')) {
+        var v = t.querySelector('.ot-v'), all = f.querySelector('.ot-all'), cut = v.scrollWidth > v.clientWidth || t.querySelector('.ot-plus'), box = all || f.querySelector('.ot-in');
+        if (all) all.style.display = cut ? '' : 'none';
+        box.style.minWidth = w + 'px'; box.style.minHeight = bh + 'px'; box.style.maxWidth = Math.max(w, 360) + 'px';
+        if (!all) { box.style.height = bh + 'px'; box.style.width = Math.min(Math.max(w, box.scrollWidth + 4), Math.max(w, 360)) + 'px'; }
+        f.style.top = y + (all && !cut ? bh : 0) + 'px';
+      } else {
+        if (at) f.style.minWidth = Math.max(w, f.classList.contains('many') ? 320 : f.classList.contains('ot-bday') ? 280 : 220) + 'px';
+        f.style.top = y + bh + 2 + 'px';
+      }
+      f.style.left = Math.max(0, Math.min(x, hold.offsetWidth - f.offsetWidth)) + 'px';
+    });
+  }
+  function setGrid(t) {
+    if (!t.parentNode || !t.parentNode.clientWidth) return; t.setAttribute('data-sized', ''); sizeGrid(t);
+    var hold = t.closest('.ot-hold'); if (!hold) return;
+    // The selected cell scrolls in from behind Name or the "…" column.
+    var on = t.querySelector('.ot-on, .ot-edge.is-on'), w = t.parentNode;
+    if (on) { var sc = gScale(t.closest('.app-ui')), r = on.getBoundingClientRect(), a = w.getBoundingClientRect(), nm = t.querySelector('td.sticky-col'), lo = nm.offsetLeft + nm.offsetWidth, x0 = (r.left - a.left) / sc, over = (r.right - a.left) / sc - (w.clientWidth - 45); if (over > 0) w.scrollLeft += Math.min(over, Math.max(0, x0 - lo)); }
+    t.parentNode.addEventListener('scroll', function () { placeFloats(hold); }); placeFloats(hold);
+    var inp = t.closest('#device') && hold.querySelector('#ot-type, #ot-find'); if (inp && document.activeElement !== inp) { inp.focus({ preventScroll: true }); if (inp.select) inp.select(); }
+  }
+  // The demo's grid is set at once, before it's drawn; the overview's many frames as they come near the screen.
+  var nearby = window.IntersectionObserver && new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { nearby.unobserve(e.target); setGrid(e.target); } }); }, { rootMargin: '600px' });
+  function gridSetup() {
+    document.querySelectorAll('.ot-grid:not([data-seen])').forEach(function (t) { t.setAttribute('data-seen', ''); if (nearby && !t.closest('#device')) nearby.observe(t); else setGrid(t); });
+  }
+  if (window.MutationObserver) new MutationObserver(gridSetup).observe(document.documentElement, { childList: true, subtree: true });
+  window.addEventListener('resize', function () { document.querySelectorAll('.ot-grid[data-sized]').forEach(function (t) { sizeGrid(t); if (t.closest('.ot-hold')) placeFloats(t.closest('.ot-hold')); }); });
+  // Every column's width as it is now: from the first resize, all of them keep it.
+  function widthsNow(t) { var o = {}; t.querySelectorAll('col[data-col]').forEach(function (c) { o[c.getAttribute('data-col')] = Math.round(parseFloat(c.style.width)); }); return o; }
+  function capWidth(t, k, w) { return Math.round(Math.max(t.closest('.sz-tablet') ? 120 : 80, Math.min(k === 'name' ? Math.min(640, t.parentNode.clientWidth / 2) : 640, w))); }
+  function setWidth(t, k, w, more) { var o = widthsNow(t); o[k] = capWidth(t, k, w); fire(t, 'rsm:members:w=' + Object.keys(o).map(function (x) { return x + '~' + o[x]; }).join(';') + (more || '')); }
+  function fitWidth(t, k) {
+    var i = [].indexOf.call(t.querySelectorAll('col'), t.querySelector('col[data-col="' + k + '"]')), w = 0, r = document.createRange(), s = gScale(t.closest('.app-ui'));
+    t.querySelectorAll('tr').forEach(function (tr) {
+      var c = tr.children[i], head = c.tagName === 'TH', v = c.querySelector(head ? '.sort' : '.ot-v, .mb-name'); if (!v) return;
+      var old = v.textContent, all = v.getAttribute('data-all'); if (all) v.textContent = all.split('/').join(', ');
+      r.selectNodeContents(v); w = Math.max(w, r.getBoundingClientRect().width / s + 27 + (!head && /ot-pick|ot-hasend/.test(c.className) ? 20 : 0) + (k === 'name' && !head ? 32 : 0)); if (all) v.textContent = old;
+    });
+    return w;
+  }
+  // Dragging an edge. The press, the drag and the click that ends it never reach the header's sort button.
+  var drag = null, lastEdge = { k: '', t: 0 }, swallow = false;
+  document.addEventListener('pointerdown', function (e) {
+    var g = e.target.closest && e.target.closest('.ot-edge'); if (!g || !g.closest('.ot-hold')) return;
+    e.preventDefault(); var t = g.closest('.ot-grid'), k = g.getAttribute('data-edge');
+    drag = { g: g, t: t, k: k, x: e.clientX, w: widthsNow(t)[k], s: gScale(t.closest('.app-ui')), moved: false }; swallow = true; g.classList.add('is-on');
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (!drag) return; var dx = (e.clientX - drag.x) / drag.s; if (Math.abs(dx) < 3 && !drag.moved) return;
+    var o = widthsNow(drag.t); drag.moved = true; o[drag.k] = drag.now = capWidth(drag.t, drag.k, drag.w + dx);
+    drag.t.setAttribute('data-resized', ''); drag.t.querySelectorAll('col[data-col]').forEach(function (c) { c.setAttribute('data-w', o[c.getAttribute('data-col')]); }); sizeGrid(drag.t); placeFloats(drag.t.closest('.ot-hold'));
+  });
+  // Escape, or a touch the browser takes over, puts the width back.
+  function dropDrag() { if (!drag) return; var d = drag; drag = null; setTimeout(function () { swallow = false; }, 300); setWidth(d.t, d.k, d.w, '|edge='); }
+  document.addEventListener('pointercancel', dropDrag);
+  document.addEventListener('keydown', function (e) { if (drag && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dropDrag(); } }, true);
+  document.addEventListener('pointerup', function () {
+    if (!drag) return; var d = drag; drag = null; d.g.classList.remove('is-on');
+    var twice = !d.moved && lastEdge.k === d.k && Date.now() - lastEdge.t < 400; lastEdge = { k: d.moved ? '' : d.k, t: Date.now() };
+    setTimeout(function () { swallow = false; d.t = document.querySelector('#device .ot-grid') || d.t; /* the first click of two draws the screen again */ if (d.moved) setWidth(d.t, d.k, d.now, '|edge='); else if (twice) setWidth(d.t, d.k, fitWidth(d.t, d.k), '|edge='); else fire(d.t, 'rsm:members:cell=|copen=|edge=' + d.k); }, 0);
+  });
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest || e.target.hidden) return; // hidden: fire()'s own button
+    if (swallow || e.target.closest('.ot-edge')) { e.preventDefault(); e.stopPropagation(); return; }
+    // Phones: a value that fits has nothing more to show.
+    var pc = e.target.closest('.sz-phone .ot-c'), pv = pc && pc.querySelector('.ot-v'); if (pv && pv.scrollWidth <= pv.clientWidth && !pc.querySelector('.ot-plus')) { e.stopPropagation(); return; }
+    var m = e.target.closest('[data-width]');
+    if (m) { e.preventDefault(); e.stopPropagation(); var t = m.closest('.ot-hold').querySelector('.ot-grid'), k = m.closest('[data-edge-at]').getAttribute('data-edge-at'), how = m.getAttribute('data-width'); if (how === 'fit') setWidth(t, k, fitWidth(t, k), '|edge='); else setWidth(t, k, widthsNow(t)[k] + +how); return; }
+    var dev = document.getElementById('device'), live = dev && dev.contains(e.target) && dev.querySelector('.ot-hold .ot-float');
+    if (live && !e.target.closest('.ot-float, [data-act], [data-go]')) fire(live, 'rsm:members:cell=|copen=|edge=|taq=');
+  }, true);
+  // A header with focus: Shift+Left and Shift+Right change its width, Shift+Enter fits it.
+  document.addEventListener('keydown', function (e) {
+    var b = e.shiftKey && e.target.closest && e.target.closest('.ot-hold .sort'), by = { ArrowLeft: -16, ArrowRight: 16 }[e.key]; if (!b || !by && e.key !== 'Enter') return;
+    e.preventDefault(); var t = b.closest('.ot-grid'), k = b.id.replace('ot-h-', ''); setWidth(t, k, by ? widthsNow(t)[k] + by : fitWidth(t, k));
+  });
+  // Typing in a cell: Enter, Tab or leaving keeps it, Escape doesn't. A phone number takes its form.
+  function keepTyped(i) {
+    if (i.done) return; i.done = true;
+    var key = i.closest('.ot-float').getAttribute('data-at'), v = i.value.trim(), chg = i.getAttribute('data-chg'), typed = i.getAttribute('data-typed'), d = v.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+    if (/\.phone$/.test(key) && d.length === 10 && !/^\+(?!1)/.test(v)) v = '+1 (' + d.slice(0, 3) + ') ' + d.slice(3, 6) + '-' + d.slice(6);
+    if (v !== i.getAttribute('data-was')) { chg += (chg ? ',' : '') + key; typed += (typed ? ';' : '') + key + '~' + encodeURIComponent(v); }
+    fire(i, 'rsm:members:chg=' + chg + '|typed=' + typed + '|copen=');
+  }
+  document.addEventListener('keydown', function (e) {
+    var i = e.target;
+    if (i.id === 'ot-type') {
+      if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); keepTyped(i); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); i.done = true; fire(i, 'rsm:members:copen='); }
+    } else if (i.id === 'ot-find' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      var q = i.getAttribute('data-taq') || '', next = [].filter.call(i.closest('.ot-float').querySelectorAll('[role=option]:not(.sub)'), function (o) { return o.getAttribute('aria-selected') === 'false'; });
+      if (e.key === 'Enter') { e.preventDefault(); if (!q) fire(i, 'rsm:members:copen='); else if (next.length) (next.filter(function (o) { return o.classList.contains('ta-opt'); })[0] || next[0]).click(); } // after typing, Enter only ever adds
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fire(i, 'rsm:members:copen=|taq='); }
+      else if (e.key === 'Backspace') { e.preventDefault(); fire(i, 'rsm:members:taq=' + q.slice(0, -1)); }
+      else if (e.key.length === 1 && /[\w '-]/.test(e.key)) { e.preventDefault(); fire(i, 'rsm:members:taq=' + q + e.key); }
+    }
+  }, true);
+  document.addEventListener('focusout', function (e) { var i = e.target; if (i.id === 'ot-type') setTimeout(function () { if (document.contains(i)) keepTyped(i); }, 0); });
   // Search members: the table follows what's typed.
   document.addEventListener('input', function (e) { if (e.target && e.target.id === 'ot-q') fire(e.target, 'rs:members:q:' + e.target.value); });
 })();

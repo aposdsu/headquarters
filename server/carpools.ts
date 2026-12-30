@@ -7,6 +7,7 @@ import {
   notifications,
 } from "./db/schema.ts";
 import { memberName, memberNameColumns } from "./members/name.ts";
+import { allIn } from "./in-turn.ts";
 
 // Carpools to an event: members signed up for it drive, with seats for
 // riders, and others take a seat.
@@ -30,7 +31,6 @@ export function carpoolsOver(event: {
   cancelled: unknown;
   closedAt: Date | null;
 }): string | null {
-  // Placeholder copy below, not yet worded by the designer.
   if (event.cancelled) {
     return "This event was cancelled, so its carpools can't be changed.";
   }
@@ -42,20 +42,22 @@ export function carpoolsOver(event: {
 
 /** The event's cars, in the order their drivers offered. */
 export async function listCars(db: Database, eventId: string): Promise<Car[]> {
-  const [cars, riders] = await Promise.all([
-    db
-      .select()
-      .from(eventCars)
-      .where(eq(eventCars.eventId, eventId))
-      .orderBy(asc(eventCars.createdAt), asc(eventCars.driverId)),
-    db
-      .select({
-        memberId: eventCarRiders.memberId,
-        driverId: eventCarRiders.driverId,
-      })
-      .from(eventCarRiders)
-      .where(eq(eventCarRiders.eventId, eventId))
-      .orderBy(asc(eventCarRiders.createdAt), asc(eventCarRiders.memberId)),
+  const [cars, riders] = await allIn(db, [
+    async () =>
+      db
+        .select()
+        .from(eventCars)
+        .where(eq(eventCars.eventId, eventId))
+        .orderBy(asc(eventCars.createdAt), asc(eventCars.driverId)),
+    async () =>
+      db
+        .select({
+          memberId: eventCarRiders.memberId,
+          driverId: eventCarRiders.driverId,
+        })
+        .from(eventCarRiders)
+        .where(eq(eventCarRiders.eventId, eventId))
+        .orderBy(asc(eventCarRiders.createdAt), asc(eventCarRiders.memberId)),
   ]);
   return cars.map((c) => {
     const riderIds = riders
@@ -167,7 +169,7 @@ export function standingLine(s: Standing, driverName: string | null): string {
       return "You don't have a seat";
     case "none":
       return s.cars === 0
-        ? "No one's driving yet"
+        ? "No drivers"
         : `${s.cars} ${s.cars === 1 ? "car" : "cars"} · ${seatWords(s.seatsLeft)} left`;
   }
 }

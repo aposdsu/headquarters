@@ -395,7 +395,7 @@ it("tells an account with no member to run the recovery command", async () => {
   await queuePasswordChangedEmail(
     t.db,
     { id: accountId, email },
-    { first: false, googleEnded: false },
+    { first: false, googleEnded: false, calendarEnded: false },
   );
   const { sent } = await deliver();
   expect(sent).toHaveLength(1);

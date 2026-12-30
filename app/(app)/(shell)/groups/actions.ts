@@ -15,9 +15,20 @@ import {
   removePositionOverride,
   renamePosition,
   setPositionAccount,
-  setPositionHolders,
   updateGroup,
 } from "@/server/actions/groups";
+import {
+  correctPositionTerm,
+  disablePosition,
+  enablePosition,
+  movePosition,
+  undoPositionChange,
+} from "@/server/actions/position-changes";
+import {
+  readDeleteGroupImpact,
+  readDisableImpact,
+  readMoveImpact,
+} from "@/server/actions/position-impacts";
 import { getDb } from "@/server/db";
 import { askAbout, type CheckedAddress } from "@/server/members/address-check";
 import { getRequestActor } from "@/server/request";
@@ -44,10 +55,8 @@ export const renameOnePosition = async (input: unknown) =>
   run(renamePosition, input);
 export const removePosition = async (input: unknown) =>
   run(deletePosition, input);
-export const assignPositions = async (
-  input: unknown,
-  checked: CheckedAddress[] = [],
-) => run(setPositionHolders, input, askAbout(checked));
+export const disableOnePosition = async (input: unknown) =>
+  run(disablePosition, input);
 export const addPositionHolders = async (
   input: unknown,
   checked: CheckedAddress[] = [],
@@ -64,3 +73,19 @@ export const addOverride = async (input: unknown) =>
   run(addPositionOverride, input);
 export const removeOverride = async (input: unknown) =>
   run(removePositionOverride, input);
+export const enableOnePosition = async (input: unknown) =>
+  run(enablePosition, input);
+export const moveOnePosition = async (input: unknown) =>
+  run(movePosition, input);
+export const undoOneChange = async (input: unknown) =>
+  run(undoPositionChange, input);
+export const correctTerm = async (input: unknown) =>
+  run(correctPositionTerm, input);
+
+// The questions' reads change nothing, so nothing is refreshed.
+export const disableQuestion = async (input: unknown) =>
+  readDisableImpact(getDb(), await getRequestActor(), input);
+export const moveQuestion = async (input: unknown) =>
+  readMoveImpact(getDb(), await getRequestActor(), input);
+export const deleteGroupQuestion = async (input: unknown) =>
+  readDeleteGroupImpact(getDb(), await getRequestActor(), input);

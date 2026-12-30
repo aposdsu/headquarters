@@ -7,6 +7,9 @@
 //   ... load --report file.md                       adds what it says to a file
 //   ... load --part limits --address https://...    what the free plan's limits do.
 //                                                   It says what to add first
+//   ... load --part connections --address https://... [--messages n]
+//                                                   holds 100 connections open and
+//                                                   sends small messages
 //   ... load --part costs                           what each thing people do costs in rows
 //   ... load --part clock                           whether a moved clock holds
 //   ... load --part week [--seed 7] [--short]       a made-up chapter lives through a week
@@ -14,6 +17,7 @@
 import { appendFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { busyChapter } from "./chapter.ts";
+import { DEFAULT_MESSAGES, holdConnections } from "./connections.ts";
 import { refusal } from "./guards.ts";
 import { checkClock } from "./clock-check.ts";
 import { findCosts } from "./costs.ts";
@@ -28,6 +32,7 @@ const { values } = parseArgs({
     address: { type: "string" },
     confirm: { type: "string" },
     part: { type: "string", default: "load" },
+    messages: { type: "string", default: String(DEFAULT_MESSAGES) },
     report: { type: "string" },
     seconds: { type: "string", default: "300" },
     seed: { type: "string" },
@@ -37,14 +42,28 @@ const { values } = parseArgs({
 const seconds = Number(values.seconds);
 if (!Number.isInteger(seconds) || seconds < 10)
   throw new Error("--seconds is a whole number, 10 or more.");
-const parts = ["load", "limits", "costs", "clock", "week"] as const;
+const messages = Number(values.messages);
+if (!Number.isInteger(messages) || messages < 1)
+  throw new Error("--messages is a whole number, 1 or more.");
+const parts = [
+  "load",
+  "limits",
+  "connections",
+  "costs",
+  "clock",
+  "week",
+] as const;
 const part = parts.find((one) => one === values.part);
 if (!part) throw new Error(`--part is one of: ${parts.join(", ")}.`);
-const refused = refusal({
-  part: part === "limits" ? "limits" : "load",
-  address: values.address,
-  confirm: values.confirm,
-});
+// On this computer nothing has a daily allowance, so connections needs neither.
+const refused =
+  part === "connections" && values.address === undefined
+    ? null
+    : refusal({
+        part: part === "limits" || part === "connections" ? part : "load",
+        address: values.address,
+        confirm: values.confirm,
+      });
 if (refused) throw new Error(refused);
 
 const say = (words: string) => {
@@ -63,7 +82,9 @@ try {
     say(passed ? "PASS" : "FAIL");
     if (!passed) process.exitCode = 1;
   };
-  if (part === "limits") {
+  if (part === "connections") {
+    await holdConnections(service, messages, say);
+  } else if (part === "limits") {
     await findLimits(service, say);
   } else if (part === "costs") {
     await findCosts(service, say);

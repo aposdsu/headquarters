@@ -1,0 +1,1 @@
+ALTER TABLE "officer_table_views" ADD COLUMN "widths" jsonb;

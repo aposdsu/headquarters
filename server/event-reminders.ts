@@ -202,7 +202,6 @@ function reminderWording(event: EventRow, timeZone: string): EventWords {
   const place = event.locations.find((l) => l.text.trim())?.text.trim();
   const link = place ? linkKind(place) : null;
   // A call link reads as its service; a link to no known service is just online.
-  // Placeholder copy, not yet worded by the designer.
   const where = link
     ? link === "Link"
       ? "online"

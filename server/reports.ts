@@ -1,3 +1,4 @@
+import { formatPhone } from "../lib/phone.ts";
 import {
   and,
   asc,
@@ -43,6 +44,7 @@ import {
   type Visibility,
 } from "./profile-fields.ts";
 import { progressReport } from "./progress.ts";
+import { allIn, mapIn } from "./in-turn.ts";
 
 export type AttendanceQuery = {
   /** The first and last day shown, "YYYY-MM-DD" in the chapter. */
@@ -198,9 +200,9 @@ async function contactVisibility(
   key: ContactField,
   ids: readonly string[],
 ): Promise<((memberId: string) => boolean) | null> {
-  const [fields, viewer] = await Promise.all([
-    listProfileFields(db),
-    profileViewer(db, access),
+  const [fields, viewer] = await allIn(db, [
+    async () => listProfileFields(db),
+    async () => profileViewer(db, access),
   ]);
   const field = fields.find((f) => f.key === key);
   if (!field) return null;
@@ -232,8 +234,8 @@ export async function copyableFields(
   ids: readonly string[],
   fields: readonly ContactField[],
 ): Promise<ContactField[]> {
-  const offered = await Promise.all(
-    fields.map((f) => contactVisibility(db, access, f, ids)),
+  const offered = await mapIn(db, fields, (f) =>
+    contactVisibility(db, access, f, ids),
   );
   return fields.filter((_, i) => offered[i]);
 }
@@ -251,15 +253,21 @@ export async function copyContacts(
 ): Promise<string[]> {
   const ids = await listedMembers(db, access, request);
   if (ids.length === 0) return [];
-  const [mayCopy, people] = await Promise.all([
-    contactVisibility(db, access, request.field, ids),
-    db
-      .select({ id: members.id, email: members.email, phone: members.phone })
-      .from(members)
-      .where(inArray(members.id, ids)),
+  const [mayCopy, people] = await allIn(db, [
+    async () => contactVisibility(db, access, request.field, ids),
+    async () =>
+      db
+        .select({ id: members.id, email: members.email, phone: members.phone })
+        .from(members)
+        .where(inArray(members.id, ids)),
   ]);
   if (!mayCopy) return [];
-  const valueOf = new Map(people.map((p) => [p.id, p[request.field]]));
+  const valueOf = new Map(
+    people.map((p) => [
+      p.id,
+      request.field === "phone" ? formatPhone(p.phone) : p.email,
+    ]),
+  );
   return ids.flatMap((id) => {
     const value = valueOf.get(id)?.trim();
     return value && mayCopy(id) ? [value] : [];

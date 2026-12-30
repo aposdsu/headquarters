@@ -16,6 +16,7 @@ import {
 } from "./setup-checklist-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import { SERVER_ACCOUNTS } from "../support/google-accounts";
+import { REFUSED_PAGE } from "./refused-page";
 
 // Settings, Chapter, "Treasurer and President" (/settings/chapter/positions),
 // and the confirmation the setup step shares with it once setup is finished.
@@ -297,7 +298,7 @@ test("Confirm the Treasurer and President group is refused to someone who can't 
     await signIn(context, email);
     await page.goto(ADDRESS);
     await expect(
-      page.getByText(/don.t have permission/i).first(),
+      page.getByText(REFUSED_PAGE).first(),
       `${ADDRESS} refuses ${email}`,
     ).toBeVisible();
     await expect(select(page, "President")).toHaveCount(0);
@@ -422,7 +423,7 @@ test("Confirm an admin saves an address for replies after the name, the toast na
     const top = async (field: Locator) => (await field.boundingBox())!.y;
     const fieldTop = await top(field);
     expect(fieldTop).toBeGreaterThan(
-      await top(page.getByLabel("Name", { exact: true })),
+      await top(page.getByLabel("App name", { exact: true })),
     );
     expect(fieldTop).toBeLessThan(await top(page.getByLabel("Time zone")));
     await expect(page.getByText(NOBODY_READS)).toBeVisible();
@@ -519,10 +520,10 @@ test("Confirm saving General keeps a time zone changed since the page was opened
     // Someone else changes it while this page is open.
     await setSetting("timeZone", "America/Denver");
     const name = `Delta ${tag()}`.slice(0, 24).trim();
-    await page.getByLabel("Name", { exact: true }).fill(name);
+    await page.getByLabel("App name", { exact: true }).fill(name);
     await saveGeneral(page);
     await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
-    expect(await savedSetting("name")).toBe(name);
+    expect(await savedSetting("appName")).toBe(name);
     expect(await savedSetting("timeZone")).toBe("America/Denver");
 
     await page.reload();
@@ -559,11 +560,11 @@ test("Confirm choosing another time zone with upcoming events asks first, Cancel
 
     // Another field saves without a question while the zone is left alone.
     const name = `Echo ${tag()}`.slice(0, 24).trim();
-    await page.getByLabel("Name", { exact: true }).fill(name);
+    await page.getByLabel("App name", { exact: true }).fill(name);
     await saveGeneral(page);
     await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
     await expect(dialog(page)).toHaveCount(0);
-    expect(await savedSetting("name")).toBe(name);
+    expect(await savedSetting("appName")).toBe(name);
     await page.reload();
 
     await zone.selectOption("America/Denver");

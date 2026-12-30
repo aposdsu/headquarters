@@ -32,7 +32,7 @@ export default async function ClosingQueuePage() {
   const day = (d: Date) => formatChapterTime(d, timeZone, "EEE, MMM d");
   const today = now().getTime();
   return (
-    <Page title="Closing queue" width="list">
+    <Page title="Closing queue" width="full">
       <ClosingQueue
         tabs={can(access, "close-events")}
         suggestions={suggestions.map((e) => ({

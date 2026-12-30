@@ -74,7 +74,7 @@ export default async function MoneyPage({ searchParams }: Props) {
   );
   if (!access || (!dues && !keepsLedger && !budgets)) {
     return (
-      <Page title="Money" width="list">
+      <Page title="Money" width="full">
         <NoPermission />
       </Page>
     );
@@ -98,9 +98,12 @@ export default async function MoneyPage({ searchParams }: Props) {
   const tab: MoneyTab = allowed.find((t) => t === askedTab) ?? allowed[0]!;
   if (!term) {
     return (
-      <Page title="Money" width="list">
-        {/* Placeholder copy, not yet worded by the designer. */}
-        <p className="text-fg-muted">Add a term first, in Settings › Terms.</p>
+      <Page title="Money" width="full">
+        <p className="text-fg-muted">
+          {access && can(access, "change-chapter-settings")
+            ? "Add a term first, in Settings › Terms."
+            : "There's no term yet. An admin adds one in Settings › Terms."}
+        </p>
       </Page>
     );
   }
@@ -144,7 +147,7 @@ export default async function MoneyPage({ searchParams }: Props) {
     return (
       <Page
         title="Money"
-        width="list"
+        width="full"
         period={<PeriodTitle terms={terms} term={term} href={href} />}
         phoneActionsRow={keepsLedger}
         actions={
@@ -196,7 +199,7 @@ export default async function MoneyPage({ searchParams }: Props) {
     return (
       <Page
         title="Money"
-        width="list"
+        width="full"
         period={<PeriodTitle terms={terms} term={term} href={href} />}
         phoneActionsRow
         actions={
@@ -253,7 +256,7 @@ export default async function MoneyPage({ searchParams }: Props) {
   const page = (
     <Page
       title="Money"
-      width="list"
+      width="full"
       period={<PeriodTitle terms={terms} term={term} href={href} />}
       phoneActionsRow
       actions={

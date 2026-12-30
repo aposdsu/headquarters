@@ -217,18 +217,19 @@ test("Confirm New event opens with sensible defaults, the credit list starts wit
   expect(endTime).not.toBe(startTime);
   await expect(page.getByLabel("Title")).toHaveValue("");
   await expect(page.getByLabel("Repeat")).toContainText("Does not repeat");
-  await expect(audienceSelect(page, "Who can see it")).toContainText(
+  await expect(audienceSelect(page, "Visibility")).toContainText(
     "Everyone in the chapter",
   );
-  await expect(audienceSelect(page, "Who can sign up")).toContainText(
+  await expect(audienceSelect(page, "Sign-up access")).toContainText(
     "Everyone who can see it",
   );
+  // The chosen option says it, so neither has a line under it.
   await expect(
     MAIN(page).getByText("Every member can see it and its details."),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await expect(
     MAIN(page).getByText("Anyone who can see it can sign up."),
-  ).toBeVisible();
+  ).toHaveCount(0);
 
   // The organiser is the person creating it.
   await expect(
@@ -248,7 +249,7 @@ test("Confirm New event opens with sensible defaults, the credit list starts wit
 
   // Right-column sections and the volunteer checkbox, whatever the width.
   for (const heading of [
-    "Who can see and sign up",
+    "Visibility and sign-up access",
     "Organiser and chairs",
     "Sign-up limit and lock",
   ]) {
@@ -590,9 +591,7 @@ test("Confirm a member who can't edit any calendar has no New event button and t
   await page.goto("/events/new");
   await expect(page.getByText("You can't add events yet")).toBeVisible();
   await expect(
-    page.getByText(
-      "Each calendar's editors add its events. Ask the President or a calendar's editor to share one with you.",
-    ),
+    page.getByText("Ask the President or a calendar's editor for edit access."),
   ).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Back to Events" }),
@@ -1000,7 +999,7 @@ test("Confirm the description editor's link popover adds a typed link with nothi
 //
 // What these tests expect on the event form (assumed where the design gives no
 // exact accessible name):
-// - "Who can see it" and "Who can sign up" are selects found by those labels
+// - "Visibility" and "Sign-up access" are selects found by those labels
 //   (exact), with the options "Everyone in the chapter" / "Only some people" and
 //   "Everyone who can see it" / "Only some people";
 // - choosing "Only some people" shows a picker whose placeholder is "Search
@@ -1174,18 +1173,18 @@ test("Confirm the organiser chooses who can see and who can sign up from the for
   const id = await makeAudienceEvent({ title: `Audience form ${t}` });
 
   await openEdit(page, id);
-  await expect(audienceSelect(page, "Who can see it")).toContainText(
+  await expect(audienceSelect(page, "Visibility")).toContainText(
     "Everyone in the chapter",
   );
-  await expect(audienceSelect(page, "Who can sign up")).toContainText(
+  await expect(audienceSelect(page, "Sign-up access")).toContainText(
     "Everyone who can see it",
   );
 
-  await choose(audienceSelect(page, "Who can see it"), "Only some people");
+  await choose(audienceSelect(page, "Visibility"), "Only some people");
   await pickAudience(page, 0, typeA.name);
   await pickAudience(page, 0, typeB.name);
   await expect(page.getByText("Covers 3 members")).toBeVisible();
-  await choose(audienceSelect(page, "Who can sign up"), "Only some people");
+  await choose(audienceSelect(page, "Sign-up access"), "Only some people");
   await pickAudience(page, 1, typeA.name);
   await shot(page, testInfo, "audience-chosen");
   await click(page.getByRole("button", { name: "Save changes" }));
@@ -1194,10 +1193,10 @@ test("Confirm the organiser chooses who can see and who can sign up from the for
   ).toBeVisible();
 
   await openEdit(page, id);
-  await expect(audienceSelect(page, "Who can see it")).toContainText(
+  await expect(audienceSelect(page, "Visibility")).toContainText(
     "Only some people",
   );
-  await expect(audienceSelect(page, "Who can sign up")).toContainText(
+  await expect(audienceSelect(page, "Sign-up access")).toContainText(
     "Only some people",
   );
   await expect(page.getByText(typeA.name).first()).toBeVisible();
@@ -1218,9 +1217,9 @@ test("Confirm choosing people for sign-up who can't see the event is an error on
   const id = await makeAudienceEvent({ title: `Audience error ${t}` });
 
   await openEdit(page, id);
-  await choose(audienceSelect(page, "Who can sign up"), "Only some people");
+  await choose(audienceSelect(page, "Sign-up access"), "Only some people");
   await pickAudience(page, 0, typeB.name);
-  await choose(audienceSelect(page, "Who can see it"), "Only some people");
+  await choose(audienceSelect(page, "Visibility"), "Only some people");
   await pickAudience(page, 0, typeA.name);
   await click(page.getByRole("button", { name: "Save changes" }));
   await expect(
@@ -1256,7 +1255,7 @@ test("Confirm changing who can sign up when people have already signed up says w
   }
 
   await openEdit(page, id);
-  await choose(audienceSelect(page, "Who can sign up"), "Only some people");
+  await choose(audienceSelect(page, "Sign-up access"), "Only some people");
   await pickAudience(page, 0, stays.name);
   await click(page.getByRole("button", { name: "Save changes" }));
 
@@ -1303,7 +1302,7 @@ test("Confirm saving an audience change nobody on the list is affected by opens 
   const type = await makeAccountType(`Quiet ${t}`);
   const id = await makeAudienceEvent({ title: `Quiet change ${t}` });
   await openEdit(page, id);
-  await choose(audienceSelect(page, "Who can sign up"), "Only some people");
+  await choose(audienceSelect(page, "Sign-up access"), "Only some people");
   await pickAudience(page, 0, type.name);
   await click(page.getByRole("button", { name: "Save changes" }));
   await expect(
@@ -1328,7 +1327,7 @@ test("Confirm saving an audience that holds a group removed after the form opene
   const id = await makeAudienceEvent({ title: `Removed group ${t}` });
 
   await openEdit(page, id);
-  await choose(audienceSelect(page, "Who can see it"), "Only some people");
+  await choose(audienceSelect(page, "Visibility"), "Only some people");
   await pickAudience(page, 0, name);
   await expect(page.getByText(name).first()).toBeVisible();
 
@@ -1339,7 +1338,7 @@ test("Confirm saving an audience that holds a group removed after the form opene
     .where(eq(groups.id, group!.id));
   await click(page.getByRole("button", { name: "Save changes" }));
 
-  await expect(audienceSelect(page, "Who can see it")).toHaveAttribute(
+  await expect(audienceSelect(page, "Visibility")).toHaveAttribute(
     "aria-invalid",
     "true",
   );
@@ -1352,7 +1351,7 @@ test("Confirm saving an audience that holds a group removed after the form opene
 //
 // What these tests expect on the event page once the event has ended:
 // - "Submit attendance" opens a dialog (a sheet on phones) with a radio group
-//   "Summary" / "Times"; Summary has a textbox "What you did", Times has the
+//   "Summary" / "Times"; Summary has a textbox "Work done", Times has the
 //   fields "Arrived" and "Left", which read "2:00 PM" as the event form's do;
 // - an event is closed once events.closedAt is set.
 
@@ -1394,11 +1393,11 @@ test("Confirm a member on an ended event's list submits a short summary, sees it
     const sheet = page.getByRole("dialog", { name: "Submit attendance" });
     await expect(
       sheet.getByText(
-        "The closer approves it when they close the event. It doesn't give credit by itself.",
+        "Submitted for approval. Credit is given when the event is closed.",
       ),
     ).toBeVisible();
     await click(sheet.getByRole("radio", { name: "Summary" }));
-    const what = sheet.getByRole("textbox", { name: "What you did" });
+    const what = sheet.getByRole("textbox", { name: "Work done" });
     await expect(what).toHaveAttribute(
       "placeholder",
       "For example, came at 10 and sorted cans until noon.",
@@ -1431,11 +1430,11 @@ test("Confirm a member on an ended event's list submits a short summary, sees it
     await page.reload();
     await click(control(page, "Edit attendance").first());
     const again = page.getByRole("dialog");
-    await expect(
-      again.getByRole("textbox", { name: "What you did" }),
-    ).toHaveValue("Came at 2 and sorted cans");
+    await expect(again.getByRole("textbox", { name: "Work done" })).toHaveValue(
+      "Came at 2 and sorted cans",
+    );
     await again
-      .getByRole("textbox", { name: "What you did" })
+      .getByRole("textbox", { name: "Work done" })
       .fill("Came at 2 and drove the cans over");
     await click(again.getByRole("button", { name: "Save changes" }));
     await expect(again).toBeHidden();
@@ -1466,7 +1465,7 @@ test("Confirm a member sends the times they arrived and left, starting on the ev
     const sheet = page.getByRole("dialog", { name: "Submit attendance" });
     const summary = sheet.getByRole("radio", { name: "Summary" });
     const times = sheet.getByRole("radio", { name: "Times" });
-    const what = sheet.getByRole("textbox", { name: "What you did" });
+    const what = sheet.getByRole("textbox", { name: "Work done" });
     const arrived = sheet.getByLabel("Arrived", { exact: true });
     const left = sheet.getByLabel("Left", { exact: true });
 
@@ -1621,9 +1620,7 @@ test("Confirm sending attendance after the event closed says it was closed in th
     await click(control(page, "Submit attendance").first());
     const sheet = page.getByRole("dialog", { name: "Submit attendance" });
     await click(sheet.getByRole("radio", { name: "Summary" }));
-    await sheet
-      .getByRole("textbox", { name: "What you did" })
-      .fill("Sorted cans");
+    await sheet.getByRole("textbox", { name: "Work done" }).fill("Sorted cans");
     // The closer closes it while the sheet is open.
     await close(ev.id);
     const send = sheet.getByRole("button", { name: "Submit attendance" });
@@ -2139,7 +2136,7 @@ test.describe("Repeating events", () => {
       }
 
       await openEdit(page, ids[0]!);
-      await choose(audienceSelect(page, "Who can see it"), "Everyone");
+      await choose(audienceSelect(page, "Visibility"), "Everyone");
       await click(page.getByRole("button", { name: "Save changes" }));
       const dialog = page.getByRole("dialog", { name: "Change which events?" });
       await click(dialog.getByRole("radio", { name: /^All events/ }));
@@ -2291,7 +2288,7 @@ test.describe("Repeating events", () => {
     /** Narrows who can sign up on the second date and presses Save changes. */
     async function narrow(page: Page) {
       await openEdit(page, series.ids[1]!);
-      await choose(audienceSelect(page, "Who can sign up"), "Only some people");
+      await choose(audienceSelect(page, "Sign-up access"), "Only some people");
       await pickAudience(page, 0, stays.name);
       await click(page.getByRole("button", { name: "Save changes" }));
       // A date of a series asks which events first, and nothing else yet.
@@ -2486,7 +2483,7 @@ test.describe("Repeating events", () => {
 //   events" (This event chosen), as "Change which events?" does;
 // - the cancel dialog's box says "3 people are told" and lists the first
 //   people's names; the delete dialog's box has one row per change: "3 members
-//   lose their spot", "3 members get a notification in HQ" (with "And by email
+//   lose their spot", "3 members get a notification in the app" (with "And by email
 //   or push, if they turned it on." under it), "It comes off the Service
 //   calendar in Google" (several: "the Service and Fellowship calendars", with
 //   "Guests get Google's cancellation." under it, only when a date in scope has
@@ -2650,7 +2647,7 @@ test.describe("Cancelling and deleting an event", () => {
     await expect(dialog).toBeVisible();
     await expect(
       dialog.getByText(
-        "It stays in HQ, marked cancelled, and never counts toward anyone's progress. Everyone signed up is told in HQ, and by email unless they've turned that email off.",
+        "It stays in the app, marked cancelled, and never counts toward anyone's progress. Everyone signed up is told in the app, and by email unless they've turned that email off.",
       ),
     ).toBeVisible();
     await expect(dialog.getByLabel("Message")).toBeVisible();
@@ -2810,13 +2807,13 @@ test.describe("Cancelling and deleting an event", () => {
     await expect(dialog).toBeVisible();
     await expect(
       dialog.getByText(
-        "This can't be undone. HQ deletes its sign-up list, files and check-ins. Members signed up get a notification.",
+        "This can't be undone. The app deletes its sign-up list, files and check-ins. Members signed up get a notification.",
       ),
     ).toBeVisible();
     // Only the three still signed up, and only the two files not already gone.
     await expect(dialog.getByText(/3 members.* lose their spot/)).toBeVisible();
     await expect(
-      dialog.getByText("3 members get a notification in HQ"),
+      dialog.getByText("3 members get a notification in the app"),
     ).toBeVisible();
     await expect(
       dialog.getByText("And by email or push, if they turned it on."),
@@ -2824,7 +2821,7 @@ test.describe("Cancelling and deleting an event", () => {
     await expect(dialog.getByText("2 files are deleted")).toBeVisible();
     await expect(
       dialog.getByText(
-        "To keep it in HQ and email everyone signed up, cancel it instead.",
+        "To keep it in the app and email everyone signed up, cancel it instead.",
       ),
     ).toBeVisible();
     await expect(control(dialog, "Cancel it instead")).toBeVisible();
@@ -2870,7 +2867,7 @@ test.describe("Cancelling and deleting an event", () => {
     expect((await read(ev.id)).cancelled).not.toBeNull();
   });
 
-  test("Confirm deleting an event removes it and its list and files, opens the Events page with Deleted. Everyone signed up was notified., and the members who were signed up (not those who had cancelled) get a notification in HQ", async ({
+  test("Confirm deleting an event removes it and its list and files, opens the Events page with Deleted. Everyone signed up was notified., and the members who were signed up (not those who had cancelled) get a notification in the app", async ({
     browser,
     context,
     page,
@@ -2960,7 +2957,7 @@ test.describe("Cancelling and deleting an event", () => {
     ).toBeVisible();
     await expect(dialog.getByText(/(lose|loses) their spot/)).toHaveCount(0);
     await expect(
-      dialog.getByText(/(get|gets) a notification in HQ/),
+      dialog.getByText(/(get|gets) a notification in the app/),
     ).toHaveCount(0);
     await expect(dialog.getByText(/files? (is|are) deleted/)).toHaveCount(0);
     await click(
@@ -3574,7 +3571,7 @@ test("Confirm from a time between quarter hours, Down and Up take the next and t
 const PLACE_FIELD = "Add a place, address or call link";
 const CHANGED = "This changed while you had it open, so nothing was saved.";
 const CHOOSE = "What you typed is still here. Choose which to keep.";
-const NOTHING_SAVED = "Nothing is saved yet. Save when you're ready.";
+const NOTHING_SAVED = "Not saved yet.";
 
 /** The part is where the keyboard is, or holds what is. */
 async function expectFocus(part: Locator) {
@@ -3818,7 +3815,7 @@ test("Confirm Put mine back brings back what was typed, even after the field was
   }
 });
 
-test("Confirm a row chosen as theirs stays under Nothing is saved yet after a save that fails, and Put mine back still works", async ({
+test("Confirm a row chosen as theirs stays under Not saved yet after a save that fails, and Put mine back still works", async ({
   browser,
 }) => {
   const s = await twoEditors(browser);
@@ -3967,7 +3964,7 @@ test("Confirm a held Enter chooses only the row it was pressed on", async ({
   }
 });
 
-test("Confirm with both rows chosen as theirs, both stay under Nothing is saved yet, and putting one back leaves the other", async ({
+test("Confirm with both rows chosen as theirs, both stay under Not saved yet, and putting one back leaves the other", async ({
   browser,
 }, testInfo) => {
   const s = await twoRefused(browser);
@@ -4113,7 +4110,7 @@ test("Confirm changing only the title from a form that still says everyone keeps
   const [group] = await getDb().insert(groups).values({ name }).returning();
   const s = await twoEditors(browser);
   try {
-    await choose(audienceSelect(s.a, "Who can see it"), "Only some people");
+    await choose(audienceSelect(s.a, "Visibility"), "Only some people");
     await pickAudience(s.a, 0, name);
     await s.saved(s.a);
 
@@ -4310,6 +4307,9 @@ test("Confirm Use theirs raises no toast, and the rows it leaves go with the sav
     }
     const back = s.b.getByRole("button", { name: /^Put mine back for / });
     await expect(back).toHaveCount(2);
+    await expect(
+      s.b.getByRole("status").filter({ hasText: NOTHING_SAVED }),
+    ).toBeVisible();
     await expect(toasts(s.b)).toHaveCount(0);
     await s.saved(s.b);
     await expect(back).toHaveCount(0);
@@ -4351,7 +4351,7 @@ for (const ending of ["Keep mine", "Use theirs", "Put mine back"] as const) {
           positionIds: [],
         },
       });
-      const who = audienceSelect(s.b, "Who can see it");
+      const who = audienceSelect(s.b, "Visibility");
       const requirement = list(s.b, "Credit for attending")
         .getByLabel("Requirement")
         .first();
@@ -4360,7 +4360,7 @@ for (const ending of ["Keep mine", "Use theirs", "Put mine back"] as const) {
 
       const alert = s.b.getByRole("alert").filter({ hasText: CHANGED });
       await expect(alert).toContainText(
-        `Who it's for: ${s.firstName} changed it. Who can see it:`,
+        `Audience: ${s.firstName} changed it. Visibility:`,
       );
       await expect(who).toContainText("Everyone");
       const unsaved = (await getEvent(getDb(), s.id))!;
@@ -4368,12 +4368,10 @@ for (const ending of ["Keep mine", "Use theirs", "Put mine back"] as const) {
       await shot(s.b, testInfo, "limited-before-new-requirement");
 
       const use = ending === "Keep mine" ? "Keep mine" : "Use theirs";
-      await click(
-        alert.getByRole("button", { name: `${use} for Who it's for` }),
-      );
+      await click(alert.getByRole("button", { name: `${use} for Audience` }));
       if (ending === "Put mine back") {
         await click(
-          s.b.getByRole("button", { name: "Put mine back for Who it's for" }),
+          s.b.getByRole("button", { name: "Put mine back for Audience" }),
         );
       }
       await s.saved(s.b);
@@ -4591,13 +4589,10 @@ async function everyPart(browser: Browser) {
       },
     },
     audience: {
-      name: "Who it's for",
+      name: "Audience",
       theirs: { whoCanSee: limited(theirGroup!.id) },
       enter: async (page) => {
-        await choose(
-          audienceSelect(page, "Who can see it"),
-          "Only some people",
-        );
+        await choose(audienceSelect(page, "Visibility"), "Only some people");
         await pickAudience(page, 0, myGroup!.name);
       },
       read: async () => {
@@ -4940,23 +4935,23 @@ for (const keep of ["Keep mine", "Use theirs"] as const) {
       // Made after both forms opened, so only a fresh one offers it.
       const newer = await group(`Newer ${t}`);
       await s.a.reload();
-      await choose(audienceSelect(s.a, "Who can see it"), "Only some people");
+      await choose(audienceSelect(s.a, "Visibility"), "Only some people");
       await pickAudience(s.a, 0, newer.name);
       await s.saved(s.a);
 
-      await choose(audienceSelect(s.b, "Who can see it"), "Only some people");
+      await choose(audienceSelect(s.b, "Visibility"), "Only some people");
       await pickAudience(s.b, 0, older.name);
       await s.titleField(s.b).fill(`Renamed ${s.t}`);
       await s.save(s.b);
 
       const alert = s.b.getByRole("alert").filter({ hasText: CHANGED });
       await expect(alert).toContainText(
-        `Who it's for: ${s.firstName} changed it. Who can see it:`,
+        `Audience: ${s.firstName} changed it. Visibility:`,
       );
       await expect(alert).toContainText(newer.name);
       await click(
         alert.getByRole("button", {
-          name: `${keep} for Who it's for`,
+          name: `${keep} for Audience`,
           exact: true,
         }),
       );
@@ -4984,14 +4979,14 @@ for (const keep of ["Keep mine", "Use theirs"] as const) {
 // ---- the chapter's public Google calendar -------------------------------------
 
 const HIDES_IN_HQ =
-  "This only hides it in HQ. People outside the chapter can still see its title, time, place and description on the chapter's public Google calendar.";
+  "This only hides it in the app. People outside the chapter can still see its title, time, place and description on the chapter's public Google calendar.";
 const HIDE_THERE_TOO =
   "To hide it there too, choose a calendar only some people can see.";
-const ANY_HIDES_IN_HQ = /This only hides it in HQ\./;
+const ANY_HIDES_IN_APP = /This only hides it in the app\./;
 const KEPT_FROM_OUTSIDE =
   "People outside the chapter can't see it, because it was on a calendar only some people can see.";
 const WILL_BE_SEEN =
-  "When you save, people outside the chapter can see its title, time, place and description too, on the chapter's public Google calendar.";
+  "People outside the chapter will see its title, time, place and description on the public Google calendar.";
 const ASK_TITLE = "Let people outside the chapter see this event?";
 const ASK_BODY =
   "Its title, time, place and description go on the chapter's public Google calendar. Until now, only some people could see it.";
@@ -5031,7 +5026,7 @@ const formSays = (page: Page, sentence: string) =>
     .filter({ visible: true })
     .first();
 
-const whoCanSee = (page: Page) => audienceSelect(page, "Who can see it");
+const whoCanSee = (page: Page) => audienceSelect(page, "Visibility");
 
 async function onlySomePeople(page: Page) {
   await choose(whoCanSee(page), "Only some people");
@@ -5054,7 +5049,7 @@ const question = (page: Page) =>
     .getByRole("dialog", { name: ASK_TITLE })
     .or(page.getByRole("alertdialog", { name: ASK_TITLE }));
 
-test("Confirm choosing Only some people for an event on a calendar for everyone says it only hides it in HQ and how to hide it outside the chapter too", async ({
+test("Confirm choosing Only some people for an event on a calendar for everyone says it only hides it in the app and how to hide it outside the chapter too", async ({
   context,
   page,
 }, testInfo) => {
@@ -5079,16 +5074,16 @@ test("Confirm choosing Only some people for an event on a calendar for everyone 
 
     await openEdit(page, onOpen);
     await expect(whoCanSee(page)).toContainText("Everyone in the chapter");
-    await expect(MAIN(page).getByText(ANY_HIDES_IN_HQ)).toHaveCount(0);
+    await expect(MAIN(page).getByText(ANY_HIDES_IN_APP)).toHaveCount(0);
     await onlySomePeople(page);
     await expect(formSays(page, whole)).toBeVisible();
     await shot(page, testInfo, "only-hides-in-hq");
     await everyoneInTheChapter(page);
-    await expect(MAIN(page).getByText(ANY_HIDES_IN_HQ)).toHaveCount(0);
+    await expect(MAIN(page).getByText(ANY_HIDES_IN_APP)).toHaveCount(0);
 
     await openEdit(page, onLimited);
     await onlySomePeople(page);
-    await expect(MAIN(page).getByText(ANY_HIDES_IN_HQ)).toHaveCount(0);
+    await expect(MAIN(page).getByText(ANY_HIDES_IN_APP)).toHaveCount(0);
   } finally {
     await c.remove();
   }
@@ -5155,7 +5150,7 @@ test("Confirm an event moved from a calendar for some people to one for everyone
     await expect(formSays(page, KEPT_FROM_OUTSIDE)).toBeVisible();
     await onlySomePeople(page);
     await expect(formSays(page, KEPT_FROM_OUTSIDE)).toBeVisible();
-    await expect(MAIN(page).getByText(ANY_HIDES_IN_HQ)).toHaveCount(0);
+    await expect(MAIN(page).getByText(ANY_HIDES_IN_APP)).toHaveCount(0);
     await shot(page, testInfo, "kept-from-people-outside");
 
     await choose(audienceSelect(page, "Calendar"), c.limited.name);
@@ -5173,7 +5168,7 @@ test("Confirm an event moved from a calendar for some people to one for everyone
     await openEdit(page, id);
     await expect(formSays(page, KEPT_FROM_OUTSIDE)).toBeVisible();
     await onlySomePeople(page);
-    await expect(MAIN(page).getByText(ANY_HIDES_IN_HQ)).toHaveCount(0);
+    await expect(MAIN(page).getByText(ANY_HIDES_IN_APP)).toHaveCount(0);
   } finally {
     await c.remove();
   }
@@ -5286,7 +5281,7 @@ test("Confirm an ordinary event with Everyone in the chapter picked again shows 
     await openEdit(page, id);
     await onlySomePeople(page);
     await everyoneInTheChapter(page);
-    await expect(MAIN(page).getByText(ANY_HIDES_IN_HQ)).toHaveCount(0);
+    await expect(MAIN(page).getByText(ANY_HIDES_IN_APP)).toHaveCount(0);
     await expect(formSays(page, KEPT_FROM_OUTSIDE)).toHaveCount(0);
     await expect(formSays(page, WILL_BE_SEEN)).toHaveCount(0);
 

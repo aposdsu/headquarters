@@ -1,3 +1,4 @@
+import { groupIn, groupsLed, groupsOf } from "./group-members.ts";
 import {
   and,
   asc,
@@ -27,6 +28,7 @@ import { can, holdsOn, loadAccess, type Access } from "./permissions/check.ts";
 import { loadPositionNames } from "./position-names.ts";
 import { chairRoleId, PRESIDENT_ROW, TREASURER_ROW } from "./setup.ts";
 import { dayThatCounts } from "./terms.ts";
+import { allIn, mapIn } from "./in-turn.ts";
 
 // Budgets: what a group or a position may spend in a term, and who sees each
 // one. What's spent is the ledger's "out" entries against it. Changes go
@@ -113,10 +115,8 @@ export async function budgetAccessChanges(
   next: EveryBudgetPositions,
 ): Promise<{ lose: AccessChange[]; gain: AccessChange[] }> {
   const current = await chosenPositions(db);
-  const [before, after] = await Promise.all(
-    [current, next].map((p) =>
-      holdersNow(db, [p.treasurerPositionId, p.presidentPositionId]),
-    ),
+  const [before, after] = await mapIn(db, [current, next], (p) =>
+    holdersNow(db, [p.treasurerPositionId, p.presidentPositionId]),
   );
   const changed = async (from: Set<string>, to: Set<string>) => {
     const ids: string[] = [];
@@ -205,31 +205,45 @@ async function reached(
   if (list.length === 0) return list;
   const chairRole = await chairRoleId(db);
   const now = await dayThatCounts(db);
-  const holding = (when?: SQL) =>
-    db
+  const holding = (asOf: "now" | "term", when?: SQL) => {
+    // A position that has moved since counts in the group it was in then.
+    const group = asOf === "term" ? groupIn(terms.id) : positions.groupId;
+    return db
       .select({
         termId: positionHolders.termId,
         positionId: positionHolders.positionId,
-        groupId: positions.groupId,
+        groupId: sql<string>`${group}`,
         executive: groups.isExecutiveBoard,
+        // The groups they're in: the position's own and those it leads.
+        groupIds: groupsOf(asOf),
+        led: groupsLed(asOf),
       })
       .from(positionHolders)
       .innerJoin(positions, eq(positions.id, positionHolders.positionId))
-      .innerJoin(groups, eq(groups.id, positions.groupId))
       .innerJoin(terms, eq(terms.id, positionHolders.termId))
-      .where(and(eq(positionHolders.memberId, memberId), when));
-  const [inTerms, holdingNow, chairs, people] = await Promise.all([
-    holding(now ? ne(positionHolders.termId, now.termId) : undefined),
-    now ? holding(holdsOn(db, now.day)) : [],
-    chairRole
-      ? db
-          .select({ termId: grants.termId, positionId: grants.positionId })
-          .from(grants)
-          .where(
-            and(eq(grants.roleId, chairRole), isNotNull(grants.positionId)),
-          )
-      : [],
-    db.select().from(budgetAudiences),
+      .innerJoin(groups, sql`${groups.id} = ${group}`)
+      .where(
+        and(
+          eq(positionHolders.memberId, memberId),
+          eq(positionHolders.recordOnly, false),
+          when,
+        ),
+      );
+  };
+  const [inTerms, holdingNow, chairs, people] = await allIn(db, [
+    async () =>
+      holding("term", now ? ne(positionHolders.termId, now.termId) : undefined),
+    async () => (now ? holding("now", holdsOn(db, now.day)) : []),
+    async () =>
+      chairRole
+        ? db
+            .select({ termId: grants.termId, positionId: grants.positionId })
+            .from(grants)
+            .where(
+              and(eq(grants.roleId, chairRole), isNotNull(grants.positionId)),
+            )
+        : [],
+    async () => db.select().from(budgetAudiences),
   ]);
   const chairKeys = new Set(chairs.map((c) => `${c.termId}:${c.positionId}`));
   const held = [
@@ -245,8 +259,11 @@ async function reached(
       mine.some((h) =>
         b.positionId
           ? h.positionId === b.positionId
-          : h.groupId === b.groupId &&
-            chairKeys.has(`${b.termId}:${h.positionId}`),
+          : // Whoever leads the committee is its chair, and so is whoever
+            // holds a chair position in it.
+            h.led.includes(b.groupId!) ||
+            (h.groupId === b.groupId &&
+              chairKeys.has(`${b.termId}:${h.positionId}`)),
       );
     return (
       holder ||
@@ -255,7 +272,7 @@ async function reached(
         (p) =>
           p.budgetId === b.id &&
           (p.memberId === memberId ||
-            mine.some((h) => h.groupId === p.groupId)),
+            mine.some((h) => h.groupIds.includes(p.groupId!))),
       )
     );
   });
@@ -325,23 +342,26 @@ export async function getBudget(
   ) {
     return null;
   }
-  const [[term], people, entries] = await Promise.all([
-    db
-      .select({ id: terms.id, name: terms.name })
-      .from(terms)
-      .where(eq(terms.id, found.termId)),
-    db.select().from(budgetAudiences).where(eq(budgetAudiences.budgetId, id)),
-    db
-      .select({
-        id: ledgerEntries.id,
-        amountCents: ledgerEntries.cents,
-        date: ledgerEntries.enteredOn,
-        category: ledgerEntries.category,
-        note: ledgerEntries.note,
-      })
-      .from(ledgerEntries)
-      .where(eq(ledgerEntries.budgetId, id))
-      .orderBy(desc(ledgerEntries.enteredOn), desc(ledgerEntries.recordedAt)),
+  const [[term], people, entries] = await allIn(db, [
+    async () =>
+      db
+        .select({ id: terms.id, name: terms.name })
+        .from(terms)
+        .where(eq(terms.id, found.termId)),
+    async () =>
+      db.select().from(budgetAudiences).where(eq(budgetAudiences.budgetId, id)),
+    async () =>
+      db
+        .select({
+          id: ledgerEntries.id,
+          amountCents: ledgerEntries.cents,
+          date: ledgerEntries.enteredOn,
+          category: ledgerEntries.category,
+          note: ledgerEntries.note,
+        })
+        .from(ledgerEntries)
+        .where(eq(ledgerEntries.budgetId, id))
+        .orderBy(desc(ledgerEntries.enteredOn), desc(ledgerEntries.recordedAt)),
   ]);
   return {
     ...summary(found),

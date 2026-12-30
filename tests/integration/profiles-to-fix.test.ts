@@ -43,17 +43,17 @@ afterEach(async () => {
   await t.close();
 });
 
-/** A chapter whose graduation order is Pledge, then Active, one member in each. */
-async function chapter(...permissions: Permission[]) {
+/** A chapter with Pledges and one other status, one member in each. */
+async function chapter(
+  second: { name: string; pluralName: string },
+  ...permissions: Permission[]
+) {
   const { db } = t;
   const [term] = await db.insert(terms).values(currentTestTerm()).returning();
   const termId = term!.id;
-  const [pledge, active] = await db
+  const [pledge, other] = await db
     .insert(accountTypes)
-    .values([
-      { name: "Pledge", pluralName: "Pledges", graduationPlace: 1 },
-      { name: "Active", pluralName: "Actives", graduationPlace: 2 },
-    ])
+    .values([{ name: "Pledge", pluralName: "Pledges" }, second])
     .returning();
   const [officer, ann, bea] = await db
     .insert(members)
@@ -65,7 +65,7 @@ async function chapter(...permissions: Permission[]) {
     .returning();
   await db.insert(memberAccountTypes).values([
     { memberId: ann!.id, termId, accountTypeId: pledge!.id },
-    { memberId: bea!.id, termId, accountTypeId: active!.id },
+    { memberId: bea!.id, termId, accountTypeId: other!.id },
   ]);
   const [role] = await db.insert(roles).values({ name: "Fixer" }).returning();
   await db
@@ -79,7 +79,7 @@ async function chapter(...permissions: Permission[]) {
   return {
     db,
     termId,
-    active: active!,
+    second: other!,
     ann: ann!.id,
     bea: bea!.id,
     access: await loadAccess(db, officer!.id),
@@ -87,14 +87,19 @@ async function chapter(...permissions: Permission[]) {
 }
 
 const VIEWS: Permission[] = ["view-reports", "edit-member-details"];
+const ACTIVE = { name: "Active", pluralName: "Actives" };
+const ALUMNI = { name: "Alumni", pluralName: "Alumni" };
 
-it("Confirm the last status in the graduation order is listed while its members owe a requirement this term", async () => {
-  const { db, termId, active, ann, bea, access } = await chapter(...VIEWS);
+it("Confirm Alumni are listed while its members owe a requirement this term", async () => {
+  const { db, termId, second, ann, bea, access } = await chapter(
+    ALUMNI,
+    ...VIEWS,
+  );
   const listed = async () => {
     const { missing, leftOut } = await loadProfilesToFix(db, access);
     return { ids: missing.map((m) => m.memberId), leftOut };
   };
-  expect(await listed()).toEqual({ ids: [ann], leftOut: "Actives" });
+  expect(await listed()).toEqual({ ids: [ann], leftOut: "Alumni" });
 
   const [service] = await db
     .insert(requirements)
@@ -106,21 +111,20 @@ it("Confirm the last status in the graduation order is listed while its members 
   await db.insert(requirementTargets).values({
     requirementId: service!.id,
     termId,
-    accountTypeId: active.id,
+    accountTypeId: second.id,
     amount: 600,
   });
   expect(await listed()).toEqual({ ids: [ann, bea], leftOut: null });
 });
 
-it("Confirm the last status is left out while it builds on another and is set to 0", async () => {
-  const { db, termId, active, bea, access } = await chapter(...VIEWS);
+it("Confirm Alumni are left out while it builds on another and is set to 0", async () => {
+  const { db, termId, second, bea, access } = await chapter(ACTIVE, ...VIEWS);
   const [alumni] = await db
     .insert(accountTypes)
     .values({
       name: "Alumnus",
       pluralName: "Alumni",
-      graduationPlace: 3,
-      buildsOnId: active.id,
+      buildsOnId: second.id,
     })
     .returning();
   const [gil] = await db
@@ -141,7 +145,7 @@ it("Confirm the last status is left out while it builds on another and is set to
     db
       .insert(requirementTargets)
       .values({ requirementId: service!.id, termId, accountTypeId, amount });
-  await owes(active.id, 600);
+  await owes(second.id, 600);
   const listed = async () => {
     const { missing, leftOut } = await loadProfilesToFix(db, access);
     return { gil: missing.some((m) => m.memberId === gil!.id), leftOut };
@@ -156,7 +160,7 @@ it("Confirm the last status is left out while it builds on another and is set to
 });
 
 it("Confirm the file says why someone left out has no missing fields, instead of leaving it blank", async () => {
-  const { db, bea, access } = await chapter(...VIEWS);
+  const { db, bea, access } = await chapter(ALUMNI, ...VIEWS);
   await db
     .update(members)
     .set({ emailBouncedAt: new Date("2027-03-14T18:00:00Z") })
@@ -164,12 +168,18 @@ it("Confirm the file says why someone left out has no missing fields, instead of
   const [, ...rows] = await profilesToFixRows(db, access);
   expect(rows).toEqual([
     ["Ann Lee", "a@x.test", "Phone", ""],
-    ["Bea Ng", "b@x.test", "Actives aren't included", "Mar 14, 2027"],
+    [
+      "Bea Ng",
+      "b@x.test",
+      "Not checked, because Alumni aren't included.",
+      "Mar 14, 2027",
+    ],
   ]);
 });
 
 it("Confirm a link from Reports opens Membership on the same members, and the left-out status comes back without its filter", async () => {
-  const { db, active, ann, bea, access } = await chapter(
+  const { db, second, ann, bea, access } = await chapter(
+    ALUMNI,
     ...VIEWS,
     "manage-the-roster",
   );
@@ -183,15 +193,15 @@ it("Confirm a link from Reports opens Membership on the same members, and the le
   const { missing } = await loadProfilesToFix(db, access);
   const phone = missing[0]!.fields[0]!;
   expect(phone.name).toBe("Phone");
-  expect(table.missingFields?.leftOutStatusId).toBe(active.id);
+  expect(table.missingFields?.leftOutStatusId).toBe(second.id);
   for (const field of ["any", phone.id]) {
-    expect(shown({ missing: field, notStatus: active.id })).toEqual([ann]);
+    expect(shown({ missing: field, notStatus: second.id })).toEqual([ann]);
     expect(shown({ missing: field })).toEqual([ann, bea]);
   }
 });
 
 it("Confirm Membership isn't told who is missing what for an officer who can't see Profiles", async () => {
-  const { db, access } = await chapter("manage-the-roster");
+  const { db, access } = await chapter(ALUMNI, "manage-the-roster");
   const table = await loadOfficerTable(
     db,
     access,

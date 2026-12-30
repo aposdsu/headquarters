@@ -57,7 +57,7 @@
       ] },
 
     /* ---------- When the calendar or Google fails ---------- */
-    { page: 'Calendar and Google', id: 'cal-fail', title: 'When the calendar or Google fails', who: ['Every member'], ref: 'Events and the calendar › States',
+    { page: 'Calendar and Google', id: 'cal-fail', title: 'Calendar and Google failures', who: ['Every member'], ref: 'Events and the calendar › States',
       intro: 'Chapter events and the member’s own Google events load separately. When Google fails, the chapter’s events still show.',
       lanes: [
         { label: 'Loading, on a laptop', steps: [
@@ -68,7 +68,7 @@
           st('events', { view: 'month', gfail: true }, 'Google Calendar failed', 'An attention flash. Chapter events are still here, and everything else works.', 'Clicks <b>Try again</b>', 'Try again', DKM),
           st('events', { view: 'month', sel: 18 }, 'Back to normal', null, null, null, DKM)] },
         { label: 'Google access ended (revoked or expired)', steps: [
-          st('events', { view: 'month', gend: true }, 'Google access ended', '“Google Calendar stopped working. Reconnect it to see your own events.”', 'Clicks <b>Reconnect</b>', 'Reconnect', DKM),
+          st('events', { view: 'month', gend: true }, 'Google access ended', '“Reconnect Google Calendar to see your own events.”', 'Clicks <b>Reconnect</b>', 'Reconnect', DKM),
           st('gcal', { state: 'none' }, 'Google Calendar settings', null, 'Clicks <b>Connect Google Calendar</b>, allows it on Google’s screen', 'Connect Google Calendar', DKM),
           st('gcal', { state: 'connected' }, 'Connected', 'The toast says “Connected.”', null, null, DKM)] },
         { label: 'Chapter events didn’t load', steps: [
@@ -88,7 +88,7 @@
         { label: 'Nothing this term is missing from Google Calendar', from: 'gn', act: 'Allows it on Google’s screen', steps: [
           st('gcal', { state: 'connected' }, 'Connected, no offer', 'Toast “Connected.”', null, null, M)] },
         { label: 'Cancelled on Google’s screen', from: 'gn', act: 'Cancels on Google’s screen', steps: [
-          st('gcal', { state: 'cancelled' }, 'Not connected', '“Google Calendar wasn’t connected. Connect it when you’re ready.”', 'Taps <b>Connect Google Calendar</b> later', 'Connect Google Calendar', M)] },
+          st('gcal', { state: 'cancelled' }, 'Not connected', '“Google Calendar wasn’t connected.”', 'Taps <b>Connect Google Calendar</b> later', 'Connect Google Calendar', M)] },
         { label: 'Google refused or failed', from: 'gn', act: 'Allows it, but Google fails', steps: [
           st('gcal', { state: 'failed' }, 'Couldn’t connect', 'A danger flash with Try again.', 'Taps <b>Try again</b>', 'Try again', M)] },
         { label: 'From an event they signed up for', steps: [
@@ -101,17 +101,17 @@
 
     /* ---------- Adding switched off, and disconnecting ---------- */
     { page: 'Calendar and Google', id: 'cal-gsettings', title: 'Adding events to Google Calendar, and disconnecting', who: ['Every member'], ref: 'Layout › Google Calendar settings; Event page: signing up and Google Calendar',
-      intro: '“Add events I sign up for to Google Calendar” is on from the moment a member connects. Cancelling in HQ takes the event off again. Switches here save at once with the toast “Saved.”',
+      intro: '“Add events I sign up for to Google Calendar” is on from the moment a member connects. Cancelling your sign-up removes the event. Switches here save at once with the toast “Saved.”',
       lanes: [
         { label: 'Switching adding off', steps: [
-          st('gcal', { state: 'connected' }, 'Connected', 'Show in HQ, then Events you sign up for.', 'Turns off <b>Add events I sign up for…</b>', null, o({ id: 'gc' }, M)),
+          st('gcal', { state: 'connected' }, 'Connected', 'Show in APO App, then Events you sign up for.', 'Turns off <b>Add events I sign up for…</b>', null, o({ id: 'gc' }, M)),
           st('gcal', { state: 'connected', auto: false }, 'Adding switched off', 'The “Add them to” choice goes.', 'Signs up for an event', null, o({ id: 'off' }, M)),
           st('event', { id: 'e1', my: 'signed', calPR: true, gcal: 'manual' }, 'Signed up, not added', 'An Add to Google Calendar button shows when the event isn’t there already.', 'Taps <b>Add to Google Calendar</b>', 'Add to Google Calendar', M),
           st('event', { id: 'e1', my: 'signed', calPR: true, gcal: 'auto' }, 'In your Google Calendar', 'Toast “Added to Google Calendar.” The calendar row names the calendar.', null, null, M)] },
         { label: 'Switching it back on', from: 'off', act: 'Turns the switch back on', steps: [
           st('gcal', { state: 'catchup' }, 'The catch-up offer', 'Shown again when sign-ups this term are missing from Google Calendar.', null, null, M)] },
         { label: 'Disconnecting', from: 'gc', act: 'Taps <b>Disconnect Google Calendar…</b>', steps: [
-          st('gcal', { state: 'connected', overlay: 'disconnect' }, 'Disconnect Google Calendar?', 'HQ stops reading and deletes the busy times it kept. Events it added stay in Google Calendar.', 'Taps <b>Disconnect</b>', 'Disconnect', o({ hitLast: true }, M)),
+          st('gcal', { state: 'connected', overlay: 'disconnect' }, 'Disconnect Google Calendar?', 'The app stops reading and deletes the busy times it kept. Events it added stay in Google Calendar.', 'Taps <b>Disconnect</b>', 'Disconnect', o({ hitLast: true }, M)),
           st('gcal', { state: 'none' }, 'Not connected', 'Toast “Disconnected.”', null, null, M)] },
         { label: 'Not connected, after signing up', steps: [
           st('event', { id: 'e1', my: 'signed', calPR: true, gcal: 'none' }, 'Signed up', 'HQ adds nothing and sends no invitation.', 'Taps <b>Add to calendar</b>', 'Add to calendar', M),
@@ -125,7 +125,7 @@
         { label: 'The usual way', steps: [
           st('home', {}, 'Home', null, 'Clicks <b>Free time</b> in the Officer group', 'Free time', DK),
           st('free-time', { state: 'nobody' }, 'Nobody chosen yet', '“Choose who to see when they’re free.”', 'Picks account types, groups or positions in <b>Who</b>', null, o({ id: 'fn' }, DK)),
-          st('free-time', {}, 'The heat map', 'How many are free each half hour, 7 AM to 11 PM. HQ looks 8 weeks ahead.', null, null, DK)] },
+          st('free-time', {}, 'The heat map', 'How many are free each half hour, 7 AM to 11 PM. The app looks 8 weeks ahead.', null, null, DK)] },
         { label: 'Nobody chosen has connected', from: 'fn', act: 'Picks the Service committee', steps: [
           st('free-time', { state: 'nocal' }, 'No calendars connected', 'The map shows as soon as one of them connects. The coverage line goes.', null, null, DK)] },
         { label: 'Loading, or it fails', from: 'fn', act: 'Picks who', steps: [
@@ -172,7 +172,7 @@
           st('ev-org', { guests: false, overlay: 'guests' }, 'Add guests', 'Typed addresses wait in one list. “6 spots left.” sits under it.', 'Taps <b>Add 2 guests</b>', 'Add 2 guests', { id: 'ge' }),
           st('ev-org', { toast: U.toast('Added 2 guests.') }, 'On the sign-up list', 'Toast “Added 2 guests.” The list now counts 16: 14 members and 2 guests. Each guest row shows their answer from Google.', null, null, { scroll: GUEST_LIST_T })] },
         { label: 'Someone without an email', from: 'ge', act: 'Taps <b>By name only</b>', steps: [
-          st('ev-org', { guests: false, overlay: 'guests', guestMode: 'name' }, 'By name only', 'They’re on the list, but nobody contacts them.', null, null)] },
+          st('ev-org', { guests: false, overlay: 'guests', guestMode: 'name' }, 'By name only', 'Added to the list without an invitation.', null, null)] },
         { label: 'More guests than spots left', from: 'ge', act: 'Adds too many', steps: [
           st('ev-org', { id: 'e3', guests: false, overlay: 'guests', guestsOver: true }, 'Not enough spots', 'Drawn on an event with 11 of 12 signed up: “Only 1 spot is left. Remove a guest or raise the attendance limit.”', null, null)] },
         { label: 'The event is full', from: 'ge', act: 'Opens Add guests on a full event', steps: [
@@ -203,8 +203,8 @@
           st('carpools', { state: 'driving', overlay: 'stop' }, 'Stop driving?', 'Their 2 riders are told and lose their seat.', 'Taps <b>Stop driving</b>', 'Stop driving', M)] },
         { label: 'A rider whose driver stopped', steps: [
           st('carpools', { state: 'stopped' }, 'A driver stopped', 'The event page’s row reads “You don’t have a seat”.', 'Taps <b>Take a seat</b> in another car', 'Take a seat', M)] },
-        { label: 'No one’s driving yet', steps: [
-          st('carpools', { state: 'empty' }, 'No one’s driving yet', null, 'Taps <b>Offer to drive</b>', 'Offer to drive', M)] },
+        { label: 'No drivers', steps: [
+          st('carpools', { state: 'empty' }, 'No drivers', null, 'Taps <b>Offer to drive</b>', 'Offer to drive', M)] },
         { label: 'Not signed up for the event', steps: [
           st('carpools', { state: 'notsigned' }, 'Not signed up', '“Sign up for the event to drive or take a seat.” The cars show, with no buttons.', null, null, M)] },
         { label: 'The event page’s Carpools row, by where they stand', steps: [
@@ -220,7 +220,7 @@
           st('ev-org', { overlay: 'more' }, 'More actions', null, 'Taps <b>Cancel event…</b>', 'Cancel event…', { id: 'mo' }),
           st('ev-org', { overlay: 'cancel' }, 'Cancel this event?', 'An optional message goes in the email. It lists the 16 people told. The way out is Keep event.', 'Taps <b>Cancel event</b>', 'Cancel event'),
           st('ev-org', { cancelled: true }, 'Cancelled', 'Toast “Cancelled. Everyone signed up is being told.” It never counts toward anyone’s progress. More actions now holds only Delete event.', 'Members open it', null),
-          st('event', { id: 'e1', cancelled: true, calPR: true, guests: true }, 'What a member sees', 'No sign-up, check-in or note buttons. “Includes 2 guests” shows for members too. The calendar strikes it through.', null, null, M)] },
+          st('event', { id: 'e1', cancelled: true, calPR: true, guests: true }, 'The member’s view', 'No sign-up, check-in or note buttons. “Includes 2 guests” shows for members too. The calendar strikes it through.', null, null, M)] },
         { label: 'One event of a series', from: 'mo', act: 'Taps <b>Cancel event…</b>', steps: [
           st('ev-org', { overlay: 'cancel', repeat: true }, 'Cancel one of a series', 'This event, this and following events, or all events.', null, null)] },
         { label: 'Deleting', from: 'mo', act: 'Taps <b>Delete event…</b>', steps: [

@@ -24,7 +24,7 @@ import type { AnnouncementAudience } from "../../lib/announcements.ts";
 import type { BlogFields, PostState, Readers } from "../../lib/blog.ts";
 import type { ReportedMessage } from "../../lib/messages/parts/reports.ts";
 import type { Repeat } from "../../lib/repeat.ts";
-import { ACTOR_KINDS } from "../audit-kinds.ts";
+import { ACTOR_KINDS, ACTOR_ROLES, AUDIT_VERBS } from "../audit-kinds.ts";
 import { now } from "../clock.ts";
 import type { LinkPreview } from "../links/preview.ts";
 
@@ -275,6 +275,11 @@ export const systemAdmins = pgTable(
     id: text("id").primaryKey(),
     // Better Auth asks for a name; it's the email, since nothing shows it.
     name: text("name").notNull(),
+    // The name shown for them, given at setup or asked once after signing in.
+    // Null for one from before names, and for one the recovery command made,
+    // until they give it; until then they show by email.
+    firstName: text("first_name"),
+    lastName: text("last_name"),
     email: text("email").notNull(),
     emailVerified: boolean("email_verified").notNull().default(false),
     image: text("image"),
@@ -291,6 +296,13 @@ export const systemAdmins = pgTable(
     setupLinkExpiresAt: timestamp("setup_link_expires_at", {
       withTimezone: true,
     }),
+    // An email change waiting for its link to be opened: the new address, the
+    // link's hash and until when it works. The email changes only once it is.
+    pendingEmail: text("pending_email"),
+    pendingEmailHash: text("pending_email_hash"),
+    pendingEmailExpiresAt: timestamp("pending_email_expires_at", {
+      withTimezone: true,
+    }),
     lastSignedInAt: timestamp("last_signed_in_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -304,7 +316,28 @@ export const systemAdmins = pgTable(
   (t) => [
     uniqueIndex("system_admins_email_unique").on(sql`lower(${t.email})`),
     uniqueIndex("system_admins_setup_link_unique").on(t.setupLinkHash),
+    uniqueIndex("system_admins_pending_email_unique").on(t.pendingEmailHash),
   ],
+);
+
+/**
+ * A system admin's own display choices that follow them to every device,
+ * such as how many rows a table shows. The same as members' preferences.
+ */
+export const systemAdminPreferences = pgTable(
+  "system_admin_preferences",
+  {
+    systemAdminId: text("system_admin_id")
+      .notNull()
+      .references(() => systemAdmins.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    value: jsonb("value").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [primaryKey({ columns: [t.systemAdminId, t.name] })],
 );
 
 export const systemAdminSessions = pgTable(
@@ -452,10 +485,9 @@ export const accountTypes = pgTable(
     buildsOnId: uuid("builds_on_id").references(
       (): AnyPgColumn => accountTypes.id,
     ),
-    // The place in the graduation order, or null when it isn't in it.
+    // Neither is read or written: there's no graduation order any more. They
+    // stay because the version running during a deploy still reads them.
     graduationPlace: integer("graduation_place"),
-    // No longer read or written: the graduation order alone decides what
-    // graduating does. Kept until no running version of HQ uses it.
     graduatesTo: boolean("graduates_to").notNull().default(false),
     // Deleting a type that past terms used only sets this, so those terms'
     // records keep it. A deleted type is gone from every list, and its
@@ -527,15 +559,91 @@ export const positions = pgTable(
     name: text("name").notNull(),
     // The position's own chapter Google account, shared by its holders.
     accountEmail: text("account_email"),
-    // As for groups: past terms' holders keep a deleted position.
+    // As for groups: past terms' holders keep a deleted position. A disabled
+    // one has this too, so everything that leaves out deleted positions leaves
+    // it out.
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    // The chapter stopped using it. It can be enabled again, and one that's
+    // only deleted can't.
+    disabledAt: timestamp("disabled_at", { withTimezone: true }),
   },
   (t) => [
+    check(
+      "positions_disabled_is_gone",
+      sql`${t.disabledAt} is null or ${t.deletedAt} is not null`,
+    ),
     uniqueIndex("positions_name_in_group")
       .on(t.groupId, t.name)
       .where(sql`${t.deletedAt} is null`),
   ],
 );
+
+/**
+ * Who leads each group: the position on the executive board whose holders are
+ * part of the group. A row says who led it from that day on, so a term that's
+ * over still says who led it then. No position means nobody.
+ */
+export const groupLeaders = pgTable(
+  "group_leaders",
+  {
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => groups.id),
+    fromDay: date("from_day").notNull(),
+    positionId: uuid("position_id").references(() => positions.id),
+  },
+  (t) => [
+    primaryKey({ columns: [t.groupId, t.fromDay] }),
+    index("group_leaders_position_idx").on(t.positionId),
+  ],
+);
+
+/**
+ * What a position was called, the group it was in and whether that made its
+ * holders officers, in a term that's over. Written before any of them changes.
+ * A term without a row had what the next later one with a row had, or what the
+ * position has now.
+ */
+export const positionTerms = pgTable(
+  "position_terms",
+  {
+    positionId: uuid("position_id")
+      .notNull()
+      .references(() => positions.id, { onDelete: "cascade" }),
+    // It isn't a record that keeps a term from being deleted.
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    // The group it was really in, which decides whom that group reaches in the
+    // term. Correcting the record changes only the words beside it.
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => groups.id),
+    groupName: text("group_name").notNull(),
+    officers: boolean("officers").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.positionId, t.termId] }),
+    index("position_terms_term_idx").on(t.termId),
+  ],
+);
+
+/**
+ * The last disable or move of a position, for whoever made it to undo while
+ * the message about it shows. Only the server reads it.
+ */
+export const positionUndos = pgTable("position_undos", {
+  positionId: uuid("position_id")
+    .primaryKey()
+    .references(() => positions.id, { onDelete: "cascade" }),
+  byMemberId: uuid("by_member_id")
+    .notNull()
+    .references(() => members.id, { onDelete: "cascade" }),
+  until: timestamp("until", { withTimezone: true }).notNull(),
+  // What it took away, by table.
+  removed: jsonb("removed").notNull(),
+});
 
 export const positionHolders = pgTable(
   "position_holders",
@@ -552,6 +660,10 @@ export const positionHolders = pgTable(
     // The day they were given it, which can be before the term begins. Null
     // when that was before HQ kept it.
     heldFrom: date("held_from"),
+    // History and nothing else: they were added once the term was over, or the
+    // position was disabled after it. It gives them nothing, reaches them with
+    // nothing and carries over to no later term.
+    recordOnly: boolean("record_only").notNull().default(false),
   },
   (t) => [
     primaryKey({ columns: [t.positionId, t.memberId, t.termId] }),
@@ -580,6 +692,9 @@ export const endedPositionHoldings = pgTable(
     // Null when they were given it before HQ kept the day.
     heldFrom: date("held_from"),
     endedOn: date("ended_on").notNull(),
+    // The position was disabled, so it shows whatever the chapter's setting
+    // says about people taken off.
+    positionDisabled: boolean("position_disabled").notNull().default(false),
   },
   (t) => [
     index("ended_position_holdings_member_idx").on(t.memberId),
@@ -694,6 +809,9 @@ export const admins = pgTable("admins", {
     .primaryKey()
     .references(() => members.id, { onDelete: "cascade" }),
   addedByMemberId: uuid("added_by_member_id").references(() => members.id),
+  // The system admin who added them, by name then: words, as the audit log
+  // keeps them. Null when a member added them, and on rows from before.
+  addedBySystemAdmin: text("added_by_system_admin"),
   addedAt: timestamp("added_at", { withTimezone: true })
     .notNull()
     .defaultNow()
@@ -701,30 +819,11 @@ export const admins = pgTable("admins", {
 });
 
 /**
- * What the system admin gives an admin beyond the admin role, such as
- * seeing the System page. Not part of the permissions list: only the system
- * admin gives these, and the Permissions page never shows them.
- */
-export const systemGrants = pgTable(
-  "system_grants",
-  {
-    memberId: uuid("member_id")
-      .notNull()
-      .references(() => members.id, { onDelete: "cascade" }),
-    permission: text("permission").notNull(),
-    grantedAt: timestamp("granted_at", { withTimezone: true })
-      .notNull()
-      .defaultNow()
-      .$defaultFn(now),
-  },
-  (t) => [primaryKey({ columns: [t.memberId, t.permission] })],
-);
-
-/**
- * Who changed what, and when. One entry per action, written in the
- * same transaction as the change. It holds the record's id and name and a
- * summary in words, never the action's input, so no password, token or
- * personal detail can end up here.
+ * Who changed what, and when. One entry per action (or per field it changed),
+ * written in the same transaction as the change. It holds the record's id and
+ * name, a summary in words, and the field's old and new values where they're
+ * safe to keep; never the action's input, so no password, token or personal
+ * detail can end up here.
  */
 export const auditLog = pgTable(
   "audit_log",
@@ -744,15 +843,31 @@ export const auditLog = pgTable(
     // before this column; those with no member read as the system admin, as
     // they did then.
     actorKind: text("actor_kind", { enum: ACTOR_KINDS }),
-    // Which system admin, by their email then: words, not a link, so the entry
-    // still names them once they're removed. Null for everyone else, and on
-    // entries from when there was one system admin.
+    // Which system admin, by their name then (their email, before they gave
+    // one): words, not a link, so the entry still names them once they're
+    // removed or renamed. Null for everyone else, and on entries from when
+    // there was one system admin.
     actorName: text("actor_name"),
+    // What the maker was then: an admin or a member, or the actor kind's own
+    // role for anyone else. Null on entries from before it was kept.
+    actorRole: text("actor_role", { enum: ACTOR_ROLES }),
     action: text("action").notNull(),
+    // The action in one verb, for its column, sort and filter. Null on
+    // entries from before it was kept; those have only their summary.
+    verb: text("verb", { enum: AUDIT_VERBS }),
     summary: text("summary").notNull(),
     recordType: text("record_type").notNull(),
     recordId: text("record_id").notNull(),
     recordName: text("record_name").notNull(),
+    // The part of the record that changed, and its value before and after,
+    // as words. Null where the change has no one field or no value.
+    field: text("field"),
+    before: text("before"),
+    after: text("after"),
+    // The field held something never kept (a password, code, key, setup
+    // link, a message's text or a member's contact details), so `before` and
+    // `after` are empty on purpose.
+    withheld: boolean("withheld").notNull().default(false),
     // For something new, the id its form sent and a keyed hash of what was
     // sent with it, to tell a retry from a second try that says something
     // else. Never shown, and nothing can be read back from the hash.
@@ -763,6 +878,22 @@ export const auditLog = pgTable(
     uniqueIndex("audit_log_request_unique").on(t.action, t.requestId),
     index("audit_log_at_idx").on(t.at),
     index("audit_log_record_idx").on(t.recordType, t.recordId),
+    // The person, action and type filters, each newest first.
+    index("audit_log_actor_at_idx").on(t.actorMemberId, t.at),
+    index("audit_log_verb_at_idx").on(t.verb, t.at),
+    index("audit_log_record_type_at_idx").on(t.recordType, t.at),
+    check(
+      "audit_log_verb",
+      sql`${t.verb} is null or ${t.verb} in (${sql.raw(AUDIT_VERBS.map((v) => `'${v}'`).join(", "))})`,
+    ),
+    check(
+      "audit_log_actor_role",
+      sql`${t.actorRole} is null or ${t.actorRole} in (${sql.raw(ACTOR_ROLES.map((v) => `'${v}'`).join(", "))})`,
+    ),
+    check(
+      "audit_log_withheld_empty",
+      sql`not ${t.withheld} or (${t.before} is null and ${t.after} is null)`,
+    ),
     check(
       "audit_log_actor_kind",
       sql`${t.actorKind} in ('member', 'system-admin', 'developer', 'hq')`,
@@ -1049,6 +1180,34 @@ export const unrecordedFiles = pgTable("unrecorded_files", {
     .notNull()
     .defaultNow()
     .$defaultFn(now),
+});
+
+/**
+ * Who signs in to each outside service the app runs on, as a system admin
+ * recorded it on the service's page. Emails only, never a password. No row:
+ * not recorded yet.
+ */
+export const serviceAccounts = pgTable("service_accounts", {
+  // The service's address on the Services pages, such as "neon".
+  service: text("service").primaryKey(),
+  account: text("account").notNull(),
+  // Others who can sign in, as typed; may be empty.
+  others: text("others").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$defaultFn(now),
+});
+
+/**
+ * The last answer each outside service gave the Services pages, so a page
+ * shows it at once while it asks again, and a service just asked isn't asked
+ * again by the next visit. Only answers are kept, never a failure.
+ */
+export const serviceReadings = pgTable("service_readings", {
+  service: text("service").primaryKey(),
+  readAt: timestamp("read_at", { withTimezone: true }).notNull(),
+  reading: jsonb("reading").notNull(),
 });
 
 /**
@@ -1582,6 +1741,10 @@ export const invitations = pgTable("invitations", {
   sentAt: timestamp("sent_at", { withTimezone: true }).notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  // Set when a system admin invited them to be an admin: that system admin's
+  // name then, in words as the audit log keeps it. Accepting makes them an
+  // admin, added by that name. Null for every other invitation.
+  adminBySystemAdmin: text("admin_by_system_admin"),
   // Why the current link wasn't sent, when HQ knows. Read only while
   // expires_at is sent_at, which is what marks one as not sent.
   notSentReason: text("not_sent_reason").$type<
@@ -1606,6 +1769,8 @@ export const officerTableViews = pgTable("officer_table_views", {
     .references(() => members.id, { onDelete: "cascade" }),
   // Column ids in order; null follows the starting columns.
   columns: jsonb("columns").$type<string[]>(),
+  // Pixels by column id; null until the officer resizes one.
+  widths: jsonb("widths").$type<Record<string, number>>(),
   rowsPerPage: text("rows_per_page"),
 });
 
@@ -1899,7 +2064,8 @@ export const hiddenChapterCalendars = pgTable(
 
 /**
  * Who can see a chapter calendar: one account type, group, position or member
- * per row. No rows is everyone in the chapter. A requirement's calendar never
+ * per row. No rows is everyone in the chapter, so when the last position it was
+ * for is disabled its row stays, naming nobody. A requirement's calendar never
  * has rows.
  */
 export const calendarAudiences = pgTable(
@@ -1915,11 +2081,14 @@ export const calendarAudiences = pgTable(
     memberId: uuid("member_id").references(() => members.id, {
       onDelete: "cascade",
     }),
+    // Its last target was a position that's been disabled. The calendar is for
+    // nobody until someone chooses again: with no rows it would be for everyone.
+    nobody: boolean("nobody").notNull().default(false),
   },
   (t) => [
     check(
       "calendar_audiences_one",
-      sql`num_nonnulls(${t.accountTypeId}, ${t.groupId}, ${t.positionId}, ${t.memberId}) = 1`,
+      sql`num_nonnulls(${t.accountTypeId}, ${t.groupId}, ${t.positionId}, ${t.memberId}) = case when ${t.nobody} then 0 else 1 end`,
     ),
     index("calendar_audiences_calendar_idx").on(t.calendarId),
   ],
@@ -4412,3 +4581,103 @@ export const messageSendingOff = pgTable("message_sending_off", {
     onDelete: "set null",
   }),
 });
+
+// What the system admin's Logs page shows besides the audit log. None of
+// these hold a password, code, key, link, message text, address or anyone's
+// contact details.
+
+/**
+ * What went wrong, the same error as one row with a count. A copy of what
+ * PostHog gets, so Logs works when PostHog can't be reached.
+ */
+export const errorLog = pgTable(
+  "error_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // Already cleaned of any value a failed query was given.
+    message: text("message").notNull(),
+    // The route or file it happened in.
+    location: text("location").notNull(),
+    status: text("status", { enum: ["open", "fixed"] })
+      .notNull()
+      .default("open"),
+    times: integer("times").notNull().default(1),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    appVersion: text("app_version"),
+    // The page's pattern, never its address.
+    page: text("page"),
+  },
+  (t) => [
+    unique("error_log_same_error").on(t.message, t.location),
+    index("error_log_last_seen_idx").on(t.lastSeenAt),
+  ],
+);
+
+/** A system admin's sign-in, a wrong password or code, or a lockout. */
+export const systemSignInLog = pgTable(
+  "system_sign_in_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    at: timestamp("at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    status: text("status", {
+      enum: ["signed-in", "wrong-password", "wrong-code", "locked-out"],
+    }).notNull(),
+    // Null when nobody has the address that was typed; never what was typed.
+    systemAdminId: text("system_admin_id").references(() => systemAdmins.id, {
+      onDelete: "set null",
+    }),
+    action: text("action").notNull(),
+    // "Chrome on Windows", from the browser's own name for itself.
+    device: text("device").notNull(),
+  },
+  (t) => [index("system_sign_in_log_at_idx").on(t.at)],
+);
+
+/** One email job: how many it went to, never to whom. */
+export const emailLog = pgTable(
+  "email_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // The job it records, so a retry updates the same entry.
+    outboxId: uuid("outbox_id").unique(),
+    at: timestamp("at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    status: text("status", { enum: ["sent", "failed", "waiting"] }).notNull(),
+    kind: text("kind").notNull(),
+    recipients: integer("recipients").notNull().default(0),
+    detail: text("detail").notNull().default(""),
+    willRetry: boolean("will_retry").notNull().default(false),
+  },
+  (t) => [index("email_log_at_idx").on(t.at)],
+);
+
+/** One background job, such as a reminder or a calendar update. */
+export const jobLog = pgTable(
+  "job_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    outboxId: uuid("outbox_id").unique(),
+    at: timestamp("at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    status: text("status", { enum: ["done", "failed", "waiting"] }).notNull(),
+    job: text("job").notNull(),
+    tries: integer("tries").notNull().default(1),
+    detail: text("detail").notNull().default(""),
+    willRetry: boolean("will_retry").notNull().default(false),
+  },
+  (t) => [index("job_log_at_idx").on(t.at)],
+);

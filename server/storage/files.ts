@@ -30,6 +30,12 @@ export const STORED_FILE_KINDS = [
   "link-picture",
 ] as const;
 
+/**
+ * What a system admin's logo upload belongs to, with their id: a system admin
+ * is no member, so the upload has no member uploader.
+ */
+export const SYSTEM_ADMIN_UPLOAD = "system-admin";
+
 export type StoredFileKind = (typeof STORED_FILE_KINDS)[number];
 
 /** The kinds that can be a PDF. Every other upload is an image. */

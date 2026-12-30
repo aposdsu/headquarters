@@ -1,34 +1,65 @@
 "use client";
 
 import { X } from "lucide-react";
-import type { KeyboardEvent } from "react";
+import { useId, type KeyboardEvent } from "react";
+import { PhoneInput } from "@/components/phone-input";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
+import { PHONE_HELP } from "@/lib/phone";
 import { cn } from "@/lib/utils";
 import {
+  birthdayParts,
   MONTHS,
+  readNames,
   readPositions,
+  writeNames,
   writePositions,
   type Column,
 } from "@/server/members/table-view";
 
-// The control for one column's value, in a table cell, on the Edit details
-// page and in Edit….
+// The form control for one column's value, on the Edit details page and in
+// Edit….
 
 export const inputClass = (error?: string) =>
   cn(fieldClass(error), "lg:h-7 lg:px-2");
 
-/** Escape puts the cell back; Enter moves to the same column a row down. */
+/** Escape puts back what's saved. */
 function keys(revert: () => void) {
   return (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Escape") revert();
-    if (e.key !== "Enter") return;
-    e.preventDefault();
-    const cell = e.currentTarget.closest("td");
-    const below = cell?.parentElement?.nextElementSibling?.children;
-    below?.[cell!.cellIndex]?.querySelector<HTMLElement>("input")?.focus();
   };
+}
+
+/** One "X" per chosen member or position, each taken off by pressing it. */
+function Chips({
+  chips,
+  onRemove,
+}: {
+  chips: { id: string; name: string }[];
+  onRemove: (id: string) => void;
+}) {
+  if (!chips.length) return null;
+  return (
+    <ul className="flex flex-wrap gap-1">
+      {chips.map((chip) => (
+        <li key={chip.id}>
+          <button
+            type="button"
+            aria-label={`Remove ${chip.name}`}
+            onClick={() => onRemove(chip.id)}
+            className={cn(
+              "flex items-center gap-1 rounded-full border border-border-default px-2 whitespace-nowrap",
+              TYPE.small,
+            )}
+          >
+            {chip.name}
+            <X aria-hidden className="size-3" />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 export function CellEditor({
@@ -50,6 +81,7 @@ export function CellEditor({
   id?: string;
   error?: string;
 }) {
+  const helpId = useId();
   const shared = {
     id,
     "aria-label": label,
@@ -68,33 +100,17 @@ export function CellEditor({
       column.options?.find((o) => o.value === option)?.label ?? option;
     return (
       <div className="flex min-w-48 flex-col gap-1">
-        {held.length > 0 && (
-          <ul className="flex flex-wrap gap-1">
-            {held.map((option) => (
-              <li key={option}>
-                <button
-                  type="button"
-                  aria-label={`Remove ${name(option)}`}
-                  onClick={() =>
-                    onChange(
-                      writePositions(
-                        held.filter((h) => h !== option),
-                        byMistake,
-                      ),
-                    )
-                  }
-                  className={cn(
-                    "flex items-center gap-1 rounded-full border border-border-default px-2 whitespace-nowrap",
-                    TYPE.small,
-                  )}
-                >
-                  {name(option)}
-                  <X aria-hidden className="size-3" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <Chips
+          chips={held.map((id) => ({ id, name: name(id) }))}
+          onRemove={(gone) =>
+            onChange(
+              writePositions(
+                held.filter((h) => h !== gone),
+                byMistake,
+              ),
+            )
+          }
+        />
         <select
           {...shared}
           value=""
@@ -138,6 +154,67 @@ export function CellEditor({
     );
   }
 
+  if (column.type === "names") {
+    const links = readNames(value);
+    const name = (id: string) =>
+      column.options?.find((o) => o.value === id)?.label ?? id;
+    return (
+      <div className="flex min-w-48 flex-col gap-1">
+        <Chips
+          chips={links.map((l) => ({
+            id: l.memberId,
+            name: name(l.memberId),
+          }))}
+          onRemove={(gone) =>
+            onChange(writeNames(links.filter((l) => l.memberId !== gone)))
+          }
+        />
+        <select
+          {...shared}
+          value=""
+          onChange={(e) =>
+            onChange(
+              writeNames([
+                ...links,
+                { memberId: e.target.value, official: true },
+              ]),
+            )
+          }
+        >
+          <option value="" disabled>
+            Add a member
+          </option>
+          {column.options
+            ?.filter((o) => !links.some((l) => l.memberId === o.value))
+            .map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+        </select>
+        {column.id === "bigs" &&
+          links.map((l) => (
+            <CheckboxRow
+              key={l.memberId}
+              className={TYPE.small}
+              checked={!l.official}
+              onCheckedChange={(on) =>
+                onChange(
+                  writeNames(
+                    links.map((x) =>
+                      x.memberId === l.memberId ? { ...x, official: !on } : x,
+                    ),
+                  ),
+                )
+              }
+            >
+              {name(l.memberId)} is an unofficial big
+            </CheckboxRow>
+          ))}
+      </div>
+    );
+  }
+
   if (column.type === "choice") {
     return (
       <select
@@ -149,7 +226,7 @@ export function CellEditor({
         <option value="" disabled={column.id === "status"}>
           —
         </option>
-        {(column.editOptions ?? column.options)?.map((o) => (
+        {column.options?.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
           </option>
@@ -159,7 +236,8 @@ export function CellEditor({
   }
 
   if (column.type === "birthday") {
-    const [month = "", day = ""] = value.split("-");
+    const { month, day } = birthdayParts(value);
+    // Choosing one never fills in the other.
     const set = (m: string, d: string) => onChange(m || d ? `${m}-${d}` : "");
     return (
       <div id={id} className="flex gap-1">
@@ -168,7 +246,7 @@ export function CellEditor({
           id={undefined}
           aria-label={`${label ?? column.label}: month`}
           value={month}
-          onChange={(e) => set(e.target.value, day || "01")}
+          onChange={(e) => set(e.target.value, day)}
           className={cn(shared.className, "min-w-28")}
         >
           <option value="">—</option>
@@ -183,7 +261,7 @@ export function CellEditor({
           id={undefined}
           aria-label={`${label ?? column.label}: day`}
           value={day}
-          onChange={(e) => set(month || "01", e.target.value)}
+          onChange={(e) => set(month, e.target.value)}
           className={cn(shared.className, "w-16 min-w-16")}
         >
           <option value="">—</option>
@@ -194,6 +272,46 @@ export function CellEditor({
           ))}
         </select>
       </div>
+    );
+  }
+
+  if (column.id === "phone") {
+    return (
+      <>
+        <PhoneInput
+          {...shared}
+          // Another member's number, never the officer's own.
+          autoComplete="off"
+          className={cn(shared.className, "peer")}
+          aria-describedby={helpId}
+          value={value}
+          onChange={onChange}
+          onKeyDown={keys(() => onChange(saved))}
+        />
+        {/* In a table, which has no label above it, only while typing. */}
+        <p
+          id={helpId}
+          className={cn(
+            "mt-1 whitespace-nowrap text-fg-muted",
+            TYPE.small,
+            !id && "sr-only peer-focus:not-sr-only",
+          )}
+        >
+          {PHONE_HELP}
+        </p>
+      </>
+    );
+  }
+
+  if (column.type === "paragraph") {
+    return (
+      <textarea
+        {...shared}
+        rows={4}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={cn(shared.className, "h-auto py-1 lg:h-auto")}
+      />
     );
   }
 

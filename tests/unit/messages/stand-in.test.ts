@@ -642,3 +642,53 @@ describe("HQ's calls about reports", () => {
     });
   });
 });
+
+describe("Someone whose account was deleted", () => {
+  async function erase(service: StandIn, memberId: string) {
+    const path = callPath("delete-member", memberId);
+    const headers = await signCall(
+      STAND_IN_SECRETS,
+      { method: "DELETE", path, body: "" },
+      Date.now(),
+    );
+    const answer = await service.fetch(`https://messages.test${path}`, {
+      method: "DELETE",
+      headers,
+    });
+    expect(answer.status).toBe(200);
+    await settle();
+  }
+  const idsIn = (service: StandIn) =>
+    service.held.chat(CHATS.formal)!.people.map((p) => p.memberId);
+
+  it("has no place left in a chat once erased, and a late state doesn't bring it back", async () => {
+    const service = createStandIn();
+    const tab = await tabOf(service, maya);
+    const before = service.held.chat(CHATS.formal)!;
+    expect(idsIn(service)).toContain(noah);
+
+    await erase(service, noah);
+    const opened = await tab.ask(
+      { type: "open", chatId: CHATS.formal },
+      "chat",
+    );
+    expect(opened.people.map((p) => p.memberId)).not.toContain(noah);
+    expect(idsIn(service)).not.toContain(noah);
+
+    await put(service, CHATS.formal, {
+      ...before,
+      version: before.version + 1,
+      people: before.people.map((p) =>
+        p.memberId === noah
+          ? {
+              ...p,
+              name: "Former member",
+              inChat: false,
+              gone: "account-deleted",
+            }
+          : p,
+      ),
+    });
+    expect(idsIn(service)).not.toContain(noah);
+  });
+});

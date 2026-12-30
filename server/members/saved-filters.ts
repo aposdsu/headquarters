@@ -24,6 +24,7 @@ export const filterSchema = z.object({
   position: choices.default([]),
   pnmClass: choices.default([]),
   signedIn: z.enum(["", "7", "30", "not-30", "never"]).default(""),
+  noEmail: z.boolean().default(false),
   bounces: z.boolean().default(false),
   twoStepOff: z.boolean().default(false),
   rows: z

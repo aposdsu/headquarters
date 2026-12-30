@@ -11,7 +11,7 @@ import {
   profileAnswers,
   requirementTargets,
 } from "./db/schema.ts";
-import { getGraduationOrder } from "./graduation.ts";
+import { formerType } from "./former-status.ts";
 import {
   memberNameColumns,
   shownFirstNameSql,
@@ -27,6 +27,7 @@ import {
 } from "./profile-fields.ts";
 import { chapterTypes } from "./requirements.ts";
 import { termForToday } from "./terms.ts";
+import { allIn } from "./in-turn.ts";
 
 // Whose profile is missing something the chapter asks every member for, and
 // whose email bounces. Only the names of fields leave here, never an answer.
@@ -66,37 +67,34 @@ const isAsked = (f: ProfileField) =>
   f.key === "phone" || f.key === "email" || filledInOnboarding(f);
 
 /**
- * The status the chapter has stopped asking for anything: the last one in the
- * graduation order, unless its members still have something to do for a
- * requirement this term (a required 0 asks for nothing). An order can end at a
- * status that's still active.
+ * The status the chapter has stopped asking for anything: Alumni, unless its
+ * members still have something to do for a requirement this term (a required 0
+ * asks for nothing).
  */
 async function finishedStatus(
   db: Database,
   termId: string,
 ): Promise<{ id: string; pluralName: string } | null> {
-  const { accountTypeIds } = await getGraduationOrder(db);
-  const last = accountTypeIds.at(-1);
-  if (!last || accountTypeIds.length < 2) return null;
-  const [types, targets, [type]] = await Promise.all([
-    chapterTypes(db),
-    db
-      .select()
-      .from(requirementTargets)
-      .where(eq(requirementTargets.termId, termId)),
-    db
-      .select({ name: accountTypes.name, pluralName: accountTypes.pluralName })
-      .from(accountTypes)
-      .where(eq(accountTypes.id, last)),
+  const alumni = await formerType(db);
+  if (!alumni) return null;
+  const [types, targets] = await allIn(db, [
+    async () => chapterTypes(db),
+    async () =>
+      db
+        .select()
+        .from(requirementTargets)
+        .where(eq(requirementTargets.termId, termId)),
   ]);
   const owes = [...Map.groupBy(targets, (t) => t.requirementId).values()].some(
     (own) =>
       resolveTargets(
         types,
         new Map(own.map((t) => [t.accountTypeId, t.amount])),
-      ).some((t) => t.accountTypeId === last && (t.amount ?? 0) > 0),
+      ).some((t) => t.accountTypeId === alumni.id && (t.amount ?? 0) > 0),
   );
-  return owes ? null : { id: last, pluralName: type!.pluralName || type!.name };
+  return owes
+    ? null
+    : { id: alumni.id, pluralName: alumni.pluralName || alumni.name };
 }
 
 /**
@@ -104,60 +102,66 @@ async function finishedStatus(
  * the status whose missing fields Reports leaves out.
  */
 async function readProfiles(db: Database) {
-  const [allFields, term] = await Promise.all([
-    listProfileFields(db),
-    termForToday(db),
+  const [allFields, term] = await allIn(db, [
+    async () => listProfileFields(db),
+    async () => termForToday(db),
   ]);
   const asked = allFields.filter(isAsked).map((f) => ({
     id: f.id,
     key: f.key,
     name: SHORT_NAMES[f.key ?? ""] ?? f.name,
   }));
-  const [finished, rows, answers] = await Promise.all([
-    term ? finishedStatus(db, term.id) : null,
-    db
-      .select({
-        ...memberNameColumns,
-        phone: members.phone,
-        email: members.email,
-        birthdayMonth: members.birthdayMonth,
-        birthdayDay: members.birthdayDay,
-        bouncedAt: members.emailBouncedAt,
-        lastSignedInAt: accounts.lastSignedInAt,
-        accountTypeId: accountTypes.id,
-        accountType: accountTypes.name,
-      })
-      .from(members)
-      .leftJoin(accounts, eq(accounts.id, members.accountId))
-      .leftJoin(
-        memberAccountTypes,
-        and(
-          eq(memberAccountTypes.memberId, members.id),
-          term ? eq(memberAccountTypes.termId, term.id) : sql`false`,
-        ),
-      )
-      .leftJoin(
-        accountTypes,
-        eq(accountTypes.id, memberAccountTypes.accountTypeId),
-      )
-      .where(isNull(members.removedAt))
-      .orderBy(asc(shownFirstNameSql), asc(members.lastName), asc(members.id)),
-    // Which answers there are, not what they say.
-    db
-      .select({
-        memberId: profileAnswers.memberId,
-        fieldId: profileAnswers.fieldId,
-      })
-      .from(profileAnswers)
-      .where(
-        and(
-          inArray(
-            profileAnswers.fieldId,
-            asked.map((f) => f.id),
+  const [finished, rows, answers] = await allIn(db, [
+    async () => (term ? finishedStatus(db, term.id) : null),
+    async () =>
+      db
+        .select({
+          ...memberNameColumns,
+          phone: members.phone,
+          email: members.email,
+          birthdayMonth: members.birthdayMonth,
+          birthdayDay: members.birthdayDay,
+          bouncedAt: members.emailBouncedAt,
+          lastSignedInAt: accounts.lastSignedInAt,
+          accountTypeId: accountTypes.id,
+          accountType: accountTypes.name,
+        })
+        .from(members)
+        .leftJoin(accounts, eq(accounts.id, members.accountId))
+        .leftJoin(
+          memberAccountTypes,
+          and(
+            eq(memberAccountTypes.memberId, members.id),
+            term ? eq(memberAccountTypes.termId, term.id) : sql`false`,
           ),
-          sql`btrim(${profileAnswers.value}) <> ''`,
+        )
+        .leftJoin(
+          accountTypes,
+          eq(accountTypes.id, memberAccountTypes.accountTypeId),
+        )
+        .where(isNull(members.removedAt))
+        .orderBy(
+          asc(shownFirstNameSql),
+          asc(members.lastName),
+          asc(members.id),
         ),
-      ),
+    // Which answers there are, not what they say.
+    async () =>
+      db
+        .select({
+          memberId: profileAnswers.memberId,
+          fieldId: profileAnswers.fieldId,
+        })
+        .from(profileAnswers)
+        .where(
+          and(
+            inArray(
+              profileAnswers.fieldId,
+              asked.map((f) => f.id),
+            ),
+            sql`btrim(${profileAnswers.value}) <> ''`,
+          ),
+        ),
   ]);
   const answered = new Set(answers.map((a) => `${a.fieldId}/${a.memberId}`));
   const has = (r: (typeof rows)[number], f: (typeof asked)[number]) => {
@@ -202,10 +206,10 @@ export async function loadProfilesToFix(
   db: Database,
   access: Access,
 ): Promise<ProfilesToFix> {
-  const [{ people, finished }, sees, { timeZone }] = await Promise.all([
-    readProfiles(db),
-    emailVisibility(db, access),
-    getChapterSettings(db),
+  const [{ people, finished }, sees, { timeZone }] = await allIn(db, [
+    async () => readProfiles(db),
+    async () => emailVisibility(db, access),
+    async () => getChapterSettings(db),
   ]);
   return {
     leftOut: finished?.pluralName ?? null,
@@ -235,10 +239,10 @@ export async function profilesToFixRows(
   db: Database,
   access: Access,
 ): Promise<string[][]> {
-  const [{ people, finished }, sees, { timeZone }] = await Promise.all([
-    readProfiles(db),
-    emailVisibility(db, access),
-    getChapterSettings(db),
+  const [{ people, finished }, sees, { timeZone }] = await allIn(db, [
+    async () => readProfiles(db),
+    async () => emailVisibility(db, access),
+    async () => getChapterSettings(db),
   ]);
   return [
     ["Member", "Email", "Missing fields", "Email bounces"],
@@ -247,10 +251,9 @@ export async function profilesToFixRows(
       .map((p) => [
         toFix(p).name,
         (sees(p.id) && p.email) || "",
-        // Blank would read as nothing missing. Placeholder copy, not yet
-        // worded by the designer.
+        // Blank would read as nothing missing.
         p.isFinished
-          ? `${finished!.pluralName} aren't included`
+          ? `Not checked, because ${finished!.pluralName} aren't included.`
           : p.fields.map((f) => f.name).join(", "),
         p.bouncedAt
           ? formatChapterTime(p.bouncedAt, timeZone, "MMM d, yyyy")

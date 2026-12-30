@@ -7,10 +7,14 @@ import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useRefusedSave, type Refusal } from "@/components/refused-save";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { focusField } from "@/lib/focus-field";
-import { within15s } from "@/lib/utils";
+import { noAnswer, within15s } from "@/lib/utils";
 import { useOnLeave } from "@/lib/use-on-leave";
+import { boardRows, type BoardChange } from "../../groups/board-question";
+import { Affected } from "../../groups/parts";
 import { FormButtons } from "../../members/form-buttons";
 import { choose } from "../actions";
 import {
@@ -27,9 +31,12 @@ export const LeadersForm = startsAfresh(OpenLeadersForm);
 function OpenLeadersForm({
   groups,
   finished,
+  changes,
   ...saved
 }: {
   groups: PositionGroup[];
+  /** By group, what making it the executive board changes. */
+  changes: Record<string, BoardChange>;
   /** Setup is finished, so a change to who sees every budget is asked first. */
   finished: boolean;
   groupId: string;
@@ -54,9 +61,12 @@ function OpenLeadersForm({
   const { keep, showLatest } = useKeptPage();
   const { refuse, clear, why } = useRefusedSave();
 
-  function failed() {
-    // Placeholder copy, not yet worded by the designer.
-    toast.error("Couldn't save your changes. Try again.");
+  function failed(error?: unknown) {
+    toast.error(
+      error !== undefined && noAnswer(error)
+        ? "Couldn't save your changes. Check your connection and try again."
+        : "Couldn't save your changes. Try again.",
+    );
     setSaving(false);
   }
 
@@ -74,8 +84,8 @@ function OpenLeadersForm({
       leaving.saved();
       showLatest();
       router.push("/setup");
-    } catch {
-      failed();
+    } catch (error) {
+      failed(error);
     }
   }
 
@@ -85,6 +95,8 @@ function OpenLeadersForm({
   }
 
   const access = useBudgetAccessConfirm(write, refused);
+  const [asking, setAsking] = useState(false);
+  const change = changes[groupId];
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -99,6 +111,15 @@ function OpenLeadersForm({
       focusField(first);
       return;
     }
+    if (change) {
+      setAsking(true);
+      return;
+    }
+    await proceed();
+  }
+
+  async function proceed() {
+    setAsking(false);
     setSaving(true);
     clear();
     keep();
@@ -113,10 +134,12 @@ function OpenLeadersForm({
         president: saved.presidentPositionId,
       });
       setSaving(false);
-    } catch {
-      failed();
+    } catch (error) {
+      failed(error);
     }
   }
+
+  const chosenName = groups.find((g) => g.id === groupId)?.name ?? "";
 
   return (
     <form noValidate onSubmit={save} className="pb-24 lg:pb-0">
@@ -160,6 +183,25 @@ function OpenLeadersForm({
         onCancel={() => leaving.go("/setup")}
       />
       {access.dialog}
+      <Dialog open={asking} onOpenChange={setAsking}>
+        {asking && change && (
+          <DialogContent
+            title={`Make ${chosenName} the executive board?`}
+            // Closing here keeps what was chosen.
+            changed={false}
+            footer={
+              <>
+                <Button onClick={() => setAsking(false)}>Cancel</Button>
+                <Button variant="danger" onClick={() => void proceed()}>
+                  Save
+                </Button>
+              </>
+            }
+          >
+            <Affected rows={boardRows(change)} />
+          </DialogContent>
+        )}
+      </Dialog>
     </form>
   );
 }

@@ -33,7 +33,7 @@ import {
   terms,
 } from "../db/schema.ts";
 import { isOn, whoHas } from "../features/check.ts";
-import { formerStatus } from "../graduation.ts";
+import { formerStatus } from "../former-status.ts";
 import { listGroups } from "../groups.ts";
 import { holdMembership } from "../members/lock.ts";
 import { loadNamesOrFormer } from "../members/name.ts";
@@ -74,8 +74,8 @@ type Reaching = {
   /** Null when the chapter has no term at all, so nobody holds anything. */
   reach: Reach | null;
   /**
-   * Every current member, which leaves out whoever has graduated to the last
-   * status. Null while there's no graduation order to tell them apart by.
+   * Every current member, which leaves out the alumni. Null while there's no
+   * Alumni status to tell them apart by.
    */
   everyone: Set<string> | null;
   /**
@@ -88,7 +88,7 @@ type Reaching = {
 /**
  * Everyone whose latest status, up to this day, is the one former members have.
  * Not only this term's: one can begin with no statuses yet, or with only some,
- * and someone who graduated is still an alum then.
+ * and someone who became an alum is still one then.
  */
 async function formerMembers(
   db: Database,
@@ -225,7 +225,7 @@ function changeTo(
   audience: Audience | "everyone",
   inIt: ReadonlySet<string>,
 ): Change & { waiting: number | null } {
-  // With no term, or for the whole chapter no graduation order, there's nothing
+  // With no term, or for the whole chapter no Alumni status, there's nothing
   // to go by, so everyone stays.
   if (!reaching.reach || (audience === "everyone" && !reaching.everyone))
     return { add: [], remove: [], waiting: null };
@@ -1055,4 +1055,77 @@ export async function audienceChoices(
     })),
     people,
   };
+}
+
+// ---- Undoing that a position was disabled ----
+
+/** What chapter chats had chosen a position for. */
+export type ChatPicks = {
+  audiences: (typeof chatAudiences.$inferSelect)[];
+  settings: SettingRow[];
+};
+
+/** The chats that go on that are for a position, and their settings for it. */
+export async function chatPicksOf(
+  db: Database,
+  positionId: string,
+): Promise<ChatPicks> {
+  const going = db.select({ id: chats.id }).from(chats).where(goingOn);
+  return {
+    audiences: await db
+      .select()
+      .from(chatAudiences)
+      .where(
+        and(
+          eq(chatAudiences.positionId, positionId),
+          inArray(chatAudiences.chatId, going),
+        ),
+      ),
+    settings: await db
+      .select()
+      .from(chatPermissionAudiences)
+      .where(
+        and(
+          eq(chatPermissionAudiences.positionId, positionId),
+          inArray(chatPermissionAudiences.chatId, going),
+        ),
+      ),
+  };
+}
+
+/**
+ * Puts a position back in the chats it was taken out of. One that ended because
+ * nobody was left goes on again. What someone else chose since stays.
+ */
+export async function putBackChatPicks(tx: Database, picks: ChatPicks) {
+  const ids = [...picks.audiences, ...picks.settings].map((r) => r.chatId);
+  if (!ids.length) return;
+  const found = await tx
+    .select()
+    .from(chats)
+    .where(and(inArray(chats.id, ids), eq(chats.kind, "chapter")))
+    .orderBy(asc(chats.id));
+  for (const chat of found) {
+    if (chat.readOnlyUntil && chat.readOnlyWhy !== "group-deleted") continue;
+    const permissions = { ...(chat.permissions ?? CHAPTER_START) };
+    const settings = picks.settings.filter(
+      (r) => r.chatId === chat.id && permissions[r.permission] !== "everyone",
+    );
+    for (const r of settings) permissions[r.permission] = "some";
+    if (settings.length) {
+      await tx
+        .insert(chatPermissionAudiences)
+        .values(settings)
+        .onConflictDoNothing();
+    }
+    const audiences = picks.audiences.filter((r) => r.chatId === chat.id);
+    if (audiences.length && !chat.everyone) {
+      await tx.insert(chatAudiences).values(audiences).onConflictDoNothing();
+    }
+    await saveChat(tx, chat.id, {
+      permissions,
+      readOnlyUntil: null,
+      readOnlyWhy: null,
+    });
+  }
 }

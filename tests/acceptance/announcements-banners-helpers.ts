@@ -15,7 +15,7 @@
 // are the ones members read; where the screens give no exact accessible name
 // the helpers say so):
 // - the form's two optional sections are one button each, named "Show a banner"
-//   and "Show a pop-up when members open HQ", with aria-expanded;
+//   and "Show a pop-up when members open the app", with aria-expanded;
 // - the banner's fields are "Banner text", a radio group "Tone" (Urgent,
 //   Warning, Notice) and, named after the date and time pickers' own
 //   pattern ("Start date", "Start time"), "Show from date", "Show from time",
@@ -28,7 +28,8 @@
 // - the pop-up window is a dialog named "News from the chapter" with its x and
 //   its footer button both named "Close" (the x first), buttons "Previous" and
 //   "Next" and a line such as "1 of 3" when there are several;
-// - under each open section a block headed "What members see" holds a preview:
+// - under each open section a block headed "Preview" holds it, named "Banner
+//   preview" or "Pop-up preview":
 //   the banner strip with "Read it", or a small dialog headed "News from the
 //   chapter".
 import type { Browser, Locator, Page } from "@playwright/test";
@@ -326,7 +327,7 @@ export const sectionRow = (page: Page, section: Section) =>
     name:
       section === "banner"
         ? /^Show a banner/
-        : /^Show a pop-up when members open HQ/,
+        : /^Show a pop-up when members open the app/,
   });
 
 /** Opens the section if it's collapsed. */
@@ -392,15 +393,11 @@ export async function limitTo(page: Page, type: { plural: string }) {
   await page.getByRole("checkbox", { name: new RegExp(type.plural) }).check();
 }
 
-/** The block under an open section that begins "What members see". */
+/** The block under an open section headed "Preview", by its accessible name. */
 export const preview = (page: Page, section: Section) =>
-  page
-    .locator("div, section, aside")
-    .filter({ hasText: "What members see" })
-    .filter({
-      hasText: section === "banner" ? "Read it" : "News from the chapter",
-    })
-    .last();
+  page.getByLabel(section === "banner" ? "Banner preview" : "Pop-up preview", {
+    exact: true,
+  });
 
 /**
  * Sends a click event straight to the control. A preview is inert, so the

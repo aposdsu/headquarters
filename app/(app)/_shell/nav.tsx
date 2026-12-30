@@ -3,6 +3,8 @@
 import {
   Banknote,
   CalendarClock,
+  ChevronDown,
+  ChevronRight,
   CalendarDays,
   ChartColumn,
   ClipboardList,
@@ -22,6 +24,7 @@ import {
   Network,
   Newspaper,
   ScrollText,
+  Server,
   Settings,
   Shield,
   ShoppingBag,
@@ -34,18 +37,21 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createContext, use, type ReactNode } from "react";
+import { createContext, use, useState, type ReactNode } from "react";
+import { ServiceLogo } from "@/components/service-logo";
 import { cn } from "@/lib/utils";
 import type { MenuGroup, MenuIcon, MenuItem } from "@/server/menu";
 import { Counter } from "@/components/ui/label";
 import { BellBadge } from "./bell";
 import type { Shell } from "./load";
+import { SERVICES_LIST_COOKIE } from "./sidebar-cookie";
 import { countWords, useMessagesCount, withCount } from "./messages-count";
 
 // The icon for each destination, the same in the sidebar, the rail and the
 // phone drawer.
 export const ICONS: Record<MenuIcon, LucideIcon> = {
   house: House,
+  server: Server,
   "calendar-days": CalendarDays,
   "list-checks": ListChecks,
   wallet: Wallet,
@@ -147,16 +153,26 @@ export function NavGroups({
             {group.heading}
           </h2>
         ))}
-      <ul>
+      {/* 4px apart, so the current item's background never meets the hovered one's. */}
+      <ul className="flex flex-col gap-1">
         {group.items.map((item) => (
           <li key={item.href}>
-            <NavLink
-              item={item}
-              size={size}
-              iconsOnly={iconsOnly}
-              current={item.href === current}
-              onNavigate={onNavigate}
-            />
+            {item.href === SERVICES_HREF && !iconsOnly && size !== "more" ? (
+              <ServicesNavItem
+                item={item}
+                size={size}
+                current={item.href === current}
+                onNavigate={onNavigate}
+              />
+            ) : (
+              <NavLink
+                item={item}
+                size={size}
+                iconsOnly={iconsOnly}
+                current={item.href === current}
+                onNavigate={onNavigate}
+              />
+            )}
           </li>
         ))}
       </ul>
@@ -178,6 +194,102 @@ export const navItem = (size: keyof typeof HEIGHT) =>
     "flex items-start gap-2 rounded-md px-2 wrap-anywhere hover:bg-control-hover [&>svg]:h-[1lh] [&>svg]:w-4 [&>svg]:shrink-0",
     HEIGHT[size],
   );
+
+const SERVICES_HREF = "/system/services";
+
+/**
+ * Services, which opens to list every service under it, so each is a press
+ * away from any page. The name opens the Services page and the arrow shows or
+ * hides the list, so looking at the list never leaves the page. The list
+ * starts open on Services and a service's page; once the arrow is pressed,
+ * this browser keeps that choice.
+ */
+function ServicesNavItem({
+  item,
+  size,
+  current,
+  onNavigate,
+}: {
+  item: MenuItem;
+  size: "sidebar" | "drawer";
+  current: boolean;
+  onNavigate?: () => void;
+}) {
+  const { services } = useShell();
+  const pathname = usePathname();
+  const onServices =
+    pathname === SERVICES_HREF || pathname.startsWith(`${SERVICES_HREF}/`);
+  const [chosen, setChosen] = useState(services?.shown ?? null);
+  const open = chosen ? chosen === "open" : onServices;
+  const currentService = open
+    ? services?.list.find((s) => pathname === `${SERVICES_HREF}/${s.slug}`)
+    : undefined;
+  const toggle = () => {
+    const next = open ? "closed" : "open";
+    setChosen(next);
+    document.cookie = `${SERVICES_LIST_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax`;
+  };
+  return (
+    <>
+      <div className="flex items-start">
+        <div className="min-w-0 flex-1">
+          <NavLink
+            item={item}
+            size={size}
+            iconsOnly={false}
+            current={current && !currentService}
+            onNavigate={onNavigate}
+          />
+        </div>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={
+            open ? "Hide each of the services" : "Show each of the services"
+          }
+          onClick={toggle}
+          className={cn(
+            "flex shrink-0 items-center justify-center rounded-md text-fg-muted focus-inside hover:bg-control-hover",
+            size === "sidebar" ? "size-8" : "size-11",
+          )}
+        >
+          {open ? (
+            <ChevronDown aria-hidden className="size-4" />
+          ) : (
+            <ChevronRight aria-hidden className="size-4" />
+          )}
+        </button>
+      </div>
+      {open && services && (
+        <ul className="pl-6">
+          {services.list.map((s) => {
+            const here = s.slug === currentService?.slug;
+            return (
+              <li key={s.slug}>
+                <Link
+                  href={`${SERVICES_HREF}/${s.slug}`}
+                  onClick={onNavigate}
+                  aria-current={here ? "page" : undefined}
+                  className={cn(
+                    "text-fg-default focus-inside",
+                    navItem(size),
+                    here && "bg-control-hover font-semibold",
+                  )}
+                >
+                  <ServiceLogo
+                    service={s.slug}
+                    className={here ? "text-fg-default" : "text-fg-muted"}
+                  />
+                  <span className="min-w-0 truncate">{s.name}</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
+  );
+}
 
 function NavLink({
   item,

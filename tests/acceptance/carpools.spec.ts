@@ -23,7 +23,7 @@ import { answerDiscard, expectNoDialog } from "./discard-helpers";
 //
 // What the tests expect that the design gives no exact accessible name for:
 // - the event page's row is a link whose name starts with "Carpools";
-// - the "…" icon button on the driver's own box is named "Car options";
+// - the "…" icon button on the driver's own box is named "Options for your car";
 // - the sheet or dialog is a role "dialog" named "Offer to drive", with the
 //   fields "Seats for riders", "Leaving from" and "Leaving at".
 
@@ -82,15 +82,17 @@ test("Confirm a member signed up for an event offers to drive with 3 seats and t
   try {
     await d.page.goto(`/events/${ev.id}`);
     await expect(d.page.getByRole("link", { name: /^Carpools/ })).toContainText(
-      "No one's driving yet",
+      "No drivers",
     );
     await click(d.page.getByRole("link", { name: /^Carpools/ }));
     await expect(
       d.page.getByRole("heading", { name: "Carpools", level: 1 }),
     ).toBeVisible();
+    await expect(d.page.getByText("No drivers").first()).toBeVisible();
+    // The button says it, so no line does.
     await expect(
-      d.page.getByText("No one's driving yet").first(),
-    ).toBeVisible();
+      d.page.getByText("Offer to drive and others can take a seat."),
+    ).toHaveCount(0);
 
     await click(control(d.page, "Offer to drive").first());
     await expect(dialog(d.page).getByLabel("Seats for riders")).toHaveValue(
@@ -174,7 +176,11 @@ test("Confirm once an event is cancelled its Carpools page shows the cars, says 
         ),
       ).toBeVisible();
       await expect(MAIN(p.page).getByText(`${d.name}'s car`)).toBeVisible();
-      for (const name of ["Offer to drive", "Take a seat", "Car options"]) {
+      for (const name of [
+        "Offer to drive",
+        "Take a seat",
+        "Options for your car",
+      ]) {
         await expect(control(p.page, name)).toHaveCount(0);
       }
     }
@@ -320,7 +326,7 @@ test("Confirm when a driver stops driving their rider is told and has no seat, a
     const [stopper, keeper] = ridingWith === d.name ? [d, other] : [other, d];
 
     await stopper.page.goto(`/events/${ev.id}/carpools`);
-    await click(control(stopper.page, "Car options"));
+    await click(control(stopper.page, "Options for your car"));
     await click(stopper.page.getByRole("menuitem", { name: "Stop driving…" }));
     await expect(stopper.page.getByText("Stop driving?")).toBeVisible();
     await expect(
@@ -346,9 +352,7 @@ test("Confirm when a driver stops driving their rider is told and has no seat, a
     await expect(
       r.page
         .getByRole("status")
-        .getByText(
-          `${stopper.name} stopped driving, so you don't have a seat. Take another one below.`,
-        ),
+        .getByText(`${stopper.name} stopped driving. Choose another seat.`),
     ).toBeVisible();
     await expect(MAIN(r.page).getByText(`${stopper.name}'s car`)).toHaveCount(
       0,

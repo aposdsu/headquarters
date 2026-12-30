@@ -4,8 +4,9 @@ import { systemAdmins } from "../../server/db/schema.ts";
 import { expect } from "../support/test";
 import { switchOn } from "../support/switches";
 import { asSystemAdmin, signInMember, test } from "./system-page-helpers";
+import { isPhone, openMenu } from "./shell-helpers";
 
-// A chapter member with no grant who fetches a /system page's server component
+// A chapter member, even an admin, who fetches a /system page's server component
 // directly (what a client-side navigation does, with the RSC header) is told
 // the page isn't found, and gets none of its data. The layout isn't re-run on
 // that request, so each page has to check for itself.
@@ -24,7 +25,7 @@ const PATHS = [
   "/system/error-check/page",
 ];
 
-test("Confirm a member without a grant gets not found from every system page's server component", async ({
+test("Confirm an admin gets not found from every system page's server component", async ({
   page,
 }) => {
   await signInMember(page.context(), { admin: true });
@@ -36,7 +37,7 @@ test("Confirm a member without a grant gets not found from every system page's s
       });
       expect(res.status(), `${path} ${JSON.stringify(headers)}`).toBe(404);
       const body = await res.text();
-      expect(body, path).not.toMatch(/Compute hours|Data transfer|Backups/);
+      expect(body, path).not.toMatch(/Database hours|Data transfer|Limits/);
     }
   }
 });
@@ -54,9 +55,17 @@ test("Confirm a system admin who hasn't finished two-step setup gets not found f
     const sent: Record<string, string>[] = [];
     page.on("request", (r) => {
       const h = r.headers();
-      if (h["rsc"] && new URL(r.url()).pathname === "/system/admins")
+      // Opening the drawer makes Next prefetch the link; only the navigation counts.
+      if (
+        h["rsc"] &&
+        !h["next-router-prefetch"] &&
+        new URL(r.url()).pathname === "/system/admins"
+      )
         sent.push({ ...h, "x-search": new URL(r.url()).search });
     });
+    // On a phone the Admins link is only in the drawer, which has no links
+    // until it is open.
+    if (isPhone(page)) await openMenu(page);
     await page.evaluate(() =>
       (
         document.querySelector('a[href="/system/admins"]') as HTMLElement
@@ -82,12 +91,16 @@ test("Confirm a system admin who hasn't finished two-step setup gets not found f
       .where(eq(systemAdmins.id, admin.id));
     try {
       for (const path of PATHS) {
-        // A switched-off feature's page is turned away before it renders.
-        if (path === "/system/settings/messages" && !switchOn("messages")) {
+        // A switched-off feature's page, and a feature-switch address whose
+        // name isn't a feature, are turned away before they render.
+        if (
+          path === "/system/feature-switches/not-a-real-switch" ||
+          (path === "/system/settings/messages" && !switchOn("messages"))
+        ) {
           const res = await get(path);
           expect(res.status(), path).toBe(404);
           expect(await res.text(), path).not.toMatch(
-            /Compute hours|Data transfer|Backups|Number of people|Groups that are already bigger/,
+            /Database hours|Data transfer|Limits|Number of people|Groups that are already bigger/,
           );
           continue;
         }
@@ -95,7 +108,7 @@ test("Confirm a system admin who hasn't finished two-step setup gets not found f
         // not-found error, with none of the page's data.
         const body = await (await get(path)).text();
         expect(body, path).toContain("NEXT_HTTP_ERROR_FALLBACK;404");
-        expect(body, path).not.toMatch(/Compute hours|Data transfer|Backups/);
+        expect(body, path).not.toMatch(/Database hours|Data transfer|Limits/);
       }
     } finally {
       await getDb()

@@ -98,12 +98,9 @@ describe("Removing a system admin", () => {
   it("Confirm the last system admin can't be removed, nor the last one who has two-step sign-in set up", async () => {
     const w = await world();
     const a = await w.admin("a@example.test");
+    // Removing your own login is refused outright, before the last-admin check.
     const refusedSelf = await w.removeSystemAdmin(w.db, a, { id: a });
-    expect(refusedSelf).toMatchObject({
-      ok: false,
-      error: "invalid-input",
-      fieldErrors: { "": [LAST_ADMIN_WORDS] },
-    });
+    expect(refusedSelf).toMatchObject({ ok: false, error: "forbidden" });
     const notSetUp = await w.admin("new@example.test", false);
     const refused = await w.removeSystemAdmin(w.db, notSetUp, { id: a });
     expect(refused).toMatchObject({
@@ -208,6 +205,25 @@ describe("Adding and resetting a system admin", () => {
     expect(await w.sessionsOf(a)).toHaveLength(1);
     const row = (await w.rows()).find((r: { id: string }) => r.id === b);
     expect(row.twoFactorEnabled).toBe(false);
+  });
+
+  it("Confirm resetting a system admin from the System admins page writes an audit entry naming who did it and to whom, without the link", async () => {
+    const w = await world();
+    const a = await w.admin("a@example.test");
+    const b = await w.admin("b@example.test");
+    const done = await w.resetSystemAdmin(w.db, a, { id: b });
+    expect(done.ok).toBe(true);
+    const entries = await w.db.select().from(w.s.auditLog);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      actorKind: "system-admin",
+      actorName: "a@example.test",
+      action: "system-admins.reset",
+      recordType: "system-admin",
+      recordId: b,
+      recordName: "b@example.test",
+    });
+    expect(JSON.stringify(entries[0])).not.toContain(done.data.link);
   });
 });
 

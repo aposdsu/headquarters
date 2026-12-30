@@ -1129,7 +1129,7 @@ test("Confirm the dues confirmation leaves out types with no members, and a save
 // and the Filter panel's "Status" (a select) applied, not on a page of rows.
 
 const NOTE = (t: string) => `Hardship request form ${t}`;
-const NO_PERMISSION = "You don't have permission to see this.";
+const NO_PERMISSION = "You don't have access.";
 
 /** Adds a fee for these members, due on a day far ahead so it comes after the dues. */
 async function addFeeFor(
@@ -1480,7 +1480,7 @@ test("Confirm a member's account says they've paid more than they owe after a st
     if (!r.ok) throw new Error(`Status change failed: ${JSON.stringify(r)}`);
   };
   const flash = main(page).getByText(
-    `Jordan Over${t} has paid $35.00 more toward Fall 2026 dues than they owe. Give it back outside HQ, then change their payments to match.`,
+    `Jordan Over${t} has paid $35.00 more toward Fall 2026 dues than they owe. Give it back outside the app, then change their payments to match.`,
   );
   const openAccount = async () => {
     await page.goto(`/money/members/${member.id}`);
@@ -1748,7 +1748,7 @@ test("Confirm Edit payment says when the new amount ticks off or opens the membe
   await save(dialog);
 });
 
-test("Confirm the dues task is on Manage requirements for an officer who didn't set the dues, and its row opens Who's done", async ({
+test("Confirm the dues task is on Manage requirements for an officer who didn't set the dues, and its row opens Completion", async ({
   context,
   page,
 }, testInfo) => {
@@ -1775,7 +1775,7 @@ test("Confirm the dues task is on Manage requirements for an officer who didn't 
   ).toBeVisible();
 });
 
-const KEPT = "HQ keeps this task in step with Fall 2026 dues.";
+const KEPT = "The app keeps this task in step with Fall 2026 dues.";
 const editTaskControl = (page: Page) =>
   page
     .getByRole("link", { name: "Edit task" })
@@ -1783,7 +1783,7 @@ const editTaskControl = (page: Page) =>
 const duesAndFeesLink = (page: Page) =>
   main(page).getByRole("link", { name: "Dues and fees" });
 
-test("Confirm an officer's dues task page has Who's done and, instead of Edit task, says HQ keeps it in step with the term's dues, with a Dues and fees link only for someone with Manage dues and fees", async ({
+test("Confirm an officer's dues task page has Completion and, instead of Edit task, says the app keeps it in step with the term's dues, with a Dues and fees link only for someone with Manage dues and fees", async ({
   context,
   page,
 }, testInfo) => {
@@ -1799,7 +1799,7 @@ test("Confirm an officer's dues task page has Who's done and, instead of Edit ta
   await page.goto(`/tasks/${id}`);
   await expect(main(page).getByText(KEPT, { exact: true })).toBeVisible();
   await expect(
-    main(page).getByRole("link", { name: "Who's done" }),
+    main(page).getByRole("link", { name: "Completion", exact: true }),
   ).toBeVisible();
   await expect(editTaskControl(page)).toHaveCount(0);
   await expect(duesAndFeesLink(page)).toHaveCount(0);
@@ -1839,7 +1839,7 @@ test("Confirm the dues task's edit address takes someone with Create tasks to th
   await expect(page.locator("body")).not.toContainText("no longer available");
 });
 
-test("Confirm a member's dues task says it ticks itself off once the dues are paid in full, with a link to What I owe", async ({
+test("Confirm a member's dues task says it is completed automatically once the dues are paid in full, with a link to What I owe", async ({
   context,
   page,
 }, testInfo) => {
@@ -1850,7 +1850,7 @@ test("Confirm a member's dues task says it ticks itself off once the dues are pa
   await page.goto(`/tasks/${id}`);
   await expect(
     main(page).getByText(
-      "This ticks itself off once your dues are paid in full.",
+      "Completed automatically when your dues are paid in full.",
     ),
   ).toBeVisible();
   await expect(
@@ -2856,4 +2856,42 @@ test("Confirm Dues and fees for a later term whose dues are set before anyone ha
   await expect(totals).not.toContainText("Paid in full");
   await expect(totals).not.toContainText("0 of 0");
   await shot(page, testInfo, "later term with nobody in it yet");
+});
+
+test("Confirm Who owes what says no one still owes anything from the term when nobody owes from an earlier term, and not that no one owes anything", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  // A term before every seeded one, so it counts as earlier and nobody has
+  // been charged in it.
+  const name = `Winter 2001 ${t}`;
+  const [{ id: termId }] = await query<{ id: string }>(
+    "insert into terms (name, starts_on, ends_on) values ($1, '2001-01-10', '2001-05-10') returning id",
+    [name],
+  );
+  try {
+    await signIn(context, treasurer.email);
+    await page.goto(`/money?term=${slugOf(name)}`);
+    const show = main(page).getByRole("combobox", { name: "Show" });
+    await expect(show).toBeVisible();
+    if (!/^Owe\b/.test((await show.textContent())!.trim())) {
+      await click(show);
+      await click(page.getByRole("option", { name: /^Owe \(/ }));
+    }
+    await expect(searchBox(page)).toHaveValue("");
+
+    await expect(
+      main(page).getByText(`No one still owes anything from ${name}.`, {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      main(page).getByText("No one owes anything.", { exact: true }),
+    ).toHaveCount(0);
+    await shot(page, testInfo, "no one still owes from an earlier term");
+  } finally {
+    await query("delete from terms where id = $1", [termId]);
+  }
 });

@@ -80,6 +80,10 @@ jobs:
         id: diff
         env:
           GH_TOKEN: ${{ github.token }}
+          # The branch pull requests are opened against, and the one a queued
+          # change is to land on.
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          MERGE_BRANCH: ${{ github.event.merge_group.base_ref }}
         run: |
           set -euo pipefail
           case "$GITHUB_EVENT_NAME" in
@@ -87,9 +91,9 @@ jobs:
             # Not the queued change ahead of this one: whether that one has to
             # pass by itself is a setting, and if it doesn't, what it changed is
             # tested here or nowhere.
-            merge_group) base=$(git ls-remote origin refs/heads/main | cut -f1) ;;
-            # Where the branch left main.
-            *) base=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .merge_base_commit.sha) ;;
+            merge_group) base=$(git ls-remote origin "${MERGE_BRANCH:-refs/heads/main}" | cut -f1) ;;
+            # Where the branch left the default branch.
+            *) base=$(gh api "repos/$GITHUB_REPOSITORY/compare/${DEFAULT_BRANCH:-main}...$GITHUB_SHA" --jq .merge_base_commit.sha) ;;
           esac
           echo "base=$base" >> "$GITHUB_OUTPUT"
           git fetch --no-tags --depth=1 origin "$base"
@@ -142,21 +146,21 @@ jobs:
           else
             echo "Nothing the messages service is made of changed, so its checks are skipped."
           fi
-      # main, until each version runs on the dev site first. From then on it's the
-      # branch live, which can be several landings behind, and further while the
-      # variable says to hold it.
+      # What the change is compared with, while changes land on main. Once they
+      # land on staging it's main, which holds only what passed on the dev site
+      # and can be several landings behind.
       - name: Find the version live today
         id: live
         env:
           BASE: ${{ steps.diff.outputs.base }}
-          DEV_SITE: ${{ vars.DEV_SITE }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
           live="$BASE"
-          if [ "$DEV_SITE" = on ] || [ "$DEV_SITE" = hold ]; then
-            live=$(git ls-remote origin refs/heads/live | cut -f1)
+          if [ "$DEFAULT_BRANCH" = staging ]; then
+            live=$(git ls-remote origin refs/heads/main | cut -f1)
             if [ -z "$live" ]; then
-              echo "::error::The repository variable DEV_SITE is $DEV_SITE, but there's no branch called live. Make it, or set the variable to off."
+              echo "::error::There's no branch called main, which should hold the version members have."
               exit 1
             fi
             git fetch --no-tags --depth=1 origin "$live"
@@ -180,6 +184,7 @@ jobs:
           BASE: ${{ steps.diff.outputs.base }}
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
           landing="$(timeout -k 10 200 node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/landing-group.ts "$BASE")" || landing=false
@@ -249,6 +254,12 @@ jobs:
         run: |
           git fetch --no-tags --depth=1 origin "$BASE"
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-messages-classes.ts "$BASE"
+      - name: No new placeholder marks
+        env:
+          BASE: ${{ needs.changes.outputs.base }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE"
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-placeholder-marks.ts "$BASE"
       # Vercel's preview build runs the same check before it migrates the shared
       # development database (vercel.json).
       - name: Migrations can land beside main's
@@ -410,9 +421,9 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --no-tags --depth=1 origin "$BASE"
-          # A queued merge and main itself are compared as they are.
+          # A queued merge, main and staging themselves are compared as they are.
           own="$BASE"
-          if [ "$GITHUB_REF_NAME" != main ] && [ "$GITHUB_EVENT_NAME" != merge_group ]; then
+          if [ "$GITHUB_REF_NAME" != main ] && [ "$GITHUB_REF_NAME" != staging ] && [ "$GITHUB_EVENT_NAME" != merge_group ]; then
             own="$(node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/stack-base.ts "$BASE")"
           fi
           echo "base=$own" >> "$GITHUB_OUTPUT"
@@ -510,13 +521,13 @@ jobs:
     if: needs.e2e-plan.outputs.full == 'true'
     runs-on: ubuntu-24.04
     # A shard should finish in under two thirds of this, so a slow runner or a
-    # retried test doesn't drop a pull request whose tests all pass. With about
-    # 1,900 tests at each width, run two at a time, a fifth of a width should take
-    # 14 to 20 minutes, and half of a width's -alone specs 12 to 16. A queue run
-    # has 18 jobs side by side, and the account runs 20 at once. That leaves two
-    # for a pull request's checks, so when one shard takes much longer than the
-    # rest, balance them before adding another. Keep launch-check.yml the same.
-    timeout-minutes: 30
+    # retried test doesn't drop a pull request whose tests all pass. A fifth of a
+    # width now takes 18 to 28 minutes, and one that took 31 was cut off in the
+    # merge queue with every test passing, so this allows 45. A queue run has 18
+    # jobs side by side, and the account runs 20 at once. That leaves two for a
+    # pull request's checks, so when one shard takes much longer than the rest,
+    # balance them before adding another. Keep launch-check.yml the same.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:

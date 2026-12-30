@@ -4,6 +4,7 @@ import { switchOn } from "../support/switches";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { changeAudience } from "../support/calendar-audience.ts";
+import { appName, getChapterSettings } from "../../server/chapter-settings.ts";
 import { getDb } from "../../server/db/index.ts";
 import {
   calendarAudiences,
@@ -18,6 +19,7 @@ import { makeMember } from "./calendar-helpers";
 import { makeAudienceEvent } from "./events-helpers";
 import { memberIdOf } from "./subscribed-calendar-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { REFUSED_PAGE } from "./refused-page";
 
 // Calendars in chapter settings, screens. Who sees what, Google and the
 // refusals are in calendar-settings.test.ts. The one calendar made here has a
@@ -119,9 +121,7 @@ test("Confirm a member without Manage calendars gets the no-permission state at 
   await signIn(context, SEEDED.plain);
   for (const path of [CALENDARS, `${CALENDARS}/new`]) {
     await page.goto(path);
-    await expect(
-      page.getByText(/don.t have permission|no permission/i).first(),
-    ).toBeVisible();
+    await expect(page.getByText(REFUSED_PAGE).first()).toBeVisible();
     await expect(page.getByLabel("Name")).toHaveCount(0);
   }
 });
@@ -290,7 +290,7 @@ test("Confirm a calendar whose only choice was deleted shows nothing chosen, and
   }
 });
 
-test("Confirm the delete dialog of a calendar only some people can see says the same people see each event in HQ and people outside the chapter still see none", async ({
+test("Confirm the delete dialog of a calendar only some people can see says the same people see each event in APO App and people outside the chapter still see none", async ({
   context,
   page,
 }, testInfo) => {
@@ -303,7 +303,7 @@ test("Confirm the delete dialog of a calendar only some people can see says the 
     await click(page.getByRole("button", { name: "Delete calendar…" }));
     await expect(
       dialog(page).getByText(
-        "The same people can see each event in HQ, and people outside the chapter still can't see any of them.",
+        "The same people can see each event in APO App, and people outside the chapter still can't see any of them.",
         { exact: true },
       ),
     ).toBeVisible();
@@ -369,11 +369,11 @@ async function openToEveryone(page: Page, id: string, name?: string) {
 
 for (const { what, onlySome, hidden, sentences } of [
   {
-    what: "how many of its events only some people can see in HQ and how many stay hidden",
+    what: "how many of its events only some people can see in APO App and how many stay hidden",
     onlySome: 3,
     hidden: 2,
     sentences: [
-      "That includes 3 events only some people can see in HQ.",
+      "That includes 3 events only some people can see in APO App.",
       "2 events that came from another calendar only some people can see stay hidden from them.",
     ],
   },
@@ -382,7 +382,7 @@ for (const { what, onlySome, hidden, sentences } of [
     onlySome: 1,
     hidden: 1,
     sentences: [
-      "That includes 1 event only some people can see in HQ.",
+      "That includes 1 event only some people can see in APO App.",
       "1 event that came from another calendar only some people can see stays hidden from them.",
     ],
   },
@@ -453,7 +453,7 @@ test("Confirm opening a calendar whose events changed while the question was ope
     await signIn(context, SEEDED.admin);
     await openToEveryone(page, c.id, `Renamed ${t}`);
     await expect(dialog(page)).toContainText(
-      "That includes 1 event only some people can see in HQ.",
+      "That includes 1 event only some people can see in APO App.",
     );
     await expect(dialog(page)).not.toContainText(UNASKED);
     await eventsOn(c, `later ${t}`, 1, 0);
@@ -462,7 +462,7 @@ test("Confirm opening a calendar whose events changed while the question was ope
     await click(save);
     await expectChangedNotice(page, [
       BECOMES_PUBLIC,
-      "That includes 2 events only some people can see in HQ.",
+      "That includes 2 events only some people can see in APO App.",
     ]);
     expect(await c.name()).toBe(`Choices ${t}`);
     expect(await c.groupIds()).toEqual([c.groups[0]!.id]);
@@ -656,8 +656,7 @@ test("Confirm the share screen of a calendar Google is still opening has no publ
     "Calendar sharing is switched off in this run.",
   );
   const c = await openingCalendar(tag());
-  const waiting =
-    "HQ is still opening this calendar in Google. Its links show here when it's ready.";
+  const waiting = `${appName(await getChapterSettings(getDb()))} is still setting up this calendar in Google. Its links show here when it's ready.`;
   const sheet = page.getByRole("dialog", { name: `Share ${c.name} calendar` });
   const openShare = async () => {
     await page.goto(`${CALENDARS}/${c.id}`);

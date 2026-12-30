@@ -1,10 +1,11 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
 import {
   accountTypes,
+  familyLinks,
   memberAccountTypeChanges,
   memberAccountTypes,
   members,
@@ -17,7 +18,11 @@ import type { HeldUntil } from "../invitations.ts";
 import { deliverQueued, transactionThenDeliver } from "../jobs/outbox.ts";
 import type { AddressToCheck } from "../members/address-check.ts";
 import { lockMembers } from "../members/lock.ts";
-import { memberName, memberNameColumns } from "../members/name.ts";
+import {
+  memberName,
+  memberNameColumns,
+  shownFirstName,
+} from "../members/name.ts";
 import { can } from "../permissions/check.ts";
 import { giveHoldings, keepEnded } from "../position-holdings.ts";
 import { loadPositionNames } from "../position-names.ts";
@@ -36,10 +41,11 @@ import {
   type ActionResult,
   type Actor,
 } from "./define.ts";
+import { lockTree, setBigs, setLittles } from "./family-tree.ts";
 import { changeMemberEmail, saveProfileAnswers } from "./members.ts";
 
 // What the officer table saves. A row is saved by the same actions as
-// anywhere else in HQ (profile answers, the email change) plus status and
+// anywhere else in the app (profile answers, the email change) plus status and
 // positions below, each with its own permission and audit entry.
 
 /** A member whose record can change: a deleted account's can't. */
@@ -50,7 +56,11 @@ async function named(tx: Database, memberId: string) {
     .where(and(eq(members.id, memberId), isNull(members.deletedAt)))
     .for("update");
   if (!member) throw new NotFound("That member");
-  return { id: memberId, name: memberName(member) };
+  return {
+    id: memberId,
+    name: memberName(member),
+    firstName: shownFirstName(member),
+  };
 }
 
 async function currentTerm(tx: Database) {
@@ -196,8 +206,16 @@ export const setMemberPositions = defineAction({
       .from(positions)
       .where(isNull(positions.deletedAt));
     const liveIds = live.map((p) => p.id);
-    if (!ids.every((id) => liveIds.includes(id))) {
-      throw new NotFound("That position");
+    const missing = ids.filter((id) => !liveIds.includes(id));
+    if (missing.length) {
+      const [disabled] = await tx
+        .select({ name: positions.name })
+        .from(positions)
+        .where(
+          and(inArray(positions.id, missing), isNotNull(positions.disabledAt)),
+        );
+      if (!disabled) throw new NotFound("That position");
+      throw new InvalidInput("positionIds", `${disabled.name} was disabled.`);
     }
     if (input.loaded) {
       const held = await tx
@@ -270,6 +288,13 @@ export const setMemberPositions = defineAction({
   }),
 });
 
+const linkChange = z.object({
+  add: z
+    .array(z.object({ memberId: z.uuid(), official: z.boolean() }))
+    .max(100),
+  remove: z.array(z.uuid()).max(100),
+});
+
 const rowSchema = z.object({
   memberId: z.uuid(),
   status: z.uuid().optional(),
@@ -282,6 +307,8 @@ const rowSchema = z.object({
   // long fails its row and not the whole save.
   email: z.string().trim().optional(),
   answers: z.record(z.uuid(), z.string().nullable()).optional(),
+  bigs: linkChange.optional(),
+  littles: linkChange.optional(),
 });
 const rowsSchema = z.array(rowSchema).max(2000);
 
@@ -309,6 +336,28 @@ export type SaveRowsResult = {
   linked: string[];
 };
 
+/** A member's bigs or littles with what the officer added and took off. */
+async function relinked(
+  tx: Database,
+  side: "bigs" | "littles",
+  memberId: string,
+  { add, remove }: z.output<typeof linkChange>,
+) {
+  const [own, other] =
+    side === "bigs"
+      ? (["littleId", "bigId"] as const)
+      : (["bigId", "littleId"] as const);
+  const now = await tx
+    .select()
+    .from(familyLinks)
+    .where(eq(familyLinks[own], memberId))
+    .orderBy(familyLinks.seq);
+  const links = new Map(now.map((l) => [l[other], l.official]));
+  for (const id of remove) links.delete(id);
+  for (const l of add) links.set(l.memberId, l.official);
+  return [...links].map(([id, official]) => ({ memberId: id, official }));
+}
+
 // "Chair, Historian and Treasurer": British English leaves out the last comma,
 // as the app does.
 const ALL_OF_THEM = new Intl.ListFormat("en-GB");
@@ -318,13 +367,14 @@ const HOLDS = "holds";
 
 /** A row's positions that someone else changed, with what they are now. */
 const holdsNow = (positions: string[]) =>
-  `Their positions changed meanwhile. They hold ${
-    ALL_OF_THEM.format(positions.sort((a, b) => a.localeCompare(b))) || "none"
-  } now.`;
+  `Changed by another officer. Current: ${
+    positions.length
+      ? ALL_OF_THEM.format(positions.sort((a, b) => a.localeCompare(b)))
+      : "Not assigned"
+  }.`;
 
-// Placeholder copy, not yet worded by the designer.
-const FORBIDDEN = "You don't have permission to change this.";
-const GONE = "This can't be changed any more. Reload the page.";
+const FORBIDDEN = "No permission to edit.";
+const GONE = "This record changed. Reload the page.";
 
 class Refused extends Error {
   readonly failure: Omit<RowFailure, "memberId">;
@@ -354,9 +404,9 @@ async function saveRow(
 ) {
   const { memberId } = row;
   if (!manages) {
-    const other = (["email", "positionIds", "answers"] as const).find(
-      (key) => row[key] !== undefined,
-    );
+    const other = (
+      ["email", "positionIds", "answers", "bigs", "littles"] as const
+    ).find((key) => row[key] !== undefined);
     if (other) {
       const field = other === "positionIds" ? "position" : other;
       throw new Refused(field, FORBIDDEN);
@@ -410,6 +460,14 @@ async function saveRow(
       ),
     );
   }
+  if (row.bigs) {
+    const bigs = await relinked(tx, "bigs", memberId, row.bigs);
+    check("bigs", await setBigs(tx, actor, { memberId, bigs }));
+  }
+  if (row.littles) {
+    const littles = await relinked(tx, "littles", memberId, row.littles);
+    check("littles", await setLittles(tx, actor, { memberId, littles }));
+  }
   if (row.answers && Object.keys(row.answers).length) {
     check(
       "answers",
@@ -445,6 +503,9 @@ export async function saveMemberRows(
     ) {
       await lockLastAdminCheck(tx);
     }
+    // Before any member, as a change to the tree itself takes it, and before
+    // the links are read, so another change can't come between.
+    if (rows.data.some((r) => r.bigs || r.littles)) await lockTree(tx);
     // Every change from the table also needs "Manage the roster", whatever
     // else the row needs, except a status, which its own permission covers.
     const access = await accessNow(tx, actor);
@@ -489,11 +550,15 @@ export async function saveMemberRows(
   return result;
 }
 
-/** Remembers an officer's columns and rows per page. */
+/** Remembers an officer's columns, their widths and rows per page. */
 export const saveOfficerTableView = defineAction({
   name: "members.save-officer-table-view",
   input: z.object({
     columns: z.array(z.string().max(64)).max(200).nullable().optional(),
+    widths: z
+      .record(z.string().max(64), z.int().min(80).max(640))
+      .nullable()
+      .optional(),
     rowsPerPage: z.enum(["25", "50", "100", "All"]).optional(),
   }),
   permission: "any-member",
@@ -501,6 +566,7 @@ export const saveOfficerTableView = defineAction({
   run: async ({ tx, actor, input }) => {
     const set = {
       ...(input.columns !== undefined && { columns: input.columns }),
+      ...(input.widths !== undefined && { widths: input.widths }),
       ...(input.rowsPerPage && { rowsPerPage: input.rowsPerPage }),
     };
     if (!Object.keys(set).length) return;

@@ -158,9 +158,8 @@ export function MultiCombobox({
             );
           })}
           {shown.length === 0 && (
-            // Placeholder copy, patterned on the picker's "No one matches".
             <li className={cn("px-4 py-2 text-fg-muted", TYPE.small)}>
-              Nothing matches &ldquo;{search.trim()}&rdquo;.
+              No results for &ldquo;{search.trim()}&rdquo;.
             </li>
           )}
         </ul>

@@ -54,12 +54,13 @@ export async function MyProgressBox() {
       <li className="border-t border-border-muted">
         <Link
           href="/tasks"
+          aria-label="See all in Requirements"
           className={cn(
             "flex items-center justify-between px-4 py-2.5 text-link focus-inside hover:bg-control-hover",
             TYPE.body,
           )}
         >
-          See all in Requirements
+          See all
           <ChevronRight aria-hidden className="size-4 text-fg-muted" />
         </Link>
       </li>

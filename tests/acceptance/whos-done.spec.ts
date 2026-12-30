@@ -15,7 +15,7 @@ import {
   tag,
 } from "./whos-done-helpers";
 
-// Who's done, the officers' task table, in the browser at phone and desktop width (/tasks/{id}/members).
+// Completion, the officers' task table, in the browser at phone and desktop width (/tasks/{id}/members).
 // What each state means, and what the file holds cell by cell, is in whos-done.test.ts.
 //
 // What the tests expect on screen: the title is the page's "h1"; the tabs, in this order, are "All", then
@@ -24,8 +24,8 @@ import {
 // (a day like "Mar 4", or "–") and "Member status" (the account type). The Status words are "Done",
 // "Waiting for approval", "Sent back", "Overdue" and "Not yet due". The field is "Search members". "Download
 // CSV" and "Edit task" are text buttons beside the title on desktop and in a row under it on phones; the
-// button downloads what the tab and search show and says "Downloaded <file name>.". The empty tabs say "No
-// one is overdue.", "No one has done it yet.", "Nothing is waiting for approval." and "Everyone has done it.".
+// button downloads what the tab and search show and says "Downloaded <file name>.". The empty tabs say "None
+// overdue.", "None completed.", "None waiting for approval." and "None left to do.".
 //
 // Every test makes its own officer, account type, members and a task with a title only it uses. The clock
 // can't be pinned in the browser, so due dates are days away from today (never the boundary) and the
@@ -233,19 +233,19 @@ test("Confirm each empty tab says so in its own words", async ({
   await signIn(context, officer.email);
   await page.goto(`/tasks/${overdue}/members`);
   await click(tab(page, "Done"));
-  await expect(main(page).getByText("No one has done it yet.")).toBeVisible();
+  await expect(main(page).getByText("None completed.")).toBeVisible();
   await click(tab(page, "Waiting for approval"));
   await expect(
-    main(page).getByText("Nothing is waiting for approval."),
+    main(page).getByText("None waiting for approval."),
   ).toBeVisible();
 
   await page.goto(`/tasks/${waiting}/members`);
   await click(tab(page, "Overdue"));
-  await expect(main(page).getByText("No one is overdue.")).toBeVisible();
+  await expect(main(page).getByText("None overdue.")).toBeVisible();
 
   await page.goto(`/tasks/${done}/members`);
   await click(tab(page, "Not yet due"));
-  await expect(main(page).getByText("Everyone has done it.")).toBeVisible();
+  await expect(main(page).getByText("None left to do.")).toBeVisible();
 });
 
 test("Confirm Download CSV on the Overdue tab gives a file of exactly the members shown, named for the task, the tab and today, says Downloaded, and a search narrows the file", async ({

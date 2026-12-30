@@ -22,7 +22,6 @@ type Files = {
   timeZone: string;
 };
 
-// Placeholder copy, not yet worded by the designer, for the task closing.
 const WHY: Record<string, string> = {
   [UPLOAD_DELETED.approved]: ", after approval",
   [UPLOAD_DELETED.closed]: ", when the task closed",

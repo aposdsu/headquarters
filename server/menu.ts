@@ -12,6 +12,7 @@ import menuEntries from "./menu-entries/index.generated.ts";
 
 export type MenuIcon =
   | "house"
+  | "server"
   | "calendar-days"
   | "list-checks"
   | "wallet"
@@ -47,6 +48,11 @@ export type MenuItem = {
   icon: MenuIcon;
   /** A chapter link: opens in a new tab. */
   external?: true;
+  /**
+   * One of the phone's bottom tabs in the system admin's menu. Their other
+   * pages are in the phone's drawer; every page is in every other menu.
+   */
+  tab?: true;
 };
 export type MenuGroup = {
   /** No heading for the top group. */
@@ -55,29 +61,26 @@ export type MenuGroup = {
 };
 
 /**
- * The system admins' own short navigation: they aren't chapter members, so
- * they have no chapter pages.
+ * The system admins' own menu, one line a page, in the order every size
+ * shows it: they aren't chapter members, so they have no chapter pages.
  */
-export const SYSTEM_MENU: MenuGroup[] = [
+const SYSTEM_PAGES: MenuItem[] = [
+  { label: "System", href: "/system", icon: "gauge", tab: true },
+  { label: "Services", href: "/system/services", icon: "server", tab: true },
   {
-    heading: null,
-    items: [
-      { label: "System", href: "/system", icon: "gauge" },
-      { label: "Admins", href: "/system/admins", icon: "shield" },
-      // Placeholder name and icon.
-      {
-        label: "System admins",
-        href: "/system/system-admins",
-        icon: "key-round",
-      },
-      {
-        label: "Feature switches",
-        href: "/system/feature-switches",
-        icon: "toggle-right",
-      },
-      { label: "Settings", href: "/system/settings", icon: "settings" },
-    ],
+    label: "Feature switches",
+    href: "/system/feature-switches",
+    icon: "toggle-right",
+    tab: true,
   },
+  { label: "Admins", href: "/system/admins", icon: "shield" },
+  { label: "System admins", href: "/system/system-admins", icon: "key-round" },
+  { label: "Logs", href: "/system/logs", icon: "scroll-text", tab: true },
+  { label: "Settings", href: "/system/settings", icon: "settings", tab: true },
+];
+
+export const SYSTEM_MENU: MenuGroup[] = [
+  { heading: null, items: SYSTEM_PAGES },
 ];
 
 /** A link the chapter adds to everyone's menu, under Links. */
@@ -123,10 +126,6 @@ type Entry = MenuItem & {
   adminOnly?: boolean;
   /** Shown to admins and the executive board: who they are, not a permission. */
   boardOnly?: true;
-  /** Shown to an admin the system admin gave "see the System page". */
-  systemPage?: true;
-  /** Shown to an admin the system admin gave "Change feature switches". */
-  switches?: true;
   feature?: Feature;
   /** Also shown to someone who can see a budget, while budgets are on. */
   orBudgets?: true;
@@ -188,10 +187,6 @@ export type MenuAccess = {
   isOn: (feature: Feature) => boolean;
   /** They hold a position on the executive board. */
   onExecutiveBoard?: boolean;
-  /** An admin the system admin gave "see the System page". */
-  canSeeSystemPage?: boolean;
-  /** An admin the system admin gave "Change feature switches". */
-  canChangeSwitches?: boolean;
   /** Setup isn't finished, so the Setup checklist leads the Admin group. */
   setupPending?: boolean;
   /** They can edit at least one calendar. */
@@ -220,8 +215,6 @@ export function buildMenu(
           (!e.unless || !access.isOn(e.unless)) &&
           (!e.adminOnly || access.isAdmin) &&
           (!e.boardOnly || access.isAdmin || access.onExecutiveBoard) &&
-          (!e.systemPage || access.canSeeSystemPage) &&
-          (!e.switches || access.canChangeSwitches) &&
           (!e.anyOf ||
             e.anyOf.some(access.can) ||
             (!!e.orEditor && !!access.editsCalendars) ||
@@ -352,6 +345,8 @@ const OTHER_TOP_LEVEL: readonly Page[] = [
   { label: "Search", href: "/search" },
   { label: "Your profile", href: "/profile" },
   { label: "Settings", href: "/settings" },
+  // A system admin's own account, opened from their name.
+  { label: "Your account", href: "/system/account" },
   { label: "Menu", href: "/menu" },
   // Membership's tabs, whichever of them its menu entry opens.
   { label: "Membership", href: "/members/manage" },
@@ -365,6 +360,7 @@ const OTHER_TOP_LEVEL: readonly Page[] = [
  */
 const SETTINGS_FORMS: readonly Page[] = [
   { label: "Account", href: "/settings/account" },
+  { label: "Your account", href: "/system/account" },
   { label: "Account types", href: "/settings/chapter/account-types" },
   { label: "Calendars", href: "/settings/chapter/calendars" },
   // And pages below a page that is itself below Members, longest first.
@@ -413,12 +409,7 @@ const TAB_ADDRESSES = new Set([
  * isn't, since signed out it's the sign-in screen.
  */
 export function isSignedInPath(pathname: string): boolean {
-  // The System page and Feature switches are the system admin's too, whose
-  // sign-in lives under /system: the system gate decides those requests, not
-  // this check.
-  const items = MENU.flatMap((g) => g.items).filter(
-    (e) => !e.systemPage && !e.switches,
-  );
+  const items = MENU.flatMap((g) => g.items);
   return [...items, ...OTHER_TOP_LEVEL].some(
     ({ href }) =>
       href !== "/" && (pathname === href || pathname.startsWith(`${href}/`)),
@@ -458,13 +449,6 @@ export function parentOf(
       ? back.to
       : (pages.find((p) => p.label === back.to.label) ?? back.to);
   }
-  // Someone without Groups and positions in their menu reaches a position's
-  // page from their own profile.
-  if (
-    /^\/groups\/[^/]+\/positions\//.test(pathname) &&
-    !pages.some((p) => p.href === "/groups")
-  )
-    return { label: "Your profile", href: "/profile" };
   // An event's check-in screen, carpools and closing go back to the event.
   const checkIn = /^(\/events\/[^/]+)\/(?:check-in|carpools|close)$/.exec(
     pathname,
@@ -472,7 +456,7 @@ export function parentOf(
   if (checkIn) return { label: "Event", href: checkIn[1]! };
   // One member's answers to a task's form go back to the task's table.
   const submission = /^(\/tasks\/[^/]+\/members)\/[^/]+$/.exec(pathname);
-  if (submission) return { label: "Who's done", href: submission[1]! };
+  if (submission) return { label: "Completion", href: submission[1]! };
   const parents = pages.filter(
     (p) => p.href !== "/" && pathname.startsWith(`${p.href}/`),
   );

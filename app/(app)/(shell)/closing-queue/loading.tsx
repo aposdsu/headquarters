@@ -5,7 +5,7 @@ import { Page } from "../../_shell/page-frame";
 // The closing queue while it loads: its box header and 3 skeleton rows.
 export default function ClosingQueueLoading() {
   return (
-    <Page title="Closing queue" width="list">
+    <Page title="Closing queue" width="full">
       <section
         aria-busy
         className="overflow-hidden rounded-md border border-border-default bg-canvas"

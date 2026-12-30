@@ -7,6 +7,7 @@ import {
   isPhone,
   needsDatabase,
   openMenu,
+  seenText,
   shot,
 } from "./shell-helpers";
 import { optionTexts } from "./select-helpers";
@@ -202,9 +203,11 @@ test("Confirm a poster writes an announcement with text and an image to an accou
     await expect(
       MAIN(reader.page).getByRole("img", { name: "A flyer for rush week" }),
     ).toHaveCount(0);
-    await expect(
-      MAIN(reader.page).getByRole("link", { name: "See all announcements" }),
-    ).toBeVisible();
+    const seeAll = MAIN(reader.page).getByRole("link", {
+      name: "See all announcements",
+    });
+    await expect(seeAll).toBeVisible();
+    await expect.poll(() => seenText(seeAll)).toBe("See all");
 
     // And a notification.
     await openNotifications(reader.page);
@@ -264,7 +267,7 @@ test("Confirm an image chosen on the form is made small as a graphic before it l
   await shot(page, testInfo, "image-attached");
 });
 
-test("Confirm Who it's for starts on Everyone with its line, offers Executive board, Some account types and Something else in that order, and each shows its own line", async ({
+test("Confirm Audience starts on Everyone with its line, offers Executive board, Some account types and Something else in that order, and each shows its own line", async ({
   context,
   page,
 }, testInfo) => {
@@ -536,9 +539,7 @@ test("Confirm Priority offers Standard to start and Important with a description
   const field = priority(page);
   await expect(field).toContainText("Standard");
   await expect(
-    page.getByText(
-      "Shows in Announcements and on home, and members are notified as they chose.",
-    ),
+    page.getByText("Members are notified according to their settings."),
   ).toBeVisible();
   expect(await optionTexts(field)).toEqual(["Standard", "Important"]);
   await choose(field, "Important");
@@ -590,12 +591,15 @@ test("Confirm a link pasted on a line of its own shows its card under the text b
   await openForm(page);
   const main = MAIN(page);
   const cards = main.getByRole("button", { name: "Remove preview" });
+  // The form's own cards: the list it was opened from can stay in the page,
+  // hidden, with the same article on an announcement someone already posted.
+  const preview = main.getByTestId("link-preview-card");
 
   await textBox(page).fill(`${text}\n`);
   await paste(page, url);
   await expect(cards).toHaveCount(1);
   await expect(
-    main.getByText("Spring Food Drive Wrap-up", { exact: true }),
+    preview.getByText("Spring Food Drive Wrap-up", { exact: true }),
   ).toBeVisible();
   expect(await textBox(page).inputValue()).toContain(url);
   await shot(page, testInfo, "card-under-the-text-box");
@@ -614,9 +618,9 @@ test("Confirm a link pasted on a line of its own shows its card under the text b
   await textBox(page).press("Enter");
   await paste(page, other);
   await expect(cards).toHaveCount(1);
-  await expect(main.getByText("Plain Title")).toBeVisible();
+  await expect(preview.getByText("Plain Title")).toBeVisible();
   await expect(
-    main.getByText("Spring Food Drive Wrap-up", { exact: true }),
+    preview.getByText("Spring Food Drive Wrap-up", { exact: true }),
   ).toHaveCount(0);
 
   // Post it: readers see the card (the lone link) under the text.
@@ -989,7 +993,7 @@ test("Confirm Search has an Announcements choice that starts off and adds its gr
   );
   const box = page.getByRole("combobox").first();
   await box.fill(word);
-  await expect(page.getByText(`Nothing matches "${word}".`)).toBeVisible();
+  await expect(page.getByText(`No results for "${word}".`)).toBeVisible();
   await expect(page.getByText("1 announcement matches.")).toBeVisible();
 
   await click(
@@ -1084,7 +1088,9 @@ async function postWithAnswerLost(
   const seen = await loseAnswer(page, text);
   await confirmPost(page);
   await expect(
-    confirmDialog(page).getByText("Couldn't save the announcement. Try again."),
+    confirmDialog(page).getByText(
+      "Couldn't post the announcement. Check your connection and try again.",
+    ),
   ).toBeVisible();
   expect(seen.lost, "the answer to the post was lost").toBe(1);
   await click(
@@ -1116,7 +1122,9 @@ test("Confirm a changed second try at an announcement that had already posted sa
   );
   await expect(toast).toBeVisible();
   await expect(
-    page.getByText("Couldn't save the announcement. Try again."),
+    page.getByText(
+      "Couldn't post the announcement. Check your connection and try again.",
+    ),
   ).toHaveCount(0);
   await expect(page).toHaveURL(/\/announcements\/manage/);
   await expect(
@@ -1159,7 +1167,10 @@ test("Confirm a changed second try at an announcement that had already been sche
     const lost = await loseAnswer(page, text);
     await confirmPost(page);
     await expect(
-      said(page, "Couldn't save the announcement. Try again."),
+      said(
+        page,
+        "Couldn't schedule the announcement. Check your connection and try again.",
+      ),
     ).toBeVisible();
     expect(lost.lost, "the answer to the schedule was lost").toBe(1);
     await click(
@@ -1203,7 +1214,9 @@ test("Confirm a second try with the same words at an announcement that had alrea
   await expect(said(page, "Posted.")).toBeVisible();
   await expect(rowOf(page, text)).toBeVisible();
   await expect(
-    page.getByText("Couldn't save the announcement. Try again."),
+    page.getByText(
+      "Couldn't post the announcement. Check your connection and try again.",
+    ),
   ).toHaveCount(0);
   await shot(page, testInfo, "posted-on-second-try");
   expect(await textsPostedBy(poster.id)).toEqual([text]);
@@ -1220,6 +1233,9 @@ test("Confirm a second try the server refuses for the words clears the lost try'
   await signIn(context, poster.email);
   await postWithAnswerLost(page, poster.id, type.plural, text);
 
+  const lostTry = page.getByText(
+    "Couldn't post the announcement. Check your connection and try again.",
+  );
   // The form catches empty words itself, so they're emptied on the way.
   await click(postButton(page));
   await expect(confirmDialog(page)).toBeVisible();
@@ -1238,9 +1254,7 @@ test("Confirm a second try the server refuses for the words clears the lost try'
     said(page, "Write the announcement before posting it."),
   ).toBeVisible();
   await expect(confirmDialog(page)).toHaveCount(0);
-  await expect(
-    page.getByText("Couldn't save the announcement. Try again."),
-  ).toHaveCount(0);
+  await expect(lostTry).toHaveCount(0);
   expect(await textsPostedBy(poster.id)).toEqual([text]);
 });
 
@@ -1261,7 +1275,9 @@ test("Confirm a second failed try at an announcement takes the first error away 
   await expectNewMessageEachFailure(
     page,
     text,
-    confirmDialog(page).getByText("Couldn't save the announcement. Try again."),
+    confirmDialog(page).getByText(
+      "Couldn't post the announcement. Check your connection and try again.",
+    ),
     () => confirmPost(page),
   );
   expect(await textsPostedBy(poster.id)).toEqual([]);
@@ -1550,7 +1566,9 @@ test("Confirm after a failed try, leaving and opening a new form starts afresh, 
   const { type } = await makeAudience("Afresh");
   const lost = textOf("Left unsent");
   const sent = textOf("Sent from the next form");
-  const notSaved = page.getByText("Couldn't save the announcement. Try again.");
+  const notSaved = page.getByText(
+    "Couldn't post the announcement. Check your connection and try again.",
+  );
 
   await signIn(context, poster.email);
   await openForm(page);
@@ -1650,12 +1668,10 @@ test("Confirm Post first shows the announcement as members will get it, with who
   const dialog = confirmDialog(page);
   await click(postButton(page));
   await expect(dialog).toHaveAccessibleName("Post this to 3 members?");
-  await expect(fact(page, "Who it's for")).toHaveText(
-    `${type.plural} · 3 members`,
-  );
+  await expect(fact(page, "Audience")).toHaveText(`${type.plural} · 3 members`);
   await expect(fact(page, "When")).toHaveText("Now");
   await expect(fact(page, "Notified")).toHaveText(
-    "2 members, in HQ, and by push or email if they turned it on",
+    "2 members, in the app, and by push or email if they turned it on",
   );
   await expect(fact(page, "Push")).toHaveCount(0);
   await expect(fact(page, "Email")).toHaveCount(0);
@@ -1716,7 +1732,7 @@ test("Confirm Post first shows the announcement as members will get it, with who
   await setUntil(page, "popup", 2);
   await click(postButton(page));
   await expect(fact(page, "Notified")).toHaveText(
-    "2 members, in HQ and by push whatever they chose, and by email if they turned it on",
+    "2 members, in the app and by push whatever they chose, and by email if they turned it on",
   );
   await expect(dialog.getByText("The banner", { exact: true })).toBeVisible();
   await expect(shown(page).getByText("Banner to check")).toBeVisible();
@@ -1764,7 +1780,7 @@ test("Confirm scheduling and Post now each show the preview first, and leaving i
     await expect(dialog).toHaveAccessibleName("Schedule this for 1 member?");
     await expect(fact(page, "When")).toHaveText(`${dayName(day)}, 9:00 AM`);
     await expect(fact(page, "Notified")).toHaveText(
-      "1 member, in HQ, and by push or email if they turned it on",
+      "1 member, in the app, and by push or email if they turned it on",
     );
     // The pop-up is dated the day it posts, and borrows the announcement's text.
     const popup = shown(page).filter({ hasText: "Pop-up for later" });

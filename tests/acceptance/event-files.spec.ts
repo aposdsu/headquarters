@@ -40,8 +40,8 @@ import { PNG } from "./link-test-pages";
 //
 // What the tests expect on the screen (assumed where the design gives no exact
 // accessible name):
-// - the form's field is labelled "Files" with the hint "Flyers, documents,
-//   photos or links. Members who can see the event can open them." and a
+// - the form's field is labelled "Files" with the hint "Anyone who can
+//   see the event can open them." and a
 //   button "Add file";
 // - the dialog is a role dialog named "Add file" with a segmented control whose
 //   segments "Upload" and "Link" are radios, tabs or buttons; the file input is
@@ -213,9 +213,7 @@ test("Confirm the event form has a Files field with its hint and an Add file but
   const main = MAIN(page);
   await expect(main.getByText("Files", { exact: true }).first()).toBeVisible();
   await expect(
-    main.getByText(
-      "Flyers, documents, photos or links. Members who can see the event can open them.",
-    ),
+    main.getByText("Anyone who can see the event can open them."),
   ).toBeVisible();
   const add = main.getByRole("button", { name: "Add file" });
   await expect(add).toBeVisible();
@@ -254,7 +252,7 @@ test("Confirm the Add file dialog opens on Upload with an Upload and Link switch
     buffer: Buffer.from("Not a film."),
   });
   await expect(
-    d.getByText("HQ can't use videos. Choose a PNG, JPG or PDF."),
+    d.getByText("The app can't use videos. Choose a PNG, JPG or PDF."),
   ).toBeVisible();
   await fileInput(page).setInputFiles({
     name: "Notes.txt",
@@ -262,7 +260,9 @@ test("Confirm the Add file dialog opens on Upload with an Upload and Link switch
     buffer: Buffer.from("Notes."),
   });
   await expect(
-    d.getByText("HQ can't use this kind of file. Choose a PNG, JPG or PDF."),
+    d.getByText(
+      "The app can't use this kind of file. Choose a PNG, JPG or PDF.",
+    ),
   ).toBeVisible();
 
   // A picture the window doesn't take is the wrong kind, however big it is:
@@ -274,7 +274,9 @@ test("Confirm the Add file dialog opens on Upload with an Upload and Link switch
   });
   // Each refused file keeps its row, so this is the text file's words again.
   await expect(
-    d.getByText("HQ can't use this kind of file. Choose a PNG, JPG or PDF."),
+    d.getByText(
+      "The app can't use this kind of file. Choose a PNG, JPG or PDF.",
+    ),
   ).toHaveCount(2);
   await expect(d.getByText(/over 2 MB/)).toHaveCount(0);
 
@@ -479,7 +481,7 @@ test("Confirm a link that can't be opened says what is wrong and what to do, and
     ],
     [
       `http://news.test/status/500?t=${tag()}`,
-      "HQ couldn't reach it.",
+      "The app couldn't reach it.",
       "Check the link and try again.",
     ],
     [

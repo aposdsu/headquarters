@@ -1,5 +1,6 @@
 "use client";
 
+import { useShell } from "@/app/(app)/_shell/nav";
 import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
 import { useRouter } from "next/navigation";
@@ -31,7 +32,7 @@ import { includedWith, typeLine } from "@/lib/included-types";
 import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
 import { saidKeptFirst } from "@/lib/kept-first";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, failedText } from "@/lib/utils";
 import { plural } from "../../../groups/parts";
 import {
   addCalendar,
@@ -141,6 +142,7 @@ function OpenCalendarForm({
   /** Last on the page, inside the room kept for the phone's bottom bar. */
   footer?: ReactNode;
 }) {
+  const { appName } = useShell();
   const router = useRouter();
   const startOver = useStartOver();
   const [id] = useState(() => calendar?.id ?? crypto.randomUUID());
@@ -336,10 +338,9 @@ function OpenCalendarForm({
         throw new Error(result.error);
       }
       setChange(null);
-    } catch {
+    } catch (error) {
       setChange(null);
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save the calendar. Try again.");
+      toast.error(failedText(error, "Couldn't save the calendar."));
     } finally {
       setSaving(false);
     }
@@ -370,10 +371,9 @@ function OpenCalendarForm({
       setAllLosing(false);
       setAskedAgain(again);
       setChange(said.data);
-    } catch {
+    } catch (error) {
       setChange(null);
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save the calendar. Try again.");
+      toast.error(failedText(error, "Couldn't save the calendar."));
     } finally {
       setSaving(false);
     }
@@ -404,9 +404,13 @@ function OpenCalendarForm({
       setMoveTo(said.data.everyEventHasRequirement ? "main" : "");
       setErrors((e) => ({ ...e, moveTo: undefined }));
       setDeleting(said.data);
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't open that. Try again.");
+    } catch (error) {
+      toast.error(
+        failedText(
+          error,
+          "Couldn't check what deleting this calendar changes.",
+        ),
+      );
     }
     setAsking(false);
   }
@@ -428,8 +432,7 @@ function OpenCalendarForm({
             ? "Calendar deleted."
             : where
               ? `Calendar deleted. Its events moved to ${where}.`
-              : // Placeholder copy, not yet worded by the designer.
-                "Calendar deleted. Its events moved to their main requirement's calendar.",
+              : "Calendar deleted. Its events moved to their requirements' calendars.",
         );
         router.push(LIST);
       } else if (result.error === "invalid-input") {
@@ -437,9 +440,8 @@ function OpenCalendarForm({
       } else {
         throw new Error(result.error);
       }
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't delete the calendar. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't delete the calendar."));
     } finally {
       setRemoving(false);
     }
@@ -475,10 +477,10 @@ function OpenCalendarForm({
       <div className="flex flex-col gap-6">
         <Field
           id="calendar-name"
-          label={subscribed ? "Name in HQ" : "Name"}
+          label={subscribed ? `Name in ${appName}` : "Name"}
           below={
             subscribed &&
-            `Only changes the name in HQ. In Google it stays ${subscribed.googleName}.`
+            `Only changes the name in ${appName}. In Google it stays ${subscribed.googleName}.`
           }
           error={errors.name}
         >
@@ -542,8 +544,8 @@ function OpenCalendarForm({
           {kind !== "everyone" && (
             <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
               {subscribed || !data.inGoogle
-                ? "Only these people see it in HQ."
-                : "Only these people see it in HQ, and it's private in Google."}
+                ? `Only these people see it in ${appName}.`
+                : `Only these people see it in ${appName}, and it's private in Google.`}
             </p>
           )}
           {kind === "account-types" && (
@@ -708,7 +710,7 @@ function OpenCalendarForm({
                 : [
                     "People outside the chapter can then see its events on Google too, past ones included: each one's title, time, place and description.",
                     change.onlySomeInHq > 0 &&
-                      `That includes ${plural(change.onlySomeInHq, "event")} only some people can see in HQ.`,
+                      `That includes ${plural(change.onlySomeInHq, "event")} only some people can see in ${appName}.`,
                     change.stayHidden > 0 &&
                       `${plural(change.stayHidden, "event")} that came from another calendar only some people can see ${change.stayHidden === 1 ? "stays" : "stay"} hidden from them.`,
                   ]
@@ -786,8 +788,8 @@ function OpenCalendarForm({
               </Field>
               {calendar?.audience.kind !== "everyone" && (
                 <p className={cn("text-fg-muted", TYPE.small)}>
-                  The same people can see each event in HQ, and people outside
-                  the chapter still can&apos;t see any of them.
+                  The same people can see each event in {appName}, and people
+                  outside the chapter still can&apos;t see any of them.
                 </p>
               )}
             </div>

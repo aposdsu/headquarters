@@ -139,7 +139,7 @@
   function filterPanel(ctx, st, n) {
     var cats = [['', 'Any category']].concat((D.blogCats || []).map(function (c) { return [c[0], c[1]]; }));
     var auth = [['', 'Anyone']].concat(AUTHORS.map(function (a) { return [a, nm(a)]; }));
-    var body = fSelect(st, 'fcat', 'Category', cats) + fSelect(st, 'fauth', 'Author', auth) + fSelect(st, 'fwho', 'Who can read it', WHO) + fSelect(st, 'fdate', 'Date', DATES) +
+    var body = fSelect(st, 'fcat', 'Category', cats) + fSelect(st, 'fauth', 'Author', auth) + fSelect(st, 'fwho', 'Visibility', WHO) + fSelect(st, 'fdate', 'Date', DATES) +
       (isD(ctx) || !months().length ? '' : fSelect(st, 'fmonth', 'Month', [['', 'Any month']].concat(months().map(function (m) { return [m[0], m[1]]; })))) +
       (st.fdate === 'custom' ? '<div class="bl-dates">' + U.field({ label: 'From', inp: { value: 'Mar 1, 2027', icon: 'calendar' } }) + U.field({ label: 'To', inp: { value: 'Mar 15, 2027', icon: 'calendar' } }) + '</div>' : '');
     var CLEAR = 'rsm:blog:fcat=|fauth=|fwho=|fdate=|fmonth=|ftag=|dd=|batch=1';
@@ -177,7 +177,7 @@
     }
     if (tab === 'approve' && pub) {
       var arows = wait.map(function (p) { return U.row({ lead: U.av(p.by, 32), title: esc(p.title), meta: esc(nm(p.by) + ' · submitted Sat, Mar 13'), link: true, go: 'blog-post:' + p.id }); }).join('');
-      return { nav: 'blog', body: head + tabs + GAP + U.box({ body: arows || U.emptyRow('Nothing is waiting for approval.') }), toast: st.toast };
+      return { nav: 'blog', body: head + tabs + GAP + U.box({ body: arows || U.emptyRow('None waiting for approval.') }), toast: st.toast };
     }
     // The Feed: search, Filter and Sort, chips, then the cards in one endless column.
     var list = feedList(ctx, st), n = nFilters(st), ph = isP(ctx), inl = !ph;
@@ -189,14 +189,14 @@
     var row = '<div class="searchrow bl-sr">' + search + (inl && st.overlay === 'filter' ? anchor(fb, filterPanel(ctx, st, list.length)) : fb) + (inl && st.overlay === 'sort' ? anchor(sb, sortMenu(ctx, st)) : sb) + '</div>';
     var chip = function (label, val, act) { return '<button type="button" class="chip" aria-label="Remove filter: ' + label + ' ' + esc(val) + '" data-act="' + act + '">' + label + ' <b>' + esc(val) + '</b>' + I('x', 16) + '</button>'; };
     var lbl = function (opts, k) { return (opts.filter(function (o) { return o[0] === k; })[0] || ['', k])[1]; };
-    var chips = n ? '<div class="chips">' + (st.fcat ? chip('Category', catName(st.fcat), 'rsm:blog:fcat=|batch=1') : '') + (st.ftag ? chip('Tag', st.ftag, 'rsm:blog:ftag=|batch=1') : '') + (st.fmonth ? chip('Month', lbl(months(), st.fmonth), 'rsm:blog:fmonth=|batch=1') : '') + (st.fauth ? chip('Author', nm(st.fauth), 'rsm:blog:fauth=|batch=1') : '') + (st.fwho ? chip('Who can read it', lbl(WHO, st.fwho), 'rsm:blog:fwho=|batch=1') : '') + (st.fdate ? chip('Date', lbl(DATES, st.fdate), 'rsm:blog:fdate=|batch=1') : '') +
+    var chips = n ? '<div class="chips">' + (st.fcat ? chip('Category', catName(st.fcat), 'rsm:blog:fcat=|batch=1') : '') + (st.ftag ? chip('Tag', st.ftag, 'rsm:blog:ftag=|batch=1') : '') + (st.fmonth ? chip('Month', lbl(months(), st.fmonth), 'rsm:blog:fmonth=|batch=1') : '') + (st.fauth ? chip('Author', nm(st.fauth), 'rsm:blog:fauth=|batch=1') : '') + (st.fwho ? chip('Visibility', lbl(WHO, st.fwho), 'rsm:blog:fwho=|batch=1') : '') + (st.fdate ? chip('Date', lbl(DATES, st.fdate), 'rsm:blog:fdate=|batch=1') : '') +
       '<a href="#" data-act="rsm:blog:fcat=|fauth=|fwho=|fdate=|fmonth=|ftag=|batch=1">Clear filters</a></div>' : '';
     var feed;
     if (st.loading) feed = skelCard(ctx) + skelCard(ctx) + skelCard(ctx);
-    else if (st.empty) feed = U.box({ body: U.empty({ icon: 'newspaper', title: 'No posts yet', text: 'Recaps, spotlights and stories from the chapter show up here.', btn: U.btn('Write a post', { size: bsz(ctx), go: 'blog-editor' }) }) });
-    else if (!n && !st.q && !list.length && !feedList(ctx, {}).length) feed = U.box({ body: U.empty({ icon: 'newspaper', title: 'No posts yet', text: 'Recaps, spotlights and stories from the chapter show up here.', btn: U.btn('Write a post', { size: bsz(ctx), go: 'blog-editor' }) }) }); // nothing published yet (New chapter)
+    else if (st.empty) feed = U.box({ body: U.empty({ icon: 'newspaper', title: 'No posts yet', text: 'Recaps, spotlights and stories from the chapter.', btn: U.btn('Write a post', { size: bsz(ctx), go: 'blog-editor' }) }) });
+    else if (!n && !st.q && !list.length && !feedList(ctx, {}).length) feed = U.box({ body: U.empty({ icon: 'newspaper', title: 'No posts yet', text: 'Recaps, spotlights and stories from the chapter.', btn: U.btn('Write a post', { size: bsz(ctx), go: 'blog-editor' }) }) }); // nothing published yet (New chapter)
     else if (!list.length && st.q) feed = U.box({ body: U.empty({ icon: 'search', title: 'No posts match “' + String(st.q) + '”.', btn: U.btn('Clear search', { size: bsz(ctx), act: 'rsm:blog:q=|batch=1' }) }) });
-    else if (!list.length) feed = U.box({ body: U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: U.btn('Clear filters', { size: bsz(ctx), act: 'rsm:blog:fcat=|fauth=|fwho=|fdate=|batch=1' }) }) });
+    else if (!list.length) feed = U.box({ body: U.empty({ icon: 'search', title: 'No results.', btn: U.btn('Clear filters', { size: bsz(ctx), act: 'rsm:blog:fcat=|fauth=|fwho=|fdate=|batch=1' }) }) });
     else {
       var per = perBatch(), end = per ? n || st.q || list.length <= per * (+st.batch || 1) : +st.batch >= 2 || n || st.q;
       if (per && !n && !st.q) list = list.slice(0, per * (+st.batch || 1)); // a set's long feed: per posts at a time
@@ -205,7 +205,7 @@
       var featId = DEMO.featured !== undefined && ctx.demo ? DEMO.featured : featDefault(), featOn = featId && !n && !st.q && (st.sort || 'new') === 'new' && list.some(function (p) { return p.id === featId; });
       if (featOn) list = [find(featId)].concat(list.filter(function (p) { return p.id !== featId; }));
       feed = list.map(function (p) { return card(ctx, p, featOn && p.id === featId); }).join('') + (st.more ? skelCard(ctx) + skelCard(ctx) + skelCard(ctx) : '') +
-        (end ? '<p class="bl-end t-small muted">That’s every post.</p>' : '<div class="bl-sentinel" data-blog-more aria-hidden="true"></div>');
+        (end ? '' : '<div class="bl-sentinel" data-blog-more aria-hidden="true"></div>');
     }
     var live = '<span class="sr-only" aria-live="polite">' + (+st.batch >= 2 && !st.more ? 'Loaded ' + (perBatch() || 5) + ' more posts.' : '') + '</span>';
     var overlay = ph && st.overlay === 'filter' ? filterPanel(ctx, st, feedList(ctx, st).length) : ph && st.overlay === 'sort' ? sortMenu(ctx, st) : '';
@@ -244,7 +244,7 @@
       var sendBack = U.btn('Send back…', { size: d ? 'md' : 'bar', act: 'rsm:blog-post:overlay=sendback|sbErr=' });
       flash = U.flash('attention', '<b>' + esc(nm(p.by)) + '</b> submitted this for approval on Sat, Mar 13.', p.pub ? 'It’s public: anyone can read it on the chapter website once it’s published.' : 'Only members can read it.', { extra: d ? '<div class="btn-row" style="margin-top:8px">' + approve + sendBack + '</div>' : '' });
       if (!d) bar = approve + sendBack;
-    } else if (s === 'waiting') flash = U.flash('info', 'Waiting for approval. You’ll get a notification when it’s published or sent back.');
+    } else if (s === 'waiting') flash = U.flash('info', 'Waiting for approval. You’ll be notified of the decision.');
     var acts = (pub || author) && s !== 'waiting' ? '<div class="bl-acts">' + U.btn('Edit', { icon: 'pencil', size: bsz(ctx), go: 'blog-editor:' + p.id }) +
       '<span class="menu-anchor bl-anchor">' + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for this post', size: bsz(ctx), cls: 'bl-more', act: 'rsm:blog-post:menu=' + (st.menu ? '' : 'true') }) +
       (st.menu ? '<div class="popover menu open-in bl-pmenu" role="menu" aria-label="More for this post">' +
@@ -258,14 +258,14 @@
     var body = '<div class="bl-pbody">' + U.linkText(bodyOf(p)) + (p.id === 'b1' ? '<figure class="bl-fig"><div class="ann-img" style="height:' + (isP(ctx) ? 200 : 320) + 'px;margin:0" role="img" aria-label="Members holding full bags on the shore (placeholder image)">' + I('image', 24) + '<span class="t-small">Placeholder image</span></div><figcaption class="t-small muted">26 bags, 412 pounds, one confused crab. Photo by Jordan Lee.</figcaption></figure>' : '') + '</div>';
     var overlay = '';
     if (st.overlay === 'unpub') overlay = confirmDlg(ctx, { title: 'Unpublish ' + p.title + '?', text: 'It goes back to ' + esc(nm(p.by)) + '’s drafts. Members stop seeing it' + (p.pub ? ', and it leaves the chapter website.' : '.'), btn: 'Unpublish', green: true, act: 'blog:unpub:' + p.id, cancel: 'rsm:blog-post:overlay=' });
-    if (st.overlay === 'del') overlay = confirmDlg(ctx, { title: 'Delete ' + p.title + '?', text: 'It’s gone for good, from HQ' + (p.pub ? ' and the chapter website' : '') + '.', btn: 'Delete post', act: 'blog:del:' + p.id, cancel: 'rsm:blog-post:overlay=' });
+    if (st.overlay === 'del') overlay = confirmDlg(ctx, { title: 'Delete ' + p.title + '?', text: 'This can’t be undone.' + (p.pub ? ' It also leaves the chapter website.' : ''), btn: 'Delete post', act: 'blog:del:' + p.id, cancel: 'rsm:blog-post:overlay=' });
     if (st.overlay === 'sendback') {
       var ta = '<div class="field' + (st.sbErr ? ' has-err' : '') + '"><div class="f-label"><label for="bl-note">Note to ' + esc(first(p.by)) + '</label></div><div class="f-hint">Say what to change. ' + esc(first(p.by)) + ' sees it above the post.</div><textarea class="ta' + (st.sbErr ? ' error' : '') + '" id="bl-note" rows="4" data-autofocus></textarea>' +
-        (st.sbErr ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Write a note so ' + esc(first(p.by)) + ' knows what to change.</span></div>' : '') + '</div>';
+        (st.sbErr ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Enter a note.</span></div>' : '') + '</div>';
       var sb = U.btn('Send back', { v: 'primary', size: bsz(ctx), act: 'blog:sendback:' + p.id }), cc = U.btn('Cancel', { size: bsz(ctx), act: 'rsm:blog-post:overlay=|sbErr=' });
       overlay = isP(ctx) ? SCR.sheet(ctx, { title: 'Send back ' + p.title, body: ta, foot: sb + cc, stack: true }) : SCR.dialog(ctx, { title: 'Send back ' + p.title, body: ta, foot: cc + sb });
     }
-    if (st.overlay === 'cdel') overlay = confirmDlg(ctx, { title: 'Delete this comment?', text: cmtHas(p, st.cmt) ? 'Its replies go with it.' : 'It’s gone for good.', btn: 'Delete comment', act: 'rsm:blog-post:overlay=|cgone=' + (st.cmt || '') + '|toast=Comment deleted.', cancel: 'rsm:blog-post:overlay=' });
+    if (st.overlay === 'cdel') overlay = confirmDlg(ctx, { title: 'Delete this comment?', text: cmtHas(p, st.cmt) ? 'Its replies go with it.' : 'This can’t be undone.', btn: 'Delete comment', act: 'rsm:blog-post:overlay=|cgone=' + (st.cmt || '') + '|toast=Comment deleted.', cancel: 'rsm:blog-post:overlay=' });
     var live = s === 'published';
     var html = '<article class="bl-post">' + (flash ? '<div class="bl-pflash">' + flash + '</div>' : '') + (p.cover ? cover(p, 'bl-pcover') : '') + cats + '<h1 class="t-page bl-ptitle">' + esc(p.title) + '</h1>' + byline + acts + body +
       (live ? tagsLine(p) + actionRow(ctx, st, p) + comments(ctx, st, p, pub || author) + prevNext(ctx, p) + related(ctx, p) : '') + '</article>';
@@ -298,7 +298,7 @@
     if (st.fcmt) list = FORMER_CMTS.concat(list);
     if (st.posted) list.push({ id: 'cn', by: D.me, when: 'Just now', text: st.posted });
     var body = st.cfail ? U.flash('danger', 'Couldn’t load the comments.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx), act: 'rsm:blog-post:cfail=' }) + '</div>' })
-      : (list.length ? list.map(function (c) { return cmt(c, false, canDel, st); }).join('') : '<p class="t-small muted bl-cnone">No comments yet. Be the first.</p>') +
+      : (list.length ? list.map(function (c) { return cmt(c, false, canDel, st); }).join('') : '<p class="t-small muted bl-cnone">No comments.</p>') +
         (st.coff ? '<p class="t-small muted bl-coff">Comments are off for this post.</p>' : '<div class="bl-cnew"><textarea class="ta" id="bl-cnew" rows="2" aria-label="Add a comment" placeholder="Add a comment"></textarea><div class="btn-row" style="margin-top:8px">' + U.btn('Comment', { v: 'primary', size: bsz(ctx), act: 'blog:comment' }) + '</div></div>');
     return '<section class="bl-cmts" aria-label="Comments"><h2 class="t-section">Comments ' + U.counter(cmtCount(list) - (st.cgone ? 1 : 0)) + '</h2>' + body + '</section>';
   }
@@ -325,7 +325,7 @@
     var posts = readable(ctx).filter(function (p) { return p.by === id; });
     var head = '<div class="bl-ahead">' + U.av(id, 64) + '<div class="bl-aht"><h1 class="t-page">' + esc(nm(id)) + '</h1><p class="muted bl-bio">' + esc(BIOS[id] || 'A member of the chapter.') + '</p><div class="t-small muted tnum">' + posts.length + ' post' + (posts.length === 1 ? '' : 's') + ' · Member since ' + esc(mm.cls) + '</div>' +
       '<div style="margin-top:12px">' + U.btn('View profile', { size: bsz(ctx), go: 'profile:' + id }) + '</div></div></div>';
-    var list = st.loading ? skelCard(ctx) + skelCard(ctx) : posts.length ? posts.map(function (p) { return card(ctx, p); }).join('') + '<p class="bl-end t-small muted">That’s every post.</p>' : U.box({ body: U.emptyRow('No posts yet.') });
+    var list = st.loading ? skelCard(ctx) + skelCard(ctx) : posts.length ? posts.map(function (p) { return card(ctx, p); }).join('') : U.box({ body: U.emptyRow('No posts yet.') });
     return { nav: 'blog', back: 'Blog', body: head + '<div class="bl-feed">' + list + '</div>' };
   };
 
@@ -340,9 +340,9 @@
     var head = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Search</h1></div></div>' + field;
     var tAct = function (k) { var t = types.slice(), i = t.indexOf(k); if (i >= 0) t.splice(i, 1); else t.push(k); return 'rsm:search:all=|types=' + t.join(','); };
     if (!q.trim()) {
-      return { nav: 'none', width: 'wide', body: head + U.box({ body: U.empty({ icon: 'search', title: 'Search members, groups, events and pages.' }) }) };
+      return { nav: 'none', body: head + U.box({ body: U.empty({ icon: 'search', title: 'Search members, groups, events and pages.' }) }) };
     }
-    if (st.failed) return { nav: 'none', width: 'wide', body: head + U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx), act: 'rsm:search:failed=' }) + '</div>' }) };
+    if (st.failed) return { nav: 'none', body: head + U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx), act: 'rsm:search:failed=' }) + '</div>' }) };
     var all = SCR.srchGroups(ctx, q.toLowerCase()), counts = {}; all.forEach(function (g) { counts[g.key] = g.rows.length; });
     var groups = all.filter(function (g) { return types.indexOf(g.key) >= 0; });
     // Filters for the types that are on (a field whose types are off isn't shown).
@@ -379,11 +379,11 @@
     var rowH = function (r) { var act = r.act.replace(/^srch-go:/, ''); return '<a href="#" class="row row-link sp-row" data-go="' + esc(act) + '">' + r.html + (r.snip && !/class="sr-t">[^]*?<b>[^]*?<span class="sr-d"/.test(r.html) ? '<span class="sp-snip t-small muted">' + r.snip + '</span>' : '') + '</a>'; };
     var res;
     if (st.loading) res = types.slice(0, 2).map(function (k) { return U.box({ title: (SCR.SRCH_TYPES.filter(function (t) { return t[0] === k; })[0] || ['', ''])[1], body: U.skelRows(3) }); }).join('');
-    else if (!groups.length) res = U.box({ body: U.empty({ icon: 'search', title: 'Nothing matches “' + q + '”.', btn: active.length ? U.btn('Clear filters', { size: bsz(ctx), act: CLEAR }) : '' }) + '<div class="sp-inc">' + SCR.srchInclude(all, types, 'rsm:search:types=' + types.join(',') + ',') + '</div>' });
+    else if (!groups.length) res = U.box({ body: U.empty({ icon: 'search', title: 'No results for “' + q + '”.', btn: active.length ? U.btn('Clear filters', { size: bsz(ctx), act: CLEAR }) : '' }) + '<div class="sp-inc">' + SCR.srchInclude(all, types, 'rsm:search:types=' + types.join(',') + ',') + '</div>' });
     else if (types.length === 1) res = U.box({ cls: 'sp-flat', body: groups[0].rows.map(rowH).join('') + '' }) + U.showMore({ shown: groups[0].rows.length, total: groups[0].total || groups[0].rows.length, step: 20 }); // rule B of How a list loads more: never endless
     else res = groups.map(function (g) {
       var full = st.all === g.key, rows = full ? g.rows : g.rows.slice(0, 5);
-      return U.box({ head: '<h2 class="t-section">' + g.title + '</h2>' + U.counter(g.rows.length), body: rows.map(rowH).join('') + (!full && g.rows.length > 5 ? '<a href="#" class="row row-link sp-more" data-act="rsm:search:all=' + g.key + '">Show all ' + g.rows.length + ' ' + g.title.toLowerCase() + '</a>' : '') });
+      return U.box({ head: '<h2 class="t-section">' + g.title + '</h2>' + U.counter(g.rows.length), body: rows.map(rowH).join('') + (!full && g.rows.length > 5 ? '<a href="#" class="row row-link sp-more" data-act="rsm:search:all=' + g.key + '" aria-label="Show all ' + g.rows.length + ' ' + g.title.toLowerCase() + '">Show all' + '</a>' : '') });
     }).join('');
     var body = head + count + SCR.srchTypeChips(types, '', st.loading ? null : counts).replace(/data-act="([a-z]+)"/g, function (m, k) { return 'data-act="' + tAct(k) + '"'; }) + tools + chips;
     var overlay = '';
@@ -391,7 +391,7 @@
     if (isP(ctx) && st.overlay === 'sort') overlay = SCR.sheet(ctx, { title: 'Sort results', body: '<div class="more-list">' + sortMenuH.replace(/^<div[^>]*>|<\/div>$/g, '') + '</div>' });
     if (d) body = head + count + SCR.srchTypeChips(types, '', st.loading ? null : counts).replace(/data-act="([a-z]+)"/g, function (m, k) { return 'data-act="' + tAct(k) + '"'; }) + '<div class="sp-cols"><aside class="sp-filters"><h2 class="t-section">Filter</h2>' + fields + (chips ? '<a href="#" class="sp-clear" data-act="' + CLEAR + '">Clear all</a>' : '') + '</aside><div class="sp-main">' + tools + chips + res + '</div></div>';
     else body += res;
-    return { nav: 'none', width: 'wide', body: body, overlay: overlay };
+    return { nav: 'none', body: body, overlay: overlay };
   };
 
   /* ================= Writing a post ================= */
@@ -435,7 +435,7 @@
     var text = typed.html != null ? typed.html : p ? bodyOf(p).filter(function (x) { return typeof x === 'string'; }).map(function (x) { return '<p>' + esc(x) + '</p>'; }).join('') : '';
     var textF = '<div class="field" id="bl-text-f"><div class="f-label"><span>Post</span></div><div class="rte' + (eText ? ' error' : '') + '">' + bar + '<div class="rte-b bl-rte" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Post" data-ph="Tell the chapter what happened.">' + text + '</div></div>' + (eText ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Write the post.</span></div>' : '') + '</div>';
     var who = st.who || (p && p.pub ? 'public' : 'members');
-    var whoF = U.descSelect({ label: 'Who can read it', id: 'bl-who', options: [['members', 'Members only', 'Only members, signed in to HQ.'], ['public', 'Public', 'Members, and anyone on the chapter website.']], cur: who, open: !!st.whoOpen, act: 'rsm:' + R + ':whoOpen=' + (st.whoOpen ? '' : 'true'), pick: 'rsm:' + R + ':whoOpen=|who=', w: d ? 320 : 0 });
+    var whoF = U.descSelect({ label: 'Visibility', id: 'bl-who', options: [['members', 'Members only', 'Only members, signed in to HQ.'], ['public', 'Public', 'Members, and anyone on the chapter website.']], cur: who, open: !!st.whoOpen, act: 'rsm:' + R + ':whoOpen=' + (st.whoOpen ? '' : 'true'), pick: 'rsm:' + R + ':whoOpen=|who=', w: d ? 320 : 0 });
     // Buttons: Publish (or Submit for approval) and Save draft. A missing field stops Publish and Submit, never Save draft.
     // Tags (free, up to 8) and the excerpt (written, or the first 30 words); for public posts, what the chapter website uses.
     var tags = (st.tagsGone ? [] : p ? ex(p).tags : []).concat(st.tagAdd ? [st.tagAdd] : []);
@@ -462,7 +462,7 @@
     var overlay = '';
     if (st.overlay === 'crop') {
       var stage = '<div class="stage bl-stage"><div class="photo">' + I('image', 32) + '</div><div class="dim"></div></div><div class="slider bl-slider">' + U.btn('', { v: 'icon', icon: 'zoom-out', aria: 'Zoom out', size: 'md' }) + '<div class="trk"><i style="width:40%"></i><span class="knob" style="left:40%" role="slider" aria-label="Zoom" aria-valuenow="40"></span></div>' + U.btn('', { v: 'icon', icon: 'zoom-in', aria: 'Zoom in', size: 'md' }) + '</div>' +
-        '<p class="t-small muted" style="margin-top:12px">Drag to move the image and zoom until the frame holds what you want. Readers see what’s inside it.</p>';
+        '<p class="t-small muted" style="margin-top:12px">Drag to move and zoom to fit. Readers see what’s inside the frame.</p>';
       var saveC = U.btn('Save cover', { v: 'primary', size: bsz(ctx), act: 'rsm:' + R + ':overlay=|cover=set|toast=Cover saved.' }), cancelC = U.btn('Cancel', { size: bsz(ctx), act: 'rsm:' + R + ':overlay=' }), other = U.btn('Choose another image', { v: 'invisible', size: bsz(ctx), act: 'toast:Opens the image chooser.' });
       overlay = isP(ctx) ? SCR.sheet(ctx, { title: 'Crop the cover', body: stage, foot: saveC + other + cancelC, stack: true, cls: 'tall' }) : SCR.dialog(ctx, { title: 'Crop the cover', cls: 'bl-crop', body: stage, foot: '<span class="bl-other">' + other + '</span>' + cancelC + saveC });
     }
@@ -477,7 +477,7 @@
       var hb = '<div class="box bl-vers">' + VER.map(function (v) { return '<div class="row"><div class="row-main"><div class="row-title tnum">' + v[0] + '</div><div class="row-meta">' + v[1] + '</div></div>' + (v[2] ? U.lbl('accent', 'Current') : U.btn('Restore', { size: 'sm', act: 'blog:restore:' + v[0].replace(/^.*, /, '') })) + '</div>'; }).join('') + '</div><p class="t-small muted" style="margin-top:8px">Versions are kept for 90 days after the post is published.</p>';
       overlay = isP(ctx) ? SCR.sheet(ctx, { title: 'Version history', body: hb }) : SCR.dialog(ctx, { title: 'Version history', body: hb });
     }
-    if (st.overlay === 'del') overlay = confirmDlg(ctx, { title: 'Delete this draft?', text: 'It’s gone for good.', btn: 'Delete draft', act: 'blog:deldraft:' + st.id, cancel: 'rsm:' + R + ':overlay=' });
+    if (st.overlay === 'del') overlay = confirmDlg(ctx, { title: 'Delete this draft?', text: 'This can’t be undone.', btn: 'Delete draft', act: 'blog:deldraft:' + st.id, cancel: 'rsm:' + R + ':overlay=' });
     if (st.catOpen && isP(ctx)) overlay = SCR.sheet(ctx, { title: 'Categories', body: '<div class="bl-catsheet">' + catItems + '</div>', foot: U.btn('Done', { v: 'primary', size: 'lg', act: 'rsm:' + R + ':catOpen=' }), stack: true });
     return { nav: 'blog', back: 'Blog', width: 'form', body: head + flash + errFlash + '<div class="form bl-ed" data-post="' + esc(st.id || '') + '">' + titleF + coverF + catsF + tagsF + textF + exF + whoF + webF + '</div>' + foot + del, overlay: overlay,
       form: true, actionBar: mk('bar', 'grow') + (isP(ctx) && st.sched ? '' : draft('bar')), toast: st.toast };
@@ -519,8 +519,7 @@
       overlay = isP(ctx) ? SCR.sheet(ctx, { title: adding ? 'Add category' : 'Rename category', body: f, foot: go + cc, stack: true }) : SCR.dialog(ctx, { title: adding ? 'Add category' : 'Rename category', body: f, foot: cc + go });
     }
     if (st.overlay === 'del') overlay = confirmDlg(ctx, { title: 'Delete ' + cur[1] + '?', text: cur[2] + ' posts use it. They keep their other category, if they have one.', btn: 'Delete category', act: 'rsm:' + R + ':overlay=|gone=' + gone.concat([cur[0]]).join('.') + '|toast=Deleted.', cancel: 'rsm:' + R + ':overlay=' });
-    var lead = '<p class="set-lead ad-lead">Categories help members find posts, here and on the chapter website.</p>';
-    var body = lead + catBox + '<div class="set-gap"></div>' + site;
+    var body = catBox + '<div class="set-gap"></div>' + site;
     if (isP(ctx)) return { nav: 'chapter', back: 'Settings', width: 'form', body: '<h1 class="t-page set-h1">Blog</h1>' + body, overlay: overlay, toast: st.toast };
     return { nav: 'chapter', body: '<h1 class="t-page set-h1">Settings</h1><div class="set-cols">' + SCR.setSub(ctx, 'blog', window.CH_GROUPS) + '<div class="set-main"><h2 class="t-section set-h2">Blog</h2>' + body + '</div></div>', overlay: overlay, toast: st.toast };
   };
@@ -578,7 +577,7 @@
       // st.errs (every error at once, the QA page's Edge case): a banner text over 120 characters and no Until date.
       var bt = st.bnText != null ? st.bnText : st.errs ? 'Sunday’s chapter meeting moves to Room 220 in the student union, same time 6:00 PM, and dinner is provided once it ends tonight.' : first, bOver = bt.length > 120;
       var segs = '<div class="segs ax-tones" role="radiogroup" aria-label="Tone">' + TONES.map(function (t) { var on = t[0] === tone; return '<button type="button" role="radio" aria-checked="' + on + '" class="seg ax-tone t-' + t[2] + (on ? ' sel' : '') + '" data-act="rsm:' + R + ':bnTone=' + t[0] + '"><span class="lt">' + t[1] + '</span></button>'; }).join('') + '</div>';
-      var prev = '<div class="ax-prev"><div class="ax-ph">What members see</div><div class="ax-page">' + U.banner({ urgent: 'danger', warning: 'attention', notice: 'info' }[tone], '<b>' + esc(nm(st.by || D.me)) + ':</b> ' + esc(bt) + ' <a href="#" data-act="toast:The preview’s link does nothing.">Read it</a>', { icon: 'megaphone', dismiss: true, dismissAct: 'toast:The preview’s x does nothing.' }) + '<div class="ax-ghost" aria-hidden="true"><span class="skel" style="width:30%"></span><span class="skel" style="width:70%"></span></div></div></div>';
+      var prev = '<div class="ax-prev"><div class="ax-ph">Preview</div><div class="ax-page">' + U.banner({ urgent: 'danger', warning: 'attention', notice: 'info' }[tone], '<b>' + esc(nm(st.by || D.me)) + ':</b> ' + esc(bt) + ' <a href="#" data-act="toast:The preview’s link does nothing.">Read it</a>', { icon: 'megaphone', dismiss: true, dismissAct: 'toast:The preview’s x does nothing.' }) + '<div class="ax-ghost" aria-hidden="true"><span class="skel" style="width:30%"></span><span class="skel" style="width:70%"></span></div></div></div>';
       bn = '<div class="ax-body">' + '<div class="field' + (bOver ? ' has-err' : '') + '"><div class="f-label"><span>Banner text</span><span class="right t-small muted tnum">' + bt.length + ' / 120</span></div><div class="inp' + (bOver ? ' error' : '') + '"><input type="text" id="ax-bntext"' + (bOver ? '' : ' maxlength="120"') + ' value="' + esc(bt) + '" aria-label="Banner text"></div>' +
           (bOver ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Keep the banner text to 120 characters or fewer.</span></div>' : '') + '</div>' +
         '<div class="field"><div class="f-label"><span>Tone</span></div>' + segs + '<div class="t-small muted" style="margin-top:4px">' + TONE_LINE[tone] + '</div></div>' +
@@ -588,7 +587,7 @@
     var pp = '';
     if (st.pop) {
       var ptitle = st.popTitle != null ? st.popTitle : st.errs ? '' : 'Spring formal tickets are on sale';
-      var mini = '<div class="ax-prev"><div class="ax-ph">What members see</div><div class="ax-stage"><div class="ax-mini" aria-hidden="true"><div class="ax-mh">' + I('megaphone', 16) + '<span>News from the chapter</span>' + I('x', 16) + '</div><div class="ax-mb"><div class="ax-mt">' + esc(ptitle) + '</div><div class="t-small muted">' + esc(nm(st.by || D.me)) + ' · Today</div><p>' + esc(full) + '</p></div><div class="ax-mf"><span class="btn sm">Close</span></div></div></div></div>';
+      var mini = '<div class="ax-prev"><div class="ax-ph">Preview</div><div class="ax-stage"><div class="ax-mini" aria-hidden="true"><div class="ax-mh">' + I('megaphone', 16) + '<span>News from the chapter</span>' + I('x', 16) + '</div><div class="ax-mb"><div class="ax-mt">' + esc(ptitle) + '</div><div class="t-small muted">' + esc(nm(st.by || D.me)) + ' · Today</div><p>' + esc(full) + '</p></div><div class="ax-mf"><span class="btn sm">Close</span></div></div></div></div>';
       pp = '<div class="ax-body">' + '<div class="field' + (st.errs && !ptitle ? ' has-err' : '') + '"><div class="f-label"><span>Title</span></div><div class="inp' + (st.errs && !ptitle ? ' error' : '') + '"><input type="text" id="ax-poptitle" value="' + esc(ptitle) + '" aria-label="Title"></div>' +
           (st.errs && !ptitle ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Give the pop-up a title.</span></div>' : '') + '</div>' +
         '<div class="field"><div class="f-label"><span>Text</span></div><textarea class="ta" rows="3" aria-label="Pop-up text">' + esc(full) + '</textarea></div>' +

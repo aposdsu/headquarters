@@ -20,15 +20,23 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { saved } from "@/lib/utils";
+import { couldnt, within15s } from "@/lib/utils";
 import type { PostPage } from "@/server/blog/read";
 import { finishPost } from "@/lib/blog-words";
 import { useOnLeave } from "@/lib/use-on-leave";
 import { feature, removePost, setComments, unpublish } from "../actions";
 import { ConfirmDialog } from "../confirm-dialog";
 
-// Placeholder copy, not yet worded by the designer.
-const FAILED = "Couldn't do that. Try again.";
+/** Whether the action went through; when it didn't, the toast says what to do. */
+async function went(action: Promise<{ ok: boolean }>, what: string) {
+  try {
+    if ((await within15s(action)).ok) return true;
+    toast.error(couldnt(what, null));
+  } catch (error) {
+    toast.error(couldnt(what, error));
+  }
+  return false;
+}
 
 /** Edit and the "…" menu, for the post's author and publishers. */
 export function PostMenu({
@@ -50,23 +58,26 @@ export function PostMenu({
   const { name } = post.author;
   const isPublic = post.readers === "public";
 
-  async function change(action: Promise<{ ok: boolean }>, done: string) {
-    if (await saved(action)) toast.success(done);
-    else toast.error(FAILED);
+  async function change(
+    action: Promise<{ ok: boolean }>,
+    what: string,
+    done: string,
+  ) {
+    if (await went(action, what)) toast.success(done);
   }
   async function confirm(
     action: (input: unknown) => Promise<{ ok: boolean }>,
+    what: string,
     done: string,
   ) {
     setBusy(true);
-    if (await saved(action({ postId: post.id }))) {
+    if (await went(action({ postId: post.id }), what)) {
       if (action === removePost) finishPost(memberId, post.id, true);
       toast.success(done);
       router.push("/blog");
       return;
     }
     setBusy(false);
-    toast.error(FAILED);
   }
 
   return (
@@ -91,6 +102,9 @@ export function PostMenu({
                   void change(
                     feature({ postId: post.id, featured: !post.featured }),
                     post.featured
+                      ? "stop featuring the post"
+                      : "feature the post",
+                    post.featured
                       ? "Stopped featuring it."
                       : "Featured at the top of the Blog.",
                   )
@@ -105,6 +119,7 @@ export function PostMenu({
                 onSelect={() =>
                   void change(
                     setComments({ postId: post.id, off: !post.commentsOff }),
+                    post.commentsOff ? "turn comments on" : "turn comments off",
                     post.commentsOff ? "Comments are on." : "Comments are off.",
                   )
                 }
@@ -136,7 +151,11 @@ export function PostMenu({
           action="Unpublish"
           busy={busy}
           onConfirm={() =>
-            void confirm(unpublish, `Unpublished. It's in ${name}'s drafts.`)
+            void confirm(
+              unpublish,
+              "unpublish the post",
+              `Unpublished. It's in ${name}'s drafts.`,
+            )
           }
           onClose={() => setAsking(null)}
         >
@@ -150,11 +169,13 @@ export function PostMenu({
           action="Delete post"
           danger
           busy={busy}
-          onConfirm={() => void confirm(removePost, "Deleted.")}
+          onConfirm={() =>
+            void confirm(removePost, "delete the post", "Deleted.")
+          }
           onClose={() => setAsking(null)}
         >
-          It&apos;s gone for good, from HQ
-          {isPublic && " and the chapter website"}.
+          This can&apos;t be undone.
+          {isPublic && " It also leaves the chapter website."}
         </ConfirmDialog>
       )}
     </div>

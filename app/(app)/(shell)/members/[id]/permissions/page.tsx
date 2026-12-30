@@ -58,15 +58,14 @@ export default async function MemberPermissionsPage({
     if (s.kind === "role") {
       return {
         icon: s.holder.kind,
-        text: `${s.roleName} · ${grantLine(s.holder, s.termName)}`,
+        text: `${s.roleName} · ${grantLine(s.holder, s.termName, s.leads)}`,
       };
     }
     const day = formatChapterTime(s.setAt, timeZone, "MMM d");
     const did = takenAway ? "set" : "added";
     return {
       icon: "override",
-      // Without a name is placeholder copy, not yet worded by the designer:
-      // whoever set it is gone.
+      // Without a name when whoever set it is gone.
       text: `Override on ${s.positionName} · ${did}${s.setBy ? ` by ${s.setBy},` : ""} ${day}`,
     };
   };
@@ -86,7 +85,6 @@ export default async function MemberPermissionsPage({
       width="list"
     >
       <p className={cn("mb-4 text-fg-muted", TYPE.small)}>
-        {/* Between terms is placeholder copy, not yet worded by the designer. */}
         What {who} can do {found.termName ? `in ${found.termName}` : "now"}, and
         where each comes from.
       </p>

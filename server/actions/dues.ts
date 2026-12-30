@@ -52,6 +52,7 @@ import {
   NotFound,
   type Actor,
 } from "./define.ts";
+import { allIn } from "../in-turn.ts";
 
 // Dues, recorded payments and one-off fees. The Treasurer (anyone with
 // "Manage dues and fees") sets dues per account type for a term, records
@@ -64,11 +65,8 @@ const FEATURE = "dues";
 
 const DUE_DATE_ERROR = "Enter a due date.";
 const FUTURE_ERROR = "Enter today or an earlier date.";
-// Placeholder copy, not yet worded by the designer.
 const NAME_ERROR = "Say what it's for.";
-// Placeholder copy, not yet worded by the designer.
 const MEMBERS_ERROR = "Choose at least one member.";
-// Placeholder copy, not yet worded by the designer.
 const NO_TERM_ERROR = "Add a term first, in Settings › Terms.";
 
 /** The text typed in a money field, read as whole cents. */
@@ -122,7 +120,6 @@ async function deletedOf(
   return [...(await loadMemberNames(tx, [...gone])).values()];
 }
 
-// Placeholder copy, not yet worded by the designer.
 const nothingNew = (name: string) =>
   `${name}'s account was deleted, so nothing new can be charged to them.`;
 const noHigher = (name: string, cents: number) =>
@@ -875,7 +872,6 @@ export const putBackDues = defineAction({
   }),
 });
 
-// Placeholder copy, not yet worded by the designer.
 const GRACE_ERROR = "Enter a number of days from 0 to 365, like 7.";
 
 /**
@@ -987,12 +983,13 @@ export const downloadWhoOwes = defineAction({
       .where(eq(terms.id, input.termId));
     if (!term) throw new NotFound("That term");
     const filters = input.filters ?? {};
-    const [rows, onlyTerm, storeOn] = await Promise.all([
-      whoOwesReport(tx, access, input.termId, {
-        paidUp: (filters.show ?? "owe") !== "owe",
-      }),
-      isEarlierTerm(tx, input.termId),
-      isOn(tx, "store", access),
+    const [rows, onlyTerm, storeOn] = await allIn(tx, [
+      async () =>
+        whoOwesReport(tx, access, input.termId, {
+          paidUp: (filters.show ?? "owe") !== "owe",
+        }),
+      async () => isEarlierTerm(tx, input.termId),
+      async () => isOn(tx, "store", access),
     ]);
     // An order isn't from any term, so an earlier term's file has none.
     const store = storeOn && !onlyTerm;

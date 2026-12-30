@@ -24,7 +24,7 @@ export function decidedLine(
     .join(", ");
 }
 
-/** The line under a task HQ adds for an event: how it ticks off, or how it did. */
+/** The line under a task the app adds for an event: how it ticks off, or how it did. */
 function eventMeta(
   task: OwnTask,
   event: NonNullable<OwnTask["event"]>,
@@ -40,10 +40,10 @@ function eventMeta(
       : "closed it";
     return `Done ${doneDay(task.doneAt, timeZone)}, when ${who} ${did}`;
   }
-  if (submit) return "Added by HQ · Ticks off when you submit attendance";
+  if (submit) return "Added by the app · Ticks off when you submit attendance";
   return event.thenApproved
-    ? "Added by HQ · Ticks off when it's closed. Someone else then approves it."
-    : "Added by HQ · Ticks off when it's closed";
+    ? "Added by the app · Ticks off when it's closed. Someone else then approves it."
+    : "Added by the app · Ticks off when it's closed";
 }
 
 /** The row's metadata line, saying when. */

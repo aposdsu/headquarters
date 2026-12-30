@@ -34,7 +34,7 @@
 //   term and isn't over. In a carried term, everyone already named stays and HQ
 //   fills only what's empty. A row may exist unsettled (reviewed before the
 //   switch was on); HQ never starts a term that isn't settled as carried.
-//   server/actions/feature-switches.ts  saveSwitch and saveSwitchAsSystemAdmin
+//   server/actions/feature-switches.ts  saveSwitchFor and saveSwitchAsSystemAdmin
 //                            turn it on, with terms { carry, leave }: the ids
 //                            of the ticked and unticked terms, in any order.
 //                            Not needed when no term has a tick box.
@@ -56,7 +56,7 @@
 //                            for its kind. Every tick sent is stored, so what
 //                            the officer saw is what happens, whatever changes
 //                            afterwards. Only someone since removed, deleted
-//                            or moved to the last graduation status is left
+//                            or made an alum is left
 //                            out, ticked or not.
 // "Last term" is the one just before it by date. Entries HQ writes about a
 // start have the actor kind "hq", whoever set it off.
@@ -130,7 +130,6 @@ async function world({ state = "everyone" as State } = {}) {
     "remove-members",
     "groups-and-positions",
     "roles-and-grants",
-    "graduation-order",
   ]) {
     await insert(s.featureSwitches, {
       name,
@@ -176,11 +175,10 @@ async function world({ state = "everyone" as State } = {}) {
   const older = await term("Fall 2026", "2026-08-24", "2026-12-18");
   const spring = await term("Spring 2027", "2027-01-19", "2027-05-14", true);
 
-  const type = (name: string, graduationPlace: number) =>
-    insert(s.accountTypes, { name, graduationPlace });
-  const pledge = await type("Pledge", 1);
-  const active = await type("Active", 2);
-  const alumni = await type("Alumni", 3);
+  const type = (name: string) => insert(s.accountTypes, { name });
+  const pledge = await type("Pledge");
+  const active = await type("Active");
+  const alumni = await type("Alumni");
   const status = (memberId: string, termId: string, accountTypeId: string) =>
     insert(s.memberAccountTypes, { memberId, termId, accountTypeId });
 
@@ -1315,29 +1313,6 @@ describe("Turning the switch on", () => {
     expect(await w.switchState()).toBe("everyone");
   });
 
-  it("Confirm an admin who may change switches is asked the same", async () => {
-    const w = await emptyFall();
-    await w.insert(w.s.systemGrants, {
-      memberId: w.admin.id,
-      permission: "change-feature-switches",
-    });
-    const { saveSwitch } = await load(
-      "@root/server/actions/feature-switches.ts",
-    );
-    const input = { name: "start-a-term", state: "everyone" };
-    const without = await saveSwitch(w.db, w.actor, input);
-    expect(without.ok).toBe(false);
-    expect(without.fieldErrors?.terms).toBeTruthy();
-    await w.ok(
-      saveSwitch(w.db, w.actor, {
-        ...input,
-        terms: w.agreed(await w.shown()),
-      }),
-    );
-    expect(await w.switchState()).toBe("everyone");
-    await w.expectToCarry(w.fall);
-  });
-
   it("Confirm with no term to tick, it's turned on without an answer", async () => {
     const underWay = await world({ state: "off" });
     await underWay.ok(underWay.saveSwitch({ state: "everyone" }));
@@ -2151,7 +2126,7 @@ describe("Saving a review", () => {
     expect(got.statuses).toEqual(STARTING.statuses);
   });
 
-  it("Confirm the holder whose status going into the new term is last in the graduation order starts unticked", async () => {
+  it("Confirm the holder whose status going into the new term is Alumni starts unticked", async () => {
     const w = await reviewing();
     await w.status(w.ana.id, w.fall, w.alumni.id);
     await w.review(w.ticks({ president: false }));
@@ -2217,7 +2192,7 @@ describe("Saving a review", () => {
     );
   });
 
-  it("Confirm someone ticked who is removed, deleted or graduated before the start is still left out", async () => {
+  it("Confirm someone ticked who is removed, deleted or made an alum before the start is still left out", async () => {
     const w = await reviewing();
     await w.review(w.ticks({ person: true }));
     await w.status(w.ana.id, w.fall, w.alumni.id);
@@ -2243,7 +2218,7 @@ describe("Saving a review", () => {
     expect((await w.start()).grants).toEqual(STARTING.grants);
   });
 
-  it("Confirm someone already in the last graduation status who is ticked on purpose does carry on", async () => {
+  it("Confirm someone already an alum who is ticked on purpose does carry on", async () => {
     const w = await reviewing();
     await w.review(w.ticks({ chair: true }));
     expect((await w.start()).holders).toContain("Service Chair: Cal Chen");

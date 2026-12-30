@@ -36,14 +36,22 @@ const Payload = z.object({
 export function inviteEmail(input: {
   app: string;
   chapter: string;
+  /** Who invited them; empty for a system admin who hasn't given a name. */
   inviter: string;
+  /** Invited as an admin by a system admin, so the email says what for. */
+  asAdmin?: boolean;
   to: { name: string; address: string };
   url: string;
   until: string;
   mark?: Email["mark"];
 }): Email {
-  const { app, chapter, inviter, to, url, until, mark } = input;
-  const intro = `${inviter} invited you to ${app}, ${chapter}'s app for events, credit and dues.`;
+  const { app, chapter, inviter, asAdmin, to, url, until, mark } = input;
+  const about = `${app}, ${chapter}'s app for events, credit and dues.`;
+  const intro = !asAdmin
+    ? `${inviter} invited you to ${about}`
+    : inviter
+      ? `${inviter} invited you to be an admin of ${about}`
+      : `You're invited to be an admin of ${about}`;
   const after = `This link works until ${until}. If you weren't expecting this email, you can ignore it.`;
   return {
     kind: INVITE_EMAIL_KIND,
@@ -87,6 +95,7 @@ async function emailInvitation(
       address: members.email,
       accountId: members.accountId,
       invitedBy: invitations.invitedByMemberId,
+      adminBy: invitations.adminBySystemAdmin,
       removedAt: members.removedAt,
       bouncedAt: members.emailBouncedAt,
     })
@@ -124,7 +133,10 @@ async function emailInvitation(
       inviteEmail({
         app,
         chapter: settings.name,
-        inviter: await inviterName(db, row.invitedBy),
+        // A system admin isn't a chapter officer, so their own name or none.
+        ...(row.adminBy !== null
+          ? { inviter: row.adminBy.trim(), asAdmin: true }
+          : { inviter: await inviterName(db, row.invitedBy) }),
         to: { name: memberName(row), address: row.address },
         url: invitationLink(token),
         mark: invitationMark(token),

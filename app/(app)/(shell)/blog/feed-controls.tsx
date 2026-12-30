@@ -122,7 +122,7 @@ function PanelFields({ filters, choices, onChange }: Props) {
       />
       <Choice
         id="readers"
-        label="Who can read it"
+        label="Visibility"
         any="Anyone"
         value={filters.readers}
         options={READER_CHOICES}
@@ -323,8 +323,7 @@ export function SortButton({
 
 export function Chips({ filters, choices, onChange }: Props) {
   const named = (list: { id: string; name: string }[], id: string) =>
-    // Placeholder copy, not yet worded by the designer.
-    list.find((x) => x.id === id)?.name ?? "Not found";
+    list.find((x) => x.id === id)?.name ?? "Removed";
   const labelled = (
     list: readonly { value: string; label: string }[],
     value: string,
@@ -351,7 +350,7 @@ export function Chips({ filters, choices, onChange }: Props) {
       remove: { author: "" },
     },
     filters.readers && {
-      field: "Who can read it",
+      field: "Visibility",
       value: labelled(READER_CHOICES, filters.readers),
       remove: { readers: "" as const },
     },

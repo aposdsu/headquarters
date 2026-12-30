@@ -10,7 +10,7 @@ import { deleteAccountByOfficer } from "./delete-account-helpers";
 import { chooseKind, requirementWithCredit } from "./form-errors-helpers";
 import {
   CHANGED,
-  FAILED,
+  expectNoFailedSave,
   NO_PERMISSION,
   changedFlash,
   expectChangedNotice,
@@ -66,7 +66,7 @@ import { solidPng } from "./test-files";
 
 needsDatabase();
 
-const gone = (thing: string) => `This ${thing} isn't in HQ anymore.`;
+const gone = (thing: string) => `This ${thing} was removed.`;
 
 const sql = async <T = { id: string }>(text: string, values: unknown[] = []) =>
   (await getDb().$client.query(text, values)).rows as T[];
@@ -93,9 +93,9 @@ async function expectNotFound(page: Page, names: string[]) {
 
 const KIND_REFUSED = /how it's counted can't change/i;
 
-/** What "How it's counted" reads. */
+/** What "Counting method" reads. */
 async function expectKind(page: Page, label: string) {
-  const kind = field(page, "How it's counted");
+  const kind = field(page, "Counting method");
   const native = (await kind.evaluate((el) => el.tagName)) === "SELECT";
   await expect(native ? kind.locator("option:checked") : kind).toHaveText(
     label,
@@ -250,7 +250,7 @@ async function refuseKindFromTheEnd(page: Page) {
   await fillToTheEnd(page);
   await saveRefusedRequirement(page);
 
-  const kind = field(page, "How it's counted");
+  const kind = field(page, "Counting method");
   await expect(kind).toBeFocused();
   await expect(kind).toBeInViewport();
 }
@@ -548,7 +548,7 @@ test("Confirm agreeing to remove answers on a task deleted meanwhile closes the 
 
 // ---- A store item --------------------------------------------------------------
 
-const PHOTO_REFUSED = "Upload the photo again.";
+const PHOTO_REFUSED = "The photo didn't upload. Choose it again.";
 const description = (page: Page) => field(page, "Description (Optional)");
 
 async function storeItem() {
@@ -709,7 +709,7 @@ test("Confirm choosing a photo keeps what was typed when someone else changed th
   await expectChangedNotice(page);
 });
 
-test("Confirm deleting a store item from its own page goes to the Store and stays, never saying it isn't in HQ anymore", async ({
+test("Confirm deleting a store item from its own page goes to the Store and stays, never saying it was removed", async ({
   context,
   page,
 }) => {
@@ -760,9 +760,7 @@ test("Confirm someone whose permission was taken away keeps what was typed and i
   await expect(description(page)).toHaveValue("Warm and striped.");
 
   await page.goto(`${item.path}/edit`);
-  await expect(
-    page.getByText("You don't have permission to see this."),
-  ).toBeVisible();
+  await expect(page.getByText("You don't have access.")).toBeVisible();
   await expect(description(page)).toHaveCount(0);
 });
 
@@ -790,11 +788,7 @@ test("Confirm Edit profile for a member whose account was deleted meanwhile keep
   await deleteAccountByOfficer(member.id);
   await pressRenewing(page, button(page, "Save changes"));
 
-  await expectWhyAtTop(
-    page,
-    "This member isn't in HQ anymore.",
-    preferredName(page),
-  );
+  await expectWhyAtTop(page, "This member was removed.", preferredName(page));
   await expect(preferredName(page)).toHaveValue(typed);
   expect(
     await sql("select id from members where preferred_first_name = $1", [
@@ -824,7 +818,7 @@ test("Confirm Edit profile says which profile field was deleted meanwhile, under
     );
     await expect(page.getByText(gone("field"))).toBeVisible();
     await expect(missing).toBeFocused();
-    await expect(page.getByText(FAILED)).toHaveCount(0);
+    await expectNoFailedSave(page);
     await expect(missing).toHaveValue("Answer with nowhere to go");
     await expect(field(page, staying.name)).toHaveValue("Kept answer");
     await expect(preferredName(page)).toHaveValue(typed);
@@ -845,7 +839,8 @@ test("Confirm Edit profile says which profile field was deleted meanwhile, under
 
 // ---- Saved apart from the form, after a refused save ------------------------------
 
-const UNREADABLE = "Enter a phone number, like (619) 555-0134.";
+const UNREADABLE =
+  "Use 10 digits, like +1 (619) 555-0134. Outside the US, start with + and the country code.";
 const phone = (page: Page) => page.getByLabel(/^Phone/);
 const avatar = (page: Page) =>
   page.getByRole("main").locator("form span.rounded-full").first();
@@ -854,12 +849,15 @@ const avatar = (page: Page) =>
 async function refuseProfileSave(page: Page) {
   const typed = `Typed ${tag()}`;
   await preferredName(page).fill(typed);
-  await phone(page).fill("not a number");
+  // Too few digits to be a number. The field formats what is typed, so what it
+  // holds is read back rather than assumed.
+  await phone(page).fill("61955");
+  const held = await phone(page).inputValue();
   await pressRenewing(page, button(page, "Save changes"));
   await expect(page.getByText(UNREADABLE)).toBeVisible();
   return async () => {
     await expect(preferredName(page)).toHaveValue(typed);
-    await expect(phone(page)).toHaveValue("not a number");
+    await expect(phone(page)).toHaveValue(held);
   };
 }
 

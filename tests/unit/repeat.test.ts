@@ -65,7 +65,7 @@ it("refuses a series that can't be made, with the words the form shows", () => {
     planSeries(start, { every: 1, unit: "day", ends: { on: "2099-01-01" } }),
   ).toEqual({
     ok: false,
-    message: "A series can have at most 100 events.",
+    message: "A series can have at most 100 events. Choose an earlier end.",
   });
 });
 

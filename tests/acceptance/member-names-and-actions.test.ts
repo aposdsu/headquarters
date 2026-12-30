@@ -504,7 +504,7 @@ describe("Add a member", () => {
 });
 
 describe("Update a profile", () => {
-  it("Confirm a member changes their own preferred first name, pronouns, phone and birthday, with one audit entry, and their first name stays on file", async () => {
+  it("Confirm a member changes their own preferred first name, pronouns, phone and birthday, with one audit entry for each, and their first name stays on file", async () => {
     const w = await world();
     const { updateProfile } = await load("@root/server/actions/members.ts");
     const me = await w.member({ firstName: "Alexandra", lastName: "Quill" });
@@ -515,7 +515,7 @@ describe("Update a profile", () => {
       profile(me.id, {
         preferredFirstName: "Lex",
         pronouns: "she/her",
-        phone: "555-0142",
+        phone: "619-555-0142",
         birthdayMonth: 3,
         birthdayDay: 18,
       }),
@@ -526,20 +526,45 @@ describe("Update a profile", () => {
       last_name: "Quill",
       preferred_first_name: "Lex",
       pronouns: "she/her",
-      phone: "555-0142",
+      phone: "+1 (619) 555-0142",
       birthday_month: 3,
       birthday_day: 18,
     });
 
-    const audit = await w.auditRows();
-    expect(audit).toHaveLength(1);
-    expect(audit[0]).toMatchObject({
-      action: "members.updateProfile",
-      actorMemberId: me.id,
-      recordId: me.id,
+    const audit = (await w.auditRows()).sort((a, b) =>
+      String(a.field).localeCompare(String(b.field)),
+    );
+    expect(audit).toHaveLength(4);
+    for (const entry of audit) {
+      expect(entry).toMatchObject({
+        action: "members.updateProfile",
+        actorMemberId: me.id,
+        recordId: me.id,
+      });
+    }
+    expect(audit.map((e) => e.field)).toEqual([
+      "Birthday",
+      "Phone",
+      "Preferred first name",
+      "Pronouns",
+    ]);
+    const byField = Object.fromEntries(audit.map((e) => [e.field, e]));
+    expect(byField["Preferred first name"]).toMatchObject({
+      before: null,
+      after: "Lex",
+      withheld: false,
     });
-    const text = JSON.stringify(audit[0]);
+    // Phone, pronouns and birthday are never kept, only that they changed.
+    for (const field of ["Phone", "Pronouns", "Birthday"]) {
+      expect(byField[field]).toMatchObject({
+        before: null,
+        after: null,
+        withheld: true,
+      });
+    }
+    const text = JSON.stringify(audit);
     expect(text).not.toContain("555-0142");
+    expect(text).not.toContain("she/her");
   });
 
   it("Confirm pronouns can be he/him, she/her, they/them or the member's own words, and the new values show through the name function", async () => {
@@ -580,7 +605,7 @@ describe("Update a profile", () => {
       profile(me.id, {
         preferredFirstName: "Lex",
         pronouns: "they/them",
-        phone: "555-0142",
+        phone: "619-555-0142",
         birthdayMonth: 2,
         birthdayDay: 29,
       }),
@@ -594,7 +619,7 @@ describe("Update a profile", () => {
         profile(me.id, {
           preferredFirstName: "Lex",
           pronouns: "they/them",
-          phone: "555-0142",
+          phone: "619-555-0142",
           birthdayMonth: 2,
           birthdayDay: 29,
         }),

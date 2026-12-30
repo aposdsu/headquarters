@@ -90,15 +90,16 @@ export const chooseLeaders = defineAction({
     .strict(),
   permission: PERMISSION,
   feature: FEATURE,
+  lastAdminCheck: true,
   permissionGiversCheck: true,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
     const [group] = await tx
       .select({ id: groups.id, name: groups.name })
       .from(groups)
       .where(and(eq(groups.id, input.groupId), isNull(groups.deletedAt)))
       .for("update");
     if (!group) throw new NotFound("That group");
-    await markExecutiveBoard(tx, group.id);
+    await markExecutiveBoard(tx, actor, group.id);
     const chosen = await savePositions(
       tx,
       input.positionId,
@@ -238,10 +239,9 @@ export const finishSetup = defineAction({
       throw new InvalidInput("", "Finish the required steps first.");
     }
     if (!term) {
-      // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput(
         "",
-        "Every term is over. Add the term you're in, or the next one, first.",
+        "Every term is over. Add the current term, or the next one, in Settings › Terms, then finish setup.",
       );
     }
     for (const role of STARTING_ROLES) {

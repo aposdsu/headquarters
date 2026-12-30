@@ -6,7 +6,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | --- | --- |
 | /_shell/sign-out-action.signOutAction | No sign-in |
 | /_shell/sign-out-action.systemSignOutAction | No sign-in |
-| /_shell/try-now-action.tryServiceNow | An admin who may see the System page, and the system admin |
+| /_shell/try-now-action.tryServiceNow | System admin |
 | /announcements/actions.linkPreview | Everyone signed in |
 | /announcements/actions.reachOf | Post announcements; an executive-board one only for its poster, the executive board and admins |
 | /blog/actions.linkPreview | Everyone signed in |
@@ -19,24 +19,39 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /settings/account/actions.connectGoogleSignIn | The member themself, with their password |
 | /settings/account/password/actions.setFirstPassword | The member themself, while they have none |
 | /settings/google-calendar/actions.connectGoogleCalendar | Everyone signed in |
-| /system/admins/actions.allowSwitches | System admin |
+| /system/account/actions.changeEmail | System admin, after Confirm your identity |
+| /system/account/actions.changePassword | System admin, their own login |
+| /system/account/actions.finishAgain | System admin, their own login |
+| /system/account/actions.newCodes | System admin, their own login |
+| /system/account/actions.startAgain | System admin, their own login |
 | /system/admins/actions.dropAdmin | System admin |
+| /system/admins/actions.forceReset | System admin |
+| /system/admins/actions.inviteAdmin | System admin |
 | /system/admins/actions.makeAdmin | System admin |
 | /system/admins/actions.resetTwoStep | System admin |
-| /system/admins/actions.stopSwitches | System admin |
 | /system/error-check/actions.throwInAction | System admin |
-| /system/feature-switches/actions.save | The system admin, and an admin they let change feature switches |
+| /system/feature-switches/actions.save | System admin |
 | /system/files/actions.deleteFiles | System admin |
-| /system/set-up/[token]/actions.setPassword | Whoever has the link a system admin passed on; no sign-in |
+| /system/files/actions.saveRowsPerPage | System admin |
+| /system/logs/actions.downloadLogs | System admin |
+| /system/logs/actions.markErrorFixed | System admin |
+| /system/new-email/[token]/actions.openNewEmailLink | Whoever has the link sent to a new address; no sign-in |
+| /system/services/actions.saveAccount | System admin |
+| /system/set-up/[token]/actions.setUp | Whoever has the link a system admin passed on; no sign-in |
 | /system/settings/actions.saveAdvisor | System admin |
 | /system/settings/actions.saveAlert | System admin |
 | /system/settings/actions.saveMessages | System admin |
+| /system/settings/actions.saveNameAndLogoSettings | System admin |
 | /system/settings/actions.saveUploadFolder | System admin |
 | /system/settings/actions.saveUploads | System admin |
+| /system/settings/actions.startNameAndLogoUpload | System admin |
 | /system/settings/two-step/actions.saveTwoStep | System admin |
-| /system/system-admins/actions.add | System admin |
-| /system/system-admins/actions.remove | System admin |
-| /system/system-admins/actions.reset | System admin |
+| /system/system-admins/actions.add | System admin, after Confirm your identity |
+| /system/system-admins/actions.confirm | System admin |
+| /system/system-admins/actions.newLink | System admin, after Confirm your identity |
+| /system/system-admins/actions.remove | System admin, after Confirm your identity |
+| /system/system-admins/actions.reset | System admin, after Confirm your identity |
+| /system/your-name/actions.saveYourName | System admin |
 | /test/mocks/actions.addToOthers | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.answerAsGuest | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.bounceEmail | Anyone on the dev site or a computer with mocks, and nobody in the live app |
@@ -75,6 +90,9 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | GET /events/[id]/calendar.ics | Whoever can see the event |
 | GET /events/[id]/files/[fileId] | Whoever can see the event |
 | GET /events/series/[id] | Whoever has Messages and can see one of its dates |
+| GET /groups/[id] | No sign-in |
+| GET /groups/[id]/positions/[positionId] | No sign-in |
+| GET /groups/assign | No sign-in |
 | GET /health | No sign-in |
 | GET /icons/[name] | No sign-in |
 | GET /notifications/open/[id] | The member it was sent to |
@@ -100,6 +118,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | POST /api/messages/token | Everyone signed in |
 | POST /api/shared-files/check | Manage shared files |
 | POST /api/system-auth/[...all] | No sign-in |
+| POST /api/system-services | System admin |
 | POST /test/mocks/google/decide | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | POST /test/mocks/picker | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | POST /unsubscribe/[token]/one-click | Whoever has the link from the email; no sign-in |
@@ -111,6 +130,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | account-types.readBuildsOnChange | Change chapter settings |
 | admins.addAdmin | Change permissions |
 | admins.addAdminAsSystemAdmin | System admin |
+| admins.inviteAdminAsSystemAdmin | System admin |
 | admins.removeAdmin | Change permissions |
 | admins.removeAdminAsSystemAdmin | System admin |
 | alert-settings.saveAdvisorEmail | System admin |
@@ -121,6 +141,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | announcements.postAnnouncement | Post announcements |
 | announcements.postScheduledAnnouncementNow | Post announcements, an executive-board one only for its poster, the executive board and admins |
 | announcements.updateAnnouncement | Post announcements, an executive-board one only for its poster, the executive board and admins |
+| audit-download.downloadAuditLog | See the audit log, See the audit log |
 | blog.addBlogCategory | Publish blog posts |
 | blog.addBlogComment | Whoever is signed in, on a published post |
 | blog.approveBlogPost | Publish blog posts |
@@ -241,10 +262,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | family-tree.setLittles | Edit the family tree |
 | family-tree.setWhatPnmsSee | Manage families |
 | family-tree.updateFamily | Manage families |
-| feature-switches.allowSwitchChangesAsSystemAdmin | System admin |
-| feature-switches.removeSwitchChangesAsSystemAdmin | System admin |
-| feature-switches.saveSwitch | An admin the system admin lets change feature switches |
-| feature-switches.saveSwitchAsSystemAdmin | System admin |
+| feature-switches.saveSwitchesAsSystemAdmin | System admin |
 | files.confirmUpload | The member who uploaded it |
 | files.uploadLink | Everyone signed in |
 | google-calendar.addEventToGoogleCalendar | The member themself, for an event they're signed up for |
@@ -253,8 +271,6 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | google-calendar.setAddSignedUpEvents | Everyone signed in |
 | google-calendar.setGoogleCalendarShown | Everyone signed in |
 | google-sign-in.disconnectGoogleSignIn | Everyone signed in |
-| graduation.graduateMembers | Change a member's status |
-| graduation.setGraduationOrder | Change chapter settings |
 | group-email.sendGroupEmail | Email a group |
 | groups.addHolders | Manage groups and positions |
 | groups.addPositionOverride | Change permissions |
@@ -264,11 +280,11 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | groups.deletePosition | Manage groups and positions |
 | groups.removeEndedHolding | Manage groups and positions |
 | groups.removeHolder | Manage groups and positions |
-| groups.removePositionAccount | Manage groups and positions |
+| groups.removePositionAccount | Manage groups and positions, admins only |
 | groups.removePositionOverride | Change permissions |
 | groups.renameGroup | Manage groups and positions |
 | groups.renamePosition | Manage groups and positions |
-| groups.setPositionAccount | Manage groups and positions |
+| groups.setPositionAccount | Manage groups and positions, admins only |
 | groups.setPositionHolders | Manage groups and positions |
 | groups.updateGroup | Manage groups and positions |
 | guest-answers.findEvent | Whoever can see the event |
@@ -295,6 +311,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | members.changeMemberEmail | Force a password reset for someone else who signs in and can't change permissions; Edit member details for someone with no account |
 | members.deleteAccount | Delete an account, but not themself |
 | members.describeRemoval | Remove members, and Delete an account |
+| members.forceAdminPasswordResetAsSystemAdmin | System admin |
 | members.forcePasswordReset | Force a password reset |
 | members.markEmailWorking | Manage the roster |
 | members.removeMember | Remove members, but not themself |
@@ -332,6 +349,8 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | message-reports.turnOnSending | The executive board and admins, never for themselves |
 | message-settings.saveMessageSettings | System admin |
 | messages.start | Everyone signed in |
+| name-and-logo.saveNameAndLogo | System admin |
+| name-and-logo.startSystemLogoUpload | System admin |
 | notification-settings.setNotificationChoice | Everyone signed in |
 | notifications.actOnNotification | The member it was sent to |
 | notifications.markNotificationsRead | The member they were sent to |
@@ -344,6 +363,14 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | onboarding.saveContact | Everyone signed in |
 | onboarding.saveDetails | Everyone signed in |
 | pnm-class.correctPnmClass | Manage the roster |
+| position-changes.correctPositionTerm | Manage groups and positions |
+| position-changes.disablePosition | Manage groups and positions |
+| position-changes.enablePosition | Manage groups and positions |
+| position-changes.movePosition | Manage groups and positions |
+| position-changes.undoPositionChange | Manage groups and positions |
+| position-impacts.readDeleteGroupImpact | Manage groups and positions |
+| position-impacts.readDisableImpact | Manage groups and positions |
+| position-impacts.readMoveImpact | Manage groups and positions |
 | preferences.savePreference | Everyone signed in |
 | privacy.setRecordMyVisits | Everyone signed in |
 | profile-fields.addProfileField | Change chapter settings |
@@ -383,6 +410,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | roles.grantRole | Change permissions |
 | roles.removeGrant | Change permissions |
 | roles.updateRole | Change permissions |
+| service-accounts.saveServiceAccount | System admin |
 | setup.addChairRoleAsSystemAdmin | System admin |
 | setup.chooseLeaders | Change permissions |
 | setup.choosePositions | Change permissions |

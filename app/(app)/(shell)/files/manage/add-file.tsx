@@ -1,5 +1,6 @@
 "use client";
 
+import { useShell } from "@/app/(app)/_shell/nav";
 import {
   Check,
   CircleAlert,
@@ -102,6 +103,7 @@ function AddFileDialog({
   folderId: string | null;
   onClose: () => void;
 }) {
+  const { appName } = useShell();
   const [side, setSide] = useState<"upload" | "link">("upload");
   const { upload, begin, retry, arrived, fail, finish, clear, keep } =
     useDriveUpload(startUpload);
@@ -135,7 +137,7 @@ function AddFileDialog({
   }
 
   function chooseUpload(file: File) {
-    // Its name without the extension, as long as a name in HQ can be.
+    // Its name without the extension, as long as a name in the app can be.
     cameWith(file.name.replace(/\.[^.]+$/, "").slice(0, 200));
     setNameError(undefined);
     void begin(file);
@@ -291,9 +293,7 @@ function AddFileDialog({
               <span className="block font-semibold">
                 You can&apos;t add files right now.
               </span>
-              <span className="block">
-                Ask an admin if you think you should.
-              </span>
+              <span className="block">Ask an admin for access.</span>
             </Flash>
           )}
           {!cant && (
@@ -353,14 +353,14 @@ function AddFileDialog({
                   icon={Check}
                   tone="success"
                   title="Anyone can open it"
-                  detail={passed.turnedOn ? "Turned on by HQ." : undefined}
+                  detail={passed.turnedOn ? "Turned on by the app." : undefined}
                 />
                 {passed.outsideDrive && (
                   <CheckRow
                     icon={CircleAlert}
                     tone="attention"
                     title="This file isn't in the chapter's Drive."
-                    detail="If its owner deletes it or stops sharing it, it stops opening."
+                    detail="It stops working if its owner deletes or unshares it."
                   />
                 )}
               </div>
@@ -371,8 +371,8 @@ function AddFileDialog({
             <>
               <Field
                 id="file-name"
-                label="Name in HQ"
-                hint="Only changes the name in HQ."
+                label={`Name in ${appName}`}
+                hint={`Only changes the name in ${appName}.`}
                 error={nameError}
               >
                 {(props) => (
@@ -390,7 +390,7 @@ function AddFileDialog({
               </Field>
               <p className={cn("text-fg-muted", TYPE.small)}>
                 {sending &&
-                  "HQ keeps it in HQ shared files, in the chapter's Drive, where anyone with the link can open it. "}
+                  "The app keeps it in the chapter's Drive, where anyone with the link can open it. "}
                 Every member gets a notification.
               </p>
             </>

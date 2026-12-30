@@ -60,6 +60,10 @@ const COLUMNS: Record<string, string> = {
   "user.email": "Goes with the account's row.",
   "system_admins.email":
     "A system admin's own sign-in, apart from members': deleting a member's account leaves it, even with the same email.",
+  "system_admins.pending_email":
+    "A system admin's own pending new sign-in address, apart from members'. It goes with the system admin when they're removed.",
+  "system_admin_preferences.value":
+    "A system admin's own table setting (rows per page), with no member's data. Kept, and it goes with the system admin when they're removed.",
   "system_admin_sessions.ip_address":
     "A system admin's own session, apart from members'. It goes when they're removed.",
   "user.password_reset_forced_at": "Goes with the account's row.",
@@ -77,11 +81,12 @@ const COLUMNS: Record<string, string> = {
   // What they may do.
   "admins.member_id": CLEARED,
   "admins.added_by_member_id": did,
-  "system_grants.member_id": CLEARED,
   "grants.member_id":
     "Roles from terms that have ended, with the positions they held then. This term's and later ones go.",
   "grants.approver_member_id": "Never set: approval of grants isn't built.",
   "position_overrides.set_by_member_id": did,
+  "position_undos.by_member_id": CLEARED,
+  "position_undos.removed": nobody,
   "position_holders.member_id": "Positions they held in terms that have ended.",
   "ended_position_holdings.member_id":
     "Positions they were taken off while the term ran, with the ones they held in terms that have ended.",
@@ -118,6 +123,7 @@ const COLUMNS: Record<string, string> = {
   "member_preferences.value": "Goes with the row.",
   "officer_table_views.member_id": CLEARED,
   "officer_table_views.columns": nobody,
+  "officer_table_views.widths": nobody,
   "saved_filters.member_id":
     "Only a filter a group email was sent to stays, so the email still says who it went to. The rest go.",
   "saved_filters.filter": "Other officers' own filters: no member is picked.",
@@ -266,6 +272,8 @@ const COLUMNS: Record<string, string> = {
   "outbox.payload":
     "Work for them goes, and their address and id come out of the rest.",
   "scheduled_job.payload": "Work for them goes.",
+  "service_readings.reading":
+    "Counts and statuses read from the services. Never a member's.",
   "google_connections.email": google,
   "google_connections.connected_by": did,
 };
@@ -448,7 +456,6 @@ async function fillEverything() {
   const later = new Date("2027-03-01T00:00:00Z");
   // Signing in, and what they may do.
   await add(s.admins, { memberId });
-  await add(s.systemGrants, { memberId, permission: "change-permissions" });
   await add(s.sessions, {
     id: "session",
     userId: "jordan-account",
@@ -543,6 +550,14 @@ async function fillEverything() {
     memberId,
     name: "home",
     value: secret("preference"),
+  });
+  const undone = await add(s.groups, { name: "Undone" });
+  await add(s.positionUndos, {
+    positionId: (await add(s.positions, { groupId: undone.id, name: "Clerk" }))
+      .id,
+    byMemberId: memberId,
+    until: AT,
+    removed: {},
   });
   await add(s.messageBlocks, {
     blockerMemberId: memberId,

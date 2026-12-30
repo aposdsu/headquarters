@@ -1,4 +1,4 @@
-// Acceptance tests for the officers' task table (Who's done), server side. Vitest + PGlite. The
+// Acceptance tests for the officers' task table (Completion), server side. Vitest + PGlite. The
 // screen is in whos-done.spec.ts (Playwright); with the switches off it is in
 // whos-done.switches-off.spec.ts. Making and ticking tasks is in tasks.test.ts.
 //
@@ -267,7 +267,7 @@ async function pastDue(w: Awaited<ReturnType<typeof world>>) {
 
 // ---- who's done: each member's state -----------------------------------------
 
-describe("Who's done: each member's state", () => {
+describe("Completion: each member's state", () => {
   it("Confirm every member a task covers shows once as done, waiting for approval, sent back or overdue after its due date, with their account type and when they did it", async () => {
     const w = await world();
     const { id, ana } = await pastDue(w);

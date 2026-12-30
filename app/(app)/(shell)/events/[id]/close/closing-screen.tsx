@@ -201,8 +201,12 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
       return { ok: true as const, kept };
     }
     setRows(book.settle(sent));
-    // Placeholder copy, not yet worded by the designer.
-    failed(result, "Couldn't save that. Check your connection and try again.");
+    failed(
+      result,
+      changes.length === 1
+        ? `Couldn't save the decision for ${changes[0].row.name}. Check your connection and try again.`
+        : "Couldn't approve the people who checked in. Check your connection and try again.",
+    );
     return { ok: false as const };
   }
 
@@ -281,10 +285,7 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
   let header: ReactNode = null;
   let bar: ReactNode = null;
   if (data.state === "open" && editable) {
-    const left =
-      undecided > 0
-        ? `${plural(undecided, "person has", "people have")} no decision yet.`
-        : null;
+    const left = undecided > 0 ? `${undecided} undecided.` : null;
     header = (
       <div className="flex flex-col items-end gap-1">
         {closeButton(false)}
@@ -340,7 +341,7 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
   return (
     <Page
       title="Close event"
-      width="list"
+      width="full"
       backLabel={data.title}
       actions={
         desktop && header && <div className="hidden lg:block">{header}</div>
@@ -364,8 +365,7 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
     >
       <noscript>
         <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
-          Closing an event needs JavaScript. Turn it on in your browser to
-          decide who attended.
+          This page needs JavaScript. Turn it on in your browser.
         </p>
       </noscript>
       <div className="flex flex-col gap-6">
@@ -376,8 +376,7 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
               closed this event on {data.closedBy.day}.
             </span>
             <span className="block">
-              Check the decisions, then approve it. Members get their hours and
-              credit when you do.
+              Members get their hours and credit when you approve.
             </span>
           </Flash>
         )}
@@ -437,11 +436,10 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
               return;
             }
             const standing = outcome.kept.get(changing.memberId);
-            // Placeholder copy, not yet worded by the designer.
             toast.error(
               standing
-                ? `${standing.by ?? "Someone"} marked ${changing.name} ${DECISION_WORDS[standing.decision]}, so their credit wasn't changed.`
-                : `${changing.name} has no decision now, so their credit wasn't changed.`,
+                ? `${standing.by ?? "Someone"} marked ${changing.name} ${DECISION_WORDS[standing.decision]}, so their credit wasn't changed. Reload the page to see the latest.`
+                : `Credit not changed. Decide on ${changing.name} first.`,
             );
           }}
         />
@@ -451,12 +449,10 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
         onOpenChange={(open) => !open && setAsking(null)}
       >
         <DialogContent
-          // Placeholder copy, not yet worded by the designer, except the
-          // counts and the sentence about the second approval.
           title="Close this event?"
           description={
             data.needsApproval
-              ? "Members get their hours and credit once someone else approves it: the organiser, or anyone who can close events."
+              ? "Members get their hours and credit once the organiser, or someone else who can close events, approves it."
               : "Everyone approved gets their hours and credit now."
           }
           footer={
@@ -473,9 +469,7 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
                     close,
                     data.needsApproval
                       ? "Closed. It's waiting for approval."
-                      : // Placeholder copy, not yet worded by the designer.
-                        "Closed.",
-                    // Placeholder copy, not yet worded by the designer.
+                      : "Closed.",
                     "Couldn't close the event. Check your connection and try again.",
                   )
                 }
@@ -488,11 +482,7 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
           <Affected
             lines={[
               `${count("approved")} approved, ${count("rejected")} rejected, ${count("excused")} excused`,
-              ...(undecided > 0
-                ? [
-                    `${plural(undecided, "person has", "people have")} no decision yet.`,
-                  ]
-                : []),
+              ...(undecided > 0 ? [`${undecided} undecided.`] : []),
             ]}
           />
         </DialogContent>
@@ -517,8 +507,7 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
                     "approve",
                     approve,
                     "Approved. Members have their credit.",
-                    // Placeholder copy, not yet worded by the designer.
-                    "Couldn't approve it. Check your connection and try again.",
+                    "Couldn't approve the event. Check your connection and try again.",
                   )
                 }
               >
@@ -535,8 +524,7 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
 /** The photo someone checked in with: a small one that opens it full size. */
 function CheckInPhoto({ row, className }: { row: Row; className?: string }) {
   if (!row.checkInPhotoUrl) return null;
-  // Placeholder copy, not yet worded by the designer.
-  const label = `View ${row.name}'s photo`;
+  const label = `View ${row.name}'s check-in photo`;
   return (
     <RadixDialog.Root>
       <RadixDialog.Trigger
@@ -746,10 +734,7 @@ function Attendance({
         </span>
       </div>
       {rows.length === 0 ? (
-        // Placeholder copy, not yet worded by the designer.
-        <p className="px-4 py-3 text-fg-muted">
-          No one signed up or checked in.
-        </p>
+        <p className="px-4 py-3 text-fg-muted">No sign-ups or check-ins.</p>
       ) : (
         <>
           {/* One row from a tablet up, while the name and the choices both fit
@@ -886,7 +871,10 @@ function ChangeCredit({
     for (const c of attending) {
       const req = reqOf(c);
       if (!req) continue;
-      const read = readAmount(req.kind, typed[c.key] ?? "");
+      const read = readAmount(
+        req.kind === "counter" ? "count" : req.kind,
+        typed[c.key] ?? "",
+      );
       if (typeof read === "number") amounts[c.key] = read;
       else found[c.key] = read.error;
     }
@@ -927,7 +915,10 @@ function ChangeCredit({
           {attending.map((c) => {
             const req = reqOf(c);
             if (!req) return null;
-            const read = readAmount(req.kind, typed[c.key] ?? "");
+            const read = readAmount(
+              req.kind === "counter" ? "count" : req.kind,
+              typed[c.key] ?? "",
+            );
             const changed = typeof read === "number" && read !== c.amount;
             const unit =
               req.kind === "hours"

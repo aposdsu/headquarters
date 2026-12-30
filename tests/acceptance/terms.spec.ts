@@ -20,6 +20,7 @@ import { makeMember, tag } from "./roster-helpers";
 import { seededTerms } from "./seeded-terms-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import { whileChangingPermissions } from "./two-step-reset-helpers";
+import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 
 // Terms, screens. Making a term current, saving a new last day and the permission
 // rules are in terms.test.ts (Vitest): every spec shares one seeded
@@ -58,8 +59,7 @@ async function expectNoAccess(page: Page, path: string) {
   const res = await page.goto(path);
   const text = (await page.locator("body").innerText()).toLowerCase();
   const refused =
-    [403, 404].includes(res?.status() ?? 0) ||
-    /not found|don.t have permission|no permission/.test(text);
+    [403, 404].includes(res?.status() ?? 0) || REFUSED_OR_NOT_FOUND.test(text);
   expect(refused, `${path} refuses this member`).toBe(true);
   await expect(page.getByLabel("First day")).toHaveCount(0);
 }
@@ -533,13 +533,13 @@ test("Confirm typing a first day still ahead for the current term says, before s
   });
   await expect(current).toBeChecked();
   const warning = main(page).getByText(
-    /Officers can't use their permissions until/,
+    /Only admins have their permissions until/,
   );
   await expect(warning).toHaveCount(0);
 
   await page.getByLabel("First day").fill(ahead);
   await expect(warning).toHaveText(
-    `Officers can't use their permissions until ${monthDay(ahead)}, when this term starts. If it has already started, change its first day.`,
+    `Only admins have their permissions until ${monthDay(ahead)}, when this term starts. If it has already started, change its first day.`,
   );
   expect((await warning.boundingBox())!.y).toBeGreaterThan(
     (await current.boundingBox())!.y,

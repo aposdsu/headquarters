@@ -49,7 +49,7 @@ function ListFrame({ children }: { children: ReactNode }) {
   return (
     <Page
       title="Group email"
-      width="list"
+      width="full"
       actions={tablet ? newEmail : undefined}
     >
       <div className="max-md:pb-24">{children}</div>
@@ -88,9 +88,6 @@ export function SentList({
           <h2 className="text-base leading-6 font-semibold">
             No group emails yet
           </h2>
-          <p className="text-fg-muted">
-            Emails you send to members show up here.
-          </p>
         </div>
       ) : (
         <>
@@ -116,6 +113,7 @@ export function SentList({
               shown={emails.length}
               total={total}
               rows="[data-sent-email]"
+              things="emails"
             />
           )}
         </>

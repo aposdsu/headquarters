@@ -14,10 +14,10 @@ type Shown =
   | { kind: "opening" }
   | { kind: "changed"; email: string; googleDisconnected: boolean }
   | { kind: "expired" }
-  // HQ didn't answer (offline, or too slow): the link may still work.
+  // No answer came back (offline, or too slow): the link may still work.
   | { kind: "failed" };
 
-export function ConfirmEmail() {
+export function ConfirmEmail({ app }: { app: string }) {
   const router = useRouter();
   const [shown, setShown] = useState<Shown>({ kind: "opening" });
 
@@ -62,12 +62,12 @@ export function ConfirmEmail() {
         heading="Email changed"
         line={
           shown.googleDisconnected
-            ? `You sign in with ${shown.email} now, and Google sign-in is disconnected. To use Google again, connect an account that uses this address in Settings, under Account.`
-            : `You sign in with ${shown.email} now.`
+            ? `You now sign in with ${shown.email}. Google sign-in is disconnected. To use it again, connect an account with this address in Settings › Account.`
+            : `You now sign in with ${shown.email}.`
         }
       >
         <Link href="/" className={buttonClass("primary", "page", "mt-4")}>
-          Continue to HQ
+          Continue to {app}
         </Link>
       </AuthScreen>
     );
@@ -76,9 +76,7 @@ export function ConfirmEmail() {
     return (
       <AuthScreen
         heading="This link has expired"
-        // Placeholder copy: the design words it for an officer's change, with
-        // the address, which an unknown link doesn't give.
-        line="To try again, change your email again, or ask an officer to send a new link."
+        line="You still sign in with your old email. Change it again in Settings, or ask an officer."
       >
         <p className="mt-4 text-center">
           <Link href="/" className={authLinkClass}>
@@ -88,7 +86,6 @@ export function ConfirmEmail() {
       </AuthScreen>
     );
   }
-  // Placeholder copy throughout, not yet worded by the designer.
   return (
     <AuthScreen
       heading={
@@ -99,14 +96,14 @@ export function ConfirmEmail() {
     >
       <noscript>
         <Flash variant="attention" className="mt-4">
-          Confirming your email needs JavaScript. Turn it on in your browser and
-          open the link again.
+          This page needs JavaScript. Turn it on in your browser and open the
+          link again.
         </Flash>
       </noscript>
       {shown.kind === "failed" && (
         <>
           <Flash variant="danger" className="mt-4">
-            HQ didn&apos;t answer. Check your connection and try again.
+            The app didn&apos;t answer. Check your connection and try again.
           </Flash>
           <Button
             type="button"

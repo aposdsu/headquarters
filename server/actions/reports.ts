@@ -57,6 +57,7 @@ import {
   InvalidInput,
   NotFound,
 } from "./define.ts";
+import { allIn } from "../in-turn.ts";
 
 /**
  * The Member details report: every member with the fields the signed-in
@@ -86,9 +87,9 @@ export const downloadMemberDetails = defineAction({
   run: async ({ tx, actor }) => {
     const access = await loadAccess(tx, actor.memberId);
     if (!can(access, "view-reports")) throw new Forbidden();
-    const [details, { timeZone }] = await Promise.all([
-      loadMemberDetails(tx, await profileViewer(tx, access)),
-      getChapterSettings(tx),
+    const [details, { timeZone }] = await allIn(tx, [
+      async () => loadMemberDetails(tx, await profileViewer(tx, access)),
+      async () => getChapterSettings(tx),
     ]);
     return {
       fileName: `members-${chapterToday(timeZone)}.csv`,
@@ -144,7 +145,7 @@ export const downloadProfilesToFix = defineAction({
 const progressFilters = z.object({
   search: z
     .string()
-    .max(200, "Use 200 characters or fewer in the search.")
+    .max(200, "Keep the search to 200 characters or fewer.")
     .optional(),
   show: z.enum(PROGRESS_SHOWS).optional(),
   accountTypeId: z.uuid().optional(),
@@ -263,7 +264,7 @@ const copyOwesContacts = defineRead({
   input: z.object({
     termId: z.uuid(),
     list: z.literal("who-owes"),
-    // Who owes what has emails only.
+    // Balances has emails only.
     field: z.literal("email"),
     filters: owesFilters.optional(),
   }),
@@ -277,7 +278,7 @@ const copyOwesContacts = defineRead({
  * Copy emails and Copy phones: the contact details of every member a report
  * list shows (search and filters applied, not a page) that the signed-in
  * member may see. Member progress and Who's behind are for those who open
- * Reports; Who owes what is for those who manage dues and fees.
+ * Reports; Balances is for those who manage dues and fees.
  */
 export const copyMemberContacts: Action<string[]> = (db, actor, raw) =>
   (raw as { list?: unknown } | null)?.list === "who-owes"
@@ -358,8 +359,7 @@ const definitionShape = {
   term: z.union([z.enum(["current", "all"]), z.uuid()]),
   columns: z
     .array(z.string().max(64))
-    // Placeholder copy, not yet worded by the designer.
-    .min(1, "Choose at least one column.")
+    .min(1, "Add at least one column.")
     .max(100),
   filters: z.object({
     rows: z
@@ -369,7 +369,7 @@ const definitionShape = {
           condition: z.enum(CONDITION_KEYS),
           value: z
             .string()
-            .max(200, "Use 200 characters or fewer in a filter."),
+            .max(200, "Keep the filter to 200 characters or fewer."),
         }),
       )
       .max(20),
@@ -388,8 +388,7 @@ const reportName = z
   .string()
   .trim()
   .min(1, "Enter a name for the report.")
-  // Placeholder copy, not yet worded by the designer.
-  .max(100, "Use 100 characters or fewer.");
+  .max(100, "Keep the name to 100 characters or fewer.");
 
 /** Everything the viewer may see of one kind of thing in one term. */
 export const viewReportData = defineRead({

@@ -17,6 +17,7 @@ import { typeChain } from "../../lib/audience.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
+import { groupsOf } from "../group-members.ts";
 import {
   accountTypes,
   admins,
@@ -34,6 +35,7 @@ import {
 } from "../db/schema.ts";
 import { termIncludingToday } from "../terms.ts";
 import { isPermission, PERMISSIONS, type Permission } from "./list.ts";
+import { allIn } from "../in-turn.ts";
 
 /** Where one of a member's permissions comes from. */
 export type Source =
@@ -46,6 +48,8 @@ export type Source =
       groupId?: string;
       positionId?: string;
       accountTypeId?: string;
+      /** A group's role reaching whoever leads the group, not a holder in it. */
+      leads?: true;
     }
   | { kind: "override"; overrideId: string; positionId: string };
 
@@ -57,7 +61,10 @@ export type Source =
 export type Access = {
   memberId: string;
   isAdmin: boolean;
-  /** Groups of the positions they hold in a term that includes today. */
+  /**
+   * Groups they're in today: those of the positions they hold, and those the
+   * positions lead.
+   */
   groupIds: string[];
   /** Positions they hold in a term that includes today. */
   positionIds: string[];
@@ -92,7 +99,8 @@ export type Access = {
 /**
  * Which rows of `position_holders` count on a day, for a query that joins their
  * `terms`: those of the term that includes it, unless the position's transition
- * to next term has finished, when next term's count instead.
+ * to next term has finished, when next term's count instead. One that's only a
+ * record never does.
  */
 export function holdsOn(db: Database, day: string): SQL {
   // The position's finished transition from this holding's term, or into it
@@ -117,13 +125,16 @@ export function holdsOn(db: Database, day: string): SQL {
           gte(fromTerms.endsOn, day),
         ),
       );
-  return or(
-    and(
-      lte(terms.startsOn, day),
-      gte(terms.endsOn, day),
-      not(exists(handedOver("from"))),
+  return and(
+    eq(positionHolders.recordOnly, false),
+    or(
+      and(
+        lte(terms.startsOn, day),
+        gte(terms.endsOn, day),
+        not(exists(handedOver("from"))),
+      ),
+      exists(handedOver("to")),
     ),
-    exists(handedOver("to")),
   )!;
 }
 
@@ -146,54 +157,58 @@ export async function loadAccess(
   const settings = await getChapterSettings(db);
   const today = chapterToday(settings.timeZone);
   const termToday = and(lte(terms.startsOn, today), gte(terms.endsOn, today));
-  const [admin, held, accountType] = await Promise.all([
-    db
-      .select({ memberId: admins.memberId })
-      .from(admins)
-      .where(eq(admins.memberId, memberId)),
-    db
-      .select({
-        positionId: positionHolders.positionId,
-        groupId: positions.groupId,
-        onBoard: groups.isExecutiveBoard,
-        // Each position's overrides come with it, one row each, so they
-        // cost no read of their own.
-        overrideId: positionOverrides.id,
-        permission: positionOverrides.permission,
-        effect: positionOverrides.effect,
-      })
-      .from(positionHolders)
-      .innerJoin(positions, eq(positions.id, positionHolders.positionId))
-      .innerJoin(groups, eq(groups.id, positions.groupId))
-      .innerJoin(terms, eq(terms.id, positionHolders.termId))
-      .leftJoin(
-        positionOverrides,
-        eq(positionOverrides.positionId, positionHolders.positionId),
-      )
-      .where(
-        and(
-          eq(positionHolders.memberId, memberId),
-          holdsOn(db, today),
-          // A deleted position gives nothing; its rows stay for past terms.
-          isNull(positions.deletedAt),
+  const [admin, held, accountType] = await allIn(db, [
+    async () =>
+      db
+        .select({ memberId: admins.memberId })
+        .from(admins)
+        .where(eq(admins.memberId, memberId)),
+    async () =>
+      db
+        .select({
+          positionId: positionHolders.positionId,
+          groupId: positions.groupId,
+          groupIds: groupsOf("now"),
+          onBoard: groups.isExecutiveBoard,
+          // Each position's overrides come with it, one row each, so they
+          // cost no read of their own.
+          overrideId: positionOverrides.id,
+          permission: positionOverrides.permission,
+          effect: positionOverrides.effect,
+        })
+        .from(positionHolders)
+        .innerJoin(positions, eq(positions.id, positionHolders.positionId))
+        .innerJoin(groups, eq(groups.id, positions.groupId))
+        .innerJoin(terms, eq(terms.id, positionHolders.termId))
+        .leftJoin(
+          positionOverrides,
+          eq(positionOverrides.positionId, positionHolders.positionId),
+        )
+        .where(
+          and(
+            eq(positionHolders.memberId, memberId),
+            holdsOn(db, today),
+            // A deleted position gives nothing; its rows stay for past terms.
+            isNull(positions.deletedAt),
+          ),
         ),
-      ),
-    db
-      .select({
-        accountTypeId: memberAccountTypes.accountTypeId,
-        buildsOnId: accountTypes.buildsOnId,
-      })
-      .from(memberAccountTypes)
-      .innerJoin(terms, eq(terms.id, memberAccountTypes.termId))
-      .innerJoin(
-        accountTypes,
-        eq(accountTypes.id, memberAccountTypes.accountTypeId),
-      )
-      .where(and(eq(memberAccountTypes.memberId, memberId), termToday)),
+    async () =>
+      db
+        .select({
+          accountTypeId: memberAccountTypes.accountTypeId,
+          buildsOnId: accountTypes.buildsOnId,
+        })
+        .from(memberAccountTypes)
+        .innerJoin(terms, eq(terms.id, memberAccountTypes.termId))
+        .innerJoin(
+          accountTypes,
+          eq(accountTypes.id, memberAccountTypes.accountTypeId),
+        )
+        .where(and(eq(memberAccountTypes.memberId, memberId), termToday)),
   ]);
 
   const positionIds = unique(held.map((h) => h.positionId));
-  const groupIds = unique(held.map((h) => h.groupId));
+  const groupIds = unique(held.flatMap((h) => h.groupIds));
   const accountTypeId = accountType[0]?.accountTypeId ?? null;
   // Most types build on nothing, so the chain is read only when one does.
   const accountTypeIds = !accountTypeId
@@ -257,7 +272,10 @@ export async function loadAccess(
 /** A position a member holds, one row for each of its overrides. */
 type HeldRow = {
   positionId: string;
+  /** The position's own group. */
   groupId: string;
+  /** Every group holding it puts them in. */
+  groupIds: string[];
   onBoard: boolean;
   overrideId: string | null;
   permission: string | null;
@@ -307,7 +325,12 @@ function assembleAccess(from: {
     if (!g.permission || !isPermission(g.permission)) continue;
     const base = { roleId: g.roleId, roleName: g.roleName, termId: g.termId };
     if (g.groupId)
-      add(g.permission, { kind: "group", ...base, groupId: g.groupId });
+      add(g.permission, {
+        kind: "group",
+        ...base,
+        groupId: g.groupId,
+        ...(!held.some((h) => h.groupId === g.groupId) && { leads: true }),
+      });
     else if (g.positionId)
       add(g.permission, {
         kind: "position",
@@ -347,7 +370,7 @@ function assembleAccess(from: {
   return {
     memberId: from.memberId,
     isAdmin,
-    groupIds: unique(held.map((h) => h.groupId)),
+    groupIds: unique(held.flatMap((h) => h.groupIds)),
     positionIds: unique(held.map((h) => h.positionId)),
     onExecutiveBoard: held.some((h) => h.onBoard),
     accountTypeId: from.accountTypeId,
@@ -431,6 +454,9 @@ async function readAccess(
           memberId: positionHolders.memberId,
           positionId: positionHolders.positionId,
           groupId: positions.groupId,
+          groupIds: groupsOf(day ? "now" : "term"),
+          // What carries into a later term goes with who leads now.
+          groupIdsNow: groupsOf("now"),
           onBoard: groups.isExecutiveBoard,
           overrideId: positionOverrides.id,
           permission: positionOverrides.permission,
@@ -446,7 +472,12 @@ async function readAccess(
         )
         .where(
           and(
-            day ? holdsOn(db, day) : inArray(positionHolders.termId, inTerms),
+            day
+              ? holdsOn(db, day)
+              : and(
+                  inArray(positionHolders.termId, inTerms),
+                  eq(positionHolders.recordOnly, false),
+                ),
             inArray(positionHolders.memberId, who),
             // A deleted position gives nothing; its rows stay for past terms.
             isNull(positions.deletedAt),
@@ -500,9 +531,9 @@ async function readAccess(
     const before = <T extends { termId: string }>(rows: T[]) =>
       rows.filter((r) => r.termId === from).map((r) => ({ ...r, termId }));
     held.push(
-      ...before(held).filter((h) =>
-        holders.has(`${h.positionId} ${h.memberId}`),
-      ),
+      ...before(held)
+        .filter((h) => holders.has(`${h.positionId} ${h.memberId}`))
+        .map((h) => ({ ...h, groupIds: h.groupIdsNow })),
     );
     granted.push(...before(granted).filter((g) => grantIds.has(g.id)));
     // A status already set for the new term is the one they'll have.
@@ -525,7 +556,7 @@ async function readAccess(
     const theirs = held.filter(
       (h) => h.termId === termId && h.memberId === memberId,
     );
-    const groupIds = new Set(theirs.map((h) => h.groupId));
+    const groupIds = new Set(theirs.flatMap((h) => h.groupIds));
     const positionIds = new Set(theirs.map((h) => h.positionId));
     const accountTypeId =
       typed.find((t) => t.termId === termId && t.memberId === memberId)

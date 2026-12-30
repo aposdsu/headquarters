@@ -10,7 +10,7 @@ import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { postAuth } from "@/lib/sign-in";
 import { TYPE } from "@/components/ui/type";
-import { useGoogleSignInOn } from "@/lib/use-google-sign-in-on";
+import { useGoogleSwitches } from "@/lib/use-google-sign-in-on";
 import { useQuery } from "@/lib/use-query";
 import { cn } from "@/lib/utils";
 import { checkNewPassword, type NewPasswordErrors } from "@/lib/new-password";
@@ -21,7 +21,7 @@ import { checkNewPassword, type NewPasswordErrors } from "@/lib/new-password";
 
 export function ResetForm() {
   const query = useQuery();
-  const googleOn = useGoogleSignInOn();
+  const google = useGoogleSwitches();
   const [expired, setExpired] = useState(false);
   const [fields, setFields] = useState({ password: "", confirm: "" });
   const [errors, setErrors] = useState<NewPasswordErrors>({});
@@ -48,7 +48,7 @@ export function ResetForm() {
           href="/forgot-password"
           className={buttonClass("primary", "page", "mt-4")}
         >
-          Email me a new link
+          Send a new link
         </Link>
       </AuthScreen>
     );
@@ -92,8 +92,9 @@ export function ResetForm() {
     setFailed(
       answer.status === 429
         ? "Too many tries. Try again in a few minutes."
-        : // Placeholder copy, not yet worded by the designer.
-          "Couldn't set your password. Check your connection and try again.",
+        : answer.status === 0
+          ? "Couldn't set your password. Check your connection and try again."
+          : "Couldn't set your password. Try again.",
     );
   }
 
@@ -107,10 +108,13 @@ export function ResetForm() {
           : undefined
       }
     >
-      {googleOn && (
+      {(google.signIn || google.calendar) && (
         <p className={cn("mt-1 text-center text-fg-muted", TYPE.small)}>
-          If you sign in with Google, a new password disconnects it. You can
-          connect it again afterwards, in Settings, under Account.
+          {google.signIn && google.calendar
+            ? "This disconnects Google sign-in and Google Calendar if they're connected. Reconnect them in Settings."
+            : google.signIn
+              ? "This disconnects Google sign-in if it's connected. Reconnect it in Settings › Account."
+              : "This disconnects Google Calendar if it's connected. Reconnect it in Settings › Google Calendar."}
         </p>
       )}
       {(failed || problems > 1) && (
@@ -119,8 +123,7 @@ export function ResetForm() {
         </Flash>
       )}
       <NeedsJavaScriptNote>
-        Setting a new password needs JavaScript. Turn it on in your browser to
-        choose one.
+        This page needs JavaScript. Turn it on in your browser.
       </NeedsJavaScriptNote>
       <EarlyForm onSubmit={submit} noValidate className={panelClass}>
         <Field

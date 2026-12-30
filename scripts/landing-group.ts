@@ -54,12 +54,15 @@ export function testedAlready({
   number,
   github,
   cwd = process.cwd(),
+  trunk = process.env.DEFAULT_BRANCH || "main",
 }: {
   main: string;
   head: string;
   number: number;
   github: GitHub;
   cwd?: string;
+  /** The branch pull requests are opened against. */
+  trunk?: string;
 }): { tested: boolean; why: string } {
   const git = (...args: string[]) =>
     execFileSync("git", args, {
@@ -83,9 +86,9 @@ export function testedAlready({
     if (pull.head.repo?.full_name !== github.repo)
       return no(`#${pull.number} comes from a fork`);
     // Its checks compared it with that branch, and never looked at what's on it.
-    if (pull.base.ref !== "main")
+    if (pull.base.ref !== trunk)
       return no(
-        `#${pull.number} was opened against ${pull.base.ref}, not main`,
+        `#${pull.number} was opened against ${pull.base.ref}, not ${trunk}`,
       );
     const runs = github
       .checks(pull.head.sha)
@@ -97,7 +100,7 @@ export function testedAlready({
     const parent = parentOf(pull.body, []);
     if (parent && !held.some((other) => other.number === parent)) {
       const below = github.pull(parent);
-      if (!below.merged_at || below.base.ref !== "main")
+      if (!below.merged_at || below.base.ref !== trunk)
         return no(
           `#${pull.number} builds on #${parent}, whose latest commit isn't here`,
         );

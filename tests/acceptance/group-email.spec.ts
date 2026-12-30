@@ -303,7 +303,7 @@ test("Confirm Preview shows the email as a member will get it with the officer a
   await expect(dialog).toContainText(
     "Nobody is chosen yet, so this shows your own name.",
   );
-  await expect(dialog).toContainText("(nobody chosen yet)");
+  await expect(dialog).toContainText("No recipients");
   await click(dialog.getByRole("button", { name: "Close" }));
 
   await chooseTo(page, `Mailed${t}`);
@@ -350,9 +350,7 @@ test("Confirm Send asks first, names the audience and who replies, lists the ski
   await expect(
     dialog.getByRole("heading", { name: "Send this email to 2 members?" }),
   ).toBeVisible();
-  await expect(dialog).toContainText(
-    "Each member gets their own copy with their first name filled in.",
-  );
+  await expect(dialog).toContainText("Sent to each member separately.");
   await expect(dialog).toContainText(`Replies go to ${sender.email}.`);
   await expect(dialog).toContainText(`Mailed${t}`);
   await expect(dialog).toContainText("1 skipped");
@@ -459,7 +457,7 @@ test("Confirm what is typed in New email is kept, and Discard draft empties it",
       .getByRole("button", { name: "New email" })
       .or(page.getByRole("link", { name: "New email" })),
   );
-  await expect(page.getByText("Picking up where you left off.")).toBeVisible();
+  await expect(page.getByText("Draft restored.")).toBeVisible();
   await expect(subjectField(page)).toHaveValue(`Half written ${t}`);
   await click(page.getByRole("button", { name: "Discard draft" }));
   await expect(page.getByText("Draft discarded.")).toBeVisible();
@@ -578,7 +576,7 @@ test("Confirm New email pressed again in the same visit, right after sending one
   });
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(
-    page.getByText("Picking up where you left off.").filter({ visible: true }),
+    page.getByText("Draft restored.").filter({ visible: true }),
   ).toHaveCount(0);
   await shot(page, testInfo, "group-email-new-again");
 
@@ -632,7 +630,7 @@ test("Confirm a changed second try at an email that had already gone out opens t
 
   await writeAnother(page);
   await expect(
-    page.getByText("Picking up where you left off.").filter({ visible: true }),
+    page.getByText("Draft restored.").filter({ visible: true }),
   ).toBeVisible();
   await expect(subjectField(page)).toHaveValue(changed);
 });
@@ -690,7 +688,7 @@ test("Confirm an audience with nobody to write to says so under To, and Send ask
   const t = tag();
   const sender = await makeSender();
   await makeType(`Nobody${t}`);
-  const nobody = "Nobody would get this email. Choose someone else.";
+  const nobody = "No recipients. Choose someone else.";
   await startEmail(page, sender);
   await chooseTo(page, `Nobody${t}`);
   await expect(
@@ -922,7 +920,9 @@ test("Confirm a skipped member who has since left the chapter is no longer liste
   await expect(main(page)).toContainText(`Stays${t}`);
   await expect(main(page)).not.toContainText(`Leaves${t}`);
   await expect(main(page)).toContainText("2 skipped");
-  await expect(main(page)).toContainText("1 more has left the chapter.");
+  await expect(main(page)).toContainText(
+    "1 more was skipped, and has left the chapter since.",
+  );
   await shot(page, testInfo, "group-email-skipped-member-left");
 });
 
@@ -955,7 +955,7 @@ test("Confirm the error from a count that failed on Send or Preview goes once a 
       }
     });
   const notCounted = page.getByText(
-    "Couldn't count who it goes to. Try again.",
+    "Couldn't count who it goes to. Check your connection and try again.",
   );
   const preview = page.getByRole("button", { name: "Preview", exact: true });
   const dialog = page.getByRole("dialog");
@@ -1116,7 +1116,9 @@ test("Confirm a second failed count takes the first error away and raises a new 
   await expectNewMessageEachFailure(
     page,
     type.id,
-    page.getByText("Couldn't count who it goes to. Try again."),
+    page.getByText(
+      "Couldn't count who it goes to. Check your connection and try again.",
+    ),
     () => sendButton(page).press("Enter"),
   );
 });
@@ -1138,7 +1140,7 @@ test("Confirm the error from a failed count stays through leaving and picking th
   ).toBeVisible();
 
   const notCounted = page.getByText(
-    "Couldn't count who it goes to. Try again.",
+    "Couldn't count who it goes to. Check your connection and try again.",
   );
   const tries = await holdAndFail(page, type.id);
   await sendButton(page).press("Enter");
@@ -1162,7 +1164,7 @@ test("Confirm the error from a failed count stays through leaving and picking th
     .or(page.getByRole("link", { name: "New email" }))
     .filter({ visible: true })
     .press("Enter");
-  await expect(page.getByText("Picking up where you left off.")).toBeVisible();
+  await expect(page.getByText("Draft restored.")).toBeVisible();
   await expect(notCounted).toBeVisible();
 
   await page

@@ -172,7 +172,8 @@
   --s: 28px; width: var(--s); height: var(--s); flex: none;
   display: inline-grid; place-items: center; border-radius: 6px;
   background: var(--chapter); color: var(--on-chapter);
-  font-weight: 600; font-size: calc(var(--s) * 0.43); line-height: 1; letter-spacing: 0;
+  font-weight: 600; font-size: calc(var(--s) * 0.56); line-height: 1; letter-spacing: 0;
+  border-radius: calc(var(--s) * 0.21);
   box-shadow: inset 0 0 0 1px var(--outline-inner);
 }
 .app-ui .mark.s32 { --s: 32px; } .app-ui .mark.s48 { --s: 48px; } .app-ui .mark.s72 { --s: 72px; }
@@ -297,6 +298,7 @@
 .app-ui .row-labels { margin-top: 8px; } /* Status label › A label line: 8px above */
 
 /* ---------- Progress row and meter ---------- */
+.app-ui .mt-what { margin: 4px 0 8px; }
 .app-ui .prog-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .app-ui .pbar { height: 8px; border-radius: 9999px; background: var(--progress-track); margin: 10px 0 8px; overflow: hidden; }
 .app-ui .pbar > i { display: block; height: 100%; border-radius: 9999px; background: var(--progress-fill); }
@@ -496,8 +498,6 @@
 .app-ui .tbl .sort { display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
 .app-ui .tbl .sort.on { color: var(--fg-default); }
 .app-ui .tbl .who { display: flex; align-items: center; gap: 8px; }
-.app-ui .tbl td.edit { padding: 6px 8px; }
-.app-ui .tbl td.edit .inp { height: var(--cell-field-h); min-width: 140px; padding: 0 8px; }
 .app-ui .bulk-bar { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 16px; background: var(--canvas-subtle); border-bottom: 1px solid var(--border-default); }
 .app-ui .pager { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 16px; font-size: var(--fs-small); color: var(--fg-muted); } /* Page patterns › List page › Long lists */
 
@@ -526,9 +526,15 @@
 .app-ui .main { flex: 1; min-width: 0; padding: var(--page-pad); }
 .app-ui.viewport .main-scroll { overflow-y: auto; overflow-x: hidden; scroll-padding-block: 4px; } /* a control scrolled into view stops clear of the edges, so its whole focus ring shows */
 .app-ui .main-col { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
-.app-ui .content { margin: 0; width: 100%; max-width: 1280px; } /* The shell › Page width: up to 1280px on the page's left edge */
-.app-ui .content.full { max-width: none; } /* tables, the calendar's grids and home: the whole width */
-.app-ui .form-w { max-width: 640px; } /* a form page's column stops at 640px, on the page's left edge */
+/* The shell › Page width: the header (its row, sub line, tabs and line) and any banner always run to the right margin. The content
+   under them goes by what it is: tables of five columns or more, the calendar and the like (.full) use the whole width, everything
+   else stops at 1280px, a form's fields at 640px, all on the page's left edge.
+   :where() keeps these weaker than a block's own max-width. */
+.app-ui .content { margin: 0; width: 100%; }
+:where(.app-ui .content:not(.full)) > :where(:not(.form-w, .ph-wrap, .ph, .ph-wrap + .ph-sub, .ph-wrap + .tabs, .ph-sub + .tabs, .banner, .bn-top)) { max-width: 1280px; }
+:where(.app-ui:not(.sz-desktop) .content:not(.full)) > :where(.bleed) { max-width: calc(1280px + 2 * var(--page-pad)); } /* reaches into the page's padding */
+:where(.app-ui .form-w) > :where(:not(.ph-wrap, .ph, .ph-wrap + .ph-sub, .ph-wrap + .tabs, .ph-sub + .tabs, .banner)) { max-width: 640px; }
+:where(.app-ui:not(.sz-desktop) .form-w) > :where(.bleed) { max-width: calc(640px + 2 * var(--page-pad)); }
 .app-ui .tabbar { flex: none; display: grid; grid-template-columns: repeat(5, 1fr); height: 64px; background: var(--canvas); border-top: 1px solid var(--border-default); }
 .app-ui .tabbar.three { grid-template-columns: repeat(3, 1fr); }
 .app-ui .tabbar.four { grid-template-columns: repeat(4, 1fr); }
@@ -562,11 +568,13 @@
 /* ---------- Page header ---------- */
 .app-ui .ph { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; } /* Page patterns › List page › Page header */
 .app-ui .ph .t-page { flex: 1; min-width: 0; }
+.app-ui .ph .ph-lbl { display: inline-flex; margin-left: 8px; vertical-align: middle; } /* a label beside the page's name */
 .app-ui .ph-sub { font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); margin-top: 4px; }
 .app-ui .term-line { font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); margin-bottom: 16px; } /* Page patterns › Home */
 .app-ui .term-line b { color: var(--fg-default); font-weight: 600; }
 .app-ui .searchrow { display: flex; gap: 8px; margin: 16px 0; } /* Page patterns › List page › Search and filter row */
 .app-ui .searchrow .inp { flex: 1; }
+.app-ui.sz-desktop .searchrow > .inp, .app-ui.sz-desktop .sp-field > .inp { max-width: 640px; } /* a field, so it stops where fields do; the buttons follow it */
 .app-ui.sz-desktop .searchrow .inp, .app-ui.sz-desktop .searchrow .btn { height: 32px; }
 .app-ui .chips { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 12px; margin: -4px 0 16px; } /* Filter chips: 12px under the search row, 16px before the list */
 .app-ui .chip { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px 0 12px; border-radius: 9999px; border: 1px solid var(--border-default); background: var(--button-default); color: var(--fg-muted); font-size: var(--fs-small); line-height: var(--lh-small); cursor: pointer; white-space: nowrap; } /* Filter chips: x 4px after the words */
@@ -628,7 +636,8 @@
 /* ---------- Large-icon view ---------- */
 .app-ui .grid-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 12px; }
 .app-ui.sz-tablet .grid-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.app-ui.sz-desktop .grid-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.app-ui.sz-desktop .grid-tiles { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); } /* a wide window gets more tiles, not bigger ones */
+.app-ui.sz-desktop .ev-photos .grid-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .app-ui .tile { border: 1px solid var(--border-muted); border-radius: 6px; overflow: hidden; cursor: pointer; }
 .app-ui .tile-prev { aspect-ratio: 4 / 3; background: var(--canvas-subtle); border-bottom: 1px solid var(--border-muted); display: grid; place-items: center; color: var(--fg-muted); }
 .app-ui .tile-foot { display: flex; gap: 4px; padding: 8px 4px 8px 8px; } /* Large-icon view › Under it */
@@ -854,8 +863,6 @@
 .app-ui .segs.icons { display: inline-flex; width: max-content; }
 /* Tables: names stay on one line; editable rows line up on the field; checkboxes sit in the cell's own padding */
 .app-ui .tbl .who { white-space: nowrap; }
-.app-ui .tbl td.edit { vertical-align: top; }
-.app-ui .tbl tr:has(td.edit) td:not(.edit) { vertical-align: top; padding-top: calc(6px + (var(--cell-field-h) - var(--lh-body)) / 2); }
 .app-ui .tbl .check-row { min-height: 0; padding: 0; }
 /* No doubled lines under headers */
 .app-ui .box-h + .fact, .app-ui .box-h + .fact-l, .app-ui .tbl + .skel-row, .app-ui .tbl-wrap + .skel-row { border-top: 0; }
@@ -928,7 +935,6 @@
 .app-ui .pick-pop .pick-row > div { display: flex; gap: 4px; align-items: baseline; white-space: nowrap; overflow: hidden; }
 .app-ui .pick-pop .pick-row .nm { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .app-ui .pick-pop .pick-row .t-small { flex: none; }
-.app-ui:not(.sz-desktop) .pm-asg-pop .pick-row > div { display: block; } /* two lines, so a long account type never squeezes the name */
 .app-ui .bulk-bar b { white-space: nowrap; }
 
 /* ---------- Member settings (DESIGN.md › Layout › Member settings, proposed in the member settings PR) ---------- */
@@ -944,6 +950,8 @@
 .app-ui.sz-tablet .set-sub .nav-item { height: 44px; }
 .app-ui .set-sub .set-prof { margin-top: 16px; padding: 0 8px; }
 .app-ui .set-main { flex: 1; min-width: 0; max-width: 640px; }
+.app-ui .set-main.wide { max-width: none; } /* a list or a table, not a form: up to the page's 1280px */
+.app-ui .set-main.wide > :is(.set-lead, p) { max-width: 720px; }
 .app-ui .set-h2 { margin-bottom: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--border-muted); } /* the group heading gets the reading-page h2 rule, so it reads over the box headers */
 .app-ui .set-prof { margin-top: 8px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); }
 .app-ui .set-ic { display: flex; align-items: center; height: var(--lh-item); color: var(--fg-muted); flex: none; }
@@ -1124,25 +1132,18 @@
 .app-ui .ev-cbad { color: var(--danger-fg); font-weight: 600; }
 /* ===== Groups, positions and permissions (DESIGN.md › Layout › Groups, positions and permissions) ===== */
 .app-ui .nav-item .counter, .app-ui .menu-item .counter { margin-left: auto; }
-.app-ui .pm-term { margin: -8px 0 16px; }
-.app-ui .pm-term .strong { color: var(--fg-default); }
+/* Groups and positions as a tree: 24px a level, so a row's icon sits under the name above it */
+/* The guide lines: down from the parent's icon, and a 12px arm to this row's own */
 .app-ui .pm-add { align-items: center; color: var(--link); }
 .app-ui .pm-add > .i { color: var(--link); }
 .app-ui .pm-add .row-title { color: var(--link); font-weight: 400; }
 .app-ui .pm-note { padding: 12px 16px 0; }
 .app-ui .pm-note + .row { border-top: 0; }
 .app-ui .pm-pad { padding: 12px 16px; }
-.app-ui .pm-acct .fact { border-top: 0; }
-.app-ui .pm-acct .fact .t-mono { font-size: var(--fs-body); word-break: break-all; }
-.app-ui .pm-ov-r { flex: none; display: flex; align-items: center; gap: 8px; align-self: center; }
-.app-ui .dlg-f .pm-left { margin-right: auto; }
 .app-ui .pm-pick-one { gap: 8px; }
 .app-ui .pm-chose { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
 .app-ui .pm-chose > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-ui .pm-chose > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* one line in a one-line field */
-.app-ui .pm-pick-list { margin-top: 8px; }
-.app-ui .pm-pick-list .pick-row + .pick-row { border-top: 1px solid var(--border-muted); }
-.app-ui.sz-desktop .pm-pick-list .pick-row { height: 40px; }
 .app-ui .pm-look { margin-bottom: 16px; max-width: 640px; }
 .app-ui .pm-term-sel { width: 200px; margin-bottom: 16px; }
 .app-ui.sz-desktop .pm-term-sel .inp { height: 32px; }
@@ -1169,8 +1170,6 @@
 .app-ui.sz-desktop .pm-why { align-self: flex-start; }
 .app-ui .pm-addr { font-weight: 600; word-break: break-all; }
 .app-ui .btn.danger-text, .app-ui .btn.invisible.danger-text, .app-ui .btn.danger-text .i { color: var(--danger-fg); }
-.app-ui .pm-acct-change { margin-top: 8px; }
-.app-ui.sz-desktop .pm-pick-list .pick-row .row-main { display: flex; gap: 8px; align-items: baseline; }
 .app-ui .pm-covers { margin-top: 8px; }
 .app-ui .pm-addr.t-mono { font-size: var(--fs-small); font-weight: 400; color: var(--fg-default); }
 .app-ui .pm-note + div[style] + .pm-step, .app-ui .pm-pad + .pm-step { border-top: 1px solid var(--border-muted); }
@@ -1208,7 +1207,9 @@
 .app-ui .mn-howto b { color: var(--fg-default); font-weight: 600; }
 .app-ui .mn-show { width: 152px; }
 .app-ui .side .mn-acct .fact-l { grid-template-columns: 48px minmax(0, 1fr); } /* a narrow column: the address gets the room */
-.app-ui .mn-copy { display: block; }
+.app-ui .side .mn-acct.mn-df .fact-l { grid-template-columns: max-content minmax(0, 1fr); } .app-ui .side .mn-acct.mn-df .k { min-width: 88px; }
+.app-ui .mn-search { flex-wrap: wrap; } .app-ui .mn-search > .inp.grow { flex: 1 1 200px; }
+.app-ui .mn-search > .mn-show { flex: none; } .app-ui.sz-phone .mn-search > .mn-show { flex: 1 0 152px; } .app-ui .mn-search > .mn-acts { margin-left: auto; }
 .app-ui .mn-due { display: inline-flex; align-items: center; gap: 8px; }
 .app-ui .mn-term { margin-bottom: 16px; }
 .app-ui .mn-term .field { margin-top: 0; }
@@ -1230,8 +1231,8 @@
 .app-ui .mn-kind { font-weight: 400; margin-left: 4px; }
 .app-ui .mn-budget { align-items: center; }
 .app-ui .mn-budget .pbar { margin: 10px 0 8px; }
-.app-ui .mn-labels { margin: 8px 0 16px; }
-.app-ui .mn-btns { margin: -4px 0 16px; }
+.app-ui .mn-labels { margin: 0 0 16px; }
+.app-ui .mn-btns { margin: 0 0 16px; }
 .app-ui .mn-indent { margin: 8px 0 0 24px; }
 .app-ui .mn-days { display: flex; align-items: center; gap: 8px; }
 .app-ui .mn-pick { gap: 8px; }
@@ -1357,15 +1358,13 @@
 .app-ui .mb-edit-gone { justify-content: center; }
 .app-ui.sz-desktop .mb-tbl .sticky-col .who { display: flex; }
 .app-ui.sz-desktop .mb-tbl .sticky-col .btn.icon { margin-left: auto; }
-.app-ui .mb-stage { align-items: center; gap: 4px; padding-block: 6px; }
-.app-ui .mb-stage .mb-n { width: 24px; flex: none; }
 .app-ui .mb-auth-line { margin-top: 8px; text-align: center; color: var(--fg-muted); }
 .app-ui .mb-links { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 16px; }
 .app-ui .mb-mailpage { max-width: 600px; margin: 0 auto; padding: 24px 16px; }
 .app-ui .mb-mailpage > p { margin-bottom: 8px; }
 .app-ui .mb-auth-form { width: 100%; margin-top: 24px; text-align: left; display: flex; flex-direction: column; gap: 16px; }
 .app-ui .mb-name { color: var(--fg-default); }
-.app-ui .menu-anchor + .field, .app-ui .mb-stage-box + .field { margin-top: 16px; }
+.app-ui .menu-anchor + .field { margin-top: 16px; }
 .app-ui.sz-phone .mb-tbl .sticky-col, .app-ui.sz-tablet .mb-tbl .sticky-col { width: 240px; min-width: 240px; max-width: 240px; padding-right: 4px; }
 .app-ui .mb-tbl .mb-nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .app-ui.sz-phone .mb-tbl .sticky-col .btn.icon, .app-ui.sz-tablet .mb-tbl .sticky-col .btn.icon { margin-block: -8px; flex: none; }
@@ -1375,6 +1374,7 @@
 .app-ui .ad-form > .form-section.ad-first { margin-top: 0; }
 .app-ui .ad-lead { margin-top: 0; }
 .app-ui .set-h2 + .ad-lead { margin-top: -8px; }
+.app-ui .set-hrow { display: flex; align-items: center; justify-content: space-between; gap: 16px; } .app-ui .set-hrow > h2 { margin: 0; } .app-ui .set-hrow > .btn { flex: none; margin-block: -4px; }
 .app-ui .ad-bad { color: var(--danger-fg); font-weight: 600; }
 .app-ui .ad-warn { color: var(--attention-fg); font-weight: 600; }
 .app-ui .ad-logo { color: var(--fg-muted); }
@@ -1416,10 +1416,21 @@
 .app-ui .ad-p { margin-bottom: 12px; }
 .app-ui .ad-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 16px 0; }
 .app-ui.sz-desktop .ad-filters .inp { height: 32px; }
-.app-ui .ad-f1 { width: 240px; } .app-ui .ad-f2 { width: 200px; } .app-ui .ad-f3 { width: 160px; }
+.app-ui .ad-f0 { flex: 1 1 220px; max-width: 320px; } .app-ui .ad-f1 { width: 180px; } .app-ui .ad-f2 { width: 160px; } .app-ui .ad-f3 { width: 150px; }
 .app-ui .ad-filters + .chips { margin: -4px 0 16px; }
-.app-ui .ad-audit td { vertical-align: top; padding-top: 12px; padding-bottom: 12px; height: auto; }
-.app-ui .ad-audit .who { white-space: nowrap; }
+.app-ui .au-bar .sel-anchor { position: relative; } .app-ui .au-sel { width: 122px; } .app-ui .au-bar .au-view { margin-left: auto; } .app-ui .au-range { margin-top: -8px; }
+.app-ui .au-bar .sel-menu, .app-ui .au-vmenu { max-height: 460px; overflow-y: auto; } .app-ui .au-vmenu { width: 208px; }
+.app-ui .au-count { margin: 0 0 8px; }
+/* The audit log's table: one line a row, one kind of data a column; what's cut short is whole in the entry and on hover. */
+.app-ui .au-tbl { table-layout: fixed; }
+.app-ui .au-tbl th, .app-ui .au-tbl td { padding-left: 12px; padding-right: 12px; }
+.app-ui .au-tbl td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-ui .au-tbl.compact th, .app-ui .au-tbl.compact td { height: 32px; padding-top: 0; padding-bottom: 0; }
+.app-ui .au-tbl .au-open { color: inherit; text-decoration: none; }
+.app-ui .au-tbl .au-grp th { position: static; height: 32px; color: var(--fg-default); border-top: 1px solid var(--border-default); }
+.app-ui .au-fv { text-align: right; overflow-wrap: anywhere; }
+.app-ui .au-row .au-val { color: var(--fg-default); }
+.app-ui .dpanel.beside { box-shadow: -8px 0 24px rgba(31,35,40,.12); }
 .app-ui .ad-sw td { vertical-align: middle; height: auto; padding-top: 10px; padding-bottom: 10px; }
 .app-ui .ad-more { display: flex; justify-content: center; margin-top: 16px; }
 .app-ui .ta.ad-ta { min-height: calc(var(--lh-input) * 5 + 16px); white-space: normal; }
@@ -1666,6 +1677,7 @@
 .app-ui .nt-box { overflow: visible; }
 .app-ui .nt-day { padding: 8px 16px; border-top: 1px solid var(--border-muted); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; color: var(--fg-muted); }
 .app-ui .nt-box > .nt-day:first-child { border-top: 0; }
+.app-ui .nt-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-block: 4px; border-radius: 5px 5px 0 0; } .app-ui .nt-top .popover { font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 400; color: var(--fg-default); }
 .app-ui .nt-row { position: relative; display: flex; align-items: flex-start; padding: 12px 8px 12px 0; border-top: 1px solid var(--border-muted); background: var(--canvas); }
 .app-ui .nt-box > .nt-row:last-child { border-radius: 0 0 5px 5px; }
 .app-ui .nt-row.unread { background: var(--accent-muted); }
@@ -1904,6 +1916,8 @@
 .app-ui .ann-b { padding-left: 44px; }
 .app-ui.sz-phone .ann-b { padding-left: 0; }
 .app-ui.sz-desktop .ann-row > * { max-width: 720px; }
+.app-ui.sz-desktop .content.feed > .ann-row, .app-ui.sz-desktop .content.feed > .box > .ann-row > * { max-width: none; }
+:where(.app-ui.sz-desktop .content.feed) > :where(.box, .flash) { max-width: 800px; } /* a feed's box ends where its text does, so no label floats in the middle of it */
 /* The account menu on desktop matches the account button and stays inside the sidebar */
 .app-ui.sz-desktop .acct-menu.up { width: 216px; min-width: 216px; max-width: 216px; }
 /* Bell and notifications: the bell is current on the notifications page */
@@ -2038,8 +2052,6 @@
 /* Permissions: a role's checkboxes in two columns on tablet and desktop; the picker footer's count */
 .app-ui.sz-tablet .pm-checks, .app-ui.sz-desktop .pm-checks { column-count: 2; column-gap: 16px; } /* fills down the first column, then the second */
 .app-ui .pm-checks > .check-row { break-inside: avoid; }
-.app-ui .dialog .dlg-f .pm-count { margin-right: auto; align-self: center; }
-.app-ui .sheet .dlg-f .pm-count { text-align: center; }
 /* Admin: pickers on admin pages stop at 640px; switch rows on tablets; the Google label on the first line; the System summary and desktop columns */
 .app-ui.sz-tablet .ad-w640, .app-ui.sz-desktop .ad-w640 { max-width: 640px; }
 .app-ui .row.ad-swrow { align-items: center; gap: 16px; }
@@ -2049,7 +2061,7 @@
 .app-ui .ad-look { margin-top: 4px; padding-left: 0; list-style: none; }
 .app-ui .ad-look li + li { margin-top: 2px; }
 .app-ui .ad-syscols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: start; }
-.app-ui .ad-syscols + .box { margin-top: 24px; }
+.app-ui .ad-syscols > .box { margin-top: 0; }
 .app-ui .ad-popu { position: absolute; left: 0; top: calc(100% + 4px); width: 280px; max-width: 280px; font-weight: 400; white-space: normal; }
 /* Help inside the app shell: the 720px reading column on the page's left edge; phones list "On this page" as 44px link rows */
 .app-ui .reading.ad-help { margin: 0; padding: 0; }
@@ -2154,7 +2166,6 @@
 
 /* ---------- Search and the sidebar's top row (DESIGN.md › The shell › Desktop; Components › Search) ---------- */
 .app-ui .sb-home { flex: 1; }
-.app-ui .sb-home .appname { min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* a long name is cut short; the buttons never move */
 .app-ui .sb-tools { display: flex; gap: 4px; flex: none; }
 .app-ui .ibtn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--fg-muted); cursor: pointer; transition: background-color 80ms; }
 .app-ui .ibtn:hover, .app-ui .ibtn.is-hover, .app-ui .ibtn.cur { background: var(--control-hover); }
@@ -2237,19 +2248,6 @@
 .app-ui .xc-week li:last-child { border-bottom: 1px solid var(--border-muted); }
 .app-ui .xc-week + p { margin-top: 16px; }
 /* Assign positions: a row per position, the name above its picker (beside it on desktop) */
-.app-ui .pm-asg-term { max-width: 240px; }
-.app-ui .pm-asg-term .sel-anchor, .app-ui .pm-asg-term .selbtn { width: 100%; }
-.app-ui .row.pm-asg-row { display: block; }
-.app-ui .pm-asg-name { margin-bottom: 8px; }
-.app-ui.sz-desktop .row.pm-asg-row { display: grid; grid-template-columns: 176px minmax(0, 1fr); gap: 16px; align-items: start; }
-.app-ui.sz-desktop .pm-asg-name { margin: 6px 0 0; }
-.app-ui .pm-asg-in { position: relative; }
-.app-ui .pm-asg-pop { top: calc(100% + 4px); left: 0; right: 0; padding: 0 0 8px; overflow: hidden; }
-.app-ui .pm-asg-pop .menu-item { margin: 0 8px; }
-.app-ui .box.pm-asg-openbox { overflow: visible; }
-.app-ui .box.pm-asg-openbox > .box-h { border-radius: 5px 5px 0 0; }
-.app-ui .pm-asg-new { margin-top: 8px; padding: 12px 16px 16px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--canvas-subtle); }
-.app-ui .pm-asg-new .field:first-child { margin-top: 0; }
 
 /* ---------- Layout changes modelled on Monarch (Kingsley, 2026-12-07) ---------- */
 /* Settings › You and Chapter: group headings, in the sub-navigation and over the phone list's boxes */
@@ -2261,7 +2259,8 @@
 /* Page header › Tablet and desktop: one 48px row (desktop: level with the sidebar's 56px top row, so 4px from the window's top) */
 .app-ui.sz-desktop .main { padding-top: 4px; }
 .app-ui.sz-desktop .content > .no-ph, .app-ui.sz-desktop .content > .form-w > .no-ph { padding-top: 20px; }
-.app-ui .ph.row1:not(:has(> .ph-tabs, > .btn, > .btn-row, > .ph-acts, > .searchrow)) > .t-page { max-width: 100%; flex: 0 1 auto; } /* nothing beside it: the title has the row */
+.app-ui.sz-desktop .content > .no-ph:has(> .gp) { padding-top: 0; } /* Groups and positions draws its own header row, level with every other page's */
+.app-ui .ph.row1:not(:has(> .ph-tabs, > .btn, > .btn-row, > .ph-acts)) > .t-page { max-width: 100%; flex: 0 1 auto; } /* nothing beside it: the title has the row */
 .app-ui .ph.row1 { height: 48px; align-items: center; gap: 12px; margin-bottom: 16px; }
 .app-ui .ph.row1 > .t-page { flex: none; min-width: 0; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-ui .ph.row1 > .desk-back { margin: 0 -4px 0 -4px; flex: none; font-size: var(--fs-body); line-height: var(--lh-body); }
@@ -2270,8 +2269,6 @@
 .app-ui .ph.row1 > .ph-tabs { flex: 0 1 auto; min-width: 160px; height: 48px; align-self: flex-end; margin: 0 0 -1px 4px; border-bottom-color: transparent; }
 .app-ui .ph.row1.has-tabs { border-bottom: 1px solid var(--border-default); }
 .app-ui .ph-wrap + .ph-sub { margin: -12px 0 16px; }
-.app-ui .ph.row1 > .searchrow.in-ph { margin: 0; flex: none; width: auto; --ctl-h: 40px; } /* the header's controls are all 40px */
-.app-ui .ph.row1 > .searchrow.in-ph > .inp:first-child { flex: none; width: 200px; }
 .app-ui .ph.row1 > .btn, .app-ui .ph.row1 > .ph-acts { flex: none; }
 .app-ui .ph.row1 > .ph-act { align-self: flex-start; margin-top: 8px; } /* a button or status with a line under it: its first line level with the title */
 
@@ -2344,14 +2341,12 @@
 .app-ui .ph.row1 .btn-row { flex-wrap: nowrap; }
 .app-ui .bleed + .sumcols { margin-top: 16px; } /* tabs on the line above (phones and tablets) */
 .app-ui .sum-side > .box + .box { margin-top: 0; } /* the column's 16px gap is the only space between summary boxes */
-/* Page header › Desktop, in a narrow window (the row under 920px): the tabs, then the search and filters, drop to their own
-   lines under the title and actions, full width, the tabs with their own underline, as on tablets. */
+/* Page header › Desktop, in a narrow window (the row under 920px): the tabs drop to their own line
+   under the title and actions, full width, with their own underline, as on tablets. */
 .app-ui .ph-wrap { container-type: inline-size; }
 @container (max-width: 920px) {
-  .app-ui .ph.row1:is(.has-tabs, :has(> .searchrow.in-ph)) { flex-wrap: wrap; height: auto; min-height: 48px; row-gap: 16px; border-bottom: 0; }
+  .app-ui .ph.row1.has-tabs { flex-wrap: wrap; height: auto; min-height: 48px; row-gap: 16px; border-bottom: 0; }
   .app-ui .ph.row1 > .ph-tabs { order: 10; flex-basis: 100%; min-width: 0; margin: 0; border-bottom-color: var(--border-default); }
-  .app-ui .ph.row1 > .searchrow.in-ph { order: 11; flex-basis: 100%; min-width: 0; }
-  .app-ui .ph.row1 > .searchrow.in-ph > .inp:first-child { flex: 1; width: auto; min-width: 0; }
 }
 
 
@@ -2431,7 +2426,7 @@
 @container (max-width: 327px) { .app-ui .actionbar .st-full { display: none; } .app-ui .actionbar .st-short { display: inline; } }
 /* The event form, after Google Calendar's: the title, the time line, All day and Repeat, then the tabs; a 320px right column on desktop */
 .app-ui .evf-top { margin-bottom: 8px; }
-.app-ui .inp.evf-title { height: 48px; font-size: var(--fs-title); line-height: var(--lh-title); }
+.app-ui .inp.evf-title { max-width: 640px; height: 48px; font-size: var(--fs-title); line-height: var(--lh-title); }
 .app-ui .evf-when { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; }
 .app-ui .evf-to { color: var(--fg-muted); padding: 0 4px; }
 .app-ui .evf-anchor { position: relative; display: inline-block; }
@@ -2534,7 +2529,7 @@
 /* Tabs, then the two columns */
 .app-ui .evf-tabs { margin-top: 24px; }
 .app-ui .evf-tab > :first-child { margin-top: 16px; }
-.app-ui .evf-cols { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 32px; align-items: start; }
+.app-ui .evf-cols { display: grid; grid-template-columns: minmax(0, 640px) 320px; gap: 32px; align-items: start; }
 .app-ui .evf-cols > .evf-side { padding-top: 12px; }
 .app-ui .evf-cols > .evf-side > .form-section:first-child { margin-top: 0; }
 .app-ui .evf-danger { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--border-muted); }
@@ -2572,9 +2567,11 @@
 .app-ui .ro-cm { max-width: 100%; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-ui .ro-cp { margin-top: 8px; max-width: 100%; }
 /* Leaderboards: the Filter row (desktop: in the header row), the PNM class combobox */
-.app-ui .rq-lbbar { justify-content: flex-end; }
-.app-ui.sz-phone .rq-lbbar .menu-anchor { flex: 1; }
-.app-ui.sz-phone .rq-lbbar .menu-anchor > .btn { width: 100%; justify-content: center; }
+.app-ui .box-h.flt-h { padding-top: 8px; padding-bottom: 8px; border-radius: 5px 5px 0 0; flex-wrap: nowrap; } .app-ui .box-h.flt-h .menu-anchor > .btn { margin-block: 0; } /* a list with a filter and no search: the Filter is in the list's own header row */
+.app-ui .box-h.flt-h .popover { font-size: var(--fs-body); line-height: var(--lh-body); color: var(--fg-default); text-align: left; } /* not the header's small muted text */
+.app-ui .box-h.flt-h > .inp { flex: none; margin-block: 0; } /* a Show select is the title: it names what's listed */
+.app-ui .box-h.flt-h > h2 { flex: 0 1 auto; min-width: 0; }
+.app-ui .box-chips { padding: 8px 16px; border-bottom: 1px solid var(--border-default); } .app-ui .box-chips > .chips { margin: 0; }
 .app-ui .rq-combo { cursor: pointer; }
 .app-ui .rq-combo.disabled { cursor: default; }
 .app-ui .rq-combo-list { margin-top: 4px; max-height: 240px; overflow-y: auto; padding: 4px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--canvas); }
@@ -2710,6 +2707,7 @@
 /* Feedback 2026-12-08: officer table (Members and access › The officer table), the directory's and Money's Filter panels, the form Preview */
 .app-ui .ot-search .ro-fanchor { flex: none; }
 .app-ui .ot-search .inp input { min-width: 0; }
+.app-ui .ot-search .inp { max-width: 640px; }
 .app-ui .ro-fpop .pick-h.ot-ch { background: none; padding: 12px 0 4px; }
 .app-ui .ro-fpop .ot-cols > .pick-h.ot-ch:first-child { padding-top: 0; }
 .app-ui.sz-phone .sheet .ot-ch { background: none; padding: 16px 0 4px; }
@@ -2736,24 +2734,13 @@
 .app-ui .ot-tbl .ot-nl { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-ui .ot-flags { display: flex; flex-wrap: wrap; gap: 4px; }
 .app-ui .ot-tbl td.ot-more { width: 44px; }
-.app-ui.sz-desktop .ot-tbl .ot-e-email .inp { width: 240px; }
-.app-ui.sz-desktop .ot-tbl .ot-e-phone .inp { width: 140px; }
-.app-ui.sz-desktop .ot-tbl .ot-e-sel .inp { width: 180px; }
-.app-ui.sz-desktop .ot-tbl .ot-e-bday .inp { width: 120px; }
-.app-ui.sz-desktop .ot-tbl :is(.ot-e-major, .ot-e-hometown, .ot-e-full, .ot-e-natid) .inp { width: 160px; }
 .app-ui .ot-bulk { flex-wrap: wrap; row-gap: 8px; }
 .app-ui .ot-bulk-btns { display: flex; flex-wrap: wrap; gap: 8px; }
 .app-ui .ot-rowpop { min-width: 220px; }
 /* Membership (Kingsley, 2026-12-09): the everyday filters, Bigs and Littles read only, and the name type-ahead (Components › Name type-ahead) */
 .app-ui .ot-every { display: grid; gap: 12px; margin-top: 12px; }
 .app-ui .ot-every .field { margin: 0; }
-.app-ui .ot-tbl td.ot-names { max-width: 220px; }
-.app-ui .ot-names-t { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.app-ui .tbl td.ot-e-names { position: relative; min-width: 240px; }
 .app-ui .ta-field { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; height: auto; min-height: var(--cell-field-h, 32px); padding: 3px 4px; cursor: text; }
-.app-ui .tbl td.edit .ta-field { height: auto; min-height: var(--cell-field-h); padding: 3px 4px; }
-.app-ui .tbl td.ot-e-names:not(.ta-open) .ta-field { flex-wrap: nowrap; overflow: hidden; }
-.app-ui .tbl td.ot-e-names .ta-field { width: 280px; }
 .app-ui .ta-chip { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 4px 0 8px; border: 1px solid var(--border-default); border-radius: 12px; background: var(--canvas-subtle); white-space: nowrap; font-size: 13px; flex: none; }
 .app-ui .ta-chip.unoff { border-style: dotted; }
 .app-ui .ta-chip-b { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
@@ -2864,8 +2851,6 @@
 .app-ui .sf-bulk .cb { margin-right: 4px; }
 /* System page: the File storage box's last row when files have no record; the event page's line where a deleted file was */
 /* attention-subtle-fg: attention-fg is 4.33:1 on the link row's hover. */
-.app-ui .ad-norec { align-items: center; color: var(--attention-subtle-fg); }
-.app-ui .ad-norec:hover { color: var(--attention-subtle-fg); }
 .app-ui .ev-freed { min-height: 0; padding-top: 12px; padding-bottom: 12px; }
 
 /* 2026-12-08: audience and link previews */
@@ -3118,9 +3103,9 @@
 .app-ui .bl-au:hover { text-decoration: underline; }
 .app-ui .bl-vis { margin-left: auto; }
 .app-ui.sz-phone .bl-by .bl-vis { flex-basis: 100%; margin: 4px 0 0; }
-.app-ui .bl-end { padding: 8px 0 16px; text-align: center; }
 .app-ui .bl-sentinel { height: 1px; }
 .app-ui .bl-sr .inp { flex: 1; min-width: 0; }
+.app-ui.sz-desktop .content.feed > .searchrow, .app-ui.sz-desktop .bl-sr { max-width: 800px; } /* no wider than the feed under it */
 .app-ui .bl-anchor { position: relative; display: inline-flex; }
 .app-ui .bl-fpop { position: absolute; top: calc(100% + 4px); right: 0; width: 360px; z-index: 30; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
 .app-ui .bl-fpop .field { margin: 0; }
@@ -3248,7 +3233,6 @@
 /* Layout › Control heights: controls that share a row are one height. Desktop's page header row is 32px throughout (Medium
    buttons, 32px fields, segments and icon buttons), so a "New announcement" never stands taller than the search beside it. */
 .app-ui.sz-desktop .ph { --ctl-h: 32px; --btn-pad: 12px; --seg-h: 32px; }
-.app-ui.sz-desktop .ph.row1 > .searchrow.in-ph { --ctl-h: 32px; }
 .app-ui.sz-desktop .ph .btn.lg { height: 32px; padding: 0 12px; }
 .app-ui.sz-desktop .ph .btn.icon.lg, .app-ui.sz-desktop .ph .btn.sq.lg { width: 32px; padding: 0; }
 /* Page header › The line under the header: one 1px line ends every page header (headerRow puts .ph-line on the element that
@@ -3257,9 +3241,6 @@
 .app-ui .ph.ph-line:not(.row1) { border-bottom: 1px solid var(--border-default); padding-bottom: 12px; }
 .app-ui .ph-sub.ph-line { border-bottom: 1px solid var(--border-default); padding-bottom: 12px; }
 .app-ui.sz-phone .ph.ph-line, .app-ui.sz-phone .ph-sub.ph-line, .app-ui.sz-tablet .ph.ph-line, .app-ui.sz-tablet .ph-sub.ph-line { margin-left: calc(var(--page-pad) * -1); margin-right: calc(var(--page-pad) * -1); padding-left: var(--page-pad); padding-right: var(--page-pad); }
-@container (max-width: 920px) {
-  .app-ui .ph.row1.ph-line:has(> .searchrow.in-ph) { border-bottom: 1px solid var(--border-default); padding-bottom: 16px; }
-}
 /* Page header › Space after the header: 16px to a box or search row; 24px to a section title or a form's first field
    (headerRow marks the header's end .ph-more and that first heading or field .ph-first, whose own top space it replaces). */
 .app-ui .ph.ph-more, .app-ui .ph-wrap:has(> .ph-more) { margin-bottom: 24px; }
@@ -3282,10 +3263,6 @@
 .app-ui .tab-more[aria-expanded="true"] .tab-in { background: var(--control-hover); }
 .app-ui .tab-more-menu { max-height: 360px; overflow-y: auto; }
 .app-ui .tab-more-menu .menu-item { justify-content: space-between; gap: 16px; }
-/* Page header › Never a lone button: a search row with no search field (Leaderboards' Filter) stays on the title row, at every width */
-@container (max-width: 920px) {
-  .app-ui .ph.row1 > .searchrow.in-ph.ctl-only { order: 0; flex-basis: auto; }
-}
 /* Shared files › Folders and Stars; Manage shared files (Kingsley, 2026-12-09) */
 .app-ui svg.i.cm-staron, .app-ui .btn.icon svg.i.cm-staron { fill: currentColor; color: var(--attention-fg); }
 .app-ui .cm-starfix { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; }
@@ -3329,8 +3306,7 @@
 /* Assign positions: moving a position between groups (Kingsley, 2026-12-09) */
 .app-ui .box.cm-drop { border-color: var(--accent-emphasis); background: none !important; }
 .app-ui .box.cm-drop > .box-h { background: var(--accent-muted); }
-.app-ui .pm-grip { display: inline-flex; color: var(--fg-muted); cursor: grab; margin-right: 8px; vertical-align: -3px; }
-.app-ui.sz-tablet .rq-lbtabs + .box, .app-ui.sz-tablet .rq-lbtabs + .chips { margin-top: 16px; } /* the Filter moved up to the title row: keep the 16px under the tabs */
+.app-ui.sz-tablet .rq-lbtabs + .box, .app-ui.sz-tablet .rq-lbtabs + .chips { margin-top: 16px; } /* the Filter is in the board's header: keep the 16px under the tabs */
 .app-ui.sz-phone .grid-tiles.cm-ftiles { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 /* Page header › Space after the header, when the tabs end it on their own line (phones, tablets): 16px to what follows. */
 .app-ui :is(.ph-wrap, .ph, .ph-sub) + .bleed:has(> nav.tabs:only-child):not(:has(+ div[style="height:16px"])) { margin-bottom: 16px; } /* some pages already add a 16px spacer there */
@@ -3347,20 +3323,9 @@
    instead, so it meets the next block's margin rather than adding to it (Shared files on tablets had 32px to its search row). */
 .app-ui .ph-wrap > .ph.row1 { margin-bottom: 0; }
 .app-ui .ph-wrap { margin-bottom: 16px; }
-.app-ui .pm-asg-name { display: flex; align-items: center; gap: 4px; position: relative; }
-.app-ui .pm-asg-nm { flex: 1; min-width: 0; }
-.app-ui.sz-desktop .pm-asg-name { margin-top: 2px; }
-.app-ui .pm-asg-name .pm-grip { margin-right: 4px; vertical-align: 0; }
-.app-ui .pm-chip { right: auto; left: 200px; top: 28px; }
-.app-ui .pm-mvlist .pm-mvrow { min-height: 40px; cursor: pointer; }
-.app-ui.sz-phone .pm-mvlist .pm-mvrow, .app-ui.sz-tablet .pm-mvlist .pm-mvrow { min-height: 48px; }
-.app-ui .pm-mvlist .pm-mvrow.now { cursor: default; }
-.app-ui .pm-mvlist .pm-mvrow.now .rb { opacity: 0.4; }
 /* A summary column's main side starting with its search row: the header's 16px is the only space above it, so the summary
    boxes beside it start level with it (Page patterns › Summary column). */
 .app-ui .sumcols > .sum-main > .searchrow:first-child { margin-top: 0; }
-.app-ui .menu-anchor > .popover.pm-pmenu { left: auto; right: 0; min-width: 240px; }
-.app-ui.sz-desktop .menu-anchor > .popover.pm-pmenu { left: 0; right: auto; } /* the "…" sits beside the name: right-aligned, the menu ran over the sidebar */
 .app-ui .menu-anchor > .popover.ann-menu { width: 208px; }
 /* A list or menu open inside a dialog or sheet is drawn over its edges and footer, never cut off by them (Dialog and sheet) */
 .app-ui :is(.dialog, .sheet):has(.dlg-b :is(.sel-menu, .af-as)), .app-ui :is(.dialog, .sheet):has(.dlg-b :is(.sel-menu, .af-as)) > .dlg-b { overflow: visible; }
@@ -3395,7 +3360,8 @@
 /* The tablet rail is 96px so every name fits on one line, "Requirements" and "What I owe" included (Kingsley, 2026-12-09). */
 .app-ui .rail { width: 96px; }
 .app-ui .rail-item { white-space: nowrap; }
-.app-ui .rail-item.two span { white-space: normal; text-align: center; } /* the system admin's "Feature switches": two lines, inside the item */
+.app-ui .rail-item.two { height: 76px; } /* a two-word name on two lines, with the same space above and below as the others */
+.app-ui .rail-item.two span { white-space: normal; text-align: center; }
 
 /* The app bar's bell matches the desktop sidebar's (Kingsley, 2026-12-09): an invisible 32px icon button, its count in a 16px badge over
    the top right corner with a 2px ring in the app bar's colour. The 44px tap area stays. */
@@ -3423,7 +3389,6 @@
 /* Show more (Page patterns › How a list loads more, rule B): the count over the button, centred 16px under the box. */
 .app-ui .more-row { text-align: center; margin-top: 16px; }
 .app-ui .more-row > p { margin: 0 0 8px; }
-.app-ui .more-end { text-align: center; margin: 16px 0 0; }
 
 /* ---------- The phone calendar (Kingsley, 2026-12-09: "the main thing people look at is the calendar itself, less its controls") ----------
    One 44px row of controls, Day's week strip, grids edge to edge, smaller type in the grids (Apple Calendar's sizes), 48px hours. */
@@ -3623,5 +3588,167 @@
 .app-ui .ms-off .i { flex: none; margin-top: 2px; color: var(--danger-fg); }
 
 /* Assign positions: who holds a position now, when someone else changed it meanwhile (DESIGN.md › Assign positions) */
-.app-ui .pm-heldnow { display: flex; gap: 4px; align-items: flex-start; margin-top: 8px; color: var(--attention-fg); }
-.app-ui .pm-heldnow .i { flex: none; margin-top: calc((var(--lh-small) - 12px) / 2); }
+/* Menu items sit 4px apart in every menu, so the current item's background and the hovered one's never touch. */
+.app-ui .sb-group .nav-item + .nav-item, .app-ui .sb-foot .nav-item + .nav-item, .app-ui .drawer .nav-item + .nav-item, .app-ui .sbm-item + .sbm-item, .app-ui .more-list .menu-item + .menu-item { margin-top: 4px; }
+.app-ui .rail-item.rail-foot { margin-top: auto; } /* Help sits at the foot of the system admin's rail */
+
+/* A menu item with pages under it: the name and the arrow are separate targets; its pages sit 24px in, under the name. */
+.app-ui .nav-tree { position: relative; }
+.app-ui .nav-tree .nav-item { padding-right: 40px; }
+.app-ui .nav-tog { position: absolute; right: 0; top: 0; width: 32px; height: 100%; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--fg-muted); cursor: pointer; }
+.app-ui .nav-tog:hover { background: var(--control-hover); color: var(--fg-default); }
+.app-ui .nav-tog:focus-visible { outline: 2px solid var(--accent-emphasis, #0969da); outline-offset: -2px; }
+.app-ui .drawer .nav-tog { width: 44px; }
+.app-ui .drawer .nav-tree .nav-item { padding-right: 52px; }
+.app-ui .nav-kids { padding-left: 24px; margin-top: 4px; }
+.app-ui .nav-kids .nav-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-ui .nav-kids .nav-item .i { flex: none; }
+.app-ui .sb-group .nav-tree + .nav-item, .app-ui .nav-kids + .nav-item, .app-ui .nav-item + .nav-tree { margin-top: 4px; }
+
+/* The grid (Components › Table › Grid; Kingsley, 2026-12-29): Membership's table reads and edits like a spreadsheet */
+.app-ui .ot-hold { position: relative; }
+.app-ui .ot-grid { --gr: 44px; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+.app-ui.sz-desktop .ot-grid { --gr: 36px; }
+.app-ui .ot-grid :is(th, td) { height: var(--gr); padding: 0 12px; border: 0; border-right: 1px solid var(--border-muted); border-bottom: 1px solid var(--border-muted); background: var(--canvas); overflow: hidden; white-space: nowrap; vertical-align: middle; }
+.app-ui .ot-grid th { background: var(--canvas-subtle); position: relative; z-index: auto; overflow: visible; }
+.app-ui .ot-grid thead th.sticky-col { z-index: 6; } /* its edge lies over the next header */
+.app-ui .ot-grid tbody tr:last-child td { border-bottom: 0; }
+.app-ui .ot-grid .ot-fillc { padding: 0; border-right: 0; }
+.app-ui .ot-grid .cbcol { width: auto; padding: 0; text-align: center; }
+.app-ui .ot-grid .cbcol .cb { vertical-align: middle; }
+.app-ui .ot-grid .ot-num { color: var(--fg-muted); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
+.app-ui .ot-grid .sticky-col { position: sticky; left: 0; z-index: 3; }
+.app-ui .ot-grid th .sort { max-width: 100%; }
+.app-ui .ot-grid .who { min-width: 0; }
+.app-ui .ot-grid .mb-nm { flex: 1; min-width: 0; }
+.app-ui.sz-phone .ot-grid .sticky-col { padding-right: 4px; }
+.app-ui .ot-grid .ot-more { position: sticky; right: 0; z-index: 3; padding: 0; text-align: center; border-right: 0; border-left: 1px solid var(--border-default); }
+.app-ui .ot-grid thead .ot-more { z-index: 5; }
+.app-ui .ot-grid .ot-more .btn { margin: 0; vertical-align: middle; }
+.app-ui .ot-hold .fade-edge { display: none; }
+.app-ui .ot-over .fade-edge { display: block; top: auto; height: calc(100% - var(--box-head, 48px)); right: 45px; }
+.app-ui.sz-phone .ot-over .fade-edge { right: 0; }
+.app-ui .ot-c { position: relative; cursor: default; }
+.app-ui .ot-grid .ot-pick, .app-ui .ot-grid .ot-hasend { padding-right: 32px; }
+.app-ui .ot-cv { display: flex; align-items: center; gap: 6px; min-width: 0; font-variant-numeric: tabular-nums; }
+.app-ui .ot-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-ui .ot-plus { flex: none; padding: 0 6px; border: 1px solid var(--border-default); border-radius: 9px; font-size: 12px; line-height: 16px; color: var(--fg-muted); }
+.app-ui .ot-end { position: absolute; right: 8px; top: 0; bottom: 0; width: 16px; display: grid; place-items: center; color: var(--fg-muted); pointer-events: none; }
+.app-ui .ot-grid .ot-ro, .app-ui .ot-editing .cbcol { background: var(--canvas-subtle); }
+.app-ui .ot-rw { cursor: cell; } .app-ui .ot-rw.ot-pick { cursor: pointer; }
+.app-ui .ot-grid .ot-rw:hover { background: var(--control-hover); }
+.app-ui .ot-grid .ot-chg, .app-ui .ot-grid .ot-chg:hover { background: var(--attention-muted); }
+.app-ui .ot-c.ot-chg::before { content: ""; position: absolute; left: 0; top: 0; border: 4px solid; border-color: var(--attention-fg) transparent transparent var(--attention-fg); }
+.app-ui .ot-bad { box-shadow: inset 0 0 0 1px var(--danger-fg); } .app-ui .ot-bad .ot-end { color: var(--danger-fg); }
+.app-ui .ot-on { outline: 2px solid var(--accent-emphasis); outline-offset: -2px; }
+/* A header's edge: a short bar while the pointer is over the header row (always on tablets), the whole height in hand */
+.app-ui .ot-edge { position: absolute; top: 0; bottom: 0; right: -6px; width: 11px; z-index: 4; cursor: col-resize; touch-action: none; }
+.app-ui.sz-tablet .ot-edge { right: -22px; width: 44px; }
+.app-ui .ot-edge::after { content: ""; position: absolute; left: 50%; top: 50%; width: 2px; height: 16px; transform: translate(-50%, -50%); background: var(--border-field); opacity: 0; }
+.app-ui .ot-grid thead:is(:hover, :focus-within) .ot-edge::after, .app-ui.sz-tablet .ot-edge::after { opacity: 1; }
+.app-ui .ot-grid th .ot-edge:is(:hover, .is-on)::after, .app-ui .ot-grid th:has(.sort:focus-visible) .ot-edge::after { height: 100%; background: var(--accent-emphasis); opacity: 1; }
+/* What floats over the grid: a value in full, its note, its editor */
+.app-ui .ot-float { position: absolute; z-index: 20; }
+.app-ui .ot-float.popover { right: auto; margin: 0; }
+.app-ui :is(.ot-full, .ot-type) { pointer-events: none; }
+.app-ui .ot-all { display: flex; flex-direction: column; justify-content: center; width: max-content; padding: 7px 12px; background: var(--canvas); outline: 2px solid var(--accent-emphasis); outline-offset: -2px; box-shadow: var(--overlay-shadow); overflow-wrap: anywhere; }
+.app-ui .ot-full.ot-chg .ot-all { background: var(--attention-muted); }
+.app-ui .ot-in { pointer-events: auto; display: block; padding: 0 12px; border: 0; border-radius: 0; outline: 2px solid var(--accent-emphasis); outline-offset: -2px; background: var(--canvas); color: var(--fg-default); font: inherit; font-variant-numeric: tabular-nums; box-shadow: var(--overlay-shadow); }
+.app-ui .ot-note { display: flex; gap: 8px; width: max-content; max-width: 320px; margin-top: 4px; padding: 7px 12px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--popover); box-shadow: var(--overlay-shadow); font-size: var(--fs-small); line-height: var(--lh-small); }
+.app-ui .ot-note .i { flex: none; margin-top: 1px; color: var(--fg-muted); }
+.app-ui .ot-note.bad { border-color: var(--danger-fg); } .app-ui .ot-note.bad .i { color: var(--danger-fg); }
+.app-ui .ot-glist { max-height: 360px; overflow-y: auto; }
+.app-ui .ot-glist.many { display: flex; flex-direction: column; overflow: hidden; }
+.app-ui .ot-gscroll { overflow-y: auto; margin-top: 8px; }
+.app-ui .ot-find { flex: none; }
+.app-ui .ot-gi { display: flex; align-items: center; gap: 8px; } .app-ui .ot-gt { flex: 1; min-width: 0; }
+.app-ui .ot-gi.sub { padding-left: 32px; font-size: var(--fs-small); }
+.app-ui .ot-gfoot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border-muted); }
+.app-ui .ot-sv { padding: 12px 0; border-bottom: 1px solid var(--border-muted); overflow-wrap: anywhere; }
+/* Groups and positions (js/groups.js): the list, the details beside it, and the dialogs */
+.app-ui .gp button,.app-ui .op-ov button{font-family:inherit}
+.app-ui .op-cols{display:grid;grid-template-columns:minmax(0,3fr) minmax(416px,2fr);gap:24px;align-items:start}
+.app-ui .op-pane{position:sticky;top:12px;max-height:calc(var(--vh, 3000px) - 28px);overflow-y:auto;padding:2px 4px 16px 2px;scrollbar-width:thin}
+.app-ui .op-pane.ph-pane{position:static;max-height:none;padding:0 0 24px;overflow:visible}
+.app-ui .op-pane .box{overflow:visible;margin-top:16px}
+.app-ui.sz-desktop .op-pane .op-add{max-width:640px}
+.app-ui .op-pane .box-h{border-radius:5px 5px 0 0;min-height:0;padding-top:10px;padding-bottom:10px}
+.app-ui .op-hd .t-page{overflow-wrap:anywhere}.app-ui .op-hd p{margin-top:4px}
+.app-ui .op-g{display:flex;align-items:center;gap:8px;border-top:1px solid var(--border-default);padding-right:16px;position:relative;background:var(--canvas-subtle)}
+.app-ui .op-list .box-h{background:var(--canvas)}
+.app-ui .op-tw{flex:none;width:40px;align-self:stretch;margin-right:-8px;display:grid;place-items:center;background:none;border:0;color:var(--fg-muted);cursor:pointer}
+.app-ui .op-hint{margin-top:8px}
+.app-ui .op-gb{min-height:56px;flex:1;min-width:0;text-align:left;background:none;border:0;padding:8px 0;color:inherit;cursor:pointer;font-size:var(--fs-body);line-height:var(--lh-body)}
+.app-ui .op-gt{display:block;font-weight:600}
+.app-ui .op-ps{list-style:none;margin:0;padding:0}
+.app-ui .op-p{width:100%;display:flex;align-items:center;gap:16px;min-height:40px;padding:6px 16px;text-align:left;background:none;border:0;border-top:1px solid var(--border-muted);color:inherit;cursor:pointer;position:relative;font-size:var(--fs-body);line-height:var(--lh-body)}
+.app-ui .op-list .op-p{padding-left:40px}
+.app-ui .op-pane section.box:not(:has(.box-h))>.op-p:first-child{border-top:0}
+.app-ui .op-pn{flex:1 1 0;min-width:0}.app-ui .op-ph{flex:1 1 0;min-width:0;overflow-wrap:anywhere}.app-ui .op-pane .op-ph{color:var(--fg-muted);font-size:var(--fs-small)}
+.app-ui .op-ph.none{color:var(--attention-fg);display:flex;align-items:center;gap:6px}
+.app-ui .op-p:hover,.app-ui .op-g:hover{background:var(--control-hover)}
+.app-ui .op-p.on,.app-ui .op-g.on{background:var(--accent-muted)}
+.app-ui .op-list .on::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--accent-emphasis)}
+.app-ui .op-p:focus-visible,.app-ui .op-gb:focus-visible,.app-ui .op-tw:focus-visible{outline:2px solid var(--focus-ring);outline-offset:-2px}
+.app-ui .op-no,.app-ui .op-note{padding:10px 16px;color:var(--fg-muted)}.app-ui .op-no{padding-left:40px;border-top:1px solid var(--border-muted)}
+.app-ui .op-more{color:var(--link)}
+.app-ui .op-h,.app-ui .op-ac{align-items:center}
+.app-ui .op-add{position:relative;padding:12px 16px;border-top:1px solid var(--border-muted)}
+.app-ui .box-h+.op-add{border-top:0}
+.app-ui .op-sug{position:absolute;z-index:20;left:16px;right:16px;top:calc(12px + var(--op-h,32px) + 4px);background:var(--canvas);border:1px solid var(--border-default);border-radius:6px;box-shadow:var(--overlay-shadow);overflow:hidden}
+.app-ui .op-sug[hidden]{display:none}
+.app-ui .op-o{display:flex;align-items:center;gap:12px;padding:6px 12px;cursor:pointer}.app-ui .op-o.on,.app-ui .op-o:hover{background:var(--control-hover)}
+.app-ui .op-ft{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.app-ui .op-ft.top{margin-top:12px}
+.app-ui .op-toast{position:absolute;z-index:60}
+.app-ui.sz-phone .op-p{min-height:48px;gap:12px}
+.app-ui.sz-tablet .op-p,.app-ui.sz-tablet .op-past{min-height:44px}
+.app-ui.sz-tablet .op-hist .op-past{min-height:44px;padding:9px 16px}.app-ui.sz-tablet .op-menu button{padding:10px 12px}
+.app-ui .op-toast{left:auto;right:24px;top:auto;bottom:24px;margin:0;width:max-content;max-width:calc(100% - 32px)}
+.app-ui.sz-phone .op-toast{right:16px;bottom:72px}
+.app-ui.sz-phone .gp .ph.ph-line{margin-bottom:0}.app-ui.sz-phone .gp .ph-wrap + .banner{margin-top:0}
+.app-ui.sz-phone .op-list .op-p:not(.op-more){flex-direction:column;align-items:flex-start;justify-content:center;gap:0;min-height:56px}
+.app-ui.sz-phone .op-list .op-pn,.app-ui.sz-phone .op-list .op-ph{flex:none}.app-ui.sz-phone .op-list .op-ph:not(.none){color:var(--fg-muted)}
+.app-ui.sz-phone .op-list .op-ld{display:none}
+.app-ui:not(.sz-desktop){--op-h:40px}
+.app-ui .op-term+.op-term,.app-ui .op-past,.app-ui .op-pl{border-top:1px solid var(--border-default)}
+.app-ui .op-th{display:flex;align-items:center;gap:8px;padding:10px 16px 0}.app-ui .op-th h4{margin:0;font-size:var(--fs-body);line-height:var(--lh-body);font-weight:600}
+.app-ui .op-th .aside{margin-left:auto;font-size:var(--fs-small);line-height:var(--lh-small);color:var(--fg-muted)}
+.app-ui .op-term .op-h{border-top:0;padding-top:8px;padding-bottom:4px}.app-ui .op-term .op-add{border-top:0;padding-top:8px}.app-ui .op-term .op-sug{top:calc(8px + var(--op-h,32px) + 4px)}
+.app-ui .op-past{width:100%;display:flex;align-items:baseline;gap:12px;min-height:40px;padding:9px 16px;text-align:left;background:none;border-width:1px 0 0;color:inherit;cursor:pointer;font-size:var(--fs-body);line-height:var(--lh-body)}
+.app-ui .op-past:hover{background:var(--control-hover)}.app-ui .op-past:focus-visible{outline:2px solid var(--focus-ring);outline-offset:-2px}
+.app-ui .op-pt{flex:none;width:92px;color:var(--fg-muted)}.app-ui .op-pp{flex:1;min-width:0}.app-ui .op-past .i{color:var(--fg-muted);align-self:center;flex:none}
+.app-ui .op-open{background:var(--canvas-subtle);border-top:1px solid var(--border-default)}
+.app-ui .op-pf{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 16px 12px}
+.app-ui .op-pl{position:relative;padding:10px 16px}.app-ui .op-pl a{display:inline-flex;align-items:center;gap:6px}
+.app-ui .op-menu{position:absolute;z-index:20;left:16px;top:calc(100% - 4px);min-width:200px;padding:4px 0;background:var(--canvas);border:1px solid var(--border-default);border-radius:6px;box-shadow:var(--overlay-shadow)}
+.app-ui .op-menu button{display:block;width:100%;padding:7px 12px;text-align:left;background:none;border:0;color:inherit;cursor:pointer;font-size:var(--fs-body);line-height:var(--lh-body)}
+.app-ui .op-menu button:hover,.app-ui .op-menu button:focus-visible{background:var(--control-hover)}.app-ui .op-menu .sep,.app-ui .op-o.sep{border-top:1px solid var(--border-default)}
+.app-ui.sz-phone .op-past{min-height:48px;padding-top:13px}.app-ui.sz-phone .op-menu button{padding:12px}
+.app-ui.t-dark .op-dlg input{color-scheme:dark}
+.app-ui .op-hist{border-top:1px solid var(--border-default);padding:4px 0}
+.app-ui .op-hist .op-past{min-height:0;padding:5px 16px;border:0}.app-ui .op-hist .op-past .i{opacity:0}.app-ui .op-past:hover .i,.app-ui .op-past:focus-visible .i{opacity:1}
+.app-ui .op-was,.app-ui .op-gap{padding:6px 16px}.app-ui .op-was{margin-top:4px;padding-top:9px;border-top:1px dashed var(--border-default)}
+.app-ui .op-hist .op-open{margin:4px 0;border-bottom:1px solid var(--border-default)}.app-ui .op-w{padding:0 16px}
+.app-ui .op-menu{max-height:248px;overflow-y:auto}
+.app-ui.sz-phone .op-hist .op-past{min-height:44px;padding:11px 16px}@media(hover:none){.app-ui .op-hist .op-past .i{opacity:.7}}
+.app-ui.sz-desktop .op-toast{right:auto;left:304px}
+.app-ui .op-menu{padding-bottom:0}.app-ui .op-menu .sep{position:sticky;bottom:0;background:var(--canvas)}
+.app-ui.sz-phone .op-hist .op-past .i{opacity:.7}
+.app-ui .op-tl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.app-ui .op-was b{font-weight:600;color:var(--fg-default)}.app-ui .op-w b{font-weight:600;color:var(--fg-default)}
+.app-ui .op-w{margin:0;padding:8px 16px 0}.app-ui .op-gapb{height:12px}.app-ui .op-past.ro{cursor:default}
+.app-ui .op-hist.first{border-top:0}.app-ui .op-hist>.op-was:first-child{border-top:0;margin-top:0;padding-top:6px}
+.app-ui .op-pf{justify-content:flex-end}
+.app-ui .op-list .op-dis{justify-content:flex-start;gap:8px;padding-left:36px;color:var(--fg-muted);font-size:var(--fs-small)}.app-ui.sz-phone .op-list .op-p.op-dis{flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;min-height:48px}
+.app-ui .op-p.off .op-pn{color:var(--fg-muted)}.app-ui .op-list .op-p.off{padding-left:60px}.app-ui .op-p.off .op-ph{font-size:var(--fs-small)}
+.app-ui .op-gone .op-dis{padding-left:12px}.app-ui .op-list .op-gone .op-p{border-top-color:var(--border-default)}
+.app-ui .op-ph.none{display:inline;color:var(--attention-fg)}
+.app-ui .op-ic{flex:none;width:32px;display:grid;place-items:center;color:var(--fg-muted)}
+.app-ui .op-ck{display:flex;gap:8px;align-items:flex-start;cursor:pointer}.app-ui .op-ck input{margin:3px 0 0;width:16px;height:16px;accent-color:var(--accent-emphasis)}.app-ui .op-ck .t-small{display:block}
+.app-ui .op-ov .field+.field{margin-top:16px}.app-ui .op-ov .field+.box,.app-ui .op-ov p+.box,.app-ui .op-ov .box+.field,.app-ui .op-ov p+.field{margin-top:16px}.app-ui .op-ov p{margin:0}.app-ui .op-fh{margin-top:4px}
+.app-ui .op-ov .field .f-label{display:block;margin-bottom:6px}
+.app-ui .op-ov select{flex:1;min-width:0;background:var(--canvas);color:inherit;border:0;font:inherit;outline:0}.app-ui.t-dark .op-ov input{color-scheme:dark}
+.app-ui .op-red{color:var(--danger-fg)}.app-ui .op-toast.bad .i{color:var(--danger-fg)}
+.app-ui .op-pl .btn{margin:0}
+.app-ui .op-list .box-h .aside{display:flex;gap:4px}
+.app-ui.sz-desktop .op-list .op-p.off .op-ph{margin-left:-10px}

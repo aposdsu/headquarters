@@ -79,16 +79,13 @@ export default async function CheckInPage({
         first.data.state === "open"
           ? `Check-in closes at ${first.data.closes}`
           : first.data.state === "closed"
-            ? // Placeholder copy, not yet worded by the designer.
-              `Check-in closed at ${first.data.closes}`
-            : // Placeholder copy, not yet worded by the designer.
-              `Check-in opens at ${first.data.opens}`
+            ? `Check-in closed at ${first.data.closes}`
+            : `Check-in opens at ${first.data.opens}`
       }
     >
       <noscript>
         <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
-          The check-in screen needs JavaScript. Turn it on in your browser to
-          show the code and check people in.
+          This page needs JavaScript. Turn it on in your browser.
         </p>
       </noscript>
       {noTypedCode && (

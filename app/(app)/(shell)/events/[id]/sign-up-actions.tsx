@@ -18,6 +18,7 @@ import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { StatusLabel } from "@/components/ui/status-label";
+import type { ClosedOutcome } from "@/server/closing";
 import { TYPE } from "@/components/ui/type";
 import { TypedCodeForm } from "@/components/typed-code-form";
 import { ordinal } from "@/lib/leaderboard";
@@ -54,7 +55,13 @@ export type SignUpState =
    * Closed, or closed and waiting for a second approval, with a small line:
    * who closed it, or what waiting means for a member on the list.
    */
-  | { window: "closed"; waiting: boolean; under: string | null };
+  | {
+      window: "closed";
+      waiting: boolean;
+      under: string | null;
+      /** What closing decided for a member who was on the list. */
+      outcome: ClosedOutcome | null;
+    };
 
 /**
  * The waiting list, while it's open: where the member stands on it, and
@@ -203,10 +210,8 @@ export function SignUpActions({
       () => cancelSignUp({ id }),
       () => {
         setJustDid(false);
-        // Placeholder copy, not yet worded by the designer.
         toast.success("Sign-up cancelled.");
       },
-      // Placeholder copy, not yet worded by the designer.
       "Couldn't cancel your sign-up. Check your connection and try again.",
     );
 
@@ -215,7 +220,6 @@ export function SignUpActions({
       "leave",
       () => leaveWaitingList({ eventId: id }),
       () => {},
-      // Placeholder copy, not yet worded by the designer.
       "Couldn't take you off the waiting list. Check your connection and try again.",
     );
   const doAccept = () =>
@@ -226,15 +230,13 @@ export function SignUpActions({
         setJustDid(true);
         toast.success("You're signed up.");
       },
-      // Placeholder copy, not yet worded by the designer.
-      "Couldn't take the spot. Check your connection and try again.",
+      "Couldn't accept the spot. Check your connection and try again.",
     );
   const doDecline = () =>
     run(
       "decline",
       () => declineHeldSpot({ eventId: id }),
       () => toast.success("Declined. The spot went to the next person."),
-      // Placeholder copy, not yet worded by the designer.
       "Couldn't decline the spot. Check your connection and try again.",
     );
 
@@ -286,6 +288,22 @@ export function SignUpActions({
         </Link>
       );
     }
+  } else if (state.window === "closed" && state.outcome) {
+    const { label, line } = state.outcome;
+    status = (
+      <div className="flex min-w-0 flex-1 flex-col items-start gap-1 md:flex-row md:items-center md:gap-2 lg:flex-col lg:items-start lg:gap-1">
+        <StatusLabel
+          variant={label === null || label === "Attended" ? "done" : "default"}
+        >
+          {label ?? "Closed"}
+        </StatusLabel>
+        {line && (
+          <span className={cn("min-w-0 text-fg-muted", TYPE.small)}>
+            {line}
+          </span>
+        )}
+      </div>
+    );
   } else if (state.window === "closed") {
     status = (
       <div className="flex min-w-0 flex-1 items-center gap-2 lg:flex-col lg:items-start lg:gap-1">
@@ -450,7 +468,6 @@ export function SignUpActions({
       </Button>
     );
   } else if (state.full) {
-    // Placeholder copy, not yet worded by the designer.
     status = (
       <Status icon={<Users aria-hidden className="text-fg-muted" />}>
         This event is full
@@ -541,8 +558,6 @@ export function SignUpActions({
     <>
       <Dialog open={confirmCancel} onOpenChange={setConfirmCancel}>
         <DialogContent
-          // Placeholder copy, not yet worded by the designer, except the
-          // sentence about riders.
           title="Cancel your sign-up?"
           description={
             riders === 1
@@ -661,7 +676,7 @@ function CheckInWays({
 }) {
   const { scan, typed, photo } = ways;
   if (!scan && !typed && !photo) {
-    return <p>The organiser checks people in by hand at this event.</p>;
+    return <p>The organiser checks people in.</p>;
   }
   return (
     <div className="flex flex-col gap-4 [&>*:not(:first-child)]:border-t [&>*:not(:first-child)]:border-border-default [&>*:not(:first-child)]:pt-4">
@@ -815,7 +830,7 @@ function NoteDialog({
             )}
           </Field>
           <RadioGroup
-            label="Who sees it"
+            label="Visibility"
             value={forEveryone ? "everyone" : "organisers"}
             onChange={(v) => setForEveryone(v === "everyone")}
             options={[

@@ -10,7 +10,6 @@ import type { ActionResult, Actor } from "@/server/actions/define.ts";
 import {
   addHolders,
   deleteGroup,
-  deletePosition,
   removeHolder,
   setPositionHolders,
 } from "@/server/actions/groups.ts";
@@ -32,6 +31,7 @@ import {
   setMemberPositions,
   setMemberStatus,
 } from "@/server/actions/officer-table.ts";
+import { disablePosition } from "@/server/actions/position-changes.ts";
 import { grantRole } from "@/server/actions/roles.ts";
 import { changeTermDates } from "@/server/actions/terms.ts";
 import {
@@ -325,9 +325,13 @@ const ways: [string, unknown, (a: Actor) => Promise<ActionResult<unknown>>][] =
         }),
     ],
     [
-      "deleting a position",
+      "disabling a position",
       refused(HEAD),
-      (a) => deletePosition(t.db, a, { positionId: w.head }),
+      (a) =>
+        disablePosition(t.db, a, {
+          positionId: w.head,
+          holderIds: [w.holder],
+        }),
     ],
     [
       "deleting its group",
@@ -445,8 +449,13 @@ it("counts a position in an ended term by what it gave then", async () => {
   // It gives nothing this term, and gave it in that one.
   expect(await add(w.spring)).toMatchObject({ ok: true });
   expect(await add(past!.id, w.officer, w.chair)).toMatchObject({ ok: true });
-  expect(await add(past!.id)).toEqual(refused(HEAD));
-  expect(await add(past!.id, w.admin)).toMatchObject({ ok: true });
+  // Added once it's over, they're only on its record, which gives nothing.
+  expect(await add(past!.id)).toMatchObject({ ok: true });
+  // Held while it ran, it counts, and would again if its dates changed.
+  await t.db
+    .update(positionHolders)
+    .set({ recordOnly: false })
+    .where(eq(positionHolders.termId, past!.id));
   expect(
     await removeHolder(t.db, w.officer, {
       positionId: w.head,

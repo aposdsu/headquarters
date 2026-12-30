@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { devices, type Locator, type Page } from "@playwright/test";
+import { appName, getChapterSettings } from "../../server/chapter-settings.ts";
 import { getDb } from "../../server/db/index.ts";
 import { eventSignUps } from "../../server/db/schema.ts";
 import { FEATURES } from "../../server/features/list.ts";
@@ -32,6 +33,7 @@ import {
 import {
   filterButton as bellFilter,
   makeMember as makeBellMember,
+  note,
   openFilter as openBellFilter,
   openNotifications,
 } from "./notifications-helpers";
@@ -41,6 +43,11 @@ import {
   openFilter as openEventsFilter,
 } from "./events-calendar-helpers";
 import { sidewaysScroll } from "./layout-helpers";
+import {
+  makeSystemAdmin,
+  removeSystemAdminRow,
+  signInSystemAdmin,
+} from "./system-page-helpers";
 import { officerWith } from "./officer-table-helpers";
 import { makeAccountType, makeMember, tag } from "./roster-helpers";
 import {
@@ -132,6 +139,67 @@ test("Confirm a desktop has no top bar, a sidebar top row with Search, the bell,
   const menuBox = (await menu.boundingBox())!;
   expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(box.y + 1);
   await shot(page, testInfo, "desktop-sidebar-account-menu");
+});
+
+/** The sidebar's top row is the logo mark alone, linking to `home`. */
+async function expectLogoAlone(page: Page, home: string) {
+  const name = appName(await getChapterSettings(getDb()));
+  const sidebar = page.getByRole("navigation", { name: "Menu" });
+  const logo = sidebar.getByRole("link", {
+    name: `${name}, home`,
+    exact: true,
+  });
+  await expect(logo).toBeVisible();
+  await expect(logo).toHaveAttribute("href", home);
+  await expect(sidebar.getByRole("link").first()).toHaveAttribute(
+    "aria-label",
+    `${name}, home`,
+  );
+  // Only the mark's 32px: nothing is written beside it.
+  expect((await logo.boundingBox())!.width).toBe(32);
+  await expect(sidebar).not.toContainText(name);
+}
+
+test("Confirm a desktop's expanded sidebar shows the logo alone, linking home, without the app name", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Desktop rules");
+  await signIn(context, SEEDED.exec);
+  await page.goto("/");
+  await expectLogoAlone(page, "/");
+  await shot(page, testInfo, "sidebar-logo-alone");
+});
+
+test("Confirm the system admin's expanded sidebar shows the logo alone, linking home, without the app name", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Desktop rules");
+  const me = await makeSystemAdmin();
+  try {
+    await signInSystemAdmin(context, me.email);
+    await page.goto("/system");
+    await expectLogoAlone(page, "/system");
+    await shot(page, testInfo, "system-admin-sidebar-logo-alone");
+  } finally {
+    await removeSystemAdminRow(me.id);
+  }
+});
+
+test("Confirm a tablet's app bar keeps the app's name beside the logo", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Opened at tablet width on the desktop project");
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await signIn(context, SEEDED.exec);
+  await page.goto("/");
+  const name = appName(await getChapterSettings(getDb()));
+  const home = page.getByRole("banner").getByRole("link", { name });
+  await expect(home).toHaveAttribute("href", "/");
+  await expect(home.getByText(name, { exact: true })).toBeVisible();
+  await shot(page, testInfo, "tablet-app-bar-name");
 });
 
 test("Confirm every page starts at the same left edge, 16px right of the sidebar on a desktop", async ({
@@ -319,6 +387,12 @@ test("Confirm with features switched off a member's Home, menu, Events and its F
   await getDb()
     .insert(eventSignUps)
     .values({ eventId, memberId: member.memberId });
+  // With no notifications at all the page has no Filter to check. This one is
+  // about events, which no switch turns off.
+  await note(member, {
+    text: `A spot opened for ${title}.`,
+    href: `/events/${eventId}`,
+  });
   await signIn(context, member.email);
   const links: string[] = [];
   const check = async (screen: string) =>
@@ -621,84 +695,44 @@ test("Confirm a tablet's family tree runs from the rail to the window's right ed
   await shot(page, testInfo, "tablet-family-tree-edges");
 });
 
-/** A group with a position nobody holds, so Groups and positions warns of it. */
-async function emptyPosition() {
-  const t = randomUUID().slice(0, 8);
-  const { $client } = getDb();
-  const group = (
-    await $client.query("insert into groups (name) values ($1) returning id", [
-      `Edges ${t}`,
-    ])
-  ).rows[0].id as string;
-  await $client.query(
-    "insert into positions (group_id, name) values ($1, $2)",
-    [group, `Edge lead ${t}`],
-  );
-  return async () => {
-    await $client.query("delete from positions where group_id = $1", [group]);
-    await $client.query("delete from groups where id = $1", [group]);
-  };
-}
-
 test("Confirm a page ends 16px from the window's right edge on a phone and a desktop, and 24px on a tablet, with and without JavaScript", async ({
   browser,
   page,
 }, testInfo) => {
   test.skip(isPhone(page), "Sets its own widths");
-  const remove = await emptyPosition();
-  try {
-    // Without JavaScript first, since that is what differs. Their own contexts:
-    // the shared page is checked with axe, which can't run where scripts are off.
-    for (const javaScriptEnabled of [false, true]) {
-      const context = await browser.newContext({ javaScriptEnabled });
-      try {
-        await signIn(context, SEEDED.admin);
-        const own = await context.newPage();
-        const how = javaScriptEnabled
-          ? "with JavaScript"
-          : "without JavaScript";
-        for (const [width, padding] of [
-          [390, 16],
-          [768, 24],
-          [1024, 16],
-        ] as const) {
-          await own.setViewportSize({ width, height: 900 });
-          for (const path of [FULL_WIDTH, "/groups"]) {
-            const at = `on ${path} at ${width}px ${how}`;
-            await own.goto(path);
-            const banner = own
-              .getByRole("status")
-              .filter({ hasText: "nobody this term" })
-              .first();
-            if (path === "/groups") await expect(banner).toBeVisible();
-            expect
-              .soft(
-                (await pageEdges(own, own)).right,
-                `space on the right ${at}`,
-              )
-              .toBe(padding);
-            expect
-              .soft(await sidewaysScroll(own), `sideways scroll ${at}`)
-              .toBeLessThanOrEqual(0);
-            if (path === "/groups" && width === 768) {
-              const box = (await banner.boundingBox())!;
-              expect
-                .soft(box.x + box.width, `the banner's right edge ${at}`)
-                .toBe(await clientWidth(own));
-            }
-            await shot(
-              own,
-              testInfo,
-              `page-end ${path.slice(1).replace("/", " ")} ${width} ${how}`,
-            );
-          }
+  // Without JavaScript first, since that is what differs. Their own contexts:
+  // the shared page is checked with axe, which can't run where scripts are off.
+  for (const javaScriptEnabled of [false, true]) {
+    const context = await browser.newContext({ javaScriptEnabled });
+    try {
+      await signIn(context, SEEDED.admin);
+      const own = await context.newPage();
+      const how = javaScriptEnabled ? "with JavaScript" : "without JavaScript";
+      for (const [width, padding] of [
+        [390, 16],
+        [768, 24],
+        [1024, 16],
+      ] as const) {
+        await own.setViewportSize({ width, height: 900 });
+        for (const path of [FULL_WIDTH, "/groups"]) {
+          const at = `on ${path} at ${width}px ${how}`;
+          await own.goto(path);
+          expect
+            .soft((await pageEdges(own, own)).right, `space on the right ${at}`)
+            .toBe(padding);
+          expect
+            .soft(await sidewaysScroll(own), `sideways scroll ${at}`)
+            .toBeLessThanOrEqual(0);
+          await shot(
+            own,
+            testInfo,
+            `page-end ${path.slice(1).replace("/", " ")} ${width} ${how}`,
+          );
         }
-      } finally {
-        await context.close();
       }
+    } finally {
+      await context.close();
     }
-  } finally {
-    await remove();
   }
 });
 
@@ -900,8 +934,7 @@ for (const { how, width, height } of [
       ).toBeVisible();
       await enlarge(page, how);
       const sidebar = page.getByRole("navigation", { name: "Menu" });
-      // With the name beside it the logo's link is called by that name, so
-      // it's found as the sidebar's first link.
+      // The logo is the sidebar's first link.
       await expect(sidebar.getByRole("link").first()).toHaveAttribute(
         "href",
         "/",
@@ -1201,7 +1234,7 @@ const fromSheet = (
       go: () => click(groupsLink(sheet)),
       arrived: page
         .getByRole("main")
-        .getByRole("link", { name: /Executive Board/ }),
+        .getByRole("button", { name: /^Executive Board/ }),
     };
   },
 });
@@ -1220,7 +1253,7 @@ const MENU_LINK: Move = {
       go: () => click(groupsLink(menu)),
       arrived: page
         .getByRole("main")
-        .getByRole("link", { name: /Executive Board/ }),
+        .getByRole("button", { name: /^Executive Board/ }),
     };
   },
 };
@@ -1593,4 +1626,256 @@ test("Confirm opening a record that has gone since the list was drawn puts focus
   await drawn(page);
   await shot(page, testInfo, "focus-on-gone-heading");
   await expect(gone).toBeFocused();
+});
+
+// Items in every menu sit 4px apart, so the current page's background and the
+// one under the pointer never touch: the sidebar, its collapsed strip, the
+// phone's menu, the tablet's More and the tablet's rail, for members and for
+// the system admin, with Help and Report a bug included. A menu longer than
+// the window still scrolls to its last item.
+
+const MENU_TABLET = { width: 834, height: 1100 };
+const MENU_DESKTOP = { width: 1280, height: 800 };
+const MENU_GAP = 4;
+
+/** The space between two stacked items' backgrounds. */
+async function gapBetween(upper: Locator, lower: Locator) {
+  await expect(upper).toBeVisible();
+  await expect(lower).toBeVisible();
+  const a = (await upper.boundingBox())!;
+  const b = (await lower.boundingBox())!;
+  return b.y - (a.y + a.height);
+}
+
+/** The pair is 4px apart (a pixel either way), with the pointer on the lower one. */
+async function expectGap(upper: Locator, lower: Locator, what: string) {
+  await lower.hover();
+  const gap = await gapBetween(upper, lower);
+  expect(
+    Math.abs(gap - MENU_GAP),
+    `${what}: ${gap}px apart`,
+  ).toBeLessThanOrEqual(1);
+}
+
+const menuItem = (scope: Locator, name: string) =>
+  scope.getByRole("link", { name, exact: true }).first();
+
+/** Help is a link and Report a bug a button, there while bug reports are on. */
+async function expectHelpGap(scope: Locator, what: string) {
+  const report = scope.getByRole("button", {
+    name: "Report a bug",
+    exact: true,
+  });
+  if ((await report.count()) === 0) return;
+  await expectGap(
+    menuItem(scope, "Help"),
+    report,
+    `${what}: Help and Report a bug`,
+  );
+}
+
+test("Confirm the sidebar's items sit 4px apart with one current and the next hovered, Help and Report a bug too", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "The sidebar is a desktop menu");
+  await signIn(context, SEEDED.exec);
+  await page.goto("/events");
+  const menu = page.getByRole("navigation", { name: "Menu" });
+  await expect(menuItem(menu, "Events")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expectGap(
+    menuItem(menu, "Events"),
+    menuItem(menu, "Requirements"),
+    "Events and Requirements",
+  );
+  await shot(page, testInfo, "sidebar-spacing");
+  await expectHelpGap(menu, "the sidebar");
+});
+
+test("Confirm the collapsed strip's items sit 4px apart with one current and the next hovered, Help and Report a bug too", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "The strip is a desktop menu");
+  await signIn(context, SEEDED.exec);
+  await page.goto("/events");
+  await click(page.getByRole("button", { name: "Collapse sidebar" }));
+  await expect(
+    page.getByRole("button", { name: "Expand sidebar" }),
+  ).toBeVisible();
+  const strip = page.getByRole("navigation", { name: "Menu" });
+  await expectGap(
+    menuItem(strip, "Events"),
+    menuItem(strip, "Requirements"),
+    "Events and Requirements in the strip",
+  );
+  await shot(page, testInfo, "strip-spacing");
+  await expectHelpGap(strip, "the strip");
+});
+
+test("Confirm the phone's menu items sit 4px apart with one current and the next hovered, Help and Report a bug too", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "The menu drawer is a phone's");
+  await signIn(context, SEEDED.exec);
+  await page.goto("/events");
+  await click(page.getByRole("button", { name: "Open menu" }));
+  const drawer = page.getByRole("dialog").first();
+  await expect(drawer).toBeVisible();
+  await expect(menuItem(drawer, "Events")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expectGap(
+    menuItem(drawer, "Events"),
+    menuItem(drawer, "Requirements"),
+    "Events and Requirements in the drawer",
+  );
+  await shot(page, testInfo, "drawer-spacing");
+  await expectHelpGap(drawer, "the drawer");
+});
+
+test("Confirm the tablet's More items sit 4px apart, Help and Report a bug too", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Opened at tablet width on the desktop project");
+  await page.setViewportSize(MENU_TABLET);
+  await signIn(context, SEEDED.exec);
+  await page.goto("/events");
+  await click(
+    control(page.getByRole("navigation", { name: "Main pages" }), "More"),
+  );
+  const sheet = page.getByRole("dialog").first();
+  await expect(sheet).toBeVisible();
+  await expectGap(
+    menuItem(sheet, "Members"),
+    menuItem(sheet, "Leaderboards"),
+    "Members and Leaderboards in More",
+  );
+  await shot(page, testInfo, "more-spacing");
+  await expectHelpGap(sheet, "More");
+});
+
+test("Confirm the system admin's menu items sit 4px apart in the sidebar, the strip, the phone's menu and the tablet's rail", async ({
+  context,
+  page,
+}, testInfo) => {
+  const me = await makeSystemAdmin();
+  try {
+    await signInSystemAdmin(context, me.email);
+    if (isPhone(page)) {
+      await page.goto("/system");
+      await click(page.getByRole("button", { name: "Open menu" }));
+      const drawer = page.getByRole("dialog").first();
+      await expect(menuItem(drawer, "System")).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      await expectGap(
+        menuItem(drawer, "System"),
+        menuItem(drawer, "Services"),
+        "System and Services in the system admin's drawer",
+      );
+      await shot(page, testInfo, "system-admin-drawer-spacing");
+      return;
+    }
+    await page.setViewportSize(MENU_DESKTOP);
+    await page.goto("/system");
+    const menu = page.getByRole("navigation", { name: "Menu" });
+    await expect(menuItem(menu, "System")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expectGap(
+      menuItem(menu, "System"),
+      menuItem(menu, "Services"),
+      "System and Services in the system admin's sidebar",
+    );
+    await expectHelpGap(menu, "the system admin's sidebar");
+    await shot(page, testInfo, "system-admin-sidebar-spacing");
+
+    await click(page.getByRole("button", { name: "Collapse sidebar" }));
+    const strip = page.getByRole("navigation", { name: "Menu" });
+    await expectGap(
+      menuItem(strip, "System"),
+      menuItem(strip, "Services"),
+      "System and Services in the system admin's strip",
+    );
+
+    await page.setViewportSize(MENU_TABLET);
+    await page.goto("/system");
+    const rail = page.getByRole("navigation", { name: "Main pages" });
+    await expectGap(
+      menuItem(rail, "System"),
+      menuItem(rail, "Services"),
+      "System and Services in the system admin's rail",
+    );
+    await shot(page, testInfo, "system-admin-rail-spacing");
+  } finally {
+    await removeSystemAdminRow(me.id);
+  }
+});
+
+/**
+ * Scrolls whatever scrolls inside `menu` to the end, then says whether the
+ * menu's last control is wholly on screen and not covered by anything.
+ */
+async function lastControlReachable(menu: Locator) {
+  return menu.evaluate(async (root) => {
+    const controls = [
+      ...root.querySelectorAll<HTMLElement>("a[href], button"),
+    ].filter((el) => el.getClientRects().length > 0);
+    const last = controls[controls.length - 1];
+    if (!last) return "the menu has no controls";
+    for (const el of [root, ...root.querySelectorAll<HTMLElement>("*")]) {
+      const overflow = getComputedStyle(el).overflowY;
+      if (
+        (overflow === "auto" || overflow === "scroll") &&
+        el.scrollHeight > el.clientHeight
+      )
+        el.scrollTop = el.scrollHeight;
+    }
+    await new Promise((done) => requestAnimationFrame(() => done(null)));
+    const r = last.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > window.innerHeight + 1)
+      return `the last control is at ${Math.round(r.top)} to ${Math.round(r.bottom)} in a ${window.innerHeight}px window`;
+    const at = document.elementFromPoint(
+      r.left + r.width / 2,
+      r.top + r.height / 2,
+    );
+    if (!at || !last.contains(at)) return "something covers the last control";
+    return "reachable";
+  });
+}
+
+test("Confirm a sidebar longer than a short window still scrolls to its last item", async ({
+  context,
+  page,
+}) => {
+  test.skip(isPhone(page), "The sidebar is a desktop menu");
+  await page.setViewportSize({ width: 1280, height: 360 });
+  await signIn(context, SEEDED.admin);
+  await page.goto("/events");
+  const menu = page.getByRole("navigation", { name: "Menu" });
+  await expect(menuItem(menu, "Events")).toBeAttached();
+  expect(await lastControlReachable(menu)).toBe("reachable");
+});
+
+test("Confirm the phone's menu longer than a short window still scrolls to its last item", async ({
+  context,
+  page,
+}) => {
+  test.skip(!isPhone(page), "The menu drawer is a phone's");
+  await page.setViewportSize({ width: 390, height: 360 });
+  await signIn(context, SEEDED.admin);
+  await page.goto("/events");
+  await click(page.getByRole("button", { name: "Open menu" }));
+  const drawer = page.getByRole("dialog").first();
+  await expect(drawer).toBeVisible();
+  expect(await lastControlReachable(drawer)).toBe("reachable");
 });

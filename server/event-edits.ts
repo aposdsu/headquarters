@@ -558,7 +558,7 @@ async function changeWords(
       const [see, sign, calendar] = await audienceInWords(tx, event);
       return [
         "changed it",
-        `Who can see it: ${see}. Who can sign up: ${sign}. Calendar: ${calendar}.`,
+        `Visibility: ${see}. Sign-up access: ${sign}. Calendar: ${calendar}.`,
       ];
     }
     case "checkIn":
@@ -653,8 +653,7 @@ function nobodyLeft(a: Audience): string {
   return `nobody chosen, since ${
     audienceKeys(a).length === 1
       ? `the ${kind} was`
-      : // Placeholder copy, not yet worded by the designer.
-        "everything chosen was"
+      : "everything that was chosen was"
   } deleted`;
 }
 

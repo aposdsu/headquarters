@@ -24,7 +24,7 @@ import { focusField } from "@/lib/focus-field";
 import { saidKeptFirst } from "@/lib/kept-first";
 import type { RequirementColor } from "@/lib/requirement-colors";
 import { readAmount, resolveTargets } from "@/lib/targets";
-import { cn, within15s } from "@/lib/utils";
+import { cn, within15s, couldnt } from "@/lib/utils";
 import type { TargetChange } from "@/server/actions/requirements";
 import type { Kind } from "@/server/requirements";
 import {
@@ -77,7 +77,7 @@ const KINDS: { value: Kind; label: string; description: string }[] = [
   {
     value: "counter",
     label: "Counter only",
-    description: "Nothing is required. Nobody is behind on it.",
+    description: "Tracks a total. Nothing is required.",
   },
 ];
 
@@ -283,9 +283,8 @@ function Form({
           setSaving(false);
           return;
         }
-      } catch {
-        // Placeholder copy, not yet worded by the designer.
-        toast.error("Couldn't save the requirement. Try again.");
+      } catch (error) {
+        toast.error(couldnt("save the requirement", error));
         setSaving(false);
         return;
       }
@@ -358,9 +357,8 @@ function Form({
       } else {
         throw new Error(result.error);
       }
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save the requirement. Try again.");
+    } catch (error) {
+      toast.error(couldnt("save the requirement", error));
     }
     setSaving(false);
   }
@@ -478,7 +476,7 @@ function Form({
       </h2>
       <Field
         id="kind"
-        label="How it's counted"
+        label="Counting method"
         error={errors.kind}
         below={kindOption.description}
       >
@@ -678,9 +676,8 @@ function DeleteSection({ saved, name }: { saved: Saved; name: string }) {
       });
       if (result.ok) setChanges(result.data);
       else if (!refused(result.error)) throw new Error(result.error);
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error(`Couldn't delete ${name}. Try again.`);
+    } catch (error) {
+      toast.error(couldnt(`delete ${name}`, error));
     }
     setLoading(false);
   }
@@ -700,8 +697,8 @@ function DeleteSection({ saved, name }: { saved: Saved; name: string }) {
       leave();
       toast.success(`Deleted ${name}.`);
       router.push("/requirements");
-    } catch {
-      toast.error(`Couldn't delete ${name}. Try again.`);
+    } catch (error) {
+      toast.error(couldnt(`delete ${name}`, error));
       setDeleting(false);
     }
   }
@@ -716,7 +713,7 @@ function DeleteSection({ saved, name }: { saved: Saved; name: string }) {
       ].filter((r): r is string => Boolean(r))
     : [];
   const rows = [
-    ...(gone.length ? gone : ["Nobody has credit for it yet."]),
+    ...(gone.length ? gone : ["No credit given."]),
     ...(changes?.calendar
       ? [
           `The ${changes.calendar.name} calendar is removed${changes.calendar.onlyInHq ? "" : " from Google Calendar"}`,
@@ -833,10 +830,8 @@ function Targets({
     <div id="targets" className="mt-6 scroll-mt-4">
       <p className="font-semibold">Required amount by account type</p>
       <p id="targets-hint" className={cn("mt-1 text-fg-muted", TYPE.small)}>
-        Leave one empty to use the account type it builds on. Enter 0 to ask
-        nothing of a type, even when the type it builds on asks for something. A
-        type with nothing required and nothing to build on doesn&apos;t owe this
-        requirement.
+        Leave empty to use the amount of the type it builds on, if any. Enter 0
+        to require nothing.
       </p>
       {types.length > 0 && (
         <ul className="mt-2 overflow-hidden rounded-md border border-border-default">
@@ -953,8 +948,8 @@ function Targets({
         </ul>
       )}
       <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
-        Required amounts come only from account types and adjustments for one
-        member. Groups and positions don&apos;t add requirements.
+        Set by account type, or adjusted for one member. Groups and positions
+        don&apos;t change it.
       </p>
     </div>
   );
@@ -984,7 +979,6 @@ export function capWords(
 /** What an adjustment made while it was counted this way is in. */
 const UNITS: Record<Kind, string> = {
   hours: "hours",
-  // Placeholder copy, not yet worded by the designer: only hours are.
   count: "counts",
   percentage: "percentages",
   counter: "counts",

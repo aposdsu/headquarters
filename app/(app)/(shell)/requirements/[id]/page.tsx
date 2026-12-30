@@ -55,7 +55,7 @@ export default async function RequirementPage({ params, searchParams }: Props) {
   const adds = Boolean(access && can(access, "add-credit-by-hand"));
   if (!access || (!sets && !adds)) {
     return (
-      <Page title="Requirement" width="list">
+      <Page title="Requirement" width="full">
         <NoPermission />
       </Page>
     );
@@ -132,7 +132,7 @@ export default async function RequirementPage({ params, searchParams }: Props) {
   return (
     <Page
       title={r.name}
-      width="list"
+      width="full"
       phoneActionsRow
       actions={
         term.isCurrent &&
@@ -314,7 +314,6 @@ async function RequiredAmounts({
           </header>
           <ul>
             {targets.length === 0 && (
-              // Placeholder copy, not yet worded by the designer.
               <li className="px-4 py-3 text-fg-muted">
                 The chapter has no account types yet.
               </li>

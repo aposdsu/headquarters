@@ -12,11 +12,26 @@ import type { GoogleDeps } from "./google/client.ts";
 import type { DailyTask } from "./jobs/handlers.ts";
 import { deliverSoon, queueSideEffect, type Handlers } from "./jobs/outbox.ts";
 import { systemAdminAddresses } from "./system-admins.ts";
+import { allIn } from "./in-turn.ts";
 
 // The nightly backup runs in GitHub Actions (.github/workflows/backup.yml),
 // which can skip scheduled runs, so the daily sweep checks it happened.
 
 export const OVERDUE_MS = 48 * 60 * 60 * 1000;
+
+/**
+ * When the nightly backup is scheduled each day, in UTC. It's the schedule in
+ * the backup workflow, and a test keeps the two the same.
+ */
+export const BACKUP_SCHEDULE_UTC = { hour: 10, minute: 17 };
+
+/** The next scheduled backup after a moment. */
+export function nextBackupAt(after: Date): Date {
+  const next = new Date(after);
+  next.setUTCHours(BACKUP_SCHEDULE_UTC.hour, BACKUP_SCHEDULE_UTC.minute, 0, 0);
+  if (next <= after) next.setUTCDate(next.getUTCDate() + 1);
+  return next;
+}
 const KIND = "backup-overdue-email";
 
 /** When the newest backup reached the bucket, or null if none has. */
@@ -55,12 +70,13 @@ function composeMessage(newest: Date | null, timeZone: string) {
 
 /** The system admins and the advisor, each address once. */
 async function recipients(db: Database): Promise<string[]> {
-  const [admins, advisor] = await Promise.all([
-    systemAdminAddresses(db),
-    db
-      .select({ value: chapterSettings.value })
-      .from(chapterSettings)
-      .where(eq(chapterSettings.name, "advisorEmail")),
+  const [admins, advisor] = await allIn(db, [
+    async () => systemAdminAddresses(db),
+    async () =>
+      db
+        .select({ value: chapterSettings.value })
+        .from(chapterSettings)
+        .where(eq(chapterSettings.name, "advisorEmail")),
   ]);
   return [
     ...new Set(

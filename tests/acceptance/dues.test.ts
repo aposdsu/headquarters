@@ -1418,7 +1418,7 @@ describe("The dues task", () => {
 //
 // The actions that change them are the ones the screens use:
 //   setMemberStatus (server/actions/officer-table.ts)
-//   graduateMembers (server/actions/graduation.ts)
+//   saveMemberRows (server/actions/officer-table.ts), many statuses at once
 //   updateMembers (server/actions/member-update.ts), the member list import
 //   editAccountType (server/actions/account-types.ts)
 type Membership = Awaited<ReturnType<typeof membership>>;
@@ -1429,12 +1429,7 @@ type Membership = Awaited<ReturnType<typeof membership>>;
  */
 async function membership() {
   const w = await world();
-  for (const name of [
-    "roster",
-    "chapter-setup",
-    "graduation-order",
-    "invitations",
-  ]) {
+  for (const name of ["roster", "chapter-setup", "invitations"]) {
     await w.db.insert(w.s.featureSwitches).values({ name, state: "everyone" });
   }
   (await load("@root/server/features/check.ts")).clearSwitchCache();
@@ -1478,23 +1473,13 @@ async function membership() {
           buildsOnId: base.id,
         }),
       ),
-    graduate: async (
-      memberIds: string[],
-      to: { id: string },
-      from: { id: string },
-    ) => {
-      const graduation = await load("@root/server/actions/graduation.ts");
-      ok(
-        await graduation.setGraduationOrder(w.db, as, {
-          accountTypeIds: [from.id, to.id],
-        }),
+    setStatuses: async (memberIds: string[], type: { id: string }) => {
+      const saved = await statuses.saveMemberRows(
+        w.db,
+        as,
+        memberIds.map((memberId) => ({ memberId, status: type.id })),
       );
-      return ok(
-        await graduation.graduateMembers(w.db, as, {
-          termId: w.term.id,
-          members: memberIds.map((id) => ({ id, from: from.id, to: to.id })),
-        }),
-      );
+      expect(saved).toMatchObject({ saved: memberIds, failed: [] });
     },
   };
 }
@@ -1528,18 +1513,18 @@ describe("The dues task after a member's account type changes", () => {
     expect(await duesTask(w, sam.id)).toEqual(OPEN);
   });
 
-  it("Confirm graduating members opens or ticks off their dues task to match the status they graduate to", async () => {
+  it("Confirm changing members' statuses in the Membership table opens or ticks off their dues task to match", async () => {
     const w = await membership();
     const up = await w.member(w.pnms.id);
     ok(await w.pay(up.id, "40.00"));
     expect(await duesTask(w, up.id)).toEqual(DONE);
-    await w.graduate([up.id], w.actives, w.pnms);
+    await w.setStatuses([up.id], w.actives);
     expect(await duesTask(w, up.id)).toEqual(OPEN);
 
     const down = await w.member(w.actives.id);
     ok(await w.pay(down.id, "40.00"));
     expect(await duesTask(w, down.id)).toEqual(OPEN);
-    await w.graduate([down.id], w.pnms, w.actives);
+    await w.setStatuses([down.id], w.pnms);
     expect(await duesTask(w, down.id)).toEqual(DONE);
   });
 
@@ -2883,7 +2868,7 @@ describe("Paid more than owed after a membership change", () => {
     ]);
   });
 
-  it("Confirm graduating a member, importing their status and changing what their type builds on each tell money officers when it leaves them having paid more", async () => {
+  it("Confirm changing statuses in the Membership table, importing a status and changing what their type builds on each tell money officers when it leaves them having paid more", async () => {
     const w = await membership();
     const associates = await w.accountType("Associates", w.actives.id);
     const one = await w.member(w.actives.id, {
@@ -2901,7 +2886,7 @@ describe("Paid more than owed after a membership change", () => {
     ok(await w.setDues([]));
     for (const m of [one, two, three]) ok(await w.pay(m.id, "75.00"));
 
-    await w.graduate([one.id], w.pnms, w.actives);
+    await w.setStatuses([one.id], w.pnms);
     const update = await load("@root/server/actions/member-update.ts");
     ok(
       await update.updateMembers(w.db, w.officer, {

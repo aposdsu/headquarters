@@ -34,6 +34,7 @@ import { addressesToStopSharing } from "./addresses.ts";
 import { loadMemberNames, memberNameColumns, toMemberName } from "./name.ts";
 import { loadPhotoUrls } from "./photos.ts";
 import { loadStatuses } from "./roster.ts";
+import { allIn } from "../in-turn.ts";
 
 // Removing a member from the chapter: they're signed out, can't sign in and
 // leave the roster, while their name and history (past terms' positions,
@@ -135,16 +136,18 @@ export async function listRemoved(db: Database): Promise<RemovedMember[]> {
     .from(members)
     .where(restorable)
     .orderBy(desc(members.removedAt), asc(members.id));
-  const [names, photos] = await Promise.all([
-    loadMemberNames(
-      db,
-      rows.flatMap((r) => r.removedBy ?? []),
-    ),
-    loadPhotoUrls(
-      db,
-      rows.map((r) => r.id),
-      "small",
-    ),
+  const [names, photos] = await allIn(db, [
+    async () =>
+      loadMemberNames(
+        db,
+        rows.flatMap((r) => r.removedBy ?? []),
+      ),
+    async () =>
+      loadPhotoUrls(
+        db,
+        rows.map((r) => r.id),
+        "small",
+      ),
   ]);
   return rows.map((r) => {
     const name = toMemberName(r);

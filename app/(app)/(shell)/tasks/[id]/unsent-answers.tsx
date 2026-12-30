@@ -64,8 +64,7 @@ export function ClosedFirst({
       );
       toast.success("Copied.");
     } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't copy your answers. Try again.");
+      toast.error("Couldn't copy. Select the text instead.");
     }
   }
 
@@ -77,7 +76,7 @@ export function ClosedFirst({
       </Flash>
       <div className="mt-4">
         <Box
-          title="What you typed"
+          title="Unsent answers"
           aside={
             <Button size="small" onClick={() => void copy()}>
               <Copy aria-hidden />

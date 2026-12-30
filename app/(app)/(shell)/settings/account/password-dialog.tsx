@@ -17,6 +17,7 @@ export function PasswordDialog({
   description,
   confirm,
   busy: busyLabel,
+  failed,
   danger = false,
   run,
 }: {
@@ -28,6 +29,8 @@ export function PasswordDialog({
   description?: string;
   confirm: string;
   busy: string;
+  /** What went wrong, as a sentence: "Couldn't turn off two-step sign-in." */
+  failed: string;
   danger?: boolean;
   /** The change, with the typed password; Better Auth's answer. */
   run: (password: string) => Promise<AuthAnswer>;
@@ -69,8 +72,9 @@ export function PasswordDialog({
         ? "Too many tries. Try again in a few minutes."
         : answer.code === "INVALID_PASSWORD"
           ? "That's not your password."
-          : // Placeholder copy, not yet worded by the designer.
-            "Couldn't save. Try again.",
+          : answer.status === 0
+            ? `${failed} Check your connection and try again.`
+            : `${failed} Try again.`,
     );
     input.current?.focus();
   }

@@ -1,3 +1,4 @@
+import { formatPhone } from "../../lib/phone.ts";
 import { format, parseISO } from "date-fns";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type { Database } from "../db/index.ts";
@@ -31,6 +32,7 @@ import {
   toMemberName,
   type MemberName,
 } from "./name.ts";
+import { allIn } from "../in-turn.ts";
 
 // What the Members page and profiles read. Reading isn't an action:
 // nothing changes and nothing goes in the audit log. Pronouns, phone and email
@@ -69,32 +71,39 @@ export async function loadRoster(
   viewer: ProfileViewer,
 ): Promise<Roster> {
   const term = await termForToday(db);
-  const [statuses, rows] = await Promise.all([
-    loadStatuses(db),
-    db
-      .select({
-        ...memberNameColumns,
-        phone: members.phone,
-        email: members.email,
-      })
-      .from(members)
-      // Members removed from the chapter leave the roster (and every picker
-      // built from it); their names stay on what they did.
-      .where(isNull(members.removedAt))
-      .orderBy(asc(shownFirstNameSql), asc(members.lastName), asc(members.id)),
+  const [statuses, rows] = await allIn(db, [
+    async () => loadStatuses(db),
+    async () =>
+      db
+        .select({
+          ...memberNameColumns,
+          phone: members.phone,
+          email: members.email,
+        })
+        .from(members)
+        // Members removed from the chapter leave the roster (and every picker
+        // built from it); their names stay on what they did.
+        .where(isNull(members.removedAt))
+        .orderBy(
+          asc(shownFirstNameSql),
+          asc(members.lastName),
+          asc(members.id),
+        ),
   ]);
-  const [details, sees, photos] = await Promise.all([
-    loadDetails(
-      db,
-      term,
-      rows.map((r) => r.id),
-    ),
-    rosterVisibility(db, viewer),
-    loadPhotoUrls(
-      db,
-      rows.map((r) => r.id),
-      "small",
-    ),
+  const [details, sees, photos] = await allIn(db, [
+    async () =>
+      loadDetails(
+        db,
+        term,
+        rows.map((r) => r.id),
+      ),
+    async () => rosterVisibility(db, viewer),
+    async () =>
+      loadPhotoUrls(
+        db,
+        rows.map((r) => r.id),
+        "small",
+      ),
   ]);
   return {
     term,
@@ -105,7 +114,7 @@ export async function loadRoster(
         ...m,
         pronouns: sees("pronouns", r.id) ? m.pronouns : null,
         ...details(r.id),
-        phone: sees("phone", r.id) ? r.phone : null,
+        phone: sees("phone", r.id) ? formatPhone(r.phone) : null,
         email: sees("email", r.id) ? r.email : null,
         photoUrl: photos.get(r.id) ?? null,
       };
@@ -228,11 +237,11 @@ export async function loadProfile(
     (viewer.memberId === row.id ||
       can(access, "manage-groups-and-positions")) &&
     (await isOn(db, "groups-and-positions", access));
-  const [details, held, fields, photos] = await Promise.all([
-    loadDetails(db, term, [row.id]),
-    term ? positionsThisAndNext(db, term, row.id, linked) : [],
-    loadShownFields(db, viewer, row.id).then((f) => f ?? []),
-    loadPhotoUrls(db, [row.id], "large"),
+  const [details, held, fields, photos] = await allIn(db, [
+    async () => loadDetails(db, term, [row.id]),
+    async () => (term ? positionsThisAndNext(db, term, row.id, linked) : []),
+    async () => loadShownFields(db, viewer, row.id).then((f) => f ?? []),
+    async () => loadPhotoUrls(db, [row.id], "large"),
   ]);
   const shown = new Set(fields.map((f) => f.key));
   const name = toMemberName(row);
@@ -241,7 +250,7 @@ export async function loadProfile(
     ...name,
     pronouns: shown.has("pronouns") ? name.pronouns : null,
     ...details(row.id),
-    phone: shown.has("phone") ? row.phone : null,
+    phone: shown.has("phone") ? formatPhone(row.phone) : null,
     email: shown.has("email") ? row.email : null,
     photoUrl: photos.get(row.id) ?? null,
     fullFirstName: seesPrivate ? row.firstName : "",
@@ -281,9 +290,9 @@ async function positionsThisAndNext(
     }));
   const from = next && format(parseISO(next.startsOn), "MMM d");
   return (
-    await Promise.all([
-      held(term.id, term.name),
-      next ? held(next.id, `${next.name}, from ${from}`) : [],
+    await allIn(db, [
+      () => held(term.id, term.name),
+      async () => (next ? held(next.id, `${next.name}, from ${from}`) : []),
     ])
   ).flat();
 }
@@ -300,28 +309,29 @@ export async function loadDetails(
   ids: string[],
 ): Promise<(id: string) => Details> {
   if (ids.length === 0) return () => none;
-  const [statusRows, held, classes] = await Promise.all([
-    term
-      ? db
-          .select({
-            memberId: memberAccountTypes.memberId,
-            id: accountTypes.id,
-            name: accountTypes.name,
-          })
-          .from(memberAccountTypes)
-          .innerJoin(
-            accountTypes,
-            eq(accountTypes.id, memberAccountTypes.accountTypeId),
-          )
-          .where(
-            and(
-              eq(memberAccountTypes.termId, term.id),
-              inArray(memberAccountTypes.memberId, ids),
-            ),
-          )
-      : [],
-    term ? heldPositions(db, term.id, ids) : [],
-    pnmClasses(db, ids),
+  const [statusRows, held, classes] = await allIn(db, [
+    async () =>
+      term
+        ? db
+            .select({
+              memberId: memberAccountTypes.memberId,
+              id: accountTypes.id,
+              name: accountTypes.name,
+            })
+            .from(memberAccountTypes)
+            .innerJoin(
+              accountTypes,
+              eq(accountTypes.id, memberAccountTypes.accountTypeId),
+            )
+            .where(
+              and(
+                eq(memberAccountTypes.termId, term.id),
+                inArray(memberAccountTypes.memberId, ids),
+              ),
+            )
+        : [],
+    async () => (term ? heldPositions(db, term.id, ids) : []),
+    async () => pnmClasses(db, ids),
   ]);
   const status = new Map(statusRows.map((s) => [s.memberId, s]));
   const holds = Map.groupBy(held, (h) => h.memberId);
@@ -361,6 +371,7 @@ function heldPositions(db: Database, termId: string, ids: string[]) {
       .where(
         and(
           eq(positionHolders.termId, termId),
+          eq(positionHolders.recordOnly, false),
           inArray(positionHolders.memberId, ids),
           isNull(positions.deletedAt),
         ),

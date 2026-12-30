@@ -18,7 +18,7 @@ import { amountFigure } from "./figures";
 // Progress rows: one per requirement, with its status, a bar and the
 // figures. The same rows show on Home, Requirements and a member's profile.
 
-export const OWES_NOTHING = "You don't owe any requirements this term.";
+export const OWES_NOTHING = "No requirements this term.";
 
 const WORDS: Record<ProgressStatus, string> = {
   "on-pace": "on pace",
@@ -188,9 +188,8 @@ export function ProgressRows({
               ) : own ? (
                 <ToSignUp r={r} left={toSignUp} />
               ) : r.neededByNow === null ? null : (
-                // Placeholder copy while behind, not yet worded by the
-                // designer: "Needs 7 of the 8 left" needs the events still
-                // to come, which aren't counted yet.
+                // "Needs 7 of the 8 left" needs the events still to come, which
+                // aren't counted yet.
                 <span className="-my-1 ml-auto flex items-center gap-1">
                   <span
                     className={cn(
@@ -202,7 +201,7 @@ export function ProgressRows({
                   </span>
                   <InfoButton term="needed by now">
                     {
-                      "Where you'd be if you spread this term's required amount evenly from the day requirements start to the term's last day."
+                      "The amount due by today, if spread evenly across the term."
                     }
                   </InfoButton>
                 </span>

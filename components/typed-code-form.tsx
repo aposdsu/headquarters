@@ -14,7 +14,7 @@ const LENGTH = 6;
 const REFUSED = {
   expired: "That code has expired. Type the one on the organiser's screen now.",
   "none-open":
-    "No event has check-in open right now. Check the time on the event page, or ask the organiser.",
+    "No check-in is open. Check the event's time, or ask the organiser.",
 } as const;
 
 type Answer = Extract<Awaited<ReturnType<typeof typeCode>>, { ok: true }>;
@@ -59,7 +59,6 @@ export function TypedCodeForm({
     // The "You're signed out" dialog says so; the code stays typed.
     if (isSignedOut(answer)) return;
     if (!answer?.ok) {
-      // Placeholder copy, not yet worded by the designer.
       return refuse("Couldn't check you in. Try again.");
     }
     const { data } = answer;

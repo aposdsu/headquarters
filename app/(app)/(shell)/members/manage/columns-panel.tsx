@@ -6,7 +6,7 @@ import { flushSync } from "react-dom";
 import { Button, buttonClass } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
-import { STARTING_COLUMNS, type Column } from "@/server/members/table-view";
+import type { Column } from "@/server/members/table-view";
 
 // Which columns the table shows, and in what order: drag a handle, or press
 // Space on it, move with the arrows and press Space again.
@@ -15,10 +15,13 @@ export function ColumnsPanel({
   columns,
   chosen,
   onChange,
+  onReset,
 }: {
   columns: Column[];
   chosen: string[];
   onChange: (chosen: string[]) => void;
+  /** Puts back the columns, their order and their widths. */
+  onReset: () => void;
 }) {
   const [lifted, setLifted] = useState<string | null>(null);
   const list = [
@@ -114,9 +117,10 @@ export function ColumnsPanel({
       <Button
         variant="invisible"
         className="mt-2"
-        onClick={() => onChange(STARTING_COLUMNS)}
+        aria-label="Reset to the starting columns"
+        onClick={onReset}
       >
-        Reset to the starting columns
+        Reset
       </Button>
     </div>
   );

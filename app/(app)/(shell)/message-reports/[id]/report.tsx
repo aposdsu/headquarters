@@ -74,13 +74,13 @@ export function Report({ first }: { first: ShownReport }) {
           <Box title="About this report">
             <About report={report} />
           </Box>
-          <Box title="What you can do">
+          <Box title="Actions">
             <li className="flex flex-col gap-3 p-4">
               {about.map(
                 ({ id, firstName, off }) =>
                   off && (
                     <Line key={id} icon={Ban}>
-                      {`Sending is off for ${firstName} since ${off}. ${firstName} can still read messages and use the rest of HQ.`}
+                      {`Sending is off for ${firstName} since ${off}. ${firstName} can still read messages and use the rest of the app.`}
                     </Line>
                   ),
               )}
@@ -143,7 +143,7 @@ export function Report({ first }: { first: ShownReport }) {
             </Flash>
           )}
           {report.group ? (
-            <Box title="What was reported">
+            <Box title="Reported content">
               {report.details.map((detail) => (
                 <li
                   key={detail.label}
@@ -188,7 +188,7 @@ export function Report({ first }: { first: ShownReport }) {
             </Box>
           )}
           <p className={cn("text-fg-muted", TYPE.small)}>
-            {`Only the executive board and admins can open this, and the audit log records each time someone does. HQ deletes it on ${report.deletesOn}.`}
+            {`Only the executive board and admins can open this, and the audit log records each time someone does. It's deleted on ${report.deletesOn}.`}
           </p>
         </div>
       </div>
@@ -226,7 +226,7 @@ export function Report({ first }: { first: ShownReport }) {
             >
               <Field
                 id="closing-note"
-                label="What was done"
+                label="Action taken"
                 optional
                 hint="Only the people who can open reports see this."
               >
@@ -263,8 +263,10 @@ export function Report({ first }: { first: ShownReport }) {
                     ).then((done) => {
                       if (!done) return;
                       if (done.did.removed) toast.success("Message removed.");
-                      // Placeholder copy, not yet worded by the designer.
-                      else toast.info("That message was already deleted.");
+                      else
+                        toast.info(
+                          `${about.length === 1 ? about[0]!.firstName : "The sender"} had already deleted this message, so there was nothing to remove.`,
+                        );
                     })
                   }
                 >
@@ -306,7 +308,7 @@ export function Report({ first }: { first: ShownReport }) {
               {`${asking.who.firstName} can’t write messages, react or start chats until someone turns it back on. ${asking.who.firstName} sees that sending is off and is asked to talk to the executive board.`}
             </p>
             <p className="mt-3">
-              {`${asking.who.firstName} can still read messages and use the rest of HQ.`}
+              {`${asking.who.firstName} can still read messages and use the rest of the app.`}
             </p>
           </DialogContent>
         )}
@@ -426,7 +428,6 @@ function Said({
           <ReportedFile key={file.id} reportId={reportId} file={file} />
         ))}
         {message.event && (
-          // Placeholder copy, not yet worded by the designer.
           <p className="flex items-center gap-2 text-fg-muted">
             <CalendarDays aria-hidden className="size-4 shrink-0" />
             Shared an event

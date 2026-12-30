@@ -195,7 +195,7 @@ export function ProgressTable({
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <SearchField
           label="Search members"
-          className="min-w-[min(12rem,100%)] flex-1"
+          className="max-w-160 min-w-[min(12rem,100%)] flex-1"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -281,7 +281,7 @@ export function ProgressTable({
       >
         {shown.length === 0 ? (
           <div className="flex flex-wrap items-center gap-2 px-4 py-3 text-fg-muted">
-            Nothing matches these filters.
+            No results.
             <button
               type="button"
               onClick={() => {

@@ -69,7 +69,8 @@ export type SettingsGroup = {
     | "calendar-check"
     | "briefcase"
     | "newspaper"
-    | "link-2";
+    | "link-2"
+    | "upload";
   summary: string;
   /** Notifications: the member's devices with push on. The browser knows if it's one, and then says so in place of the summary. */
   pushEndpoints?: string[];
@@ -186,7 +187,6 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
       label: "Account types",
       href: "/settings/chapter/account-types",
       icon: "users",
-      // Placeholder copy for the empty chapter, not yet worded by the designer.
       summary: types.length
         ? types.map((t) => t.name).join(", ")
         : "No account types yet",
@@ -218,8 +218,7 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
       icon: "qr-code",
       summary: named.length
         ? named.join(", ").replace(/^./, (c) => c.toUpperCase())
-        : // Placeholder copy, not yet worded by the designer.
-          "Turned off",
+        : "Turned off",
     });
   }
   if ((on("dues") || on("store")) && can(access, "change-chapter-settings")) {

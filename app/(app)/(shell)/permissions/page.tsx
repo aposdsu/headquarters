@@ -2,6 +2,7 @@ import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { StatusLabel } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
+import { bySystemAdmin } from "@/lib/system-admin-name";
 import { cn } from "@/lib/utils";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
@@ -95,25 +96,27 @@ export default async function PermissionsPage({
   return (
     <Page
       title="Permissions"
-      width="list"
+      width="full"
       actions={primary("primary", "max-md:hidden")}
     >
-      {primary("default", "mt-4 w-full md:hidden")}
-      {/* Placeholder copy, not yet worded by the designer. */}
-      <NeedsJavaScript>
-        Changing tabs and terms, making roles and granting them need JavaScript.
-        Turn it on in your browser to use them.
-      </NeedsJavaScript>
-      {people && (
-        <LookUpPerson
-          people={people.map((m) => ({
-            id: m.id,
-            name: m.name,
-            initials: m.initials,
-            detail: m.status?.name ?? "",
-          }))}
-        />
-      )}
+      {/* The page is as wide as the window only for its tabs' line. */}
+      <div className="max-w-[1280px]">
+        {primary("default", "mt-4 w-full md:hidden")}
+        <NeedsJavaScript>
+          Changing tabs and terms, making roles and granting them need
+          JavaScript. Turn it on in your browser to use them.
+        </NeedsJavaScript>
+        {people && (
+          <LookUpPerson
+            people={people.map((m) => ({
+              id: m.id,
+              name: m.name,
+              initials: m.initials,
+              detail: m.status?.name ?? "",
+            }))}
+          />
+        )}
+      </div>
       <PermissionTabs
         tab={tab}
         counts={{
@@ -122,7 +125,7 @@ export default async function PermissionsPage({
           admins: admins.length,
         }}
       />
-      <div className="mt-4">
+      <div className="mt-4 max-w-[1280px]">
         {adminsTab ? (
           <AdminsBox
             variant="chapter"
@@ -207,6 +210,14 @@ function RoleRow({
  * permissions when that's one admin (their row offers nothing), and everyone
  * with an HQ account who isn't an admin yet, for Add an admin.
  */
+/** Who added an admin. One a system admin added before it was recorded which says "the system admin". */
+function addedBy(a: AdminRow): string {
+  if (a.addedBy) return a.addedBy.name;
+  return a.addedBySystemAdmin
+    ? bySystemAdmin(a.addedBySystemAdmin)
+    : "the system admin";
+}
+
 async function adminsTabData(db: ReturnType<typeof getDb>, admins: AdminRow[]) {
   const viewer = await getRequestViewer();
   const [can, everyone, { timeZone }] = await Promise.all([
@@ -220,7 +231,7 @@ async function adminsTabData(db: ReturnType<typeof getDb>, admins: AdminRow[]) {
       memberId: a.memberId,
       name: a.name,
       initials: a.initials,
-      meta: `Admin since ${formatChapterTime(a.addedAt, timeZone, "MMM d, yyyy")} · added by ${a.addedBy?.name ?? "the system admin"}`,
+      meta: `Admin since ${formatChapterTime(a.addedAt, timeZone, "MMM d, yyyy")} · added by ${addedBy(a)}`,
     })),
     last: can.size === 1 && ids.has([...can][0]) ? [...can][0] : null,
     people: everyone.filter((m) => !ids.has(m.id)),

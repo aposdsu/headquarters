@@ -81,6 +81,7 @@ import {
   InvalidInput,
   NotFound,
 } from "./define.ts";
+import { allIn } from "../in-turn.ts";
 
 // Chapter calendars that aren't a requirement's, such as a meetings
 // calendar, and who can see each one. A requirement's own calendar comes and
@@ -462,6 +463,8 @@ async function audienceChange(
 
 /** Whether these rows are who can see it already. */
 function sameRows(was: CalendarAudience, rows: AudienceRow[]) {
+  // One left for nobody has a row that names no one: that isn't everyone.
+  if ((was === "everyone") !== (rows.length === 0)) return false;
   const key = (list: AudienceRow[]) =>
     list
       .map((r) => r.accountTypeId ?? r.groupId ?? r.positionId ?? r.memberId)
@@ -715,7 +718,7 @@ export const setCalendarEditors = defineAction({
     if (calendar.subscribedGoogleId) {
       throw new InvalidInput(
         "editors",
-        "Its events come from Google, so nobody edits them in HQ.",
+        "Its events come from Google, so nobody edits them here.",
       );
     }
     const chosenRows = byEditor(input.editors);
@@ -762,36 +765,42 @@ export const setCalendarEditors = defineAction({
       ids("groupId"),
       ids("memberId"),
     ];
-    const found = await Promise.all([
-      roleIds.length ? tx.$count(roles, inArray(roles.id, roleIds)) : 0,
-      positionIds.length
-        ? tx.$count(
-            positions,
-            and(
-              inArray(positions.id, positionIds),
-              isNull(positions.deletedAt),
-            ),
-          )
-        : 0,
-      groupIds.length
-        ? tx.$count(
-            groups,
-            and(inArray(groups.id, groupIds), isNull(groups.deletedAt)),
-          )
-        : 0,
-      memberIds.length
-        ? tx.$count(
-            members,
-            and(inArray(members.id, memberIds), isNull(members.removedAt)),
-          )
-        : 0,
+    const found = await allIn(tx, [
+      async () =>
+        roleIds.length ? tx.$count(roles, inArray(roles.id, roleIds)) : 0,
+      async () =>
+        positionIds.length
+          ? tx.$count(
+              positions,
+              and(
+                inArray(positions.id, positionIds),
+                isNull(positions.deletedAt),
+              ),
+            )
+          : 0,
+      async () =>
+        groupIds.length
+          ? tx.$count(
+              groups,
+              and(inArray(groups.id, groupIds), isNull(groups.deletedAt)),
+            )
+          : 0,
+      async () =>
+        memberIds.length
+          ? tx.$count(
+              members,
+              and(inArray(members.id, memberIds), isNull(members.removedAt)),
+            )
+          : 0,
     ]);
     if (
       found.reduce((a, b) => a + b, 0) !==
       roleIds.length + positionIds.length + groupIds.length + memberIds.length
     ) {
-      // Placeholder copy, not yet worded by the designer.
-      throw new InvalidInput("editors", "Some of them aren't in HQ anymore.");
+      throw new InvalidInput(
+        "editors",
+        "One of the people or groups you chose was removed. Reload the page and choose again.",
+      );
     }
     await tx
       .delete(calendarEditors)
@@ -826,7 +835,7 @@ async function checkNotInHq(db: Database, googleId: string) {
       ),
     );
   if (taken) {
-    throw new InvalidInput("idOrLink", `${taken.name} is already in HQ.`);
+    throw new InvalidInput("idOrLink", `${taken.name} is already added.`);
   }
 }
 
@@ -860,7 +869,7 @@ export const findSubscribedCalendar = defineRead({
       if (cannotSee(error)) {
         throw new InvalidInput(
           "idOrLink",
-          `HQ can't see this calendar yet. Ask its owner to share it with ${googleAddress("calendar") ?? "HQ's calendar account"}, or to make it public, then try again.`,
+          `The app can't see this calendar yet. Ask its owner to share it with ${googleAddress("calendar") ?? "the app's calendar account"}, or to make it public, then try again.`,
         );
       }
       throw new InvalidInput("idOrLink", UNREACHED_ERROR);

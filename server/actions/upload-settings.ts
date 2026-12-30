@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { chapterSettings } from "../db/schema.ts";
 import { isUsableFolder, uploadSetup } from "../shared-files/uploads.ts";
-import { storeUploadSettings } from "../storage/files.ts";
+import { fieldEntries } from "../audit-changes.ts";
+import { getUploadSettings, storeUploadSettings } from "../storage/files.ts";
 import { defineSystemAction, InvalidInput } from "./define.ts";
 
 // How much uploads are compressed. Only the system admin changes it (the
@@ -56,7 +57,6 @@ const input = z
       5 * MB,
       "Enter a cap of 5 MB or less. Bigger images fail on phones.",
     );
-    // Placeholder copy, not yet worded by the designer.
     check(
       "documentCapBytes",
       settings.documentCapBytes,
@@ -69,13 +69,52 @@ const input = z
 export const saveUploadSettings = defineSystemAction({
   name: "system.upload-settings",
   input,
-  run: ({ tx, input }) => storeUploadSettings(tx, input),
-  audit: () => ({
-    summary: "Changed the upload settings",
-    recordType: "upload-settings",
-    recordId: "uploads",
-    recordName: "Uploads",
-  }),
+  run: async ({ tx, input }) => {
+    const was = await getUploadSettings(tx);
+    await storeUploadSettings(tx, input);
+    const mb = (bytes: number) => `${Math.round((bytes / MB) * 100) / 100} MB`;
+    const px = (n: number) => `${n.toLocaleString("en-US")} px`;
+    const field = (name: string, before: string, after: string) => ({
+      field: name,
+      before,
+      after,
+    });
+    // Named as the Uploads page names them.
+    return [
+      field(
+        "Photos: Quality",
+        `${was.photo.quality}`,
+        `${input.photo.quality}`,
+      ),
+      field(
+        "Photos: Longest side",
+        px(was.photo.longestSide),
+        px(input.photo.longestSide),
+      ),
+      field(
+        "Graphics: Quality",
+        `${was.graphic.quality}`,
+        `${input.graphic.quality}`,
+      ),
+      field(
+        "Graphics: Longest side",
+        px(was.graphic.longestSide),
+        px(input.graphic.longestSide),
+      ),
+      field("Images", mb(was.imageCapBytes), mb(input.imageCapBytes)),
+      field("Documents", mb(was.documentCapBytes), mb(input.documentCapBytes)),
+    ];
+  },
+  audit: (_input, changes) =>
+    fieldEntries(
+      {
+        summary: "Changed the upload settings",
+        recordType: "upload-settings",
+        recordId: "uploads",
+        recordName: "Uploads",
+      },
+      changes,
+    ),
 });
 
 /**

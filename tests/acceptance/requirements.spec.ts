@@ -13,6 +13,7 @@ import { test, expect } from "../support/test";
 import { SEEDED, click, control, needsDatabase, shot } from "./shell-helpers";
 import { textContrast } from "./contrast-helpers";
 import { makeAccountType, makeMember, THIS_TERM } from "./roster-helpers";
+import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 
 // Requirements, screens: /requirements (the list), /requirements/new
 // and /requirements/{id}/edit (the form). The server rules, the duration parsing, the
@@ -25,10 +26,10 @@ import { makeAccountType, makeMember, THIS_TERM } from "./roster-helpers";
 // database's current term is the seeded "Fall 2026" (past: "Spring 2026").
 //
 // Gap: credit doesn't exist yet, so the delete confirmation is proven for a
-// requirement nobody has credit for ("Nobody has credit for it yet.").
+// requirement nobody has credit for ("No credit given.").
 //
 // What the tests expect on the form (assumed, no approved wording): the part
-// fields are labelled "Part 1", "Part 2", ... and "How it's counted" is a
+// fields are labelled "Part 1", "Part 2", ... and "Counting method" is a
 // select (native, or a button/combobox listing options by name).
 
 needsDatabase();
@@ -54,7 +55,7 @@ async function choose(page: Page, label: string, option: string) {
 
 async function fillCommon(page: Page, name: string, kind: string) {
   await page.getByLabel("Name", { exact: true }).fill(name);
-  await choose(page, "How it's counted", kind);
+  await choose(page, "Counting method", kind);
 }
 
 async function openNew(page: Page) {
@@ -86,8 +87,7 @@ async function expectRefused(page: Page, path: string) {
   const res = await page.goto(path);
   const text = (await page.locator("body").innerText()).toLowerCase();
   const refused =
-    [403, 404].includes(res?.status() ?? 0) ||
-    /not found|don.t have permission|no permission/.test(text);
+    [403, 404].includes(res?.status() ?? 0) || REFUSED_OR_NOT_FOUND.test(text);
   expect(refused, `${path} refuses this member`).toBe(true);
   await expect(page.getByLabel("Name", { exact: true })).toHaveCount(0);
 }
@@ -100,7 +100,7 @@ test("Confirm a member with 'set requirements' creates a requirement with named 
   const name = `Service ${tag()}`;
   await openNew(page);
   await page.getByLabel("Name", { exact: true }).fill(name);
-  await choose(page, "How it's counted", "Hours and minutes");
+  await choose(page, "Counting method", "Hours and minutes");
   await expect(page.getByText("Like 15 service hours.").first()).toBeVisible();
   await click(page.getByRole("button", { name: "Add a part" }));
   await page.getByLabel("Part 1", { exact: true }).fill("Campus");
@@ -144,7 +144,7 @@ test("Confirm a member with 'set requirements' creates a requirement with named 
   );
 });
 
-test("Confirm each 'How it's counted' option shows its description under the select", async ({
+test("Confirm each 'Counting method' option shows its description under the select", async ({
   context,
   page,
 }, testInfo) => {
@@ -157,15 +157,15 @@ test("Confirm each 'How it's counted' option shows its description under the sel
       "A percentage of events",
       "Like attending 75% of chapter meetings. Only events that give this requirement's credit count.",
     ],
-    ["Counter only", "Nothing is required. Nobody is behind on it."],
+    ["Counter only", "Tracks a total. Nothing is required."],
   ];
   for (const [option, description] of options) {
-    await choose(page, "How it's counted", option);
+    await choose(page, "Counting method", option);
     await expect(
       page.getByText(description, { exact: true }).filter({ visible: true }),
     ).toHaveCount(1);
   }
-  await shot(page, testInfo, "requirement-how-its-counted");
+  await shot(page, testInfo, "requirement-counting-method");
 });
 
 test("Confirm a requirement with no target is shown as a plain counter", async ({
@@ -210,7 +210,7 @@ test("Confirm hours typed as 1:30, 1h 30m, 1.5h, 90m or 1.5 each read as 1 hour 
 }, testInfo) => {
   await signIn(context, SEEDED.exec);
   await openNew(page);
-  await choose(page, "How it's counted", "Hours and minutes");
+  await choose(page, "Counting method", "Hours and minutes");
   const cap = page.getByLabel("Cap on outside credit");
   for (const text of ["1:30", "1h 30m", "1.5h", "90m", "1.5"]) {
     await cap.fill(text);
@@ -290,7 +290,7 @@ test("Confirm the Color field offers eight colors, shows a live preview, and the
   ).toBeVisible();
   await click(group.getByRole("radio", { name: "Pink" }));
   await expect(group.getByRole("radio", { name: "Pink" })).toBeChecked();
-  await choose(page, "How it's counted", "Hours and minutes");
+  await choose(page, "Counting method", "Hours and minutes");
   await shot(page, testInfo, "requirement-color-field");
   await create(page);
   await expect(page.getByText("Saved.")).toBeVisible();
@@ -365,7 +365,7 @@ test("Confirm deleting a requirement first says what will change, its calendar's
   // With Google calendars switched off the calendar was never made in Google.
   const calendarGoes = `The ${name} calendar is removed${switchOn("google-calendars") ? " from Google Calendar" : ""}`;
   await expect(dialog.getByRole("listitem")).toHaveText([
-    "Nobody has credit for it yet.",
+    "No credit given.",
     calendarGoes,
   ]);
   await shot(page, testInfo, "requirement-delete-confirmation");
@@ -449,9 +449,7 @@ test("Confirm a member with no officer permission who opens the officers' requir
   await expect(
     page.getByRole("heading", { name: "Requirements", level: 1 }),
   ).toBeVisible();
-  await expect(
-    page.getByText("You don't have permission to see this."),
-  ).toHaveCount(0);
+  await expect(page.getByText("You don't have access.")).toHaveCount(0);
   await shot(page, testInfo, "member-sent-to-own-requirements");
 
   await context.clearCookies();

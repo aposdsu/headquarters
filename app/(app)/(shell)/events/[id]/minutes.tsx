@@ -346,7 +346,7 @@ function CantFlash({ what }: { what: Change }) {
       <span className="block font-semibold">
         You can&apos;t {what} minutes right now.
       </span>
-      <span className="block">Ask an admin if you think you should.</span>
+      <span className="block">Ask an admin for access.</span>
     </Flash>
   );
 }
@@ -398,7 +398,7 @@ const PROBLEMS: Record<string, [string, string]> = {
   ],
   "outside-drive": [
     "This Doc isn't in the chapter's Drive.",
-    "HQ watches minutes for changes, so they have to be there. Move the Doc to a chapter shared drive, or ask someone with a chapter Google account to copy it there.",
+    "Minutes must be in a chapter shared drive. Move the Doc there, or ask someone with a chapter Google account to copy it there.",
   ],
   "already-linked": [
     "These are already this event's minutes.",
@@ -548,7 +548,7 @@ export function LinkMinutesDialog({
                   icon={Check}
                   tone="success"
                   title="Anyone can open it"
-                  detail={passed.turnedOn ? "Turned on by HQ." : undefined}
+                  detail={passed.turnedOn ? "Turned on by the app." : undefined}
                 />
               </div>
               <div className={cn("text-fg-muted", TYPE.small)}>

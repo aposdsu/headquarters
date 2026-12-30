@@ -14,7 +14,7 @@ What the messages service depends on from Cloudflare, on the free plan. **Messag
 - **Connections do end:** when a phone loses signal, and when new code goes out [W5, W6]. Cloudflare's advice is to connect again after a growing, random wait [W5].
 - **One alarm at a time.** It runs at least once, so it can run twice. If it fails it's tried up to 6 more times, from 2 seconds on, and then not again [W7]. So the service catches its own errors and sets the next alarm itself.
 - **It can go back to any moment of the last 30 days,** all of it together [W8].
-- **A copy of the database at a time in the last 30 days** can be downloaded, without waking the object or changing it [W22]. The newest writes can be missing. It's a ZIP with `main.sqlite` and its log, and `INCOMPLETE.txt` when it isn't whole. Two at once and 10 a minute for the account. **HQ:** `scripts/messages/restore-chat.ts` uses it to restore one chat.
+- **A copy of the database at a time in the last 30 days** can be downloaded, without waking the object or changing it [W22]. The newest writes can be missing. It's a ZIP with `main.sqlite` and its log, and `INCOMPLETE.txt` when it isn't whole. Two at once and 10 a minute for the account. It works on the free plan: tried on 2026-12-28 and 2026-12-29, on the previews' copy. **HQ:** `scripts/messages/restore-chat.ts` uses it to restore one chat.
 - **Its classes are listed in `exports`,** and Cloudflare makes, renames or deletes them to match on each deploy [W11].
 
 ## Limits, and what happens at each
@@ -57,7 +57,7 @@ Measured on 2026-12-24 Pacific (2026-12-25 UTC) on a throwaway copy ([limits run
 
 ## Deploying and going back
 
-**HQ:** `.github/workflows/messages.yml` runs `scripts/messages-live.ts`. It starts when a merge to `main` changes the service, and by hand. How to use it is in `docs/runbooks/messages-service.md`.
+**HQ:** `.github/workflows/messages.yml` runs `scripts/messages-live.ts`. It starts when a merge to `main` changes the service, and by hand. After the switch to `staging`, a merge there changes only the previews' copy, and the live copy is deployed from `main` when the version moves to it. How to use it is in `docs/runbooks/messages-service.md`.
 
 - **New code reaches an object that's awake within 5 minutes.** It moves over when it next sleeps, and its connections stay open. If it hasn't slept by then, it restarts and they close [W12]. **HQ:** the live copy keeps that. The previews' copy, and going back, ask for the new code at once.
 - **For a moment, the Worker can be newer than the object it calls** [W13]. So a change to what they say to each other is added first and removed in a later deploy.
@@ -72,16 +72,16 @@ Measured on 2026-12-24 Pacific (2026-12-25 UTC) on a throwaway copy ([limits run
 
 **HQ:** the daily sweep asks how much of the free plan the day before used, saves the answer, and the System page and the usage alert read what was saved. Nothing is asked when a page opens.
 
-`POST https://api.cloudflare.com/client/v4/graphql` with `Authorization: Bearer <CLOUDFLARE_ANALYTICS_TOKEN>` and a JSON body of `query` and `variables` [W18]. Once a day, three requests, one for each number it asks for. We wait 10 seconds. The account is `R2_ACCOUNT_ID`, and the numbers are the whole account's, previews included, as the limits are.
+`POST https://api.cloudflare.com/client/v4/graphql` with `Authorization: Bearer <CLOUDFLARE_ANALYTICS_TOKEN>` and a JSON body of `query` and `variables` [W18]. Once a day, four requests, one for each number it asks for. We wait 10 seconds. The account is `R2_ACCOUNT_ID`, and the numbers are the whole account's, previews included, as the limits are.
 
 | Number | Data set | Field | Source |
 |---|---|---|---|
 | Requests | `durableObjectsInvocationsAdaptiveGroups` | `sum.requests` | [W19] |
 | Rows written, rows read | `durableObjectsPeriodicGroups` | `sum.rowsWritten`, `sum.rowsRead` | The data set is in [W19]. **Unknown:** the field names, and whether they're in this set |
-| Run time | Not asked for | | **Unknown:** its field, and its unit |
-| Stored | Not asked for | | `durableObjectsStorageGroups` with `max.storedBytes` is in [W19]. **Unknown:** how its rows add up to what the limit counts |
+| Run time | `durableObjectsInvocationsAdaptiveGroups` | `sum.wallTime`, then microseconds to seconds, times 0.128 for GB-seconds | The field is read from the `dashboard.json` of [W26]. **Unknown:** its unit (microseconds is assumed, as Cloudflare states none), and whether the invocations' wall time is the duration the limit counts. The limit is 13,000 GB-s a day at 128 MB an object [W2] |
+| Stored | `durableObjectsStorageGroups` | `max.storedBytes` | [W19]. The page's example takes the biggest value; HQ takes the biggest row of the day and never adds rows. **Unknown:** whether the unit is bytes, as the name says, and whether the data set takes a `date` filter as the others do |
 
-**HQ:** run time and stored are treated as not read until Cloudflare's schema has been checked: the System page says it couldn't read them, and they never alert.
+**HQ:** the first live sweep confirms run time and stored. A field or filter Cloudflare refuses reads as not read, error tracking gets one report with Cloudflare's own message, and the rest of the sweep runs. If run time reads far off Cloudflare's own dashboard, the unit is wrong: change the conversion in `server/messages/usage.ts`. The Grafana starter's other query, `durableObjectsPeriodicGroups { sum { cpuTime } }`, is CPU time, which isn't what the limit counts.
 
 - **What comes back:** `data.viewer.accounts[0].<data set>`, a list of rows, and `errors`, which is `null` when all is well [W18].
 - **An error can come with a 200** [W20]. An unknown field is a 400 for the whole query [W20], so each number is asked for alone: a wrong name loses only its own.
@@ -115,14 +115,27 @@ A link's card means the service visits an address that a member typed. **HQ:** `
 - **What the site is told:** every request from a Worker has a `CF-Worker` header with the name of the zone that owns the Worker [W25]. For another zone's site, `CF-Connecting-IP` is `2a06:98c0:3600::103`, the same for every Worker [W25]. **HQ:** sends nothing else that says whose visit it is: no member, no chat, no cookie and no referring page.
 - **The `Host` header can't be set.** Tried on 2026-12-24 with `wrangler dev`: the site got its own name. **HQ:** so in tests the host goes in `x-test-host`.
 
+- **Real pages, read once each through the previews' copy on 2026-12-29** ([the run](https://github.com/aposdsu/headquarters/actions/runs/52419054692)). **HQ:** a card is made only when a page gives a title, and a plain link is the rest:
+
+  | Page | Result |
+  | --- | --- |
+  | Zoom | card: "One platform to connect \| Zoom" |
+  | Google Meet | plain link |
+  | A Google Doc that isn't public (a `docs.google.com` link) | plain link, no file name shown |
+  | Google Maps | card: "Google Maps" |
+  | YouTube | plain link |
+  | Instagram profile | plain link |
+  | Google Forms | plain link |
+  | Facebook | plain link |
+  | TikTok | card: "TikTok - Make Your Day" |
+
 ## Unknown
 
 - Whether the free plan's cut-off also counts 20 messages as one, or only the bill does. The limits run was inconclusive: the cut-off comes late. *Find out:* a run that stops writing at the limit and counts what came in before it.
 - Whether reading, and starting the object, still work past the rows limit. *Find out:* ask the object for a read while the block is on, from a run that reaches it.
-- What `CF-Worker` holds for a Worker on `workers.dev`, which has no zone of its own. Every site a member links to can read it, so it matters whether it names HQ or the chapter. *Find out:* on the previews' copy, send a link to a page that shows the headers it was asked with, before messages are on for everyone, and write the answer here.
-- The names of the fields for rows and run time, the unit of the run time, whether `durableObjectsStorageGroups` covers objects that store in SQLite, and whether its rows are one for each class, to be added up. Cloudflare's page says to ask the API for its own schema [W19]. *Find out:* ask it, with the token, once there is one. Until then the rows may read "Couldn't read", and run time and stored always do.
+- What `CF-Worker` holds for a Worker on `workers.dev` was not measured: no page shows the headers it was asked with, and a link card keeps only a title. Cloudflare's page says it is the name of the zone that owns the Worker [W25], which for `app-messages-dev` is the account's `workers.dev` name. It names the chapter's Cloudflare account, not a member or a chat. *Find out:* only a page whose title shows the request's headers would confirm it.
+- The names of the fields for rows and run time, the unit of the run time and whether it is the duration the limit counts, whether `durableObjectsStorageGroups` covers objects that store in SQLite, and whether its rows are one for each class, to be added up. Cloudflare's page says to ask the API for its own schema [W19]. *Find out:* ask it, with the token, once there is one. Until then the rows, run time and stored may read "Couldn't read".
 - Whether Cloudflare counts a secret as changed when a deploy sends the same value again. If so, going back only prints a question it answers itself. *Find out:* the first go-back, on the previews' copy.
-- Whether exporting an object's data works on the free plan. Cloudflare's page names no plan. *Find out:* "The first try" in `docs/runbooks/restore-a-chat.md`.
 
 ## Sources
 
@@ -155,3 +168,4 @@ Read on 2026-12-23, and W23 to W25 on 2026-12-24.
 | W23 | [Fetch: outbound IP protections](https://developers.cloudflare.com/workers/runtime-apis/fetch/#outbound-fetch-ip-protections) |
 | W24 | [Compatibility flags: global fetch strictly public](https://developers.cloudflare.com/workers/configuration/compatibility-flags/#global-fetch-strictly-public) |
 | W25 | [Cloudflare's HTTP headers](https://developers.cloudflare.com/fundamentals/reference/http-headers/) |
+| W26 | [Grafana starter for Durable Objects](https://github.com/TimoWilhelm/grafana-do-dashboard/blob/main/dashboard.json) |

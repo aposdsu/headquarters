@@ -12,13 +12,14 @@ import {
 import {
   addableCalendars,
   addingSettings,
+  addingSwitchedOn,
   catchUpOffer,
 } from "@/server/google/member-copies";
 import { getRequestActor } from "@/server/request";
 import { GoogleCalendarSettings } from "./settings";
 
 // Settings › You › Google Calendar, behind `calendar-reading`. The "Events
-// you sign up for" box and its catch-up offer are there only while HQ adds
+// you sign up for" box and its catch-up offer are there only while the app adds
 // events (`calendar-adding`).
 export const instant = false;
 
@@ -63,6 +64,7 @@ async function Settings({ searchParams }: Props) {
   const calendars = connection
     ? await loadOwnEvents(db, actor.memberId, null)
     : null;
+  const addsEvents = await addingSwitchedOn(db);
   const adding = connection ? await addingSettings(db, actor.memberId) : null;
   const [offer, addable] = adding
     ? await Promise.all([
@@ -87,6 +89,7 @@ async function Settings({ searchParams }: Props) {
           ? { status: "ok", list: calendars.calendars }
           : calendars && { status: calendars.status }
       }
+      addsEvents={addsEvents}
       adding={adding}
       addable={addable ?? []}
       offer={offer}

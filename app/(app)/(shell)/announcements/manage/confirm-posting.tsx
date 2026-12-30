@@ -31,21 +31,19 @@ const WAYS: Record<
   post: {
     action: "Post",
     busy: "Posting…",
-    below: "Its notifications go out at once and can't be taken back.",
+    below: "Notifications are sent now and can't be undone.",
     belowNobody: "Nobody is notified.",
   },
   schedule: {
     action: "Schedule",
     busy: "Scheduling…",
-    below:
-      "Its notifications go out when it posts, to whoever it's for by then.",
-    belowNobody: "Nobody would be notified as things are now.",
+    below: "Notifications are sent when it posts.",
+    belowNobody: "No recipients at the moment.",
   },
   save: {
     action: "Save and notify",
     busy: "Saving…",
-    below:
-      "Only the people you added are notified, and it can't be taken back. Everyone else sees the change.",
+    below: "Only the people you added are notified. This can't be undone.",
     belowNobody: "Nobody is notified.",
   },
 };
@@ -59,7 +57,7 @@ function question(way: Way, reach: AnnouncementReach) {
       ? `all ${reach.members.toLocaleString()} members`
       : plural(reach.members, "member");
   if (!reach.members) {
-    return `Nobody is in this audience. ${way === "post" ? "Post" : "Schedule"} it anyway?`;
+    return `This audience has no members. ${way === "post" ? "Post" : "Schedule"} it anyway?`;
   }
   return way === "post" ? `Post this to ${who}?` : `Schedule this for ${who}?`;
 }
@@ -150,7 +148,7 @@ function AsMembersSee({
       className="flex flex-col gap-4"
     >
       <dl className="grid gap-x-4 gap-y-1 rounded-md border border-border-default p-4 md:grid-cols-[120px_minmax(0,1fr)]">
-        <Fact term="Who it's for">
+        <Fact term="Audience">
           {reach.audienceLine} · {plural(reach.members, "member")}
         </Fact>
         <Fact term="When">
@@ -161,8 +159,8 @@ function AsMembersSee({
           {reach.notified
             ? `${plural(reach.notified, "member")}, ${
                 urgent
-                  ? "in HQ and by push whatever they chose, and by email if they turned it on"
-                  : "in HQ, and by push or email if they turned it on"
+                  ? "in the app and by push whatever they chose, and by email if they turned it on"
+                  : "in the app, and by push or email if they turned it on"
               }`
             : "Nobody"}
         </Fact>

@@ -37,7 +37,7 @@
   function who(m, size) { return '<span class="who">' + U.av(m, size || 24) + '<span class="strong">' + esc(U.name(m)) + '</span></span>'; }
   function dash() { return '<span class="muted">–</span>'; }
   function miniBar(pct, bad, w) { return '<span class="rq-mini' + (bad ? ' behind' : '') + '" style="width:' + w + 'px" aria-hidden="true"><i style="width:' + pct + '%"></i></span>'; }
-  // Long lists only (How a list loads more, rule B): pagination on tablet and desktop, the count and Show 50 more on phones.
+  // Long lists only (How a list loads more, rule B): pagination on tablet and desktop, the count and Show more on phones.
   function pager(ctx, shown, total) { return !isP(ctx) ? U.pager(shown === 50 ? { total: total } : { to: shown, total: total }) : U.showMore({ shown: shown, total: total }); }
   function statusLbl(s) { return { pace: U.lbl('success', 'On pace'), behind: U.lbl('danger', 'Behind'), met: U.lbl('done', 'Met', 'check'), cant: U.lbl('danger', 'Can’t meet') }[s] || ''; }
   // Hours are one duration field (DESIGN.md › Components › Duration field, Kingsley 2026-12-08), never an h box and an m box.
@@ -148,7 +148,7 @@
     var r = baseHome(ctx, st);
     if (st.loading || st.empty || st.owesNothing || st.taskFail) return r;
     var todo = (window.TD ? TD.get('tasks.todo', TASKS.todo) : TASKS.todo).filter(function (t) { return !(st.owe === 'none' && t.id === 't-dues') && !(D.me !== 'ak' && /^t-(att|close)$/.test(t.id)); }) /* the two event tasks are Alex's: he was at Food drive and chairs Blood drive */, open = todo.slice(0, 5); // test data sets give their own (js/testdata.js)
-    var box = U.box({ title: 'My tasks', counter: todo.length, aside: todo.length ? '<a href="#" data-go="tasks">See all</a>' : '', body: todo.length ? taskRows(open, { ticked: (st.ticked || window.REQ_TICKED || {}) }) : U.emptyRow('No tasks right now.') });
+    var box = U.box({ title: 'My tasks', counter: todo.length, aside: todo.length ? '<a href="#" data-go="tasks">See all</a>' : '', body: todo.length ? taskRows(open, { ticked: (st.ticked || window.REQ_TICKED || {}) }) : U.emptyRow('No tasks.') });
     r.body = r.body.replace(/<section class="box"><div class="box-h"><h2 class="t-section">My tasks<\/h2>[\s\S]*?<\/section>/, box);
     return r;
   };
@@ -172,7 +172,7 @@
     var body;
     if (st.loading) body = isD(ctx) ? U.box({ body: tableBox({ head: '<th>Requirement</th><th>Kind</th><th>Required</th><th>Outside credit</th><th class="r">Behind</th>', rows: '' }) + U.skelRows(5) }) : U.box({ body: U.skelRows(3) });
     else if (st.empty && mt !== 'tasks') body = U.box({ body: U.empty({ icon: 'clipboard-list', title: 'No requirements yet', text: 'Requirements are what members owe each term, like 15 service hours.', btn: U.btn('New requirement', { size: bsz(ctx), icon: 'plus', go: 'req-form' }) }) });
-    else if (mt === 'tasks') body = U.box({ body: managing.length ? taskRows(managing, { managing: true }) : '<div class="row-empty">You haven’t set any tasks this term.' + (past ? '' : '<div style="margin-top:8px">' + U.btn('New task', { size: bsz(ctx), icon: 'plus', go: 'task-new' }) + '</div>') + '</div>' });
+    else if (mt === 'tasks') body = U.box({ body: managing.length ? taskRows(managing, { managing: true }) : '<div class="row-empty">No tasks set this term.' + (past ? '' : '<div style="margin-top:8px">' + U.btn('New task', { size: bsz(ctx), icon: 'plus', go: 'task-new' }) + '</div>') + '</div>' });
     else if (isD(ctx)) {
       var rows = list.map(function (q) {
         var out = q.blocked ? U.lbl('', 'Hand entry off') : q.kind === 'Percentage of events' ? dash() : esc(q.capD);
@@ -189,7 +189,7 @@
   };
 
   /* ================= The requirement form ================= */
-  var KINDS = [['hours', 'Hours and minutes', 'Like 15 service hours.'], ['count', 'A count', 'Like 6 interviews.'], ['pct', 'A percentage of events', 'Like attending 75% of chapter meetings. Only events that give this requirement’s credit count.'], ['none', 'Counter only', 'Nothing is required. Nobody is behind on it.']];
+  var KINDS = [['hours', 'Hours and minutes', 'Like 15 service hours.'], ['count', 'A count', 'Like 6 interviews.'], ['pct', 'A percentage of events', 'Like attending 75% of chapter meetings. Only events that give this requirement’s credit count.'], ['none', 'Counter only', 'Tracks a total. Nothing is required.']];
   var TYPES = [['Potential New Member', null], ['Active', null], ['Associate', 'Potential New Member'], ['Half active', 'Active'], ['Alumni', null]];
   function targetCell(ctx, kind, type, o) {
     o = o || {};
@@ -230,12 +230,12 @@
     var color = '<div class="field"><div class="f-label">Color</div><div class="f-hint">Its calendar and credit labels use this color.</div>' + U.swatches(st.name || 'Service', { row8: !isP(ctx), act: 'rs:' + R + ':color', cur: st.color || (st.fresh ? 'red' : null) }) +
       '<div class="rq-prev"><span class="t-small muted">Preview</span>' + (st.fresh || st.color ? '<span class="lbl req c-' + esc(st.color || 'red') + '"><span class="lt">' + esc(st.fresh ? 'Interviews 1' : preview) + '</span></span>' : U.reqLbl(preview)) + '</div></div>';
     // A select with the chosen kind's description under it (Components › Fields › Which control to use, Kingsley 2026-12-08).
-    var kindF = U.descSelect({ label: 'How it’s counted', options: KINDS, cur: kind, open: !!st.kindOpen, act: 'rs:' + R + ':kindOpen:' + !st.kindOpen, pick: 'rsm:' + R + ':kindOpen=false|kind=', w: isP(ctx) ? 0 : 320 });
+    var kindF = U.descSelect({ label: 'Counting method', options: KINDS, cur: kind, open: !!st.kindOpen, act: 'rs:' + R + ':kindOpen:' + !st.kindOpen, pick: 'rsm:' + R + ':kindOpen=false|kind=', w: isP(ctx) ? 0 : 320 });
     var targets = '';
     if (kind !== 'none') {
-      targets = '<div class="field"><div class="f-label">Required amount by account type</div><div class="f-hint">Leave one empty to use the account type it builds on. Enter 0 to ask nothing of a type, even when the type it builds on asks for something. A type with nothing required and nothing to build on doesn’t owe this requirement.</div>' +
+      targets = '<div class="field"><div class="f-label">Required amount by account type</div><div class="f-hint">Leave empty to use the amount of the type it builds on, if any. Enter 0 to require nothing.</div>' +
         U.box({ body: TYPES.map(function (t) { return '<div class="row rq-trow"><div class="row-main"><div class="row-title">' + t[0] + '</div>' + (t[1] ? '<div class="row-meta">Builds on ' + t[1] + (st.zero && t[0] === 'Half active' ? ' · overrides its ' + ({ hours: st.changed ? '18h' : '15h', count: '6', pct: '75%' }[kind]) : '') + '</div>' : t[0] === 'Alumni' ? '<div class="row-meta">Doesn’t owe it</div>' : '') + '</div>' + targetCell(ctx, kind, t[0], { changed: st.changed, err: errs && kind === 'count', errM: hoursErr, typed: typed, zero: st.zero && t[0] === 'Half active' }) + '</div>'; }).join('') }) +
-        '<p class="t-small muted" style="margin-top:8px">Required amounts come only from account types and adjustments for one member. Groups and positions don’t add requirements.</p></div>';
+        '<p class="t-small muted" style="margin-top:8px">Set by account type, or adjusted for one member. Groups and positions don’t change it.</p></div>';
     }
     var parts = '<div class="form-section"><h2 class="t-section">Parts <span class="opt-inline">Optional</span></h2><p class="f-hint">Split it into named parts, like Chapter, Campus and Community. Each credit goes to one part.</p>' +
       // Add a part adds an empty part, ready to name; x takes one out (the form saves with Save).
@@ -245,8 +245,8 @@
     var del = edit ? '<div class="form-section"><h2 class="t-section">Delete requirement</h2><p class="f-hint">Its credit and required amounts are deleted for every term.</p>' + U.btn('Delete requirement…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:' + R + ':overlay:delete' }) + '</div>' : '';
     var flash = probs.length ?U.flash('danger', 'Fix ' + probs.length + (probs.length === 1 ? ' problem' : ' problems') + ' before saving.', probs.join('<br>')) + '<div class="set-gap"></div>' : '';
     // st.kept: the save was refused, and what was typed stays (DESIGN.md › Forms › A refused save keeps what was typed): changed | gone | perm
-    var changed = U.flash('danger', 'This has changed since you opened it. If you save, your version replaces theirs.', null, { extra: '<div style="margin-top:8px">' + U.btn('Load the latest', { size: isD(ctx) ? 'sm' : 'md', act: 'rsm:' + R + ':kept=|overlay=|capTyped=5h' }) + '</div>' });
-    if (st.kept) flash = (st.kept === 'changed' ? changed : U.flash('danger', st.kept === 'gone' ? 'This requirement isn’t in HQ anymore.' : 'You don’t have permission to do that.')) + '<div class="set-gap"></div>' + flash;
+    var changed = U.flash('danger', 'Someone else changed this. Saving replaces their version.', null, { extra: '<div style="margin-top:8px">' + U.btn('Load the latest', { size: isD(ctx) ? 'sm' : 'md', act: 'rsm:' + R + ':kept=|overlay=|capTyped=5h' }) + '</div>' });
+    if (st.kept) flash = (st.kept === 'changed' ? changed : U.flash('danger', st.kept === 'gone' ? 'This requirement isn’t in APO App anymore.' : 'You don’t have permission to do that.')) + '<div class="set-gap"></div>' + flash;
     var green = function (size, cls) { return U.btn(edit ? 'Save changes' : 'Create requirement', { v: 'primary', size: size, cls: cls, act: edit ? 'rs:' + R + ':overlay:targets' : 'go:req' }); };
     var cancel = function (size) { return U.btn('Cancel', { v: 'invisible', size: size, go: 'requirements' }); };
     var b = bar2(ctx, green, cancel);
@@ -345,7 +345,7 @@
   function creditTab(ctx, st) {
     var d = isD(ctx);
     var ev = st.kind === 'pct' || st.blocked;
-    var off = ev ? '<div style="height:16px"></div>' + U.flash('info', 'Credit for Chapter meetings comes only from events. Hand entry is off in its settings.') : '';
+    var off = ev ? '<div style="height:16px"></div>' + U.flash('info', 'Credit comes only from events.') : '';
     if (ev && st.pctStart) return off + '<div style="height:16px"></div>' + U.box({ body: U.emptyRow('No credit for Chapter meetings yet this term.') });
     var search = off + '<div class="searchrow">' + U.input({ icon: 'search', ph: 'Search members' }) + (ev ? '' : U.input({ value: 'All sources', select: true, style: 'flex:none;width:' + (isP(ctx) ? 140 : 180) + 'px' })) + '</div>';
     if (st.empty) return search + U.box({ body: U.emptyRow('No credit for Service yet this term.') });
@@ -377,7 +377,7 @@
       return '<div class="row"><div class="row-main"><div class="row-title">' + t[0] + '</div></div><span class="tnum' + (t[1] ? '' : ' muted') + '">' + (t[1] || 'Doesn’t owe it') + '</span></div>'; }).join('') });
     // st.adjusted: only these member ids are adjusted (['zm'] once Jordan's adjustment is removed)
     var adj = [['jl', '8h', 'Studying abroad until April.', 'Mar 2'], ['zm', '6h', 'Joined three weeks into the term.', 'Feb 9']].filter(function (o) { return !st.adjusted || st.adjusted.indexOf(o[0]) >= 0; });
-    var ov = st.noOverrides || !adj.length ? U.emptyRow('Nobody is adjusted. Each member owes their account type’s amount.') : adj.map(function (o) {
+    var ov = st.noOverrides || !adj.length ? U.emptyRow('No adjustments.') : adj.map(function (o) {
       var m = D.member(o[0]);
       return '<a href="#" class="row row-link" data-act="rs:req:overlay:override">' + U.av(m, 32) + '<div class="row-main"><div class="row-title">' + esc(U.name(m)) + '</div><div class="row-meta">' + esc(o[2]) + '</div><div class="row-meta">Set by Priya Raman · ' + o[3] + '</div></div><span class="tnum strong" style="align-self:center">' + o[1] + '</span>' + I('chevron-right', 16, 'chev') + '</a>';
     }).join('');
@@ -446,7 +446,7 @@
     if (st.overlay === 'delete') overlay = deleteCredit(ctx, 'req');
     if (st.overlay === 'override') overlay = overrideModal(ctx, st, 'req');
     if (st.overlay === 'addoverride') overlay = overrideModal(ctx, st, 'req', true);
-    if (st.permission) body = head(ctx, 'Service') + U.box({ body: U.empty({ icon: 'lock', title: 'You don’t have permission to see this.', text: 'Ask an admin if you think you should.' }) });
+    if (st.permission) body = head(ctx, 'Service') + U.box({ body: U.empty({ icon: 'lock', title: 'You don’t have access.', text: 'Ask an admin for access.' }) });
     return { nav: 'requirements', back: 'Manage requirements', width: isD(ctx) ? 'wide' : '', body: body, overlay: overlay, toast: st.toast };
   };
 
@@ -471,18 +471,18 @@
     var m = D.member('jl'), ov = !st.noOverride;
     var prog = ov ? { name: 'Service', status: 'pace', pct: 56, all: '61h', done: '4h 30m of 8h', need: '3h 30m needed by now', aria: '56%, on pace', signed: 37, waitTxt: '3h' } : { name: 'Service', status: 'behind', pct: 30, all: '61h', done: '4h 30m of 15h', need: 'Needs 2h 4m to be on pace', aria: '30%, behind', signed: 20, waitTxt: '3h' };
     if (st.zero) { m = D.member('dn'); ov = false; prog = merged(D.progressZero.credit, { year: '7h', done: '7h done' }); }
-    var title = head(ctx, U.name(m), '<a href="#" data-go="req">Service</a> · Spring 2027');
+    // Add credit adds to the page's list, so it's on the title line, as on the requirement's own page; phones: under the header, full width.
+    var add = U.btn('Add credit', { v: isP(ctx) ? null : 'primary', size: 'lg', icon: 'plus', full: isP(ctx), act: 'rs:req-member:overlay:add' });
+    var title = head(ctx, U.name(m), '<a href="#" data-go="req">Service</a> · Spring 2027', isP(ctx) ? '' : add);
     var progBox = U.box({ title: 'Progress', body: U.progRow(prog) });
     var credits = st.zero ? [{ amt: '4h', part: 'Community', from: 'Park cleanup at Balboa', date: 'Mar 6' }, { amt: '3h', part: 'Community', from: 'Food bank sorting shift', date: 'Feb 27' }] : [{ amt: '2h 30m', part: 'Community', from: 'Park cleanup at Balboa', date: 'Mar 6' }, CREDIT[0]];
     var creditBox = U.box({ title: 'Credit', counter: credits.length, body: credits.map(function (c) { return creditRow(ctx, c, { noWho: true, route: 'req-member' }); }).join('') }) + '<p class="t-small muted" style="margin-top:8px">Up to 5h of hand credit counts.' + (st.zero ? '' : ' Jordan has 2h of it.') + '</p>';
     var facts = U.box({ body: ov ? U.fact('target', 'Adjusted to <b class="tnum">8h</b>', 'Set by Priya Raman · Mar 2', { second2: 'Studying abroad until April.' }) : st.zero ? U.fact('target', 'Required <b class="tnum">0h</b>', 'Set for Half active') : U.fact('target', 'Required <b class="tnum">15h</b>', 'From Active') });
     // Phones: a default button at its natural width under the facts. Tablet and desktop: an invisible full-width button in the right column.
     var setOv = U.btn(ov ? 'Change adjustment' : 'Adjust for this member', { v: isP(ctx) ? 'default' : 'invisible', icon: 'pencil', size: bsz(ctx), act: 'rs:req-member:overlay:override', full: !isP(ctx), cls: isP(ctx) ? '' : 'side-act' });
-    var green = function (size, cls) { return U.btn('Add credit', { v: 'primary', size: size, cls: cls, icon: 'plus', full: isD(ctx), act: 'rs:req-member:overlay:add' }); };
     var overlay = st.overlay === 'add' || st.overlay === 'addcap' ? addCreditModal(ctx, st, 'req-member', true) : st.overlay === 'override' ? overrideModal(ctx, st, 'req-member') : st.overlay === 'delete' ? deleteCredit(ctx, 'req-member') : '';
-    // Tablet: the detail page's two columns, with Add credit staying in the sticky action bar (Page patterns › Detail page).
-    if (!isP(ctx)) return { nav: 'requirements', back: 'Service', body: '<div class="detail"><div>' + title + '<div class="stack">' + progBox + '<div>' + creditBox + '</div></div></div><div class="side">' + (isD(ctx) ? green('lg') : '') + facts + setOv + '</div></div>', actionBar: isD(ctx) ? null : green('bar', 'grow'), overlay: overlay, toast: st.toast };
-    return { nav: 'requirements', back: 'Service', body: title + '<div class="stack">' + facts + setOv + progBox + '<div>' + creditBox + '</div></div>', actionBar: green('bar', 'grow'), overlay: overlay, toast: st.toast };
+    if (!isP(ctx)) return { nav: 'requirements', back: 'Service', body: title + '<div class="detail"><div class="stack">' + progBox + '<div>' + creditBox + '</div></div><div class="side">' + facts + setOv + '</div></div>', overlay: overlay, toast: st.toast };
+    return { nav: 'requirements', back: 'Service', body: title + '<div class="stack">' + add + facts + setOv + progBox + '<div>' + creditBox + '</div></div>', overlay: overlay, toast: st.toast };
   };
   if (!window.ICONS['target']) window.ICONS['target'] = '<circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="2" />';
 
@@ -524,7 +524,7 @@
   S.reqSettings = function (ctx, st) {
     st = st || {};
     var sofar = st.view === 'sofar';
-    var form = '<div class="field"><div class="f-label">How percentage requirements show</div><div class="radios">' + U.radio(!sofar, 'Including events to come', 'Attended 3 of 12, needs 6 of the 8 left.', 'rs:req-settings:view:whole') + U.radio(sofar, 'So far', '3 of 4 so far (75%).', 'rs:req-settings:view:sofar') + '</div></div>';
+    var form = '<div class="field"><div class="f-label">Percentage display</div><div class="radios">' + U.radio(!sofar, 'Including events to come', 'Attended 3 of 12, needs 6 of the 8 left.', 'rs:req-settings:view:whole') + U.radio(sofar, 'So far', '3 of 4 so far (75%).', 'rs:req-settings:view:sofar') + '</div></div>';
     // The "You're behind" email (Kingsley, 2026-12-17): days before the term ends; st.daysErr, st.soon (the term ends sooner than that).
     form += '<div style="height:24px"></div>' + U.field({ label: '“You’re behind” email', hint: 'Members behind on a requirement get one email this many days before the term ends.' +
       (st.soon ? '<div class="t-small muted" style="margin-top:4px">Spring 2027 ends in 9 days, so this term’s email goes out tomorrow.</div>' : ''),
@@ -549,7 +549,7 @@
     // Requirements (Kingsley, 2026-12-08): the member's requirements, every one with what counts toward it, then their tasks.
     var top = head(ctx, 'Requirements'); // no New task: members can't create tasks (Kingsley, 2026-12-09)
     var tabs = '<div class="tr-tabs">' + U.tabs([['todo', 'To do'], ['done', 'Done'], ['closed', 'Closed']].map(function (t) { return { t: t[1], n: st.loading || st.failed ? null : st.empty ? 0 : counts[t[0]], cur: tab === t[0], act: 'rs:tasks:tab:' + t[0] }; })) + '</div>';
-    var empties = { todo: 'No tasks right now.', done: 'Nothing done yet this term.', closed: 'No closed tasks.' };
+    var empties = { todo: 'No tasks.', done: 'No completed tasks this term.', closed: 'No closed tasks.' };
     var body;
     if (st.loading) body = U.box({ body: U.skelRows(3) });
     else if (st.failed) body = U.box({ body: '<div style="padding:12px 16px">' + U.flash('danger', 'Couldn’t load your tasks.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx) }) + '</div>' }) + '</div>' });
@@ -567,7 +567,7 @@
     var behind = mine.filter(function (p) { return p.status === 'behind' || p.status === 'cant'; }).length;
     var rows = SCR.sortProg(mine, st.psort).map(function (p) { var q = {}; for (var k in p) q[k] = p[k]; q.counts = COUNTS[p.name] || ''; return U.progRow(q); }).join('');
     // Owes nothing (DESIGN.md › Requirements): one muted row, and no summary or menu.
-    var reqBox = U.box({ cls: 'tr-req', body: st.loading ? U.skelRows(3) : mine.length ? rows : U.emptyRow('You don’t owe any requirements this term.') });
+    var reqBox = U.box({ cls: 'tr-req', body: st.loading ? U.skelRows(3) : mine.length ? rows : U.emptyRow('No requirements this term.') });
     var cols = '<div class="tr-cols"><section class="tr-col" aria-labelledby="tr-r"><div class="tr-h"><h2 class="t-section" id="tr-r">Progress</h2>' + (mine.length && !st.loading ? '<div class="aside">' + SCR.progAside(ctx, st, mine.filter(function (p) { return p.status !== 'count'; }).length - behind, behind, 'tasks', true) + '</div>' : '') + '</div>' + reqBox + '</section>' +
       '<section class="tr-col" aria-labelledby="tr-t"><div class="tr-h"><h2 class="t-section" id="tr-t">Tasks</h2></div>' + tabs + body + '</section></div>';
     return { nav: 'tasks', body: top + cols, toast: st.toast, overlay: tov || undefined };
@@ -593,21 +593,21 @@
       : closed ? '<p class="measure">Write a paragraph about the service project that meant the most to you this term.</p>'
       : '<p class="measure">Read the chapter bylaws before the retreat. They’re in <a href="#" data-go="files">Shared files</a>, under Chapter documents. Bring one question to the retreat.</p>';
     var note = '';
-    if (kind === 'auto') note = '<div>' + U.flash('info', done ? 'Your dues are paid, so HQ ticked this off.' : 'This ticks itself off once your dues are paid in full.', '<a href="#" data-go="owe">What I owe</a>') + '</div>';
+    if (kind === 'auto') note = '<div>' + U.flash('info', done ? 'Your dues are paid, so the app ticked this off.' : 'Completed automatically when your dues are paid in full.', '<a href="#" data-go="owe">What I owe</a>') + '</div>';
     if (done && kind !== 'auto') note = '<p class="t-small muted" style="margin-top:16px">You marked it done on Wed, Mar 10.</p>';
     if (closed) note = '<p class="t-small muted" style="margin-top:16px">This task closed on Fri, Dec 18, so it can’t be changed.</p>';
     var green = null;
     if (kind === 'tick' && !done) green = function (size, cls) { return U.btn('Mark as done', { v: 'primary', size: size, cls: cls, full: isD(ctx), icon: 'check', act: 'rst:task:done:true|Marked done.' }); };
     if (kind === 'tick' && done) green = function (size, cls) { return U.btn('Mark as not done', { size: size, cls: cls, full: isD(ctx), act: 'rs:task:done:false' }); };
-    // The dues task follows the term's dues: Who's done alone, and in Edit task's place a line saying so (DESIGN.md › A task).
+    // The dues task follows the term's dues: Completion alone, and in Edit task's place a line saying so (DESIGN.md › A task).
     var auto = kind === 'auto';
-    var offBtns = function (v, full) { return officer ? U.btn('Who’s done', { v: v, icon: 'users', size: bsz(ctx), go: auto ? 'task-members-dues' : 'task-members', full: full }) + (auto ? '' : U.btn('Edit task', { v: v, icon: 'pencil', size: bsz(ctx), go: 'task-edit', full: full })) : ''; };
-    var offLine = officer && auto ? '<p class="t-small muted" style="margin-top:8px">HQ keeps this task in step with Spring 2027 dues.<br><a href="#" data-go="money">Dues and fees</a></p>' : '';
+    var offBtns = function (v, full) { return officer ? U.btn('Completion', { v: v, icon: 'users', size: bsz(ctx), go: auto ? 'task-members-dues' : 'task-members', full: full }) + (auto ? '' : U.btn('Edit task', { v: v, icon: 'pencil', size: bsz(ctx), go: 'task-edit', full: full })) : ''; };
+    var offLine = officer && auto ? '<p class="t-small muted" style="margin-top:8px">The app keeps this task in step with Spring 2027 dues.<br><a href="#" data-go="money">Dues and fees</a></p>' : '';
     if (isD(ctx)) {
       var side = (green ? green('lg') : '') + offBtns('invisible', true) + offLine;
       return { nav: 'tasks', back: 'Requirements', body: side ? '<div class="detail"><div>' + top + instr + note + '</div><div class="side">' + side + '</div></div>' : '<div>' + top + instr + note + '</div>', toast: st.toast }; // one page width: no 720px column
     }
-    // Tablet: an officer's Who's done and Edit task go in the right column; the green action stays in the sticky action bar.
+    // Tablet: an officer's Completion and Edit task go in the right column; the green action stays in the sticky action bar.
     if (ctx.size === 'tablet' && officer) return { nav: 'tasks', back: 'Requirements', body: '<div class="detail"><div>' + top + instr + note + '</div><div class="side"><div class="side-btns">' + offBtns('invisible', true) + '</div>' + offLine + '</div></div>', actionBar: green ? green('bar', 'grow') : null, toast: st.toast };
     return { nav: 'tasks', back: 'Requirements', body: top + (officer ? '<div class="rq-acts" style="margin-bottom:16px">' + offBtns('default') + '</div>' + (offLine ? '<div style="margin:-8px 0 16px">' + offLine + '</div>' : '') : '') + instr + note, actionBar: green ? green('bar', 'grow') : null, toast: st.toast };
   };
@@ -622,9 +622,9 @@
       U.field({ label: 'Instructions', opt: true, input: '<div class="ta">' + (errs ? '' : 'Read the chapter bylaws before the retreat. They’re in Shared files, under Chapter documents. Bring one question to the retreat.') + '</div>' }) +
       U.field({ label: 'Term', inp: { value: 'Spring 2027', select: true, style: isP(ctx) ? '' : 'width:200px' } }) +
       U.field({ label: 'Due date', input: U.input({ value: errs ? '' : 'Fri, Apr 2, 2027', ph: 'mm/dd/yyyy', state: errs ? 'error' : '', style: isP(ctx) ? '' : 'width:200px' }) + (errs ? '' : '<p class="t-small muted" style="margin-top:8px">It closes Fri, May 14, at the end of Spring 2027.</p>'), err: errs ? 'Choose a due date.' : null }) +
-      '<div class="field"><div class="f-label">Who it’s for</div><div class="f-hint">People who join a group or position later get the task too.</div>' + U.input({ icon: 'search', ph: 'Search account types, groups, positions and members', state: errs ? 'error' : '' }) + (errs ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose who it’s for.</span></div>' : '') + chosen + '</div>' +
-      U.descSelect({ label: 'How it’s done', options: [['tick', 'They tick it off', 'Each member marks it done.'], ['form', 'A form', 'Members fill in a form you build next, and someone approves it.']], cur: how, open: !!st.howOpen, act: 'rs:' + R + ':howOpen:' + !st.howOpen, pick: 'rsm:' + R + ':howOpen=false|how=', w: isP(ctx) ? 0 : 320 }) +
-      (how === 'form' ? '<div class="field"><div class="f-label">Who approves</div><div class="f-hint">They’re notified of each submission.</div><div class="inp pick-one">' + U.av(D.member('ak'), 24) + '<span class="v"><span class="vt">Alex Kim</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear Alex Kim', size: 'md', cls: 'clear' }) + '</div></div>' : '') +
+      '<div class="field"><div class="f-label">Audience</div><div class="f-hint">People who join a group or position later get the task too.</div>' + U.input({ icon: 'search', ph: 'Search account types, groups, positions and members', state: errs ? 'error' : '' }) + (errs ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose who it’s for.</span></div>' : '') + chosen + '</div>' +
+      U.descSelect({ label: 'Completion method', options: [['tick', 'They tick it off', 'Each member marks it done.'], ['form', 'A form', 'Members fill in a form, and an approver checks it.']], cur: how, open: !!st.howOpen, act: 'rs:' + R + ':howOpen:' + !st.howOpen, pick: 'rsm:' + R + ':howOpen=false|how=', w: isP(ctx) ? 0 : 320 }) +
+      (how === 'form' ? '<div class="field"><div class="f-label">Approver</div><div class="f-hint">They’re notified of each submission.</div><div class="inp pick-one">' + U.av(D.member('ak'), 24) + '<span class="v"><span class="vt">Alex Kim</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear Alex Kim', size: 'md', cls: 'clear' }) + '</div></div>' : '') +
       '';
     var delT = edit ? '<div class="form-section"><h2 class="t-section">Delete task</h2>' + U.btn('Delete task…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:' + R + ':overlay:delete' }) + '</div>' : ''; // last, under the buttons on desktop
     var label = edit ? 'Save changes' : how === 'form' ? 'Next: build the form' : 'Create task';
@@ -632,18 +632,18 @@
     var cancel = function (size) { return U.btn('Cancel', { v: 'invisible', size: size, go: 'requirements' }); };
     var b = bar2(ctx, green, cancel);
     var overlay = '';
-    if (st.overlay === 'audience') overlay = confirmBox(ctx, { title: 'Save who it’s for?', text: '2 members get this task and 21 lose it.',
+    if (st.overlay === 'audience') overlay = confirmBox(ctx, { title: 'Save the audience?', text: '2 members get this task and 21 lose it.',
       affected: U.box({ body: '<div class="row"><div class="row-main"><div class="row-title">Get it</div><div class="row-meta">Daniel Ortiz, Nina Shah</div></div></div><div class="row"><div class="row-main"><div class="row-title">Lose it</div><div class="row-meta">PNMs: 18 members, Associates: 3 members</div></div></div>' }),
       go: function (size) { return U.btn('Save changes', { v: 'primary', size: size, act: 'rst:' + R + ':overlay:|Saved.' }); }, cancelAct: 'rs:' + R + ':overlay:' });
-    if (st.overlay === 'toform') overlay = confirmBox(ctx, { title: 'Make this task a form?', text: '26 members have ticked it off. Their ticks are removed, and they fill in the form instead. Changing it back later doesn’t bring the ticks back.',
+    if (st.overlay === 'toform') overlay = confirmBox(ctx, { title: 'Make this task a form?', text: '26 members have completed it. Their completions are removed for good, and they fill in the form instead.',
       go: function (size) { return U.btn('Make it a form', { v: 'danger', size: size, act: 'go:form-editor' }); }, cancelAct: 'rs:' + R + ':overlay:' });
-    if (st.overlay === 'delete') overlay = confirmBox(ctx, { title: 'Delete Read the chapter bylaws?', text: 'It leaves the task lists of 84 members, and the record of who did it goes too.',
+    if (st.overlay === 'delete') overlay = confirmBox(ctx, { title: 'Delete Read the chapter bylaws?', text: 'It’s removed for 84 members, with the record of who completed it.',
       go: function (size) { return U.btn('Delete task', { v: 'danger', size: size, act: 'rst:requirements:tab:tasks|Deleted.' }); }, cancelAct: 'rs:' + R + ':overlay:' });
     return { nav: 'requirements', back: 'Manage requirements', width: 'form', body: head(ctx, edit ? 'Edit Read the chapter bylaws' : 'New task') + flash + '<div class="form">' + form + b.foot + delT + '</div>', actionBar: b.actionBar, overlay: overlay, toast: st.toast };
   };
   S.taskEdit = function (ctx, st) { st = st || {}; var s = {}; for (var k in st) s[k] = st[k]; s.edit = true; return S.taskNew(ctx, s); };
 
-  /* ================= Who's done: the officers' task table ================= */
+  /* ================= Completion: the officers' task table ================= */
   var TM = [['nw', 'overdue', null], ['kt', 'sentback', null], ['en', 'overdue', null], ['ak', 'waiting', null], ['rc', 'waiting', null], ['lp', 'done', 'Mar 4'], ['jl', 'done', 'Mar 5'], ['mc', 'done', 'Mar 5'], ['pr', 'done', 'Mar 6'], ['hp', 'done', 'Mar 8']];
   var TM_LBL = { done: ['done', 'Done'], waiting: ['attention', 'Waiting for approval'], sentback: ['danger', 'Sent back'], overdue: ['danger', 'Overdue'], notdue: ['', 'Not yet due'] };
   S.taskMembers = function (ctx, st) {
@@ -654,19 +654,19 @@
     var dl = function (full) { return U.btn('Download CSV', { icon: 'download', size: 'lg', act: 'toast:Downloaded ' + file + '.', full: full }); };
     var edit = function (full) { return U.btn('Edit task', { icon: 'pencil', size: 'lg', go: 'task-edit', full: full }); };
     var tm = td('taskMembers', null), tc = tm ? tm.counts : null, f = function (n) { return Number(n).toLocaleString('en-US'); }; // a test data set's own (js/testdata.js)
-    var top = head(ctx, 'Sign the risk waiver', tm ? 'Was due Fri, Mar 12 · For Actives, PNMs · ' + f(tc.all) + ' members' : 'Was due Fri, Mar 12 · For Actives, PNMs · 84 members', !isP(ctx) ? '<div class="btn-row">' + dl() + edit() + '</div>' : '') + (!isP(ctx) ? '' : '<div class="rq-acts">' + dl() + edit() + '</div>') +
+    var top = head(ctx, 'Sign the risk waiver', 'Was due Fri, Mar 12 · For Actives, PNMs', !isP(ctx) ? '<div class="btn-row">' + dl() + edit() + '</div>' : '') + (!isP(ctx) ? '' : '<div class="rq-acts">' + dl() + edit() + '</div>') +
       '<div class="bleed">' + U.tabs((tc ? [['all', 'All', f(tc.all)], ['overdue', 'Overdue', f(tc.overdue)], ['waiting', 'Waiting for approval', f(tc.waiting)], ['done', 'Done', f(tc.done)]] : [['all', 'All', 84], ['overdue', 'Overdue', 3], ['waiting', 'Waiting for approval', st.none ? 0 : 2], ['done', 'Done', st.none ? 81 : 79]]).map(function (t) { return { t: t[1], n: t[2], cur: tab === t[0], act: 'rs:task-members:tab:' + t[0] }; })) + '</div>' +
       '<div class="searchrow">' + U.input({ icon: 'search', ph: 'Search members' }) + '</div>';
     var rows = st.none ? [] : (tm ? tm.rows : TM).filter(function (r) { return tab === 'all' || r[1] === tab || (tab === 'overdue' && r[1] === 'sentback'); });
     var head2 = '<th class="sticky-col">Member</th><th>Status</th><th>Done on</th><th>Member status</th>';
-    if (st.loading) return { nav: 'requirements', back: 'Manage requirements', width: d ? 'wide' : '', body: top + U.box({ body: tableBox({ head: head2, rows: '' }) + U.skelRows(5) }) };
-    var empties = { overdue: 'No one is overdue.', done: 'No one has done it yet.', waiting: 'Nothing is waiting for approval.' };
+    if (st.loading) return { nav: 'requirements', back: 'Manage requirements', body: top + U.box({ body: tableBox({ head: head2, rows: '' }) + U.skelRows(5) }) };
+    var empties = { overdue: 'None overdue.', done: 'None completed.', waiting: 'None waiting for approval.' };
     var box;
-    if (!rows.length) box = U.box({ body: U.emptyRow(empties[tab] || 'No one is overdue.') });
+    if (!rows.length) box = U.box({ body: U.emptyRow(empties[tab] || 'None overdue.') });
     else box = U.box({ body: tableBox({ head: head2, rows: rows.map(function (r) { var m = D.member(r[0]), l = TM_LBL[r[1]]; return '<tr class="link" data-go="submission"><td class="sticky-col nw">' + who(m) + '</td><td>' + U.lbl(l[0], l[1]) + '</td><td class="nw tnum">' + (r[2] || dash()) + '</td><td class="nw">' + m.type + '</td></tr>'; }).join(''), fade: isP(ctx) }) });
-    return { nav: 'requirements', back: 'Manage requirements', width: d ? 'wide' : '', body: top + box, toast: st.toast }; // every member on one page (How a list loads more, rule A)
+    return { nav: 'requirements', back: 'Manage requirements', body: top + box, toast: st.toast }; // every member on one page (How a list loads more, rule A)
   };
-  // The dues task's Who's done (DESIGN.md › The dues task): reached from its row on Manage requirements › Tasks or its task
+  // The dues task's Completion (DESIGN.md › The dues task): reached from its row on Manage requirements › Tasks or its task
   // page. It follows the term's dues, so there's no Edit task; nothing is approved, so no Waiting for approval; rows open nothing.
   var TMD = [['nw', 'notdue', null], ['lp', 'notdue', null], ['pr', 'notdue', null], ['jl', 'notdue', null], ['ak', 'notdue', null], ['mb', 'notdue', null], ['ed', 'notdue', null], ['am', 'done', 'Feb 2'], ['df', 'done', 'Feb 10'], ['mc', 'done', 'Feb 12'], ['gl', 'done', 'Mar 1'], ['hp', 'done', 'Mar 8']];
   S.taskMembersDues = function (ctx, st) {
@@ -674,13 +674,13 @@
     var tab = st.tab || 'all', d = isD(ctx);
     var file = 'pay-spring-2027-dues-' + { all: 'all', notdue: 'not-yet-due', done: 'done' }[tab] + '-2027-03-15.csv';
     var dl = function () { return U.btn('Download CSV', { icon: 'download', size: 'lg', act: 'toast:Downloaded ' + file + '.' }); };
-    var top = head(ctx, 'Pay Spring 2027 dues', 'Due Fri, Mar 19 · For Actives, PNMs · 84 members', !isP(ctx) ? '<div class="btn-row">' + dl() + '</div>' : '') + (isP(ctx) ? '<div class="rq-acts">' + dl() + '</div>' : '') +
+    var top = head(ctx, 'Pay Spring 2027 dues', 'Due Fri, Mar 19 · For Actives, PNMs', !isP(ctx) ? '<div class="btn-row">' + dl() + '</div>' : '') + (isP(ctx) ? '<div class="rq-acts">' + dl() + '</div>' : '') +
       '<div class="bleed">' + U.tabs([['all', 'All', 84], ['notdue', 'Not yet due', 7], ['done', 'Done', 77]].map(function (t) { return { t: t[1], n: t[2], cur: tab === t[0], act: 'rs:task-members-dues:tab:' + t[0] }; })) + '</div>' +
       '<div class="searchrow">' + U.input({ icon: 'search', ph: 'Search members' }) + '</div>';
     var rows = TMD.filter(function (r) { return tab === 'all' || r[1] === tab; });
     var head2 = '<th class="sticky-col">Member</th><th>Status</th><th>Done on</th><th>Member status</th>';
     var box = U.box({ body: tableBox({ head: head2, rows: rows.map(function (r) { var m = D.member(r[0]), l = TM_LBL[r[1]]; return '<tr><td class="sticky-col nw">' + who(m) + '</td><td>' + U.lbl(l[0], l[1]) + '</td><td class="nw tnum">' + (r[2] || dash()) + '</td><td class="nw">' + m.type + '</td></tr>'; }).join(''), fade: isP(ctx) }) });
-    return { nav: 'requirements', back: 'Manage requirements', width: d ? 'wide' : '', body: top + box, toast: st.toast };
+    return { nav: 'requirements', back: 'Manage requirements', body: top + box, toast: st.toast };
   };
 
   /* ================= Leaderboards ================= */
@@ -721,7 +721,7 @@
   // Group by PNM class (Kingsley, 2026-12-08: an option in the Filter panel, in place of the Who select's "Compare PNM classes"):
   // one row per PNM class, its members' combined credit and their average, ranked by the average so big and small classes compare
   // fairly. A row shows that class's own list. Tablet and desktop: a table with Rank, PNM class, Members, Average, Total.
-  function lbCompare(ctx, req, hours, st) {
+  function lbCompare(ctx, req, hours, st, box) {
     var by = {}, board = lbBoard(req), classes = lbClasses();
     board.forEach(function (r) { var c = by[r.m.cls] = by[r.m.cls] || { n: 0, sum: 0 }; c.n++; c.sum += r.v; });
     var list = classes.map(function (c, i) { var x = by[c]; return { cls: c, n: x.n, sum: x.sum, v: x.sum / x.n, idx: i + 1 }; });
@@ -735,11 +735,11 @@
     var sorted = ranked.slice().sort(function (a, b) { return so.s * (val(a) - val(b)) || a.rank - b.rank; });
     if (!isP(ctx)) {
       var tr = sorted.map(function (c) { return '<tr class="link" data-act="' + pick(c) + '"><td class="r rq-rank">' + c.rank + '</td><td><a href="#" class="strong" data-act="' + pick(c) + '">' + esc(c.cls) + ' PNM class</a></td><td class="r tnum">' + c.n + '</td><td class="r tnum">' + avg(c.v) + '</td><td class="r tnum strong">' + tot(c.sum) + '</td></tr>'; }).join('');
-      return U.box({ title: req, body: tableBox({ head: '<th class="r" style="width:64px">Rank</th>' + lbTh('PNM class', 'cls', st, DEF, 'desc') + lbTh('Members', 'n', st, DEF, 'desc', true) + lbTh('Average', 'avg', st, DEF, 'desc', true) + lbTh('Total', 'total', st, DEF, 'desc', true), rows: tr }) });
+      return box(list.length + (list.length === 1 ? ' PNM class' : ' PNM classes'), tableBox({ head: '<th class="r" style="width:64px">Rank</th>' + lbTh('PNM class', 'cls', st, DEF, 'desc') + lbTh('Members', 'n', st, DEF, 'desc', true) + lbTh('Average', 'avg', st, DEF, 'desc', true) + lbTh('Total', 'total', st, DEF, 'desc', true), rows: tr }));
     }
-    return U.box({ title: req, body: ranked.map(function (c) {
+    return box(list.length + (list.length === 1 ? ' PNM class' : ' PNM classes'), ranked.map(function (c) {
       return '<a href="#" class="row row-link rq-lb" data-act="' + pick(c) + '"><span class="rq-rank tnum">' + c.rank + '</span><div class="row-main"><div class="row-title">' + esc(c.cls) + ' PNM class</div><div class="row-meta">' + c.n + (c.n === 1 ? ' member' : ' members') + ' · ' + tot(c.sum) + ' in total</div></div><span class="tnum strong">' + avg(c.v) + '</span>' + I('chevron-right', 16, 'chev') + '</a>';
-    }).join('') });
+    }).join(''));
   }
   // The Filter panel (Components › Filter panel): "PNM class", a combobox with search (the list grows every term; Kingsley,
   // 2026-12-08: which control to use), and "Group by PNM class", a checkbox. Tablet and desktop: a 360px popover under the Filter
@@ -793,7 +793,7 @@
     var req = st.req || 'Service', d = isD(ctx), hours = td('lb.hours', ['Service']).indexOf(req) >= 0;
     // No requirements yet (test data: New chapter; 2026-12-08): no tabs and no Filter; the page holds the empty state, and officers
     // with permission get "Add a requirement" (the requirement form).
-    if (st.noReqs || !td('lb.reqs', LB_REQS).length) return { nav: 'leaderboards', body: '<div class="ph c">' + SCR.termTitle(ctx, 'Leaderboards', { next: false }) + '</div>' + U.box({ body: U.empty({ icon: 'list-ordered', title: 'No leaderboards yet', text: 'A leaderboard shows for each requirement once officers add one.', btn: ctx.role !== 'member' ? U.btn('Add a requirement', { size: bsz(ctx), go: 'req-form' }) : '' }) }), toast: st.toast };
+    if (st.noReqs || !td('lb.reqs', LB_REQS).length) return { nav: 'leaderboards', body: '<div class="ph c">' + SCR.termTitle(ctx, 'Leaderboards', { next: false }) + '</div>' + U.box({ body: U.empty({ icon: 'list-ordered', title: 'No leaderboards yet', text: 'Each requirement has a leaderboard.', btn: ctx.role !== 'member' ? U.btn('Add a requirement', { size: bsz(ctx), go: 'req-form' }) : '' }) }), toast: st.toast };
     var classes = lbClasses();
     var task = LB_TASKS.filter(function (t) { return t[0] === st.task; })[0] || null;
     var compare = !task && (!!st.group || st.who === 'compare');
@@ -815,25 +815,29 @@
     var chips = nOn ? '<div class="chips">' + (task ? chip('Task', task[0], 'rsm:leaderboards:task=|sort=|dir=|page=1|more=') : '') + (who ? chip('PNM class', who, 'rsm:leaderboards:cls=|who=|page=1|more=') : '') + (compare ? chip('Grouped by', 'PNM class', 'rsm:leaderboards:group=|who=|sort=|dir=|page=1') : '') +
       '<a href="#" data-act="rsm:leaderboards:task=|cls=|who=|group=|sort=|dir=|page=1|more=">Clear filters</a></div>' : '';
     var top = '<div class="ph c">' + SCR.termTitle(ctx, 'Leaderboards', { next: false }) + '</div>' + // the term in the title, ‹ Spring 2027 › (Kingsley, 2026-12-07)
-      '<div class="bleed rq-lbtabs">' + U.tabs(td('lb.reqs', LB_REQS).map(function (r) { return { t: r, cur: !task && r === req, act: 'rsm:leaderboards:req=' + r + '|task=|sort=|dir=|page=1|more=' }; })) + '</div>' +
-      // No Who select (Kingsley, 2026-12-08): the Filter button, on desktop in the header row, then the filter chips.
-      '<div class="searchrow rq-lbbar"><span class="menu-anchor r">' + fBtn + fPop + '</span></div>' + chips;
+      '<div class="bleed rq-lbtabs">' + U.tabs(td('lb.reqs', LB_REQS).map(function (r) { return { t: r, cur: !task && r === req, act: 'rsm:leaderboards:req=' + r + '|task=|sort=|dir=|page=1|more=' }; })) + '</div>';
     var mine = rows.filter(function (r) { return r.m.id === D.me; })[0];
-    var aside = mine && !st.empty ? 'You’re ' + ord(mine.rank) + ' of ' + total : '';
+    // No Who select (Kingsley, 2026-12-08). The board's header says where the member stands and has the Filter at its right end
+    // (never a row with only a Filter in it, Kingsley 2026-12-09); the tab already names the board, so only screen readers hear it.
+    var place = mine && !st.empty ? 'You’re ' + ord(mine.rank) + ' of ' + total : total + (total === 1 ? ' member' : ' members');
+    var board = function (head, body) {
+      return '<section class="box ' + (fOpen ? 'ev-ovf' : '') + '" aria-label="' + esc(task ? task[0] : req) + '"><div class="box-h flt-h">' + (head ? '<h2 class="t-section">' + head + '</h2>' : '<span class="skel" style="display:block;width:120px"></span>') +
+        '<div class="aside"><span class="menu-anchor r">' + fBtn + fPop + '</span></div></div>' + (chips ? '<div class="box-chips">' + chips + '</div>' : '') + body + '</section>';
+    };
     var perRaw = String(st.per || 50), per = perRaw.charAt(0) === ':' ? LB_PER[+perRaw.slice(1)] : +perRaw;
     var page = +(st.page || 1), from = (page - 1) * per, shown = rows; // a board is as long as the actives: everyone on one page at every width (How a list loads more, rule A)
     var fig = function (r, cls) { return task ? '<span class="' + cls + ' tnum ' + (r.v != null ? 'strong' : 'muted') + '">' + (r.v != null ? lbDay(r.v) : 'Not yet') + '</span>' : '<span class="' + cls + ' tnum ' + (r.v ? 'strong' : 'muted') + '">' + lbFig(r.v, hours) + '</span>'; };
-    var boxT = task ? task[0] : req, figTh = task ? lbTh('Done on', 'credit', st, DEF, 'asc', true) : lbTh('Credit', 'credit', st, DEF, 'desc', true);
+    var figTh = task ? lbTh('Done on', 'credit', st, DEF, 'asc', true) : lbTh('Credit', 'credit', st, DEF, 'desc', true);
     var body;
-    if (st.loading) body = U.box({ title: req, body: U.skelRows(5) });
-    else if (st.empty) body = U.box({ title: req, body: U.emptyRow('No ' + req + ' credit yet this term.') });
-    else if (compare) body = lbCompare(ctx, req, hours, st);
+    if (st.loading) body = board('', U.skelRows(5));
+    else if (st.empty) body = board(place, U.emptyRow('No ' + req + ' credit yet this term.'));
+    else if (compare) body = lbCompare(ctx, req, hours, st, board);
     else if (!isP(ctx)) {
       // Tablet and desktop: the table, every member (rule A).
       var tr = shown.map(function (r) { var me = r.m.id === D.me; return '<tr' + (me ? ' class="rq-me"' : '') + '><td class="r rq-rank">' + r.rank + '</td><td><span class="who">' + U.av(r.m, 24) + '<span class="strong">' + esc(U.name(r.m)) + '</span>' + (me ? U.lbl('accent', 'You') : '') + '</span></td><td class="nw">' + esc(r.m.cls) + '</td><td class="r">' + fig(r, '') + '</td></tr>'; }).join('');
-      body = U.box({ title: boxT, aside: aside, body: tableBox({ head: '<th class="r" style="width:64px">Rank</th>' + lbTh('Member', 'name', st, DEF, 'asc') + lbTh('PNM class', 'cls', st, DEF, 'desc') + figTh, rows: tr }) });
+      body = board(place, tableBox({ head: '<th class="r" style="width:64px">Rank</th>' + lbTh('Member', 'name', st, DEF, 'asc') + lbTh('PNM class', 'cls', st, DEF, 'desc') + figTh, rows: tr }));
     } else {
-      body = U.box({ title: boxT, aside: aside, body: shown.map(function (r) { var me = r.m.id === D.me; return '<div class="row rq-lb"><span class="rq-rank tnum">' + r.rank + '</span>' + U.av(r.m, 32) + '<div class="row-main"><div class="row-title">' + esc(U.name(r.m)) + (me ? ' ' + U.lbl('accent', 'You') : '') + '</div><div class="row-meta">' + esc(r.m.cls) + '</div></div>' + fig(r, '') + '</div>'; }).join('') });
+      body = board(place, shown.map(function (r) { var me = r.m.id === D.me; return '<div class="row rq-lb"><span class="rq-rank tnum">' + r.rank + '</span>' + U.av(r.m, 32) + '<div class="row-main"><div class="row-title">' + esc(U.name(r.m)) + (me ? ' ' + U.lbl('accent', 'You') : '') + '</div><div class="row-meta">' + esc(r.m.cls) + '</div></div>' + fig(r, '') + '</div>'; }).join(''));
     }
     // Phones: the Filter panel is a sheet, its footer "Clear all" beside a green "Show 18 members" with the live count.
     var nShow = compare ? classes.length : total;

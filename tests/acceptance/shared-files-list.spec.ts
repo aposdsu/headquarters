@@ -1,7 +1,14 @@
 import type { Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { checkAccessibility, expect, test } from "../support/test";
-import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
+import {
+  click,
+  control,
+  isPhone,
+  needsDatabase,
+  shot,
+  showMore,
+} from "./shell-helpers";
 import {
   MAIN,
   addByLink,
@@ -390,7 +397,7 @@ test("Confirm the Kind filter offers Any kind, Google Docs, Google Sheets, Googl
   await expect(chip(page, "Kind", "PDFs")).toHaveCount(0);
 });
 
-test("Confirm filters with nothing to show say Nothing matches these filters with Clear filters, which brings the list back, and a filter stays after a reload", async ({
+test("Confirm filters with nothing to show say No results with Clear filters, which brings the list back, and a filter stays after a reload", async ({
   context,
   page,
 }, testInfo) => {
@@ -401,16 +408,12 @@ test("Confirm filters with nothing to show say Nothing matches these filters wit
   await openList(page, t, 1);
 
   await chooseFilter(page, "Kind", "Images");
-  await expect(
-    MAIN(page).getByText("Nothing matches these filters."),
-  ).toBeVisible();
+  await expect(MAIN(page).getByText("No results.")).toBeVisible();
   await shot(page, testInfo, "nothing-matches-these-filters");
   await checkAccessibility(page);
   await page.reload();
   await expect(chip(page, "Kind", "Images")).toBeVisible();
-  await expect(
-    MAIN(page).getByText("Nothing matches these filters."),
-  ).toBeVisible();
+  await expect(MAIN(page).getByText("No results.")).toBeVisible();
   await click(clearFilters(page));
   await expect(entries(page, t)).toHaveCount(1);
   await expect(chip(page, "Kind", "Images")).toHaveCount(0);
@@ -778,7 +781,7 @@ test("Confirm on desktop a long list is paged with Rows per page of 25, 50 and 1
   await expect(m.getByText("Rows per page")).toBeHidden();
 });
 
-test("Confirm on a phone a long list shows 50 rows with '50 of 120' and Show 50 more, then Show the last 20 and That's all 120., and keeps how many are shown in the address", async ({
+test("Confirm on a phone a long list shows 50 rows with '50 of 120' and Show more, which adds the rest and then goes with the count, and keeps how many are shown in the address", async ({
   context,
   page,
 }) => {
@@ -794,7 +797,7 @@ test("Confirm on a phone a long list shows 50 rows with '50 of 120' and Show 50 
   // The desktop's controls aren't on a phone.
   await expect(m.getByText("Rows per page")).toBeHidden();
 
-  await click(m.getByRole("button", { name: "Show 50 more" }));
+  await click(await showMore(m, 50));
   await expect(entries(page, t)).toHaveCount(100);
   await expect(m.getByText("100 of 120", { exact: true })).toBeVisible();
   await expect(
@@ -814,9 +817,11 @@ test("Confirm on a phone a long list shows 50 rows with '50 of 120' and Show 50 
   await page.reload();
   await expect(entries(page, t)).toHaveCount(100);
 
-  await click(m.getByRole("button", { name: "Show the last 20" }));
+  await click(await showMore(m, 100));
   await expect(entries(page, t)).toHaveCount(120);
-  await expect(m.getByText("That's all 120.", { exact: true })).toBeVisible();
+  // With none left, the count goes too, with nothing in its place.
+  await expect(m.getByText("120 of 120", { exact: true })).toHaveCount(0);
+  await expect(m.getByText(/That's all/)).toHaveCount(0);
   await expect(m.getByRole("button", { name: /^Show / })).toHaveCount(0);
 
   // A list of 50 or fewer has nothing under it.

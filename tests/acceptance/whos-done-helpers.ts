@@ -1,4 +1,4 @@
-// Helpers for the Who's done specs. Every test makes its own officer, account type, members and task
+// Helpers for the Completion table specs. Every test makes its own officer, account type, members and task
 // (with a title only it uses), so parallel tests never share anything and nothing seeded changes.
 // Tasks are made through the action, then given the way they are done (a form, or the dues) with SQL,
 // because the form builder isn't what these tests are about; a member's answers and approvals are

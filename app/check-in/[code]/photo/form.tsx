@@ -9,7 +9,7 @@ import { TYPE } from "@/components/ui/type";
 import { uploadDetail } from "@/lib/file-detail";
 import { prepareUpload } from "@/lib/prepare-upload";
 import type { UploadSettings } from "@/lib/uploads";
-import { cn, within15s } from "@/lib/utils";
+import { cn, couldnt, within15s } from "@/lib/utils";
 import {
   finishCheckInPhoto,
   sendCheckInPhoto,
@@ -19,9 +19,6 @@ import { ScanResult, type Result } from "../results";
 
 /** A check-in photo only needs to show who is where. */
 const LONGEST_SIDE = 1280;
-
-// Placeholder copy, not yet worded by the designer.
-const NOT_SENT = "Couldn't send your photo. Try again.";
 
 type Photo = { name: string; blob: Blob; type: string; preview: string };
 
@@ -101,8 +98,8 @@ export function PhotoForm({
               null,
       );
       if (outcome === "closed" || outcome === "already") location.reload();
-    } catch {
-      setError(NOT_SENT);
+    } catch (error) {
+      setError(couldnt("send your photo", error));
     }
     setBusy(false);
   };
@@ -111,12 +108,11 @@ export function PhotoForm({
   return (
     <AuthScreen heading="Check in with a photo">
       <NeedsJavaScriptNote>
-        Sending a photo needs JavaScript. Turn it on in your browser to check in
-        with one.
+        This page needs JavaScript. Turn it on in your browser.
       </NeedsJavaScriptNote>
       <p className="mt-4 text-center">
-        Take a photo that shows you&apos;re there, like the place or the group.
-        The organiser reviews it, and it&apos;s deleted when the event closes.
+        Take a photo of the place or the group. The organiser reviews it.
+        It&apos;s deleted when the event closes.
       </p>
       <input
         ref={input}

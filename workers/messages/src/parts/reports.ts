@@ -34,12 +34,62 @@ const BEFORE = 10;
 /** The same whatever the reason, so it never says a message or a chat is there. */
 const notFound = (): CallAnswer<"report"> => ({ found: false, messages: [] });
 
+/**
+ * These messages as the reporter's screen showed them: each listed one with
+ * the words it had at the edit time shown, and none of a later edit.
+ */
+function asSeen(
+  sql: SqlStorage,
+  { chatId }: Visible,
+  rows: readonly MessageRow[],
+  seenEdits: Readonly<Record<string, number | null>>,
+): MessageRow[] {
+  const listed = rows.filter((row) => row.id in seenEdits);
+  if (listed.length === 0) return [...rows];
+  const wordings = sql
+    .exec<{
+      message_id: string;
+      at: number;
+      text: string | null;
+      mentions: string | null;
+    }>(
+      `SELECT message_id, at, text, mentions FROM earlier_wording
+       WHERE chat_id = ? AND message_id IN (SELECT value FROM json_each(?))
+       ORDER BY at`,
+      chatId,
+      JSON.stringify(listed.map((row) => row.id)),
+    )
+    .toArray();
+  return rows.map((row) => {
+    if (!(row.id in seenEdits)) return row;
+    const shown = seenEdits[row.id];
+    const theirs = wordings.filter((one) => one.message_id === row.id);
+    // Each row is what it said until then, so the first to end after the
+    // screen's edit is what the screen showed. None: it hasn't changed since.
+    const ended = theirs.filter((one) => shown !== null && one.at <= shown);
+    const next = theirs[ended.length];
+    if (!next) return row;
+    return {
+      ...row,
+      text: next.text,
+      mentions: next.mentions,
+      edited_at: ended.at(-1)?.at ?? null,
+    };
+  });
+}
+
 /** What each of these said before each edit this person could see, oldest first. */
 function earlierWording(
   sql: SqlStorage,
   { chatId, outSince }: Visible,
   rows: readonly MessageRow[],
+  seenEdits: Readonly<Record<string, number | null>>,
 ): Map<string, Reported["earlier"]> {
+  const shownUntil = new Map(
+    rows
+      .filter((row) => row.id in seenEdits)
+      .map((row) => [row.id, row.edited_at ?? -Infinity]),
+  );
   const earlier = new Map(
     rows.map((row) => [row.id, [] as Reported["earlier"]]),
   );
@@ -57,7 +107,8 @@ function earlierWording(
     outSince ?? Number.MAX_SAFE_INTEGER,
   );
   for (const { message_id, at, text } of kept)
-    earlier.get(message_id)!.push({ text: text ?? "", until: at });
+    if (at <= (shownUntil.get(message_id) ?? Infinity))
+      earlier.get(message_id)!.push({ text: text ?? "", until: at });
   return earlier;
 }
 
@@ -147,15 +198,16 @@ function deleteReport(chapter: Chapter, reportId: string): { ok: true } {
 function report(
   chapter: Chapter,
   chatId: string,
-  { reportId, messageId, reporterId }: CallBody<"report">,
+  { reportId, messageId, reporterId, photoId, seenEdits }: CallBody<"report">,
 ): CallAnswer<"report"> {
   const { sql } = chapter;
   const place = visible(sql, reporterId, chatId);
   if (!place) return notFound();
   if (messageId === null) {
     if (!knowsOf(sql, place)) return notFound();
-    // Only as they're shown it: whoever went isn't shown a later one.
-    if (place.seat.inChat)
+    // HQ knows when each photo was set, so which one this reporter saw. One
+    // that's been replaced since is still copied while it's kept.
+    if (photoId !== null)
       copyFiles(
         chapter,
         reportId,
@@ -163,8 +215,9 @@ function report(
         sql
           .exec<FileRow>(
             `SELECT ${FILE_COLUMNS} FROM chat_photos
-             WHERE chat_id = ? AND place = 'here'`,
+             WHERE chat_id = ? AND id = ?`,
             chatId,
+            photoId,
           )
           .toArray(),
       );
@@ -187,11 +240,16 @@ function report(
       ...values({ before: reported.n }),
     )
     .toArray();
-  const rows = asWordedFor(sql, place, [...before.reverse(), reported]);
+  const rows = asWordedFor(
+    sql,
+    place,
+    asSeen(sql, place, [...before.reverse(), reported], seenEdits ?? {}),
+  );
   const earlier = earlierWording(
     sql,
     place,
     rows.filter((row) => !wordsErased(row, now)),
+    seenEdits ?? {},
   );
   const files = filesOf(
     sql,

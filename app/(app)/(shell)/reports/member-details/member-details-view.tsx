@@ -42,7 +42,6 @@ export function MemberDetailsView({
           {rows.length === 1 ? "member" : "members"}
         </h2>
         {rows.length === 0 ? (
-          // Placeholder copy, not yet worded by the designer.
           <p className="px-4 py-4 text-fg-muted">No members yet.</p>
         ) : (
           <TableScroll label="Member details">

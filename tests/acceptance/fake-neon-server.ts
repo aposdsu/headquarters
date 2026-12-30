@@ -9,6 +9,10 @@
 //   GET /api/v2/projects/{id}   project details: { project: { compute_time_seconds,
 //                               data_transfer_bytes, consumption_period_start } }
 //                               401 without the right bearer key, 404 for another id
+//   GET /api/v2/projects/{id}/operations?limit=N   the project's recent operations
+//                               { operations: [{id, action, status, created_at, updated_at,
+//                               total_duration_ms}] }. Not counted as a project read; "500" and
+//                               "hang" apply to it as to the project read.
 // The tests' control API (one project, so tests that change it take a lock):
 //   POST /__fake/set    {hours?, transferBytes?, periodDaysAgo?, mode?}
 //                       mode: "ok" | "500" | "malformed" | "hang"
@@ -65,6 +69,39 @@ const server = createServer((req, res) => {
       send(res, 200, { ok: true });
     });
     return;
+  }
+  const operations = /^\/api\/v2\/projects\/([^/]+)\/operations$/.exec(
+    url.pathname,
+  );
+  if (operations && req.method === "GET") {
+    if (req.headers.authorization !== "Bearer e2e-neon-key")
+      return send(res, 401, { message: "unauthorized" });
+    if (operations[1] !== "e2e-neon-project")
+      return send(res, 404, { message: "project not found" });
+    if (state.mode === "hang") {
+      hanging.add(res);
+      res.on("close", () => hanging.delete(res));
+      return;
+    }
+    if (state.mode === "500") return send(res, 500, { message: "down" });
+    if (state.mode === "malformed") return send(res, 200, "<html>oops</html>");
+    const at = (minutes: number) =>
+      new Date(Date.now() - minutes * 60_000).toISOString();
+    const limit = Number(url.searchParams.get("limit") ?? 10);
+    const all = [
+      ["start_compute", "finished", 90, 4000],
+      ["suspend_compute", "finished", 60, 1200],
+      ["start_compute", "failed", 30, 9000],
+      ["suspend_compute", "finished", 10, 1100],
+    ].map(([action, status, minutes, ms], i) => ({
+      id: `e2e-operation-${i + 1}`,
+      action,
+      status,
+      created_at: at(minutes as number),
+      updated_at: at((minutes as number) - 1),
+      total_duration_ms: ms,
+    }));
+    return send(res, 200, { operations: all.slice(0, limit) });
   }
   if (url.pathname.startsWith("/api/v2/projects/") && req.method === "GET") {
     reads += 1;

@@ -360,7 +360,7 @@
     var body = head(ctx, perms, list), main = '', side = '', overlay = '';
     var top = toolbar(ctx, value, st, perms, list);
     var wide = !ph; // the List view's detail layout: tablet and desktop
-    var page = function (b) { return { nav: 'roster', back: 'Members', body: b, overlay: overlay, toast: st.toast }; };
+    var page = function (b) { return { nav: 'roster', back: 'Members', width: st.mode === 'list' ? 'list' : '', body: b, overlay: overlay, toast: st.toast }; };
 
     if (st.empty || (!FAMS.length && !NOFAM.length)) { // a chapter with no bigs on record yet (test data: New chapter)
       main = top + '<div style="margin-top:16px">' + U.box({ body: U.empty({ icon: 'network', title: 'No family tree yet', text: perms.edit ? 'Find a member above and add their big, or add many at once in Membership: show the Bigs column, then Edit table.' : 'Officers haven’t added any bigs yet.' }) }) + '</div>';
@@ -405,7 +405,7 @@
       var roots = linesOf(fam);
       main = top + crumbs(ctx, [], fam) +
         U.box({ title: 'Lines in ' + (fam === 'No family' ? 'No family' : 'the ' + fam + ' family'), counter: roots.length, body: roots.map(function (r) { return U.row({ lead: U.av(M(r), 40), title: esc(lineName(r)), meta: 'Starts with ' + esc(nm(r)) + ', ' + M(r).cls + ' · ' + plural(inChapter(r), 'member', 'members'), link: true, act: 'rsm:family-tree:view=member|sel=' + r }); }).join('') }) +
-        '<p class="t-small muted" style="margin-top:8px">A line is a big, their littles, those littles’ littles, and so on.</p>';
+        '<p class="t-small muted" style="margin-top:8px">A line is a member and everyone below them.</p>';
     } else {
       var root = rootOf(sel);
       main = top + crumbs(ctx, pathTo(sel), nm(sel)) + U.box({ title: 'Big and littles', aside: esc(lineName(root)), body: listRows(ctx, sel) });
@@ -505,7 +505,7 @@
     var nf = famCounts('No family');
     var body = '<div class="ph c"><div style="flex:1;min-width:0"><h1 class="t-page">Families</h1></div>' + act + '</div>' +
       U.box({ body: FAMS.map(function (f) { var c = famCounts(f[0]); return U.row({ title: esc(f[0]), meta: plural(c.lines, 'line', 'lines') + ' · ' + plural(c.n, 'member', 'members'), link: true, go: 'family-form' }); }).join('') +
-        U.row({ title: 'No family', meta: plural(nf.lines, 'line', 'lines') + ' · ' + plural(nf.n, 'member', 'members') + '. Lines go here until they’re put in a family.', link: true, act: 'rsm:family-tree:view=family|fam=No family|sel=|mode=1' }) });
+        U.row({ title: 'No family', meta: plural(nf.lines, 'line', 'lines') + ' · ' + plural(nf.n, 'member', 'members') + '. Lines that aren’t in a family.', link: true, act: 'rsm:family-tree:view=family|fam=No family|sel=|mode=1' }) });
     return { nav: 'roster', back: 'Family tree', body: body, toast: st.toast };
   };
 

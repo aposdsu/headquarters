@@ -9,8 +9,7 @@ import { asSystemAdmin, signInMember, test } from "./system-page-helpers";
 // notice, so these run apart from all other specs. The page fails as it would for a fault of HQ's
 // own: the menu stays wherever HQ's frame could still be drawn.
 
-const PAGE_FAILED =
-  "Something went wrong on this page. Reload it to try again.";
+const PAGE_FAILED = "Something went wrong. Reload the page.";
 
 /** Runs `body` while the table can't be read, and always puts it back. */
 async function without(table: string, body: () => Promise<void>) {
@@ -118,13 +117,22 @@ test("Confirm the System page shows its other boxes when the backups can't be re
   await asSystemAdmin(page, async () => {
     await without("backups", async () => {
       await page.goto("/system");
-      const backups = page.locator("section#backups");
-      await expect(backups.getByText("Couldn't read")).toBeVisible();
+      // There is no Backups box: a backup that can't be read is a problem
+      // line with no link, since there is nowhere to fix it.
+      await expect(page.locator("section#backups")).toHaveCount(0);
+      await expect(
+        page.getByText("Couldn't read the last backup", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(
+          "The app's database didn't answer. The rest of this page still works.",
+        ),
+      ).toBeVisible();
       await expect(
         page.getByRole("link", { name: "Couldn't read the last backup" }),
-      ).toHaveAttribute("href", "#backups");
+      ).toHaveCount(0);
       await expect(
-        page.locator("section#email").getByText("Emails sent today"),
+        page.getByRole("meter", { name: /Emails sent today/ }),
       ).toBeVisible();
       await expect(failed(page)).toHaveCount(0);
       await shot(page, testInfo, "backups-unreadable");

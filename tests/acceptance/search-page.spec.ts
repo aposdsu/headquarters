@@ -113,7 +113,7 @@ test("Confirm an empty query and a query with no match show their states", async
     page.getByText("Search members, groups, events and pages."),
   ).toBeVisible();
   await page.goto(`/search?q=zzqqxx&types=${ALL}`);
-  await expect(page.getByText('Nothing matches "zzqqxx".')).toBeVisible();
+  await expect(page.getByText('No results for "zzqqxx".')).toBeVisible();
 });
 
 test("Confirm the Search page sends no other member's email address to the browser", async ({
@@ -567,7 +567,7 @@ test.describe("following a link right after typing on the Search page", () => {
     // Opened from the search window, so Back changes the page without loading
     // it afresh.
     await (await openSearch(page)).fill("dues");
-    await click(result(page, /See all results/));
+    await click(result(page, /All results/));
     await expect(page).toHaveURL(/\/search\?/);
     await ready(page, queryField(page));
 

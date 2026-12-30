@@ -1,6 +1,7 @@
+import { loadLeaders } from "./group-members.ts";
 import { and, count, desc, eq, inArray, or } from "drizzle-orm";
 import { listAccountTypes } from "./account-types.ts";
-import { getChapterSettings } from "./chapter-settings.ts";
+import { appName, getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday, formatChapterTime } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
 import {
@@ -31,6 +32,7 @@ import {
   officersTerm,
 } from "../lib/term-changes.ts";
 import { timeZoneSummary } from "../lib/time-zones.ts";
+import { allIn } from "./in-turn.ts";
 
 // The setup checklist (/setup): what a new chapter still has to set up, and
 // the permissions finishing it gives. A step is done when HQ can see what it
@@ -130,9 +132,9 @@ export async function leaders(
   president: Named | null;
 }> {
   const all = groups ?? (await listGroups(db, null));
-  const [treasurerId, presidentId] = await Promise.all([
-    row(db, TREASURER_ROW),
-    row(db, PRESIDENT_ROW),
+  const [treasurerId, presidentId] = await allIn(db, [
+    async () => row(db, TREASURER_ROW),
+    async () => row(db, PRESIDENT_ROW),
   ]);
   const board = all.find((g) => g.isExecutiveBoard);
   const positions = all.flatMap((g) => g.positions);
@@ -171,6 +173,9 @@ async function termsWithRoles(
     ...(treasurerId ? [treasurerId] : []),
   ];
   if (!board && !positionIds.length) return new Set();
+  const led = [...(await loadLeaders(db))].flatMap(([groupId, by]) =>
+    positionIds.includes(by) ? [groupId] : [],
+  );
   const rows = await db
     .selectDistinct({ termId: grants.termId })
     .from(grants)
@@ -179,6 +184,7 @@ async function termsWithRoles(
         eq(grants.needsApproval, false),
         or(
           board && eq(grants.groupId, board.id),
+          led.length ? inArray(grants.groupId, led) : undefined,
           positionIds.length
             ? inArray(grants.positionId, positionIds)
             : undefined,
@@ -208,20 +214,21 @@ export async function setupProgress(db: Database): Promise<SetupProgress> {
     [invited],
     [roleCount],
     roleChanges,
-  ] = await Promise.all([
-    getChapterSettings(db),
-    row(db, "name"),
-    row(db, FINISHED_ROW),
-    listTerms(db),
-    listAccountTypes(db),
-    listGroups(db, null),
-    db.select({ n: count() }).from(invitations),
-    db.select({ n: count() }).from(roles),
-    db
-      .select({ id: auditLog.id })
-      .from(auditLog)
-      .where(inArray(auditLog.action, ROLE_CHANGES))
-      .limit(1),
+  ] = await allIn(db, [
+    async () => getChapterSettings(db),
+    async () => (await row(db, "appName")) ?? row(db, "name"),
+    async () => row(db, FINISHED_ROW),
+    async () => listTerms(db),
+    async () => listAccountTypes(db),
+    async () => listGroups(db, null),
+    async () => db.select({ n: count() }).from(invitations),
+    async () => db.select({ n: count() }).from(roles),
+    async () =>
+      db
+        .select({ id: auditLog.id })
+        .from(auditLog)
+        .where(inArray(auditLog.action, ROLE_CHANGES))
+        .limit(1),
   ]);
   const { board, treasurer } = await leaders(db, groups);
   // The Testers group comes with HQ, so an empty one isn't the chapter's own.
@@ -293,7 +300,7 @@ export async function setupProgress(db: Database): Promise<SetupProgress> {
       "chapter",
       savedName === undefined
         ? null
-        : `${settings.name} · ${timeZoneSummary(settings.timeZone)}`,
+        : `${appName(settings)} · ${timeZoneSummary(settings.timeZone)}`,
     ),
     // The mark, not the dates: requirements are empty until a term has it.
     {
@@ -430,9 +437,9 @@ export type TermToReady = {
  * soonest first.
  */
 export async function termsToReady(db: Database): Promise<TermToReady[]> {
-  const [{ timeZone }, terms] = await Promise.all([
-    getChapterSettings(db),
-    listTerms(db),
+  const [{ timeZone }, terms] = await allIn(db, [
+    async () => getChapterSettings(db),
+    async () => listTerms(db),
   ]);
   const today = chapterToday(timeZone);
   const running = terms.find((t) => includesDay(t, today));

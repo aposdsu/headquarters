@@ -50,6 +50,7 @@ import {
 } from "../calendars.ts";
 import { checkCalendarNameFree } from "./calendars.ts";
 import { defineAction, defineRead, InvalidInput, NotFound } from "./define.ts";
+import { allIn } from "../in-turn.ts";
 
 // Manage requirements. A requirement is made for the current term, and only
 // a requirement set for the current term can be changed or deleted.
@@ -60,12 +61,10 @@ const FEATURE = "requirements";
 const NAME_ERROR = "Give the requirement a name.";
 const COUNT_ERROR = "Enter a whole number, like 6.";
 const HOURS_ERROR = "Enter a length of time, like 1:30 or 1h 30m.";
-// Placeholder copy, not yet worded by the designer.
 const KIND_LOCKED =
-  "Members already have credit for it, so how it's counted can't change.";
+  "Members already have credit for this requirement, so how it's counted can't change.";
 
 const REASON_ERROR = 'Say why, like "Studying abroad until April".';
-// Placeholder copy, not yet worded by the designer.
 const NOT_A_TYPE = "Required amounts can only be set for account types.";
 
 // The biggest count a cap can be; hours are bounded by parseDuration.
@@ -457,10 +456,9 @@ export const deleteRequirement = defineAction({
   run: async ({ tx, input }): Promise<Saved> => {
     await lockCurrent(tx, input.id, await termNow(tx));
     if ((await eventCounts(tx, input.id)).upcomingMainEvents > 0) {
-      // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput(
         "",
-        "Upcoming events have it as their main requirement. Give them another main requirement first.",
+        "Upcoming events have this requirement as their main one. Give them another main requirement first.",
       );
     }
     await queueRequirementCalendarDelete(tx, input.id);
@@ -478,23 +476,25 @@ export const deleteRequirement = defineAction({
  * the main requirement of, which block deleting it: an event always has one.
  */
 async function eventCounts(db: Database, requirementId: string) {
-  const [[all], [upcoming]] = await Promise.all([
-    db
-      .select({ n: countDistinct(eventCredits.eventId) })
-      .from(eventCredits)
-      .where(eq(eventCredits.requirementId, requirementId)),
-    db
-      .select({ n: count() })
-      .from(eventCredits)
-      .innerJoin(events, eq(events.id, eventCredits.eventId))
-      .where(
-        and(
-          eq(eventCredits.requirementId, requirementId),
-          eq(eventCredits.kind, "attending"),
-          eq(eventCredits.position, 0),
-          gt(events.endsAt, now()),
+  const [[all], [upcoming]] = await allIn(db, [
+    async () =>
+      db
+        .select({ n: countDistinct(eventCredits.eventId) })
+        .from(eventCredits)
+        .where(eq(eventCredits.requirementId, requirementId)),
+    async () =>
+      db
+        .select({ n: count() })
+        .from(eventCredits)
+        .innerJoin(events, eq(events.id, eventCredits.eventId))
+        .where(
+          and(
+            eq(eventCredits.requirementId, requirementId),
+            eq(eventCredits.kind, "attending"),
+            eq(eventCredits.position, 0),
+            gt(events.endsAt, now()),
+          ),
         ),
-      ),
   ]);
   return { events: all!.n, upcomingMainEvents: upcoming!.n };
 }
@@ -665,9 +665,9 @@ export const describeTargetChange = defineRead({
       if (error instanceof InvalidInput) return { members: 0, changes: [] };
       throw error;
     }
-    const [types, before] = await Promise.all([
-      chapterTypes(db),
-      ownTargets(db, input.id, term.id),
+    const [types, before] = await allIn(db, [
+      async () => chapterTypes(db),
+      async () => ownTargets(db, input.id, term.id),
     ]);
     const changed = types.filter((t) =>
       kindChanges
@@ -898,20 +898,22 @@ async function adjusted(
   requirementId: string,
   memberId: string,
 ): Promise<Adjusted> {
-  const [[r], [m]] = await Promise.all([
-    tx
-      .select({ id: requirements.id, name: requirements.name })
-      .from(requirements)
-      .where(eq(requirements.id, requirementId)),
-    tx
-      .select({
-        firstName: members.firstName,
-        preferredFirstName: members.preferredFirstName,
-        lastName: members.lastName,
-      })
-      .from(members)
-      .where(and(eq(members.id, memberId), isNull(members.removedAt)))
-      .for("share"),
+  const [[r], [m]] = await allIn(tx, [
+    async () =>
+      tx
+        .select({ id: requirements.id, name: requirements.name })
+        .from(requirements)
+        .where(eq(requirements.id, requirementId)),
+    async () =>
+      tx
+        .select({
+          firstName: members.firstName,
+          preferredFirstName: members.preferredFirstName,
+          lastName: members.lastName,
+        })
+        .from(members)
+        .where(and(eq(members.id, memberId), isNull(members.removedAt)))
+        .for("share"),
   ]);
   if (!m) throw new NotFound("That member");
   return { id: r!.id, name: r!.name, memberName: memberName(m) };

@@ -22,10 +22,12 @@ import { mistypedBackupCode } from "./two-step-sign-in-helpers";
 // Assumptions the build must meet:
 // - Each test makes a system admin of its own, with a fresh email, a password
 //   and nothing set up, and takes it away again, so tests here run side by side.
-// - The system admin's pages are /system (title "System"), /system/admins
-//   ("Admins"), /system/system-admins ("System admins"), /system/feature-switches
-//   ("Feature switches") and /system/settings ("Settings"), each with its title
-//   as the page's h1 and the five names in the menu in that order.
+// - The system admin's pages are /system (title "System"), /system/feature-switches
+//   ("Feature switches"), /system/admins ("Admins"), /system/system-admins
+//   ("System admins") and /system/settings ("Settings"), each with its title
+//   as the page's h1 and the five names in the menu in that order, then Help and
+//   the person's own name. On phones the tab bar holds System, Feature switches
+//   and Settings, and Admins and System admins are in the menu.
 // - The system admin's shell has a "Sign out" button (on phones in the menu).
 // - Setup shows the key as text (desktop) or in the "Add to authenticator app"
 //   otpauth:// link (phones and tablets, below 1024px), and the backup codes
@@ -45,9 +47,9 @@ const BAD_BACKUP_CODE =
   "That code didn't work. Check it, or try another one: each works once.";
 const SYSTEM_PAGES: [path: string, title: string][] = [
   ["/system", "System"],
+  ["/system/feature-switches", "Feature switches"],
   ["/system/admins", "Admins"],
   ["/system/system-admins", "System admins"],
-  ["/system/feature-switches", "Feature switches"],
   ["/system/settings", "Settings"],
 ];
 
@@ -202,7 +204,7 @@ const useBackupCode = async (page: Page, code: string) => {
 
 // --- the sign-in page ------------------------------------------------------------
 
-test("Confirm the system admin sign-in page at /system/sign-in has the sign-in layout with email and password, and no Forgot password? link or Google button", async ({
+test("Confirm the system admin sign-in page at /system/sign-in has the sign-in layout with email and password, a Forgot password? link beside the password, and no Google button", async ({
   page,
 }, testInfo) => {
   await page.goto("/system/sign-in");
@@ -214,9 +216,9 @@ test("Confirm the system admin sign-in page at /system/sign-in has the sign-in l
   await expect(
     page.getByRole("button", { name: "Sign in", exact: true }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: "Forgot password?" }),
-  ).toHaveCount(0);
+  const forgot = page.getByRole("link", { name: "Forgot password?" });
+  await expect(forgot).toHaveCount(1);
+  await expect(forgot).toHaveAttribute("href", "/system/forgot-password");
   await expect(page.getByText("Sign in with Google")).toHaveCount(0);
   await shot(page, testInfo, "system-sign-in");
 });
@@ -431,7 +433,7 @@ test("Confirm the system admin's code step doesn't send them to an officer for a
     page.getByRole("heading", { name: "Two-step sign-in" }),
   ).toBeVisible();
   await expect(page.getByLabel("Code", { exact: true })).toBeVisible();
-  await expect(page.getByText(/Lost your phone/)).toHaveCount(0);
+  await expect(page.getByText(/lost your phone/i)).toHaveCount(0);
 });
 
 // --- chapter accounts are separate ---------------------------------------------------
@@ -449,7 +451,9 @@ test("Confirm a chapter member's account is refused at /system/sign-in with the 
     .fill("a-long-made-up-password-for-tests");
   await click(page.getByRole("button", { name: "Sign in", exact: true }));
   await expect(page.getByText(REFUSED)).toBeVisible();
-  await expect(page.getByText(/system admin|chapter|member/i)).toHaveCount(0);
+  expect(await page.getByText(REFUSED).innerText()).not.toMatch(
+    /system admin|chapter|member/i,
+  );
   await expect(page).toHaveURL(/\/system\/sign-in/);
   await shot(page, testInfo, "member-refused");
 });

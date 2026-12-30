@@ -44,6 +44,7 @@ import {
   lockLastAdminCheck,
 } from "./define.ts";
 import { checkAnswer } from "./members.ts";
+import { formatPhone } from "../../lib/phone.ts";
 import { randomUUID } from "node:crypto";
 
 // Importing a spreadsheet of people into the invitation list. The browser
@@ -51,8 +52,7 @@ import { randomUUID } from "node:crypto";
 // the file. An APOonline member export comes through here too: its rows carry
 // the export's cells, fill the built-in profile fields, take the account type
 // the officer matched to their Account Type, and find the members a previous
-// import made by their APOonline ID. Placeholder copy throughout, not yet
-// worded by the designer.
+// import made by their APOonline ID.
 
 /** The most people one import takes. */
 export const MAX_IMPORT_ROWS = 1000;
@@ -217,10 +217,9 @@ type SameName = "in-hq" | "deleted" | "in-file";
 const isInHq = (same: SameName | null) =>
   same === "in-hq" || same === "deleted";
 
-// Placeholder copy, not yet worded by the designer.
 const SAME_NAME: Record<SameName, string> = {
   "in-hq":
-    "Same name as someone already in HQ. Check they aren't the same person.",
+    "Same name as someone who already has a profile. Check they aren't the same person.",
   deleted:
     "Same name as someone whose account was deleted. Check they aren't the same person.",
   "in-file": "Same name as another row. Check they aren't the same person.",
@@ -547,7 +546,7 @@ export const importPeople = defineAction({
       .min(1)
       .max(MAX_IMPORT_ROWS),
     // The account type for plain rows.
-    accountTypeId: z.uuid("Choose their account type.").optional(),
+    accountTypeId: z.uuid("Choose a status.").optional(),
     kinds: kindsShape.optional(),
   }),
   permission: "invite-and-import-members",
@@ -581,7 +580,10 @@ export const importPeople = defineAction({
         : results[i] !== "existing" && r.wouldImport,
     );
     if (changed) {
-      throw new InvalidInput("changed", "HQ changed since the preview.");
+      throw new InvalidInput(
+        "changed",
+        "The members changed since the preview. Nothing was imported.",
+      );
     }
     const people = rows.flatMap((row, i) =>
       importable(results[i]) ? [{ ...row, ...row.name! }] : [],
@@ -619,7 +621,7 @@ export const importPeople = defineAction({
     if (!term) {
       throw new InvalidInput(
         "accountTypeId",
-        "Set up this term before adding members.",
+        "Add a term first, in Settings › Terms.",
       );
     }
     const typeOf = (p: { apoonline: ExportPerson | null }) => {
@@ -627,7 +629,7 @@ export const importPeople = defineAction({
         ? input.kinds?.[p.apoonline.kind]
         : input.accountTypeId;
       if (!id) {
-        throw new InvalidInput("accountTypeId", "Choose their account type.");
+        throw new InvalidInput("accountTypeId", "Choose a status.");
       }
       return id;
     };
@@ -807,7 +809,7 @@ export const importPeople = defineAction({
           recordId: input.id,
           recordName: [
             `${result.imported} ${result.imported === 1 ? "person" : "people"}`,
-            ...(result.updated ? [`${result.updated} already in HQ`] : []),
+            ...(result.updated ? [`${result.updated} already added`] : []),
           ].join(", "),
         },
 });
@@ -820,7 +822,9 @@ export const importPeople = defineAction({
  */
 async function exportReader(db: Database) {
   const fields = new Map(
-    (await listProfileFields(db)).flatMap((f) => (f.key ? [[f.key, f]] : [])),
+    (await listProfileFields(db, { imported: true })).flatMap((f) =>
+      f.key ? [[f.key, f]] : [],
+    ),
   );
   // Graduation class is one of the chapter's terms, by name, whatever its
   // case and spacing.
@@ -845,11 +849,12 @@ async function exportReader(db: Database) {
       ),
     ),
     read(p: ExportPerson) {
-      // Placeholder copy, not yet worded by the designer.
       const dropped: string[] = [];
       const keep = <T>(label: string, raw: string, value: T | null) => {
         if (raw && value === null) {
-          dropped.push(`${label} “${raw}” wasn't brought across.`);
+          dropped.push(
+            `${label} “${raw}” can't be used, so it wasn't imported.`,
+          );
         }
         return value;
       };
@@ -860,7 +865,7 @@ async function exportReader(db: Database) {
       const term = classes.get(squash(p.pnmClass));
       if (p.pnmClass && !term) {
         dropped.push(
-          `PNM class “${p.pnmClass}” isn't one of HQ's terms. It's kept as written.`,
+          `PNM class “${p.pnmClass}” isn't one of the chapter's terms. It's kept as written.`,
         );
       }
       const columns = {
@@ -875,7 +880,7 @@ async function exportReader(db: Database) {
         phone: keep(
           "Contact phone",
           p.phone,
-          passes("phone", p.phone) ? p.phone : null,
+          passes("phone", p.phone) ? formatPhone(p.phone) : null,
         ),
         birthdayMonth: birthday ? Number(birthday.slice(5, 7)) : null,
         birthdayDay: birthday ? Number(birthday.slice(8)) : null,
@@ -890,7 +895,7 @@ async function exportReader(db: Database) {
         if (!raw || !field) continue;
         if (key === "graduation-class" && !terms.has(squash(raw))) {
           dropped.push(
-            `Graduation class “${raw}” isn't one of HQ's terms, so it wasn't brought across.`,
+            `Graduation class “${raw}” isn't one of the chapter's terms, so it wasn't imported.`,
           );
           continue;
         }

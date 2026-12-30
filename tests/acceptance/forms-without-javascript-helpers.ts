@@ -5,28 +5,18 @@
 import type { Browser, Locator, Page } from "@playwright/test";
 import { expect } from "../support/test";
 
-// Each form's own words, as the whole sentence.
-const SIGN_IN =
-  "Signing in needs JavaScript. Turn it on in your browser to continue.";
+const PAGE = "This page needs JavaScript. Turn it on in your browser.";
 export const NOTES = {
-  signIn: SIGN_IN,
-  systemSignIn: SIGN_IN,
-  forgotPassword:
-    "Resetting your password needs JavaScript. Turn it on in your browser to get a link by email.",
-  resetPassword:
-    "Setting a new password needs JavaScript. Turn it on in your browser to choose one.",
-  invitation:
-    "Creating your account needs JavaScript. Turn it on in your browser to set a password.",
-  twoStepSetup:
-    "Setting up two-step sign-in needs JavaScript. Turn it on in your browser to continue.",
-  typedCode:
-    "Checking in needs JavaScript. Turn it on in your browser to type the code.",
-  scannedCode:
-    "Checking in needs JavaScript. Turn it on in your browser, then scan the code again.",
-  checkInPhoto:
-    "Sending a photo needs JavaScript. Turn it on in your browser to check in with one.",
-  checkInScreen:
-    "The check-in screen needs JavaScript. Turn it on in your browser to show the code and check people in.",
+  signIn: PAGE,
+  systemSignIn: PAGE,
+  forgotPassword: PAGE,
+  resetPassword: PAGE,
+  invitation: PAGE,
+  twoStepSetup: PAGE,
+  typedCode: PAGE,
+  scannedCode: PAGE,
+  checkInPhoto: PAGE,
+  checkInScreen: PAGE,
 };
 
 /** A browser with JavaScript off, at this screen size. */

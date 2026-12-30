@@ -18,6 +18,7 @@ import {
   type KeptAddress,
 } from "./addresses.ts";
 import { unendedTermIds } from "./removal.ts";
+import { allIn } from "../in-turn.ts";
 
 export type RemovalImpact = {
   /** The positions they leave, with the term's name, soonest term first. */
@@ -49,12 +50,12 @@ export async function removalImpact(
   access: Access,
   memberId: string,
 ): Promise<RemovalImpact> {
-  const [held, upcoming, open, owedCents, sharing] = await Promise.all([
-    positionsLeft(db, memberId),
-    eventsLeft(db, access, memberId),
-    openTasks(db, access, memberId),
-    stillOwed(db, access, memberId),
-    calendarSharing(db, memberId),
+  const [held, upcoming, open, owedCents, sharing] = await allIn(db, [
+    async () => positionsLeft(db, memberId),
+    async () => eventsLeft(db, access, memberId),
+    async () => openTasks(db, access, memberId),
+    async () => stillOwed(db, access, memberId),
+    async () => calendarSharing(db, memberId),
   ]);
   return {
     positions: held,
@@ -145,9 +146,9 @@ async function openTasks(db: Database, access: Access, memberId: string) {
 async function stillOwed(db: Database, access: Access, memberId: string) {
   if (!(await isOn(db, "dues", access))) return null;
   if (!can(access, "manage-dues-and-fees")) return "hidden";
-  const [account, orders] = await Promise.all([
-    getAccount(db, memberId),
-    storeOrdersOwed(db, access),
+  const [account, orders] = await allIn(db, [
+    async () => getAccount(db, memberId),
+    async () => storeOrdersOwed(db, access),
   ]);
   return account.owedCents + (orders?.get(memberId) ?? 0) || null;
 }

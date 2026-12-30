@@ -9,6 +9,9 @@ const read = vi.hoisted(() => vi.fn<() => Promise<InvitationLink>>());
 vi.mock("next/server", () => ({ connection: async () => {} }));
 vi.mock("next/navigation", () => ({ notFound: () => {} }));
 vi.mock("@/server/db", () => ({ getDb: () => ({}) }));
+vi.mock("@/server/app-icons", () => ({
+  appLook: async () => ({ name: "Chapter App" }),
+}));
 vi.mock("@/server/onboarding", () => ({ invitationsOpen: async () => true }));
 vi.mock("@/server/invitations", () => ({ readInvitationLink: read }));
 // Its server action reaches the database.
@@ -40,7 +43,7 @@ it("sends someone whose link was replaced or ran out to their newest one, then t
   const html = await page("expired");
   expect(html).toContain("This invitation has expired");
   expect(html).toContain(
-    "Open the newest invitation in your email. If that one doesn't work either, ask an officer to send another.",
+    "Open the newest invitation in your email, or ask an officer for a new one.",
   );
   expect(html).not.toContain("Sign in");
 });

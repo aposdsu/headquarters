@@ -6,7 +6,7 @@ import { Page } from "../../../_shell/page-frame";
 // rows.
 export default function RequirementsLoading() {
   return (
-    <Page title="Requirements" width="full">
+    <Page title="Requirements" width="list">
       <div className="grid items-start gap-6 lg:grid-cols-2">
         {["Progress", "Tasks"].map((title) => (
           <section key={title} aria-busy>

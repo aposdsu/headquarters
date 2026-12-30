@@ -203,7 +203,7 @@ const LISTS = [
   {
     key: "attendCredit",
     label: "Credit for attending",
-    hint: "The first is the main requirement: the event shows on its calendar. Credit can be 0, to count the event without giving credit.",
+    hint: "The event shows on the first requirement's calendar. Enter 0 to count the event without credit.",
   },
   {
     key: "driverCredit",
@@ -219,7 +219,6 @@ const END_BEFORE_START = "Enter an end time after the start time.";
 const END_DATE_BEFORE = "Choose an end date on or after the start date.";
 const NO_REQUIREMENT = "Choose a requirement.";
 const NO_CREDIT = "Enter the credit, or 0.";
-// Placeholder copy, not yet worded by the designer.
 const WHOLE_NUMBER = "Enter a whole number, like 2.";
 
 type Row = CreditValue & { key: string };
@@ -249,8 +248,7 @@ function chairCreditBlocked(
     return "A percentage can't be given as credit";
   }
   if (!term?.requirementIds.includes(requirement.id)) {
-    // Placeholder copy, not yet worded by the designer: a date in no term.
-    return term ? `Not set for ${term.name}` : "Not set for this term";
+    return term ? `Not set for ${term.name}` : "Not set for this event's term";
   }
   return null;
 }
@@ -341,7 +339,7 @@ const PARTS: Record<EventPart, { name: string; at: string }> = {
   volunteerChairs: { name: "Volunteer to chair", at: "event-volunteer" },
   attendanceLimit: { name: "Attendance limit", at: "event-attendanceLimit" },
   signUps: { name: "Sign-ups", at: "event-signUps" },
-  audience: { name: "Who it's for", at: "event-whoCanSee" },
+  audience: { name: "Audience", at: "event-whoCanSee" },
   checkIn: { name: "Check-in", at: "event-checkInOpens" },
   typedCode: { name: "Typed code", at: "event-typedCode" },
   reminder: { name: "Reminder", at: "event-reminder" },
@@ -464,7 +462,6 @@ function check(v: {
   if (v.repeatError) errors.repeat = v.repeatError;
   if (v.calendarError) errors.calendar = v.calendarError;
   if (!v.title.trim()) errors.title = "Add a title.";
-  // Placeholder copy, not yet worded by the designer.
   if (v.seeEmpty) errors.whoCanSee = "Choose who can see it.";
   if (v.signEmpty) errors.whoCanSignUp = "Choose who can sign up.";
   else if (v.outside) errors.whoCanSignUp = v.outside;
@@ -496,8 +493,7 @@ function check(v: {
       } else if (chairCreditBlocked(requirement, term)) {
         errors[`${field}.requirementId`] =
           requirement.kind === "percentage"
-            ? // Placeholder copy, not yet worded by the designer.
-              "A percentage can't be given as credit. Choose another requirement."
+            ? "A percentage can't be given as credit. Choose another requirement."
             : `${requirement.name} isn't set for ${term?.name ?? "this term"}. Choose another requirement.`;
       }
       if (!chairAmount(requirement?.kind, row.credit)) {
@@ -1033,9 +1029,9 @@ function FormBody({
   // What people outside the chapter can see, where "Who can see it" doesn't
   // say it all.
   const outsideLine = showsOutside
-    ? "When you save, people outside the chapter can see its title, time, place and description too, on the chapter's public Google calendar."
+    ? "People outside the chapter will see its title, time, place and description on the public Google calendar."
     : publicInGoogle && !keptOff && seeSome
-      ? `This only hides it in HQ. People outside the chapter can still see its title, time, place and description on the chapter's public Google calendar.${canHideOutside ? " To hide it there too, choose a calendar only some people can see." : ""}`
+      ? `This only hides it in the app. People outside the chapter can still see its title, time, place and description on the chapter's public Google calendar.${canHideOutside ? " To hide it there too, choose a calendar only some people can see." : ""}`
       : null;
   // Its main requirement's calendar has to be one they can edit, unless a
   // saved event stays where it is.
@@ -1143,7 +1139,6 @@ function FormBody({
       imagesOnly: true,
     });
     if (!prepared.ok) return { ok: false, reason: prepared.reason };
-    // Placeholder copy, not yet worded by the designer.
     const failed = {
       ok: false,
       reason: "Couldn't add the image. Try again.",
@@ -1299,7 +1294,6 @@ function FormBody({
    */
   async function saveLinks(): Promise<string | null> {
     if (!linked) return null;
-    // Placeholder copy, not yet worded by the designer.
     const failed = "Saved, but the linked events didn't change. Try again.";
     const before = linked.set?.parts.map((p) => p.id) ?? [];
     const after = linkedParts.map((p) => p.id);
@@ -1810,7 +1804,7 @@ function FormBody({
         {clash && !toChoose && !refusedOverLatest && (
           <Flash variant="info" className="mb-4">
             <span id="event-clash" tabIndex={-1} className="block">
-              Nothing is saved yet. Save when you&apos;re ready.
+              Not saved yet.
             </span>
             {rows}
             {alsoLatest}
@@ -2093,7 +2087,9 @@ function FormBody({
           {/* The right column (desktop); after the details elsewhere. */}
           <div className="flex min-w-0 flex-col gap-8">
             <section className="flex flex-col gap-4">
-              <h2 className={TYPE.sectionTitle}>Who can see and sign up</h2>
+              <h2 className={TYPE.sectionTitle}>
+                Visibility and sign-up access
+              </h2>
               {saved && calendarOptions.length <= 1 ? (
                 <div>
                   <p className="font-semibold">Calendar</p>
@@ -2132,14 +2128,14 @@ function FormBody({
               )}
               <Field
                 id="event-whoCanSee"
-                label="Who can see it"
+                label="Visibility"
                 below={
                   <>
-                    <span className="block">
-                      {seeSome
-                        ? "Only the account types, groups and positions you choose."
-                        : "Every member can see it and its details."}
-                    </span>
+                    {seeSome && (
+                      <span className="block">
+                        Only the account types, groups and positions you choose.
+                      </span>
+                    )}
                     {outsideLine && (
                       <span className="mt-2 flex items-start gap-1.5 text-attention-fg">
                         <CircleAlert
@@ -2176,8 +2172,8 @@ function FormBody({
                     members={audienceChoices}
                     chosen={seeIds}
                     onChange={edit(setSeeIds)}
-                    label="Who can see it: account types, groups and positions"
-                    title="Who can see it"
+                    label="Visibility: account types, groups and positions"
+                    title="Visibility"
                     placeholder="Search account types, groups and positions"
                     chosenDetail
                   />
@@ -2188,13 +2184,13 @@ function FormBody({
               )}
               <Field
                 id="event-whoCanSignUp"
-                label="Who can sign up"
+                label="Sign-up access"
                 below={
                   signSome
                     ? "Others can see the event but can't sign up."
                     : seeSome
-                      ? "Anyone who can see it can sign up."
-                      : `Anyone who can see it can sign up. Covers ${plural(seeCovers)}.`
+                      ? undefined
+                      : `Covers ${plural(seeCovers)}.`
                 }
                 // Or on the choice that's outside who can see it.
                 error={outsideFirst ? undefined : errors.whoCanSignUp}
@@ -2221,8 +2217,8 @@ function FormBody({
                     members={audienceChoices}
                     chosen={signIds}
                     onChange={edit(setSignIds)}
-                    label="Who can sign up: account types, groups and positions"
-                    title="Who can sign up"
+                    label="Sign-up access: account types, groups and positions"
+                    title="Sign-up access"
                     placeholder="Search account types, groups and positions"
                     chosenDetail
                     errors={outside}
@@ -2362,7 +2358,7 @@ function FormBody({
                 timeId={TIME_FIELDS.open}
                 label="Sign-ups open"
                 optional
-                hint="Leave it empty to open them as soon as you save."
+                hint="Leave empty to open sign-ups when you save."
                 value={signUpsOpen}
                 onChange={edit(setSignUpsOpen)}
                 onTypo={typo("open")}
@@ -2401,8 +2397,8 @@ function FormBody({
                         id="event-chat-hint"
                         className={cn("mt-1 text-fg-muted", TYPE.small)}
                       >
-                        People who sign up can join it, and leave it, whenever
-                        they like. Cancelling their sign-up takes them out.
+                        Optional for people who sign up. Cancelling a sign-up
+                        removes them.
                       </p>
                     </div>
                     {makeChat && repeats && chat.canShare && (
@@ -3098,8 +3094,8 @@ function ChairCreditList({
         <span className="font-normal text-fg-muted"> (Optional)</span>
       </p>
       <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
-        Chairs you choose get this on top of their attendance credit when the
-        event closes. Nobody gets it on their own.
+        Added to the chosen chairs&apos; attendance credit when the event
+        closes.
       </p>
       {chairs.length === 0 ? (
         <p className={cn("mt-2 text-fg-muted", TYPE.small)}>

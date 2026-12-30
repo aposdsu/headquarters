@@ -29,8 +29,9 @@ import {
   row,
   signInAndOpen,
   startEditing,
+  typeIn,
 } from "./officer-table-helpers";
-import { makeAccountType, makeMember, tag } from "./roster-helpers";
+import { makeMember, tag } from "./roster-helpers";
 import { openSearch, result } from "./search-helpers";
 import {
   SEEDED,
@@ -406,27 +407,6 @@ const FORMS: [string, Form][] = [
     },
   ],
   ["a new account type", typing(`${CHAPTER}/account-types/new`, "Name")],
-  [
-    "Graduation order",
-    async (page, context) => {
-      const type = await makeAccountType(`Leaving type ${tag()}`);
-      await signIn(context, SEEDED.admin);
-      await page.goto(`${CHAPTER}/account-types`);
-      await click(
-        page.getByRole("button", {
-          name: "Add an account type",
-          exact: true,
-        }),
-      );
-      await click(page.getByRole("menuitem", { name: type.name, exact: true }));
-      const added = page.getByRole("button", {
-        name: `Remove ${type.name} from the graduation order`,
-        exact: true,
-      });
-      await expect(added).toBeVisible();
-      return () => expect(added).toBeVisible();
-    },
-  ],
   ["a new profile field", typing(`${CHAPTER}/profile-fields/new`, "Name")],
   ["a new calendar", typing(`${CHAPTER}/calendars/new`, "Name")],
   ["a new term", typing(`${CHAPTER}/terms/new`, "Name")],
@@ -761,9 +741,8 @@ test("Confirm View profile in a row's menu asks first while the Membership table
   const name = `Pat Menu${t}`;
   await signInAndOpen(page, officer, t);
   await startEditing(page);
-  const phone = (await cell(page, name, "Phone")).getByRole("textbox");
-  await phone.fill("619-555-0199");
-  await page.keyboard.press("Tab");
+  await typeIn(page, name, "Phone", "619-555-0199");
+  const phone = await cell(page, name, "Phone");
   await expect(page.getByText("1 unsaved change").first()).toBeVisible();
 
   const more = row(page, name).getByRole("button", {
@@ -783,9 +762,11 @@ test("Confirm View profile in a row's menu asks first while the Membership table
   };
 
   await choose();
-  await click(question.getByRole("button", { name: "Stay", exact: true }));
+  await click(
+    question.getByRole("button", { name: "Keep editing", exact: true }),
+  );
   await expect(question).toHaveCount(0);
-  await expect(phone).toHaveValue("619-555-0199");
+  await expect(phone).toHaveAccessibleName(/^\+1 \(619\) 555-0199,? changed$/);
   await expect(more).toBeFocused();
 
   await choose();

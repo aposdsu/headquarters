@@ -85,6 +85,8 @@ it("pauses messages when an upload meets the day's limit", () =>
           return exec.call(sql, query, ...values);
         },
       });
+      // The service works out the same end from its own reading of the clock.
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
       try {
         const paused = { pausedUntil: pauseEnds(Date.now()) };
         expect(await object.upload("takes", FAILED, "full")).toEqual(paused);
@@ -92,6 +94,7 @@ it("pauses messages when an upload meets the day's limit", () =>
       } finally {
         Reflect.deleteProperty(sql, "exec");
         errors.mockRestore();
+        vi.useRealTimers();
       }
     },
   ));

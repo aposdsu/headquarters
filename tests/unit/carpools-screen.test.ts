@@ -40,7 +40,7 @@ const draw = (over: Partial<ComponentProps<typeof Carpools>>) =>
   ).replaceAll("&#x27;", "'");
 
 const BUTTONS = {
-  driver: "Car options",
+  driver: "Options for your car",
   rider: "Leave car",
   someone: "Take a seat",
 };

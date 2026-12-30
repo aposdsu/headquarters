@@ -67,13 +67,13 @@ function sourceFiles(folder: string): string[] {
 }
 
 type Before = {
-  features: { name: string; paths: string[] }[];
+  features: { name: string; paths: string[]; covers: string }[];
   menu: unknown;
   buildMenu: Record<string, unknown>;
   menuPageGroups: Record<string, unknown>;
   signedInPaths: Record<string, boolean>;
 };
-const before: Before = JSON.parse(
+const savedBefore: Before = JSON.parse(
   readFileSync(
     join(root, "tests/acceptance/fixtures/app-lists-before.json"),
     "utf8",
@@ -98,25 +98,58 @@ const SETTINGS = {
 const NO_SETTINGS = { order: [], hidden: [], links: [] };
 // JSON drops undefined fields, as the saved lists did.
 const plain = (x: unknown) => JSON.parse(JSON.stringify(x));
-// Pages added since the lists moved are pinned by their own tests.
+// Pages added since the lists moved are pinned by their own tests. System and
+// Feature switches left the members' and admins' menu: they belong to the
+// system admin's own menu (SYSTEM_MENU), so they are left out of the
+// comparison with the old menu.
 const ADDED_PAGES = ["/messages", "/message-reports"];
+const MOVED_TO_SYSTEM_MENU = ["/system", "/system/feature-switches"];
 const asBefore = (x: unknown) =>
   JSON.parse(
     JSON.stringify(x, (_key, value) =>
       Array.isArray(value)
-        ? value.filter((entry) => !ADDED_PAGES.includes(entry?.href))
+        ? value.filter(
+            (entry) =>
+              !ADDED_PAGES.includes(entry?.href) &&
+              !MOVED_TO_SYSTEM_MENU.includes(entry?.href),
+          )
         : value,
     ),
   );
+// The saved menu is compared with the same two pages left out.
+const before: Before = asBefore(savedBefore);
 
 describe("Feature switches are the same list as before", () => {
-  it("Confirm the feature switches are the same switches with the same fields in the same order", async () => {
+  it("Confirm the feature switches are the same switches with the same fields, whatever their order", async () => {
     const { FEATURES } = await load("@root/server/features/list.ts");
     // Switches added since the lists moved are pinned by their own tests.
     const added = ["calendar-sharing", "start-a-term"];
-    expect(
-      plain(FEATURES).filter((f: { name: string }) => !added.includes(f.name)),
-    ).toEqual(before.features);
+    // The page now groups them by area, so the order, "area" and "notReady"
+    // are pinned by the Feature switches page tests; here every switch keeps
+    // its name, label, paths and signed-out flag, and its description, except
+    // that four now say "the app" where they said "HQ".
+    const reworded = [
+      "notifications",
+      "push-notifications",
+      "google-calendars",
+      "apoonline-import",
+    ];
+    const now = plain(FEATURES)
+      .filter((f: { name: string }) => !added.includes(f.name))
+      .map((f: Record<string, unknown>) => {
+        const rest = { ...f };
+        delete rest.area;
+        delete rest.notReady;
+        return rest;
+      });
+    const byName = (a: { name: string }, b: { name: string }) =>
+      a.name.localeCompare(b.name);
+    const then = before.features.map((f) =>
+      reworded.includes(f.name)
+        ? { ...f, covers: f.covers.replace(/\bHQ\b/g, "the app") }
+        : f,
+    );
+    expect([...now].sort(byName)).toEqual([...then].sort(byName));
   });
 
   it("Confirm each feature still finds its paths, signed-out reach and names", async () => {
@@ -140,12 +173,14 @@ describe("Feature switches are the same list as before", () => {
     const signedOut = (FEATURES as { name: string; signedOut?: true }[])
       .filter((f) => f.signedOut)
       .map((f) => f.name);
-    expect(signedOut).toEqual([
-      "force-password-reset",
-      "two-step-sign-in",
-      "invitations",
-      "check-in",
-    ]);
+    expect([...signedOut].sort()).toEqual(
+      [
+        "force-password-reset",
+        "two-step-sign-in",
+        "invitations",
+        "check-in",
+      ].sort(),
+    );
     for (const name of signedOut) expect(reachedSignedOut(name)).toBe(true);
     expect(reachedSignedOut("audit-log")).toBe(false);
   });

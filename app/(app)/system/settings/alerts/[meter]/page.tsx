@@ -18,7 +18,7 @@ export default async function AlertPage({
 }: {
   params: Promise<{ meter: string }>;
 }) {
-  await requireSystemPage("/system/settings/alerts/[meter]");
+  await requireSystemPage();
   await connection();
   const meter = (await params).meter as Meter;
   const db = getDb();

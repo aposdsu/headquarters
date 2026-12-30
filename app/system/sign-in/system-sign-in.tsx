@@ -1,8 +1,13 @@
 "use client";
 
 import { NeedsJavaScriptNote } from "@/components/needs-javascript-note";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { AuthScreen, panelClass } from "@/components/auth-screen";
+import {
+  AuthScreen,
+  authLinkClass,
+  panelClass,
+} from "@/components/auth-screen";
 import { EarlyForm } from "@/components/early-form";
 import {
   AuthenticatorSetup,
@@ -20,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { Toaster } from "@/components/ui/toaster";
+import { useQuery } from "@/lib/use-query";
 import { dropKept } from "@/lib/kept-forms";
 import {
   localPath,
@@ -56,7 +62,8 @@ function nextPage(): string {
 // A full load, so the system admin's pages read the new session.
 const open = () => window.location.replace(nextPage());
 
-export function SystemSignIn({ heading }: { heading: string }) {
+export function SystemSignIn({ heading }: { heading: React.ReactNode }) {
+  const query = useQuery();
   const [step, setStep] = useState<Step>({ name: "password" });
   const [flash, setFlash] = useState<React.ReactNode>();
   const first = useRef(true);
@@ -80,14 +87,25 @@ export function SystemSignIn({ heading }: { heading: string }) {
   };
 
   const screen = {
-    password: { heading, line: undefined },
+    password: {
+      heading,
+      line: (
+        <>
+          For system admins. Members and officers use the{" "}
+          <Link href="/" className="text-link underline">
+            main sign-in page
+          </Link>
+          .
+        </>
+      ),
+    },
     code: {
       heading: "Two-step sign-in",
       line: step.name === "code" ? codeLine(openCode(step.mode)) : undefined,
     },
     setup: {
       heading: "Set up two-step sign-in",
-      line: "Your account needs it before you continue.",
+      line: "Required for your account.",
     },
     codes: { heading: "Save your backup codes", line: undefined },
   }[step.name];
@@ -95,13 +113,20 @@ export function SystemSignIn({ heading }: { heading: string }) {
   return (
     <AuthPath value={SYSTEM_AUTH_PATH}>
       <AuthScreen heading={screen.heading} line={screen.line}>
-        {flash && (
+        {flash ? (
           <Flash variant="danger" className="mt-4">
             {flash}
           </Flash>
+        ) : (
+          step.name === "password" &&
+          query?.get("password") === "set" && (
+            <Flash variant="success" className="mt-4">
+              Your password is set. Sign in with it now.
+            </Flash>
+          )
         )}
         <NeedsJavaScriptNote>
-          Signing in needs JavaScript. Turn it on in your browser to continue.
+          This page needs JavaScript. Turn it on in your browser.
         </NeedsJavaScriptNote>
         {step.name === "password" && (
           <PasswordStep
@@ -221,7 +246,15 @@ function PasswordStep({
           />
         )}
       </Field>
-      <Field id="password" label="Password">
+      <Field
+        id="password"
+        label="Password"
+        aside={
+          <Link href="/system/forgot-password" className={authLinkClass}>
+            Forgot password?
+          </Link>
+        }
+      >
         {(props) => (
           <input
             {...props}

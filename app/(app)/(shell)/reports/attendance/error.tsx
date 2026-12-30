@@ -2,4 +2,4 @@
 
 import { pageFailed } from "@/app/(app)/_shell/failed";
 
-export default pageFailed("Attendance across events");
+export default pageFailed("Attendance across events", { width: "full" });

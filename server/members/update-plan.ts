@@ -1,4 +1,5 @@
 import { and, eq, gt, inArray, isNull, like, sql } from "drizzle-orm";
+import { formatPhone } from "../../lib/phone.ts";
 import { checkAnswer } from "../actions/members.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -23,7 +24,6 @@ import { shownValue, type Column, type TableMember } from "./table-view.ts";
 // stored now. The preview shows it and the update applies it, so the two can't
 // disagree. Rows find their member by HQ ID alone, never by name. An empty
 // cell leaves what HQ has: a file can add and correct, not erase.
-// Placeholder copy where the design has none.
 
 export type SkipLabel =
   | "Unknown HQ ID"
@@ -95,7 +95,7 @@ export type Plan = {
 const NAMES = "Names are changed on each member's profile.";
 const FAMILY_TREE = "Changed on the family tree.";
 
-/** Why a column is left out, by its table column. */
+/** Why a column is left out, by its table column or, without one, heading. */
 const LEFT_OUT: Record<string, string> = {
   name: NAMES,
   "full-first-name": NAMES,
@@ -103,18 +103,17 @@ const LEFT_OUT: Record<string, string> = {
     "It comes from when each member joined, so it isn't changed here.",
   position:
     "Positions aren't member details. Change them in Groups and positions.",
-  status: "Needs Change a member's status.",
+  status: "Changing a status needs the permission to change a member's status.",
+  family: FAMILY_TREE,
+  bigs: FAMILY_TREE,
+  littles: FAMILY_TREE,
 };
-
-/** Columns of the family tree, which the table doesn't hold. */
-const TREE_HEADINGS = ["family", "bigs", "littles"];
 
 function leftOutReason(column: Column | undefined, heading: string): string {
   if (heading === "name") return NAMES;
-  if (column) return LEFT_OUT[column.id] ?? "HQ keeps these itself.";
-  return TREE_HEADINGS.includes(heading)
-    ? FAMILY_TREE
-    : "Not one of HQ's columns.";
+  if (column) return LEFT_OUT[column.id] ?? "The app keeps these itself.";
+  // A file can have the family tree's columns when the table here doesn't.
+  return LEFT_OUT[heading] ?? "Not one of the app's columns.";
 }
 
 /** "A, B or C". */
@@ -177,6 +176,7 @@ export async function planMemberUpdate(
       // a refusal is reported with the member's name.
       (column?.editable || column?.id === "email") &&
       column.id !== "position" &&
+      column.type !== "names" &&
       !used.some((u) => u.column.id === column.id)
     ) {
       used.push({ at, column });
@@ -297,7 +297,7 @@ export async function planMemberUpdate(
         ? { value: option.value, shown: option.label }
         : bad(
             "Bad status",
-            `“${cell}” isn't a status in HQ. Use ${either(column.options!.map((o) => o.label))}.`,
+            `“${cell}” isn't a status in the app. Use ${either(column.options!.map((o) => o.label))}.`,
           );
     }
     const field = column.fieldId ? fields.get(column.fieldId) : undefined;
@@ -327,6 +327,7 @@ export async function planMemberUpdate(
       // Only over-long text is left.
       return bad("Bad value", problem);
     }
+    if (field.key === "phone") value = formatPhone(value);
     return { value, shown: value };
   }
 
@@ -353,7 +354,6 @@ export async function planMemberUpdate(
       return skip("Unknown HQ ID", `No member has HQ ID ${id.slice(0, 8)}.`);
     }
     if (member.deletedAt) {
-      // Placeholder copy, not yet worded by the designer.
       return skip(
         "Account deleted",
         "This account was deleted, so nothing about it can be changed.",
@@ -405,10 +405,10 @@ export async function planMemberUpdate(
         if (!allowed) {
           refused.push(
             !signIn
-              ? `Changing ${first}'s email needs Edit member details.`
+              ? `Changing ${first}'s email needs the permission to manage members.`
               : id === actorId
-                ? "Change your own sign-in email under Settings."
-                : `Changing ${first}'s sign-in email needs Force a password reset.`,
+                ? "Change your own sign-in email in Settings, under Account."
+                : `Changing ${first}'s sign-in email needs the permission to force a password reset.`,
           );
           continue;
         }

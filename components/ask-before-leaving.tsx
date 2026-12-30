@@ -12,6 +12,10 @@ import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { askOnBack, askOnOpening, goAfterAll } from "@/lib/leaving-page";
 import { useLeaving } from "@/lib/use-leaving";
 
+const isWithin = (within: string | undefined, pathname: string) =>
+  within !== undefined &&
+  (pathname === within || pathname.startsWith(`${within}/`));
+
 /**
  * Asks "Leave without saving?" before a link, the browser's Back, Search or
  * closing the tab leaves a form page with something unsaved. Render `question`
@@ -35,7 +39,10 @@ export function useAskBeforeLeaving({
   saving = false,
   loss = "Your changes won't be saved.",
   stay = "Keep editing",
+  title = "Leave without saving?",
+  leave = "Leave",
   onLeave,
+  within,
 }: {
   typed?: unknown;
   changed?: boolean;
@@ -45,8 +52,16 @@ export function useAskBeforeLeaving({
   saving?: boolean;
   loss?: string;
   stay?: string;
+  /** The question, for a page whose leaving loses the same as its Cancel. */
+  title?: string;
+  leave?: string;
   /** Lets go of the changes: a page left can be kept for coming back to. */
   onLeave?: () => void;
+  /**
+   * The address the changes belong to, with the pages under it, when they're
+   * kept while moving between those: going there isn't leaving.
+   */
+  within?: string;
 }): {
   go: (href: string) => void;
   /**
@@ -79,6 +94,7 @@ export function useAskBeforeLeaving({
   useLeaving((link, click) => {
     // Another site's link leaves the app, which the browser asks about.
     if (!asks || link.origin !== window.location.origin) return;
+    if (isWithin(within, link.pathname)) return;
     click.preventDefault();
     const href = link.pathname + link.search + link.hash;
     setLeaving({ go: () => router.push(href) });
@@ -91,7 +107,8 @@ export function useAskBeforeLeaving({
     const stopBack = askOnBack("page", (back) => {
       // Another view of this same page, such as a tab in its address.
       const { pathname } = new URL(back.destination.url);
-      if (pathname === window.location.pathname) return;
+      if (pathname === window.location.pathname || isWithin(within, pathname))
+        return;
       back.preventDefault();
       setLeaving({ go: () => goAfterAll(back) });
     });
@@ -104,7 +121,7 @@ export function useAskBeforeLeaving({
       stopBack();
       stopOpening();
     };
-  }, [asks]);
+  }, [asks, within]);
 
   return {
     go,
@@ -121,7 +138,7 @@ export function useAskBeforeLeaving({
         onOpenChange={(open) => !open && setLeaving(null)}
       >
         <DialogContent
-          title="Leave without saving?"
+          title={title}
           description={loss}
           footer={
             <>
@@ -137,7 +154,7 @@ export function useAskBeforeLeaving({
                   leaving?.go();
                 }}
               >
-                Leave
+                {leave}
               </Button>
             </>
           }

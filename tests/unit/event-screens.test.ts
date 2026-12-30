@@ -143,7 +143,7 @@ describe("One requirement's events", () => {
   it("says when there's nothing to sign up for, and how else to get the credit", () => {
     const byHand =
       "An officer can also add credit for service outside the chapter, up to 5h this term.";
-    const none = "No events to sign up for give Service credit right now.";
+    const none = "No open events give Service credit.";
     const html = draw({ credit: { name: "Service", byHand } });
     expect(html).toContain(none);
     expect(html).toContain(byHand);
@@ -202,8 +202,8 @@ describe("The hours in Day and Week", () => {
 
 describe("Fits your free time without the member's Google Calendar", () => {
   const cantTell =
-    "HQ can't tell what fits until it can read your Google Calendar.";
-  const connect = "Connect Google Calendar to see events that fit";
+    "The app can't tell what fits until it can read your Google Calendar.";
+  const connect = "See events that fit your free time.";
   type Props = ComponentProps<typeof EventsCalendar>;
   const draw = (google: Props["google"], view: Props["view"]) => {
     const props: Props = {
@@ -243,11 +243,14 @@ describe("Fits your free time without the member's Google Calendar", () => {
     ["failed", "month"],
     ["access-ended", "list"],
     ["access-ended", "month"],
-  ] as const)("says HQ can't tell while it's %s, in %s", (google, view) => {
-    const html = draw(google, view);
-    expect(count(html, cantTell)).toBe(2);
-    expect(html).not.toContain("Connect Google Calendar");
-  });
+  ] as const)(
+    "says the app can't tell while it's %s, in %s",
+    (google, view) => {
+      const html = draw(google, view);
+      expect(count(html, cantTell)).toBe(2);
+      expect(html).not.toContain("Connect Google Calendar");
+    },
+  );
 
   it.each(["list", "month"] as const)(
     "invites a member who never connected, in %s",

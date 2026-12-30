@@ -63,6 +63,7 @@ import {
   tablesHolding,
   toPreview,
 } from "./people-import-helpers";
+import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 
 // Importing a spreadsheet of people, screens: choosing the file, matching its
 // columns, the preview with each row's result, the Done step, and what the
@@ -87,8 +88,7 @@ async function expectRefused(page: Page, path: string) {
   const res = await page.goto(path);
   const text = (await bodyText(page)).toLowerCase();
   const refused =
-    [403, 404].includes(res?.status() ?? 0) ||
-    /not found|don.t have permission|no permission/.test(text);
+    [403, 404].includes(res?.status() ?? 0) || REFUSED_OR_NOT_FOUND.test(text);
   expect(refused, `${path} refuses this member`).toBe(true);
   await expect(page.getByLabel("Choose a file")).toHaveCount(0);
 }
@@ -134,7 +134,7 @@ test(
     await expectStep(page, 3, "Check the preview");
     await expect(
       page.getByText(
-        "Nothing is saved until you import, and HQ doesn't keep the file.",
+        "Nothing is saved until you import, and the app doesn't keep the file.",
       ),
     ).toBeVisible();
     await expect(summary(page)).toContainText("3 ready");
@@ -763,7 +763,7 @@ test("Confirm Forward to a preview that a changed column match has made out of d
   ).toBeVisible();
 });
 
-test("Confirm importing after HQ changed since the preview saves nothing, says so on the reloaded preview with the rows to look through, and imports them when the officer presses Import again", async ({
+test("Confirm importing after the members changed since the preview saves nothing, says so on the reloaded preview with the rows to look through, and imports them when the officer presses Import again", async ({
   context,
   page,
 }, testInfo) => {
@@ -777,7 +777,7 @@ test("Confirm importing after HQ changed since the preview saves nothing, says s
     .filter({ hasText: "Nothing was imported." });
   const expectFlash = async (secondLine: string) => {
     await expect(flash).toContainText(
-      "Nothing was imported. HQ's members changed after you opened this preview.",
+      "Nothing was imported. The members changed after you opened this preview.",
     );
     await expect(flash).toContainText(secondLine);
     await expect(flash).toBeInViewport();
@@ -787,7 +787,7 @@ test("Confirm importing after HQ changed since the preview saves nothing, says s
       .toMatch(/^\s*Nothing was imported\./);
     await expect(
       page.getByText(
-        "Nothing is saved until you import, and HQ doesn't keep the file.",
+        "Nothing is saved until you import, and the app doesn't keep the file.",
       ),
     ).toHaveCount(0);
   };
@@ -822,7 +822,7 @@ test("Confirm importing after HQ changed since the preview saves nothing, says s
   await expect(tab(/^To check/)).toContainText("1");
   await expect(
     previewRow(page, `${nia.first} ${nia.last}`).getByText(
-      "Same name as someone already in HQ. Check they aren't the same person.",
+      "Same name as someone who already has a profile. Check they aren't the same person.",
     ),
   ).toBeVisible();
   await expect(previewRow(page, pat.name)).toHaveCount(0);
@@ -856,7 +856,7 @@ test("Confirm importing after HQ changed since the preview saves nothing, says s
   await next(page, "Import 1 person");
 
   await expectFlash(
-    "Everyone in this file is already in HQ or can't be imported.",
+    "Everyone in this file is already in APO App or can't be imported.",
   );
   await expect(tab(/^Won.t import/)).toHaveAttribute("aria-selected", "true");
   await expect(

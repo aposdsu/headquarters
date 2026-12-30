@@ -168,3 +168,55 @@ async function theMock(): Promise<QStashSchedules> {
   if (!mocks) throw new Error("The mocks aren't in this build.");
   return mocks.qstash.schedules;
 }
+
+/** Whether the app has QStash's token, which the Services pages read with. */
+export const qstashIsSetUp = () =>
+  Boolean(process.env.QSTASH_URL && process.env.QSTASH_TOKEN);
+
+export type Delivery = {
+  url: string;
+  state: string;
+  at: Date;
+  failed: boolean;
+};
+
+/**
+ * What QStash did lately, newest first, and how many messages wait in its
+ * list of undelivered ones. Read only: these calls send nothing, and QStash
+ * keeps 3 days of them on the free plan.
+ */
+export async function readDeliveries(count: number): Promise<{
+  deliveries: Delivery[];
+  undelivered: number;
+}> {
+  const { QSTASH_URL, QSTASH_TOKEN } = process.env;
+  const call = async (path: string) => {
+    const response = await outsideFetch(`${QSTASH_URL}${path}`, {
+      headers: { Authorization: `Bearer ${QSTASH_TOKEN}` },
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!response.ok) throw new Error(`QStash answered ${response.status}.`);
+    return response.json();
+  };
+  // Only what reached an end: a message is logged at each step it takes.
+  const [logs, dlq] = (await Promise.all([
+    call(`/v2/logs?count=${count * 3}`),
+    call("/v2/dlq"),
+  ])) as [
+    { logs?: { url?: string; state: string; time: number }[] },
+    { messages?: unknown[]; cursor?: string },
+  ];
+  const deliveries = (logs.logs ?? [])
+    .filter(
+      (l) =>
+        l.state === "DELIVERED" || l.state === "FAILED" || l.state === "ERROR",
+    )
+    .slice(0, count)
+    .map((l) => ({
+      url: l.url ?? "",
+      state: l.state,
+      at: new Date(l.time),
+      failed: l.state !== "DELIVERED",
+    }));
+  return { deliveries, undelivered: dlq.messages?.length ?? 0 };
+}

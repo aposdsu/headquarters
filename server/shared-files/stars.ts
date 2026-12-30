@@ -4,6 +4,7 @@ import type { SharedFolderRow } from "./folders.ts";
 import { starredFiles } from "./list.ts";
 import { pictureSrc } from "./picture-src.ts";
 import type { ScreenRow } from "./screen.ts";
+import { allIn } from "../in-turn.ts";
 
 /** A folder or a file, as one list of both shows them. */
 export type ListItem =
@@ -17,9 +18,9 @@ export async function starredBox(
   db: Database,
   { memberId }: { memberId: string },
 ): Promise<ListItem[]> {
-  const [tree, files] = await Promise.all([
-    loadFolderTree(db, memberId),
-    starredFiles(db, memberId),
+  const [tree, files] = await allIn(db, [
+    async () => loadFolderTree(db, memberId),
+    async () => starredFiles(db, memberId),
   ]);
   const items: ListItem[] = [
     ...[...tree.byId.values()]

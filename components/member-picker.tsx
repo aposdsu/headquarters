@@ -682,9 +682,10 @@ export function ChosenList({
           <button
             type="button"
             onClick={() => setAll(true)}
+            aria-label={`Show more chosen, ${shown.length} of ${members.length} shown`}
             className="flex min-h-11 w-full items-center px-4 text-link focus-inside"
           >
-            Show {more} more
+            Show more
           </button>
         </li>
       )}

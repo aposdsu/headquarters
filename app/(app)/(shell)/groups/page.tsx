@@ -1,153 +1,255 @@
-import { ChevronRight, Network } from "lucide-react";
+import { and, eq, inArray } from "drizzle-orm";
+import { Network } from "lucide-react";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { Banner } from "@/components/ui/banner";
-import { Flash } from "@/components/ui/flash";
-import { StatusLabel } from "@/components/ui/label";
-import { TYPE } from "@/components/ui/type";
-import { cn } from "@/lib/utils";
-import { getDb } from "@/server/db";
+import { getDb, type Database } from "@/server/db";
+import { positionHolders, positions } from "@/server/db/schema";
 import { requireFeature } from "@/server/features/page";
-import { listGroups, officerIds } from "@/server/groups";
+import { executiveBoardChange, leaderChange, leading } from "@/server/groups";
 import { loadMemberNames } from "@/server/members/name";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
-import { termForToday } from "@/server/terms";
-import { Page } from "../../_shell/page-frame";
+import { Page, WayBack } from "../../_shell/page-frame";
 import { NoPermission } from "../settings/frame";
-import { AssignButton, NewGroupButton } from "./list-buttons";
-import { plural } from "./parts";
+import { NameWayBack } from "./back";
+import { firstPosition, loadList, nextEmpty, pageTerms } from "./data";
+import { NewGroupButton } from "./group-buttons";
+import { GroupDetails } from "./group-details";
+import type { GroupFormData } from "./group-form";
+import { GroupList, type Chosen } from "./list";
+import { PositionDetails } from "./position-details";
 
-// Groups and positions: every group, the executive board first, with how
-// many positions and holders each has this term.
+// Groups and positions, on one page: the groups and their positions, and the
+// details of the one chosen beside them.
 export const instant = false;
 
-export default async function GroupsPage() {
+const TITLE = "Groups and positions";
+const ID = /^[0-9a-f-]{36}$/i;
+
+type Props = {
+  searchParams: Promise<{
+    position?: string;
+    group?: string;
+    assign?: string;
+    edit?: string;
+  }>;
+};
+
+export default async function GroupsPage({ searchParams }: Props) {
   await requireFeature("groups-and-positions");
   const access = await getRequestAccess();
+  const query = await searchParams;
+  const positionId = ID.test(query.position ?? "") ? query.position! : null;
+  const groupId = ID.test(query.group ?? "") ? query.group! : null;
+  const db = getDb();
+  const terms = await pageTerms(db);
+
   if (!access || !can(access, "manage-groups-and-positions")) {
+    // A position's holders read about it.
+    const termIds = [terms.term?.id, terms.next?.id].filter(
+      (id) => id !== undefined,
+    );
+    const [holds] =
+      access && positionId && termIds.length
+        ? await db
+            .select({ id: positionHolders.positionId })
+            .from(positionHolders)
+            .where(
+              and(
+                eq(positionHolders.positionId, positionId),
+                eq(positionHolders.memberId, access.memberId),
+                inArray(positionHolders.termId, termIds),
+              ),
+            )
+            .limit(1)
+        : [];
     return (
-      <Page title="Groups and positions" width="list">
-        <NoPermission />
+      <Page title={TITLE} width="form" titleInContent={Boolean(holds)}>
+        {holds ? (
+          <>
+            <NameWayBack label="Your profile" href="/profile" />
+            <WayBack
+              parent={{ label: "Your profile", href: "/profile" }}
+              slash={false}
+              className="mb-4"
+            />
+            <PositionDetails
+              positionId={holds.id}
+              access={access!}
+              pageTerms={terms}
+              holder
+              explicit
+            />
+          </>
+        ) : (
+          <NoPermission />
+        )}
       </Page>
     );
   }
-  const db = getDb();
-  const term = await termForToday(db);
-  const [groups, officers] = await Promise.all([
-    listGroups(db, term?.id ?? null),
-    term ? officerIds(db, term.id) : [],
-  ]);
-  const officerNames = [...(await loadMemberNames(db, officers)).values()]
-    .map((m) => m.name)
-    .sort();
-  const empty = term
-    ? groups.flatMap((g) =>
-        g.positions.filter((p) => !p.holderIds.length).map((p) => p.called),
-      )
-    : [];
+
+  // Answered before anything is drawn, so that without scripts the page
+  // still says it can't show this.
+  if (positionId && !(await positionShows(db, positionId))) notFound();
+
+  const assigning = Boolean(terms.next && query.assign === terms.next.id);
+  const { list, groups } = await loadList(db, terms, assigning);
+  const group = groupId ? groups.find((g) => g.id === groupId) : undefined;
+  const first = firstPosition(groups, assigning);
+  const chosen: Chosen | null = positionId
+    ? { kind: "position", id: positionId, explicit: true }
+    : group
+      ? { kind: "group", id: group.id, explicit: true }
+      : first
+        ? { kind: "position", id: first.id, explicit: false }
+        : groups[0]
+          ? { kind: "group", id: groups[0].id, explicit: false }
+          : null;
+  const explicit = chosen?.explicit ?? false;
+
   const board = groups.find((g) => g.isExecutiveBoard);
-  const newGroup = <NewGroupButton officers={officerNames} />;
+  const chosenGroup =
+    chosen?.kind === "group"
+      ? groups.find((g) => g.id === chosen.id)
+      : undefined;
+  const who = await leading(db);
+  const unled = groups.filter((g) =>
+    board?.positions.some((p) => p.id === g.ledBy),
+  ).length;
+
+  /** What New group, or this group's Edit, asks about. */
+  async function formData(forGroup: string): Promise<GroupFormData> {
+    const change = terms.term
+      ? await executiveBoardChange(db, forGroup, terms.term.id)
+      : { stopIds: [], startIds: [] };
+    const leaders = [
+      { id: "", name: "Not assigned" },
+      ...(board?.positions.map((p) => ({ id: p.id, name: p.name })) ?? []),
+    ].map((l) => ({ ...l, ...leaderChange(who, forGroup, l.id || null) }));
+    const names = await loadMemberNames(db, [
+      ...change.stopIds,
+      ...change.startIds,
+      ...leaders.flatMap((l) => [...l.startIds, ...l.stopIds]),
+    ]);
+    const named = (ids: string[]) =>
+      ids.map((id) => names.get(id)?.name ?? "").sort();
+    return {
+      board: board ? { id: board.id, name: board.name } : null,
+      change: {
+        stop: named(change.stopIds),
+        start: named(change.startIds),
+        unled,
+      },
+      leaders: leaders.map((l) => ({
+        id: l.id,
+        name: l.name,
+        starts: named(l.startIds),
+        stops: named(l.stopIds),
+      })),
+    };
+  }
+  // Nobody is in a new group, so it's asked about as one that isn't there.
+  const newForm = await formData("00000000-0000-4000-8000-000000000000");
+  const form = chosenGroup ? await formData(chosenGroup.id) : null;
+
+  const leadingPosition = board?.positions.find(
+    (p) => p.id === chosenGroup?.ledBy,
+  );
+  const leader = leadingPosition
+    ? {
+        id: leadingPosition.id,
+        name: leadingPosition.name,
+        holders:
+          list.groups
+            .flatMap((g) => g.positions)
+            .find((p) => p.id === leadingPosition.id)?.holders ?? [],
+      }
+    : null;
 
   return (
-    <Page
-      title="Groups and positions"
-      width="list"
-      actions={
-        <>
-          <AssignButton className="max-md:hidden" />
-          {newGroup}
-        </>
-      }
-    >
-      {access.isAdmin && empty.length > 0 && (
-        <Banner
-          className="-mt-4 mb-4"
-          action={
-            <Link href="/groups/assign" className="text-link">
-              Fill them
-            </Link>
-          }
-        >
-          {emptyLine(empty)}
-        </Banner>
-      )}
-      <AssignButton className="mb-4 w-full md:hidden" />
-      {term && (
-        <p className={cn("mb-4 text-fg-muted", TYPE.small)}>
-          <strong className="font-semibold text-fg-default">{term.name}</strong>{" "}
-          · holders shown for this term
-        </p>
-      )}
-      {!board && groups.length > 0 && (
-        <Flash
-          variant="attention"
-          className="mb-4"
-          action={
-            <Link href={`/groups/${groups[0].id}?edit=1`} className="text-link">
-              Choose a group
-            </Link>
-          }
-        >
-          No group is marked as the executive board, so nobody is an officer
-          yet.
-        </Flash>
-      )}
-      {groups.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
-          <Network aria-hidden className="size-6 text-fg-muted" />
-          <h2 className="text-base leading-6 font-semibold">No groups yet</h2>
-          <p className="text-fg-muted">
-            Make a group for each part of the chapter, such as the Executive
-            Board or a committee.
-          </p>
-          <NewGroupButton officers={officerNames} variant="default" />
-        </div>
-      ) : (
-        <ul className="overflow-hidden rounded-md border border-border-default bg-canvas">
-          {groups.map((g) => {
-            const holders = new Set(g.positions.flatMap((p) => p.holderIds));
-            return (
-              <li
-                key={g.id}
-                className="border-t border-border-muted first:border-0"
+    // On a phone, what's chosen opens as a view of its own.
+    <div className={explicit ? "max-lg:[&>div>header]:hidden" : undefined}>
+      <Page
+        title={TITLE}
+        width="full"
+        actions={groups.length > 0 && <NewGroupButton data={newForm} />}
+      >
+        {explicit && <NameWayBack label={TITLE} href="/groups" />}
+        {!board && groups.length > 0 && (
+          <Banner
+            className="mb-4"
+            action={
+              <Link
+                href={`/groups?group=${groups[0]!.id}&edit=1`}
+                className="text-link"
               >
-                <Link
-                  href={`/groups/${g.id}`}
-                  prefetch={false}
-                  className="flex min-h-14 items-center gap-2 px-4 py-2 focus-inside hover:bg-control-hover"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center gap-2">
-                      <span className={TYPE.itemTitle}>{g.name}</span>
-                      {g.isExecutiveBoard && (
-                        <StatusLabel>Executive board</StatusLabel>
-                      )}
-                    </span>
-                    <span className={cn("block text-fg-muted", TYPE.small)}>
-                      {plural(g.positions.length, "position")} ·{" "}
-                      {plural(holders.size, "holder")}
-                    </span>
-                  </span>
-                  <ChevronRight aria-hidden className="size-4 text-fg-muted" />
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </Page>
+                Choose a group
+              </Link>
+            }
+          >
+            No executive board.
+          </Banner>
+        )}
+        {groups.length === 0 && list.gone.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
+            <Network aria-hidden className="size-6 text-fg-muted" />
+            <h2 className="text-base leading-6 font-semibold">No groups</h2>
+            <NewGroupButton data={newForm} variant="default" />
+          </div>
+        ) : (
+          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(416px,2fr)]">
+            <div className={explicit ? "min-w-0 max-lg:hidden" : "min-w-0"}>
+              <GroupList data={list} chosen={chosen} />
+            </div>
+            <div
+              className={
+                explicit
+                  ? "min-w-0 lg:sticky lg:top-3 lg:max-h-[calc(100dvh-1.5rem)] lg:overflow-y-auto"
+                  : "min-w-0 max-lg:hidden lg:sticky lg:top-3 lg:max-h-[calc(100dvh-1.5rem)] lg:overflow-y-auto"
+              }
+            >
+              {chosen?.kind === "position" && (
+                <PositionDetails
+                  key={chosen.id}
+                  positionId={chosen.id}
+                  access={access}
+                  pageTerms={terms}
+                  assigning={list.assigning}
+                  explicit={explicit}
+                  nextEmpty={
+                    list.assigning
+                      ? nextEmpty(groups, chosen.id, terms.next!.id)
+                      : null
+                  }
+                />
+              )}
+              {chosenGroup && form && (
+                <GroupDetails
+                  group={chosenGroup}
+                  access={access}
+                  data={form}
+                  leader={leader}
+                  startOpen={query.edit !== undefined}
+                  explicit={explicit}
+                />
+              )}
+            </div>
+          </div>
+        )}
+      </Page>
+    </div>
   );
 }
 
-/** "4 positions have nobody this term: Treasurer, Academic Chair and 2 more." */
-function emptyLine(names: string[]) {
-  const named = names.slice(0, 2);
-  const more = names.length - named.length;
-  const list =
-    more > 0
-      ? `${named.join(", ")} and ${more} more`
-      : named.length === 2
-        ? `${named[0]} and ${named[1]}`
-        : named[0];
-  return `${plural(names.length, "position has", "positions have")} nobody this term: ${list}.`;
+/** Whether there's a position to show: one that's there or disabled. */
+async function positionShows(db: Database, id: string) {
+  const [position] = await db
+    .select({
+      deletedAt: positions.deletedAt,
+      disabledAt: positions.disabledAt,
+    })
+    .from(positions)
+    .where(eq(positions.id, id));
+  return Boolean(position && (!position.deletedAt || position.disabledAt));
 }

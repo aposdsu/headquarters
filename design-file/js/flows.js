@@ -12,19 +12,19 @@
     st = st || {};
     var s = st.state || 'ask', inner;
     // st.mail: 'stopped' (HQ can't send email at all) | 'paused' (Gmail takes no more for now): the same for everyone, so it says nothing about who has an account
-    var stopped = st.mail === 'stopped' ? U.flash('attention', 'HQ can’t send email right now.', 'Until it’s working again, a link may not come. Try again later, or ask an officer for help.') : '';
+    var stopped = st.mail === 'stopped' ? U.flash('attention', 'The app can’t send email right now.', 'Until it’s working again, a link may not come. Try again later, or ask an officer for help.') : '';
     if (s === 'done') {
       var r = S.signin(ctx, {});
       r.body = r.body.replace('</h1>', '</h1>' + U.flash('success', 'Your password is set. Sign in with it now.'));
       return r;
     }
-    if (s === 'ask') inner = '<h1>Reset your password</h1><p class="mb-auth-line">Enter the email you sign in with. HQ emails you a link to set a new password.</p>' + stopped + '<div class="panel">' +
+    if (s === 'ask') inner = '<h1>Reset your password</h1><p class="mb-auth-line">Enter your sign-in email to get a link to set a new password.</p>' + stopped + '<div class="panel">' +
       U.field({ label: 'Email', inp: { value: 'alex.kim@example.edu' } }) + U.btn('Email me a link', { v: 'primary', full: true, size: 'lg', act: 'rs:forgot:state:sent' }) + '</div><div class="auth-foot"><a href="#" data-go="signin">Back to sign in</a></div>';
-    if (s === 'sent') inner = (st.mail === 'stopped' ? '<h1>HQ can’t send email right now</h1><p class="mb-auth-line">If a•••••@example.edu has an APO App account, a link may still come. It works for 1 hour. If it doesn’t come, try again later, or ask an officer for help.</p>' : '<h1>Check your email</h1><p class="mb-auth-line">If a•••••@example.edu has an APO App account, a link to set a new password is on its way. It works for 1 hour.</p>') + (st.mail === 'paused' ? '<p class="t-small muted" style="margin-top:8px;text-align:center">HQ’s email is limited right now. If the link isn’t there in a few minutes, try again later.</p>' : '') +
+    if (s === 'sent') inner = (st.mail === 'stopped' ? '<h1>The app can’t send email right now</h1><p class="mb-auth-line">If a•••••@example.edu has an APO App account, a link may still come. It works for 1 hour. If it doesn’t come, try again later, or ask an officer for help.</p>' : '<h1>Check your email</h1><p class="mb-auth-line">If a•••••@example.edu has an APO App account, a link to set a new password is on its way. It works for 1 hour.</p>') + (st.mail === 'paused' ? '<p class="t-small muted" style="margin-top:8px;text-align:center">The app’s email is limited right now. If the link isn’t there in a few minutes, try again later.</p>' : '') +
       '<div class="auth-foot" style="display:flex;flex-direction:column;gap:8px"><span class="t-small muted">You can send it again in 45s</span><a href="#" data-go="signin">Back to sign in</a></div>';
-    if (s === 'set') inner = '<h1>Set a new password</h1><p class="mb-auth-line">If you sign in with Google, a new password disconnects it. You can connect it again afterwards, in Settings, under Account.</p><div class="panel">' + U.field({ label: 'New password', hint: 'At least 8 characters.', inp: { value: '••••••••••' } }) +
+    if (s === 'set') inner = '<h1>Set a new password</h1><p class="mb-auth-line">This disconnects Google sign-in if it’s connected. Reconnect it in Settings › Account.</p><div class="panel">' + U.field({ label: 'New password', hint: 'At least 8 characters.', inp: { value: '••••••••••' } }) +
       U.field({ label: 'Confirm new password', inp: { value: '••••••••••' } }) + U.btn('Set password', { v: 'primary', full: true, size: 'lg', act: 'rs:forgot:state:done' }) + '</div>';
-    if (s === 'expired') inner = '<h1>This link has expired</h1><p class="mb-auth-line">Links to set a new password work for 1 hour, and only once.</p><div class="ci-act">' + U.btn('Email me a new link', { v: 'primary', full: true, size: 'lg', act: 'rs:forgot:state:ask' }) + '</div>';
+    if (s === 'expired') inner = '<h1>This link has expired</h1><p class="mb-auth-line">Links to set a new password work for 1 hour, and only once.</p><div class="ci-act">' + U.btn('Send a new link', { v: 'primary', full: true, size: 'lg', act: 'rs:forgot:state:ask' }) + '</div>';
     return { bare: true, body: '<div class="auth">' + U.mark(48) + inner + '</div>' };
   };
 
@@ -117,7 +117,7 @@
           st('forgot', { state: 'sent' }, 'Check your email', 'Never says whether the account exists.', 'Opens the email’s link', null, { id: 'sent' }),
           st('forgot', { state: 'set' }, 'Set a new password', 'Other devices are signed out.', 'Taps <b>Set password</b>', 'Set password'),
           st('forgot', { state: 'done' }, 'Back to sign-in', 'With a success flash.')] },
-        { label: 'The link is over an hour old', from: 'sent', act: 'Opens the link after an hour', steps: [st('forgot', { state: 'expired' }, 'This link has expired', null, 'Taps <b>Email me a new link</b>', 'Email me a new link'), st('forgot', { state: 'ask' }, 'Reset your password', null)] }
+        { label: 'The link is over an hour old', from: 'sent', act: 'Opens the link after an hour', steps: [st('forgot', { state: 'expired' }, 'This link has expired', null, 'Taps <b>Send a new link</b>', 'Send a new link'), st('forgot', { state: 'ask' }, 'Reset your password', null)] }
       ] },
     { page: 'Getting in', id: 'join', title: 'Joining: invitation to first home page', who: ['Someone invited'], ref: 'Layout › Invitation and onboarding',
       intro: 'An officer invites someone (one at a time or by import). The email links to the Join page; onboarding asks for what the chapter needs before the dashboard.',
@@ -209,7 +209,7 @@
           st('flow-meeting-open', { of: 'home' }, 'My progress', 'Behind on Chapter meetings in red, with how many more to sign up for.', 'Taps <b>6 more to sign up for</b>', '6 more to sign up for', M),
           st('flow-meeting-open', { of: 'events', gives: 'Chapter meetings', over: { '21:Chaptermeeting': { k: 'c' } } }, 'Events', 'Only the events that give Chapter meetings credit and still take sign-ups.', 'Taps the next chapter meeting', 'Chapter meeting', { role: 'member', hitN: 2 }),
           st('event', { id: 'e4', my: 'none' }, 'Sign up', 'Each meeting attended counts toward Chapter meetings.', null, 'Sign up', M)] },
-        { label: 'Owes nothing this term (alumni, usually)', steps: [st('home', { owesNothing: true }, 'Home', '“You don’t owe any requirements this term.”', null, null, M)] },
+        { label: 'Owes nothing this term (alumni, usually)', steps: [st('home', { owesNothing: true }, 'Home', '“No requirements this term.”', null, null, M)] },
         { label: 'An officer checks who’s behind', steps: [
           st('req', { filtered: true }, 'Service: filtered to Behind', null, 'Taps <b>Add credit</b>', 'Add credit', { size: 'desktop' }),
           st('req', { overlay: 'add' }, 'Add credit', 'A note is required.', null, null, { size: 'desktop' })] }
@@ -235,10 +235,10 @@
       lanes: [
         { label: 'The member', steps: [st('home', {}, 'Home: What I owe', 'The box on the home page.', 'Taps <b>See all</b>', 'See all', { role: 'member', scroll: 1615, hitN: 4 }), st('owe', {}, 'What I owe', 'Due soon, part paid, a store order.', null, null, M)] },
         { label: 'The Treasurer records a payment', steps: [
-          st('money', { hitRow: 'jl' }, 'Who owes what', null, 'Taps Jordan Lee’s row', null, { size: 'desktop' }),
+          st('money', { hitRow: 'jl' }, 'Balances', null, 'Taps Jordan Lee’s row', null, { size: 'desktop' }),
           st('money-member', {}, 'Jordan Lee’s account', 'A $30.00 cash payment was recorded toward the dues: “$85.00 · $30.00 paid”, and it sits under them in History.', 'Taps <b>Record payment</b>', 'Record payment', { size: 'desktop', id: 'acct' }),
-          st('money-member', { overlay: 'pay' }, 'Record payment', 'Two charges have something left, so nothing is chosen yet.', 'Opens <b>What it’s for</b>', 'Choose what it’s for', { size: 'desktop' }),
-          st('money-member', { overlay: 'payopen' }, 'What it’s for', 'Each charge with what’s left and when it’s due.', 'Picks <b>Spring 2027 dues</b>', 'Spring 2027 dues', { size: 'desktop', hitLast: true }),
+          st('money-member', { overlay: 'pay' }, 'Record payment', 'Two charges have something left, so nothing is chosen yet.', 'Opens <b>Purpose</b>', 'Choose what it’s for', { size: 'desktop' }),
+          st('money-member', { overlay: 'payopen' }, 'Purpose', 'Each charge with what’s left and when it’s due.', 'Picks <b>Spring 2027 dues</b>', 'Spring 2027 dues', { size: 'desktop', hitLast: true }),
           st('money-member', { overlay: 'paydues' }, 'Spring 2027 dues chosen', '“Use $55.00” fills what’s left on it.', 'Taps <b>Record payment</b>', 'Record payment', { size: 'desktop', hitLast: true, id: 'pay' }),
           st('money-member', { paid: true }, 'Recorded', 'The dues are paid in full, so the dues task ticks itself off. Undo for 8 seconds.', null, null, { size: 'desktop' })] },
         { label: 'More than is left', from: 'pay', act: 'Types more than is left on the dues', steps: [st('money-member', { overlay: 'payover' }, 'Refused', 'The amount gets the error, naming the charge; nothing is recorded.', null, null, { size: 'desktop' })] },
@@ -255,10 +255,10 @@
     { page: 'People and admin', id: 'setup', title: 'Setting up the chapter', who: ['Admin'], ref: 'Layout › Setup checklist',
       intro: 'A new chapter’s admins work through the checklist. Finishing gives the starting permissions, once.',
       lanes: [{ label: 'The usual way', steps: [
-        st('setup-home', {}, 'Admin’s home', 'The setup box comes first.', 'Taps <b>See all steps</b>', 'See all steps'),
+        st('setup-home', {}, 'Admin’s home', 'The setup box comes first.', 'Taps <b>See all</b>', 'See all'),
         st('setup', {}, 'Steps, 3 of 5 done', 'The next required step has the green button.', 'Taps <b>Add groups</b>', 'Add groups'),
         st('groups', {}, 'Groups and positions', null, 'Adds them, comes back'),
-        st('setup', { state: 'four' }, 'Steps, 4 of 5 done', 'Executive board and Treasurer is next. It waits until there’s a group with a position.', 'Taps <b>Choose them</b>', 'Choose them'),
+        st('setup', { state: 'four' }, 'Steps, 4 of 5 done', 'Executive board and Treasurer is next. It waits until there’s a group with a position.', 'Taps <b>Choose</b>', 'Choose'),
         st('setup-exec', {}, 'Executive board and Treasurer', 'A group and a position, and the President if the chapter wants.', 'Taps <b>Save</b>', 'Save'),
         st('setup', { state: 'ready' }, 'All required done', null, 'Taps <b>Finish setup</b>', 'Finish setup', { full: true }),
         st('setup', { state: 'ready', overlay: 'confirm' }, 'Finish setup?', 'Lists the permissions it gives.', 'Taps <b>Finish setup</b>', 'Finish setup'),
@@ -325,7 +325,7 @@
       ['Officer (no admin role): adds the Officer group', [rf('Menu drawer', 'phone', 'overlay', { kind: 'more' }, 'officer-only', true), rf('Tablet: More open from the rail', 'tablet', 'overlay', { kind: 'more' }, 'officer-only', true), rf('Desktop', 'desktop', 'home', {}, 'officer-only')]],
       ['Admin holding no officer position (the advisor): adds the Admin group', [rf('Menu drawer, during setup', 'phone', 'overlay', { kind: 'more', inSetup: true }, 'admin-only', true), rf('Tablet: More open, during setup', 'tablet', 'overlay', { kind: 'more', inSetup: true }, 'admin-only', true), rf('Desktop, during setup', 'desktop', 'setup-home', {}, 'admin-only')]],
       ['Officer who is also an admin: both groups', [rf('Menu drawer', 'phone', 'overlay', { kind: 'more' }, 'officer', true), rf('Tablet: More open from the rail', 'tablet', 'overlay', { kind: 'more' }, 'officer', true), rf('Desktop', 'desktop', 'home', {}, 'officer')]],
-      ['System admin: a separate login with its own navigation', [rf('Phone', 'phone', 'system', {}, 'sysadmin'), rf('Tablet: the three-item rail', 'tablet', 'system', {}, 'sysadmin'), rf('Desktop', 'desktop', 'system', {}, 'sysadmin')]],
+      ['System admin: a separate login with its own navigation', [rf('Phone', 'phone', 'sam', { page: 'system' }, 'sysadmin'), rf('Tablet: the five-item rail', 'tablet', 'sam', { page: 'system' }, 'sysadmin'), rf('Desktop', 'desktop', 'sam', { page: 'system' }, 'sysadmin')]],
       ['Owes nothing this term (alumni, usually): an alum’s home', [as('bc', rf('Phone', 'phone', 'home', { owesNothing: true }, 'member')), as('bc', rf('Tablet', 'tablet', 'home', { owesNothing: true }, 'member')), as('bc', rf('Desktop', 'desktop', 'home', { owesNothing: true }, 'member'))]]
     ]],
     ['Profiles by account type, and by who is looking', 'Layout › Member profile. What shows follows the account type’s requirements and the viewer’s permissions; the layout is the same.', [
@@ -343,7 +343,7 @@
     ['events', 'Events', ['signup', 'checkin', 'cal-share-event', 'cal-carpools', 'cal-guests', 'create', 'cal-cancel', 'close']],
     ['calendar', 'Calendar and Google', ['cal-views', 'cal-show', 'cal-connect', 'cal-gsettings', 'cal-share', 'cal-free', 'cal-fail']],
     ['requirements', 'Requirements, tasks and reports', ['progress', 'off-req-pct', 'off-leaderboards', 'task', 'off-req-new', 'off-req-edit', 'off-req-adjust', 'off-credit', 'off-task-new', 'off-task-form', 'off-task-manage', 'off-reports']],
-    ['members', 'Members and membership', ['family', 'invite', 'off-roster-check', 'off-stages', 'off-graduate', 'off-remove', 'off-delete', 'off-reset', 'off-signin-email']],
+    ['members', 'Members and membership', ['family', 'invite', 'off-roster-check', 'off-remove', 'off-delete', 'off-reset', 'off-signin-email']],
     ['money', 'Money and the store', ['money', 'store', 'com-dues', 'com-fees', 'com-member-money', 'com-ledger', 'com-budgets', 'com-store']],
     ['messages', 'Messages, files and settings', ['com-announce', 'com-bell', 'email', 'com-email-sent', 'com-unsub', 'com-notif', 'com-minutes', 'com-files-upload', 'com-files-add', 'com-files-preview', 'com-files-manage', 'com-settings', 'settings', 'com-google', 'com-twostep', 'com-password', 'bug', 'com-errors']],
     ['admin', 'Chapter and system admin', ['setup', 'adm-general', 'adm-links', 'adm-term-new', 'adm-term-edit', 'adm-types', 'adm-fields', 'adm-checkin-money', 'adm-google', 'adm-groups', 'adm-position', 'adm-handover', 'perm', 'adm-where', 'adm-roles', 'adm-grants', 'adm-chapter-admins', 'adm-switches', 'adm-audit', 'adm-help-bug', 'adm-system', 'adm-sys-files', 'adm-sys-admins', 'adm-sys-alerts', 'adm-sys-twostep']]

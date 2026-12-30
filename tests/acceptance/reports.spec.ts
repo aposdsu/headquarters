@@ -59,7 +59,7 @@ test.afterEach(async () => {
 
 const REPORTS = "/reports";
 const REPORT = "/reports/member-details";
-const PHONE = "+1 555 010 0000";
+const PHONE = "+1 (555) 010-0000";
 
 const main = (page: Page) => page.getByRole("main");
 const downloadButton = (page: Page) =>
@@ -87,6 +87,9 @@ test("Confirm an officer opens Member details from Reports and downloads a CSV o
   await click(page.getByRole("link", { name: "Custom reports" }));
   await expect(
     main(page).getByText("Ready-made", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    main(page).getByText("Who came to each event this term", { exact: true }),
   ).toBeVisible();
   await click(main(page).getByRole("link", { name: /^Member details/ }));
   // With the report builder on, the row opens in the report view.
@@ -186,9 +189,7 @@ test("Confirm a member without View reports can't open Reports or the Member det
 
   for (const path of [REPORTS, REPORT]) {
     const res = await page.goto(path);
-    await expect(
-      page.getByText("You don't have permission to see this."),
-    ).toBeVisible();
+    await expect(page.getByText("You don't have access.")).toBeVisible();
     expect(await res!.text(), path).not.toContain(member.email);
     await expect(
       page.getByRole("link", { name: /^Member details/ }),
@@ -221,7 +222,7 @@ test("Confirm a member without View reports can't open Reports or the Member det
 // get three times the usual time. The shared database holds every earlier
 // spec's members too.
 const MEMBER_PROGRESS = new RegExp(`${PROGRESS}(\\?.*)?$`);
-const NO_PERMISSION = "You don't have permission to see this.";
+const NO_PERMISSION = "You don't have access.";
 
 test("Confirm an officer opens Member progress from Reports and sees every member who owes a requirement this term with their progress on each requirement, the most behind first", async ({
   context,
@@ -1067,7 +1068,7 @@ test("Confirm Overview's Requirements box, above Who's behind, gives each requir
     for (const [r, words] of [
       [tallies, "46 this term"],
       [extra, "12h this term"],
-      [turnout, "Nobody owes this yet"],
+      [turnout, "Nobody owes it yet"],
     ] as const) {
       const row = requirementRow(page, r);
       await says(row, [r.name, words]);

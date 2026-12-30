@@ -1,5 +1,5 @@
 /* Flows: officer work. Requirements, credit and leaderboards; setting and managing tasks; reports;
-   changing member data in Membership, the graduation order and graduating; removing, deleting and restoring members,
+   changing member data in Membership, removing, deleting and restoring members,
    resetting a password and changing someone's sign-in email. Every step is a screen state the
    design file already draws. Every name, number and date is placeholder data. */
 (function () {
@@ -39,7 +39,7 @@
         { label: 'An upcoming event has it as its main requirement', from: 'fe', act: 'Taps <b>Delete requirement…</b>', steps: [
           st('req-form-edit', { overlay: 'deleteblocked' }, 'Delete blocked', 'Those events need another main requirement first. Delete stays off.', null, null, D)] }
       ] },
-    { page: 'Officer work', id: 'off-req-pct', title: 'How percentage requirements show', who: ['Admin', 'Member'], ref: 'Requirements, credit and tasks › Percentage targets and the “so far” view',
+    { page: 'Officer work', id: 'off-req-pct', title: 'Percentage display', who: ['Admin', 'Member'], ref: 'Requirements, credit and tasks › Percentage targets and the “so far” view',
       intro: 'A chapter setting decides whether members see a percentage requirement over the whole term or as attended so far. The bar fills the same way in both.',
       lanes: [
         { label: 'Including events to come (the default)', steps: [
@@ -110,9 +110,9 @@
         { label: 'They tick it off (the usual way)', steps: [
           st('requirements', { tab: 'tasks' }, 'Manage requirements › Tasks', 'The tasks they set or approve.', 'Taps <b>New task</b>', 'New task', D),
           st('task-new', {}, 'New task', 'Title, term, due date, who it’s for, how it’s done.', 'Taps <b>Create task</b>', 'Create task', W({ id: 'tn', full: true })),
-          st('task', { officer: true }, 'The task', 'Officers see Who’s done and Edit task.', null, null, D)] },
+          st('task', { officer: true }, 'The task', 'Officers see Completion and Edit task.', null, null, D)] },
         { label: 'A form', from: 'tn', act: 'Chooses <b>A form</b>', steps: [
-          st('task-new', { how: 'form' }, 'Who approves', 'Starts on the person making the task.', 'Taps <b>Next: build the form</b>', 'Next: build the form', W({ full: true })),
+          st('task-new', { how: 'form' }, 'Approver', 'Starts on the person making the task.', 'Taps <b>Next: build the form</b>', 'Next: build the form', W({ full: true })),
           st('form-editor', { title: 'Read the chapter bylaws' }, 'The form editor', 'The task’s own questions: has the member read the bylaws, and anything to explain. See “Building a task’s form”.', null, null, D)] },
         { label: 'Something’s missing', from: 'tn', act: 'Taps <b>Create task</b>', steps: [st('task-new', { errors: true }, 'Three problems', 'Title, due date and who it’s for.', null, null, D)] }
       ] },
@@ -127,22 +127,22 @@
         { label: 'A file upload question', steps: [st('form-editor', { mode: 'file' }, 'When files are deleted', 'At the end of the form: after they’re approved (to start), or when the task closes.', null, null, W({ full: true }))] },
         { label: 'Members have already answered', steps: [st('form-editor', { mode: 'answered' }, 'Already answered', 'Changing a question changes it for them too.', null, null, D)] }
       ] },
-    { page: 'Officer work', id: 'off-task-manage', title: 'Who’s done, editing and deleting a task', who: ['Officer who manages the task'], ref: 'Requirements, credit and tasks › Who’s done; The task form; Forms for tasks › Approving',
-      intro: 'Who’s done is filtered by its tabs. A form task’s rows open the submission. Changing who a task is for, or deleting it, asks first.',
+    { page: 'Officer work', id: 'off-task-manage', title: 'Completion, editing and deleting a task', who: ['Officer who manages the task'], ref: 'Requirements, credit and tasks › Completion; The task form; Forms for tasks › Approving',
+      intro: 'Completion is filtered by its tabs. A form task’s rows open the submission. Changing who a task is for, or deleting it, asks first.',
       lanes: [
-        { label: 'Who’s done', steps: [
+        { label: 'Completion', steps: [
           st('requirements', { tab: 'tasks' }, 'Manage requirements › Tasks', 'Each row counts who’s done.', 'Taps the task', 'Sign the risk waiver', D),
-          st('task-members', {}, 'Who’s done', 'All, Done, Waiting for approval, Overdue.', 'Taps <b>Overdue</b>', 'Overdue 3', W({ id: 'wd' })),
+          st('task-members', {}, 'Completion', 'All, Done, Waiting for approval, Overdue.', 'Taps <b>Overdue</b>', 'Overdue 3', W({ id: 'wd' })),
           st('task-members', { tab: 'overdue' }, 'Overdue', null, 'Taps <b>Download CSV</b>', 'Download CSV', D),
           st('task-members', { tab: 'overdue', toast: T('Downloaded sign-the-risk-waiver-overdue-2027-03-15.csv.') }, 'Downloaded', 'Only what’s shown, tab and search applied.', null, null, D)] },
         { label: 'A form waiting for approval', from: 'wd', act: 'Opens Ryan Cooper’s waiting row', steps: [
           st('submission', { waiver: true }, 'Ryan Cooper’s waiver', 'His answers and the signed waiver.', 'Taps <b>Approve</b>', 'Approve', D),
           st('submission', { waiver: true, approved: true, toast: T('Approved. Ryan Cooper’s files were deleted.') }, 'Approved', 'Files go after approval, when the form says so. Only Reopen… is left.', null, null, D)] },
-        { label: 'Nothing waiting', from: 'wd', act: 'Taps <b>Waiting for approval</b>', steps: [st('task-members', { tab: 'waiting', none: true }, 'Nothing waiting', '“Nothing is waiting for approval.”', null, null, D)] },
+        { label: 'Nothing waiting', from: 'wd', act: 'Taps <b>Waiting for approval</b>', steps: [st('task-members', { tab: 'waiting', none: true }, 'Nothing waiting', '“None waiting for approval.”', null, null, D)] },
         { label: 'Changing who it’s for', steps: [
           st('task', { officer: true }, 'The task', null, 'Taps <b>Edit task</b>', 'Edit task', D),
           st('task-edit', {}, 'Edit the task', null, 'Changes who it’s for, taps <b>Save changes</b>', 'Save changes', W({ id: 'te', full: true })),
-          st('task-edit', { overlay: 'audience' }, 'Save who it’s for?', '12 members get it and 3 lose it.', 'Taps <b>Save changes</b>', null, W({ next: 'Saved' }))] },
+          st('task-edit', { overlay: 'audience' }, 'Save the audience?', '12 members get it and 3 lose it.', 'Taps <b>Save changes</b>', null, W({ next: 'Saved' }))] },
         { label: 'Deleting it', from: 'te', act: 'Taps <b>Delete task…</b>', steps: [
           st('task-edit', { overlay: 'delete' }, 'Delete task?', 'The record of who did it goes too.', 'Taps <b>Delete task</b>', null, W({ next: 'Deleted' }))] }
       ] },
@@ -152,11 +152,11 @@
       intro: 'Reports is the chapter’s report card for one term: where everyone stands on each requirement, who’s behind, each member’s progress, and the profiles that need fixing. Fixing a detail happens in Membership.',
       lanes: [
         { label: 'From the report card to one member', steps: [
-          st('reports', {}, 'Overview', 'Each requirement split by members on pace and behind; the term, events, money and profiles on the right.', 'Taps <b>See all 84 in Member progress</b>', 'See all 84 in Member progress', W({ id: 'rc', full: true })),
-          st('reports', { tab: 'progress', show: 'behind' }, 'Member progress: Behind on something', 'Every requirement as a column, most behind first. Copy emails or phones for all of them.', 'Taps <b>Service</b> to sort', 'Service', W({ hitN: 2 })),
+          st('reports', {}, 'Overview', 'Each requirement split by members on pace and behind; the term, events, money and profiles on the right.', 'Taps <b>See all</b>', 'See all', W({ id: 'rc', full: true })),
+          st('reports', { tab: 'progress', show: 'behind' }, 'Member progress: Behind', 'Every requirement as a column, most behind first. Copy emails or phones for all of them.', 'Taps <b>Service</b> to sort', 'Service', W({ hitN: 2 })),
           st('reports', { tab: 'progress', show: 'behind', sort: 'Service' }, 'Sorted by Service', 'Least done first.', 'Opens a member', null, D),
           st('profile', { id: 'nw' }, 'Their profile', 'Their progress on every requirement.', null, null, D)] },
-        { label: 'Profiles to fix', from: 'rc', act: 'Taps <b>See who</b> in Profiles', steps: [
+        { label: 'Profiles to fix', from: 'rc', act: 'Taps <b>View members</b> in Profiles', steps: [
           st('reports', { tab: 'profiles' }, 'Profiles', 'Who’s missing which fields, and whose email bounces.', 'Taps <b>Fix in Membership</b>', 'Fix in Membership', W({ next: 'Membership, filtered to them' }))] },
         { label: 'An officer without money or member-details permissions', steps: [st('reports', { limited: true }, 'Overview', 'No Money or Profiles boxes, no Profiles tab, no Download CSV.', null, null, D)] },
         { label: 'A new chapter', steps: [st('reports', { none: true }, 'Nothing set up', 'No requirements yet; the figures read 0.', null, null, D)] }
@@ -175,47 +175,26 @@
         { label: 'A line chart: another saved report, Chapter meetings by week', steps: [
           st('report', { view: 'line' }, 'Line chart', 'By week or month.', 'Taps a week', null, D),
           st('report', { view: 'line', tip: 1 }, 'One week', 'The tooltip repeats what the table has.', null, null, D)] },
-        { label: 'Nothing matches', from: 'rp', act: 'Adds a filter', steps: [st('report', { empty: true }, 'Nothing matches', '“Nothing matches these filters.”', 'Taps <b>Clear filters</b>', 'Clear filters', W({ next: 'Every row again' }))] }
+        { label: 'Nothing matches', from: 'rp', act: 'Adds a filter', steps: [st('report', { empty: true }, 'Nothing matches', '“No results.”', 'Taps <b>Clear filters</b>', 'Clear filters', W({ next: 'Every row again' }))] }
       ] },
 
-    /* ---------- Membership, stages and graduating ---------- */
-    { page: 'Officer work', id: 'off-roster-check', title: 'Changing member data in Membership', who: ['Officer with “manage members”'], ref: 'Members and access › The officer table; Components › Table (Editable cells); Components › Name type-ahead',
-      intro: 'Membership only changes member data (Kingsley, 2026-12-09). The table opens read only; Edit table turns the cells into fields. Reports does the auditing.',
+    /* ---------- Membership ---------- */
+    { page: 'Officer work', id: 'off-roster-check', title: 'Changing member data in Membership', who: ['Officer with “manage members”'], ref: 'Members and access › The officer table; Components › Table (Grid, Editing in the grid); Components › Name type-ahead',
+      intro: 'Membership only changes member data (Kingsley, 2026-12-09). The table opens read only; Edit table opens its cells for editing, like a spreadsheet. Reports does the auditing.',
       lanes: [
         { label: 'Editing the table', steps: [
           st('members', {}, 'Membership', 'Read only: values, not fields. Status, then name, so alumni come last.', 'Taps <b>Filter</b>', 'Filter', W({ id: 'mt' })),
           st('members', { overlay: 'filter' }, 'The Filter panel', 'Status, Position, PNM class and Last signed in, then Email bounces and Two-step sign-in off, then More filters.', 'Picks <b>Potential New Member</b> under Status', null, D),
           st('members', { fStatus: 'Potential New Member' }, 'PNMs only', 'A chip says what’s on.', 'Taps <b>Edit table</b>', 'Edit table', D),
-          st('members', { fStatus: 'Potential New Member', edit: '1', cols: 'status,pos,cls,bigs,littles,email,phone' }, 'Editing', 'Every editable cell is a field. Done leaves without changes.', 'Types “a” in Liam’s Bigs', null, D),
-          st('members', { fStatus: 'Potential New Member', edit: '1', cols: 'status,pos,cls,bigs,littles,email,phone', ta: 'lp.bigs', taq: 'a', tai: '1' }, 'Suggestions', 'Actives first for bigs. Down moved the highlight; Enter picks it.', 'Presses <b>Enter</b>', null, D),
+          st('members', { fStatus: 'Potential New Member', edit: '1', cols: 'status,pos,cls,bigs,littles,email,phone' }, 'Editing', 'White cells can change, grey ones can’t. Done leaves without changes.', 'Opens Liam’s Bigs and types “a”', null, D),
+          st('members', { fStatus: 'Potential New Member', edit: '1', cols: 'status,pos,cls,bigs,littles,email,phone', cell: 'lp.bigs', copen: '1', taq: 'a' }, 'Suggestions', 'Actives first for bigs. Enter picks the first.', 'Presses <b>Enter</b>', null, D),
           st('members', { fStatus: 'Potential New Member', edit: '1', cols: 'status,pos,cls,bigs,littles,email,phone', picks: 'lp.bigs:ak/am', chg: 'lp.bigs,zm.phone' }, '2 unsaved changes', 'Aisha joins Alex as Liam’s big. Changed cells are highlighted.', 'Taps <b>Save changes</b>', 'Save changes', W({ id: 'ru' })),
           st('members', { fStatus: 'Potential New Member', picks: 'lp.bigs:ak/am', toast: 'Saved.' }, 'Saved', 'Back to read only.', null, null, D)] },
-        { label: 'Some rows fail', from: 'ru', act: 'Taps <b>Save changes</b>', steps: [st('members', { qBounce: true, edit: '1', chg: 'gl.email', failed: true }, '1 row wasn’t saved', 'Drawn with other rows. The rest save. The failed row keeps its edits.', 'Taps the line, fixes the cell', 'Grace Liu: enter', W({ next: 'Saves again' }))] },
+        { label: 'Some rows fail', from: 'ru', act: 'Taps <b>Save changes</b>', steps: [st('members', { qBounce: true, edit: '1', chg: 'gl.email', failed: true }, '1 row wasn’t saved', 'Drawn with other rows. The rest save. The failed row keeps its edits.', 'Taps the line, fixes the cell', 'Grace Liu: Enter', W({ next: 'Saves again' }))] },
         { label: 'Leaving with changes', from: 'ru', act: 'Taps another page', steps: [st('members', { edit: '1', chg: 'nw.phone', overlay: 'leave' }, 'Leave without saving?', 'Stay keeps the changes.', null, null, D)] },
         { label: 'On a phone', from: 'mt', act: 'Taps a row’s <b>…</b>, then <b>Edit details</b>', steps: [st('members', { overlay: 'editdet', who: 'nw' }, 'Edit Noah Williams', 'Every editable column stacked, bouncing fields first.', null, null, { size: 'phone' })] },
-        { label: 'What PNMs see', act: 'Taps <b>What PNMs see</b>', steps: [st('members', { overlay: 'pnm' }, 'What PNMs see', 'Families, and lines, bigs and littles: hidden from PNMs to start.', 'Turns on <b>Families</b>', null, D), st('members', { overlay: 'pnm', pnmFam: '1', toast: 'PNMs now see families.' }, 'Families shown', 'Saves as it’s flipped.', null, null, D)] }
+        { label: 'PNM visibility', act: 'Taps <b>PNM visibility</b>', steps: [st('members', { overlay: 'pnm' }, 'PNM visibility', 'Families, and lines, bigs and littles: hidden from PNMs to start.', 'Turns on <b>Families</b>', null, D), st('members', { overlay: 'pnm', pnmFam: '1', toast: 'PNMs now see families.' }, 'Families shown', 'Saves as it’s flipped.', null, null, D)] }
       ] },
-    { page: 'Officer work', id: 'off-stages', title: 'Setting the graduation order', who: ['Admin'], ref: 'Members and access › Graduation order',
-      intro: 'The order Graduate members moves people along, one status at a time. Types left out still exist; they’re just not in the order.',
-      lanes: [
-        { label: 'Adding an account type', steps: [
-          st('stages', {}, 'Settings › Account types', 'Graduation order, under the table.', 'Taps <b>Add an account type</b>', 'Add an account type', W({ full: true })),
-          st('stages', { menu: true }, 'Types not in the order', null, 'Picks one. It saves at once', null, W({ full: true, next: 'Saved' }))] },
-        { label: 'Where the order shows: the officer table', steps: [st('members', { sort: 'status', dir: 'asc' }, 'Sorted by Status', 'In the order of the Account types table, alumni last. While editing, the Status select lists the types in the graduation order.', null, null, D)] }
-      ] },
-    { page: 'Officer work', id: 'off-graduate', title: 'Graduating members', who: ['Officer with “manage members”'], ref: 'Members and access › Graduate members',
-      intro: 'Each selected member moves to the next status in the graduation order, for this term or a later one. Earlier terms don’t change.',
-      lanes: [
-        { label: 'The usual way', steps: [
-          st('members', {}, 'Membership', null, 'Ticks the rows', null, D),
-          st('members', { sel: true }, '4 selected', null, 'Taps <b>Graduate…</b>', 'Graduate', W({ id: 'gs' })),
-          st('members', { sel: true, overlay: 'graduate' }, 'Who changes', 'A box for each move. Anyone at the end of the order, or not in it, is listed last with the reason and isn’t counted.', 'Taps <b>Graduate 3 members</b>', 'Graduate 3 members', D),
-          st('members', { graduated: true, toast: 'Graduated 3 members.' }, 'Graduated', 'The selection clears. Status shows the new status.', null, null, D)] },
-        { label: 'Nobody would change', from: 'gs', act: 'Selects an alum and an Associate, taps <b>Graduate…</b>', steps: [st('members', { sel: true, overlay: 'graduate-none' }, 'Nobody changes', 'The button reads Graduate 0 members and is off.', null, null, D)] },
-        { label: 'Potential New Members and Actives together', from: 'gs', act: 'Selects 17 people, taps <b>Graduate…</b>', steps: [st('members', { sel: true, overlay: 'graduate', gradMixed: true }, 'Two moves at once', 'Potential New Members become Active. Actives become Alumni.', null, null, D)] },
-        { label: 'No graduation order yet', from: 'gs', act: 'Taps <b>Graduate…</b>', steps: [st('members', { sel: true, overlay: 'graduate-noorder' }, 'Set the order first', 'The link goes to Account types.', null, null, D)] }
-      ] },
-
     /* ---------- Removing, deleting and restoring; passwords and sign-in emails ---------- */
     { page: 'Officer work', id: 'off-remove', title: 'Removing and restoring a member', who: ['Officer with “remove members”'], ref: 'Members and access › Remove from chapter; The last admin; Removed tab',
       intro: 'Removing signs them out and keeps their history. It shows what changes first, one person at a time, and has no Undo. The chapter’s only admin can’t be removed.',
@@ -231,7 +210,7 @@
         { label: 'Restoring', steps: [
           st('members', { tab: 'removed' }, 'Removed tab', 'Everyone removed, newest first.', 'Taps <b>Restore…</b> on Omar Haddad', 'Restore', D),
           st('members', { tab: 'removed', overlay: 'restore' }, 'Restore Omar Haddad?', 'Old positions, sign-ups, tasks and shared Google calendars don’t come back.', 'Taps <b>Restore</b>', null, W({ next: '“Restored. Omar Haddad can sign in again.”' }))] },
-        { label: 'No one removed', steps: [st('members', { tab: 'removed', empty: true }, 'Empty', '“No one has been removed.”', null, null, D)] }
+        { label: 'No one removed', steps: [st('members', { tab: 'removed', empty: true }, 'Empty', '“No removed members.”', null, null, D)] }
       ] },
     { page: 'Officer work', id: 'off-delete', title: 'Deleting an account', who: ['Officer with “delete an account”'], ref: 'Members and access › Delete account; The last admin',
       intro: 'It can’t be undone, so the name has to be typed first. The name stays on past events, credit and payments. The chapter’s only admin gets the same refusal as removing.',
@@ -256,7 +235,7 @@
           st('reset-page', { sent: true }, 'Link sent again', 'Waits 60 seconds between sends.', null, null, M)] },
         { label: 'Their email bounces', from: 'rm', act: 'Taps <b>Force password reset…</b>', steps: [st('mprofile', { id: 'jl', overlay: 'reset-bounce' }, 'The link may not arrive', 'Fix their email first.', null, null, D)] },
         { label: 'They lost their phone and backup codes', from: 'rm', act: 'Checks it’s really them, taps <b>Reset two-step sign-in…</b>', steps: [st('mprofile', { id: 'jl', overlay: 'reset2' }, 'Reset Jordan Lee’s two-step sign-in?', 'Signs them out and turns off the old codes. HQ emails them.', null, null, D)] },
-        { label: 'Signs in with Google only', steps: [st('mprofile', { id: 'jl', overlay: 'reset-google' }, 'Reset how Jordan Lee signs in?', 'Disconnects Google. HQ emails a link to set a password.', null, null, D)] }
+        { label: 'Signs in with Google only', steps: [st('mprofile', { id: 'jl', overlay: 'reset-google' }, 'Reset how Jordan Lee signs in?', 'Disconnects Google. The app emails a link to set a password.', null, null, D)] }
       ] },
     { page: 'Officer work', id: 'off-signin-email', title: 'Changing a member’s sign-in email', who: ['Officer with “force a password reset”', 'Member'], ref: 'Members and access › Change sign-in email',
       intro: 'For when a school address stops working. Nothing changes until the member opens the link sent to the new address. The old address is told at once.',

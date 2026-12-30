@@ -44,7 +44,7 @@ import { focusField } from "@/lib/focus-field";
 import { lastingError } from "@/lib/lasting-error";
 import { sanitizeRichText } from "@/lib/rich-text";
 import { useHydrated } from "@/lib/use-media";
-import { cn, within15s } from "@/lib/utils";
+import { cn, noAnswer, within15s } from "@/lib/utils";
 import type {
   GroupChoice,
   GroupEmailFormData,
@@ -121,13 +121,25 @@ function audienceOf(chosen: GroupChoice[]) {
   };
 }
 
-// Placeholder copy, not yet worded by the designer.
-const notCounted = lastingError("Couldn't count who it goes to. Try again.");
+const countedAnswered = lastingError(
+  "Couldn't count who it goes to. Try again.",
+);
+const countedUnanswered = lastingError(
+  "Couldn't count who it goes to. Check your connection and try again.",
+);
+const notCounted = {
+  show: (error: unknown) =>
+    (noAnswer(error) ? countedUnanswered : countedAnswered).show(),
+  clear() {
+    countedAnswered.clear();
+    countedUnanswered.clear();
+  },
+};
 
-// Placeholder copy, not yet worded by the designer.
 const noUploads: UploadImage = async () => ({
   ok: false,
-  reason: "Images can't be added to group emails yet.",
+  reason:
+    "Images can't be added to group emails yet. Send the email without one.",
 });
 
 /** Who the chosen cover now, counted by the server. */
@@ -171,10 +183,8 @@ export function EmailForm(props: {
     return (
       <Page title="New email" width="form">
         <noscript>
-          {/* Placeholder copy, not yet worded by the designer. */}
           <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
-            Group email needs JavaScript. Turn it on in your browser to write
-            and send an email.
+            This page needs JavaScript. Turn it on in your browser.
           </p>
         </noscript>
       </Page>
@@ -308,8 +318,8 @@ function Form({
         setErrors({ audience: NOBODY });
         focusRefused(FIELD.audience);
       }
-    } catch {
-      notCounted.show();
+    } catch (error) {
+      notCounted.show(error);
     }
     setCounting(null);
   }
@@ -375,10 +385,10 @@ function Form({
       setCounting("preview");
       try {
         sample = (await cover(chosen)).sample;
-      } catch {
+      } catch (error) {
         // Without a count there's no telling who gets it, or that nobody does.
         setCounting(null);
-        notCounted.show();
+        notCounted.show(error);
         return;
       }
       setCounting(null);
@@ -410,7 +420,7 @@ function Form({
               </Button>
             }
           >
-            Picking up where you left off.
+            Draft restored.
           </Flash>
         )}
         {problems >= 2 && (
@@ -596,7 +606,7 @@ function Form({
         {confirm && (
           <DialogContent
             title={`Send this email to ${plural(copies(confirm), "member")}?`}
-            description={`Each member gets their own copy with their first name filled in. Replies go to ${data.sender.email}.`}
+            description={`Sent to each member separately. Replies go to ${data.sender.email}.`}
             hideX={sending}
             onInteractOutside={(e) => sending && e.preventDefault()}
             onEscapeKeyDown={(e) => sending && e.preventDefault()}
@@ -728,7 +738,7 @@ function PreviewEmail({
           <Header label="To">
             {!member ? (
               <span className="text-fg-muted">
-                {chosen ? "(nobody)" : "(nobody chosen yet)"}
+                {chosen ? "(nobody)" : "No recipients"}
               </span>
             ) : (
               <>
@@ -738,7 +748,7 @@ function PreviewEmail({
           </Header>
           <Header label="Subject">
             {draft.subject.trim() || (
-              <span className="text-fg-muted">(no subject yet)</span>
+              <span className="text-fg-muted">No subject</span>
             )}
           </Header>
         </dl>

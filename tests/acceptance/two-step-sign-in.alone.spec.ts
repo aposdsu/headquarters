@@ -19,7 +19,8 @@ import { click, needsDatabase, shot } from "./shell-helpers";
 import {
   ACCOUNT,
   PASSWORD,
-  SYSTEM_SETTINGS,
+  TWO_STEP,
+  expectSettingsSummary,
   configure,
   emailedCode,
   emailedCodeCount,
@@ -134,9 +135,7 @@ test("Confirm when two-step sign-in is required for admins with an authenticator
         );
         await submitPassword(m, admin.email);
         await expect(setupHeading(m)).toBeVisible();
-        await expect(
-          m.getByText("Your account needs it before you continue."),
-        ).toBeVisible();
+        await expect(m.getByText("Required for your account.")).toBeVisible();
         await expect(m.getByLabel("Code", { exact: true })).toBeVisible();
         await checkAccessibility(m);
         await shot(m, testInfo, "admin-setup");
@@ -427,13 +426,7 @@ test("Confirm turning a setting Off asks first, nobody is asked for a code after
       const { backupCodes } = await setUpFromAccount(m);
 
       // Off, with someone who has it set up: HQ asks first.
-      await page.goto(SYSTEM_SETTINGS);
-      await click(
-        page
-          .getByRole("main")
-          .getByRole("link", { name: /Two-step sign-in/ })
-          .first(),
-      );
+      await page.goto(TWO_STEP);
       await choose(page, "For everyone", "Off");
       await choose(page, "For admins", "Off");
       await click(page.getByRole("button", { name: "Save changes" }));
@@ -454,8 +447,7 @@ test("Confirm turning a setting Off asks first, nobody is asked for a code after
       await shot(page, testInfo, "turn-off-confirmation");
       await click(dialog.getByRole("button", { name: "Turn it off" }));
       await expect(dialog).toBeHidden();
-      await page.goto(SYSTEM_SETTINGS);
-      await expect(page.getByText("Off for admins and members")).toBeVisible();
+      await expectSettingsSummary(page, "Off for admins and members");
 
       // Nobody is asked for a code, and the member's box is gone.
       await context.clearCookies();
@@ -466,13 +458,7 @@ test("Confirm turning a setting Off asks first, nobody is asked for a code after
       await context.clearCookies();
 
       // Turning it back on says those who set it up will be asked again.
-      await page.goto(SYSTEM_SETTINGS);
-      await click(
-        page
-          .getByRole("main")
-          .getByRole("link", { name: /Two-step sign-in/ })
-          .first(),
-      );
+      await page.goto(TWO_STEP);
       await choose(page, "For everyone", "Optional");
       await choose(page, "For admins", "Optional");
       await click(page.getByRole("button", { name: "Save changes" }));
@@ -581,13 +567,7 @@ test("Confirm requiring two-step sign-in for everyone warns who has to set it up
       await m.goto("/");
       await expectHome(m);
 
-      await page.goto(SYSTEM_SETTINGS);
-      await click(
-        page
-          .getByRole("main")
-          .getByRole("link", { name: /Two-step sign-in/ })
-          .first(),
-      );
+      await page.goto(TWO_STEP);
       await choose(page, "For everyone", "Required");
       await choose(page, "For admins", "Required");
       await click(page.getByRole("button", { name: "Save changes" }));
@@ -676,7 +656,7 @@ test("Confirm the code step tells a member who lost their phone and backup codes
       await expect(stepHeading(m)).toBeVisible();
       await expect(
         m.getByText(
-          "Lost your phone and your backup codes? Ask an officer to reset your two-step sign-in. If the officer can't, ask the system admin.",
+          "If you've lost your phone and backup codes, ask an officer or a system admin to reset two-step sign-in.",
         ),
       ).toBeVisible();
       await shot(m, testInfo, "lost-phone-help");
@@ -959,13 +939,7 @@ test("Confirm turning two-step sign-in off for members says admins are still ask
         await setUpFromAccount(m);
         await context.close();
 
-        await page.goto(SYSTEM_SETTINGS);
-        await click(
-          page
-            .getByRole("main")
-            .getByRole("link", { name: /Two-step sign-in/ })
-            .first(),
-        );
+        await page.goto(TWO_STEP);
         const dialog = page
           .getByRole("alertdialog")
           .or(page.getByRole("dialog"))
@@ -1019,10 +993,130 @@ test("Confirm asking for an emailed code after the code step has run out says to
     );
     await click(askByEmail(m));
     await expect(
-      m.getByText("Sign in again to get a new code.", { exact: true }),
+      m.getByText(
+        "Your sign-in timed out. Sign in again, then enter your code.",
+        {
+          exact: true,
+        },
+      ),
     ).toBeVisible();
     await expect(stepHeading(m)).toBeFocused();
     await expect(m.getByText(/Couldn't send the code/)).toHaveCount(0);
+    await click(
+      m
+        .getByRole("button", { name: "Back to sign in" })
+        .or(m.getByRole("link", { name: "Back to sign in" })),
+    );
+    await expect(m.getByRole("heading", { name: SIGN_IN })).toBeVisible();
+  });
+});
+
+test("Confirm a code the app couldn't check says to try again, one with no answer says to check the connection, and the step stays", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await atCodeStep(page, browser, baseURL!, async (m) => {
+    const check = "**/api/auth/two-factor/verify-totp";
+    const code = m.getByLabel("Code", { exact: true });
+
+    await m.route(check, (route) =>
+      route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({ message: "Internal Server Error" }),
+      }),
+    );
+    await code.fill("123456");
+    await click(m.getByRole("button", { name: "Verify" }));
+    await expect(
+      m.getByText("Couldn't check the code. Try again.", { exact: true }),
+    ).toBeVisible();
+    await expect(m.getByText(BAD_CODE)).toHaveCount(0);
+    await expect(stepHeading(m)).toBeVisible();
+
+    await m.unroute(check);
+    await m.route(check, (route) => route.abort());
+    await code.fill("123456");
+    await click(m.getByRole("button", { name: "Verify" }));
+    await expect(
+      m.getByText(
+        "Couldn't check the code. Check your connection and try again.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(stepHeading(m)).toBeVisible();
+  });
+});
+
+test("Confirm when the step can't load for no answer, it says to check the connection, Try again loads it again and Back to sign in is under it", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const member = await makeMember({ password: true });
+  await asSystemAdmin(page, async () => {
+    const { restore } = await configure(page, {
+      everyone: "Optional",
+      kinds: { authenticator: true, email: true },
+    });
+    try {
+      const { page: m, context } = await memberBrowser(browser, page, baseURL!);
+      await signIn(context, member.email);
+      await setUpFromAccount(m);
+      await context.clearCookies();
+      const challenge = "**/api/auth/two-step/challenge";
+      await m.route(challenge, (route) => route.abort());
+      await submitPassword(m, member.email);
+      await expect(
+        m.getByText(
+          "Couldn't load two-step sign-in. Check your connection and try again.",
+          { exact: true },
+        ),
+      ).toBeVisible();
+      const again = m.getByRole("button", { name: "Try again" });
+      const back = m
+        .getByRole("button", { name: "Back to sign in" })
+        .or(m.getByRole("link", { name: "Back to sign in" }));
+      await expect(again).toBeVisible();
+      await expect(back).toBeVisible();
+      const [a, b] = [await again.boundingBox(), await back.boundingBox()];
+      expect(b!.y).toBeGreaterThan(a!.y);
+
+      await m.unroute(challenge);
+      await click(again);
+      await expect(stepHeading(m)).toBeVisible();
+      await expect(m.getByText(APP_STEP)).toBeVisible();
+      await context.close();
+    } finally {
+      await restore();
+    }
+  });
+});
+
+test("Confirm after 5 wrong codes the step ends with a danger flash, a Back to sign in link and focus on the heading", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await atCodeStep(page, browser, baseURL!, async (m) => {
+    const wrong = ["000000", "111111", "000000", "111111", "000000"];
+    for (const code of wrong) {
+      await enterCode(m, code);
+      if (code !== wrong[wrong.length - 1]) {
+        await expect(m.getByText(BAD_CODE)).toBeVisible();
+      }
+    }
+    await expect(
+      m.getByText(
+        "Too many wrong codes. Sign in again, then enter your code.",
+        {
+          exact: true,
+        },
+      ),
+    ).toBeVisible();
+    await expect(stepHeading(m)).toBeFocused();
+    await expect(m.getByLabel("Code", { exact: true })).toHaveCount(0);
     await click(
       m
         .getByRole("button", { name: "Back to sign in" })

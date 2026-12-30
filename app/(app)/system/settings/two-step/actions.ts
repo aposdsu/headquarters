@@ -21,7 +21,7 @@ export async function saveTwoStep(input: unknown): Promise<ActionResult<void>> {
     return { ok: false, error: "not-found" };
   }
   const result = await saveTwoStepSettingsAsSystemAdmin(db, input, {
-    by: visit.email,
+    by: visit.name,
   });
   if (result.ok) refresh();
   return result;

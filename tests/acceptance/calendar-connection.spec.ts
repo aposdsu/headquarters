@@ -1,6 +1,7 @@
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { GOOGLE_PORT } from "../support/ports";
+import { switchOn } from "../support/switches";
 import { expect, test } from "../support/test";
 import {
   ADDING_SCOPE,
@@ -29,7 +30,7 @@ import {
 //
 // Assumed markup: an own Google event is a listitem in the Events list that
 // contains its title and its Google calendar's name, and is not a link; a
-// Google calendar's "Show in HQ" row is a switch named after the calendar; the
+// Google calendar's "Show in the app" row is a switch named after the calendar; the
 // Filter panel's rows are checkboxes (or menu checkbox items).
 
 const SETTINGS = "/settings/google-calendar";
@@ -77,6 +78,14 @@ test("Confirm HQ asks Google for the member's list of calendars and their events
 
   await page.goto(SETTINGS);
   await expect(page.getByText("Google Calendar isn't connected")).toBeVisible();
+  // It says the app adds events only while it can.
+  const adds = switchOn("calendar-adding");
+  await expect(
+    page.getByText(
+      `Connect it to see your own events next to the chapter's${adds ? " and add events you sign up for to your calendar" : ""}. Officers only ever see how many people are free, never who or why.`,
+      { exact: true },
+    ),
+  ).toBeVisible();
   await click(button(page, "Connect Google Calendar"));
 
   // Google's permission screen.
@@ -89,7 +98,7 @@ test("Confirm HQ asks Google for the member's list of calendars and their events
   // Back on HQ's settings, connected.
   await page.waitForURL(new RegExp(`${SETTINGS}`));
   await expect(page.getByText("Connected.")).toBeVisible();
-  await expect(page.getByText(m.address)).toBeVisible();
+  await expect(page.getByRole("main").getByText(m.address)).toBeVisible();
   await expect(page.getByRole("switch", { name: "Personal" })).toBeChecked();
   await expect(page.getByRole("switch", { name: "CS classes" })).toBeChecked();
   await shot(page, info);
@@ -98,9 +107,11 @@ test("Confirm HQ asks Google for the member's list of calendars and their events
   const scopes = (new URLSearchParams(asked).get("scope") ?? "")
     .split(" ")
     .filter(Boolean);
-  // The server's switches are all on, so the one extra permission is the one
-  // for adding events to calendars they own; never calendars they don't own.
-  expect(scopes.sort()).toEqual([...SCOPES, ADDING_SCOPE].sort());
+  // While adding is on, the one extra permission is the one for adding events
+  // to calendars they own; never calendars they don't own.
+  expect(scopes.sort()).toEqual(
+    [...SCOPES, ...(adds ? [ADDING_SCOPE] : [])].sort(),
+  );
 });
 
 test("Confirm cancelling on Google's screen leaves Google Calendar not connected, with a flash saying so", async ({
@@ -194,7 +205,7 @@ test("Confirm a connected member's own events show in the Events list as muted G
     expect(kept, `the database keeps "${title}"`).not.toContain(title);
 });
 
-test("Confirm hiding a calendar with its Show in HQ switch stops its events showing", async ({
+test("Confirm hiding a calendar with its Show in the app switch stops its events showing", async ({
   page,
   context,
 }, info) => {
@@ -279,9 +290,12 @@ test("Confirm disconnecting deletes the connection HQ kept and stops HQ reading 
   const confirm = page.getByRole("dialog", {
     name: "Disconnect Google Calendar?",
   });
-  await expect(confirm).toContainText(
-    "HQ stops reading your calendars and deletes the busy times it kept. Events HQ added to your Google Calendar stay there.",
-  );
+  await expect(
+    confirm.getByText(
+      `The app stops reading your calendars and deletes the busy times it kept.${switchOn("calendar-adding") ? " Events it added to your Google Calendar stay there." : ""}`,
+      { exact: true },
+    ),
+  ).toBeVisible();
   await click(confirm.getByRole("button", { name: "Disconnect", exact: true }));
 
   await expect(page.getByText("Disconnected.")).toBeVisible();
@@ -344,7 +358,7 @@ test("Confirm when Google is down the Events page says the calendar couldn't be 
 /**
  * For a connected member whose Google Calendar HQ can't read (Events says so
  * with `flash`): after they choose Fits your free time, List, Month and the
- * large screen's box each say HQ can't tell what fits, nothing offers to
+ * large screen's box each say the app can't tell what fits, nothing offers to
  * connect, and an event they could otherwise sign up for isn't listed.
  */
 async function expectCantTellWhatFits(
@@ -353,7 +367,7 @@ async function expectCantTellWhatFits(
   flash: string,
 ) {
   const cantTell =
-    "HQ can't tell what fits until it can read your Google Calendar.";
+    "The app can't tell what fits until it can read your Google Calendar.";
   const event = await makeCalendarEvent();
   // HQ may retry Google for a few seconds before giving up.
   const slow = { timeout: 20_000 };
@@ -385,7 +399,7 @@ async function expectCantTellWhatFits(
   }
 }
 
-test("Confirm when Google is down, Fits your free time tells a connected member HQ can't tell what fits, in List, Month and its box, and doesn't ask them to connect", async ({
+test("Confirm when Google is down, Fits your free time tells a connected member the app can't tell what fits, in List, Month and its box, and doesn't ask them to connect", async ({
   page,
   context,
 }, info) => {
@@ -409,7 +423,7 @@ test("Confirm when Google is down, Fits your free time tells a connected member 
   );
 });
 
-test("Confirm when Google access has ended, Fits your free time tells the member HQ can't tell what fits, in List, Month and its box, and doesn't ask them to connect", async ({
+test("Confirm when Google access has ended, Fits your free time tells the member the app can't tell what fits, in List, Month and its box, and doesn't ask them to connect", async ({
   page,
   context,
 }, info) => {
@@ -422,6 +436,6 @@ test("Confirm when Google access has ended, Fits your free time tells the member
   await expectCantTellWhatFits(
     page,
     info,
-    "Google Calendar stopped working. Reconnect it to see your own events.",
+    "Reconnect Google Calendar to see your own events.",
   );
 });

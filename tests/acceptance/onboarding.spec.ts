@@ -16,6 +16,7 @@ import {
   createAccountButton,
   email,
   expectStep,
+  goToAppButton,
   firstName,
   heading,
   invitePerson,
@@ -31,7 +32,7 @@ import {
   pronouns,
   test,
 } from "./onboarding-helpers";
-import { click, shot } from "./shell-helpers";
+import { click, isPhone, shot } from "./shell-helpers";
 import { clickReady } from "./events-calendar-helpers";
 import { expectGone, plantDrafts, signOut } from "./sign-out-helpers";
 
@@ -47,7 +48,7 @@ const USED = "You already have an account";
 const USED_LINE =
   "Sign in with your email. It's the one your invitation went to, unless you've changed it since.";
 const OPEN_NEWEST =
-  "Open the newest invitation in your email. If that one doesn't work either, ask an officer to send another.";
+  "Open the newest invitation in your email, or ask an officer for a new one.";
 
 const randomAddress = () =>
   `10.${[1, 2, 3].map(() => Math.floor(Math.random() * 256)).join(".")}`;
@@ -85,15 +86,19 @@ test("Confirm opening an invitation link and setting a password makes the person
   ).not.toHaveLength(0);
 });
 
-test("Confirm the invitation page refuses a password shorter than 8 or longer than 128 characters and makes no account until it fits", async ({
+test("Confirm the invitation page refuses a password shorter than 8 or longer than 128 characters, saying which, and makes no account until it fits", async ({
   page,
 }) => {
   const invited = await invitePerson();
   await openLink(page, invited.link);
-  for (const bad of ["seven77", "x".repeat(129)]) {
+  for (const [bad, says] of [
+    ["seven77", "Use at least 8 characters."],
+    ["x".repeat(129), "Keep the password to 128 characters or fewer."],
+  ] as const) {
     await passwordField(page).fill(bad);
     await click(createAccountButton(page));
     await expect(passwordField(page)).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByText(says, { exact: true })).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`${invited.link}$`));
     expect(await accountsFor(invited.email)).toHaveLength(0);
   }
@@ -158,13 +163,13 @@ test("Confirm onboarding asks for names and pronouns, then phone, saves them wit
   await expect(email(page)).toBeDisabled();
   await phone(page).fill("(619) 555-0134");
   await shot(page, testInfo, "onboarding-contact");
-  await click(button(page, "Go to HQ"));
+  await click(await goToAppButton(page));
 
   await expect(heading(page, "Home")).toBeVisible();
   await expect(page).toHaveURL(/^https?:\/\/[^/]+\/$/);
   await shot(page, testInfo, "onboarding-done");
   expect(await memberState(invited.memberId)).toMatchObject({
-    phone: "(619) 555-0134",
+    phone: "+1 (619) 555-0134",
     email: invited.email,
     onboarding_step: null,
   });
@@ -185,17 +190,17 @@ test("Confirm the Contact step shows the invited email read only, as the one to 
   await expect(email(page)).toBeDisabled();
   await expect(email(page)).toHaveValue(invited.email);
   await expect(email(page)).toHaveAccessibleDescription(
-    "You sign in with this, and every member can see it. You can change it later in Settings, under Account.",
+    "Your sign-in email. Every member can see it. Change it in Settings › Account.",
   );
   // The seed lets every member see phone numbers.
   await expect(phone(page)).toHaveAccessibleDescription(
-    "Every member can see it.",
+    /Every member can see it\./,
   );
   const shown = await email(page).inputValue();
   await shot(page, testInfo, "onboarding-contact-email");
 
   await phone(page).fill("(619) 555-0134");
-  await click(button(page, "Go to HQ"));
+  await click(await goToAppButton(page));
   await expect(heading(page, "Home")).toBeVisible();
   expect((await memberState(invited.memberId)).email).toBe(shown);
 
@@ -227,7 +232,7 @@ test("Confirm middle name, preferred first name and pronouns can be left empty, 
   await expectStep(page, "contact");
 
   await phone(page).fill("");
-  await click(button(page, "Go to HQ"));
+  await click(await goToAppButton(page));
   await expect(phone(page)).toHaveAttribute("aria-invalid", "true");
   await shot(page, testInfo, "onboarding-required-empty");
   await expectStep(page, "contact");
@@ -235,7 +240,7 @@ test("Confirm middle name, preferred first name and pronouns can be left empty, 
   expect((await memberState(invited.memberId)).onboarding_step).toBe(2);
 
   await phone(page).fill("(619) 555-0134");
-  await click(button(page, "Go to HQ"));
+  await click(await goToAppButton(page));
   await expect(heading(page, "Home")).toBeVisible();
   expect(await memberState(invited.memberId)).toMatchObject({
     middle_name: null,
@@ -398,4 +403,85 @@ test("Confirm an invitation link, open or unknown, and an onboarding step each h
 
   await page.goto("/welcome/not-a-step");
   await expectGonePage(page);
+});
+
+test.describe("while the first onboarding step is on its way", () => {
+  // The service worker would keep the held request from page.route.
+  test.use({ serviceWorkers: "block" });
+
+  test("Confirm after Create account the form stays up, busy, until About you opens, with no other screen flashing first", async ({
+    page,
+  }, testInfo) => {
+    test.skip(
+      !isPhone(page),
+      "A member's screen, and nothing here depends on width; the phone shows it.",
+    );
+    const invited = await invitePerson();
+    await openLink(page, invited.link);
+    await passwordField(page).fill(PASSWORD);
+
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    await page.route(
+      (url) => url.pathname === "/welcome",
+      async (route) => {
+        await released;
+        await route.continue();
+      },
+    );
+
+    // While a page load is held back, the test can't ask the page anything, so
+    // the page reports what it shows: at each change, however brief, and once
+    // more when it has had time to draw after starting to leave.
+    const shown: { headings: string[]; buttons: string[] }[] = [];
+    let settled = false;
+    await page.exposeFunction(
+      "reportScreen",
+      (screen: (typeof shown)[number], last: boolean) => {
+        shown.push(screen);
+        settled ||= last;
+      },
+    );
+    await page.evaluate(() => {
+      const report = (last = false) => {
+        const texts = (selector: string) =>
+          [...document.querySelectorAll<HTMLElement>(selector)]
+            .filter((element) => element.checkVisibility())
+            .map((element) => element.innerText.trim());
+        void (
+          window as unknown as {
+            reportScreen: (screen: object, last: boolean) => void;
+          }
+        ).reportScreen(
+          { headings: texts("h1"), buttons: texts("main button") },
+          last,
+        );
+      };
+      new MutationObserver(() => report()).observe(document, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+        attributes: true,
+      });
+      (
+        window as unknown as { navigation: EventTarget }
+      ).navigation.addEventListener("navigate", () =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => requestIdleCallback(() => report(true))),
+        ),
+      );
+    });
+
+    await click(createAccountButton(page));
+    await expect.poll(() => settled).toBe(true);
+
+    const headings = [...new Set(shown.flatMap((screen) => screen.headings))];
+    expect(headings).not.toContain(USED);
+    expect(headings).toEqual([expect.stringMatching(/^Join .*App$/)]);
+    expect(shown.at(-1)!.buttons).toEqual(["Creating account…"]);
+
+    release();
+    await expectStep(page, "about");
+    await shot(page, testInfo, "invitation-accepted-no-flash");
+  });
 });

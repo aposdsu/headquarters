@@ -246,7 +246,7 @@ test("Confirm the list shows who was reported, what's wrong, who reported it and
   await expect(title(page, about(open.reported.name))).toBeVisible();
 });
 
-test("Confirm a report shows the messages with the reported one marked, its earlier wording, the facts and when HQ deletes it", async ({
+test("Confirm a report shows the messages with the reported one marked, its earlier wording, the facts and when it is deleted", async ({
   context,
   page,
 }, testInfo) => {
@@ -260,7 +260,7 @@ test("Confirm a report shows the messages with the reported one marked, its earl
   await expect(thread).toBeVisible();
   await expect(facts).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "What you can do" }),
+    page.getByRole("heading", { name: "Actions", exact: true }),
   ).toBeVisible();
 
   const said = report.said.map((one) =>
@@ -291,7 +291,7 @@ test("Confirm a report shows the messages with the reported one marked, its earl
   await expect(main(page)).toContainText("Where it was said");
   await expect(main(page)).toContainText(report.note!);
   await expect(main(page)).toContainText(
-    `Only the executive board and admins can open this, and the audit log records each time someone does. HQ deletes it on ${deletedOn(report.createdAt)}.`,
+    `Only the executive board and admins can open this, and the audit log records each time someone does. It's deleted on ${deletedOn(report.createdAt)}.`,
   );
   await expect(button(main(page), "Close report")).toBeVisible();
   await expect(button(main(page), "Remove the message")).toBeVisible();
@@ -352,7 +352,7 @@ test("Confirm a report can be closed with what was done, and reopened", async ({
   await click(button(main(page), "Close report"));
   const outcome = `Spoke about the zindle ${randomUUID().slice(0, 8)}`;
   await dialog(page)
-    .getByRole("textbox", { name: /^What was done/ })
+    .getByRole("textbox", { name: /^Action taken/ })
     .fill(outcome);
   await click(button(dialog(page), "Close report"));
   await expect(dialog(page)).toHaveCount(0);
@@ -391,7 +391,7 @@ test("Confirm sending can be turned off from a report and turned back on", async
     { ignoreCase: false },
   );
   await expect(off).toContainText(
-    `${firstName} can still read messages and use the rest of HQ.`,
+    `${firstName} can still read messages and use the rest of the app.`,
   );
   await expect(button(off, "Cancel")).toBeVisible();
   await checkAccessibility(page);
@@ -399,7 +399,7 @@ test("Confirm sending can be turned off from a report and turned back on", async
   await click(button(off, "Turn off sending"));
   await expect(dialog(page)).toHaveCount(0);
   await expect(main(page)).toContainText(
-    `Sending is off for ${firstName} since today. ${firstName} can still read messages and use the rest of HQ.`,
+    `Sending is off for ${firstName} since today. ${firstName} can still read messages and use the rest of the app.`,
   );
   expect(await sendingOff(id)).toEqual([
     { turned_off_by_member_id: president.id, report_id: report.id },
@@ -459,6 +459,44 @@ test("Confirm removing a message asks first, and says so and changes nothing whe
   expect((await reportRow(report.id)).message_removed_at).toBeNull();
 });
 
+test("Confirm removing a message its sender deleted after the report opened says the sender had already deleted it, by name", async ({
+  context,
+  page,
+}) => {
+  const report = await makeReport();
+  const { firstName } = report.reported;
+  await openReport(page, context, report.id);
+  await click(button(main(page), "Remove the message"));
+  // The sender deletes it while the dialog is open.
+  const [row] = await sql<{ messages: string | { gone: string | null }[] }>(
+    "select messages from message_reports where id = $1",
+    [report.id],
+  );
+  const messages = (
+    typeof row!.messages === "string"
+      ? JSON.parse(row!.messages)
+      : row!.messages
+  ) as { gone: string | null }[];
+  messages.at(-1)!.gone = "deleted";
+  await sql("update message_reports set messages = $1 where id = $2", [
+    JSON.stringify(messages),
+    report.id,
+  ]);
+  await click(button(dialog(page), "Remove message"));
+  await expect(
+    page
+      .getByText(
+        `${firstName} had already deleted this message, so there was nothing to remove.`,
+        { exact: true },
+      )
+      .first(),
+  ).toBeVisible();
+  await expect(page.getByText("That message was already deleted.")).toHaveCount(
+    0,
+  );
+  expect((await reportRow(report.id)).message_removed_at).toBeNull();
+});
+
 test("Confirm a report whose message was removed says so and doesn't offer to remove it again", async ({
   context,
   page,
@@ -473,6 +511,29 @@ test("Confirm a report whose message was removed says so and doesn't offer to re
   await expect(button(main(page), "Remove the message")).toHaveCount(0);
 });
 
+test("Confirm a report tags a message its sender deleted 'Deleted by sender' and one an officer removed 'Removed from the chat'", async ({
+  context,
+  page,
+}) => {
+  const reporter = await makePerson("Zoe");
+  const reported = await makePerson("Ryan");
+  const report = await makeReport({
+    reporter,
+    reported,
+    said: [
+      { from: reporter, text: "Sender took this back", gone: "deleted" },
+      { from: reported, text: "An officer took this down", gone: "removed" },
+      { from: reported, text: "Still there" },
+    ],
+  });
+  await openReport(page, context, report.id);
+  await expect(main(page).getByText("Sender took this back")).toBeVisible();
+  await expect(main(page)).toContainText("Deleted by sender");
+  await expect(main(page)).toContainText("Removed from the chat");
+  await expect(main(page).getByText("Deleted", { exact: true })).toHaveCount(0);
+  await expect(main(page).getByText("Removed", { exact: true })).toHaveCount(0);
+});
+
 test("Confirm a report about a group shows its name and description with who set each, and offers to turn off their sending", async ({
   context,
   page,
@@ -484,7 +545,7 @@ test("Confirm a report about a group shows its name and description with who set
     title(page, `Report about the group ${report.group}`),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "What was reported" }),
+    page.getByRole("heading", { name: "Reported content" }),
   ).toBeVisible();
   await expect(
     main(page).getByText(report.group, { exact: true }).first(),
@@ -495,7 +556,7 @@ test("Confirm a report about a group shows its name and description with who set
   await expect(main(page).getByText(`Set by ${name}`)).toHaveCount(2);
   await expect(main(page)).toContainText(report.reporter.name);
   await expect(main(page)).toContainText(
-    `HQ deletes it on ${deletedOn(report.createdAt)}.`,
+    `It's deleted on ${deletedOn(report.createdAt)}.`,
   );
   await expect(button(main(page), "Remove the message")).toHaveCount(0);
   await checkAccessibility(page);
@@ -609,6 +670,18 @@ test("Confirm the Sending is off tab lists who can't send, and turning it on the
     page.getByText(`Sending is already on for ${next.name}.`, { exact: true }),
   ).toBeVisible();
   await expect(offRow(page, next)).toHaveCount(0);
+
+  // The empty state shows only when no other test has someone's sending off.
+  const rows = main(page)
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("button", { name: "Turn on sending" }) });
+  if ((await rows.count()) === 0) {
+    for (const words of [
+      "No members to show.",
+      "Members whose sending is turned off.",
+    ])
+      await expect(main(page).getByText(words, { exact: true })).toBeVisible();
+  }
 });
 
 test("Confirm an officer whose own sending is off doesn't see themselves under Sending is off", async ({

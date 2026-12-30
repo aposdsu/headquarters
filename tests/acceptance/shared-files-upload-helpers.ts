@@ -160,7 +160,7 @@ export const uploadDone = (scope: Locator) =>
   scope.getByText("Uploaded to the chapter's Drive");
 
 export const NOT_SET_UP =
-  "Uploads aren't set up yet. Ask the system admin to choose where HQ keeps them. You can attach a link instead.";
+  "Uploads aren't set up. Attach a link, or ask a system admin.";
 
 /** The Shared file uploads section on the system admin's Uploads settings. */
 export const uploadsSection = (page: Page) =>

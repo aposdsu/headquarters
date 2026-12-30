@@ -59,14 +59,19 @@ const Payload = z.object({
   // The officer who reset it, in place of a link: that one is made when the
   // email goes. Gone once it's sent.
   byMemberId: z.uuid().optional(),
+  // Or the system admin who reset it, by their name then.
+  bySystemAdmin: z.string().min(1).optional(),
   // The officer's reset disconnected Google sign-in.
   googleEnded: z.boolean().optional(),
 });
 
-/** Queues the email after an officer's reset. */
+/** Queues the email after an officer's reset, or a system admin's. */
 export async function queueOfficerResetEmail(
   tx: Database,
-  reset: { accountId: string; byMemberId: string; googleEnded: boolean },
+  reset: {
+    accountId: string;
+    googleEnded: boolean;
+  } & ({ byMemberId: string } | { bySystemAdmin: string }),
 ) {
   const requestId = crypto.randomUUID();
   await queueSideEffect(tx, {
@@ -214,9 +219,15 @@ export function sendPasswordResetEmail(
   send: typeof sendEmails = sendEmails,
 ): Handler {
   return async ({ payload, db }) => {
-    const { requestId, accountId, url, byMemberId, googleEnded } =
-      Payload.parse(payload);
-    if (!url && !byMemberId) return;
+    const {
+      requestId,
+      accountId,
+      url,
+      byMemberId,
+      bySystemAdmin,
+      googleEnded,
+    } = Payload.parse(payload);
+    if (!url && !byMemberId && !bySystemAdmin) return;
     const key = resetEmailKey(requestId);
     // Where it goes is read, and an officer's link made, in one step, so a new
     // address or password saved meanwhile never leaves that link working.
@@ -246,10 +257,9 @@ export function sendPasswordResetEmail(
       };
       let email: Email | undefined;
       if (made && member) {
-        const officer = await officerName(db, {
-          byMemberId,
-          memberId: member.id,
-        });
+        const officer =
+          bySystemAdmin ??
+          (await officerName(db, { byMemberId, memberId: member.id }));
         email = officerResetEmail({
           ...to,
           officer,

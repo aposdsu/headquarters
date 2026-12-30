@@ -85,10 +85,17 @@ async function forChangingList(tx: Database, actor: Actor, eventId: string) {
   const event = await lockedEvent(tx, eventId);
   const access = await loadAccess(tx, actor.memberId);
   if (!canEditEvent(access, event)) throw eventRefusal(access, event);
-  // Placeholder copy, not yet worded by the designer.
-  if (event.cancelled) throw new InvalidInput("", "This event was cancelled.");
+  if (event.cancelled)
+    throw new InvalidInput(
+      "",
+      "This event was cancelled, so it can't be changed.",
+    );
   // Closing settles who came and their credit, so the list stays as it was.
-  if (event.closedAt) throw new InvalidInput("", "This event is closed.");
+  if (event.closedAt)
+    throw new InvalidInput(
+      "",
+      "This event is closed, so the list can't change.",
+    );
   if (event.suggestion) throw new InvalidInput("", NOT_ON_CALENDAR);
   return event;
 }
@@ -169,9 +176,11 @@ export const joinWaitlist = defineAction({
     const access = await loadAccess(tx, actor.memberId);
     if (!canSeeEvent(access, event)) throw new NotFound("That event");
     if (!mayJoinEvent(access, event)) throw new Forbidden();
-    // Placeholder copy below, not yet worded by the designer.
     if (event.cancelled)
-      throw new InvalidInput("", "This event was cancelled.");
+      throw new InvalidInput(
+        "",
+        "This event was cancelled, so it can't be changed.",
+      );
     if (event.signedUpIds.includes(actor.memberId)) {
       throw new InvalidInput("", "You're already signed up.");
     }
@@ -298,8 +307,10 @@ export const acceptSpot = defineAction({
     }
     if (!(await takeHeldSpot(tx, event.id, actor.memberId, "event-page"))) {
       await requireSeeing(tx, actor, event);
-      // Placeholder copy, not yet worded by the designer.
-      throw new InvalidInput("", "This spot isn't held for you anymore.");
+      throw new InvalidInput(
+        "",
+        "This spot isn't held for you anymore. Reload the page to see where you stand.",
+      );
     }
     return { id: event.id, title: event.title };
   },
@@ -329,8 +340,10 @@ export const declineSpot = defineAction({
       );
     if (!entry?.offeredAt) {
       await requireSeeing(tx, actor, event);
-      // Placeholder copy, not yet worded by the designer.
-      throw new InvalidInput("", "No spot is held for you.");
+      throw new InvalidInput(
+        "",
+        "No spot is held for you. Reload the page to see where you stand.",
+      );
     }
     await giveUpPlace(tx, event.id, actor.memberId, "event-page");
     return { id: event.id, title: event.title };
@@ -432,7 +445,6 @@ export const removeFromEventList = defineAction({
         category: "events",
         kind: "taken-off-list",
         icon: "calendar-x",
-        // Placeholder copy, not yet worded by the designer.
         text: [
           { text: by?.name ?? "An organiser", bold: true },
           { text: " took you off the list for " },
@@ -440,7 +452,6 @@ export const removeFromEventList = defineAction({
           { text: ` on ${day}.` },
         ],
         href: `/events/${event.id}`,
-        // Placeholder copy, not yet worded by the designer.
         email: { subject: `You're off the list for ${event.title}, ${day}` },
       });
     }

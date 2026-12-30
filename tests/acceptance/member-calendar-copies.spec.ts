@@ -134,7 +134,7 @@ const copyOf = (
   title: ev.title,
   start: `${ev.day}T18:00:00-08:00`,
   end: `${ev.day}T19:00:00-08:00`,
-  description: `Cancel in HQ: ${origin}/events/${ev.id}`,
+  description: `Deleting this doesn't cancel your sign-up. Cancel it in the app: ${origin}/events/${ev.id}`,
 });
 
 const flash = (page: Page, text: string | RegExp) =>
@@ -158,7 +158,7 @@ test("Confirm a connected member sees the Events you sign up for box with adding
   ).toBeChecked();
   await expect(page.getByLabel("Add them to")).toContainText("Personal");
   await expect(
-    page.getByText("Cancelling in HQ takes the event off again."),
+    page.getByText("Cancelling in the app takes the event off again."),
   ).toBeVisible();
   await shot(page, info, "events-you-sign-up-for");
 });

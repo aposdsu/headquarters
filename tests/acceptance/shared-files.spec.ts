@@ -69,7 +69,7 @@ async function addArticle(
   const dialog = await openAddLink(page);
   await enterLink(dialog, article(t));
   await expectPassed(dialog, ARTICLE_TITLE);
-  const nameField = dialog.getByRole("textbox", { name: "Name in HQ" });
+  const nameField = dialog.getByRole("textbox", { name: "Name in APO App" });
   await nameField.fill(name);
   await click(addButton(dialog));
   await expect(
@@ -164,7 +164,7 @@ test("Confirm pasting a link checks it at once, showing Checking the link… and
   await expectPassed(dialog, ARTICLE_TITLE);
 });
 
-test("Confirm a link anyone can open, from Drive or any other site, shows the file's row with its kind and site, Anyone can open it and the title in Name in HQ, and only then is Add file enabled, and closing asks only once a name is typed over that title", async ({
+test("Confirm a link anyone can open, from Drive or any other site, shows the file's row with its kind and site, Anyone can open it and the title in Name in APO App, and only then is Add file enabled, and closing asks only once a name is typed over that title", async ({
   context,
   page,
 }, testInfo) => {
@@ -205,7 +205,7 @@ test("Confirm a link anyone can open, from Drive or any other site, shows the fi
           dialog.getByText(c.title, { exact: true }).first(),
         ).toBeVisible();
       await expect(
-        dialog.getByText("Only changes the name in HQ."),
+        dialog.getByText("Only changes the name in APO App."),
       ).toBeVisible();
       await expect(
         dialog.getByText("Every member gets a notification."),
@@ -225,7 +225,7 @@ test("Confirm a link anyone can open, from Drive or any other site, shows the fi
   await openAddLink(page);
   await enterLink(dialog, article(t));
   await expectPassed(dialog, ARTICLE_TITLE);
-  const nameField = dialog.getByRole("textbox", { name: "Name in HQ" });
+  const nameField = dialog.getByRole("textbox", { name: "Name in APO App" });
   await nameField.fill(`Typed ${t}`);
   await page.keyboard.press("Escape");
   await answerDiscard(page, "Keep editing");
@@ -269,7 +269,7 @@ test("Confirm a link that asks people to sign in, shows Request access, doesn't 
     [
       "a page that fails",
       `http://news.test/status/503?t=${t}`,
-      ["HQ couldn't reach it.", "Check the link and try again."],
+      ["The app couldn't reach it.", "Check the link and try again."],
     ],
     [
       "text that isn't an address",
@@ -309,9 +309,7 @@ test("Confirm a Drive file owned outside the chapter's Google Workspace that any
       dialog.getByText("This file isn't in the chapter's Drive."),
     ).toBeVisible();
     await expect(
-      dialog.getByText(
-        "If its owner deletes it or stops sharing it, it stops opening.",
-      ),
+      dialog.getByText("It stops working if its owner deletes or unshares it."),
     ).toBeVisible();
     await shot(page, testInfo, "outside-the-chapters-drive");
 
@@ -536,7 +534,7 @@ test("Confirm a Drive file the officer picked that isn't open to anyone offers T
   ).toBeVisible();
   await expect(
     dialog.getByText(
-      "HQ can turn on link sharing for you, or you can do it in Google Drive.",
+      "The app can turn on link sharing for you, or you can do it in Google Drive.",
     ),
   ).toBeVisible();
   await expect(turnOn).toBeVisible();
@@ -544,10 +542,10 @@ test("Confirm a Drive file the officer picked that isn't open to anyone offers T
   await shot(page, testInfo, "turn-on-link-sharing");
 
   await click(turnOn);
-  await expect(dialog.getByText("Turned on by HQ.")).toBeVisible();
-  await expect(dialog.getByRole("textbox", { name: "Name in HQ" })).toHaveValue(
-    closed.name,
-  );
+  await expect(dialog.getByText("Turned on by the app.")).toBeVisible();
+  await expect(
+    dialog.getByRole("textbox", { name: "Name in APO App" }),
+  ).toHaveValue(closed.name);
   await expect(addButton(dialog)).toBeEnabled();
   expect((await driveFileNow(closed.id))?.anyone).toBe(true);
 

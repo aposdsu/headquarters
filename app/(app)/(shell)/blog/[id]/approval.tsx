@@ -8,7 +8,7 @@ import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { NOTE_MAX } from "@/lib/blog";
-import { cn, saved, within15s } from "@/lib/utils";
+import { cn, couldnt, within15s } from "@/lib/utils";
 import type { PostPage } from "@/server/blog/read";
 import { useOnLeave } from "@/lib/use-on-leave";
 import { actionBar } from "../../groups/parts";
@@ -42,20 +42,22 @@ export function Approval({
   if (!post.can.approve) {
     return (
       <Flash variant="info" className="mb-4">
-        Waiting for approval. You&apos;ll get a notification when it&apos;s
-        published or sent back.
+        Waiting for approval. You&apos;ll be notified of the decision.
       </Flash>
     );
   }
 
   async function publish() {
     setApproving(true);
+    let failure: unknown = null;
     const result = await within15s(approve({ postId: post.id })).catch(
-      () => null,
+      (error: unknown) => {
+        failure = error;
+        return null;
+      },
     );
     if (!result?.ok) {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't publish the post. Try again.");
+      toast.error(couldnt("publish the post", failure));
     } else if (result.data.state === "scheduled") {
       toast.success(
         `Scheduled for ${dayAndTime(result.data.publishAt!.toISOString(), timeZone)}.`,
@@ -67,8 +69,7 @@ export function Approval({
         // Members are told about a post once, however often it's published.
         result.data.state === "published" && result.data.told
           ? `Published. ${name} and members were notified.`
-          : // Placeholder copy, not yet worded by the designer.
-            `Published. ${name} was notified.`,
+          : `Published. ${name} was notified.`,
       );
     }
     setApproving(false);
@@ -125,18 +126,20 @@ function SendBack({ post, onClose }: { post: PostPage; onClose: () => void }) {
 
   async function send() {
     if (!note.trim()) {
-      setError(`Write a note so ${first} knows what to change.`);
+      setError("Enter a note.");
       return;
     }
     setBusy(true);
-    if (await saved(sendBack({ postId: post.id, note }))) {
+    try {
+      const result = await within15s(sendBack({ postId: post.id, note }));
+      if (!result.ok) throw new Error("Not sent back.");
       toast.success(`Sent back to ${name}.`);
       router.push("/blog?tab=waiting");
       return;
+    } catch (error) {
+      setBusy(false);
+      toast.error(couldnt("send the post back", error));
     }
-    setBusy(false);
-    // Placeholder copy, not yet worded by the designer.
-    toast.error("Couldn't send the post back. Try again.");
   }
 
   return (

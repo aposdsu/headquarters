@@ -73,16 +73,14 @@ export function AddPeople({
     if (result?.ok) {
       toast.success(
         count === 1
-          ? // Placeholder copy for one person, not yet worded by the designer.
-            "Added 1 person. They were told."
+          ? "Added 1 person. They were told."
           : `Added ${count} people. They were told.`,
       );
       close();
     } else {
-      // Placeholder copy, not yet worded by the designer.
       refused(
         result,
-        "Couldn't add them. Check your connection and try again.",
+        `Couldn't add ${count === 1 ? (members.find((m) => m.id === chosen[0])?.name ?? "1 person") : `${count} people`} to the list. Check your connection and try again.`,
       );
     }
   };
@@ -173,10 +171,9 @@ export function RowMenu({
       setConfirming(false);
       toast.success(`${name} is off the list.`);
     } else {
-      // Placeholder copy, not yet worded by the designer.
       refused(
         result,
-        "Couldn't take them off the list. Check your connection and try again.",
+        `Couldn't take ${name} off the list. Check your connection and try again.`,
       );
     }
   };
@@ -199,13 +196,13 @@ export function RowMenu({
             onSelect={() => setConfirming(true)}
             className="text-danger-fg [&_svg]:text-danger-fg"
           >
-            Take off the list…
+            Remove from list…
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <Dialog open={confirming} onOpenChange={setConfirming}>
         <DialogContent
-          title={`Take ${name} off the list?`}
+          title={`Remove ${name} from the list?`}
           description="They're told. Their spot goes to the next person on the waiting list."
           footer={
             <>
@@ -213,7 +210,7 @@ export function RowMenu({
                 <Button>Cancel</Button>
               </DialogClose>
               <Button variant="danger" busy={busy} onClick={takeOff}>
-                Take off list
+                Remove from list
               </Button>
             </>
           }

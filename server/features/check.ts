@@ -1,3 +1,4 @@
+import { inGroups } from "../group-members.ts";
 import { and, eq, gte, inArray, isNull, lte, or, type SQL } from "drizzle-orm";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
@@ -14,6 +15,7 @@ import {
 } from "../db/schema.ts";
 import { holdsOn, type Access } from "../permissions/check.ts";
 import { FEATURES, isFeature, type Feature } from "./list.ts";
+import { allIn } from "../in-turn.ts";
 
 type State = "off" | "some" | "everyone";
 
@@ -45,9 +47,9 @@ async function loadSwitches(db: Database): Promise<Map<string, Switch>> {
   const hit = cache.get(db);
   if (hit && at - hit.readAt < CACHE_MS) return hit.switches;
 
-  const [rows, audience] = await Promise.all([
-    db.select().from(featureSwitches),
-    db.select().from(featureSwitchAudience),
+  const [rows, audience] = await allIn(db, [
+    async () => db.select().from(featureSwitches),
+    async () => db.select().from(featureSwitchAudience),
   ]);
   const switches = new Map<string, Switch>();
   for (const row of rows) {
@@ -248,7 +250,7 @@ async function reachOf(
   const holds: SQL[] = [];
   if (positionIds.length)
     holds.push(inArray(positionHolders.positionId, positionIds));
-  if (groupIds.length) holds.push(inArray(positions.groupId, groupIds));
+  if (groupIds.length) holds.push(inGroups(groupIds, "now"));
   if (holds.length) {
     const holders = await db
       .select({ id: positionHolders.memberId })

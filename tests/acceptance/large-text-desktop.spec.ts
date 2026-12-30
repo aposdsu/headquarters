@@ -94,7 +94,7 @@ test("Confirm at 1024px and 200% the event form is one column with the right col
   const heading = (name: string) =>
     main(page).getByRole("heading", { name, exact: true });
   const right = [
-    "Who can see and sign up",
+    "Visibility and sign-up access",
     "Organiser and chairs",
     "Sign-up limit and lock",
     "Reminder",
@@ -151,7 +151,10 @@ test("Confirm at 1024px and 200% the event form is one column with the right col
   await shot(page, testInfo, "large-event-form-desktop");
 });
 
-/** How tall the dropdown is, and how tall its chosen words are at its width. */
+/**
+ * How tall the dropdown is, and how tall its chosen words are at its width,
+ * in whole pixels so a dialog still settling can't change a height by a fraction.
+ */
 const chosen = (select: Locator) =>
   select.evaluate((el: HTMLSelectElement) => {
     const style = getComputedStyle(el);
@@ -161,11 +164,15 @@ const chosen = (select: Locator) =>
     probe.style.width = `${el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)}px`;
     probe.textContent = "Ag";
     document.body.append(probe);
-    const line = probe.getBoundingClientRect().height;
+    const line = Math.round(probe.getBoundingClientRect().height);
     probe.textContent = el.selectedOptions[0]!.text;
-    const words = probe.getBoundingClientRect().height;
+    const words = Math.round(probe.getBoundingClientRect().height);
     probe.remove();
-    return { height: el.getBoundingClientRect().height, words, line };
+    return {
+      height: Math.round(el.getBoundingClientRect().height),
+      words,
+      line,
+    };
   });
 
 /**
@@ -192,6 +199,13 @@ async function expectWraps(
   await enlarge(page, "page");
   select = await open();
   await select.selectOption({ label: short });
+  // The reload kept the long choice in the address; wait for the short one to show.
+  await expect
+    .poll(async () => {
+      const now = await chosen(select);
+      return now.words < now.line * 1.5;
+    })
+    .toBe(true);
   const before = await chosen(select);
   await select.selectOption({ label: long });
   await expect
@@ -213,11 +227,13 @@ async function expectWraps(
     .toBe(before.height);
 }
 
-test("Confirm a long value in the audit log's Kind of change dropdown shows whole on more lines at 200%", async ({
+test("Confirm a long value in the audit log's Type dropdown shows whole on more lines at 200%", async ({
   context,
   page,
 }, testInfo) => {
   test.skip(!isPhone(page), "Runs once, at a phone's width.");
+  // The longest Type is "Google Drive file", which only wraps at the narrowest phones.
+  await page.setViewportSize({ width: 320, height: 640 });
   await signIn(context, SEEDED.admin);
   await page.goto("/admin/audit");
   await expectWraps(
@@ -226,10 +242,10 @@ test("Confirm a long value in the audit log's Kind of change dropdown shows whol
       await click(page.getByRole("button", { name: /^Filter/ }));
       return page
         .getByRole("dialog", { name: "Filter the audit log" })
-        .getByLabel("Kind of change");
+        .getByLabel("Type", { exact: true });
     },
-    "Credit",
-    "Permissions and positions",
+    "Member",
+    "Google Drive file",
   );
   await shot(page, testInfo, "large-audit-kind");
 });
@@ -382,7 +398,7 @@ const boxHeight = (field: Locator) =>
     let box: Element = el;
     while (!parseFloat(getComputedStyle(box).borderTopWidth))
       box = box.parentElement!;
-    return box.getBoundingClientRect().height;
+    return Math.round(box.getBoundingClientRect().height);
   });
 
 for (const [device, width, normal] of [
@@ -397,14 +413,20 @@ for (const [device, width, normal] of [
     await signIn(context, SEEDED.admin);
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/admin/audit");
+    // Tablets keep Type and Person in the Filter panel; desktops show them.
+    let where: Locator = main(page);
+    if (device === "tablet") {
+      await click(page.getByRole("button", { name: /^Filter/ }));
+      where = page.getByRole("dialog", { name: "Filter the audit log" });
+    }
     // A drawn select keeps a hidden <select> in the page, so only visible ones.
-    const dropdown = main(page)
-      .getByRole("combobox", { name: "Kind of change" })
+    const dropdown = where
+      .getByRole("combobox", { name: "Type", exact: true })
       .filter({ visible: true });
-    const field = main(page)
+    const field = where
       .getByRole("combobox", { name: "Person" })
       .filter({ visible: true });
-    await dropdown.selectOption({ label: "Credit" });
+    await dropdown.selectOption({ label: "Member" });
     await expect(field).toBeVisible();
     await expect.poll(() => boxHeight(dropdown)).toBe(normal);
     await expect.poll(() => boxHeight(field)).toBe(normal);

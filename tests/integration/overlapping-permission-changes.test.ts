@@ -363,7 +363,7 @@ describeOnPostgres("Overlapping requests", () => {
       ok: false,
       fieldErrors: {
         email: [
-          "Only someone who can change permissions can change Pat's email.",
+          "Only someone who can change permissions can change Pat's email, because Pat will be able to change them. Ask an admin to do it.",
         ],
       },
     });

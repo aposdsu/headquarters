@@ -74,7 +74,7 @@
     var list = EMAILS.map(function (e, i) { var o = {}; for (var k in e) o[k] = e[k]; if (i === 0 && st.sending) { o.sending = true; o.sent = 40; } return o; });
     var body;
     if (st.failed) body = U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx) }) + '</div>' });
-    else if (st.empty) body = U.box({ body: U.empty({ icon: 'mail', title: 'No group emails yet', text: 'Emails you send to members show up here.' }) });
+    else if (st.empty) body = U.box({ body: U.empty({ icon: 'mail', title: 'No group emails yet' }) });
     else if (st.loading) {
       // The loaded table's columns, one bar per cell, so nothing jumps when it loads (Components › Loading).
       var sk = function (w) { return '<span class="skel" style="display:block;width:' + w + '"></span>'; };
@@ -133,7 +133,7 @@
     var AS = [['Jordan', 'Jordan Lee', 'jordan.lee@example.edu'], ['Hannah', 'Hannah Park', 'hannah.park@example.edu'], ['Maya', 'Maya Chen', 'maya.chen@example.edu']], as = AS[(+st.pv || 0) % AS.length];
     var d = ctx.size !== 'phone', none = !!st.blank || !!st.nobody, name = none ? 'Alex' : as[0];
     var kv = function (k, v) { return d ? '<div class="fact-l"><div class="k">' + k + '</div><div>' + v + '</div></div>' : '<div class="cm-kv"><div class="k t-small muted">' + k + '</div><div>' + v + '</div></div>'; };
-    var mail = '<section class="box cm-mail">' + kv('From', 'APO HQ &lt;notifications@app.aposdsu.org&gt;') + kv('Reply to', esc(SENDER.name) + ' &lt;' + esc(SENDER.email) + '&gt;') + kv('To', none ? '<span class="muted">' + (st.nobody ? '(nobody)' : '(nobody chosen yet)') + '</span>' : esc(as[1]) + ' &lt;' + esc(as[2]) + '&gt;') + kv('Subject', st.blank ? '<span class="muted">(no subject yet)</span>' : esc(EMAILS[0].s)) +
+    var mail = '<section class="box cm-mail">' + kv('From', 'APO HQ &lt;notifications@app.aposdsu.org&gt;') + kv('Reply to', esc(SENDER.name) + ' &lt;' + esc(SENDER.email) + '&gt;') + kv('To', none ? '<span class="muted">' + (st.nobody ? '(nobody)' : 'No recipients') + '</span>' : esc(as[1]) + ' &lt;' + esc(as[2]) + '&gt;') + kv('Subject', st.blank ? '<span class="muted">No subject</span>' : esc(EMAILS[0].s)) +
       '<div class="cm-mail-b">' + msgHtml(st.blank ? 'Hi {first name},' : MESSAGE, name) + '<div class="cm-mail-f">' + esc(SENDER.name) + (none ? ' sent this through APO HQ.' : ' sent this to ' + esc(EMAILS[0].to) + ' through APO HQ.') + ' Reply to reach Alex.</div></div></section>';
     var body = '<p class="t-small muted" style="margin-bottom:12px">' + (none ? (st.nobody ? 'Nobody chosen can get this email, so this shows your own name.' : 'Nobody is chosen yet, so this shows your own name.') : 'As ' + esc(as[1]) + ' will get it. <a href="#" class="ul" data-act="rs:email-new:pv:' + ((+st.pv || 0) + 1) + '">Show another member</a>') + '</p>' + mail;
     // Phones: as tall as its content (up to 90%), Close full width as every sheet footer.
@@ -145,7 +145,7 @@
     var aud = U.box({ body: rows.map(function (r) { return U.row({ title: esc(r[0]), meta: esc(r[1]) }); }).join('') }) + '<p class="t-small muted" style="margin-top:8px">Members in more than one are emailed once.</p>';
     var skipped = '<div style="margin-top:12px">' + U.box({ body: '<div class="row"><span class="thumb bad">' + I('circle-alert', 16) + '</span><div class="row-main"><div class="row-title">' + (84 - n) + ' skipped</div><div class="row-meta">Their email bounces: Grace Liu, Noah Williams.</div>' + (st.noEmail ? '<div class="row-meta">No email: Zoe Martinez.</div>' : '') + '</div></div>' }) + '</div>';
     var sending = st.overlay === 'sending';
-    return confirm(ctx, { title: 'Send this email to ' + n + ' members?', flash: st.sendErr ? U.flash('danger', 'Couldn’t send. Try again.') : null, text: 'Each member gets their own copy with their first name filled in. Replies go to ' + esc(SENDER.email) + '.', affected: aud + skipped,
+    return confirm(ctx, { title: 'Send this email to ' + n + ' members?', flash: st.sendErr ? U.flash('danger', 'Couldn’t send. Try again.') : null, text: 'Sent to each member separately. Replies go to ' + esc(SENDER.email) + '.', affected: aud + skipped,
       btn: fbtn(ctx, 'Send email', { v: 'primary', act: 'rsm:email-sent:state=sending|toast=Sending to ' + n + ' members.', loading: sending, loadingText: 'Sending…' }), cancelAct: 'rs:email-new:overlay:', busy: sending });
   }
   // st.nobody (nobody chosen can get it), st.noEmail (one member has no email) ;
@@ -157,12 +157,12 @@
     var errs = st.errors ? ['Choose who gets this email.', 'Add a subject.'] : [];
     // The draft flash: a small default "Discard draft" on its right. It empties the form at once; the toast offers Undo.
     var discard = U.btn('Discard draft', { size: 'sm', act: 'rsm:email-new:discarded=true|draft=' });
-    var flashes = (st.draft ? U.flash('info', 'Picking up where you left off.', null, { extra: '<div style="margin-top:8px">' + discard + '</div>' }) + '<div style="height:16px"></div>' : '') +
+    var flashes = (st.draft ? U.flash('info', 'Draft restored.', null, { extra: '<div style="margin-top:8px">' + discard + '</div>' }) + '<div style="height:16px"></div>' : '') +
       (errs.length > 1 ? U.flash('danger', 'Fix ' + errs.length + ' problems before sending.', '<a href="#" class="ul">Choose who gets this email.</a><br><a href="#" class="ul">Add a subject.</a>') + '<div style="height:16px"></div>' : '');
     var to = '<div class="field"><div class="f-label"><span>To</span></div><div class="f-hint">Saved filters are counted again when you send.</div><div class="cm-to" data-act="rs:email-new:overlay:' + (st.overlay === 'picker' ? '' : 'picker') + '">' +
       U.input({ icon: 'search', ph: 'Search saved filters, account types, groups and positions', state: st.overlay === 'picker' ? 'focus' : (st.errors || st.nobody ? 'error' : '') }) + (st.overlay === 'picker' && ctx.size !== 'phone' ? audPicker(ctx) : '') + '</div>' +
       (st.errors ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose who gets this email.</span></div>' : '') +
-      (blank ? '' : '<div style="margin-top:8px">' + audBox(ctx, st.nobody) + '</div>' + (st.nobody ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Nobody would get this email. Choose someone else.</span></div>'
+      (blank ? '' : '<div style="margin-top:8px">' + audBox(ctx, st.nobody) + '</div>' + (st.nobody ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>No recipients. Choose someone else.</span></div>'
         : '<p class="t-small muted" style="margin-top:8px">Covers 84 members. 2 will be skipped because their email bounces.' + (st.noEmail ? ' 1 member has no email, so they won’t get it.' : '') + '</p>')) + '</div>';
     var subject = U.field({ label: 'Subject', inp: { value: blank ? '' : EMAILS[0].s, state: st.errors ? 'error' : '' }, err: st.errors ? 'Add a subject.' : null });
     // Message (Kingsley, 2026-12-09): the Rich-text editor (Components) with its whole toolbar; "First name" is the toolbar's last group
@@ -188,11 +188,11 @@
     var d = isD(ctx), two = ctx.size !== 'phone', s = st.state || 'sent', sending = s !== 'sent', e = EMAILS[0];
     var sub = '<div class="t-small muted" style="margin-top:4px">Sent by <b style="color:var(--fg-default)">' + esc(SENDER.name) + '</b> · Mon, Mar 15 at 4:12 PM</div>';
     var lbl = '<div class="labels" style="margin-top:8px">' + (sending ? U.lbl('attention', 'Sending') : U.lbl('success', 'Sent')) + '</div>';
-    var flash = s === 'limit' ? U.flash('attention', 'Gmail isn’t taking more email from HQ for now.', 'HQ tries again at 3:15 PM, and sends the other 42 once Gmail takes them. Nobody gets a second copy.')
-      : s === 'nogmail' ? U.flash('attention', 'HQ can’t reach Gmail right now.', 'It keeps trying and sends the rest once email works again. Admins see this on the System page.')
+    var flash = s === 'limit' ? U.flash('attention', 'Gmail’s sending limit is reached.', 'The app tries again at 3:15 PM, and sends the other 42 once Gmail takes them. Nobody gets a second copy.')
+      : s === 'nogmail' ? U.flash('attention', 'The app can’t reach Gmail right now.', 'It keeps trying and sends the rest once email works again. Admins see this on the System page.')
       : st.already ? U.flash('attention', 'Your first try did go out.', 'What you changed after it wasn’t sent.') : '';
     var sentFact = sending
-      ? '<div class="fact">' + I('send', 16) + '<div class="fv"><div class="tnum">40 of 82 sent</div><div class="pbar thin" role="progressbar" aria-label="40 of 82 sent" aria-valuenow="40" aria-valuemin="0" aria-valuemax="82"><i style="width:49%"></i></div>' + (s === 'sending' ? '<div class="f2" style="margin-top:8px">You can leave this page. Sending carries on.</div>' : '') + '</div></div>'
+      ? '<div class="fact">' + I('send', 16) + '<div class="fv"><div class="tnum">40 of 82 sent</div><div class="pbar thin" role="progressbar" aria-label="40 of 82 sent" aria-valuenow="40" aria-valuemin="0" aria-valuemax="82"><i style="width:49%"></i></div>' + (s === 'sending' ? '<div class="f2" style="margin-top:8px">Sending continues if you leave this page.</div>' : '') + '</div></div>'
       : U.fact('send', st.noskip ? '84 sent' : st.later ? '81 sent' : '82 sent', st.noskip ? null : st.later ? '3 skipped' : '2 skipped', { bad: true });
     var facts = U.box({ body: U.fact('users', 'To ' + esc(e.to), '84 members') + sentFact + U.fact('reply', 'Replies go to ' + esc(SENDER.email)) }) +
       '<p class="t-small muted" style="margin-top:8px">Addresses that bounce after sending are marked in Membership within the hour.</p>';
@@ -404,12 +404,12 @@
     pdfx: { name: 'Regional retreat agenda', kind: 'pdf', site: 'drive.google.com', th: 'pdf2', url: 'https://drive.google.com/file/d/1Lm4Xo/view' },
     web: { name: 'Formal ticket design', kind: 'web', site: 'canva.com', th: 'web', url: 'https://www.canva.com/design/DAFq2/view' }
   };
-  var TURNED = 'HQ turned this on in Google Drive. It stays on if you cancel.';
+  var TURNED = 'The app turned this on in Google Drive. It stays on if you cancel.';
   var AF_FAIL = {
     signin: ['It asks people to sign in.', 'Share it so anyone with the link can view, then paste it again.'],
     private: ['Only people given access can open it.', 'Turning on link sharing lets anyone with the link view it, in the chapter or not.'],
     missing: ['That page doesn’t exist.', 'Check the link, or ask whoever sent it for a new one.'],
-    unreach: ['HQ couldn’t reach it.', 'Check the link and try again.'],
+    unreach: ['The app couldn’t reach it.', 'Check the link and try again.'],
     notlink: ['That isn’t a link.', 'Paste a whole address, starting with https://.'],
     already: ['It’s already in shared files.', 'Added by Priya Raman on Mar 12, in Rush week. <a href="#" class="ul" data-act="rsm:files:overlay=preview|pv=f1|afl=|afurl=">Show it</a>']
   };
@@ -420,7 +420,7 @@
     var body = '<div class="af-sw">' + U.segs([['Upload', 'upload'], ['Link', 'link']], link ? 1 : 0, { aria: 'Add a file by', act: 'af:mode:' + r, alwaysIcon: true }) + '</div>';
     var primary, other = '', cancelText = 'Cancel', busy = false;
     if (st.afno) {
-      body = U.flash('danger', 'You can’t add files right now.', 'Ask an admin if you think you should.');
+      body = U.flash('danger', 'You can’t add files right now.', 'Ask an admin for access.');
       return SCR.modal(ctx, { title: 'Add file', body: body, foot: fbtn(ctx, 'Close', { act: 'close-overlay' }), stack: true, cls: 'af-dlg' });
     }
     if (!link) {
@@ -440,9 +440,9 @@
           stopped: ['The upload stopped. Try again.', 'Try again', 'af:up:' + r + ':resume'],
           gdown: ['Google didn’t answer. Try again in a minute.', 'Try again', 'af:up:' + r],
           full: ['The chapter’s Google storage is full. Ask whoever manages the chapter’s Google Workspace to make room. You can attach a link instead.', null, null],
-          busy: ['Google is getting too many files from HQ at once. Try again in a few minutes.', 'Try again', 'af:up:' + r],
-          lost: ['HQ can’t upload files right now. Ask the system admin to fix it. The System page tells them how. You can attach a link instead.', null, null],
-          nosetup: ['Uploads aren’t set up yet. Ask the system admin to choose where HQ keeps them. You can attach a link instead.', null, null]
+          busy: ['Too many uploads at once. Try again in a few minutes.', 'Try again', 'af:up:' + r],
+          lost: ['Uploads aren’t working. Attach a link, or ask a system admin.', null, null],
+          nosetup: ['Uploads aren’t set up. Attach a link, or ask a system admin.', null, null]
         };
         var pr = PROB[u];
         if (pr) {
@@ -454,8 +454,8 @@
           var status = done ? '<div class="cm-check">' + I('check', 16, 'cm-ok') + '<div>' + (o.ev ? 'Uploaded' : 'Uploaded to the chapter’s Drive') + '</div></div>'
             : '<div class="pbar meter cm-upbar" role="progressbar" aria-label="Uploading ' + esc(file[1]) + '" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + pct + '%"></i></div><div class="t-small muted tnum" aria-live="polite">Uploading… ' + pct + '%</div>';
           body += '<div class="af-side">' + fileR + '<div style="margin-top:16px">' + status + '</div>' +
-            (o.ev ? '' : '<div style="margin-top:16px">' + U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ.', inp: { value: 'Spring formal flyer' } }) + '</div>' +
-              '<p class="t-small muted" style="margin-top:16px">HQ keeps it in HQ shared files, in the chapter’s Drive, where anyone with the link can open it. Every member gets a notification.</p>') + '</div>';
+            (o.ev ? '' : '<div style="margin-top:16px">' + U.field({ label: 'Name in APO App', hint: 'Only changes the name in APO App.', inp: { value: 'Spring formal flyer' } }) + '</div>' +
+              '<p class="t-small muted" style="margin-top:16px">The app keeps it in the chapter’s Drive, where anyone with the link can open it. Every member gets a notification.</p>') + '</div>';
           primary = fbtn(ctx, 'Add file', { v: 'primary', act: 'af:add:' + r, disabled: !done, loading: u === 'adding', loadingText: 'Adding…' });
           busy = u === 'adding';
         }
@@ -476,8 +476,8 @@
       else if (l === 'ok' || l === 'okext' || l === 'linked' || l === 'adding') {
         var fr = '<div class="cm-file">' + sq(f.kind, 40, false, f.th) + '<div class="row-main"><div class="row-title cm-2l">' + esc(f.name) + '</div><div class="row-meta">' + KIND[f.kind][0] + ' · ' + esc(f.site) + '</div></div></div>';
         var ck = [['ok', 'Anyone can open it', l === 'linked' ? TURNED : null]];
-        res = fr + '<div class="cm-checks" style="margin-top:16px">' + ck.map(checkRow).join('') + (l === 'okext' || (l === 'adding' && st.aff === 'pdfx') ? '<div class="cm-check">' + I('circle-alert', 16, 'af-warn') + '<div><div>This file isn’t in the chapter’s Drive.</div><div class="t-small muted">If its owner deletes it or stops sharing it, it stops opening.</div></div></div>' : '') + '</div>' +
-          '<div style="margin-top:16px">' + U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ.', inp: { value: f.name } }) + '</div>' + (o.ev ? '' : '<p class="t-small muted" style="margin-top:16px">Every member gets a notification.</p>');
+        res = fr + '<div class="cm-checks" style="margin-top:16px">' + ck.map(checkRow).join('') + (l === 'okext' || (l === 'adding' && st.aff === 'pdfx') ? '<div class="cm-check">' + I('circle-alert', 16, 'af-warn') + '<div><div>This file isn’t in the chapter’s Drive.</div><div class="t-small muted">It stops working if its owner deletes or unshares it.</div></div></div>' : '') + '</div>' +
+          '<div style="margin-top:16px">' + U.field({ label: 'Name in APO App', hint: 'Only changes the name in APO App.', inp: { value: f.name } }) + '</div>' + (o.ev ? '' : '<p class="t-small muted" style="margin-top:16px">Every member gets a notification.</p>');
       } else if (AF_FAIL[l === 'linking' ? 'private' : l]) {
         var fl = AF_FAIL[l === 'linking' ? 'private' : l];
         res = '<div class="cm-checks" role="alert">' + checkRow(['bad', fl[0], fl[1]]) + '</div>';
@@ -750,7 +750,7 @@
     var nav = manage ? 'files-manage' : 'files', width = d ? 'wide' : '';
     if (st.failed) return { nav: nav, back: back, body: header + U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx) }) + '</div>' }) };
     if (st.empty || (!filesAll().length && !st.added && !st.uploaded)) { // nothing shared yet (New chapter's data too)
-      var inner0 = U.empty({ icon: 'folder', title: 'No shared files yet', text: manage ? 'Add the files the chapter needs, like schedules and handbooks.' : 'Files your officers share show up here.' }); // Manage: the header's Add file is right above
+      var inner0 = U.empty({ icon: 'folder', title: 'No shared files yet', text: manage ? 'Add the files the chapter needs, like schedules and handbooks.' : '' }); // Manage: the header's Add file is right above
       return { nav: nav, back: back, width: width, body: header + U.box({ body: inner0 }), overlay: overlayFor(ctx, st), toast: st.toast };
     }
     var listOf = function (fos, fs, fl) {
@@ -760,7 +760,7 @@
     };
     var inner;
     if (st.loading) inner = view === 'grid' ? skelTiles() : d ? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Name</th><th>Kind</th><th>Added by</th><th>Added</th><th>Last updated</th></tr></thead></table></div>' + U.skelRows(5) : U.skelRows(3);
-    else if (fEmpty) inner = U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: U.btn('Clear filters', { size: bsz(ctx), act: CLEAR }) });
+    else if (fEmpty) inner = U.empty({ icon: 'search', title: 'No results.', btn: U.btn('Clear filters', { size: bsz(ctx), act: CLEAR }) });
     else if (noMatch) inner = U.empty({ icon: 'search', title: 'No files match “' + esc(st.q || 'minutes') + '”.', btn: U.btn('Clear search', { size: bsz(ctx), act: 'rsm:files:nomatch=false|q=' }) });
     else if (!shownFolders.length && !files.length) inner = U.emptyRow(manage && d ? 'This folder is empty. Add a file, or drag one here.' : 'This folder is empty.');
     else inner = listOf(shownFolders, files, flat);
@@ -831,7 +831,7 @@
   // Renaming is the whole task, so its phone sheet keeps focus in the field: drawn with the keyboard up (Dialog and sheet › With the keyboard up).
   function kbd(ctx, html) { return ctx.size === 'phone' ? html + '<div class="cm-kb" aria-hidden="true">Keyboard</div>' : html; }
   function renameDialog(ctx, st, name, drive) {
-    return kbd(ctx, SCR.modal(ctx, { cls: ctx.size === 'phone' ? 'cm-kbd' : '', title: 'Rename file', body: U.field({ label: 'Name in HQ', inp: { value: st.renameErr ? '' : name, state: st.renameErr ? 'error' : 'focus' }, err: st.renameErr ? 'Give the file a name.' : null }) + (drive ? '<p class="t-small muted" style="margin-top:8px;overflow-wrap:anywhere">Name in Drive: ' + esc(drive) + '</p>' : ''), foot: foot(ctx, fbtn(ctx, 'Save', { v: 'primary', act: 'rsm:files:overlay=|toast=Renamed.' }), fbtn(ctx, 'Cancel', { act: 'rs:files:overlay:' })), stack: true }));
+    return kbd(ctx, SCR.modal(ctx, { cls: ctx.size === 'phone' ? 'cm-kbd' : '', title: 'Rename file', body: U.field({ label: 'Name in APO App', inp: { value: st.renameErr ? '' : name, state: st.renameErr ? 'error' : 'focus' }, err: st.renameErr ? 'Give the file a name.' : null }) + (drive ? '<p class="t-small muted" style="margin-top:8px;overflow-wrap:anywhere">Name in Drive: ' + esc(drive) + '</p>' : ''), foot: foot(ctx, fbtn(ctx, 'Save', { v: 'primary', act: 'rsm:files:overlay=|toast=Renamed.' }), fbtn(ctx, 'Cancel', { act: 'rs:files:overlay:' })), stack: true }));
   }
   // "New version of Spring formal flyer" (Shared files › Adding a file › Upload › A new version): 480px on tablet and desktop, a sheet on phones. The demo skips the
   // device's file chooser and opens this at once. st.up: progress | done | adding | big | kind | stopped | gdown | nosetup ; st.pct ; st.ver (a new version)
@@ -842,14 +842,14 @@
     var again = 'fup:' + (ver ? 'ver' : ''), close = 'rsm:files:overlay=|up=|pct=';
     var PROB = {
       big: ['Spring_formal_flyer.pdf is 64 MB. Files can be up to 50 MB.', 'Choose another file', again],
-      kind: ['HQ takes PDFs, images, and Word, Excel and PowerPoint files.', 'Choose another file', again],
+      kind: ['The app takes PDFs, images, and Word, Excel and PowerPoint files.', 'Choose another file', again],
       stopped: ['The upload stopped. Try again.', 'Try again', 'fup:resume'],
       gdown: ['Google didn’t answer. Try again in a minute.', 'Try again', again],
       full: ['The chapter’s Google storage is full. Ask whoever manages the chapter’s Google Workspace to make room.', null, null],
-      busy: ['Google is getting too many files from HQ at once. Try again in a few minutes.', 'Try again', again],
-      lost: ['HQ can’t upload files right now. Ask the system admin to fix it. The System page tells them how.', null, null],
-      nochange: ['Google won’t let HQ change this file. Ask whoever manages the chapter’s shared drive to check that HQ’s files account can edit it, or add this version as a new file.', null, null],
-      nosetup: ['Uploads aren’t set up yet. Ask the system admin to choose where HQ keeps them.', null, null]
+      busy: ['Too many uploads at once. Try again in a few minutes.', 'Try again', again],
+      lost: ['Uploads aren’t working. Attach a link, or ask a system admin.', null, null],
+      nochange: ['Google won’t let the app change this file. Ask whoever manages the chapter’s shared drive to check that the app’s files account can edit it, or add this version as a new file.', null, null],
+      nosetup: ['Uploads aren’t set up. Attach a link, or ask a system admin.', null, null]
     };
     var p = PROB[u], body, buttons;
     if (p) {
@@ -862,8 +862,8 @@
       var status = done ? '<div class="cm-check">' + I('check', 16, 'cm-ok') + '<div>Uploaded to the chapter’s Drive</div></div>'
         : '<div class="pbar meter cm-upbar" role="progressbar" aria-label="Uploading Spring_formal_flyer.pdf" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + pct + '%"></i></div><div class="t-small muted tnum" aria-live="polite">Uploading… ' + pct + '%</div>';
       body = fileR + '<div style="margin-top:16px">' + status + '</div>' +
-        (ver ? '<p class="t-small muted" style="margin-top:16px">This replaces the file members see now. The old version stays in the file’s history in Google Drive for 30 days.</p>' : '<div style="margin-top:16px">' + U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ.', inp: { value: 'Spring formal flyer' } }) + '</div>' +
-          '<p class="t-small muted" style="margin-top:16px">HQ keeps it in HQ shared files, in the chapter’s Drive, where anyone with the link can open it. Every member gets a notification.</p>');
+        (ver ? '<p class="t-small muted" style="margin-top:16px">This replaces the file members see now. The old version stays in the file’s history in Google Drive for 30 days.</p>' : '<div style="margin-top:16px">' + U.field({ label: 'Name in APO App', hint: 'Only changes the name in APO App.', inp: { value: 'Spring formal flyer' } }) + '</div>' +
+          '<p class="t-small muted" style="margin-top:16px">The app keeps it in the chapter’s Drive, where anyone with the link can open it. Every member gets a notification.</p>');
       var addAct = ver ? 'seq:rs:files:up:adding~600~rsm:files:overlay=|up=|pct=|ver=false|uploaded=' + (st.uploaded === true ? 'true' : 'earlier') + '|newver=true|toast=Updated. The link stays the same.'
         : 'seq:rs:files:up:adding~600~rsm:files:overlay=|up=|pct=|uploaded=true|toast=Added Spring formal flyer. Members will be notified.';
       var primary = fbtn(ctx, ver ? 'Update file' : 'Add file', { v: 'primary', act: addAct, disabled: !done, loading: u === 'adding', loadingText: ver ? 'Updating…' : 'Adding…' });
@@ -914,18 +914,18 @@
   }
   function overlayFor(ctx, st) {
     switch (st.overlay) {
-      case 'add': return addFileDialog(ctx, st, { r: 'files', drive: (st.role || 'manager') === 'manager' || st.role === 'multi', multi: st.role === 'multi', file: ['pdf', 'Spring_formal_flyer.pdf', 'PDF · 2.4 MB'], big: [['pdf', 'Spring_formal_flyer.pdf', 'PDF · 64 MB'], 'Spring_formal_flyer.pdf is 64 MB. Files can be up to 50 MB.'], kind: [['other', 'Spring_formal_flyer.key', 'File · 3.1 MB'], 'HQ takes PDFs, images, and Word, Excel and PowerPoint files.'] });
+      case 'add': return addFileDialog(ctx, st, { r: 'files', drive: (st.role || 'manager') === 'manager' || st.role === 'multi', multi: st.role === 'multi', file: ['pdf', 'Spring_formal_flyer.pdf', 'PDF · 2.4 MB'], big: [['pdf', 'Spring_formal_flyer.pdf', 'PDF · 64 MB'], 'Spring_formal_flyer.pdf is 64 MB. Files can be up to 50 MB.'], kind: [['other', 'Spring_formal_flyer.key', 'File · 3.1 MB'], 'The app takes PDFs, images, and Word, Excel and PowerPoint files.'] });
       case 'preview': return previewDialog(ctx, st, !!st.manage); // Shared files' preview has no "…" (Kingsley, 2026-12-09)
       case 'move': return moveDialog(ctx, st);
       case 'newfolder': return newFolderDialog(ctx, st);
       case 'renamef': case 'removef': return folderDialogs(ctx, st);
       case 'upload': return uploadDialog(ctx, st);
       case 'renameup': return renameDialog(ctx, st, 'Spring formal flyer', 'Spring_formal_flyer.pdf');
-      case 'removeup': return confirm(ctx, { title: 'Remove Spring formal flyer?', text: 'Members won’t see it in HQ anymore. It stays in the chapter’s Drive, where anyone with its link can still open it. Nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|uploaded=false|newver=false|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
+      case 'removeup': return confirm(ctx, { title: 'Remove Spring formal flyer?', text: 'It stays in the chapter’s Drive, where anyone with its link can still open it.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|uploaded=false|newver=false|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
       case 'rename': return renameDialog(ctx, st, st.rnName || 'Rush week schedule', st.rnName ? st.rnDrive || null : 'Rush_schedule_FINAL_v3'); // rnName: another file's (the QA page's Edge case)
       case 'renamelink': return renameDialog(ctx, st, 'Service project ideas', null); // a link has no name in Drive
-      case 'remove': return confirm(ctx, { title: 'Remove Rush week schedule?', text: 'Members won’t see it in HQ anymore. It stays in Google Drive, where anyone with its link can still open it. Nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
-      case 'removelink': return confirm(ctx, { title: 'Remove Service project ideas?', text: 'Members won’t see it in HQ anymore. The page or file at the link isn’t changed, and nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
+      case 'remove': return confirm(ctx, { title: 'Remove Rush week schedule?', text: 'It stays in Google Drive, where anyone with its link can still open it.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
+      case 'removelink': return confirm(ctx, { title: 'Remove Service project ideas?', text: 'The page or file it links to isn’t changed.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
       case 'filter': return ctx.size === 'phone' ? filterSheet(ctx, st, !!st.manage) : '';
       case 'sort': return ctx.size === 'phone' ? sortMenu(ctx) : '';
     }
@@ -970,7 +970,7 @@
   // st.mcheck: '' (to start) | checking | ok | linking | turned | doc | owner | same | private (pasted) | link | turning (picked)
   var MFAIL = {
     doc: ['Minutes have to be a Google Doc.', 'Paste a link to a Doc, or make one from this file in Google Drive.'],
-    owner: ['This Doc isn’t in the chapter’s Drive.', 'HQ watches minutes for changes, so they have to be there. Move the Doc to a chapter shared drive, or ask someone with a chapter Google account to copy it there.'],
+    owner: ['This Doc isn’t in the chapter’s Drive.', 'Minutes must be in a chapter shared drive. Move the Doc there, or ask someone with a chapter Google account to copy it there.'],
     same: ['These are already this event’s minutes.', 'Paste a link to a different Doc.'],
     private: AF_FAIL.signin, link: AF_FAIL.private, turning: AF_FAIL.private
   };

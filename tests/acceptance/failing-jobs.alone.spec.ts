@@ -2,8 +2,9 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { checkAccessibility, expect } from "../support/test";
-import { asSystemAdmin, signInMember, test } from "./system-page-helpers";
-import { shot } from "./shell-helpers";
+import { asSystemAdmin, test } from "./system-page-helpers";
+import { signIn } from "../support/auth";
+import { SEEDED, shot } from "./shell-helpers";
 
 // The "Jobs that keep failing" section of the System page. The outbox is shared
 // by the whole run and the empty list needs no failing job in it, so this runs
@@ -49,7 +50,7 @@ test.afterEach(async () => {
   await removeAdded();
 });
 
-test("Confirm the system admin sees each job that keeps failing with its kind, when it was queued, how often it failed and its last error, and that the page says when there are none", async ({
+test("Confirm the system admin sees each job that keeps failing with its kind, when it was queued, how often it failed and its last error, and that the box is gone when there are none", async ({
   page,
   shared,
 }, testInfo) => {
@@ -92,11 +93,15 @@ test("Confirm the system admin sees each job that keeps failing with its kind, w
 
       await removeAdded();
       await page.reload();
-      await expect(jobs.getByText("No jobs keep failing.")).toBeVisible();
+      // The box shows only while a job keeps failing, so with none it's gone.
+      await expect(
+        page.getByRole("heading", { level: 1, name: "System" }),
+      ).toBeVisible();
+      await expect(jobs).toHaveCount(0);
+      await expect(page.getByText("No jobs keep failing.")).toHaveCount(0);
       await expect(
         page.getByRole("link", { name: /keeps? failing/ }),
       ).toHaveCount(0);
-      await jobs.scrollIntoViewIfNeeded();
       await shot(page, testInfo, "failing-jobs-none");
     });
   } finally {
@@ -106,24 +111,24 @@ test("Confirm the system admin sees each job that keeps failing with its kind, w
   }
 });
 
-test("Confirm an admin given see the System page gets the page without the jobs that keep failing, in neither its HTML nor its data", async ({
+test("Confirm an admin gets nothing of the jobs that keep failing, in neither the page's HTML nor its data, since the System page is not theirs", async ({
   page,
   context,
   shared,
 }, testInfo) => {
   void shared;
   await addFailedJob("pledge-packet");
-  await signInMember(context, { admin: true, grant: true });
+  await signIn(context, SEEDED.admin);
   await page.goto("/system");
   await expect(
     page.getByRole("heading", { level: 1, name: "System" }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await expect(section(page)).toHaveCount(0);
   await shot(page, testInfo, "failing-jobs-hidden");
 
   for (const headers of [{}, { RSC: "1" }] as Record<string, string>[]) {
     const res = await page.request.get("/system", { headers });
-    expect(res.status()).toBe(200);
+    expect(res.status()).toBe(404);
     expect(await res.text()).not.toMatch(
       /keeps? failing|Pledge packet|pledge-packet|Google answered 503/,
     );

@@ -20,6 +20,7 @@ import {
 } from "./client.ts";
 import { googleAccount, type GoogleAccount } from "./accounts.ts";
 import { accessNote } from "./tokens.ts";
+import { allIn } from "../in-turn.ts";
 
 // What the System page and the admins' warning show about each of HQ's
 // accounts.
@@ -216,10 +217,10 @@ export async function loadGoogleStatus(
       waiting: await countWaiting(db, account),
     };
   };
-  const [sending, calendar, files] = await Promise.all([
-    status("sending"),
-    status("calendar"),
-    status("files"),
+  const [sending, calendar, files] = await allIn(db, [
+    () => status("sending"),
+    () => status("calendar"),
+    () => status("files"),
   ]);
   return { sending, calendar, files };
 }

@@ -57,12 +57,6 @@
       "paths": []
     },
     {
-      "name": "graduation-order",
-      "label": "Graduation order",
-      "covers": "The graduation order, and graduating members from Membership",
-      "paths": []
-    },
-    {
       "name": "groups-and-positions",
       "label": "Groups and positions",
       "covers": "Groups, their positions, and who holds each one each term",

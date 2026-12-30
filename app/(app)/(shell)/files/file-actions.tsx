@@ -1,5 +1,6 @@
 "use client";
 
+import { useShell } from "@/app/(app)/_shell/nav";
 import {
   Ellipsis,
   ExternalLink,
@@ -22,7 +23,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
-import { cn, within15s } from "@/lib/utils";
+import { cn, couldnt, within15s } from "@/lib/utils";
 import type { SharedFolderRow } from "@/server/shared-files/folders";
 import type { FileKind } from "@/server/shared-files/kinds";
 import type { SharedFileRow } from "@/server/shared-files/list";
@@ -173,9 +174,7 @@ export function FileMenu({
   );
 }
 
-// Placeholder copy, not yet worded by the designer.
 export const FAILED = "Couldn't save that. Try again.";
-// Placeholder copy, not yet worded by the designer.
 export const GONE = {
   file: "That file isn't in the list anymore.",
   folder: "That folder isn't in the list anymore.",
@@ -230,6 +229,7 @@ function RenameDialog({
   item: ManagedItem;
   onDone: () => void;
 }) {
+  const { appName } = useShell();
   const [name, setName] = useState(item.name);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -250,16 +250,18 @@ function RenameDialog({
         toast.success("Renamed.");
         onDone();
       } else if (result.error === "invalid-input") {
-        setError(result.fieldErrors.name?.[0] ?? FAILED);
+        setError(
+          result.fieldErrors.name?.[0] ?? couldnt(`rename ${item.name}`, null),
+        );
       } else if (result.error === "not-found") {
         // Someone removed it since the page loaded.
         toast.error(GONE[item.type]);
         onDone();
       } else {
-        setError(FAILED);
+        setError(couldnt(`rename ${item.name}`, null));
       }
-    } catch {
-      setError(FAILED);
+    } catch (error) {
+      setError(couldnt(`rename ${item.name}`, error));
     } finally {
       setBusy(false);
     }
@@ -293,7 +295,7 @@ function RenameDialog({
       <form id="rename-file" onSubmit={save} noValidate>
         <Field
           id="rename-file-name"
-          label={item.type === "folder" ? "Name" : "Name in HQ"}
+          label={item.type === "folder" ? "Name" : `Name in ${appName}`}
           error={error}
           below={
             item.type === "file" && item.fromDrive ? (
@@ -335,12 +337,11 @@ function removal(item: ManagedItem): string {
       : `Its ${holds(item)} ${count === 1 ? "comes" : "come"} out of Shared files too. The files stay in Google Drive, and nobody is notified.`;
   }
   if (item.uploaded) {
-    return "Members won't see it in HQ anymore. The file stays in HQ shared files in the chapter's Drive, and nobody is notified.";
+    return "It stays in the chapter's Drive, where anyone with its link can still open it.";
   }
   return item.fromDrive
-    ? "Members won't see it in HQ anymore. The file stays in Google Drive, and nobody is notified."
-    : // Placeholder copy, not yet worded by the designer.
-      "Members won't see it in HQ anymore. The page or file at the link isn't changed, and nobody is notified.";
+    ? "It stays in Google Drive, where anyone with its link can still open it."
+    : "The page or file it links to isn't changed.";
 }
 
 function RemoveDialog({
@@ -364,10 +365,10 @@ function RemoveDialog({
         toast.success("Removed from the list.");
         onDone();
       } else {
-        toast.error(FAILED);
+        toast.error(couldnt(`remove ${item.name}`, null));
       }
-    } catch {
-      toast.error(FAILED);
+    } catch (error) {
+      toast.error(couldnt(`remove ${item.name}`, error));
     } finally {
       setBusy(false);
     }

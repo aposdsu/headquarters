@@ -19,6 +19,7 @@ import { loadAccess } from "./permissions/check.ts";
 import { loadPositionNames } from "./position-names.ts";
 import { taskAudience, taskToday } from "./tasks.ts";
 import { termIncludingToday } from "./terms.ts";
+import { allIn } from "./in-turn.ts";
 
 // Transitions: a position passing from one term's holders to the next.
 // Giving next term's holders a position that has holders now starts one, as a
@@ -50,17 +51,18 @@ type TermDates = { id: string; name: string; startsOn: string; endsOn: string };
 async function transitionTerms(
   db: Database,
 ): Promise<{ from: TermDates; to: TermDates } | null> {
-  const [today, all] = await Promise.all([
-    taskToday(db),
-    db
-      .select({
-        id: terms.id,
-        name: terms.name,
-        startsOn: terms.startsOn,
-        endsOn: terms.endsOn,
-      })
-      .from(terms)
-      .orderBy(asc(terms.startsOn)),
+  const [today, all] = await allIn(db, [
+    async () => taskToday(db),
+    async () =>
+      db
+        .select({
+          id: terms.id,
+          name: terms.name,
+          startsOn: terms.startsOn,
+          endsOn: terms.endsOn,
+        })
+        .from(terms)
+        .orderBy(asc(terms.startsOn)),
   ]);
   // Terms never overlap, so the next one in date order is next term.
   const i = all.findIndex((t) => t.startsOn <= today && t.endsOn >= today);
@@ -411,10 +413,10 @@ export async function lockTransition(
     )
     .for("update", { of: positionTransitions });
   if (!row) return null;
-  const [people, done, called] = await Promise.all([
-    peopleIn(tx, row.positionId, row.fromTermId, row.toTermId),
-    stepsDone(tx, row.id).then((s) => new Set(s.keys())),
-    loadPositionNames(tx),
+  const [people, done, called] = await allIn(tx, [
+    async () => peopleIn(tx, row.positionId, row.fromTermId, row.toTermId),
+    async () => stepsDone(tx, row.id).then((s) => new Set(s.keys())),
+    async () => loadPositionNames(tx),
   ]);
   return {
     ...row,
@@ -550,20 +552,21 @@ export async function loadTransition(
           ),
     );
   if (!row) return null;
-  const [people, done, called, termRows, today] = await Promise.all([
-    peopleIn(db, row.positionId, row.fromTermId, row.toTermId),
-    stepsDone(db, row.id),
-    positionNames ?? loadPositionNames(db),
-    db
-      .select({
-        id: terms.id,
-        name: terms.name,
-        startsOn: terms.startsOn,
-        endsOn: terms.endsOn,
-      })
-      .from(terms)
-      .where(inArray(terms.id, [row.fromTermId, row.toTermId])),
-    taskToday(db),
+  const [people, done, called, termRows, today] = await allIn(db, [
+    async () => peopleIn(db, row.positionId, row.fromTermId, row.toTermId),
+    async () => stepsDone(db, row.id),
+    async () => positionNames ?? loadPositionNames(db),
+    async () =>
+      db
+        .select({
+          id: terms.id,
+          name: terms.name,
+          startsOn: terms.startsOn,
+          endsOn: terms.endsOn,
+        })
+        .from(terms)
+        .where(inArray(terms.id, [row.fromTermId, row.toTermId])),
+    async () => taskToday(db),
   ]);
   const from = termRows.find((t) => t.id === row.fromTermId)!;
   const to = termRows.find((t) => t.id === row.toTermId)!;

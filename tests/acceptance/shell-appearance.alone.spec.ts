@@ -21,7 +21,7 @@ import { SEEDED, needsDatabase, isPhone, click, shot } from "./shell-helpers";
 
 needsDatabase();
 
-test("Confirm chapter settings naming the chapter APO SDSU show APO SDSU App in the chapter's color", async ({
+test("Confirm chapter settings naming the app APO SDSU App call the home link and phone menu APO SDSU App, in the chapter's color", async ({
   context,
   page,
 }, testInfo) => {
@@ -31,7 +31,7 @@ test("Confirm chapter settings naming the chapter APO SDSU show APO SDSU App in 
     const color = { hex: "#0057B8", rgb: "rgb(0, 87, 184)" };
     const db = getDb();
     for (const [name, value] of [
-      ["name", "APO SDSU"],
+      ["appName", "APO SDSU App"],
       ["color", color.hex],
     ]) {
       await db
@@ -41,18 +41,22 @@ test("Confirm chapter settings naming the chapter APO SDSU show APO SDSU App in 
     }
     await signIn(context, SEEDED.exec);
     await page.goto("/");
+    const home = page.getByRole("link", { name: "APO SDSU App, home" });
+    await expect(home).toBeVisible();
     if (isPhone(page)) {
-      await expect(
-        page.getByRole("link", { name: "APO SDSU App, home" }),
-      ).toBeVisible();
       await click(page.getByRole("button", { name: "Open menu" }));
+      await expect(
+        page
+          .getByText("APO SDSU App", { exact: true })
+          .filter({ visible: true })
+          .first(),
+      ).toBeVisible();
+    } else {
+      // The desktop sidebar shows the logo mark alone.
+      await expect(
+        page.getByRole("navigation", { name: "Menu" }),
+      ).not.toContainText("APO SDSU App");
     }
-    await expect(
-      page
-        .getByText("APO SDSU App", { exact: true })
-        .filter({ visible: true })
-        .first(),
-    ).toBeVisible();
     // Something in the shell (the logo mark) is drawn in the chapter's color.
     const used = await page.evaluate((rgb) => {
       for (const el of document.querySelectorAll("*")) {

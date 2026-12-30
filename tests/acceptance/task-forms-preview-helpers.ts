@@ -5,9 +5,8 @@ import { click, control } from "./shell-helpers";
 // Helpers for the form editor's "Preview": the member's view of the form, opened
 // over the editor in a sheet on phones and a dialog on desktop.
 
-export const FIRST_LINE =
-  "This is what members see. Nothing you enter here is saved or sent.";
-export const END = "That's the end of the form. Nothing was sent.";
+export const FIRST_LINE = "Preview. Nothing is saved or sent.";
+export const END = "End of the form. Nothing was sent.";
 
 export const previewDialog = (page: Page) => page.getByRole("dialog");
 

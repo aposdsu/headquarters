@@ -3,6 +3,7 @@ import type { Database } from "../db/index.ts";
 import { outbox } from "../db/schema.ts";
 import { DELIVERY_MAX_ATTEMPTS } from "./outbox.ts";
 import { shownError } from "./shown-error.ts";
+import { allIn } from "../in-turn.ts";
 
 const SHOWN = 50;
 
@@ -12,8 +13,11 @@ const NAMES: Partial<Record<string, string>> = {
   "event-changed-notice": "Notices that an event changed",
   "event-cancelled-email": "Emails that an event is cancelled",
   "google-sign-in-email": "Email about Google sign-in",
+  "google-calendar-email": "Email about Google Calendar",
   "two-step-code-email": "Two-step sign-in code email",
   "two-step-reset-email": "Email that two-step sign-in was reset",
+  "system-admin-sign-in-email": "Email about a system admin's sign-in",
+  "system-admin-link-email": "Email with a link for a system admin",
   "email-change-confirm": "Email to confirm a new address",
   "email-change-notice": "Email that an address is being changed",
   "email-changed": "Email that an address changed",
@@ -50,7 +54,7 @@ const NAMES: Partial<Record<string, string>> = {
 };
 
 /** Any other kind by its own name, "invite-email" as "Invite email", so a new one needs nothing here. */
-const words = (kind: string) =>
+export const words = (kind: string) =>
   NAMES[kind] ??
   (kind.charAt(0).toUpperCase() + kind.slice(1)).replaceAll("-", " ");
 
@@ -68,20 +72,21 @@ export async function failedJobs(db: Database) {
       gte(outbox.failures, DELIVERY_MAX_ATTEMPTS),
     ),
   );
-  const [total, rows] = await Promise.all([
-    db.$count(outbox, failing),
-    db
-      .select({
-        id: outbox.id,
-        kind: outbox.kind,
-        queuedAt: outbox.createdAt,
-        failures: outbox.failures,
-        lastError: outbox.lastError,
-      })
-      .from(outbox)
-      .where(failing)
-      .orderBy(asc(outbox.createdAt), asc(outbox.id))
-      .limit(SHOWN),
+  const [total, rows] = await allIn(db, [
+    async () => db.$count(outbox, failing),
+    async () =>
+      db
+        .select({
+          id: outbox.id,
+          kind: outbox.kind,
+          queuedAt: outbox.createdAt,
+          failures: outbox.failures,
+          lastError: outbox.lastError,
+        })
+        .from(outbox)
+        .where(failing)
+        .orderBy(asc(outbox.createdAt), asc(outbox.id))
+        .limit(SHOWN),
   ]);
   return {
     total,

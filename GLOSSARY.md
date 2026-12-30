@@ -24,17 +24,25 @@ _Avoid_: membership level
 A **Member**'s membership in APO: Potential New Member, Active, Associate or Alumni. Their **Account type** follows it. Use it wherever a screen talks about a member: profiles, the roster, Membership, members lists, money and progress tables, the audit log. Changing it is the permission "Change a member's status".
 _Avoid_: stage, membership stage
 
-**Graduation order**:
-The order of **Account types** a member moves along when officers use "Graduate members": Potential New Member, then Active, then Alumni. Changing one member's status is the permission "Change a member's status".
-_Avoid_: stage, membership stage
-
 **Group**:
-A named part of the chapter that holds **Positions**, such as the Executive Board or the Service Committee. Groups don't sit inside other groups.
+A named part of the chapter that holds **Positions**, such as the Executive Board or the Service Committee. The people in a group for a **Term** are whoever holds one of its positions, plus whoever **leads** it, each counted once. Groups don't sit inside other groups.
 _Avoid_: Committee or team (as the general word)
 
 **Position**:
-A job inside a **Group**, held by any number of **Members** for a **Term**.
+A job inside a **Group**, held by any number of **Members** for a **Term**. It stays the same position when its name or group changes: each past **Term** keeps the name and group it had then, and whether its holders were **Officers**.
 _Avoid_: Office, chair (as a category)
+
+**Disabled position**:
+A **Position** the chapter no longer uses. Nobody can be assigned to it and it gives nothing, but its history stays, and it can be enabled again. Only a position nobody has held can be deleted.
+_Avoid_: Archived, inactive, retired, deleted (for a position someone has held)
+
+**Holder**:
+A **Member** assigned to a **Position** for a **Term**. A position without one is "Not assigned".
+_Avoid_: Officer (unless the position is on the executive board), occupant
+
+**Leading a group**:
+A **Group** can be led by one **Position** on the executive board, its "Led by". Whoever holds that position is part of the group without holding a position in it: they get everything the group gets, and count as the committee's chair for its budget. One position can lead several groups. Leading a group makes nobody an **Officer**; holding the executive board position does.
+_Avoid_: Owner, parent group, head
 
 **Position account**:
 A chapter Google account that belongs to a **Position** rather than a person, such as `leadership@aposdsu.org`, shared by everyone holding that position in a **Term**. Its backup phone, backup email, two-step verification and password change at every **Transition**.
@@ -72,7 +80,7 @@ The record of every change made in HQ: who made it (or "a developer", for a comm
 Someone who sets up and runs the app, with an account of their own apart from the members' (the same email can be both, each with its own password), signing in at `/system/sign-in`, always with two-step sign-in. Outside the chapter's roles. There can be several: one adds another on the System admins page. HQ's warnings, such as an overdue backup or a usage alert, go to each. They also change **Feature switches**.
 
 **Feature switch**:
-Hides one feature that's still being built until it's ready: off, on for some people (groups such as **Testers**, **Positions**, **Account types** or individual members), or on for everyone. Changed by the **System admin**, and by an **Admin** only if the system admin gives them "Change feature switches". Not for features a chapter turns on or off for good: those are chapter settings.
+Hides one feature that's still being built until it's ready: off, on for some people (groups such as **Testers**, **Positions**, **Account types** or individual members), or on for everyone. Changed only by a **System admin** (and by developers with a command); no permission gives it to an **Admin**. Not for features a chapter turns on or off for good: those are chapter settings.
 _Avoid_: feature flag, toggle
 
 **Testers**:

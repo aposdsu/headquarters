@@ -23,7 +23,6 @@ import {
   moveAccountType,
   readBuildsOnChange,
 } from "@/server/actions/account-types";
-import { setGraduationOrder } from "@/server/actions/graduation";
 import {
   addMenuLink,
   editMenuLink,
@@ -123,7 +122,9 @@ export async function saveGeneral(input: unknown) {
           throw new Refused({
             ok: false,
             error: "invalid-input",
-            fieldErrors: { fileId: ["Upload the logo again."] },
+            fieldErrors: {
+              fileId: ["The logo didn't upload correctly. Upload it again."],
+            },
           });
         }
         await step(Promise.resolve(upload));
@@ -286,8 +287,6 @@ export const changeAccountType = async (
 export const previewBuildsOn = async (input: unknown) =>
   readBuildsOnChange(getDb(), await getRequestActor(), input);
 export const moveType = async (input: unknown) => run(moveAccountType, input);
-export const saveGraduationOrder = async (input: unknown) =>
-  run(setGraduationOrder, input);
 export const removeAccountType = async (input: unknown) =>
   run(deleteAccountType, input);
 

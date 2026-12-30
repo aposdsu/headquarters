@@ -88,9 +88,10 @@ export function AttendanceSheet({
     } else if (result?.error === "invalid-input" && result.fieldErrors) {
       setRefusal(result.fieldErrors);
     } else {
-      // Placeholder copy, not yet worded by the designer.
       toast.error(
-        "Couldn't send your attendance. Check your connection and try again.",
+        result
+          ? "Couldn't send your attendance. Try again."
+          : "Couldn't send your attendance. Check your connection and try again.",
       );
     }
   };
@@ -138,7 +139,7 @@ export function AttendanceSheet({
         description={
           <span className={cn("text-fg-muted", TYPE.small)}>
             {
-              "The closer approves it when they close the event. It doesn't give credit by itself."
+              "Submitted for approval. Credit is given when the event is closed."
             }
           </span>
         }
@@ -167,8 +168,7 @@ export function AttendanceSheet({
         >
           {general && <Flash variant="danger">{general}</Flash>}
           <SegmentedControl
-            // Placeholder copy, not yet worded by the designer.
-            label="Summary or times"
+            label="How to send your attendance"
             value={kind}
             onChange={(v) => {
               setKind(v);
@@ -182,7 +182,7 @@ export function AttendanceSheet({
           {kind === "summary" ? (
             <Field
               id="attendance-summary"
-              label="What you did"
+              label="Work done"
               error={refusal.summary?.[0]}
             >
               {(props) => (

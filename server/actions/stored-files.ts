@@ -37,7 +37,6 @@ const deleteRecords = defineSystemAction({
       // Keys the daily check found in R2 with no record.
       keys: z.array(z.string().min(1).max(500)).default([]),
     })
-    // Placeholder copy, not yet worded by the designer.
     .refine((v) => v.fileIds.length + v.keys.length > 0, {
       message: "Choose a file to delete.",
     })
@@ -53,7 +52,6 @@ const deleteRecords = defineSystemAction({
           .where(inArray(storedFiles.id, ids))
           .for("update")
       : [];
-    // Placeholder copy, not yet worded by the designer.
     const gone = "Some of these files were already deleted. Reload the page.";
     if (files.length !== ids.length || files.some((f) => f.deletedAt)) {
       throw new InvalidInput("fileIds", gone);
@@ -167,7 +165,7 @@ const AT_ONCE = 10;
 export async function deleteStoredFiles(
   db: Database,
   raw: unknown,
-  /** Which system admin, by email, for the audit log. */
+  /** Which system admin, by the name the audit log records. */
   by?: string,
 ): Promise<ActionResult<{ count: number; bytes: number }>> {
   const result = await deleteRecords(db, raw, { by });

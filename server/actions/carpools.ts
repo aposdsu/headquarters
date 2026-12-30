@@ -27,15 +27,13 @@ const seats = z
   .number()
   .int()
   .min(1, "Enter at least 1 seat.")
-  // Placeholder copy, not yet worded by the designer.
   .max(20, "Enter 20 seats or fewer.");
 
 const trip = {
   leavingFrom: z
     .string()
     .trim()
-    // Placeholder copy, not yet worded by the designer.
-    .max(200, "Keep it to 200 characters.")
+    .max(200, "Keep the place to 200 characters or fewer.")
     .optional()
     .nullable(),
   leavingAt: z.number().int().min(0).max(1439).optional().nullable(),
@@ -128,7 +126,6 @@ export const offerToDrive = defineAction({
   run: async ({ tx, actor, input }) => {
     const title = await signedUpFor(tx, actor, input.eventId);
     if (await seatOf(tx, input.eventId, actor.memberId)) {
-      // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput("", "Leave your car before you offer to drive.");
     }
     const [made] = await tx
@@ -151,7 +148,6 @@ export const offerToDrive = defineAction({
         car.leavingFrom === (input.leavingFrom || null) &&
         car.leavingAt === (input.leavingAt ?? null);
       if (!same) {
-        // Placeholder copy, not yet worded by the designer.
         throw new InvalidInput(
           "",
           "You're already driving, so nothing was saved. Use Change seats on your car.",
@@ -222,8 +218,10 @@ export const takeSeat = defineAction({
     // Taking the same seat again is safe: a retry finds it done.
     if (mine === input.driverId) return null;
     if (mine || (await lockCar(tx, input.eventId, actor.memberId))) {
-      // Placeholder copy, not yet worded by the designer.
-      throw new InvalidInput("", "You're already in a car.");
+      throw new InvalidInput(
+        "",
+        "You're already in a car. Leave it before you take another seat.",
+      );
     }
     if ((await ridersIn(tx, input.eventId, input.driverId)) >= car.seats) {
       throw new InvalidInput("", SEAT_TAKEN);
@@ -313,7 +311,6 @@ export async function removeCar(
       category: "events",
       kind: "driver-stopped",
       icon: "car",
-      // Placeholder copy, not yet worded by the designer.
       text: [
         { text: driver, bold: true },
         { text: " stopped driving to " },
@@ -321,8 +318,7 @@ export async function removeCar(
         { text: ", so you don't have a seat." },
       ],
       href: `/events/${eventId}/carpools`,
-      // Placeholder copy, not yet worded by the designer.
-      email: { subject: `You don't have a seat to ${title}` },
+      email: { subject: `Your carpool to ${title} is off` },
     });
   }
   return true;

@@ -785,7 +785,7 @@ test("Confirm a form with sections brings everything typed back on the section t
   expect(asked, "the browser asked before leaving").toEqual([]);
 });
 
-test("Confirm What you typed keeps an answer typed in a section later skipped, and leaves out that section's unanswered question, in the box and in what Copy copies", async ({
+test("Confirm Unsent answers keeps an answer typed in a section later skipped, and leaves out that section's unanswered question, in the box and in what Copy copies", async ({
   context,
   page,
 }, testInfo) => {
@@ -817,7 +817,7 @@ test("Confirm What you typed keeps an answer typed in a section later skipped, a
   const shown = (text: string, exact = false) =>
     main.getByText(text, { exact }).filter({ visible: true });
   await expect(
-    main.getByRole("heading", { name: "What you typed" }),
+    main.getByRole("heading", { name: "Unsent answers" }),
   ).toBeVisible();
   await expect(shown("A. Kim", true)).toBeVisible();
   await expect(shown("Alex Kim", true)).toBeVisible();

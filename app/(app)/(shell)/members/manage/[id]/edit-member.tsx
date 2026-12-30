@@ -10,11 +10,12 @@ import { Page } from "@/app/(app)/_shell/page-frame";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
-import { within15s } from "@/lib/utils";
+import { within15s, failedText } from "@/lib/utils";
 import {
   changedCells,
   chosenFrom,
   chosenFromAfter,
+  problemWith,
   rawValue,
   toRow,
   type ChosenFrom,
@@ -69,10 +70,18 @@ function OpenEditMember({
     event.preventDefault();
     if (saving) return;
     if (!changed) return back();
+    // A birthday with only one half chosen is never sent.
+    const half = columns.find(
+      (c) => c.type === "birthday" && changed[c.id] !== undefined,
+    );
+    const problem = half && problemWith(half, changed[half.id]!);
+    if (problem) {
+      return setFailure({ field: half.id, message: problem });
+    }
     setSaving(true);
     try {
       const result = await saveCheckedRows(
-        [toRow(member.id, changed, columns, madeFrom[member.id])],
+        [toRow(member.id, changed, columns, madeFrom[member.id], member)],
         ask,
       );
       if (!result || "error" in result) throw new Error("refused");
@@ -106,9 +115,8 @@ function OpenEditMember({
       setMadeFrom({});
       setFailure(null);
       router.push("/members/manage");
-    } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save. Your changes are still here. Try again.");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't save the changes."));
     } finally {
       setSaving(false);
     }

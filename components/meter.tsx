@@ -1,17 +1,18 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { InfoButton } from "@/components/ui/info-button";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 
 // Meter: usage against a limit, on the System page. The name and its status
-// label, an 8px bar, then the figures and a note. A meter that is on pace to
-// pass its limit before it resets, or has used it up, fills red; one that
-// couldn't be read has no
-// bar and no figures.
+// label, what the number is, an 8px bar, then the figures and a note. A meter
+// that is on pace to pass its limit before it resets, or has used it up, fills
+// red; one that couldn't be read has no bar and no figures.
 
 export type MeterProps = {
   name: string;
+  /** What the number is and what happens at the limit, under the name. */
+  description?: string;
   /** "71.3 of 100 hours" */
   figures: string;
   /** The figures as said aloud: "71.3 of 100". */
@@ -37,6 +38,7 @@ export type MeterProps = {
 
 export function Meter({
   name,
+  description,
   figures,
   spoken,
   used,
@@ -69,6 +71,7 @@ export function Meter({
             : nearLimit
               ? "Near the limit"
               : "Within limit";
+  const descriptionId = useId();
   return (
     <div className="border-t border-border-muted px-4 py-4 first:border-t-0">
       <div className="flex items-center justify-between gap-2">
@@ -88,14 +91,20 @@ export function Meter({
           )}
         </span>
       </div>
+      {description && (
+        <p id={descriptionId} className={cn("mt-1 text-fg-muted", TYPE.small)}>
+          {description}
+        </p>
+      )}
       <div
         role="meter"
         aria-label={name}
+        aria-describedby={description ? descriptionId : undefined}
         aria-valuemin={0}
         aria-valuemax={limit}
         aria-valuenow={Math.min(used, limit)}
         aria-valuetext={`${name}, ${spoken} used, ${status.toLowerCase()}`}
-        className="mt-2 h-2 overflow-hidden rounded-full bg-progress-track"
+        className="mt-2.5 h-2 overflow-hidden rounded-full bg-progress-track"
       >
         <div
           className={cn(

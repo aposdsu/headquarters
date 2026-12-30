@@ -14,7 +14,7 @@ import {
   googleEventCopies,
 } from "../../server/db/schema.ts";
 import { changeChapterSettings } from "../../server/actions/chapter-settings.ts";
-import { saveDecisions } from "../../server/actions/closing.ts";
+import { closeEvent, saveDecisions } from "../../server/actions/closing.ts";
 import { keepEventsSettings } from "./chapter-settings-helpers";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import {
@@ -108,7 +108,7 @@ test("Confirm with the second approval on, the closer's close waits and another 
   await click(closerPage.getByRole("button", { name: "Close event" }).first());
   const confirm = closerPage.getByRole("dialog");
   await expect(confirm).toContainText(
-    "Members get their hours and credit once someone else approves it",
+    "Members get their hours and credit once the organiser, or someone else who can close events, approves it.",
   );
   await click(confirm.getByRole("button", { name: "Close event" }));
   await expect(
@@ -404,7 +404,7 @@ googleTest(
       const note = page.locator("noscript p").filter({ visible: true });
       await expect(note, "one note").toHaveCount(1);
       await expect(note).toHaveText(
-        "Closing an event needs JavaScript. Turn it on in your browser to decide who attended.",
+        "This page needs JavaScript. Turn it on in your browser.",
       );
       await expect(busy(page), "no skeleton is left on screen").toHaveCount(0);
       // A loading screen left beside the page would repeat its title.
@@ -428,3 +428,56 @@ googleTest(
     }
   },
 );
+
+test("Confirm a chair who only got chair credit is told what the closed event gave them, not who closed it", async ({
+  browser,
+}) => {
+  await getDb()
+    .insert(chapterSettings)
+    .values({ name: "chairCredit", value: "true" })
+    .onConflictDoUpdate({
+      target: chapterSettings.name,
+      set: { value: "true" },
+    });
+  const organiser = await officer(`Org${tag()}`);
+  const holder = await officer(`Holder${tag()}`, "close-events");
+  const chair = await makeMember({ lastName: `Chair${tag()}`, signIn: true });
+  const ev = await endedEvent(organiser.id);
+  await getDb()
+    .insert(eventChairs)
+    .values({ eventId: ev.id, memberId: chair.id });
+  await getDb().insert(eventChairCredits).values({
+    eventId: ev.id,
+    memberId: chair.id,
+    requirementId: ev.service.id,
+    amount: 60,
+  });
+  const actor = { memberId: holder.id };
+  // Approved as having come, with no attending credit of their own.
+  const saved = await saveDecisions(getDb(), actor, {
+    eventId: ev.id,
+    decisions: [
+      {
+        memberId: chair.id,
+        decision: "approved",
+        drove: false,
+        amounts: { "attending:0": 0, "attending:1": 0 },
+      },
+    ],
+  });
+  expect(saved.ok, JSON.stringify(saved)).toBe(true);
+  const closed = await closeEvent(getDb(), actor, { eventId: ev.id });
+  expect(closed.ok, JSON.stringify(closed)).toBe(true);
+
+  const page = await sessionFor(browser, chair.email);
+  await page.goto(`/events/${ev.id}`);
+  const main = page.getByRole("main");
+  await expect(
+    main
+      .getByText(`You got ${ev.service.name} 1h.`, { exact: true })
+      .filter({ visible: true }),
+  ).toBeVisible();
+  await expect(
+    main.getByText(/^Closed .+ by /).filter({ visible: true }),
+  ).toHaveCount(0);
+});

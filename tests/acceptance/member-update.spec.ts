@@ -37,7 +37,7 @@ needsDatabase();
 
 const UPDATE = "/members/update";
 const NEW_PEOPLE = "New people from a spreadsheet";
-const FROM_LIST = "Update members from HQ's list";
+const FROM_LIST = "Update members from the member list";
 // The whole name, so members called "Importer" something are never matched.
 const IMPORT = /^Import$/;
 
@@ -100,7 +100,7 @@ test("Confirm an officer downloads the member list, imports it changed, sees eve
 
   // Only this member's row, so tests running beside this one can't move it.
   const changed = [...mine];
-  changed[at("Phone")] = "(619) 555-0142";
+  changed[at("Phone")] = "+1 (619) 555-0142";
   const unknown = mine.map(() => "");
   unknown[at("HQ ID")] = "00000000-0000-4000-8000-000000000000";
   await page
@@ -111,12 +111,12 @@ test("Confirm an officer downloads the member list, imports it changed, sees eve
   await expectStep(page, 2, "Check changes");
   await expect(
     main(page).getByText(
-      "Nothing is saved until you update, and HQ doesn't keep the file.",
+      "Nothing is saved until you update, and the app doesn't keep the file.",
     ),
   ).toBeVisible();
   await expect(main(page).getByText(/1 members? changes?/)).toBeVisible();
   await expect(main(page)).toContainText(`Pat ${member.lastName}`);
-  await expect(main(page)).toContainText("(619) 555-0142");
+  await expect(main(page)).toContainText("+1 (619) 555-0142");
   await shot(page, testInfo, "update members changes");
   await click(page.getByRole("tab", { name: /^Skipped/ }));
   await expect(main(page).getByText("Unknown HQ ID")).toBeVisible();
@@ -131,7 +131,7 @@ test("Confirm an officer downloads the member list, imports it changed, sees eve
   await expect(main(page).getByText("1 member updated")).toBeVisible();
   await expect(control(main(page), "Back to Membership")).toBeVisible();
   await shot(page, testInfo, "update members done");
-  expect(await phoneOf(member.id)).toBe("(619) 555-0142");
+  expect(await phoneOf(member.id)).toBe("+1 (619) 555-0142");
 });
 
 test("Confirm Back pressed on the changes while HQ is fetching the page again returns to choosing a file with the chosen file still there", async ({
@@ -148,7 +148,7 @@ test("Confirm Back pressed on the changes while HQ is fetching the page again re
     csvFile(
       csv([
         ["HQ ID", "Phone"],
-        [member.id, "(619) 555-0143"],
+        [member.id, "+1 (619) 555-0143"],
       ]),
       fileName,
     ),
@@ -167,7 +167,7 @@ test("Confirm Back pressed on the changes while HQ is fetching the page again re
   // round to the server once more: a reloaded page has no file to send.
   await pressAndAwaitReply(page, UPDATE, "Check changes");
   await expectStep(page, 2, "Check changes");
-  await expect(main(page)).toContainText("(619) 555-0143");
+  await expect(main(page)).toContainText("+1 (619) 555-0143");
   await expectSameDocument(page);
   await next(page, "Back");
   await expectStep(page, 1, "Choose a file");
@@ -251,7 +251,7 @@ test("Confirm Forward to the changes of an update after a refresh shows the firs
     csvFile(
       csv([
         ["HQ ID", "Phone"],
-        [member.id, "(619) 555-0144"],
+        [member.id, "+1 (619) 555-0144"],
       ]),
       fileName,
     ),
@@ -299,7 +299,7 @@ test("Confirm Membership's Import asks which kind for someone who may do both", 
   await expectStep(page, 1, "Choose a file");
 });
 
-test("Confirm someone without Manage the roster is refused Update members from HQ's list", async ({
+test("Confirm someone without Manage the roster is refused Update members from the member list", async ({
   context,
   page,
 }, testInfo) => {
@@ -307,9 +307,7 @@ test("Confirm someone without Manage the roster is refused Update members from H
   await signIn(context, inviter.email);
 
   await page.goto(UPDATE);
-  await expect(
-    page.getByText("You don't have permission to see this."),
-  ).toBeVisible();
+  await expect(page.getByText("You don't have access.")).toBeVisible();
   await expect(page.locator('input[type="file"]')).toHaveCount(0);
   await shot(page, testInfo, "update members refused");
 
@@ -334,7 +332,7 @@ test("Confirm the Members tab downloads the members the search shows on tablet a
 
   if (isPhone(page)) {
     await expect(control(main(page), "Download CSV")).toHaveCount(0);
-    // There it's on the first step of updating from HQ's list.
+    // There it's on the first step of updating from the member list.
     await page.goto(UPDATE);
     await expect(control(main(page), "Download member list")).toBeVisible();
     return;

@@ -5,6 +5,11 @@ import {
   getSessionFromCtx,
   isAPIError,
 } from "better-auth/api";
+import {
+  hasName,
+  systemAdminInitials,
+  systemAdminName,
+} from "../lib/system-admin-name.ts";
 import type { Database } from "./db/index.ts";
 import {
   systemAdmins,
@@ -27,14 +32,19 @@ const OPEN_PATHS = new Set([
   "/two-factor/enable",
   "/two-factor/verify-totp",
   "/two-factor/verify-backup-code",
+  "/request-password-reset",
   "/ok",
   "/error",
 ]);
 
+/** The link's own address, and the form that sets the password with its token. */
+const isResetPath = (path: string) =>
+  path === "/reset-password" || path.startsWith("/reset-password/");
+
 /** Better Auth's before hook for the system admins' login. */
 export async function systemAdminRules(ctx: HookContext) {
   // HQ's own calls on the server may use the rest.
-  if (ctx.request && !OPEN_PATHS.has(ctx.path)) {
+  if (ctx.request && !OPEN_PATHS.has(ctx.path) && !isResetPath(ctx.path)) {
     throw new APIError("NOT_FOUND");
   }
   const body = (ctx.body ?? {}) as Record<string, unknown>;
@@ -68,6 +78,22 @@ export type SystemAdminVisit = {
   /** The signed-in system admin's id and email. */
   id?: string;
   email?: string;
+  /**
+   * This browser's session: "Confirm your identity" lasts for it alone, and
+   * changing the password keeps it while every other ends.
+   */
+  sessionId?: string;
+  /**
+   * How they're named: their first and last name, or their email until they
+   * give one. Their changes are recorded under it.
+   */
+  name?: string;
+  initials?: string;
+  /** Whether they've given their name yet; they're asked once if not. */
+  named?: boolean;
+  /** The name as they gave it, for them to change. */
+  firstName?: string | null;
+  lastName?: string | null;
 };
 
 /**
@@ -87,6 +113,8 @@ export async function systemAdminVisit(
   const [admin] = await db
     .select({
       email: systemAdmins.email,
+      firstName: systemAdmins.firstName,
+      lastName: systemAdmins.lastName,
       twoFactorEnabled: systemAdmins.twoFactorEnabled,
     })
     .from(systemAdmins)
@@ -96,6 +124,12 @@ export async function systemAdminVisit(
     status: admin.twoFactorEnabled ? "ready" : "setup",
     id: session.user.id,
     email: admin.email,
+    sessionId: session.session.id,
+    name: systemAdminName(admin),
+    initials: systemAdminInitials(admin),
+    named: hasName(admin),
+    firstName: admin.firstName,
+    lastName: admin.lastName,
   };
 }
 
