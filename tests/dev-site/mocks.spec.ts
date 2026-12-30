@@ -222,11 +222,11 @@ test("Confirm an invitation can be sent, read in the mock inbox and accepted, an
     await openMocks(page);
     await gmailAnswers(page, "Gmail turned off");
     await invite(page, second.last, second.email);
-    // HQ keeps whether it can send for half a minute.
+    // The app keeps whether it can send for half a minute.
     await expect(async () => {
       await page.goto("/members/invitations");
       await expect(
-        page.getByText("HQ can't send email right now."),
+        page.getByText(/Email isn't working\. An admin needs to fix it\./),
       ).toBeVisible({ timeout: 2_000 });
     }).toPass({ timeout: 60_000 });
     await expect(page.getByText(/(hasn't|haven't) gone out yet/)).toBeVisible();

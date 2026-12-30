@@ -249,7 +249,9 @@ const Row = memo(
               tabIndex={stop("name")}
               data-control
               data-value
-              className="block min-w-0 truncate leading-9 font-semibold outline-offset-0"
+              // The cell's ring shows the focus; a second one round the name
+              // would read as two.
+              className="block min-w-0 truncate leading-9 font-semibold focus-visible:outline-none!"
             >
               {m.name}
             </Link>
@@ -767,12 +769,15 @@ export function MembersGrid({
     if (!d) return;
     const by = edgeX(e) - d.x;
     if (!d.next && Math.abs(by) < 3) return;
+    const was = d.next?.[d.col] ?? d.width;
     d.next = resized(d.col, d.width + by);
     onWidths(d.next);
     const outer = box.current!.getBoundingClientRect();
     // Past the box's edge the table scrolls along. Only past it: a drag that
-    // ends near the edge widens by what was dragged and no more.
-    if (e.clientX > outer.right) box.current!.scrollLeft += 16;
+    // ends near the edge widens by what was dragged and no more. A column at its
+    // widest or narrowest has nothing further to follow.
+    if (e.clientX > outer.right && d.next[d.col] !== was)
+      box.current!.scrollLeft += 16;
     const cell = element({ row: "", col: d.col })!;
     setDragging({
       col: d.col,
@@ -1046,6 +1051,62 @@ export function MembersGrid({
     });
     return () => cancelAnimationFrame(frame);
   });
+
+  // The value in full lets the pointer through, so the wheel and a finger drag
+  // over it are read here to scroll one that's taller than it shows.
+  useEffect(() => {
+    if (!full) return;
+    const tallAt = ({
+      clientX,
+      clientY,
+    }: {
+      clientX: number;
+      clientY: number;
+    }) => {
+      const el = overlay.current;
+      if (!el || el.scrollHeight <= el.clientHeight) return null;
+      const r = el.getBoundingClientRect();
+      if (clientX < r.left || clientX > r.right) return null;
+      return clientY < r.top || clientY > r.bottom ? null : el;
+    };
+    const wheel = (e: WheelEvent) => {
+      const el = tallAt(e);
+      if (!el) return;
+      e.preventDefault();
+      // Some browsers count the wheel in lines or pages, not pixels.
+      el.scrollTop += e.deltaY * [1, 16, el.clientHeight][e.deltaMode];
+    };
+    let finger: {
+      el: HTMLDivElement;
+      x: number;
+      y: number;
+      down?: boolean;
+    } | null = null;
+    const touch = (e: TouchEvent) => {
+      const [at] = e.touches;
+      const el = e.touches.length === 1 ? tallAt(at) : null;
+      finger = el && { el, x: at.clientX, y: at.clientY };
+    };
+    const drag = (e: TouchEvent) => {
+      if (!finger) return;
+      const [{ clientX: x, clientY: y }] = e.touches;
+      // Which way it goes is settled by the first move and holds until the
+      // finger lifts: a sideways swipe is the table's.
+      finger.down ??= Math.abs(y - finger.y) >= Math.abs(x - finger.x);
+      if (!finger.down || !e.cancelable) return;
+      e.preventDefault();
+      finger.el.scrollTop += finger.y - y;
+      finger.y = y;
+    };
+    window.addEventListener("wheel", wheel, { passive: false });
+    window.addEventListener("touchstart", touch, { passive: true });
+    window.addEventListener("touchmove", drag, { passive: false });
+    return () => {
+      window.removeEventListener("wheel", wheel);
+      window.removeEventListener("touchstart", touch);
+      window.removeEventListener("touchmove", drag);
+    };
+  }, [full]);
 
   // Editing starts on the first member's first cell that can change.
   const wasEditing = useRef(editing);
@@ -1390,21 +1451,9 @@ export function MembersGrid({
           place="over"
           minWidth={0}
           maxWidth={360}
-          tabIndex={-1}
-          onKeyDown={(e) => e.key === "Escape" && setDismissed(full.at)}
-          onClick={() => {
-            if (window.getSelection()?.toString()) return;
-            if (here.col === "name") {
-              element(here)?.querySelector("a")?.click();
-            } else activate(here, { pressed: true });
-          }}
-          // Keeps the focus on the cell, where the keys work.
-          onMouseDown={(e) => e.stopPropagation()}
-          onPointerUp={() => {
-            if (!window.getSelection()?.toString()) focus(here);
-          }}
           className={cn(
-            "max-h-60 w-max overflow-y-auto bg-canvas px-3 py-2 break-words whitespace-pre-wrap shadow-overlay select-text",
+            // A click goes to whatever cell is under it, as in a spreadsheet.
+            "pointer-events-none max-h-60 w-max overflow-y-auto bg-canvas px-3 py-2 break-words whitespace-pre-wrap shadow-overlay",
             "text-[0.9375rem] leading-5.5 lg:py-2 lg:text-sm lg:leading-5",
             ring,
           )}

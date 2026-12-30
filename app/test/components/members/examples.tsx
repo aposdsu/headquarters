@@ -7,6 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { Counter, StatusLabel } from "@/components/ui/label";
 import { IconSegmentedControl } from "@/components/ui/segmented-control";
+import { Button } from "@/components/ui/button";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { Cards, Rows } from "@/app/(app)/(shell)/members/directory";
 import { CellEditor } from "@/app/(app)/(shell)/members/manage/cell-editor";
@@ -306,7 +307,16 @@ export function MembersExamples() {
           onReset={() => setChosen(STARTING_COLUMNS)}
         />
       </section>
-      <section data-testid="members-grid" aria-label="Members grid">
+      {/* Phones have no editing grid. The room between lets each button's
+          focus ring show. */}
+      <section
+        data-testid="members-grid"
+        aria-label="Members grid"
+        className="hidden space-y-2 md:block"
+      >
+        {/* Where Tab goes past the grid's first and last cells, as the page's
+            own buttons are. */}
+        <Button data-grid-before>Columns</Button>
         <MembersGrid
           columns={GRID_COLUMNS}
           members={GRID_MEMBERS}
@@ -332,6 +342,7 @@ export function MembersExamples() {
           unsaved=""
           jump={null}
         />
+        <Button data-grid-after>Done</Button>
       </section>
       <section data-testid="member-rows" aria-label="Member rows">
         <Rows members={MEMBERS} empty="No members this term." />
