@@ -10,9 +10,9 @@ import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { useInsideAnotherApp } from "@/lib/in-app-browser";
+import { onRestored } from "@/lib/navigation";
 import { cn, saved, within15s } from "@/lib/utils";
 import { connectGoogleSignIn, disconnectGoogle } from "./actions";
-import { PasswordDialog } from "./password-dialog";
 
 // Settings › Account › "Sign in with Google": not connected, coming back
 // from Google, connected, connected with no password, and disconnecting.
@@ -143,7 +143,7 @@ export function GoogleSignInBox({
   );
 }
 
-/** Asks for the password, then opens Google's screen. */
+/** Opens Google's screen. */
 function ConnectButton({
   children,
   size,
@@ -153,31 +153,30 @@ function ConnectButton({
   size?: "small";
   className?: string;
 }) {
+  const [busy, setBusy] = useState(false);
+  // Back from Google's screen, the browser can show this page as it was left.
+  useEffect(() => onRestored(() => setBusy(false)), []);
+  const connect = async () => {
+    if (busy) return;
+    setBusy(true);
+    const answer = await within15s(connectGoogleSignIn()).catch(() => null);
+    if (answer?.ok) {
+      // The button stays busy until Google's screen opens.
+      window.location.assign(answer.url);
+      return;
+    }
+    setBusy(false);
+    toast.error(
+      answer
+        ? "Couldn't connect Google sign-in. Try again."
+        : "Couldn't connect Google sign-in. Check your connection and try again.",
+    );
+  };
   return (
-    <PasswordDialog
-      trigger={
-        <>
-          <GoogleMark />
-          {children}
-        </>
-      }
-      triggerSize={size}
-      triggerClassName={className}
-      title="Connect Google sign-in"
-      description="Enter your password, then choose your Google account."
-      confirm="Continue"
-      busy="Connecting…"
-      failed="Couldn't connect Google sign-in."
-      run={async (password) => {
-        const answer = await within15s(connectGoogleSignIn(password)).catch(
-          () => ({ ok: false, status: 0 }) as const,
-        );
-        if (!answer.ok) return answer;
-        window.location.assign(answer.url);
-        // The button stays busy until Google's screen opens.
-        return new Promise<never>(() => {});
-      }}
-    />
+    <Button size={size} className={className} busy={busy} onClick={connect}>
+      {!busy && <GoogleMark />}
+      {busy ? "Connecting…" : children}
+    </Button>
   );
 }
 

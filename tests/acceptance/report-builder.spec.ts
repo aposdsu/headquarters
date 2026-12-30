@@ -15,6 +15,11 @@ import { seedTerms } from "../../server/db/seed.ts";
 import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { chapterToday } from "../../server/chapter-time.ts";
 import { officer, tag } from "./closing-helpers";
+import {
+  answers,
+  closeAgain,
+  openWithoutScripts,
+} from "./first-drawing-helpers";
 import { THIS_TERM, arrangeDues, makeTreasurer } from "./dues-helpers";
 import {
   NEW,
@@ -1704,4 +1709,44 @@ test.describe("while another kind is still loading", () => {
     await expectUsualCredit(page);
     await expectAbout(page, "Credit", seedTerms.spring2026.name);
   });
+});
+
+test("Confirm on a phone a report's table has its columns in the same order before the page's scripts run as after", async ({
+  context,
+  page,
+}) => {
+  test.skip(!isPhone(page), "Only phones put the numbers first.");
+  const t = tag();
+  const viewer = await officer(`View${t}`, "view-reports");
+  const member = await makeMember({ lastName: `Cols${t}` });
+  const interviews = await makeRequirement(`Interviews ${t}`, "count");
+  await addCredit(interviews.id, member.id, 7);
+  const id = await savedReport(viewer, {
+    name: `Order ${t}`,
+    search: t,
+    more: {
+      subject: "credit",
+      columns: ["member", "requirement", "hours", "count"],
+      filters: {
+        rows: [{ column: "member", condition: "contains", value: `Cols${t}` }],
+      },
+    },
+  });
+  await signIn(context, viewer.email);
+
+  const { tab, runScripts } = await openWithoutScripts(
+    context,
+    `/reports/${id}`,
+  );
+  await expect(rows(tab, `Interviews ${t}`)).toBeVisible();
+  const headers = () => main(tab).getByRole("columnheader").allInnerTexts();
+  const drawn = await headers();
+
+  runScripts();
+  // "Edit" only answers once the page runs.
+  const sheet = tab.getByRole("dialog", { name: "Report settings" });
+  await answers(tab.getByRole("button", { name: "Edit", exact: true }), sheet);
+  await closeAgain(tab, sheet);
+
+  expect(await headers()).toEqual(drawn);
 });

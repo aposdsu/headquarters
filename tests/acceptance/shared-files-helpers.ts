@@ -65,6 +65,12 @@ import { checkAccessibility, expect } from "../support/test";
 import { THIS_TERM, makeAccountType, makeMember, tag } from "./roster-helpers";
 import { holdChapterSettings } from "./chapter-settings-helpers";
 import { click, control, isPhone } from "./shell-helpers";
+import {
+  answers,
+  closeAgain,
+  heightOf,
+  openWithoutScripts,
+} from "./first-drawing-helpers";
 
 export { THIS_TERM, makeAccountType, makeMember, tag };
 
@@ -1154,4 +1160,69 @@ export async function tellAboutAddedFile(name: string) {
       .where(eq(notifications.kind, "file-added"));
     return rows.some((r) => JSON.stringify(r.parts).includes(name));
   });
+}
+
+// ---- the list as it is first drawn ------------------------------------------------
+
+/**
+ * The list at `path` is drawn for the screen's width before the page's scripts
+ * run (a computer's table and filter buttons, a phone's rows and Filter), and
+ * running them changes neither what it says nor its height.
+ */
+export async function expectListDrawnAtOnce(
+  context: BrowserContext,
+  path: string,
+) {
+  const mark = tag();
+  const officer = await makeOfficer(`Officer${mark}`);
+  for (let i = 0; i < 6; i++)
+    await seedFile({
+      name: `Drawn ${i} ${mark}`,
+      addedBy: officer.id,
+      kind: "page",
+    });
+  await signIn(context, officer.email);
+  const { tab, runScripts } = await openWithoutScripts(
+    context,
+    `${path}?q=${mark}`,
+  );
+  const main = MAIN(tab);
+  const list = main.getByRole("region", { name: /^Files/ });
+  await expect(list).toBeVisible();
+
+  const expectLayout = async () => {
+    const table = list.getByRole("table");
+    const rows = list.getByRole("listitem").filter({ hasText: mark });
+    const button = (name: string) =>
+      main.getByRole("button", { name, exact: true });
+    const desktopFilters = ["Kind", "Added by", "Status"].map(button);
+    if (isPhone(tab)) {
+      await expect(rows).toHaveCount(6);
+      await expect(table).toHaveCount(0);
+      await expect(button("Filter")).toBeVisible();
+      for (const filter of desktopFilters) await expect(filter).toHaveCount(0);
+    } else {
+      await expect(table).toBeVisible();
+      await expect(
+        table.getByRole("row").filter({ hasText: mark }),
+      ).toHaveCount(6);
+      await expect(rows).toHaveCount(0);
+      for (const filter of desktopFilters) await expect(filter).toBeVisible();
+      await expect(button("Filter")).toHaveCount(0);
+    }
+  };
+
+  await expectLayout();
+  const drawn = { height: await heightOf(list), text: await list.innerText() };
+
+  runScripts();
+  const menu = tab.getByRole("menu");
+  await answers(main.getByRole("button", { name: "Sort", exact: true }), menu);
+  await closeAgain(tab, menu);
+
+  await expectLayout();
+  expect(await list.innerText()).toBe(drawn.text);
+  expect(Math.abs((await heightOf(list)) - drawn.height)).toBeLessThanOrEqual(
+    1,
+  );
 }

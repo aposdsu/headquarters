@@ -2,9 +2,7 @@
 
 import { headers } from "next/headers";
 import { refresh } from "next/cache";
-import { eq } from "drizzle-orm";
-import { z } from "zod";
-import { MAX_PASSWORD_LENGTH } from "@/lib/new-password";
+import { and, eq, isNotNull } from "drizzle-orm";
 import {
   cancelEmailChange,
   requestEmailChange,
@@ -13,43 +11,37 @@ import {
 import { disconnectGoogleSignIn } from "@/server/actions/google-sign-in";
 import { getAuth } from "@/server/auth";
 import { getDb } from "@/server/db";
-import { members } from "@/server/db/schema";
+import { members, signInMethods } from "@/server/db/schema";
 import { SIGN_IN_PROVIDER } from "@/server/google/sign-in";
-import { tryOwnPassword } from "@/server/own-password";
 import { getRequestActor } from "@/server/request";
 
 const PAGE = "/settings/account";
 
 /**
- * Checks the member's password, then gives the address of Google's sign-in
- * screen. Better Auth brings them back here: `?connected=1`, or `?error=` with
- * Google's or its own reason. Its hook refuses while `google-sign-in` is off
- * for them (server/auth.ts). A refusal is in the form Better Auth's take.
+ * The address of Google's sign-in screen. Better Auth brings the member back
+ * here: `?connected=1`, or `?error=` with Google's or its own reason. Its hook
+ * refuses while `google-sign-in` is off for them (server/auth.ts). No password
+ * is asked for: only the Google account with their own sign-in email can be
+ * connected (server/google/sign-in.ts).
  */
-export async function connectGoogleSignIn(
-  input: unknown,
-): Promise<
-  { ok: true; url: string } | { ok: false; status: number; code?: string }
+export async function connectGoogleSignIn(): Promise<
+  { ok: true; url: string } | { ok: false }
 > {
-  const password = z.string().max(MAX_PASSWORD_LENGTH).safeParse(input);
   const actor = await getRequestActor();
-  const db = getDb();
-  const [member] = actor
-    ? await db
-        .select({ accountId: members.accountId })
-        .from(members)
-        .where(eq(members.id, actor.memberId))
-    : [];
-  if (!member?.accountId) return { ok: false, status: 401 };
-  const typed = await tryOwnPassword(
-    db,
-    member.accountId,
-    password.success ? password.data : "",
-  );
-  if (typed === "too-many") return { ok: false, status: 429 };
-  if (typed === "wrong") {
-    return { ok: false, status: 400, code: "INVALID_PASSWORD" };
-  }
+  if (!actor) return { ok: false };
+  // Without a password, Google would be their only way in.
+  const [password] = await getDb()
+    .select({ id: signInMethods.id })
+    .from(members)
+    .innerJoin(signInMethods, eq(signInMethods.userId, members.accountId))
+    .where(
+      and(
+        eq(members.id, actor.memberId),
+        eq(signInMethods.providerId, "credential"),
+        isNotNull(signInMethods.password),
+      ),
+    );
+  if (!password) return { ok: false };
   let url: string | undefined;
   // Without the members project's client (a preview, say), Google would only
   // show its own error page.

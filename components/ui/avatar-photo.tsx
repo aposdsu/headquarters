@@ -7,15 +7,19 @@ import { useState } from "react";
 export function AvatarPhoto({
   url,
   onFailed,
+  lazy,
 }: {
   url: string;
   onFailed?: () => void;
+  lazy?: boolean;
 }) {
   const [failed, setFailed] = useState<string | null>(null);
   if (failed === url) return null;
   return (
     // eslint-disable-next-line @next/next/no-img-element -- a signed R2 link, already the right size
     <img
+      // Before src, or a browser that reads them in turn fetches a lazy photo.
+      loading={lazy ? "lazy" : undefined}
       src={url}
       alt=""
       onError={() => {
