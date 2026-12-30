@@ -2431,7 +2431,8 @@ test("Confirm the grid's keys move between cells, read only and editing, with on
   await press("Shift+Tab");
   await expect(await cell(page, A, "Phone")).toBeFocused();
   // Past the last cell that can change, and before the first, Tab leaves.
-  for (let i = 0; i < 3; i++) await press("ArrowLeft");
+  // Four cells back: the arrows also visit PNM class, which only Tab passes.
+  for (let i = 0; i < 4; i++) await press("ArrowLeft");
   await expect(await cell(page, A, "Status")).toBeFocused();
   await press("Shift+Tab");
   await expect(page.getByRole("button", { name: /^Columns/ })).toBeFocused();
