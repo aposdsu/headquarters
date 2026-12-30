@@ -42,6 +42,8 @@ export function Checkbox({
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
   disabled?: boolean;
+  /** -1 where something else, such as a grid's arrow keys, moves to it. */
+  tabIndex?: number;
 }) {
   return (
     <Box

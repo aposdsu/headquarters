@@ -57,7 +57,7 @@ export async function chooseOption(field: Locator, option: string) {
 }
 
 export const chooseKind = (page: Page, option: string) =>
-  chooseOption(page.getByLabel("How it's counted", { exact: true }), option);
+  chooseOption(page.getByLabel("Counting method", { exact: true }), option);
 
 /** Where the highest bar fixed at the foot of the screen starts. */
 export const barTop = (page: Page) =>
@@ -177,7 +177,7 @@ export async function expectRefusedKindClear(
 
   await expectClearOfBar(
     page,
-    page.getByLabel("How it's counted", { exact: true }),
+    page.getByLabel("Counting method", { exact: true }),
     why,
   );
 }

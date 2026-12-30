@@ -710,7 +710,7 @@ test("Confirm an uploaded file is still in the form after a reload before sendin
     await click(page.getByRole("button", { name: "Send answers" }));
     await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
     await expect(
-      main(page).getByRole("heading", { name: "What you typed" }),
+      main(page).getByRole("heading", { name: "Unsent answers" }),
     ).toBeVisible();
     // The form just left stays in the page, hidden.
     await expect(
@@ -815,10 +815,10 @@ test("Confirm removing an answered file question asks with its count of answers 
       page.getByRole("button", { name: /^Reopen/ }).filter({ visible: true }),
     );
     await expect(ask).toHaveAccessibleDescription(
-      /is told\.\s*The file they sent was deleted when it was approved/,
+      /is told\.\s*The file was deleted on approval/,
     );
     await expect(ask).toContainText(
-      "The file they sent was deleted when it was approved, and it doesn't come back. If you need it again, send the answers back after you reopen them.",
+      "The file was deleted on approval and can't be restored. To get it again, reopen the answers, then send them back.",
     );
     await shot(page, testInfo, "reopen after a deleted file");
   } finally {

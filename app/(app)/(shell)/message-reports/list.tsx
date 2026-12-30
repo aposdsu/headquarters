@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { Page } from "@/app/(app)/_shell/page-frame";
 import { refusalOf } from "@/components/refusal";
 import { MemberAvatar, SquareAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -38,29 +39,34 @@ export function ReportsList({
   const [on, setOn] = useState<ReadonlySet<string>>(new Set());
   const stillOff = off.filter((row) => !on.has(row.key));
   return (
-    <>
-      <UnderlineTabs
-        label="Message reports"
-        tabs={[
-          { value: "open", label: "Open", count: open.length },
-          { value: "closed", label: "Closed" },
-          {
-            value: "sending-off",
-            label: "Sending is off",
-            count: stillOff.length,
-          },
-        ]}
-        value={tab}
-        onChange={(next) =>
-          // Every list is here already, so only the address changes.
-          window.history.replaceState(
-            null,
-            "",
-            next === "open" ? PAGE : `${PAGE}?tab=${next}`,
-          )
-        }
-        className="mb-4 border-b border-border-default"
-      />
+    <Page
+      title="Message reports"
+      width="list"
+      tabs={
+        <UnderlineTabs
+          label="Message reports"
+          tabs={[
+            { value: "open", label: "Open", count: open.length },
+            { value: "closed", label: "Closed" },
+            {
+              value: "sending-off",
+              label: "Sending is off",
+              count: stillOff.length,
+            },
+          ]}
+          value={tab}
+          onChange={(next) =>
+            // Every list is here already, so only the address changes.
+            window.history.replaceState(
+              null,
+              "",
+              next === "open" ? PAGE : `${PAGE}?tab=${next}`,
+            )
+          }
+          className="mb-4 border-b border-border-default"
+        />
+      }
+    >
       {tab === "sending-off" ? (
         <SendingOff
           rows={stillOff}
@@ -85,7 +91,7 @@ export function ReportsList({
           text="Reports are deleted after 12 months."
         />
       )}
-    </>
+    </Page>
   );
 }
 
@@ -204,8 +210,8 @@ function SendingOff({
       ) : (
         <EmptyBox
           icon={Ban}
-          title="No one here."
-          text="When someone's sending is turned off from a report, they show here until it's turned back on."
+          title="No members to show."
+          text="Members whose sending is turned off."
         />
       )}
       <Dialog

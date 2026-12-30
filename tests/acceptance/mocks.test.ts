@@ -110,13 +110,14 @@ async function publish(message: {
 }
 
 describe("where the mocks are on", () => {
-  const DEV = { VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "main" };
+  const DEV = { VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "staging" };
 
   it("Confirm the mocks are on for the dev site and a developer's computer, and never on the live site", async () => {
     expect(mocksAreOn(DEV)).toBe(true);
     expect(mocksAreOn({ APP_MOCKS: "1" })).toBe(true);
     for (const env of [
       {},
+      { ...DEV, VERCEL_GIT_COMMIT_REF: "main" },
       { ...DEV, VERCEL_GIT_COMMIT_REF: "feat/something" },
       {
         ...DEV,
@@ -127,7 +128,7 @@ describe("where the mocks are on", () => {
       expect(mocksAreOn(env), JSON.stringify(env)).toBe(false);
     }
     for (const APP_MOCKS of [undefined, "1"]) {
-      for (const VERCEL_GIT_COMMIT_REF of [undefined, "main", "live"]) {
+      for (const VERCEL_GIT_COMMIT_REF of [undefined, "main", "staging"]) {
         const env = {
           VERCEL_ENV: "production",
           APP_MOCKS,

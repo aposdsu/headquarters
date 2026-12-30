@@ -5,6 +5,7 @@ import { switchOn } from "../support/switches";
 import { test, expect } from "../support/test";
 import { textContrast } from "./contrast-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 
 // The chapter settings screen and the menu, screens. The behaviour of hiding, moving and links, the phone-tab rule, the
 // server refusals and the logo action is in menu-and-logo.test.ts (Vitest).
@@ -59,8 +60,7 @@ async function expectNoAccess(page: Page, path: string) {
   const res = await page.goto(path);
   const text = (await page.locator("body").innerText()).toLowerCase();
   const refused =
-    [403, 404].includes(res?.status() ?? 0) ||
-    /not found|don.t have permission|no permission/.test(text);
+    [403, 404].includes(res?.status() ?? 0) || REFUSED_OR_NOT_FOUND.test(text);
   expect(refused, `${path} refuses this member`).toBe(true);
   await expect(page.getByLabel("App name", { exact: true })).toHaveCount(0);
 }

@@ -127,7 +127,7 @@
     return U.box({ title: 'Recent changes', body: LOG.slice(0, isD(ctx) ? 5 : 3).map(function (a) {
       var by = a[0].indexOf('sys:') === 0 ? a[0].slice(4) : a[0] === 'dev' ? 'A developer' : U.name(who(a[0]));
       return U.row({ title: esc(by + ' ' + a[1].replace('{r}', a[2]).replace(/\.$/, '')), meta: a[4], link: !!a[7] && !a[6], go: a[7] });
-    }).join('') + '<div class="row"><a href="#" data-act="rsm:audit:tab=changes|q=|overlay=" data-go="sam:log">See all changes</a></div>' });
+    }).join('') + '<div class="row"><a href="#" data-act="rsm:audit:tab=changes|q=|overlay=" data-go="sam:log">See all</a></div>' });
   }
   // Errors nobody has marked as fixed: someone says "it's broken", and this says whether the app saw it too.
   function errorsBox() {
@@ -151,7 +151,7 @@
   function files(ctx, r) {
     var p = reuse(SCR.S.storedFiles(ctx, rsOf('stored-files')));
     p.back = 'System';
-    p.body = p.body.replace('Everything the app keeps in Cloudflare R2. Files in use show where; delete them there unless you mean to.', 'Every file the app keeps: photos, uploads and backups. Files in use say where; delete those from there unless you mean to.');
+    p.body = p.body.replace('Everything the app keeps in Cloudflare R2. Files in use show where; delete them there unless you mean to.', 'Files in Cloudflare R2. Delete a file in use from the place shown.');
     return wrap(ctx, p, 'sam:system');
   }
 
@@ -170,7 +170,7 @@
         menuAt(U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + U.name(m), size: d ? 'md' : 'lg', act: open ? 'sa:ov:' : 'sa:ov:amenu:' + a[0] }), 'More for ' + U.name(m), [['Force password reset…', 'sa:ov:force:' + a[0]]].concat(a[0] === 'hp' ? [] : [['Reset two-step sign-in…', 'sa:ov:reset2:' + a[0]]], noRole ? [] : ['-', ['Remove admin role…', 'sa:ov:aremove:' + a[0], true]]), open) + '</div>';
     }).join('');
     var box1 = list.length ? U.box({ head: '<h2 class="t-section">Admins</h2>' + U.counter(list.length), cls: 'ad-relbox' + (r.overlay === 'amenu' ? ' ad-open' : ''), body: rows })
-      : U.box({ title: 'Admins', body: U.empty({ icon: 'shield', title: 'No admins yet', text: 'The first admin sets up the chapter: its terms, members and permissions. Invite them by email; they join as a member and are an admin from the start.', btn: OFF ? '' : U.btn('Invite the first admin', { v: 'primary', size: bsz(ctx), act: 'sa:ov:first' }) }) });
+      : U.box({ title: 'Admins', body: U.empty({ icon: 'shield', title: 'No admins yet', text: 'Invite the first admin by email to set up the chapter.', btn: OFF ? '' : U.btn('Invite the first admin', { v: 'primary', size: bsz(ctx), act: 'sa:ov:first' }) }) });
     if (fresh()) return h.replace(U.btn('Add an admin', { v: 'primary', size: 'lg', act: 'sa:ov:add' }), '') + box1;
     var others = U.box({ title: 'Permission managers', counter: 2, body: '<div class="row"><p class="t-small muted">They aren’t admins, but their position lets them change permissions. Admins can’t reset two-step sign-in for them, so you do it here.</p></div>' +
       [['am', 'President'], ['mb', 'Treasurer']].map(function (x) { var id = x[0]; var b = U.btn('Reset two-step sign-in…', { size: isP(ctx) ? 'md' : 'sm', act: 'sa:ov:reset2:' + id }); return U.row({ lead: U.av(who(id), d ? 32 : 40), title: esc(U.name(who(id))), meta: 'Their role comes from being ' + x[1], extra: isP(ctx) ? '<div style="margin-top:8px">' + b + '</div>' : '', right: isP(ctx) ? '' : b }); }).join('') });
@@ -202,7 +202,7 @@
     if (o === 'amenu' || o === 'smenu') return '<div class="backdrop clear" data-act="close-overlay"></div>';
     if (o === 'add') {
       var body = U.field({ label: 'Member', hint: 'Only members can be admins.', input: '<div class="inp"><span class="v" style="gap:8px">' + U.av(who('jl'), 24) + '<span>Jordan Lee</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear', size: 'md' }) + '</div>' }) +
-        '<p class="t-small muted" style="margin-top:12px">Admins can change every permission in the chapter until you or another admin remove the role.</p><p style="margin-top:12px"><a href="#" data-act="sa:ov:invite">Invite someone who isn’t a member yet</a></p>';
+        '<p class="t-small muted" style="margin-top:12px">Admins can change every permission in the chapter until you or another admin remove the role.</p><p style="margin-top:12px"><a href="#" data-act="sa:ov:invite">Invite a new member</a></p>';
       return modal('Add an admin', body, U.btn('Add admin', { v: 'primary', size: bsz(ctx), act: 'sa:done:Jordan Lee is an admin.' }));
     }
     if (o === 'first' || o === 'invite') {
@@ -218,9 +218,9 @@
       // The chapter always keeps someone who can change permissions: the only admin's role can't be removed.
       if (o === 'aremove' && r.one) { var close = U.btn('Close', { v: 'primary', size: bsz(ctx), act: 'close-overlay', attrs: { 'data-autofocus': '' } }), lb = '<p>The chapter needs someone who can change permissions. Add another admin first.</p>';
         return isP(ctx) ? SCR.sheet(ctx, { title: n + ' is the only admin', body: lb, foot: close, stack: true }) : SCR.dialog(ctx, { title: n + ' is the only admin', body: lb, foot: close }); }
-      if (o === 'force') return confirmIt(ctx, { title: 'Make ' + n + ' choose a new password?', text: 'They’re signed out everywhere now and emailed a link to choose a new one. They can’t sign in until they do. Use this when someone else may know their password.', go: 'Force password reset', act: 'sa:done:' + n + ' was signed out and emailed a link.' });
+      if (o === 'force') return confirmIt(ctx, { title: 'Force a password reset for ' + n + '?', text: 'They’re signed out everywhere now and emailed a link to choose a new one. They can’t sign in until they do. Use this when someone else may know their password.', go: 'Force password reset', act: 'sa:done:' + n + ' was signed out and emailed a link.' });
       if (o === 'reset2') return confirmIt(ctx, { title: 'Reset ' + n + '’s two-step sign-in?', text: 'Their authenticator app and backup codes stop working. Until they set it up again, their password alone signs them in, unless Settings requires two-step sign-in for them. Do this only once you’re sure it’s them asking.', go: 'Reset two-step sign-in', act: 'sa:done:Two-step sign-in reset for ' + n + '.' });
-      return confirmIt(ctx, { title: 'Remove ' + n + '’s admin role?', text: 'They stay a member and keep what their positions let them do, but can no longer change permissions as an admin.', go: 'Remove admin role', act: 'sa:done:' + n + ' is no longer an admin.' });
+      return confirmIt(ctx, { title: 'Remove ' + n + '’s admin role?', text: 'They can no longer change permissions as an admin. They stay a member and keep their positions’ permissions.', go: 'Remove admin role', act: 'sa:done:' + n + ' is no longer an admin.' });
     }
     if (o === 'sadd') {
       var sb = U.field({ label: 'Email', inp: { value: r.err === 'bad' ? 'jamie.ross@' : r.err === 'dup' ? 'sam.okafor@example.org' : 'jamie.ross@example.org', type: 'email', live: true, aria: 'Email', state: r.err ? 'error' : '' }, err: r.err === 'bad' ? 'Enter an email address, like name@example.com.' : r.err === 'dup' ? 'That’s already a system admin.' : null }) +
@@ -356,7 +356,7 @@
   function cb(on, label, act, mixed) { return '<span class="cb' + (on ? ' on' : '') + (mixed ? ' mixed' : '') + '" role="checkbox" tabindex="0" aria-checked="' + (mixed ? 'mixed' : on ? 'true' : 'false') + '" aria-label="' + esc(label) + '" data-act="' + act + '">' + (mixed ? I('minus', 16) : on ? I('check', 16) : '') + '</span>'; }
   function switches(ctx, r) {
     var d = isD(ctx), c = counts(), list = shown(r), sel = Object.keys(r.sel).filter(function (k) { return r.sel[k]; });
-    var h = head(ctx, 'Feature switches', 'Turn a feature off when it’s broken, or try it with a few people before everyone gets it. Nothing changes for members until you save.');
+    var h = head(ctx, 'Feature switches', 'Turn features on for some people or everyone. Changes apply when you save.');
     if (r.loadFailed) { var pf = { body: h + U.flash('danger', 'The app couldn’t load the feature switches. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx), act: 'toast:Loading…' }) + '</div>' }), width: 'full' }; wrap(ctx, pf, 'sam:switches'); return pf; }
     if (r.loading) {
       // The toolbar (disabled), two areas of skeleton rows, and the totals as skeleton bars.
@@ -394,7 +394,7 @@
   // Nothing chosen yet: the column says what the three choices mean, the one thing a new system admin has to know here.
   function chooseBox() {
     return [U.box({ title: 'Choose a feature', body: '<div class="row"><p class="t-small muted">Pick one from the list to change who has it and see its history. Tick several to change them together.</p></div>' +
-      U.row({ title: 'Off', meta: 'Nobody has it. Its pages say “Page not found”. Nothing in it is deleted.' }) + U.row({ title: 'Some people', meta: 'Only the people and groups you choose, to try it first.' }) + U.row({ title: 'Everyone', meta: 'Every member whose permissions allow it.' }) })];
+      U.row({ title: 'Off', meta: 'Its pages say “Page not found”. Nothing in it is deleted.' }) + U.row({ title: 'Some people', meta: 'Only the people and groups you choose, to try it first.' }) + U.row({ title: 'Everyone', meta: 'Every member whose permissions allow it.' }) })];
   }
   function featureBoxes(ctx, r, n) {
     if (!n) return chooseBox();
@@ -622,7 +622,7 @@
   function nameLogo(ctx, r) {
     var d = isD(ctx), logo = r.logo || (fresh() ? 'letter' : 'uploaded'), color = r.color || '#003087', name = r.appName != null ? r.appName : APP();
     var err = !name.trim() ? 'Enter the app’s name.' : name.length > 24 ? 'Keep the name to 24 characters or fewer, so it fits the menu.' : null;
-    var nameF = U.field({ label: 'App name', hint: 'What members call the app. It shows in the menu, on the sign-in page, in every email and in the browser tab.', input: U.input({ value: name, live: true, id: 'sam-name', aria: 'App name', state: err ? 'error' : r.nameDirty ? 'changed' : '' }), err: err });
+    var nameF = U.field({ label: 'App name', hint: 'Shown in the menu, sign-in page, emails and browser tab.', input: U.input({ value: name, live: true, id: 'sam-name', aria: 'App name', state: err ? 'error' : r.nameDirty ? 'changed' : '' }), err: err });
     var prev = logo === 'uploaded' ? '<span class="logo-prev ad-logo">' + window.M1.logo(48, { k: 0.86, r: 6 / 28, bg: esc(color) }) + '</span>' : '<span class="logo-prev">' + mark(48, { logo: 'letter', color: color }) + '</span>';
     var logoF = '<div class="field"><div class="f-label">Logo</div><div class="f-hint">A square PNG with a transparent background, at least 512 × 512 pixels. Without one, the app shows the first letter of its name on the color below.</div>' +
       '<div style="display:flex;gap:16px;align-items:center">' + prev + '<div><div class="btn-row">' + U.btn('Upload logo', { icon: 'upload', size: bsz(ctx), act: 'sa:logo:uploaded' }) + (logo === 'uploaded' ? U.btn('Remove logo', { v: 'danger-outline', size: bsz(ctx), act: 'sa:logo:letter' }) : '') + '</div><div class="t-small muted" style="margin-top:8px">' + (logo === 'uploaded' ? 'apo-logo.png · 1024 × 1024' : 'No logo: the letter ' + letter() + ' from the app’s name') + '</div></div></div></div>';
@@ -636,7 +636,7 @@
     var when = U.box({ title: 'Update timing', body: U.row({ lead: '<span class="set-ic">' + I('panel-left', 16) + '</span>', title: 'Menu, sign-in page and browser tab', meta: 'At once, the next time a page opens.' }) + U.row({ lead: '<span class="set-ic">' + I('mail', 16) + '</span>', title: 'Emails', meta: 'From the next email sent.' }) + U.row({ lead: '<span class="set-ic">' + I('smartphone', 16) + '</span>', title: 'Installed app’s icon', meta: 'When the phone next checks, usually within a day. Some phones only after the app is added again.' }) });
     var also = '<p class="t-small muted" style="margin-top:16px">Admins can change these too, in the chapter’s Settings › General. It’s the same name and logo.</p>';
     var s = saveBtns(ctx, 'Save changes', 'sa:savename', 'sam:settings');
-    var ov = r.overlay === 'leave' ? confirmIt(ctx, { title: 'Discard your changes?', text: 'Your changes to the name and logo will be lost.', go: 'Discard', act: 'sa:leave', cancel: 'Keep editing' }) : '';
+    var ov = r.overlay === 'leave' ? confirmIt(ctx, { title: 'Leave without saving?', text: 'Your changes won’t be saved.', go: 'Discard', act: 'sa:leave', cancel: 'Keep editing' }) : '';
     return wrap(ctx, frame(ctx, 'name', 'Name and logo', '<div class="form ad-form">' + nameF + logoF + colorF + preview + '</div>' + gap + when + also, { bar: s.bar, deskFoot: s.deskFoot, overlay: ov }), 'sam:settings');
   }
   // The current Alerts, Uploads, Two-step sign-in and Messages pages, in this Settings frame.

@@ -14,7 +14,7 @@ import { STEP } from "@/lib/paging";
 import { cn } from "@/lib/utils";
 import { Pagination, type PageSize } from "./members/pagination";
 
-// The rest of a long list the server reads a part of: "Show 50 more" under
+// The rest of a long list the server reads a part of: "Show more" under
 // rows, and pages under a table. Both keep the place in the address, so Back,
 // a refresh and a shared link show the same rows.
 
@@ -51,7 +51,10 @@ export function ShowMore({
   shown,
   total,
   rows,
+  things,
 }: Shown & {
+  /** What the rows are, for the button's full name. */
+  things: string;
   /** Finds what takes focus in each row, in order. */
   rows: string;
 }) {
@@ -76,26 +79,23 @@ export function ShowMore({
   const left = total - to;
   return (
     <div className="mt-4 flex flex-col items-center gap-2">
-      {left > 0 ? (
+      {left > 0 && (
         <>
           <p className={cn("text-fg-muted tabular-nums", TYPE.small)}>
             {to} of {total}
           </p>
           <Button
             busy={busy}
+            aria-label={`Show more ${things}, ${to} of ${total} shown`}
             onClick={() => {
               setAsked(to);
               moved.current = null;
               go({ show: Math.min(total, to + STEP) });
             }}
           >
-            {left > STEP ? `Show ${STEP} more` : `Show the last ${left}`}
+            Show more
           </Button>
         </>
-      ) : (
-        <p className={cn("text-fg-muted", TYPE.small)}>
-          That&apos;s all {total}.
-        </p>
       )}
       <p aria-live="polite" className="sr-only">
         {asked !== null && to > asked && `Showing ${to} of ${total}.`}

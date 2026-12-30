@@ -62,8 +62,8 @@ export function ConfirmEmail({ app }: { app: string }) {
         heading="Email changed"
         line={
           shown.googleDisconnected
-            ? `You sign in with ${shown.email} now, and Google sign-in is disconnected. To use Google again, connect an account that uses this address in Settings, under Account.`
-            : `You sign in with ${shown.email} now.`
+            ? `You now sign in with ${shown.email}. Google sign-in is disconnected. To use it again, connect an account with this address in Settings › Account.`
+            : `You now sign in with ${shown.email}.`
         }
       >
         <Link href="/" className={buttonClass("primary", "page", "mt-4")}>
@@ -96,8 +96,8 @@ export function ConfirmEmail({ app }: { app: string }) {
     >
       <noscript>
         <Flash variant="attention" className="mt-4">
-          Confirming your email needs JavaScript. Turn it on in your browser and
-          open the link again.
+          This page needs JavaScript. Turn it on in your browser and open the
+          link again.
         </Flash>
       </noscript>
       {shown.kind === "failed" && (

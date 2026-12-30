@@ -19,6 +19,11 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /settings/account/actions.connectGoogleSignIn | The member themself, while they have a password |
 | /settings/account/password/actions.setFirstPassword | The member themself, while they have none |
 | /settings/google-calendar/actions.connectGoogleCalendar | Everyone signed in |
+| /system/account/actions.changeEmail | System admin, after Confirm your identity |
+| /system/account/actions.changePassword | System admin, their own login |
+| /system/account/actions.finishAgain | System admin, their own login |
+| /system/account/actions.newCodes | System admin, their own login |
+| /system/account/actions.startAgain | System admin, their own login |
 | /system/admins/actions.dropAdmin | System admin |
 | /system/admins/actions.forceReset | System admin |
 | /system/admins/actions.inviteAdmin | System admin |
@@ -27,12 +32,12 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /system/error-check/actions.throwInAction | System admin |
 | /system/feature-switches/actions.save | System admin |
 | /system/files/actions.deleteFiles | System admin |
+| /system/files/actions.saveRowsPerPage | System admin |
+| /system/logs/actions.downloadLogs | System admin |
+| /system/logs/actions.markErrorFixed | System admin |
+| /system/new-email/[token]/actions.openNewEmailLink | Whoever has the link sent to a new address; no sign-in |
 | /system/services/actions.saveAccount | System admin |
 | /system/set-up/[token]/actions.setUp | Whoever has the link a system admin passed on; no sign-in |
-| /system/settings/account/actions.changePassword | System admin, their own login |
-| /system/settings/account/actions.finishAgain | System admin, their own login |
-| /system/settings/account/actions.newCodes | System admin, their own login |
-| /system/settings/account/actions.startAgain | System admin, their own login |
 | /system/settings/actions.saveAdvisor | System admin |
 | /system/settings/actions.saveAlert | System admin |
 | /system/settings/actions.saveMessages | System admin |
@@ -41,11 +46,11 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /system/settings/actions.saveUploads | System admin |
 | /system/settings/actions.startNameAndLogoUpload | System admin |
 | /system/settings/two-step/actions.saveTwoStep | System admin |
-| /system/system-admins/actions.add | System admin, after Confirm it's you |
+| /system/system-admins/actions.add | System admin, after Confirm your identity |
 | /system/system-admins/actions.confirm | System admin |
-| /system/system-admins/actions.newLink | System admin, after Confirm it's you |
-| /system/system-admins/actions.remove | System admin, after Confirm it's you |
-| /system/system-admins/actions.reset | System admin, after Confirm it's you |
+| /system/system-admins/actions.newLink | System admin, after Confirm your identity |
+| /system/system-admins/actions.remove | System admin, after Confirm your identity |
+| /system/system-admins/actions.reset | System admin, after Confirm your identity |
 | /system/your-name/actions.saveYourName | System admin |
 | /test/mocks/actions.addToOthers | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.answerAsGuest | Anyone on the dev site or a computer with mocks, and nobody in the live app |
@@ -85,6 +90,9 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | GET /events/[id]/calendar.ics | Whoever can see the event |
 | GET /events/[id]/files/[fileId] | Whoever can see the event |
 | GET /events/series/[id] | Whoever has Messages and can see one of its dates |
+| GET /groups/[id] | No sign-in |
+| GET /groups/[id]/positions/[positionId] | No sign-in |
+| GET /groups/assign | No sign-in |
 | GET /health | No sign-in |
 | GET /icons/[name] | No sign-in |
 | GET /notifications/open/[id] | The member it was sent to |
@@ -133,6 +141,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | announcements.postAnnouncement | Post announcements |
 | announcements.postScheduledAnnouncementNow | Post announcements, an executive-board one only for its poster, the executive board and admins |
 | announcements.updateAnnouncement | Post announcements, an executive-board one only for its poster, the executive board and admins |
+| audit-download.downloadAuditLog | See the audit log, See the audit log |
 | blog.addBlogCategory | Publish blog posts |
 | blog.addBlogComment | Whoever is signed in, on a published post |
 | blog.approveBlogPost | Publish blog posts |
@@ -271,11 +280,11 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | groups.deletePosition | Manage groups and positions |
 | groups.removeEndedHolding | Manage groups and positions |
 | groups.removeHolder | Manage groups and positions |
-| groups.removePositionAccount | Manage groups and positions |
+| groups.removePositionAccount | Manage groups and positions, admins only |
 | groups.removePositionOverride | Change permissions |
 | groups.renameGroup | Manage groups and positions |
 | groups.renamePosition | Manage groups and positions |
-| groups.setPositionAccount | Manage groups and positions |
+| groups.setPositionAccount | Manage groups and positions, admins only |
 | groups.setPositionHolders | Manage groups and positions |
 | groups.updateGroup | Manage groups and positions |
 | guest-answers.findEvent | Whoever can see the event |
@@ -359,6 +368,9 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | position-changes.enablePosition | Manage groups and positions |
 | position-changes.movePosition | Manage groups and positions |
 | position-changes.undoPositionChange | Manage groups and positions |
+| position-impacts.readDeleteGroupImpact | Manage groups and positions |
+| position-impacts.readDisableImpact | Manage groups and positions |
+| position-impacts.readMoveImpact | Manage groups and positions |
 | preferences.savePreference | Everyone signed in |
 | privacy.setRecordMyVisits | Everyone signed in |
 | profile-fields.addProfileField | Change chapter settings |

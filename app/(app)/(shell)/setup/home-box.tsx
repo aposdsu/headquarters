@@ -87,8 +87,8 @@ async function SetupOrTerms({ access }: { access: Access }) {
           </span>
         </span>
       </LinkRow>
-      <LinkRow href="/setup">
-        <span className="flex-1">See all steps</span>
+      <LinkRow href="/setup" label="See all steps">
+        <span className="flex-1">See all</span>
       </LinkRow>
     </Box>
   );
@@ -157,11 +157,21 @@ function AlertRow({ href, title, detail }: ReadyRow) {
   );
 }
 
-function LinkRow({ href, children }: { href: string; children: ReactNode }) {
+function LinkRow({
+  href,
+  label,
+  children,
+}: {
+  href: string;
+  /** Its name, where what it shows says less. */
+  label?: string;
+  children: ReactNode;
+}) {
   return (
     <li className="border-t border-border-muted first:border-0">
       <Link
         href={href}
+        aria-label={label}
         prefetch={false}
         className="flex min-h-11 items-center gap-3 py-3 pr-3 pl-4 focus-inside hover:bg-control-hover"
       >

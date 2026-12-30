@@ -60,6 +60,10 @@ const COLUMNS: Record<string, string> = {
   "user.email": "Goes with the account's row.",
   "system_admins.email":
     "A system admin's own sign-in, apart from members': deleting a member's account leaves it, even with the same email.",
+  "system_admins.pending_email":
+    "A system admin's own pending new sign-in address, apart from members'. It goes with the system admin when they're removed.",
+  "system_admin_preferences.value":
+    "A system admin's own table setting (rows per page), with no member's data. Kept, and it goes with the system admin when they're removed.",
   "system_admin_sessions.ip_address":
     "A system admin's own session, apart from members'. It goes when they're removed.",
   "user.password_reset_forced_at": "Goes with the account's row.",
@@ -119,6 +123,7 @@ const COLUMNS: Record<string, string> = {
   "member_preferences.value": "Goes with the row.",
   "officer_table_views.member_id": CLEARED,
   "officer_table_views.columns": nobody,
+  "officer_table_views.widths": nobody,
   "saved_filters.member_id":
     "Only a filter a group email was sent to stays, so the email still says who it went to. The rest go.",
   "saved_filters.filter": "Other officers' own filters: no member is picked.",

@@ -17,6 +17,7 @@ import {
   shot,
 } from "./shell-helpers";
 import { THIS_TERM, main, makeMember, tag } from "./roster-helpers";
+import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 
 // Roles and grants, screens: the Permissions page's Roles and Grants tabs, a
 // role's page and Grant a role. Whether a grant really gives and removes
@@ -415,7 +416,7 @@ test("Confirm Permissions is in the Admin group of the menu for an admin, and a 
     const text = (await page.locator("body").innerText()).toLowerCase();
     const refused =
       [403, 404].includes(res?.status() ?? 0) ||
-      /not found|don.t have permission|no permission/.test(text);
+      REFUSED_OR_NOT_FOUND.test(text);
     expect(refused, `${path} refuses this member`).toBe(true);
     await expect(
       page.getByRole("button", { name: /New role|Grant a role/ }),

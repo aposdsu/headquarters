@@ -18,6 +18,7 @@ import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { StatusLabel } from "@/components/ui/status-label";
+import type { ClosedOutcome } from "@/server/closing";
 import { TYPE } from "@/components/ui/type";
 import { TypedCodeForm } from "@/components/typed-code-form";
 import { ordinal } from "@/lib/leaderboard";
@@ -54,7 +55,13 @@ export type SignUpState =
    * Closed, or closed and waiting for a second approval, with a small line:
    * who closed it, or what waiting means for a member on the list.
    */
-  | { window: "closed"; waiting: boolean; under: string | null };
+  | {
+      window: "closed";
+      waiting: boolean;
+      under: string | null;
+      /** What closing decided for a member who was on the list. */
+      outcome: ClosedOutcome | null;
+    };
 
 /**
  * The waiting list, while it's open: where the member stands on it, and
@@ -281,6 +288,22 @@ export function SignUpActions({
         </Link>
       );
     }
+  } else if (state.window === "closed" && state.outcome) {
+    const { label, line } = state.outcome;
+    status = (
+      <div className="flex min-w-0 flex-1 flex-col items-start gap-1 md:flex-row md:items-center md:gap-2 lg:flex-col lg:items-start lg:gap-1">
+        <StatusLabel
+          variant={label === null || label === "Attended" ? "done" : "default"}
+        >
+          {label ?? "Closed"}
+        </StatusLabel>
+        {line && (
+          <span className={cn("min-w-0 text-fg-muted", TYPE.small)}>
+            {line}
+          </span>
+        )}
+      </div>
+    );
   } else if (state.window === "closed") {
     status = (
       <div className="flex min-w-0 flex-1 items-center gap-2 lg:flex-col lg:items-start lg:gap-1">
@@ -653,7 +676,7 @@ function CheckInWays({
 }) {
   const { scan, typed, photo } = ways;
   if (!scan && !typed && !photo) {
-    return <p>The organiser checks people in by hand at this event.</p>;
+    return <p>The organiser checks people in.</p>;
   }
   return (
     <div className="flex flex-col gap-4 [&>*:not(:first-child)]:border-t [&>*:not(:first-child)]:border-border-default [&>*:not(:first-child)]:pt-4">
@@ -807,7 +830,7 @@ function NoteDialog({
             )}
           </Field>
           <RadioGroup
-            label="Who sees it"
+            label="Visibility"
             value={forEveryone ? "everyone" : "organisers"}
             onChange={(v) => setForEveryone(v === "everyone")}
             options={[

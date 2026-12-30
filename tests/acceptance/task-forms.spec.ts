@@ -39,8 +39,9 @@ import {
   storedInBrowser,
 } from "./sign-out-helpers";
 import { expectUnderlined } from "./link-underline-helpers";
+import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 
-// Forms on tasks, screens: "A form" in the task form's "How it's done", the form
+// Forms on tasks, screens: "A form" in the task form's "Completion method", the form
 // editor (/tasks/{id}/form), the member's form (/tasks/{id}/answer) and the task
 // page after sending. The rules (what is refused, one submission per member,
 // when editing stops) are in task-forms.test.ts; with every switch off, the pages
@@ -54,7 +55,7 @@ import { expectUnderlined } from "./link-underline-helpers";
 // can't be moved in the browser.
 //
 // What the tests expect on screen (the words come from the design):
-// - the task form's "How it's done" select has the option "A form"; with it chosen
+// - the task form's "Completion method" select has the option "A form"; with it chosen
 //   the green button reads "Next: build the form" and opens /tasks/{id}/form,
 //   whose page title is "Form for <task title>";
 // - the editor has a green "Save form", default buttons "Add question" and "Add
@@ -179,14 +180,12 @@ test("Confirm an officer creates a task done by a form, builds questions of ever
   await pick(page, picker, a.type.name, new RegExp(a.type.name));
   await expect(MAIN(page).getByText(/Covers 1 members?/)).toBeVisible();
 
-  await page.getByLabel("How it's done").selectOption({ label: "A form" });
+  await page.getByLabel("Completion method").selectOption({ label: "A form" });
   await expect(
-    MAIN(page).getByText(
-      "Members fill in a form you build next, and someone approves it.",
-    ),
+    MAIN(page).getByText("Members fill in a form, and an approver checks it."),
   ).toBeVisible();
   // The person who approves starts on the person making the task.
-  await expect(MAIN(page).getByText("Who approves")).toBeVisible();
+  await expect(MAIN(page).getByText("Approver", { exact: true })).toBeVisible();
   await expect(
     MAIN(page).getByText(new RegExp(officer.lastName)).first(),
   ).toBeVisible();
@@ -573,7 +572,7 @@ test("Confirm a member without Create tasks can't open the form editor", async (
   const text = (await page.locator("body").innerText()).toLowerCase();
   const refused =
     [403, 404].includes(response?.status() ?? 0) ||
-    /not found|don.t have permission|no permission/.test(text);
+    REFUSED_OR_NOT_FOUND.test(text);
   expect(refused, "the form editor refuses this member").toBe(true);
   await expect(page.getByRole("button", { name: "Save form" })).toHaveCount(0);
 });
@@ -600,7 +599,7 @@ test("Confirm a member the task isn't for can't open its form to fill in", async
   const text = (await page.locator("body").innerText()).toLowerCase();
   const refused =
     [403, 404].includes(response?.status() ?? 0) ||
-    /not found|don.t have permission|no permission/.test(text);
+    REFUSED_OR_NOT_FOUND.test(text);
   expect(refused, "the form refuses a member it isn't for").toBe(true);
   await expect(page.getByRole("button", { name: "Send answers" })).toHaveCount(
     0,
@@ -1189,7 +1188,7 @@ test("Confirm a member whose task closed while they were typing gets what they t
   const main = MAIN(page);
   const expectKept = async () => {
     await expect(
-      main.getByRole("heading", { name: "What you typed" }),
+      main.getByRole("heading", { name: "Unsent answers" }),
     ).toBeVisible();
     for (const text of typed) {
       // The form just left stays in the page, hidden.
@@ -1306,7 +1305,7 @@ async function expectClosedWithTyped(page: Page, typed: string) {
     page.getByText("This task closed before your answers were sent."),
   ).toBeVisible();
   await expect(
-    main.getByRole("heading", { name: "What you typed" }),
+    main.getByRole("heading", { name: "Unsent answers" }),
   ).toBeVisible();
   // The form just left stays in the page, hidden.
   await expect(

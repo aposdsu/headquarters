@@ -19,7 +19,7 @@
   var nm = function (id) { return U.name(who(id)); };
   function failFlash(ctx) { return U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx) }) + '</div>' }); }
   function addBtnHead(text, act) { return U.btn(text, { size: 'sm', icon: 'plus', act: act }); }
-  // Tablet and desktop: the small default button in the box header (Layout › Tablets); phones: full width under the box.
+  // Tablet and desktop: the small default button on the group heading's line; phones: full width under the box.
   function addBtnBelow(ctx, text, act) { return !isP(ctx) ? '' : '<div style="margin-top:12px">' + U.btn(text, { size: 'lg', icon: 'plus', full: true, act: act }) + '</div>'; }
 
   /* ---------- One settings frame for Chapter settings and the system admin's Settings (the Member settings layout) ---------- */
@@ -33,7 +33,7 @@
   window.CH_GROUPS = CH.groups; // members.js, remaining.js and requirements.js draw their Chapter settings sub-navigation from this
   // A group shows only to people with its permission: o.only / st.only (group labels, e.g. ['Terms']) keeps just those.
   function visible(cfg, only) { return only ? cfg.groups.filter(function (g) { return only.indexOf(g[1]) >= 0; }) : cfg.groups; }
-  // o: { back, bar, deskFoot, overlay, toast, flash, lead, only }
+  // o: { back, bar, deskFoot, overlay, toast, flash, lead, only, act (a button on the heading's line, tablet and desktop) }
   function frame(ctx, cfg, key, title, body, o) {
     o = o || {};
     var fl = o.flash ? o.flash + '<div class="set-gap"></div>' : '';
@@ -43,7 +43,7 @@
       var sub = cfg.sys ? '<nav class="set-sub" aria-label="' + esc(cfg.title) + '">' + visible(cfg, o.only).map(function (g) {
         return '<a href="#" class="nav-item' + (g[0] === key ? ' cur' : '') + '" data-go="' + g[3] + '"' + (g[0] === key ? ' aria-current="page"' : '') + '>' + I(g[2], 16) + '<span>' + g[1] + '</span></a>';
       }).join('') + '</nav>' : SCR.setSub(ctx, key, visible(cfg, o.only), o.warn);
-      return { sys: !!cfg.sys, nav: cfg.nav, body: '<h1 class="t-page set-h1">' + esc(cfg.title) + '</h1><div class="set-cols">' + sub + '<div class="set-main"><h2 class="t-section set-h2">' + esc(title) + '</h2>' + lead + fl + body + (isD(ctx) ? o.deskFoot || '' : '') + '</div></div>', actionBar: isD(ctx) ? null : o.bar, overlay: o.overlay, toast: o.toast };
+      return { sys: !!cfg.sys, nav: cfg.nav, body: '<h1 class="t-page set-h1">' + esc(cfg.title) + '</h1><div class="set-cols">' + sub + '<div class="set-main">' + SCR.setHead(title, o.act) + lead + fl + body + (isD(ctx) ? o.deskFoot || '' : '') + '</div></div>', actionBar: isD(ctx) ? null : o.bar, overlay: o.overlay, toast: o.toast };
     }
     return { sys: !!cfg.sys, nav: cfg.nav, back: o.back || cfg.title, width: 'form', body: '<h1 class="t-page set-h1">' + esc(title) + '</h1>' + lead + fl + body, actionBar: o.bar, overlay: o.overlay, toast: o.toast };
   }
@@ -94,10 +94,10 @@
     var logo = st.logo || 'placeholder', d = isD(ctx);
     var nameV = st.nameErr === 'long' ? 'Alpha Phi Omega San Diego App' : st.nameErr === 'empty' ? '' : 'APO App';
     var nameErr = st.nameErr === 'long' ? 'Keep the name to 24 characters or fewer, so it fits the menu.' : st.nameErr === 'empty' ? 'Enter the app’s name.' : null;
-    var name = U.field({ label: 'App name', hint: 'What members call the app. It shows in the menu, on the sign-in page, in every email and in the browser tab. The system admin can change it too.', inp: { value: nameV, state: nameErr ? 'error' : '' }, err: nameErr });
+    var name = U.field({ label: 'App name', hint: 'Shown in the menu, sign-in page, emails and browser tab.', inp: { value: nameV, state: nameErr ? 'error' : '' }, err: nameErr });
     // Address for replies. st.reply: 'empty' | 'bad'
     var rep = st.reply === 'bad' ? 'officers@aposdsu' : st.reply === 'empty' ? '' : 'officers@aposdsu.org';
-    var reply = U.field({ label: 'Address for replies', opt: true, hint: 'When someone replies to an email from HQ, it goes here. Use one that several officers read, like a Google Group, so it doesn’t change with each term.', inp: { value: rep, ph: 'officers@yourchapter.org', state: st.reply === 'bad' ? 'error' : '' }, err: st.reply === 'bad' ? 'Enter an email address, like name@example.com.' : null }) +
+    var reply = U.field({ label: 'Address for replies', opt: true, hint: 'Replies to the app’s emails go here. Use an address several officers read, like a Google Group.', inp: { value: rep, ph: 'officers@yourchapter.org', state: st.reply === 'bad' ? 'error' : '' }, err: st.reply === 'bad' ? 'Enter an email address, like name@example.com.' : null }) +
       (st.reply === 'empty' ? '<div class="warn-line" style="margin:8px 0 0">' + I('circle-alert', 16) + '<span>Replies go to the account HQ sends from, where nobody may read them.</span></div>' : '');
     // st.givers: a time zone where today is another day, which would change who can change permissions
     var refused = !st.givers ? '' : U.flash('danger', 'Only someone who can change permissions can choose Hawaii time now, because it’s a different day there and that changes who else can.', 'Ask an admin to do it.') + '<div style="height:16px"></div>';
@@ -112,7 +112,7 @@
     var logoF = '<div class="field"><div class="f-label">Logo</div><div class="f-hint">A PNG with a transparent background, at least 512 × 512 pixels.</div>' + logoCtl + '</div>';
     var color = '<div class="field"><div class="f-label">Chapter color</div><div class="f-hint">Used only for the logo mark, the app icon and the installed app’s opening screen.</div><div style="display:flex;gap:8px;align-items:center"><label class="swatch ad-swatch" style="background:' + esc(st.color || '#003087') + '"><input type="color" class="sr-only" value="' + esc(st.color || '#003087') + '" aria-label="Choose a color" data-chcolor></label>' + U.input({ value: st.badColor ? '#00308' : st.color || '#003087', state: st.badColor ? 'error' : '', style: 'width:136px' }) + '</div>' +
       (st.badColor ? '<div class="f-err">' + I('circle-alert', 16) + '<span>Enter a color like #003087.</span></div>' : '') +
-      '<div class="strip" style="margin-top:12px">' + (logo === 'uploaded' || logo === 'notsquare' ? window.M1.logo(28, { k: 0.86, r: 6 / 28, bg: esc(st.color || '#003087') }) : st.color ? U.mark(28).replace('class="mark"', 'class="mark" style="background:' + esc(st.color) + '"') : U.mark(28)) + '<span class="appname">APO App</span><span class="t-small muted" style="margin-left:auto">Preview</span></div><div class="t-small muted" style="margin-top:8px">The app puts white or dark letters on the color, whichever is easier to read.</div></div>';
+      '<div class="strip" style="margin-top:12px">' + (logo === 'uploaded' || logo === 'notsquare' ? window.M1.logo(28, { k: 0.86, r: 6 / 28, bg: esc(st.color || '#003087') }) : st.color ? U.mark(28).replace('class="mark"', 'class="mark" style="background:' + esc(st.color) + '"') : U.mark(28)) + '<span class="appname">APO App</span><span class="t-small muted" style="margin-left:auto">Preview</span></div></div>';
     var domV = st.domErr ? '@aposdsu' : st.overlay === 'domchange' ? 'newchapter.org' : st.overlay === 'domclear' ? '' : 'aposdsu.org';
     var domain = U.field({ label: 'Google Workspace domain', hint: 'The part after the @ in the chapter’s Google accounts. Position accounts must be on it.', inp: { value: domV, ph: 'yourchapter.org', state: st.domErr ? 'error' : '' }, err: st.domErr ? 'Enter a domain like yourchapter.org, without the @.' : null });
     var b = saveBtns(ctx, 'Save changes', 'Saving…', st.saving || logo === 'uploading', 'chapter');
@@ -121,7 +121,7 @@
       : st.overlay === 'tz' ? confirmIt(ctx, { title: 'Change the time zone to Mountain time?', text: '38 upcoming events keep the moment they start, so a 7:00 PM event will show as 8:00 PM. Scheduled announcements and blog posts also go out at the same moment, so check their times. Reminders and due dates follow the new time instead.', go: 'Change time zone', green: true, act: 'toast:Saved.' })
       : st.overlay === 'domchange' ? confirmIt(ctx, { title: 'Change the Google Workspace domain?', text: '3 position accounts are on @aposdsu.org. They keep working, but new position accounts must be on @newchapter.org.', go: 'Change domain', green: true, act: 'toast:Saved.' })
       : st.overlay === 'domclear' ? confirmIt(ctx, { title: 'Clear the Google Workspace domain?', text: '3 position accounts are on @aposdsu.org. They keep working, but nobody can set a position account until a domain is set.', go: 'Clear domain', green: true, act: 'toast:Saved.' }) : '';
-    return frame(ctx, CH, 'general', 'General', refused + '<div class="form ad-form">' + name + reply + tz + logoF + color + domain + '</div>', { bar: b.bar, deskFoot: b.deskFoot, overlay: overlay, toast: st.toast === 'reply' ? U.toast('Saved. Replies go to officers@aposdsu.org.') : st.toast, warn: st.gbroken ? { google: ['danger', 'Sending account disconnected'] } : st.noTreasurer ? { positions: ['attention', 'No Treasurer chosen'] } : st.calCant ? { calendars: ['attention', 'Gamma Omicron can’t be read'] } : null });
+    return frame(ctx, CH, 'general', 'General', refused + '<div class="form ad-form">' + name + reply + tz + logoF + color + domain + '</div>', { bar: b.bar, deskFoot: b.deskFoot, overlay: overlay, toast: st.toast === 'reply' ? U.toast('Saved. Replies go to officers@aposdsu.org.') : st.toast, warn: st.gbroken ? { google: ['danger', 'Sending account disconnected'] } : st.noTreasurer ? { positions: ['attention', 'Treasurer not set'] } : st.calCant ? { calendars: ['attention', 'Gamma Omicron can’t be read'] } : null });
   };
 
   // A "…" menu anchored to its button, so it sits 4px under it wherever the row is. items: [text, act, danger] or '-'.
@@ -183,7 +183,7 @@
     if (st.lorder) { var lo = String(st.lorder).split('|'); LINKS.sort(function (a, b) { return (lo.indexOf(a[0]) + 1 || 99) - (lo.indexOf(b[0]) + 1 || 99); }); }
     var lnames = LINKS.map(function (l) { return l[0]; }), lmove = function (i, step) { var c = lnames.slice(); c.splice(i + step, 0, c.splice(i, 1)[0]); return c.join('|'); };
     var linkWho = st.link || 'Discord';
-    var linkRows = st.empty ? U.emptyRow('No links yet. Links show in every member’s menu, under Links.') : LINKS.map(function (l, i) {
+    var linkRows = st.empty ? U.emptyRow('No links. Links show in every member’s menu.') : LINKS.map(function (l, i) {
       var lopen = st.overlay === 'menu' && l[0] === linkWho;
       var items = [['Edit', 'rs:ch-menu:overlay:edit']].concat(i > 0 ? [['Move up', 'rsm:ch-menu:overlay=|lorder=' + lmove(i, -1) + '|toast=Moved.']] : []).concat(i < LINKS.length - 1 ? [['Move down', 'rsm:ch-menu:overlay=|lorder=' + lmove(i, 1) + '|toast=Moved.']] : []).concat(['-', ['Remove…', 'rs:ch-menu:overlay:remove', true]]);
       var more = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + l[0], size: d ? 'md' : 'lg', act: lopen ? 'rs:ch-menu:overlay:' : 'rsm:ch-menu:overlay=menu|link=' + l[0] });
@@ -202,7 +202,7 @@
     }
     if (st.overlay === 'remove') overlay = confirmIt(ctx, { title: 'Remove ' + esc(linkWho) + ' from the menu?', text: 'Members stop seeing it in their menu.', go: 'Remove link', act: 'rsm:ch-menu:overlay=|removed=' + gone.concat([linkWho]).filter(Boolean).join('|') + '|toast=Removed.' });
     var body = pagesBox + chapterBox + officerBox + linksBox + addBtnBelow(ctx, 'Add link', 'rs:ch-menu:overlay:add');
-    return frame(ctx, CH, 'menu', 'Menu', body, { lead: 'Pages move and hide within their group. Home is always first; on phones this group is the tabs at the bottom, and every page is in the menu.', overlay: overlay, toast: st.toast });
+    return frame(ctx, CH, 'menu', 'Menu', body, { lead: 'Reorder or hide pages within a group. On phones, Home and the next three are the bottom tabs.', overlay: overlay, toast: st.toast });
   };
   S.chLinks = function (ctx, st) { return S.chMenu(ctx, st); };
 
@@ -250,9 +250,9 @@
     }
     var list = st.empty
       ? U.box({ body: U.empty({ icon: 'users', title: 'No account types yet', text: 'Add the kinds of member your chapter has, like Potential New Member, Active and Alumni.', btn: U.btn('New account type', { size: bsz(ctx), icon: 'plus', act: add }) }) })
-      : U.box({ head: '<h2 class="t-section">Account types</h2>' + U.counter(all.length), aside: !isP(ctx) ? addBtnHead('New account type', add) : '', body: listBody, cls: st.menu ? 'ad-open' : '' }) + addBtnBelow(ctx, 'New account type', add);
+      : U.box({ label: 'Account types', body: listBody, cls: st.menu ? 'ad-open' : '' }) + addBtnBelow(ctx, 'New account type', add);
     var overlay = st.overlay === 'delete' ? typeDelete(ctx, st.del) : '';
-    return frame(ctx, CH, 'types', 'Account types', list, { lead: 'The order here is the order of the tabs in Members.', overlay: overlay, toast: st.toast, only: st.only });
+    return frame(ctx, CH, 'types', 'Account types', list, { lead: 'The order here is the order of the tabs in Members.', overlay: overlay, toast: st.toast, only: st.only, act: st.empty ? '' : addBtnHead('New account type', add) });
   };
   // An account type. st.mode: new | edit ; st.id: active (to start) | pledge | associate | alumni | honorary ; st.err: loop | name ; st.overlay: refuse | builds | delete
   var TYPE = { active: ['Active', 'Actives', 'Potential New Member'], pledge: ['Potential New Member', 'PNMs', 'Nothing'], associate: ['Associate', 'Associates', 'Potential New Member'], half: ['Half active', 'Half actives', 'Active'], alumni: ['Alumni', 'Alumni', 'Nothing'], honorary: ['Honorary', 'Honorary members', 'Nothing'] };
@@ -271,7 +271,7 @@
     var builds = e === 'loop' ? 'Active' : st.builds ? st.builds : isNew ? 'Nothing' : ty[2];
     var form = U.field({ label: 'Name', inp: { value: isNew ? (e === 'name' ? 'Active' : '') : ty[0], state: e === 'name' ? 'error' : isNew ? 'focus' : '' }, err: e === 'name' ? 'There’s already an account type called Active.' : null }) +
       U.field({ label: 'Name for more than one', hint: 'For the tabs in Members.', inp: { value: isNew ? (e === 'name' ? 'Actives' : '') : ty[1] } }) +
-      U.field({ label: 'Builds on', hint: 'Gets everything the type it builds on has. You can change an amount for this type, but nothing can be taken away.', inp: { value: builds, select: true, state: e === 'loop' ? 'error' : '' }, err: e === 'loop' ? 'Active builds on Potential New Member already, so Potential New Member can’t build on Active. Choose another type.' : null }) +
+      U.field({ label: 'Builds on', hint: 'Includes everything from the type it builds on. Amounts can be changed, but nothing can be removed.', inp: { value: builds, select: true, state: e === 'loop' ? 'error' : '' }, err: e === 'loop' ? 'Active builds on Potential New Member already, so Potential New Member can’t build on Active. Choose another type.' : null }) +
       (e ? '' : chainLine(builds));
     var b = saveBtns(ctx, isNew ? 'Create account type' : 'Save changes', isNew ? 'Creating…' : 'Saving…', false, 'ch-types', isNew ? 'rsm:ch-types:added=true|toast=Account type created.' : 'rsm:ch-types:toast=Saved.');
     var del = isNew ? '' : '<div class="ad-del">' + U.btn('Delete account type…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:ch-type:overlay:' + DEL_OF[id] }) + '</div>';
@@ -318,11 +318,11 @@
     var lead = done ? { reviewed: 'HQ started it on Mon, Aug 23 at 11:45 PM, with the choices Priya Raman saved on Mar 15.', unreviewed: 'HQ started it on Mon, Aug 23 at 11:45 PM.', current: 'It started when Priya Raman made it the current term, on Fri, May 21 at 10:02 AM.', late: 'It started when Priya Raman created it, on Wed, Aug 25 at 9:30 AM.', dates: 'It started when Priya Raman changed its dates, on Fri, Aug 20 at 9:30 AM.' }[done]
       : st.err === 'started' ? '' : st.moved ? 'HQ carries the rest over from Spring 2027 just before Fall 2027 starts on Tue, Aug 24. Nothing else changes until then.' : 'HQ carries these over from Spring 2027 just before Fall 2027 starts on Tue, Aug 24. Nothing changes until then.' + (st.reviewed ? ' Priya Raman reviewed this on Mar 15 at 4:12 PM.' : '');
     if (st.again) lead = lead.replace('Spring 2027', 'Summer 2027') + ' Priya Raman reviewed this on Mar 15 at 4:12 PM.';
-    var title = st.wait ? 'What carries over to Spring 2028' : done ? 'What carried over to Fall 2027' : 'What carries over to Fall 2027';
+    var title = st.wait ? 'Carry-over to Spring 2028' : done ? 'Carry-over to Fall 2027' : 'Carry-over to Fall 2027';
     // st.before: the term was already under way when the feature was switched on, so nothing carried over
-    if (st.before) return frame(ctx, CH, 'terms', st.before === 'hand' ? 'What carries over to Fall 2027' : 'What carried over to Spring 2027', U.box({ title: 'Set it up', body: (st.before === 'hand' ? [['briefcase', 'Assign positions', '2 of 24 filled', 'rsm:groups-assign:term=next'], ['key-round', 'Give roles', 'None for Fall 2027', 'rsm:permissions:tab=grants|term=Fall 2027'], ['clipboard-list', 'Set requirements', 'None for Fall 2027', 'go:requirements'], ['users', 'Set statuses', '614 members have none', 'go:roster'], ['wallet', 'Set dues', 'Not set for Fall 2027', 'go:money-dues-form'], ['banknote', 'Set budgets', 'None for Fall 2027', 'go:money']]
+    if (st.before) return frame(ctx, CH, 'terms', st.before === 'hand' ? 'Carry-over to Fall 2027' : 'Carry-over to Spring 2027', U.box({ title: 'Set it up', body: (st.before === 'hand' ? [['briefcase', 'Assign positions', '2 of 24 filled', 'rsm:groups-assign:term=next'], ['key-round', 'Give roles', 'None for Fall 2027', 'rsm:permissions:tab=grants|term=Fall 2027'], ['clipboard-list', 'Set requirements', 'None for Fall 2027', 'go:requirements'], ['users', 'Set statuses', '614 members have none', 'go:roster'], ['wallet', 'Set dues', 'Not set for Fall 2027', 'go:money-dues-form'], ['banknote', 'Set budgets', 'None for Fall 2027', 'go:money']]
       : [['briefcase', 'Assign positions', '21 of 24 filled', 'rsm:groups-assign:term='], ['check', 'Give roles', 'Done', 'rsm:permissions:tab=grants'], ['check', 'Set requirements', 'Done', 'go:requirements'], ['users', 'Set statuses', '12 members have none', 'go:roster'], ['check', 'Set dues', 'Done', 'go:money-dues-form'], ['banknote', 'Set budgets', 'None for Spring 2027', 'go:money']]).map(function (r) { return U.row({ lead: ic(r[0]), title: r[1], meta: r[2], link: true, act: r[3] }); }).join('') }), { back: 'Terms', lead: st.none ? { first: 'Nothing carries over to Fall 2027, because no term before it has anything set up yet. Set up what’s missing here, before it starts on Tue, Aug 24.', deleted: 'Nothing carries over to Fall 2027, because the term before it was deleted. Set up what’s missing here, before it starts on Tue, Aug 24.' }[st.none] : st.before === 'hand' ? 'Nothing carries over to Fall 2027. That was chosen when HQ began doing this. Set up what’s missing here, before it starts on Tue, Aug 24.' : 'Nothing carried over to Spring 2027, because it was already under way when HQ began doing this. Set up what’s missing here.' });
-    if (st.wait) return frame(ctx, CH, 'terms', title, U.box({ body: U.empty({ icon: 'calendar-range', title: 'Fall 2027 starts first', text: 'What carries over to Spring 2028 shows here once Fall 2027 has started, on Aug 24.' }) }), { back: 'Terms' });
+    if (st.wait) return frame(ctx, CH, 'terms', title, U.box({ body: U.empty({ icon: 'calendar-range', title: 'Fall 2027 starts first', text: 'Carry-over to Spring 2028 shows here once Fall 2027 has started, on Aug 24.' }) }), { back: 'Terms' });
     var gap = '<div style="height:24px"></div>', smallBtn = function (t, act) { return { extra: '<div style="margin-top:8px">' + U.btn(t, { size: sm, act: act }) + '</div>' }; };
     if (st.loading) return frame(ctx, CH, 'terms', title, ['Positions', 'Roles given', 'Requirements', 'Statuses'].map(function (t) { return U.box({ title: t, body: U.skelRows(3) }); }).join(gap), { back: 'Terms', lead: lead });
     var allow = { positions: 'manage groups and positions', roles: 'change permissions', requirements: 'set requirements' };
@@ -338,7 +338,7 @@
     var pad = function (h) { return '<div class="ts-pad">' + h + '</div>'; };
     var pos = U.box({ title: 'Positions', aside: '<span class="tnum">' + nOn + ' of ' + n.length + (done ? ' carried on' : ' carry on') + '</span>', body: intro('positions', 'Untick anyone who’s leaving. To put someone new in, name them in <a href="#" data-act="rsm:groups-assign:term=next">Groups and positions</a>, and they replace whoever is here.') +
       (noExec ? pad(U.flash('attention', 'Nobody on the executive board carries on, so Fall 2027 starts with no officers.')) : '') + posRows + cut(n, posRow) + '<p class="ts-end t-small muted">Nobody ' + (done ? 'held' : 'holds') + ' Mentorship Lead, Sponsorship Lead or Publicity, so they ' + (done ? 'started' : 'start') + ' empty.</p>' });
-    var roles = U.box({ title: 'Roles given', body: intro('roles', 'What each position, group and person can do beyond every member. They’re added to any role already given for Fall 2027, so untick one that shouldn’t carry over.') + TS_ROLES.filter(function (r) { return kept(r[0]); }).map(roleRow).join('') + cut(TS_ROLES, roleRow) });
+    var roles = U.box({ title: 'Roles given', body: intro('roles', 'Untick roles that shouldn’t carry over. The rest are added to any already given for Fall 2027.') + TS_ROLES.filter(function (r) { return kept(r[0]); }).map(roleRow).join('') + cut(TS_ROLES, roleRow) });
     var reqs = U.box({ title: 'Requirements', body: intro('requirements', 'Their required amounts come with them. Adjustments for one member don’t.') + TS_REQS.filter(function (r) { return kept(r[0]); }).map(reqRow).join('') + cut(TS_REQS, reqRow) });
     var counts = { active: 51, alumni: st.nostatus ? 530 : 532 };
     var stat = U.box({ title: 'Statuses', aside: '<span class="tnum">615 members</span>', body: (done ? '' : note('Everyone keeps the status they have when ' + (st.again ? 'Summer' : 'Spring') + ' 2027 ends.')) +
@@ -347,7 +347,7 @@
     var todo = done ? U.box({ title: 'Left to do', body: [['users', 'Assign positions', '5 not assigned', 'groups-assign'], ['wallet', 'Set dues', 'Not set for Fall 2027', 'money-dues-form'], ['banknote', 'Set budgets', 'None for Fall 2027', 'money']].map(function (r) { return U.row({ lead: ic(r[0]), title: r[1], meta: r[2], link: true, go: r[3] }); }).join('') }) + gap : '';
     // st.err 'source': it carries over from another term than the page listed ; st.again: loaded after that, and reviewed before it
     var flash = st.err === 'gone' ? U.flash('danger', 'This changed after you opened it. The term before Fall 2027 was deleted, so nothing carries over. Your choices weren’t saved.', null, smallBtn('Load the latest', 'rsm:ch-start:err=|before=hand|none=deleted')) : st.err === 'source' ? U.flash('danger', 'This changed after you opened it. Fall 2027 carries over from Summer 2027 now. Your choices weren’t saved.', null, smallBtn('Load the latest', 'rsm:ch-start:err=|again=true')) :
-      st.again ? U.flash('attention', 'This was reviewed with what Spring 2027 had. Fall 2027 carries over from Summer 2027 now, so review it again.') : done === 'unreviewed' ? U.flash('attention', 'Nobody reviewed this, so last term’s officers carried on.', 'Someone who should have left may still have a position.', smallBtn('Assign positions', 'rsm:groups-assign:term=')) :
+      st.again ? U.flash('attention', 'This was reviewed with what Spring 2027 had. Fall 2027 carries over from Summer 2027 now, so review it again.') : done === 'unreviewed' ? U.flash('attention', 'Not reviewed. Last term’s officers carried over.', 'Check for positions that should have ended.', smallBtn('Assign positions', 'rsm:groups-assign:term=')) :
       st.err === 'conflict' ? U.flash('danger', 'Priya Raman saved this at 4:12 PM, after you opened it. Your choices weren’t saved.', null, smallBtn('Load the latest', 'rsm:ch-start:err=|off=|reviewed=true')) :
       st.err === 'started' ? U.flash('danger', 'Fall 2027 has started, so this can’t change anymore.', null, smallBtn('See what carried over', 'rsm:ch-start:err=|done=reviewed')) : null;
     var b = done || st.err === 'started' ? {} : saveBtns(ctx, 'Save choices', 'Saving…', !!st.saving, 'ch-terms', 'rst:ch-terms:reviewed:true|' + (st.moved ? 'Saved. The rest starts on Aug 24.' : 'Saved. Fall 2027 starts with these on Aug 24.'));
@@ -362,14 +362,14 @@
     var d = isD(ctx), TERMS = st.noNext ? TERMS0.slice(1) : TERMS0;
     var body = st.empty
       ? U.box({ body: U.empty({ icon: 'calendar-range', title: 'No terms yet', text: 'Add the term you’re in now, then make it current.', btn: U.btn('New term', { size: bsz(ctx), icon: 'plus', act: 'rs:ch-term:mode:new' }) }) })
-      : U.box({ head: '<h2 class="t-section">Terms</h2>' + U.counter(TERMS.length), aside: !isP(ctx) ? addBtnHead('New term', 'rs:ch-term:mode:new') : '', body: TERMS.map(function (t) {
+      : U.box({ label: 'Terms', body: TERMS.map(function (t) {
         return U.row({ title: esc(t[0]), meta: esc(t[1]), extra: t[0] === 'Fall 2027' ? '<div class="row-meta">' + (st.reviewed ? 'Reviewed Mar 15' : 'Not reviewed yet') + '</div>' : '', right: t[2] && !st.nocurrent ? U.lbl('accent', 'Current') : '', link: true, act: t[2] ? (st.nocurrent ? 'rsm:ch-term:mode=edit|notcur=true|first=|overlay=' : 'rs:ch-term:mode:current') : 'rsm:ch-term:mode=edit|notcur=|first=|overlay=' });
       }).join('') }) + addBtnBelow(ctx, 'New term', 'rs:ch-term:mode:new');
     var flash = st.nocurrent ? U.flash('attention', 'No term is current, so requirements are empty. Open the term you’re in and make it current.') : null;
     var tb = function (t, act) { return { extra: '<div style="margin-top:8px">' + U.btn(t, { size: isD(ctx) ? 'sm' : 'md', act: act }) + '</div>' }; };
     if (st.near) flash = U.flash('attention', 'Fall 2027 starts on Tue, Aug 24, and nobody has reviewed what carries over.', null, tb('Review it', 'rs:ch-start:err:'));
     if (st.last) flash = U.flash('attention', st.last === 'ended' ? 'Spring 2027 ended on Fri, May 14, and there’s no term after it. Only admins have their permissions.' : 'Spring 2027 ends on Fri, May 14, and there’s no term after it. Only admins have their permissions until the next one starts.', null, tb('New term', 'rs:ch-term:mode:new'));
-    return frame(ctx, CH, 'terms', 'Terms', body, { flash: flash, toast: st.toast && !/^</.test(st.toast) ? U.toast(st.toast) : st.toast, only: st.only });
+    return frame(ctx, CH, 'terms', 'Terms', body, { act: st.empty ? '' : addBtnHead('New term', 'rs:ch-term:mode:new'), flash: flash, toast: st.toast && !/^</.test(st.toast) ? U.toast(st.toast) : st.toast, only: st.only });
   };
 
   // A term. st.mode: new | edit ; st.err: dates | overlap | name ; st.overlay: current | lastday | delete | refuse ; st.datesOnly ; st.cur (this is the current term) ; st.notcur (Spring 2027 while no term is current)
@@ -387,7 +387,7 @@
     var form = carry + (st.datesOnly ? '<p class="set-lead ad-lead">You can change this term’s dates.</p>' : '') +
       U.field({ label: 'Name', inp: { value: isNew ? (e === 'name' ? 'Spring 2027' : e ? 'Fall 2027' : '') : title, ph: 'Spring 2027', state: e === 'name' ? 'error' : dis }, err: e === 'name' ? 'There’s already a term called Spring 2027.' : null }) +
       '<div class="ad-dates">' + U.field({ label: 'First day', inp: { value: first, ph: 'mm/dd/yyyy', state: e === 'overlap' ? 'error' : '' } }) +
-      U.field({ label: 'Last day', inp: { value: last, ph: 'mm/dd/yyyy', state: lastErr ? 'error' : '' }, err: lastErr }) + '</div><div class="f-hint ad-under">Officers have their permissions from the first day to the end of the last, unless a hand-over moves them sooner. Between terms, only admins have theirs.</div>' +
+      U.field({ label: 'Last day', inp: { value: last, ph: 'mm/dd/yyyy', state: lastErr ? 'error' : '' }, err: lastErr }) + '</div><div class="f-hint ad-under">Officers have permissions between these dates, unless a hand-over moves them sooner. Between terms, only admins do.</div>' +
       '<div class="field' + (st.datesOnly || cur ? ' ad-dis' : '') + '">' + U.check(cur || st.overlay === 'current' || !!st.first, 'This is the current term', cur && !st.datesOnly ? null : 'Only one term is current. Requirements use it, and so does everything else between terms.', st.datesOnly || cur ? null : st.notcur ? 'rs:ch-term:first:' + (st.first ? '' : 'true') : 'rs:ch-term:overlay:current') + '</div>' +
       (cur && !st.datesOnly ? '<p class="t-small muted ad-why">To change it, open another term and make that one current.</p>' : ''); // under the box, not dimmed with it
     // No term includes today: being current gives nobody their permissions.
@@ -395,11 +395,11 @@
     var b = saveBtns(ctx, isNew ? 'Create term' : 'Save changes', isNew ? 'Creating…' : 'Saving…', false, 'ch-terms', isNew ? 'rst:ch-start:err:|Created Fall 2027.' : cur ? 'rs:ch-term:overlay:lastday' : 'toast:Saved.');
     var del = isNew || st.datesOnly ? '' : cur ? '<p class="t-small muted ad-del">The current term can’t be deleted.</p>' : '<div class="ad-del">' + U.btn('Delete term…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:ch-term:overlay:refuse' }) + '</div>';
     var overlay = '';
-    if (st.overlay === 'current') overlay = confirmIt(ctx, { title: 'Make Fall 2027 the current term?', text: st.between ? 'Spring 2027 stops being current. Fall 2027 starts now, with what’s ticked in What carries over. Officers get their permissions on Aug 24, its first day.' : 'Spring 2027 stops being current. Requirements switch to Fall 2027 now. The ones ticked in What carries over come with it. Everything else follows the dates, so it switches on Aug 24.', extra: st.reviewed ? '' : '<p style="margin-top:12px">Nobody has reviewed what carries over. <a href="#" data-go="ch-start">Review it first</a></p>', go: 'Make current', green: true, act: 'toast:Saved.' });
+    if (st.overlay === 'current') overlay = confirmIt(ctx, { title: 'Make Fall 2027 the current term?', text: st.between ? 'Spring 2027 stops being current. Fall 2027 starts now, with what’s ticked in Carry-over. Officers get their permissions on Aug 24, its first day.' : 'Spring 2027 stops being current. Requirements switch to Fall 2027 now. The ones ticked in Carry-over come with it. Everything else follows the dates, so it switches on Aug 24.', extra: st.reviewed ? '' : '<p style="margin-top:12px">Carry-over not reviewed. <a href="#" data-go="ch-start">Review it first</a></p>', go: 'Make current', green: true, act: 'toast:Saved.' });
     if (st.overlay === 'lastday') overlay = confirmIt(ctx, { title: 'Change Spring 2027’s last day to May 8?', text: 'Officers whose position has no hand-over lose their permissions at the end of May 8, not May 14. After that, only admins have theirs until Fall 2027 starts on Aug 24.', go: 'Change last day', green: true, act: 'toast:Saved.' });
     if (st.overlay === 'startnow') overlay = confirmIt(ctx, { title: 'Start Fall 2027 now?', text: 'Its first day was Aug 24. Last term’s officers, roles, requirements and statuses carry over as soon as you save.', go: 'Create and start', green: true, act: 'rs:ch-start:done:late' });
     // New dates that include today start a later term. Someone who can change only the dates can't open the review.
-    if (st.overlay === 'startdates') overlay = confirmIt(ctx, { title: 'Start Fall 2027 now?', text: 'With these dates it includes today, so what’s ticked in What carries over takes effect as soon as you save.', extra: '<p style="margin-top:12px">' + (st.datesOnly ? 'Nobody has reviewed what carries over, so last term’s officers carry on.' : 'Nobody has reviewed what carries over. <a href="#" data-go="ch-start">Review it first</a>') + '</p>', go: 'Save and start', green: true, act: st.datesOnly ? 'rst:ch-terms:reviewed:|Saved. Fall 2027 has started.' : 'rs:ch-start:done:dates' });
+    if (st.overlay === 'startdates') overlay = confirmIt(ctx, { title: 'Start Fall 2027 now?', text: 'With these dates it includes today, so what’s ticked in Carry-over takes effect as soon as you save.', extra: '<p style="margin-top:12px">' + (st.datesOnly ? 'Carry-over not reviewed. Last term’s officers carry over.' : 'Carry-over not reviewed. <a href="#" data-go="ch-start">Review it first</a>') + '</p>', go: 'Save and start', green: true, act: st.datesOnly ? 'rst:ch-terms:reviewed:|Saved. Fall 2027 has started.' : 'rs:ch-start:done:dates' });
     // Dates that leave today out take every officer's permissions away at once, so the button is red.
     if (st.overlay === 'outside') overlay = confirmIt(ctx, { title: 'Spring 2027 won’t include today', text: 'Officers lose their permissions as soon as you save. Only admins have theirs until a term includes today.', go: 'Change dates', act: 'toast:Saved.' });
     // New dates that change who can change permissions, saved by someone who can't
@@ -442,19 +442,19 @@
     var wakeErr = st.err === 'wake';
     var qpick = function (name, v, bad) { return '<span class="tp-a"><button type="button" class="inp select selbtn tp-q' + (bad ? ' error' : '') + '" aria-haspopup="listbox" aria-expanded="false" aria-label="' + name + ', ' + v + '"><span class="v"><span class="vt tnum">' + v + '</span></span>' + I('chevron-down', 16) + '</button></span>'; };
     var hold = has('ask') ? '<div class="ck-sub">' +
-      U.field({ label: 'Hold a spot for', hint: 'How long someone who chose Ask me first has to accept a spot, from 1 to 48 hours. Only waking hours count.',
+      U.field({ label: 'Hold a spot for', hint: 'From 1 to 48 hours. Only waking hours count.',
         input: U.duration({ value: st.err === 'hold' ? '72h' : '3h', w: 120, aria: 'Hold a spot for', err: st.err === 'hold' ? 'Enter a hold from 1 to 48 hours.' : null }) }) +
-      '<fieldset class="field ck-wake"><legend class="f-label"><span>Waking hours</span></legend><div class="f-hint">HQ offers held spots and counts their time only between these hours, in the chapter’s time zone, so nobody is woken up to answer.</div>' +
+      '<fieldset class="field ck-wake"><legend class="f-label"><span>Waking hours</span></legend><div class="f-hint">Spots are offered, and the hold counts, only between these hours in the chapter’s time zone.</div>' +
         '<div class="wake">' + qpick('Waking hours start', wakeErr ? '10:00 PM' : '8:00 AM') + '<span class="wake-end"><span>to</span>' + qpick('Waking hours end', wakeErr ? '8:00 AM' : '10:00 PM', wakeErr) + '</span></div>' +
         (wakeErr ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Enter an end time after the start time.</span></div>' : '') + '</fieldset></div>' : '';
-    var form = sec('Editing and cancelling', ck('edit', 'Chairs can edit their events', 'The organiser and chairs of an event can change it, cancel it and delete it, even without edit access to its calendar. Off: only the calendar’s editors can.') +
+    var form = sec('Editing and cancelling', ck('edit', 'Chairs can edit their events', 'Organisers and chairs can change, cancel and delete their event without edit access to its calendar.') +
         ck('late', 'Events can be cancelled after they start', 'Off: an event can be cancelled only before it starts.', late), true) +
-      sec('Credit', ck('chair', 'Extra credit for chairs', 'On the event form, the organiser can give chosen chairs extra credit, for a requirement and amount they pick. It’s given when the event closes, never on its own.')) +
-      sec('Waiting lists', ck('ask', 'Members can choose “Ask me first”', 'Off: when a spot opens, the next person waiting gets it at once and is told. On: each member joining chooses, and a spot is held for anyone who chose Ask me first, for as long as you set. In the last 3 hours before sign-ups lock, everyone is moved in at once.', hold)) +
+      sec('Credit', ck('chair', 'Extra credit for chairs', 'Organisers can give chosen chairs extra credit, added when the event closes.')) +
+      sec('Waiting lists', ck('ask', 'Members can choose “Ask me first”', 'On: members can choose to be asked before taking a spot. Off: the next person gets it automatically. In the last 3 hours before sign-ups lock, spots are always filled automatically.', hold)) +
       sec('Closing events', '<div class="field"><div class="f-label">Close task recipient</div><div class="radios">' +
           U.radio(!all, 'The event’s organiser and chairs', 'Others who can close events still can, from the Closing queue.', 'rs:' + R + ':closeTo:org') +
-          U.radio(all, 'Everyone who can close the event', 'Each of them gets the task, and it’s done for everyone once one of them closes the event.', 'rs:' + R + ':closeTo:all') + '</div></div>' +
-        ck('approve', 'Closing needs a second approval', 'After someone closes an event, the organiser or anyone else who can close events approves it. Members’ hours and credit count from the approval. Whoever closed it can’t approve it.'));
+          U.radio(all, 'Everyone who can close the event', 'Done for everyone once one person closes the event.', 'rs:' + R + ':closeTo:all') + '</div></div>' +
+        ck('approve', 'Closing needs a second approval', 'The organiser, or someone else who can close events, approves the close before hours and credit count. The closer can’t approve it.'));
     var done = 'rsm:' + R + ':overlay=|on=|from=' + on.join(',') + '|toast=Saved.';
     var saveAct = was('chair') && !has('chair') ? 'rs:' + R + ':overlay:chair-off' : !was('approve') && has('approve') ? 'rs:' + R + ':overlay:approve-on' : was('approve') && !has('approve') ? 'rs:' + R + ':overlay:approve-off' : done;
     var b = saveBtns(ctx, 'Save changes', 'Saving…', false, 'chapter', saveAct);
@@ -481,8 +481,8 @@
     var tErr = st.noTreasurer && st.err ? 'Choose a position.' : null;
     var body = st.none ? U.flash('attention', 'Add groups and positions first.', null, { extra: '<a href="#" data-go="groups">Groups and positions</a>' })
       : '<p class="set-lead ad-lead">The executive board is marked on its group, in <a href="#" data-go="groups">Groups and positions</a>.</p><div class="form ad-form">' +
-        U.field({ label: 'Treasurer', hint: 'Whoever holds it this term is who members pay, and sees every budget.', inp: st.noTreasurer ? { ph: 'Choose a position', select: true, style: w, state: tErr ? 'error' : '' } : { value: 'Treasurer', select: true, style: w }, err: tErr }) +
-        U.field({ label: 'President', opt: true, hint: 'Whoever holds it this term sees every budget and can change who sees each one.', inp: { value: st.president || 'Not chosen', select: true, style: w } }) +
+        U.field({ label: 'Treasurer', hint: 'Members pay this position. It sees every budget.', inp: st.noTreasurer ? { ph: 'Choose a position', select: true, style: w, state: tErr ? 'error' : '' } : { value: 'Treasurer', select: true, style: w }, err: tErr }) +
+        U.field({ label: 'President', opt: true, hint: 'Sees every budget and controls who sees each one.', inp: { value: st.president || 'Not chosen', select: true, style: w } }) +
         '<p class="t-small muted" style="margin-top:16px">These choices decide who sees every budget and who What I owe tells members to pay. A position keeps any permissions it was given. Change those in <a href="#" data-go="permissions">Permissions</a>.</p></div>';
     var done = 'rsm:' + R + ':overlay=|toast=Saved.';
     var b = st.none ? {} : saveBtns(ctx, 'Save changes', 'Saving…', false, 'chapter', st.noTreasurer ? 'rs:' + R + ':err:1' : st.president ? 'rs:' + R + ':overlay:change' : done);
@@ -513,7 +513,7 @@
       : state === 'nosend' ? line('HQ doesn’t have permission to send email from this account.' + held) + todo
       // Stopped by the chapter's Google Workspace: new access can't help, so it says who can, with Try now (DESIGN.md › Stopped work)
       : state === 'blocked' ? line('Google Workspace has Gmail turned off for this account. HQ has been refused since Mar 14 at 9:20 AM.' + held) + line('Whoever manages the chapter’s Google Workspace can turn it on.') + '<div style="margin-top:8px">' + U.btn('Try now', { size: isD(ctx) ? 'sm' : 'md', act: 'toast:Working again. HQ is sending 37 waiting emails now.' }) + '</div>'
-      : state === 'limit' ? line('Gmail isn’t taking more email from the app for now. That can last several hours. The app tries again at 3:15 PM, and sends the rest once one goes through. <span style="color:var(--attention-fg);font-weight:600">' + acc[4] + '</span>') : '';
+      : state === 'limit' ? line('Gmail’s sending limit is reached. That can last several hours. The app tries again at 3:15 PM, and sends the rest once one goes through. <span style="color:var(--attention-fg);font-weight:600">' + acc[4] + '</span>') : '';
     var meta = text;
     if (isD(ctx)) return '<div class="row">' + ic(acc[0]) + '<div class="row-main"><div class="row-title">' + acc[1] + '</div>' + meta + '</div><div class="ad-gright">' + label + '</div></div>';
     // Phones and tablets: the state label on the first line, beside the account's name.
@@ -548,14 +548,16 @@
   /* ================= Audit log ================= */
   var AUDIT = [['pr', 'changed {r}’s last day from Dec 10 to Dec 17.', 'Fall 2027', 'Term', 'Mar 15, 9:41 AM'], ['df', 'changed {r}’s status to Active.', 'Maya Chen', 'Member', 'Mar 15, 9:12 AM'],
     ['mc', 'approved Jordan Lee’s attendance at {r}.', 'Park cleanup at Balboa', 'Event', 'Mar 14, 6:05 PM'], ['app', 'added the task {r}.', 'Close Blood drive volunteers', 'Task', 'Mar 14, 9:00 AM'],
-    ['pr', 'gave {r} the admin role.', 'Hannah Park', 'Member', 'Mar 13, 4:22 PM'], ['sys', 'changed the alerts’ recipients.', 'Alerts', 'System setting', 'Mar 13, 10:03 AM', true],
-    ['jl', 'changed {r}’s home address.', 'Jordan Lee', 'Member', 'Mar 12, 8:47 PM'], ['am', 'deleted the event {r}.', 'Bake sale', 'Event', 'Mar 12, 3:30 PM', false, true]];
+    ['pr', 'gave {r} the admin role.', 'Hannah Park', 'Member', 'Mar 13, 4:22 PM'], ['sys', 'changed the alerts’ recipients.', 'Alerts', 'Setting', 'Mar 13, 10:03 AM', true],
+    ['jl', 'changed {r}’s home address.', 'Jordan Lee', 'Member', 'Mar 12, 8:47 PM'], ['am', 'deleted the event {r}.', 'Bake sale', 'Event', 'Mar 12, 3:30 PM', false, true],
+    // A download (the audit log's own), and an entry from before values were kept, which has only its sentence.
+    ['pr', 'downloaded the audit log.', 'Audit log', 'Report', 'Mar 15, 10:02 AM'], ['df', 'changed the chapter’s colors.', 'Settings › General', 'Setting', 'Jan 4, 3:15 PM']];
   // Filtered to Priya Raman, last 7 days: her two rows above and more of her changes, newest first (38 in all; the newest 10 drawn).
   var AUDIT_PR = [AUDIT[0], ['pr', 'changed {r}’s first day from Aug 30 to Aug 24.', 'Fall 2027', 'Term', 'Mar 15, 9:30 AM'], ['pr', 'added the menu link {r}.', 'Service hour form', 'Menu link', 'Mar 14, 5:12 PM'],
     ['pr', 'granted Event organiser to {r} for Spring 2027.', 'Service Chair', 'Position', 'Mar 14, 11:48 AM'], ['pr', 'added the account type {r}.', 'Honorary', 'Account type', 'Mar 13, 4:40 PM'], AUDIT[4],
-    ['pr', 'changed the time zone in {r}.', 'Settings › General', 'Chapter setting', 'Mar 12, 2:05 PM'], ['pr', 'renamed the position {r}.', 'Publicity', 'Position', 'Mar 11, 10:17 AM'],
+    ['pr', 'changed the time zone in {r}.', 'Settings › General', 'Setting', 'Mar 12, 2:05 PM'], ['pr', 'renamed the position {r}.', 'Publicity', 'Position', 'Mar 11, 10:17 AM'],
     ['pr', 'added the profile field {r}.', 'Hometown', 'Profile field', 'Mar 10, 7:55 PM'], ['pr', 'made {r} the executive board.', 'Executive Board', 'Group', 'Mar 9, 1:22 PM']];
-  var AUDIT_GO = { Task: 'tasks', Term: 'ch-terms', Event: 'event:p1', Dues: 'money-dues-form', 'System setting': 'system', 'Menu link': 'ch-menu', Position: 'position', 'Account type': 'ch-types', 'Chapter setting': 'ch-general', 'Profile field': 'profile-fields', Group: 'groups' };
+  var AUDIT_GO = { Task: 'tasks', Term: 'ch-terms', Event: 'event:p1', Dues: 'money-dues-form', Alerts: 'system', 'Audit log': 'audit', 'Menu link': 'ch-menu', Position: 'position', 'Account type': 'ch-types', Setting: 'ch-general', 'Profile field': 'profile-fields', Group: 'groups' };
   function auditWho(id, size) {
     if (id === 'app') return [U.av(null, size, { icon: 'cog' }), 'HQ'];
     if (id === 'dev') return [U.av(null, size, { icon: 'user-cog' }), 'A developer'];
@@ -569,7 +571,8 @@
     return id.indexOf('sys:') === 0 ? [w[0], w[1]] : /^(app|dev)$/.test(id) ? w : [w[0], w[1], 'Admin'];
   }
   // Each entry is also kept in parts, one kind of data to a column: [action, field, before, after]. By the entry's sentence.
-  var AU_PARTS = { 'changed {r}’s last day from Dec 10 to Dec 17.': ['Changed', 'Last day', 'Dec 10', 'Dec 17'], 'changed {r}’s status to Active.': ['Changed', 'Status', 'Provisional', 'Active'], 'approved Jordan Lee’s attendance at {r}.': ['Approved', 'Jordan Lee’s attendance', 'Waiting', 'Approved'],
+  // An entry from before values were kept has no parts: ['', '', '', ''].
+  var AU_PARTS = { 'downloaded the audit log.': ['Downloaded', '', '', ''], 'changed the chapter’s colors.': ['', '', '', ''], 'changed {r}’s last day from Dec 10 to Dec 17.': ['Changed', 'Last day', 'Dec 10', 'Dec 17'], 'changed {r}’s status to Active.': ['Changed', 'Status', 'Provisional', 'Active'], 'approved Jordan Lee’s attendance at {r}.': ['Approved', 'Jordan Lee’s attendance', 'Waiting', 'Approved'],
     'added the task {r}.': ['Added', '', '', ''], 'gave {r} the admin role.': ['Added', 'Admin role', '', 'Admin'], 'changed the alerts’ recipients.': ['Added', 'Recipient', '', 'Priya Raman'], 'changed {r}’s home address.': ['Changed', 'Home address', '', ''], 'deleted the event {r}.': ['Deleted', '', '', ''],
     'changed {r}’s first day from Aug 30 to Aug 24.': ['Changed', 'First day', 'Aug 30', 'Aug 24'], 'added the menu link {r}.': ['Added', '', '', ''], 'granted Event organiser to {r} for Spring 2027.': ['Added', 'Permission', '', 'Event organiser, Spring 2027'], 'added the account type {r}.': ['Added', '', '', ''], 'changed the time zone in {r}.': ['Changed', 'Time zone', 'Mountain', 'Pacific'],
     'renamed the position {r}.': ['Changed', 'Name', 'PR Chair', 'Publicity'], 'added the profile field {r}.': ['Added', '', '', ''], 'made {r} the executive board.': ['Changed', 'Executive board', 'No', 'Yes'],
@@ -579,7 +582,7 @@
   var AU_SECRET = /^(Home address|Password|Password, two-step sign-in)$/; // changed, but the values are never kept
   var AU_DATES = ['Any time', 'Today', 'Last 7 days', 'Last 30 days', 'This term', 'Choose dates…'], AU_NOW = new Date('Mar 15, 2027 11:59 PM').getTime();
   // The columns: key, header, width on desktop, first press of its sort ('' doesn't sort). Time and Action always show.
-  var AU_COLS = [['date', 'Time', 150, 'desc'], ['person', 'Person', 116, 'asc'], ['role', 'Role', 112, ''], ['action', 'Action', 88, 'asc'], ['type', 'Type', 118, 'asc'], ['record', 'Record', 150, 'asc'], ['field', 'Field', 150, ''], ['before', 'Before', 116, ''], ['after', 'After', 0, '']];
+  var AU_COLS = [['date', 'Time', 150, 'desc'], ['person', 'Person', 116, 'asc'], ['role', 'Role', 112, ''], ['action', 'Action', 104, 'asc'], ['type', 'Type', 118, 'asc'], ['record', 'Record', 150, 'asc'], ['field', 'Field', 150, ''], ['before', 'Before', 116, ''], ['after', 'After', 0, '']];
   // The system admins' Logs page (js/sysadmin.js) draws every kind of entry with this same table. Each tab has the columns its kind needs.
   // An entry that isn't a change carries its own parts in a[8]: { k: errors | signins | emails | jobs, s: status, p: [action, detail], n, first, id, facts }.
   var LG_COLS = {
@@ -607,7 +610,7 @@
     var part = function (a) { return a[8] ? [a[8].p[0], a[8].p[1], '', ''] : AU_PARTS[a[1]] || ['Changed', '', '', '']; }, nameOf = function (a) { return a[0] === '' ? '' : st.log && a[0] === 'app' ? 'App' : auditWho(a[0], 24)[1]; };
     var roleOf = function (a) { return a[0] === 'app' ? 'App' : a[0] === 'dev' ? 'Developer' : /^sys/.test(a[0]) ? 'System admin' : /^(pr|df|hp)$/.test(a[0]) ? 'Admin' : 'Member'; };
     var val = { date: function (a) { return a[4]; }, person: nameOf, role: roleOf, action: function (a) { return part(a)[0]; }, type: function (a) { return a[3]; }, record: function (a) { return a[2]; }, field: function (a) { return part(a)[1]; }, before: function (a) { return part(a)[2]; }, after: function (a) { return part(a)[3]; }, status: function (a) { return a[8] ? a[8].s : ''; }, kind: function (a) { return LG_KIND[kindOf(a)]; }, times: function (a) { return a[8] && a[8].n != null ? String(a[8].n) : ''; }, first: function (a) { return a[8] && a[8].first || ''; } };
-    var uniq = function (l) { return l.filter(function (x, i) { return l.indexOf(x) === i; }).sort(); }, opts = function (all, k) { return [all].concat(uniq(src.map(val[k]))); };
+    var uniq = function (l) { return l.filter(function (x, i) { return l.indexOf(x) === i; }).sort(); }, opts = function (all, k) { return [all].concat(uniq(src.map(val[k]).filter(Boolean))); };
     var people = opts('All people', 'person'), acts = opts('All actions', 'action'), types = opts('All types', 'type'), stats = ['Any status'].concat(src.some(function (a) { return LG_BAD.test(val.status(a)); }) ? ['Problems'] : [], uniq(src.map(val.status).filter(Boolean)));
     var pick = function (v, list) { v = v == null || v === '' ? '' : typeof v === 'string' && v.charAt(0) === ':' ? list[+v.slice(1)] : v; return v === list[0] ? '' : v; };
     if (st.filtered || st.nomatch) { st.per = st.per || (st.sys ? 'Sam Okafor' : 'Priya Raman'); st.when = st.when || ':2'; }
@@ -644,7 +647,9 @@
         (nf ? '<div class="chips">' + (per ? chip('Person', per, 'per') : '') + (act ? chip('Action', act, 'act') : '') + (typ ? chip('Type', typ, 'typ') : '') + (sta ? chip('Status', sta, 'sta') : '') + (when ? chip('Dates', range ? 'Mar 1 to Mar 15' : when, 'when') : '') + '<a href="#" data-act="' + AU_CLEAR + '">Clear filters</a></div>' : '');
     var count = '<div class="au-count t-small muted" role="status">' + (st.loading ? 'Loading…' : total.toLocaleString('en-US') + ' ' + W[total === 1 ? 1 : 0] + (any ? ' match' + (total === 1 ? 'es' : '') + ' · <a href="#" data-act="' + AU_CLEAR + '">Clear filters</a>' : '')) + '</div>';
     // A record opens its own page (a member's profile, the event, the term…), from the entry.
-    var recGo = function (a) { if (st.sys) return a[7] || ''; var m = (D.members || []).filter(function (x) { return U.name(x) === a[2]; })[0]; return a[3] === 'Member' && m ? 'profile:' + m.id : AUDIT_GO[a[3]] || 'home'; };
+    var recGo = function (a) { if (st.sys) return a[7] || ''; var m = (D.members || []).filter(function (x) { return U.name(x) === a[2]; })[0]; return a[3] === 'Member' && m ? 'profile:' + m.id : AUDIT_GO[a[2]] || AUDIT_GO[a[3]] || 'home'; };
+    // What an entry's title and rows say: the verb, the record and the field, or an older entry's own sentence.
+    var said = function (a) { return cap(a[1].replace('{r}', a[2])).replace(/\.$/, ''); }, vals = function (x) { return x[2] && x[3] ? ': ' + esc(x[2]) + ' → <b>' + esc(x[3]) + '</b>' : x[3] ? ': <b>' + esc(x[3]) + '</b>' : x[2] ? ': ' + esc(x[2]) : ''; };
     var cur = st.overlay === 'entry' ? src[+st.sel || 0] : null, open = function (a) { return 'rsm:audit:overlay=entry|om=|sel=' + src.indexOf(a); };
     var body;
     if (st.failed) body = failFlash(ctx);
@@ -654,14 +659,15 @@
       var cell = { date: function (v, a) { return '<a href="#" class="au-open" data-act="' + open(a) + '">' + v + '</a>'; }, before: function (v) { return '<span class="muted">' + v + '</span>'; }, status: function (v) { return LG_BAD.test(v) ? U.lbl('danger', v) : v === 'Waiting' ? U.lbl('attention', v) : '<span class="muted">' + v + '</span>'; } };
       var th = function (c) { var x = c[0], o = sort === x, cw = chg && c === cols[cols.length - 1] ? 0 : d ? c[2] : chg ? { date: 158, person: 112, action: 92, record: 130 }[x] : c[2] && Math.min(c[2], 158), w = cw ? ' style="width:' + cw + 'px"' : ''; if (!c[3]) return '<th' + w + '>' + c[1] + '</th>'; return '<th' + w + ' aria-sort="' + (o ? (dir === 'asc' ? 'ascending' : 'descending') : 'none') + '"><button class="sort' + (o ? ' on' : '') + '" type="button" data-act="rsm:audit:sort=' + x + '|dir=' + (o ? (dir === 'asc' ? 'desc' : 'asc') : c[3]) + '">' + c[1] + ' ' + I(o ? (dir === 'asc' ? 'arrow-up' : 'arrow-down') : 'arrow-up-down', 16) + '</button></th>'; };
       var tr = function (a) { return '<tr class="link' + (a === cur ? ' dp-on' : '') + '" data-act="' + open(a) + '">' + cols.map(function (c) { var v = esc(val[c[0]](a)); return '<td' + (/^(date|times|first)$/.test(c[0]) ? ' class="tnum"' : '') + ' title="' + v + '">' + (cell[c[0]] ? cell[c[0]](v, a) : v) + '</td>'; }).join('') + '</tr>'; };
+      // A group counter counts every matching entry in the group (g[1] is the whole group, not a page of it).
       var tb = st.loading ? [1, 2, 3, 4, 5, 6, 7, 8].map(function (i) { return '<tr>' + Array(cols.length + 1).join('<td><span class="skel" style="width:' + [85, 60, 75, 55, 70, 80, 65, 50][i - 1] + '%"></span></td>') + '</tr>'; }).join('')
-        : groups.map(function (g) { return (gkey ? '<tr class="au-grp"><th scope="rowgroup" colspan="' + cols.length + '">' + esc(g[0]) + ' ' + U.counter(g[1].length) + '</th></tr>' : '') + g[1].map(tr).join(''); }).join('');
+        : groups.map(function (g) { var n = g[1].length; return (gkey ? '<tr class="au-grp"><th scope="rowgroup" colspan="' + cols.length + '">' + esc(g[0]) + ' ' + U.counter(n) + '</th></tr>' : '') + g[1].map(tr).join(''); }).join('');
       body = count + U.box({ body: '<div class="tbl-wrap"><table class="tbl au-tbl' + (d && !roomy ? ' compact' : '') + '"><thead><tr>' + cols.map(th).join('') + '</tr></thead><tbody>' + tb + '</tbody></table></div>' }) + (st.loading ? '' : U.pager({ total: total, noAll: true }));
     } else {
       // Phones: two lines a row, what changed and then who and when. The entry holds the rest.
       body = count + U.box({ body: st.loading ? U.skelRows(5) : rows.map(function (a) { var x = part(a);
         if (a[8]) return '<a class="row row-link au-row" href="#" data-act="' + open(a) + '"><div class="row-main"><div class="row-title">' + esc(a[2] || x[0]) + '</div><div class="row-meta au-val">' + (LG_BAD.test(a[8].s) ? '<b class="ad-bad">' + a[8].s + '</b>' : a[8].s) + (x[1] ? ' · ' + esc(x[1]) : '') + '</div><div class="row-meta">' + (nameOf(a) ? esc(nameOf(a)) + ' · ' : '') + a[4] + '</div></div>' + I('chevron-right', 16, 'chev') + '</a>';
-        return '<a class="row row-link au-row" href="#" data-act="' + open(a) + '"><div class="row-main"><div class="row-title">' + esc(a[2] + (x[1] ? ': ' + x[1] : '')) + '</div><div class="row-meta au-val">' + esc(x[0]) + (x[2] || x[3] ? ': ' + (x[2] ? esc(x[2]) + ' → ' : '') + '<b>' + esc(x[3]) + '</b>' : '') + '</div><div class="row-meta">' + esc(nameOf(a)) + ' · ' + a[4] + '</div></div>' + I('chevron-right', 16, 'chev') + '</a>';
+        return '<a class="row row-link au-row" href="#" data-act="' + open(a) + '"><div class="row-main"><div class="row-title">' + esc(a[2] + (x[1] ? ': ' + x[1] : '')) + '</div><div class="row-meta au-val">' + (x[0] ? esc(x[0]) + vals(x) : esc(said(a))) + '</div><div class="row-meta">' + esc(nameOf(a)) + ' · ' + a[4] + '</div></div>' + I('chevron-right', 16, 'chev') + '</a>';
       }).join('') }) + (st.loading ? '' : U.showMore({ shown: Math.min(50, total), total: total }));
     }
     var overlay = '', box = function (o) { return !p ? SCR.dialog(ctx, o) : SCR.sheet(ctx, o); };
@@ -670,9 +676,9 @@
       var none = '<span class="muted">Not kept, to protect it</span>', earlier = src.filter(function (a) { return a !== cur && a[2] === cur[2]; });
       var info = U.box({ body: fact('Time', cur[4].replace(/, (\d+:\d+)/, ', 2027, $1:08') + (auAt(cur) < new Date('Mar 14, 2027 2:00 AM').getTime() ? ' PST' : ' PDT')) + fact('Person', esc(nameOf(cur))) + fact('Role', roleOf(cur)) + fact('Action', x[0]) + fact('Type', esc(cur[3])) + fact('Record', cur[6] ? esc(cur[2]) + ' <span class="muted">(deleted)</span>' : !recGo(cur) ? esc(cur[2]) : '<a href="#" data-go="' + recGo(cur) + '">' + esc(cur[2]) + '</a>') + fact('Field', esc(x[1])) +
         (secret ? fact('Before', none) + fact('After', none) : fact('Before', esc(x[2])) + fact('After', x[3] ? '<b>' + esc(x[3]) + '</b>' : '')) + fact('Entry ID', '<span class="t-mono">au_' + (8412 - src.indexOf(cur)) + '</span>') });
-      var hist = '<div style="height:16px"></div>' + U.box({ title: 'Other changes to ' + cur[2], body: earlier.length ? earlier.map(function (a) { var y = part(a); return U.row({ title: esc(y[0] + (y[1] ? ': ' + y[1] : '')), meta: esc(nameOf(a)) + ' · ' + a[4], link: true, act: open(a) }); }).join('') : U.emptyRow('None.') });
+      var hist = '<div style="height:16px"></div>' + U.box({ title: 'Other changes to ' + cur[2], body: earlier.length ? earlier.map(function (a) { var y = part(a); return U.row({ title: esc(y[0] ? y[0] + (y[1] ? ': ' + y[1] : '') : said(a)), meta: esc(nameOf(a)) + ' · ' + a[4], link: true, act: open(a) }); }).join('') : U.emptyRow('None.') });
       var foot = U.btn('Filter by person', { size: sz, act: 'rsm:audit:overlay=|filtered=|per=' + nameOf(cur) }) + U.btn('Filter by record', { size: sz, act: 'rsm:audit:overlay=|q=' + cur[2] });
-      var eb = '<h2 class="t-section" style="margin-bottom:12px">' + esc(x[0] + ' ' + cur[2] + (x[1] ? ': ' + x[1] : '')) + '</h2>' + info + hist;
+      var eb = '<h2 class="t-section" style="margin-bottom:12px">' + esc(x[0] ? x[0] + ' ' + cur[2] + (x[1] ? ': ' + x[1] : '') : said(cur)) + '</h2>' + info + hist;
       overlay = p ? SCR.sheet(ctx, { title: 'Change', body: eb, foot: foot, stack: true }) : SCR.detailsPanel(ctx, { title: 'Change', body: eb, foot: foot, beside: true, pos: n >= 0 ? (n + 1) + ' of ' + total.toLocaleString('en-US') : '', first: n <= 0, last: n >= rows.length - 1, prevAct: n > 0 ? open(rows[n - 1]) : '', nextAct: n < rows.length - 1 ? open(rows[n + 1]) : '' });
     }
     if (cur && cur[8]) overlay = lgEntry(ctx, { a: cur, all: all0, rows: rows, total: total, open: open, nameOf: nameOf, part: part, tab: tab, fixed: st.fixed, sz: sz });
@@ -716,13 +722,14 @@
     // st.xfer: the database's 5 GB sent out a month is running out
     if (st.xfer) dbItems = dbItems.map(function (mt) { return mt.name === 'Data transfer' ? { name: mt.name, state: 'out', pct: 80, fig: '4 of 5 GB', note: 'Runs out Mar 24 at this pace', aria: 'Data transfer, 4 of 5 GB used, runs out early' } : mt; });
     // What each number is and what happens at its limit, so nobody has to know the service behind it.
-    var WHAT = { 'Database hours': 'How long the database has been awake this month. It wakes whenever someone uses the app. At 100 hours the app stops for everyone until the 1st.', 'Data transfer': 'What the database has sent out this month. At 5 GB the app stops for everyone until the 1st.' };
-    dbItems = dbItems.map(function (mt) { return Object.assign({ what: WHAT[mt.name] }, mt); });
+    var WHAT = { 'Database hours': 'Database use this month. At 100 hours the app stops for everyone until the 1st.', 'Data transfer': 'What the database has sent out this month. At 5 GB the app stops for everyone until the 1st.' };
+    // The notice at the top says when the database hours run out, so Limits doesn't say it again.
+    dbItems = dbItems.map(function (mt) { return Object.assign({ what: WHAT[mt.name] }, mt, mt.name === 'Database hours' && mt.state === 'out' ? { note: '' } : null); });
     // One list of limits, closest first: how near each one is says where trouble comes from next.
     var limits = dbItems.map(function (mt) { return Object.assign({ near: mt.state === 'out' ? 200 : mt.pct }, mt); }), nw = st.newCopy;
-    var email = gbLimit(st) ? { name: 'Emails sent today', state: 'paused', pct: 62, fig: '1,240 of 2,000', note: 'The app tries again at 3:15 PM', cost: 'Gmail isn’t taking more email from the app for now. That can last several hours.', aria: 'Emails sent today, 1,240 of 2,000, paused' } : st.fail ? { name: 'Emails sent today', state: 'fail', service: 'Gmail' } : st.emailOut ? { name: 'Emails sent today', state: 'out', pct: 82, fig: '1,640 of 2,000', note: 'Runs out around 8 PM at this pace', aria: 'Emails sent today, 1,640 of 2,000, runs out early' } : { name: 'Emails sent today', state: 'ok', pct: nw ? 0 : 6, fig: (nw ? '0' : '120') + ' of 2,000', note: 'Counted since midnight', aria: 'Emails sent today, ' + (nw ? '0' : '120') + ' of 2,000, within limit' };
-    limits.push(Object.assign({ what: 'Reminders, announcements and every other email the app sends. Past the limit, emails wait and go out later.', near: email.state === 'ok' ? email.pct : 150 }, email));
-    limits.push({ what: 'What the app does by itself, such as sending reminders. Past the limit, some of it can run late.', name: 'Jobs run today', state: 'ok', pct: nw ? 0 : 4, near: nw ? 0 : 4, fig: (nw ? '2' : '40') + ' of 1,000', note: 'Resets at 5:00 PM', aria: 'Jobs run today, ' + (nw ? '2' : '40') + ' of 1,000, within limit' });
+    var email = gbLimit(st) ? { name: 'Emails sent today', state: 'paused', pct: 62, fig: '1,240 of 2,000', note: 'The app tries again at 3:15 PM', cost: 'Gmail’s sending limit is reached. That can last several hours.', aria: 'Emails sent today, 1,240 of 2,000, paused' } : st.fail ? { name: 'Emails sent today', state: 'fail', service: 'Gmail' } : st.emailOut ? { name: 'Emails sent today', state: 'out', pct: 82, fig: '1,640 of 2,000', note: 'Runs out around 8 PM at this pace', aria: 'Emails sent today, 1,640 of 2,000, runs out early' } : { name: 'Emails sent today', state: 'ok', pct: nw ? 0 : 6, fig: (nw ? '0' : '120') + ' of 2,000', note: 'Counted since midnight', aria: 'Emails sent today, ' + (nw ? '0' : '120') + ' of 2,000, within limit' };
+    limits.push(Object.assign({ what: 'All email the app sends. Past the limit, emails are delayed.', near: email.state === 'ok' ? email.pct : 150 }, email));
+    limits.push({ what: 'Reminders and other timed work. Past the limit, some can run late.', name: 'Jobs run today', state: 'ok', pct: nw ? 0 : 4, near: nw ? 0 : 4, fig: (nw ? '2' : '40') + ' of 1,000', note: 'Resets at 5:00 PM', aria: 'Jobs run today, ' + (nw ? '2' : '40') + ' of 1,000, within limit' });
     var jobsBox = st.jobsStopped && !st.loading ? U.box({ title: 'Background jobs', body:
       // st.jobsStopped: Upstash refuses HQ's token (DESIGN.md › Stopped work)
       '<div class="row" style="display:block"><div class="row-meta">Upstash has refused HQ’s token since Mar 14 at 9:20 AM. What people do in HQ still goes out at once. Reminders, waiting-list offers that run out and second tries wait until someone next saves something in HQ, or until 6:00 AM.</div><div class="row-meta ad-bad">4 jobs are waiting.</div><div class="row-meta"><span class="t-mono">QSTASH_TOKEN</span> is missing or wrong in HQ’s settings on Vercel. Copy it again from Upstash, then redeploy.</div><div style="margin-top:8px">' + U.btn('Try now', { size: isD(ctx) ? 'sm' : 'md', act: 'toast:Working again.' }) + '</div></div>' }) : '';
@@ -795,7 +802,7 @@
     var who = '<div class="field" style="margin-top:0"><div class="f-label">Recipients</div><div class="f-hint">Every system admin always gets them, so an alert never goes only to someone who has left.</div>' +
       U.input({ icon: 'search', ph: 'Add an admin or member', aria: 'Add an admin or member' }) + '<div style="margin-top:8px">' + U.box({ body: U.chosen({ lead: U.av(D.member('pr'), d ? 24 : 32), name: 'Priya Raman', meta: 'Admin', act: 'toast:Removed. Save to keep it.' }) }) + '</div></div>' +
       U.field({ label: 'Advisor email', opt: true, hint: 'For the chapter’s advisor, who doesn’t need an account here.', inp: { value: st.err ? 'advisor@example' : 'advisor@example.org', state: st.err ? 'error' : '' }, err: st.err ? 'Enter an email address, like name@example.com.' : null });
-    var box = '<div style="margin-top:32px">' + U.box({ title: 'Alerts', aside: 'Always on', body: ALERTS.filter(function (a) { return a[0] !== 'Messages' || !st.noMsgs; }).map(function (a) { return U.row({ title: a[0], meta: a[1] + '<br>' + a[2] }); }).join('') }) + '</div>';
+    var box = '<div style="margin-top:32px">' + U.box({ head: '<h2 class="t-section">Always on</h2>', label: 'Alerts', body: ALERTS.filter(function (a) { return a[0] !== 'Messages' || !st.noMsgs; }).map(function (a) { return U.row({ title: a[0], meta: a[1] + '<br>' + a[2] }); }).join('') }) + '</div>';
     var b = saveBtns(ctx, 'Save changes', 'Saving…', false, 'sysset', 'toast:Saved.');
     return frame(ctx, SYS, 'alerts', 'Alerts', '<div class="form ad-form">' + who + '</div>' + (isD(ctx) ? '' : '') + box, { lead: 'The app runs on free plans, and each has a limit. An email goes out before one is reached, so there’s time to act. The numbers are checked once a day.', bar: b.bar, deskFoot: b.deskFoot, toast: st.toast });
   };
@@ -840,7 +847,7 @@
     var overlay = '';
     if (st.overlay === 'require') overlay = confirmIt(ctx, { title: ev === 'required' ? 'Require two-step sign-in for everyone?' : 'Require two-step sign-in for admins?', text: ev === 'required' ? '71 members haven’t set it up. They have to, with their phone, before they can use the app again. Tell them first.' : '3 admins haven’t set it up. They have to, with their phone, before they can use the app again. Tell them first.', go: 'Require two-step sign-in', green: true, act: 'toast:Saved.' });
     if (st.overlay === 'turnoff') overlay = confirmIt(ctx, { title: 'Turn off two-step sign-in for members?', text: '12 members set it up. Their password alone signs them in from now on, so a stolen password is enough to get in. What they set up is kept, in case you turn it back on.', go: 'Turn off two-step sign-in', act: 'toast:Saved.' });
-    var flash = off ? U.flash('info', 'Two-step sign-in for members isn’t switched on yet. The app’s developers turn it on once it’s ready.') : null;
+    var flash = off ? U.flash('info', 'Two-step sign-in for members isn’t available yet.') : null;
     return frame(ctx, SYS, 'twostep', 'Two-step sign-in', '<div class="form ad-form">' + form + '</div>', { lead: 'Two-step sign-in asks for a code from the person’s phone after their password, so a stolen password isn’t enough to get in. Choose who uses it here. For system admins it’s always on.', flash: flash, bar: off ? null : b.bar, deskFoot: off ? '' : b.deskFoot, overlay: overlay, toast: st.toast });
   };
 
@@ -884,12 +891,12 @@
     var text = 'I tapped Sign up on the beach cleanup and the button kept spinning. After a minute it said it couldn’t sign me up, but the event shows me on the list.';
     if (s === 'limit') return refuse(ctx, 'Report a bug', '<p>You’ve sent 5 reports today. You can send more tomorrow.</p>');
     var top = s === 'failed' ? U.flash('danger', 'Your report didn’t go through. Your text is still here. Try again in a few minutes.') + '<div class="set-gap"></div>' : '';
-    var warn = U.flash('attention', '<b>Reports are public.</b> Anyone can read them on GitHub. Leave out names, phone numbers and anything private.');
+    var warn = U.flash('attention', '<b>Reports are public on GitHub.</b> Leave out names, phone numbers and anything private.');
     var long = s === 'long';
     var val = s === 'empty' || s === 'err' ? '' : long ? text + ' ' + text + ' …' : text;
     var field = '<div class="field"><div class="f-label">What went wrong?</div><div class="f-hint">What you did, what you expected, and what happened instead.</div><div class="ta ad-ta' + (s === 'err' ? ' error' : s === 'empty' ? ' focus' : '') + '"' + (s === 'empty' || s === 'err' ? ' data-act="rs:bug:state:typed"' : '') + '><span class="v">' + (val ? '<span class="vt">' + esc(val) + '</span>' : '') + '</span></div>' +
       (s === 'err' ? '<div class="f-err">' + I('circle-alert', 16) + '<span>Describe what went wrong before sending.</span></div>' : '') + (long ? '<div class="t-small muted tnum ad-count">1,850 of 2,000</div>' : '') + '</div>';
-    var adds = s === 'norec' ? 'HQ adds this page’s address and your device (' + (d ? 'Mac, Chrome' : isP(ctx) ? 'iPhone, Safari' : 'iPad, Safari') + '). It doesn’t add your name or email.' : 'HQ adds this page’s address, your device (' + (d ? 'Mac, Chrome' : isP(ctx) ? 'iPhone, Safari' : 'iPad, Safari') + ') and a link to a recording of this visit. It doesn’t add your name or email.';
+    var adds = s === 'norec' ? 'Includes this page’s address and your device (' + (d ? 'Mac, Chrome' : isP(ctx) ? 'iPhone, Safari' : 'iPad, Safari') + '), but not your name or email.' : 'Includes this page’s address, your device (' + (d ? 'Mac, Chrome' : isP(ctx) ? 'iPhone, Safari' : 'iPad, Safari') + ') and a link to a recording of this visit, but not your name or email.';
     var body = warn + '<div class="set-gap"></div>' + top + field + '<p class="t-small muted" style="margin-top:12px">' + adds + '</p>';
     var send = U.btn('Send report', { v: 'primary', size: big ? 'lg' : 'md', act: s === 'empty' || s === 'err' ? 'rs:bug:state:err' : 'bugsent', loading: s === 'sending', loadingText: 'Sending…', disabled: s === 'offline' });
     var cancel = U.btn('Cancel', { act: 'close-overlay', size: big ? 'lg' : 'md' });
@@ -1122,7 +1129,7 @@
     var chip = function (k, v, act) { return '<button type="button" class="chip" aria-label="Remove filter: ' + esc(k + ' ' + v) + '" data-act="' + act + '">' + esc(k) + ' <b>' + esc(v) + '</b>' + I('x', 16) + '</button>'; };
     var chips = (st.kind ? chip('Kind', SF_KIND[st.kind][1], 'rsm:' + SF + ':kind=|sel=') : '') + (st.status ? chip('Status', SF_STATUS[st.status][1], 'rsm:' + SF + ':status=|sel=') : '') + (st.before ? chip('Uploaded before', sfDay(st.before), 'rsm:' + SF + ':before=|sel=') : '');
     if (chips) chips = '<div class="chips">' + chips + '<a href="#" data-act="' + SF_CLEAR + '">Clear filters</a></div>';
-    // The rows: all that match, sorted; a page of them on desktop (Rows per page: 50, 100, 250 or 500, no All), 50 then Show 50 more on phones and tablets.
+    // The rows: all that match, sorted; a page of them on desktop (Rows per page: 50, 100, 250 or 500, no All), 50 then Show more on phones and tablets.
     var all = sfRows(st), flagged = !!(nf || st.q);
     var g = window.HQ_PG || {}, per = g.per === 'All' ? 100 : +(g.per || 50);
     var rows = rowsView ? all.slice(0, st.more ? 100 : 50) : all.slice(0, per);

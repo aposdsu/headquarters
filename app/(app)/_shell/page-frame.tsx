@@ -12,13 +12,15 @@ import { parentOf } from "@/server/menu";
 import { useShell } from "./nav";
 import { useNameWayBack } from "./way-back";
 
-// Every page starts at the same left edge; how far it goes depends on what it
-// holds.
+// The header row runs the whole width. The content under it starts at the same
+// left edge on every page, and how far it goes depends on what it holds.
 const WIDTH = {
   /** Tables, the calendar's grids, the home page's blocks. */
   full: "",
-  /** Lists of rows, detail pages and Settings. */
+  /** Lists of rows and one record's page. */
   list: "max-w-[1280px]",
+  /** A feed people read. */
+  feed: "max-w-[800px]",
   /** Form fields and their sections. */
   form: "max-w-[640px]",
   /** Paragraphs of reading text. */
@@ -40,6 +42,11 @@ type FrameProps = {
    * row keeps only the way back, on desktop.
    */
   titleInContent?: boolean;
+  /**
+   * The page's tabs, outside the content's width, so their line runs as far
+   * as the header's.
+   */
+  tabs?: ReactNode;
   /** A line under the title, inside the header. */
   sub?: ReactNode;
   /** The period shown, right after the title ("‹ Spring 2027 ›"). */
@@ -125,6 +132,7 @@ export function PageFrame({
   titleInContent = false,
   sub,
   period,
+  tabs,
   parent,
   testing = false,
   children,
@@ -134,7 +142,7 @@ export function PageFrame({
 }) {
   const back = parent && <WayBack parent={parent} slash={!titleInContent} />;
   return (
-    <div className={cn("w-full", WIDTH[width])}>
+    <div className="w-full">
       {titleInContent ? (
         back && <div className="hidden py-2 lg:mt-1 lg:block">{back}</div>
       ) : (
@@ -158,9 +166,7 @@ export function PageFrame({
               <>
                 <StatusLabel>Testing</StatusLabel>
                 <InfoButton term="Testing">
-                  {
-                    "Only some people see this page for now. It isn't out for everyone yet."
-                  }
+                  {"This page isn't available to everyone yet."}
                 </InfoButton>
               </>
             )}
@@ -179,7 +185,10 @@ export function PageFrame({
           {sub && <p className="basis-full text-fg-muted">{sub}</p>}
         </header>
       )}
-      <div className="pt-4">{children}</div>
+      <div className="pt-4">
+        {tabs}
+        <div className={WIDTH[width]}>{children}</div>
+      </div>
     </div>
   );
 }

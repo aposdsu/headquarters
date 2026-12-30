@@ -46,7 +46,7 @@ test("Confirm no menu entry, link or search result points to the leaderboards", 
   await page.goto("/");
   const field = await openSearch(page);
   await field.fill("leaderboards");
-  await expect(page.getByText('Nothing matches "leaderboards".')).toBeVisible();
+  await expect(page.getByText('No results for "leaderboards".')).toBeVisible();
   await expect(page.getByRole("option", { name: /Leaderboards/ })).toHaveCount(
     0,
   );

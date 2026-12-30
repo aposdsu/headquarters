@@ -75,6 +75,7 @@ const SYSTEM_PAGES: MenuItem[] = [
   },
   { label: "Admins", href: "/system/admins", icon: "shield" },
   { label: "System admins", href: "/system/system-admins", icon: "key-round" },
+  { label: "Logs", href: "/system/logs", icon: "scroll-text", tab: true },
   { label: "Settings", href: "/system/settings", icon: "settings", tab: true },
 ];
 
@@ -344,6 +345,8 @@ const OTHER_TOP_LEVEL: readonly Page[] = [
   { label: "Search", href: "/search" },
   { label: "Your profile", href: "/profile" },
   { label: "Settings", href: "/settings" },
+  // A system admin's own account, opened from their name.
+  { label: "Your account", href: "/system/account" },
   { label: "Menu", href: "/menu" },
   // Membership's tabs, whichever of them its menu entry opens.
   { label: "Membership", href: "/members/manage" },
@@ -357,6 +360,7 @@ const OTHER_TOP_LEVEL: readonly Page[] = [
  */
 const SETTINGS_FORMS: readonly Page[] = [
   { label: "Account", href: "/settings/account" },
+  { label: "Your account", href: "/system/account" },
   { label: "Account types", href: "/settings/chapter/account-types" },
   { label: "Calendars", href: "/settings/chapter/calendars" },
   // And pages below a page that is itself below Members, longest first.
@@ -445,13 +449,6 @@ export function parentOf(
       ? back.to
       : (pages.find((p) => p.label === back.to.label) ?? back.to);
   }
-  // Someone without Groups and positions in their menu reaches a position's
-  // page from their own profile.
-  if (
-    /^\/groups\/[^/]+\/positions\//.test(pathname) &&
-    !pages.some((p) => p.href === "/groups")
-  )
-    return { label: "Your profile", href: "/profile" };
   // An event's check-in screen, carpools and closing go back to the event.
   const checkIn = /^(\/events\/[^/]+)\/(?:check-in|carpools|close)$/.exec(
     pathname,
@@ -459,7 +456,7 @@ export function parentOf(
   if (checkIn) return { label: "Event", href: checkIn[1]! };
   // One member's answers to a task's form go back to the task's table.
   const submission = /^(\/tasks\/[^/]+\/members)\/[^/]+$/.exec(pathname);
-  if (submission) return { label: "Who's done", href: submission[1]! };
+  if (submission) return { label: "Completion", href: submission[1]! };
   const parents = pages.filter(
     (p) => p.href !== "/" && pathname.startsWith(`${p.href}/`),
   );

@@ -3,7 +3,7 @@ import { SkeletonRows } from "@/components/ui/skeleton";
 
 export default function InvitationsLoading() {
   return (
-    <Page title="Membership" width="list">
+    <Page title="Membership" width="full">
       <div
         aria-busy
         className="overflow-hidden rounded-md border border-border-default bg-canvas"

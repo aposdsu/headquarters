@@ -40,8 +40,8 @@ import { PNG } from "./link-test-pages";
 //
 // What the tests expect on the screen (assumed where the design gives no exact
 // accessible name):
-// - the form's field is labelled "Files" with the hint "Flyers, documents,
-//   photos or links. Members who can see the event can open them." and a
+// - the form's field is labelled "Files" with the hint "Anyone who can
+//   see the event can open them." and a
 //   button "Add file";
 // - the dialog is a role dialog named "Add file" with a segmented control whose
 //   segments "Upload" and "Link" are radios, tabs or buttons; the file input is
@@ -213,9 +213,7 @@ test("Confirm the event form has a Files field with its hint and an Add file but
   const main = MAIN(page);
   await expect(main.getByText("Files", { exact: true }).first()).toBeVisible();
   await expect(
-    main.getByText(
-      "Flyers, documents, photos or links. Members who can see the event can open them.",
-    ),
+    main.getByText("Anyone who can see the event can open them."),
   ).toBeVisible();
   const add = main.getByRole("button", { name: "Add file" });
   await expect(add).toBeVisible();

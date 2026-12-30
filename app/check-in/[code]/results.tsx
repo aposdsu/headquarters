@@ -103,7 +103,7 @@ export function ScanResult({
         <AuthScreen
           icon={success}
           heading="You're checked in"
-          line="You weren't signed up, so HQ added you to the list."
+          line="You were added to the sign-up list."
         >
           {back}
         </AuthScreen>
@@ -112,7 +112,7 @@ export function ScanResult({
       return (
         <AuthScreen
           icon={attention(<MapPin aria-hidden />)}
-          heading="You seem to be too far away"
+          heading="Too far from the event"
           line={`HQ placed you ${result.distance} from ${result.place ?? "the event"}. ${result.photoHref ? "If you're there, send a photo instead." : askOrganiser}`}
         >
           {sendPhoto(result.photoHref)}
@@ -151,7 +151,7 @@ export function ScanResult({
         <AuthScreen
           icon={attention(<WifiOff aria-hidden />)}
           heading="Couldn't check you in"
-          line="Check your connection and try again. If it keeps failing, ask the organiser to check you in."
+          line="Check your connection and try again, or ask the organiser to check you in."
         >
           {tryAgain}
         </AuthScreen>

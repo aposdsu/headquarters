@@ -18,7 +18,7 @@ import {
 needsDatabase();
 test.use({ baseURL: offURL });
 
-test("Confirm a task that exists has no Who's done table while the tasks switch is off, and no member or Download CSV comes back", async ({
+test("Confirm a task that exists has no Completion table while the tasks switch is off, and no member or Download CSV comes back", async ({
   context,
 }) => {
   const t = tag();

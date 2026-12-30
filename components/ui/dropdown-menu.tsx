@@ -132,3 +132,41 @@ export function DropdownMenuSeparator() {
     <MenuPrimitive.Separator className="-mx-2 my-2 h-px bg-border-muted" />
   );
 }
+
+/** A choice that's on or off, ticked while it's on. */
+export function DropdownMenuCheckboxItem({
+  className,
+  children,
+  ...props
+}: ComponentProps<typeof MenuPrimitive.CheckboxItem>) {
+  return (
+    <MenuPrimitive.CheckboxItem className={cn(item, className)} {...props}>
+      <span className="flex size-4 shrink-0">
+        <MenuPrimitive.ItemIndicator>
+          <Check aria-hidden />
+        </MenuPrimitive.ItemIndicator>
+      </span>
+      {children}
+    </MenuPrimitive.CheckboxItem>
+  );
+}
+
+/** A group of choices in the menu, with its name over them. */
+export function DropdownMenuGroup({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <MenuPrimitive.Group aria-label={label}>
+      <MenuPrimitive.Label
+        className={cn("px-2 pt-2 pb-1 text-fg-muted", TYPE.label)}
+      >
+        {label}
+      </MenuPrimitive.Label>
+      {children}
+    </MenuPrimitive.Group>
+  );
+}

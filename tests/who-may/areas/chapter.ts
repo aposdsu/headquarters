@@ -121,6 +121,12 @@ const managesBoards = (more: object, waiting = false): Line => {
 };
 
 export default {
+  "audit-download.downloadAuditLog": {
+    who: "See the audit log",
+    input: () => ({}),
+    allowed: ["admin", "only:see-the-audit-log"],
+    refused: ["plain"],
+  },
   "announcements.updateAnnouncement": managesBoards({
     audience: { kind: "executive-board" },
   }),
@@ -232,6 +238,13 @@ export default {
     saysYes: (answer) =>
       (answer as { data?: { count: number } }).data?.count === 1,
   },
+  // Old addresses: they only send people on, and the page there checks.
+  "GET /groups/[id]": { who: "no sign-in", allowed: ["signed-out", "plain"] },
+  "GET /groups/[id]/positions/[positionId]": {
+    who: "no sign-in",
+    allowed: ["signed-out", "plain"],
+  },
+  "GET /groups/assign": { who: "no sign-in", allowed: ["signed-out", "plain"] },
   "GET /api/notifications": { who: "everyone", allowed: ["plain"] },
   "GET /api/link-preview/image": {
     who: "everyone",

@@ -32,7 +32,7 @@ export default async function CloseEventPage({
     const event = await getEvent(db, id);
     if (!event || !canSeeEvent(access, event)) notFound();
     return (
-      <Page title={event.title} width="list">
+      <Page title={event.title} width="full">
         <NoPermission />
       </Page>
     );

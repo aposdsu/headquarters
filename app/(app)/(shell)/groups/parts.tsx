@@ -78,7 +78,7 @@ export function Affected({
                   aria-hidden
                   className="size-4 transition-transform group-open:rotate-90 motion-reduce:transition-none"
                 />
-                {r.label}
+                {r.label}{" "}
               </summary>
               {(r.lines ?? [r.names!.join(", ")]).map((line) => (
                 <p
@@ -91,7 +91,7 @@ export function Affected({
             </details>
           ) : (
             r.label
-          )}
+          )}{" "}
           {r.note && (
             <span
               className={cn(
@@ -103,6 +103,7 @@ export function Affected({
               {r.note}
             </span>
           )}
+          {/* So one row's words never run into the next. */}{" "}
         </li>
       ))}
     </ul>

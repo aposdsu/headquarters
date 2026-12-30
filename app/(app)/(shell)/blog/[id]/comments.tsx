@@ -108,9 +108,7 @@ export function Comments({
             ))}
         </ul>
       ) : (
-        <p className={cn("text-fg-muted", TYPE.small)}>
-          {off ? "No comments yet." : "No comments yet. Be the first."}
-        </p>
+        <p className={cn("text-fg-muted", TYPE.small)}>No comments.</p>
       )}
       {off ? (
         <p className={cn("text-fg-muted", TYPE.small)}>

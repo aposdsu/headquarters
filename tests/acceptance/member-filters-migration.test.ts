@@ -92,6 +92,7 @@ describe("the migration that moves saved filters into saved_filters", () => {
       "columns",
       "memberId",
       "rowsPerPage",
+      "widths",
     ]);
   });
 

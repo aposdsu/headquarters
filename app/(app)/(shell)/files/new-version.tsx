@@ -124,9 +124,7 @@ function NewVersionDialog({
                 <span className="block font-semibold">
                   You can&apos;t add files right now.
                 </span>
-                <span className="block">
-                  Ask an admin if you think you should.
-                </span>
+                <span className="block">Ask an admin for access.</span>
               </>
             )}
           </Flash>

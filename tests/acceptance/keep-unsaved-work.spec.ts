@@ -93,9 +93,9 @@ async function expectNotFound(page: Page, names: string[]) {
 
 const KIND_REFUSED = /how it's counted can't change/i;
 
-/** What "How it's counted" reads. */
+/** What "Counting method" reads. */
 async function expectKind(page: Page, label: string) {
-  const kind = field(page, "How it's counted");
+  const kind = field(page, "Counting method");
   const native = (await kind.evaluate((el) => el.tagName)) === "SELECT";
   await expect(native ? kind.locator("option:checked") : kind).toHaveText(
     label,
@@ -250,7 +250,7 @@ async function refuseKindFromTheEnd(page: Page) {
   await fillToTheEnd(page);
   await saveRefusedRequirement(page);
 
-  const kind = field(page, "How it's counted");
+  const kind = field(page, "Counting method");
   await expect(kind).toBeFocused();
   await expect(kind).toBeInViewport();
 }
@@ -760,9 +760,7 @@ test("Confirm someone whose permission was taken away keeps what was typed and i
   await expect(description(page)).toHaveValue("Warm and striped.");
 
   await page.goto(`${item.path}/edit`);
-  await expect(
-    page.getByText("You don't have permission to see this."),
-  ).toBeVisible();
+  await expect(page.getByText("You don't have access.")).toBeVisible();
   await expect(description(page)).toHaveCount(0);
 });
 

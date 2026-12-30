@@ -102,14 +102,14 @@ export function FeedView({
       <Button onClick={clearSearch}>Clear search</Button>
     </EmptyBox>
   ) : count ? (
-    <EmptyBox icon={Search} title="Nothing matches these filters.">
+    <EmptyBox icon={Search} title="No results.">
       <Button onClick={() => change(CLEAR)}>Clear filters</Button>
     </EmptyBox>
   ) : (
     <EmptyBox
       icon={Newspaper}
       title="No posts yet"
-      text="Recaps, spotlights and stories from the chapter show up here."
+      text="Recaps, spotlights and stories from the chapter."
     >
       <Link href="/blog/new" className={buttonClass()}>
         Write a post
@@ -121,11 +121,11 @@ export function FeedView({
     <>
       {/* The search box always has room to type in: when it wouldn't, Filter
           and Sort go under it together. */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex max-w-[800px] flex-wrap items-center gap-2">
         <form
           role="search"
           onSubmit={(e) => e.preventDefault()}
-          className="min-w-32 flex-1"
+          className="max-w-160 min-w-32 flex-1"
         >
           <SearchField
             label="Search posts"
@@ -150,6 +150,7 @@ export function FeedView({
       <div
         className={cn(
           "mt-4",
+          choices.months.length === 0 && "max-w-[800px]",
           choices.months.length > 0 &&
             "lg:grid lg:grid-cols-[minmax(0,800px)_256px] lg:items-start lg:gap-6",
         )}

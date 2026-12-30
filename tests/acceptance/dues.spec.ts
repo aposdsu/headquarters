@@ -1129,7 +1129,7 @@ test("Confirm the dues confirmation leaves out types with no members, and a save
 // and the Filter panel's "Status" (a select) applied, not on a page of rows.
 
 const NOTE = (t: string) => `Hardship request form ${t}`;
-const NO_PERMISSION = "You don't have permission to see this.";
+const NO_PERMISSION = "You don't have access.";
 
 /** Adds a fee for these members, due on a day far ahead so it comes after the dues. */
 async function addFeeFor(
@@ -1748,7 +1748,7 @@ test("Confirm Edit payment says when the new amount ticks off or opens the membe
   await save(dialog);
 });
 
-test("Confirm the dues task is on Manage requirements for an officer who didn't set the dues, and its row opens Who's done", async ({
+test("Confirm the dues task is on Manage requirements for an officer who didn't set the dues, and its row opens Completion", async ({
   context,
   page,
 }, testInfo) => {
@@ -1783,7 +1783,7 @@ const editTaskControl = (page: Page) =>
 const duesAndFeesLink = (page: Page) =>
   main(page).getByRole("link", { name: "Dues and fees" });
 
-test("Confirm an officer's dues task page has Who's done and, instead of Edit task, says the app keeps it in step with the term's dues, with a Dues and fees link only for someone with Manage dues and fees", async ({
+test("Confirm an officer's dues task page has Completion and, instead of Edit task, says the app keeps it in step with the term's dues, with a Dues and fees link only for someone with Manage dues and fees", async ({
   context,
   page,
 }, testInfo) => {
@@ -1799,7 +1799,7 @@ test("Confirm an officer's dues task page has Who's done and, instead of Edit ta
   await page.goto(`/tasks/${id}`);
   await expect(main(page).getByText(KEPT, { exact: true })).toBeVisible();
   await expect(
-    main(page).getByRole("link", { name: "Who's done" }),
+    main(page).getByRole("link", { name: "Completion", exact: true }),
   ).toBeVisible();
   await expect(editTaskControl(page)).toHaveCount(0);
   await expect(duesAndFeesLink(page)).toHaveCount(0);
@@ -1839,7 +1839,7 @@ test("Confirm the dues task's edit address takes someone with Create tasks to th
   await expect(page.locator("body")).not.toContainText("no longer available");
 });
 
-test("Confirm a member's dues task says it ticks itself off once the dues are paid in full, with a link to What I owe", async ({
+test("Confirm a member's dues task says it is completed automatically once the dues are paid in full, with a link to What I owe", async ({
   context,
   page,
 }, testInfo) => {
@@ -1850,7 +1850,7 @@ test("Confirm a member's dues task says it ticks itself off once the dues are pa
   await page.goto(`/tasks/${id}`);
   await expect(
     main(page).getByText(
-      "This ticks itself off once your dues are paid in full.",
+      "Completed automatically when your dues are paid in full.",
     ),
   ).toBeVisible();
   await expect(

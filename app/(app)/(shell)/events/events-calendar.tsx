@@ -158,7 +158,7 @@ const CANT_TELL =
   "The app can't tell what fits until it can read your Google Calendar.";
 
 const whyLine = (requirement: string) =>
-  `You're behind on ${requirement}, so ${requirement} events come first.`;
+  `${requirement} events first, because you're behind.`;
 
 const href = (view: ViewName, date: string, show: Show) =>
   `/events?view=${view}&date=${date}${show === "all" ? "" : `&show=${show}`}`;
@@ -770,7 +770,7 @@ export function EventsCalendar(props: Props) {
             show === "fits" &&
             google === "not-connected" && (
               <p className={cn(SMALL, "pt-2 text-fg-muted")}>
-                Connect Google Calendar to see events that fit your free time.{" "}
+                See events that fit your free time.{" "}
                 <Link href={SETTINGS} className="text-link underline">
                   Connect Google Calendar
                 </Link>
@@ -1337,7 +1337,7 @@ function GoogleFlash({ google }: { google: Props["google"] }) {
           </Link>
         }
       >
-        Google Calendar stopped working. Reconnect it to see your own events.
+        Reconnect Google Calendar to see your own events.
       </Flash>
     );
   return null;
@@ -1403,7 +1403,7 @@ function SuggestionLabel({ entry }: { entry: ViewEntry }) {
       <span className="relative z-10 -my-0.5 inline-flex">
         <InfoButton term="Waiting for approval">
           {entry.suggestedByMe
-            ? "An officer hasn't approved it yet, so only you and officers can see it."
+            ? "Waiting for approval. Only you and officers can see it."
             : "It isn't on the calendar yet. Only officers and whoever suggested it can see it."}
         </InfoButton>
       </span>
@@ -1540,15 +1540,15 @@ function ListView({
         <section className="flex flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
           <h3 className={SECTION_TITLE}>
             {credit
-              ? `No events to sign up for give ${credit.name} credit right now.`
+              ? `No open events give ${credit.name} credit.`
               : invite
-                ? "Connect Google Calendar to see events that fit your free time."
+                ? "See events that fit your free time."
                 : cantTell
                   ? CANT_TELL
                   : show === "signed-up"
-                    ? `You're not signed up for anything in ${month}.`
+                    ? `No sign-ups in ${month}.`
                     : show === "fits"
-                      ? `Nothing fits your free time in ${month}.`
+                      ? `No events fit your free time in ${month}.`
                       : hiddenCount > 0
                         ? "No events in the calendars you're showing."
                         : `No events in ${month}.`}
@@ -1636,7 +1636,7 @@ function AcceptBy({ entry }: { entry: ViewEntry }) {
   if (entry.waiting?.kind !== "held") return null;
   return (
     <span className={cn(SMALL, "block font-semibold text-attention-fg")}>
-      Accept it by {entry.waiting.acceptBy}
+      Accept by {entry.waiting.acceptBy}
     </span>
   );
 }
@@ -2754,7 +2754,7 @@ function SummaryColumn({
         title="Your sign-ups"
         count={counts.signedUp}
         rows={lists.signedUp}
-        empty="You're not signed up for anything coming up."
+        empty="No upcoming sign-ups."
         chosen={show === "signed-up"}
         onShow={() => onShow(show === "signed-up" ? "all" : "signed-up")}
       />
@@ -2765,7 +2765,7 @@ function SummaryColumn({
           rows={cantTell ? [] : lists.fits}
           why={why}
           empty={
-            cantTell ? CANT_TELL : "Nothing coming up fits your free time."
+            cantTell ? CANT_TELL : "No upcoming events fit your free time."
           }
           chosen={show === "fits"}
           onShow={() => onShow(show === "fits" ? "all" : "fits")}
@@ -2816,7 +2816,7 @@ function SummaryBox({
       {rows === null ? (
         <div className="flex flex-col items-start gap-2 px-4 py-3">
           <p className={cn(SMALL, "text-fg-muted")}>
-            Connect Google Calendar to see events that fit your free time.
+            See events that fit your free time.
           </p>
           <Link
             href={SETTINGS}
@@ -2943,8 +2943,7 @@ function SubscribedPopover({
         />
       )}
       <p className={cn(SMALL, "mt-3 text-fg-muted")}>
-        This event isn&apos;t run in the app, so there&apos;s nothing to sign up
-        for here.
+        Sign-ups for this event aren&apos;t in the app.
       </p>
       {entry.link && (
         <div className="mt-4 flex justify-end">

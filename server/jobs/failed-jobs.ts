@@ -17,6 +17,7 @@ const NAMES: Partial<Record<string, string>> = {
   "two-step-code-email": "Two-step sign-in code email",
   "two-step-reset-email": "Email that two-step sign-in was reset",
   "system-admin-sign-in-email": "Email about a system admin's sign-in",
+  "system-admin-link-email": "Email with a link for a system admin",
   "email-change-confirm": "Email to confirm a new address",
   "email-change-notice": "Email that an address is being changed",
   "email-changed": "Email that an address changed",
@@ -53,7 +54,7 @@ const NAMES: Partial<Record<string, string>> = {
 };
 
 /** Any other kind by its own name, "invite-email" as "Invite email", so a new one needs nothing here. */
-const words = (kind: string) =>
+export const words = (kind: string) =>
   NAMES[kind] ??
   (kind.charAt(0).toUpperCase() + kind.slice(1)).replaceAll("-", " ");
 

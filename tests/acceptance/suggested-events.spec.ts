@@ -168,7 +168,7 @@ test("Confirm a member who may only suggest submits an event from the form, sees
 
   await expect(visible(page, "Submitted for approval.")).toBeVisible();
   await expect(
-    visible(page, "It isn't on the calendar yet, and nobody can sign up."),
+    visible(page, "Not on the calendar yet. Sign-ups aren't open."),
   ).toBeVisible();
   await expect(visible(page, "Waiting for approval")).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign up" })).toHaveCount(0);
@@ -201,7 +201,7 @@ test("Confirm the suggester's event list marks it Waiting for approval and says 
   await shot(page, testInfo, "waiting-label");
   await expectInfoButton(page, testInfo, {
     button: button(page, "About Waiting for approval"),
-    text: "An officer hasn't approved it yet, so only you and officers can see it.",
+    text: "Waiting for approval. Only you and officers can see it.",
     shotName: "waiting-tooltip",
     outside: page.getByRole("heading", { level: 1 }).first(),
   });
@@ -357,7 +357,7 @@ test("Confirm an officer declines a suggestion with a reason, and the suggester 
     bare.getByText("The event stays off the calendar.", { exact: true }),
   ).toBeVisible();
   await expect(bare.getByText("It's kept with the event.")).toBeVisible();
-  await expect(bare.getByText("gets a notification")).toHaveCount(0);
+  await expect(bare.getByText("is notified")).toHaveCount(0);
   await click(bare.getByRole("button", { name: "Decline", exact: true }));
   await expect(bare).toBeHidden();
   await expect(page.getByText("Declined.", { exact: true })).toBeVisible();
@@ -410,7 +410,7 @@ test("Confirm an officer declines a suggestion with a reason, and the suggester 
     const quiet = page.getByRole("dialog", { name: `Decline ${one.title}?` });
     await expect(quiet.getByText(one.line, { exact: true })).toBeVisible();
     await expect(quiet.getByText("It's kept with the event.")).toBeVisible();
-    await expect(quiet.getByText("gets a notification")).toHaveCount(0);
+    await expect(quiet.getByText("is notified")).toHaveCount(0);
     await click(quiet.getByRole("button", { name: "Decline", exact: true }));
     await expect(quiet).toBeHidden();
     await expect(page.getByText("Declined.", { exact: true })).toBeVisible();
@@ -460,7 +460,7 @@ test("Confirm the link to a repeating suggestion opens the next date waiting onc
       name: `Decline Study hall ${t}?`,
     });
   };
-  const usual = `\\s*Pat Suggest${t} gets a notification`;
+  const usual = `\\s*Pat Suggest${t} is notified`;
   const dialog = await declining(page);
   await expect(dialog).toContainText(
     new RegExp(`This declines every date still waiting\\.${usual}`),

@@ -89,7 +89,9 @@ const calledPnm = (type: { name: string; pluralName: string }) =>
   CALLED_PNM.test(type.name.trim()) || CALLED_PNM.test(type.pluralName.trim());
 
 /** The chapter's account types for PNMs: the ones called that. */
-async function pnmTypes(db: Database): Promise<{ id: string; name: string }[]> {
+export async function pnmTypes(
+  db: Database,
+): Promise<{ id: string; name: string }[]> {
   const types = await db
     .select({
       id: accountTypes.id,

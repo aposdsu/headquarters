@@ -39,7 +39,7 @@ export default async function InvitationsPage() {
   const access = await getRequestAccess();
   if (!access || !can(access, "invite-and-import-members")) {
     return (
-      <Page title="Membership" width="list">
+      <Page title="Membership" width="full">
         <NoPermission />
       </Page>
     );

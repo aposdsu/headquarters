@@ -9,7 +9,7 @@ import {
   Trash2,
   type LucideIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DialogContent } from "@/components/ui/dialog";
@@ -83,7 +83,16 @@ export function WhoCan({
     answer: choices,
     failed,
     again: askAgain,
+    load,
   } = useAnswer(() => hq.choices(chat.id));
+  // Closing the sheet while Save waits for the list leaves nothing to save.
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
   const changed =
     allows !== was.allows ||
     (allows === "some" &&
@@ -94,9 +103,17 @@ export function WhoCan({
     if (!changed) return onBack();
     let audience = NOBODY;
     if (allows === "some") {
-      if (!choices) return;
+      let list = choices;
+      if (!list) {
+        setSaving(true);
+        // If it can't load, the sheet says so where the list would be.
+        list = await load();
+        if (!open.current) return;
+        setSaving(false);
+        if (!list) return;
+      }
       if (chosen.length === 0) return setProblem("Choose at least one.");
-      audience = audienceOf(choices, chosen);
+      audience = audienceOf(list, chosen);
     }
     setSaving(true);
     const saved = await hq.setPermission(chat.id, thing, { allows, audience });
@@ -135,6 +152,8 @@ export function WhoCan({
         hideLabel
         value={allows}
         onChange={(next) => {
+          // What's being saved stays what was pressed.
+          if (saving) return;
           setAllows(next);
           setProblem(null);
         }}

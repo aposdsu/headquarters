@@ -34,10 +34,10 @@ First do "Needed to go online" in [Setting up accounts, section 12](../setup-acc
 
 ## After that, by itself
 
-Every merge to `main` that changes `workers/messages/`, `lib/messages/` or `lib/links/` starts the same run: the previews' copy first, then a call to see that it works, then the live copy. Other merges don't. Runs wait for each other, and none is stopped halfway.
+Every merge to `main` that changes `workers/messages/`, `lib/messages/` or `lib/links/` starts the same run: the previews' copy first, then a call to see that it works, then the live copy. Other merges don't. (After the switch to `staging`, a merge there changes only the previews' copy, and the live copy is deployed when the version moves to `main`: [the dev site](../adr/0022-a-dev-site-before-the-live-site.md). Run this workflow from `main` then, with **Use workflow from: main** or `--ref main`.) Runs wait for each other, and none is stopped halfway.
 
 - **If the previews' copy doesn't work,** the live copy isn't touched.
-- **While `DEV_SITE` is `hold`,** a merge changes only the previews' copy, and the run says so. **Before** you set it back to `on`, run **messages** by hand with **deploy** and wait for the green check.
+- **While `DEV_SITE` is `hold`,** a merge to `main` changes only the previews' copy, and the run says so (after the switch, holding stops `main` moving, so nothing reaches the live copy by itself).
 - **The live site and the live copy don't wait for each other,** so either can be newer for a while. That's safe as long as every change follows the two rules in [the decision](../adr/0001-private-messages-on-durable-objects.md#running-it).
 - **If a run fails,** an issue on GitHub called "The messages service wasn't put online" opens, or gets a comment if it's open already. The next deploy of the live copy that works closes it.
 - **To deploy again, start a new run:** **Run workflow**, with **deploy**. Don't use **Re-run jobs** on an old run. If `main` has a newer version of the service, it deploys nothing and says so. If it doesn't, it deploys that run's version again, even one you've just gone back from.
@@ -49,13 +49,13 @@ Every merge to `main` that changes `workers/messages/`, `lib/messages/` or `lib/
 Then one command, with nothing to install and no key on your computer:
 
 ```
-gh workflow run messages.yml -f do=go-back
+gh workflow run messages.yml --ref main -f do=go-back
 ```
 
-Or on the web or a phone: [**Actions › messages**](https://github.com/aposdsu/headquarters/actions/workflows/messages.yml) › **Run workflow** › **go-back** › the green **Run workflow**.
+Or on the web or a phone: [**Actions › messages**](https://github.com/aposdsu/headquarters/actions/workflows/messages.yml) › **Run workflow** › **Use workflow from: main** › **go-back** › the green **Run workflow**.
 
 1. Open the run and wait for the green check. The **Summary** says which version it left and which one is running.
-2. **Undo the change on `main` before anything else that changes the service is merged.** The next such merge deploys `main` again, with the fault still in it. If you can't undo it right away, tell everyone not to merge changes to Messages.
+2. **Undo the change before anything else that changes the service is merged.** The next such merge deploys it again, with the fault still in it. If you can't undo it right away, tell everyone not to merge changes to Messages.
 3. Check Messages, then turn the switch back on.
 
 Good to know:
@@ -79,7 +79,7 @@ Three things you'll do several times:
 
 - **Save it in GitHub.** Open [**Settings › Environments**](https://github.com/aposdsu/headquarters/settings/environments) › **messages-live**. Under **Environment secrets**, click **Add environment secret**, or the pencil beside one that's there. Paste the value and save.
 - **Save it in Vercel.** Open the project's [**Environment Variables**](https://vercel.com/kingsley-ramos-projects/headquarters/settings/environment-variables). To add one, type the name, paste the value, choose the environment, keep the type **Secret**, and click **Save**. To change one, choose **Edit** from its three-dot menu. Check that it's the entry for the right environment.
-- **Put it to use.** In GitHub, run **Actions › messages** with **deploy** and wait for the green check. Then in Vercel, open **Deployments**, find the newest one marked **Production**, and choose **Redeploy** from its three-dot menu. Wait until it says **Ready**.
+- **Put it to use.** In GitHub, run **Actions › messages** with **Use workflow from: main** and **deploy**, and wait for the green check. Then in Vercel, open **Deployments**, find the newest one marked **Production**, and choose **Redeploy** from its three-dot menu. Wait until it says **Ready**.
 
 ### The live one, with members using messages
 
@@ -104,7 +104,7 @@ The day is there because connections last up to 12 hours and links to photos up 
 
 ### The previews' one, or before members use messages
 
-One step, with a few minutes in which previews can't connect: save a new value as `MESSAGES_SECRET_DEV` in GitHub and as `MESSAGES_SECRET` for **Preview** in Vercel, and in `messages-restore` if it exists. Run **messages** with **deploy**. Previews built from then on use it, and so does the dev site after the next merge.
+One step, with a few minutes in which previews can't connect: save a new value as `MESSAGES_SECRET_DEV` in GitHub and as `MESSAGES_SECRET` for **Preview** in Vercel, and in `messages-restore` if it exists. Run **messages** from `main` with **deploy**. Previews built from then on use it, and so does the dev site after the next merge.
 
 For the live one before launch, the same with `MESSAGES_SECRET` and **Production**, and a redeploy in Vercel.
 
@@ -114,7 +114,7 @@ For the live one before launch, the same with `MESSAGES_SECRET` and **Production
 |---|---|---|
 | The live site | **Production**: `https://app-messages.aposdsu.workers.dev` | `app-messages` |
 | Every preview, whatever its address | **Preview**: `https://app-messages-dev.aposdsu.workers.dev` | `app-messages-dev` |
-| The dev site | The same **Preview** value: to Vercel it's a preview, built from `main` | `app-messages-dev` |
+| The dev site | The same **Preview** value: to Vercel it's a preview, built from `staging` | `app-messages-dev` |
 
 Three things keep a preview away from members' messages:
 

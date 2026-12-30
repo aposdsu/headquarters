@@ -12,6 +12,7 @@ import { holdSetupState } from "./setup-checklist-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import { leave } from "./leaving-helpers";
 import { GONE_HEADING } from "./title-helpers";
+import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 
 // The page where officers review what carries over to a new term, the record it
 // becomes once the term starts, and the warnings, questions and lines about it
@@ -375,8 +376,7 @@ async function expectNoAccess(page: Page, path: string) {
   const res = await page.goto(path);
   const text = (await page.locator("body").innerText()).toLowerCase();
   expect(
-    [403, 404].includes(res?.status() ?? 0) ||
-      /not found|don.t have permission|no permission/.test(text),
+    [403, 404].includes(res?.status() ?? 0) || REFUSED_OR_NOT_FOUND.test(text),
     `${path} refuses this member`,
   ).toBe(true);
   await expect(save(page)).toHaveCount(0);
@@ -1574,13 +1574,13 @@ test.describe("What officers are told about a new term", () => {
     });
   }
 
-  test("Confirm a position with nobody named for the new term says who carries on, on its page and in Assign positions", async ({
+  test("Confirm a position with nobody named for the new term says who carries on, on its details", async ({
     page,
   }) => {
     const c = await chapter();
     const term = await addTerm();
-    const carriesOn = `${c.stays.name} carries on unless you name someone.`;
-    const empty = "Nobody carries on. It starts empty.";
+    const carriesOn = `If not assigned, ${c.stays.name} continues.`;
+    const empty = "Nobody continues.";
     const open = (positionId: string) =>
       page.goto(`/groups/${c.groupId}/positions/${positionId}`);
     const m = main(page);
@@ -1589,9 +1589,6 @@ test.describe("What officers are told about a new term", () => {
     await expect(m.getByText(carriesOn)).toBeVisible();
     await open(c.scribe.id);
     await expect(m.getByText(empty)).toBeVisible();
-    await page.goto(`/groups/assign?term=${term.id}`);
-    await expect(m.getByText(carriesOn).first()).toBeVisible();
-    await expect(m.getByText(empty).first()).toBeVisible();
 
     // Unticked on the review.
     await sql(
@@ -1610,12 +1607,9 @@ test.describe("What officers are told about a new term", () => {
     );
     await open(c.chair.id);
     await expect(
-      m.getByText(`No one holds this position in ${term.name}.`),
+      m.getByRole("combobox", { name: `Add member, ${term.name}` }),
     ).toBeVisible();
-    await expect(m.getByText(/carries on/)).toHaveCount(0);
-    await page.goto(`/groups/assign?term=${term.id}`);
-    await expect(m.getByText(c.chair.name).first()).toBeVisible();
-    await expect(m.getByText(/carries on/)).toHaveCount(0);
+    await expect(m.getByText(/continues?\./)).toHaveCount(0);
   });
 
   test("Confirm the grants of a term that hasn't started say what's ticked starts with it", async ({
@@ -1715,7 +1709,8 @@ test("Confirm with Start a new term switched off, no screen says a term will sta
     "Only when the run leaves Start a new term off.",
   );
   await signIn(context, SEEDED.admin);
-  const claims = /carr(y|ies) (over|on)|starts by itself|nobody has reviewed/i;
+  const claims =
+    /carr(y|ies) (over|on)|If not assigned|starts by itself|nobody has reviewed/i;
   for (const path of [
     TERMS,
     "/",

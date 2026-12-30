@@ -104,7 +104,19 @@ it("Confirm the grants admins were given go, each one is written to the audit lo
       "select * from audit_log where id = any($1::uuid[]) order by id",
       [auditBefore.map((r) => r.id)],
     );
-    expect(kept).toEqual(auditBefore);
+    // The log's table columns arrive blank on them: no role, action, field,
+    // before or after, and nothing withheld.
+    expect(kept).toEqual(
+      auditBefore.map((r) => ({
+        ...r,
+        verb: null,
+        field: null,
+        before: null,
+        after: null,
+        actor_role: null,
+        withheld: false,
+      })),
+    );
 
     // One new entry for each grant, about that member, written by no member.
     const added = (id: string) =>

@@ -68,10 +68,10 @@ window.U = (function () {
   function box(o) {
     var h = '';
     if (o.title || o.head) {
-      h = '<div class="box-h">' + (o.head || '<h2 class="t-section">' + esc(o.title) + '</h2>' + (o.counter != null ? counter(o.counter) : '')) +
+      h = '<div class="box-h' + (o.headCls ? ' ' + o.headCls : '') + '">' + (o.head || '<h2 class="t-section">' + esc(o.title) + '</h2>' + (o.counter != null ? counter(o.counter) : '')) +
         (o.aside ? '<div class="aside">' + o.aside + '</div>' : '') + '</div>';
     }
-    return '<section class="box' + (o.cls ? ' ' + o.cls : '') + '"' + (o.id ? ' id="' + o.id + '"' : '') + '>' + h + (o.body || '') + '</section>';
+    return '<section class="box' + (o.cls ? ' ' + o.cls : '') + '"' + (o.id ? ' id="' + o.id + '"' : '') + (o.label ? ' aria-label="' + esc(o.label) + '"' : '') + '>' + h + (o.body || '') + '</section>';
   }
   function row(o) {
     var tag = o.link ? 'a' : 'div';
@@ -196,8 +196,8 @@ window.U = (function () {
   }
   // When invitations just made go out, on the last step of an import or an update. mail: 'paused' (Gmail takes no more for now) | 'stopped' (HQ can't send email)
   function goOutLine(mail) {
-    return mail === 'paused' ? 'Gmail isn’t taking more email from the app for now. The app sends the invitations by itself, within a day or so. You don’t need to resend any.'
-      : mail === 'stopped' ? 'The app can’t send email right now. The invitations go out by themselves once an admin fixes it. You don’t need to resend any.'
+    return mail === 'paused' ? 'Gmail’s sending limit is reached. The invitations are sent within a day or so. No action needed.'
+      : mail === 'stopped' ? 'Email isn’t working. An admin needs to fix it. The invitations are sent once it’s fixed.'
       : 'Invitations go out over the next few minutes.';
   }
   function fact(icon, value, second, o) {
@@ -306,12 +306,12 @@ window.U = (function () {
     return '<span class="dur-wrap"' + (o.zeroNote ? ' data-zero="' + esc(o.zeroNote) + '"' : '') + '>' + inp + under + '</span>';
   }
 
-  /* Show more (DESIGN.md › Page patterns › How a list loads more, rule B): long lists on phones. "50 of 531" over "Show 50 more"
-     ("Show the last 31" near the end), then "That's all 531." A list that fits in one go shows nothing. showMore({ shown, total, step, act }) */
+  /* Show more (DESIGN.md › Page patterns › How a list loads more, rule B): long lists on phones. "50 of 531" over "Show more",
+     which goes with the count when none are left. o.what ("members") names the list to screen readers. A list that fits in one go shows nothing. showMore({ shown, total, what, act }) */
   function showMore(o) {
-    var f = function (n) { return Number(n).toLocaleString('en-US'); }, step = o.step || 50, left = o.total - o.shown;
-    if (left <= 0) return o.total > step ? '<p class="more-end t-small muted">That’s all ' + f(o.total) + '.</p>' : '';
-    return '<div class="more-row"><p class="t-small muted">' + f(o.shown) + ' of ' + f(o.total) + '</p>' + btn(left <= step ? 'Show the last ' + f(left) : 'Show ' + step + ' more', { size: 'lg', act: o.act }) + '</div>';
+    var f = function (n) { return Number(n).toLocaleString('en-US'); }, left = o.total - o.shown;
+    if (left <= 0) return '';
+    return '<div class="more-row"><p class="t-small muted">' + f(o.shown) + ' of ' + f(o.total) + '</p>' + btn('Show more', { size: 'lg', act: o.act, attrs: { 'aria-label': 'Show more ' + (o.what ? o.what + ', ' : '') + f(o.shown) + ' of ' + f(o.total) + ' shown' } }) + '</div>';
   }
   /* Pagination (DESIGN.md › Components › Table › Pagination), tablet and desktop tables of long lists only; phones use Show more.
      pager({ from, to, total, per (25 | 50 | 100), noAll (a list that grows every year: stops at 100), open (Rows per page list open), openAct, pickAct, prevAct, nextAct, prevDisabled, nextDisabled }) */

@@ -108,12 +108,11 @@ export function PhotoForm({
   return (
     <AuthScreen heading="Check in with a photo">
       <NeedsJavaScriptNote>
-        Sending a photo needs JavaScript. Turn it on in your browser to check in
-        with one.
+        This page needs JavaScript. Turn it on in your browser.
       </NeedsJavaScriptNote>
       <p className="mt-4 text-center">
-        Take a photo that shows you&apos;re there, like the place or the group.
-        The organiser reviews it, and it&apos;s deleted when the event closes.
+        Take a photo of the place or the group. The organiser reviews it.
+        It&apos;s deleted when the event closes.
       </p>
       <input
         ref={input}

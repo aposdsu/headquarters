@@ -41,12 +41,53 @@ const VARIANT: Record<WhoState, "done" | "attention" | "danger" | "default"> = {
 };
 
 const EMPTY: Record<WhoTab, string> = {
-  all: "No one is covered by this task.",
-  "not-yet-due": "No one has time left to do it.",
-  overdue: "No one is overdue.",
-  "waiting-for-approval": "Nothing is waiting for approval.",
-  done: "No one has done it yet.",
+  all: "No members assigned.",
+  "not-yet-due": "None left to do.",
+  overdue: "None overdue.",
+  "waiting-for-approval": "None waiting for approval.",
+  done: "None completed.",
 };
+
+/** The tabs, in the page's header: they choose what the table under it shows. */
+export function WhosDoneTabs({
+  rows,
+  overdue,
+  hasForm,
+}: {
+  rows: WhoRowView[];
+  overdue: boolean;
+  hasForm: boolean;
+}) {
+  const [{ tab }, set] = useWhosDoneFilter();
+  const pending: WhoTab = overdue ? "overdue" : "not-yet-due";
+  const count = (t: WhoTab) => rows.filter((r) => inTab(t, r.state)).length;
+  return (
+    <UnderlineTabs
+      label="Completion"
+      tabs={[
+        { value: "all", label: "All", count: rows.length },
+        {
+          value: pending,
+          label: overdue ? "Overdue" : "Not yet due",
+          count: count(pending),
+        },
+        ...(hasForm
+          ? [
+              {
+                value: "waiting-for-approval" as const,
+                label: "Waiting for approval",
+                count: count("waiting-for-approval"),
+              },
+            ]
+          : []),
+        { value: "done", label: "Done", count: count("done") },
+      ]}
+      value={tab}
+      onChange={(value) => set({ tab: value })}
+      className="mb-4 border-b border-border-default max-md:-mx-4 max-md:px-4"
+    />
+  );
+}
 
 export function WhosDone({
   rows,
@@ -61,37 +102,12 @@ export function WhosDone({
 }) {
   const [{ tab, search }, set] = useWhosDoneFilter();
   const pending: WhoTab = overdue ? "overdue" : "not-yet-due";
-  const count = (t: WhoTab) => rows.filter((r) => inTab(t, r.state)).length;
   const shown = rows.filter(
     (r) => inTab(tab, r.state) && matchesSearch(r.name, search),
   );
 
   return (
     <>
-      <UnderlineTabs
-        label="Who's done"
-        tabs={[
-          { value: "all", label: "All", count: rows.length },
-          {
-            value: pending,
-            label: overdue ? "Overdue" : "Not yet due",
-            count: count(pending),
-          },
-          ...(hasForm
-            ? [
-                {
-                  value: "waiting-for-approval" as const,
-                  label: "Waiting for approval",
-                  count: count("waiting-for-approval"),
-                },
-              ]
-            : []),
-          { value: "done", label: "Done", count: count("done") },
-        ]}
-        value={tab}
-        onChange={(value) => set({ tab: value })}
-        className="mb-4 border-b border-border-default max-md:-mx-4 max-md:px-4"
-      />
       <SearchField
         label="Search members"
         className="mb-4 md:w-[320px]"
@@ -100,7 +116,7 @@ export function WhosDone({
       />
       {/* It scrolls sideways on phones, so it takes focus for the keyboard. */}
       <div className="overflow-hidden rounded-md border border-border-default bg-canvas">
-        <TableScroll label="Who's done">
+        <TableScroll label="Completion">
           <table className="w-full text-sm leading-5">
             <thead className="bg-canvas-subtle text-xs leading-4.5 font-semibold text-fg-muted">
               <tr className="h-9 text-left">

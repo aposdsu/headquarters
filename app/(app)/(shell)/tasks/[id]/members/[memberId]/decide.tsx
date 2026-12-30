@@ -212,9 +212,8 @@ export function Reopen({
               </span>
               {fileDeleted && (
                 <span className="mt-3 block">
-                  The file they sent was deleted when it was approved, and it
-                  doesn&apos;t come back. If you need it again, send the answers
-                  back after you reopen them.
+                  The file was deleted on approval and can&apos;t be restored.
+                  To get it again, reopen the answers, then send them back.
                 </span>
               )}
             </>

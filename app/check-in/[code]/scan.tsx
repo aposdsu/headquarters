@@ -120,8 +120,7 @@ export function ScanForm({
   // The code on screen is only good briefly, so it takes a fresh scan.
   const needsJavaScript = (
     <NeedsJavaScriptNote>
-      Checking in needs JavaScript. Turn it on in your browser, then scan the
-      code again.
+      This page needs JavaScript. Turn it on in your browser.
     </NeedsJavaScriptNote>
   );
   if (online) {
@@ -147,8 +146,8 @@ export function ScanForm({
     >
       {needsJavaScript}
       <p className="mt-4 text-center">
-        HQ checks that you&apos;re at the event. It uses your location once and
-        doesn&apos;t keep it.
+        Your location is used once to confirm you&apos;re at the event, and
+        isn&apos;t kept.
       </p>
       <Button
         variant="primary"

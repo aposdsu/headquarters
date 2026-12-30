@@ -102,8 +102,7 @@ async function expectFlash(page: Page, first: string, second: string) {
   }).toPass({ timeout: 45_000, intervals: [5_000] });
 }
 
-const BY_ITSELF =
-  "HQ sends them by itself, a few at a time. You don't need to do anything, or resend any.";
+const BY_ITSELF = "Sent a few at a time. No action needed.";
 
 async function goingOut(names: string[]) {
   const t = tag();
@@ -173,7 +172,7 @@ test("Confirm inviting someone while Gmail takes no more says their invitation g
   await expectFlash(
     page,
     "1 invitation is still going out.",
-    "Gmail isn't taking more email from HQ for now. HQ sends the invitation by itself, within a day or so. You don't need to do anything, or resend it.",
+    "Gmail's sending limit is reached. The invitation is sent within a day or so. No action needed.",
   );
 
   const dialog = await openInviteDialog(page);
@@ -208,7 +207,7 @@ test("Confirm once Google ended the sending account's access, the page says HQ c
   await expectFlash(
     page,
     "1 invitation hasn't gone out yet.",
-    "HQ can't send email right now. The invitation goes out by itself once an admin fixes it. You don't need to resend it.",
+    "Email isn't working. An admin needs to fix it. It's sent once it's fixed.",
   );
 
   const dialog = await openInviteDialog(page);
@@ -221,7 +220,7 @@ test("Confirm once Google ended the sending account's access, the page says HQ c
   await click(dialog.getByRole("button", { name: "Send invitation" }));
   await expect(
     page.getByText(
-      `Liam Patel${t}'s invitation goes out by itself, once HQ can send email again.`,
+      `Liam Patel${t}'s invitation goes out by itself, once the app can send email again.`,
     ),
   ).toBeVisible();
   await expect(
@@ -247,13 +246,13 @@ test("Confirm while invitations are due and haven't gone, the page says how many
   await expectFlash(
     page,
     "2 invitations are still going out.",
-    "Gmail isn't taking more email from HQ for now. HQ sends the rest by itself, within a day or so. You don't need to do anything, or resend any.",
+    "Gmail's sending limit is reached. The rest are sent within a day or so. No action needed.",
   );
   await accountStopped();
   await expectFlash(
     page,
     "2 invitations haven't gone out yet.",
-    "HQ can't send email right now. They go out by themselves once an admin fixes it. You don't need to resend any.",
+    "Email isn't working. An admin needs to fix it. They're sent once it's fixed.",
   );
   await shot(page, testInfo, "going-out-flash-stopped");
 
@@ -261,19 +260,19 @@ test("Confirm while invitations are due and haven't gone, the page says how many
   await expectFlash(
     page,
     "1 invitation hasn't gone out yet.",
-    "HQ can't send email right now. The invitation goes out by itself once an admin fixes it. You don't need to resend it.",
+    "Email isn't working. An admin needs to fix it. It's sent once it's fixed.",
   );
   await gmailFull();
   await expectFlash(
     page,
     "1 invitation is still going out.",
-    "Gmail isn't taking more email from HQ for now. HQ sends the invitation by itself, within a day or so. You don't need to do anything, or resend it.",
+    "Gmail's sending limit is reached. The invitation is sent within a day or so. No action needed.",
   );
   await emailWorks();
   await expectFlash(
     page,
     "1 invitation is still going out.",
-    "HQ sends it by itself. You don't need to do anything, or resend it.",
+    "Not sent yet. It's sent automatically. No action needed.",
   );
 
   await markSent(people[1]!.memberId);

@@ -24,15 +24,15 @@ const ROWS: {
 }[] = [
   {
     name: "showSeen",
-    label: "Show when I've seen a message or I'm typing",
+    label: "Read receipts and typing",
     says: {
-      on: "Groups of more than 20 people never show who has seen a message. If you turn this off, you don't see it for other people either.",
+      on: "Not shown in groups of more than 20 people. If you turn this off, you don't see other people's either.",
       off: "Nobody sees when you've read a message or are typing, and you don't see it for them.",
     },
   },
   {
     name: "showOnline",
-    label: "Show when I'm online",
+    label: "Online status",
     says: {
       on: "People you can message see a green dot while you have HQ open. If you turn this off, you don't see it for other people either.",
       off: "Nobody sees when you have HQ open, and you don't see it for them.",
@@ -40,7 +40,7 @@ const ROWS: {
   },
   {
     name: "joinEventChats",
-    label: "Join an event's chat when I sign up",
+    label: "Join event chats automatically",
     says: {
       on: "You're added when you sign up. You can leave any time.",
       off: "You choose Join chat on each event.",

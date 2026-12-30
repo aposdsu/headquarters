@@ -22,7 +22,7 @@ export async function CustomReports({ term }: { term?: string }) {
   const access = await getRequestAccess();
   if (!access || !can(access, "view-reports")) {
     return (
-      <Page title="Reports" width="list">
+      <Page title="Reports" width="full">
         <NoPermission />
       </Page>
     );
@@ -36,7 +36,7 @@ export async function CustomReports({ term }: { term?: string }) {
   return (
     <Page
       title="Reports"
-      width="list"
+      width="full"
       actions={
         builder && (
           <Link

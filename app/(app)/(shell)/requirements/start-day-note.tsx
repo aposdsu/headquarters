@@ -56,7 +56,7 @@ export async function StartDayNote({
         )
       }
     >
-      {`Requirements haven't started in ${term.name}, because nobody has chosen the day they start.`}
+      {`The start date for requirements in ${term.name} isn't set.`}
     </Flash>
   );
 }

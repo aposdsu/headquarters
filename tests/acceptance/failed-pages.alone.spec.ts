@@ -9,8 +9,7 @@ import { asSystemAdmin, signInMember, test } from "./system-page-helpers";
 // notice, so these run apart from all other specs. The page fails as it would for a fault of HQ's
 // own: the menu stays wherever HQ's frame could still be drawn.
 
-const PAGE_FAILED =
-  "Something went wrong on this page. Reload it to try again.";
+const PAGE_FAILED = "Something went wrong. Reload the page.";
 
 /** Runs `body` while the table can't be read, and always puts it back. */
 async function without(table: string, body: () => Promise<void>) {

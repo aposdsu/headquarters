@@ -77,7 +77,7 @@ test.describe("with Messages on", () => {
     await expect(chat).not.toBeChecked();
     await expect(
       page.getByText(
-        "People who sign up can join it, and leave it, whenever they like. Cancelling their sign-up takes them out.",
+        "Optional for people who sign up. Cancelling a sign-up removes them.",
       ),
     ).toBeVisible();
     const one = page.getByRole("radio", { name: "One chat for all the dates" });

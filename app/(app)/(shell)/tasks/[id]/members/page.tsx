@@ -23,7 +23,7 @@ import { NoPermission } from "../../../settings/frame";
 import { plural } from "../../../groups/parts";
 import { NeedsJavaScript } from "../../needs-javascript";
 import { taskDay } from "../../state-label";
-import { WhosDone } from "./whos-done";
+import { WhosDone, WhosDoneTabs } from "./whos-done";
 import { DownloadWhosDone, WhosDoneFilter } from "./whos-done-filter";
 
 // Who's done: the officers' table of everyone a task is for, for people with
@@ -41,7 +41,7 @@ export default async function WhosDonePage({
   const manages = Boolean(access && can(access, "create-tasks"));
   const approves = Boolean(access && can(access, "approve-form-answers"));
   const refused = (
-    <Page title="Who's done" width="list">
+    <Page title="Completion" width="list">
       <NoPermission />
     </Page>
   );
@@ -65,12 +65,23 @@ export default async function WhosDonePage({
     (reviews && task.approverMemberId === access.memberId);
   // The dues task follows the term's dues, so it has no edit form.
   const canEdit = manages && task.how !== "dues";
+  const shown = rows.map((r) => ({
+    id: r.member.id,
+    name: r.member.name,
+    memberStatus: r.status,
+    doneOn: r.doneAt ? formatChapterTime(r.doneAt, timeZone, "MMM d") : null,
+    state: r.state,
+    href: reviews && r.sent ? `/tasks/${task.id}/members/${r.member.id}` : null,
+  }));
+  const overdue = today > task.dueOn;
+  const hasForm = task.how === "form";
   return (
     <WhosDoneFilter>
       <Page
         title={task.title}
         width="list"
         phoneActionsRow
+        tabs={<WhosDoneTabs rows={shown} overdue={overdue} hasForm={hasForm} />}
         sub={
           <p className={cn("text-fg-muted", TYPE.small)}>
             Due {taskDay(task.dueOn)} · For {words} ·{" "}
@@ -101,23 +112,7 @@ export default async function WhosDonePage({
         }
       >
         <NeedsJavaScript />
-        <WhosDone
-          overdue={today > task.dueOn}
-          hasForm={task.how === "form"}
-          rows={rows.map((r) => ({
-            id: r.member.id,
-            name: r.member.name,
-            memberStatus: r.status,
-            doneOn: r.doneAt
-              ? formatChapterTime(r.doneAt, timeZone, "MMM d")
-              : null,
-            state: r.state,
-            href:
-              reviews && r.sent
-                ? `/tasks/${task.id}/members/${r.member.id}`
-                : null,
-          }))}
-        />
+        <WhosDone overdue={overdue} hasForm={hasForm} rows={shown} />
       </Page>
     </WhosDoneFilter>
   );

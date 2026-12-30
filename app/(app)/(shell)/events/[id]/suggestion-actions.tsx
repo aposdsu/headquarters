@@ -172,7 +172,7 @@ export function SuggestionActions({
             title={`Decline ${title}?`}
             description={`${DECLINES[decide.dates]}${
               decide.tells
-                ? `${decide.tells.name} gets a notification. The event stays off the calendar, and ${decide.tells.firstName} can change it and submit it again.`
+                ? `${decide.tells.name} is notified and can change and resubmit it.`
                 : "The event stays off the calendar."
             }`}
             footer={

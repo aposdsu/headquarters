@@ -289,7 +289,8 @@ test("Confirm a coming term's box says when it starts and who is missing and has
   await shot(page, testInfo, "home-term-ready");
 
   await click(nobody);
-  await expect(page).toHaveURL(new RegExp(`/groups/assign\\?term=${term.id}$`));
+  // The old address opens Groups and positions.
+  await expect(page).toHaveURL(/\/groups(\?.*)?$/);
   await openHome(page);
   await click(links(page, grants(term.id)).first());
   await expect(page).toHaveURL(
@@ -580,9 +581,7 @@ test("Confirm this term's empty positions have one row naming them, unless a row
     `${a}, ${b} and 2 more`,
   );
   await click(row);
-  await expect(page).toHaveURL(
-    new RegExp(`/groups/assign\\?term=${THIS_TERM}$`),
-  );
+  await expect(page).toHaveURL(/\/groups(\?.*)?$/);
 
   takenHolders = await sql<(typeof takenHolders)[number]>(
     `delete from position_holders where position_id = $1 and term_id = $2

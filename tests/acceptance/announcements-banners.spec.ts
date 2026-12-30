@@ -117,7 +117,7 @@ test("Confirm the form's Show a banner and Show a pop-up when members open the a
   }
   await expect(bannerText(page)).toHaveCount(0);
   await expect(popupTitle(page)).toHaveCount(0);
-  await expect(page.getByText("What members see")).toHaveCount(0);
+  await expect(page.getByText("Preview", { exact: true })).toHaveCount(0);
 
   await textBox(page).fill(text);
   await openSection(page, "banner");
@@ -334,7 +334,7 @@ test("Confirm Show from time still shows a quarter hour when editing an announce
   }
 });
 
-test("Confirm each open section shows What members see with a preview that changes as its fields change, the banner in its tone's colors and the pop-up as a small window, and the preview's controls do nothing", async ({
+test("Confirm each open section shows a Preview that changes as its fields change, the banner in its tone's colors and the pop-up as a small window, and the preview's controls do nothing", async ({
   context,
   page,
 }, testInfo) => {

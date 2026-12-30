@@ -41,6 +41,7 @@ const tableScrolls = (page: Page) =>
   page
     .getByRole("main")
     .getByRole("table")
+    .or(page.getByRole("main").getByRole("grid"))
     .first()
     .evaluate((table) => {
       for (let box = table.parentElement; box; box = box.parentElement) {

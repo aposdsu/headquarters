@@ -458,7 +458,7 @@ window.TD = (function () {
     list[5].t = 'Active 10'; list[5].td = 'Active 10';
     return { progress: progress, calColors: cc, 'reqs.list': list, 'lb.reqs': L.map(function (x) { return x[0]; }), 'lb.hours': ['Service', 'Study hours', 'Campus service'], 'req.stats': { members: 476, behind: 188, met: 61, credits: 1912, week: '412h 30m' }, 'req.prog': prog, 'req.credit': credit,
       'tasks.done': done, 'tasks.closed': closed, 'tasks.managing': managing, taskMembers: { rows: tmRows, counts: { all: 476, overdue: 41, waiting: 12, done: 380 } },
-      'owe.hist': hist, 'owe.due': [['Fall 2026 dues', '<span class="ad-bad">Overdue</span>'], ['Late fee, Fall 2026', '<span class="ad-bad">Overdue</span>'], ['Spring 2027 dues', 'Fri, Mar 19'], ['Spring formal ticket', 'Fri, Mar 26'], ['Retreat fee', 'Fri, Mar 26']],
+      'owe.hist': hist,
       'money.owers': owers, 'money.counts': { paid: 416, all: 476 }, 'money.paidFull': (476 - owers.filter(function (x) { return x[2] > 0; }).length) + ' of 476',
       'money.sum': { billed: '$44,620.00', paid: usd(44620 - owed), owed: usd(owed), earlier: usd(earlier), store: usd(stores), total: usd(all), due: [['Dues', 'Fri, Mar 19'], ['Spring formal ticket', 'Fri, Mar 26'], ['Retreat fee', 'Fri, Mar 26']], overdueN: String(od.length), overdue: usd(earlier) } };
   });
@@ -514,7 +514,7 @@ window.TD = (function () {
     return { calColors: cc, progress: progress, 'reqs.list': list, 'lb.reqs': list.map(function (q) { return q.k; }), 'lb.hours': ['Service', LONGREQ], 'req.stats': { members: 1284, behind: 2, met: 1282, credits: 3, week: '1,293h 15m' }, 'req.prog': prog, 'req.credit': credit,
       'tasks.todo': todo, 'tasks.done': done, 'tasks.closed': [], 'tasks.managing': managing,
       taskMembers: { rows: [['ak', 'overdue', null], ['pr', 'sentback', null], ['nw', 'waiting', null], ['jl', 'done', 'Mar 4'], ['hp', 'done', 'Mar 5']], counts: { all: 1284, overdue: 1, waiting: 1, done: 1282 } },
-      'owe.items': items, 'owe.total': '$2,695.00', 'owe.hist': hist, 'owe.due': [['Spring 2027 dues', '<span class="ad-bad">Overdue</span>'], ['National convention registration, hotel share and bus seat to Indianapolis', 'Fri, Mar 19'], ['Late fee, Spring 2027', '<span class="ad-bad">Overdue</span>']],
+      'owe.items': items, 'owe.total': '$2,695.00', 'owe.hist': hist,
       'money.owers': owers, 'money.counts': { paid: 1279, all: 1284 },
       'money.sum': { billed: '$1,650,330.00', paid: '$1,646,224.99', owed: '$4,105.01', store: '$1,215.50', total: '$5,320.51', due: [['Dues', 'Fri, Mar 12'], ['National convention registration, hotel share and bus seat to Indianapolis', 'Fri, Mar 19']], overdueN: '2', overdue: '$2,495.00' },
       'reqForm.st': { errors: true, typed: { 'Potential New Member': '1:75', Active: '15 hrs and a half' }, capTyped: 'five hours' },

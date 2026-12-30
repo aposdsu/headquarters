@@ -24,7 +24,7 @@ import type { AnnouncementAudience } from "../../lib/announcements.ts";
 import type { BlogFields, PostState, Readers } from "../../lib/blog.ts";
 import type { ReportedMessage } from "../../lib/messages/parts/reports.ts";
 import type { Repeat } from "../../lib/repeat.ts";
-import { ACTOR_KINDS } from "../audit-kinds.ts";
+import { ACTOR_KINDS, ACTOR_ROLES, AUDIT_VERBS } from "../audit-kinds.ts";
 import { now } from "../clock.ts";
 import type { LinkPreview } from "../links/preview.ts";
 
@@ -296,6 +296,13 @@ export const systemAdmins = pgTable(
     setupLinkExpiresAt: timestamp("setup_link_expires_at", {
       withTimezone: true,
     }),
+    // An email change waiting for its link to be opened: the new address, the
+    // link's hash and until when it works. The email changes only once it is.
+    pendingEmail: text("pending_email"),
+    pendingEmailHash: text("pending_email_hash"),
+    pendingEmailExpiresAt: timestamp("pending_email_expires_at", {
+      withTimezone: true,
+    }),
     lastSignedInAt: timestamp("last_signed_in_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -309,7 +316,28 @@ export const systemAdmins = pgTable(
   (t) => [
     uniqueIndex("system_admins_email_unique").on(sql`lower(${t.email})`),
     uniqueIndex("system_admins_setup_link_unique").on(t.setupLinkHash),
+    uniqueIndex("system_admins_pending_email_unique").on(t.pendingEmailHash),
   ],
+);
+
+/**
+ * A system admin's own display choices that follow them to every device,
+ * such as how many rows a table shows. The same as members' preferences.
+ */
+export const systemAdminPreferences = pgTable(
+  "system_admin_preferences",
+  {
+    systemAdminId: text("system_admin_id")
+      .notNull()
+      .references(() => systemAdmins.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    value: jsonb("value").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [primaryKey({ columns: [t.systemAdminId, t.name] })],
 );
 
 export const systemAdminSessions = pgTable(
@@ -791,10 +819,11 @@ export const admins = pgTable("admins", {
 });
 
 /**
- * Who changed what, and when. One entry per action, written in the
- * same transaction as the change. It holds the record's id and name and a
- * summary in words, never the action's input, so no password, token or
- * personal detail can end up here.
+ * Who changed what, and when. One entry per action (or per field it changed),
+ * written in the same transaction as the change. It holds the record's id and
+ * name, a summary in words, and the field's old and new values where they're
+ * safe to keep; never the action's input, so no password, token or personal
+ * detail can end up here.
  */
 export const auditLog = pgTable(
   "audit_log",
@@ -819,11 +848,26 @@ export const auditLog = pgTable(
     // removed or renamed. Null for everyone else, and on entries from when
     // there was one system admin.
     actorName: text("actor_name"),
+    // What the maker was then: an admin or a member, or the actor kind's own
+    // role for anyone else. Null on entries from before it was kept.
+    actorRole: text("actor_role", { enum: ACTOR_ROLES }),
     action: text("action").notNull(),
+    // The action in one verb, for its column, sort and filter. Null on
+    // entries from before it was kept; those have only their summary.
+    verb: text("verb", { enum: AUDIT_VERBS }),
     summary: text("summary").notNull(),
     recordType: text("record_type").notNull(),
     recordId: text("record_id").notNull(),
     recordName: text("record_name").notNull(),
+    // The part of the record that changed, and its value before and after,
+    // as words. Null where the change has no one field or no value.
+    field: text("field"),
+    before: text("before"),
+    after: text("after"),
+    // The field held something never kept (a password, code, key, setup
+    // link, a message's text or a member's contact details), so `before` and
+    // `after` are empty on purpose.
+    withheld: boolean("withheld").notNull().default(false),
     // For something new, the id its form sent and a keyed hash of what was
     // sent with it, to tell a retry from a second try that says something
     // else. Never shown, and nothing can be read back from the hash.
@@ -834,6 +878,22 @@ export const auditLog = pgTable(
     uniqueIndex("audit_log_request_unique").on(t.action, t.requestId),
     index("audit_log_at_idx").on(t.at),
     index("audit_log_record_idx").on(t.recordType, t.recordId),
+    // The person, action and type filters, each newest first.
+    index("audit_log_actor_at_idx").on(t.actorMemberId, t.at),
+    index("audit_log_verb_at_idx").on(t.verb, t.at),
+    index("audit_log_record_type_at_idx").on(t.recordType, t.at),
+    check(
+      "audit_log_verb",
+      sql`${t.verb} is null or ${t.verb} in (${sql.raw(AUDIT_VERBS.map((v) => `'${v}'`).join(", "))})`,
+    ),
+    check(
+      "audit_log_actor_role",
+      sql`${t.actorRole} is null or ${t.actorRole} in (${sql.raw(ACTOR_ROLES.map((v) => `'${v}'`).join(", "))})`,
+    ),
+    check(
+      "audit_log_withheld_empty",
+      sql`not ${t.withheld} or (${t.before} is null and ${t.after} is null)`,
+    ),
     check(
       "audit_log_actor_kind",
       sql`${t.actorKind} in ('member', 'system-admin', 'developer', 'hq')`,
@@ -1709,6 +1769,8 @@ export const officerTableViews = pgTable("officer_table_views", {
     .references(() => members.id, { onDelete: "cascade" }),
   // Column ids in order; null follows the starting columns.
   columns: jsonb("columns").$type<string[]>(),
+  // Pixels by column id; null until the officer resizes one.
+  widths: jsonb("widths").$type<Record<string, number>>(),
   rowsPerPage: text("rows_per_page"),
 });
 
@@ -4519,3 +4581,103 @@ export const messageSendingOff = pgTable("message_sending_off", {
     onDelete: "set null",
   }),
 });
+
+// What the system admin's Logs page shows besides the audit log. None of
+// these hold a password, code, key, link, message text, address or anyone's
+// contact details.
+
+/**
+ * What went wrong, the same error as one row with a count. A copy of what
+ * PostHog gets, so Logs works when PostHog can't be reached.
+ */
+export const errorLog = pgTable(
+  "error_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // Already cleaned of any value a failed query was given.
+    message: text("message").notNull(),
+    // The route or file it happened in.
+    location: text("location").notNull(),
+    status: text("status", { enum: ["open", "fixed"] })
+      .notNull()
+      .default("open"),
+    times: integer("times").notNull().default(1),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    appVersion: text("app_version"),
+    // The page's pattern, never its address.
+    page: text("page"),
+  },
+  (t) => [
+    unique("error_log_same_error").on(t.message, t.location),
+    index("error_log_last_seen_idx").on(t.lastSeenAt),
+  ],
+);
+
+/** A system admin's sign-in, a wrong password or code, or a lockout. */
+export const systemSignInLog = pgTable(
+  "system_sign_in_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    at: timestamp("at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    status: text("status", {
+      enum: ["signed-in", "wrong-password", "wrong-code", "locked-out"],
+    }).notNull(),
+    // Null when nobody has the address that was typed; never what was typed.
+    systemAdminId: text("system_admin_id").references(() => systemAdmins.id, {
+      onDelete: "set null",
+    }),
+    action: text("action").notNull(),
+    // "Chrome on Windows", from the browser's own name for itself.
+    device: text("device").notNull(),
+  },
+  (t) => [index("system_sign_in_log_at_idx").on(t.at)],
+);
+
+/** One email job: how many it went to, never to whom. */
+export const emailLog = pgTable(
+  "email_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // The job it records, so a retry updates the same entry.
+    outboxId: uuid("outbox_id").unique(),
+    at: timestamp("at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    status: text("status", { enum: ["sent", "failed", "waiting"] }).notNull(),
+    kind: text("kind").notNull(),
+    recipients: integer("recipients").notNull().default(0),
+    detail: text("detail").notNull().default(""),
+    willRetry: boolean("will_retry").notNull().default(false),
+  },
+  (t) => [index("email_log_at_idx").on(t.at)],
+);
+
+/** One background job, such as a reminder or a calendar update. */
+export const jobLog = pgTable(
+  "job_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    outboxId: uuid("outbox_id").unique(),
+    at: timestamp("at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    status: text("status", { enum: ["done", "failed", "waiting"] }).notNull(),
+    job: text("job").notNull(),
+    tries: integer("tries").notNull().default(1),
+    detail: text("detail").notNull().default(""),
+    willRetry: boolean("will_retry").notNull().default(false),
+  },
+  (t) => [index("job_log_at_idx").on(t.at)],
+);

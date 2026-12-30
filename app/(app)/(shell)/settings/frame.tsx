@@ -87,9 +87,6 @@ const FORM_PAGES: Record<string, string> = {
   "/settings/account/two-step": "Set up two-step sign-in",
   "/settings/account/two-step/change": "Change authenticator app",
   "/settings/account/two-step/codes": "Save your new backup codes",
-  "/system/settings/account/password": "Change password",
-  "/system/settings/account/two-step": "Set up two-step sign-in again",
-  "/system/settings/account/codes": "New backup codes",
   "/system/settings/two-step": "Two-step sign-in",
   "/system/settings/alerts/database-hours": "Database hours",
   "/system/settings/alerts/emails": "Emails sent today",
@@ -97,6 +94,14 @@ const FORM_PAGES: Record<string, string> = {
   "/system/settings/alerts/storage": "Files stored",
   "/system/settings/alerts/messages": "Messages",
 };
+
+/** The groups that are a list or a table. */
+const LISTS = [
+  "/settings/chapter/terms",
+  "/settings/chapter/account-types",
+  "/settings/chapter/profile-fields",
+  "/settings/chapter/calendars",
+];
 
 /** A heading's id: "The app" is `settings-the-app`. */
 const sectionId = (section: string) =>
@@ -129,8 +134,14 @@ export function SettingsFrame({
       );
   const parent = parentOf(pathname, useShell().menu);
   const title = FORM_PAGES[pathname] ?? current?.label;
+  // A group that is a list or a table fills the space beside the menu; its
+  // forms, at addresses of their own, stay a field's width.
+  const fills =
+    current !== undefined &&
+    LISTS.includes(current.href) &&
+    (onList || pathname === current.href);
   return (
-    <div className="w-full max-w-[1280px]">
+    <div className="w-full">
       <header className="flex min-h-12 flex-wrap items-center gap-2 border-b border-border-default py-2 lg:mt-1">
         {parent && <WayBack parent={parent} className="settings-menu:hidden" />}
         <h1
@@ -144,7 +155,7 @@ export function SettingsFrame({
           <span className="hidden settings-menu:inline">Settings</span>
         </h1>
       </header>
-      <div className="pt-4 settings-menu:flex settings-menu:gap-6">
+      <div className="max-w-[1280px] pt-4 settings-menu:flex settings-menu:gap-6">
         {groups.length > 0 && (
           <nav
             aria-label="Settings"
@@ -187,7 +198,7 @@ export function SettingsFrame({
             ))}
           </nav>
         )}
-        <div className="min-w-0 flex-1 md:max-w-[640px]">
+        <div className={cn("min-w-0 flex-1", !fills && "md:max-w-[640px]")}>
           {title && (
             <h2 className="mb-4 hidden border-b border-border-muted pb-2 text-base leading-6 font-semibold settings-menu:block">
               {title}
@@ -197,8 +208,7 @@ export function SettingsFrame({
               instead of letting a save do nothing. */}
           <noscript>
             <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
-              Settings need JavaScript. Turn it on in your browser to make
-              changes.
+              This page needs JavaScript. Turn it on in your browser.
             </p>
           </noscript>
           {children}
@@ -284,9 +294,9 @@ export function NoPermission() {
     <div className="flex flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
       <Lock aria-hidden className="size-6 text-fg-muted" />
       <p className="text-base leading-6 font-semibold">
-        You don&apos;t have permission to see this.
+        You don&apos;t have access.
       </p>
-      <p className="text-fg-muted">Ask an admin if you think you should.</p>
+      <p className="text-fg-muted">Ask an admin for access.</p>
     </div>
   );
 }

@@ -55,7 +55,7 @@ vi.mock("@/server/group-email.ts", async (original) => {
 });
 
 const NOW = new Date("2027-02-10T20:00:00Z");
-const NOBODY = "Nobody would get this email. Choose someone else.";
+const NOBODY = "No recipients. Choose someone else.";
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
 let termId: string;

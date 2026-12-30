@@ -111,7 +111,7 @@ test("Confirm a muted chat doesn't count on the Messages tab, and unmuting can b
   const sheet = dialog(mine);
   await expect(sheet.getByText(`Mute ${name}?`)).toBeVisible();
   await expect(
-    sheet.getByRole("switch", { name: "Still tell me when I'm mentioned" }),
+    sheet.getByRole("switch", { name: "Notify me of mentions" }),
   ).toBeChecked();
   await checkAccessibility(mine);
   await shot(mine, testInfo, "messages-mute-sheet");

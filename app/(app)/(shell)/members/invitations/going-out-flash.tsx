@@ -2,19 +2,18 @@ import { Flash } from "@/components/ui/flash";
 import type { EmailState } from "@/server/email/state";
 
 const MANY: Record<EmailState, string> = {
-  works:
-    "HQ sends them by itself, a few at a time. You don't need to do anything, or resend any.",
+  works: "Sent a few at a time. No action needed.",
   paused:
-    "Gmail isn't taking more email from HQ for now. HQ sends the rest by itself, within a day or so. You don't need to do anything, or resend any.",
+    "Gmail's sending limit is reached. The rest are sent within a day or so. No action needed.",
   stopped:
-    "HQ can't send email right now. They go out by themselves once an admin fixes it. You don't need to resend any.",
+    "Email isn't working. An admin needs to fix it. They're sent once it's fixed.",
 };
 const ONE: Record<EmailState, string> = {
-  works: "HQ sends it by itself. You don't need to do anything, or resend it.",
+  works: "Not sent yet. It's sent automatically. No action needed.",
   paused:
-    "Gmail isn't taking more email from HQ for now. HQ sends the invitation by itself, within a day or so. You don't need to do anything, or resend it.",
+    "Gmail's sending limit is reached. The invitation is sent within a day or so. No action needed.",
   stopped:
-    "HQ can't send email right now. The invitation goes out by itself once an admin fixes it. You don't need to resend it.",
+    "Email isn't working. An admin needs to fix it. It's sent once it's fixed.",
 };
 
 /** While invitations are due and haven't all gone, so nobody sends them again. */

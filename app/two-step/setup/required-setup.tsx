@@ -50,7 +50,7 @@ export function RequiredSetup({
         verified
           ? undefined
           : app
-            ? "Your account needs it before you continue."
+            ? "Required for your account."
             : setupLine(emailed, to)
       }
     >
@@ -60,8 +60,7 @@ export function RequiredSetup({
         </Flash>
       )}
       <NeedsJavaScriptNote>
-        Setting up two-step sign-in needs JavaScript. Turn it on in your browser
-        to continue.
+        This page needs JavaScript. Turn it on in your browser.
       </NeedsJavaScriptNote>
       {verified ? (
         <BackupCodesStep codes={codes} button="Continue" onDone={open} />

@@ -196,7 +196,7 @@ export function KeptNotice({
   }, [notice, busy, toasts, refusals]);
   if (!notice || (notice === "deleted" && !thing)) return null;
   const words = {
-    changed: `This has changed since you opened it.${replaces ? " If you save, your version replaces theirs." : ""}`,
+    changed: `Someone else changed this.${replaces ? " Saving replaces their version." : ""}`,
     deleted: `This ${thing} was removed.`,
     "not-allowed": "You don't have permission to do that.",
   }[notice];

@@ -84,8 +84,7 @@ export function EventFilesField({
         <span className="font-normal text-fg-muted">(Optional)</span>
       </p>
       <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
-        Flyers, documents, photos or links. Members who can see the event can
-        open them.
+        Anyone who can see the event can open them.
       </p>
       {count > 0 && (
         <div className="mt-2">

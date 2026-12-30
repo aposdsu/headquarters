@@ -58,7 +58,7 @@ test("Confirm typing Treasurer or a group's name finds the position or group, an
   await type(page, "Service Committee");
   await expect(result(page, /Service Committee.*Group/)).toBeVisible();
   await click(result(page, /Service Committee.*Group/));
-  await expect(page).toHaveURL(/\/groups\//);
+  await expect(page).toHaveURL(/\/groups\?group=/);
 });
 
 test("Confirm typing a page's name finds it with where it lives, and tasks or requirements finds Requirements", async ({
@@ -126,7 +126,7 @@ test("Confirm Feature switches is never a result, even for an admin", async ({
     // Wait for this search to finish: the live region says "No results", or rows show.
     await expect(
       page
-        .getByText(`Nothing matches "${text}".`)
+        .getByText(`No results for "${text}".`)
         .or(page.getByRole("option").first()),
     ).toBeVisible();
     await expect(result(page, /Feature switches/)).toHaveCount(0);
@@ -148,7 +148,7 @@ test("Confirm a member without officer permissions never gets an officer or admi
     "Setup checklist",
   ]) {
     await type(page, text);
-    await expect(page.getByText(`Nothing matches "${text}".`)).toBeVisible();
+    await expect(page.getByText(`No results for "${text}".`)).toBeVisible();
   }
   await type(page, "tasks");
   await expect(result(page, /^Requirements/)).toBeVisible();
@@ -252,7 +252,7 @@ test("Confirm turning a choice off takes its results away, and with every choice
   await expect(result(page, /Sam Okafor/)).toBeVisible();
 });
 
-test("Confirm each group has at most 5 rows and the last row, See all results, opens the Search page with the query and choices", async ({
+test("Confirm each group has at most 5 rows and the last row, All results, opens the Search page with the query and choices", async ({
   context,
   page,
 }) => {
@@ -262,9 +262,9 @@ test("Confirm each group has at most 5 rows and the last row, See all results, o
   await type(page, "e");
   const members = page.getByRole("group", { name: "Members" });
   await expect(members.getByRole("option")).toHaveCount(5);
-  const seeAll = result(page, /See all results for "e"/);
+  const seeAll = result(page, /All results/);
   await expect(seeAll).toBeVisible();
-  await expect(page.getByRole("option").last()).toHaveText(/See all results/);
+  await expect(page.getByRole("option").last()).toHaveText(/All results/);
   await click(seeAll);
   await expect(page).toHaveURL(/\/search\?.*q=e(&|$)/);
   await expect(page).toHaveURL(/types=[^&]*members/);
@@ -372,9 +372,7 @@ test("Confirm an event hidden from a member whose title contains budget gives no
     await hidden.page.goto("/");
     await openSearch(hidden.page);
     await type(hidden.page, q);
-    await expect(
-      hidden.page.getByText(`Nothing matches "${q}".`),
-    ).toBeVisible();
+    await expect(hidden.page.getByText(`No results for "${q}".`)).toBeVisible();
     await expect(result(hidden.page, new RegExp(q))).toHaveCount(0);
 
     await hidden.page.goto(`/search?q=${q}&types=members,groups,events,pages`);

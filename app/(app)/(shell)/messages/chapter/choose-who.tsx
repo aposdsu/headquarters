@@ -79,16 +79,15 @@ export function ChooseWho({
       <Choices
         choices={choices}
         chosen={chosen}
-        title="Who's in it"
+        title="Members"
         onChange={onChange}
       />
       <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
-        It follows HQ. Someone who gets the position or joins the group is
-        added, and someone who leaves it is taken out.
+        Updates automatically as people join or leave the group or position.
       </p>
       {isMain && former && (
         <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
-          {`That's all current members. Someone who moves to ${former.name} leaves this chat.`}
+          {`All current members. Anyone who moves to ${former.name} leaves the chat.`}
         </p>
       )}
     </>

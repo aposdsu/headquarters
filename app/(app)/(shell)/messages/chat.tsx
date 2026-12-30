@@ -566,7 +566,7 @@ function Top({ chat, room }: { chat: ChatView; room: Room }) {
   return (
     <p className={cn(middle, "pt-3", TYPE.small)}>
       {room.hidden
-        ? "Earlier messages are hidden. You see messages from when you were added."
+        ? "Messages from before you were added are hidden."
         : `${
             chat.kind === "direct"
               ? "Only the two of you can read this."

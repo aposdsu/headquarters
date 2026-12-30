@@ -272,9 +272,7 @@ test("Confirm a member opens a folder at its own page with the way back naming i
     MAIN(page).getByText("This folder is empty.", { exact: true }),
   ).toBeVisible();
   await page.goto(`/files/manage/${rush.slug}`);
-  await expect(
-    MAIN(page).getByText("You don't have permission to see this."),
-  ).toBeVisible();
+  await expect(MAIN(page).getByText("You don't have access.")).toBeVisible();
   await expect(entries(page, doc.name)).toHaveCount(0);
 });
 

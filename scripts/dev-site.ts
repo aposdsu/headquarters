@@ -1,20 +1,28 @@
-// Puts a version on the live site once the dev site has run it. The `dev site`
-// workflow runs this after each landing, one command to a step:
+// Puts a version that passed on the dev site onto `main`, which is what members
+// get. Changes land on `staging`, which Vercel builds as the dev site. The `dev
+// site` workflow runs these after each landing, one command to a step:
 //
 //   node scripts/dev-site.ts wait      until the dev site runs this commit, for nobody without the secret
-//   node scripts/dev-site.ts move      the branch `live` forward to it
-//   node scripts/dev-site.ts go-live   have Vercel build `live`, and wait for it
+//   node scripts/dev-site.ts move      `main` forward to it
+//   node scripts/dev-site.ts go-live   wait for the live site to run it, asking Vercel for a build if none started
 //   node scripts/dev-site.ts report    tell people in an issue, or close it
 //
+// Until changes land on `staging`, the `staging` workflow keeps that branch
+// level with `main`, so the dev site can be used and its check practised:
+//
+//   node scripts/dev-site.ts level     `staging` forward to what landed on main
+//   node scripts/dev-site.ts show      wait for the dev site to run it, asking Vercel for a build if none started
+//
 // It imports only what Node has, so no installed package runs beside the
-// permission to move `live`. It reads its keys from the environment and prints
-// none of them.
+// permission to write. It reads its keys from the environment and prints none
+// of them.
 
 import { appendFileSync, readFileSync } from "node:fs";
 import { setTimeout as pause } from "node:timers/promises";
 
 export type Env = Record<string, string | undefined>;
 type Waiting = { tries?: number; pauseMs?: number };
+type Publishing = Waiting & { startTries?: number; pushTries?: number };
 
 /** Something is missing or went wrong, in words for whoever reads the run. */
 export class Stop extends Error {}
@@ -22,6 +30,12 @@ export class Stop extends Error {}
 // A build takes about 4 minutes, and Vercel builds one at a time for the whole
 // account, so this one may have to wait for a few others first.
 const LONG: Required<Waiting> = { tries: 120, pauseMs: 15_000 };
+// Vercel says it has started a build within a few seconds. A build of a push,
+// behind one other, is done well inside a quarter of an hour.
+const START_TRIES = 12;
+const PUSH_TRIES = 60;
+// GitHub's clock and the runner's can differ a little.
+const CLOCK_MS = 30_000;
 const ASK_MS = 20_000;
 const RETRY_MS = 2_000;
 const COMMIT = /^[0-9a-f]{40}$/;
@@ -73,17 +87,21 @@ async function github<T>(
       `GitHub answered ${response.status}: ${body?.message ?? "no reason given"}`,
     );
   }
-  return body as T;
+  // An answer with no content is still a yes: only "no such thing" is null.
+  return (body ?? {}) as T;
+}
+
+async function compare(env: Env, base: string, head: string) {
+  const answer = await github<{
+    status: string;
+    files?: { filename: string }[];
+  }>(env, `compare/${base}...${head}?per_page=1`);
+  return { status: answer?.status ?? "diverged", files: answer?.files ?? [] };
 }
 
 /** Where `head` stands beside `base`: ahead, behind, identical or diverged. */
-async function standing(env: Env, base: string, head: string) {
-  const answer = await github<{ status: string }>(
-    env,
-    `compare/${base}...${head}?per_page=1`,
-  );
-  return answer?.status ?? "diverged";
-}
+const standing = async (env: Env, base: string, head: string) =>
+  (await compare(env, base, head)).status;
 
 async function headOf(env: Env, branch: string): Promise<string | null> {
   const ref = await github<{ object: { sha: string } }>(
@@ -92,6 +110,16 @@ async function headOf(env: Env, branch: string): Promise<string | null> {
   );
   return ref?.object.sha ?? null;
 }
+
+const devSiteIn = (env: Env) =>
+  need(env, "DEV_SITE_URL", "The workflow sets it.");
+
+const bypassIn = (env: Env) =>
+  need(
+    env,
+    "VERCEL_BYPASS_SECRET",
+    "Add it to the GitHub environment `dev`, so this can open the dev site.",
+  );
 
 /** What a site says it runs, or null when it doesn't say. */
 async function versionOf(
@@ -122,7 +150,7 @@ async function versionOf(
 
 /** The build's own address, only if it's one of this project's. */
 function buildAddress(devSite: string, url: string | undefined): string {
-  const [start, end] = new URL(devSite).host.split("git-main");
+  const [start, end] = new URL(devSite).host.split("git-staging");
   const host = url && URL.canParse(url) ? new URL(url).host : "";
   const middle = host.slice(start.length, host.length - (end ?? "").length);
   if (
@@ -139,33 +167,26 @@ function buildAddress(devSite: string, url: string | undefined): string {
 
 export type DevSite =
   | { state: "dev"; url: string }
-  /** `main` still updates the live site by itself. */
-  | { state: "live" }
   /** A newer commit took this one's place, and has a run of its own. */
   | { state: "replaced" };
 
-/** Waits until the address of `main` runs this commit. */
+/** Waits until the address of `staging` runs this commit. */
 export async function waitForDevSite(
   env: Env,
   { tries = LONG.tries, pauseMs = LONG.pauseMs }: Waiting = {},
 ): Promise<DevSite> {
   const sha = thisCommit(env);
-  const devSite = need(env, "DEV_SITE_URL", "The workflow sets it.");
-  const bypass = need(
-    env,
-    "VERCEL_BYPASS_SECRET",
-    "Add it to the GitHub environment `dev`, so this can open the dev site.",
-  );
+  const devSite = devSiteIn(env);
+  const bypass = bypassIn(env);
   let seen = "";
   for (let i = 0; i < tries; i++) {
     if (i > 0) await pause(pauseMs);
     const version = await versionOf(devSite, bypass);
     if (version?.commit === sha) {
-      if (version.site === "live") return { state: "live" };
       if (version.site === "dev")
         return { state: "dev", url: buildAddress(devSite, version.url) };
       throw new Stop(
-        `The build of main says it's "${version.site}", not the dev site, so it may be on the wrong database. Check that Vercel shares its system environment variables with the project.`,
+        `The build of staging says it's "${version.site}", not the dev site, so it may be on the wrong database. In Vercel, check that the production branch is main, and that the project gets the system environment variables.`,
       );
     }
     if (version && version.commit !== seen) {
@@ -179,7 +200,7 @@ export async function waitForDevSite(
     const build = status?.statuses.find((s) => s.context === "Vercel")?.state;
     if (build === "failure" || build === "error") {
       // Vercel skips a build that a newer commit has overtaken.
-      if ((await headOf(env, "main")) !== sha) return { state: "replaced" };
+      if ((await headOf(env, "staging")) !== sha) return { state: "replaced" };
       throw new Stop(
         "Vercel couldn't build this commit. The reason is in the build's log, linked from the commit's Vercel check. The live site and its database haven't changed. If it was a passing problem, redeploy this build in Vercel and wait until it's ready, then run the failed jobs again: until then Vercel still says it failed.",
       );
@@ -221,56 +242,89 @@ export async function checkClosed(
   }
 }
 
-/** Moves the branch `live` to this commit. Only ever forward. */
-export async function moveLive(env: Env): Promise<"moved" | "already"> {
-  const sha = thisCommit(env);
-  if (!["ahead", "identical"].includes(await standing(env, sha, "main")))
-    throw new Stop("This commit isn't on main, so it can't go live.");
-  const live = await headOf(env, "live");
-  if (!live) throw new Stop("There's no branch called live. Make it first.");
-  const place = await standing(env, live, sha);
-  if (place === "identical" || place === "behind") return "already";
-  if (place !== "ahead")
-    throw new Stop(
-      "The branch live has commits that main doesn't, so it can't move forward. Someone pushed to it by hand.",
-    );
+/** Moves a branch to this commit, from a commit that this one comes after. */
+async function forward(env: Env, branch: string, sha: string) {
   // Without force GitHub itself refuses any move that isn't forward, should
   // the branch have moved since it was read.
-  await github(env, "git/refs/heads/live", {
+  await github(env, `git/refs/heads/${branch}`, {
     method: "PATCH",
     body: { sha, force: false },
   });
+}
+
+// What the messages service is made of. `messages.yml` starts for the same
+// folders on a push, but a move made by a workflow starts no other workflow.
+const SERVICE = /^(workers\/messages|lib\/messages|lib\/links)\//;
+// GitHub lists no more files than this for a comparison.
+const LISTED = 300;
+
+async function deployMessages(env: Env) {
+  const by =
+    "main is at this commit, but the messages service's deploy didn't start. Start it by hand: Actions › messages › Run workflow, with Use workflow from set to main, and deploy. Then run the failed jobs again.";
+  const answer = await github(
+    env,
+    "actions/workflows/messages.yml/dispatches",
+    {
+      method: "POST",
+      body: { ref: "main", inputs: { do: "deploy" } },
+    },
+  ).catch((error) => {
+    throw new Stop(`${by} ${(error as Error).message}`);
+  });
+  if (answer === null) throw new Stop(by);
+}
+
+/** Moves `main` to this commit, which members then get. Only ever forward. */
+export async function moveMain(env: Env): Promise<"moved" | "already"> {
+  const sha = thisCommit(env);
+  if (!["ahead", "identical"].includes(await standing(env, sha, "staging")))
+    throw new Stop("This commit isn't on staging, so it can't go to main.");
+  const main = await headOf(env, "main");
+  if (!main) throw new Stop("There's no branch called main.");
+  const { status, files } = await compare(env, main, sha);
+  if (status === "identical" || status === "behind") {
+    // Run again with main already here or further, the try before may have
+    // stopped between the move and the deploy, and what it moved from is no
+    // longer known. Deploying a version again changes nothing.
+    if (Number(env.GITHUB_RUN_ATTEMPT) > 1) await deployMessages(env);
+    return "already";
+  }
+  if (status !== "ahead")
+    throw new Stop(
+      "main has commits that staging doesn't, so it can't move forward. Something was merged or pushed to main directly. Merge main into staging with a pull request, and the next version that passes moves it.",
+    );
+  await forward(env, "main", sha);
+  if (files.length >= LISTED || files.some((f) => SERVICE.test(f.filename)))
+    await deployMessages(env);
   return "moved";
 }
 
 const isAtLeast = async (env: Env, commit: string, sha: string) =>
   commit === sha || (await standing(env, sha, commit)) === "ahead";
 
-const hookIn = (env: Env) =>
-  need(
-    env,
-    "DEPLOY_HOOK_URL",
-    "Make a deploy hook for the branch live in Vercel, and add it to the GitHub environment `dev`.",
-  );
-
-/** Has Vercel build the branch `live`, and waits until members get it. */
-export async function goLive(
+/** Looks at a site up to `tries` times, until it runs the commit or a later one. */
+async function reaches(
   env: Env,
-  { tries = LONG.tries, pauseMs = LONG.pauseMs }: Waiting = {},
-): Promise<void> {
+  look: () => Promise<Version | null>,
+  { tries, pauseMs }: Required<Waiting>,
+): Promise<boolean> {
   const sha = thisCommit(env);
-  const site = need(
-    env,
-    "LIVE_SITE_URL",
-    "It's production_url in agency.json.",
-  );
-  const hook = hookIn(env);
-  const before = await versionOf(site);
-  if (before && (await isAtLeast(env, before.commit, sha))) return;
+  let seen = "";
+  for (let i = 0; i < tries; i++) {
+    if (i > 0) await pause(pauseMs);
+    const now = await look();
+    if (!now || now.commit === seen) continue;
+    seen = now.commit;
+    if (await isAtLeast(env, seen, sha)) return true;
+  }
+  return false;
+}
 
-  // Asked for by name: Vercel may not build a commit again that it has built for
-  // another branch, and this one was built for main. The address is the key,
-  // so nothing thrown here may carry it.
+/**
+ * Asks Vercel for a build. The address is the key, so nothing thrown here may
+ * carry it.
+ */
+async function callHook(hook: string) {
   const status = await fetch(hook, {
     method: "POST",
     signal: AbortSignal.timeout(ASK_MS),
@@ -282,16 +336,119 @@ export async function goLive(
     throw new Stop(
       `Vercel didn't take the deploy hook (${status || "no answer"}). Run the failed jobs again.`,
     );
-  let seen = before?.commit;
+}
+
+const hookIn = (env: Env) =>
+  need(
+    env,
+    "DEPLOY_HOOK_URL",
+    "Make a deploy hook for the branch main in Vercel, and add it to the GitHub environment `dev`.",
+  );
+
+/** Whether Vercel has said it's building this commit since `main` moved. */
+async function buildStarted(
+  env: Env,
+  { tries, pauseMs }: Required<Waiting>,
+): Promise<boolean> {
+  if (!env.MOVED_AT) return false;
+  const since = Date.parse(env.MOVED_AT) - CLOCK_MS;
   for (let i = 0; i < tries; i++) {
     if (i > 0) await pause(pauseMs);
-    const now = await versionOf(site);
-    if (!now || now.commit === seen) continue;
-    seen = now.commit;
-    if (await isAtLeast(env, seen, sha)) return;
+    const statuses = await github<{ context: string; created_at: string }[]>(
+      env,
+      `commits/${thisCommit(env)}/statuses?per_page=100`,
+    );
+    if (
+      statuses?.some(
+        (s) => s.context === "Vercel" && Date.parse(s.created_at) >= since,
+      )
+    )
+      return true;
   }
+  return false;
+}
+
+/**
+ * Waits until members get this commit. Vercel builds a push to `main` by
+ * itself, so it's asked for a build only when it starts none, or the one it
+ * started never arrives: once is what a version should be built.
+ */
+export async function goLive(
+  env: Env,
+  {
+    tries = LONG.tries,
+    pauseMs = LONG.pauseMs,
+    startTries = START_TRIES,
+    pushTries = PUSH_TRIES,
+  }: Publishing = {},
+): Promise<void> {
+  const sha = thisCommit(env);
+  const site = need(
+    env,
+    "LIVE_SITE_URL",
+    "It's production_url in agency.json.",
+  );
+  const hook = hookIn(env);
+  const before = await versionOf(site);
+  if (before && (await isAtLeast(env, before.commit, sha))) return;
+  const look = () => versionOf(site);
+
+  if (
+    (await buildStarted(env, { tries: startTries, pauseMs })) &&
+    (await reaches(env, look, { tries: pushTries, pauseMs }))
+  )
+    return;
+  await callHook(hook);
+  if (await reaches(env, look, { tries, pauseMs })) return;
   throw new Stop(
-    "The live site still runs an earlier version. In Vercel, under Deployments, see whether the build of live failed, or whether someone put an earlier version back.",
+    "The live site still runs an earlier version. In Vercel, under Deployments, see whether the build of main failed, or whether someone put an earlier version back.",
+  );
+}
+
+/** Moves `staging` up to what landed on `main`, when there is such a branch. */
+export async function levelStaging(
+  env: Env,
+): Promise<"absent" | "already" | "moved"> {
+  const sha = thisCommit(env);
+  const staging = await headOf(env, "staging");
+  if (!staging) return "absent";
+  const place = await standing(env, staging, sha);
+  if (place === "identical" || place === "behind") return "already";
+  if (place !== "ahead")
+    throw new Stop(
+      "staging has commits that main doesn't, so it can't be kept level with main. Someone pushed or merged to it. Delete the branch staging and make it again from main.",
+    );
+  await forward(env, "staging", sha);
+  return "moved";
+}
+
+/**
+ * Waits until the dev site runs what `staging` was moved to. Vercel may not
+ * build a commit again that it has just built for `main`, so it's asked to when
+ * the dev site doesn't get there by itself.
+ */
+export async function showStaging(
+  env: Env,
+  {
+    tries = LONG.tries,
+    pauseMs = LONG.pauseMs,
+    pushTries = PUSH_TRIES,
+  }: Publishing = {},
+): Promise<"built" | "hooked"> {
+  const devSite = devSiteIn(env);
+  const bypass = bypassIn(env);
+  const look = () => versionOf(devSite, bypass);
+  if (await reaches(env, look, { tries: pushTries, pauseMs })) return "built";
+  await callHook(
+    need(
+      env,
+      "STAGING_HOOK_URL",
+      "The dev site doesn't run this commit. Make a deploy hook for the branch staging in Vercel, and add it to the GitHub environment `dev`.",
+    ),
+  );
+  if (await reaches(env, look, { tries, pauseMs })) return "hooked";
+  throw new Stop(
+    "The dev site never ran this commit. In Vercel, under Deployments, see whether the build of staging failed.",
   );
 }
 
@@ -343,7 +500,7 @@ export async function report(env: Env): Promise<void> {
     env.PASSED === "true"
       ? "passed on the dev site, but the live site doesn't run it yet. Its database may already have been changed."
       : "didn't pass on the dev site, so the live site and its database stay as they were."
-  } [See why](${env.RUN_URL}).\n\nIf it was a passing problem, run the failed jobs again. When it was Vercel's build that failed, redeploy it there first and wait until it's ready. Otherwise fix it on \`main\`: the next version that passes goes live and closes this.`;
+  } [See why](${env.RUN_URL}).\n\nIf it was a passing problem, run the failed jobs again. When it was Vercel's build that failed, redeploy it there first and wait until it's ready. Otherwise land a fix: the next version that passes goes live and closes this.`;
   await keepIssue(env, TITLE, body);
 }
 
@@ -357,24 +514,20 @@ const COMMANDS: Record<string, (env: Env) => Promise<string>> = {
   async wait(env) {
     const site = await waitForDevSite(env);
     output(site);
-    if (site.state === "dev") {
-      await checkClosed([env.DEV_SITE_URL!, site.url]);
-      return "The dev site runs this commit, and is closed to the public.";
-    }
-    return site.state === "live"
-      ? "main still updates the live site by itself, so there's nothing to check."
-      : "A newer commit took this one's place. Its own run decides.";
+    if (site.state === "replaced")
+      return "A newer commit took this one's place. Its own run decides.";
+    await checkClosed([env.DEV_SITE_URL!, site.url]);
+    return "The dev site runs this commit, and is closed to the public.";
   },
   async move(env) {
-    return (await moveLive(env)) === "moved"
-      ? "The branch live is at this commit."
-      : "The branch live is already at this commit or a later one.";
+    // Taken before the move, and to the second, as GitHub gives its own times.
+    const at = new Date(Math.floor(Date.now() / 1000) * 1000).toISOString();
+    if ((await moveMain(env)) === "already")
+      return "main is already at this commit or a later one.";
+    output({ moved_at: at });
+    return "main is at this commit.";
   },
   async "go-live"(env) {
-    if (env.STATE !== "dev") {
-      hookIn(env);
-      return "main still updates the live site by itself. The deploy hook is set, for when it doesn't.";
-    }
     const { environments } = JSON.parse(readFileSync("agency.json", "utf8"));
     await goLive({ LIVE_SITE_URL: environments.production_url, ...env });
     return "The live site runs this commit, or a later one.";
@@ -383,12 +536,28 @@ const COMMANDS: Record<string, (env: Env) => Promise<string>> = {
     await report(env);
     return "Reported.";
   },
+  async level(env) {
+    const result = await levelStaging(env);
+    output({ result });
+    return {
+      absent: "There's no branch called staging, so there's nothing to do.",
+      already: "staging already has this commit.",
+      moved: "staging is at this commit.",
+    }[result];
+  },
+  async show(env) {
+    return (await showStaging(env)) === "built"
+      ? "Vercel built staging by itself, and the dev site runs this commit."
+      : "Vercel started no build of staging by itself. Its deploy hook did, and the dev site runs this commit.";
+  },
 };
 
 if (import.meta.main) {
   const command = COMMANDS[process.argv[2] ?? ""];
   if (!command) {
-    console.error("Usage: dev-site.ts wait | move | go-live | report");
+    console.error(
+      "Usage: dev-site.ts wait | move | go-live | report | level | show",
+    );
     process.exit(1);
   }
   try {
