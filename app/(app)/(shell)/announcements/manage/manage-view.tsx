@@ -1,6 +1,6 @@
 "use client";
 
-import { Ellipsis, Pencil, Plus, Trash2 } from "lucide-react";
+import { Ellipsis, Pencil, Pin, PinOff, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -14,15 +14,19 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { TYPE } from "@/components/ui/type";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { cn, failedText, within15s } from "@/lib/utils";
 import type { AnnouncementView } from "@/server/announcements";
 import { Page } from "../../../_shell/page-frame";
-import { postNow, reachOf, remove } from "../actions";
+import { pin, postNow, reachOf, remove } from "../actions";
 import { AnnouncementsList } from "../announcements-list";
 import { ConfirmPosting, type Posting } from "./confirm-posting";
 
 type Tab = "posted" | "scheduled";
+
+/** How many can be pinned at once. */
+const MAX_PINNED = 3;
 
 export function ManageView({
   posted,
@@ -117,6 +121,8 @@ export function ManageView({
     setBusy(null);
   };
 
+  const atLimit = posted.filter((v) => v.pinned).length >= MAX_PINNED;
+
   const menu = (v: AnnouncementView) => (
     <DropdownMenu>
       <DropdownMenuTrigger asChild disabled={busy === v.id}>
@@ -138,6 +144,27 @@ export function ManageView({
                 Edit…
               </Link>
             </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={!v.pinned && atLimit}
+              onSelect={() =>
+                void run(
+                  v.id,
+                  () => pin({ id: v.id, pinned: !v.pinned }),
+                  v.pinned ? "Unpinned." : "Pinned.",
+                  v.pinned
+                    ? "Couldn't unpin the announcement. Try again."
+                    : "Couldn't pin the announcement. Try again.",
+                )
+              }
+            >
+              {v.pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
+              {v.pinned ? "Unpin" : "Pin to top"}
+            </DropdownMenuItem>
+            {!v.pinned && atLimit && (
+              <p className={cn("px-2 pb-1 text-fg-muted", TYPE.small)}>
+                Up to {MAX_PINNED} can be pinned. Unpin one first.
+              </p>
+            )}
             <DropdownMenuSeparator />
           </>
         )}

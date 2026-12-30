@@ -766,6 +766,46 @@ export const deleteAnnouncement = defineAction({
   }),
 });
 
+/** How many announcements can be pinned at once. */
+export const MAX_PINNED = 3;
+
+export const pinAnnouncement = defineAction({
+  name: "announcements.pin",
+  input: z.object({ id: z.uuid(), pinned: z.boolean() }),
+  permission: "post-announcements",
+  feature: "announcements",
+  run: async ({ tx, actor, input }) => {
+    const row = await managed(tx, actor, input.id);
+    if (!row.postedAt) throw new NotFound("That announcement");
+    if (input.pinned && !row.pinned) {
+      // Two officers pinning at once can't pass the limit: the count waits
+      // for the other's lock on the pinned rows.
+      const pinned = await tx
+        .select({ id: announcements.id })
+        .from(announcements)
+        .where(eq(announcements.pinned, true))
+        .for("update");
+      if (pinned.length >= MAX_PINNED) {
+        throw new InvalidInput(
+          "pinned",
+          "Up to 3 can be pinned. Unpin one first.",
+        );
+      }
+    }
+    await tx
+      .update(announcements)
+      .set({ pinned: input.pinned })
+      .where(eq(announcements.id, row.id));
+    return { id: row.id, text: row.text, pinned: input.pinned };
+  },
+  audit: (_input, { id, text, pinned }) => ({
+    summary: pinned ? "Pinned an announcement" : "Unpinned an announcement",
+    recordType: "announcement",
+    recordId: id,
+    recordName: text.slice(0, 60),
+  }),
+});
+
 /**
  * The posted announcements with these ids that the actor's audience includes,
  * for closing a banner or marking a pop-up seen. An id that is gone, not

@@ -213,6 +213,8 @@ export type AnnouncementView = {
   /** When a scheduled one posts. */
   postAt: string | null;
   edited: boolean;
+  /** Shown first, up to 3 at once. */
+  pinned: boolean;
   priority: Priority;
   execBoard: boolean;
   /** "Actives, PNMs": who it's for. */
@@ -277,6 +279,7 @@ async function toViews(db: Database, rows: Row[]): Promise<AnnouncementView[]> {
       postedAt: r.postedAt?.toISOString() ?? null,
       postAt: r.postAt?.toISOString() ?? null,
       edited: r.editedAt !== null,
+      pinned: r.pinned,
       priority: r.priority as Priority,
       execBoard: r.audience.kind === "executive-board",
       audienceLine: audienceLine(r.audience, named),
@@ -325,7 +328,7 @@ export function mayManage(
 }
 
 /**
- * The posted announcements this member may read, newest first, narrowed by
+ * The posted announcements this member may read, pinned first and then newest first, narrowed by
  * a search of their text, poster and audience. `limit` keeps only the newest;
  * `managing` lists every one they may manage instead, for Manage
  * announcements, which checks they may post.
@@ -353,12 +356,17 @@ export async function listAnnouncements(
     .select()
     .from(announcements)
     .where(isNotNull(announcements.postedAt))
-    .orderBy(...NEWEST_FIRST);
+    .orderBy(...PINNED_FIRST);
   const views = await toViews(db, rows.filter(mayRead));
   return views.filter((v) => matches(v, search)).slice(0, limit);
 }
 
-const NEWEST_FIRST = [desc(announcements.postedAt), desc(announcements.id)];
+/** Pinned ones first, then the rest, each newest first. */
+const PINNED_FIRST = [
+  desc(announcements.pinned),
+  desc(announcements.postedAt),
+  desc(announcements.id),
+];
 
 /**
  * The newest posted announcements that pass `mayRead`. Who each is for is read
@@ -380,7 +388,7 @@ async function newestPosted(
       })
       .from(announcements)
       .where(isNotNull(announcements.postedAt))
-      .orderBy(...NEWEST_FIRST)
+      .orderBy(...PINNED_FIRST)
       .limit(batch)
       .offset(offset);
     ids.push(...rows.filter(mayRead).map((r) => r.id));
@@ -391,7 +399,7 @@ async function newestPosted(
     .select()
     .from(announcements)
     .where(inArray(announcements.id, ids.slice(0, limit)))
-    .orderBy(...NEWEST_FIRST);
+    .orderBy(...PINNED_FIRST);
 }
 
 /**

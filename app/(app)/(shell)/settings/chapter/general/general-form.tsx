@@ -48,6 +48,8 @@ type Fields = {
   color: string;
   workspaceDomain: string;
   progressSoFar: boolean;
+  /** Typed, so a half-typed number isn't lost. */
+  behindEmailDays: string;
   showEndedPositions: boolean;
 };
 type Errors = Partial<Record<keyof Fields | "logo", string>>;
@@ -61,6 +63,7 @@ function check({
   contactEmail,
   color,
   workspaceDomain,
+  behindEmailDays,
 }: Fields): Errors {
   const errors: Errors = {};
   const nameError = appNameError(appName);
@@ -72,6 +75,12 @@ function check({
   const domain = normalizeDomain(workspaceDomain);
   if (workspaceDomain.trim() && !DOMAIN.test(domain)) {
     errors.workspaceDomain = DOMAIN_ERROR;
+  }
+  const days = Number(behindEmailDays.trim());
+  if (!Number.isInteger(days) && Number.isFinite(days)) {
+    errors.behindEmailDays = "Enter a whole number of days, like 7.";
+  } else if (!behindEmailDays.trim() || !(days >= 1 && days <= 60)) {
+    errors.behindEmailDays = "Enter a number of days from 1 to 60, like 7.";
   }
   return errors;
 }
@@ -128,6 +137,7 @@ function OpenGeneralForm({
     color: fields.color.trim(),
     domain,
     progressSoFar: fields.progressSoFar,
+    behindEmailDays: fields.behindEmailDays.trim(),
     showEndedPositions: fields.showEndedPositions,
     logo: logo.saving().logoFileId,
   };
@@ -173,7 +183,13 @@ function OpenGeneralForm({
     setChecked(true);
     setErrors(found);
     const first = (
-      ["appName", "contactEmail", "color", "workspaceDomain"] as const
+      [
+        "appName",
+        "contactEmail",
+        "color",
+        "workspaceDomain",
+        "behindEmailDays",
+      ] as const
     ).find((k) => found[k]);
     if (first) {
       const id = first === "workspaceDomain" ? "workspace-domain" : first;
@@ -244,7 +260,10 @@ function OpenGeneralForm({
           ...(fields.showEndedPositions !== showEnded && {
             showEndedPositions: fields.showEndedPositions,
           }),
-          ...(requirements && { progressSoFar: fields.progressSoFar }),
+          ...(requirements && {
+            progressSoFar: fields.progressSoFar,
+            behindEmailDays: Number(fields.behindEmailDays.trim()),
+          }),
           ...logo.saving(),
         }),
       );
@@ -277,6 +296,7 @@ function OpenGeneralForm({
           timeZone: f.timeZone?.[0],
           color: f.color?.[0],
           workspaceDomain: f.workspaceDomain?.[0],
+          behindEmailDays: f.behindEmailDays?.[0],
           logo: f.fileId?.[0],
         });
         const wrong = [
@@ -286,6 +306,7 @@ function OpenGeneralForm({
           f.fileId && "logo",
           f.color && "color",
           f.workspaceDomain && "workspace-domain",
+          f.behindEmailDays && "behindEmailDays",
         ].filter((id) => id !== undefined);
         focusRefused(...wrong);
       } else {
@@ -489,6 +510,29 @@ function OpenGeneralForm({
               },
             ]}
           />
+          <div className="mt-6">
+            <Field
+              id="behindEmailDays"
+              label={'"You\'re behind" email'}
+              hint="Members behind on a requirement get one email this many days before the term ends."
+              error={errors.behindEmailDays}
+            >
+              {(props) => (
+                <span className="flex items-center gap-2">
+                  <input
+                    {...props}
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    value={fields.behindEmailDays}
+                    onChange={(e) => set("behindEmailDays")(e.target.value)}
+                    className={cn(fieldClass(errors.behindEmailDays), "w-34")}
+                  />
+                  <span className="text-fg-muted">days</span>
+                </span>
+              )}
+            </Field>
+          </div>
         </section>
       )}
 

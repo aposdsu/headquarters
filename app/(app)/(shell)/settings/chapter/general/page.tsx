@@ -44,6 +44,7 @@ export default async function GeneralPage() {
           color: settings.color,
           workspaceDomain: domain ?? "",
           progressSoFar: settings.progressSoFar,
+          behindEmailDays: String(settings.behindEmailDays),
           showEndedPositions: settings.showEndedPositions,
         }}
         requirements={requirements}

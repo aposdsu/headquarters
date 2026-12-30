@@ -117,6 +117,7 @@ export default async function SettingsExamplePage({
               color,
               workspaceDomain: "example.org",
               progressSoFar: false,
+              behindEmailDays: "14",
               showEndedPositions: true,
             }}
             requirements
