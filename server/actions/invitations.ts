@@ -28,7 +28,8 @@ import {
   firstEmailRefused,
   givesPermissions,
 } from "../members/sign-in-guard.ts";
-import { can, loadAccess } from "../permissions/check.ts";
+import { isOn, isOnForAnyone } from "../features/check.ts";
+import { can, loadAccess, type Access } from "../permissions/check.ts";
 import {
   accessNow,
   defineAction,
@@ -277,6 +278,15 @@ export const changeInvitationEmail = defineAction({
   }),
 });
 
+/** What to do about someone whose invitation can't be cancelled, if anything can. */
+async function insteadOf(tx: Database, access: Access, first: string) {
+  if (!(await isOnForAnyone(tx, "remove-members"))) return "";
+  return can(access, "remove-members") &&
+    (await isOn(tx, "remove-members", access))
+    ? " Use Remove from chapter in the Members tab instead."
+    : ` Ask an admin to remove ${first} from the chapter.`;
+}
+
 /**
  * Cancels an invitation sent by mistake: the record made for it is deleted, and
  * with it the link and any email still to go. Refused once they've accepted, or
@@ -325,11 +335,7 @@ export const cancelInvitation = defineAction({
     if (row.accountId || (await hasOtherRecords(tx, row.id))) {
       throw new InvalidInput(
         "",
-        `${name} has other records in the app. ${
-          can(access, "remove-members")
-            ? "Use Remove from chapter in the Members tab instead."
-            : `Ask an admin to remove ${first} from the chapter.`
-        }`,
+        `${name} has other records in the app.${await insteadOf(tx, access, first)}`,
       );
     }
     await stopSharingWith(tx, await addressesToStopSharing(tx, row));
