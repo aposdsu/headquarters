@@ -1,7 +1,6 @@
 import { and, asc, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "./db/index.ts";
 import {
-  auditLog,
   grants,
   groups,
   members,
@@ -11,6 +10,8 @@ import {
   roles,
   terms,
 } from "./db/schema.ts";
+import { heldThroughBreaks, loadReach } from "./audience.ts";
+import { loadLeaders } from "./group-members.ts";
 import { loadMemberNames, type MemberName } from "./members/name.ts";
 import { loadRoster } from "./members/roster.ts";
 import { isPermission, type Permission } from "./permissions/list.ts";
@@ -28,6 +29,8 @@ export type GroupRow = {
   name: string;
   isExecutiveBoard: boolean;
   isTesters: boolean;
+  /** The position that leads it now; null for nobody. */
+  ledBy?: string | null;
   positions: {
     id: string;
     name: string;
@@ -42,7 +45,7 @@ export async function listGroups(
   db: Database,
   termId: string | null,
 ): Promise<GroupRow[]> {
-  const [groupRows, positionRows, held, called] = await allIn(db, [
+  const [groupRows, positionRows, held, called, leaders] = await allIn(db, [
     async () =>
       db
         .select({
@@ -75,11 +78,13 @@ export async function listGroups(
             .where(eq(positionHolders.termId, termId))
         : [],
     async () => loadPositionNames(db, { deleted: false }),
+    async () => loadLeaders(db),
   ]);
   const holders = Map.groupBy(held, (h) => h.positionId);
   const byGroup = Map.groupBy(positionRows, (p) => p.groupId);
   return groupRows.map((g) => ({
     ...g,
+    ledBy: leaders.get(g.id) ?? null,
     positions: (byGroup.get(g.id) ?? []).map((p) => ({
       id: p.id,
       name: p.name,
@@ -252,34 +257,6 @@ export async function listPositionOverrides(
   });
 }
 
-/** Who created a group or position, and when, from its audit log entry. */
-export async function createdBy(
-  db: Database,
-  recordType: "group" | "position",
-  recordId: string,
-): Promise<{ name: string; at: Date } | null> {
-  const [entry] = await db
-    .select({ memberId: auditLog.actorMemberId, at: auditLog.at })
-    .from(auditLog)
-    .where(
-      and(
-        eq(auditLog.recordType, recordType),
-        eq(auditLog.recordId, recordId),
-        eq(
-          auditLog.action,
-          recordType === "group" ? "groups.create" : "groups.create-position",
-        ),
-      ),
-    )
-    .orderBy(asc(auditLog.at))
-    .limit(1);
-  if (!entry?.memberId) return null;
-  const name = (await loadMemberNames(db, [entry.memberId])).get(
-    entry.memberId,
-  );
-  return name ? { name: name.name, at: entry.at } : null;
-}
-
 export type PickerMember = MemberName & { detail: string };
 
 /**
@@ -302,8 +279,7 @@ export async function pickerMembers(
         .where(sql`${members.accountId} is not null`),
   ]);
   const ids = new Set(withAccount.map((m) => m.id));
-  // ponytail: no "Alumni" heading yet: HQ can't tell who's an alum without the
-  // graduation order, and never decides from an account type's name.
+  // ponytail: no "Alumni" heading yet.
   return roster.members
     .filter((m) => withoutAccount || ids.has(m.id))
     .map((m) => ({
@@ -315,4 +291,44 @@ export async function pickerMembers(
       initials: m.initials,
       detail: [m.pnmClass, m.status?.name].filter(Boolean).join(" · "),
     }));
+}
+
+/**
+ * Who has each position now, who's in each group by holding one of its
+ * positions, and who leads each group: what the questions about leaders are
+ * worked out from.
+ */
+export async function leading(db: Database) {
+  const reach = await loadReach(db, ...(await heldThroughBreaks(db)));
+  const leaders = await loadLeaders(db);
+  const holders = (positionId: string | null | undefined) => [
+    ...(reach.members.get(`position:${positionId}`) ?? []),
+  ];
+  const own = (groupId: string) =>
+    new Set(
+      [...reach.groupOf].flatMap(([positionId, group]) =>
+        group === groupId ? holders(positionId) : [],
+      ),
+    );
+  return { leaders, holders, own };
+}
+
+export type Leading = Awaited<ReturnType<typeof leading>>;
+
+/**
+ * Who would start and stop being part of a group if this position led it, or
+ * nobody did. Whoever holds a position in the group is part of it either way.
+ */
+export function leaderChange(
+  { leaders, holders, own }: Leading,
+  groupId: string,
+  positionId: string | null,
+): { startIds: string[]; stopIds: string[] } {
+  const inIt = own(groupId);
+  const before = holders(leaders.get(groupId));
+  const after = holders(positionId);
+  return {
+    startIds: after.filter((id) => !inIt.has(id) && !before.includes(id)),
+    stopIds: before.filter((id) => !inIt.has(id) && !after.includes(id)),
+  };
 }

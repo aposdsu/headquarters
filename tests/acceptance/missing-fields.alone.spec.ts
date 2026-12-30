@@ -1,7 +1,8 @@
 // The Profiles tab where a chapter-wide setting decides what it shows: the
-// graduation order, which fields the chapter asks for, and a chapter with
+// Alumni status, which fields the chapter asks for, and a chapter with
 // nothing to fix. These run apart from the rest and put everything back.
 import type { Page } from "@playwright/test";
+import { seedAccountTypes } from "../../server/db/seed.ts";
 import { signIn } from "../support/auth";
 import { switchOn } from "../support/switches";
 import { expect, test } from "../support/test";
@@ -53,27 +54,24 @@ test.afterEach(async () => {
 
 const VIEWS = ["view-reports", "edit-member-details"] as const;
 
-/** Replaces the graduation order with these statuses, for one test. */
-async function graduationOrder(...typeIds: string[]) {
-  const before = await query<{ id: string; graduation_place: number }>(
-    "select id, graduation_place from account_types where graduation_place is not null",
-  );
-  restore.push(async () => {
-    await query("update account_types set graduation_place = null");
-    for (const t of before) {
-      await query(
-        "update account_types set graduation_place = $2 where id = $1",
-        [t.id, t.graduation_place],
-      );
-    }
-  });
-  await query("update account_types set graduation_place = null");
-  for (const [place, id] of typeIds.entries()) {
-    await query(
-      "update account_types set graduation_place = $2 where id = $1",
-      [id, place],
+/** The seeded Alumni status, whose members are the former ones. */
+const ALUMNI = {
+  id: seedAccountTypes.alumni.id,
+  plural: seedAccountTypes.alumni.pluralName,
+  name: seedAccountTypes.alumni.name,
+};
+
+/** Leaves the chapter with no status called Alumni, for one test. */
+async function noAlumniStatus() {
+  const rename = (name: string, plural: string) =>
+    query(
+      "update account_types set name = $2, plural_name = $3 where id = $1",
+      [ALUMNI.id, name, plural],
     );
-  }
+  restore.push(() =>
+    rename(seedAccountTypes.alumni.name, seedAccountTypes.alumni.pluralName),
+  );
+  await rename(`Emeritus ${tag()}`, `Emeriti ${tag()}`);
 }
 
 async function status(label: string) {
@@ -100,18 +98,17 @@ const openProfiles = async (page: Page) => {
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const option = (name: string) => new RegExp(`^${escaped(name)} \\([\\d,]+\\)$`);
 
-test("Confirm members in the last status of the graduation order are left out of Missing fields, which says so, but not out of Email bounces", async ({
+test("Confirm Alumni are left out of Missing fields, which says so, but not out of Email bounces", async ({
   context,
   page,
 }, testInfo) => {
   const officer = await officerWith(...VIEWS, "manage-the-roster");
   const first = await status("Current");
-  const last = await status("Graduate");
-  await graduationOrder(first.id, last.id);
+  const last = ALUMNI;
   const t = tag();
   const current = await makeMember({ lastName: `Now${t}`, typeId: first.id });
-  const graduate = await makeMember({ lastName: `Past${t}`, typeId: last.id });
-  await bounce(graduate.id);
+  const alum = await makeMember({ lastName: `Past${t}`, typeId: last.id });
+  await bounce(alum.id);
   await signIn(context, officer.email);
   await openProfiles(page);
   const box = missingBox(page);
@@ -131,9 +128,9 @@ test("Confirm members in the last status of the graduation order are left out of
   );
   await showAll(page, box);
   await expect(rowFor(page, box, current)).toHaveCount(1);
-  await expect(rowFor(page, box, graduate)).toHaveCount(0);
+  await expect(rowFor(page, box, alum)).toHaveCount(0);
   await showAll(page, bouncesBox(page));
-  await expect(rowFor(page, bouncesBox(page), graduate)).toHaveCount(1);
+  await expect(rowFor(page, bouncesBox(page), alum)).toHaveCount(1);
   await shot(page, testInfo, "last-status-left-out");
 
   // Membership lists the same people.
@@ -143,17 +140,14 @@ test("Confirm members in the last status of the graduation order are left out of
   ).toBeVisible();
   await searchField(page).fill(t);
   await expect(row(page, `Pat ${current.lastName}`)).toBeVisible();
-  await expect(row(page, `Pat ${graduate.lastName}`)).toHaveCount(0);
+  await expect(row(page, `Pat ${alum.lastName}`)).toHaveCount(0);
 
-  // With one status in the order, nobody is left out.
-  await query(
-    "update account_types set graduation_place = null where id = $1",
-    [first.id],
-  );
+  // With no status called Alumni, nobody is left out.
+  await noAlumniStatus();
   await openProfiles(page);
   await expect(main(page).getByText(/aren't included\./)).toHaveCount(0);
   await showAll(page, box);
-  await expect(rowFor(page, box, graduate)).toHaveCount(1);
+  await expect(rowFor(page, box, alum)).toHaveCount(1);
 });
 
 test("Confirm Show and Membership count a field from when the chapter asks for it until it stops, with the most missed first", async ({
@@ -290,7 +284,7 @@ test("Confirm with nobody missing anything and no bounces, each box says so", as
   page,
 }, testInfo) => {
   const officer = await officerWith(...VIEWS);
-  await graduationOrder();
+  await noAlumniStatus();
   await nothingToFix();
   await signIn(context, officer.email);
   await openProfiles(page);
@@ -320,8 +314,7 @@ const chipNamed = (page: Page, name: string) =>
 async function leftOutScene() {
   const officer = await officerWith(...VIEWS, "manage-the-roster");
   const first = await status("Current");
-  const last = await status("Graduate");
-  await graduationOrder(first.id, last.id);
+  const last = ALUMNI;
   const t = tag();
   const gap = await makeMember({
     lastName: `Gap${t}`,
@@ -460,18 +453,15 @@ test("Confirm with no status left out, Fix in Membership from Missing fields sho
   const member = await memberWithoutPhone("Kept", only.id);
   await signIn(context, officer.email);
 
-  // No graduation order, then one with a single status in it.
-  for (const order of [[], [only.id]]) {
-    await graduationOrder(...order);
-    await openProfiles(page);
-    await click(
-      missingBox(page).getByRole("link", { name: "Fix in Membership" }),
-    );
-    await expect(chipNamed(page, "Missing any field")).toBeVisible();
-    await expect(chips(page)).toHaveCount(1);
-    await searchField(page).fill(member.lastName);
-    await expect(row(page, `Pat ${member.lastName}`)).toBeVisible();
-  }
+  await noAlumniStatus();
+  await openProfiles(page);
+  await click(
+    missingBox(page).getByRole("link", { name: "Fix in Membership" }),
+  );
+  await expect(chipNamed(page, "Missing any field")).toBeVisible();
+  await expect(chips(page)).toHaveCount(1);
+  await searchField(page).fill(member.lastName);
+  await expect(row(page, `Pat ${member.lastName}`)).toBeVisible();
 });
 
 test("Confirm Overview's Missing fields row says how many members and who isn't counted, and is the number alone when nobody is left out", async ({
@@ -485,8 +475,7 @@ test("Confirm Overview's Missing fields row says how many members and who isn't 
   // Made first, so that their own blank phone is filled in with the rest.
   const officer = await officerWith(...VIEWS);
   const first = await status("Current");
-  const last = await status("Graduate");
-  await graduationOrder(first.id, last.id);
+  const last = ALUMNI;
   await nothingToFix();
   await memberWithoutPhone("First", first.id);
   await memberWithoutPhone("Past", last.id);
@@ -508,7 +497,7 @@ test("Confirm Overview's Missing fields row says how many members and who isn't 
     new RegExp(`Missing fields\\s*2 members, ${escaped(others)}`),
   );
 
-  await graduationOrder();
+  await noAlumniStatus();
   await page.goto("/reports");
   await expect(box).toContainText(/Missing fields\s*3(?!\d)/);
   await expect(box).not.toContainText(/member|not counting/);
@@ -519,9 +508,7 @@ test("Confirm with only members of the left-out status missing anything, Missing
   page,
 }, testInfo) => {
   const officer = await officerWith(...VIEWS);
-  const first = await status("Current");
-  const last = await status("Graduate");
-  await graduationOrder(first.id, last.id);
+  const last = ALUMNI;
   await nothingToFix();
   await memberWithoutPhone("Past", last.id);
   await signIn(context, officer.email);

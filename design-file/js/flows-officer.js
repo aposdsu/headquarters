@@ -1,5 +1,5 @@
 /* Flows: officer work. Requirements, credit and leaderboards; setting and managing tasks; reports;
-   changing member data in Membership, the graduation order and graduating; removing, deleting and restoring members,
+   changing member data in Membership, removing, deleting and restoring members,
    resetting a password and changing someone's sign-in email. Every step is a screen state the
    design file already draws. Every name, number and date is placeholder data. */
 (function () {
@@ -178,7 +178,7 @@
         { label: 'Nothing matches', from: 'rp', act: 'Adds a filter', steps: [st('report', { empty: true }, 'Nothing matches', '“Nothing matches these filters.”', 'Taps <b>Clear filters</b>', 'Clear filters', W({ next: 'Every row again' }))] }
       ] },
 
-    /* ---------- Membership, stages and graduating ---------- */
+    /* ---------- Membership ---------- */
     { page: 'Officer work', id: 'off-roster-check', title: 'Changing member data in Membership', who: ['Officer with “manage members”'], ref: 'Members and access › The officer table; Components › Table (Editable cells); Components › Name type-ahead',
       intro: 'Membership only changes member data (Kingsley, 2026-12-09). The table opens read only; Edit table turns the cells into fields. Reports does the auditing.',
       lanes: [
@@ -195,27 +195,6 @@
         { label: 'On a phone', from: 'mt', act: 'Taps a row’s <b>…</b>, then <b>Edit details</b>', steps: [st('members', { overlay: 'editdet', who: 'nw' }, 'Edit Noah Williams', 'Every editable column stacked, bouncing fields first.', null, null, { size: 'phone' })] },
         { label: 'PNM visibility', act: 'Taps <b>PNM visibility</b>', steps: [st('members', { overlay: 'pnm' }, 'PNM visibility', 'Families, and lines, bigs and littles: hidden from PNMs to start.', 'Turns on <b>Families</b>', null, D), st('members', { overlay: 'pnm', pnmFam: '1', toast: 'PNMs now see families.' }, 'Families shown', 'Saves as it’s flipped.', null, null, D)] }
       ] },
-    { page: 'Officer work', id: 'off-stages', title: 'Setting the graduation order', who: ['Admin'], ref: 'Members and access › Graduation order',
-      intro: 'The order Graduate members moves people along, one status at a time. Types left out still exist; they’re just not in the order.',
-      lanes: [
-        { label: 'Adding an account type', steps: [
-          st('stages', {}, 'Settings › Account types', 'Graduation order, under the table.', 'Taps <b>Add an account type</b>', 'Add an account type', W({ full: true })),
-          st('stages', { menu: true }, 'Types not in the order', null, 'Picks one. It saves at once', null, W({ full: true, next: 'Saved' }))] },
-        { label: 'Sort order in the officer table', steps: [st('members', { sort: 'status', dir: 'asc' }, 'Sorted by Status', 'In the order of the Account types table, alumni last. While editing, the Status select lists the types in the graduation order.', null, null, D)] }
-      ] },
-    { page: 'Officer work', id: 'off-graduate', title: 'Graduating members', who: ['Officer with “manage members”'], ref: 'Members and access › Graduate members',
-      intro: 'Each selected member moves to the next status in the graduation order, for this term or a later one. Earlier terms don’t change.',
-      lanes: [
-        { label: 'The usual way', steps: [
-          st('members', {}, 'Membership', null, 'Ticks the rows', null, D),
-          st('members', { sel: true }, '4 selected', null, 'Taps <b>Graduate…</b>', 'Graduate', W({ id: 'gs' })),
-          st('members', { sel: true, overlay: 'graduate' }, 'Who changes', 'A box for each move. Anyone at the end of the order, or not in it, is listed last with the reason and isn’t counted.', 'Taps <b>Graduate 3 members</b>', 'Graduate 3 members', D),
-          st('members', { graduated: true, toast: 'Graduated 3 members.' }, 'Graduated', 'The selection clears. Status shows the new status.', null, null, D)] },
-        { label: 'Nobody would change', from: 'gs', act: 'Selects an alum and an Associate, taps <b>Graduate…</b>', steps: [st('members', { sel: true, overlay: 'graduate-none' }, 'Nobody changes', 'The button reads Graduate 0 members and is off.', null, null, D)] },
-        { label: 'Potential New Members and Actives together', from: 'gs', act: 'Selects 17 people, taps <b>Graduate…</b>', steps: [st('members', { sel: true, overlay: 'graduate', gradMixed: true }, 'Two moves at once', 'Potential New Members become Active. Actives become Alumni.', null, null, D)] },
-        { label: 'No graduation order yet', from: 'gs', act: 'Taps <b>Graduate…</b>', steps: [st('members', { sel: true, overlay: 'graduate-noorder' }, 'Set the order first', 'The link goes to Account types.', null, null, D)] }
-      ] },
-
     /* ---------- Removing, deleting and restoring; passwords and sign-in emails ---------- */
     { page: 'Officer work', id: 'off-remove', title: 'Removing and restoring a member', who: ['Officer with “remove members”'], ref: 'Members and access › Remove from chapter; The last admin; Removed tab',
       intro: 'Removing signs them out and keeps their history. It shows what changes first, one person at a time, and has no Undo. The chapter’s only admin can’t be removed.',

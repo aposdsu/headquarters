@@ -7,7 +7,6 @@ import {
   Columns3,
   Ellipsis,
   MailCheck,
-  GraduationCap,
   Pencil,
   SlidersHorizontal,
   Upload,
@@ -79,7 +78,6 @@ import { ImportMenu } from "../import-menu";
 import { downloadList } from "../update/actions";
 import { ColumnsPanel } from "./columns-panel";
 import { FilterPanel, signedInLabel } from "./filter-panel";
-import { GraduateDialog } from "./graduate-dialog";
 import { TablePanel } from "./table-panel";
 
 // Read only until "Edit table". Tablet and desktop edit in the cells; phones
@@ -164,7 +162,6 @@ export function OfficerTableView({
   const [othersSaved, setOthersSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [bulk, setBulk] = useState(false);
-  const [graduating, setGraduating] = useState(false);
   const [inviting, setInviting] = useState(false);
 
   const byId = useMemo(
@@ -526,12 +523,6 @@ export function OfficerTableView({
           <Button size="small" onClick={() => setBulk(true)}>
             <Pencil aria-hidden />
             Edit…
-          </Button>
-        )}
-        {table.graduation && (
-          <Button size="small" onClick={() => setGraduating(true)}>
-            <GraduationCap aria-hidden />
-            Graduate…
           </Button>
         )}
       </div>
@@ -919,18 +910,6 @@ export function OfficerTableView({
           columns={bulkColumns}
           onClose={() => setBulk(false)}
           onSave={saveBulk}
-        />
-      )}
-
-      {graduating && table.graduation && (
-        <GraduateDialog
-          members={table.members.filter((m) => selected.has(m.id))}
-          graduation={table.graduation}
-          onClose={() => setGraduating(false)}
-          onDone={() => {
-            setGraduating(false);
-            setSelected(new Set());
-          }}
         />
       )}
 

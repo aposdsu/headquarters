@@ -354,13 +354,57 @@ const leftOut = (data: any) =>
 
 describe("the member download", () => {
   it(
+    "Confirm a downloaded phone is in the standard form and uploading it back, or the same number written another way, changes nothing, while a new number is saved in the standard form and one that can't be read is skipped",
+    async () => {
+      const w = await world();
+      const ana = await w.member({
+        first: "Ana",
+        last: "Lopez",
+        phone: "619.555.0134",
+      });
+      const file = await w.getDownload(w.lister, { memberIds: [ana.id] });
+      // As written, with nothing put in front of the "+".
+      expect(file.records[0]!.Phone).toBe("+1 (619) 555-0134");
+
+      const upload = (phone: string) =>
+        w.file(["HQ ID", "Phone"], {
+          "HQ ID": file.records[0]!["HQ ID"]!,
+          Phone: phone,
+        });
+      for (const same of ["+1 (619) 555-0134", "1-619-555-0134"]) {
+        const seen = await w.preview(w.lister, upload(same));
+        expect(seen.members, same).toEqual([]);
+        expect(seen.skipped, same).toEqual([]);
+        expect(seen.unchanged, same).toBe(1);
+      }
+
+      const short = await w.preview(w.lister, upload("555-0142"));
+      expect(short.members).toEqual([]);
+      expect(short.skipped).toEqual([
+        expect.objectContaining({
+          label: "Bad phone",
+          reason: "“555-0142” isn't a phone number.",
+        }),
+      ]);
+
+      const next = upload("619.555.0199");
+      expect(changes(await w.preview(w.lister, next))).toEqual({
+        "Ana Lopez": { Phone: ["+1 (619) 555-0134", "+1 (619) 555-0199"] },
+      });
+      await w.apply(w.lister, next);
+      expect((await w.record(ana)).phone).toBe("+1 (619) 555-0199");
+    },
+    BIG,
+  );
+
+  it(
     "Confirm the member download holds each member's HQ ID beside their details, and leaves out removed members",
     async () => {
       const w = await world();
       const ana = await w.member({
         first: "Ana",
         last: "Lopez",
-        phone: "(619) 555-0142",
+        phone: "+1 (619) 555-0142",
       });
       const gone = await w.member({ first: "Gus", last: "Gone" });
       await w.db
@@ -387,7 +431,7 @@ describe("the member download", () => {
       expect(file.records.find((r) => r.Name === ana.name)).toMatchObject({
         Status: "Test Active",
         Email: ana.email,
-        Phone: "(619) 555-0142",
+        Phone: "+1 (619) 555-0142",
       });
       const ids = file.records.map((r) => r["HQ ID"]);
       expect(ids.every(Boolean)).toBe(true);
@@ -446,7 +490,11 @@ describe("importing the member list back", () => {
     "Confirm the downloaded file imported back unchanged changes nothing",
     async () => {
       const w = await world();
-      await w.member({ first: "Ana", last: "Lopez", phone: "(619) 555-0142" });
+      await w.member({
+        first: "Ana",
+        last: "Lopez",
+        phone: "+1 (619) 555-0142",
+      });
       await w.member({ first: "Ben", last: "Carter", email: null });
       const down = await w.getDownload(w.lister);
       const input = { columns: down.headers, rows: down.rows };
@@ -480,17 +528,17 @@ describe("importing the member list back", () => {
       const input = w.file(
         HEADINGS,
         // Another member's name on Ana's ID: the change is Ana's.
-        { "HQ ID": anaId, Name: ben.name, Phone: "(619) 555-0001" },
-        { "HQ ID": unknown, Name: ben.name, Phone: "(619) 555-0002" },
-        { "HQ ID": "", Name: ben.name, Phone: "(619) 555-0003" },
-        { "HQ ID": camId, Name: cam.name, Phone: "(619) 555-0004" },
-        { "HQ ID": camId, Name: cam.name, Phone: "(619) 555-0005" },
+        { "HQ ID": anaId, Name: ben.name, Phone: "+1 (619) 555-0001" },
+        { "HQ ID": unknown, Name: ben.name, Phone: "+1 (619) 555-0002" },
+        { "HQ ID": "", Name: ben.name, Phone: "+1 (619) 555-0003" },
+        { "HQ ID": camId, Name: cam.name, Phone: "+1 (619) 555-0004" },
+        { "HQ ID": camId, Name: cam.name, Phone: "+1 (619) 555-0005" },
       );
       const members = (await w.rowsOf("members")).length;
 
       const seen = await w.preview(w.lister, input);
       expect(changes(seen)).toEqual({
-        "Ana Lopez": { Phone: ["", "(619) 555-0001"] },
+        "Ana Lopez": { Phone: ["", "+1 (619) 555-0001"] },
       });
       expect(seen.skipped.map((r: any) => [r.row, r.label])).toEqual([
         [2, "Unknown HQ ID"],
@@ -505,7 +553,7 @@ describe("importing the member list back", () => {
       );
 
       expect((await w.apply(w.lister, input)).updated).toBe(1);
-      expect((await w.record(ana)).phone).toBe("(619) 555-0001");
+      expect((await w.record(ana)).phone).toBe("+1 (619) 555-0001");
       expect((await w.record(ben)).phone).toBeNull();
       expect((await w.record(cam)).phone).toBeNull();
       expect(await w.rowsOf("members")).toHaveLength(members);
@@ -520,7 +568,7 @@ describe("importing the member list back", () => {
       const ana = await w.member({
         first: "Ana",
         last: "Lopez",
-        phone: "(619) 555-0142",
+        phone: "+1 (619) 555-0142",
       });
       const ben = await w.member({ first: "Ben", last: "Carter" });
       await w.db.insert(w.s.profileAnswers).values({
@@ -534,7 +582,7 @@ describe("importing the member list back", () => {
           "HQ ID": await w.hqId(ana),
           Name: ana.name,
           Email: "ana.new@example.test",
-          Phone: "(619) 555-0199",
+          Phone: "+1 (619) 555-0199",
           // Empty: her major stays.
           Major: "",
         },
@@ -551,7 +599,7 @@ describe("importing the member list back", () => {
       expect(changes(seen)).toEqual({
         "Ana Lopez": {
           Email: [ana.email, "ana.new@example.test"],
-          Phone: ["(619) 555-0142", "(619) 555-0199"],
+          Phone: ["+1 (619) 555-0142", "+1 (619) 555-0199"],
         },
         "Ben Carter": { Major: ["", "History"] },
       });
@@ -572,7 +620,7 @@ describe("importing the member list back", () => {
       });
       expect(await w.record(ana)).toMatchObject({
         email: "ana.new@example.test",
-        phone: "(619) 555-0199",
+        phone: "+1 (619) 555-0199",
       });
       expect(await w.answer(ana, w.fields.major.id)).toBe("Biology");
       expect(await w.record(ben)).toMatchObject({ email: ben.email });
@@ -645,12 +693,12 @@ describe("importing the member list back", () => {
         "HQ ID": await w.hqId(jo),
         Name: jo.name,
         Email: "jordan.new@example.test",
-        Phone: "(619) 555-0111",
+        Phone: "+1 (619) 555-0111",
       });
 
       const seen = await w.preview(officer, input);
       expect(changes(seen)).toEqual({
-        "Jordan Lee": { Phone: ["", "(619) 555-0111"] },
+        "Jordan Lee": { Phone: ["", "+1 (619) 555-0111"] },
       });
       expect(seen.skipped).toEqual([
         expect.objectContaining({
@@ -667,7 +715,7 @@ describe("importing the member list back", () => {
       });
       expect(await w.record(jo)).toMatchObject({
         email: jo.email,
-        phone: "(619) 555-0111",
+        phone: "+1 (619) 555-0111",
       });
       expect(
         (await w.rowsOf("outbox")).filter(
@@ -706,7 +754,7 @@ describe("importing the member list back", () => {
         Status: "Test Associate",
         Position: "President",
         "PNM class": "Fall 1987",
-        Phone: "(619) 555-0177",
+        Phone: "+1 (619) 555-0177",
         "Last signed in": "2027-02-01",
         "Two-step sign-in": "On",
         "Email bounces": "Yes",
@@ -718,7 +766,7 @@ describe("importing the member list back", () => {
 
       const seen = await w.preview(w.lister, input);
       expect(changes(seen)).toEqual({
-        "Ana Lopez": { Phone: ["", "(619) 555-0177"] },
+        "Ana Lopez": { Phone: ["", "+1 (619) 555-0177"] },
       });
       const out = leftOut(seen);
       expect(Object.keys(out).sort()).toEqual(
@@ -746,7 +794,7 @@ describe("importing the member list back", () => {
       await w.apply(w.lister, input);
       expect(await w.record(ana)).toEqual({
         ...before,
-        phone: "(619) 555-0177",
+        phone: "+1 (619) 555-0177",
       });
       expect(await w.statusOf(ana)).toBe(w.types.active.id);
       expect(await w.rowsOf("position_holders")).toHaveLength(0);
@@ -768,7 +816,7 @@ describe("importing the member list back", () => {
         {
           "HQ ID": await w.hqId(ben),
           Status: "Wizard",
-          Phone: "(619) 555-0123",
+          Phone: "+1 (619) 555-0123",
         },
       );
 
@@ -935,7 +983,7 @@ describe("importing the member list back", () => {
         { "HQ ID": await w.hqId(never), Email: "nia@example.test" },
         { "HQ ID": await w.hqId(waiting), Email: "wes@example.test" },
         { "HQ ID": await w.hqId(invited), Email: "ivy.new@example.test" },
-        { "HQ ID": await w.hqId(none), Phone: "(619) 555-0155" },
+        { "HQ ID": await w.hqId(none), Phone: "+1 (619) 555-0155" },
       );
 
       const seen = await w.preview(w.lister, input);
@@ -981,7 +1029,7 @@ describe("importing the member list back", () => {
         {
           "HQ ID": await w.hqId(ana),
           Status: "Test Associate",
-          Phone: "(619) 555-0001",
+          Phone: "+1 (619) 555-0001",
           Major: "History",
         },
         { "HQ ID": await w.hqId(nia), Email: "nia@example.test" },
@@ -1019,7 +1067,7 @@ describe("importing the member list back", () => {
       const ana = await w.member({ first: "Ana", last: "Lopez" });
       const input = w.file(HEADINGS, {
         "HQ ID": await w.hqId(ana),
-        Phone: "(619) 555-0001",
+        Phone: "+1 (619) 555-0001",
       });
       const before = await w.snapshot();
       const both = (actor: unknown) =>
@@ -1113,7 +1161,7 @@ describe("Holding the update's invitations until launch", () => {
       const phoneOnly = w.file(headings, {
         "HQ ID": await w.hqId(noa),
         Email: noa.email!,
-        Phone: "(619) 555-0155",
+        Phone: "+1 (619) 555-0155",
       });
       expect(await w.apply(w.lister, phoneOnly)).toMatchObject({
         updated: 1,
@@ -1172,7 +1220,7 @@ describe("Saying when the invitations will go out, before updating", () => {
       const phoneOnly = w.file(headings, {
         "HQ ID": await w.hqId(noa),
         Email: noa.email!,
-        Phone: "(619) 555-0155",
+        Phone: "+1 (619) 555-0155",
       });
       const input = w.file(headings, {
         "HQ ID": await w.hqId(nia),
@@ -1352,7 +1400,7 @@ describe("A file that names a deleted account", () => {
         "HQ ID": id,
         Name: name,
         Email: email,
-        Phone: "(619) 555-0199",
+        Phone: "+1 (619) 555-0199",
         Major: "History",
         Status: "Test Associate",
       });
@@ -1385,7 +1433,7 @@ describe("A file that names a deleted account", () => {
 
       expect(await w.record(stays)).toMatchObject({
         email: "ana.new@example.test",
-        phone: "(619) 555-0199",
+        phone: "+1 (619) 555-0199",
       });
       expect(await w.answer(stays, w.fields.major.id)).toBe("History");
       expect(await w.statusOf(stays)).toBe(w.types.associate.id);
@@ -1471,7 +1519,7 @@ describe("The day's limit on sign-in emails, and what it leaves alone", () => {
           ...of.map((m) => ({
             "HQ ID": m.id,
             Email: `new.${m.email}`,
-            Phone: "(619) 555-0142",
+            Phone: "+1 (619) 555-0142",
             Status: "Test Associate",
           })),
         );

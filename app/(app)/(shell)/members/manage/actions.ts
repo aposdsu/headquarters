@@ -6,7 +6,6 @@ import {
   saveMemberRows,
   saveOfficerTableView,
 } from "@/server/actions/officer-table";
-import { graduateMembers } from "@/server/actions/graduation";
 import { isSignedOut } from "@/lib/signed-out";
 import { getDb } from "@/server/db";
 import { emailNow } from "@/server/email/now";
@@ -40,12 +39,4 @@ export async function saveView(input: unknown) {
 
 export async function saveFilter(input: unknown) {
   return saveMemberFilter(getDb(), await getRequestActor(), input);
-}
-
-export async function graduate(input: unknown) {
-  const result = await graduateMembers(getDb(), await getRequestActor(), input);
-  // Even a refusal can mean the table is out of date. Signed out, a refresh
-  // would leave the page.
-  if (!isSignedOut(result)) refresh();
-  return result;
 }

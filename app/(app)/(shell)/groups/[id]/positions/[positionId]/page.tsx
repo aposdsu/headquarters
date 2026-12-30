@@ -11,7 +11,6 @@ import { admins, positions } from "@/server/db/schema";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import {
-  createdBy,
   deleteDetail,
   listGroups,
   listPositionOverrides,
@@ -96,7 +95,6 @@ export default async function PositionPage({ params }: Props) {
   const [
     names,
     impact,
-    made,
     members,
     account,
     settings,
@@ -112,7 +110,6 @@ export default async function PositionPage({ params }: Props) {
       ...ended.map((e) => e.memberId),
     ]),
     term && manage ? deleteDetail(db, [position.id], term.id) : null,
-    createdBy(db, "position", position.id),
     manage
       ? profileViewer(db, access).then((viewer) => pickerMembers(db, viewer))
       : [],
@@ -172,7 +169,6 @@ export default async function PositionPage({ params }: Props) {
   const facts = [
     `${plural(position.holderIds.length, "holder")} this term`,
     next && `${nextIds.length} next term`,
-    made && `Created by ${made.name}, ${format(made.at, "MMM d")}`,
   ].filter((f): f is string => Boolean(f));
 
   return (

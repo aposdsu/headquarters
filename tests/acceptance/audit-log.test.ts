@@ -108,7 +108,17 @@ async function world(switchState: "everyone" | "off" = "everyone") {
     actor: { memberId: string } | null,
     query: Record<string, unknown> = {},
   ) => listAuditLog(db, actor, query);
-  return { db, member, admin, grantedOnly, entry, list };
+  const past = (actorMemberId: string, action: string, summary: string) =>
+    insert(s.auditLog, {
+      at: new Date("2027-02-01T18:00:00Z"),
+      actorMemberId,
+      action,
+      summary,
+      recordType: "member",
+      recordId: action,
+      recordName: "Pat Lee",
+    });
+  return { db, member, admin, grantedOnly, entry, past, list };
 }
 
 describe("the audit log's data", () => {
@@ -202,6 +212,39 @@ describe("the audit log's data", () => {
     expect(names(third)).toEqual(
       Array.from({ length: 20 }, (_, i) => `Entry ${20 - i}`),
     );
+  });
+});
+
+describe("entries about graduating members, written before that was removed", () => {
+  it("Confirm past graduation entries still show, under the kind of change they had", async () => {
+    const w = await world();
+    const admin = await w.admin();
+    await w.past(
+      admin.id,
+      "members.graduate",
+      "Graduated a member from Active to Alumni",
+    );
+    await w.past(
+      admin.id,
+      "graduation.set-order",
+      "Changed the graduation order",
+    );
+    const summaries = async (query?: Record<string, unknown>) => {
+      const r = await w.list({ memberId: admin.id }, query);
+      expect(r.ok).toBe(true);
+      return r.data.entries.map((e: { summary: string }) => e.summary).sort();
+    };
+
+    expect(await summaries()).toEqual([
+      "Changed the graduation order",
+      "Graduated a member from Active to Alumni",
+    ]);
+    expect(await summaries({ kind: "members" })).toEqual([
+      "Graduated a member from Active to Alumni",
+    ]);
+    expect(await summaries({ kind: "settings" })).toEqual([
+      "Changed the graduation order",
+    ]);
   });
 });
 

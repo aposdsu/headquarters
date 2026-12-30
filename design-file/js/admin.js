@@ -102,7 +102,7 @@
     // st.givers: a time zone where today is another day, which would change who can change permissions
     var refused = !st.givers ? '' : U.flash('danger', 'Only someone who can change permissions can choose Hawaii time now, because it’s a different day there and that changes who else can.', 'Ask an admin to do it.') + '<div style="height:16px"></div>';
     var tz = U.field({ label: 'Time zone', hint: 'Event times, due dates and the audit log use it.', inp: { value: st.givers ? 'Hawaii time' : st.overlay === 'tz' ? 'Mountain time (Denver)' : 'Pacific time (Los Angeles)', select: true } });
-    var prev = logo === 'uploaded' || logo === 'notsquare' ? '<span class="logo-prev ad-logo">' + window.M1.logo(48, { k: 0.86, r: 6 / 28 }) + '</span>' : '<span class="logo-prev">' + U.mark(48) + '</span>';
+    var prev = logo === 'uploaded' || logo === 'notsquare' ? '<span class="logo-prev ad-logo">' + window.M1.logo(48, { k: 0.86, r: 6 / 28, bg: esc(st.color || '#003087') }) + '</span>' : '<span class="logo-prev">' + U.mark(48) + '</span>';
     var under = { placeholder: 'Using the letter mark', uploaded: 'Your chapter’s logo', notsquare: 'Your chapter’s logo' }[logo];
     var logoCtl;
     if (logo === 'uploading') logoCtl = U.box({ body: U.fileRow({ name: 'apo-logo.png', uploading: '0.4 of 1.1 MB', pct: 36 }) });
@@ -112,7 +112,7 @@
     var logoF = '<div class="field"><div class="f-label">Logo</div><div class="f-hint">A PNG with a transparent background, at least 512 × 512 pixels.</div>' + logoCtl + '</div>';
     var color = '<div class="field"><div class="f-label">Chapter color</div><div class="f-hint">Used only for the logo mark, the app icon and the installed app’s opening screen.</div><div style="display:flex;gap:8px;align-items:center"><label class="swatch ad-swatch" style="background:' + esc(st.color || '#003087') + '"><input type="color" class="sr-only" value="' + esc(st.color || '#003087') + '" aria-label="Choose a color" data-chcolor></label>' + U.input({ value: st.badColor ? '#00308' : st.color || '#003087', state: st.badColor ? 'error' : '', style: 'width:136px' }) + '</div>' +
       (st.badColor ? '<div class="f-err">' + I('circle-alert', 16) + '<span>Enter a color like #003087.</span></div>' : '') +
-      '<div class="strip" style="margin-top:12px">' + (logo === 'uploaded' || logo === 'notsquare' ? window.M1.logo(28, { k: 0.86, r: 6 / 28 }) : st.color ? U.mark(28).replace('class="mark"', 'class="mark" style="background:' + esc(st.color) + '"') : U.mark(28)) + '<span class="appname">APO App</span><span class="t-small muted" style="margin-left:auto">Preview</span></div><div class="t-small muted" style="margin-top:8px">The app puts white or dark letters on the color, whichever is easier to read.</div></div>';
+      '<div class="strip" style="margin-top:12px">' + (logo === 'uploaded' || logo === 'notsquare' ? window.M1.logo(28, { k: 0.86, r: 6 / 28, bg: esc(st.color || '#003087') }) : st.color ? U.mark(28).replace('class="mark"', 'class="mark" style="background:' + esc(st.color) + '"') : U.mark(28)) + '<span class="appname">APO App</span><span class="t-small muted" style="margin-left:auto">Preview</span></div><div class="t-small muted" style="margin-top:8px">The app puts white or dark letters on the color, whichever is easier to read.</div></div>';
     var domV = st.domErr ? '@aposdsu' : st.overlay === 'domchange' ? 'newchapter.org' : st.overlay === 'domclear' ? '' : 'aposdsu.org';
     var domain = U.field({ label: 'Google Workspace domain', hint: 'The part after the @ in the chapter’s Google accounts. Position accounts must be on it.', inp: { value: domV, ph: 'yourchapter.org', state: st.domErr ? 'error' : '' }, err: st.domErr ? 'Enter a domain like yourchapter.org, without the @.' : null });
     var b = saveBtns(ctx, 'Save changes', 'Saving…', st.saving || logo === 'uploading', 'chapter');
@@ -207,57 +207,53 @@
   S.chLinks = function (ctx, st) { return S.chMenu(ctx, st); };
 
   /* ---------- Account types (feedback 2026-12-06: drawn in full, after Kingsley couldn't find how to add, change or delete one) ----------
-     [name, name for more than one, builds on, place in the graduation order, members this term, id]. The order is the order of the tabs in Members. */
+     [name, name for more than one, builds on, members this term, id]. The order is the order of the tabs in Members. */
   // APO SDSU's seven, in the Members directory's tab order (Kingsley, 2026-12-09).
-  var TYPES0 = [['Active', 'Actives', 'Potential New Member', '2nd', 52, 'active'], ['Potential New Member', 'PNMs', '', '1st', 18, 'pledge'], ['Associate', 'Associates', 'Potential New Member', '', 3, 'associate'], ['Half active', 'Half actives', 'Active', '', 6, 'half'], ['Leave of absence', 'Leave of absence', 'Active', '', 3, 'leave'], ['Bad standing', 'Bad standing', 'Active', '', 2, 'bad'], ['Alumni', 'Alumni', '', '3rd', 531, 'alumni']];
-  var HONORARY = ['Honorary', 'Honorary members', '', '', 0, 'honorary'];
-  var TYPE_BY = {}; TYPES0.concat([HONORARY]).forEach(function (t) { TYPE_BY[t[5]] = t; });
+  var TYPES0 = [['Active', 'Actives', 'Potential New Member', 52, 'active'], ['Potential New Member', 'PNMs', '', 18, 'pledge'], ['Associate', 'Associates', 'Potential New Member', 3, 'associate'], ['Half active', 'Half actives', 'Active', 6, 'half'], ['Leave of absence', 'Leave of absence', 'Active', 3, 'leave'], ['Bad standing', 'Bad standing', 'Active', 2, 'bad'], ['Alumni', 'Alumni', '', 531, 'alumni']];
+  var HONORARY = ['Honorary', 'Honorary members', '', 0, 'honorary'];
+  var TYPE_BY = {}; TYPES0.concat([HONORARY]).forEach(function (t) { TYPE_BY[t[4]] = t; });
   // Deleting: refused while members have it this term or another type builds on it; otherwise confirmed.
   function typeDelete(ctx, id) {
     var t = TYPE_BY[id] || TYPE_BY.active;
     var on = TYPES0.filter(function (x) { return x[2] === t[0]; }).map(function (x) { return x[0]; });
-    if (t[4] > 0 && !on.length) return refuse(ctx, t[0] + ' can’t be deleted', '<p>' + (t[4] === 1 ? '1 member has' : t[4] + ' members have') + ' it this term. Give them another status first.</p><p style="margin-top:12px"><a href="#" data-go="roster">See them in Members</a></p>');
+    if (t[3] > 0 && !on.length) return refuse(ctx, t[0] + ' can’t be deleted', '<p>' + (t[3] === 1 ? '1 member has' : t[3] + ' members have') + ' it this term. Give them another status first.</p><p style="margin-top:12px"><a href="#" data-go="roster">See them in Members</a></p>');
     if (on.length) return refuse(ctx, t[0] + ' can’t be deleted', '<p>' + esc(on.length > 1 ? on.slice(0, -1).join(', ') + ' and ' + on[on.length - 1] + ' build on ' + t[0] + '. Change them first.' : on[0] + ' builds on ' + t[0] + '. Change it first.') + '</p>');
-    return confirmIt(ctx, { title: 'Delete ' + t[0] + '?', text: 'Members who had it in past terms keep it in those terms’ records. Roles and feature switches given to it are taken away.', extra: '<div style="margin-top:16px">' + U.box({ body: U.row({ title: '2 roles: Event organiser, Service money' }) + U.row({ title: '1 feature switch: Blog' }) }) + '</div>', go: 'Delete account type', act: 'rsm:ch-types:overlay=|menu=|deleted=' + t[5] + '|toast=Deleted.' });
+    return confirmIt(ctx, { title: 'Delete ' + t[0] + '?', text: 'Members who had it in past terms keep it in those terms’ records. Roles and feature switches given to it are taken away.', extra: '<div style="margin-top:16px">' + U.box({ body: U.row({ title: '2 roles: Event organiser, Service money' }) + U.row({ title: '1 feature switch: Blog' }) }) + '</div>', go: 'Delete account type', act: 'rsm:ch-types:overlay=|menu=|deleted=' + t[4] + '|toast=Deleted.' });
   }
   // st.empty ; st.added (Honorary, just made, at the end) ; st.deleted (an id) ; st.order ('.'-separated ids) ; st.menu (a type's … menu open) ; st.overlay: delete
-  // st.stageAdded, st.stageMenu: the Graduation order section under the list (members.js)
   S.chTypes = function (ctx, st) {
     st = st || {};
     var d = isD(ctx);
-    var all = TYPES0.concat(st.added ? [HONORARY] : []).filter(function (t) { return t[5] !== st.deleted; });
-    if (st.order) { var by = {}; all.forEach(function (t) { by[t[5]] = t; }); all = String(st.order).split('.').map(function (k) { return by[k]; }).filter(Boolean); }
-    var ids = all.map(function (t) { return t[5]; });
-    var editAct = function (t) { return 'rsm:ch-type:mode=edit|id=' + t[5] + '|err=|overlay='; };
+    var all = TYPES0.concat(st.added ? [HONORARY] : []).filter(function (t) { return t[4] !== st.deleted; });
+    if (st.order) { var by = {}; all.forEach(function (t) { by[t[4]] = t; }); all = String(st.order).split('.').map(function (k) { return by[k]; }).filter(Boolean); }
+    var ids = all.map(function (t) { return t[4]; });
+    var editAct = function (t) { return 'rsm:ch-type:mode=edit|id=' + t[4] + '|err=|overlay='; };
     var menuFor = function (t, i) {
       var items = d ? [['Edit', editAct(t)]] : [];
       if (i > 0) items.push(['Move up', 'rsm:ch-types:order=' + moved(ids, i, -1) + '|menu=|toast=Moved.']);
       if (i < all.length - 1) items.push(['Move down', 'rsm:ch-types:order=' + moved(ids, i, 1) + '|menu=|toast=Moved.']);
-      items.push('-', ['Delete…', 'rsm:ch-types:menu=|overlay=delete|del=' + t[5], true]);
-      var open = st.menu === t[5];
-      return anchoredMenu(U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + t[0], size: d ? 'md' : 'lg', act: 'rs:ch-types:menu:' + (open ? '' : t[5]) }), 'More for ' + t[0], items, open);
+      items.push('-', ['Delete…', 'rsm:ch-types:menu=|overlay=delete|del=' + t[4], true]);
+      var open = st.menu === t[4];
+      return anchoredMenu(U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + t[0], size: d ? 'md' : 'lg', act: 'rs:ch-types:menu:' + (open ? '' : t[4]) }), 'More for ' + t[0], items, open);
     };
     var add = 'rsm:ch-type:mode=new|id=|err=|overlay=';
     var listBody;
     if (d) {
-      listBody = '<div class="tbl-wrap"><table class="tbl ad-types"><thead><tr><th>Account type</th><th>Builds on</th><th>Graduation order</th><th class="r">Members this term</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>' + all.map(function (t, i) {
-        return '<tr><td><a href="#" class="strong" data-act="' + editAct(t) + '">' + esc(t[0]) + '</a></td><td>' + (t[2] ? esc(t[2]) : '<span class="muted">Nothing</span>') + '</td><td>' + (t[3] || '<span class="muted">Not in it</span>') + '</td>' +
-          '<td class="r"><a href="#" data-go="roster">' + t[4] + '</a></td><td class="r ad-tmore">' + menuFor(t, i) + '</td></tr>';
+      listBody = '<div class="tbl-wrap"><table class="tbl ad-types"><thead><tr><th>Account type</th><th>Builds on</th><th class="r">Members this term</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>' + all.map(function (t, i) {
+        return '<tr><td><a href="#" class="strong" data-act="' + editAct(t) + '">' + esc(t[0]) + '</a></td><td>' + (t[2] ? esc(t[2]) : '<span class="muted">Nothing</span>') + '</td>' +
+          '<td class="r"><a href="#" data-go="roster">' + t[3] + '</a></td><td class="r ad-tmore">' + menuFor(t, i) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
     } else {
       listBody = all.map(function (t, i) {
-        return '<div class="row ad-row">' + U.av(null, 32, { icon: 'users' }) + '<a href="#" class="row-main ad-rowlink" data-act="' + editAct(t) + '"><div class="row-title">' + esc(t[0]) + '</div><div class="row-meta">' + (t[2] ? 'Builds on ' + esc(t[2]) + ' · ' : '') + (t[4] === 1 ? '1 member' : t[4] + ' members') + ' this term</div></a>' + menuFor(t, i) + '</div>';
+        return '<div class="row ad-row">' + U.av(null, 32, { icon: 'users' }) + '<a href="#" class="row-main ad-rowlink" data-act="' + editAct(t) + '"><div class="row-title">' + esc(t[0]) + '</div><div class="row-meta">' + (t[2] ? 'Builds on ' + esc(t[2]) + ' · ' : '') + (t[3] === 1 ? '1 member' : t[3] + ' members') + ' this term</div></a>' + menuFor(t, i) + '</div>';
       }).join('');
     }
     var list = st.empty
       ? U.box({ body: U.empty({ icon: 'users', title: 'No account types yet', text: 'Add the kinds of member your chapter has, like Potential New Member, Active and Alumni.', btn: U.btn('New account type', { size: bsz(ctx), icon: 'plus', act: add }) }) })
       : U.box({ head: '<h2 class="t-section">Account types</h2>' + U.counter(all.length), aside: !isP(ctx) ? addBtnHead('New account type', add) : '', body: listBody, cls: st.menu ? 'ad-open' : '' }) + addBtnBelow(ctx, 'New account type', add);
-    var stages = window.MB && !st.empty ? window.MB.stagesSection(ctx, st) : '';
     var overlay = st.overlay === 'delete' ? typeDelete(ctx, st.del) : '';
-    return frame(ctx, CH, 'types', 'Account types', list + stages, { lead: 'The order here is the order of the tabs in Members.', overlay: overlay, toast: st.toast, only: st.only });
+    return frame(ctx, CH, 'types', 'Account types', list, { lead: 'The order here is the order of the tabs in Members.', overlay: overlay, toast: st.toast, only: st.only });
   };
-  // The Graduation order page is this group, opened at its section.
-  S.stages = function (ctx, st) { st = st || {}; return S.chTypes(ctx, { stageMenu: st.menu, stageAdded: st.added, toast: st.toast }); };
   // An account type. st.mode: new | edit ; st.id: active (to start) | pledge | associate | alumni | honorary ; st.err: loop | name ; st.overlay: refuse | builds | delete
   var TYPE = { active: ['Active', 'Actives', 'Potential New Member'], pledge: ['Potential New Member', 'PNMs', 'Nothing'], associate: ['Associate', 'Associates', 'Potential New Member'], half: ['Half active', 'Half actives', 'Active'], alumni: ['Alumni', 'Alumni', 'Nothing'], honorary: ['Honorary', 'Honorary members', 'Nothing'] };
   // What a type inherits: everything set for the type it builds on and the types that one builds on (Chapter settings › Account types › Builds on).
@@ -280,7 +276,7 @@
     var b = saveBtns(ctx, isNew ? 'Create account type' : 'Save changes', isNew ? 'Creating…' : 'Saving…', false, 'ch-types', isNew ? 'rsm:ch-types:added=true|toast=Account type created.' : 'rsm:ch-types:toast=Saved.');
     var del = isNew ? '' : '<div class="ad-del">' + U.btn('Delete account type…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:ch-type:overlay:' + DEL_OF[id] }) + '</div>';
     // Changing what a saved type builds on: the confirmation names what changes for its members (st.overlay: changes).
-    var change = confirmIt(ctx, { green: true, title: 'Change what ' + ty[0] + ' builds on?', text: 'Its ' + (TYPE_BY[id] || [])[4] + ' members get what ' + esc(builds) + ' has instead of what ' + esc(ty[2]) + ' has. Amounts set for ' + esc(ty[0]) + ' itself stay.', go: 'Save changes', act: 'rsm:ch-types:overlay=|toast=Saved.',
+    var change = confirmIt(ctx, { green: true, title: 'Change what ' + ty[0] + ' builds on?', text: 'Its ' + (TYPE_BY[id] || [])[3] + ' members get what ' + esc(builds) + ' has instead of what ' + esc(ty[2]) + ' has. Amounts set for ' + esc(ty[0]) + ' itself stay.', go: 'Save changes', act: 'rsm:ch-types:overlay=|toast=Saved.',
       extra: '<div style="margin-top:16px">' + U.box({ body: (st.overpaid ? ['Required amounts: Service 15h → 10h', 'Dues: $85.00 → $0.00'] : ['Required amounts: Service 10h → 15h']).concat(['Roles: 1 added, 1 no longer given', 'What’s meant for them: 4 announcements, 2 calendars']).map(function (r) { return U.row({ title: esc(r) }); }).join('') }) + '</div>' +
         // Lowering dues below what someone has paid still saves, and says so (Chapter settings › Account types › Builds on).
         (st.overpaid ? '<div style="margin-top:16px">' + U.flash('attention', '6 half actives have paid more toward Spring 2027 dues than they’ll owe, up to $85.00 more. It still saves, and their dues show as paid in full. The Treasurer can give back the difference outside HQ and change those payments to match.') + '</div>' : '') });
@@ -345,10 +341,10 @@
     var roles = U.box({ title: 'Roles given', body: intro('roles', 'What each position, group and person can do beyond every member. They’re added to any role already given for Fall 2027, so untick one that shouldn’t carry over.') + TS_ROLES.filter(function (r) { return kept(r[0]); }).map(roleRow).join('') + cut(TS_ROLES, roleRow) });
     var reqs = U.box({ title: 'Requirements', body: intro('requirements', 'Their required amounts come with them. Adjustments for one member don’t.') + TS_REQS.filter(function (r) { return kept(r[0]); }).map(reqRow).join('') + cut(TS_REQS, reqRow) });
     var counts = { active: 51, alumni: st.nostatus ? 530 : 532 };
-    var stat = U.box({ title: 'Statuses', aside: '<span class="tnum">615 members</span>', body: (done ? '' : note('Everyone keeps the status they have when ' + (st.again ? 'Summer' : 'Spring') + ' 2027 ends. Starting a term doesn’t graduate anyone.')) +
+    var stat = U.box({ title: 'Statuses', aside: '<span class="tnum">615 members</span>', body: (done ? '' : note('Everyone keeps the status they have when ' + (st.again ? 'Summer' : 'Spring') + ' 2027 ends.')) +
       (st.nostatus ? pad(U.flash('attention', done ? '2 members have no status in Fall 2027.' : '2 members have no status, so they start Fall 2027 without one.')) + ['Nina Shah', 'Omar Haddad'].map(function (x) { return U.row({ title: x, meta: 'No status', right: U.btn('Set status', { size: sm, go: 'profile', aria: 'Set status for ' + x }) }); }).join('') : '') +
-      TYPES0.map(function (t) { return '<div class="row ts-count"><span>' + esc(t[0]) + '</span><span class="tnum">' + (counts[t[5]] || t[4]) + '</span></div>'; }).join('') + '<p class="ts-end t-small muted">Marcus Brown ' + (done ? 'was already set to Alumni for Fall 2027, and stayed so.' : 'is already set to Alumni for Fall 2027, and stays so.') + '</p>' });
-    var todo = done ? U.box({ title: 'Left to do', body: [['graduation-cap', 'Graduate members', '18 Potential New Members', 'roster'], ['users', 'Assign positions', '5 have nobody', 'groups-assign'], ['wallet', 'Set dues', 'Not set for Fall 2027', 'money-dues-form'], ['banknote', 'Set budgets', 'None for Fall 2027', 'money']].map(function (r) { return U.row({ lead: ic(r[0]), title: r[1], meta: r[2], link: true, go: r[3] }); }).join('') }) + gap : '';
+      TYPES0.map(function (t) { return '<div class="row ts-count"><span>' + esc(t[0]) + '</span><span class="tnum">' + (counts[t[4]] || t[3]) + '</span></div>'; }).join('') + '<p class="ts-end t-small muted">Marcus Brown ' + (done ? 'was already set to Alumni for Fall 2027, and stayed so.' : 'is already set to Alumni for Fall 2027, and stays so.') + '</p>' });
+    var todo = done ? U.box({ title: 'Left to do', body: [['users', 'Assign positions', '5 have nobody', 'groups-assign'], ['wallet', 'Set dues', 'Not set for Fall 2027', 'money-dues-form'], ['banknote', 'Set budgets', 'None for Fall 2027', 'money']].map(function (r) { return U.row({ lead: ic(r[0]), title: r[1], meta: r[2], link: true, go: r[3] }); }).join('') }) + gap : '';
     // st.err 'source': it carries over from another term than the page listed ; st.again: loaded after that, and reviewed before it
     var flash = st.err === 'gone' ? U.flash('danger', 'This changed after you opened it. The term before Fall 2027 was deleted, so nothing carries over. Your choices weren’t saved.', null, smallBtn('Load the latest', 'rsm:ch-start:err=|before=hand|none=deleted')) : st.err === 'source' ? U.flash('danger', 'This changed after you opened it. Fall 2027 carries over from Summer 2027 now. Your choices weren’t saved.', null, smallBtn('Load the latest', 'rsm:ch-start:err=|again=true')) :
       st.again ? U.flash('attention', 'This was reviewed with what Spring 2027 had. Fall 2027 carries over from Summer 2027 now, so review it again.') : done === 'unreviewed' ? U.flash('attention', 'Nobody reviewed this, so last term’s officers carried on.', 'Someone who should have left may still have a position.', smallBtn('Assign positions', 'rsm:groups-assign:term=')) :
@@ -1200,7 +1196,7 @@
   }, true);
   window.ADMIN_SF = { twelve: SF_TWELVE };
 
-  var NAMES = { 'stored-files': 'storedFiles', 'ch-general': 'chGeneral', 'ch-links': 'chLinks', 'ch-menu': 'chMenu', stages: 'stages', 'ch-terms': 'chTerms', 'ch-term': 'chTerm', 'ch-start': 'chStart', 'ch-types': 'chTypes', 'ch-type': 'chType', 'ch-fields': 'chFields', 'ch-checkin': 'chCheckin', 'ch-money': 'chMoney', 'ch-events': 'chEvents', 'ch-positions': 'chPositions',
+  var NAMES = { 'stored-files': 'storedFiles', 'ch-general': 'chGeneral', 'ch-links': 'chLinks', 'ch-menu': 'chMenu', 'ch-terms': 'chTerms', 'ch-term': 'chTerm', 'ch-start': 'chStart', 'ch-types': 'chTypes', 'ch-type': 'chType', 'ch-fields': 'chFields', 'ch-checkin': 'chCheckin', 'ch-money': 'chMoney', 'ch-events': 'chEvents', 'ch-positions': 'chPositions',
     'google-warn': 'googleWarn', 'ss-alerts': 'ssAlerts', 'ss-uploads': 'ssUploads', 'ss-twostep': 'ssTwostep', 'ss-messages': 'ssMessages', 'chapter-group': 'chapterGroup' };
   for (var k in NAMES) S[k] = S[NAMES[k]];
 })();

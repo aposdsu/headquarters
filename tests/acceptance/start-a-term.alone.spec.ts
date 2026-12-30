@@ -92,7 +92,6 @@ async function open(page: Page, termId: string) {
 let release: (() => Promise<void>) | undefined;
 let today: string;
 let days: { id: string; from: string; to: string }[] = [];
-let places: { id: string; place: number | null }[] = [];
 const made = {
   terms: [] as string[],
   /** Terms added through the screen, whose ids a failed test never learns. */
@@ -103,16 +102,6 @@ const made = {
   roles: [] as string[],
   requirements: [] as string[],
 };
-
-async function setPlaces(list: typeof places) {
-  await sql("update account_types set graduation_place = null");
-  for (const { id, place } of list) {
-    await sql("update account_types set graduation_place = $2 where id = $1", [
-      id,
-      place,
-    ]);
-  }
-}
 
 test.beforeEach(async ({}, testInfo) => {
   if (!process.env.DATABASE_URL || !switchOn("start-a-term")) return;
@@ -131,13 +120,6 @@ test.beforeEach(async ({}, testInfo) => {
     addDays(today, 700),
     addDays(today, 800),
   ]);
-  places = await sql(
-    "select id, graduation_place as place from account_types where graduation_place is not null",
-  );
-  const { pnm, active, alumni } = seedAccountTypes;
-  await setPlaces(
-    [pnm, active, alumni].map((t, i) => ({ id: t.id, place: i + 1 })),
-  );
 });
 
 test.afterEach(async () => {
@@ -209,7 +191,6 @@ test.afterEach(async () => {
         t.to,
       ]);
     }
-    await setPlaces(places);
   } finally {
     for (const list of Object.values(made)) list.length = 0;
     await release();
@@ -518,9 +499,7 @@ test.describe("Reviewing what carries over", () => {
 
     // Statuses, which nobody chooses.
     await expect(
-      m.getByText(
-        `Everyone keeps the status they have when ${FROM} ends. Starting a term doesn't graduate anyone.`,
-      ),
+      m.getByText(`Everyone keeps the status they have when ${FROM} ends.`),
     ).toBeVisible();
     const statuses = await one<{ n: number }>(
       `select count(distinct t.member_id)::int as n
@@ -974,9 +953,9 @@ test.describe("Reviewing what carries over", () => {
     await expect(m.getByRole("checkbox")).toHaveCount(0);
     await expect(save(page)).toHaveCount(0);
     await expect(m.getByText("Left to do", { exact: true })).toBeVisible();
-    await expect(
-      m.getByRole("link", { name: /Graduate members/ }),
-    ).toContainText(/\d+ (Potential New Member|PNMs)|Done/);
+    await expect(m.getByRole("link", { name: /Graduate members/ })).toHaveCount(
+      0,
+    );
     await expect(
       m.getByRole("link", { name: /Assign positions/ }).first(),
     ).toContainText(/\d+ (has|have) nobody/);

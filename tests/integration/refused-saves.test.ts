@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { eq, inArray } from "drizzle-orm";
-import { setGraduationOrder } from "@/server/actions/graduation.ts";
+import { eq } from "drizzle-orm";
 import { saveProfileAnswers } from "@/server/actions/members.ts";
 import {
-  accountTypes,
   admins,
   members,
   profileAnswers,
@@ -31,46 +29,6 @@ afterEach(async () => {
   if (switches === undefined) delete process.env.APP_SWITCHES;
   else process.env.APP_SWITCHES = switches;
   await t.close();
-});
-
-it("names the account types to take out of the graduation order, and leaves the order alone", async () => {
-  const made = await t.db
-    .insert(accountTypes)
-    .values(
-      ["Keeper", "Honorary", "Pledge"].map((name, i) => ({
-        name,
-        pluralName: `${name}s`,
-        sortOrder: 100 + i,
-      })),
-    )
-    .returning();
-  const [kept, honorary, pledge] = made.map((m) => m.id) as [
-    string,
-    string,
-    string,
-  ];
-  await t.db
-    .update(accountTypes)
-    .set({ deletedAt: new Date() })
-    .where(inArray(accountTypes.id, [honorary, pledge]));
-  const why = async (...accountTypeIds: string[]) => {
-    const r = await setGraduationOrder(t.db, me, { accountTypeIds });
-    return !r.ok && r.error === "invalid-input" ? r.fieldErrors[""] : r;
-  };
-  expect(await why(honorary, kept)).toEqual([
-    "Honorary was removed. Take it out of the order, then save again.",
-  ]);
-  expect(await why(pledge, kept, honorary)).toEqual([
-    "Pledge and Honorary were removed. Take them out of the order, then save again.",
-  ]);
-  expect(await why(kept, crypto.randomUUID())).toEqual([
-    "This account type was removed.",
-  ]);
-  const [after] = await t.db
-    .select()
-    .from(accountTypes)
-    .where(eq(accountTypes.id, kept));
-  expect(after!.graduationPlace).toBeNull();
 });
 
 it("says which profile field is gone, and saves none of the answers", async () => {

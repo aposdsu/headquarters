@@ -19,6 +19,8 @@ erDiagram
     account_types |o--o{ account_types : "builds on"
     groups ||--o{ positions : holds
     positions ||--o{ position_holders : ""
+    positions ||--o{ group_leaders : "leads"
+    groups ||--o{ group_leaders : ""
     members ||--o{ position_holders : ""
     terms ||--o{ position_holders : ""
     positions ||--o{ ended_position_holdings : ""
@@ -68,15 +70,17 @@ erDiagram
 
 **`terms`**: a named period with start and end dates. Owner: `server/actions/terms.ts`. Key: `name` (unique), `starts_on`, `ends_on` (inclusive), `is_current` (at most one), `requirements_start_on` (the day members start being measured, inside the term; null until someone with Change term dates chooses it, and until then nobody is behind). `requirementsStarted` in `lib/requirements-start.ts` is the one place that reads it as a rule. Terms never overlap (exclusion constraint `terms_no_overlap`, hand-written in `drizzle/0002_permissions.sql`), so at most one includes any day. Delete: hard delete, refused while anything per-term uses it (foreign keys without cascade).
 
-**`account_types`**: the chapter's account types (Potential New Member, Active, Associate, Alumni). Owner: `server/actions/account-types.ts`. Key: `name` (unique among live), `plural_name`, `sort_order`, `builds_on_id` (self), `graduation_place`, `graduates_to` (no longer used; to be dropped). Delete: soft (`deleted_at`); deleting removes its grants and feature-switch audience rows.
+**`account_types`**: the chapter's account types (Potential New Member, Active, Associate, Alumni). Owner: `server/actions/account-types.ts`. Key: `name` (unique among live), `plural_name`, `sort_order`, `builds_on_id` (self), `graduation_place`, `graduates_to` (neither is used; to be dropped). Former members are whoever has the live type called Alumni (`server/former-status.ts`), and PNMs the type called Potential New Member (`server/family-sight.ts`). Delete: soft (`deleted_at`); deleting removes its grants and feature-switch audience rows.
 
-**`member_account_types`**: a member's account type in a term. Primary key (`member_id`, `term_id`). This is the member's **Status** for that term. Delete: cascades with the member; replaced by `members.set-status` and graduation.
+**`member_account_types`**: a member's account type in a term. Primary key (`member_id`, `term_id`). This is the member's **Status** for that term. Delete: cascades with the member; replaced by `members.set-status`.
 
 **`member_account_type_changes`**: the day a member's account type last changed part way through a term; no row means since the term's start. Primary key (`member_id`, `term_id`).
 
 **`groups`**: a named part of the chapter holding positions. Owner: `server/actions/groups.ts`. Key: `name` (unique among live), `is_executive_board` (at most one), `is_testers` (at most one, made by migration with a fixed id `TESTERS_GROUP_ID`). Delete: soft, with its positions; deleting removes its grants, feature-switch audience rows and position overrides.
 
 **`positions`**: a job inside a group. Key: `group_id`, `name` (unique in its group among live), `account_email` (its **Position account**). Delete: soft.
+
+**`group_leaders`**: who leads each group, dated. Primary key (`group_id`, `from_day`); `position_id` is a position on the executive board, or null for nobody. Its holders are part of the group. A term reads the latest row on or before its last day, and "now" reads the latest row (`docs/adr/0025-who-leads-a-group-is-dated.md`). Who is in a group is answered only by `server/group-members.ts`; written through `setLeader` (`server/actions/group-leaders.ts`), which logs each change. Delete: never.
 
 **`position_holders`**: who holds a position in a term. Primary key (`position_id`, `member_id`, `term_id`). `held_from` is the day they were given it, null when that was before HQ kept it. A row means they hold it: nothing that has ended is ever in this table. Written through `giveHoldings` (`server/position-holdings.ts`). Delete: hard (`groups.remove-holder`, `groups.assign-positions`, `members.set-positions`, `members.remove`).
 
@@ -118,7 +122,6 @@ erDiagram
 
 - **members** (`members.ts`, feature `roster` unless noted): `members.add` (addMember) · manage-the-roster; `members.updateProfile` (updateProfile) · manage-the-roster, or `orOwnRecord`; `members.saveProfileAnswers` (saveProfileAnswers) · manage-the-roster, or `orOwnRecord`; `members.setPhoto`, `members.removePhoto` · manage-the-roster, or `orOwnRecord`; `members.change-email` (changeMemberEmail) · in run; `members.force-password-reset` · force-a-password-reset (feature `force-password-reset`); `members.remove`, `members.restore` · remove-members (feature `remove-members`); `members.delete-account` · delete-an-account.
 - **officer table** (`officer-table.ts`): `members.set-status` (setMemberStatus) · change-a-members-status; `members.set-positions` · manage-groups-and-positions; `members.save-officer-table-view` · any-member.
-- **graduation** (`graduation.ts`, feature `graduation-order`): `graduation.set-order` · change-chapter-settings; `members.graduate` · change-a-members-status.
 - **onboarding** (`onboarding.ts`): `members.accept-invitation`, `members.onboard-about`, `members.onboard-contact`, `members.onboard-details` · any-member (self).
 - **invitations** (`invitations.ts`, `import-people.ts`, feature `invitations`): `invitations.invite`, `invitations.resend`, `invitations.change-email`, `invitations.import` · invite-and-import-members; reads `previewPeopleImport`, `readInvitationsFrom` (any member: when waiting invitations go out).
 - **email change** (`email-change.ts`): `account.request-email-change` · any-member; `account.resend-email-change`, `account.cancel-email-change` · force-a-password-reset; `account.confirm-email-change` (from the emailed link).

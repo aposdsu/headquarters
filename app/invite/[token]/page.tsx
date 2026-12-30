@@ -11,6 +11,7 @@ import { getDb } from "@/server/db";
 import { readInvitationLink } from "@/server/invitations";
 import { invitationsOpen } from "@/server/onboarding";
 import { AcceptForm } from "./accept-form";
+import { HeldScreen } from "./held-screen";
 
 // The page an invitation's link opens: set a password to make the account, or
 // hear why the link can't be used.
@@ -41,22 +42,12 @@ async function inviteContent({ params }: PageProps<"/invite/[token]">) {
   if (!(await invitationsOpen(db))) notFound();
   const { token } = await params;
   const link = await readInvitationLink(db, token);
-  // Anyone who has an account can't be invited again, so no officer can help.
+  // Accepting the invitation makes this page render again, as "used".
   if (link.state === "used") {
     return (
-      <AuthScreen
-        heading="You already have an account"
-        line="Sign in with your email. It's the one your invitation went to, unless you've changed it since."
-      >
-        <Link href="/" className={buttonClass("default", "page", "mt-4")}>
-          Sign in
-        </Link>
-        <p className={cn("mt-4 text-center", TYPE.small)}>
-          <Link href="/forgot-password" className={authLinkClass}>
-            Forgot password?
-          </Link>
-        </p>
-      </AuthScreen>
+      <HeldScreen>
+        <UsedLink />
+      </HeldScreen>
     );
   }
   if (link.state !== "open") {
@@ -68,8 +59,34 @@ async function inviteContent({ params }: PageProps<"/invite/[token]">) {
     );
   }
   return (
-    <AuthScreen heading={`Join ${(await appLook()).name}`} line={link.email}>
-      <AcceptForm token={token} email={link.email} />
+    <HeldScreen
+      form={
+        <AuthScreen
+          heading={`Join ${(await appLook()).name}`}
+          line={link.email}
+        >
+          <AcceptForm token={token} email={link.email} />
+        </AuthScreen>
+      }
+    />
+  );
+}
+
+// Anyone who has an account can't be invited again, so no officer can help.
+function UsedLink() {
+  return (
+    <AuthScreen
+      heading="You already have an account"
+      line="Sign in with your email. It's the one your invitation went to, unless you've changed it since."
+    >
+      <Link href="/" className={buttonClass("default", "page", "mt-4")}>
+        Sign in
+      </Link>
+      <p className={cn("mt-4 text-center", TYPE.small)}>
+        <Link href="/forgot-password" className={authLinkClass}>
+          Forgot password?
+        </Link>
+      </p>
     </AuthScreen>
   );
 }

@@ -7,7 +7,7 @@ import { appLook } from "@/server/app-icons";
 // deploy, since building needs no database; appLook keeps it out of the database.
 export default async function manifest(): Promise<MetadataRoute.Manifest> {
   await connection();
-  const { name, color, logoFileKey, version } = await appLook();
+  const { name, color, version } = await appLook();
   const icon = (
     file: string,
     size: number,
@@ -24,7 +24,7 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
     display: "standalone",
     start_url: "/",
     // The opening screen matches the icon.
-    background_color: logoFileKey ? "#FFFFFF" : color,
+    background_color: color,
     theme_color: THEME_COLOR.light,
     icons: [
       icon("any-512.png", 512, "any"),

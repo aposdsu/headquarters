@@ -4,7 +4,9 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { EarlyForm } from "@/components/early-form";
+import { PhoneInput } from "@/components/phone-input";
 import { Field, fieldClass } from "@/components/ui/field";
+import { PHONE_HELP } from "@/lib/phone";
 import { Toaster } from "@/components/ui/toaster";
 import { missingAnswer } from "@/lib/missing-answer";
 import { cn, noAnswer, within15s } from "@/lib/utils";
@@ -281,17 +283,16 @@ export function ContactForm({
         label="Phone"
         hint={`${whoSees.phone ?? "Every member can see it"}.`}
         error={errors.phone}
+        below={PHONE_HELP}
       >
         {(props) => (
-          <input
+          <PhoneInput
             {...props}
-            type="tel"
             value={phone}
-            onChange={(e) => {
-              setPhone(e.target.value);
+            onChange={(value) => {
+              setPhone(value);
               clear("phone");
             }}
-            autoComplete="tel"
             className={fieldClass(errors.phone)}
           />
         )}

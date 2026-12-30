@@ -1,3 +1,4 @@
+import { formatPhone } from "../../lib/phone.ts";
 import { asc, isNull } from "drizzle-orm";
 import type { Database } from "../db/index.ts";
 import { members, profileAnswers } from "../db/schema.ts";
@@ -89,7 +90,7 @@ export async function loadMemberDetails(
       case "pronouns":
         return r.pronouns;
       case "phone":
-        return r.phone;
+        return formatPhone(r.phone);
       case "email":
         return r.email;
       case "birthday":
