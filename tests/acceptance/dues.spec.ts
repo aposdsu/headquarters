@@ -549,7 +549,7 @@ test("Confirm every row in To pay for dues and fees carries its own due date, a 
   );
   await expect(toPayRow(`Hoodie ${t}`)).toBeVisible();
   await expect(toPayRow(`Hoodie ${t}`)).not.toContainText(/Due |Overdue/);
-  // The dues, four fees, the late fee and the order: no row left unchecked.
+  // The dues, five fees, the late fee and the order: no row left unchecked.
   await expect(toPay.getByRole("listitem")).toHaveCount(8);
   await shot(page, testInfo, "each row's due date on what I owe");
 });
