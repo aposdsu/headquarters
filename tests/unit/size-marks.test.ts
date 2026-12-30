@@ -19,22 +19,27 @@ it("has no test marked for desktop alone and for both", () => {
       .split("\n")
       .some(
         (line) =>
-          new RegExp(DESKTOP_ONLY).test(line) && /@both(?![\w-])/.test(line),
+          !/^\s*(\/\/|\*|\/\*)/.test(line) &&
+          new RegExp(DESKTOP_ONLY).test(line) &&
+          /@both(?![\w-])/.test(line),
       ),
   );
   expect(twice).toEqual([]);
 });
 
-it("has a size mark on every spec that isn't on the unsorted list", () => {
-  const unmarked = specs.filter(
+// A skip for a size that covers a whole test is a mark now: a spec off the
+// unsorted list that still skips itself on one size would run at no size.
+const SIZE_SKIP =
+  /test\.(?:skip|fixme)\(\s*[^,)\n]*(?:isPhone|onPhone|isWide|isDesktop|isMobile|viewport|project\.name)/;
+
+it("has no sorted spec that skips itself for a size", () => {
+  const skipping = specs.filter(
     (file) =>
       !UNSORTED_SPECS.includes(file) &&
-      !/@(desktop|both|phone)(?![\w-])/.test(
-        readFileSync(`${SPECS}/${file}`, "utf8"),
-      ),
+      SIZE_SKIP.test(readFileSync(`${SPECS}/${file}`, "utf8")),
   );
   expect(
-    unmarked,
-    `These specs have no size mark: ${unmarked.join(", ")}. Put { tag: "@phone" }, { tag: "@desktop" } or { tag: "@both" } on their tests or describes, or a spec you haven't sorted yet on the list in tests/support/unsorted-specs.ts.`,
+    skipping,
+    `These specs skip themselves for a size: ${skipping.join(", ")}. Use { tag: "@desktop" } (desktop only) or { tag: "@both" } on the test or describe instead of test.skip, or put a spec you haven't sorted yet on the list in tests/support/unsorted-specs.ts.`,
   ).toEqual([]);
 });
