@@ -368,13 +368,11 @@ test("Confirm an error opens beside the list with its details and lists the thre
     .getByRole("heading", { name: "Changes before it started" })
     .locator("..");
   await expect(before).toBeVisible();
-  await expect(
-    before.getByText(`Before one ${t}`).or(before.getByText(`Before two ${t}`)),
-  ).toBeVisible();
+  for (const n of ["one", "two", "three"]) {
+    await expect(before.getByText(`Before ${n} ${t}`)).toBeVisible();
+  }
+  await expect(before.getByText(`Before four ${t}`)).toHaveCount(0);
   await expect(before.getByText(`After ${t}`)).toHaveCount(0);
-  expect(await before.getByText(new RegExp(`Before \\w+ ${t}`)).count()).toBe(
-    3,
-  );
   await expect(
     page.getByRole("button", { name: "Mark as fixed" }),
   ).toBeVisible();
