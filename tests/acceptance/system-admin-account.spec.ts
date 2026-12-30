@@ -879,6 +879,8 @@ test("Confirm Forgot password on the system admin sign-in gives the same answer 
   test.setTimeout(300_000);
   const baseURL = testInfo.project.use.baseURL;
   const me = await makeSignInAdmin();
+  // Has a password but hasn't finished two-step setup: uses their setup link.
+  const notSetUp = await makeSignInAdmin("Riley");
   const stranger = `nobody-${madeUpLastName().toLowerCase()}@example.test`;
   const hidden = await browser.newContext({ baseURL });
   try {
@@ -908,7 +910,11 @@ test("Confirm Forgot password on the system admin sign-in gives the same answer 
     const forStranger = await ask(stranger);
     await shot(there, testInfo, "forgot-password-sent");
     const forMember = await ask(SEEDED.plain);
+    const forNotSetUp = await ask(notSetUp.email);
     const forAdmin = await ask(me.email);
+    expect(forNotSetUp, "same words for a system admin not set up").toBe(
+      forStranger,
+    );
     expect(forMember, "same words for a member's address").toBe(forStranger);
     expect(forAdmin, "same words for a system admin's address").toBe(
       forStranger,
@@ -920,6 +926,11 @@ test("Confirm Forgot password on the system admin sign-in gives the same answer 
     ).toHaveLength(0);
 
     const link = await waitForLinkTo(me.email);
+    // They were asked first, so anything queued for them is queued by now.
+    expect(
+      await mailTo(notSetUp.email),
+      "no password link goes to a system admin who isn't set up",
+    ).toHaveLength(0);
     const mail = (await mailTo(me.email)).find((e) => e.includes(link))!;
     expect(mail).toContain("1 hour");
     expect(mail).not.toContain(me.password);
@@ -1011,6 +1022,7 @@ test("Confirm Forgot password on the system admin sign-in gives the same answer 
   } finally {
     await hidden.close();
     await removeSystemAdminRow(me.id);
+    await removeSystemAdminRow(notSetUp.id);
   }
 });
 
