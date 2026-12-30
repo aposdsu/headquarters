@@ -24,3 +24,17 @@ it("has no test marked for desktop alone and for both", () => {
   );
   expect(twice).toEqual([]);
 });
+
+it("has a size mark on every spec that isn't on the unsorted list", () => {
+  const unmarked = specs.filter(
+    (file) =>
+      !UNSORTED_SPECS.includes(file) &&
+      !/@(desktop|both|phone)(?![\w-])/.test(
+        readFileSync(`${SPECS}/${file}`, "utf8"),
+      ),
+  );
+  expect(
+    unmarked,
+    `These specs have no size mark: ${unmarked.join(", ")}. Put { tag: "@phone" }, { tag: "@desktop" } or { tag: "@both" } on their tests or describes, or a spec you haven't sorted yet on the list in tests/support/unsorted-specs.ts.`,
+  ).toEqual([]);
+});
