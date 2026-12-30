@@ -728,9 +728,19 @@ test("Confirm the line under the behind email's days says when the current term'
       )
     ).rows[0] as { id: string; name: string; startsOn: string; endsOn: string };
   const kept = await current();
+  const terms = (
+    await $client.query(
+      `select id, starts_on::text as "startsOn", ends_on::text as "endsOn" from terms`,
+    )
+  ).rows as { id: string; startsOn: string; endsOn: string }[];
   try {
     const putBack = await keepGeneralSettings();
     try {
+      // Terms may not overlap, so the others go far off while this one moves.
+      await $client.query(
+        `update terms set starts_on = starts_on + 3000, ends_on = ends_on + 3000 where id <> $1`,
+        [kept.id],
+      );
       const today = chapterToday((await getChapterSettings(getDb())).timeZone);
       await setSetting("behindEmailDays", "7");
       await signIn(context, SEEDED.admin);
@@ -778,10 +788,14 @@ test("Confirm the line under the behind email's days says when the current term'
       await putBack();
     }
   } finally {
-    await $client.query(
-      "update terms set starts_on = $2, ends_on = $3 where id = $1",
-      [kept.id, kept.startsOn, kept.endsOn],
-    );
+    for (const t of terms
+      .filter((t) => t.id === kept.id)
+      .concat(terms.filter((t) => t.id !== kept.id))) {
+      await $client.query(
+        "update terms set starts_on = $2, ends_on = $3 where id = $1",
+        [t.id, t.startsOn, t.endsOn],
+      );
+    }
     await letGo();
   }
 });
