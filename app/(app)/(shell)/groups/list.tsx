@@ -40,8 +40,10 @@ export const address = (
   return text ? `/groups?${text}` : "/groups";
 };
 
+// Only where the details show beside the list: narrower, nothing is open there.
+// A pointed-at row keeps its hover background.
 const mark =
-  "relative bg-accent-muted before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-accent-emphasis";
+  "relative lg:[&:not(:hover)]:bg-accent-muted lg:before:absolute lg:before:inset-y-0 lg:before:left-0 lg:before:w-[3px] lg:before:bg-accent-emphasis";
 
 export function GroupList({
   data,
@@ -102,8 +104,7 @@ export function GroupList({
     router.push(address({ kind, id }, assigning), { scroll: false });
   const current = (id: string) =>
     chosen?.id === id ? ("true" as const) : undefined;
-  const on = (id: string) =>
-    chosen?.id === id && cn(mark, !chosen.explicit && "max-lg:bg-transparent");
+  const on = (id: string) => chosen?.id === id && mark;
 
   const toggle = (id: string) => {
     const next = new Set(open);
@@ -240,15 +241,21 @@ export function GroupList({
                           <span className="min-w-0 md:flex-1">
                             {p.name}
                             {/* Read as "Name, Holder", taking no room. */}
-                            {data.term && <span className="text-[0px]">,</span>}
+                            {/* A line height too, or it pushes the name up. */}
+                            {data.term && (
+                              <span className="text-[0px] leading-0">,</span>
+                            )}
                           </span>{" "}
                           <span
                             className={cn(
                               "min-w-0 md:flex-1",
                               // The chosen row's tint takes the color's
                               // contrast away.
-                              none && chosen?.id !== p.id
-                                ? "text-attention-fg"
+                              none
+                                ? cn(
+                                    "text-attention-fg",
+                                    chosen?.id === p.id && "lg:text-inherit",
+                                  )
                                 : "max-md:text-fg-muted",
                             )}
                           >
