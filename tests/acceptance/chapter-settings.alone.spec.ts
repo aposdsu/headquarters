@@ -604,7 +604,7 @@ const BEHIND_LABEL = /^"You're behind" email/;
 const BEHIND_HINT =
   "Members behind on a requirement get one email this many days before the term ends.";
 const behindField = (page: Page) =>
-  page.getByRole("spinbutton", { name: BEHIND_LABEL });
+  page.getByRole("textbox", { name: BEHIND_LABEL });
 
 test("Confirm General's Requirements group has a \"You're behind\" email field under the radio group, a number starting on 14 with a days suffix and its hint", async ({
   context,
