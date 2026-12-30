@@ -101,6 +101,9 @@ const pages = (made: Awaited<ReturnType<typeof arrange>>): Visit[] => [
   },
   { name: "Members", path: "/members", width: "whole" },
   { name: "Manage requirements", path: "/requirements", width: "whole" },
+  { name: "Money", path: "/money", width: "whole" },
+  { name: "Reports", path: "/reports", width: "whole" },
+  { name: "Custom reports", path: "/reports/custom", width: "whole" },
   { name: "An event", path: `/events/${made.eventId}`, width: "lists" },
   { name: "Leaderboards", path: "/leaderboards", width: "lists" },
   { name: "Permissions", path: "/permissions", width: "lists" },
@@ -233,7 +236,13 @@ test("Confirm changing tabs changes the width of neither the top bar nor the con
   await signIn(context, SEEDED.admin);
   await page.setViewportSize(SIZES.wide);
 
-  const tabbed: { path: string; tabs: RegExp[]; width: Width }[] = [
+  const tabbed: {
+    path: string;
+    tabs: RegExp[];
+    /** The name of the row of links, where the tabs are links. */
+    links?: string;
+    width: Width;
+  }[] = [
     { path: "/permissions", tabs: [/^Grants/, /^Admins/], width: "lists" },
     {
       path: "/announcements/manage",
@@ -245,23 +254,46 @@ test("Confirm changing tabs changes the width of neither the top bar nor the con
       tabs: [/^Tasks/, /^Requirements/],
       width: "whole",
     },
+    {
+      path: "/money",
+      tabs: [/^Dues and fees/, /^Ledger/, /^Budgets/],
+      width: "whole",
+    },
+    // Reports' tabs are links, each with an address of its own.
+    {
+      path: "/reports",
+      tabs: [/^Member progress/, /^Profiles/, /^Custom reports/],
+      links: "Reports",
+      width: "whole",
+    },
   ];
 
   const failures: string[] = [];
-  for (const { path, tabs, width } of tabbed) {
+  for (const { path, tabs, links, width } of tabbed) {
     await open(page, path);
     const margin = await rightMargin(page);
     const main = page.getByRole("main");
     for (const name of [null, ...tabs]) {
       if (name) {
-        const tab = main.getByRole("tab", { name });
+        const tab = links
+          ? main
+              .getByRole("navigation", { name: links })
+              .getByRole("link", { name })
+          : main.getByRole("tab", { name });
         await click(tab);
-        await expect(tab).toHaveAttribute("aria-selected", "true");
+        await expect(tab).toHaveAttribute(
+          links ? "aria-current" : "aria-selected",
+          links ? "page" : "true",
+        );
         await expect(main.locator("[aria-busy=true]")).toHaveCount(0);
       }
       const where = `${path}, ${name ? `after the ${name.source.slice(1)} tab` : "as opened"}`;
       const title = await header(page);
-      const line = await lineUnder(main.getByRole("tablist").first());
+      const line = await lineUnder(
+        links
+          ? main.getByRole("navigation", { name: links })
+          : main.getByRole("tablist").first(),
+      );
       for (const [what, end] of [
         ["title line", title?.right ?? null],
         ["tabs line", line?.right ?? null],
