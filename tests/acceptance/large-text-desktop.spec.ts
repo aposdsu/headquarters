@@ -151,7 +151,10 @@ test("Confirm at 1024px and 200% the event form is one column with the right col
   await shot(page, testInfo, "large-event-form-desktop");
 });
 
-/** How tall the dropdown is, and how tall its chosen words are at its width. */
+/**
+ * How tall the dropdown is, and how tall its chosen words are at its width,
+ * in whole pixels so a dialog still settling can't change a height by a fraction.
+ */
 const chosen = (select: Locator) =>
   select.evaluate((el: HTMLSelectElement) => {
     const style = getComputedStyle(el);
@@ -161,11 +164,15 @@ const chosen = (select: Locator) =>
     probe.style.width = `${el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)}px`;
     probe.textContent = "Ag";
     document.body.append(probe);
-    const line = probe.getBoundingClientRect().height;
+    const line = Math.round(probe.getBoundingClientRect().height);
     probe.textContent = el.selectedOptions[0]!.text;
-    const words = probe.getBoundingClientRect().height;
+    const words = Math.round(probe.getBoundingClientRect().height);
     probe.remove();
-    return { height: el.getBoundingClientRect().height, words, line };
+    return {
+      height: Math.round(el.getBoundingClientRect().height),
+      words,
+      line,
+    };
   });
 
 /**
@@ -391,7 +398,7 @@ const boxHeight = (field: Locator) =>
     let box: Element = el;
     while (!parseFloat(getComputedStyle(box).borderTopWidth))
       box = box.parentElement!;
-    return box.getBoundingClientRect().height;
+    return Math.round(box.getBoundingClientRect().height);
   });
 
 for (const [device, width, normal] of [
