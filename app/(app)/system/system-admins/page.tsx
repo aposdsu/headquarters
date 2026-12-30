@@ -73,7 +73,9 @@ export default async function SystemAdminsPage() {
           . Keep at least two, so one can let the other back in.
         </PeopleLine>
       }
-      actions={<AddSystemAdmin />}
+      actions={
+        <AddSystemAdmin confirmedUntil={confirmed?.toISOString() ?? null} />
+      }
     >
       <SystemAdmins
         admins={admins.map((a) => ({

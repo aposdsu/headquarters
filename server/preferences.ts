@@ -4,6 +4,12 @@ import type { Actor } from "./actions/define.ts";
 import type { Database } from "./db/index.ts";
 import { memberPreferences } from "./db/schema.ts";
 import type { Feature } from "./features/list.ts";
+import {
+  AUDIT_COLUMNS,
+  AUDIT_FIRST_COLUMNS,
+  AUDIT_GROUPS,
+} from "./audit-kinds.ts";
+import { logView, rowsPerPage } from "./table-preferences.ts";
 import { HOME_BLOCK_IDS, isHomeBlockId } from "./home-block-list.ts";
 
 // A member's own display choices that follow them to every device. Each one is
@@ -91,6 +97,13 @@ export const preferences = {
     { showSeen: true, showOnline: true, showBar: true, joinEventChats: false },
     { feature: "messages" },
   ),
+  // How the audit log is laid out, and how many of its rows a page shows.
+  "audit-log-view": preference(
+    logView(AUDIT_COLUMNS, AUDIT_GROUPS),
+    { rowHeight: "compact", group: "none", columns: [...AUDIT_FIRST_COLUMNS] },
+    { feature: "audit-log" },
+  ),
+  "audit-log-rows": preference(rowsPerPage, 50, { feature: "audit-log" }),
   // They sent their first message, and were asked whether to turn push on.
   "messages-push-asked": preference(z.boolean(), false, {
     feature: "messages",

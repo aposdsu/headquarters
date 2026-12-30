@@ -73,7 +73,7 @@ test("Confirm the Permissions page offers no System page access or Change featur
   await expect(page.getByText(/Who else can/i)).toHaveCount(0);
 });
 
-test("Confirm the system admin's menu lists System, Services, Feature switches, Admins, System admins, Settings, then Help and the person's own name (the account button on a desktop, Your account on a phone), never System admin in place of it, and on a phone the tabs are System, Services, Feature switches and Settings", async ({
+test("Confirm the system admin's menu lists System, Services, Feature switches, Admins, System admins, Logs, Settings, then Help and the person's own name (the account button on a desktop, Your account on a phone), never System admin in place of it, and on a phone the tabs are System, Services, Feature switches, Logs and Settings", async ({
   page,
   shared,
 }, testInfo) => {
@@ -91,7 +91,7 @@ test("Confirm the system admin's menu lists System, Services, Feature switches, 
               (a) => a.getAttribute("aria-label") ?? a.textContent?.trim(),
             ),
           ),
-      ).toEqual(["System", "Services", "Feature switches", "Settings"]);
+      ).toEqual(["System", "Services", "Feature switches", "Logs", "Settings"]);
       await click(page.getByRole("button", { name: "Open menu" }));
     }
     const scope = phone
@@ -103,6 +103,7 @@ test("Confirm the system admin's menu lists System, Services, Feature switches, 
       link("Feature switches"),
       link("Admins"),
       link("System admins"),
+      link("Logs"),
       link("Settings"),
       link("Help"),
       // The desktop's account button holds the person's name; the phone's

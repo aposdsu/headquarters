@@ -34,9 +34,9 @@ import { getSystemAuth } from "./system-auth.ts";
 import { checkTotp, totpUri } from "./totp.ts";
 import { newBackupCodes } from "./two-step-auth.ts";
 
-// A system admin's own sign-in, from Settings › Your account: changing their
+// A system admin's own sign-in, from Your account: changing their
 // password, setting two-step sign-in up again and making new backup codes.
-// And "Confirm it's you": a code from their authenticator app, or a backup
+// And "Confirm your identity": a code from their authenticator app, or a backup
 // code, before they change another system admin's sign-in. Never the
 // password, which could be mistaken for one being set for the other person.
 //
@@ -53,7 +53,7 @@ export type SealKey = Parameters<typeof symmetricDecrypt>[0]["key"];
 export const systemSealKey = async (): Promise<SealKey> =>
   (await getSystemAuth().$context).secretConfig;
 
-/** How long Confirm it's you lasts. */
+/** How long Confirm your identity lasts. */
 export const CONFIRMED_MINUTES = 15;
 /** Wrong codes in a row before every code is refused, as at sign-in. */
 const LOCK_AFTER = 10;
@@ -142,7 +142,7 @@ export async function checkOwnCode(
 
 const confirmedKey = (sessionId: string) => `confirmed-it-is-you-${sessionId}`;
 
-/** Until when this browser's session skips Confirm it's you, or null. */
+/** Until when this browser's session skips Confirm your identity, or null. */
 export async function confirmedUntil(
   db: Database,
   by: Acting,
@@ -165,7 +165,7 @@ export type ConfirmAnswer =
   | { ok: false; error: "wrong" | "too-many" | "signed-out" };
 
 /**
- * Confirm it's you: a right code lets this session change another system
+ * Confirm your identity: a right code lets this session change another system
  * admin's sign-in for the next 15 minutes. Only this session: one signed in
  * somewhere else is asked again.
  */

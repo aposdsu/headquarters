@@ -1,217 +1,429 @@
 "use client";
 
 import {
-  ChevronRight,
-  Cog,
-  Shield,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Check,
+  Search,
   SlidersHorizontal,
-  UserCog,
-  type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, useTransition, type ReactNode } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { Page } from "@/app/(app)/_shell/page-frame";
-import { MemberAvatar } from "@/components/ui/avatar";
-import { ByWidth, FIRST_ROWS } from "@/components/ui/by-width";
+import { EntryDetails, EntryPanel } from "@/components/log/entry-panel";
+import {
+  LogTable,
+  type LogColumn,
+  type LogGroup,
+  type RowHeight,
+  type SortDirection,
+} from "@/components/log/log-table";
+import { PersonPicker } from "@/components/log/person-picker";
+import { ViewMenu } from "@/components/log/view-menu";
+import { DownloadCsvButton } from "@/components/download-csv-button";
 import { Button, buttonClass } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { DateFilter } from "@/components/ui/date-filter";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { fieldClass } from "@/components/ui/field";
+import { FilterChip } from "@/components/ui/filter-chip";
+import { Counter } from "@/components/ui/label";
+import { SearchField } from "@/components/ui/search-field";
 import { TYPE } from "@/components/ui/type";
-import { useHydrated, useMedia, TABLET_UP } from "@/lib/use-media";
-import { bySystemAdmin } from "@/lib/system-admin-name";
+import { useHydrated, useMedia, DESKTOP, TABLET_UP } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
-import { DATE_CHOICES, type ActorKind } from "@/server/audit-kinds";
+import {
+  AUDIT_COLUMNS,
+  DATE_CHOICES,
+  FIRST_DIRECTION,
+  type AuditColumn,
+  type AuditGroup,
+  type AuditSort,
+} from "@/server/audit-kinds";
+import type { AuditWords } from "@/server/audit-rows";
+import {
+  LONG_PAGE_SIZES,
+  Pagination,
+  type LongPageSize,
+} from "../../members/pagination";
+import { downloadAudit, saveAuditRows, saveAuditView } from "./actions";
 
-// The audit log's screen: filters kept in the address, then a table on tablet
-// and desktop or rows on phones. It only reads; a record's link opens the record.
+// The audit log's screen: a dense table on tablet and desktop, rows on
+// phones, and one entry at a time beside the list. It only reads.
 
-export type Row = {
-  id: string;
-  when: string;
-  /** The member who made the change, or who did if no member did. */
-  who:
-    | { kind: "member"; name: string; initials: string }
-    /**
-     * `name`: which system admin, by their name then (or their email, before
-     * they gave one), on entries that say.
-     */
-    | { kind: Exclude<ActorKind, "member">; name?: string | null };
-  summary: string;
-  recordKind: string;
-  recordName: string;
+export type AuditRow = AuditWords & {
+  /** The key of the group it's in; blank with no grouping. */
+  group: string;
+  time: string;
+  timeFull: string;
+  day: string;
+  personFilter: string;
+  recordKey: string;
   href: string | null;
+  recordGone: boolean;
+  /** From before values were kept: it has only its sentence. */
+  legacy: boolean;
 };
 
 type Filters = {
+  search: string;
   person: string;
-  kind: string;
+  action: string;
+  type: string;
   dates: string;
   from: string;
   to: string;
+  record: string;
 };
 
+type Option = { value: string; label: string };
+
 const NO_FILTERS: Filters = {
+  search: "",
   person: "",
-  kind: "",
+  action: "",
+  type: "",
   dates: "any",
   from: "",
   to: "",
+  record: "",
 };
+const NOT_KEPT = "Not kept, to protect it";
 // The most a phone's "Show more" loads; the server stops at the same number.
 const MOST_ON_A_PHONE = 500;
-// Who made a change when no member did, each with its own square.
-const NOT_A_MEMBER: Record<
-  Exclude<ActorKind, "member">,
-  { name: string; Icon: LucideIcon }
-> = {
-  "system-admin": { name: "System admin", Icon: Shield },
-  developer: { name: "A developer", Icon: UserCog },
-  hq: { name: "HQ", Icon: Cog },
-};
-const box = "overflow-hidden rounded-md border border-border-default bg-canvas";
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
-/** A named system admin's phone row starts the sentence its summary ends. */
-const continuesSentence = (who: Row["who"]) =>
-  who.kind === "system-admin" && Boolean(who.name);
+const STEP = 50;
+/** How long after the last key the search asks for the list. */
+const WAIT = 300;
 
-function Who({ who, size }: { who: Row["who"]; size: 24 | 32 }) {
-  if (who.kind === "member") {
-    return (
-      <>
-        <MemberAvatar initials={who.initials} size={size} />
-        {who.name}
-      </>
-    );
-  }
-  const { name: kindName, Icon } = NOT_A_MEMBER[who.kind];
-  // A named system admin says what they are: after the name in the table, and
-  // on phones as the start of the sentence the next line finishes.
-  const name =
-    who.kind === "system-admin" && who.name ? (
-      size === 24 ? (
-        <>
-          {who.name}{" "}
-          <span className={cn("font-normal text-fg-muted", TYPE.small)}>
-            System admin
-          </span>
-        </>
-      ) : (
-        `${bySystemAdmin(who.name)}, `
-      )
-    ) : (
-      (who.name ?? kindName)
-    );
-  return (
-    <>
-      <span
-        aria-hidden
-        className={cn(
-          "flex shrink-0 items-center justify-center rounded-md bg-avatar-bg text-fg-muted",
-          size === 24 ? "size-6" : "size-8",
-        )}
-      >
-        <Icon className="size-4" />
-      </span>
-      {name}
-    </>
-  );
-}
+const COLUMN_LABELS: Record<AuditColumn, string> = {
+  time: "Time",
+  person: "Person",
+  role: "Role",
+  action: "Action",
+  type: "Type",
+  record: "Record",
+  field: "Field",
+  before: "Before",
+  after: "After",
+};
+const SORTS: readonly AuditColumn[] = [
+  "time",
+  "person",
+  "action",
+  "type",
+  "record",
+];
+const isSort = (c: string): c is AuditSort =>
+  (SORTS as readonly string[]).includes(c);
+
+const COLUMNS: Record<AuditColumn, LogColumn<AuditRow>> = {
+  time: {
+    id: "time",
+    label: "Time",
+    sorts: true,
+    tabular: true,
+    text: (r) => r.time,
+  },
+  person: { id: "person", label: "Person", sorts: true, text: (r) => r.person },
+  role: { id: "role", label: "Role", text: (r) => r.role },
+  action: { id: "action", label: "Action", sorts: true, text: (r) => r.action },
+  type: { id: "type", label: "Type", sorts: true, text: (r) => r.type },
+  record: { id: "record", label: "Record", sorts: true, text: (r) => r.record },
+  field: { id: "field", label: "Field", text: (r) => r.field },
+  // A value never kept is blank here; the entry says why.
+  before: { id: "before", label: "Before", muted: true, text: (r) => r.before },
+  after: { id: "after", label: "After", text: (r) => r.after },
+};
+const ALWAYS: readonly AuditColumn[] = ["time", "action"];
+const ON_TABLETS: readonly AuditColumn[] = ["person", "record", "field"];
+const GROUPS: readonly { value: AuditGroup; label: string }[] = [
+  { value: "none", label: "None" },
+  { value: "day", label: "Day" },
+  { value: "person", label: "Person" },
+  { value: "record", label: "Record" },
+];
+
+/** What an entry's title says: "Changed Uploads: Document size", or its sentence. */
+const titleOf = (r: AuditRow) =>
+  r.legacy || !r.action
+    ? r.summary.replace(/\.$/, "")
+    : `${r.action} ${r.record}${r.field ? `: ${r.field}` : ""}`;
 
 export function AuditView({
   rows,
   total,
+  groups,
   page,
-  pageSize,
+  rowsPerPage,
+  view: savedView,
+  sort,
   timeZoneLabel,
   people,
-  kinds,
+  actions,
+  types,
   filters: applied,
+  opened,
+  openId,
+  range,
+  showing,
 }: {
-  rows: Row[];
+  rows: AuditRow[];
   total: number;
+  groups: LogGroup[];
   page: number;
-  pageSize: number;
+  rowsPerPage: number;
+  view: {
+    rowHeight: RowHeight;
+    group: AuditGroup;
+    columns: readonly AuditColumn[];
+  };
+  sort: { by: AuditSort; dir: SortDirection };
   timeZoneLabel: string;
-  people: { value: string; label: string }[];
-  kinds: { value: string; label: string }[];
+  people: Option[];
+  actions: Option[];
+  types: Option[];
   filters: Filters;
+  opened: { entry: AuditRow; others: AuditRow[] } | null;
+  openId: string | null;
+  /** The days the Dates filter covers, for the download. */
+  range: { from?: string; to?: string };
+  /** How many rows a phone asked for with "Show more"; 0 for the first 50. */
+  showing: number;
 }) {
   const router = useRouter();
   const path = usePathname();
   const wide = useMedia(TABLET_UP);
-  const hydrated = useHydrated();
+  const desktop = useMedia(DESKTOP);
   const [pending, start] = useTransition();
   const [panel, setPanel] = useState(false);
-  // Kept here as well as in the address, so two quick changes (a person, then a
-  // kind) don't undo each other while the page reloads.
+  const [sorting, setSorting] = useState(false);
+  // Kept here as well as in the address, so two quick changes (a person, then
+  // a type) don't undo each other while the page reloads.
   const [filters, setFilters] = useState(applied);
+  const [search, setSearch] = useState(applied.search);
+  const [view, setView] = useState(savedView);
+  const [open, setOpen] = useState(openId);
+  const [size, setSize] = useState<LongPageSize>(
+    LONG_PAGE_SIZES.find((s) => Number(s) === rowsPerPage) ?? "50",
+  );
 
-  const href = (next: Record<string, string>) => {
+  const address = (next: Address) => {
+    const all: Address = {
+      ...inAddress(filters),
+      sort: sort.by === "time" ? "" : sort.by,
+      dir: sort.dir === FIRST_DIRECTION[sort.by] ? "" : sort.dir,
+      group: view.group === savedView.group ? "" : view.group,
+      entry: open ?? "",
+      ...next,
+    };
     const q = new URLSearchParams();
-    for (const [k, v] of Object.entries(next)) if (v) q.set(k, v);
+    for (const [k, v] of Object.entries(all)) if (v) q.set(k, v);
     return q.size ? `${path}?${q}` : path;
   };
-  const go = (next: Record<string, string>) =>
-    start(() => router.replace(href(next)));
+  const go = (next: Address) =>
+    start(() => router.replace(address(next), { scroll: false }));
+
   const change = (patch: Partial<Filters>) => {
     const next = { ...filters, ...patch };
     // "Choose dates" is the only choice that uses From and To.
     if (next.dates !== "custom") Object.assign(next, { from: "", to: "" });
     setFilters(next);
-    go(next);
+    go({ ...inAddress(next), page: "", show: "" });
   };
   const clear = () => {
     setFilters(NO_FILTERS);
-    go({});
+    setSearch("");
+    go({ ...inAddress(NO_FILTERS), page: "", show: "" });
   };
+
+  // The search asks a moment after the last key, so typing stays quick.
+  useEffect(() => {
+    if (search === filters.search) return;
+    const timer = setTimeout(() => change({ search }), WAIT);
+    return () => clearTimeout(timer);
+  });
+
+  const onSort = (column: string) => {
+    if (!isSort(column)) return;
+    const dir =
+      sort.by === column
+        ? sort.dir === "asc"
+          ? "desc"
+          : "asc"
+        : FIRST_DIRECTION[column];
+    go({
+      sort: column === "time" ? "" : column,
+      dir: dir === FIRST_DIRECTION[column] ? "" : dir,
+      page: "",
+    });
+  };
+
+  // One save at a time, in the order chosen, so the last choice is the one kept.
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
+  const changeView = (next: typeof view) => {
+    setView(next);
+    saving.current = saving.current.then(() =>
+      saveAuditView({
+        rowHeight: next.rowHeight,
+        group: next.group,
+        columns: next.columns,
+      }),
+    );
+    if (next.group !== view.group) go({ group: next.group, page: "" });
+  };
+
+  const openRow = (row: AuditRow | null) => {
+    setOpen(row?.id ?? null);
+    go({ entry: row?.id ?? "" });
+  };
+
+  const narrowed = Boolean(
+    filters.search ||
+    filters.person ||
+    filters.action ||
+    filters.type ||
+    filters.record ||
+    filters.dates !== "any",
+  );
   const active = [
-    filters.person && "person",
-    filters.kind && "kind",
-    filters.dates !== "any" && "dates",
+    filters.person,
+    filters.action,
+    filters.type,
+    filters.record,
+    filters.dates !== "any" && filters.dates,
   ].filter(Boolean).length;
-  const shownCount = rows.length;
-  // On phones "Show more" asks for the first entries so far plus another page.
-  const [fromRow, toRow] = [
-    (page - 1) * pageSize + 1,
-    (page - 1) * pageSize + shownCount,
-  ];
   const empty = total === 0;
+  const orderedColumns = AUDIT_COLUMNS.filter(
+    (c) =>
+      ALWAYS.includes(c) ||
+      (view.columns.includes(c) && (desktop || ON_TABLETS.includes(c))),
+  )
+    // The column it's grouped by goes: the header row says it.
+    .filter((c) => !(view.group === c && (c === "person" || c === "record")))
+    .map((c) => COLUMNS[c]);
+
+  // Phones show 50 at first, then 50 more at a time.
+  const phoneRows = rows.slice(0, showing || STEP);
+  const at = open ? rows.findIndex((r) => r.id === open) : -1;
+  const openEntry =
+    at >= 0
+      ? rows[at]!
+      : opened && opened.entry.id === open
+        ? opened.entry
+        : null;
+  const others = opened && opened.entry.id === open ? opened.others : null;
+  const offset = (page - 1) * rowsPerPage;
+
+  const chosen = (list: Option[], value: string) =>
+    list.find((o) => o.value === value)?.label ?? value;
+  type Chip = { name: string; value: string; clear: Partial<Filters> };
+  const candidates: (Chip | false | "")[] = [
+    filters.person && {
+      name: "Person",
+      value: chosen(people, filters.person),
+      clear: { person: "" },
+    },
+    filters.action && {
+      name: "Action",
+      value: chosen(actions, filters.action),
+      clear: { action: "" },
+    },
+    filters.type && {
+      name: "Type",
+      value: chosen(types, filters.type),
+      clear: { type: "" },
+    },
+    filters.record && {
+      name: "Record",
+      value:
+        rows.find((r) => r.recordKey === filters.record)?.record ??
+        opened?.entry.record ??
+        "",
+      clear: { record: "" },
+    },
+    filters.dates !== "any" && {
+      name: "Dates",
+      value:
+        filters.dates === "custom"
+          ? [filters.from, filters.to].filter(Boolean).join(" to ")
+          : chosen([...DATE_CHOICES], filters.dates),
+      clear: { dates: "any" },
+    },
+  ];
+  const chips = candidates.filter((c): c is Chip => Boolean(c));
 
   const controls = (
     <FilterControls
       action={path}
       filters={filters}
       people={people}
-      kinds={kinds}
+      actions={actions}
+      types={types}
       onChange={change}
-      stacked={!wide}
+      stacked={!desktop}
     />
   );
 
   return (
-    <Page title="Audit log" width="full">
-      <p className={cn("mb-4 text-fg-muted", TYPE.small)}>
-        Every change in HQ, newest first. Times are {timeZoneLabel}.
-      </p>
-
-      {/* Until the scripts run both are drawn, and the styles show the one
-          that fits. A phone without scripts keeps the form. */}
-      {(!hydrated || wide) && (
-        <div className="mb-4 flex flex-wrap items-center gap-2 max-md:hidden max-md:noscript:flex">
-          {controls}
-          {active > 0 && (
-            <button type="button" onClick={clear} className="text-link">
-              Clear filters
-            </button>
-          )}
-        </div>
-      )}
-      {(!hydrated || !wide) && (
-        <div className="mb-4 md:hidden noscript:hidden">
-          {/* Not modal: the list behind updates as the filters change, and the Filter button stays reachable. */}
+    <Page
+      title="Audit log"
+      width="full"
+      sub={`Every change in HQ. ${timeZoneLabel} time.`}
+      actions={
+        <DownloadCsvButton
+          download={() =>
+            downloadAudit({
+              search: filters.search || undefined,
+              personId: filters.person || undefined,
+              verb: filters.action || undefined,
+              type: filters.type || undefined,
+              record: filters.record || undefined,
+              ...range,
+              sort: sort.by,
+              dir: sort.dir,
+            })
+          }
+        />
+      }
+    >
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <SearchField
+          label="Search changes"
+          placeholder={desktop ? "Search" : "Search changes"}
+          className="min-w-0 flex-1 lg:max-w-[280px] lg:flex-none"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        {desktop ? (
+          <>
+            {controls}
+            <span className="flex-1" />
+          </>
+        ) : !wide ? (
+          <button
+            type="button"
+            aria-label="Sort"
+            onClick={() => setSorting(true)}
+            className={cn(buttonClass("default"), "size-11 p-0")}
+          >
+            <ArrowUpDown aria-hidden />
+          </button>
+        ) : null}
+        {wide && (
+          <ViewMenu
+            view={view}
+            groups={GROUPS}
+            columns={(desktop
+              ? AUDIT_COLUMNS.filter((c) => !ALWAYS.includes(c))
+              : ON_TABLETS
+            ).map((c) => ({ value: c, label: COLUMN_LABELS[c] }))}
+            showRowHeight={desktop}
+            onChange={changeView}
+          />
+        )}
+        {!desktop && (
+          // Not modal: the list behind updates as the filters change.
           <Dialog modal={false} open={panel} onOpenChange={setPanel}>
             <button
               type="button"
@@ -220,7 +432,7 @@ export function AuditView({
             >
               <SlidersHorizontal aria-hidden />
               Filter
-              {active > 0 && <span className="tabular-nums">{active}</span>}
+              {active > 0 && <Counter>{active}</Counter>}
             </button>
             <DialogContent
               title="Filter the audit log"
@@ -249,221 +461,411 @@ export function AuditView({
               {controls}
             </DialogContent>
           </Dialog>
+        )}
+      </div>
+
+      {!desktop && chips.length > 0 && (
+        <div className="mb-2 flex flex-wrap gap-2">
+          {chips.map((c) => (
+            <FilterChip
+              key={c.name}
+              name={c.name}
+              value={c.value}
+              onRemove={() => change(c.clear)}
+            />
+          ))}
         </div>
       )}
 
-      <div aria-busy={pending}>
-        {empty ? (
-          <div className={cn(box, "p-8 text-center text-fg-muted")}>
-            <p>
-              {active > 0 || filters.dates !== "any"
-                ? "Nothing matches these filters."
-                : "Nothing has been recorded yet."}
-            </p>
-            {active > 0 && (
-              <button type="button" onClick={clear} className="mt-2 text-link">
-                Clear filters
-              </button>
+      <div
+        aria-busy={pending}
+        // The open entry stands beside the list, which stays usable.
+        className={cn(openEntry && wide && "md:mr-[480px]")}
+      >
+        {!empty && (
+          <p className={cn("mb-2 text-fg-muted tabular-nums", TYPE.small)}>
+            {narrowed ? (
+              <>
+                {total} {total === 1 ? "change matches" : "changes match"} ·{" "}
+                <button type="button" onClick={clear} className="text-link">
+                  Clear filters
+                </button>
+              </>
+            ) : (
+              `${total} ${total === 1 ? "change" : "changes"}`
             )}
-          </div>
-        ) : (
-          <ByWidth
-            desktop={wide}
-            at="md"
-            cut={rows.length > FIRST_ROWS}
-            // An entry on a phone is three to five lines.
-            reserve={Math.max(0, rows.length - FIRST_ROWS) * 130}
-          >
-            {(table, first) =>
-              table ? (
-                <div
-                  role="region"
-                  aria-label="Audit log"
-                  tabIndex={0}
-                  className={cn(box, "overflow-x-auto")}
-                >
-                  <table className="w-full text-left">
-                    <thead
-                      className={cn(
-                        "bg-canvas-subtle text-fg-muted",
-                        TYPE.label,
-                      )}
-                    >
-                      <tr>
-                        <th className="px-4 py-2 font-medium">When</th>
-                        <th className="px-4 py-2 font-medium">Who</th>
-                        <th className="px-4 py-2 font-medium">What</th>
-                        <th className="px-4 py-2 font-medium">Record</th>
-                      </tr>
-                    </thead>
-                    <tbody className={TYPE.body}>
-                      {rows.map((r) => (
-                        <tr
-                          key={r.id}
-                          className="border-t border-border-default align-top"
-                        >
-                          <td className="px-4 py-3 whitespace-nowrap tabular-nums">
-                            {r.when}
-                          </td>
-                          <td className="px-4 py-3">
-                            <span className="flex items-center gap-2">
-                              <Who who={r.who} size={24} />
-                            </span>
-                          </td>
-                          <td className="px-4 py-3">{r.summary}</td>
-                          <td className="px-4 py-3">
-                            {r.href ? (
-                              <Link
-                                href={r.href}
-                                // A 44px tap area on touch screens, inside its row.
-                                className="relative inline-block text-link before:absolute before:top-1/2 before:left-0 before:min-h-11 before:w-full before:min-w-11 before:-translate-y-1/2 lg:before:hidden pointer-coarse:before:block"
-                              >
-                                {r.recordName}
-                              </Link>
-                            ) : (
-                              r.recordName
-                            )}
-                            <div className={cn("text-fg-muted", TYPE.small)}>
-                              {cap(r.recordKind)}
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <ul className={box}>
-                  {(first ? rows.slice(0, FIRST_ROWS) : rows).map((r) => {
-                    const body = (
-                      <>
-                        <span className="flex items-center gap-2 font-semibold">
-                          <Who who={r.who} size={32} />
-                        </span>
-                        <span className="mt-1 block">
-                          {continuesSentence(r.who)
-                            ? lower(r.summary)
-                            : r.summary}{" "}
-                          <span className="font-semibold">{r.recordName}</span>
-                        </span>
-                        <span
-                          className={cn("mt-1 block text-fg-muted", TYPE.small)}
-                        >
-                          {r.when} · {cap(r.recordKind)}
-                        </span>
-                      </>
-                    );
-                    return (
-                      <li
-                        key={r.id}
-                        className="border-t border-border-default first:border-t-0"
-                      >
-                        {r.href ? (
-                          <Link
-                            href={r.href}
-                            className="flex min-h-11 items-center justify-between gap-2 px-4 py-3 focus-inside"
-                          >
-                            <span className="min-w-0">{body}</span>
-                            <ChevronRight
-                              aria-hidden
-                              className="size-4 shrink-0 text-fg-muted"
-                            />
-                          </Link>
-                        ) : (
-                          <div className="px-4 py-3">{body}</div>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              )
-            }
-          </ByWidth>
+          </p>
         )}
 
-        {!empty && (
-          <ByWidth desktop={wide} at="md" cut={rows.length > FIRST_ROWS}>
-            {(paged) => (
-              <div className="mt-4 flex items-center justify-between gap-4">
-                <span className={cn("text-fg-muted tabular-nums", TYPE.small)}>
-                  {paged
-                    ? `${fromRow}–${toRow} of ${total}`
-                    : `${shownCount} of ${total}`}
-                </span>
-                {paged ? (
-                  <div className="flex gap-2">
-                    <PageLink
-                      href={
-                        page > 1
-                          ? href({ ...filters, page: String(page - 1) })
-                          : null
-                      }
-                    >
-                      Previous
-                    </PageLink>
-                    <PageLink
-                      href={
-                        toRow < total
-                          ? href({ ...filters, page: String(page + 1) })
-                          : null
-                      }
-                    >
-                      Next
-                    </PageLink>
-                  </div>
-                ) : (
-                  shownCount < total &&
-                  shownCount < MOST_ON_A_PHONE && (
-                    <PageLink
-                      href={href({
-                        ...filters,
-                        show: String(
-                          Math.min(shownCount + pageSize, MOST_ON_A_PHONE),
-                        ),
-                      })}
-                    >
-                      Show {Math.min(pageSize, total - shownCount)} more
-                    </PageLink>
-                  )
-                )}
-              </div>
-            )}
-          </ByWidth>
+        {empty ? (
+          narrowed ? (
+            <div className="flex flex-col items-center gap-2 rounded-md border border-border-default bg-canvas p-8 text-center">
+              <Search aria-hidden className="size-6 text-fg-muted" />
+              <p className="font-semibold">No changes match</p>
+              <p className="text-fg-muted">
+                Try another word, or fewer filters.
+              </p>
+              <Button onClick={clear}>Clear filters</Button>
+            </div>
+          ) : (
+            <p className="rounded-md border border-border-default bg-canvas p-8 text-center text-fg-muted">
+              Nothing has been recorded yet.
+            </p>
+          )
+        ) : wide ? (
+          <LogTable
+            label="Audit log"
+            columns={orderedColumns}
+            rows={rows}
+            rowKey={(r) => r.id}
+            sort={sort}
+            onSort={onSort}
+            rowHeight={view.rowHeight}
+            groups={view.group === "none" ? undefined : groups}
+            groupOf={(r) => r.group}
+            openKey={open}
+            onOpen={openRow}
+          />
+        ) : (
+          <PhoneRows rows={phoneRows} onOpen={openRow} />
         )}
+
+        {!empty &&
+          (wide ? (
+            total > Number(LONG_PAGE_SIZES[0]) && (
+              <Pagination
+                sizes={LONG_PAGE_SIZES}
+                size={size}
+                onSize={(s) => {
+                  setSize(s);
+                  start(async () => {
+                    await saveAuditRows(Number(s));
+                    router.replace(address({ page: "" }), { scroll: false });
+                    router.refresh();
+                  });
+                }}
+                from={offset + 1}
+                to={offset + rows.length}
+                total={total}
+                onPrevious={
+                  page > 1 ? () => go({ page: String(page - 1) }) : undefined
+                }
+                onNext={
+                  offset + rows.length < total
+                    ? () => go({ page: String(page + 1) })
+                    : undefined
+                }
+              />
+            )
+          ) : (
+            <ShowMore
+              shown={phoneRows.length}
+              total={total}
+              onMore={() =>
+                go({
+                  show: String(
+                    Math.min(phoneRows.length + STEP, MOST_ON_A_PHONE),
+                  ),
+                })
+              }
+            />
+          ))}
       </div>
+
+      {openEntry && (
+        <EntryPanel
+          title={titleOf(openEntry)}
+          position={at >= 0 ? `${offset + at + 1} of ${total}` : null}
+          onPrevious={at > 0 ? () => openRow(rows[at - 1]!) : undefined}
+          onNext={
+            at >= 0 && at < rows.length - 1
+              ? () => openRow(rows[at + 1]!)
+              : undefined
+          }
+          onClose={() => openRow(null)}
+          sheet={!wide}
+          footer={
+            <>
+              <Button
+                disabled={!openEntry.personFilter}
+                onClick={() => {
+                  setOpen(null);
+                  const next = { ...filters, person: openEntry.personFilter };
+                  setFilters(next);
+                  go({ ...inAddress(next), entry: "", page: "", show: "" });
+                }}
+              >
+                Filter by person
+              </Button>
+              <Button
+                onClick={() => {
+                  setOpen(null);
+                  const next = { ...filters, record: openEntry.recordKey };
+                  setFilters(next);
+                  go({ ...inAddress(next), entry: "", page: "", show: "" });
+                }}
+              >
+                Filter by record
+              </Button>
+            </>
+          }
+        >
+          <EntryBody
+            entry={openEntry}
+            others={others}
+            onOpen={(id) => {
+              const row =
+                rows.find((r) => r.id === id) ??
+                others?.find((r) => r.id === id) ??
+                null;
+              openRow(row);
+            }}
+          />
+        </EntryPanel>
+      )}
+
+      {!wide && (
+        <SortSheet
+          open={sorting}
+          onOpenChange={setSorting}
+          sort={sort}
+          onSort={(c) => {
+            setSorting(false);
+            onSort(c);
+          }}
+        />
+      )}
     </Page>
   );
 }
 
-/**
- * A paging control: a link until the page's script has loaded (so paging works
- * without it), then a button, with a disabled one when there's nowhere to go.
- */
-function PageLink({
-  href,
-  children,
+type Address = Partial<
+  Record<
+    | "q"
+    | "person"
+    | "action"
+    | "type"
+    | "dates"
+    | "from"
+    | "to"
+    | "record"
+    | "sort"
+    | "dir"
+    | "group"
+    | "page"
+    | "show"
+    | "entry",
+    string
+  >
+>;
+
+/** The filters as the address holds them. */
+function inAddress(f: Filters): Address {
+  return {
+    q: f.search,
+    person: f.person,
+    action: f.action,
+    type: f.type,
+    dates: f.dates === "any" ? "" : f.dates,
+    from: f.from,
+    to: f.to,
+    record: f.record,
+  };
+}
+
+/** All of one entry: what it changed, then the other changes to its record. */
+function EntryBody({
+  entry,
+  others,
+  onOpen,
 }: {
-  href: string | null;
-  children: ReactNode;
+  entry: AuditRow;
+  others: AuditRow[] | null;
+  onOpen: (id: string) => void;
 }) {
-  const router = useRouter();
-  const hydrated = useHydrated();
-  if (href && !hydrated) {
-    return (
-      <Link href={href} className={buttonClass("default")}>
-        {children}
-      </Link>
-    );
-  }
+  const fact = (label: string, value: string | null, mono = false) =>
+    value ? [{ label, value, mono }] : [];
   return (
-    <button
-      type="button"
-      disabled={!href}
-      onClick={() => href && router.replace(href)}
-      className={buttonClass("default")}
-    >
-      {children}
-    </button>
+    <div className="flex flex-col gap-6">
+      <EntryDetails
+        rows={[
+          ...fact("Time", entry.timeFull),
+          ...fact("Person", entry.person),
+          ...fact("Role", entry.role),
+          ...fact("Action", entry.action),
+          ...fact("Type", entry.type),
+          {
+            label: "Record",
+            value: entry.href ? (
+              <Link href={entry.href} className="text-link">
+                {entry.record}
+              </Link>
+            ) : entry.recordGone ? (
+              `${entry.record} (deleted)`
+            ) : (
+              entry.record
+            ),
+          },
+          ...fact("Field", entry.field),
+          ...fact("Before", entry.withheld ? NOT_KEPT : entry.before),
+          ...fact("After", entry.withheld ? NOT_KEPT : entry.after),
+          ...fact("Entry ID", entry.id, true),
+        ]}
+      />
+      <section>
+        <h3 className={cn("mb-2", TYPE.itemTitle)}>
+          Other changes to {entry.record}
+        </h3>
+        {others === null ? null : others.length === 0 ? (
+          <p className="text-fg-muted">None.</p>
+        ) : (
+          <ul className="divide-y divide-border-muted rounded-md border border-border-default">
+            {others.map((o) => (
+              <li key={o.id}>
+                <button
+                  type="button"
+                  onClick={() => onOpen(o.id)}
+                  className="flex min-h-11 w-full flex-col px-4 py-2 text-left focus-inside hover:bg-control-hover"
+                >
+                  <span>
+                    {o.legacy || !o.action
+                      ? o.summary.replace(/\.$/, "")
+                      : `${o.action}${o.field ? `: ${o.field}` : ""}`}
+                  </span>
+                  <span
+                    className={cn("text-fg-muted tabular-nums", TYPE.small)}
+                  >
+                    {o.time}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
+/** Phones: a row each, the record and field, the change, then who and when. */
+function PhoneRows({
+  rows,
+  onOpen,
+}: {
+  rows: AuditRow[];
+  onOpen: (row: AuditRow) => void;
+}) {
+  return (
+    <ul className="divide-y divide-border-muted rounded-md border border-border-default bg-canvas">
+      {rows.map((r) => (
+        <li key={r.id}>
+          <button
+            type="button"
+            onClick={() => onOpen(r)}
+            className="flex w-full flex-col gap-1 px-4 py-3 text-left focus-inside"
+          >
+            <span className={TYPE.itemTitle}>
+              {r.field ? `${r.record}: ${r.field}` : r.record}
+            </span>
+            <span>
+              {r.legacy || !r.action ? (
+                r.summary.replace(/\.$/, "")
+              ) : r.before && r.after ? (
+                <>
+                  {r.action}: {r.before} →{" "}
+                  <span className="font-semibold">{r.after}</span>
+                </>
+              ) : r.after ? (
+                <>
+                  {r.action}: <span className="font-semibold">{r.after}</span>
+                </>
+              ) : r.before ? (
+                `${r.action}: ${r.before}`
+              ) : (
+                r.action
+              )}
+            </span>
+            <span className={cn("text-fg-muted", TYPE.small)}>
+              {r.person} · {r.time}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ShowMore({
+  shown,
+  total,
+  onMore,
+}: {
+  shown: number;
+  total: number;
+  onMore: () => void;
+}) {
+  if (shown >= total) return null;
+  return (
+    <div className="mt-4 flex flex-col items-center gap-2">
+      <p className={cn("text-fg-muted tabular-nums", TYPE.small)}>
+        {shown} of {total}
+      </p>
+      {shown < MOST_ON_A_PHONE && (
+        <Button onClick={onMore}>
+          {total - shown > STEP
+            ? `Show ${STEP} more`
+            : `Show the last ${total - shown}`}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** Phones' Sort: a sheet with a row for each column that sorts. */
+function SortSheet({
+  open,
+  onOpenChange,
+  sort,
+  onSort,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  sort: { by: AuditSort; dir: SortDirection };
+  onSort: (column: AuditSort) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent title="Sort" changed={false} footer={null}>
+        <div role="radiogroup" aria-label="Sort" className="flex flex-col">
+          {(["time", "person", "action", "type", "record"] as const).map(
+            (c) => {
+              const on = sort.by === c;
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => onSort(c)}
+                  className="flex min-h-11 items-center gap-2 px-2 text-left focus-inside"
+                >
+                  <span className="flex size-4 shrink-0">
+                    {on && <Check aria-hidden />}
+                  </span>
+                  {COLUMN_LABELS[c]}
+                  {on &&
+                    (sort.dir === "asc" ? (
+                      <ArrowUp aria-hidden className="size-4" />
+                    ) : (
+                      <ArrowDown aria-hidden className="size-4" />
+                    ))}
+                </button>
+              );
+            },
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -471,20 +873,52 @@ function FilterControls({
   action,
   filters,
   people,
-  kinds,
+  actions,
+  types,
   onChange,
   stacked,
 }: {
   action: string;
   filters: Filters;
-  people: { value: string; label: string }[];
-  kinds: { value: string; label: string }[];
+  people: Option[];
+  actions: Option[];
+  types: Option[];
   onChange: (patch: Partial<Filters>) => void;
   stacked: boolean;
 }) {
   // Without a script the controls are a plain form that reloads the page.
   const hydrated = useHydrated();
   const label = cn("block font-semibold", TYPE.label);
+  const select = (
+    id: "action" | "type" | "dates",
+    name: string,
+    first: Option | null,
+    options: readonly Option[],
+    width: string,
+  ) => (
+    <div className={stacked ? "" : width}>
+      {stacked && (
+        <label htmlFor={id} className={label}>
+          {name}
+        </label>
+      )}
+      <select
+        id={id}
+        name={id}
+        aria-label={stacked ? undefined : name}
+        value={filters[id]}
+        onChange={(e) => onChange({ [id]: e.target.value })}
+        className={fieldClass()}
+      >
+        {first && <option value={first.value}>{first.label}</option>}
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
   return (
     <form
       method="get"
@@ -499,58 +933,23 @@ function FilterControls({
         stacked={stacked}
         hydrated={hydrated}
       />
-      <div className={stacked ? "" : "w-[200px]"}>
-        {stacked && (
-          <label htmlFor="kind" className={label}>
-            Kind of change
-          </label>
-        )}
-        <select
-          id="kind"
-          name="kind"
-          aria-label={stacked ? undefined : "Kind of change"}
-          value={filters.kind}
-          onChange={(e) => onChange({ kind: e.target.value })}
-          className={fieldClass()}
-        >
-          <option value="">All changes</option>
-          {kinds.map((k) => (
-            <option key={k.value} value={k.value}>
-              {k.label}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className={stacked ? "" : "w-[160px]"}>
-        {stacked && (
-          <label htmlFor="dates" className={label}>
-            Dates
-          </label>
-        )}
-        <select
-          id="dates"
-          name="dates"
-          aria-label={stacked ? undefined : "Dates"}
-          value={filters.dates}
-          onChange={(e) => onChange({ dates: e.target.value })}
-          className={fieldClass()}
-        >
-          {DATE_CHOICES.map((d) => (
-            <option key={d.value} value={d.value}>
-              {d.label}
-            </option>
-          ))}
-        </select>
-      </div>
-      {/* Without scripts From, To and Apply are needed whatever was chosen; the
-          styles keep them out of a page whose scripts are still to run. */}
+      {select(
+        "action",
+        "Action",
+        { value: "", label: "All actions" },
+        actions,
+        "w-[160px]",
+      )}
+      {select(
+        "type",
+        "Type",
+        { value: "", label: "All types" },
+        types,
+        "w-[180px]",
+      )}
+      {select("dates", "Dates", null, DATE_CHOICES, "w-[160px]")}
       {(filters.dates === "custom" || !hydrated) && (
-        <div
-          className={cn(
-            "items-center gap-2",
-            filters.dates === "custom" ? "flex" : "hidden noscript:flex",
-          )}
-        >
+        <div className="flex items-center gap-2">
           <label className={TYPE.small}>
             From
             <DateFilter
@@ -574,151 +973,10 @@ function FilterControls({
         </div>
       )}
       {!hydrated && (
-        <button
-          type="submit"
-          className={buttonClass(
-            "default",
-            "control",
-            "hidden noscript:inline-flex",
-          )}
-        >
+        <button type="submit" className={buttonClass("default")}>
           Apply
         </button>
       )}
     </form>
-  );
-}
-
-/**
- * Choose one person: type to narrow the list, then pick with the mouse or the
- * arrow keys and Enter. Without a script it's a plain select.
- */
-function PersonPicker({
-  people,
-  value,
-  onChange,
-  stacked,
-  hydrated,
-}: {
-  people: { value: string; label: string }[];
-  value: string;
-  onChange: (person: string) => void;
-  stacked: boolean;
-  hydrated: boolean;
-}) {
-  const chosen = people.find((p) => p.value === value)?.label ?? "";
-  const [text, setText] = useState<string | null>(null);
-  const [active, setActive] = useState(0);
-  const shown = text ?? chosen;
-  const matches = people
-    .filter((p) => p.label.toLowerCase().includes((text ?? "").toLowerCase()))
-    .slice(0, 8);
-  const pick = (person: string) => {
-    setText(null);
-    onChange(person);
-  };
-  const heading = stacked && (
-    <label htmlFor="person" className={cn("block font-semibold", TYPE.label)}>
-      Person
-    </label>
-  );
-
-  if (!hydrated) {
-    return (
-      <div className={stacked ? "" : "w-[240px]"}>
-        {heading}
-        <select
-          id="person"
-          name="person"
-          aria-label={stacked ? undefined : "Person"}
-          defaultValue={value}
-          className={fieldClass()}
-        >
-          <option value="">Anyone</option>
-          {people.map((p) => (
-            <option key={p.value} value={p.value}>
-              {p.label}
-            </option>
-          ))}
-        </select>
-      </div>
-    );
-  }
-
-  return (
-    <div className={cn("relative", stacked ? "" : "w-[240px]")}>
-      {heading}
-      <input
-        id="person"
-        role="combobox"
-        aria-label={stacked ? undefined : "Person"}
-        aria-expanded={text !== null}
-        aria-controls="person-options"
-        aria-autocomplete="list"
-        aria-activedescendant={
-          text !== null && matches[active] ? `person-${active}` : undefined
-        }
-        autoComplete="off"
-        placeholder="Anyone"
-        value={shown}
-        onFocus={() => setText("")}
-        onBlur={() => setTimeout(() => setText(null), 150)}
-        onKeyDown={(e) => {
-          if (e.key === "ArrowDown") {
-            e.preventDefault();
-            if (text === null) setText("");
-            else setActive((a) => Math.min(a + 1, matches.length - 1));
-          } else if (e.key === "ArrowUp") {
-            e.preventDefault();
-            setActive((a) => Math.max(a - 1, 0));
-          } else if (e.key === "Enter" && text !== null && matches[active]) {
-            e.preventDefault();
-            pick(matches[active].value);
-          } else if (e.key === "Escape" && text !== null) {
-            e.preventDefault();
-            setText(null);
-          }
-        }}
-        onChange={(e) => {
-          setText(e.target.value);
-          setActive(0);
-          if (!e.target.value && value) onChange("");
-        }}
-        className={fieldClass()}
-      />
-      {text !== null && (
-        <ul
-          id="person-options"
-          role="listbox"
-          // A list that scrolls is a Tab stop of its own, and this one closes
-          // when its field loses focus, which would leave focus nowhere.
-          tabIndex={-1}
-          aria-label="People"
-          className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-md border border-border-default bg-canvas p-1 shadow-overlay"
-        >
-          {matches.map((p, i) => (
-            <li
-              key={p.value}
-              id={`person-${i}`}
-              role="option"
-              aria-selected={i === active}
-              onMouseDown={(e) => {
-                e.preventDefault();
-                pick(p.value);
-              }}
-              className={cn(
-                "cursor-default rounded-md px-3 py-2 hover:bg-control-hover",
-                i === active && "bg-control-hover",
-              )}
-            >
-              {p.label}
-            </li>
-          ))}
-          {matches.length === 0 && (
-            <li className="px-3 py-2 text-fg-muted">No one matches.</li>
-          )}
-        </ul>
-      )}
-    </div>
   );
 }

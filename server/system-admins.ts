@@ -25,7 +25,10 @@ import {
   systemAdminSignInMethods,
   systemAdminTwoFactors,
 } from "./db/schema.ts";
-import { queueSystemAdminSignInEmail } from "./email/system-admin-sign-in.ts";
+import {
+  queueSystemAdminSignInEmail,
+  tellOtherSystemAdmins,
+} from "./email/system-admin-sign-in.ts";
 import { transactionThenDeliver } from "./jobs/outbox.ts";
 import { appUrl } from "./jobs/qstash.ts";
 import { forgetWrongPasswords } from "./sign-in-limits.ts";
@@ -36,7 +39,7 @@ import { endSystemAdminSessions } from "./system-admin.ts";
 // name then (their email until they've given one). Nobody resets, removes or
 // makes a new setup link for their own login: their own sign-in is in
 // Settings, and there's always another system admin to remove them. (The
-// System admins page asks Confirm it's you before each.) A new or reset system
+// System admins page asks Confirm your identity before each.) A new or reset system
 // admin gets a link to give their name and set their own password, shown to
 // whoever added them, so it works before HQ can send email. Two-step sign-in
 // is then set up at their first sign-in.
@@ -231,6 +234,12 @@ export async function addSystemAdmin(
       createdAt: at,
       updatedAt: at,
     });
+    await tellOtherSystemAdmins(tx, {
+      news: "added-other",
+      about: email,
+      by: actorName,
+      except: [by, id],
+    });
     await recordAudit(
       tx,
       { systemAdmin: actorName },
@@ -267,6 +276,12 @@ export async function removeSystemAdmin(
       firstName: removed.firstName,
       by: actorName,
       to: removed.email,
+    });
+    await tellOtherSystemAdmins(tx, {
+      news: "removed-other",
+      about: removed.name,
+      by: actorName,
+      except: [by, removed.id],
     });
     await recordAudit(
       tx,
@@ -317,6 +332,12 @@ export async function resetSystemAdmin(
         updatedAt: at,
       })
       .where(eq(systemAdmins.id, reset.id));
+    await tellOtherSystemAdmins(tx, {
+      news: "reset-other",
+      about: reset.name,
+      by: actorName,
+      except: [by, reset.id],
+    });
     await recordAudit(
       tx,
       { systemAdmin: actorName },
@@ -326,6 +347,7 @@ export async function resetSystemAdmin(
         recordType: "system-admin",
         recordId: reset.id,
         recordName: reset.name,
+        change: { field: "Password and two-step sign-in", withheld: true },
       },
       at,
     );
@@ -383,7 +405,11 @@ export async function renewSetupLink(
   });
 }
 
-/** No password, no two-step sign-in and no sessions: what a reset leaves. */
+/**
+ * No password, no two-step sign-in and no sessions: what a reset leaves. A
+ * change of email still waiting is cancelled too, so a link someone took
+ * can't be opened after the real owner is reset.
+ */
 export async function clearSignIn(tx: Database, id: string, email: string) {
   await tx
     .delete(systemAdminSignInMethods)
@@ -393,7 +419,12 @@ export async function clearSignIn(tx: Database, id: string, email: string) {
     .where(eq(systemAdminTwoFactors.userId, id));
   await tx
     .update(systemAdmins)
-    .set({ twoFactorEnabled: false })
+    .set({
+      twoFactorEnabled: false,
+      pendingEmail: null,
+      pendingEmailHash: null,
+      pendingEmailExpiresAt: null,
+    })
     .where(eq(systemAdmins.id, id));
   await endSystemAdminSessions(tx, id);
   await forgetWrongPasswords(tx, email, "system");

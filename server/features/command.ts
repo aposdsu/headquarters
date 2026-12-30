@@ -268,6 +268,16 @@ export async function changeSwitch(
         recordType: "feature-switch",
         recordId: name,
         recordName: label,
+        change: {
+          field: "State",
+          before:
+            !before || before.state === "off"
+              ? "Off"
+              : before.state === "everyone"
+                ? "On for everyone"
+                : "On for some people",
+          after: result.charAt(0).toUpperCase() + result.slice(1),
+        },
       },
       at,
     );
