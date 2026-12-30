@@ -265,7 +265,7 @@ const CHANGES: [
     "audience",
     (w) => ({ whoCanSee: w.only }),
     (w) => ({ calendar: w.calendar.id }),
-    "changed it. Who can see it: Social committee. Who can sign up: Everyone who can see it. Calendar: Service.",
+    "changed it. Visibility: Social committee. Sign-up access: Everyone who can see it. Calendar: Service.",
   ],
   [
     "checkIn",
@@ -355,7 +355,7 @@ describe("a sentence that's hard to make", () => {
       error: "invalid-input",
       fieldErrors: {
         "changed.audience": [
-          "Someone else changed it. Who can see it: nobody chosen. Who can sign up: Everyone who can see it. Calendar: Service.",
+          "Someone else changed it. Visibility: nobody chosen. Sign-up access: Everyone who can see it. Calendar: Service.",
         ],
         "by.audience": ["Someone else"],
       },

@@ -266,10 +266,10 @@ async function openAudience(page: Page) {
   await page.goto(`/events/${id}/edit`);
   const select = (label: string) =>
     page.getByLabel(label, { exact: true }).filter({ visible: true }).first();
-  await expect(select("Who can see it")).toBeVisible();
+  await expect(select("Visibility")).toBeVisible();
   return {
-    see: select("Who can see it"),
-    signUp: select("Who can sign up"),
+    see: select("Visibility"),
+    signUp: select("Sign-up access"),
   };
 }
 
@@ -327,7 +327,7 @@ test("Confirm holding Enter on Save doesn't press the Remove button that takes f
   await expect(remove).toHaveCount(0);
 });
 
-test("Confirm choosing a group deleted since the form opened puts focus on Who can see it, with why clear of the bar", async ({
+test("Confirm choosing a group deleted since the form opened puts focus on Visibility, with why clear of the bar", async ({
   context,
   page,
 }) => {
@@ -568,7 +568,7 @@ async function openNewTask(context: BrowserContext, page: Page) {
   return title;
 }
 
-test("Confirm a new task for nobody, saved from the bottom, puts focus on the search under Who it's for, with why clear of the bar", async ({
+test("Confirm a new task for nobody, saved from the bottom, puts focus on the search under Audience, with why clear of the bar", async ({
   context,
   page,
 }) => {

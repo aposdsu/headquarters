@@ -87,7 +87,7 @@ test("Confirm New requirement opens empty after creating one, and creating again
   /** Fills New requirement, creates it and waits for its own page. */
   const create = async (value: string) => {
     await name.fill(value);
-    const kind = page.getByLabel("How it's counted", { exact: true });
+    const kind = page.getByLabel("Counting method", { exact: true });
     if ((await kind.evaluate((el) => el.tagName)) === "SELECT") {
       await kind.selectOption({ label: "Hours and minutes" });
     } else {

@@ -784,27 +784,30 @@
     else if (d) { // the table
       body = '<div class="tbl-wrap' + (st.overlay === 'waitmenu' ? ' rs-menu-open' : '') + '"><table class="tbl"><thead><tr><th>Name</th><th>Email</th><th>Invitation</th><th>Sent</th><th>Expires</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>' + list.map(function (x, i) {
         var l = INV_LBL[x.st];
-        var email = x.email ? (x.st === 'bounce' ? esc(x.email) + '<div class="t-small danger-text">' + x.when + '</div>' : esc(x.email) + (x.st === 'notsent' ? '<div class="t-small muted">' + x.when + '</div>' : '')) : '<span class="muted">No email</span>';
+        var email = x.email ? (x.st === 'bounce' ? esc(x.email) + '<div class="t-small danger-text">' + x.when + '</div>' : esc(x.email) + (x.st === 'notsent' ? '<div class="t-small muted">' + x.when + '</div>' : '')) : '<span class="muted">—</span>'; // the label says No email
         var nameH = x.st === 'accepted' ? '<a href="#" class="strong mb-name" data-go="profile:' + x.id + '">' + esc(nm(x.id)) + '</a>' : '<span class="strong">' + esc(nm(x.id)) + '</span>';
-        return '<tr><td class="nw">' + nameH + '</td><td>' + email + '</td><td>' + U.lbl(l[0], l[1]) + '</td><td class="nw tnum">' + (x.st === 'none' ? x.when : x.sent) + '</td><td class="nw">' + (x.st === 'expired' || x.st === 'accepted' ? x.exp.replace(/^(Expired|Accepted) /, '$1 ') : x.exp) + '</td><td class="r"><span class="mb-iacts">' + button(x) + more2(x, i, list.length) + '</span></td></tr>';
+        return '<tr><td class="nw">' + nameH + '</td><td>' + email + '</td><td>' + U.lbl(l[0], l[1]) + '</td><td class="nw tnum">' + (x.st === 'none' ? x.when : x.sent) + '</td><td class="nw">' + x.exp.replace(/^Expired /, '') + '</td><td class="r"><span class="mb-iacts">' + button(x) + more2(x, i, list.length) + '</span></td></tr>';
       }).join('') + '</tbody></table></div>';
     } else {
       body = list.map(function (x, i) {
         var l = INV_LBL[x.st], a = button(x);
         var lines = '<div class="mb-inv-top"><span class="row-title">' + esc(nm(x.id)) + '</span>' + U.lbl(l[0], l[1]) + more2(x, i, list.length) + '</div>' +
-          '<div class="row-meta">' + (x.email ? esc(x.email) : 'No email') + '</div><div class="row-meta' + (x.st === 'bounce' ? ' danger-text' : '') + '">' + x.when + '</div>' +
+          (x.email ? '<div class="row-meta">' + esc(x.email) + '</div>' : '') + '<div class="row-meta' + (x.st === 'bounce' ? ' danger-text' : '') + '">' + x.when + '</div>' +
           (a ? '<div style="margin-top:8px">' + a + '</div>' : '');
         if (x.st === 'accepted') return '<a href="#" class="row row-link" data-go="profile:' + x.id + '"><div class="row-main">' + lines + '</div>' + I('chevron-right', 16, 'chev') + '</a>';
         return '<div class="row"><div class="row-main">' + lines + '</div></div>';
       }).join('');
     }
-    var aside = '<span class="t-small muted">Show</span>' + U.input({ value: st.canceled ? SHOW[show].replace('(25)', '(24)').replace('(12)', '(11)').replace('(205)', '(204)') : st.sent && st.newPerson ? SHOW[show].replace('(25)', '(26)').replace('(12)', '(13)').replace('(205)', '(206)') : st.emptyShow ? SHOW[show].replace(/\(\d+\)/, '(0)') : st.going ? 'Going out (' + (st.goOne ? 1 : 412) + ')' : SHOW[show], select: true, cls: 'mb-show', aria: 'Show' });
-    return goFlash + '<div style="height:16px"></div>' + U.box({ cls: st.overlay === 'waitmenu' ? 'ev-ovf' : '', head: '<h2 class="t-section">Invitations</h2>', aside: aside, body: body });
+    // Show says which invitations are listed, so it's the box's title (never a row with only a filter in it, Kingsley 2026-12-09). The tab
+    // already says Invitations and how many aren't accepted, so the closed select has no count (its list has one beside each choice).
+    var head = U.input({ value: (st.going ? SHOW.going : SHOW[show]).replace(/ \(\d+\)$/, ''), select: true, cls: 'mb-show', aria: 'Show' }) +
+      (show !== 'open' && !st.going ? U.counter(SHOW[show].replace(/^.*\((\d+)\)$/, '$1')) : ''); // the tab counts only the first choice
+    return goFlash + U.box({ cls: st.overlay === 'waitmenu' ? 'ev-ovf' : '', head: head, headCls: 'flt-h', label: 'Invitations', body: body });
   }
 
   function removed(ctx, st) {
     var d = isD(ctx);
-    if (st.empty || !REMOVED.length) return '<div style="height:16px"></div>' + U.box({ head: '<h2 class="t-section">0 removed</h2>', body: U.emptyRow('No removed members.') });
+    if (st.empty || !REMOVED.length) return '<div style="height:16px"></div>' + U.box({ body: U.emptyRow('No removed members.') });
     var who = M, any = !!st.who && st.overlay === 'delmenu';
     var more3 = function (id) { // someone removed can still have their account deleted
       var open = any && st.who === id;
@@ -824,7 +827,7 @@
         return '<div class="row">' + U.av(m, 40) + '<div class="row-main"><div class="row-title">' + esc(U.name(m)) + '</div><div class="row-meta">' + r[1] + '</div>' + '<div style="margin-top:8px">' + U.btn('Restore…', { icon: 'undo-2', size: 'sm', act: 'rs:members:overlay:restore' }) + '</div>' + '</div>' + '<div style="flex:none">' + more3(r[0]) + '</div></div>';
       }).join('');
     }
-    return '<div style="height:16px"></div>' + U.box({ cls: any ? 'ev-ovf' : '', head: '<h2 class="t-section">' + list.length + ' removed</h2>', body: body });
+    return '<div style="height:16px"></div>' + U.box({ cls: any ? 'ev-ovf' : '', body: body });
   }
 
   /* ---------- The page's overlays ---------- */
@@ -1193,7 +1196,7 @@
     o = o || {};
     if (!isP(ctx)) {
       var sub = SCR.setSub(ctx, group);
-      return { nav: 'chapter', body: '<h1 class="t-page set-h1">Settings</h1><div class="set-cols">' + sub + '<div class="set-main"><h2 class="t-section set-h2">' + esc(title) + '</h2>' + inner + (isD(ctx) ? o.deskFoot || '' : '') + '</div></div>', actionBar: isD(ctx) ? null : o.bar, overlay: o.overlay, toast: o.toast };
+      return { nav: 'chapter', body: '<h1 class="t-page set-h1">Settings</h1><div class="set-cols">' + sub + '<div class="set-main">' + SCR.setHead(title, o.act) + inner + (isD(ctx) ? o.deskFoot || '' : '') + '</div></div>', actionBar: isD(ctx) ? null : o.bar, overlay: o.overlay, toast: o.toast };
     }
     return { nav: 'chapter', back: o.back || 'Settings', width: 'form', body: '<h1 class="t-page set-h1">' + esc(title) + '</h1>' + inner, actionBar: o.bar, overlay: o.overlay, toast: o.toast };
   }
@@ -1223,12 +1226,12 @@
           : U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + f.name, size: d ? 'md' : 'lg', act: f.key === 'major' ? 'rs:profile-fields:overlay:fieldmenu' : null })) + '</div>';
     }).join('');
     var add = U.btn('Add field', { icon: 'plus', size: 'sm', act: 'rsm:profile-field:id=new|see=|seeOpen=|who=|err=|choice=' });
-    var box = st.loading ? U.box({ title: 'Profile fields', body: U.skelRows(3) }) : U.box({ title: 'Profile fields', counter: list.length, aside: d ? add : '', body: rows, cls: st.overlay === 'fieldmenu' ? 'ad-open' : '' });
-    var under = d ? '' : '<div style="margin-top:12px">' + U.btn('Add field', { icon: 'plus', size: 'lg', full: true, act: 'rsm:profile-field:id=new|see=|seeOpen=|who=|err=|choice=' }) + '</div>';
+    var box = st.loading ? U.box({ label: 'Profile fields', body: U.skelRows(3) }) : U.box({ label: 'Profile fields', body: rows, cls: st.overlay === 'fieldmenu' ? 'ad-open' : '' });
+    var under = !isP(ctx) ? '' : '<div style="margin-top:12px">' + U.btn('Add field', { icon: 'plus', size: 'lg', full: true, act: 'rsm:profile-field:id=new|see=|seeOpen=|who=|err=|choice=' }) + '</div>';
     var lead = '<p class="t-small muted" style="margin-bottom:16px">Profiles show these in this order. Built-in fields come first.</p>';
     var ov = '';
     if (st.overlay === 'delete') ov = modal(ctx, { title: 'Delete the Major field?', body: '<p>It comes off every profile, and the answers 48 members gave are deleted.</p>', foot: foot(ctx, dangerBtn('Delete field', 'rsx:profile-fields:overlay,deleted:,true:Field deleted.')) });
-    return chapterFrame(ctx, 'Profile fields', 'Profile fields', lead + box + under, { overlay: ov, toast: st.toast ? U.toast(st.toast) : null });
+    return chapterFrame(ctx, 'Profile fields', 'Profile fields', lead + box + under, { act: add, overlay: ov, toast: st.toast ? U.toast(st.toast) : null });
   };
   // A field's form. st.id: a field (major, name, phone, birthyear …; 'birth' is Birth year) | new ; st.choice (kind = Choice from a list) ; st.err
   // st.see (every | some | officers | private, or ':n' from the select) ; st.seeOpen (the "Visibility" list open) ; st.who (chapter | member)

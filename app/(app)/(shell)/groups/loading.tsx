@@ -4,7 +4,7 @@ import { Page } from "../../_shell/page-frame";
 // Groups and positions while it loads: 3 skeleton rows in a box.
 export default function GroupsLoading() {
   return (
-    <Page title="Groups and positions" width="list">
+    <Page title="Groups and positions" width="full">
       <div
         aria-busy
         className="overflow-hidden rounded-md border border-border-default bg-canvas"

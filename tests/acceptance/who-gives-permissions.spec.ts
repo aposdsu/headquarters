@@ -187,21 +187,13 @@ async function choose(page: Page, lastName: string) {
   else await page.keyboard.press("Escape");
 }
 
+/** Adds someone to this term's holders from the position's details. */
 async function addHolder(page: Page, url: string, lastName: string) {
   await page.goto(url);
-  // This term's holders come first; next term's follow.
-  await click(page.getByRole("button", { name: "Add holders" }).first());
-  const picker = page.getByRole("dialog").first();
-  await picker.getByRole("combobox").fill(lastName);
-  await click(picker.getByRole("option", { name: new RegExp(lastName) }));
-  await click(picker.getByRole("button", { name: "Add 1 holder" }));
-}
-
-async function assign(page: Page, position: string, lastName: string) {
-  await page.goto("/groups/assign");
-  await click(page.getByRole("combobox", { name: new RegExp(position) }));
-  await choose(page, lastName);
-  await click(page.getByRole("button", { name: "Save positions" }));
+  await page
+    .getByRole("combobox", { name: "Add member, Fall 2026" })
+    .fill(lastName);
+  await click(page.getByRole("option", { name: new RegExp(lastName) }));
 }
 
 type Corrected = Awaited<ReturnType<typeof correctedMember>>;
@@ -253,48 +245,32 @@ async function itsRight(page: Page, ...people: Corrected[]) {
   await expect(question).toBeHidden();
 }
 
-for (const [where, give] of [
-  [
-    "on Assign positions",
-    (page: Page, p: { name: string; url: string }, lastName: string) =>
-      assign(page, p.name, lastName),
-  ],
-  [
-    "on a position's page",
-    (page: Page, p: { name: string; url: string }, lastName: string) =>
-      addHolder(page, p.url, lastName),
-  ],
-] as const) {
-  test(`Confirm ${where}, an officer who can't change permissions is told why they can't give a position that does, and nothing is saved`, async ({
-    context,
-    page,
-  }, testInfo) => {
-    await whileChangingPermissions([], async () => {
-      const officer = await officerWith("manage-groups-and-positions");
-      // The picker offers people with an account.
-      const person = await makeMember({
-        lastName: `Given${tag()}`,
-        signIn: true,
-      });
-      const position = await changingPosition();
-      try {
-        await signIn(context, officer.email);
-        await give(page, position, person.lastName);
-        await expectRefusal(
-          page,
-          `${position.name} lets its holders change them`,
-          where === "on Assign positions"
-            ? `Leave ${position.name} as it was to save the rest, or ask an admin.`
-            : ASK,
-        );
-        await shot(page, testInfo, "who-gives-refused");
-        expect(await position.holders()).toBe(0);
-      } finally {
-        await position.drop();
-      }
+test("Confirm on a position's details, an officer who can't change permissions is told why they can't give a position that does, and nothing is saved", async ({
+  context,
+  page,
+}, testInfo) => {
+  await whileChangingPermissions([], async () => {
+    const officer = await officerWith("manage-groups-and-positions");
+    // Only people with an account are offered.
+    const person = await makeMember({
+      lastName: `Given${tag()}`,
+      signIn: true,
     });
+    const position = await changingPosition();
+    try {
+      await signIn(context, officer.email);
+      await addHolder(page, position.url, person.lastName);
+      await expectRefusal(
+        page,
+        `${position.name} lets its holders change them`,
+      );
+      await shot(page, testInfo, "who-gives-refused");
+      expect(await position.holders()).toBe(0);
+    } finally {
+      await position.drop();
+    }
   });
-}
+});
 
 test("Confirm the Membership table saves the other rows and says why it can't give one member a status that changes permissions", async ({
   page,

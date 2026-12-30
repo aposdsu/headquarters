@@ -37,7 +37,7 @@ import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 //   pointer pressed on the outline's body (more than 10px from its top and
 //   bottom edges) moves it, one within 2px inside its top or bottom edge
 //   resizes it. Letting go sets the fields.
-// - Who can sign up is the "Who can sign up" select outside the tabs, so it
+// - Who can sign up is the "Sign-up access" select outside the tabs, so it
 //   can be changed while Find a time is open.
 //
 // With calendar reading switched off there is no tab row; both end-to-end
@@ -268,7 +268,7 @@ test("Confirm the event form shows Event details without the heat map, and the F
     page.getByRole("tab", { name: "Find a time", selected: true }),
   ).toBeVisible();
   const panel = page.getByRole("tabpanel", { name: "Find a time" });
-  await expect(panel.getByText("Who can sign up").first()).toBeVisible();
+  await expect(panel.getByText("Sign-up access").first()).toBeVisible();
   await expect(panel.getByText("Everyone who can see it")).toBeVisible();
 
   // The week of the event's start date: Wednesday's cells are there, last week's aren't.
@@ -561,7 +561,7 @@ test("Confirm changing who can sign up updates the heat map in place", async ({
   });
   await choose(
     page
-      .getByLabel("Who can sign up", { exact: true })
+      .getByLabel("Sign-up access", { exact: true })
       .filter({ visible: true })
       .first(),
     "Only some people",

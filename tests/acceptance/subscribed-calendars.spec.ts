@@ -49,7 +49,7 @@ test("Confirm a member sees a subscribed calendar's events on Events, read only,
     await expect(popup).toContainText(`${calendar.name} calendar · Subscribed`);
     await expect(popup).toContainText("Bring a friend.");
     await expect(popup).toContainText(
-      "This event isn't run in the app, so there's nothing to sign up for here.",
+      "Sign-ups for this event aren't in the app.",
     );
     await expect(
       popup.getByRole("button", { name: /sign up|waiting list|share/i }),

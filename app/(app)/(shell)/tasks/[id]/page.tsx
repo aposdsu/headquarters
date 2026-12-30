@@ -146,7 +146,7 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
         className={buttonClass("default", "control", sideButton)}
       >
         <Users aria-hidden />
-        Who&apos;s done
+        Completion
       </Link>
       {manages && byForm && formOn && (
         <Link
@@ -299,7 +299,7 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
                   </Link>
                 }
               >
-                This ticks itself off once your dues are paid in full.
+                Completed automatically when your dues are paid in full.
               </Flash>
             ) : (
               task.instructions && (

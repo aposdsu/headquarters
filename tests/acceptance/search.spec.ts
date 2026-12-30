@@ -58,7 +58,7 @@ test("Confirm typing Treasurer or a group's name finds the position or group, an
   await type(page, "Service Committee");
   await expect(result(page, /Service Committee.*Group/)).toBeVisible();
   await click(result(page, /Service Committee.*Group/));
-  await expect(page).toHaveURL(/\/groups\//);
+  await expect(page).toHaveURL(/\/groups\?group=/);
 });
 
 test("Confirm typing a page's name finds it with where it lives, and tasks or requirements finds Requirements", async ({

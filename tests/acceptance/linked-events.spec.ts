@@ -92,7 +92,7 @@ test("Confirm the event form's Linked events section starts with only the hint a
   await expect(section).toBeVisible();
   await expect(
     MAIN(page).getByText(
-      "Each part gives its own credit. A member gets every part's credit once they've attended every part that still exists. An excused part counts as attended.",
+      "Members get every part's credit once they've attended all parts. Excused parts count as attended.",
     ),
   ).toBeVisible();
   const add = MAIN(page).getByRole("button", { name: "Add an event" });

@@ -340,9 +340,9 @@
     var head = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Search</h1></div></div>' + field;
     var tAct = function (k) { var t = types.slice(), i = t.indexOf(k); if (i >= 0) t.splice(i, 1); else t.push(k); return 'rsm:search:all=|types=' + t.join(','); };
     if (!q.trim()) {
-      return { nav: 'none', width: 'wide', body: head + U.box({ body: U.empty({ icon: 'search', title: 'Search members, groups, events and pages.' }) }) };
+      return { nav: 'none', body: head + U.box({ body: U.empty({ icon: 'search', title: 'Search members, groups, events and pages.' }) }) };
     }
-    if (st.failed) return { nav: 'none', width: 'wide', body: head + U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx), act: 'rsm:search:failed=' }) + '</div>' }) };
+    if (st.failed) return { nav: 'none', body: head + U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx), act: 'rsm:search:failed=' }) + '</div>' }) };
     var all = SCR.srchGroups(ctx, q.toLowerCase()), counts = {}; all.forEach(function (g) { counts[g.key] = g.rows.length; });
     var groups = all.filter(function (g) { return types.indexOf(g.key) >= 0; });
     // Filters for the types that are on (a field whose types are off isn't shown).
@@ -391,7 +391,7 @@
     if (isP(ctx) && st.overlay === 'sort') overlay = SCR.sheet(ctx, { title: 'Sort results', body: '<div class="more-list">' + sortMenuH.replace(/^<div[^>]*>|<\/div>$/g, '') + '</div>' });
     if (d) body = head + count + SCR.srchTypeChips(types, '', st.loading ? null : counts).replace(/data-act="([a-z]+)"/g, function (m, k) { return 'data-act="' + tAct(k) + '"'; }) + '<div class="sp-cols"><aside class="sp-filters"><h2 class="t-section">Filter</h2>' + fields + (chips ? '<a href="#" class="sp-clear" data-act="' + CLEAR + '">Clear all</a>' : '') + '</aside><div class="sp-main">' + tools + chips + res + '</div></div>';
     else body += res;
-    return { nav: 'none', width: 'wide', body: body, overlay: overlay };
+    return { nav: 'none', body: body, overlay: overlay };
   };
 
   /* ================= Writing a post ================= */

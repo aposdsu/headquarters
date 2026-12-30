@@ -264,7 +264,7 @@ test("Confirm someone who manages shared files but doesn't run the event gets a 
       [
         outside.url,
         "This Doc isn't in the chapter's Drive.",
-        "HQ watches minutes for changes, so they have to be there. Move the Doc to a chapter shared drive, or ask someone with a chapter Google account to copy it there.",
+        "Minutes must be in a chapter shared drive. Move the Doc there, or ask someone with a chapter Google account to copy it there.",
       ],
     ] as const) {
       await enter(dialog, link);
@@ -487,9 +487,7 @@ test("Confirm a save that fails keeps the link and says so in the dialog, and so
   await expect(
     dialog.getByText("You can't link minutes right now."),
   ).toBeVisible();
-  await expect(
-    dialog.getByText("Ask an admin if you think you should."),
-  ).toBeVisible();
+  await expect(dialog.getByText("Ask an admin for access.")).toBeVisible();
   await expect(submit).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "Cancel" })).toHaveCount(0);
   await shot(page, testInfo, "link-minutes-no-longer-allowed");

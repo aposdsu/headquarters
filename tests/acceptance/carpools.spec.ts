@@ -82,15 +82,17 @@ test("Confirm a member signed up for an event offers to drive with 3 seats and t
   try {
     await d.page.goto(`/events/${ev.id}`);
     await expect(d.page.getByRole("link", { name: /^Carpools/ })).toContainText(
-      "No one's driving yet",
+      "No drivers",
     );
     await click(d.page.getByRole("link", { name: /^Carpools/ }));
     await expect(
       d.page.getByRole("heading", { name: "Carpools", level: 1 }),
     ).toBeVisible();
+    await expect(d.page.getByText("No drivers").first()).toBeVisible();
+    // The button says it, so no line does.
     await expect(
-      d.page.getByText("No one's driving yet").first(),
-    ).toBeVisible();
+      d.page.getByText("Offer to drive and others can take a seat."),
+    ).toHaveCount(0);
 
     await click(control(d.page, "Offer to drive").first());
     await expect(dialog(d.page).getByLabel("Seats for riders")).toHaveValue(
@@ -350,9 +352,7 @@ test("Confirm when a driver stops driving their rider is told and has no seat, a
     await expect(
       r.page
         .getByRole("status")
-        .getByText(
-          `${stopper.name} stopped driving, so you don't have a seat. Take another one below.`,
-        ),
+        .getByText(`${stopper.name} stopped driving. Choose another seat.`),
     ).toBeVisible();
     await expect(MAIN(r.page).getByText(`${stopper.name}'s car`)).toHaveCount(
       0,

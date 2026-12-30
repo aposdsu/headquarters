@@ -476,10 +476,10 @@ test("Confirm each block with nothing in it shows its own empty state, and Brows
   await openHome(page);
 
   await expect(block(page, "My progress")).toContainText(
-    "You don't owe any requirements this term.",
+    "No requirements this term.",
   );
   await expect(block(page, "Announcements")).toContainText("No announcements.");
-  await expect(block(page, "My tasks")).toContainText("No tasks right now.");
+  await expect(block(page, "My tasks")).toContainText("No tasks.");
   await expect(block(page, "What I owe")).toContainText("Nothing to pay.");
   const upcoming = block(page, "My upcoming events");
   await expect(upcoming).toContainText(/No upcoming sign-ups\./);
@@ -1375,7 +1375,7 @@ test("Confirm ticking a task in My tasks marks it done and takes it off the box,
 
   await click(tick);
   await expect(page.getByText("Marked done.")).toBeVisible();
-  await expect(box).toContainText("No tasks right now.");
+  await expect(box).toContainText("No tasks.");
   await expect(tick).toHaveCount(0);
   await expect.poll(completions).toBe(1);
   await shot(page, testInfo, "home-task-ticked");

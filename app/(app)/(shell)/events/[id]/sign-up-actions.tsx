@@ -653,7 +653,7 @@ function CheckInWays({
 }) {
   const { scan, typed, photo } = ways;
   if (!scan && !typed && !photo) {
-    return <p>The organiser checks people in by hand at this event.</p>;
+    return <p>The organiser checks people in.</p>;
   }
   return (
     <div className="flex flex-col gap-4 [&>*:not(:first-child)]:border-t [&>*:not(:first-child)]:border-border-default [&>*:not(:first-child)]:pt-4">
@@ -807,7 +807,7 @@ function NoteDialog({
             )}
           </Field>
           <RadioGroup
-            label="Who sees it"
+            label="Visibility"
             value={forEveryone ? "everyone" : "organisers"}
             onChange={(v) => setForEveryone(v === "everyone")}
             options={[

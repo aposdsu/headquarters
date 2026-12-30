@@ -343,10 +343,7 @@ export function AdjustmentsBox({
       </header>
       <ul>
         {adjustments.length === 0 && (
-          <li className="px-4 py-3 text-fg-muted">
-            Nobody is adjusted. Each member owes their account type&apos;s
-            amount.
-          </li>
+          <li className="px-4 py-3 text-fg-muted">No adjustments.</li>
         )}
         {adjustments.map((a) => (
           <li

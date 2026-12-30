@@ -847,9 +847,9 @@
       gdown: ['Google didn’t answer. Try again in a minute.', 'Try again', again],
       full: ['The chapter’s Google storage is full. Ask whoever manages the chapter’s Google Workspace to make room.', null, null],
       busy: ['Too many uploads at once. Try again in a few minutes.', 'Try again', again],
-      lost: ['The app can’t upload files right now. Ask the system admin to fix it. The System page tells them how.', null, null],
+      lost: ['Uploads aren’t working. Attach a link, or ask a system admin.', null, null],
       nochange: ['Google won’t let the app change this file. Ask whoever manages the chapter’s shared drive to check that the app’s files account can edit it, or add this version as a new file.', null, null],
-      nosetup: ['Uploads aren’t set up yet. Ask the system admin to choose where the app keeps them.', null, null]
+      nosetup: ['Uploads aren’t set up. Attach a link, or ask a system admin.', null, null]
     };
     var p = PROB[u], body, buttons;
     if (p) {
@@ -924,8 +924,8 @@
       case 'removeup': return confirm(ctx, { title: 'Remove Spring formal flyer?', text: 'It stays in the chapter’s Drive, where anyone with its link can still open it.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|uploaded=false|newver=false|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
       case 'rename': return renameDialog(ctx, st, st.rnName || 'Rush week schedule', st.rnName ? st.rnDrive || null : 'Rush_schedule_FINAL_v3'); // rnName: another file's (the QA page's Edge case)
       case 'renamelink': return renameDialog(ctx, st, 'Service project ideas', null); // a link has no name in Drive
-      case 'remove': return confirm(ctx, { title: 'Remove Rush week schedule?', text: 'Members won’t see it in APO App anymore. It stays in Google Drive, where anyone with its link can still open it. Nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
-      case 'removelink': return confirm(ctx, { title: 'Remove Service project ideas?', text: 'Members won’t see it in APO App anymore. The page or file at the link isn’t changed, and nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
+      case 'remove': return confirm(ctx, { title: 'Remove Rush week schedule?', text: 'It stays in Google Drive, where anyone with its link can still open it.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
+      case 'removelink': return confirm(ctx, { title: 'Remove Service project ideas?', text: 'The page or file it links to isn’t changed.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
       case 'filter': return ctx.size === 'phone' ? filterSheet(ctx, st, !!st.manage) : '';
       case 'sort': return ctx.size === 'phone' ? sortMenu(ctx) : '';
     }

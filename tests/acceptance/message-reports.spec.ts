@@ -260,7 +260,7 @@ test("Confirm a report shows the messages with the reported one marked, its earl
   await expect(thread).toBeVisible();
   await expect(facts).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "What you can do" }),
+    page.getByRole("heading", { name: "Actions", exact: true }),
   ).toBeVisible();
 
   const said = report.said.map((one) =>
@@ -545,7 +545,7 @@ test("Confirm a report about a group shows its name and description with who set
     title(page, `Report about the group ${report.group}`),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "What was reported" }),
+    page.getByRole("heading", { name: "Reported content" }),
   ).toBeVisible();
   await expect(
     main(page).getByText(report.group, { exact: true }).first(),
@@ -670,6 +670,18 @@ test("Confirm the Sending is off tab lists who can't send, and turning it on the
     page.getByText(`Sending is already on for ${next.name}.`, { exact: true }),
   ).toBeVisible();
   await expect(offRow(page, next)).toHaveCount(0);
+
+  // The empty state shows only when no other test has someone's sending off.
+  const rows = main(page)
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("button", { name: "Turn on sending" }) });
+  if ((await rows.count()) === 0) {
+    for (const words of [
+      "No members to show.",
+      "Members whose sending is turned off.",
+    ])
+      await expect(main(page).getByText(words, { exact: true })).toBeVisible();
+  }
 });
 
 test("Confirm an officer whose own sending is off doesn't see themselves under Sending is off", async ({

@@ -245,7 +245,7 @@ export function AddGuestsDialog({
             hint={
               side === "email"
                 ? `Google emails each one an invitation${calendarName ? ` from the ${calendarName} calendar` : ""}. They answer in Google.`
-                : "They're on the list, but nobody contacts them."
+                : "Added to the list without an invitation."
             }
           >
             {(props) => (

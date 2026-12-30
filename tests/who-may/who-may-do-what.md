@@ -85,6 +85,9 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | GET /events/[id]/calendar.ics | Whoever can see the event |
 | GET /events/[id]/files/[fileId] | Whoever can see the event |
 | GET /events/series/[id] | Whoever has Messages and can see one of its dates |
+| GET /groups/[id] | No sign-in |
+| GET /groups/[id]/positions/[positionId] | No sign-in |
+| GET /groups/assign | No sign-in |
 | GET /health | No sign-in |
 | GET /icons/[name] | No sign-in |
 | GET /notifications/open/[id] | The member it was sent to |
@@ -271,11 +274,11 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | groups.deletePosition | Manage groups and positions |
 | groups.removeEndedHolding | Manage groups and positions |
 | groups.removeHolder | Manage groups and positions |
-| groups.removePositionAccount | Manage groups and positions |
+| groups.removePositionAccount | Manage groups and positions, admins only |
 | groups.removePositionOverride | Change permissions |
 | groups.renameGroup | Manage groups and positions |
 | groups.renamePosition | Manage groups and positions |
-| groups.setPositionAccount | Manage groups and positions |
+| groups.setPositionAccount | Manage groups and positions, admins only |
 | groups.setPositionHolders | Manage groups and positions |
 | groups.updateGroup | Manage groups and positions |
 | guest-answers.findEvent | Whoever can see the event |
@@ -359,6 +362,9 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | position-changes.enablePosition | Manage groups and positions |
 | position-changes.movePosition | Manage groups and positions |
 | position-changes.undoPositionChange | Manage groups and positions |
+| position-impacts.readDeleteGroupImpact | Manage groups and positions |
+| position-impacts.readDisableImpact | Manage groups and positions |
+| position-impacts.readMoveImpact | Manage groups and positions |
 | preferences.savePreference | Everyone signed in |
 | privacy.setRecordMyVisits | Everyone signed in |
 | profile-fields.addProfileField | Change chapter settings |

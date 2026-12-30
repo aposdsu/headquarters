@@ -13,7 +13,7 @@ import { Field, fieldClass } from "@/components/ui/field";
 import { focusField } from "@/lib/focus-field";
 import { noAnswer, within15s } from "@/lib/utils";
 import { useOnLeave } from "@/lib/use-on-leave";
-import { boardRows, type BoardChange } from "./board-rows";
+import { boardRows, type BoardChange } from "../../groups/board-question";
 import { Affected } from "../../groups/parts";
 import { FormButtons } from "../../members/form-buttons";
 import { choose } from "../actions";
@@ -35,7 +35,7 @@ function OpenLeadersForm({
   ...saved
 }: {
   groups: PositionGroup[];
-  /** By group, what making it the executive board takes from groups' leaders. */
+  /** By group, what making it the executive board changes. */
   changes: Record<string, BoardChange>;
   /** Setup is finished, so a change to who sees every budget is asked first. */
   finished: boolean;
@@ -189,17 +189,16 @@ function OpenLeadersForm({
             title={`Make ${chosenName} the executive board?`}
             // Closing here keeps what was chosen.
             changed={false}
-            description="Officers are whoever holds an executive board position this term."
             footer={
               <>
                 <Button onClick={() => setAsking(false)}>Cancel</Button>
-                <Button variant="primary" onClick={() => void proceed()}>
-                  Make it the executive board
+                <Button variant="danger" onClick={() => void proceed()}>
+                  Save
                 </Button>
               </>
             }
           >
-            <Affected rows={boardRows(change, chosenName)} />
+            <Affected rows={boardRows(change)} />
           </DialogContent>
         )}
       </Dialog>

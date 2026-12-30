@@ -1009,7 +1009,7 @@ test("Confirm the event form ticks the typed code for an online-only event and n
   await page.getByPlaceholder(PLACE).last().fill(ZOOM);
   await expect(typedBox(page)).not.toBeChecked();
   await expect(
-    page.getByText("Tick it so people on the call can check in."),
+    page.getByText("Turn this on so people on the call can check in."),
   ).toBeVisible();
 
   await click(page.getByRole("button", { name: "Remove location 2" }));
@@ -1426,7 +1426,7 @@ test("Confirm an online event without the typed code shows no code to type, and 
 
     const sheet = await openSheet(m.page, ev.id);
     await expect(
-      sheet.getByText("The organiser checks people in by hand at this event."),
+      sheet.getByText("The organiser checks people in."),
     ).toBeVisible();
     await expect(sheet.getByRole("textbox")).toHaveCount(0);
     await shot(m.page, testInfo, "online-by-hand-only");

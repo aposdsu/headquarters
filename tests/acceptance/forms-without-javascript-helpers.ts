@@ -16,8 +16,7 @@ export const NOTES = {
   typedCode: PAGE,
   scannedCode: PAGE,
   checkInPhoto: PAGE,
-  checkInScreen:
-    "The check-in screen needs JavaScript. Turn it on in your browser to show the code and check people in.",
+  checkInScreen: PAGE,
 };
 
 /** A browser with JavaScript off, at this screen size. */
