@@ -55,6 +55,10 @@ const parts = [
 ] as const;
 const part = parts.find((one) => one === values.part);
 if (!part) throw new Error(`--part is one of: ${parts.join(", ")}.`);
+if (values.address !== undefined && ["costs", "clock", "week"].includes(part))
+  throw new Error(
+    `--part ${part} runs only on this computer, not at an address.`,
+  );
 // On this computer nothing has a daily allowance, so connections needs neither.
 const refused =
   part === "connections" && values.address === undefined

@@ -80,7 +80,7 @@ export async function liveThrough(
     );
   const big = await record.start("chapter", members, { everyone: true });
   for (let i = 0; i < 4; i += 1)
-    // The first has everyone the big chat has no room for.
+    // Overlapping crowds of different sizes.
     await record.start("event", some(100 - i * 15, 50 + i * 25));
   for (let i = 0; i < 12; i += 1)
     await record.start("group", some(3 + upTo(28), upTo(members.length)));
