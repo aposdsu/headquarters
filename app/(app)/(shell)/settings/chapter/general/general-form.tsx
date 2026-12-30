@@ -21,6 +21,7 @@ import { RadioGroup } from "@/components/ui/radio-group";
 import { TYPE } from "@/components/ui/type";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { behindEmailLine } from "@/lib/behind-email";
 import { appNameError } from "@/lib/app-name";
 import { looksLikeEmail } from "@/lib/sign-in";
 import { timeZoneQuestion } from "@/lib/time-zone-question";
@@ -89,6 +90,8 @@ export const GeneralForm = startsAfresh(OpenGeneralForm);
 
 function OpenGeneralForm({
   requirements,
+  currentTerm,
+  today,
   saved,
   logoUrl,
   otherZones,
@@ -96,6 +99,9 @@ function OpenGeneralForm({
 }: {
   /** The requirements switch is on, so its section shows and is saved. */
   requirements: boolean;
+  /** The term running today, to say when its email goes out. */
+  currentTerm: { name: string; endsOn: string } | null;
+  today: string;
   saved: Fields;
   /** How many position accounts are on the saved Workspace domain. */
   accountsOnDomain: number;
@@ -161,6 +167,12 @@ function OpenGeneralForm({
       // Fields already shown as wrong are checked again as they change.
       if (checked) setErrors((e) => ({ ...check(next), logo: e.logo }));
     };
+
+  const behindDays = Number(fields.behindEmailDays.trim());
+  const behindLine =
+    currentTerm && Number.isInteger(behindDays) && behindDays >= 1
+      ? behindEmailLine(currentTerm, behindDays, today)
+      : undefined;
 
   const color = COLOR.test(fields.color.trim())
     ? fields.color.trim()
@@ -515,6 +527,7 @@ function OpenGeneralForm({
               id="behindEmailDays"
               label={'"You\'re behind" email'}
               hint="Members behind on a requirement get one email this many days before the term ends."
+              below={behindLine}
               error={errors.behindEmailDays}
             >
               {(props) => (
