@@ -53,7 +53,11 @@ function Shown({ url, description }: { url: string; description: string }) {
           big={big}
           onBig={setBig}
           boxClassName="h-auto min-w-0"
-          className={big ? undefined : "md:max-h-[calc(min(90dvh,100dvh-var(--toast-room,0px)-8px)-4.5rem)]"}
+          className={
+            big
+              ? undefined
+              : "md:max-h-[calc(min(90dvh,100dvh-var(--toast-room,0px)-8px)-4.5rem)]"
+          }
         />
       </div>
     </>
