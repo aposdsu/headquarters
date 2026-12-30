@@ -539,3 +539,59 @@ test("Confirm the Credit tab shows the same totals box, with Download CSV only f
     0,
   );
 });
+
+test("Confirm Hide totals gives the table the full width with Download CSV in the search row, is kept after a reload, and Show totals brings the box back", async ({
+  context,
+  page,
+}) => {
+  test.skip(isPhone(page), "Phones have no Hide totals button");
+  const s = await setUp([{ minutes: 60 }, { minutes: 6000 }]);
+  const viewer = await officerWith("set-requirements", "download-csvs");
+  await signIn(context, viewer.email);
+  await openProgress(page, s.id);
+
+  const hide = page.getByRole("button", { name: "Hide totals", exact: true });
+  const show = page.getByRole("button", { name: "Show totals", exact: true });
+  const download = page.getByRole("button", {
+    name: "Download CSV",
+    exact: true,
+  });
+  const search = MAIN(page)
+    .getByRole("searchbox", { name: "Search members" })
+    .or(MAIN(page).getByRole("textbox", { name: "Search members" }));
+  const table = MAIN(page).getByRole("table");
+  const choose = (button: Locator) =>
+    Promise.all([
+      page.waitForResponse((r) => r.request().method() === "POST" && r.ok()),
+      click(button),
+    ]);
+
+  await expect(totalsBox(page)).toBeVisible();
+  await expect(show).toHaveCount(0);
+  const before = (await table.boundingBox())!.width;
+
+  await choose(hide);
+  await expect(totalsBox(page)).toBeHidden();
+  await expect(show).toBeVisible();
+  await expect(hide).toHaveCount(0);
+  await expect(download).toHaveCount(1);
+  // Download CSV sits in the same row as the search field.
+  const field = (await search.boundingBox())!;
+  const button = (await download.boundingBox())!;
+  expect(
+    Math.abs(button.y + button.height / 2 - (field.y + field.height / 2)),
+  ).toBeLessThan(field.height);
+  expect((await table.boundingBox())!.width).toBeGreaterThan(before);
+
+  await page.reload();
+  await expect(show).toBeVisible();
+  await expect(totalsBox(page)).toBeHidden();
+  await expect(download).toHaveCount(1);
+
+  await choose(show);
+  await expect(totalsBox(page)).toBeVisible();
+  await expect(hide).toBeVisible();
+  await expect(
+    totalsBox(page).getByRole("button", { name: "Download CSV" }),
+  ).toBeVisible();
+});

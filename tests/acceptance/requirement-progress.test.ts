@@ -685,3 +685,42 @@ describe("Downloading one requirement's progress", () => {
     expect(r.error).toBe("not-found");
   });
 });
+
+describe("Hiding the totals beside the table", () => {
+  it("Confirm the choice is kept for the member who made it, defaulting to shown, and nothing else is accepted", async () => {
+    const w = await world();
+    const { savePreference } = await load(
+      "@root/server/actions/preferences.ts",
+    );
+    const { getPreference } = await load("@root/server/preferences.ts");
+    const maya = await w.member(null);
+    const noah = await w.member(null);
+    const read = (m: { id: string }) =>
+      getPreference(w.db, { memberId: m.id }, "requirement-totals");
+    expect(await read(maya)).toBe("shown");
+
+    const saved = await savePreference(
+      w.db,
+      { memberId: maya.id },
+      { name: "requirement-totals", value: "hidden" },
+    );
+    expect(saved.ok).toBe(true);
+    expect(await read(maya)).toBe("hidden");
+    expect(await read(noah)).toBe("shown");
+
+    const odd = await savePreference(
+      w.db,
+      { memberId: maya.id },
+      { name: "requirement-totals", value: "sideways" },
+    );
+    expect(odd.ok).toBeFalsy();
+    expect(await read(maya)).toBe("hidden");
+
+    await savePreference(
+      w.db,
+      { memberId: maya.id },
+      { name: "requirement-totals", value: "shown" },
+    );
+    expect(await read(maya)).toBe("shown");
+  });
+});
