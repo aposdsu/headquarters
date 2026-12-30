@@ -158,7 +158,7 @@ test("Confirm a connected member sees the Events you sign up for box with adding
   ).toBeChecked();
   await expect(page.getByLabel("Add them to")).toContainText("Personal");
   await expect(
-    page.getByText("Cancelling in HQ takes the event off again."),
+    page.getByText("Cancelling in the app takes the event off again."),
   ).toBeVisible();
   await shot(page, info, "events-you-sign-up-for");
 });

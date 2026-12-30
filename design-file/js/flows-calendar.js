@@ -125,7 +125,7 @@
         { label: 'The usual way', steps: [
           st('home', {}, 'Home', null, 'Clicks <b>Free time</b> in the Officer group', 'Free time', DK),
           st('free-time', { state: 'nobody' }, 'Nobody chosen yet', '“Choose who to see when they’re free.”', 'Picks account types, groups or positions in <b>Who</b>', null, o({ id: 'fn' }, DK)),
-          st('free-time', {}, 'The heat map', 'How many are free each half hour, 7 AM to 11 PM. HQ looks 8 weeks ahead.', null, null, DK)] },
+          st('free-time', {}, 'The heat map', 'How many are free each half hour, 7 AM to 11 PM. The app looks 8 weeks ahead.', null, null, DK)] },
         { label: 'Nobody chosen has connected', from: 'fn', act: 'Picks the Service committee', steps: [
           st('free-time', { state: 'nocal' }, 'No calendars connected', 'The map shows as soon as one of them connects. The coverage line goes.', null, null, DK)] },
         { label: 'Loading, or it fails', from: 'fn', act: 'Picks who', steps: [
