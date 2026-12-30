@@ -1076,7 +1076,12 @@ export function MembersGrid({
       // Some browsers count the wheel in lines or pages, not pixels.
       el.scrollTop += e.deltaY * [1, 16, el.clientHeight][e.deltaMode];
     };
-    let finger: { el: HTMLDivElement; x: number; y: number } | null = null;
+    let finger: {
+      el: HTMLDivElement;
+      x: number;
+      y: number;
+      down?: boolean;
+    } | null = null;
     const touch = (e: TouchEvent) => {
       const [at] = e.touches;
       const el = e.touches.length === 1 ? tallAt(at) : null;
@@ -1085,12 +1090,13 @@ export function MembersGrid({
     const drag = (e: TouchEvent) => {
       if (!finger) return;
       const [{ clientX: x, clientY: y }] = e.touches;
-      // A sideways swipe is the table's, and stays its until the finger lifts.
-      if (e.cancelable && Math.abs(y - finger.y) >= Math.abs(x - finger.x)) {
-        e.preventDefault();
-        finger.el.scrollTop += finger.y - y;
-        finger = { el: finger.el, x, y };
-      } else finger = null;
+      // Which way it goes is settled by the first move and holds until the
+      // finger lifts: a sideways swipe is the table's.
+      finger.down ??= Math.abs(y - finger.y) >= Math.abs(x - finger.x);
+      if (!finger.down || !e.cancelable) return;
+      e.preventDefault();
+      finger.el.scrollTop += finger.y - y;
+      finger.y = y;
     };
     window.addEventListener("wheel", wheel, { passive: false });
     window.addEventListener("touchstart", touch, { passive: true });
