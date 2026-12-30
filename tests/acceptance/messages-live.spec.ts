@@ -2076,7 +2076,7 @@ test("Confirm a chat left with nobody by deleting its group says until when its 
   await click(a.page.getByRole("button", { name: /^Delete group/ }).first());
   await click(
     lastDialog(a.page).getByRole("button", {
-      name: "Delete group",
+      name: "Delete",
       exact: true,
     }),
   );

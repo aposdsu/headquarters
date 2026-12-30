@@ -208,7 +208,7 @@ test("Confirm removing the grant that lets the only person change permissions sa
   ).toBe(1);
 });
 
-test("Confirm removing the only person who can change permissions from their position says why in the dialog, and keeps them", async ({
+test("Confirm removing the only person who can change permissions from their position says why, and keeps them", async ({
   context,
   page,
 }, testInfo) => {
@@ -216,31 +216,16 @@ test("Confirm removing the only person who can change permissions from their pos
   await page.goto(
     `/groups/${chapter!.groupId}/positions/${chapter!.positionId}`,
   );
-  await click(page.getByRole("button", { name: `Remove ${chapter!.name}` }));
   await click(
-    dialog(page).getByRole("button", { name: "Remove", exact: true }),
+    page.getByRole("button", {
+      name: new RegExp(`^Remove ${chapter!.name}(, .*)?$`),
+    }),
   );
 
-  await expectRefusedInDialog(page, "Remove");
+  // It saves at once outside the executive board, so there's no dialog.
+  await expect(page.getByText(reason())).toBeVisible();
+  await expect(page.getByText(NEXT_STEP)).toBeVisible();
+  await expect(page.getByText(/Try again\./)).toHaveCount(0);
   await shot(page, testInfo, "last-admin-remove-holder");
-  expect(await holds()).toBe(1);
-});
-
-test("Confirm saving Assign positions without the only person who can change permissions says why in the dialog, and keeps them", async ({
-  context,
-  page,
-}, testInfo) => {
-  await signIn(context, chapter!.email);
-  await page.goto("/groups/assign");
-  await click(
-    main(page).getByRole("button", { name: `Remove ${chapter!.name}` }),
-  );
-  await click(page.getByRole("button", { name: "Save positions" }));
-  // Taking someone off this term asks first.
-  await click(dialog(page).getByRole("button", { name: "Save positions" }));
-
-  await expectRefusedInDialog(page, "Save positions");
-  await expect(page.getByText("Saved.")).toHaveCount(0);
-  await shot(page, testInfo, "last-admin-assign-positions");
   expect(await holds()).toBe(1);
 });

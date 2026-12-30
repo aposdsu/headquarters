@@ -74,7 +74,7 @@ const SAMPLES: Sample[] = [
   {
     name: "Groups and positions",
     path: async () => "/groups",
-    content: (page) => page.getByRole("link", { name: /Executive Board/ }),
+    content: (page) => page.getByRole("button", { name: /^Executive Board/ }),
   },
   profileSample(),
   {

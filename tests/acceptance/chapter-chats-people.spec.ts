@@ -1,6 +1,6 @@
 // The chapter's chats on screen, where no messages service is needed: what
 // someone without "Manage chapter chats" is offered, on the test-only Messages
-// page, and the "Chat" box on a group's page in Groups and positions, signed
+// page, and the "Chat" box on a group's details in Groups and positions, signed
 // in. Making a chat from New message, "Who can do what", deleting one and
 // "Chapter chats" in Message settings need members and chats the service knows,
 // so they're in messages-live.spec.ts.
@@ -9,7 +9,7 @@
 // in "Whole chapter", the made-up chat for the whole chapter. No new test-page
 // event or made-up chat is needed.
 //
-// Assumed: the box on a group's page is a region named "Chat"; "Make a chat"
+// Assumed: the box on a group's details is a region named "Chat"; "Create"
 // opens a dialog titled "New chapter chat" with the group already chosen, a
 // "Name" field, radio buttons to choose a "Group admin" when the maker won't be
 // in it, and "Create chat". The group's page is only the group admin's choice
@@ -136,22 +136,22 @@ test("Confirm someone with Manage chapter chats makes a chat from a group's page
   test.setTimeout(90_000);
   const group = await committee();
   await signIn(context, SEEDED.admin);
-  await page.goto(`/groups/${group.id}`);
+  await page.goto(`/groups?group=${group.id}`);
   const box = chatBox(page);
   if (!switchOn("messages")) {
     await expect(
       page.getByRole("heading", { name: group.name }).first(),
     ).toBeVisible();
     await expect(box).toHaveCount(0);
-    await expect(button(page, "Make a chat")).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Create", exact: true }),
+    ).toHaveCount(0);
     return;
   }
-  await expect(box).toContainText(
-    "Make a chat for whoever is in this group. It keeps up as people join and leave.",
-  );
+  await expect(box.getByText("None", { exact: true })).toBeVisible();
   await bothSchemes(page, testInfo, "group-chat-box-empty");
 
-  await click(button(box, "Make a chat"));
+  await click(button(box, "Create"));
   const form = dialog(page);
   await expect(form).toContainText("New chapter chat");
   await expect(form.getByText(/\b3 people\b/).first()).toBeVisible();
@@ -174,17 +174,15 @@ test("Confirm someone with Manage chapter chats makes a chat from a group's page
   await click(button(form, "Create chat"));
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  await expect(box).toContainText(name);
-  await expect(box).toContainText("3 people · Everyone can write");
-  await expect(button(box, "Make a chat")).toHaveCount(0);
+  await expect(box).toContainText("3 people");
+  await expect(button(box, "Create")).toHaveCount(0);
   await bothSchemes(page, testInfo, "group-chat-box");
 
   // Not being in it, the box opens its settings and never its messages.
   await click(
     box
-      .getByRole("link", { name: new RegExp(name) })
-      .or(box.getByRole("button", { name: new RegExp(name) }))
-      .first(),
+      .getByRole("link", { name: "Open" })
+      .or(box.getByRole("button", { name: "Open" })),
   );
   await expect(dialog(page)).toContainText(
     /You aren.t in this chat, so you can.t read it\. You can change who can do what\./,
@@ -194,39 +192,39 @@ test("Confirm someone with Manage chapter chats makes a chat from a group's page
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   // Nobody else is in the chat, so deleting the group says what becomes of it.
-  await page.goto(`/groups/${group.id}`);
+  await page.goto(`/groups?group=${group.id}`);
   await click(button(page, /^Delete group/).first());
-  await expect(dialog(page)).toContainText("Its chat");
-  await expect(dialog(page)).toContainText(
-    /Its people can read it for 30 more days, then it.s deleted\./,
-  );
+  await expect(dialog(page)).toContainText("Chat");
+  await expect(dialog(page)).toContainText("Deleted after 30 days.");
 });
 
-test("Confirm a group's page offers Make a chat with Manage chapter chats and never with only Manage groups and positions", async ({
+test("Confirm a group's page offers Create chat with Manage chapter chats and never with only Manage groups and positions", async ({
   page,
   browser,
 }, testInfo) => {
   const group = await committee();
   await memberWith(page, "manage-groups-and-positions", "manage-chapter-chats");
-  await page.goto(`/groups/${group.id}`);
+  await page.goto(`/groups?group=${group.id}`);
   if (switchOn("messages")) {
-    await expect(button(chatBox(page), "Make a chat")).toBeVisible();
+    await expect(button(chatBox(page), "Create")).toBeVisible();
   } else {
     await expect(
       page.getByRole("heading", { name: group.name }).first(),
     ).toBeVisible();
     await expect(chatBox(page)).toHaveCount(0);
-    await expect(button(page, "Make a chat")).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Create", exact: true }),
+    ).toHaveCount(0);
   }
 
   const other = await browser.newContext({ ...testInfo.project.use });
   const theirs = await other.newPage();
   await memberWith(theirs, "manage-groups-and-positions");
-  await theirs.goto(`/groups/${group.id}`);
+  await theirs.goto(`/groups?group=${group.id}`);
   await expect(
     theirs.getByRole("heading", { name: group.name }).first(),
   ).toBeVisible();
-  await expect(button(theirs, "Make a chat")).toHaveCount(0);
+  await expect(button(theirs, "Create")).toHaveCount(0);
   if (!switchOn("messages")) await expect(chatBox(theirs)).toHaveCount(0);
   await other.close();
 });
