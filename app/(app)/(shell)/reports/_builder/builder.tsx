@@ -24,6 +24,7 @@ import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { DownloadCsvButton } from "@/components/download-csv-button";
 import { KeptState } from "@/components/signed-out/kept-state";
+import { ByWidth } from "@/components/ui/by-width";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { fieldClass } from "@/components/ui/field";
@@ -424,8 +425,8 @@ function OpenBuilder({
     on.filter((r) => r.condition === "is").map((r) => r.column),
   );
   const [first, ...rest] = chosen;
-  const tableColumns =
-    wide || !first
+  const columnsFor = (table: boolean) =>
+    table || !first
       ? chosen
       : [
           first,
@@ -613,14 +614,18 @@ function OpenBuilder({
               <ReportChart rows={rows} choice={choice} />
             </>
           ) : rows.length > 0 && chosen.length > 0 ? (
-            <ReportTable
-              caption={from ?? `${SUBJECT_LABELS[subject]} report`}
-              columns={tableColumns}
-              rows={rows}
-              sort={sort}
-              onSort={setSort}
-              wide={wide}
-            />
+            <ByWidth desktop={wide} at="md">
+              {(table) => (
+                <ReportTable
+                  caption={from ?? `${SUBJECT_LABELS[subject]} report`}
+                  columns={columnsFor(table)}
+                  rows={rows}
+                  sort={sort}
+                  onSort={setSort}
+                  wide={table}
+                />
+              )}
+            </ByWidth>
           ) : on.length > 0 ? (
             <div className="flex flex-wrap items-center gap-2 px-4 py-3 text-fg-muted">
               Nothing matches these filters.

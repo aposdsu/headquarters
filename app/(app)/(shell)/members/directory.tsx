@@ -48,7 +48,8 @@ import { VIEW_COOKIE, type MembersView } from "./view-cookie";
 // Phones and tablets show rows (or cards) that open the profile; desktop
 // shows a table (or cards) where picking a member shows their basics in a
 // column beside it. The tab, search and view live in the address, so a
-// filtered list can be shared and survives a reload.
+// filtered list can be shared and survives a reload. The lists' photos are
+// lazy, so the layout the styles hide never asks for them.
 
 const OFFICERS = "officers";
 
@@ -518,6 +519,7 @@ function RowList({
               initials={m.initials}
               size={40}
               photoUrl={m.photoUrl}
+              lazyPhoto
             />
             <span className="min-w-0 flex-1">
               <span className={cn("block truncate", TYPE.itemTitle)}>
@@ -686,6 +688,7 @@ function TableRows({
                       initials={m.initials}
                       size={24}
                       photoUrl={m.photoUrl}
+                      lazyPhoto
                     />
                     <span className="font-semibold whitespace-nowrap">
                       {m.name}
@@ -776,6 +779,7 @@ function CardGrid({
               initials={m.initials}
               size={96}
               photoUrl={m.photoUrl}
+              lazyPhoto
             />
             <span className="mt-3 font-semibold break-words">{m.name}</span>
             {withStatus && m.status && (

@@ -36,9 +36,10 @@ const inner =
 // which makes the box around the row two lines tall. Only then does the row
 // keep the tabs that fit on its first line, leaving room for "More". The 1px
 // under it keeps the current tab's line, and the padding is "More" and the gap
-// each side of it.
+// each side of it. The box lies over the page below, so only the row takes
+// clicks.
 const EARLY_ROW =
-  "md:-mb-px md:box-content md:h-12 md:pb-px md:[@container(min-height:4rem)]:flex-wrap md:[@container(min-height:4rem)]:gap-y-2 md:[@container(min-height:4rem)]:overflow-hidden md:[@container(min-height:4rem)]:pr-[5.6875rem]";
+  "md:pointer-events-auto md:-mb-px md:box-content md:h-12 md:pb-px md:[@container(min-height:4rem)]:flex-wrap md:[@container(min-height:4rem)]:gap-y-2 md:[@container(min-height:4rem)]:overflow-hidden md:[@container(min-height:4rem)]:pr-[5.6875rem]";
 
 // The tabs wrapped out of sight are also hidden from screen readers: a tab is
 // seen only while it's in the row's box. A browser that can't say that leaves
@@ -153,7 +154,7 @@ export function UnderlineTabs<V extends string>({
           className={
             hydrated
               ? "contents"
-              : "min-w-0 md:[container-type:size] md:col-start-1 md:row-start-1"
+              : "min-w-0 md:[container-type:size] md:pointer-events-none md:col-start-1 md:row-start-1"
           }
         >
           <div

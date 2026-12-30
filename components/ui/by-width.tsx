@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useHydrated } from "@/lib/use-media";
 
 const CLASSES = {
@@ -11,7 +11,8 @@ const CLASSES = {
 /**
  * Draws the layout for the screen's width, from the first drawing on. The width
  * isn't known until the page's scripts run, so until then both layouts are drawn
- * and the styles show the one that fits; after that only the one is.
+ * and the styles show the one that fits; after that only that one is, and it
+ * stays as the width changes, keeping what it holds.
  */
 export function ByWidth({
   desktop,
@@ -25,16 +26,21 @@ export function ByWidth({
   children: (desktop: boolean) => ReactNode;
 }) {
   const hydrated = useHydrated();
-  return [false, true]
-    .filter((layout) => !hydrated || layout === desktop)
-    .map((layout) => (
+  // The copy on screen when the scripts first run is the one kept: its key
+  // never changes after, so what the member sees is never drawn anew.
+  const [kept, setKept] = useState<boolean>();
+  if (hydrated && kept === undefined) setKept(desktop);
+  return (hydrated ? [kept ?? desktop] : [false, true]).map((copy) => {
+    const layout = hydrated ? desktop : copy;
+    return (
       <div
-        key={String(layout)}
+        key={String(copy)}
         className={
           hydrated ? "contents" : CLASSES[at][layout ? "wide" : "narrow"]
         }
       >
         {children(layout)}
       </div>
-    ));
+    );
+  });
 }

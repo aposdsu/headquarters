@@ -370,12 +370,14 @@ export function FamilyTreeScreen({
   );
 
   function list() {
+    // Phones hide a long path's middle: by the styles until the width is known.
+    const shorten = hydrated ? !tablet : "phones";
     const member = askedMember ?? (askedFamily === null ? focus : null);
     if (!member) {
       const steps = [{ label: scopeName, to: { family: scope } }];
       return (
         <div className="flex max-w-[960px] flex-col gap-3">
-          {!linesOnly && <Path steps={steps} go={go} shorten={!tablet} />}
+          {!linesOnly && <Path steps={steps} go={go} shorten={shorten} />}
           {scope === "all" ? (
             <Families index={index} go={go} />
           ) : (
@@ -402,14 +404,19 @@ export function FamilyTreeScreen({
     return (
       <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_var(--side-column)] lg:gap-x-6 tablet-side:grid tablet-side:grid-cols-[minmax(0,1fr)_256px] tablet-side:gap-x-6">
         <div className="flex min-w-0 flex-col gap-3">
-          <Path steps={steps} go={go} shorten={!tablet} />
-          <MemberRows
-            index={index}
-            id={member}
-            viewerId={viewerId}
-            depth={desktop ? 2 : 1}
-            go={go}
-          />
+          <Path steps={steps} go={go} shorten={shorten} />
+          {/* Desktop shows the littles' littles too. */}
+          <ByWidth desktop={desktop}>
+            {(wide) => (
+              <MemberRows
+                index={index}
+                id={member}
+                viewerId={viewerId}
+                depth={wide ? 2 : 1}
+                go={go}
+              />
+            )}
+          </ByWidth>
         </div>
         <div className="flex flex-col gap-3">
           {person(member, false)}

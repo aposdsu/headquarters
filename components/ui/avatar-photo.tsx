@@ -7,9 +7,11 @@ import { useState } from "react";
 export function AvatarPhoto({
   url,
   onFailed,
+  lazy,
 }: {
   url: string;
   onFailed?: () => void;
+  lazy?: boolean;
 }) {
   const [failed, setFailed] = useState<string | null>(null);
   if (failed === url) return null;
@@ -18,6 +20,7 @@ export function AvatarPhoto({
     <img
       src={url}
       alt=""
+      loading={lazy ? "lazy" : undefined}
       onError={() => {
         setFailed(url);
         onFailed?.();

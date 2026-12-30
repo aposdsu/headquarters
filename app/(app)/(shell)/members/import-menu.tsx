@@ -81,7 +81,12 @@ export function ImportMenu({
       return (
         <Link
           href={choices[0]!.href}
-          className={cn(buttonClass("default"), trigger)}
+          // Without JavaScript "…" does nothing, so phones keep the link.
+          className={cn(
+            buttonClass("default"),
+            trigger,
+            pnmsSee && "max-md:noscript:inline-flex",
+          )}
         >
           {inside}
         </Link>
@@ -131,7 +136,10 @@ export function ImportMenu({
           size="icon"
           aria-label="More for Membership"
           onClick={() => setOpen(true)}
-          className="max-md:order-last md:hidden"
+          className={cn(
+            "max-md:order-last md:hidden",
+            choices.length === 1 && "noscript:hidden",
+          )}
         >
           <Ellipsis aria-hidden />
         </Button>
