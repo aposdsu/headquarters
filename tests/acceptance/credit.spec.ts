@@ -1,6 +1,8 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
+import { addCredit } from "../../server/actions/credit.ts";
+import { choose } from "./requirement-targets-helpers";
 import { closeEvent, saveDecisions } from "../../server/actions/closing.ts";
 import { getDb } from "../../server/db/index.ts";
 import {
@@ -12,6 +14,7 @@ import {
   requirementTerms,
   rolePermissions,
   roles,
+  terms,
 } from "../../server/db/schema.ts";
 import { makeAccountType, makeMember, tag, THIS_TERM } from "./roster-helpers";
 import { endedEvent } from "./closing-helpers";
@@ -23,7 +26,8 @@ import {
 } from "./discard-helpers";
 
 // Credit added by hand, screens: a requirement's page (/requirements/{id}) with
-// its Credit tab, the "Add credit" dialog and "Delete credit…". The server
+// its Credit tab, one member's page for it (/requirements/{id}/members/{member}),
+// the "Add credit" dialog and "Delete credit…". The server
 // rules (who may, the cap, the audit log) are in credit.test.ts. With the
 // switch off the requirement pages answer not found (requirements.switches-off.spec.ts).
 //
@@ -40,7 +44,9 @@ import {
 
 needsDatabase();
 
-async function officerFor() {
+async function officerFor(
+  permissions = ["add-credit-by-hand", "set-requirements"],
+) {
   const officer = await makeMember({
     lastName: `Officer${tag()}`,
     signIn: true,
@@ -50,12 +56,11 @@ async function officerFor() {
     .insert(roles)
     .values({ name: `Credit ${tag()}` })
     .returning({ id: roles.id });
-  await db.insert(rolePermissions).values(
-    ["add-credit-by-hand", "set-requirements"].map((permission) => ({
-      roleId: role!.id,
-      permission,
-    })),
-  );
+  await db
+    .insert(rolePermissions)
+    .values(
+      permissions.map((permission) => ({ roleId: role!.id, permission })),
+    );
   await db
     .insert(grants)
     .values({ roleId: role!.id, termId: THIS_TERM, memberId: officer.id });
@@ -437,4 +442,293 @@ test("Confirm credit from an event the officer can't see reads From an event you
     main.getByRole("link", { name: /From an event|Private dinner/ }),
   ).toHaveCount(0);
   await shot(page, testInfo, "credit-from-unseen-event");
+});
+
+// One member's page for a requirement.
+
+const memberPage = (requirementId: string, memberId: string) =>
+  `/requirements/${requirementId}/members/${memberId}`;
+
+/** The box under the progress that lists the member's credits. */
+const creditBox = (page: Page) =>
+  page
+    .getByRole("main")
+    .locator("section")
+    .filter({
+      has: page.getByRole("heading", { name: "Credit", exact: true }),
+    });
+
+const addButton = (page: Page) =>
+  page.getByRole("button", { name: "Add credit" }).filter({ visible: true });
+
+const deleteButtons = (page: Page) =>
+  page.getByRole("button", { name: /^Delete credit/ });
+
+/** What the Part field shows as chosen. */
+const chosenPart = (dialog: Locator) =>
+  dialog
+    .getByLabel("Part")
+    .evaluate((el) =>
+      el instanceof HTMLSelectElement
+        ? (el.selectedOptions[0]?.text ?? "")
+        : (el.textContent ?? ""),
+    );
+
+/** The credit a member has on a requirement, with the name of each one's part. */
+async function savedCredit(requirementId: string, memberId: string) {
+  const { rows } = await getDb().$client.query(
+    `select c.amount, c.note, p.name as part from credits c
+       left join requirement_parts p on p.id = c.part_id
+      where c.requirement_id = $1 and c.member_id = $2
+      order by c.note`,
+    [requirementId, memberId],
+  );
+  return rows as { amount: number; note: string; part: string | null }[];
+}
+
+test("Confirm a member's page for a requirement lists their event credit first and then hand credit newest first, and adds credit to that member on a part that has to be chosen", async ({
+  context,
+  page,
+}, testInfo) => {
+  const officer = await officerFor();
+  const student = await makeMember({ lastName: `Student${tag()}` });
+  const other = await makeMember({ lastName: `Other${tag()}` });
+  const service = await makeRequirement({
+    parts: ["On campus", "Off campus"],
+  });
+  const db = getDb();
+  const title = `Beach cleanup ${tag()}`;
+  const [event] = await db
+    .insert(events)
+    .values({
+      title,
+      startsAt: new Date("2026-09-13T17:00:00Z"),
+      endsAt: new Date("2026-09-13T19:00:00Z"),
+    })
+    .returning({ id: events.id });
+  const byHand = (note: string, day: string, memberId = student.id) => ({
+    requirementId: service.id,
+    termId: THIS_TERM,
+    memberId,
+    amount: 60,
+    addedByMemberId: officer.id,
+    note,
+    createdAt: new Date(`${day}T20:00:00Z`),
+  });
+  // The event credit is the oldest, so plain newest first would put it last.
+  await db
+    .insert(credits)
+    .values([
+      byHand("Older hand entry", "2026-09-15"),
+      byHand("Newer hand entry", "2026-09-20"),
+      byHand("Somebody else's hours", "2026-09-21", other.id),
+    ]);
+  await db.insert(credits).values({
+    requirementId: service.id,
+    termId: THIS_TERM,
+    memberId: student.id,
+    amount: 120,
+    source: "event",
+    eventId: event!.id,
+    createdAt: new Date("2026-09-13T20:00:00Z"),
+  });
+  await signIn(context, officer.email);
+  await page.goto(memberPage(service.id, student.id));
+
+  const box = creditBox(page);
+  await expect(box).toContainText(/Credit\s*3/, { useInnerText: true });
+  await expect(box).toContainText(
+    new RegExp(`${title}[\\s\\S]*Newer hand entry[\\s\\S]*Older hand entry`),
+    { useInnerText: true },
+  );
+  await expect(
+    box.getByRole("link", { name: title }).filter({ visible: true }),
+  ).toHaveAttribute("href", `/events/${event!.id}`);
+  await expect(box).toContainText(new RegExp(`Added by .*${officer.lastName}`));
+  await expect(box).not.toContainText("Somebody else's hours");
+  // Only the two added by hand can be deleted.
+  await expect(deleteButtons(page)).toHaveCount(2);
+  await shot(page, testInfo, "member-credit");
+
+  await click(addButton(page));
+  const dialog = page.getByRole("dialog", { name: "Add credit" });
+  await expect(dialog).toContainText(student.lastName);
+  await expect(
+    dialog.getByRole("combobox", { name: /Search members|^Member$/ }),
+  ).toHaveCount(0);
+  await expect.poll(() => chosenPart(dialog)).toContain("Choose a part");
+  await dialog.getByLabel("Amount").fill("2h");
+  await dialog.getByLabel("Note").fill("Tutoring");
+  await click(dialog.getByRole("button", { name: "Add credit" }));
+  await expect(
+    dialog.getByText("Choose a part.", { exact: true }),
+  ).toBeVisible();
+  expect(await savedCredit(service.id, student.id)).toHaveLength(3);
+
+  await choose(page, "Part", "Off campus");
+  await click(dialog.getByRole("button", { name: "Add credit" }));
+  await expect(
+    page.getByText(new RegExp(`^Added 2h for .*${student.lastName}\\.$`)),
+  ).toBeVisible();
+  await expectNoDialog(page);
+  await expect(box).toContainText("Tutoring");
+  expect(await savedCredit(service.id, student.id)).toContainEqual({
+    amount: 120,
+    note: "Tutoring",
+    part: "Off campus",
+  });
+});
+
+test("Confirm on a requirement's page the part starts on 'Choose a part' every time, and each credit is saved on the part chosen", async ({
+  context,
+  page,
+}) => {
+  const officer = await officerFor();
+  const student = await makeMember({ lastName: `Student${tag()}` });
+  const service = await makeRequirement({
+    parts: ["On campus", "Off campus"],
+  });
+  await signIn(context, officer.email);
+  await openCreditTab(page, service.id);
+
+  for (const [note, part] of [
+    ["First entry", "On campus"],
+    ["Second entry", "Off campus"],
+  ] as const) {
+    const dialog = await startAdding(page, student.lastName);
+    await click(
+      dialog.getByRole("option", { name: new RegExp(student.lastName) }),
+    );
+    await expect.poll(() => chosenPart(dialog)).toContain("Choose a part");
+    await dialog.getByLabel("Amount").fill("1");
+    await dialog.getByLabel("Note").fill(note);
+    await click(dialog.getByRole("button", { name: "Add credit" }));
+    await expect(
+      dialog.getByText("Choose a part.", { exact: true }),
+    ).toBeVisible();
+    await choose(page, "Part", part);
+    await click(dialog.getByRole("button", { name: "Add credit" }));
+    await expectNoDialog(page);
+  }
+  await expect
+    .poll(() => savedCredit(service.id, student.id))
+    .toEqual([
+      { amount: 60, note: "First entry", part: "On campus" },
+      { amount: 60, note: "Second entry", part: "Off campus" },
+    ]);
+});
+
+test("Confirm a member's page says how much hand credit the cap counts while it holds some back, and deleting a credit there lifts that", async ({
+  context,
+  page,
+}, testInfo) => {
+  const officer = await officerFor();
+  const student = await makeMember({
+    firstName: "Jordan",
+    lastName: `Lee${tag()}`,
+  });
+  const service = await makeRequirement({ outsideCap: 300 });
+  await giveCredit(service.id, student.id, officer.id, 240, "Earlier hours");
+  const id = await giveCredit(
+    service.id,
+    student.id,
+    officer.id,
+    120,
+    "Later hours",
+  );
+  await signIn(context, officer.email);
+  await page.goto(memberPage(service.id, student.id));
+
+  const capped = page
+    .getByRole("main")
+    .getByText("Up to 5h of hand credit counts. Jordan has 5h of it.");
+  await expect(capped).toBeVisible();
+  await shot(page, testInfo, "member-credit-capped");
+
+  // The later one is listed first, and only 1h of its 2h counts.
+  await click(deleteButtons(page).first());
+  const dialog = page.getByRole("dialog", { name: "Delete this credit?" });
+  await expect(dialog).toContainText("progress drops by 1h");
+  await click(dialog.getByRole("button", { name: "Delete credit" }));
+  await expect(page.getByText("Deleted.")).toBeVisible();
+  await expect(creditBox(page)).not.toContainText("Later hours");
+  await expect(creditBox(page)).toContainText("Earlier hours");
+  await expect(capped).toHaveCount(0);
+  const { rows } = await getDb().$client.query(
+    "select id from credits where id = $1",
+    [id],
+  );
+  expect(rows).toHaveLength(0);
+});
+
+test("Confirm a member's page offers no Add credit without 'Add credit by hand', with hand entry off, in a past term or on the officer's own page", async ({
+  browser,
+  context,
+  page,
+}, testInfo) => {
+  const officer = await officerFor();
+  const student = await makeMember({ lastName: `Student${tag()}` });
+  const service = await makeRequirement();
+  const blocked = await makeRequirement({ handCreditBlocked: true });
+  const empty = (name: string) => `No credit for ${name} yet this term.`;
+  await signIn(context, officer.email);
+
+  // With nothing against it, it's offered.
+  await page.goto(memberPage(service.id, student.id));
+  await expect(creditBox(page)).toContainText(empty(service.name));
+  await expect(addButton(page)).toBeVisible();
+  await shot(page, testInfo, "member-no-credit");
+
+  await page.goto(memberPage(blocked.id, student.id));
+  await expect(creditBox(page)).toContainText(empty(blocked.name));
+  await expect(addButton(page)).toHaveCount(0);
+
+  const db = getDb();
+  const past = (await db.select().from(terms)).find(
+    (t) => t.name === "Spring 2026",
+  )!;
+  await db
+    .insert(requirementTerms)
+    .values({ requirementId: service.id, termId: past.id });
+  await db.insert(credits).values({
+    requirementId: service.id,
+    termId: past.id,
+    memberId: student.id,
+    amount: 60,
+    addedByMemberId: officer.id,
+    note: "Last spring",
+  });
+  await page.goto(`${memberPage(service.id, student.id)}?term=${past.id}`);
+  await expect(creditBox(page)).toContainText("Last spring");
+  await expect(addButton(page)).toHaveCount(0);
+  await expect(deleteButtons(page)).toHaveCount(0);
+
+  const colleague = await officerFor();
+  await giveCredit(service.id, officer.id, colleague.id, 60, "My own hours");
+  await page.goto(memberPage(service.id, officer.id));
+  await expect(creditBox(page)).toContainText("My own hours");
+  await expect(addButton(page)).toHaveCount(0);
+  await expect(deleteButtons(page)).toHaveCount(0);
+
+  const setter = await officerFor(["set-requirements"]);
+  await giveCredit(service.id, student.id, officer.id, 60, "Food drive");
+  const theirs = await browser.newContext();
+  await signIn(theirs, setter.email);
+  const read = await theirs.newPage();
+  await read.goto(memberPage(service.id, student.id));
+  await expect(creditBox(read)).toContainText("Food drive");
+  await expect(addButton(read)).toHaveCount(0);
+  await expect(deleteButtons(read)).toHaveCount(0);
+  await theirs.close();
+  const refused = await addCredit(
+    db,
+    { memberId: setter.id },
+    {
+      requirementId: service.id,
+      memberId: student.id,
+      amount: "1",
+      note: "Not allowed",
+    },
+  );
+  expect(refused).toMatchObject({ ok: false, error: "forbidden" });
 });

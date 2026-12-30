@@ -36,7 +36,12 @@ import {
   standingOf,
 } from "@/server/carpools";
 import { getChapterSettings } from "@/server/chapter-settings";
-import { canCloseEvent, closeState, membersCredited } from "@/server/closing";
+import {
+  canCloseEvent,
+  closedOutcome,
+  closeState,
+  membersCredited,
+} from "@/server/closing";
 import {
   anyWayOn,
   canRunCheckIn,
@@ -310,14 +315,28 @@ export default async function EventPage({
       : "Sign-ups are locked."
   }${tell}`;
   const closedBy = event.closedById ? names.get(event.closedById) : null;
+  // After closing, someone who was on the list reads what it decided for
+  // them, in place of who closed it.
+  const outcome =
+    closing === "closed"
+      ? await closedOutcome(
+          db,
+          access,
+          event,
+          organiser?.inChapter && event.organiserId !== access.memberId
+            ? organiser.name
+            : null,
+        )
+      : null;
   const state: SignUpState = event.closedAt
     ? {
         window: "closed",
         waiting: closing === "waiting",
+        outcome,
         under:
-          closing === "closed"
+          closing === "closed" && !outcome && closer
             ? `Closed ${time(event.closedAt, "EEE, MMM d")}${closedBy ? ` by ${closedBy.name}` : ""}`
-            : signedUp && !closer
+            : closing === "waiting" && signedUp && !closer
               ? "Hours and credit count once the close is approved."
               : null,
       }
