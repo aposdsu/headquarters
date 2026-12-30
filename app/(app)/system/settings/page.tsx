@@ -1,5 +1,6 @@
 import { SettingsList } from "../../(shell)/settings/frame";
 import NameAndLogoPage from "./name-and-logo/page";
+import { OnlyOnThisPage } from "./only-on-this-page";
 import { systemSettingsGroups } from "./layout";
 import { requireSystemPage } from "@/server/system-page-access";
 
@@ -12,7 +13,9 @@ export default async function SettingsPage() {
     <>
       <SettingsList groups={await systemSettingsGroups()} />
       <div className="hidden settings-menu:block">
-        <NameAndLogoPage />
+        <OnlyOnThisPage path="/system/settings">
+          <NameAndLogoPage />
+        </OnlyOnThisPage>
       </div>
     </>
   );
