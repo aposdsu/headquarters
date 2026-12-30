@@ -20,6 +20,11 @@ export async function openWithoutScripts(
   const held = new Promise<void>((resolve) => (release = resolve));
   const tab = await context.newPage();
   if (width) await tab.setViewportSize({ width, height: 844 });
+  // Once any tab has run its scripts, the app's service worker answers for them
+  // from its own cache, where `route` can't hold them.
+  const browser = await context.newCDPSession(tab);
+  await browser.send("Network.enable");
+  await browser.send("Network.setBypassServiceWorker", { bypass: true });
   await tab.route(SCRIPTS, async (route) => {
     await held;
     await route.continue();
