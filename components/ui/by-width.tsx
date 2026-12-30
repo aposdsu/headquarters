@@ -7,8 +7,8 @@ const CLASSES = {
   md: { wide: "hidden md:contents", narrow: "contents md:hidden" },
   lg: { wide: "hidden lg:contents", narrow: "contents lg:hidden" },
 };
-// Without scripts the rest of a cut layout never comes, so the wide one, which
-// holds everything, shows on every screen.
+// Without scripts the rest of a cut layout never comes, so every screen shows
+// the wide one, as the server drew it.
 const CUT = {
   md: {
     wide: "hidden md:contents noscript:contents",
