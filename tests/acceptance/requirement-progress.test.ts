@@ -89,7 +89,10 @@ async function world(over: { switchState?: string } = {}) {
   const db = t.db;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const insert = async (table: unknown, values: any) =>
-    (await db.insert(table).values(values).returning())[0] as { id: string; lastName: string };
+    (await db.insert(table).values(values).returning())[0] as {
+      id: string;
+      lastName: string;
+    };
 
   const term = await insert(s.terms, {
     name: "Fall 2027",
