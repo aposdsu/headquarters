@@ -228,22 +228,23 @@ export function GroupList({
                           type="button"
                           data-row={p.id}
                           aria-current={current(p.id)}
-                          aria-label={
-                            data.term
-                              ? `${p.name}, ${who || "Not assigned"}`
-                              : p.name
-                          }
                           onClick={() => choose("position", p.id)}
                           className={cn(
                             "flex min-h-12 w-full flex-col justify-center py-1.5 pr-4 pl-10 text-left wrap-anywhere focus-inside hover:bg-control-hover md:min-h-11 md:flex-row md:items-center md:justify-start md:gap-4 lg:min-h-10",
                             on(p.id),
                           )}
                         >
-                          <span className="min-w-0 md:flex-1">{p.name}</span>
+                          <span className="min-w-0 md:flex-1">
+                            {p.name}
+                            {/* Read as "Name, Holder", taking no room. */}
+                            {data.term && <span className="text-[0px]">,</span>}
+                          </span>{" "}
                           <span
                             className={cn(
                               "min-w-0 md:flex-1",
-                              none
+                              // The chosen row's tint takes the color's
+                              // contrast away.
+                              none && chosen?.id !== p.id
                                 ? "text-attention-fg"
                                 : "max-md:text-fg-muted",
                             )}
