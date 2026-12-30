@@ -51,15 +51,16 @@ async function nextVersion(db: Database): Promise<number> {
 
 /**
  * Moves the numbers past one the service holds, as they are after HQ's
- * database went back to an earlier day. Answers whether they were lower.
+ * database went back to an earlier day. They may already be past it, because
+ * one sequence counts for every member and the settings; the caller sends
+ * again either way, since its own state was ignored.
  */
-async function passVersion(db: Database, held: number): Promise<boolean> {
+async function passVersion(db: Database, held: number): Promise<void> {
   const seq = messagesMemberVersion.seqName!;
-  const { rows } = (await db.execute(
+  await db.execute(
     sql`select setval(${seq}::regclass, ${held}::bigint) as set
       where ${held}::bigint > coalesce(pg_sequence_last_value(${seq}::regclass), 0)`,
-  )) as unknown as { rows: unknown[] };
-  return rows.length > 0;
+  );
 }
 
 /** A newer state of HQ's own can put the service ahead, but not again and again. */
@@ -143,7 +144,8 @@ export async function sendMember(
           ),
         );
     }
-    if (held <= version || !(await passVersion(db, held))) break;
+    if (held <= version) break;
+    await passVersion(db, held);
   }
   return body;
 }
@@ -226,7 +228,8 @@ export async function sendSettings(
         spaceBytes: Math.round(spaceGb * GB),
       },
     });
-    if (held <= version || !(await passVersion(db, held))) return;
+    if (held <= version) return;
+    await passVersion(db, held);
   }
 }
 

@@ -3,7 +3,7 @@
 // numbers past them, and the state it sent arrives. The service is the
 // stand-in, in place of `fetch`, and the database is PGlite.
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   callNamed,
@@ -106,6 +106,23 @@ describe("HQ's numbers after its database went back", () => {
 
     expect(w.service.held.member(w.me)).toMatchObject({ name: "Maya Stone" });
     expect(w.service.held.member(w.me)!.version).toBeGreaterThan(AHEAD);
+  });
+
+  it("Confirm a member's state arrives when another send has moved the numbers past the service's meanwhile", async () => {
+    const w = await world();
+    const old = (await loadMemberState(w.db, w.me, AHEAD))!;
+    await w.hold("member", w.me, { ...old, name: "Left over" });
+    w.asked.mockImplementationOnce(async (url, init) => {
+      await w.db.execute(
+        sql`select setval('messages_member_version', ${AHEAD + 10}::bigint)`,
+      );
+      return w.service.fetch(url as string, init as RequestInit);
+    });
+
+    await sendMember(w.db, w.me);
+
+    expect(w.service.held.member(w.me)).toMatchObject({ name: "Maya Stone" });
+    expect(w.service.held.member(w.me)!.version).toBeGreaterThan(AHEAD + 10);
   });
 
   it("Confirm the settings arrive when the service holds a higher number", async () => {
