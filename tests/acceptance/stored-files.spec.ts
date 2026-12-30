@@ -337,14 +337,16 @@ test("Confirm a search with no results says No files match these filters, and Cl
   }
 });
 
-test("Confirm Rows per page offers 25, 50 and 100 and no All, and 25 shows 25 of 30 files while 50 and 100 show all 30", async ({
+test("Confirm Rows per page offers 50, 100, 250 and 500 and no All, 50 shows 50 of 60 files, 100 shows all 60, and the choice is kept", async ({
   page,
 }) => {
   test.skip(isPhone(page), "Phones show more instead of paging.");
+  test.setTimeout(180_000);
   const t = tag();
+  const total = 60;
   const eventId = await seedEvent(`Paging ${t}`);
   try {
-    for (let i = 0; i < 30; i++)
+    for (let i = 0; i < total; i++)
       await seedEventFile(
         t,
         eventId,
@@ -358,13 +360,16 @@ test("Confirm Rows per page offers 25, 50 and 100 and no All, and 25 shows 25 of
       const offered = (await field.locator("option").allInnerTexts()).map((o) =>
         o.trim(),
       );
-      expect(offered).toEqual(["25", "50", "100"]);
-      await pick(page, "Rows per page", "25");
-      await expect(entries(page, t)).toHaveCount(25);
+      expect(offered).toEqual(["50", "100", "250", "500"]);
       await pick(page, "Rows per page", "50");
-      await expect(entries(page, t)).toHaveCount(30);
+      await expect(entries(page, t)).toHaveCount(50);
       await pick(page, "Rows per page", "100");
-      await expect(entries(page, t)).toHaveCount(30);
+      await expect(entries(page, t)).toHaveCount(total);
+      await expect(async () => {
+        await openFiles(page, t);
+        await expect(field).toHaveValue("100", { timeout: 3_000 });
+        await expect(entries(page, t)).toHaveCount(total, { timeout: 3_000 });
+      }).toPass({ timeout: 15_000 });
     });
   } finally {
     await tidy(t);

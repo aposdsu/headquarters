@@ -13,10 +13,19 @@ import {
   eventSignUps,
   members,
   requirements,
+  requirementTerms,
   storedFiles,
 } from "../../server/db/schema.ts";
-import { closeEvent, saveDecisions } from "../../server/actions/closing.ts";
-import { submitAttendance, updateEvent } from "../../server/actions/events.ts";
+import {
+  closeEvent,
+  reopenEvent,
+  saveDecisions,
+} from "../../server/actions/closing.ts";
+import {
+  linkEvents,
+  submitAttendance,
+  updateEvent,
+} from "../../server/actions/events.ts";
 import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { formatChapterTime } from "../../server/chapter-time.ts";
 import { click, control, needsDatabase, shot } from "./shell-helpers";
@@ -37,6 +46,7 @@ import { clickReady } from "./events-calendar-helpers";
 // event page (/events/{id}/close) and "Reopen event...". The rules (once-only credit,
 // two closers at once, drivers, chairs, the second approval) are in closing.test.ts;
 // the settings page and the second approval's screens are in closing.alone.spec.ts.
+// What a closed event's page tells each member on its list is at the end.
 // These tests rely on the second approval being off, its starting value; the ones
 // that turn it on run apart.
 //
@@ -1299,4 +1309,360 @@ test("Confirm a Close event page opened before the event's credits changed saves
   await expect
     .poll(() => savedDecisions(ev.id))
     .toEqual({ ...stored, [ev.reject.id]: "rejected" });
+});
+
+// A closed event's page, for the people on its closing list.
+
+/** A line of the closed event's page, as a whole. */
+const line = (page: import("@playwright/test").Page, text: string | RegExp) =>
+  MAIN(page).getByText(text, { exact: true }).filter({ visible: true });
+
+/** Shown, and none of it cut off. */
+async function expectReadable(
+  page: import("@playwright/test").Page,
+  text: string,
+) {
+  const shown = line(page, text);
+  await expect(shown).toBeVisible();
+  expect(
+    await shown.evaluate((el) => el.scrollWidth - el.clientWidth),
+    `"${text}" is cut off`,
+  ).toBeLessThanOrEqual(1);
+}
+
+const OUTCOME = /^(Attended|Excused|Didn't attend)$/;
+const WHAT_IT_GAVE = /^(You got|No credit)/;
+const WHO_CLOSED = /^Closed .+ by /;
+
+async function openClosed(
+  browser: import("@playwright/test").Browser,
+  person: { email: string },
+  ev: { id: string; title: string },
+) {
+  const page = await sessionFor(browser, person.email);
+  await page.goto(`/events/${ev.id}`);
+  await expect(
+    page.getByRole("heading", { name: ev.title }).first(),
+  ).toBeVisible();
+  return page;
+}
+
+async function expectNothingDecided(page: import("@playwright/test").Page) {
+  await expect(line(page, OUTCOME)).toHaveCount(0);
+  await expect(line(page, WHAT_IT_GAVE)).toHaveCount(0);
+}
+
+async function decideAndClose(
+  eventId: string,
+  closerId: string,
+  decisions: {
+    memberId: string;
+    decision: "approved" | "rejected" | "excused";
+    drove?: boolean;
+    amounts?: Record<string, number>;
+  }[],
+) {
+  const actor = { memberId: closerId };
+  const saved = await saveDecisions(getDb(), actor, {
+    eventId,
+    decisions: decisions.map((d) => ({ drove: false, ...d })),
+  });
+  expect(saved.ok, JSON.stringify(saved)).toBe(true);
+  const closed = await closeEvent(getDb(), actor, { eventId });
+  expect(closed.ok, JSON.stringify(closed)).toBe(true);
+}
+
+/** A member with a sign-in, signed up for the event. */
+async function signedUp(eventId: string, lastName: string) {
+  const m = await makeMember({
+    lastName: `${lastName}${tag()}`,
+    signIn: true,
+  });
+  await getDb().insert(eventSignUps).values({ eventId, memberId: m.id });
+  return m;
+}
+
+test("Confirm a closed event tells a member who attended exactly what it gave them, and only people who can close it and weren't on its list see who closed it", async ({
+  browser,
+}, testInfo) => {
+  test.slow();
+  const db = getDb();
+  const organiser = await officer(`Org${tag()}`);
+  const holder = await officer(`Holder${tag()}`, "close-events");
+  const listedHolder = await officer(`Listed${tag()}`, "close-events");
+  const ev = await endedEvent(organiser.id);
+  await db
+    .insert(eventSignUps)
+    .values({ eventId: ev.id, memberId: listedHolder.id });
+
+  // Fellowship is counted, not timed; drivers get 1h more Service; and a third
+  // requirement isn't set for this term, so the close can't give it.
+  await db
+    .update(requirements)
+    .set({ kind: "counter" })
+    .where(eq(requirements.id, ev.fellowship.id));
+  await db
+    .update(eventCredits)
+    .set({ amount: 1 })
+    .where(eq(eventCredits.requirementId, ev.fellowship.id));
+  const [unset] = await db
+    .insert(requirements)
+    .values({ name: `Unset ${ev.t}`, color: "blue", kind: "hours" })
+    .returning({ id: requirements.id });
+  await db.insert(eventCredits).values([
+    {
+      eventId: ev.id,
+      kind: "driving",
+      position: 0,
+      requirementId: ev.service.id,
+      amount: 60,
+    },
+    {
+      eventId: ev.id,
+      kind: "attending",
+      position: 2,
+      requirementId: unset!.id,
+      amount: 60,
+    },
+  ]);
+
+  const driver = await signedUp(ev.id, "Driver");
+  // Checked in without signing up.
+  const walkIn = await makeMember({ lastName: `Walk${tag()}`, signIn: true });
+  await db
+    .insert(eventCheckIns)
+    .values({ eventId: ev.id, memberId: walkIn.id, method: "hand" });
+  const cancelled = await signedUp(ev.id, "Cancelled");
+  await db
+    .update(eventSignUps)
+    .set({ cancelledAt: new Date() })
+    .where(eq(eventSignUps.memberId, cancelled.id));
+  // Hand credit of their own isn't something this event gave them.
+  await db.insert(credits).values({
+    requirementId: ev.service.id,
+    termId: THIS_TERM,
+    memberId: driver.id,
+    amount: 300,
+    note: "Tutoring",
+  });
+  await decideAndClose(ev.id, holder.id, [
+    // The closer changed their Service from 1h to 2h, and they drove.
+    {
+      memberId: driver.id,
+      decision: "approved",
+      drove: true,
+      amounts: { "attending:0": 120 },
+    },
+    { memberId: walkIn.id, decision: "approved" },
+    { memberId: listedHolder.id, decision: "approved" },
+  ]);
+  // What the page says has to match this, the credit progress counts.
+  const given = (await eventCredit(ev.id)).filter(
+    (c) => c.memberId === driver.id,
+  );
+  const total = (requirementId: string) =>
+    given
+      .filter((c) => c.requirementId === requirementId)
+      .reduce((sum, c) => sum + c.amount, 0);
+  expect([
+    total(ev.service.id),
+    total(ev.fellowship.id),
+    total(unset!.id),
+  ]).toEqual([180, 1, 0]);
+
+  const got = (service: string) =>
+    `You got ${ev.service.name} ${service} and ${ev.fellowship.name} 1.`;
+  const driverPage = await openClosed(browser, driver, ev);
+  await expectReadable(driverPage, got("3h"));
+  await expect(line(driverPage, "Attended")).toBeVisible();
+  await expect(line(driverPage, WHO_CLOSED)).toHaveCount(0);
+  await shot(driverPage, testInfo, "closed-you-got");
+
+  const walkInPage = await openClosed(browser, walkIn, ev);
+  await expectReadable(walkInPage, got("1h"));
+
+  const listedPage = await openClosed(browser, listedHolder, ev);
+  await expectReadable(listedPage, got("1h"));
+  await expect(line(listedPage, WHO_CLOSED)).toHaveCount(0);
+
+  const { timeZone } = await getChapterSettings(db);
+  const [row] = await db.select().from(events).where(eq(events.id, ev.id));
+  const day = formatChapterTime(row!.closedAt!, timeZone, "EEE, MMM d");
+  const holderPage = await openClosed(browser, holder, ev);
+  await expect(
+    line(holderPage, new RegExp(`^Closed ${day} by .*${holder.lastName}$`)),
+  ).toBeVisible();
+  await expectNothingDecided(holderPage);
+
+  const plain = await makeMember({ lastName: `Plain${tag()}`, signIn: true });
+  for (const outsider of [plain, cancelled]) {
+    const page = await openClosed(browser, outsider, ev);
+    await expectNothingDecided(page);
+    await expect(line(page, WHO_CLOSED)).toHaveCount(0);
+  }
+
+  // Waiting for a second approval: nothing is decided for anyone yet.
+  await db
+    .update(events)
+    .set({ closeApprovedAt: null })
+    .where(eq(events.id, ev.id));
+  await driverPage.reload();
+  await expect(
+    line(driverPage, "Closed, waiting for approval").first(),
+  ).toBeVisible();
+  await expectNothingDecided(driverPage);
+
+  const reopened = await reopenEvent(
+    db,
+    { memberId: holder.id },
+    { eventId: ev.id },
+  );
+  expect(reopened.ok, JSON.stringify(reopened)).toBe(true);
+  await driverPage.reload();
+  await expect(
+    driverPage.getByRole("heading", { name: ev.title }).first(),
+  ).toBeVisible();
+  await expectNothingDecided(driverPage);
+});
+
+test("Confirm a closed event tells an excused, rejected or undecided member that it didn't count, naming the organiser to tell when there is one", async ({
+  browser,
+}, testInfo) => {
+  test.slow();
+  const db = getDb();
+  const organiser = await officer(`Raman${tag()}`);
+  const holder = await officer(`Holder${tag()}`, "close-events");
+  const ev = await endedEvent(organiser.id);
+  await db
+    .insert(eventSignUps)
+    .values({ eventId: ev.id, memberId: organiser.id });
+  const excused = await signedUp(ev.id, "Away");
+  const rejected = await signedUp(ev.id, "Missed");
+  const undecided = await signedUp(ev.id, "Undecided");
+  const nothing = await signedUp(ev.id, "Nothing");
+  await decideAndClose(ev.id, holder.id, [
+    { memberId: excused.id, decision: "excused" },
+    { memberId: rejected.id, decision: "rejected" },
+    { memberId: organiser.id, decision: "rejected" },
+    // Approved, with every amount changed to none.
+    {
+      memberId: nothing.id,
+      decision: "approved",
+      amounts: { "attending:0": 0, "attending:1": 0 },
+    },
+  ]);
+  // makeMember's first name is Pat.
+  const tell = `No credit. If that's wrong, tell Pat ${organiser.lastName}.`;
+
+  const excusedPage = await openClosed(browser, excused, ev);
+  await expectReadable(
+    excusedPage,
+    "No credit, and it doesn't count against you.",
+  );
+  await expect(line(excusedPage, "Excused")).toBeVisible();
+  await expect(line(excusedPage, WHO_CLOSED)).toHaveCount(0);
+  await shot(excusedPage, testInfo, "closed-excused");
+
+  const rejectedPage = await openClosed(browser, rejected, ev);
+  await expectReadable(rejectedPage, tell);
+  await expect(line(rejectedPage, "Didn't attend")).toBeVisible();
+  await expect(line(rejectedPage, WHO_CLOSED)).toHaveCount(0);
+  await shot(rejectedPage, testInfo, "closed-didnt-attend");
+
+  const nothingPage = await openClosed(browser, nothing, ev);
+  await expectReadable(nothingPage, tell);
+  await expect(line(nothingPage, "Attended")).toBeVisible();
+
+  const undecidedPage = await openClosed(browser, undecided, ev);
+  await expectReadable(undecidedPage, tell);
+  await expect(line(undecidedPage, OUTCOME)).toHaveCount(0);
+  await expect(line(undecidedPage, "Closed").first()).toBeVisible();
+  await expect(line(undecidedPage, WHO_CLOSED)).toHaveCount(0);
+
+  // The organiser has nobody to tell about their own.
+  const ownPage = await openClosed(browser, organiser, ev);
+  await expectReadable(ownPage, "No credit.");
+  await expect(line(ownPage, "Didn't attend")).toBeVisible();
+
+  await db
+    .update(events)
+    .set({ organiserMemberId: null })
+    .where(eq(events.id, ev.id));
+  await rejectedPage.reload();
+  await expectReadable(rejectedPage, "No credit.");
+});
+
+test("Confirm a closed event says only Attended when it gives no credit, or while a linked set's credit is still to come", async ({
+  browser,
+}, testInfo) => {
+  test.slow();
+  const db = getDb();
+  const organiser = await officer(`Org${tag()}`);
+  const member = await makeMember({ lastName: `Came${tag()}`, signIn: true });
+  const approved = [{ memberId: member.id, decision: "approved" as const }];
+  // Approved on the first part of the linked set, rejected on the second.
+  const mixed = await makeMember({ lastName: `Half${tag()}`, signIn: true });
+  const part = async () => {
+    const ev = await endedEvent(organiser.id);
+    await db
+      .insert(eventSignUps)
+      .values({ eventId: ev.id, memberId: member.id });
+    return ev;
+  };
+
+  const none = await part();
+  await db.delete(eventCredits).where(eq(eventCredits.eventId, none.id));
+  await decideAndClose(none.id, organiser.id, approved);
+  const first = await part();
+  const second = await part();
+  await db
+    .insert(eventSignUps)
+    .values(
+      [first, second].map((ev) => ({ eventId: ev.id, memberId: mixed.id })),
+    );
+  const linked = await linkEvents(
+    db,
+    { memberId: await execId() },
+    { eventIds: [first.id, second.id], name: `Set ${first.t}` },
+  );
+  expect(linked.ok, JSON.stringify(linked)).toBe(true);
+  await decideAndClose(first.id, organiser.id, [
+    ...approved,
+    { memberId: mixed.id, decision: "approved" },
+  ]);
+
+  const page = await openClosed(browser, member, none);
+  await expect(line(page, "Attended")).toBeVisible();
+  await expect(line(page, WHAT_IT_GAVE)).toHaveCount(0);
+  await expect(line(page, WHO_CLOSED)).toHaveCount(0);
+
+  await page.goto(`/events/${first.id}`);
+  await expect(line(page, "Attended")).toBeVisible();
+  await expect(line(page, WHAT_IT_GAVE)).toHaveCount(0);
+  await shot(page, testInfo, "closed-linked-credit-to-come");
+
+  const mixedPage = await openClosed(browser, mixed, first);
+  await expect(line(mixedPage, "Attended")).toBeVisible();
+  await expect(line(mixedPage, WHAT_IT_GAVE)).toHaveCount(0);
+
+  // With the last part closed the credit comes, each part's page saying its own.
+  await decideAndClose(second.id, organiser.id, [
+    ...approved,
+    { memberId: mixed.id, decision: "rejected" },
+  ]);
+  await page.reload();
+  await expectReadable(
+    page,
+    `You got ${first.service.name} 1h and ${first.fellowship.name} 2h.`,
+  );
+
+  // Missing a part means the set gives nothing, so there is now something to
+  // be wrong about on the part they did attend. makeMember's first name is Pat.
+  await mixedPage.reload();
+  await expect(line(mixedPage, "Attended")).toBeVisible();
+  await expectReadable(
+    mixedPage,
+    `No credit. If that's wrong, tell Pat ${organiser.lastName}.`,
+  );
+  await shot(mixedPage, testInfo, "closed-linked-part-missed");
 });

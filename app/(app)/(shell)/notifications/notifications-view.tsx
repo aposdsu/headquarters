@@ -14,6 +14,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { Button, buttonClass } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { Flash } from "@/components/ui/flash";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { plural } from "@/lib/family-tree";
@@ -414,13 +415,6 @@ export function NotificationsView({
 
   const header = (
     <>
-      <FilterPanel
-        filters={filters}
-        counts={counts}
-        categories={categories}
-        today={today}
-        onChange={(next) => void applyFilters(next)}
-      />
       <Link
         href="/settings/notifications"
         className={buttonClass("default", "control", "max-md:hidden")}
@@ -470,68 +464,99 @@ export function NotificationsView({
         </button>
       )}
 
-      {refreshError ? (
-        <Flash
-          variant="danger"
-          action={
-            <Button size="small" onClick={() => void applyFilters(filters)}>
-              Try again
-            </Button>
-          }
-        >
-          Couldn&apos;t load notifications.
-        </Flash>
-      ) : items.length === 0 && !refreshing ? (
-        <EmptyList
-          filtering={filtering}
-          onClear={() => void applyFilters(NO_FILTERS)}
-        />
+      {items.length === 0 && !refreshing && !filtering && !refreshError ? (
+        <EmptyList />
       ) : (
         <section
           aria-label="Notifications"
           aria-busy={loadingMore || refreshing}
           className="overflow-hidden rounded-md border border-border-default bg-canvas"
         >
-          {(refreshing ? [] : sections).map((group) => (
-            <div key={group.heading}>
-              <h2 className="border-y border-border-default bg-canvas-subtle px-4 py-2 text-[0.8125rem] leading-4.5 text-fg-muted first:border-t-0 md:text-sm md:leading-5 lg:text-xs lg:leading-4.5">
-                {group.heading}
-              </h2>
-              <ul>
-                {group.items.map((item) => (
-                  <NotificationRow
-                    key={item.id}
-                    item={item}
-                    now={now}
-                    timeZone={timeZone}
-                    primaryAction={item.id === firstAccept}
-                    busy={busyId === item.id}
-                    arrived={arrived.has(item.id)}
-                    onAction={press}
-                  />
-                ))}
-              </ul>
+          {/* The first heading and the Filter share a row, which stays while
+              nothing matches, so the button never moves. */}
+          <div className="flex items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-1">
+            {!refreshing && sections[0] && (
+              <h2 className={HEADING}>{sections[0].heading}</h2>
+            )}
+            <div className="ml-auto">
+              <FilterPanel
+                filters={filters}
+                counts={counts}
+                categories={categories}
+                today={today}
+                onChange={(next) => void applyFilters(next)}
+              />
             </div>
-          ))}
-          {(loadingMore || refreshing) && <SkeletonRows />}
-          {loadError && (
-            <div className="border-t border-border-default p-4">
+          </div>
+          {refreshError ? (
+            <div className="p-4">
               <Flash
                 variant="danger"
                 action={
-                  <Button size="small" onClick={() => void loadMore()}>
+                  <Button
+                    size="small"
+                    onClick={() => void applyFilters(filters)}
+                  >
                     Try again
                   </Button>
                 }
               >
-                Couldn&apos;t load older notifications.
+                Couldn&apos;t load notifications.
               </Flash>
             </div>
-          )}
-          {!hasMore && !refreshing && items.length > 0 && (
-            <p className="border-t border-border-default px-4 py-3 text-center text-[0.8125rem] leading-4.5 text-fg-muted md:text-sm md:leading-5 lg:text-xs lg:leading-4.5">
-              End of the last 12 months.
-            </p>
+          ) : items.length === 0 && !refreshing ? (
+            <EmptyList onClear={() => void applyFilters(NO_FILTERS)} />
+          ) : (
+            <>
+              {(refreshing ? [] : sections).map((group, i) => (
+                <div key={group.heading}>
+                  {i > 0 && (
+                    <h2
+                      className={cn(
+                        HEADING,
+                        "border-y border-border-default bg-canvas-subtle px-4 py-2",
+                      )}
+                    >
+                      {group.heading}
+                    </h2>
+                  )}
+                  <ul>
+                    {group.items.map((item) => (
+                      <NotificationRow
+                        key={item.id}
+                        item={item}
+                        now={now}
+                        timeZone={timeZone}
+                        primaryAction={item.id === firstAccept}
+                        busy={busyId === item.id}
+                        arrived={arrived.has(item.id)}
+                        onAction={press}
+                      />
+                    ))}
+                  </ul>
+                </div>
+              ))}
+              {(loadingMore || refreshing) && <SkeletonRows />}
+              {loadError && (
+                <div className="border-t border-border-default p-4">
+                  <Flash
+                    variant="danger"
+                    action={
+                      <Button size="small" onClick={() => void loadMore()}>
+                        Try again
+                      </Button>
+                    }
+                  >
+                    Couldn&apos;t load older notifications.
+                  </Flash>
+                </div>
+              )}
+              {!hasMore && !refreshing && items.length > 0 && (
+                <p className="border-t border-border-default px-4 py-3 text-center text-[0.8125rem] leading-4.5 text-fg-muted md:text-sm md:leading-5 lg:text-xs lg:leading-4.5">
+                  End of the last 12 months.
+                </p>
+              )}
+            </>
           )}
         </section>
       )}
@@ -540,17 +565,25 @@ export function NotificationsView({
   );
 }
 
+/** A day heading's words. */
+const HEADING =
+  "text-[0.8125rem] leading-4.5 text-fg-muted md:text-sm md:leading-5 lg:text-xs lg:leading-4.5";
+
 function EmptyList({
-  filtering,
   onClear,
 }: {
-  filtering: boolean;
-  onClear: () => void;
+  /** Set while filters are on, and the box is the list's own. */
+  onClear?: () => void;
 }) {
   return (
-    <section className="flex flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
+    <section
+      className={cn(
+        "flex flex-col items-center gap-2 p-8 text-center",
+        !onClear && "rounded-md border border-border-default",
+      )}
+    >
       <Bell aria-hidden className="size-6 text-fg-muted" />
-      {filtering ? (
+      {onClear ? (
         <>
           <h2 className="text-base leading-6 font-semibold">
             No notifications match these filters.

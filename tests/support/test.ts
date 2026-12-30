@@ -38,25 +38,42 @@ function report(url: string, violations: Violation[]): string {
 
 class AccessibilityProblems extends Error {}
 
-/** Waits for running, finite animations; skeleton pulses never end, so they're skipped. */
+/**
+ * Waits until nothing on the page is mid-animation, so axe never reads a color
+ * at partial opacity. Looks again after a frame each time, since a transition
+ * only starts once the browser has applied the style change, and an animation
+ * is "pending" for a moment before it runs. Skeleton pulses never end, so
+ * they're skipped, and a cap keeps any other looping animation from hanging
+ * the scan.
+ */
 function animationsSettled(page: Page) {
-  return page.evaluate(() =>
-    Promise.all(
-      document
+  return page.evaluate(async () => {
+    const frame = () => new Promise((r) => requestAnimationFrame(r));
+    const deadline = Date.now() + 3000;
+    for (;;) {
+      await frame();
+      await frame();
+      const active = document
         .getAnimations()
         .filter(
           (a) =>
-            a.playState === "running" &&
+            (a.pending || a.playState === "running") &&
             a.effect?.getComputedTiming().endTime !== Infinity,
-        )
-        .map((a) =>
-          a.finished.then(
-            () => undefined,
-            () => undefined,
+        );
+      if (active.length === 0 || Date.now() > deadline) return;
+      await Promise.race([
+        Promise.all(
+          active.map((a) =>
+            a.finished.then(
+              () => undefined,
+              () => undefined,
+            ),
           ),
         ),
-    ),
-  );
+        new Promise((r) => setTimeout(r, Math.max(deadline - Date.now(), 0))),
+      ]);
+    }
+  });
 }
 
 // The last check started on each page.

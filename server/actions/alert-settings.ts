@@ -75,12 +75,15 @@ export const saveAdvisorEmail = defineSystemAction({
         set: { value: email },
       });
   },
+  // The address is someone's own, so the entry says only that it changed.
   audit: ({ email }) => ({
     summary: email
-      ? `Changed the advisor's email address to ${email}`
+      ? "Changed the advisor's email address"
       : "Cleared the advisor's email address",
     recordType: "alert-settings",
     recordId: "advisorEmail",
     recordName: "The advisor",
+    ...(email ? {} : { verb: "removed" as const }),
+    change: { field: "Email address", withheld: true },
   }),
 });

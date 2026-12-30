@@ -14,6 +14,7 @@ import { TYPE } from "@/components/ui/type";
 import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
 import { saidKeptFirst } from "@/lib/kept-first";
+import type { ActionResult } from "@/server/actions/define";
 import { cn, within15s, failedText } from "@/lib/utils";
 import { PERMISSIONS } from "@/server/permissions/list";
 import { useOnLeave } from "@/lib/use-on-leave";
@@ -127,7 +128,7 @@ function OpenRoleForm({
     setSaving(true);
     try {
       const input = { name, permissions: chosen };
-      const result = await within15s(
+      const result = await within15s<ActionResult<unknown>>(
         role
           ? saveRole({ roleId: role.id, ...input })
           : newRole({ id, ...input }),

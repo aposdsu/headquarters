@@ -102,7 +102,7 @@ export async function baseOf(id: string) {
 
 /** A post in the state asked for, seeded the way the editor's actions leave it. */
 export async function seedPost(
-  author: Person,
+  author: Pick<Person, "id">,
   title: string,
   state: "draft" | "submitted" | "published",
   over: Partial<BlogFields> = {},

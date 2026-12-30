@@ -133,7 +133,7 @@ export function FilterPanel({
       {/* Tablet and desktop: the popover under the button. */}
       <Popover>
         <PopoverTrigger
-          className={buttonClass("default", "control", "max-md:hidden")}
+          className={buttonClass("default", "small", "max-md:hidden")}
         >
           {label}
         </PopoverTrigger>

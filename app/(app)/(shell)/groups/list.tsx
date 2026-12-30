@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
+import { useMedia } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import { plural } from "./parts";
 import { listed } from "./words";
@@ -43,7 +44,7 @@ export const address = (
 // Only where the details show beside the list: narrower, nothing is open there.
 // A pointed-at row keeps its hover background.
 const mark =
-  "relative lg:[&:not(:hover)]:bg-accent-muted lg:before:absolute lg:before:inset-y-0 lg:before:left-0 lg:before:w-[3px] lg:before:bg-accent-emphasis";
+  "relative lg:not-hover:bg-accent-muted lg:before:absolute lg:before:inset-y-0 lg:before:left-0 lg:before:w-[3px] lg:before:bg-accent-emphasis";
 
 export function GroupList({
   data,
@@ -102,8 +103,12 @@ export function GroupList({
   const assigning = data.assigning ? data.term!.id : null;
   const choose = (kind: "group" | "position", id: string) =>
     router.push(address({ kind, id }, assigning), { scroll: false });
+  // The row shown by default is open only where its details are beside the list.
+  const beside = useMedia(DESKTOP);
   const current = (id: string) =>
-    chosen?.id === id ? ("true" as const) : undefined;
+    chosen?.id === id && (chosen.explicit || beside)
+      ? ("true" as const)
+      : undefined;
   const on = (id: string) => chosen?.id === id && mark;
 
   const toggle = (id: string) => {

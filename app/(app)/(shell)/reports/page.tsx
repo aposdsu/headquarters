@@ -69,7 +69,7 @@ export default async function ReportsPage({ searchParams }: Props) {
   );
   if (!term) {
     return (
-      <Page title="Reports" width="list">
+      <Page title="Reports" width="full">
         {tabs}
         <p className="text-fg-muted">{noTerm(access)}</p>
       </Page>

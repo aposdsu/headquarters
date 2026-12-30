@@ -33,6 +33,7 @@ import {
 import {
   filterButton as bellFilter,
   makeMember as makeBellMember,
+  note,
   openFilter as openBellFilter,
   openNotifications,
 } from "./notifications-helpers";
@@ -386,6 +387,12 @@ test("Confirm with features switched off a member's Home, menu, Events and its F
   await getDb()
     .insert(eventSignUps)
     .values({ eventId, memberId: member.memberId });
+  // With no notifications at all the page has no Filter to check. This one is
+  // about events, which no switch turns off.
+  await note(member, {
+    text: `A spot opened for ${title}.`,
+    href: `/events/${eventId}`,
+  });
   await signIn(context, member.email);
   const links: string[] = [];
   const check = async (screen: string) =>

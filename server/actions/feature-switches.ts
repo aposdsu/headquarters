@@ -71,7 +71,12 @@ const changes = z
     "Each feature can be changed only once in a save.",
   );
 
-type Saved = { name: Feature; summary: string | null };
+type Saved = {
+  name: Feature;
+  summary: string | null;
+  before?: string;
+  after?: string;
+};
 
 const entryOf = (name: Feature) => FEATURES.find((f) => f.name === name)!;
 const labelOf = (name: Feature) => entryOf(name).label;
@@ -117,19 +122,25 @@ async function save(
   ) {
     return { name, summary: null };
   }
+  const before = await stateWords(tx, name, row?.state ?? "off");
   await storeSwitch(tx, { name, state, targets, at: now(), memberId });
   // In the same transaction, so no term can start before this is settled.
   const settled =
     name === "start-a-term" && state === "everyone"
       ? await settleTermsAtSwitchOn(tx, aboutTerms)
       : null;
-  let on = state === "off" ? "off" : "on for everyone";
-  if (state === "some") {
-    const names = (await loadAudience(tx, name)).map((a) => a.name).sort();
-    on = `on for some people (${names.join(", ")})`;
-  }
+  const after = await stateWords(tx, name, state);
+  let on = after.charAt(0).toLowerCase() + after.slice(1);
   if (settled) on += choiceMade(settled);
-  return { name, summary: `Turned ${labelOf(name)} ${on}` };
+  return { name, summary: `Turned ${labelOf(name)} ${on}`, before, after };
+}
+
+/** A switch's state in words: "Off", "On for everyone" or who it's on for. */
+async function stateWords(tx: Database, name: Feature, state: string) {
+  if (state === "everyone") return "On for everyone";
+  if (state !== "some") return "Off";
+  const names = (await loadAudience(tx, name)).map((a) => a.name).sort();
+  return `On for some people (${names.join(", ")})`;
 }
 
 /**
@@ -158,13 +169,14 @@ async function saveAll(
   return saved;
 }
 
-function entry({ name, summary }: Saved): AuditEntry | null {
+function entry({ name, summary, before, after }: Saved): AuditEntry | null {
   if (!summary) return null;
   return {
     summary,
     recordType: "feature-switch",
     recordId: name,
     recordName: labelOf(name),
+    change: { field: "State", before, after },
   };
 }
 

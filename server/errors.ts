@@ -10,6 +10,7 @@ import { z } from "zod";
 import { isLive, type PostHogEnv } from "../lib/posthog.ts";
 import { now } from "./clock.ts";
 import { logError, withoutValues } from "./log.ts";
+import type { RecordedError } from "./logs/errors.ts";
 
 // Server errors go to PostHog from the live site only. What's
 // sent is the error itself and where in HQ it happened, never the request:
@@ -155,15 +156,41 @@ function visitId(
   }
 }
 
+/** Keeps a copy of an error in HQ's own database. Never throws: an error that can't be kept is only logged. */
+async function keepCopy(copy: RecordedError): Promise<void> {
+  // Loaded only when needed, and never where Next.js has no Node.js.
+  if (process.env.NEXT_RUNTIME === "edge") return;
+  try {
+    const [{ getDb }, { recordError }] = await Promise.all([
+      import("./db/index.ts"),
+      import("./logs/errors.ts"),
+    ]);
+    await recordError(getDb(), copy);
+  } catch (error) {
+    logError("Couldn't keep a copy of an error", error);
+  }
+}
+
 /** Next.js's error hook for pages, form actions and route handlers. */
 export function createOnRequestError({
   client,
   env,
+  keep = keepCopy,
 }: {
   client: ErrorClient;
   env: PostHogEnv;
+  keep?: (copy: RecordedError) => Promise<void>;
 }): Instrumentation.onRequestError {
   return async (error, request, context) => {
+    // The copy kept in HQ, wherever the error happened.
+    waitUntil(
+      keep({
+        message: error instanceof Error ? error.message : String(error),
+        location: context.routePath,
+        appVersion: env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7),
+        page: context.routePath,
+      }),
+    );
     if (!isLive(env)) return;
     const visit = visitId(request.headers.cookie, env.NEXT_PUBLIC_POSTHOG_KEY);
     client.captureException(error, {

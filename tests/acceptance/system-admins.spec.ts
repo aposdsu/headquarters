@@ -48,8 +48,7 @@ const SYSTEM_ADMINS_LINE =
 const INVITE_LINK = "Invite someone who isn't a member yet";
 const SET_PASSWORD_HEADING = "Set up your account";
 const SET_PASSWORD_BUTTON = "Set up account";
-const EXPIRED =
-  "This setup link has expired or was already used. Ask the system admin who added you for a new one.";
+const EXPIRED = "This link has expired";
 const PASSWORD = "a-long-made-up-password-for-tests";
 
 function base32Decode(text: string): Buffer {
@@ -215,7 +214,7 @@ test("Confirm adding a system admin shows a setup link that the new person uses 
 
     // The link worked once.
     await theirs.goto(new URL(link!).pathname);
-    await expect(theirs.getByText(EXPIRED)).toBeVisible();
+    await expect(theirs.getByRole("heading", { name: EXPIRED })).toBeVisible();
 
     // The first admin's list now says they're set up.
     await page.reload();
@@ -250,7 +249,7 @@ test("Confirm adding an email that already has a system admin is refused on the 
   }
 });
 
-test("Confirm Remove system admin asks Confirm it's you, then asks first, removes the system admin and ends their sessions", async ({
+test("Confirm Remove system admin asks Confirm your identity, then asks first, removes the system admin and ends their sessions", async ({
   page,
   context,
 }, testInfo) => {
@@ -292,7 +291,7 @@ test("Confirm Remove system admin asks Confirm it's you, then asks first, remove
   }
 });
 
-// Resetting another system admin (Confirm it's you, then the question, the
+// Resetting another system admin (Confirm your identity, then the question, the
 // sessions ended and the setup link) is covered in full by system-admin-passwords.spec.ts.
 
 // --- Admins and System admins as one design ---------------------------------

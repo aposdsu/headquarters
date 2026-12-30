@@ -79,3 +79,12 @@ export function creditWords(
     })
     .join(", ");
 }
+
+/** "You got Service 3h and Fellowship 1." */
+export function gotWords(
+  rows: CreditFor[],
+  requirements: RequirementWords[],
+): string {
+  const words = rows.flatMap((r) => creditWords([r], requirements) || []);
+  return `You got ${new Intl.ListFormat("en", { type: "conjunction" }).format(words)}.`;
+}

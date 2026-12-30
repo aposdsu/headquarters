@@ -23,7 +23,7 @@ export default async function GroupEmailPage({
   const access = await getRequestAccess();
   if (!access || !can(access, "email-a-group")) {
     return (
-      <Page title="Group email" width="list">
+      <Page title="Group email" width="full">
         <NoPermission />
       </Page>
     );
