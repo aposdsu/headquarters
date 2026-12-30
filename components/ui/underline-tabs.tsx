@@ -34,12 +34,16 @@ const inner =
 // Before the scripts run nothing has been measured, so from tablet up the
 // styles do it. An unseen copy of the tabs wraps when they don't all fit,
 // which makes the box around the row two lines tall. Only then does the row
-// keep the tabs that fit on its first line, leaving room for "More". The 1px
-// under it keeps the current tab's line, and the padding is "More" and the gap
-// each side of it. The box lies over the page below, so only the row takes
-// clicks.
+// show "More", in a second column as wide as the button really is in this
+// font, and keep the tabs that fit on the first line of the column beside it.
+// The box lies over the page below, so only the row takes clicks.
 const EARLY_ROW =
-  "md:pointer-events-auto md:-mb-px md:box-content md:h-12 md:pb-px md:[@container(min-height:4rem)]:flex-wrap md:[@container(min-height:4rem)]:gap-y-2 md:[@container(min-height:4rem)]:overflow-hidden md:[@container(min-height:4rem)]:pr-[5.6875rem]";
+  "md:pointer-events-auto md:grid md:h-12 md:grid-cols-[minmax(0,1fr)_auto] md:gap-0 md:overflow-visible";
+
+// The tabs' own box before the scripts run; afterwards it has none, and the
+// tabs sit in the row itself. The 1px under it keeps the current tab's line.
+const EARLY_TABS =
+  "contents md:col-start-1 md:row-start-1 md:-mb-px md:box-content md:flex md:h-12 md:min-w-0 md:gap-2 md:pb-px md:[@container(min-height:4rem)]:flex-wrap md:[@container(min-height:4rem)]:gap-y-2 md:[@container(min-height:4rem)]:overflow-hidden";
 
 // The tabs wrapped out of sight are also hidden from screen readers: a tab is
 // seen only while it's in the row's box. A browser that can't say that leaves
@@ -166,38 +170,40 @@ export function UnderlineTabs<V extends string>({
               !hydrated && EARLY_ROW,
             )}
           >
-            {shown.map((t, i) => {
-              const current = t.value === value;
-              return (
-                <button
-                  key={t.value}
-                  type="button"
-                  role="tab"
-                  data-tab={t.value}
-                  aria-selected={current}
-                  tabIndex={current ? 0 : -1}
-                  onClick={() => onChange(t.value)}
-                  onKeyDown={(e) => keys(e, i)}
-                  className={cn(
-                    tabClass,
-                    !hydrated && EARLY_TAB,
-                    current &&
-                      "font-semibold after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-tab-indicator",
-                  )}
-                >
-                  <span className={inner}>
-                    {hydrated ? (
-                      t.label
-                    ) : (
-                      <span data-label={t.label} className={EARLY_LABEL}>
-                        {t.label}
-                      </span>
+            <div className={hydrated ? "contents" : EARLY_TABS}>
+              {shown.map((t, i) => {
+                const current = t.value === value;
+                return (
+                  <button
+                    key={t.value}
+                    type="button"
+                    role="tab"
+                    data-tab={t.value}
+                    aria-selected={current}
+                    tabIndex={current ? 0 : -1}
+                    onClick={() => onChange(t.value)}
+                    onKeyDown={(e) => keys(e, i)}
+                    className={cn(
+                      tabClass,
+                      !hydrated && EARLY_TAB,
+                      current &&
+                        "font-semibold after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-tab-indicator",
                     )}
-                    {t.count !== undefined && <Counter>{t.count}</Counter>}
-                  </span>
-                </button>
-              );
-            })}
+                  >
+                    <span className={inner}>
+                      {hydrated ? (
+                        t.label
+                      ) : (
+                        <span data-label={t.label} className={EARLY_LABEL}>
+                          {t.label}
+                        </span>
+                      )}
+                      {t.count !== undefined && <Counter>{t.count}</Counter>}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
             {!hydrated && (
               <button
                 type="button"
@@ -206,7 +212,9 @@ export function UnderlineTabs<V extends string>({
                 tabIndex={-1}
                 className={cn(
                   tabClass,
-                  "hidden md:absolute md:top-0 md:right-0 md:[@container(min-height:4rem)]:flex",
+                  // 8px for the gap after the last tab and 8px to spare, as the
+                  // measuring leaves.
+                  "hidden md:col-start-2 md:row-start-1 md:ml-4 md:[@container(min-height:4rem)]:flex",
                 )}
               >
                 <span className={inner}>
