@@ -39,7 +39,7 @@ export function Pagination<S extends string = PageSize>({
     sizes ??
     (PAGE_SIZES.filter((s) => all || s !== "All") as unknown as readonly S[]);
   return (
-    <div className="mt-4 flex items-center justify-between gap-4">
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <label
         className={cn("flex items-center gap-2 text-fg-muted", TYPE.small)}
       >
