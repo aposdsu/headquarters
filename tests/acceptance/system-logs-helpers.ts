@@ -233,6 +233,23 @@ export async function choose(page: Page, field: string, option: string) {
 export const statusLabel = (row: Locator, status: string) =>
   row.getByText(status, { exact: true }).first();
 
-export async function fill(label: Locator) {
-  return label.evaluate((el) => getComputedStyle(el).backgroundColor);
+/**
+ * How a status label looks: its text color, and the border color of the
+ * outline around it (null when the words sit in the cell with no outline).
+ */
+export async function look(label: Locator) {
+  return label.evaluate((el) => {
+    const color = getComputedStyle(el).color;
+    for (
+      let at: Element | null = el;
+      at && !["TD", "TR", "LI"].includes(at.tagName);
+      at = at.parentElement
+    ) {
+      const style = getComputedStyle(at);
+      if (parseFloat(style.borderTopWidth) > 0) {
+        return { color, border: style.borderTopColor as string | null };
+      }
+    }
+    return { color, border: null as string | null };
+  });
 }

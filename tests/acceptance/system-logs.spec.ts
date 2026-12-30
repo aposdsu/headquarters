@@ -16,7 +16,7 @@ import {
   cellOf,
   choose,
   columnsOf,
-  fill,
+  look,
   headerOf,
   main,
   openLogs,
@@ -158,21 +158,24 @@ test("Confirm Open, Failed and Locked out show as red labels and Waiting as an a
     const waiting = statusLabel(rowsOf(page, `Waiting mail ${t}`), "Waiting");
     for (const l of [open, failed, locked, waiting])
       await expect(l).toBeVisible();
-    const clear = "rgba(0, 0, 0, 0)";
-    const red = await fill(open);
-    expect(red).not.toBe(clear);
-    expect(await fill(failed)).toBe(red);
-    expect(await fill(locked)).toBe(red);
-    const attention = await fill(waiting);
-    expect(attention).not.toBe(clear);
-    expect(attention).not.toBe(red);
+    const red = await look(open);
+    expect(red.border, "Open has an outline").not.toBeNull();
+    expect(await look(failed)).toEqual(red);
+    expect(await look(locked)).toEqual(red);
+    const attention = await look(waiting);
+    expect(attention.border, "Waiting has an outline").not.toBeNull();
+    expect(attention.color).not.toBe(red.color);
+    expect(attention.border).not.toBe(red.border);
 
-    // The email that went well has no filled label in its Status cell.
+    // The email that went well is plain words: no outline, and the muted
+    // text color rather than red or the attention color.
     const fine = rowsOf(page, `Fine mail ${t}`);
     const cell = await cellOf(page, fine, "Status");
     expect(cell).not.toBe("");
-    const plain = fine.getByText(cell, { exact: true }).first();
-    expect(await fill(plain)).toBe(clear);
+    const plain = await look(fine.getByText(cell, { exact: true }).first());
+    expect(plain.border, "Sent has no outline").toBeNull();
+    expect(plain.color).not.toBe(red.color);
+    expect(plain.color).not.toBe(attention.color);
     await shot(page, testInfo, "logs-status-labels");
   } finally {
     await removeSystemAdminRow(admin.id);
