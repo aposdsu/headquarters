@@ -1,4 +1,5 @@
 import { expect } from "../support/test";
+import { getDb } from "../../server/db/index.ts";
 import {
   makeSystemAdmin,
   removeSystemAdminRow,
@@ -35,15 +36,38 @@ test("Confirm the Rows per page chosen on Stored files is still chosen after sig
     await page.goto("/system/files");
     const field = main(page).getByRole("combobox", { name: "Rows per page" });
     await expect(field).toBeVisible();
-    await field.selectOption({ label: "100" });
-    await expect(field).toHaveValue(/100/);
+    await expect(field.locator("option")).toHaveText([
+      "50",
+      "100",
+      "250",
+      "500",
+    ]);
+    await field.selectOption({ label: "250" });
+    await expect(field).toHaveValue(/250/);
+
+    await expect
+      .poll(async () => {
+        const { rows } = await getDb().$client.query(
+          "select value from system_admin_preferences where system_admin_id = $1 and name = 'stored-files-rows'",
+          [admin.id],
+        );
+        return rows[0]?.value;
+      })
+      .toBe(250);
+
+    await page.context().clearCookies();
+    await signInSystemAdmin(page.context(), admin.email);
+    await page.goto("/system/files");
+    await expect(
+      main(page).getByRole("combobox", { name: "Rows per page" }),
+    ).toHaveValue(/250/);
 
     await signInSystemAdmin(other, admin.email);
     const second = await other.newPage();
     await second.goto("/system/files");
     await expect(
       main(second).getByRole("combobox", { name: "Rows per page" }),
-    ).toHaveValue(/100/);
+    ).toHaveValue(/250/);
   } finally {
     await other.close();
     await removeSystemAdminRow(admin.id);
