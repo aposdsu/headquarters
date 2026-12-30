@@ -50,7 +50,14 @@ import {
   dropLeadersThatCannot,
   setLeader,
 } from "./group-leaders.ts";
-import { defineAction, InvalidInput, NotFound } from "./define.ts";
+import {
+  accessNow,
+  defineAction,
+  Forbidden,
+  InvalidInput,
+  NotFound,
+  type Actor,
+} from "./define.ts";
 import { refuseDeleted } from "./not-deleted.ts";
 import {
   checkHoldersAsked,
@@ -74,7 +81,7 @@ const FEATURE = "groups-and-positions";
 const name = z
   .string()
   .trim()
-  .min(1, "Give it a name.")
+  .min(1, "Enter a name.")
   .max(80, "Keep the name to 80 characters or fewer.");
 
 type Named = { id: string; name: string };
@@ -467,10 +474,11 @@ async function checkPositionName(
       ),
     );
   if (taken && taken.id !== self) {
-    throw new InvalidInput(
-      "name",
-      `There's already a position called ${taken.name} in this group. Enter a different name.`,
-    );
+    const [group] = await tx
+      .select({ name: groups.name })
+      .from(groups)
+      .where(eq(groups.id, groupId));
+    throw new InvalidInput("name", `${group!.name} already has ${taken.name}.`);
   }
 }
 
@@ -539,6 +547,11 @@ export const renamePosition = defineAction({
         ),
 });
 
+/** A position's account signs in as the chapter, so only admins change it. */
+async function adminsOnly(tx: Database, actor: Actor) {
+  if (!(await accessNow(tx, actor)).isAdmin) throw new Forbidden();
+}
+
 /**
  * Sets a position's own chapter Google account. It has to be an address in
  * the chapter's Google Workspace: HQ can't sign in to or check anything else.
@@ -562,7 +575,8 @@ export const setPositionAccount = defineAction({
   permission: PERMISSION,
   feature: FEATURE,
   permissionGiversCheck: true,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
+    await adminsOnly(tx, actor);
     const position = await livePosition(tx, input.positionId);
     const { workspaceDomain } = await getChapterSettings(tx);
     if (!workspaceDomain) {
@@ -594,7 +608,8 @@ export const removePositionAccount = defineAction({
   permission: PERMISSION,
   feature: FEATURE,
   permissionGiversCheck: true,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
+    await adminsOnly(tx, actor);
     const position = await livePosition(tx, input.positionId);
     const gone = await tx
       .update(positions)

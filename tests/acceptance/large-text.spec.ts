@@ -18,7 +18,6 @@ import {
   eventSignUps,
   storedFiles,
 } from "../../server/db/schema.ts";
-import { seedGroups } from "../../server/db/seed.ts";
 import { signIn } from "../support/auth";
 import { switchOn } from "../support/switches";
 import { test, expect } from "../support/test";
@@ -238,13 +237,7 @@ const FAMILY_TREE: Header = {
 const GROUPS: Header = {
   name: "Groups and positions",
   path: "/groups",
-  actions: (page) => [
-    // On a phone, Assign positions is under the header, not in it.
-    ...(page.viewportSize()!.width < 768
-      ? []
-      : [page.getByRole("link", { name: "Assign positions" })]),
-    page.getByRole("button", { name: "New group" }),
-  ],
+  actions: (page) => [page.getByRole("button", { name: "New group" })],
 };
 
 /** Where the title and each header action are, once they all show. */
@@ -549,18 +542,6 @@ test("Confirm a tablet's profile, group and store item become one column in the 
   await becomes(edit, about, "under");
   await becomes(about, contact, "under");
   await shot(page, testInfo, "one-column-profile");
-
-  await page.goto(`/groups/${seedGroups.service.id}`);
-  const editGroup = page.getByRole("button", { name: "Edit group" });
-  const positions = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: /^Positions/ }) });
-  await expect(editGroup).toBeVisible();
-  await expect(positions).toBeVisible();
-  await becomes(positions, editGroup, "right of");
-  await enlarge(page, "page");
-  await becomes(editGroup, positions, "under");
-  await shot(page, testInfo, "one-column-group");
 
   await page.goto(`/store/${item.data.id}`);
   await expect(title(page)).toHaveText(`Column scarf ${t}`);

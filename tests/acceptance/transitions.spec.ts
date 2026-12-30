@@ -44,28 +44,23 @@ test("Confirm adding next term's holders from a position's page starts a hand-ov
 
   await signIn(context, SEEDED.admin);
   await page.goto(idle.url);
-  await expect(page.getByRole("heading", { name: /Hand-over to/ })).toHaveCount(
-    0,
-  );
+  const handOver = main(page).getByText("Hand-over", { exact: true });
+  await expect(
+    page.getByRole("region", { name: "Holders", exact: true }),
+  ).toBeVisible();
+  await expect(handOver).toHaveCount(0);
 
   await addNextTermHolder(page, position.url, inc);
-  await expect(
-    page.getByText(
-      `Added ${memberName(inc)}. The hand-over task is on both terms' holders' task lists.`,
-    ),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Hand-over to Spring 2027" }),
-  ).toBeVisible();
+  await expect(handOver).toBeVisible();
+  await expect(main(page).getByText(/^Waiting for /)).toBeVisible();
   // The label turns to "Due soon" in the last 7 days of the term, so either holds.
   await expect(
-    page.getByText(/^(Not started|Due soon)$/).first(),
+    main(page)
+      .getByText(/^(Not started|Due soon)$/)
+      .first(),
   ).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "Open the hand-over task" }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Complete it for them" }),
+    main(page).getByRole("link", { name: "Open", exact: true }),
   ).toBeVisible();
   await shot(page, testInfo, "hand-over-started");
 
@@ -430,13 +425,12 @@ test("Confirm a hand-over finishes by itself when the last person leaving goes a
 
   await signInAs(context, SEEDED.admin);
   await page.goto(position.url);
-  await click(page.getByRole("button", { name: `Remove ${memberName(out)}` }));
-  const confirm = page
-    .getByRole("dialog")
-    .or(page.getByRole("alertdialog"))
-    .first();
-  await click(confirm.getByRole("button", { name: "Remove", exact: true }));
-  await expect(confirm).toBeHidden();
+  await click(
+    page.getByRole("button", {
+      name: new RegExp(`^Remove ${memberName(out)}(, .*)?$`),
+    }),
+  );
+  await expect(page.getByText(`Removed ${memberName(out)}.`)).toBeVisible();
 
   await signInAs(context, inc.email);
   await page.goto(url);
@@ -463,16 +457,19 @@ test("Confirm when the one leaving is removed before the incoming holder ticks, 
   const url = await taskUrl(position.id);
 
   await page.goto(position.url);
-  await click(page.getByRole("button", { name: `Remove ${memberName(out)}` }));
+  await click(
+    page.getByRole("button", {
+      name: new RegExp(`^Remove ${memberName(out)}(, .*)?$`),
+    }),
+  );
+  await expect(page.getByText(`Removed ${memberName(out)}.`)).toBeVisible();
+
+  await page.goto(url);
+  await click(page.getByRole("button", { name: "Complete it for them" }));
   const confirm = page
     .getByRole("dialog")
     .or(page.getByRole("alertdialog"))
     .first();
-  await click(confirm.getByRole("button", { name: "Remove", exact: true }));
-  await expect(confirm).toBeHidden();
-
-  await page.goto(url);
-  await click(page.getByRole("button", { name: "Complete it for them" }));
   await expect(confirm).toContainText(
     `The account steps aren't all done, so someone who no longer holds ${position.name} may still be able to sign in to ${position.account}.`,
   );

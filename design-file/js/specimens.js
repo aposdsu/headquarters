@@ -128,29 +128,6 @@ window.SPEC = (function () {
       cell('Loading: header row plus 5 skeleton rows', U.box({ body: loading }), 460)]);
   };
 
-  C.editable = function (ctx) {
-    var d = isD(ctx), ph = ctx.size === 'phone';
-    var tr = function (cells) { return '<tr>' + cells + '</tr>'; };
-    var nameC = function (n, lbl) { return '<td class="sticky-col"><a href="#" class="strong">' + n + '</a>' + (lbl ? '<div style="margin-top:4px">' + lbl + '</div>' : '') + '</td>'; };
-    var t = ph
-      // Phones don't edit inside the table: cells show values, and tapping a row opens its sheet.
-      ? '<div class="tbl-wrap" style="position:relative"><table class="tbl"><thead><tr><th class="sticky-col">Name</th><th>Email</th><th>Phone</th></tr></thead><tbody>' +
-        tr(nameC('Noah Williams', U.lbl('attention', 'Missing fields')) + '<td class="nw">noah.williams@example.edu</td><td class="nw">(619) 555-0186</td>') +
-        tr(nameC('Grace Liu', U.lbl('danger', 'Email bounces')) + '<td class="nw">grace.liu@example</td><td class="nw">(619) 555-0177</td>') +
-        tr(nameC('Maya Chen') + '<td class="nw">maya.chen@example.edu</td><td class="nw">(619) 555-0131</td>') + '</tbody></table><span class="fade-edge"></span></div>'
-      : '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Name</th><th>Email</th><th>Phone</th></tr></thead><tbody>' +
-        tr('<td><a href="#" class="strong">Noah Williams</a><div style="margin-top:4px">' + U.lbl('attention', 'Missing fields') + '</div></td><td class="edit">' + U.input({ value: 'noah.williams@example.edu' }) + '</td><td class="edit">' + U.input({ value: '(619) 555-0186', state: 'changed' }) + '</td>') +
-        tr('<td><a href="#" class="strong">Grace Liu</a><div style="margin-top:4px">' + U.lbl('danger', 'Email bounces') + '</div></td><td class="edit">' + U.input({ value: 'grace.liu@example', state: 'error changed' }) + '<div class="f-err">' + I('circle-alert', 16) + '<span>Enter an email address, like name@example.com.</span></div></td><td class="edit">' + U.input({ value: '(619) 555-0177' }) + '</td>') +
-        tr('<td><a href="#" class="strong">Maya Chen</a></td><td class="edit">' + U.input({ value: 'maya.chen@example.edu', state: 'focus' }) + '</td><td class="edit">' + U.input({ value: '(619) 555-0131' }) + '</td>') + '</tbody></table></div>';
-    var bar = '<div class="actionbar" style="border:1px solid var(--border-default);border-radius:6px">' + U.btn('Discard', { size: 'bar' }) + U.btn('Save 2 changes', { v: 'primary', size: 'bar' }) + '</div>';
-    var sheet = '<div class="sheet-static"><div class="grab"></div><div class="dlg-h"><h2 class="t-section">Noah Williams</h2>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Close' }) + '</div><div class="dlg-b">' + U.field({ label: 'Email', inp: { value: 'noah.williams@example.edu' } }) + U.field({ label: 'Phone', inp: { value: '(619) 555-0186', state: 'changed' } }) + '</div><div class="dlg-f stack-btns" style="flex-direction:column">' + U.btn('Save changes', { v: 'primary', size: 'lg', full: true }) + U.btn('Cancel', { size: 'lg', full: true }) + '</div></div>';
-    if (ph) return grid([cell('Phone: values only; tapping a row opens its sheet', U.box({ body: t }), 360), cell('The row’s sheet: its fields stacked, its own Save', sheet, 360)]);
-    var head = d ? '<h2 class="t-section">2 unsaved changes</h2>' : '<h2 class="t-section">615 members</h2><span class="t-small muted" style="margin-left:auto">2 unsaved changes</span>';
-    return grid([cell(d ? 'Default, changed (not saved), wrong, focus. Saving in the box header' : 'Tablet: the header only counts changes; saving is in the sticky bar', U.box({ head: head, aside: d ? U.btn('Discard', { size: 'md' }) + U.btn('Save changes', { v: 'primary', size: 'md' }) : '', body: t }), 620),
-      cell('When some rows fail', U.flash('danger', '1 row wasn’t saved. Everything else was.', '<a href="#">Grace Liu: Enter an email address, like name@example.com.</a>'), 460),
-      d ? '' : cell('Tablet: the sticky bar while there are changes', bar, 420)]);
-  };
-
   C.tiles = function (ctx) {
     var tiles = '<div class="grid-tiles" style="grid-template-columns:repeat(' + (isD(ctx) ? 4 : ctx.size === 'tablet' ? 3 : 2) + ',minmax(0,1fr))">' + D.files.slice(0, isD(ctx) ? 4 : ctx.size === 'tablet' ? 3 : 2).map(function (f, i) {
       return '<div class="tile' + (i === 1 ? ' is-hover' : '') + '"><div class="tile-prev">' + I(f.kind, 32) + '</div><div class="tile-foot"><div style="flex:1;min-width:0"><div class="nm">' + esc(f.name) + '</div><div class="t-small muted">' + esc(f.updated) + '</div></div>' + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More', size: 'md' }) + '</div></div>';

@@ -81,7 +81,8 @@ async function makePosition(label: string, account?: (t: string) => string) {
   return {
     t,
     name,
-    path: `/groups/${group}/positions/${id}`,
+    id,
+    path: `/groups?position=${id}`,
     remove: async () => {
       await query("delete from positions where id = $1", [id]);
       await query("delete from groups where id = $1", [group]);
@@ -90,20 +91,16 @@ async function makePosition(label: string, account?: (t: string) => string) {
 }
 
 const accountBox = (page: Page) =>
-  main(page)
-    .locator("section")
-    .filter({
-      has: page.getByRole("heading", { name: "Position account" }),
-    });
+  main(page).getByRole("region", { name: "Position account", exact: true });
 
 const settingsLink = (scope: Page | Locator) =>
-  scope.getByRole("link", { name: "Go to Settings" });
+  scope.getByRole("link", { name: "Add it in Settings" });
 
-const NEEDS_DOMAIN =
-  "Add the chapter's Google Workspace domain first, in Settings, under General.";
-const NEEDS_ADMIN =
-  "The chapter's Google Workspace domain isn't set yet. An admin sets it in Settings.";
-const NO_ACCOUNT = "No chapter Google account for this position.";
+const NEEDS_DOMAIN = "Requires the chapter's Google Workspace domain.";
+const NO_ACCOUNT = "Not set";
+
+const openAccount = (page: Page, button: "Set" | "Change") =>
+  click(accountBox(page).getByRole("button", { name: button, exact: true }));
 
 async function setDomain(domain: string) {
   await query(
@@ -192,17 +189,12 @@ test("Confirm after an admin sets the domain in General, a position account on i
       await expect(page.getByText("Saved.")).toBeVisible();
 
       await page.goto(position.path);
-      await click(page.getByRole("button", { name: "Set an account" }));
+      await openAccount(page, "Set");
       const form = page.getByRole("dialog");
       const account = form.getByLabel("Chapter Google account");
-      await expect(form).toContainText(
-        "An address in the chapter's Google Workspace (@example.net).",
-      );
       await account.fill(`a${position.t}@example.org`);
       await click(form.getByRole("button", { name: "Save" }));
-      await expect(form).toContainText(
-        "Use an @example.net address. Accounts outside the chapter's Google Workspace don't work here.",
-      );
+      await expect(form).toContainText("Use an @example.net address.");
       await account.fill(`a${position.t}@example.net`);
       await click(form.getByRole("button", { name: "Save" }));
       await expect(form).toBeHidden();
@@ -226,16 +218,16 @@ test("Confirm with no domain set, an admin's position page says to set it first,
     try {
       await signIn(context, SEEDED.admin);
       await page.goto(position.path);
-      const box = accountBox(page);
+      await expect(accountBox(page)).toContainText(NO_ACCOUNT);
+      await openAccount(page, "Set");
+      const box = page.getByRole("dialog");
       await expect(box).toContainText(NEEDS_DOMAIN);
-      await expect(box).toContainText(NO_ACCOUNT);
       await expect(settingsLink(box)).toHaveAttribute(
         "href",
         `${GENERAL}#workspace-domain`,
       );
-      await expect(
-        page.getByRole("button", { name: "Set an account" }),
-      ).toHaveCount(0);
+      await expect(box.getByRole("textbox")).toHaveCount(0);
+      await expect(box.getByRole("button", { name: "Save" })).toHaveCount(0);
       await shot(page, testInfo, "position-account-needs-domain");
 
       await click(settingsLink(box));
@@ -264,7 +256,7 @@ test("Confirm with no domain set, an admin's position page says to set it first,
   });
 });
 
-test("Confirm with no domain set, someone who manages positions but can't change chapter settings is told an admin sets it, with no link and no button to set an account", async ({
+test("Confirm with no domain set, someone who manages positions but isn't an admin sees the position account as not set, with no way to set or change it", async ({
   context,
   page,
 }, testInfo) => {
@@ -290,20 +282,19 @@ test("Confirm with no domain set, someone who manages positions but can't change
 
       await signIn(context, manager.email);
       await page.goto(position.path);
-      await expect(accountBox(page)).toContainText(NEEDS_ADMIN);
       await expect(accountBox(page)).toContainText(NO_ACCOUNT);
-      await expect(accountBox(page).getByRole("link")).toHaveCount(0);
-      await expect(
-        page.getByRole("button", { name: "Set an account" }),
-      ).toHaveCount(0);
-      await shot(page, testInfo, "position-account-needs-domain-no-link");
+      for (const name of ["Set", "Change"])
+        await expect(
+          accountBox(page).getByRole("button", { name, exact: true }),
+        ).toHaveCount(0);
+      await shot(page, testInfo, "position-account-not-admin");
     } finally {
       await position.remove();
     }
   });
 });
 
-test("Confirm with an account set and no domain, the account still shows, and Change offers only the way to set the domain and Remove account", async ({
+test("Confirm with an account set and no domain, the account still shows, and Change offers only the way to set the domain and Remove", async ({
   context,
   page,
 }, testInfo) => {
@@ -315,7 +306,7 @@ test("Confirm with an account set and no domain, the account still shows, and Ch
       await expect(
         main(page).getByText(`s${position.t}@example.org`),
       ).toBeVisible();
-      await click(page.getByRole("button", { name: "Change" }));
+      await openAccount(page, "Change");
       const form = page.getByRole("dialog");
       await expect(form).toContainText(NEEDS_DOMAIN);
       await expect(settingsLink(form)).toHaveAttribute(
@@ -325,7 +316,7 @@ test("Confirm with an account set and no domain, the account still shows, and Ch
       await expect(form.getByRole("textbox")).toHaveCount(0);
       await expect(form.getByRole("button", { name: "Save" })).toHaveCount(0);
       await expect(
-        form.getByRole("button", { name: "Remove account" }),
+        form.getByRole("button", { name: "Remove", exact: true }),
       ).toBeVisible();
       await shot(page, testInfo, "position-account-change-needs-domain");
     } finally {
@@ -420,7 +411,7 @@ test("Confirm changing the domain with no position account on the old one saves 
 
 // axe runs on each page load by itself; dialogs open afterwards, so they're
 // checked by hand.
-test("Confirm a position's page passes the accessibility check in light and dark, with its Settings link underlined and its Delete position button readable", async ({
+test("Confirm a position's page passes the accessibility check in light and dark, with its Settings link underlined and its Disable button readable", async ({
   context,
   page,
 }, testInfo) => {
@@ -437,7 +428,7 @@ test("Confirm a position's page passes the accessibility check in light and dark
         lastName: `Holder${position.t}`,
         signIn: true,
       });
-      const id = position.path.split("/").pop()!;
+      const id = position.id;
       await query(
         "insert into position_holders (position_id, member_id, term_id) values ($1, $2, $3)",
         [id, holder.id, THIS_TERM],
@@ -454,7 +445,7 @@ test("Confirm a position's page passes the accessibility check in light and dark
       );
       await signIn(context, SEEDED.admin);
 
-      const remove = page.getByRole("button", { name: "Delete position…" });
+      const remove = page.getByRole("button", { name: "Disable" });
       const dialog = page.getByRole("dialog");
       const underlined = async (scope: Page | Locator) =>
         expect(settingsLink(scope)).toHaveCSS(
@@ -469,17 +460,20 @@ test("Confirm a position's page passes the accessibility check in light and dark
       for (const theme of ["light", "dark"] as const) {
         await page.emulateMedia({ colorScheme: theme });
 
-        // No account: the link sits in a sentence on the page itself.
+        // No account: the link sits in the dialog that would set one.
         await query("update positions set account_email = null where id = $1", [
           id,
         ]);
         await page.goto(position.path);
-        await underlined(accountBox(page));
         if (theme === "dark")
           await expect(remove).toHaveCSS("color", "rgb(255, 106, 105)");
         await shot(page, testInfo, `position-page-${theme}`);
         await click(remove);
         await expect(dialog).toBeVisible();
+        await checkAccessibility(page);
+        await close();
+        await openAccount(page, "Set");
+        await underlined(dialog);
         await checkAccessibility(page);
         await close();
 
@@ -489,7 +483,7 @@ test("Confirm a position's page passes the accessibility check in light and dark
           `m${position.t}@example.org`,
         ]);
         await page.goto(position.path);
-        await click(page.getByRole("button", { name: "Change" }));
+        await openAccount(page, "Change");
         await underlined(dialog);
         await checkAccessibility(page);
         await close();

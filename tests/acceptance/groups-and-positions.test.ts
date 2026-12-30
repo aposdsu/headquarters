@@ -634,9 +634,10 @@ describe("the groups-and-positions feature switch", () => {
 //   server/actions/groups.ts
 //     setPositionAccount     { positionId, email }  saves the address
 //     removePositionAccount  { positionId }         clears it
-//     Both need "manage-groups-and-positions" and the "groups-and-positions"
-//     switch. An address outside the chapter's Google Workspace domain (the
-//     chapter setting workspaceDomain; none set means nothing is inside it) is
+//     Both are for admins only, "Manage groups and positions" not being enough,
+//     and need the "groups-and-positions" switch. An address outside the
+//     chapter's Google Workspace domain (the chapter setting workspaceDomain;
+//     none set means nothing is inside it) is
 //     { ok: false, error: "invalid-input", fieldErrors: { email: [message] } }
 //     with the message "Use an @example.org address. Accounts outside the
 //     chapter's Google Workspace don't work here." and nothing is saved.
@@ -778,6 +779,10 @@ describe("a position's chapter Google account", () => {
   const MESSAGE =
     "Use an @example.org address. Accounts outside the chapter's Google Workspace don't work here.";
 
+  afterEach(async () => {
+    (await load("@root/server/clock.ts")).unpinClock();
+  });
+
   async function accountWorld(domain: string | null = "example.org") {
     const w = await world();
     if (domain) {
@@ -860,23 +865,49 @@ describe("a position's chapter Google account", () => {
     expect(await stored()).toBeNull();
   });
 
-  it("Confirm someone without 'Manage groups and positions' cannot set or remove a position account, and with the switch off both are not found", async () => {
+  it("Confirm only an admin can set or remove a position account, even with 'Manage groups and positions', and with the switch off both are not found", async () => {
     const { w, position, stored } = await accountWorld();
-    const outsider = {
+    const set = await w.actions.setPositionAccount(w.db, w.actor, {
+      positionId: position.id,
+      email: "leadership@example.org",
+    });
+    expect(set.ok, JSON.stringify(set)).toBe(true);
+    // A grant counts only inside its term, so today has to be in Spring.
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date("2027-02-10T20:00:00Z"),
+    );
+    const manager = {
+      memberId: (await w.grantedOnly("manage-groups-and-positions")).id,
+    };
+    const renamed = await w.actions.renamePosition(w.db, manager, {
+      positionId: position.id,
+      name: "Chair",
+    });
+    expect(renamed.ok, JSON.stringify(renamed)).toBe(true);
+    const other = {
       memberId: (await w.grantedOnly("change-permissions")).id,
     };
-    expect(
-      await w.actions.setPositionAccount(w.db, outsider, {
-        positionId: position.id,
-        email: "leadership@example.org",
-      }),
-    ).toEqual({ ok: false, error: "forbidden" });
-    expect(
-      await w.actions.removePositionAccount(w.db, outsider, {
-        positionId: position.id,
-      }),
-    ).toEqual({ ok: false, error: "forbidden" });
-    expect(await stored()).toBeNull();
+    const audited = (await w.auditRows()).length;
+    for (const [permission, outsider] of [
+      ["manage-groups-and-positions", manager],
+      ["change-permissions", other],
+    ] as const) {
+      expect(
+        await w.actions.setPositionAccount(w.db, outsider, {
+          positionId: position.id,
+          email: "chair@example.org",
+        }),
+        permission,
+      ).toEqual({ ok: false, error: "forbidden" });
+      expect(
+        await w.actions.removePositionAccount(w.db, outsider, {
+          positionId: position.id,
+        }),
+        permission,
+      ).toEqual({ ok: false, error: "forbidden" });
+    }
+    expect(await stored()).toBe("leadership@example.org");
+    expect((await w.auditRows()).length).toBe(audited);
 
     await w.db.$client.query("update feature_switch set state = 'off'");
     (await load("@root/server/features/check.ts")).clearSwitchCache();
@@ -891,7 +922,7 @@ describe("a position's chapter Google account", () => {
         positionId: position.id,
       }),
     ).toEqual({ ok: false, error: "not-found" });
-    expect(await stored()).toBeNull();
+    expect(await stored()).toBe("leadership@example.org");
   });
 });
 

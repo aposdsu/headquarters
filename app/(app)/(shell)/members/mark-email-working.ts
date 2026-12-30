@@ -27,9 +27,7 @@ export function useMarkEmailWorking() {
       const result = await within15s(markWorking({ memberId }));
       if (!result.ok) throw new Error(result.error);
       showLatest();
-      toast.success(
-        `HQ emails ${result.data.firstName} again. If one bounces, the mark comes back.`,
-      );
+      toast.success("Email marked as working.");
       return true;
     } catch {
       toast.error("Couldn't mark the email as working. Try again.");

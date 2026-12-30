@@ -15,6 +15,7 @@ import {
   changedCells,
   chosenFrom,
   chosenFromAfter,
+  problemWith,
   rawValue,
   toRow,
   type ChosenFrom,
@@ -69,10 +70,18 @@ function OpenEditMember({
     event.preventDefault();
     if (saving) return;
     if (!changed) return back();
+    // A birthday with only one half chosen is never sent.
+    const half = columns.find(
+      (c) => c.type === "birthday" && changed[c.id] !== undefined,
+    );
+    const problem = half && problemWith(half, changed[half.id]!);
+    if (problem) {
+      return setFailure({ field: half.id, message: problem });
+    }
     setSaving(true);
     try {
       const result = await saveCheckedRows(
-        [toRow(member.id, changed, columns, madeFrom[member.id])],
+        [toRow(member.id, changed, columns, madeFrom[member.id], member)],
         ask,
       );
       if (!result || "error" in result) throw new Error("refused");
