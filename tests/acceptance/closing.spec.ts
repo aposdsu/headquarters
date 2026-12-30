@@ -1615,9 +1615,11 @@ test("Confirm a closed event says only Attended when it gives no credit, or whil
   await decideAndClose(none.id, organiser.id, approved);
   const first = await part();
   const second = await part();
-  await db.insert(eventSignUps).values(
-    [first, second].map((ev) => ({ eventId: ev.id, memberId: mixed.id })),
-  );
+  await db
+    .insert(eventSignUps)
+    .values(
+      [first, second].map((ev) => ({ eventId: ev.id, memberId: mixed.id })),
+    );
   const linked = await linkEvents(
     db,
     { memberId: await execId() },
