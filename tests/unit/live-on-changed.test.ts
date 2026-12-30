@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   changesDatabase,
   JOURNEYS,
-  journeysCommand,
+  journeysCommands,
+  DESKTOP_ONLY,
   LIVE_VERSION_FAILED,
 } from "../../scripts/live-on-changed.ts";
 
@@ -25,11 +26,23 @@ describe("trying the version live today on a changed database", () => {
 
   it("leaves out a spec main doesn't have, and stops when it has none", () => {
     const [renamed, ...rest] = JOURNEYS;
-    const command = journeysCommand("pnpm e2e", (spec) => spec !== renamed);
-    expect(command).toContain(`pnpm e2e ${rest.join(" ")} --project=`);
-    expect(() => journeysCommand("pnpm e2e", () => false)).toThrow(
+    const [phone] = journeysCommands("pnpm e2e", (spec) => spec !== renamed);
+    expect(phone).toContain(`pnpm e2e ${rest.join(" ")} --project=`);
+    expect(() => journeysCommands("pnpm e2e", () => false)).toThrow(
       "Update the list",
     );
+  });
+
+  it("runs the tests marked for desktop alone too, and no test twice", () => {
+    const [phone, desktop] = journeysCommands("pnpm e2e", () => true);
+    expect(phone).toContain("--project=phone");
+    expect(phone).not.toContain("--grep");
+    expect(desktop).toContain("--project=desktop");
+    expect(desktop).toContain(`--grep "${DESKTOP_ONLY}"`);
+    expect(desktop).toContain("--pass-with-no-tests");
+    expect("a test @desktop").toMatch(new RegExp(DESKTOP_ONLY));
+    expect("a test @both").not.toMatch(new RegExp(DESKTOP_ONLY));
+    expect("a test @desktop-other").not.toMatch(new RegExp(DESKTOP_ONLY));
   });
 
   it("says to split the change in two, on the one line GitHub shows", () => {
