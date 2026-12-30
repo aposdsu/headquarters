@@ -239,26 +239,30 @@ export const header = (page: Page, column: string) =>
 export const widthOf = async (at: Locator) => (await at.boundingBox())!.width;
 
 /**
- * Where something is once the table has stopped laying out. Fewer rows can take
- * the page's scrollbar away, and the spare room is then shared out again.
+ * Where a header or cell is once the columns are shared out for the table's box
+ * as it is now. Fewer rows can take the page's scrollbar away, and the columns
+ * are then shared again: until they are, the box has room left after the last
+ * column, or the table is wider than it by about a scrollbar.
  */
 export async function settledBox(at: Locator) {
-  let box = await at.boundingBox();
-  let last = "";
   await expect
     .poll(
-      async () => {
-        box = await at.boundingBox();
-        const now = JSON.stringify(box);
-        const same = now === last;
-        last = now;
-        return same;
-      },
-      // Two readings this far apart have to agree.
-      { message: "the layout to settle", intervals: [250] },
+      () =>
+        at.evaluate((el) => {
+          const table = el.closest('[role="grid"]')!;
+          const box = table.parentElement!;
+          // What's left after the last column, past rounding.
+          const spare = table
+            .querySelector("thead th[aria-hidden]")!
+            .getBoundingClientRect().width;
+          const over = box.scrollWidth - box.clientWidth;
+          // Far over is more columns than fit, which are never shared out.
+          return spare < 5 && (over <= 0 || over > 32);
+        }),
+      { message: "the columns to be shared out for the table's box" },
     )
     .toBe(true);
-  return box!;
+  return (await at.boundingBox())!;
 }
 
 /**

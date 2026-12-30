@@ -1137,6 +1137,8 @@ test("Confirm clicking a cell cut off at either edge of the members table being 
     await panel.getByRole("checkbox", { name, exact: true }).check();
   await closePanel(page);
   await click(page.getByRole("button", { name: "Edit table" }));
+  // Editing starts on a cell of its own choosing.
+  await expect(page.locator('[role="gridcell"]:focus')).toHaveCount(1);
 
   /** Whether all of it shows between the names and the row's "…". */
   const inSight = (at: Locator) =>
@@ -1157,9 +1159,23 @@ test("Confirm clicking a cell cut off at either edge of the members table being 
   for (const [i, { side, clicked, next }] of cases.entries()) {
     const name = `Pat Edit${i}${mark}`;
     const target = await cell(page, name, clicked);
+    // A selected cell that's cut off shows its whole value over its neighbours,
+    // where it would take the press. The row's number never does.
+    await page.keyboard.press("Home");
     const at = await cutFieldAt(target, side);
     expect(at.cut, `the cell is cut off on the ${side}`).toBeGreaterThan(1);
     expect(at.showing, "enough shows to press").toBeGreaterThan(32);
+
+    await expect
+      .poll(
+        () =>
+          target.evaluate(
+            (el, { x, y }) => el.contains(document.elementFromPoint(x, y)),
+            at,
+          ),
+        { message: `nothing covers the cell cut off on the ${side}` },
+      )
+      .toBe(true);
 
     await page.mouse.click(at.x, at.y);
     await expect(target).toBeFocused();

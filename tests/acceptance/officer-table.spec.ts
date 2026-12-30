@@ -1219,6 +1219,7 @@ test("Confirm ticking the header checkbox selects the page and Select all select
 });
 
 test("Confirm choosing All in Rows per page shows the whole filtered list on one page, and the choice is remembered", async ({
+  browser,
   page,
 }, testInfo) => {
   test.skip(isPhone(page), DESKTOP_ONLY);
@@ -1231,6 +1232,7 @@ test("Confirm choosing All in Rows per page shows the whole filtered list on one
     .getByRole("row")
     .filter({ hasText: `Page${t}` });
   await expect(rows).toHaveCount(50);
+  const saved = nextSave(page);
   await pick(page.getByRole("combobox", { name: "Rows per page" }), "All");
   // A few hundred rows draw in reasonable time, and the last is usable.
   await expect(rows).toHaveCount(300, { timeout: 10_000 });
@@ -1242,8 +1244,24 @@ test("Confirm choosing All in Rows per page shows the whole filtered list on one
   await expect(last).toBeFocused();
   await expect(last).toBeInViewport();
   await shot(page, testInfo, "all-rows");
-  await openTable(page, t);
-  await expect(rows).toHaveCount(300, { timeout: 10_000 });
+  await saved;
+
+  // Every page a test is left on, or goes to, is scanned for accessibility,
+  // and scanning hundreds of rows takes longer than the test has. The table
+  // was scanned in full with 50 rows, so this one is left showing one row, and
+  // the choice is looked for in a browser of its own, which isn't scanned.
+  await searchField(page).fill(`Page${t}299`);
+  await expect(rows).toHaveCount(1);
+  const other = await browser.newContext({ ...testInfo.project.use });
+  await signIn(other, officer.email);
+  const again = await other.newPage();
+  await openTable(again, t);
+  await expect(
+    main(again)
+      .getByRole("row")
+      .filter({ hasText: `Page${t}` }),
+  ).toHaveCount(300, { timeout: 10_000 });
+  await other.close();
 });
 
 test("Confirm an officer who can also invite reaches Invitations from the Members tab", async ({
@@ -1630,6 +1648,69 @@ test("Confirm dragging a column's edge widens only that column, keeps the width 
   await near(header(page, "Status"), STATUS_WIDTH);
   await openTable(page, t);
   await near(header(page, "Status"), STATUS_WIDTH);
+});
+
+test("Confirm dragging a column's edge past the right of the table scrolls the table along, and a drag that stops inside it scrolls nothing", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), RESIZE_ONLY);
+  const t = tag();
+  const officer = await officerWith("manage-the-roster");
+  await makeMember({ lastName: `Far${t}` });
+  // So few columns fill the box exactly, the last one's edge near its right.
+  await giveColumns(officer.id, ["email", "status"]);
+  await signInAndOpen(page, officer, t);
+  const column = header(page, "Status");
+  const start = (await settledBox(column)).width;
+  const scrolled = () =>
+    grid(page).evaluate((el) => el.parentElement!.scrollLeft);
+  const outer = await grid(page).evaluate((el) =>
+    el.parentElement!.getBoundingClientRect().toJSON(),
+  );
+  expect(
+    page.viewportSize()!.width,
+    "there's window past the table to drag into",
+  ).toBeGreaterThan(outer.right + 10);
+
+  let edge = await edgeOf(page, "Status");
+  const inside = outer.right - 6;
+  await page.mouse.move(edge.x, edge.y);
+  await page.mouse.down();
+  await page.mouse.move(inside, edge.y, { steps: 8 });
+  for (let i = 0; i < 6; i++) {
+    await page.mouse.move(inside - (i % 2), edge.y);
+  }
+  await page.mouse.move(inside, edge.y);
+  await near(column, start + inside - edge.x);
+  expect(await scrolled()).toBe(0);
+  await page.mouse.up();
+  expect(await scrolled()).toBe(0);
+
+  // To the end, where the edge is clear of the column of each row's menu.
+  await grid(page).evaluate((el) => {
+    el.parentElement!.scrollLeft = el.parentElement!.scrollWidth;
+  });
+  const before = await scrolled();
+  const width = await widthOf(column);
+  edge = await edgeOf(page, "Status");
+  const past = outer.right + 8;
+  await page.mouse.move(edge.x, edge.y);
+  await page.mouse.down();
+  // The table moves on as the pointer does, so it's kept moving out there.
+  let moves = 0;
+  await expect
+    .poll(
+      async () => {
+        await page.mouse.move(past + (moves++ % 2), edge.y);
+        return scrolled();
+      },
+      { message: "the table scrolls along", intervals: [50] },
+    )
+    .toBeGreaterThan(before + 150);
+  await shot(page, testInfo, "drag-scrolls-table");
+  await page.mouse.up();
+  // The column widened by what the table scrolled, not just by the pointer.
+  expect(await widthOf(column)).toBeGreaterThan(width + past - edge.x + 100);
 });
 
 test("Confirm dragging, double-clicking or clicking a column's edge never sorts, and Escape during a drag puts the width back", async ({
@@ -2243,12 +2324,17 @@ test("Confirm the chapter's own choice, long text and date fields edit in their 
   await long.pressSequentially("Second line");
   await long.press("Enter");
 
-  await click(await cell(page, name, joined.name));
+  // From the keyboard all the way, with real keys: the date field takes what's
+  // typed as month, day, year, and Enter keeps that day.
+  await expect(await cell(page, name, story.name)).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(await cell(page, name, joined.name)).toBeFocused();
+  await page.keyboard.press("Enter");
   const date = page.getByLabel(`${joined.name} for ${name}`, { exact: true });
-  await date.fill("2027-03-05");
-  // The browser's calendar is open over the field and takes the keys, so Enter
-  // would choose its highlighted day. Leaving the field keeps what was typed.
-  await click(page.getByText("Editing", { exact: true }));
+  await expect(date).toBeFocused();
+  await page.keyboard.type("03052027");
+  await expect(date).toHaveValue("2027-03-05");
+  await page.keyboard.press("Enter");
   await expect(date).toHaveCount(0);
 
   await click(saveButton(page));
