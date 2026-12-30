@@ -112,7 +112,11 @@ function transparentPng(size: number) {
 const nameField = (page: Page) => page.getByLabel("App name");
 const colorField = (page: Page) =>
   // The hex field ("Color", or "Chapter color" on General), not the swatch's picker.
-  page.getByRole("textbox", { name: /^(chapter )?color$/i });
+  // On a phone the settings index keeps a hidden copy of the form mounted, so the
+  // duplicate ids can double the accessible name ("Color Color").
+  page.getByRole("textbox", {
+    name: /^(chapter )?color( (chapter )?color)?$/i,
+  });
 const saveButton = (page: Page) =>
   page.getByRole("button", { name: "Save changes" });
 
