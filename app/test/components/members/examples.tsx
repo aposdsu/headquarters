@@ -307,7 +307,13 @@ export function MembersExamples() {
           onReset={() => setChosen(STARTING_COLUMNS)}
         />
       </section>
-      <section data-testid="members-grid" aria-label="Members grid">
+      {/* Phones have no editing grid. The room between lets each button's
+          focus ring show. */}
+      <section
+        data-testid="members-grid"
+        aria-label="Members grid"
+        className="hidden space-y-2 md:block"
+      >
         {/* Where Tab goes past the grid's first and last cells, as the page's
             own buttons are. */}
         <Button data-grid-before>Columns</Button>

@@ -249,7 +249,9 @@ const Row = memo(
               tabIndex={stop("name")}
               data-control
               data-value
-              className="block min-w-0 truncate leading-9 font-semibold outline-offset-0"
+              // The cell's ring shows the focus; a second one round the name
+              // would read as two.
+              className="block min-w-0 truncate leading-9 font-semibold focus-visible:outline-none!"
             >
               {m.name}
             </Link>
