@@ -77,14 +77,14 @@ test("Confirm pinning moves an announcement first with a Pinned label on Manage 
   try {
     await unpinAll(page);
     await page.goto(MANAGE);
-    expect(await order(page, all)).toEqual([c, b, a]);
+    await expect.poll(() => order(page, all)).toEqual([c, b, a]);
     await expect(
       rowOf(page, a!).getByText("Pinned", { exact: true }),
     ).toHaveCount(0);
 
     await pin(page, a!);
     await pin(page, b!);
-    expect(await order(page, all)).toEqual([b, a, c]);
+    await expect.poll(() => order(page, all)).toEqual([b, a, c]);
     const first = rowOf(page, b!);
     await expect(first.getByText("Pinned", { exact: true })).toBeVisible();
     await expect(moreFor(rowOf(page, a!))).toBeVisible();
@@ -98,7 +98,7 @@ test("Confirm pinning moves an announcement first with a Pinned label on Manage 
 
     const reader = await openAs(browser, readers[0]!.email, "/announcements");
     try {
-      expect(await order(reader.page, all)).toEqual([b, a, c]);
+      await expect.poll(() => order(reader.page, all)).toEqual([b, a, c]);
       await expect(
         rowOf(reader.page, b!).getByText("Pinned", { exact: true }),
       ).toBeVisible();
@@ -106,7 +106,7 @@ test("Confirm pinning moves an announcement first with a Pinned label on Manage 
         rowOf(reader.page, c!).getByText("Pinned", { exact: true }),
       ).toHaveCount(0);
       await reader.page.goto("/");
-      expect(await order(reader.page, all)).toEqual([b, a, c]);
+      await expect.poll(() => order(reader.page, all)).toEqual([b, a, c]);
       await expect(
         rowOf(reader.page, a!).getByText("Pinned", { exact: true }),
       ).toBeVisible();
@@ -121,7 +121,7 @@ test("Confirm pinning moves an announcement first with a Pinned label on Manage 
     await click(moreFor(rowOf(page, b!)));
     await click(page.getByRole("menuitem", { name: "Unpin" }));
     await expect(said(page, "Unpinned.")).toBeVisible();
-    expect(await order(page, all)).toEqual([a, c, b]);
+    await expect.poll(() => order(page, all)).toEqual([a, c, b]);
     await expect(
       rowOf(page, b!).getByText("Pinned", { exact: true }),
     ).toHaveCount(0);
@@ -205,4 +205,7 @@ test("Confirm a posted row's menu holds Edit…, Pin to top and Delete…, and a
   await expect(page.getByRole("menuitem")).toHaveCount(1);
   await expect(page.getByRole("menuitem", { name: "Delete…" })).toBeVisible();
   await shot(page, testInfo, "scheduled-row-menu");
+  // The page is checked for accessibility after the test, with no menu open.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menuitem")).toHaveCount(0);
 });
