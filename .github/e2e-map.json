@@ -32,13 +32,15 @@
     "announcements-popups-onboarding",
     "file-picker-focus",
     "leaving-forms",
+    "page-search-rows",
     "shell-keyboard-focus"
   ],
   "app/(app)/(shell)/blog": [
     "blog",
     "file-picker-focus",
     "focus-rings",
-    "loading-screens"
+    "loading-screens",
+    "page-search-rows"
   ],
   "app/(app)/(shell)/calendar": ["ended-session-links", "events-calendar"],
   "app/(app)/(shell)/closing-queue": [
@@ -113,7 +115,11 @@
   ],
   "app/(app)/(shell)/help": ["help-page"],
   "app/(app)/(shell)/home": ["home-blocks"],
-  "app/(app)/(shell)/leaderboards": ["leaderboards", "shell-keyboard-focus"],
+  "app/(app)/(shell)/leaderboards": [
+    "leaderboards",
+    "page-search-rows",
+    "shell-keyboard-focus"
+  ],
   "app/(app)/(shell)/members": [
     "buttons-and-dialogs",
     "delete-account",
@@ -133,6 +139,7 @@
     "messages-page",
     "missing-fields",
     "officer-table",
+    "page-search-rows",
     "people-import",
     "permission-sources",
     "profile-photo",
@@ -191,6 +198,18 @@
     "shell-keyboard-focus",
     "store"
   ],
+  "app/(app)/(shell)/money/budgets/(list)": [
+    "budgets",
+    "dues",
+    "dues-changes",
+    "late-fees",
+    "ledger",
+    "loading-screens",
+    "page-widths",
+    "reports",
+    "shell-keyboard-focus",
+    "store"
+  ],
   "app/(app)/(shell)/notifications": [
     "events",
     "notifications",
@@ -198,6 +217,7 @@
     "notifications-filter",
     "notifications-list",
     "notifications-live",
+    "page-search-rows",
     "shared-files",
     "store"
   ],
@@ -221,6 +241,28 @@
     "attendance-report",
     "buttons-and-dialogs",
     "missing-fields",
+    "report-builder",
+    "report-builder-signed-out",
+    "reports",
+    "shell-keyboard-focus",
+    "whos-done"
+  ],
+  "app/(app)/(shell)/reports/profiles": [
+    "attendance-report",
+    "buttons-and-dialogs",
+    "missing-fields",
+    "page-widths",
+    "report-builder",
+    "report-builder-signed-out",
+    "reports",
+    "shell-keyboard-focus",
+    "whos-done"
+  ],
+  "app/(app)/(shell)/reports/progress": [
+    "attendance-report",
+    "buttons-and-dialogs",
+    "missing-fields",
+    "page-widths",
     "report-builder",
     "report-builder-signed-out",
     "reports",
@@ -378,6 +420,7 @@
     "focus-rings",
     "messages-live",
     "messages-page",
+    "page-search-rows",
     "page-widths",
     "push-notifications",
     "search",
