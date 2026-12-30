@@ -354,7 +354,7 @@ export function FilesList({
     <form
       role="search"
       onSubmit={(e) => e.preventDefault()}
-      className="min-w-32 flex-1"
+      className="max-w-160 min-w-32 flex-1"
     >
       <SearchField
         label="Search files"

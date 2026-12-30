@@ -310,6 +310,8 @@ test("Confirm choosing a position shows its details and address, a reload and Ba
       .configure({ soft: true })
       .poll(() => markedRows(page))
       .toEqual([]);
+    // Nor is any row announced as the current one.
+    await expect(list(page).locator("[aria-current]")).toHaveCount(0);
   } else {
     // The first position is chosen, so the second column is never empty.
     await expect(list(page).locator('[aria-current="true"]')).toHaveCount(1);

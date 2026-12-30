@@ -2,4 +2,4 @@
 
 import { pageFailed } from "@/app/(app)/_shell/failed";
 
-export default pageFailed("Money");
+export default pageFailed("Money", { width: "full" });

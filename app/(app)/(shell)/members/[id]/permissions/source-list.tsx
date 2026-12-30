@@ -40,6 +40,7 @@ export function SourceList({ rows }: { rows: Row[] }) {
     <div className="mt-4 flex flex-col gap-4">
       <SearchField
         label="Search permissions"
+        className="max-w-160"
         ref={searchField}
         value={search}
         onChange={(e) => setSearch(e.target.value)}

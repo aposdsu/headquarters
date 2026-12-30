@@ -77,7 +77,7 @@ export function ServicesView({
   return (
     <Page
       title="Services"
-      width="list"
+      width="full"
       sub={
         <span aria-live="polite">
           {`Everything the app runs on, ${checkedWords(reads, busy, timeZone)} The passwords are in the chapter's password manager, never here.`}

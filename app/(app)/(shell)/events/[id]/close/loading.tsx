@@ -22,7 +22,7 @@ export default function CloseEventLoading() {
   return (
     <Page
       title="Close event"
-      width="list"
+      width="full"
       sub={
         <span aria-hidden className={cn("flex h-5 items-center", AFTER_300MS)}>
           <span className={cn(BAR, "w-56")} />

@@ -730,7 +730,7 @@ function FindMember({
   }
 
   return (
-    <div className="relative">
+    <div className="relative max-w-160">
       <SearchField
         label="Find a member"
         type="text"

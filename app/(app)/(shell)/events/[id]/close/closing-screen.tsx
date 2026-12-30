@@ -341,7 +341,7 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
   return (
     <Page
       title="Close event"
-      width="list"
+      width="full"
       backLabel={data.title}
       actions={
         desktop && header && <div className="hidden lg:block">{header}</div>

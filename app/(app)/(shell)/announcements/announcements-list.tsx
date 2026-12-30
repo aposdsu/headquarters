@@ -34,6 +34,7 @@ export function AnnouncementsList({
     <div className="flex flex-col gap-4">
       <SearchField
         label="Search announcements"
+        className="max-w-160"
         ref={searchField}
         value={search}
         onChange={(e) => setSearch(e.target.value)}

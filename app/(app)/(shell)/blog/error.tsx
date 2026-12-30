@@ -2,4 +2,4 @@
 
 import { pageFailed } from "@/app/(app)/_shell/failed";
 
-export default pageFailed("Blog");
+export default pageFailed("Blog", { width: "feed" });

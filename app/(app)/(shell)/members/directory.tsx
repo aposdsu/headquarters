@@ -201,7 +201,7 @@ export function MembersDirectory({
   return (
     <Page
       title="Members"
-      width={pickedMember ? "full" : "list"}
+      width="full"
       actions={
         <>
           {familyTree && (
@@ -252,7 +252,7 @@ export function MembersDirectory({
               action="/members"
               role="search"
               onSubmit={(e) => e.preventDefault()}
-              className="min-w-32 flex-1"
+              className="max-w-160 min-w-32 flex-1"
             >
               {tab !== tabs[0].value && (
                 <input type="hidden" name="tab" value={tab} />
