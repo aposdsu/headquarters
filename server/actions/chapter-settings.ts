@@ -97,8 +97,14 @@ export const changeChapterSettings = defineAction({
     const { timeZone: before } = await getChapterSettings(tx);
     const after = input.timeZone ?? CHAPTER_SETTING_DEFAULTS.timeZone;
     await (zone
-      ? changingTerm(tx, actor, PERMISSION, TERM_REFUSAL.timeZone(after), () =>
-          keepingAccessInStep(tx, () => writeChapterSettings(tx, entries)),
+      ? keepingAccessInStep(tx, () =>
+          changingTerm(
+            tx,
+            actor,
+            PERMISSION,
+            TERM_REFUSAL.timeZone(after),
+            () => writeChapterSettings(tx, entries),
+          ),
         )
       : writeChapterSettings(tx, entries));
     if ("name" in input || "appName" in input) await queueSettings(tx);
