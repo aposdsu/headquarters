@@ -2283,15 +2283,12 @@ async function expectOnOneRow(name: Locator, button: Locator, what: string) {
     .toBe(true);
 }
 
-test("Confirm names beside buttons in the menu settings and the graduation order keep their room on a phone at 200%, and share a row with them at normal size", async ({
+test("Confirm names beside buttons in the menu settings keep their room on a phone at 200%, and share a row with them at normal size", async ({
   context,
   page,
 }, testInfo) => {
   skipUnlessPhone(page);
   test.setTimeout(120_000);
-  const types = [`Graduate ${tag()}`, `Retiree ${tag()}`];
-  for (const name of types) await makeAccountType(name);
-
   /** The menu's pages that can be hidden or moved, each with its name. */
   const menuNames = async (on: Page) => {
     await on.goto("/settings/chapter/menu");
@@ -2313,49 +2310,22 @@ test("Confirm names beside buttons in the menu settings and the graduation order
     }
     return found;
   };
-  /** The two types put into the graduation order, which isn't saved. */
-  const graduationNames = async (on: Page) => {
-    await on.goto("/settings/chapter/account-types");
-    const order = on.getByRole("region", { name: "Graduation order" });
-    for (const label of types) {
-      await click(
-        main(on).getByRole("button", { name: "Add an account type" }),
-      );
-      await click(on.getByRole("menuitem", { name: label, exact: true }));
-    }
-    return types.map((label) => {
-      const row = order.getByRole("listitem").filter({ hasText: label });
-      return {
-        label,
-        name: row.getByText(label, { exact: true }),
-        button: row.getByRole("button", { name: `Move ${label} up` }),
-      };
-    });
-  };
-
   await signIn(context, SEEDED.admin);
   await page.setViewportSize(PHONE.viewport);
-  for (const names of [menuNames, graduationNames]) {
-    for (const { label, name, button } of await names(page)) {
-      await expectOnOneRow(name, button, `${label}: on its buttons' row`);
-    }
+  for (const { label, name, button } of await menuNames(page)) {
+    await expectOnOneRow(name, button, `${label}: on its buttons' row`);
   }
 
   const large = await largePhone(SEEDED.admin);
   try {
     const on = large.page;
-    for (const [where, names] of [
-      ["menu", menuNames],
-      ["graduation", graduationNames],
-    ] as const) {
-      const rows = await names(on);
-      await enlarge(on, "browser");
-      for (const { label, name } of rows) {
-        await expectNameHasRoom(name, `${where}, ${label}`);
-      }
-      await shot(on, testInfo, `large-names-${where}`);
-      expect.soft(await sidewaysScroll(on), where).toBeLessThanOrEqual(0);
+    const rows = await menuNames(on);
+    await enlarge(on, "browser");
+    for (const { label, name } of rows) {
+      await expectNameHasRoom(name, `menu, ${label}`);
     }
+    await shot(on, testInfo, "large-names-menu");
+    expect.soft(await sidewaysScroll(on), "menu").toBeLessThanOrEqual(0);
   } finally {
     await large.close();
   }

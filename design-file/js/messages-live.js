@@ -125,7 +125,7 @@ const ment=()=>{const b=$('#mj'),sc=$('#sc');if(!b||!sc)return;const m=S.mi>=0&&
 const drawPin=()=>{const c=cur(),i=c.m.indexOf(c.pm);if(S.sq){$('#pb').innerHTML=`<div class="pinbar"><button class="lk ell" style="flex:1;text-align:left;font-weight:600" data-do="refind">Back to results for “${E(S.sq)}”</button><button class="ic" data-do="unfind" aria-label="Close search">${I('x')}</button></div>`;return}$('#pb').innerHTML=c.pm&&i>=0&&!c.pm[3]?.del?`<button class="pinbar" style="width:100%" data-do="goto:${i}">${I('pin')}<span class="ell">${hush(c,c.pm)?BLK:`<b>${fn(c.pm[0])}</b> ${E(what(c.pm))}`}</span></button>`:''};
 /* ---------- the chapter's own chats: who is in one follows HQ's groups, positions and account types, and each has its own permissions ---------- */
 const SRC=[['act','Active','Account type',109],['pnm','Potential New Member','Account type',41],['alum','Alumni','Account type',465],['exec','Executive Board','Group',11],['svc','Service Committee','Group',9],['pne','PNM Educator','Position',1]],srcN=k=>SRC.find(x=>x[0]===k)[1];
-/* the main chat: every account type but the last in the graduation order */
+/* the main chat: every account type but Alumni */
 const curr=v=>v.includes('act')&&v.includes('pnm')&&!v.includes('alum'),forT=v=>curr(v)?'All current members':some(v,srcN,3);
 const inN=l=>{const t=l.filter(k=>SRC.find(x=>x[0]===k)[2]==='Account type');return t.reduce((n,k)=>n+SRC.find(x=>x[0]===k)[3],0)||l.reduce((n,k)=>n+SRC.find(x=>x[0]===k)[3],0)};
 const PM=[['write','Write messages','pencil'],['react','React and vote','smile'],['add','Add photos, files, events and polls','image'],['pin','Pin a message','pin'],['del','Remove other people’s messages','trash-2'],['edit','Edit the name, photo and description','square-pen']];

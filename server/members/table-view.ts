@@ -1,6 +1,8 @@
 // The officer table's columns, filters, sorting and edits. Plain functions
 // with no server imports: the table runs them in the browser.
 
+import { formatPhone, phoneMatches } from "../../lib/phone.ts";
+
 export type ColumnType =
   "text" | "email" | "choice" | "positions" | "date" | "birthday" | "instant";
 
@@ -15,8 +17,6 @@ export type Column = {
     /** What a cell reads, where that isn't `label`: a position beside its holder is their title. */
     cell?: string;
   }[];
-  /** The order a select lists the choices in, when it isn't the sort order. */
-  editOptions?: { value: string; label: string }[];
   editable: boolean;
   /** For positions: the term is running, so HQ keeps when each one was held. */
   keepsDates?: boolean;
@@ -94,195 +94,7 @@ export type OfficerTable = {
     asked: { id: string; name: string }[];
     leftOutStatusId: string | null;
   } | null;
-  /** What "Graduate…" needs, or null when it isn't offered. */
-  graduation: Graduation | null;
 };
-
-export type Graduation = {
-  /** Status ids in the graduation order. */
-  order: string[];
-  /** Every status, for the names. */
-  types: { id: string; name: string; pluralName: string }[];
-  /** The current term, then the later ones. */
-  terms: { id: string; name: string }[];
-  /** Status ids recorded in those terms, by term and then member. */
-  statuses: Record<string, Record<string, string>>;
-  /** First names of who holds a position in those terms, by term and member. */
-  holders: Record<string, Record<string, string>>;
-  /** Whether the viewer can set the graduation order. */
-  canSetOrder: boolean;
-};
-
-export type GraduationStep = {
-  /** The status they have going into the term, or null for none. */
-  from: string | null;
-  /** The next one in the order, or null when they can't be graduated. */
-  to: string | null;
-};
-
-export type GraduationRow = GraduationStep & {
-  id: string;
-  name: string;
-  initials: string;
-  photoUrl: string | null;
-};
-
-/**
- * One member's step along the order for a term. A term with no status
- * recorded yet starts from the latest one recorded before it, back to the
- * current term.
- */
-export function graduationStep(
-  { order, terms, statuses }: Pick<Graduation, "order" | "terms" | "statuses">,
-  memberId: string,
-  termId: string,
-): GraduationStep {
-  let from: string | null = null;
-  for (const term of terms) {
-    from = statuses[term.id]?.[memberId] ?? from;
-    if (term.id === termId) break;
-  }
-  const at = from === null ? -1 : order.indexOf(from);
-  return { from, to: at < 0 ? null : (order[at + 1] ?? null) };
-}
-
-/** Each member's step for a term, those who can't be graduated last. */
-export function graduationRows(
-  members: readonly TableMember[],
-  graduation: Graduation,
-  termId: string,
-): GraduationRow[] {
-  return members
-    .map(({ id, name, initials, photoUrl }) => ({
-      id,
-      name,
-      initials,
-      photoUrl,
-      ...graduationStep(graduation, id, termId),
-    }))
-    .sort((a, b) => Number(!a.to) - Number(!b.to));
-}
-
-export type GraduationMove = {
-  /** The status these people leave. */
-  from: string;
-  heading: string;
-  rows: GraduationRow[];
-};
-
-/** The people who move, a group for each step in the order. */
-export function graduationMoves(
-  rows: readonly GraduationRow[],
-  { order, types }: Pick<Graduation, "order" | "types">,
-): GraduationMove[] {
-  const typeOf = (id: string) => types.find((t) => t.id === id)!;
-  return order.flatMap((from, i) => {
-    const group = rows.filter((r) => r.to && r.from === from);
-    if (!group.length) return [];
-    const { name, pluralName } = typeOf(from);
-    const to = typeOf(order[i + 1]!).name;
-    const heading =
-      group.length === 1
-        ? `1 ${name} becomes ${to}`
-        : `${group.length} ${pluralName} become ${to}`;
-    return { from, heading, rows: group };
-  });
-}
-
-/** Why someone can't be graduated. */
-export function stayReason(
-  { from }: Pick<GraduationRow, "from">,
-  { order, types }: Pick<Graduation, "order" | "types">,
-  termName: string,
-): string {
-  const type = types.find((t) => t.id === from);
-  if (!type) return `No status in ${termName}`;
-  return order.includes(type.id)
-    ? `${type.name}, the last status in the order`
-    : `${type.name}, not in the graduation order`;
-}
-
-/** "Ana", "Ana and Ben" or "Ana, Ben and Cam". */
-const listed = (items: readonly string[]) =>
-  items.length < 2
-    ? items.join("")
-    : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
-
-/**
- * A different status already recorded for someone in a term after this one,
- * which graduating leaves alone; null when there's none.
- */
-export function laterStatus(
-  { id, to }: Pick<GraduationRow, "id" | "to">,
-  { terms, types, statuses }: Pick<Graduation, "terms" | "types" | "statuses">,
-  termId: string,
-): string | null {
-  let said: string | undefined;
-  const later = terms
-    .slice(terms.findIndex((t) => t.id === termId) + 1)
-    .flatMap((term) => {
-      const status = statuses[term.id]?.[id];
-      const type = status !== to && types.find((t) => t.id === status);
-      if (!type) return [];
-      // The same status again is named once: "Active for Fall and Spring".
-      const words =
-        type.id === said ? term.name : `${type.name} for ${term.name}`;
-      said = type.id;
-      return words;
-    });
-  return later.length
-    ? `Already set to ${listed(later)}, which this doesn't change.`
-    : null;
-}
-
-/** Why people an officer tried to graduate were left as they are. */
-export type GraduationSkips = {
-  /** Their status was no longer the one shown. */
-  statusChanged: number;
-  /** Their status was, but the order no longer led to the step shown. */
-  orderChanged: number;
-};
-
-/** What the officer is told once it's saved. */
-export function graduatedMessage(
-  moved: number,
-  { statusChanged, orderChanged }: GraduationSkips,
-): string {
-  if (!moved) {
-    if (!orderChanged) {
-      return "Nobody graduated. Their statuses had already changed.";
-    }
-    const why = statusChanged
-      ? "Their statuses or the graduation order had changed."
-      : "The graduation order has changed.";
-    return `Nobody graduated. ${why} Select them again to see who moves where.`;
-  }
-  const statuses = (n: number) =>
-    n === 1 ? "1 person's status" : `${n} people's statuses`;
-  const said = [`Graduated ${moved === 1 ? "1 member" : `${moved} members`}.`];
-  if (statusChanged) {
-    said.push(
-      `${statuses(statusChanged)} had already changed, so HQ left ${statusChanged === 1 ? "it" : "them"} alone.`,
-    );
-  }
-  if (orderChanged) {
-    said.push(
-      `The graduation order has changed, so HQ left ${statuses(orderChanged)} alone.`,
-    );
-  }
-  return said.join(" ");
-}
-
-/** Who keeps a position, from first names; "" for nobody. */
-export function keepPositions(names: readonly string[]): string {
-  if (!names.length) return "";
-  if (names.length === 1) return `${names[0]} keeps their position.`;
-  const shown =
-    names.length > 3
-      ? [...names.slice(0, 2), `${names.length - 2} others`]
-      : names;
-  return `${listed(shown)} keep their positions.`;
-}
 
 export const STARTING_COLUMNS = [
   "status",
@@ -443,10 +255,13 @@ function matchesRow(
     const has =
       c.type === "positions"
         ? m.positionIds.includes(value)
-        : raw.toLowerCase() === value.toLowerCase();
+        : c.id === "phone"
+          ? formatPhone(raw) === formatPhone(value)
+          : raw.toLowerCase() === value.toLowerCase();
     return has === (condition === "is");
   }
   if (condition === "contains") {
+    if (c.id === "phone" && phoneMatches(raw, value)) return true;
     return shownValue(m, c).toLowerCase().includes(value.toLowerCase());
   }
   if (!raw) return false;
@@ -479,6 +294,7 @@ export function matches(
   const words = search.trim().toLowerCase();
   if (
     words &&
+    !(m.values.phone && phoneMatches(m.values.phone, words)) &&
     ![m.name, m.values.email, m.values.phone].some((v) =>
       v?.toLowerCase().includes(words),
     )

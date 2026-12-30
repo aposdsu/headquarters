@@ -1,3 +1,4 @@
+import { formatPhone } from "../../lib/phone.ts";
 import { format, parseISO } from "date-fns";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type { Database } from "../db/index.ts";
@@ -113,7 +114,7 @@ export async function loadRoster(
         ...m,
         pronouns: sees("pronouns", r.id) ? m.pronouns : null,
         ...details(r.id),
-        phone: sees("phone", r.id) ? r.phone : null,
+        phone: sees("phone", r.id) ? formatPhone(r.phone) : null,
         email: sees("email", r.id) ? r.email : null,
         photoUrl: photos.get(r.id) ?? null,
       };
@@ -249,7 +250,7 @@ export async function loadProfile(
     ...name,
     pronouns: shown.has("pronouns") ? name.pronouns : null,
     ...details(row.id),
-    phone: shown.has("phone") ? row.phone : null,
+    phone: shown.has("phone") ? formatPhone(row.phone) : null,
     email: shown.has("email") ? row.email : null,
     photoUrl: photos.get(row.id) ?? null,
     fullFirstName: seesPrivate ? row.firstName : "",

@@ -1,4 +1,3 @@
-import { format } from "date-fns";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -10,7 +9,6 @@ import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import {
-  createdBy,
   deleteDetail,
   executiveBoardChange,
   listGroups,
@@ -54,21 +52,19 @@ export default async function GroupPage({ params, searchParams }: Props) {
   if (!group) notFound();
 
   const positionIds = group.positions.map((p) => p.id);
-  const [change, impact, made, chats, endsChat, { timeZone }] =
-    await Promise.all([
-      term && !group.isExecutiveBoard
-        ? executiveBoardChange(db, group.id, term.id)
-        : { stopIds: [], startIds: [] },
-      term && !group.isExecutiveBoard && !group.isTesters
-        ? deleteDetail(db, positionIds, term.id, group.id)
-        : null,
-      createdBy(db, "group", group.id),
-      listChapterChats(db, access, { groupId: group.id }),
-      isOn(db, "messages", access).then(
-        (on) => on && endsAChat(db, { id: group.id, positionIds }),
-      ),
-      getChapterSettings(db),
-    ]);
+  const [change, impact, chats, endsChat, { timeZone }] = await Promise.all([
+    term && !group.isExecutiveBoard
+      ? executiveBoardChange(db, group.id, term.id)
+      : { stopIds: [], startIds: [] },
+    term && !group.isExecutiveBoard && !group.isTesters
+      ? deleteDetail(db, positionIds, term.id, group.id)
+      : null,
+    listChapterChats(db, access, { groupId: group.id }),
+    isOn(db, "messages", access).then(
+      (on) => on && endsAChat(db, { id: group.id, positionIds }),
+    ),
+    getChapterSettings(db),
+  ]);
   const holderIds = [...new Set(group.positions.flatMap((p) => p.holderIds))];
   const names = await loadMemberNames(db, [
     ...holderIds,
@@ -76,10 +72,9 @@ export default async function GroupPage({ params, searchParams }: Props) {
     ...change.startIds,
   ]);
   const nameOf = (memberId: string) => names.get(memberId)?.name ?? "";
-  const facts = [
-    term && `${plural(holderIds.length, "holder")} in ${term.name}`,
-    made && `Created by ${made.name}, ${format(made.at, "MMM d")}`,
-  ].filter((f): f is string => Boolean(f));
+  const facts = term
+    ? [`${plural(holderIds.length, "holder")} in ${term.name}`]
+    : [];
 
   return (
     <Page title={group.name} width="list">

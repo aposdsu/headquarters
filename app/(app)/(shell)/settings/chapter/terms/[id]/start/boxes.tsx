@@ -355,7 +355,7 @@ export function StatusesBox({
       ))}
       {!started && (
         <Note>
-          {`Everyone keeps the status they have when ${from.name} ends. Starting a term doesn't graduate anyone.`}
+          {`Everyone keeps the status they have when ${from.name} ends.`}
         </Note>
       )}
       {types.map((t) => (

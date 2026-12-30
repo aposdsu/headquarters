@@ -265,6 +265,29 @@ async function world() {
 
 describe("Reading an export row", () => {
   it(
+    "Confirm an APOonline import stores each phone in the standard form, and drops one it can't read with the usual warning while still importing the member",
+    async () => {
+      const w = await world();
+      const good = person({ "Phone Number": "619.555.0134" });
+      const short = person({ "Phone Number": "555-0142" });
+
+      const seen = await w.preview([good, short]);
+      expect(seen.data.rows[1].warnings).toContain(
+        "Contact phone “555-0142” can't be used, so it wasn't imported.",
+      );
+      expect(await w.importIt([good, short])).toMatchObject({
+        ok: true,
+        data: { imported: 2 },
+      });
+      const phoneOf = async (row: typeof good) =>
+        (await w.member(row.apoonline["APOonline ID"]!)).phone;
+      expect(await phoneOf(good)).toBe("+1 (619) 555-0134");
+      expect(await phoneOf(short)).toBeNull();
+    },
+    BIG,
+  );
+
+  it(
     "Confirm every column HQ keeps fills its place: the member's names and phone, the APOonline ID, and the built-in profile fields, with nothing from the campus address kept",
     async () => {
       const w = await world();
@@ -278,7 +301,7 @@ describe("Reading an export row", () => {
         Nickname: "Quill",
         "National ID Number": "NID-70001",
         "Chapter ID Number": "CH-55",
-        "Phone Number": "555-0142",
+        "Phone Number": "619-555-0142",
         "Login Email": "mira.q@example.test",
         "Date Registered": "2019-08-27",
         "Date Last Logged In": "2026-11-30",
@@ -295,7 +318,7 @@ describe("Reading an export row", () => {
         middle_name: "Jo",
         last_name: "Quillfeather",
         preferred_first_name: "Mimi",
-        phone: "555-0142",
+        phone: "+1 (619) 555-0142",
         email: "mira.q@example.test",
         apoonline_id: id,
       });
@@ -927,7 +950,7 @@ describe("Members who have left", () => {
         ...r.apoonline,
         "Middle Name": "Jo",
         "Preferred First Name": "Annie",
-        "Phone Number": "555-0142",
+        "Phone Number": "619-555-0142",
         Birthday: "2004-03-09",
         Nickname: "Ace",
         "Maiden Name": "Larkspur",
@@ -974,7 +997,7 @@ describe("Members who have left", () => {
     ]);
     // The one still in the chapter is filled in as before.
     expect((await w.member(staying!.apoonline["APOonline ID"])).phone).toBe(
-      "555-0142",
+      "+1 (619) 555-0142",
     );
   });
 });

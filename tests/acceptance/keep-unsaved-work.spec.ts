@@ -841,7 +841,8 @@ test("Confirm Edit profile says which profile field was deleted meanwhile, under
 
 // ---- Saved apart from the form, after a refused save ------------------------------
 
-const UNREADABLE = "Enter a phone number, like (619) 555-0134.";
+const UNREADABLE =
+  "Use 10 digits, like +1 (619) 555-0134. Outside the US, start with + and the country code.";
 const phone = (page: Page) => page.getByLabel(/^Phone/);
 const avatar = (page: Page) =>
   page.getByRole("main").locator("form span.rounded-full").first();
@@ -850,12 +851,15 @@ const avatar = (page: Page) =>
 async function refuseProfileSave(page: Page) {
   const typed = `Typed ${tag()}`;
   await preferredName(page).fill(typed);
-  await phone(page).fill("not a number");
+  // Too few digits to be a number. The field formats what is typed, so what it
+  // holds is read back rather than assumed.
+  await phone(page).fill("61955");
+  const held = await phone(page).inputValue();
   await pressRenewing(page, button(page, "Save changes"));
   await expect(page.getByText(UNREADABLE)).toBeVisible();
   return async () => {
     await expect(preferredName(page)).toHaveValue(typed);
-    await expect(phone(page)).toHaveValue("not a number");
+    await expect(phone(page)).toHaveValue(held);
   };
 }
 

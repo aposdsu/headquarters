@@ -44,6 +44,7 @@ import {
   lockLastAdminCheck,
 } from "./define.ts";
 import { checkAnswer } from "./members.ts";
+import { formatPhone } from "../../lib/phone.ts";
 import { randomUUID } from "node:crypto";
 
 // Importing a spreadsheet of people into the invitation list. The browser
@@ -877,7 +878,7 @@ async function exportReader(db: Database) {
         phone: keep(
           "Contact phone",
           p.phone,
-          passes("phone", p.phone) ? p.phone : null,
+          passes("phone", p.phone) ? formatPhone(p.phone) : null,
         ),
         birthdayMonth: birthday ? Number(birthday.slice(5, 7)) : null,
         birthdayDay: birthday ? Number(birthday.slice(8)) : null,
