@@ -351,10 +351,10 @@ function CreditTable({
   folded?: boolean;
 }) {
   const fig = (n: number) => capFigure(r.kind, n);
-  const wideHidden = folded ? "hidden" : wideOnly;
   // One member's box sits beside their required amount on desktop, so its
   // columns only fit from a wider window.
   const wideOnly = oneMember ? "max-xl:hidden" : "max-lg:hidden";
+  const wideHidden = folded ? "hidden" : wideOnly;
   const narrowOnly = oneMember ? "xl:hidden" : "lg:hidden";
   const rowPad = oneMember ? "xl:py-2" : "lg:py-2";
   const from = (c: ShownCredit) => {
