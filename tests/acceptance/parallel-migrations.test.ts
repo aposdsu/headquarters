@@ -630,8 +630,9 @@ describe("Parallel migrations: catching clashes", () => {
     );
 
     // What's checked is what the run checked out, the merged result, against
-    // main: the commit it was merged onto for a pull request, and main's tip in
-    // the merge queue, so a change behind another in the queue is compared with
+    // the branch it lands on: the commit it was merged onto for a pull request,
+    // and that branch's tip in the merge queue (main's if the event names no
+    // branch), so a change behind another in the queue is compared with
     // everything that hasn't landed and not only with the one before it.
     const checkout = quick
       .split(/\n {6}- /)
@@ -642,9 +643,19 @@ describe("Parallel migrations: catching clashes", () => {
     expect(step).toContain("BASE: ${{ needs.changes.outputs.base }}");
     const changes = job("changes");
     expect(changes).toMatch(/pull_request\) base=\$\(git rev-parse HEAD\^1\)/);
-    expect(changes).toMatch(
-      /merge_group\) base=\$\(git ls-remote origin refs\/heads\/main \| cut -f1\) ;;/,
+    const diff = changes
+      .split(/\n {6}- /)
+      .find((s) => s.includes("merge_group)"));
+    expect(diff, "a step of the changes job picks the base").toBeDefined();
+    expect(diff).toMatch(
+      /^ *merge_group\) base=\$\(git ls-remote origin "\$\{MERGE_BRANCH:-refs\/heads\/main\}" \| cut -f1\) ;;$/m,
     );
+    // The branch asked for is the one the queue is merging into, and nothing
+    // sets it to anything else on the way.
+    expect(diff).toMatch(
+      /^ {10}MERGE_BRANCH: \$\{\{ github\.event\.merge_group\.base_ref \}\}$/m,
+    );
+    expect(diff?.match(/\bMERGE_BRANCH\s*[:=](?!-)/g)).toHaveLength(1);
   });
 
   it("Confirm the merge queue also checks the migrations against the change ahead, a pull request only against main, and either check failing fails the step", () => {
