@@ -552,7 +552,7 @@ export function AuditView({
                   <LogTable
                     label="Audit log"
                     columns={orderedColumns}
-                    rows={first ? rows.slice(0, FIRST_ROWS) : rows}
+                    rows={rows}
                     rowKey={(r) => r.id}
                     sort={sort}
                     onSort={onSort}
@@ -598,17 +598,19 @@ export function AuditView({
                     rows={first ? phoneRows.slice(0, FIRST_ROWS) : phoneRows}
                     onOpen={openRow}
                   />
-                  <ShowMore
-                    shown={phoneRows.length}
-                    total={total}
-                    onMore={() =>
-                      go({
-                        show: String(
-                          Math.min(phoneRows.length + STEP, MOST_ON_A_PHONE),
-                        ),
-                      })
-                    }
-                  />
+                  {!first && (
+                    <ShowMore
+                      shown={phoneRows.length}
+                      total={total}
+                      onMore={() =>
+                        go({
+                          show: String(
+                            Math.min(phoneRows.length + STEP, MOST_ON_A_PHONE),
+                          ),
+                        })
+                      }
+                    />
+                  )}
                 </>
               )
             }
@@ -993,7 +995,14 @@ function FilterControls({
       )}
       {select("dates", "Dates", null, DATE_CHOICES, "w-[160px]")}
       {(filters.dates === "custom" || !hydrated) && (
-        <div className="flex items-center gap-2">
+        <div
+          className={cn(
+            "items-center gap-2",
+            // Before the scripts run only a custom range has them; without
+            // scripts they're how a range is asked for.
+            filters.dates === "custom" ? "flex" : "hidden noscript:flex",
+          )}
+        >
           <label className={TYPE.small}>
             From
             <DateFilter
@@ -1017,7 +1026,10 @@ function FilterControls({
         </div>
       )}
       {!hydrated && (
-        <button type="submit" className={buttonClass("default")}>
+        <button
+          type="submit"
+          className={cn(buttonClass("default"), "hidden noscript:inline-flex")}
+        >
           Apply
         </button>
       )}
