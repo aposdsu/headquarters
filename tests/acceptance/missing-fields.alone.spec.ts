@@ -525,7 +525,7 @@ test("Confirm with only members of the left-out status missing anything, Missing
 });
 
 // The member's own profile reminds them of the fields the chapter asks for
-// that they haven't filled in (DESIGN.md, "Required fields missing"). The
+// that they haven't filled in. The
 // fields are renamed to Major and Hometown so the words are the ones on screen;
 // afterEach deletes them.
 async function askedFieldsNamed(...names: string[]) {

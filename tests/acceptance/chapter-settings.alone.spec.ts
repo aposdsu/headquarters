@@ -4,8 +4,8 @@ import { checkAccessibility, test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
 import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { chapterToday } from "../../server/chapter-time.ts";
-import { behindEmailDay, behindEmailLine } from "../../lib/behind-email.ts";
-import { addDays, dayDate } from "../../lib/term-dates.ts";
+import { behindEmailLine } from "../../lib/behind-email.ts";
+import { addDays } from "../../lib/term-dates.ts";
 import { groups, positionHolders, positions } from "../../server/db/schema.ts";
 import { THIS_TERM, main, makeMember, tag } from "./roster-helpers";
 import {
@@ -745,28 +745,61 @@ test("Confirm the line under the behind email's days says when the current term'
       await setSetting("behindEmailDays", "7");
       await signIn(context, SEEDED.admin);
 
+      // Written out by hand, not through behindEmailLine: the term name, the
+      // day count and a weekday-and-date made with Intl.
+      const day = (n: number) =>
+        new Date(
+          Date.parse(`${addDays(today, n)}T00:00:00Z`),
+        ).toLocaleDateString("en-US", {
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+          timeZone: "UTC",
+        });
       const cases = [
-        { ends: addDays(today, 30), days: 7, says: /goes out on / },
-        { ends: addDays(today, 8), days: 7, says: /goes out tomorrow\./ },
-        { ends: addDays(today, 3), days: 14, says: /won't go out\./ },
+        {
+          ends: addDays(today, 20),
+          days: 14,
+          text: `${kept.name} ends in 20 days, so this term's email goes out on ${day(6)}.`,
+        },
+        {
+          ends: addDays(today, 30),
+          days: 7,
+          text: `${kept.name} ends in 30 days, so this term's email goes out on ${day(23)}.`,
+        },
+        {
+          ends: addDays(today, 8),
+          days: 7,
+          text: `${kept.name} ends in 8 days, so this term's email goes out tomorrow.`,
+        },
+        {
+          ends: addDays(today, 14),
+          days: 14,
+          text: `${kept.name} ends in 14 days, so this term's email goes out today.`,
+        },
+        {
+          ends: addDays(today, 3),
+          days: 14,
+          text: `${kept.name} ends in 3 days, so this term's email won't go out.`,
+        },
+        {
+          ends: addDays(today, 1),
+          days: 14,
+          text: `${kept.name} ends in 1 day, so this term's email won't go out.`,
+        },
       ];
-      for (const { ends, days, says } of cases) {
+      for (const { ends, days, text } of cases) {
         await $client.query("update terms set ends_on = $2 where id = $1", [
           kept.id,
           ends,
         ]);
         await setSetting("behindEmailDays", String(days));
         await page.goto(GENERAL);
-        const expected = behindEmailLine(
-          { name: kept.name, endsOn: ends },
-          days,
-          today,
-        );
-        expect(expected).toMatch(says);
-        await expect(page.getByText(expected, { exact: true })).toBeVisible();
-        if (says.source.includes("on ")) {
-          expect(expected).toContain(dayDate(behindEmailDay(ends, days)));
-        }
+        await expect(page.getByText(text, { exact: true })).toBeVisible();
+        // The shared helper agrees with the sentence written out above.
+        expect(
+          behindEmailLine({ name: kept.name, endsOn: ends }, days, today),
+        ).toBe(text);
         await shot(page, testInfo, `behind-email-line-${days}-${ends}`);
       }
 

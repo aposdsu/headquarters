@@ -1,4 +1,4 @@
-// Pinning announcements on Manage announcements (DESIGN.md, Announcements).
+// Pinning announcements on Manage announcements.
 // Up to 3 are pinned for the whole chapter, so these run apart from the rest:
 // each takes every pin off first, through the screen, and again when it ends.
 // Each test posts only to an account type of its own.
