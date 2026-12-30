@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { auditLog, outbox, systemAdmins } from "@/server/db/schema.ts";
@@ -102,8 +103,31 @@ it("sends a link to the new address and a notice to the old, and changes the ema
 });
 
 it("a link that isn't one of ours changes nothing", async () => {
+  const answer = await requestOwnEmailChange(t.db, "me", {
+    email: "new@example.test",
+  });
+  expect(answer).toMatchObject({ ok: true });
+  const unchanged = async () => {
+    const [row] = await t.db
+      .select({ email: systemAdmins.email })
+      .from(systemAdmins)
+      .where(eq(systemAdmins.id, "me"));
+    expect(row?.email).toBe("me@example.test");
+    expect(await pendingEmailOf(t.db, "me")).toBe("new@example.test");
+  };
+  // Right shape, wrong link.
   expect(await openNewEmail(t.db, "x".repeat(43))).toEqual({ ok: false });
-  expect(await openNewEmail(t.db, "short")).toEqual({ ok: false });
+  await unchanged();
+
+  // Wrong shape, yet the link kept for them: a link is only ever made in the
+  // right shape, so one that isn't is never taken, whatever is kept.
+  const short = "short";
+  await t.db
+    .update(systemAdmins)
+    .set({ pendingEmailHash: createHash("sha256").update(short).digest("hex") })
+    .where(eq(systemAdmins.id, "me"));
+  expect(await openNewEmail(t.db, short)).toEqual({ ok: false });
+  await unchanged();
 });
 
 it("tells every other system admin, never the one who added or the one added, and carries no setup link", async () => {
