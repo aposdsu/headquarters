@@ -3,7 +3,7 @@ import Link from "next/link";
 import { buttonClass } from "@/components/ui/button";
 import { getDb } from "@/server/db";
 import { listMoneyTerms, type MoneyTerm } from "@/server/dues";
-import { requireFeature } from "@/server/features/page";
+import { featureShown, requireFeature } from "@/server/features/page";
 import {
   leaderboardRequirements,
   leaderboardTasks,
@@ -58,7 +58,7 @@ export default async function LeaderboardsPage({ searchParams }: Props) {
   }
   const [boards, taskBoards] = await Promise.all([
     loadLeaderboards(db, term.id, requirements),
-    leaderboardTasks(db, term.id),
+    (await featureShown("tasks")) ? leaderboardTasks(db, term.id) : [],
   ]);
   const first =
     requirements.find((r) => r.id === askedRequirement) ?? requirements[0]!;

@@ -325,16 +325,13 @@ export function Board({
         >
           <div className="flex min-h-12 flex-wrap items-center gap-x-2 border-b border-border-default bg-canvas-subtle px-4 py-2">
             <div className="ml-auto flex items-center gap-2">
-              {!grouped && mine && (
-                <span className={cn("text-fg-muted", TYPE.small)}>
-                  You&apos;re {ordinal(mine.rank)} of {shown.length}
-                </span>
-              )}
-              {task && !mine && (
-                <span className={cn("text-fg-muted", TYPE.small)}>
-                  {shown.length} members
-                </span>
-              )}
+              <span className={cn("text-fg-muted", TYPE.small)}>
+                {grouped
+                  ? `${count} PNM ${count === 1 ? "class" : "classes"}`
+                  : mine
+                    ? `You're ${ordinal(mine.rank)} of ${shown.length}`
+                    : `${shown.length} ${shown.length === 1 ? "member" : "members"}`}
+              </span>
               {filter}
             </div>
           </div>
