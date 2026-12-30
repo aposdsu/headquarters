@@ -892,9 +892,13 @@ describeOnPostgres("Cancelling at the same moment as something else", () => {
         expect(cancelled, JSON.stringify(cancelled)).toMatchObject({
           ok: true,
         });
-        // Nothing threw, and the one that found nothing says so.
-        if (!answered.ok) {
+        // Nothing threw, and the one that found nothing says so. Cancelling
+        // goes first and holds the member's row by the time the other request
+        // starts, so that one has to find nothing: an ok would tell the officer
+        // an invitation was sent when the record is gone.
+        if (firstUp === "cancelling" || !answered.ok) {
           expect(answered, JSON.stringify(answered)).toMatchObject({
+            ok: false,
             error: "not-found",
           });
         }
