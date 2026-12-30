@@ -78,7 +78,7 @@ export function Affected({
                   aria-hidden
                   className="size-4 transition-transform group-open:rotate-90 motion-reduce:transition-none"
                 />
-                {r.label}
+                {r.label}{" "}
               </summary>
               {(r.lines ?? [r.names!.join(", ")]).map((line) => (
                 <p
