@@ -230,7 +230,7 @@ export function GroupList({
                           aria-current={current(p.id)}
                           onClick={() => choose("position", p.id)}
                           className={cn(
-                            "flex min-h-12 w-full flex-col justify-center py-1.5 pr-4 pl-10 text-left wrap-anywhere focus-inside hover:bg-control-hover md:min-h-11 md:flex-row md:items-center md:justify-start md:gap-4 lg:min-h-10",
+                            "flex min-h-12 w-full flex-col justify-center py-1.5 pr-4 pl-10 text-left wrap-anywhere focus-inside hover:bg-canvas-subtle md:min-h-11 md:flex-row md:items-center md:justify-start md:gap-4 lg:min-h-10",
                             on(p.id),
                           )}
                         >

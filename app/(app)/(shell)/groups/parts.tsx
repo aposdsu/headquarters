@@ -91,7 +91,7 @@ export function Affected({
             </details>
           ) : (
             r.label
-          )}
+          )}{" "}
           {r.note && (
             <span
               className={cn(
