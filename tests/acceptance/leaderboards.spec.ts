@@ -5,6 +5,9 @@ import {
   credits,
   requirements,
   requirementTerms,
+  taskAudiences,
+  taskCompletions,
+  tasks,
 } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
@@ -147,7 +150,7 @@ async function setUp(people: Who[]) {
   }
   /** The tag-carrying last name, to find a member's row by. */
   const last = (short: string) => `${short}${t}`;
-  return { t, name, viewer, last };
+  return { t, name, viewer, last, typeId: type.id };
 }
 
 /** Opens a requirement's board, through "More" when the tab row has pushed its tab there. */
@@ -824,4 +827,327 @@ test("Confirm in a phone's or a tablet's window under 500px tall the leaderboard
   expect(await appBarBottom(page), "the app bar has scrolled away").toBe(0);
   await expectTabsStuck(page, 0);
   await shot(page, testInfo, "leaderboard-tabs-stuck-short-window");
+});
+
+// Task boards: a task chosen in the Filter panel's "Task" combobox shows
+// everyone it is for, ranked by when they did it. Tasks are made for the
+// test's own account type, so the audience is the viewer and the test's members.
+
+type TaskSpec = {
+  title: string;
+  dueOn: string;
+  how?: "tick" | "form" | "dues" | "transition";
+  /** Member ids the task is for; the test's whole account type when absent. */
+  members?: string[];
+};
+
+async function addTask(typeId: string, spec: TaskSpec) {
+  const db = getDb();
+  const [t] = await db
+    .insert(tasks)
+    .values({
+      title: spec.title,
+      termId: THIS_TERM,
+      dueOn: spec.dueOn,
+      how: spec.how ?? "tick",
+    })
+    .returning({ id: tasks.id });
+  await db
+    .insert(taskAudiences)
+    .values(
+      spec.members
+        ? spec.members.map((memberId) => ({ taskId: t!.id, memberId }))
+        : [{ taskId: t!.id, accountTypeId: typeId }],
+    );
+  return t!.id;
+}
+
+async function markDone(taskId: string, memberId: string, doneAt: string) {
+  await getDb()
+    .insert(taskCompletions)
+    .values({ taskId, memberId, doneAt: new Date(doneAt) });
+}
+
+/** The viewer and five members, one task, done by four of them. */
+async function taskBoard() {
+  const s = await setUp([
+    { first: "Alma", last: "Taska", minutes: 180 },
+    { first: "Bruno", last: "Taskb" },
+    { first: "Cleo", last: "Taskc" },
+    { first: "Dara", last: "Taskd" },
+    { first: "Zane", last: "Taske" },
+  ]);
+  const db = getDb();
+  const { rows } = await db.$client.query(
+    "select id, last_name from members where last_name like $1",
+    [`%${s.t}`],
+  );
+  const id = (short: string) =>
+    rows.find((r: { last_name: string }) => r.last_name === s.last(short)).id;
+  const typeId = s.typeId;
+  const title = `Sign the waiver ${s.t}`;
+  const taskId = await addTask(typeId, { title, dueOn: "2026-11-20" });
+  await markDone(taskId, id("Taska"), "2026-10-14T20:00:00Z");
+  await markDone(taskId, id("Taskb"), "2026-10-20T20:00:00Z");
+  await markDone(taskId, id("Taskc"), "2026-10-20T20:00:00Z");
+  await markDone(taskId, s.viewer.id, "2026-11-02T20:00:00Z");
+  return { ...s, title, taskId, typeId, id };
+}
+
+const taskField = (page: Page) =>
+  page.getByRole("combobox", { name: "Task", exact: true });
+
+async function pickTask(page: Page, title: string) {
+  await click(taskField(page));
+  await click(page.getByRole("option", { name: new RegExp(title) }).first());
+}
+
+const taskChip = (page: Page, title: string) =>
+  page.getByRole("button", { name: new RegExp(`Task.*${title}`) });
+
+async function openTaskBoard(
+  page: Page,
+  s: Awaited<ReturnType<typeof taskBoard>>,
+) {
+  await openBoard(page, s.name, s.last("Taska"));
+  await openFilter(page);
+  await pickTask(page, s.title);
+  await closeFilter(page);
+  await expect(taskChip(page, s.title)).toBeVisible();
+}
+
+test("Confirm the Filter panel starts with a Task combobox, placeholder No task, listing this term's tasks for several members soonest due first with their due dates", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await setUp([{ first: "Alma", last: "Listed", minutes: 60 }]);
+  const typeId = s.typeId;
+  await addTask(typeId, { title: `Later task ${s.t}`, dueOn: "2026-12-18" });
+  await addTask(typeId, { title: `Sooner task ${s.t}`, dueOn: "2026-11-05" });
+  await addTask(typeId, {
+    title: `Dues task ${s.t}`,
+    dueOn: "2026-11-06",
+    how: "dues",
+  });
+  await addTask(typeId, {
+    title: `Handover task ${s.t}`,
+    dueOn: "2026-11-07",
+    how: "transition",
+  });
+  await addTask(typeId, {
+    title: `Solo task ${s.t}`,
+    dueOn: "2026-11-08",
+    members: [s.viewer.id],
+  });
+  await signIn(context, s.viewer.email);
+  await openBoard(page, s.name, s.last("Listed"));
+  await click(filterButton(page));
+
+  const field = taskField(page);
+  await expect(field).toBeVisible();
+  await expect(field).toHaveAttribute("placeholder", "No task");
+  const all = page.getByRole("combobox");
+  await expect(all.first()).toHaveAccessibleName("Task");
+
+  await click(field);
+  const options = page.getByRole("option");
+  await expect(options.first()).toHaveText(/^No task/);
+  await expect(options.filter({ hasText: `Sooner task ${s.t}` })).toContainText(
+    "Nov 5",
+  );
+  await expect(options.filter({ hasText: `Later task ${s.t}` })).toContainText(
+    "Dec 18",
+  );
+  const texts = await options.allInnerTexts();
+  const at = (t: string) => texts.findIndex((x) => x.includes(`${t} ${s.t}`));
+  expect(at("Sooner task")).toBeGreaterThan(0);
+  expect(at("Later task")).toBeGreaterThan(at("Sooner task"));
+  expect(at("Dues task")).toBe(-1);
+  expect(at("Handover task")).toBe(-1);
+  expect(at("Solo task")).toBe(-1);
+  await shot(page, testInfo, "leaderboard-task-combobox-list");
+});
+
+test("Confirm choosing a task shows everyone it is for ranked by Done on, earliest first, ties sharing a rank and members who haven't done it last sharing one rank in name order", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await taskBoard();
+  await signIn(context, s.viewer.email);
+  await openTaskBoard(page, s);
+
+  const [a, b, c, d, e] = await Promise.all(
+    ["Taska", "Taskb", "Taskc", "Taskd", "Taske"].map((n) =>
+      rankOf(row(page, s.last(n))),
+    ),
+  );
+  const me = await rankOf(row(page, s.viewer.lastName));
+  expect([a, b, c, me]).toEqual([1, 2, 2, 4]);
+  expect(d).toBe(5);
+  expect(e).toBe(5);
+  await expect(row(page, s.last("Taska"))).toContainText("Oct 14");
+  await expect(row(page, s.last("Taskb"))).toContainText("Oct 20");
+  await expect(row(page, s.viewer.lastName)).toContainText("Nov 2");
+  await expect(row(page, s.last("Taskd"))).toContainText("Not yet");
+  await expect(row(page, s.last("Taske"))).toContainText("Not yet");
+  expect(
+    await orderOf(page, [
+      s.last("Taske"),
+      s.last("Taskd"),
+      s.viewer.lastName,
+      s.last("Taska"),
+    ]),
+  ).toEqual([
+    s.last("Taska"),
+    s.viewer.lastName,
+    s.last("Taskd"),
+    s.last("Taske"),
+  ]);
+  // The requirement's credit isn't the ranking now.
+  await expect(row(page, s.last("Taska"))).not.toContainText("3h");
+  await shot(page, testInfo, "leaderboard-task-board");
+});
+
+test("Confirm a task's board says You're 4th of 6 when the viewer is on it and 6 members when they are not", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await taskBoard();
+  const other = await addTask(s.typeId, {
+    title: `Not mine ${s.t}`,
+    dueOn: "2026-11-21",
+    members: [s.id("Taska"), s.id("Taskb")],
+  });
+  expect(other).toBeTruthy();
+  await signIn(context, s.viewer.email);
+  await openTaskBoard(page, s);
+  await expect(MAIN(page)).toContainText("You're 4th of 6");
+
+  await openFilter(page);
+  await pickTask(page, `Not mine ${s.t}`);
+  await closeFilter(page);
+  await expect(MAIN(page)).toContainText("2 members");
+  await expect(MAIN(page)).not.toContainText("You're");
+  await shot(page, testInfo, "leaderboard-task-board-header");
+});
+
+test("Confirm a task's board has Rank, Member, PNM class and Done on columns on desktop, Done on right-aligned and sorted earliest first, and the date on the right of each row on phones", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await taskBoard();
+  await signIn(context, s.viewer.email);
+  await openTaskBoard(page, s);
+
+  if (isPhone(page)) {
+    const entry = row(page, s.last("Taska"));
+    const date = entry.getByText("Oct 14", { exact: true });
+    await expect(date).toBeVisible();
+    const e = (await entry.boundingBox())!;
+    const d = (await date.boundingBox())!;
+    expect(d.x + d.width / 2).toBeGreaterThan(e.x + e.width / 2);
+    await expect(page.getByRole("columnheader")).toHaveCount(0);
+  } else {
+    for (const name of ["Rank", "Member", "PNM class", "Done on"]) {
+      await expect(
+        page.getByRole("columnheader", { name: new RegExp(`^${name}`) }),
+      ).toBeVisible();
+    }
+    await expect(
+      page.getByRole("columnheader", { name: /^Credit/ }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("columnheader", { name: /^Done on/ }),
+    ).toHaveAttribute("aria-sort", "ascending");
+    const cell = row(page, s.last("Taska")).getByRole("cell").last();
+    await expect(cell).toContainText("Oct 14");
+    expect(await cell.evaluate((el) => getComputedStyle(el).textAlign)).toMatch(
+      /right|end/,
+    );
+  }
+  await shot(page, testInfo, "leaderboard-task-board-columns");
+});
+
+test("Confirm the Task chip names the task, the address keeps it, and removing the chip returns to the requirement tab that was current", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await taskBoard();
+  await signIn(context, s.viewer.email);
+  await openTaskBoard(page, s);
+
+  await expect(page).toHaveURL(/[?&]task=/);
+  await expect(page.getByRole("tab", { selected: true })).toHaveCount(0);
+  await page.reload();
+  await expect(taskChip(page, s.title)).toBeVisible();
+  await expect(row(page, s.last("Taska"))).toContainText("Oct 14");
+  await shot(page, testInfo, "leaderboard-task-chip");
+
+  await click(taskChip(page, s.title));
+  await expect(taskChip(page, s.title)).toHaveCount(0);
+  await expect(page).not.toHaveURL(/[?&]task=/);
+  await expect(row(page, s.last("Taska"))).toContainText("3h");
+  await expect(row(page, s.last("Taska"))).not.toContainText("Oct 14");
+});
+
+test("Confirm choosing a requirement's tab clears the chosen task", async ({
+  context,
+  page,
+}) => {
+  const s = await taskBoard();
+  await signIn(context, s.viewer.email);
+  await openTaskBoard(page, s);
+
+  const tab = page.getByRole("tab", { name: s.name, exact: true });
+  const more = page.getByRole("tab", { name: /^More/ });
+  if (await tab.isVisible()) {
+    await click(tab);
+  } else {
+    await click(more);
+    await click(page.getByRole("menuitem", { name: s.name, exact: true }));
+  }
+  await expect(taskChip(page, s.title)).toHaveCount(0);
+  await expect(page).not.toHaveURL(/[?&]task=/);
+  await expect(row(page, s.last("Taska"))).toContainText("3h");
+});
+
+test("Confirm Group by PNM class is disabled with a hint while a task is chosen", async ({
+  context,
+  page,
+}) => {
+  const s = await taskBoard();
+  await signIn(context, s.viewer.email);
+  await openTaskBoard(page, s);
+
+  await click(filterButton(page));
+  await expect(
+    page.getByRole("checkbox", { name: "Group by PNM class" }),
+  ).toBeDisabled();
+  await expect(
+    page.getByText("Grouping compares requirement credit, not tasks."),
+  ).toBeVisible();
+});
+
+test("Confirm the board's visible title is You're 5th of 84 style without the requirement's name, which stays in the box's accessible name", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await setUp([
+    { first: "Alma", last: "Titlea", minutes: 180 },
+    { first: "Bruno", last: "Titleb", minutes: 60 },
+  ]);
+  await signIn(context, s.viewer.email);
+  await openBoard(page, s.name, s.last("Titlea"));
+
+  const box = page
+    .getByLabel(s.name)
+    .filter({ hasText: /You're/ })
+    .first();
+  await expect(box).toBeVisible();
+  await expect(box).toContainText(/You're \d+(st|nd|rd|th) of \d+/);
+  await expect(box).not.toContainText(s.name);
+  await expect(MAIN(page).getByRole("heading", { name: s.name })).toHaveCount(
+    0,
+  );
+  await shot(page, testInfo, "leaderboard-box-title-without-requirement-name");
 });
