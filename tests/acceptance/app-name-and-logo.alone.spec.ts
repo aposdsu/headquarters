@@ -828,9 +828,7 @@ test("Confirm leaving with unsaved changes asks first, Keep editing keeps what w
     await askToLeave(page);
     const dialog = leaveDialog(page);
     await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText(
-      "Your changes to the name and logo won't be saved.",
-    );
+    await expect(dialog).toContainText("Your changes won't be saved.");
     await shot(page, testInfo, "leave-question");
 
     await click(dialog.getByRole("button", { name: "Keep editing" }));

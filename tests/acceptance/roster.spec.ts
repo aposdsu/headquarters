@@ -32,6 +32,7 @@ import {
   tag,
   viewChoice,
 } from "./roster-helpers";
+import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 
 // Member profiles and the roster, screens: tabs per account type with this
 // term's count, "Officers" second, and the desktop's picked-member box holding
@@ -76,8 +77,7 @@ async function expectRefused(page: Page, path: string) {
   const res = await page.goto(path);
   const text = (await bodyText(page)).toLowerCase();
   const refused =
-    [403, 404].includes(res?.status() ?? 0) ||
-    /not found|don.t have permission|no permission/.test(text);
+    [403, 404].includes(res?.status() ?? 0) || REFUSED_OR_NOT_FOUND.test(text);
   expect(refused, `${path} refuses this member`).toBe(true);
   await expect(page.getByLabel(/preferred first name/i)).toHaveCount(0);
   await expect(page.getByLabel("First name", { exact: true })).toHaveCount(0);

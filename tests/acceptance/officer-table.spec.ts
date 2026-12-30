@@ -74,6 +74,7 @@ import {
   shot,
 } from "./shell-helpers";
 import { optionTexts } from "./select-helpers";
+import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 import { whileChangingPermissions } from "./two-step-reset-helpers";
 
 // The officer table: the Members tab of Membership, where officers change
@@ -183,7 +184,7 @@ test("Confirm an officer who can only remove members sees the table without Edit
   const res = await page.goto(TABLE);
   const refused =
     [403, 404].includes(res?.status() ?? 0) ||
-    /not found|don.t have permission|no permission/i.test(await bodyText(page));
+    REFUSED_OR_NOT_FOUND.test(await bodyText(page));
   expect(refused, `${TABLE} refuses this member`).toBe(true);
   await expect(main(page).getByRole("grid")).toHaveCount(0);
 });
@@ -1115,7 +1116,7 @@ test("Confirm an officer whose only Membership permission is Change a member's s
   ]) {
     await page.goto(address);
     await expect(
-      page.getByText("You don't have permission to see this."),
+      page.getByText("You don't have access."),
       address,
     ).toBeVisible();
   }
@@ -1549,9 +1550,7 @@ test("Confirm going Back to a member's edit page after saving a new position sho
   await click(save);
   await expect(saved).toBeVisible();
   await expect(page).toHaveURL(table);
-  await expect(
-    page.getByText("positions changed since you opened the table"),
-  ).toHaveCount(0);
+  await expect(page.getByText("Changed by another officer.")).toHaveCount(0);
   await shot(page, testInfo, "saved-again-after-going-back");
   expect(await held()).toEqual([second!.id]);
 });

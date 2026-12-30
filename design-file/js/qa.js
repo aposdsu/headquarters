@@ -93,12 +93,12 @@ window.QA = (function () {
     ['edge', 'An event with no credit', 'The credit line shows a default “No credit” label.', 'event:x9', null, 'tablet'],
     ['edge', 'A clash with Google Calendar', 'The clash with CS 210 lab named on the event page.', 'event:x10', null, 'phone'],
     ['edge', 'A repeating event, one date changed', '“Changed for this date only” and “This date was changed on its own”.', 'event:x11', null, 'desktop'],
-    ['edge', 'No sign-ups yet', 'The sign-up list says “No one has signed up yet.”', 'event:x12', null, 'phone'],
-    ['edge', 'No sign-ups yet, as the organiser', '“No one has signed up yet.” then a Share event link.', 'event:x12', { rs: { 'ev-x12': { org: true } } }, 'desktop'],
+    ['edge', 'No sign-ups yet', 'The sign-up list says “No sign-ups.”', 'event:x12', null, 'phone'],
+    ['edge', 'No sign-ups yet, as the organiser', '“No sign-ups.” then a Share event link.', 'event:x12', { rs: { 'ev-x12': { org: true } } }, 'desktop'],
     ['edge', '100 sign-ups', 'Everyone on the sign-up list in the page, with your own row marked You; the box scrolls inside on desktop.', 'event:x6', null, 'desktop'],
     ['new', 'Month with no events', 'An empty month; Your sign-ups and Fits your free time say there’s nothing.', 'events', { cal: { view: 'month' } }, 'desktop'],
     ['new', 'List with no events', 'The List’s empty state on a phone.', 'events', { cal: { view: 'list' } }, 'phone'],
-    ['new', 'Nothing fits your free time', 'Show: Fits your free time with nothing: “Nothing fits your free time in March.” and Show all events.', 'events', { cal: { view: 'list', show: 'fits' } }, 'tablet']
+    ['new', 'Nothing fits your free time', 'Show: Fits your free time with nothing: “No events fit your free time in March.” and Show all events.', 'events', { cal: { view: 'list', show: 'fits' } }, 'tablet']
   ]);
   var ALL_COLS = 'status,cls,pos,pronouns,full,email,phone,bday,grad,natid,family,big,major,hometown,service,owes,last,tfa,bounces,missing';
   add('Members, officer table, family tree, profiles', [
@@ -108,7 +108,7 @@ window.QA = (function () {
     ['busy', 'Officer table: every column, sorted by Service', 'Every column on, the table scrolling sideways inside its box; Service sorted most behind first.', 'members', { rs: { members: { cols: ALL_COLS, sort: 'service', dir: 'asc' } } }, 'desktop'],
     ['busy', 'Membership: everyday filters and filter rows', 'Status Active and PNM, Last signed in “Not in the last 30 days”, and Major and Family rows under More filters; the counter at 4 and the chips under the search.', 'members', { rs: { members: { overlay: 'filter', fStatus: 'Active/Potential New Member', fLast: 'Not in the last 30 days', frows: 'major~is empty~;family~is~Phoenix' } } }, 'desktop'],
     ['busy', 'Officer table: Edit… on 50 selected', 'The page’s 50 rows selected, “Select all 600” in the bulk bar, and the Edit 50 members dialog.', 'members', { rs: { members: { sel: 'page', overlay: 'bulkedit' } } }, 'desktop'],
-    ['busy', 'Officer table on a phone', '600 members: 50 rows, then “50 of 615” and Show 50 more; the Filter and Columns buttons keep to one line.', 'members', null, 'phone'],
+    ['busy', 'Officer table on a phone', '600 members: 50 rows, then “50 of 615” and Show more; the Filter and Columns buttons keep to one line.', 'members', null, 'phone'],
     ['busy', 'Invitations', '40 invitations with Show at All (40): every status label, the bouncing ones with Fix email.', 'members', { rs: { members: { tab: 'invitations', show: 'all' } } }, 'desktop'],
     ['busy', 'Removed', '12 removed, each with Restore.', 'members', { rs: { members: { tab: 'removed' } } }, 'phone'],
     ['edge', 'Members: the directory', 'José Ñúñez-García, Zoë O’Connor-Łukasiewicz, a 40-character name and no pronouns; Mai Ng’s missing phone and email show “—”.', 'roster', null, 'desktop'],
@@ -138,7 +138,7 @@ window.QA = (function () {
     ['new', 'Members: only the admin', 'One Active and empty PNMs and Alumni tabs.', 'roster', null, 'phone'],
     ['new', 'Officer table: only the admin', 'One row, 1 member, no pagination left to page.', 'members', null, 'desktop'],
     ['new', 'Invitations: none yet', 'The empty state with Invite someone.', 'members', { rs: { members: { tab: 'invitations' } } }, 'tablet'],
-    ['new', 'Removed: no one', '“No one has been removed.”', 'members', { rs: { members: { tab: 'removed' } } }, 'tablet'],
+    ['new', 'Removed: no one', '“No removed members.”', 'members', { rs: { members: { tab: 'removed' } } }, 'tablet'],
     ['new', 'Family tree: no families', '“No family tree yet”, with how to add a big.', 'family-tree', null, 'phone'],
     ['new', 'Families: none yet', 'Only No family, with 0 lines; New family to start one.', 'families', null, 'desktop']
   ]);
@@ -149,7 +149,7 @@ window.QA = (function () {
     ['busy', 'Reports: the report card', 'All 12 requirements split by members on pace and behind (Workshops all red, Campus service all green); Members behind shows 8 of 352 with +N labels; Money and Profiles boxes full.', 'reports', null, 'desktop'],
     ['busy', 'Reports on a phone', 'Spring 2027 box first, then Requirements and Members behind (5, Copy emails and phones as its first row); nothing scrolls sideways but the tabs.', 'reports', null, 'phone'],
     ['busy', 'Reports: Member progress', '12 requirement columns scroll sideways under the sticky Member column; Behind on first; the Chapter totals row; Owes for a money officer.', 'reports', { rs: { reports: { tab: 'progress' } } }, 'tablet'],
-    ['busy', 'Reports: Behind on something', 'Show set to Behind on something (352); the box header says 352 members; Copy emails and Copy phones copy all 352.', 'reports', { rs: { reports: { tab: 'progress', show: 'behind' } } }, 'desktop'],
+    ['busy', 'Reports: Behind', 'Show set to Behind (352); the box header says 352 members; Copy emails and Copy phones copy all 352.', 'reports', { rs: { reports: { tab: 'progress', show: 'behind' } } }, 'desktop'],
     ['busy', 'Reports: Profiles', '21 missing fields with which ones, 13 email bounces; 10 rows each then Show all.', 'reports', { rs: { reports: { tab: 'profiles' } } }, 'desktop'],
     ['new', 'Reports on day one', 'No requirements yet (with Set requirements); no Members behind or chart; the summary boxes read 0 and $0.00.', 'reports', null, 'desktop'],
     ['new', 'Reports: Member progress and Profiles, empty', 'Member progress: No requirements yet. Profiles: both boxes say nothing needs fixing.', 'reports', { rs: { reports: { tab: 'profiles' } } }, 'phone'],
@@ -180,12 +180,12 @@ window.QA = (function () {
     ['edge', 'Record payment for more than is left on its charge', 'Refused under the amount, naming the charge, even though Jordan owes more on another: HQ never records a credit, so there’s no negative balance.', 'money-member', { rs: { 'money-member': { overlay: 'payover' } } }],
     ['edge', 'Edit Service: a duration typed every way', '600m, 15:30, 15.5h, 1.5 and “12 hours 30 min”, each read in words under its field.', 'req-form-edit', null, 'phone'],
     ['edge', 'Leaderboards', 'A 40-character name, everyone at 0h sharing one rank, a 60-character board tab.', 'leaderboards', null, 'phone'],
-    ['new', 'Requirements', '“You don’t owe any requirements this term.” with no summary, and “No tasks right now.”', 'tasks'],
-    ['new', 'Manage requirements › Tasks', '“You haven’t set any tasks this term.” with New task.', 'requirements', { rs: { requirements: { tab: 'tasks' } } }],
+    ['new', 'Requirements', '“No requirements this term.” with no summary, and “No tasks.”', 'tasks'],
+    ['new', 'Manage requirements › Tasks', '“No tasks set this term.” with New task.', 'requirements', { rs: { requirements: { tab: 'tasks' } } }],
     ['new', 'Requirements (officer)', 'The empty state, “No requirements yet”, with New requirement.', 'requirements'],
-    ['new', 'What I owe', '“You don’t owe anything”, and History with one muted row, “Nothing yet this term or last.”', 'owe'],
+    ['new', 'What I owe', '“Nothing to pay”, and History with one muted row, “Nothing yet this term or last.”', 'owe'],
     ['new', 'Money', 'Nobody owes anything; Dues and fees, Ledger and Budgets each show their empty state.', 'money', null, 'desktop'],
-    ['new', 'Leaderboards', 'The empty state: the list-ordered icon, “No leaderboards yet”, “A leaderboard shows for each requirement once officers add one.” and Add a requirement (it opens the requirement form); no tabs and no Filter.', 'leaderboards', null, 'desktop'],
+    ['new', 'Leaderboards', 'The empty state: the list-ordered icon, “No leaderboards yet”, “Each requirement has a leaderboard.” and Add a requirement (it opens the requirement form); no tabs and no Filter.', 'leaderboards', null, 'desktop'],
     ['new', 'Leaderboards as a member', 'The same empty state without Add a requirement.', 'leaderboards', { role: 'member' }, 'phone']
   ]);
   add('Forms and dialogs', [
@@ -198,9 +198,9 @@ window.QA = (function () {
     ['busy', 'Shared files: large icons', 'Tiles with thumbnails for docs, sheets, slides, PDFs, images and links; the kind icon where there’s no thumbnail.', 'files', { rs: { files: { view: 'grid' } } }, 'tablet'],
     ['busy', 'Shared files: a preview', 'The preview opens at file 21; “21 of 78” (the two files that no longer open are skipped); Previous and Next move through them all.', 'files', { rs: { files: { overlay: 'preview', pv: 'fb12' } } }, 'desktop'],
     ['busy', 'Stored files', '“2,000 files”; the meter says 8.6 of 10 GB, 86% used; By kind adds up; rows page with Rows per page (25, 50 or 100, no All).', 'sys:files', null, 'desktop'],
-    ['busy', 'Stored files on a phone', '2,000 files: 50 rows, then “50 of 2,000” and Show 50 more; no Rows per page.', 'sys:files', null, 'phone'],
+    ['busy', 'Stored files on a phone', '2,000 files: 50 rows, then “50 of 2,000” and Show more; no Rows per page.', 'sys:files', null, 'phone'],
     ['busy', 'System page: Files stored', '“File storage is 86% used” among the problems; Files stored says 86% used in amber; its leftover files link counts the stray uploads.', 'sys:system', null, 'tablet'],
-    ['busy', 'Blog feed', '60 posts in 12 categories; the featured post first; 20 load at a time as you scroll, then “That’s every post.”', 'blog', null, 'desktop'],
+    ['busy', 'Blog feed', '60 posts in 12 categories; the featured post first; 20 load at a time as you scroll', 'blog', null, 'desktop'],
     ['busy', 'Blog: Filter with 12 categories', 'The phone’s filter sheet lists every category and the archive’s nine months.', 'blog', { rs: { blog: { overlay: 'filter', dd: 'fcat' } } }, 'phone'],
     ['busy', 'Blog archive: one month', 'The archive on the right; November 2026 chosen shows its 8 posts and the Month chip.', 'blog', { rs: { blog: { fmonth: '2026-11', batch: 2 } } }, 'desktop'],
     ['edge', 'Shared files: awkward names', 'A 60-character name with no spaces breaks onto two lines; a 91-character name stops at two lines; long “Added by” names wrap.', 'files', null, 'phone'],

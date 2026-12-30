@@ -174,8 +174,8 @@ export function PostMenu({
           }
           onClose={() => setAsking(null)}
         >
-          It&apos;s gone for good
-          {isPublic && ", and it leaves the chapter website"}.
+          This can&apos;t be undone.
+          {isPublic && " It also leaves the chapter website."}
         </ConfirmDialog>
       )}
     </div>

@@ -167,7 +167,7 @@ test("Confirm an officer changes a member's sign-in email from the profile menu:
     theirPage.getByRole("heading", { name: "Email changed" }),
   ).toBeVisible();
   await expect(
-    theirPage.getByText(`You sign in with ${address} now.`),
+    theirPage.getByText(`You now sign in with ${address}.`),
   ).toBeVisible();
   await expect(
     theirPage

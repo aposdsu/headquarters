@@ -29,7 +29,7 @@ import { SEEDED, openMenu } from "./shell-helpers";
 // - HQ keeps a member's busy times when they use HQ, so each test has the
 //   member open /events once after connecting ("uses HQ"). The officer is the
 //   seeded president (create events); the plain member has no permissions.
-// - A member's own hide switch is the "Show in HQ" switch on
+// - A member's own hide switch is the "Show in the app" switch on
 //   /settings/google-calendar.
 
 const PAGE = "/free-time";
@@ -332,7 +332,7 @@ test("Confirm a calendar a member hid leaves its busy times out of the counts", 
   await expect(cell(page, WEDNESDAY, "10:00 AM", "0 of 1 free")).toBeVisible();
   await expect(cell(page, WEDNESDAY, "2:00 PM", "0 of 1 free")).toBeVisible();
 
-  // The member hides "CS classes" with its Show in HQ switch, as on that settings page.
+  // The member hides "CS classes" with its Show in the app switch, as on that settings page.
   const member = await browser.newContext({ baseURL });
   await signIn(member, a.email);
   const memberPage = await member.newPage();
@@ -385,12 +385,8 @@ test("Confirm a member without Edit all calendars is refused with the no-permiss
   await signIn(context, SEEDED.plain);
 
   await page.goto(url({ typeId: audience.typeId }));
-  await expect(
-    page.getByText("You don't have permission to see this."),
-  ).toBeVisible();
-  await expect(
-    page.getByText("Ask an admin if you think you should."),
-  ).toBeVisible();
+  await expect(page.getByText("You don't have access.")).toBeVisible();
+  await expect(page.getByText("Ask an admin for access.")).toBeVisible();
   await expect(page.getByRole("cell", { name: /free/ })).toHaveCount(0);
   await expect(page.getByText("No calendars connected")).toHaveCount(0);
   await shot(page, info);

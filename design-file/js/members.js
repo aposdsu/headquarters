@@ -60,7 +60,7 @@
   var INVITES_N = function () { return INVITES === (BASE && BASE.invites) || !BASE ? 25 : INVITES.filter(function (x) { return x.st !== 'accepted'; }).length; }; // Typical's tab counts 25 not accepted
   var INV_LBL = { bounce: ['danger', 'Email bounces'], expired: ['attention', 'Expired'], none: ['', 'No email'], going: ['', 'Going out'], waiting: ['', 'Waiting'], accepted: ['success', 'Accepted'] };
   var SHOW = { open: 'Not accepted (25)', bounce: 'Email bounces (1)', expired: 'Expired (3)', none: 'No email (9)', going: 'Going out (0)', waiting: 'Waiting (12)', accepted: 'Accepted (180)', all: 'All (205)' };
-  var SHOW_EMPTY = { bounce: 'No invitations are bouncing.', expired: 'No invitations have expired.', none: 'Everyone has an email.', going: 'No invitations are going out.', waiting: 'No invitations are waiting.', accepted: 'No one has accepted yet.' };
+  var SHOW_EMPTY = { bounce: 'No invitations are bouncing.', expired: 'No invitations have expired.', none: 'Everyone has an email.', going: 'No invitations are going out.', waiting: 'None waiting.', accepted: 'None accepted.' };
   var REMOVED = [['oh', 'Removed Mar 15 by Diego Flores', 'Mar 15', 'Diego Flores'], ['cw', 'Removed Feb 20 by Maya Chen', 'Feb 20', 'Maya Chen'], ['jb', 'Removed Jan 28 by Diego Flores', 'Jan 28', 'Diego Flores']];
 
   /* ---------- The test data sets (js/testdata.js) ----------
@@ -137,12 +137,12 @@
     var nDetails = UP_CHANGES.reduce(function (n, c) { return n + c[1].length; }, 0);
     if (step === 1) {
       var f = st.file || 'none';
-      var dl = '<p class="measure">Start from the member list: download it, change what needs fixing, then choose it here.</p><div style="margin:12px 0 24px">' + U.btn('Download member list', { icon: 'download', size: d ? 'md' : 'lg', act: 'toast:Downloaded members-2027-03-15.csv.' }) + '</div>';
+      var dl = '<p class="measure">Download the member list, edit it, then choose it here.</p><div style="margin:12px 0 24px">' + U.btn('Download member list', { icon: 'download', size: d ? 'md' : 'lg', act: 'toast:Downloaded members-2027-03-15.csv.' }) + '</div>';
       var upload = !p ? '<div class="drop" data-act="rs:' + R2 + ':file:chosen">' + I('upload', 24) + '<div class="lead">Drag a file here or <a href="#">choose a file</a></div></div>'
         : U.btn('Choose file', { icon: 'upload', full: true, size: 'lg', act: 'rs:' + R2 + ':file:chosen' });
       var fileBox = f === 'chosen' ? U.box({ body: U.fileRow({ name: 'members-2027-03-15.csv', meta: 'CSV · 61 KB', icon: 'file-spreadsheet', one: true }) })
         : f === 'nohq' ? U.box({ body: U.fileRow({ name: 'members-fixed.csv', bad: 'This file has no HQ ID column. Download the member list and change that file.' }) }) : '';
-      body = dl + '<div class="field"><div class="f-label">Member list</div><div class="f-hint">The app finds each member by the file’s HQ ID column, so leave that column as it is.</div>' + (f === 'chosen' ? '' : upload) + (fileBox ? '<div style="margin-top:8px">' + fileBox + '</div>' : '') + '</div>';
+      body = dl + '<div class="field"><div class="f-label">Member list</div><div class="f-hint">Don’t change the HQ ID column. It matches each row to a member.</div>' + (f === 'chosen' ? '' : upload) + (fileBox ? '<div style="margin-top:8px">' + fileBox + '</div>' : '') + '</div>';
       next = U.btn('Check changes', { v: 'primary', size: sz, cls: d ? '' : 'grow', disabled: f !== 'chosen', act: 'rs:' + R2 + ':step:2' });
     } else if (step === 2) {
       var tab = st.tab || 'changes', same = !!st.same;
@@ -572,7 +572,7 @@
     var box = '<section class="box ot-box' + (nSel ? ' ot-sel' : '') + '"><div class="box-h"' + (nSel ? ' style="padding:0"' : '') + '>' + headH + (aside ? '<div class="aside">' + aside + '</div>' : '') + '</div>' + body + '</section>';
     if (rows.length) box = '<div class="ot-hold">' + box + gridFloat(ctx, st, chg) + edgeMenu(ctx, st) + '</div>';
     var flash = st.failed === true || st.failed === 'true' ? (!p ? U.flash('danger', '1 row wasn’t saved.', '<a href="#" data-act="rsm:members:cell=gl.email|copen=">Grace Liu: Enter an email address, like name@example.com.</a>') + '<div style="height:16px"></div>' : '') : '';
-    var pager = !rows.length ? '' : !p ? (flagged && nRows <= 25 ? '' : U.pager({ total: flagged ? nRows : OT_TOTAL })) : flagged ? '' : U.showMore({ plain: true, shown: st.more ? Math.max(100, shownRows.length) : Math.min(50, OT_TOTAL), total: OT_TOTAL, act: 'rs:members:more:true' }); // rule B of How a list loads more
+    var pager = !rows.length ? '' : !p ? (flagged && nRows <= 25 ? '' : U.pager({ total: flagged ? nRows : OT_TOTAL })) : flagged ? '' : U.showMore({ what: 'members', shown: st.more ? Math.max(100, shownRows.length) : Math.min(50, OT_TOTAL), total: OT_TOTAL, act: 'rs:members:more:true' }); // rule B of How a list loads more
     return search + flash + box + pager;
   }
 
@@ -718,7 +718,7 @@
         '<span class="sw' + (on ? ' on' : '') + '" role="switch" tabindex="0" aria-checked="' + on + '" aria-label="' + esc(name) + '" data-act="rsm:members:' + key + '=' + (on ? '' : '1') + '|toast=' + (on ? toastOff : toastOn) + '"></span></div>';
     };
     // st.pnmNone: HQ can't tell which status is for PNMs
-    var body = (st.pnmNone ? '<div style="margin-bottom:16px">' + U.flash('attention', 'The app can’t tell which status is for PNMs, so everyone sees these. In Settings, under Account types, name it Potential New Member.') + '</div>' : '<p class="muted" style="margin-bottom:16px">PNMs don’t see these until you turn them on. Everyone else always does. PNMs are members whose status is Potential New Member.</p>') +
+    var body = (st.pnmNone ? '<div style="margin-bottom:16px">' + U.flash('attention', 'The app can’t tell which status is for PNMs, so everyone sees these. In Settings, under Account types, name it Potential New Member.') + '</div>' : '<p class="muted" style="margin-bottom:16px">Hidden from PNMs until turned on. Everyone else always sees them. PNMs are members whose status is Potential New Member.</p>') +
       U.box({ body: row('pnmFam', 'Families', 'Family names on profiles, in Members and in Search.', !!st.pnmFam, 'PNMs now see families.', 'Families are hidden from PNMs.') +
         row('pnmLines', 'Lines, bigs and littles', 'The family tree, and every big and little on profiles, in Members and in Search.', !!st.pnmLines, 'PNMs now see lines, bigs and littles.', 'Lines, bigs and littles are hidden from PNMs.') });
     var close = function (size) { return U.btn('Close', { size: size, act: 'close-overlay', attrs: { 'data-autofocus': '' } }); };
@@ -758,10 +758,10 @@
     var list = pool.filter(function (x) { return show === 'all' || (show === 'open' ? x.st !== 'accepted' : x.st === show); });
     if (show === 'notsent') list = NOT_SENT;
     // st.going: due and not gone yet (DESIGN.md › Invitations tab › Going out): true | paused (Gmail takes no more) | stopped (HQ can't send) | before (their day hasn't come). st.goOne: one left
-    if (st.going) list = [['lp', 'liam.patel@example.edu'], ['lr', 'lucia.romero@example.edu'], ['kt', 'kai.tanaka@example.edu']].map(function (g) { return { id: g[0], email: g[1], st: 'going', when: st.going === 'before' ? 'Goes out Jan 1' : 'Due Jan 1 · goes out by itself', sent: st.going === 'before' ? 'Goes out Jan 1' : 'Due Jan 1', exp: '—' }; }).slice(0, st.goOne ? 1 : 3);
-    var one = st.goOne, NO_NEED = 'You don’t need to do anything, or resend ' + (one ? 'it.' : 'any.');
-    var goFlash = !st.going || st.going === 'before' ? '' : '<div style="height:16px"></div>' + (st.going === 'stopped' ? U.flash('attention', one ? '1 invitation hasn’t gone out yet.' : '412 invitations haven’t gone out yet.', 'The app can’t send email right now. ' + (one ? 'The invitation goes out by itself once an admin fixes it. You don’t need to resend it.' : 'They go out by themselves once an admin fixes it. You don’t need to resend any.'))
-      : U.flash('info', one ? '1 invitation is still going out.' : '412 invitations are still going out.', (st.going === 'paused' ? 'Gmail isn’t taking more email from the app for now. The app sends the ' + (one ? 'invitation' : 'rest') + ' by itself, within a day or so. ' : one ? 'The app sends it by itself. ' : 'The app sends them by itself, a few at a time. ') + NO_NEED));
+    if (st.going) list = [['lp', 'liam.patel@example.edu'], ['lr', 'lucia.romero@example.edu'], ['kt', 'kai.tanaka@example.edu']].map(function (g) { return { id: g[0], email: g[1], st: 'going', when: st.going === 'before' ? 'Goes out Jan 1' : 'Due Jan 1 · sent automatically', sent: st.going === 'before' ? 'Goes out Jan 1' : 'Due Jan 1', exp: '—' }; }).slice(0, st.goOne ? 1 : 3);
+    var one = st.goOne, NO_NEED = 'No action needed.';
+    var goFlash = !st.going || st.going === 'before' ? '' : '<div style="height:16px"></div>' + (st.going === 'stopped' ? U.flash('attention', one ? '1 invitation hasn’t gone out yet.' : '412 invitations haven’t gone out yet.', 'Email isn’t working. An admin needs to fix it. ' + (one ? 'It’s sent once it’s fixed.' : 'They’re sent once it’s fixed.'))
+      : U.flash('info', one ? '1 invitation is still going out.' : '412 invitations are still going out.', (st.going === 'paused' ? 'Gmail’s sending limit is reached. ' + (one ? 'The invitation is' : 'The rest are') + ' sent within a day or so. ' : one ? 'Not sent yet. It’s sent automatically. ' : 'Sent a few at a time. ') + NO_NEED));
     if (st.emptyShow) list = [];
     // The visible button is each state's quickest fix; the "…" holds the rest, for every invitation not accepted yet.
     var button = function (x) {
@@ -804,7 +804,7 @@
 
   function removed(ctx, st) {
     var d = isD(ctx);
-    if (st.empty || !REMOVED.length) return '<div style="height:16px"></div>' + U.box({ head: '<h2 class="t-section">0 removed</h2>', body: U.emptyRow('No one has been removed.') });
+    if (st.empty || !REMOVED.length) return '<div style="height:16px"></div>' + U.box({ head: '<h2 class="t-section">0 removed</h2>', body: U.emptyRow('No removed members.') });
     var who = M, any = !!st.who && st.overlay === 'delmenu';
     var more3 = function (id) { // someone removed can still have their account deleted
       var open = any && st.who === id;
@@ -1085,7 +1085,7 @@
     // st.mail, on any of the resets: 'stopped' (HQ can't send email) | 'paused' (Gmail takes no more for now). The reset still works.
     var ANYWAY = ' If someone else may be using the account, reset it anyway: it signs them out at once.';
     var noMail = st.mail === 'stopped' ? '<div style="margin-top:16px">' + U.flash('attention', 'The app can’t send email right now.', mm.first + ' can’t sign in until it’s working again. If no link comes then, Forgot password sends one.' + ANYWAY) + '</div>'
-      : st.mail === 'paused' ? '<div style="margin-top:16px">' + U.flash('attention', 'Gmail isn’t taking more email from the app for now.', 'The link may not get through, and ' + mm.first + ' can’t sign in until one does. If none comes, Forgot password sends another.' + ANYWAY) + '</div>' : '';
+      : st.mail === 'paused' ? '<div style="margin-top:16px">' + U.flash('attention', 'Gmail’s sending limit is reached.', 'The link may not get through, and ' + mm.first + ' can’t sign in until one does. If none comes, Forgot password sends another.' + ANYWAY) + '</div>' : '';
     var after = st.mail === 'stopped' ? name + ' can’t sign in until the app can send email again.' : st.mail === 'paused' ? 'The app will try to send ' + name + ' a link.' : name + ' was emailed a link.';
     // They sign in with Google only: a reset disconnects it and emails a link to set a password.
     if (ov === 'reset-google') return modal(ctx, { title: 'Reset how ' + name + ' signs in?', body: '<p>They’re signed out on every device and Google sign-in is disconnected. HQ emails them a link to set a password. They can connect Google again afterwards, in Settings.</p>' + noMail,
@@ -1246,13 +1246,13 @@
     var seeSel = U.selectBtn({ value: SEE_WORDS[see], aria: 'Visibility', act: nameLocked ? null : 'rs:profile-field:seeOpen:' + !st.seeOpen, open: !!st.seeOpen, options: SEE_KEYS.map(function (k) { return SEE_WORDS[k]; }), cur: SEE_WORDS[see], pick: 'rsm:profile-field:seeOpen=false|see=', disabled: nameLocked });
     var picker = see === 'some' ? '<div class="mb-some">' + U.input({ icon: 'search', ph: 'Search account types, groups and positions' }) +
       '<div class="box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: 'users' }), name: 'PNMs', meta: 'Account type · ' + U.atMembers(U.atCount('pnm')) + ' · includes ' + U.atNames(U.atInclude('pnm'), 3) }) + U.chosen({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: 'users' }), name: 'Actives', meta: 'Account type · ' + U.atMembers(U.atCount('act')), meta2: 'Included with PNMs' }) + '</div></div>' : '';
-    var seeF = '<div class="field"><div class="f-label">Visibility</div><div class="f-hint">' + (nameLocked ? 'Every member always sees names.' : 'Officers who manage members always see every field, whatever’s chosen.') + '</div>' + seeSel + picker + '</div>';
+    var seeF = '<div class="field"><div class="f-label">Visibility</div><div class="f-hint">' + (nameLocked ? 'Every member always sees names.' : 'Officers who manage members always see every field.') + '</div>' + seeSel + picker + '</div>';
     var who = st.who || f.who;
     var whoF = '<div class="field"><div class="f-label">Edit rights</div><div class="radios' + (nameLocked ? ' mb-locked' : '') + '">' +
-      U.radio(who === 'chapter', 'The chapter', 'Everyone’s answer shows to the people chosen above. Use this for what everyone needs to reach a member, like phone and email.', nameLocked ? null : 'rs:profile-field:who:chapter') +
-      U.radio(who === 'member', 'Each member', 'What’s chosen above is where everyone starts. Each member can change who sees their own answer on Edit profile.', nameLocked ? null : 'rs:profile-field:who:member') + '</div></div>';
+      U.radio(who === 'chapter', 'The chapter', 'The visibility above applies to every member.', nameLocked ? null : 'rs:profile-field:who:chapter') +
+      U.radio(who === 'member', 'Each member', 'Members can change it for their own answer in Edit profile.', nameLocked ? null : 'rs:profile-field:who:member') + '</div></div>';
     var editF = '<div class="field"><div class="f-label">Edit access</div><div class="radios">' + U.radio(f.edit !== 'officers', 'The member and officers') + U.radio(f.edit === 'officers', 'Only officers', 'Officers who manage members.') + '</div></div>';
-    var req = always ? '<div class="field"><label class="check-row"><span class="cb on locked" role="checkbox" aria-checked="true" aria-disabled="true">' + I('check', 16) + '</span><span><span>Ask for it during onboarding</span><div class="row-meta">HQ always asks for this.</div></span></label></div>' : '<div class="field">' + U.check(!!f.req, 'Ask for it during onboarding', 'New members fill it in during onboarding. Officers see who’s missing it in Reports.') + '</div>';
+    var req = always ? '<div class="field"><label class="check-row"><span class="cb on locked" role="checkbox" aria-checked="true" aria-disabled="true">' + I('check', 16) + '</span><span><span>Ask for it during onboarding</span><div class="row-meta">HQ always asks for this.</div></span></label></div>' : '<div class="field">' + U.check(!!f.req, 'Ask for it during onboarding', 'Missing answers show in Reports.') + '</div>';
     var del = !builtin && !isNew ? '<div style="margin-top:24px">' + U.btn('Delete field…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:profile-fields:overlay:delete' }) + '</div>' : '';
     var sb = saveBar(ctx, isNew ? 'Add field' : 'Save field', isNew && !st.err ? 'rs:profile-field:err:true' : 'rsx:profile-fields:overlay::Saved.', 'profile-fields');
     var form = '<div class="form">' + nameF + kindF + opts + seeF + whoF + editF + req + del + '</div>';
@@ -1288,7 +1288,7 @@
   S.emailChanged = function (ctx, st) {
     st = st || {};
     var w = st.which || 'done', inner = U.mark(48);
-    if (w === 'setpw') inner += '<h1>Set a password</h1><p class="mb-auth-line">You sign in with jordan.lee@gmail.com now. Google sign-in was disconnected, so set a password to sign in with.</p>' +
+    if (w === 'setpw') inner += '<h1>Set a password</h1><p class="mb-auth-line">You now sign in with jordan.lee@gmail.com. Google sign-in was disconnected, so set a password to sign in with.</p>' +
       '<div class="mb-auth-form">' + U.field({ label: 'New password', hint: 'At least 8 characters.', inp: { value: '', state: 'focus' } }) + U.field({ label: 'Confirm new password', inp: {} }) + '</div><div class="ci-act">' + U.btn('Set password', { v: 'primary', full: true, size: 'lg', go: 'home' }) + '</div>';
     else if (w === 'expired') inner += '<h1>This link has expired</h1><p class="mb-auth-line">You still sign in with jordan.lee@example.edu. To try again, ask an officer to send a new link.</p><div class="auth-foot"><a href="#" data-go="signin">Back to sign in</a></div>';
     else inner += '<h1>Email changed</h1><p class="mb-auth-line">You sign in with jordan.lee@gmail.com now' + (w === 'done-google' ? ', and Google sign-in is disconnected. To use Google again, connect an account that uses this address in Settings, under Account.' : '.') + '</p><div class="ci-act">' + U.btn('Continue to HQ', { v: 'primary', full: true, size: 'lg', go: 'home' }) + '</div>';

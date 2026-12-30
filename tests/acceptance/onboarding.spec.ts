@@ -48,7 +48,7 @@ const USED = "You already have an account";
 const USED_LINE =
   "Sign in with your email. It's the one your invitation went to, unless you've changed it since.";
 const OPEN_NEWEST =
-  "Open the newest invitation in your email. If that one doesn't work either, ask an officer to send another.";
+  "Open the newest invitation in your email, or ask an officer for a new one.";
 
 const randomAddress = () =>
   `10.${[1, 2, 3].map(() => Math.floor(Math.random() * 256)).join(".")}`;
@@ -190,7 +190,7 @@ test("Confirm the Contact step shows the invited email read only, as the one to 
   await expect(email(page)).toBeDisabled();
   await expect(email(page)).toHaveValue(invited.email);
   await expect(email(page)).toHaveAccessibleDescription(
-    "You sign in with this, and every member can see it. You can change it later in Settings, under Account.",
+    "Your sign-in email. Every member can see it. Change it in Settings › Account.",
   );
   // The seed lets every member see phone numbers.
   await expect(phone(page)).toHaveAccessibleDescription(

@@ -113,8 +113,7 @@ function StepForm({
           nothing. */}
       <noscript>
         <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
-          Joining the app needs JavaScript. Turn it on in your browser to
-          continue.
+          This page needs JavaScript. Turn it on in your browser.
         </p>
       </noscript>
       <div className="flex flex-col gap-4">{children}</div>
@@ -300,7 +299,7 @@ export function ContactForm({
       <Field
         id="email"
         label="Email"
-        hint={`You sign in with this${whoSees.email ? `. ${whoSees.email}` : ", and every member can see it"}. You can change it later in Settings, under Account.`}
+        hint={`Your sign-in email. ${whoSees.email || "Every member can see it"}. Change it in Settings › Account.`}
       >
         {(props) => (
           <input

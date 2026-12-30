@@ -27,7 +27,7 @@ import {
 } from "./ledger-helpers";
 import { watchLoads } from "./load-helpers";
 import { choose } from "./roster-helpers";
-import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { click, isPhone, needsDatabase, shot, showMore } from "./shell-helpers";
 import {
   answerDiscard,
   back,
@@ -53,7 +53,7 @@ import {
 // Every test makes its own category and dates its entries in 2099 (the filter test, in a year of its own), filtering
 // by those dates, so no other test's entries are counted.
 //
-// The ledger shows 50 entries to start. Phones add 50 more with "Show 50 more",
+// The ledger shows 50 entries to start. Phones add 50 more with "Show more",
 // kept in the address as ?show=100. Tablet and desktop page the table: "Rows per
 // page" (25, 50 or 100), "1–50 of 120", "Previous" and "Next", kept as ?page=2
 // and ?size=25. Changing a filter drops page and show and keeps size. A phone
@@ -618,7 +618,7 @@ async function expectWholeTotals(page: Page) {
   );
 }
 
-test("Confirm a phone's ledger shows 50 entries, then Show 50 more and Show the last add the rest, keeping the totals, the focus and how many are shown", async ({
+test("Confirm a phone's ledger shows 50 entries, then Show more adds the rest, keeping the totals, the focus and how many are shown", async ({
   context,
   page,
 }, testInfo) => {
@@ -639,7 +639,7 @@ test("Confirm a phone's ledger shows 50 entries, then Show 50 more and Show the 
     page.getByRole("button", { name: /^(Previous|Next)$/ }),
   ).toHaveCount(0);
 
-  await click(page.getByRole("button", { name: "Show 50 more" }));
+  await click(await showMore(page, 50));
   await expect(entryRows(page, t)).toHaveCount(100);
   await expect(said(page, "100 of 120")).toBeVisible();
   await expect(
@@ -672,9 +672,11 @@ test("Confirm a phone's ledger shows 50 entries, then Show 50 more and Show the 
   await page.goBack();
   await expect(entryRows(page, t)).toHaveCount(100);
 
-  await click(page.getByRole("button", { name: "Show the last 20" }));
+  await click(await showMore(page, 100));
   await expect(entryRows(page, t)).toHaveCount(120);
-  await expect(said(page, "That's all 120.")).toBeVisible();
+  // With none left, the count goes too, with nothing in its place.
+  await expect(said(page, "120 of 120")).toHaveCount(0);
+  await expect(main(page).getByText(/That's all/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Show / })).toHaveCount(0);
   await expectWholeTotals(page);
 
@@ -926,9 +928,10 @@ test("Confirm a ledger address for a later page shows a phone everything from th
     .toBeGreaterThanOrEqual(100);
   await expect(entryRows(page, t).first()).toContainText(`Row 119 ${t}`);
   const shown = await entryRows(page, t).count();
-  const all = said(page, "That's all 120.");
+  const all = said(page, "120 of 120");
   if (shown === 120) {
-    await expect(all).toBeVisible();
+    await expect(all).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Show / })).toHaveCount(0);
   } else {
     await expect(said(page, `${shown} of 120`)).toBeVisible();
     await expect(all).toHaveCount(0);
@@ -966,7 +969,7 @@ test("Confirm a ledger address past the last page shows the last page on a table
   }
 });
 
-test("Confirm on a phone Show 50 more moves focus to the first new row again after a filter starts the ledger over", async ({
+test("Confirm on a phone Show more moves focus to the first new row again after a filter starts the ledger over", async ({
   context,
   page,
 }) => {
@@ -981,7 +984,7 @@ test("Confirm on a phone Show 50 more moves focus to the first new row again aft
 
   const showMoreFocuses = async (time: string) => {
     await expect(entryRows(page, t), time).toHaveCount(50);
-    await click(page.getByRole("button", { name: "Show 50 more" }));
+    await click(await showMore(page, 50));
     await expect(entryRows(page, t), time).toHaveCount(100);
     // Newest first, so the 51st entry is "Row 069".
     await expect

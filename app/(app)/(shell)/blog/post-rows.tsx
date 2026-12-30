@@ -126,7 +126,7 @@ export function WaitingRows({
   rows: WaitingRow[];
   timeZone: string;
 }) {
-  if (!rows.length) return <Muted>Nothing is waiting for approval.</Muted>;
+  if (!rows.length) return <Muted>None waiting for approval.</Muted>;
   return (
     <ul className={box}>
       {rows.map((row) => (

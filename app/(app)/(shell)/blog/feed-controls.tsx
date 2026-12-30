@@ -122,7 +122,7 @@ function PanelFields({ filters, choices, onChange }: Props) {
       />
       <Choice
         id="readers"
-        label="Who can read it"
+        label="Visibility"
         any="Anyone"
         value={filters.readers}
         options={READER_CHOICES}
@@ -350,7 +350,7 @@ export function Chips({ filters, choices, onChange }: Props) {
       remove: { author: "" },
     },
     filters.readers && {
-      field: "Who can read it",
+      field: "Visibility",
       value: labelled(READER_CHOICES, filters.readers),
       remove: { readers: "" as const },
     },

@@ -329,7 +329,7 @@ const holds = ({ files, folders }: ManagedFolder) =>
     .filter(Boolean)
     .join(" and ");
 
-function removal(item: ManagedItem, appName: string): string {
+function removal(item: ManagedItem): string {
   if (item.type === "folder") {
     const count = item.files + item.folders;
     return count === 0
@@ -337,11 +337,11 @@ function removal(item: ManagedItem, appName: string): string {
       : `Its ${holds(item)} ${count === 1 ? "comes" : "come"} out of Shared files too. The files stay in Google Drive, and nobody is notified.`;
   }
   if (item.uploaded) {
-    return `Members won't see it in ${appName} anymore. It stays in the chapter's Drive, where anyone with its link can still open it. Nobody is notified.`;
+    return "It stays in the chapter's Drive, where anyone with its link can still open it.";
   }
   return item.fromDrive
-    ? `Members won't see it in ${appName} anymore. It stays in Google Drive, where anyone with its link can still open it. Nobody is notified.`
-    : `Members won't see it in ${appName} anymore. The page or file at the link isn't changed. Nobody is notified.`;
+    ? "It stays in Google Drive, where anyone with its link can still open it."
+    : "The page or file it links to isn't changed.";
 }
 
 function RemoveDialog({
@@ -351,7 +351,6 @@ function RemoveDialog({
   item: ManagedItem;
   onDone: () => void;
 }) {
-  const { appName } = useShell();
   const [busy, setBusy] = useState(false);
 
   async function remove() {
@@ -382,7 +381,7 @@ function RemoveDialog({
           ? `Remove the ${item.name} folder?`
           : `Remove ${item.name}?`
       }
-      description={removal(item, appName)}
+      description={removal(item)}
       footer={
         <>
           <DialogClose asChild>

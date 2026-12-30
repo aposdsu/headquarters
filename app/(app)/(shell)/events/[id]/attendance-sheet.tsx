@@ -182,7 +182,7 @@ export function AttendanceSheet({
           {kind === "summary" ? (
             <Field
               id="attendance-summary"
-              label="What you did"
+              label="Work done"
               error={refusal.summary?.[0]}
             >
               {(props) => (

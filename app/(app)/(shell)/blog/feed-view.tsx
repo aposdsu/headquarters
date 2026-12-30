@@ -102,14 +102,14 @@ export function FeedView({
       <Button onClick={clearSearch}>Clear search</Button>
     </EmptyBox>
   ) : count ? (
-    <EmptyBox icon={Search} title="Nothing matches these filters.">
+    <EmptyBox icon={Search} title="No results.">
       <Button onClick={() => change(CLEAR)}>Clear filters</Button>
     </EmptyBox>
   ) : (
     <EmptyBox
       icon={Newspaper}
       title="No posts yet"
-      text="Recaps, spotlights and stories from the chapter show up here."
+      text="Recaps, spotlights and stories from the chapter."
     >
       <Link href="/blog/new" className={buttonClass()}>
         Write a post

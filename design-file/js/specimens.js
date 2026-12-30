@@ -68,7 +68,7 @@ window.SPEC = (function () {
     var rows = U.row({ title: 'Beach cleanup at Mission Bay', meta: 'Thu, Mar 18 · 2:00–5:00 PM · 6 spots left', link: true }) + U.row({ title: 'Trivia night', meta: 'Fri, Mar 19 · 7:00–8:30 PM · 1 spot left', link: true, cls: 'is-hover' });
     return grid([cell('Header with counter and aside; link rows (second row hovered)', U.box({ title: 'My upcoming events', counter: 2, aside: '<a href="#">See all</a>', body: rows }), 420),
       cell('Loading: header shows, rows are skeleton bars', U.box({ title: 'My tasks', body: U.skelRows(3) }), 420),
-      cell('Empty', U.box({ title: 'My tasks', counter: 0, body: U.emptyRow('No tasks right now.') }), 420),
+      cell('Empty', U.box({ title: 'My tasks', counter: 0, body: U.emptyRow('No tasks.') }), 420),
       cell('One box failed', U.box({ title: 'My tasks', body: '<div style="padding:12px 16px">' + U.flash('danger', 'Couldn’t load your tasks.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'md' }) + '</div>' }) + '</div>' }), 420),
       cell('Row with focus', U.box({ body: U.row({ title: 'Pay Spring 2027 dues', meta: 'Due Fri, Mar 19 · Ticks off when your dues are paid', link: true, cls: 'is-focus', right: U.lbl('attention', 'Due soon') }) }), 420)]);
   };
@@ -97,7 +97,7 @@ window.SPEC = (function () {
   };
 
   // Each meter's description, as the System page shows it (System page › Under each meter's name).
-  var WHAT = { 'Database hours': 'How long the database has been awake this month. It wakes whenever someone uses the app. At 100 hours the app stops for everyone until the 1st.', 'Data transfer': 'What the database has sent out this month. At 5 GB the app stops for everyone until the 1st.' };
+  var WHAT = { 'Database hours': 'Database use this month. At 100 hours the app stops for everyone until the 1st.', 'Data transfer': 'What the database has sent out this month. At 5 GB the app stops for everyone until the 1st.' };
   var described = function (mt) { return Object.assign({ what: WHAT[mt.name] }, mt); };
   C.meter = function (ctx) {
     var m = D.meters[0].items, h = D.meters[1].items;
@@ -142,7 +142,7 @@ window.SPEC = (function () {
     var list = U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: 'PNMs', meta: 'Account type · ' + U.atMembers(U.atCount('pnm')), meta2: 'Includes ' + U.atNames(inc, 3) }) + U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: 'Actives', meta: 'Account type · ' + U.atMembers(U.atCount('act')), meta2: 'Included with PNMs' }) + U.chosen({ lead: U.av(null, 32, { icon: 'users' }), name: 'Service committee', meta: 'Group · 6 members' }) + U.chosen({ lead: U.av(D.member('pr'), 32), name: 'Priya Raman', meta: 'Member' });
     var emails = U.chosen({ lead: U.av(null, 32, { icon: 'mail' }), name: 'advisor@example.edu', meta: 'Email' }) + '<div class="chosen"><span class="av sq s32" style="background:var(--danger-muted);color:var(--danger-fg)">' + I('circle-alert', 16) + '</span><div class="row-main"><div class="row-title">jordan.lee@example</div><div class="f-err" style="margin-top:0">Not an email address.</div></div>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Remove jordan.lee@example' }) + '</div>';
     return grid([cell('Chosen list with audience count', U.input({ icon: 'search', ph: 'Search people, groups and positions' }) + '<div class="box" style="margin-top:8px">' + list + '</div><div class="t-small muted" style="margin-top:8px">Covers ' + U.atCovers(['pnm']) + ' members. ' + incNote + '</div>', 420),
-      cell('Long list: after 10 rows', '<div class="box">' + list + '<a href="#" class="row row-link"><div class="row-main" style="color:var(--link)">Show 4 more</div></a></div>', 420),
+      cell('Long list: after 10 rows', '<div class="box">' + list + '<a href="#" class="row row-link"><div class="row-main" style="color:var(--link)">Show more</div></a></div>', 420),
       cell('Several email addresses, with a wrong one', '<div class="field"><div class="f-label">Share with</div><div style="display:flex;gap:8px">' + U.input({ ph: 'name@example.com' }) + U.btn('Add') + '</div></div><div class="box" style="margin-top:8px">' + emails + '</div>', 420),
       cell('Empty: no box, only the field', U.input({ icon: 'search', ph: 'Search members' }), 420)]);
   };
@@ -155,7 +155,7 @@ window.SPEC = (function () {
       '<div class="pick-h">Members</div>' + r(U.av(D.member('pr'), sz), 'Priya Raman <span class="t-small muted" style="font-weight:400">she/her</span>', 'Active', true) + r(U.av(D.member('lp'), sz), 'Liam Patel <span class="t-small muted" style="font-weight:400">he/him</span>', 'Potential New Member · Spring 2027', false);
     var tab = ctx.size === 'tablet';
     var shell = d || tab ? '<div class="menu" style="padding:0;overflow:hidden">' + results + '</div>' : '<div class="sheet-static">' + '<div class="grab"></div><div style="padding:16px 16px 8px">' + U.input({ icon: 'search', value: 'p', state: 'focus' }) + '</div>' + results + '<div class="dlg-f" style="align-items:center"><span class="muted" style="margin-right:auto">3 chosen</span>' + U.btn('Done', { v: 'primary', size: 'lg' }) + '</div></div>';
-    var states = U.box({ body: '<div class="pick-h">Members</div>' + U.skelRows(3) }) + '<div class="box" style="margin-top:8px"><div class="row-empty">No one matches “xq”.</div></div>' + '<div class="box" style="margin-top:8px"><div class="row-empty">Keep typing to narrow it down.</div></div>';
+    var states = U.box({ body: '<div class="pick-h">Members</div>' + U.skelRows(3) }) + '<div class="box" style="margin-top:8px"><div class="row-empty">No results for “xq”.</div></div>' + '<div class="box" style="margin-top:8px"><div class="row-empty">Keep typing to narrow it down.</div></div>';
     var one = U.field({ label: 'Event chair', input: '<div class="inp"><span class="v" style="gap:8px">' + U.av(D.member('jl'), 24) + '<span>Jordan Lee</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear', size: 'md' }) + '</div>' });
     return grid([cell(d ? 'Choosing several: popover under the field, grouped results' : tab ? 'Tablet: the desktop’s popover under the field, with the phone’s 56px rows' : 'Choosing several: sheet at 90% with search at the top', (d || tab ? U.input({ icon: 'search', value: 'p', state: 'focus' }) + '<div style="height:4px"></div>' : '') + shell, d ? 380 : 360),
       cell('Choosing one: the field shows the choice', one, 360), cell('Loading, no matches, more than 50', states, 360)]);
@@ -173,7 +173,7 @@ window.SPEC = (function () {
         cell('Code (mono)', U.field({ label: 'Code', inp: { value: '482 913', mono: true } }), 300)]) +
       sub('Checkbox, radio, switch') + grid([
         cell('Checkbox: off, on, focus', U.check(false, 'Missing required fields') + U.check(true, 'Email bounces') + '<label class="check-row"><span class="cb is-focus"></span><span>All day</span></label>', 300),
-        cell('Radio group', '<div class="radios">' + U.radio(true, 'Move me in at once', 'You get the spot and a notification.') + U.radio(false, 'Ask me first', 'HQ holds the spot for you for 3 hours, counting only 8 AM to 10 PM.') + '</div>', 340),
+        cell('Radio group', '<div class="radios">' + U.radio(true, 'Sign me up automatically', 'You get the spot and a notification.') + U.radio(false, 'Ask me first', 'HQ holds the spot for you for 3 hours, counting only 8 AM to 10 PM.') + '</div>', 340),
         cell('Switch: off, on (saves at once, confirms with a toast)', U.switchRow('Show the leaderboards', false) + U.switchRow('Let members connect Google Calendar', true), 340)]);
   };
 
@@ -286,44 +286,44 @@ window.SPEC = (function () {
   C.empty = function (ctx) {
     // The table in DESIGN.md › Empty state › Copy, row for row.
     var copy = [
-      ['My tasks', 'No tasks right now.', ''],
-      ['My upcoming events', 'You’re not signed up for anything.', 'Browse events'],
+      ['My tasks', 'No tasks.', ''],
+      ['My upcoming events', 'No upcoming sign-ups.', 'Browse events'],
       ['Events you can sign up for', 'No events open for sign-up.', ''],
       ['Members search', 'No members match “{search}”.', 'Clear search'],
-      ['Filters with no results', 'Nothing matches these filters.', 'Clear filters'],
+      ['Filters with no results', 'No results.', 'Clear filters'],
       ['Notifications', 'No notifications yet. HQ tells you here when an event, task or payment needs you.', ''],
       ['Notifications, filtered', 'No notifications match these filters.', 'Clear filters'],
-      ['Shared files', 'No shared files yet. Files your officers share show up here.', 'None: adding is on Manage shared files'],
+      ['Shared files', 'No shared files yet.', 'None: adding is on Manage shared files'],
       ['Manage shared files', 'No shared files yet. Add the files the chapter needs, like schedules and handbooks.', 'None: the header’s Add file'],
       ['Shared files search', 'No files match “{search}”.', 'Clear search'],
-      ['Group email', 'No group emails yet. Emails you send to members show up here.', 'None: the page’s own New email'],
+      ['Group email', 'No group emails yet.', 'None: the page’s own New email'],
       ['Closing queue', 'No events waiting to be closed.', ''],
       ['Audit log', 'Nothing has been recorded yet.', ''],
       ['Announcements', 'No announcements.', 'None: posting is on Manage announcements'],
       ['Manage announcements', 'No announcements yet.', 'None: the header’s New announcement'],
-      ['Blog (built in milestone 4)', 'No posts yet. Recaps, spotlights and stories from the chapter show up here.', 'Write a post'],
+      ['Blog (built in milestone 4)', 'No posts yet. Recaps, spotlights and stories from the chapter.', 'Write a post'],
       ['Blog search', 'No posts match “{search}”.', 'Clear search'],
       ['Blog, Your drafts', 'No drafts.', ''],
-      ['Blog, Waiting for approval', 'Nothing is waiting for approval.', ''],
+      ['Blog, Waiting for approval', 'None waiting for approval.', ''],
       ['Announcements, Scheduled', 'Nothing scheduled.', ''],
       ['Announcements search', 'No announcements match “{search}”.', 'Clear search'],
-      ['A post’s comments', 'No comments yet. Be the first.', ''],
-      ['What I owe', 'You don’t owe anything.', ''],
-      ['Carpools', 'No one’s driving yet.', 'Offer to drive (signed-up members)'],
+      ['A post’s comments', 'No comments.', ''],
+      ['What I owe', 'Nothing to pay.', ''],
+      ['Carpools', 'No drivers.', 'Offer to drive (signed-up members)'],
       ['Calendar list', 'No events in March.', 'Show all calendars (when some are hidden)'],
-      ['Events, Show Your sign-ups', 'You’re not signed up for anything in March.', 'Show all events'],
-      ['Events, Show Fits your free time', 'Nothing fits your free time in March.', 'Show all events'],
-      ['Your sign-ups box', 'You’re not signed up for anything coming up.', ''],
+      ['Events, Show Your sign-ups', 'No sign-ups in March.', 'Show all events'],
+      ['Events, Show Fits your free time', 'No events fit your free time in March.', 'Show all events'],
+      ['Your sign-ups box', 'No upcoming sign-ups.', ''],
       ['Calendar, calendars hidden', 'No events in the calendars you’re showing.', 'Show all calendars'],
       ['Calendar month, week or day', 'No events in March. (this week, on Thu, Mar 18)', ''],
       ['Google Calendar settings', 'Google Calendar isn’t connected', 'Connect Google Calendar'],
-      ['Picker search', 'No one matches “{search}”.', ''],
-      ['Fits your free time, not connected', 'Connect Google Calendar to see events that fit your free time.', 'Connect Google Calendar'],
+      ['Picker search', 'No results for “{search}”.', ''],
+      ['Fits your free time, not connected', 'See events that fit your free time.', 'Connect Google Calendar'],
       ['Fits your free time, nothing fits', 'No open events fit your free time right now.', ''],
       ['Event files', 'No files yet.', 'None: the upload field is right there'],
       ['Closing list', 'Nobody signed up or checked in.', ''],
       ['Reports, Overview, no requirements', 'No requirements yet', 'Set requirements (with that permission)'],
-      ['Reports, Members behind', 'No one is behind.', ''],
+      ['Reports, Members behind', 'No members behind.', ''],
       ['Reports, Member progress, no requirements', 'No requirements yet', ''],
       ['Reports, Missing fields', 'Every profile has the fields your chapter asks for.', ''],
       ['Reports, Email bounces', 'No emails are bouncing.', ''],
@@ -331,8 +331,8 @@ window.SPEC = (function () {
       ['Officer table, Email bounces filter', 'No emails are bouncing.', 'Clear filters']
     ];
     var tbl = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Where</th><th>Text</th><th>Action</th></tr></thead><tbody>' + copy.map(function (c) { return '<tr><td class="strong">' + esc(c[0]) + '</td><td>' + esc(c[1]) + '</td><td class="muted">' + esc(c[2] || 'none') + '</td></tr>'; }).join('') + '</tbody></table></div>';
-    return grid([cell('Inside a box: one muted row', U.box({ title: 'My tasks', counter: 0, body: U.emptyRow('No tasks right now.') }), 380),
-      cell('A whole page with nothing yet', U.box({ body: U.empty({ icon: 'newspaper', title: 'No posts yet', text: 'Recaps, spotlights and stories from the chapter show up here.', btn: U.btn('Write a post', { size: isD(ctx) ? 'md' : 'lg', go: 'blog-editor' }) }) }), 420),
+    return grid([cell('Inside a box: one muted row', U.box({ title: 'My tasks', counter: 0, body: U.emptyRow('No tasks.') }), 380),
+      cell('A whole page with nothing yet', U.box({ body: U.empty({ icon: 'newspaper', title: 'No posts yet', text: 'Recaps, spotlights and stories from the chapter.', btn: U.btn('Write a post', { size: isD(ctx) ? 'md' : 'lg', go: 'blog-editor' }) }) }), 420),
       cell('Every empty-state line in DESIGN.md', U.box({ body: tbl }), isD(ctx) ? 900 : 700)]);
   };
 
@@ -345,7 +345,7 @@ window.SPEC = (function () {
   C.errors = function (ctx) {
     var sz = isD(ctx) ? 'md' : 'lg';
     return grid([cell('Page failed to load', U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: sz }) + '</div>' }), 420),
-      cell('No permission', U.box({ body: U.empty({ icon: 'lock', title: 'You don’t have permission to see this.', text: 'Ask an admin if you think you should.' }) }), 400),
+      cell('No permission', U.box({ body: U.empty({ icon: 'lock', title: 'You don’t have access.', text: 'Ask an admin for access.' }) }), 400),
       cell('Not found', U.box({ body: U.empty({ icon: 'search', title: 'This event doesn’t exist or was deleted.', btn: U.btn('Back to Events', { size: sz }) }) }), 400),
       cell('Offline flash', U.flash('attention', 'You’re offline. Changes won’t save until you reconnect.'), 420),
       cell('Offline page (installed app)', U.box({ body: U.empty({ icon: 'wifi-off', title: 'You’re offline', text: 'The app needs a connection to load this page.', btn: U.btn('Try again', { size: sz }) }) }), 400),

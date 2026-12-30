@@ -595,8 +595,8 @@ function Editor({ data, post, id }: Props & { id: string }) {
             }
           >
             <span className="block">
-              This post was changed somewhere else, so you&apos;re seeing the
-              newer copy. What you wrote is in Version history.
+              This is a newer version, saved elsewhere. Yours is in Version
+              history.
             </span>
             {elsewhere.stopped && (
               <span className="block">{elsewhere.stopped}</span>
@@ -728,7 +728,7 @@ function Editor({ data, post, id }: Props & { id: string }) {
           id={at("excerpt")}
           label="Excerpt"
           optional
-          hint="Leave it empty and the post's first 30 words are used."
+          hint="If empty, the first 30 words are used."
           error={errors.excerpt}
         >
           {(props) => (
@@ -744,7 +744,7 @@ function Editor({ data, post, id }: Props & { id: string }) {
         </Field>
         <Field
           id={at("readers")}
-          label="Who can read it"
+          label="Visibility"
           below={READERS.find((r) => r.value === fields.readers)!.description}
         >
           {(props) => (
@@ -868,7 +868,7 @@ function Editor({ data, post, id }: Props & { id: string }) {
           onConfirm={() => void remove()}
           onClose={() => setOpen(null)}
         >
-          It&apos;s gone for good.
+          This can&apos;t be undone.
         </ConfirmDialog>
       )}
     </Page>

@@ -42,8 +42,7 @@ export function Approval({
   if (!post.can.approve) {
     return (
       <Flash variant="info" className="mb-4">
-        Waiting for approval. You&apos;ll get a notification when it&apos;s
-        published or sent back.
+        Waiting for approval. You&apos;ll be notified of the decision.
       </Flash>
     );
   }
@@ -127,7 +126,7 @@ function SendBack({ post, onClose }: { post: PostPage; onClose: () => void }) {
 
   async function send() {
     if (!note.trim()) {
-      setError(`Write a note so ${first} knows what to change.`);
+      setError("Enter a note.");
       return;
     }
     setBusy(true);

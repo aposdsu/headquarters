@@ -518,12 +518,7 @@ export const sendBackBlogPost = defineAction({
   ...publisher,
   name: "blog.send-back",
   input: postId.extend({
-    note: z
-      .string()
-      .trim()
-      // The dialog's own message names the author.
-      .min(1, "Write a note so the author knows what to change.")
-      .max(NOTE_MAX),
+    note: z.string().trim().min(1, "Enter a note.").max(NOTE_MAX),
   }),
   run: async ({ tx, actor, input }) => {
     const post = await waiting(tx, actor, input.postId);

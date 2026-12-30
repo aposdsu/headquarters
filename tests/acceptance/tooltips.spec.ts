@@ -46,7 +46,7 @@ test("Confirm the Testing label after a page title has an info button About Test
   await expectNextTo(label, button);
   await expectInfoButton(page, testInfo, {
     button,
-    text: "Only some people see this page for now. It isn't out for everyone yet.",
+    text: "This page isn't available to everyone yet.",
     shotName: "about-testing",
     outside: frame.getByRole("heading", { level: 1 }),
   });

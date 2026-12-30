@@ -74,8 +74,7 @@ export function AcceptForm({ token, email }: { token: string; email: string }) {
         </Flash>
       )}
       <NeedsJavaScriptNote>
-        Creating your account needs JavaScript. Turn it on in your browser to
-        set a password.
+        This page needs JavaScript. Turn it on in your browser.
       </NeedsJavaScriptNote>
       <EarlyForm onSubmit={submit} noValidate className={panelClass}>
         {/* For password managers: which account this password is for. */}

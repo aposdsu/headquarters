@@ -63,7 +63,7 @@
     var close = function (v) { return U.btn(v, { size: isD(ctx) ? 'md' : 'lg', act: 'close-overlay' }); };
     var body, foot = null;
     if (st.online && !typed) {
-      body = '<p>The organiser checks people in by hand at this event.</p>'; foot = close('Close');
+      body = '<p>The organiser checks people in.</p>'; foot = close('Close');
     } else if (st.online) {
       body = '<p>Type the code from the organiser’s screen.</p><div style="margin-top:16px">' + field + '</div>';
       foot = isD(ctx) ? close('Cancel') + checkBtn() : checkBtn() + close('Cancel');
@@ -88,14 +88,14 @@
     var inner;
     switch (s) {
       case 'ask': case 'checking':
-        inner = U.mark(48) + '<h1>Check in to ' + EVENT + '</h1><p class="ci-line">The app checks that you’re at the event. It uses your location once and doesn’t keep it.</p><div class="ci-act">' + U.btn('Share my location', { v: 'primary', full: true, size: 'lg', act: 'rs:checkin-page:state:ok', loading: s === 'checking', loadingText: 'Checking…' }) + '</div>'; break;
+        inner = U.mark(48) + '<h1>Check in to ' + EVENT + '</h1><p class="ci-line">Your location is used once to confirm you’re at the event, and isn’t kept.</p><div class="ci-act">' + U.btn('Share my location', { v: 'primary', full: true, size: 'lg', act: 'rs:checkin-page:state:ok', loading: s === 'checking', loadingText: 'Checking…' }) + '</div>'; break;
       case 'ok': inner = result('circle-check', 'ok', 'You’re checked in', EVENT + ', 1:58 PM', back); break;
       case 'already': inner = result('circle-check', 'ok', 'You’re already checked in', 'You checked in at 1:58 PM.', back); break;
-      case 'walkin': inner = result('circle-check', 'ok', 'You’re checked in', 'You weren’t signed up, so HQ added you to the list.', back); break;
-      case 'far': inner = result('map-pin', 'warn', 'You seem to be too far away', 'HQ placed you 1.5 miles from De Anza Cove. If you’re there, send a photo instead.', photoBtn); break;
+      case 'walkin': inner = result('circle-check', 'ok', 'You’re checked in', 'You were added to the sign-up list.', back); break;
+      case 'far': inner = result('map-pin', 'warn', 'Too far from the event', 'HQ placed you 1.5 miles from De Anza Cove. If you’re there, send a photo instead.', photoBtn); break;
       case 'noloc': inner = result('map-pin', 'warn', 'HQ couldn’t get your location', 'Allow location for this site in your browser’s settings and scan again, or send a photo instead.', photoBtn); break;
       case 'old': inner = result('clock', 'warn', 'This code has expired', 'Scan the code on the organiser’s phone again. It changes every 20 seconds.'); break;
-      case 'noanswer': inner = result('wifi-off', 'warn', 'Couldn’t check you in', 'Check your connection and try again. If it keeps failing, ask the organiser to check you in.', U.btn('Try again', { v: 'primary', full: true, size: 'lg', act: 'rs:checkin-page:state:checking' })); break;
+      case 'noanswer': inner = result('wifi-off', 'warn', 'Couldn’t check you in', 'Check your connection and try again, or ask the organiser to check you in.', U.btn('Try again', { v: 'primary', full: true, size: 'lg', act: 'rs:checkin-page:state:checking' })); break;
       case 'failed': inner = result('circle-alert', 'bad', 'Couldn’t check you in', 'Try again. If it keeps failing, ask the organiser to check you in.', U.btn('Try again', { v: 'primary', full: true, size: 'lg', act: 'rs:checkin-page:state:checking' })); break;
       case 'early': inner = result('clock', 'muted', 'Check-in hasn’t opened', 'It opens at 1:30 PM. Scan the code again then.', back); break;
       case 'notsigned': inner = result('circle-alert', 'bad', 'You’re not signed up for this event', 'Ask the organiser to add you to the list.', back); break;
@@ -105,7 +105,7 @@
           U.field({ label: 'Code', inp: { mono: true, value: s === 'codebad' ? 'K7Q2XA' : '', ph: '6 letters and numbers', state: s === 'codebad' ? 'error' : '' }, err: s === 'codebad' ? 'That code has expired. Type the one on the organiser’s screen now.' : null }) +
           '<div style="margin-top:16px">' + U.btn('Check in', { v: 'primary', full: true, size: 'lg', act: 'rs:checkin-page:state:ok' }) + '</div></div>'; break;
       case 'typed': case 'typedchecking': case 'typedshort': case 'typedbad': case 'typednone': {
-        var terr = { typedshort: 'Type all 6 characters of the code.', typedbad: 'That code has expired. Type the one on the organiser’s screen now.', typednone: 'No event has check-in open right now. Check the time on the event page, or ask the organiser.' }[s];
+        var terr = { typedshort: 'Type all 6 characters of the code.', typedbad: 'That code has expired. Type the one on the organiser’s screen now.', typednone: 'No check-in is open. Check the event’s time, or ask the organiser.' }[s];
         var tval = { typed: '', typedchecking: 'K7Q2XA', typedshort: 'K7Q', typedbad: 'K7Q2XA', typednone: 'K7Q2XA' }[s];
         inner = U.mark(48) + '<h1>Check in</h1><p class="ci-line">Type the code from the organiser’s screen.</p><div class="ci-act">' +
           U.field({ label: 'Code', inp: { mono: true, value: tval, ph: '6 letters and numbers', state: terr ? 'error' : '' }, err: terr || null }) +
@@ -113,7 +113,7 @@
       }
       case 'typedok': inner = result('circle-check', 'ok', 'You’re checked in', ONLINE + ', 6:04 PM', back); break;
       case 'photo': case 'photochosen':
-        inner = U.mark(48) + '<h1>Check in with a photo</h1><p class="ci-line">Take a photo that shows you’re there, like the place or the group. The organiser reviews it, and it’s deleted when the event closes.</p><div class="ci-act">' +
+        inner = U.mark(48) + '<h1>Check in with a photo</h1><p class="ci-line">Take a photo of the place or the group. The organiser reviews it. It’s deleted when the event closes.</p><div class="ci-act">' +
           (s === 'photo' ? U.btn(isD(ctx) ? 'Choose a photo' : 'Take a photo', { icon: 'camera', full: true, size: 'lg', act: 'rs:checkin-photo:state:photochosen' })
             : U.box({ body: U.fileRow({ name: 'IMG_2041.jpg', meta: 'JPG · 74 KB', icon: 'image', one: true }) }) + '<div style="margin-top:16px">' + U.btn('Send photo', { v: 'primary', full: true, size: 'lg', act: 'rs:checkin-photo:state:photosent' }) + '</div>') + '</div>'; break;
       case 'photosent': inner = result('circle-check', 'ok', 'Photo sent', 'The organiser reviews it when they close the event.', back); break;
@@ -237,10 +237,10 @@
     var size = isD(ctx) ? 'md' : 'lg', close = U.btn('Close', { size: size, act: 'close-overlay' }), body, foot;
     var pair = function (first, last) { return isP(ctx) ? last + first : first + last; };
     if (at === 'preview-end') {
-      body = '<p tabindex="-1" data-autofocus>That’s the end of the form. Nothing was sent.</p>';
+      body = '<p tabindex="-1" data-autofocus>End of the form. Nothing was sent.</p>';
       foot = pair(U.btn('Start again', { size: size, act: to('preview') }), close);
     } else {
-      body = '<p class="t-small muted" style="margin-bottom:16px">This is what members see. Nothing you enter here is saved or sent.</p>' + (sections ? U.steps(sec, 3).replace('Step ' + sec + ' of 3', 'Section ' + sec + ' of 3') : '') +
+      body = '<p class="t-small muted" style="margin-bottom:16px">Preview. Nothing is saved or sent.</p>' + (sections ? U.steps(sec, 3).replace('Step ' + sec + ' of 3', 'Section ' + sec + ' of 3') : '') +
         '<h2 class="t-section" style="margin-bottom:16px">' + (sections ? titles[sec] : 'Spring transcript') + '</h2><div class="form">' + q1.map(fieldOf).join('') + '</div>';
       var last = !sections || sec === 3;
       var green = U.btn(last ? 'Send answers' : 'Next: ' + titles[sec + 1], { v: 'primary', size: size, act: to(last ? 'preview-end' : 'preview' + (sec + 1)) });
@@ -296,7 +296,7 @@
     else if (s === 'approved') body = (st.late ? U.flash('info', 'Your changes weren’t sent.', 'Your answers were approved first. If they’re wrong, ask an officer to reopen them.') + '<div style="margin-top:16px">' : '<div>') + answers(true) + '</div>';
     // The task closed while the member was still typing: nothing was sent, and what they typed is all here to read or copy.
     else if (st.unsent) body = U.flash('attention', 'This task closed before your answers were sent.', 'Ask an officer if you can still send them.') + '<div style="margin-top:16px">' +
-      answers(false, 'What you typed', '<span class="muted">transcript-spring-2027.pdf</span><div class="t-small muted">Not sent</div>', U.btn('Copy', { icon: 'copy', size: 'sm', act: 'toast:Copied.' })) + '</div><p class="t-small muted" style="margin-top:8px">Only you can see this, on this device, until you sign out.</p>';
+      answers(false, 'Unsent answers', '<span class="muted">transcript-spring-2027.pdf</span><div class="t-small muted">Not sent</div>', U.btn('Copy', { icon: 'copy', size: 'sm', act: 'toast:Copied.' })) + '</div><p class="t-small muted" style="margin-top:8px">Only you can see this, on this device, until you sign out.</p>';
     else body = answers() + '<p class="t-small muted" style="margin-top:8px">This task closed on Fri, May 14, so the answers can’t change.</p>';
     // st.officer: someone who manages the task also has Completion, Edit task and Edit form.
     var offB = function (v, full) { return !st.officer ? '' : [['Completion', 'users', 'task-members'], ['Edit task', 'pencil', 'task-edit'], ['Edit form', 'file-text', 'form-editor']].map(function (x) { return U.btn(x[0], { v: v, icon: x[1], size: bsz(ctx), go: x[2], full: full }); }).join(''); };
@@ -343,7 +343,7 @@
     if (st.overlay === 'reopen') {
       var yes = function (sz) { return U.btn('Reopen', { v: 'primary', size: sz, act: 'rsm:submission:overlay=|approved=|toast=Reopened.' }); }, no = function (sz) { return U.btn('Cancel', { size: sz, act: 'close-overlay' }); };
       overlay = SCR.modal(ctx, { title: 'Reopen ' + U.name(m) + '’s answers?', stack: true, foot: isD(ctx) ? no('md') + yes('md') : yes('lg') + no('lg'),
-        body: '<p>They go back to waiting for approval, and the task is no longer done. ' + esc(U.name(m)) + ' is told.</p><p style="margin-top:12px">The file they sent was deleted when it was approved, and it doesn’t come back. If you need it again, send the answers back after you reopen them.</p>' });
+        body: '<p>They go back to waiting for approval, and the task is no longer done. ' + esc(U.name(m)) + ' is told.</p><p style="margin-top:12px">The file was deleted on approval and can’t be restored. To get it again, reopen the answers, then send them back.</p>' });
     }
     if (ok) return { nav: 'tasks', back: 'Sign the risk waiver', body: isP(ctx) ? title + ansBox + '<div style="margin-top:16px">' + reopen() + '</div>' : '<div class="detail"><div>' + title + ansBox + '</div><div class="side">' + reopen(true) + '</div></div>', overlay: overlay, toast: st.toast };
     if (isD(ctx)) {
@@ -368,7 +368,7 @@
     var t = st.role === 'treasurer';
     var tabs = t ? '<div class="bleed">' + U.tabs([{ t: 'Items', n: 6, cur: true, act: 'rs:store:tab:items' }, { t: 'Orders', n: 4, act: 'go:store-orders' }]) + '</div>' + (isD(ctx) ? '' : '<div style="height:16px"></div>') : '';
     var orders = t || st.noOrders || st.empty ? '' : U.box({ title: 'Your orders', body: U.row({ title: 'Chapter hoodie, M', meta: 'Order 1042 · $35.00', right: U.lbl('attention', 'Not paid'), link: true, go: 'store-order' }) + U.row({ title: 'Sticker pack', meta: 'Order 1017 · $5.00', right: U.lbl('done', 'Picked up') }) }) + '<div style="height:' + (isD(ctx) ? 24 : 16) + 'px"></div>';
-    var items = st.empty ? U.box({ body: U.empty({ icon: 'shopping-bag', title: 'Nothing in the store yet.', btn: t ? U.btn('New item', { size: bsz(ctx), go: 'store-item-form' }) : '' }) })
+    var items = st.empty ? U.box({ body: U.empty({ icon: 'shopping-bag', title: 'No items.', btn: t ? U.btn('New item', { size: bsz(ctx), go: 'store-item-form' }) : '' }) })
       : U.box({ title: t ? null : 'Items', counter: t ? null : 5, body: '<div class="grid-tiles">' + ITEMS.filter(function (x) { return t || !x.hidden; }).map(function (x) { return tile(x, t); }).join('') + '</div>' });
     return { nav: 'store', body: head(ctx, 'Store', null, t ? headAction(ctx, 'New item', 'plus', 'store-item-form') : '') + tabs + orders + items };
   };
@@ -404,7 +404,7 @@
     // while it isn't paid, is where Delete goes.
     var venmo = function (size, cls, full) { return done || st.noVenmo ? '' : U.btn('Open Venmo', { icon: 'external-link', size: size, cls: cls, full: full, act: 'toast:Opens in a new tab.' }); };
     var cancelBtn = done ? '' : U.btn('Cancel order…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:store-order:overlay:cancel' });
-    var ov = st.overlay === 'cancel' ? cancelOrder(ctx, 'Cancel order 1042?', 'Your Chapter hoodie, M is removed, and you won’t owe its $35.00.', 'rsm:store:overlay=|toast=Order 1042 cancelled.') : '';
+    var ov = st.overlay === 'cancel' ? cancelOrder(ctx, 'Cancel order 1042?', 'You’ll no longer owe $35.00.', 'rsm:store:overlay=|toast=Order 1042 cancelled.') : '';
     if (d) return { nav: 'store', back: 'Store', body: '<div class="detail"><div>' + body + '</div><div class="side">' + venmo('lg', '', true) + cancelBtn + '</div></div>', overlay: ov, toast: st.toast };
     return { nav: 'store', back: 'Store', width: 'form', body: body + (cancelBtn ? '<div style="margin-top:24px">' + cancelBtn + '</div>' : ''), actionBar: venmo('bar', 'grow') || null, overlay: ov, toast: st.toast };
   };
@@ -440,7 +440,7 @@
       : U.emptyRow('No orders waiting to be paid.');
     var body = head(ctx, 'Store', null, headAction(ctx, 'New item', 'plus', 'store-item-form')) + '<div class="bleed">' + U.tabs([{ t: 'Items', n: 6, act: 'go:store' }, { t: 'Orders', n: unpaid, cur: true, act: 'rs:store-orders:tab:orders' }]) + '</div>' + (d ? '' : '<div style="height:16px"></div>') +
       (sel ? '<section class="box"><div class="box-h" style="padding:0">' + headRow + '</div>' + table + '</section>' : U.box({ cls: st.menu && d ? 'ev-ovf' : '', head: headRow, aside: aside, body: table }));
-    var ov = st.overlay === 'cancel' ? cancelOrder(ctx, 'Cancel ' + U.name(D.member(which[1])) + '’s order ' + which[0] + '?', esc(which[2]) + ' is removed from the orders, and ' + U.name(D.member(which[1])) + ' won’t owe its $' + which[3] + '.', 'rsm:store-orders:overlay=|cancelled=' + which[0] + '|toast=Order ' + which[0] + ' cancelled.') : '';
+    var ov = st.overlay === 'cancel' ? cancelOrder(ctx, 'Cancel ' + U.name(D.member(which[1])) + '’s order ' + which[0] + '?', U.name(D.member(which[1])) + ' will no longer owe $' + which[3] + '.', 'rsm:store-orders:overlay=|cancelled=' + which[0] + '|toast=Order ' + which[0] + ' cancelled.') : '';
     return { nav: 'store', width: isD(ctx) ? 'wide' : '', body: body, overlay: ov, toast: toast };
   };
   // st.mode: edit (default, the hoodie, which has orders) | new (blank)
@@ -517,7 +517,7 @@
   function rcReqRow(q) {
     var top = '<div class="prog-top"><span class="row-title">' + esc(q.k) + '</span><span class="t-small muted tnum">' + esc(q.total) + '</span></div>';
     if (q.kind === 'Counter only') return '<a href="#" class="row row-link rc-req" data-act="rsm:reports:tab=progress|sort=' + esc(q.k) + '"><div class="row-main"><div class="prog-top"><span class="row-title">' + esc(q.k) + '</span></div>' + '<div class="prog-bot" style="margin-top:4px"><span>' + esc(q.total) + '</span></div></div>' + I('chevron-right', 16, 'chev') + '</a>';
-    if (!q.owe) return '<a href="#" class="row row-link rc-req" data-act="rsm:req:tab=targets"><div class="row-main">' + top + '<div class="prog-bot" style="margin-top:4px"><span>Nobody owes it yet</span>' + (q.lim ? '' : '<span style="margin-left:auto;color:var(--link)">Set required amounts</span>') + '</div></div>' + I('chevron-right', 16, 'chev') + '</a>';
+    if (!q.owe) return '<a href="#" class="row row-link rc-req" data-act="rsm:req:tab=targets"><div class="row-main">' + top + '<div class="prog-bot" style="margin-top:4px"><span>No required amount</span>' + (q.lim ? '' : '<span style="margin-left:auto;color:var(--link)">Set required amounts</span>') + '</div></div>' + I('chevron-right', 16, 'chev') + '</a>';
     var bad = q.behind || 0, cant = q.cant || 0, good = q.owe - bad, gp = q.owe ? good / q.owe * 100 : 0;
     var aria = q.k + ': of ' + num(q.owe) + ' members, ' + num(q.met) + ' met, ' + num(good - q.met) + ' on pace, ' + num(bad) + ' behind' + (cant ? ', ' + num(cant) + ' of them can’t meet it' : '');
     var bar = '<div class="cp-bar" role="img" aria-label="' + esc(aria) + '">' + (good ? '<i class="g" style="width:' + gp.toFixed(2) + '%"></i>' : '') + (bad ? '<i class="r" style="width:' + (100 - gp).toFixed(2) + '%"></i>' : '') + '</div>';
@@ -565,21 +565,21 @@
     var rows = noReqs ? [] : rcRows(c);
     if (tab === 'overview') {
       var money = c.money ? TDg('money.sum', null) || c.money : null;
-      var reqBox = noReqs ? U.box({ title: 'Requirements', body: U.empty({ icon: 'clipboard-list', title: 'No requirements yet', text: 'Each requirement shows here with how the chapter is doing.', btn: lim ? '' : U.btn('Set requirements', { size: sz, go: 'requirements' }) }) })
+      var reqBox = noReqs ? U.box({ title: 'Requirements', body: U.empty({ icon: 'clipboard-list', title: 'No requirements yet', text: 'The chapter’s progress on each requirement.', btn: lim ? '' : U.btn('Set requirements', { size: sz, go: 'requirements' }) }) })
         : U.box({ title: 'Requirements', counter: c.reqs.length, aside: esc(c.week), body: c.reqs.map(rcReqRow).join('') });
       var behindRows = rows.filter(function (r) { return r.behind; }).sort(function (a, b) { return b.behind - a.behind || (U.name(a.m) < U.name(b.m) ? -1 : 1); }).slice(0, p ? 5 : 8);
-      var whoBox = noReqs ? '' : U.box({ cls: 'rc-who', title: 'Members behind', counter: num(c.behind), aside: c.behind && !p ? rcCopy(ctx, c.behind) : '', body: !c.behind ? U.emptyRow('No one is behind.') : (p ? rcCopy(ctx, c.behind, true) : '') + behindRows.map(function (r) {
+      var whoBox = noReqs ? '' : U.box({ cls: 'rc-who', title: 'Members behind', counter: num(c.behind), aside: c.behind && !p ? rcCopy(ctx, c.behind) : '', body: !c.behind ? U.emptyRow('No members behind.') : (p ? rcCopy(ctx, c.behind, true) : '') + behindRows.map(function (r) {
         var on = c.reqs.filter(function (q, j) { var x = r.cells[j]; return x && (x.st === 'behind' || x.st === 'cant'); }).map(function (q) { return q.k; });
         var lbls = on.slice(0, 3).map(function (k) { return U.reqLbl(k); }).join('') + (on.length > 3 ? '<span class="lbl" title="' + esc(on.slice(3).join(', ')) + '">+' + (on.length - 3) + '</span>' : '');
         return U.row({ link: true, go: 'profile:' + r.m.id, lead: U.av(r.m, 32), title: esc(U.name(r.m)), meta: esc(r.m.type) + ' · Behind on ' + r.behind + (!window.TD || !TD.get('req.stats', null) ? (D.waiting[r.m.id] && D.progressBy[r.m.id] && D.progressBy[r.m.id][0].status === 'behind' ? ' · ' + D.waiting[r.m.id] + 'h of Service waiting to be counted' : '') : ''), extra: '<div class="labels row-labels">' + lbls + '</div>' });
-      }).join('') + rcLinkRow('See all ' + num(c.behind) + ' in Member progress', 'rsm:reports:tab=progress|show=behind') });
+      }).join('') + rcLinkRow('See all', 'rsm:reports:tab=progress|show=behind') });
       var Wc = { phone: 326, tablet: 592, desktop: 656 }[ctx.size];
       var weekBox = noReqs ? '' : U.box({ title: 'Credit by week', aside: esc(c.weekTotal), body: '<div class="rp-pick rc-pick">' + U.field({ label: 'Requirement', inp: { value: 'Service', select: true } }) + '</div>' + lineChart(ctx, null, { data: c.weeks, W: Wc, max: c.weekMax, unit: 'h', name: 'Service hours by week' }) });
-      var standing = rcSum(c.term, [['Members', num(c.members)], ['Behind on something', num(c.behind), c.behind ? 'danger-text strong' : ''], ['On pace', num(c.pace)], ['Met everything', num(c.met)]]);
+      var standing = rcSum(c.term, [['Members', num(c.members)], ['Behind', num(c.behind), c.behind ? 'danger-text strong' : ''], ['On pace', num(c.pace)], ['All met', num(c.met)]]);
       var events = rcSum('Events', c.events);
       var moneyBox = lim || !money ? '' : rcSum('Money', [['Billed', money.billed], ['Paid', money.paid], ['Still owed', money.owed, 'strong'], ['Overdue', money.overdueN + (money.overdueN === '1' ? ' member' : ' members')]], rcLinkRow('See who owes what', 'go:money'));
       var pr = st.none ? { miss: [], bounce: [] } : rcProfiles();
-      var profBox = lim ? '' : rcSum('Profiles', [['Missing fields', pr.miss.length + ' members, not counting alumni'], ['Email bounces', pr.bounce.length + ' members']], rcLinkRow('See who', 'rsm:reports:tab=profiles'));
+      var profBox = lim ? '' : rcSum('Profiles', [['Missing fields', pr.miss.length + ' members, not counting alumni'], ['Email bounces', pr.bounce.length + ' members']], rcLinkRow('View members', 'rsm:reports:tab=profiles'));
       if (st.loading) {
         var sk = function (title) { return U.box({ title: title, body: U.skelRows(4) }); };
         reqBox = sk('Requirements'); whoBox = sk('Members behind'); weekBox = ''; standing = sk(c.term); events = sk('Events'); moneyBox = lim ? '' : sk('Money'); profBox = lim ? '' : sk('Profiles');
@@ -590,12 +590,12 @@
       else body = '<div class="stack">' + standing + reqBox + whoBox + events + moneyBox + profBox + weekBox + '</div>';
     } else if (tab === 'progress') {
       var show = st.show || 'all', counts = { all: c.members, behind: c.behind, pace: c.pace, met: c.met };
-      var showSel = U.input({ value: { all: 'Everyone', behind: 'Behind on something', pace: 'On pace', met: 'Met everything' }[show] + ' (' + num(counts[show]) + ')', select: true, style: 'flex:none;width:' + (d ? 220 : 240) + 'px', aria: 'Show' });
+      var showSel = U.input({ value: { all: 'Everyone', behind: 'Behind', pace: 'On pace', met: 'All met' }[show] + ' (' + num(counts[show]) + ')', select: true, style: 'flex:none;width:' + (d ? 220 : 240) + 'px', aria: 'Show' });
       // The search row stays on its own line under the header: the term and four tabs fill the header row.
       var search = '<div class="rc-search"><div class="searchrow">' + U.input({ icon: 'search', ph: 'Search members' }) + (p ? '<button type="button" class="btn" data-act="rs:reports:overlay:filter">' + I('sliders-horizontal', 16) + '<span>Filter</span>' + (show !== 'all' ? U.counter(1) : '') + '</button>' :
         showSel + U.input({ value: 'All account types', select: true, style: 'flex:none;width:180px', aria: 'Account type' })) + '</div></div>' +
-        (p && show !== 'all' ? '<div class="chips"><button type="button" class="chip" aria-label="Remove filter: Show Behind on something" data-act="rsm:reports:show=">Show <b>Behind on something</b>' + I('x', 16) + '</button><a href="#" data-act="rsm:reports:show=">Clear filters</a></div>' : '');
-      var line = noReqs ? '' : '<p class="t-small muted rq-sum">' + num(c.members) + ' members · <span class="danger-text strong">' + num(c.behind) + ' behind on something</span> · ' + num(c.met) + ' met everything</p>';
+        (p && show !== 'all' ? '<div class="chips"><button type="button" class="chip" aria-label="Remove filter: Show Behind" data-act="rsm:reports:show=">Show <b>Behind</b>' + I('x', 16) + '</button><a href="#" data-act="rsm:reports:show=">Clear filters</a></div>' : '');
+      var line = noReqs ? '' : '<p class="t-small muted rq-sum">' + num(c.members) + ' members · <span class="danger-text strong">' + num(c.behind) + ' behind</span> · ' + num(c.met) + ' all met</p>';
       if (noReqs) body = search + U.box({ body: U.empty({ icon: 'clipboard-list', title: 'No requirements yet', text: 'Each member’s progress shows here once requirements are set.' }) });
       else {
         var list = rows.filter(function (r) { return show === 'behind' ? r.behind : show === 'met' ? r.allMet : show === 'pace' ? !r.behind && !r.allMet : true; });
@@ -614,7 +614,7 @@
         var tot = '<tr class="tot"><td class="sticky-col strong">Chapter</td><td></td>' + c.reqs.map(function (q) { return q.noneYet ? '<td class="nw"><span class="muted">–</span></td>' : '<td class="tnum strong nw">' + esc(q.sum || '') + '</td>'; }).join('') + (money2 ? '<td class="r tnum strong">' + esc((c.money && (TDg('money.sum', null) || c.money).owed) || '') + '</td>' : '') + (d ? '<td></td>' : '') + '</tr>';
         var n = counts[show];
         var tbl = '<div style="position:relative"><div class="tbl-wrap"><table class="tbl rc-tbl"><thead><tr>' + headH + '</tr></thead><tbody>' + tr + tot + '</tbody></table></div><span class="fade-edge"></span></div>';
-        var boxH = U.box({ head: '<h2 class="t-section">' + num(n) + ' members</h2>', aside: n && !p ? rcCopy(ctx, n) : '', body: (p && n ? rcCopy(ctx, n, true) : '') + (list.length ? tbl : U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: U.btn('Clear filters', { size: sz, act: 'rsm:reports:show=' }) })) });
+        var boxH = U.box({ head: '<h2 class="t-section">' + num(n) + ' members</h2>', aside: n && !p ? rcCopy(ctx, n) : '', body: (p && n ? rcCopy(ctx, n, true) : '') + (list.length ? tbl : U.empty({ icon: 'search', title: 'No results.', btn: U.btn('Clear filters', { size: sz, act: 'rsm:reports:show=' }) })) });
         body = search + line + boxH; // every member on one page (How a list loads more, rule A)
       }
     } else if (tab === 'profiles') {
@@ -625,17 +625,17 @@
       else if (d) missBody = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="sticky-col">Member</th><th>Missing</th><th>Account type</th><th>Last signed in</th></tr></thead><tbody>' + pf.miss.slice(0, 10).map(function (x) {
         return '<tr class="link" data-go="profile:' + x.m.id + '"><td class="sticky-col nw"><span class="who">' + U.av(x.m, 24) + '<span class="strong">' + esc(U.name(x.m)) + '</span></span></td><td>' + esc(x.f.join(', ')) + '</td><td class="nw">' + esc(x.m.type) + '</td><td class="nw">' + esc(x.last) + '</td></tr>'; }).join('') + '</tbody></table></div>';
       else missBody = '<div class="row rc-show"><span class="t-small muted">Show</span>' + U.input({ value: 'Any field (' + pf.miss.length + ')', select: true, style: 'flex:1', aria: 'Show' }) + '</div>' + pf.miss.slice(0, 10).map(function (x) { return U.row({ link: true, go: 'profile:' + x.m.id, lead: U.av(x.m, 32), title: '<span class="strong">' + esc(U.name(x.m)) + '</span>', meta: 'Missing: ' + esc(x.f.join(', ')) }); }).join('');
-      if (pf.miss.length > 10) missBody += rcLinkRow('Show all ' + pf.miss.length, 'toast:Showing all ' + pf.miss.length + '.');
+      if (pf.miss.length > 10) missBody += rcLinkRow('Show all', 'toast:Showing all ' + pf.miss.length + '.');
       var bBody;
       if (!pf.bounce.length) bBody = U.emptyRow('No emails are bouncing.');
       else if (d) bBody = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="sticky-col">Member</th><th>Email</th><th>Bounced</th><th>Account type</th></tr></thead><tbody>' + pf.bounce.slice(0, 10).map(function (x) {
         return '<tr class="link" data-go="profile:' + x.m.id + '"><td class="sticky-col nw"><span class="who">' + U.av(x.m, 24) + '<span class="strong">' + esc(U.name(x.m)) + '</span></span></td><td class="rc-mail">' + esc(x.email) + '</td><td class="nw">' + esc(x.when) + '</td><td class="nw">' + esc(x.m.type) + '</td></tr>'; }).join('') + '</tbody></table></div>';
       else bBody = pf.bounce.slice(0, 10).map(function (x) { return U.row({ link: true, go: 'profile:' + x.m.id, lead: U.av(x.m, 32), title: '<span class="strong">' + esc(U.name(x.m)) + '</span>', meta: '<span class="rc-mail">' + esc(x.email) + '</span>', extra: '<div class="t-small danger-text">Bounced ' + esc(x.when) + '</div>' }); }).join('');
-      if (pf.bounce.length > 10) bBody += rcLinkRow('Show all ' + pf.bounce.length, 'toast:Showing all ' + pf.bounce.length + '.');
+      if (pf.bounce.length > 10) bBody += rcLinkRow('Show all', 'toast:Showing all ' + pf.bounce.length + '.');
       if (pf.miss.length) missBody = '<div class="row-empty t-small muted" style="padding:12px 16px">Alumni aren’t included.</div>' + missBody;
       body = '<div class="stack">' + U.box({ title: 'Missing fields', counter: pf.miss.length, aside: pf.miss.length ? (d ? showF + fix : fix) : '', body: missBody }) + U.box({ title: 'Email bounces', counter: pf.bounce.length, aside: pf.bounce.length ? '<a href="#" data-act="rsm:members:qBounce=true">Fix in Membership</a>' : '', body: bBody }) + '</div>';
     } else {
-      var ready = [['Attendance across events', 'Who came to each event this term'], ['Balances', 'Dues, fees and store orders not paid'], ['Member details', 'Contact details and profile fields you can see']].filter(function (r) { return !(lim && r[0] === 'Balances'); });
+      var ready = [['Attendance across events', 'Attendance at each event this term'], ['Balances', 'Unpaid dues, fees and store orders'], ['Member details', 'Contact details and profile fields you can see']].filter(function (r) { return !(lim && r[0] === 'Balances'); });
       // Attendance across events opens its own page, now and once the report view exists; the other two open in the report view.
       // Saved reports (Kingsley, 2026-12-17: whoever saves one chooses private or shared): [name, kind, saved by ('' = you), date, shared].
       // st.admin: the viewer is an admin (they get the "…" on others' shared reports); st.menu: the row whose menu is open.
@@ -648,7 +648,7 @@
   // Member progress's Filter on phones: the two selects the wider screens show beside the search field.
   function progressFilter(ctx, st, c) {
     var beh = st.show === 'behind', n = beh ? c.behind : c.members;
-    return SCR.sheet(ctx, { title: 'Filter members', body: U.field({ label: 'Show', inp: { value: beh ? 'Behind on something (' + num(c.behind) + ')' : 'Everyone (' + num(c.members) + ')', select: true } }) + U.field({ label: 'Account type', inp: { value: 'All account types', select: true } }),
+    return SCR.sheet(ctx, { title: 'Filter members', body: U.field({ label: 'Show', inp: { value: beh ? 'Behind (' + num(c.behind) + ')' : 'Everyone (' + num(c.members) + ')', select: true } }) + U.field({ label: 'Account type', inp: { value: 'All account types', select: true } }),
       foot: U.btn('Clear all', { v: 'invisible', size: 'lg', act: 'rsm:reports:show=|overlay=' }) + U.btn('Show ' + num(n) + ' members', { v: 'primary', size: 'lg', cls: 'grow', act: 'rsm:reports:overlay=', attrs: { style: 'flex:1' } }) });
   }
   var SAVED_REPORTS = [['Hours by member', 'Credit', 'Priya Raman', 'Mar 12', true], ['Chapter meetings by week', 'Events', '', 'Mar 8', true], ['Service hours', 'Credit', '', 'Mar 6', false], ['Spring dues paid', 'Money', 'Marcus Brown', 'Feb 27', true]];
@@ -807,7 +807,7 @@
     var trT = tot && T.some(function (c) { return tot[c[0]]; }) ? '<tr class="tot">' + T.map(function (c, j) { return '<td class="' + (j ? c[1] + ' tnum strong' : 'sticky-col strong') + '">' + (j ? tot[c[0]] || '' : 'Total') + '</td>'; }).join('') + '</tr>' : '';
     var head2 = '<h2 class="t-section">' + (nRows === 1 ? '1 row' : nRows + ' rows') + '</h2>' + (hid && d ? '<div class="aside">' + U.btn('Download CSV', { size: 'sm', icon: 'download', act: 'toast:Downloaded.' }) + '</div>' : ''), box;
     if (st.loading) box = U.box({ head: '<h2 class="t-section">Rows</h2>', body: '<div class="tbl-wrap"><table class="tbl"><thead><tr>' + T.map(function (c) { return '<th class="' + (c[1] === 'r' ? 'r' : '') + '">' + c[0] + '</th>'; }).join('') + '</tr></thead></table></div>' + U.skelRows(5) });
-    else if (st.empty) box = U.box({ body: U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: U.btn('Clear filters', { size: bsz(ctx), act: 'rsm:report:empty=false|nofilter=true' }) }) });
+    else if (st.empty) box = U.box({ body: U.empty({ icon: 'search', title: 'No results.', btn: U.btn('Clear filters', { size: bsz(ctx), act: 'rsm:report:empty=false|nofilter=true' }) }) });
     else if (view === 'bar' && !noNum) box = U.box({ head: head2, body: ev ? pick('Bars show', ['Attended', 'Event']) + eventBars(EV) : kind === 'money' ? pick('Bars show', ['Owes', 'Member']) + eventBars(window.MONEY.owers().map(function (r) { return [esc(U.name(D.member(r[0]))), '', r[2] + r[3] + r[4]]; }), 'Owes by member', 'members', function (v) { return '$' + v.toFixed(2); }) : pick('Bars show', ['Hours', 'Member']) + barChart(ctx) });
     else if (view === 'line' && !noDate) box = U.box({ head: head2, body: pick('The line shows', ['Attended', 'Week']) + lineChart(ctx, st.tip == null ? null : +st.tip, { W: W, max: 75 }) });
     else box = U.box({ cls: 'rp-box', head: head2, body: '<div style="position:relative"><div class="tbl-wrap"><table class="tbl rp-tbl"><thead><tr>' + th + '</tr></thead><tbody>' + tr + trT + '</tbody></table></div>' + (T.length > 4 ? '<span class="fade-edge"></span>' : '') + '</div>' }) + (nRows > 100 ? (p ? U.showMore({ shown: 50, total: nRows }) : U.pager({ total: nRows })) : '');
@@ -870,7 +870,7 @@
     if (st.loading) box = U.box({ head: '<h2 class="t-section">Members</h2>', body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="sticky-col">Member</th><th class="r">Attended</th></tr></thead></table></div>' + U.skelRows(5) });
     else if (st.failed) box = U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: sz, act: 'rs:report-attendance:failed:' }) + '</div>' });
     else if (st.empty) box = U.box({ body: U.empty({ icon: 'calendar-check', title: 'No closed events this term', text: 'Events show here once they’re closed. Change the dates to see earlier terms.' }) });
-    else if (st.nomatch) box = U.box({ body: U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: U.btn('Clear filters', { size: sz, act: 'rsm:report-attendance:req=|dates=|nomatch=' }) }) });
+    else if (st.nomatch) box = U.box({ body: U.empty({ icon: 'search', title: 'No results.', btn: U.btn('Clear filters', { size: sz, act: 'rsm:report-attendance:req=|dates=|nomatch=' }) }) });
     else {
       var rows = ms.map(function (m, i) { return { m: m, c: idx.map(function (j) { return AT_GRID[i % AT_GRID.length].charAt(j); }) }; }).filter(function (r) { return r.c.some(function (x) { return x !== '.'; }); });
       var cnt = function (cs) { var a = 0, e = 0; cs.forEach(function (x) { if (x === 'a') a++; if (x === 'a' || x === 'n') e++; }); return [a, e]; };

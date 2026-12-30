@@ -63,6 +63,7 @@ import {
   tablesHolding,
   toPreview,
 } from "./people-import-helpers";
+import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 
 // Importing a spreadsheet of people, screens: choosing the file, matching its
 // columns, the preview with each row's result, the Done step, and what the
@@ -87,8 +88,7 @@ async function expectRefused(page: Page, path: string) {
   const res = await page.goto(path);
   const text = (await bodyText(page)).toLowerCase();
   const refused =
-    [403, 404].includes(res?.status() ?? 0) ||
-    /not found|don.t have permission|no permission/.test(text);
+    [403, 404].includes(res?.status() ?? 0) || REFUSED_OR_NOT_FOUND.test(text);
   expect(refused, `${path} refuses this member`).toBe(true);
   await expect(page.getByLabel("Choose a file")).toHaveCount(0);
 }

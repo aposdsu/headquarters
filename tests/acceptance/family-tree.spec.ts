@@ -145,9 +145,7 @@ test("Confirm Edit bigs closes only its results on the first Escape, and asks Di
     .getByRole("dialog", { name: "Discard changes?" })
     .or(page.getByRole("alertdialog", { name: "Discard changes?" }));
   const answer = async (name: "Keep editing" | "Discard") => {
-    await expect(question).toContainText(
-      /Your changes to this won['’]t be saved\./,
-    );
+    await expect(question).toContainText(/Your changes won['’]t be saved\./);
     await click(question.getByRole("button", { name }));
     await expect(question).toBeHidden();
   };

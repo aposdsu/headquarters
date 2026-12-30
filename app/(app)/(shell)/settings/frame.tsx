@@ -197,8 +197,7 @@ export function SettingsFrame({
               instead of letting a save do nothing. */}
           <noscript>
             <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
-              Settings need JavaScript. Turn it on in your browser to make
-              changes.
+              This page needs JavaScript. Turn it on in your browser.
             </p>
           </noscript>
           {children}
@@ -284,9 +283,9 @@ export function NoPermission() {
     <div className="flex flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
       <Lock aria-hidden className="size-6 text-fg-muted" />
       <p className="text-base leading-6 font-semibold">
-        You don&apos;t have permission to see this.
+        You don&apos;t have access.
       </p>
-      <p className="text-fg-muted">Ask an admin if you think you should.</p>
+      <p className="text-fg-muted">Ask an admin for access.</p>
     </div>
   );
 }

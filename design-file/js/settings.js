@@ -55,7 +55,7 @@
     // The Chapter group, for anyone who can open at least one chapter group (st.only: just those groups).
     var ch = (window.CH_GROUPS || []).filter(function (g) { return !st.only || st.only.indexOf(g[1]) >= 0; }), sums = window.CH_SUM || {};
     var chRows = ch.map(function (g, i) {
-      var sm = g[0] === 'positions' && st.noTreasurer ? '<span class="set-warn">No Treasurer chosen</span>' : g[0] === 'calendars' && st.calCant ? '<span class="set-warn">Gamma Omicron can’t be read</span>' : esc(sums[g[0]] || '');
+      var sm = g[0] === 'positions' && st.noTreasurer ? '<span class="set-warn">Treasurer not set</span>' : g[0] === 'calendars' && st.calCant ? '<span class="set-warn">Gamma Omicron can’t be read</span>' : esc(sums[g[0]] || '');
       return U.row({ lead: ic(g[2]), title: g[1], meta: st.loading ? skel(i) : sm, link: true, go: g[3] });
     }).join('');
     var showCh = SCR.canChapter(ctx) && !st.youOnly && chRows;
@@ -72,7 +72,7 @@
     var d = isD(ctx), me = ME(), bsz = d ? 'md' : 'lg';
     var g = st.google || 'none', tf = st.tf || 'required', email = st.changed ? NEW_EMAIL : me.email;
     var flashes = {
-      cancelled: U.flash('attention', 'Google wasn’t connected. Connect it when you’re ready.'),
+      cancelled: U.flash('attention', 'Google wasn’t connected.'),
       taken: U.flash('danger', 'That Google account is connected to another HQ account. Choose a different one.'),
       failed: U.flash('danger', 'Couldn’t connect to Google. Try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz, act: 'set-gconnect' }) + '</div>' }),
       pending: U.flash('info', 'Confirm your new email address.', 'We sent a link to ' + NEW_EMAIL + '. Until you open it, you sign in with ' + esc(me.email) + '.', { extra: '<div class="set-links t-small"><a href="#" data-act="toast:Link sent.">Send it again</a><a href="#" data-act="set-cancelemail">Cancel the change</a></div>' }),
@@ -222,7 +222,7 @@
   S.setNotifications = function (ctx, st) {
     st = st || {}; if (ctx.msgs) st.msgsOn = true;
     var d = isD(ctx), push = st.push || 'off';
-    var fl = { off: U.flash('info', 'Push goes to devices where you turn it on.', null, { extra: '<div style="margin-top:8px">' + U.btn('Turn on push for this device', { size: d ? 'md' : 'lg', act: 'set-pushon' }) + '</div>' }),
+    var fl = { off: U.flash('info', 'Turn on push on each device.', null, { extra: '<div style="margin-top:8px">' + U.btn('Turn on push for this device', { size: d ? 'md' : 'lg', act: 'set-pushon' }) + '</div>' }),
       blocked: U.flash('attention', 'This browser blocks notifications from APO App.', 'Allow them in the browser’s site settings to get push here.'),
       // This device was set up with a key HQ no longer uses (DESIGN.md › Stopped work › Push notifications)
       old: U.flash('attention', 'Push stopped on this device.', 'HQ’s setup for push changed. Turn it on again to keep getting it here.', { extra: '<div style="margin-top:8px">' + U.btn('Turn on push for this device', { size: d ? 'md' : 'lg', act: 'set-pushon' }) + '</div>' }),
@@ -242,7 +242,7 @@
       }).join('');
     }
     var table = st.failed ? U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: d ? 'md' : 'lg' }) + '</div>' })
-      : '<p class="set-note" style="margin:0 0 8px">Everything shows in APO App. Choose where else it reaches you.</p><div class="box"><div class="tbl-wrap"><table class="tbl ntbl' + (st.offline ? ' off' : '') + '">' + head + '<tbody>' + rows + '</tbody></table></div></div>' +
+      : '<p class="set-note" style="margin:0 0 8px">All notifications appear in the app. Choose where else to get them.</p><div class="box"><div class="tbl-wrap"><table class="tbl ntbl' + (st.offline ? ' off' : '') + '">' + head + '<tbody>' + rows + '</tbody></table></div></div>' +
         (push === 'on' && !st.loading ? '<p class="set-note">Push is on for this device. <a href="#" data-act="set-pushoff">Turn it off</a></p>' : '');
     var r = frame(ctx, 'notifications', 'Notifications', table, { flash: st.failed || st.loading ? '' : fl, toast: st.toast });
     if (st.offline) r.gflash = U.flash('attention', 'You’re offline. Changes won’t save until you reconnect.', null, { cls: 'global-flash' });

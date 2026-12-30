@@ -21,7 +21,7 @@ export default function NotFound() {
         This is no longer available
       </h1>
       <p className="text-fg-muted">
-        It may have been deleted, or you may not be able to see it anymore.
+        It may have been deleted, or you may not have access.
       </p>
       <Link href="/" className={buttonClass("default", "control", "mt-2")}>
         Go to Home

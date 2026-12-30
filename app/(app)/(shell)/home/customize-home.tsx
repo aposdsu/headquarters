@@ -169,7 +169,7 @@ export function CustomizeHome({
               className="md:mr-auto"
               onClick={onReset}
             >
-              Reset to the starting order
+              Reset order
             </Button>
             <DialogClose className={buttonClass("primary")}>Done</DialogClose>
           </>

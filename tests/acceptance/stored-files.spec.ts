@@ -36,6 +36,7 @@ import {
   tidy,
 } from "./stored-files-helpers";
 import { sidewaysScroll } from "./layout-helpers";
+import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 
 // The system admin's Stored files page at /system/files. The server rules (what
 // is listed, what is refused, what a deletion changes) are in stored-files.test.ts.
@@ -77,8 +78,7 @@ const refusedFor = async (page: Page, path: string) => {
   const res = await page.goto(path);
   const text = (await page.locator("body").innerText()).toLowerCase();
   expect(
-    [403, 404].includes(res?.status() ?? 0) ||
-      /not found|don.t have permission|no permission/.test(text),
+    [403, 404].includes(res?.status() ?? 0) || REFUSED_OR_NOT_FOUND.test(text),
     `${path} is refused`,
   ).toBe(true);
   await expect(
