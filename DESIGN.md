@@ -6860,7 +6860,7 @@ The small messages a form, a button or a list needs, worded one way everywhere, 
 | Granting a role with no term yet | Every grant lasts one term, so add a term first, in Settings, under Terms. |
 | A position's Holders, with no next term | "Add next term" in the box's header for someone who can change terms; for anyone else, nothing |
 | A setting the app comes with | This field comes with the app, so it can't be renamed or deleted. / Fields that come with the app can't be moved. |
-| A password check that failed on something else | The same sentence as the button: Couldn't change your authenticator app. / Couldn't make new codes. / Couldn't set up two-step sign-in. / Couldn't turn off two-step sign-in. / Couldn't connect Google sign-in. Each ends "Try again." |
+| A password check that failed on something else | The same sentence as the button: Couldn't change your authenticator app. / Couldn't make new codes. / Couldn't set up two-step sign-in. / Couldn't turn off two-step sign-in. Each ends "Try again." |
 | A choice's select with nothing chosen (a profile question with options) | Choose an option |
 | A calendar's editors, when one chosen was removed since the page opened | One of the people or groups you chose was removed. Reload the page and choose again. |
 | A calendar's editors, on a subscribed calendar | Its events come from Google, so nobody edits them here. |
