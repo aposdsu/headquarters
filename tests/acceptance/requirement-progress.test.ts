@@ -634,6 +634,7 @@ describe("Downloading one requirement's progress", () => {
       .update(w.s.featureSwitches)
       .set({ state: "off" })
       .where(eq(w.s.featureSwitches.name, "requirements"));
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
     const r = await download(downloader.id);
     expect(r.ok).toBeFalsy();
     expect(r.error).toBe("not-found");
