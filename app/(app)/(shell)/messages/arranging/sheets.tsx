@@ -82,7 +82,7 @@ export function MuteSheet({ chatId }: { chatId: string }) {
       </button>
       {chat.kind !== "direct" && (
         <label className="mt-1 flex min-h-13 items-center justify-between gap-3.5 border-t border-border-muted pt-1">
-          <span>{"Still tell me when I'm mentioned"}</span>
+          <span>{"Notify me of mentions"}</span>
           <Switch
             checked={mentions}
             onCheckedChange={(on) => {
@@ -100,9 +100,7 @@ export function MuteSheet({ chatId }: { chatId: string }) {
         </label>
       )}
       <p className={cn("mt-2 pb-1 text-fg-muted", TYPE.small)}>
-        {
-          "You get no other notifications from it, and it doesn't count on the Messages tab. Nobody is told."
-        }
+        {"No other notifications or unread count. Others aren't told."}
       </p>
     </DialogContent>
   );

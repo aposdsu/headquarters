@@ -360,8 +360,7 @@ export function CreditTab({
       <div role="tabpanel" aria-label="Credit">
         {blocked && (
           <Flash variant="info" className="mb-4">
-            Credit for {r.name} comes only from events. Hand entry is off in its
-            settings.
+            Credit comes only from events.
           </Flash>
         )}
         {credits.length === 0 ? (
@@ -378,7 +377,7 @@ export function CreditTab({
             />
             {shown.length === 0 ? (
               <div className="rounded-md border border-border-default px-4 py-6 text-center">
-                <p>Nothing matches these filters.</p>
+                <p>No results.</p>
                 <Button className="mt-3" onClick={() => setSearch("")}>
                   Clear filters
                 </Button>

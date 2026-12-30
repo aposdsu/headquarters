@@ -401,7 +401,7 @@ function Form({
       return (
         <>
           <p id={END_ID} tabIndex={-1}>
-            That&apos;s the end of the form. Nothing was sent.
+            End of the form. Nothing was sent.
           </p>
           <PreviewFooter>
             <Button
@@ -425,7 +425,7 @@ function Form({
     }
     const note = (
       <p className={cn("mb-4 text-fg-muted", TYPE.small)}>
-        This is what members see. Nothing you enter here is saved or sent.
+        Preview. Nothing is saved or sent.
       </p>
     );
     if (questions.length === 0) {

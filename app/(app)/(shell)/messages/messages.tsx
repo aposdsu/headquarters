@@ -335,7 +335,7 @@ function Panes() {
             times={times}
           />
         ) : (
-          <Nothing title="Pick a chat">Or start a new one.</Nothing>
+          <Nothing title="Choose a chat">Or start a new one.</Nothing>
         )}
       </section>
       <section

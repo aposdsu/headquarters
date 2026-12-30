@@ -41,11 +41,11 @@ const VARIANT: Record<WhoState, "done" | "attention" | "danger" | "default"> = {
 };
 
 const EMPTY: Record<WhoTab, string> = {
-  all: "No one is covered by this task.",
-  "not-yet-due": "No one has time left to do it.",
-  overdue: "No one is overdue.",
-  "waiting-for-approval": "Nothing is waiting for approval.",
-  done: "No one has done it yet.",
+  all: "No members assigned.",
+  "not-yet-due": "None left to do.",
+  overdue: "None overdue.",
+  "waiting-for-approval": "None waiting for approval.",
+  done: "None completed.",
 };
 
 export function WhosDone({
@@ -69,7 +69,7 @@ export function WhosDone({
   return (
     <>
       <UnderlineTabs
-        label="Who's done"
+        label="Completion"
         tabs={[
           { value: "all", label: "All", count: rows.length },
           {
@@ -100,7 +100,7 @@ export function WhosDone({
       />
       {/* It scrolls sideways on phones, so it takes focus for the keyboard. */}
       <div className="overflow-hidden rounded-md border border-border-default bg-canvas">
-        <TableScroll label="Who's done">
+        <TableScroll label="Completion">
           <table className="w-full text-sm leading-5">
             <thead className="bg-canvas-subtle text-xs leading-4.5 font-semibold text-fg-muted">
               <tr className="h-9 text-left">

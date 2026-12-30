@@ -459,7 +459,7 @@ export function parentOf(
   if (checkIn) return { label: "Event", href: checkIn[1]! };
   // One member's answers to a task's form go back to the task's table.
   const submission = /^(\/tasks\/[^/]+\/members)\/[^/]+$/.exec(pathname);
-  if (submission) return { label: "Who's done", href: submission[1]! };
+  if (submission) return { label: "Completion", href: submission[1]! };
   const parents = pages.filter(
     (p) => p.href !== "/" && pathname.startsWith(`${p.href}/`),
   );

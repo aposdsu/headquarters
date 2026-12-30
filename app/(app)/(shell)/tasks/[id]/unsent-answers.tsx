@@ -76,7 +76,7 @@ export function ClosedFirst({
       </Flash>
       <div className="mt-4">
         <Box
-          title="What you typed"
+          title="Unsent answers"
           aside={
             <Button size="small" onClick={() => void copy()}>
               <Copy aria-hidden />
