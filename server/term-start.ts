@@ -949,6 +949,7 @@ export async function decideHolders(
     .where(
       and(
         eq(positionHolders.termId, from.id),
+        eq(positionHolders.recordOnly, false),
         isNull(positions.deletedAt),
         inChapter,
       ),

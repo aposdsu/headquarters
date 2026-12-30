@@ -1,8 +1,8 @@
-import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
+import { and, eq, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
-import { groupLeaders, groups } from "./db/schema.ts";
+import { groupLeaders, groups, positionTerms } from "./db/schema.ts";
 
 // Who is in a group: the holders of its positions, and whoever holds the
 // position that leads it. This is the one place that says so. Anything that
@@ -42,13 +42,23 @@ export function groupsLed(asOf: AsOf): SQL<string[]> {
 }
 
 /**
+ * The group the position in the query was in during a term: the one the term
+ * kept once it was over, or the one it's in now.
+ */
+export const groupIn = (termId: SQLWrapper): SQL<string> =>
+  sql<string>`coalesce((
+    select kept.group_id from ${positionTerms} kept
+    where kept.position_id = "positions"."id" and kept.term_id = ${termId}
+  ), "positions"."group_id")`;
+
+/**
  * The groups that holding the position in the query puts someone in: its own,
  * and those it leads.
  */
 export const groupsOf = (asOf: AsOf): SQL<string[]> =>
-  sql<
-    string[]
-  >`array_prepend("positions"."group_id"::text, ${groupsLed(asOf)})`;
+  sql<string[]>`array_prepend(${
+    asOf === "term" ? groupIn(sql`"terms"."id"`) : sql`"positions"."group_id"`
+  }::text, ${groupsLed(asOf)})`;
 
 /** Holding the position in the query puts someone in one of these groups. */
 export const inGroups = (groupIds: readonly string[], asOf: AsOf): SQL =>

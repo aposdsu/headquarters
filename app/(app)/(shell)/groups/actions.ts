@@ -18,6 +18,7 @@ import {
   setPositionHolders,
   updateGroup,
 } from "@/server/actions/groups";
+import { disablePosition } from "@/server/actions/position-changes";
 import { getDb } from "@/server/db";
 import { askAbout, type CheckedAddress } from "@/server/members/address-check";
 import { getRequestActor } from "@/server/request";
@@ -44,6 +45,8 @@ export const renameOnePosition = async (input: unknown) =>
   run(renamePosition, input);
 export const removePosition = async (input: unknown) =>
   run(deletePosition, input);
+export const disableOnePosition = async (input: unknown) =>
+  run(disablePosition, input);
 export const assignPositions = async (
   input: unknown,
   checked: CheckedAddress[] = [],

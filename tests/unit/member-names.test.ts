@@ -40,6 +40,7 @@ const RECORD = [
   "server/features/switches.ts › loadSwitches",
   "server/group-email.ts › sentEmails",
   "server/groups.ts › listPositionOverrides",
+  "server/position-history.ts › positionHistory",
   "server/members/roster.ts › loadProfile",
   "server/members/timeline.ts › loadTimeline",
   "server/permissions/sources.ts › loadPermissionSources",
@@ -93,6 +94,9 @@ const HERE = [
   "server/group-email.ts › getGroupEmail",
   "server/group-email.ts › groupEmailForm",
   "server/groups.ts › deleteDetail",
+  "server/position-impact.ts › deleteGroupImpact",
+  "server/position-impact.ts › disableImpact",
+  "server/position-impact.ts › peopleChanged",
   "server/invitations.ts › emailOwner",
   "server/invitations.ts › listInvitations",
   "server/leaderboard.ts › loadLeaderboards",
@@ -115,6 +119,8 @@ const HERE = [
 
 /** Who is doing it, or what an email, a notification or the audit log says as it happens. */
 const AS_IT_HAPPENS = [
+  "server/actions/groups.ts › addHolders",
+  "server/actions/position-changes.ts › disabledSummary",
   "server/actions/admins.ts › nameOf",
   "server/actions/admins.ts › inviteAdminAsSystemAdmin",
   "server/actions/announcements.ts › notify",

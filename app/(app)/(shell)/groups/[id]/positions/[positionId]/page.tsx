@@ -335,6 +335,8 @@ export default async function PositionPage({ params }: Props) {
             <DeletePosition
               position={position}
               groupId={group.id}
+              held={impact.held}
+              holderIds={impact.holders.map((m) => m.id)}
               holders={impact.holders.map((m) => m.name)}
               grants={impact.grants}
               overrides={shownOverrides.length}

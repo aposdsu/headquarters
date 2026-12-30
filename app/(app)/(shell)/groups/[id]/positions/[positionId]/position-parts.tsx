@@ -14,6 +14,7 @@ import {
 } from "@/components/member-picker";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { RefusalFlash, refusalOf } from "@/components/refusal";
+import type { ActionResult } from "@/server/actions/define";
 import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
@@ -24,6 +25,7 @@ import {
   addPositionHolders,
   removeAccount,
   removeEndedPositionHolding,
+  disableOnePosition,
   removePosition,
   removePositionHolder,
   renameOnePosition,
@@ -482,13 +484,19 @@ export function RenamePosition({
 export function DeletePosition({
   position,
   groupId,
+  held,
+  holderIds,
   holders,
   grants,
   overrides,
 }: {
   position: { id: string; name: string };
   groupId: string;
-  /** Who holds it this term or later, by name. */
+  /** Someone is on record as a holder, so it's disabled and its history stays. */
+  held: boolean;
+  /** Who holds it this term or later. */
+  holderIds: string[];
+  /** The same, by name. */
   holders: string[];
   /** The roles granted to it, by name. */
   grants: string[];
@@ -511,8 +519,10 @@ export function DeletePosition({
     const couldnt = "Couldn't delete the position.";
     const failed = `${couldnt} Try again.`;
     try {
-      const result = await within15s(
-        removePosition({ positionId: position.id }),
+      const result = await within15s<ActionResult<{ id: string }>>(
+        held
+          ? disableOnePosition({ positionId: position.id, holderIds })
+          : removePosition({ positionId: position.id }),
       );
       if (result.ok) {
         toast.success("Position deleted.");

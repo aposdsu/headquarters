@@ -371,6 +371,7 @@ function heldPositions(db: Database, termId: string, ids: string[]) {
       .where(
         and(
           eq(positionHolders.termId, termId),
+          eq(positionHolders.recordOnly, false),
           inArray(positionHolders.memberId, ids),
           isNull(positions.deletedAt),
         ),

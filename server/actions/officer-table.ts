@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
@@ -206,8 +206,16 @@ export const setMemberPositions = defineAction({
       .from(positions)
       .where(isNull(positions.deletedAt));
     const liveIds = live.map((p) => p.id);
-    if (!ids.every((id) => liveIds.includes(id))) {
-      throw new NotFound("That position");
+    const missing = ids.filter((id) => !liveIds.includes(id));
+    if (missing.length) {
+      const [disabled] = await tx
+        .select({ name: positions.name })
+        .from(positions)
+        .where(
+          and(inArray(positions.id, missing), isNotNull(positions.disabledAt)),
+        );
+      if (!disabled) throw new NotFound("That position");
+      throw new InvalidInput("positionIds", `${disabled.name} was disabled.`);
     }
     if (input.loaded) {
       const held = await tx

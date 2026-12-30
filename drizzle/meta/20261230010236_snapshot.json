@@ -1,6 +1,6 @@
 {
-  "id": "9c60d875-dbdb-4f74-af73-5dc912f1ece7",
-  "prevId": "508e2940-0092-4ade-8a6a-204e763fad14",
+  "id": "ec26a0b9-14ef-4791-b3e4-ecef9463520c",
+  "prevId": "e5fbee82-5399-498c-b4e9-f70de2badd81",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2154,6 +2154,13 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
+        },
+        "nobody": {
+          "name": "nobody",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         }
       },
       "indexes": {
@@ -2246,7 +2253,7 @@
       "checkConstraints": {
         "calendar_audiences_one": {
           "name": "calendar_audiences_one",
-          "value": "num_nonnulls(\"calendar_audiences\".\"account_type_id\", \"calendar_audiences\".\"group_id\", \"calendar_audiences\".\"position_id\", \"calendar_audiences\".\"member_id\") = 1"
+          "value": "num_nonnulls(\"calendar_audiences\".\"account_type_id\", \"calendar_audiences\".\"group_id\", \"calendar_audiences\".\"position_id\", \"calendar_audiences\".\"member_id\") = case when \"calendar_audiences\".\"nobody\" then 0 else 1 end"
         }
       },
       "isRLSEnabled": false
@@ -8504,6 +8511,13 @@
           "type": "date",
           "primaryKey": false,
           "notNull": false
+        },
+        "record_only": {
+          "name": "record_only",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         }
       },
       "indexes": {
@@ -8928,6 +8942,12 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "disabled_at": {
+          "name": "disabled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -8972,7 +8992,12 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "positions_disabled_is_gone": {
+          "name": "positions_disabled_is_gone",
+          "value": "\"positions\".\"disabled_at\" is null or \"positions\".\"deleted_at\" is not null"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.profile_answers": {
@@ -14035,6 +14060,13 @@
           "type": "date",
           "primaryKey": false,
           "notNull": true
+        },
+        "position_disabled": {
+          "name": "position_disabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         }
       },
       "indexes": {
@@ -14976,6 +15008,183 @@
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
+    },
+    "public.position_terms": {
+      "name": "position_terms",
+      "schema": "",
+      "columns": {
+        "position_id": {
+          "name": "position_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "term_id": {
+          "name": "term_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "group_name": {
+          "name": "group_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "officers": {
+          "name": "officers",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "position_terms_term_idx": {
+          "name": "position_terms_term_idx",
+          "columns": [
+            {
+              "expression": "term_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "position_terms_position_id_positions_id_fk": {
+          "name": "position_terms_position_id_positions_id_fk",
+          "tableFrom": "position_terms",
+          "columnsFrom": [
+            "position_id"
+          ],
+          "tableTo": "positions",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "position_terms_term_id_terms_id_fk": {
+          "name": "position_terms_term_id_terms_id_fk",
+          "tableFrom": "position_terms",
+          "columnsFrom": [
+            "term_id"
+          ],
+          "tableTo": "terms",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "position_terms_group_id_groups_id_fk": {
+          "name": "position_terms_group_id_groups_id_fk",
+          "tableFrom": "position_terms",
+          "columnsFrom": [
+            "group_id"
+          ],
+          "tableTo": "groups",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "position_terms_position_id_term_id_pk": {
+          "name": "position_terms_position_id_term_id_pk",
+          "columns": [
+            "position_id",
+            "term_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.position_undos": {
+      "name": "position_undos",
+      "schema": "",
+      "columns": {
+        "position_id": {
+          "name": "position_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "by_member_id": {
+          "name": "by_member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "until": {
+          "name": "until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "removed": {
+          "name": "removed",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "position_undos_position_id_positions_id_fk": {
+          "name": "position_undos_position_id_positions_id_fk",
+          "tableFrom": "position_undos",
+          "columnsFrom": [
+            "position_id"
+          ],
+          "tableTo": "positions",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "position_undos_by_member_id_members_id_fk": {
+          "name": "position_undos_by_member_id_members_id_fk",
+          "tableFrom": "position_undos",
+          "columnsFrom": [
+            "by_member_id"
+          ],
+          "tableTo": "members",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
     }
   },
   "enums": {},
@@ -15001,6 +15210,6 @@
     "tables": {}
   },
   "prevIds": [
-    "508e2940-0092-4ade-8a6a-204e763fad14"
+    "e5fbee82-5399-498c-b4e9-f70de2badd81"
   ]
 }
