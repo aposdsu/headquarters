@@ -701,8 +701,10 @@ test("Confirm Change email asks Confirm your identity first, refuses an empty, c
       dialog.getByText("Another system admin uses that email."),
     ).toBeVisible();
     await shot(page, testInfo, "change-email-refused");
-    expect(await mailTo(other.email)).toHaveLength(0);
-    expect(await mailTo(me.email)).toHaveLength(0);
+    // Other admins being added or removed elsewhere mail every admin, so
+    // only what this attempt would send is checked: a link to confirm.
+    expect(await linkSentTo(other.email)).toBeUndefined();
+    expect(await linkSentTo(me.email)).toBeUndefined();
 
     await dialog.getByLabel("New email").fill(fresh);
     await send();
