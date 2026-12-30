@@ -26,8 +26,7 @@ export default async function NewEventPage() {
             You can&apos;t add events yet
           </p>
           <p className="text-fg-muted">
-            Each calendar&apos;s editors add its events. Ask the President or a
-            calendar&apos;s editor to share one with you.
+            Ask the President or a calendar&apos;s editor for edit access.
           </p>
           <Link href="/events" className={buttonClass("default", "control")}>
             Back to Events

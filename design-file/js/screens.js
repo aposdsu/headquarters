@@ -1684,7 +1684,7 @@ window.SCR = (function () {
     else if (st.kind === 'signedout') {
       // Signed out while working: the save didn't go through and what was typed is kept for after signing in.
       var rf = S.eventForm(ctx, { mode: 'edit' });
-      rf.overlay = modal(ctx, { title: 'You’re signed out', body: '<p>Your session ended, so this wasn’t saved. Sign in again and HQ brings you back here with what you typed.</p>', foot: isD(ctx) ? U.btn('Not now', { act: 'close-overlay' }) + U.btn('Sign in', { v: 'primary', go: 'signin' }) : U.btn('Sign in', { v: 'primary', size: 'lg', go: 'signin' }) + U.btn('Not now', { size: 'lg', act: 'close-overlay' }), stack: true });
+      rf.overlay = modal(ctx, { title: 'You’re signed out', body: '<p>Your session ended before this was saved. Sign in to continue. What you typed is kept.</p>', foot: isD(ctx) ? U.btn('Not now', { act: 'close-overlay' }) + U.btn('Sign in', { v: 'primary', go: 'signin' }) : U.btn('Sign in', { v: 'primary', size: 'lg', go: 'signin' }) + U.btn('Not now', { size: 'lg', act: 'close-overlay' }), stack: true });
       return rf;
     }
     else if (st.kind === 'google') {

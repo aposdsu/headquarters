@@ -3719,7 +3719,7 @@ A part that answers none of these is left out. A new part says in this file whic
 - **"Color":** hint "Behind the logo or letter, on the app icon and on the installed app's opening screen.", the swatch and its hex field (Logo and color fields).
 - **"Preview":** a light and a dark tile side by side (stacked on phones), each with the menu's mark and name, the 64px app icon with "App icon" and the name, and the browser tab with its favicon and name. They follow the fields as they're typed.
 - **"When changes appear"** box: "Menu, sign-in page and browser tab" (`panel-left`), "At once, the next time a page opens."; "Emails" (`mail`), "From the next email sent."; "Installed app's icon" (`smartphone`), "When the phone next checks, usually within a day. Some phones only after the app is added again."
-- Green "Save changes" ("Saving…") and "Cancel" (phones and tablets: the sticky action bar). Saved: the toast "Saved. The menu and browser tab show it now." Leaving with changes: "Discard your changes?", "Your changes to the name and logo will be lost.", danger "Discard" and "Keep editing".
+- Green "Save changes" ("Saving…") and "Cancel" (phones and tablets: the sticky action bar). Saved: the toast "Saved. The menu and browser tab show it now." Leaving with changes: "Leave without saving?", "Your changes won't be saved.", danger "Discard" and "Keep editing".
 
 **Alerts** (one page, 2026-12-25)
 - **Every alert is always on, at fixed levels** (Kingsley, 2026-12-25). Nobody has a reason to be surprised by a limit, and a level is a number few can judge, so the only choice is who gets them.

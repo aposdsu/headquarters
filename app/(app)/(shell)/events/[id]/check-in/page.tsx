@@ -85,8 +85,7 @@ export default async function CheckInPage({
     >
       <noscript>
         <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
-          The check-in screen needs JavaScript. Turn it on in your browser to
-          show the code and check people in.
+          This page needs JavaScript. Turn it on in your browser.
         </p>
       </noscript>
       {noTypedCode && (

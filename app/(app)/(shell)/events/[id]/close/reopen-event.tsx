@@ -82,7 +82,7 @@ export function ReopenEvent({
                 ? // The design also tells the closer, which needs a
                   // notification nobody has worded yet.
                   "It goes back to waiting to be closed, with the decisions kept."
-                : "Nobody has their credit yet, so nothing is taken back. The decisions stay."
+                : "No credit has been given yet. The decisions stay."
           }
           footer={
             <>
