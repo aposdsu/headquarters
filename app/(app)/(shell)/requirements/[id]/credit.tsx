@@ -347,6 +347,11 @@ function CreditTable({
   oneMember?: boolean;
 }) {
   const fig = (n: number) => capFigure(r.kind, n);
+  // One member's box sits beside their required amount on desktop, so its
+  // columns only fit from a wider window.
+  const wideOnly = oneMember ? "max-xl:hidden" : "max-lg:hidden";
+  const narrowOnly = oneMember ? "xl:hidden" : "lg:hidden";
+  const rowPad = oneMember ? "xl:py-2" : "lg:py-2";
   const from = (c: ShownCredit) => {
     if (!c.fromEvent) return addedBy(c);
     if (!c.event) return "From an event you can't see";
@@ -379,7 +384,7 @@ function CreditTable({
 
   return (
     <table className="w-full text-left">
-      <thead className="bg-canvas-subtle max-lg:hidden">
+      <thead className={cn("bg-canvas-subtle", wideOnly)}>
         <tr className={cn("text-fg-muted", TYPE.small)}>
           {!oneMember && <th className="px-4 py-2 font-semibold">Member</th>}
           <th className="px-4 py-2 text-right font-semibold">Amount</th>
@@ -398,12 +403,15 @@ function CreditTable({
         {credits.map((c) => (
           <tr
             key={c.id}
-            className="border-t border-border-muted align-top first:border-0 lg:first:border-t"
+            className={cn(
+              "border-t border-border-muted align-top first:border-0",
+              oneMember ? "xl:first:border-t" : "lg:first:border-t",
+            )}
           >
             <td
               className={cn(
-                "py-3 pl-4 lg:px-4 lg:py-2",
-                oneMember && "lg:hidden",
+                "py-3 pl-4",
+                oneMember ? "xl:hidden" : "lg:px-4 lg:py-2",
               )}
             >
               <div className="flex gap-3 lg:items-center lg:gap-2">
@@ -418,7 +426,7 @@ function CreditTable({
                   {!oneMember && (
                     <p className="max-lg:font-semibold">{c.memberName}</p>
                   )}
-                  <div className="lg:hidden">
+                  <div className={narrowOnly}>
                     <p className={cn("text-fg-muted", TYPE.small)}>
                       {from(c)} · {c.date}
                       {c.partName && ` · ${c.partName}`}
@@ -433,12 +441,13 @@ function CreditTable({
                 </div>
               </div>
             </td>
-            <td className="px-4 py-3 text-right tabular-nums lg:py-2">
+            <td className={cn("px-4 py-3 text-right tabular-nums", rowPad)}>
               {fig(c.amount)}
               {over(c) && (
                 <span
                   className={cn(
-                    "block text-attention-fg max-lg:hidden",
+                    "block text-attention-fg",
+                    wideOnly,
                     TYPE.small,
                   )}
                 >
@@ -447,14 +456,21 @@ function CreditTable({
               )}
             </td>
             {r.parts.length > 0 && (
-              <td className="px-4 py-2 max-lg:hidden">{c.partName}</td>
+              <td className={cn("px-4 py-2", wideOnly)}>{c.partName}</td>
             )}
-            <td className="px-4 py-2 max-lg:hidden">{from(c)}</td>
-            <td className="px-4 py-2 max-lg:hidden">{c.note}</td>
-            <td className="px-4 py-2 whitespace-nowrap max-lg:hidden">
+            <td className={cn("px-4 py-2", wideOnly)}>{from(c)}</td>
+            <td className={cn("px-4 py-2", wideOnly)}>{c.note}</td>
+            <td className={cn("px-4 py-2 whitespace-nowrap", wideOnly)}>
               {c.date}
             </td>
-            <td className="w-8 py-1 pr-2 max-lg:py-2">{more(c)}</td>
+            <td
+              className={cn(
+                "w-8 py-1 pr-2",
+                oneMember ? "max-xl:py-2" : "max-lg:py-2",
+              )}
+            >
+              {more(c)}
+            </td>
           </tr>
         ))}
       </tbody>
