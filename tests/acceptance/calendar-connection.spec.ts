@@ -98,7 +98,7 @@ test("Confirm HQ asks Google for the member's list of calendars and their events
   // Back on HQ's settings, connected.
   await page.waitForURL(new RegExp(`${SETTINGS}`));
   await expect(page.getByText("Connected.")).toBeVisible();
-  await expect(page.getByText(m.address)).toBeVisible();
+  await expect(page.getByRole("main").getByText(m.address)).toBeVisible();
   await expect(page.getByRole("switch", { name: "Personal" })).toBeChecked();
   await expect(page.getByRole("switch", { name: "CS classes" })).toBeChecked();
   await shot(page, info);

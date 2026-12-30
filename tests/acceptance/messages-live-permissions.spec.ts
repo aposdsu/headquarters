@@ -405,7 +405,9 @@ test("Confirm Save pressed before the list of people has loaded shows it's worki
   const sheet = await openWhoCanDo(page);
 
   // From here the next question about this chat is who it can be, which waits
-  // until it's told to arrive or to fail.
+  // until it's told to arrive or to fail. Only that first one can arrive: Save
+  // has to use its answer, so any asking again fails.
+  let asked = 0;
   let answer: (arrives: boolean) => void = () => {};
   let held = new Promise<boolean>((resolve) => (answer = resolve));
   await page.route("**/*", async (route) => {
@@ -413,7 +415,8 @@ test("Confirm Save pressed before the list of people has loaded shows it's worki
     const asks =
       request.headers()["next-action"] && request.postData()?.includes(chat.id);
     if (!asks) return route.fallback();
-    return (await held) ? route.fallback() : route.abort("failed");
+    const first = ++asked === 1;
+    return first && (await held) ? route.fallback() : route.abort("failed");
   });
 
   /** Picks "some people" and saves, with the list of them not here yet. */
@@ -445,6 +448,7 @@ test("Confirm Save pressed before the list of people has loaded shows it's worki
   );
 
   held = new Promise<boolean>((resolve) => (answer = resolve));
+  asked = 0;
   const failing = await saveEarly();
   answer(false);
   await expect(
