@@ -103,6 +103,7 @@ export function Affected({
               {r.note}
             </span>
           )}
+          {/* So one row's words never run into the next. */}{" "}
         </li>
       ))}
     </ul>

@@ -182,8 +182,8 @@ export function Holders({
             }),
         ),
       );
-    } catch (error) {
-      toast.error(failedText(error, couldnt));
+    } catch {
+      toast.error(`${couldnt} Try again.`);
     } finally {
       setBusy(false);
     }
