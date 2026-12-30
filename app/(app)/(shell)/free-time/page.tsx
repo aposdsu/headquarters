@@ -140,7 +140,7 @@ async function FreeTimeBody({ searchParams }: Props) {
                     Calendar. You see how many are free, never who.
                   </span>
                 </p>
-                <p>Shows 7:00 AM to 11:00 PM. HQ looks 8 weeks ahead.</p>
+                <p>Shows 7:00 AM to 11:00 PM. The app looks 8 weeks ahead.</p>
               </div>
             </>
           )}

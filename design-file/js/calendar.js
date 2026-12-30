@@ -652,7 +652,7 @@
     var d = ctx.size === 'desktop';
     var body;
     if (state === 'loading') {
-      body = '<div class="stack">' + U.box({ body: U.skelRows(1) }) + U.box({ title: 'Show in APO App', body: U.skelRows(3) }) + U.box({ title: 'Events you sign up for', body: U.skelRows(1) }) + '</div>';
+      body = '<div class="stack">' + U.box({ body: U.skelRows(1) }) + U.box({ title: 'Show in the app', body: U.skelRows(3) }) + U.box({ title: 'Events you sign up for', body: U.skelRows(1) }) + '</div>';
     } else if (state === 'none' || state === 'cancelled' || state === 'failed') {
       var fl = state === 'cancelled' ? U.flash('attention', 'Google Calendar wasn’t connected.') + '<div style="height:16px"></div>'
         : state === 'failed' ? U.flash('danger', 'Couldn’t connect to Google. Try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: d ? 'md' : 'lg', act: 'calconnect' }) + '</div>' }) + '<div style="height:16px"></div>' : '';

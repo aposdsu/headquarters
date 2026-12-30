@@ -1360,7 +1360,7 @@ All in the sign-in page's layout: the 340px centred column, the 48px logo mark, 
 **Google Calendar settings**
 
 - **Where:** "Google Calendar" in the member's own settings, next to their notification settings (the settings pattern: a row on phones, a sub-navigation item on desktop). It's also reached from the Filter panel's "Google Calendar settings" link and the Events page's "Connect Google Calendar". Only while `calendar-reading` is on.
-- **Not connected:** an empty state in a box: `calendar` icon, "Google Calendar isn't connected", "See your own events beside the chapter's, and add events you sign up for. Officers see only how many people are free, never who or why.", and a green "Connect Google Calendar". It opens Google's permission screen. **While `calendar-adding` is off,** it promises only what HQ can do: "See your own events beside the chapter's. Officers see only how many people are free, never who or why."
+- **Not connected:** an empty state in a box: `calendar` icon, "Google Calendar isn't connected", "See your own events beside the chapter's, and add events you sign up for. Officers see only how many people are free, never who or why.", and a green "Connect Google Calendar". It opens Google's permission screen. **While `calendar-adding` is off,** it doesn't say the app adds events: "See your own events beside the chapter's. Officers see only how many people are free, never who or why."
 - **Coming back from Google:**
   - Connected: the connected page, a "Connected." toast, and, if the member is signed up for events this term, the catch-up flash below.
   - Cancelled on Google's screen: an attention flash, "Google Calendar wasn't connected."
@@ -1373,7 +1373,7 @@ All in the sign-in page's layout: the 340px centred column, the 48px logo mark, 
     - while it's on, a select "Add them to", listing the member's Google calendars they can add to, starting on their main one;
     - the hint "Cancelling your sign-up removes the event.", while it's on.
   - **The catch-up flash** (info), shown after connecting, or after turning the switch back on, when the member is signed up for events this term that aren't in Google Calendar (ones they already added themselves don't count): "You're signed up for 6 events this term that aren't in your Google Calendar." with a small default button "Add 6 events to Personal" (the chosen calendar's name). While adding, the button reads "Adding…". Afterwards the flash goes, with the toast "Added 6 events."
-  - **Disconnect:** a danger outline button "Disconnect Google Calendar…" at the bottom. It opens the confirmation pattern: "Disconnect Google Calendar?", "The app stops reading your calendars and deletes the busy times it kept. Events it added to your Google Calendar stay there." (the second sentence only when it has added some), a danger "Disconnect" and a default "Cancel". Afterwards: the not-connected page and the toast "Disconnected."
+  - **Disconnect:** a danger outline button "Disconnect Google Calendar…" at the bottom. It opens the confirmation pattern: "Disconnect Google Calendar?", "The app stops reading your calendars and deletes the busy times it kept. Events it added to your Google Calendar stay there." (the second sentence only while `calendar-adding` is on), a danger "Disconnect" and a default "Cancel". Afterwards: the not-connected page and the toast "Disconnected."
 
 **Event page: signing up and Google Calendar** (decided 2026-12-04)
 
