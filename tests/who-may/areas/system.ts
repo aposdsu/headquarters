@@ -309,9 +309,23 @@ export default {
     password: "not-the-password",
     code: "000000",
   })),
-  "/system/account/actions.changeEmail": afterConfirmItsYou(() => ({
-    email: "my-new-address@example.test",
-  })),
+  // Let in means getting as far as the Confirm your identity check, which a
+  // system admin who hasn't confirmed is stopped by with "not-confirmed". That
+  // is told apart from being signed out ("not-signed-in"), so a visit the
+  // guard wrongly lets through is still seen as let in for everyone refused.
+  "/system/account/actions.changeEmail": systemAdmin(
+    () => ({ email: "my-new-address@example.test" }),
+    {
+      who: "System admin, after Confirm your identity",
+      given: systemAdmins,
+      allowed: [{ as: "system-admin", given: confirmed }, "system-admin"],
+      refused: ["admin", "plain", "signed-out"],
+      saysYes: (answer) => {
+        const said = answer as { ok?: boolean; error?: string } | null;
+        return said?.ok === true || said?.error === "not-confirmed";
+      },
+    },
+  ),
   "/system/new-email/[token]/actions.openNewEmailLink": newEmailLink,
   "/system/set-up/[token]/actions.setUp": setUpLink,
   "/system/your-name/actions.saveYourName": systemAdmin(
