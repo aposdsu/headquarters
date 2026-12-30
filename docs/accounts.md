@@ -62,7 +62,7 @@ Where the setup stands on 2026-12-24. The steps are in `docs/setup-accounts.md`,
 | 5 | `MESSAGES_URL` and `MESSAGES_SECRET` in Vercel, for Production and Preview | All four are there by name (2026-12-24) |
 | 6, 7 | The usage token, and `CLOUDFLARE_ANALYTICS_TOKEN` in Vercel | Done, seen in Vercel for Production 2026-12-24 |
 | 8 | The GitHub environment `messages-restore` | Done, seen 2026-12-24. Used for the restores on 2026-12-29 |
-| | The load test on Cloudflare, and the first deploy | Done 2026-12-24 |
+| | The load test on Cloudflare, and the first deploy | Load test done 2026-12-24. Both copies online 2026-12-25 |
 
 ### PostHog settings
 
