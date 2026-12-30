@@ -289,6 +289,38 @@ test("Confirm choosing a position nobody holds puts the cursor in Add member on 
   else await expect(field).toBeFocused();
 });
 
+test("Confirm on a phone opening a position's or a group's details moves focus to their title", async ({
+  context,
+  page,
+}) => {
+  test.skip(
+    !isPhone(page),
+    "On a phone the details take the list's place, so focus has to follow",
+  );
+  const g = await groupWith("Title", "Herald");
+  const [name] = g.names;
+  await signIn(context, SEEDED.admin);
+  await page.goto("/groups");
+  await openGroup(page, g.name);
+  await click(positionRow(page, name!));
+  await expect(
+    details(page, name!).getByRole("heading", { level: 2, name: name! }),
+  ).toBeFocused();
+
+  await click(backToList(page));
+  await openGroup(page, g.name);
+  // Other groups may be open, the executive board always, each with its own.
+  await click(
+    list(page)
+      .getByRole("listitem")
+      .filter({ has: groupRow(page, g.name) })
+      .getByRole("button", { name: "Group details" }),
+  );
+  await expect(
+    details(page, g.name).getByRole("heading", { level: 2, name: g.name }),
+  ).toBeFocused();
+});
+
 test("Confirm a group's address opens its details, saying only what the list doesn't, and the executive board and Testers have no Led by or Delete group", async ({
   context,
   page,
@@ -1016,14 +1048,6 @@ test("Confirm making a group the executive board says who becomes an officer, in
   await shot(page, testInfo, "new-executive-board-one");
   await click(form.getByRole("button", { name: "Cancel" }));
 
-  // The setup step asks about the board only when a group would lose its
-  // leader, so give it one; otherwise what it asks depends on other records.
-  const led = await groupWith("Led");
-  const leader = await newPosition(BOARD.id, `Vice ${t}`);
-  await query(
-    "insert into group_leaders (group_id, from_day, position_id) values ($1, '2000-01-01', $2)",
-    [led.id, leader],
-  );
   await page.goto("/setup/leaders");
   await page.getByLabel("Executive board").selectOption({ label: g.name });
   await page.getByLabel("Treasurer").selectOption(g.ids[0]!);
