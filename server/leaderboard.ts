@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
-import { reachedMembers } from "./audience.ts";
+import { audienceReader } from "./audience.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { formatChapterTime } from "./chapter-time.ts";
 import type { BoardMember, TaskBoardMember } from "../lib/leaderboard.ts";
@@ -17,8 +17,8 @@ import { loadMemberNames } from "./members/name.ts";
 import { classStart } from "./members/pnm-class.ts";
 import { loadDetails } from "./members/roster.ts";
 import { listRequirements, type Requirement } from "./requirements.ts";
-import { allIn, mapIn } from "./in-turn.ts";
-import { loadAudience } from "./tasks.ts";
+import { allIn } from "./in-turn.ts";
+import { loadAudiences } from "./tasks.ts";
 
 // A requirement's leaderboard for one term: every member of the chapter that
 // term, with the credit that counts, worked out when the page loads. Ranking
@@ -165,17 +165,24 @@ export async function leaderboardTasks(
             )
         : [],
   ]);
-  const found = await mapIn(db, rows, async (task) => {
-    const ids = await reachedMembers(
-      db,
-      await loadAudience(db, task.id),
-      termId,
-    );
-    return { task, ids };
-  });
+  const [audiences, reach] = await allIn(db, [
+    async () =>
+      loadAudiences(
+        db,
+        rows.map((r) => r.id),
+      ),
+    async () => audienceReader(db, termId),
+  ]);
+  const found = rows.map((task) => ({
+    task,
+    ids: reach(audiences.get(task.id)!),
+  }));
   const people = await loadPeople(db, [
     ...new Set(found.flatMap((f) => f.ids)),
   ]);
+  const doneAt = new Map(
+    done.map((d) => [`${d.taskId}:${d.memberId}`, d.doneAt]),
+  );
   const person = new Map(people.map((p) => [p.memberId, p]));
   return found
     .filter((f) => f.ids.length > 1)
@@ -189,9 +196,7 @@ export async function leaderboardTasks(
       members: ids.flatMap((id) => {
         const p = person.get(id);
         if (!p) return [];
-        const at = done.find(
-          (d) => d.taskId === task.id && d.memberId === id,
-        )?.doneAt;
+        const at = doneAt.get(`${task.id}:${id}`);
         return [
           {
             ...p,
