@@ -2452,19 +2452,19 @@ test("Confirm Hide totals hides the boxes on tablets and desktop, is remembered 
   const expectDownloadInSearchRow = async () => {
     const download = downloadButton(page);
     await expect(download).toHaveCount(1);
+    await expect(whoOwesBox(page)).toBeVisible();
     await expect(
       whoOwesBox(page).getByRole("button", { name: "Download CSV" }),
     ).toHaveCount(0);
     const button = (await download.boundingBox())!;
-    expect(button.y + button.height).toBeLessThanOrEqual(
-      (await table.boundingBox())!.y,
-    );
+    const list = (await whoOwesBox(page).boundingBox())!;
+    expect(button.y + button.height).toBeLessThanOrEqual(list.y + 1);
     // With room for one line, it follows Copy emails at the row's end.
     if (page.viewportSize()!.width >= 1024) {
       const copy = (await copyEmails(page).boundingBox())!;
-      expect(Math.abs(button.y - copy.y)).toBeLessThanOrEqual(1);
+      const middle = (part: typeof button) => part.y + part.height / 2;
+      expect(Math.abs(middle(button) - middle(copy))).toBeLessThanOrEqual(1);
       expect(button.x).toBeGreaterThanOrEqual(copy.x + copy.width);
-      const list = (await whoOwesBox(page).boundingBox())!;
       expect(
         Math.abs(button.x + button.width - (list.x + list.width)),
       ).toBeLessThanOrEqual(1);
