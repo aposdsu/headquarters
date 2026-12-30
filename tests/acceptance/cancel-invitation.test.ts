@@ -545,6 +545,28 @@ describe("A record that holds anything else", () => {
     },
   );
 
+  it("Confirm an officer with the remove-members permission isn't sent to Remove from chapter while removing members is switched off", async () => {
+    const { w } = await pglite();
+    const who = await w.invite();
+    await giveAccount(w.db, { id: who.memberId });
+    const role = (await w.rows(w.s.roles)).find((r) => r.name === "Inviter");
+    await w.insert(w.s.rolePermissions, {
+      roleId: role.id,
+      permission: "remove-members",
+    });
+    await w.insert(w.s.featureSwitches, {
+      name: "remove-members",
+      state: "off",
+    });
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+    await expectRefused(
+      w,
+      who,
+      [w.s.accounts],
+      `${NAME} has other records in the app.`,
+    );
+  });
+
   it.each([
     [
       "a foreign key to members",
