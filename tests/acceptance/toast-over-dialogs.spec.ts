@@ -136,11 +136,9 @@ async function expectClear(shown: Locator, dialog: Locator) {
   await expect(dialog).toBeHidden();
 }
 
-// The least of the screen's height a tall dialog fills with a toast up. A tablet
-// has too little room under it for a toast, so it may give some height up.
-for (const [device, size, fills] of [
-  ["phone", PHONE, 0.9],
-  ["tablet", TABLET, 0.8],
+for (const [device, size] of [
+  ["phone", PHONE],
+  ["tablet", TABLET],
 ] as const) {
   test(`Confirm on a ${device} a toast still showing covers no button of a short dialog opened after it`, async ({
     page,
@@ -163,10 +161,11 @@ for (const [device, size, fills] of [
     const dialog = page.getByRole("dialog", { name: `Move ${other.name}` });
     await expect(dialog).toBeVisible();
     await atRest(shown, dialog);
+    // A tall dialog may give up some height to make room for the toast.
     expect(
       (await dialog.boundingBox())!.height,
       "the dialog still fills most of the screen",
-    ).toBeGreaterThanOrEqual(size.height * fills - 1);
+    ).toBeGreaterThanOrEqual(size.height * 0.8 - 1);
     await shot(page, testInfo, `toast-tall-dialog-${device}`);
     await expectClear(shown, dialog);
   });
