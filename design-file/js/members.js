@@ -1197,7 +1197,7 @@
     if (w === 'setpw') inner += '<h1>Set a password</h1><p class="mb-auth-line">You now sign in with jordan.lee@gmail.com. Google sign-in was disconnected, so set a password to sign in with.</p>' +
       '<div class="mb-auth-form">' + U.field({ label: 'New password', hint: 'At least 8 characters.', inp: { value: '', state: 'focus' } }) + U.field({ label: 'Confirm new password', inp: {} }) + '</div><div class="ci-act">' + U.btn('Set password', { v: 'primary', full: true, size: 'lg', go: 'home' }) + '</div>';
     else if (w === 'expired') inner += '<h1>This link has expired</h1><p class="mb-auth-line">You still sign in with jordan.lee@example.edu. To try again, ask an officer to send a new link.</p><div class="auth-foot"><a href="#" data-go="signin">Back to sign in</a></div>';
-    else inner += '<h1>Email changed</h1><p class="mb-auth-line">You sign in with jordan.lee@gmail.com now' + (w === 'done-google' ? ', and Google sign-in is disconnected. To use Google again, connect an account that uses this address in Settings, under Account.' : '.') + '</p><div class="ci-act">' + U.btn('Continue to HQ', { v: 'primary', full: true, size: 'lg', go: 'home' }) + '</div>';
+    else inner += '<h1>Email changed</h1><p class="mb-auth-line">You now sign in with jordan.lee@gmail.com' + (w === 'done-google' ? '. Google sign-in is disconnected. To use it again, connect an account with this address in Settings › Account.' : '.') + '</p><div class="ci-act">' + U.btn('Continue to HQ', { v: 'primary', full: true, size: 'lg', go: 'home' }) + '</div>';
     return { bare: true, body: '<div class="auth">' + inner + '</div>' };
   };
 

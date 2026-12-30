@@ -277,14 +277,15 @@ export function Preview({
   className,
 }: {
   title?: string;
-  /** Tells apart two previews with the same heading on one page. */ name?: string; /** Every line the preview shows, in order; empty ones are left out. */
+  /** Tells apart two previews with the same heading on one page. */
+  name?: string;
+  /** Every line the preview shows, in order; empty ones are left out. */
   words: (string | null | false)[];
   children: ReactNode;
   className?: string;
 }) {
   return (
     <div className="relative" role={name && "group"} aria-label={name}>
-      {" "}
       <p className={cn("font-semibold text-fg-muted", TYPE.small)}>{title}</p>
       <div className="sr-only">
         {words.map((line, i) => line && <p key={i}>{line}</p>)}
