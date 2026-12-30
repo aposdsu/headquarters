@@ -48,6 +48,11 @@ import {
   type View,
 } from "./shared-files-helpers";
 import {
+  answers,
+  closeAgain,
+  openWithoutScripts,
+} from "./first-drawing-helpers";
+import {
   holdNavigation,
   ready,
   typeAndBack,
@@ -740,6 +745,30 @@ test("Confirm Shared files is drawn for the screen's width before the page's scr
   context,
 }) => {
   await expectListDrawnAtOnce(context, "/files");
+});
+
+test("Confirm Shared files on a tablet shows the word Sort on its button before the page's scripts run", async ({
+  context,
+  page,
+}) => {
+  test.skip(isPhone(page), "A phone's button is the icon alone.");
+  const t = tag();
+  const adder = await makeMember({ lastName: `Adder${t}` });
+  await seedFile({ name: `Alpha ${t}`, addedBy: adder.id });
+  await readerIn(context, t);
+
+  const { tab, runScripts } = await openWithoutScripts(context, "/files");
+  await tab.setViewportSize({ width: 820, height: 1180 });
+  const sort = MAIN(tab).getByRole("button", { name: "Sort", exact: true });
+
+  await expect(sort).toHaveText("Sort", { useInnerText: true });
+
+  runScripts();
+  const menu = tab.getByRole("menu");
+  await answers(sort, menu);
+  await closeAgain(tab, menu);
+
+  await expect(sort).toHaveText("Sort", { useInnerText: true });
 });
 
 // ---- long lists --------------------------------------------------------------------------

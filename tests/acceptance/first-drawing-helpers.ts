@@ -36,6 +36,10 @@ export async function openWithoutScripts(
 export const heightOf = async (box: Locator) =>
   (await box.boundingBox())!.height;
 
+/** How far down the page something starts, however far the page is scrolled. */
+export const topOf = (box: Locator) =>
+  box.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+
 /** Waits until a control answers, which only a page running its scripts does. */
 export async function answers(control: Locator, opened: Locator) {
   await expect(async () => {
