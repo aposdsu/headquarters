@@ -1,29 +1,29 @@
 name: dev site
 
-# Every landing runs on the dev site before members get it. Vercel builds `main`
-# as the dev site, this checks it there, and only then moves the branch `live` to
-# the same commit and has Vercel build that as the live site, which is also when
-# the live database changes. When the check fails, `live` stays where it is.
+# Every landing on `staging` runs on the dev site before members get it. Vercel
+# builds `staging` as the dev site, this checks it there, and only then moves
+# `main` to the same commit. Vercel builds `main` as the live site, which is also
+# when the live database changes. When the check fails, `main` stays where it is.
 #
-# It does nothing unless the repository variable DEV_SITE is "on". Each job that
-# changes something asks that itself, so running an old run's jobs again can't
-# get past it. "hold" keeps the live site where it is, while `main` goes on
-# updating the dev site.
+# It moves nothing until the switch, which is the day changes start landing on
+# `staging`: the repository's default branch is then `staging`, and the variable
+# DEV_SITE is "on". Each job that changes something asks both itself, so running
+# an old run's jobs again can't get past them. "hold" keeps the live site where
+# it is, while `staging` goes on updating the dev site. Before the switch, the
+# check can be run by hand on `staging` to practise it, with nothing moved.
 #
-# While Vercel still builds the live site from `main`, it only moves `live`
-# along behind it, which builds nothing (vercel.json): the move is tried out
-# before anything depends on it.
-#
-# It starts only from a push to main, which only the merge queue makes, so its
-# code is always code that landed. Nothing here ever runs on a pull request.
+# It starts only from `staging`, which only the merge queue changes once the
+# switch is made, so its code is always code that landed. Nothing here ever runs
+# on a pull request.
 
 on:
   push:
-    branches: [main]
+    branches: [staging]
+  workflow_dispatch:
 
 permissions: {}
 
-# One at a time, so `live` moves in order. All of them wait: otherwise running an
+# One at a time, so `main` moves in order. All of them wait: otherwise running an
 # old run again would take the place of the newest landing, without a word. One
 # that a newer commit has overtaken by its turn ends at once.
 concurrency:
@@ -32,12 +32,14 @@ concurrency:
   queue: max
 
 jobs:
-  # The branch rule on `live` asks for this job by name.
+  # The branch rule on `main` asks for this job by name.
   dev-site-check:
-    if: vars.DEV_SITE == 'on'
+    if: >-
+      github.ref == 'refs/heads/staging' &&
+      (vars.DEV_SITE == 'on' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    # Only main can use it. It holds the secret that opens the dev site.
+    # Only main and staging can use it. It holds the secret that opens the dev site.
     environment: dev
     permissions:
       contents: read
@@ -57,7 +59,7 @@ jobs:
         id: site
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          DEV_SITE_URL: https://headquarters-git-main-kingsley-ramos-projects.vercel.app
+          DEV_SITE_URL: https://headquarters-git-staging-kingsley-ramos-projects.vercel.app
           VERCEL_BYPASS_SECRET: ${{ secrets.VERCEL_BYPASS_SECRET }}
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/dev-site.ts wait
 
@@ -81,16 +83,21 @@ jobs:
         run: pnpm exec playwright test -c playwright.dev-site.config.ts
 
   # The only job that can write to the repository. It has no secret, installs no
-  # packages, and runs one script of main's.
-  move-live:
+  # packages, and runs one script of the commit that passed.
+  move-main:
     needs: dev-site-check
     if: >-
       vars.DEV_SITE == 'on' &&
-      (needs.dev-site-check.outputs.state == 'dev' || needs.dev-site-check.outputs.state == 'live')
+      github.event.repository.default_branch == 'staging' &&
+      needs.dev-site-check.outputs.state == 'dev'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: write
+      # To start the messages service's deploy, which a move made here doesn't.
+      actions: write
+    outputs:
+      moved_at: ${{ steps.move.outputs.moved_at }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -99,20 +106,26 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Move the branch live to this commit
+      - name: Move main to this commit
+        id: move
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/dev-site.ts move
 
   go-live:
-    needs: [dev-site-check, move-live]
-    if: vars.DEV_SITE == 'on'
+    needs: [dev-site-check, move-main]
+    if: >-
+      vars.DEV_SITE == 'on' &&
+      github.event.repository.default_branch == 'staging' &&
+      needs.dev-site-check.outputs.state == 'dev'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    # It holds the deploy hook, which can only build the branch `live`.
+    timeout-minutes: 55
+    # It holds the deploy hook, which can only build the branch `main`.
     environment: dev
     permissions:
       contents: read
+      # To see whether Vercel started a build.
+      statuses: read
     steps:
       - uses: actions/checkout@v5
         with:
@@ -121,19 +134,20 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Build the live site from live, and wait until members get it
+      - name: Wait until members get it, asking Vercel to build if it didn't
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          STATE: ${{ needs.dev-site-check.outputs.state }}
+          MOVED_AT: ${{ needs.move-main.outputs.moved_at }}
           DEPLOY_HOOK_URL: ${{ secrets.DEPLOY_HOOK_URL }}
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/dev-site.ts go-live
 
   # GitHub emails a failed run only to whoever started it, which for a landing is
   # the merge queue, so a failure is said in an issue.
   report:
-    needs: [dev-site-check, move-live, go-live]
+    needs: [dev-site-check, move-main, go-live]
     if: >-
       ${{ !cancelled() && vars.DEV_SITE == 'on' &&
+      github.event.repository.default_branch == 'staging' &&
       (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') ||
       needs.go-live.result == 'success') }}
     runs-on: ubuntu-24.04

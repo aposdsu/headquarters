@@ -22,8 +22,8 @@ The names, accounts and dates here are APOSDSU's. Another chapter follows the sa
 |---|---|---|---|
 | **Vercel** | The app, on the live site (**Production**) and on test copies (**Preview**) | vercel.com › project `headquarters` › **Settings › Environment Variables** | Kingsley's Vercel login, which owns the project |
 | **GitHub repository secrets** | The nightly backup, and the job that builds previews | github.com/aposdsu/headquarters › **Settings › Secrets and variables › Actions** | An admin of the repository |
-| **GitHub environment `dev`** | The job that checks each version on the dev site and then has it built for the live site. Only code on `main` can use it | The same repository › **Settings › Environments › dev** | An admin of the repository |
-| **GitHub environment `messages-live`** | The job that puts the private messages service online. Only code on `main` can use it | The same repository › **Settings › Environments › messages-live** | An admin of the repository |
+| **GitHub environment `dev`** | The jobs that check each version on the dev site and have it built. Only code on `main` can use it today; the switch preparation adds `staging` | The same repository › **Settings › Environments › dev** | An admin of the repository |
+| **GitHub environment `messages-live`** | The job that puts the private messages service online. Only code on `main` can use it, and on `staging` too from the switch | The same repository › **Settings › Environments › messages-live** | An admin of the repository |
 | **Cloudflare Workers** `app-messages` and `app-messages-dev` | The private messages service | Nobody types these in. The job above copies them from GitHub | The job |
 | **`.env.local`** on your own computer | The app when you run it yourself | A file in the main checkout, which git ignores | You |
 
@@ -86,8 +86,9 @@ Some services need the same value in two places. The table below says where, and
 | [`BACKUP_R2_ACCESS_KEY_ID`](#the-nightly-backup) | Opens the backup bucket, with the next one | GitHub repository secret | Yes | No, but backups stop |
 | [`BACKUP_R2_SECRET_ACCESS_KEY`](#the-nightly-backup) | The password half of the pair | GitHub repository secret | Yes | No, but backups stop |
 | [`VERCEL_BYPASS_SECRET`](#the-dev-site) | Lets GitHub's check open the dev site | GitHub `dev`, made in Vercel | Yes | No, but new versions stop going live |
-| [`DEPLOY_HOOK_URL`](#the-dev-site) | Has Vercel build the live site from the branch `live` | GitHub `dev`, made in Vercel | Yes | No, but new versions stop going live |
-| [`DEV_SITE`](#the-dev-site) | `on` puts each version on the live site after the dev site's check | Not made yet. GitHub repository variable | No | No |
+| [`DEPLOY_HOOK_URL`](#the-dev-site) | Has Vercel build the live site from `main`, when a push alone didn't | GitHub `dev`, made in Vercel | Yes | No, but new versions stop going live |
+| [`STAGING_HOOK_URL`](#the-dev-site) | Has Vercel build the dev site, when a push alone didn't, until the switch | Not made yet. GitHub `dev`, made in Vercel | Yes | No, but the dev site may lag |
+| [`DEV_SITE`](#the-dev-site) | `on` puts each version on the live site after the dev site's check, once changes land on `staging` | GitHub repository variable | No | No |
 | [`VERCEL_TOKEN`](#building-previews) | Lets GitHub build previews on Vercel | GitHub repository secret | Yes | No |
 
 ## How to change one
@@ -439,7 +440,7 @@ GitHub needs two names because both values sit in one environment there. Vercel 
 **To put the service online, go back a version, or see which copy a site uses:** [the runbook](runbooks/messages-service.md). In short, a merge that changes the service deploys it, and this takes the live copy back to the version before:
 
 ```
-gh workflow run messages.yml -f do=go-back
+gh workflow run messages.yml --ref main -f do=go-back
 ```
 
 **The load test:** the workflow `messages-load-test`, started by hand, uses `CLOUDFLARE_DEPLOY_TOKEN` and `R2_ACCOUNT_ID` to put a throwaway copy online and remove it again. It makes a `MESSAGES_SECRET` of its own for each run and never uses the real one.
@@ -478,22 +479,22 @@ To restore a backup, follow "Restoring a backup" in the README.
 
 ### The dev site
 
-Each version runs on the dev site before it goes live. [Turn on the dev site](runbooks/turn-on-the-dev-site.md) has the steps that make all three of these.
+Each version runs on the dev site before it goes live. [Turn on the dev site](runbooks/turn-on-the-dev-site.md) has the steps that make all of these.
 
 - **`VERCEL_BYPASS_SECRET`** opens every address of the project that asks for a Vercel login: the dev site and the previews, which have only made-up people. It doesn't sign anyone in to the app.
-- **`DEPLOY_HOOK_URL`** is an address that builds the branch `live` when it's called. Anyone who has it can build again what's already live, and use up the day's 100 versions.
-- **`DEV_SITE`** isn't secret. `on` moves `live` after each check, `hold` keeps it where it is, and `off` is for when `main` goes live by itself.
-
-Both secrets were made on 2026-12-24. Each is in two places:
+- **`DEPLOY_HOOK_URL`** is an address that builds `main`, the live site, when it's called. Anyone who has it can build again what's already live, and use up the day's 100 versions.
+- **`STAGING_HOOK_URL`** builds the branch `staging`, the dev site. It's used only before the switch.
+- **`DEV_SITE`** isn't secret. After the switch, `on` moves `main` after each check, and `hold` keeps it where it is. Before the switch it changes nothing that reaches members.
 
 | Secret | Made in Vercel, project `headquarters` | Used from |
 |---|---|---|
 | `VERCEL_BYPASS_SECRET` | **Settings › Deployment Protection › Protection Bypass for Automation** | GitHub environment `dev` |
-| `DEPLOY_HOOK_URL` | **Settings › Git › Deploy Hooks**, the hook named `live` | GitHub environment `dev` |
+| `DEPLOY_HOOK_URL` | **Settings › Git › Deploy Hooks**, the hook named `main` (made in preparation; the one saved on 2026-12-24 was for the old branch `live`) | GitHub environment `dev` |
+| `STAGING_HOOK_URL` | **Settings › Git › Deploy Hooks**, the hook named `staging` | GitHub environment `dev` |
 
-**If one is lost, or someone else may have seen it,** replace it. GitHub never shows a saved secret again, but Vercel makes a new one in a minute, so neither needs to be in the password manager. The live site stays up meanwhile, and only new versions wait.
+**If one is lost, or someone else may have seen it,** replace it. GitHub never shows a saved secret again, but Vercel makes a new one in a minute, so none needs to be in the password manager. The live site stays up meanwhile.
 
-1. In Vercel, open the place in the table and make a new one. The hook's name and branch are both `live`.
+1. In Vercel, open the place in the table and make a new one. A hook's name and branch are the same.
 2. In GitHub, open **Settings › Environments › dev**, and change the secret of the same name to the new value.
 3. After the next landing has gone live, delete the old one in Vercel. If someone may have seen it, delete it at once instead.
 

@@ -84,6 +84,31 @@ describe("Backup workflow", () => {
     expect(text()).not.toMatch(/set\s+-\w*x|xtrace|ACTIONS_STEP_DEBUG/);
   });
 
+  it("Confirm the nightly run uses production's own scripts, and a run by hand the branch chosen", () => {
+    // The scripts read and write production's database, and the default branch
+    // can be ahead of what production runs.
+    const t = text().replaceAll("\r\n", "\n");
+    const checkout = t
+      .split(/^(?= {6}- )/m)
+      .find((step) => step.includes("actions/checkout@"));
+    const ref = checkout?.match(/^ +ref:\s*(.+)$/m)?.[1].trim() ?? "";
+    const checkedOut = (event_name: string) => {
+      const github = {
+        event_name,
+        ref: "refs/heads/chosen",
+        ref_name: "chosen",
+        sha: "chosen-commit",
+      };
+      return ref.replace(/\$\{\{([\s\S]*?)\}\}/g, (_, expr: string) =>
+        String(new Function("github", `return (${expr});`)(github) ?? ""),
+      );
+    };
+    expect(["main", "refs/heads/main"]).toContain(checkedOut("schedule"));
+    expect(["", "chosen", "refs/heads/chosen", "chosen-commit"]).toContain(
+      checkedOut("workflow_dispatch"),
+    );
+  });
+
   it("Confirm the README documents the restore steps", () => {
     const readme = readFileSync(new URL("README.md", root), "utf8");
     expect(readme).toContain("scripts/backup/restore.sh");

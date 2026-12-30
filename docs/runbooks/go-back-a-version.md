@@ -2,7 +2,7 @@
 
 Going back takes **seconds** once you confirm: Vercel says the switch usually finishes within seconds ([source](https://vercel.com/docs/instant-rollback#rollbacks-and-promotions-run-one-at-a-time)). Not measured here yet. Nothing is rebuilt, and only the version **right before** the current one can be chosen (Hobby plan).
 
-**Is the dev site on?** In Vercel, open the project's **Settings › Environments › Production** and look at **Branch Tracking**. `live` means yes, `main` means no. It changes steps 4 and 5 ([Turn on the dev site](turn-on-the-dev-site.md)).
+**Has the switch to `staging` been made?** On GitHub, see which branch the repository's front page opens on. `staging` means yes, `main` means no. It changes steps 4 and 5 ([Turn on the dev site](turn-on-the-dev-site.md)).
 
 ## 1. Is it the new version?
 
@@ -44,14 +44,14 @@ Every statement in every file has to be Safe. One that matches two rows goes by 
 
 The old version also gets back the Vercel settings (environment variables) it was built with. The messages service at Cloudflare doesn't move.
 
-**If Messages broke after a run of the messages workflow** (on GitHub, **Actions** › **messages** shows when), whatever step 2 says: **Run workflow**, choose `go-back`, and run it on `main`. Then undo the change on `main` before anything else that changes Messages is merged: [more](messages-service.md#go-back-to-the-version-before).
+**If Messages broke after a run of the messages workflow** (on GitHub, **Actions** › **messages** shows when), whatever step 2 says: **Run workflow**, choose `go-back`, and run it on `main` (**Use workflow from: main**). Then undo the change on the default branch before anything else that changes Messages is merged: [more](messages-service.md#go-back-to-the-version-before).
 
 ## 4. Until you undo it, nothing new goes live
 
 Vercel stops putting new versions live after a rollback.
 
-- **With the dev site on:** on GitHub, open **Settings › Secrets and variables › Actions › Variables** and set `DEV_SITE` to `hold`. Then open **Actions › dev site** and cancel every run that's waiting or running: one that's past its check could still change the live database. Merges then reach only the dev site, and the live database stays as it is.
-- **Without it:** merges to `main` still build, and **still change the live database**, so merge only the fix.
+- **After the switch:** on GitHub, open **Settings › Secrets and variables › Actions › Variables** and set `DEV_SITE` to `hold`. Then open **Actions › dev site** and cancel every run that's waiting or running: one that's past its check could still change the live database. Merges then reach only the dev site, and the live database stays as it is.
+- **Before it:** merges to `main` still build, and **still change the live database**, so merge only the fix.
 
 ## 5. Fix forward, then go live again
 
@@ -71,8 +71,8 @@ Vercel stops putting new versions live after a rollback.
    - The checks on this pull request.
    ```
 
-4. With the dev site on, set `DEV_SITE` back to `on` first. If a run of **Actions › messages** said meanwhile that the live copy was on hold, run that by hand with `deploy` before you do, unless the fault is in Messages: then the fix deploys it. Everything merged since goes live with the fix. Then click **Merge when ready**. It goes through the merge queue, which takes a while.
-5. In Vercel, under **Deployments**, wait until the **Production** build of that merge says **Ready**. With the dev site on, it starts only once the check there has passed. The run **dev site** on GitHub ends red after half an hour, saying the live site runs an earlier version. That's because of the rollback, and step 6 ends it.
+4. After the switch, set `DEV_SITE` back to `on` first. Everything merged since goes live with the fix. Then click **Merge when ready**. It goes through the merge queue, which takes a while.
+5. In Vercel, under **Deployments**, wait until the **Production** build of that merge says **Ready**. After the switch, it starts only once the check there has passed. The run **dev site** on GitHub ends red after about 45 minutes, saying the live site runs an earlier version. That's because of the rollback, and step 6 ends it.
 6. Open **Overview**, click **Manage** on the **Production Deployment** tile, select that newest build, and click **Confirm**. Check it's the fixed one: an earlier build may still have the fault. New merges go live by themselves again.
 7. Reload HQ and check. Then open the **System** page and look for work that failed.
 
@@ -80,7 +80,7 @@ Each merge and build counts against Vercel's 100 new versions a day.
 
 ## Practising it
 
-Do this once, then fill in the table below. It changes the live site for a few minutes, so pick a quiet time, tell the other admins, and merge nothing until it's over: with the dev site off, a merge would change the live database while the older code is live, and it would become the "newest build" in step 6.
+Do this once, then fill in the table below. It changes the live site for a few minutes, so pick a quiet time, tell the other admins, and merge nothing until it's over: before the switch, a merge would change the live database while the older code is live, and it would become the "newest build" in step 6.
 
 1. Before touching Vercel, do step 2.1 and 2.2. Practise only if every log says `No migrations to apply.` Note the newest Production build: that's the one to put back.
 2. Note the time. Follow step 3 from 3.1 to **Confirm Rollback**, and note the time when `app.aposdsu.org` shows the older version (`/api/version` names the commit).
