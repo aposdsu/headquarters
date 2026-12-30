@@ -1596,7 +1596,7 @@ const WIDE_COLUMNS = [
 const RESIZE_ONLY = "Phones don't resize columns.";
 
 test("Confirm dragging a column's edge widens only that column, keeps the width for that officer alone, and Reset puts it back", async ({
-  context,
+  browser,
   page,
 }, testInfo) => {
   test.skip(isPhone(page), RESIZE_ONLY);
@@ -1621,33 +1621,44 @@ test("Confirm dragging a column's edge widens only that column, keeps the width 
   await saved;
   await shot(page, testInfo, "column-resized");
 
+  // Every load of the test's own page is scanned for accessibility, which takes
+  // seconds each time, and the later loads show the same table with another
+  // width. So the table is scanned here, and looked at again in browsers of
+  // their own, which aren't scanned and hold nothing from this one.
+  const opened = async (who: { email: string }) => {
+    const context = await browser.newContext({ ...testInfo.project.use });
+    await signIn(context, who.email);
+    const fresh = await context.newPage();
+    await openTable(fresh, t);
+    return fresh;
+  };
+
   // Kept with the account, not in this browser.
-  await context.clearCookies();
-  await page.evaluate(() => localStorage.clear());
-  await signInAndOpen(page, officer, t);
-  await near(header(page, "Status"), STATUS_WIDTH + 60);
+  const again = await opened(officer);
+  await near(header(again, "Status"), STATUS_WIDTH + 60);
 
   // A column taken off and shown again has the width it had.
-  let panel = await openPanel(page, "Columns");
+  let panel = await openPanel(again, "Columns");
   const status = panel.getByRole("checkbox", { name: "Status", exact: true });
   await click(status);
-  await expect(header(page, "Status")).toHaveCount(0);
+  await expect(header(again, "Status")).toHaveCount(0);
   await click(status);
-  await closePanel(page);
-  await near(header(page, "Status"), STATUS_WIDTH + 60);
+  await closePanel(again);
+  await near(header(again, "Status"), STATUS_WIDTH + 60);
+  await again.context().close();
 
-  await context.clearCookies();
-  await signInAndOpen(page, other, t);
-  await near(header(page, "Status"), STATUS_WIDTH);
+  const theirs = await opened(other);
+  await near(header(theirs, "Status"), STATUS_WIDTH);
+  await theirs.context().close();
 
-  await context.clearCookies();
-  await signInAndOpen(page, officer, t);
-  panel = await openPanel(page, "Columns");
+  const last = await opened(officer);
+  panel = await openPanel(last, "Columns");
   await click(control(panel, "Reset to the starting columns"));
-  await closePanel(page);
-  await near(header(page, "Status"), STATUS_WIDTH);
-  await openTable(page, t);
-  await near(header(page, "Status"), STATUS_WIDTH);
+  await closePanel(last);
+  await near(header(last, "Status"), STATUS_WIDTH);
+  await openTable(last, t);
+  await near(header(last, "Status"), STATUS_WIDTH);
+  await last.context().close();
 });
 
 test("Confirm dragging a column's edge past the right of the table scrolls the table along, and a drag that stops inside it scrolls nothing", async ({
@@ -2840,8 +2851,10 @@ test("Confirm an officer who had the APOonline sign-in column just loses it, kee
   const email = (await settledBox(header(page, "Email"))).width;
   const status = (await settledBox(header(page, "Status"))).width;
   const saved = nextSave(page);
-  await dragEdge(page, "Status", 60);
-  await near(header(page, "Status"), status + 60);
+  // Email's edge is inside the table's box. The last column's is at its right,
+  // where dragging on also scrolls the table and widens the column further.
+  await dragEdge(page, "Email", 60);
+  await near(header(page, "Email"), email + 60);
   await saved;
   await giveColumns(officer.id, ["email", lastThere, "status"]);
   await openTable(page, t);
@@ -2849,8 +2862,8 @@ test("Confirm an officer who had the APOonline sign-in column just loses it, kee
   expect(
     (await headers(page)).filter((h) => known.includes(h) || /APO/.test(h)),
   ).toEqual(known);
-  await near(header(page, "Email"), email);
-  await near(header(page, "Status"), status + 60);
+  await near(header(page, "Email"), email + 60);
+  await near(header(page, "Status"), status);
 });
 
 test("Confirm a saved filter on the APOonline sign-in date matches nobody and says Removed field until that row is taken off", async ({
