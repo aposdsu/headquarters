@@ -253,13 +253,15 @@ test("Confirm the Status filter's Problems is Open, Failed and Locked out togeth
       "aria-sort",
       "descending",
     );
+    await expect(rowsOf(page, `Fil${t}`)).toHaveCount(3);
     const newestFirst = await times();
+    expect(newestFirst).toHaveLength(3);
     await click(headerOf(page, "Time").getByRole("button").first());
     await expect(headerOf(page, "Time")).toHaveAttribute(
       "aria-sort",
       "ascending",
     );
-    expect(await times()).toEqual([...newestFirst].reverse());
+    await expect.poll(times).toEqual([...newestFirst].reverse());
 
     await openLogs(page, "sign-ins");
     await searchBox(page).fill(`nobody-${t}`);
