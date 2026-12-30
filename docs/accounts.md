@@ -61,7 +61,7 @@ Where the setup stands on 2026-12-24. The steps are in `docs/setup-accounts.md`,
 | 4 | The GitHub environment `messages-live` | Done 2026-12-23: only `main` can use it, and its three secrets are in |
 | 5 | `MESSAGES_URL` and `MESSAGES_SECRET` in Vercel, for Production and Preview | All four are there by name (2026-12-24) |
 | 6, 7 | The usage token, and `CLOUDFLARE_ANALYTICS_TOKEN` in Vercel | To do. Can wait |
-| 8 | The GitHub environment `messages-restore` | To do. Can wait |
+| 8 | The GitHub environment `messages-restore` | Done, seen 2026-12-24. Used for the restores on 2026-12-29 |
 | | The load test on Cloudflare, and the first deploy | To do |
 
 ### PostHog settings

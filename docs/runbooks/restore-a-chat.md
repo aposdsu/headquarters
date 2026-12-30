@@ -11,7 +11,10 @@ Puts one damaged chat back as it was at a time in the last 30 days. Every other 
 - **A group chat, all the way** ([run](https://github.com/aposdsu/headquarters/actions/runs/52641649033)). Three of its six messages were deleted, and two more were sent. The restore brought back the three. While the chat was closed, it said "This chat is being restored", and another chat still took messages. Changing its name opened it, with every message in order, the two newer ones included.
 - **A chat between two people** ([look](https://github.com/aposdsu/headquarters/actions/runs/52635177381), [restore](https://github.com/aposdsu/headquarters/actions/runs/52635574943)). It had 300 messages, and the three that were deleted came back. It stayed closed for good, because its preview's database had been deleted.
 
-Not tried on Cloudflare: the live copy, a run that opens the chat by itself, damaged messages (these were missing), votes and cards, and a chat that needs more than a day. The automated tests cover these on a made-up database.
+Not tried on Cloudflare:
+
+- **Covered by the automated tests, on a made-up database:** damaged messages (these were missing), lost reactions and votes, a run that opens the chat by itself, `do=open`, and a chat that needs more than a day.
+- **Not shown anywhere yet:** a restore on the live copy, and a lost link card coming back.
 
 ## Before the first run
 
