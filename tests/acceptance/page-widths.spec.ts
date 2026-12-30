@@ -1,7 +1,11 @@
 import type { Page } from "@playwright/test";
+import { eq } from "drizzle-orm";
+import { getDb } from "../../server/db/index.ts";
+import { members } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
 import { makePoster, seedAnnouncement, tag } from "./announcements-helpers";
+import { seedPost } from "./blog-helpers";
 import { endedEvent, execId } from "./closing-helpers";
 import {
   LEFT,
@@ -233,6 +237,12 @@ test("Confirm changing tabs changes the width of neither the top bar nor the con
 }) => {
   test.slow();
   await arrange();
+  // A draft of the signed-in person's own, so Your drafts has a list to show.
+  const [admin] = await getDb()
+    .select({ id: members.id })
+    .from(members)
+    .where(eq(members.email, SEEDED.admin));
+  await seedPost(admin!, `Width check ${tag()}`, "draft");
   await signIn(context, SEEDED.admin);
   await page.setViewportSize(SIZES.wide);
 
@@ -242,7 +252,16 @@ test("Confirm changing tabs changes the width of neither the top bar nor the con
     /** The name of the row of links, where the tabs are links. */
     links?: string;
     width: Width;
+    /** The tab it opens on has a column beside it, so only its lines count. */
+    besideAsOpened?: boolean;
   }[] = [
+    // The Feed has the Archive beside it.
+    {
+      path: "/blog",
+      tabs: [/^Your drafts/],
+      width: "feed",
+      besideAsOpened: true,
+    },
     { path: "/permissions", tabs: [/^Grants/, /^Admins/], width: "lists" },
     {
       path: "/announcements/manage",
@@ -269,7 +288,7 @@ test("Confirm changing tabs changes the width of neither the top bar nor the con
   ];
 
   const failures: string[] = [];
-  for (const { path, tabs, links, width } of tabbed) {
+  for (const { path, tabs, links, width, besideAsOpened } of tabbed) {
     await open(page, path);
     const margin = await rightMargin(page);
     const main = page.getByRole("main");
@@ -302,7 +321,8 @@ test("Confirm changing tabs changes the width of neither the top bar nor the con
           failures.push(
             `${where}: the ${what} ends at ${round(end)}, not ${margin}px`,
           );
-      failures.push(...(await contentProblem(page, width, where)));
+      if (name || !besideAsOpened)
+        failures.push(...(await contentProblem(page, width, where)));
     }
   }
   expect(failures, failures.join("\n")).toEqual([]);
