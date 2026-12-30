@@ -11,7 +11,8 @@ import { Field, fieldClass } from "@/components/ui/field";
 import { saidKeptFirst } from "@/lib/kept-first";
 import { failedText, within15s } from "@/lib/utils";
 import { newGroup, saveGroup } from "./actions";
-import { Affected, plural } from "./parts";
+import { boardRows, type BoardChange } from "./board-question";
+import { Affected } from "./parts";
 
 // New group and Edit group: the name, who leads it and "Executive board".
 // Making a group the executive board, or changing who leads one, says who it
@@ -31,50 +32,10 @@ export type GroupFormData = {
   /** The executive board as it is. */
   board: { id: string; name: string } | null;
   /** Who stops and starts being an officer if this group becomes the board. */
-  change: { stop: string[]; start: string[]; unled: number };
+  change: BoardChange;
   /** "Not assigned" first, then the executive board's positions. */
   leaders: Leader[];
 };
-
-const some = (names: string[]) =>
-  names.length > 3
-    ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`
-    : names.join(", ");
-
-/** The rows the question about a new executive board shows. */
-function boardRows({ stop, start, unled }: GroupFormData["change"]) {
-  return [
-    {
-      key: "stop",
-      label:
-        stop.length === 1
-          ? "1 member stops being an officer"
-          : `${stop.length} members no longer officers`,
-      note: some(stop),
-    },
-    {
-      key: "start",
-      label: plural(
-        start.length,
-        "member becomes an officer",
-        "members become officers",
-      ),
-      note: some(start),
-    },
-    ...(unled
-      ? [
-          {
-            key: "unled",
-            label: plural(
-              unled,
-              "group no longer led by anyone",
-              "groups no longer led by anyone",
-            ),
-          },
-        ]
-      : []),
-  ];
-}
 
 export function GroupForm({
   open,
