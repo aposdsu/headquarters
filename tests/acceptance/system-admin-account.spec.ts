@@ -709,6 +709,8 @@ test("Confirm Change email asks Confirm your identity first, refuses an empty, c
     // only what this attempt would send is checked: a link to confirm.
     expect(await linkSentTo(other.email)).toBeUndefined();
     expect(await linkSentTo(me.email)).toBeUndefined();
+    // A refused change tells the old address nothing.
+    await expectNoEmailWith(me.email, "system admin email is changing");
 
     await dialog.getByLabel("New email").fill(fresh);
     await send();
@@ -1036,8 +1038,9 @@ test("Confirm Forgot password asked again and again hits the same limit as signi
         await click(p.getByRole("link", { name: "Forgot password?" }));
         const answered = p.getByText(FORGOT_SENT);
         const refused = p.getByText(TOO_MANY);
-        // Typing before the page has woken up is lost, so let it settle first.
-        await p.waitForLoadState("networkidle");
+        await expect(
+          p.getByRole("heading", { name: "Reset your password" }),
+        ).toBeVisible();
         await p.getByLabel("Email").fill(address);
         await click(p.getByRole("button", { name: "Email me a link" }));
         await expect(answered.or(refused)).toBeVisible();
