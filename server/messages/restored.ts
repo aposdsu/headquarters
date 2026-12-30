@@ -1,4 +1,4 @@
-import { and, eq, lt } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
   matchCall,
   type CallBody,
@@ -17,7 +17,7 @@ import {
   messagesService,
   ServiceUnavailable,
 } from "./service.ts";
-import { loadChatState } from "./state.ts";
+import { loadChatState, raiseChatVersion } from "./state.ts";
 
 const ACTION = "messages.restore-chat";
 
@@ -72,10 +72,7 @@ async function openAgain(
     if (version === state.version) return !closed;
     // The service holds a higher number: HQ changed the chat just now, or its
     // own database was put back to an earlier day and counts from there.
-    await db
-      .update(chats)
-      .set({ version: version + 1 })
-      .where(and(eq(chats.id, chatId), lt(chats.version, version)));
+    await raiseChatVersion(db, chatId, version);
   }
   return false;
 }
