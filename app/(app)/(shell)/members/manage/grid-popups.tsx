@@ -319,10 +319,14 @@ export function DateEditor({
     done.current = true;
     onDone(next, move);
   };
-  // The browser's own picker isn't opened for them: it would take the Enter
-  // meant for what was typed.
   useLayoutEffect(() => {
-    field.current!.focus({ preventScroll: true });
+    const el = field.current!;
+    el.focus({ preventScroll: true });
+    try {
+      el.showPicker();
+    } catch {
+      // Only a press may open it; the field still takes typing.
+    }
   }, []);
   return (
     <Floating anchor={anchor} place="over" minWidth={160}>

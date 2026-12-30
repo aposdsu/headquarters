@@ -1401,8 +1401,8 @@ export function MembersGrid({
             ring,
           )}
         >
-          {full.lines.map((line) => (
-            <div key={line}>{line}</div>
+          {full.lines.map((line, at) => (
+            <div key={at}>{line}</div>
           ))}
         </Floating>
       )}
@@ -1496,8 +1496,9 @@ export function MembersGrid({
             : sheet
               ? [fullText(sheet)]
               : []
-          ).map((line) => (
-            <p key={line} className="break-words whitespace-pre-wrap">
+          ).map((line, at) => (
+            // Two values can read the same, as two positions of one name do.
+            <p key={at} className="break-words whitespace-pre-wrap">
               {line}
             </p>
           ))}

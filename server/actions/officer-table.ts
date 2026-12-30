@@ -335,8 +335,6 @@ async function relinked(
   memberId: string,
   { add, remove }: z.output<typeof linkChange>,
 ) {
-  // Taken before reading, so another change can't come between.
-  await lockTree(tx);
   const [own, other] =
     side === "bigs"
       ? (["littleId", "bigId"] as const)
@@ -367,8 +365,8 @@ const holdsNow = (positions: string[]) =>
       : "Not assigned"
   }.`;
 
-const FORBIDDEN = "You don't have permission to change this.";
-const GONE = "This row can't be changed anymore. Reload the page.";
+const FORBIDDEN = "No permission to edit.";
+const GONE = "This record changed. Reload the page.";
 
 class Refused extends Error {
   readonly failure: Omit<RowFailure, "memberId">;
@@ -497,6 +495,9 @@ export async function saveMemberRows(
     ) {
       await lockLastAdminCheck(tx);
     }
+    // Before any member, as a change to the tree itself takes it, and before
+    // the links are read, so another change can't come between.
+    if (rows.data.some((r) => r.bigs || r.littles)) await lockTree(tx);
     // Every change from the table also needs "Manage the roster", whatever
     // else the row needs, except a status, which its own permission covers.
     const access = await accessNow(tx, actor);
