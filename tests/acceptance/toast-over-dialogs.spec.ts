@@ -72,13 +72,10 @@ async function raiseToast(page: Page, file: string, folder: string) {
   return shown;
 }
 
-/** Waits until neither the toast nor the dialog has moved for some frames. */
-async function atRest(shown: Locator, dialog: Locator) {
-  const handles = [
-    await shown.elementHandle(),
-    await dialog.elementHandle(),
-  ] as const;
-  await dialog.page().evaluate(
+/** Waits until none of these has moved for some frames. */
+async function atRest(...watched: Locator[]) {
+  const handles = await Promise.all(watched.map((one) => one.elementHandle()));
+  await watched[0]!.page().evaluate(
     (elements) =>
       new Promise<void>((done) => {
         let last = "";
@@ -133,9 +130,11 @@ async function expectClear(shown: Locator, dialog: Locator) {
   await expect(dialog).toBeHidden();
 }
 
-for (const [device, size] of [
-  ["phone", PHONE],
-  ["tablet", TABLET],
+// The least of the screen's height a tall dialog fills with a toast up. A tablet
+// has too little room under it for a toast, so it may give some height up.
+for (const [device, size, fills] of [
+  ["phone", PHONE, 0.9],
+  ["tablet", TABLET, 0.8],
 ] as const) {
   test(`Confirm on a ${device} a toast still showing covers no button of a short dialog opened after it`, async ({
     page,
@@ -160,12 +159,31 @@ for (const [device, size] of [
     await atRest(shown, dialog);
     expect(
       (await dialog.boundingBox())!.height,
-      "the dialog is as tall as it gets",
-    ).toBeGreaterThanOrEqual(size.height * 0.9 - 1);
+      "the dialog still fills most of the screen",
+    ).toBeGreaterThanOrEqual(size.height * fills - 1);
     await shot(page, testInfo, `toast-tall-dialog-${device}`);
     await expectClear(shown, dialog);
   });
 }
+
+test("Confirm on a tablet a tall dialog's Cancel button does not move when the toast goes", async ({
+  page,
+}) => {
+  const { folder, moved, other } = await setUp(page, TABLET);
+  const shown = await raiseToast(page, moved.name, folder.name);
+  await openFromMenu(page, other.name, "Move to…");
+  const dialog = page.getByRole("dialog", { name: `Move ${other.name}` });
+  const cancel = dialog.getByRole("button", { name: "Cancel", exact: true });
+  await expect(cancel).toBeVisible();
+  await atRest(shown, dialog);
+  const before = await cancel.boundingBox();
+  await expect(shown, "measured with the toast up").toBeVisible();
+  // A pointer left over a toast keeps it up.
+  await page.mouse.move(0, 0);
+  await expect(shown).toBeHidden({ timeout: 15_000 });
+  await atRest(dialog);
+  expect(await cancel.boundingBox(), "Cancel is where it was").toEqual(before);
+});
 
 test("Confirm on a phone a toast still showing covers no link of the menu drawer scrolled to its end", async ({
   page,
