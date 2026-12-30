@@ -500,7 +500,9 @@ export function MembersGrid({
   const noteId = `${id}-note`;
   const box = useRef<HTMLDivElement>(null);
   const [sel, setSel] = useState<At | null>(null);
-  const [open, setOpen] = useState<(At & { typed?: string }) | null>(null);
+  const [open, setOpen] = useState<
+    (At & { typed?: string; pressed?: boolean }) | null
+  >(null);
   const [sheet, setSheet] = useState<At | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
   const [dragging, setDragging] = useState<{ col: string; x: number } | null>(
@@ -595,12 +597,15 @@ export function MembersGrid({
     focus(at);
   }
 
-  function activate(at: At, typed?: string) {
+  function activate(
+    at: At,
+    { typed, pressed }: { typed?: string; pressed?: boolean } = {},
+  ) {
     const s = stateOf(at);
     if (!s?.canChange) return;
     flushSync(() => {
       setSel(at);
-      setOpen({ ...at, typed });
+      setOpen({ ...at, typed, pressed });
     });
   }
 
@@ -931,7 +936,7 @@ export function MembersGrid({
       s.c.type !== "birthday"
     ) {
       stopHere();
-      activate(at, e.key);
+      activate(at, { typed: e.key });
     }
   }
 
@@ -989,7 +994,8 @@ export function MembersGrid({
       return;
     }
     if (!s?.canChange) return;
-    if (CHOSEN.has(s.c.type) || wasSelected.current) activate(at);
+    if (CHOSEN.has(s.c.type) || wasSelected.current)
+      activate(at, { pressed: true });
   }
 
   // What's drawn around the cells.
@@ -1390,7 +1396,7 @@ export function MembersGrid({
             if (window.getSelection()?.toString()) return;
             if (here.col === "name") {
               element(here)?.querySelector("a")?.click();
-            } else activate(here);
+            } else activate(here, { pressed: true });
           }}
           // Keeps the focus on the cell, where the keys work.
           onMouseDown={(e) => e.stopPropagation()}
@@ -1434,6 +1440,7 @@ export function MembersGrid({
           anchor={() => element(open)}
           label={editorLabel}
           value={openState.value}
+          calendar={!!open.pressed}
           onDone={(value, to) => finish(open, value, to)}
         />
       )}

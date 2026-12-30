@@ -302,16 +302,22 @@ export function TextEditor({
   );
 }
 
-/** The browser's own date field, in the cell, with its calendar open. */
+/**
+ * The browser's own date field, in the cell. A press opens its calendar too.
+ * From the keyboard it stays shut, since an open calendar takes the keys and
+ * Enter would keep its highlighted day instead of the one typed.
+ */
 export function DateEditor({
   anchor,
   label,
   value,
+  calendar,
   onDone,
 }: {
   anchor: Anchor;
   label: string;
   value: string;
+  calendar: boolean;
   onDone: (value: string | null, move: Move) => void;
 }) {
   const [text, setText] = useState(value);
@@ -325,12 +331,13 @@ export function DateEditor({
   useLayoutEffect(() => {
     const el = field.current!;
     el.focus({ preventScroll: true });
+    if (!calendar) return;
     try {
       el.showPicker();
     } catch {
       // Only a press may open it; the field still takes typing.
     }
-  }, []);
+  }, [calendar]);
   return (
     <Floating anchor={anchor} place="over" minWidth={160}>
       <input
