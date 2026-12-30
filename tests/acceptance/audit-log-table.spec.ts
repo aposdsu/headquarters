@@ -10,6 +10,7 @@ import {
 } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
+import { expectHydrated } from "./people-import-helpers";
 import { makeMember, tag, THIS_TERM } from "./roster-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
@@ -834,18 +835,20 @@ test("Confirm renaming a role is recorded with its old and new name in Before an
   try {
     await signIn(context, SEEDED.admin);
     await page.goto(`/permissions/roles/${role!.id}`);
+    await expectHydrated(page.getByRole("button", { name: "Save changes" }));
     await page.getByLabel("Name").fill(newName);
     await click(page.getByRole("button", { name: "Save changes" }));
-    const confirm = page
+    const confirmSave = page
       .getByRole("dialog")
       .or(page.getByRole("alertdialog"))
+      .first()
+      .getByRole("button", { name: "Save changes" });
+    const renamed = page
+      .getByRole("link", { name: new RegExp(newName) })
       .first();
-    if (await confirm.isVisible().catch(() => false)) {
-      await click(confirm.getByRole("button", { name: "Save changes" }));
-    }
-    await expect(
-      page.getByRole("link", { name: new RegExp(newName) }).first(),
-    ).toBeVisible();
+    await expect(confirmSave.or(renamed)).toBeVisible({ timeout: 30_000 });
+    if (await confirmSave.isVisible()) await click(confirmSave);
+    await expect(renamed).toBeVisible({ timeout: 30_000 });
 
     await open(page);
     await narrowTo(page, t);
@@ -894,9 +897,12 @@ test("Confirm changing a member's phone is recorded as a change to that field, w
   });
   await signIn(context, me.email);
   await page.goto(`/members/${me.id}/edit`);
+  await expectHydrated(page.getByRole("button", { name: /^Save/ }));
   await page.getByLabel(/phone/i).fill(newPhone);
   await click(page.getByRole("button", { name: /^Save/ }));
-  await expect(page).toHaveURL(new RegExp(`/members/${me.id}$`));
+  await expect(page).toHaveURL(new RegExp(`/members/${me.id}$`), {
+    timeout: 30_000,
+  });
 
   const { rows } = await getDb().$client.query(
     "select count(*)::int as n from audit_log where audit_log::text like any (select '%' || unnest($1::text[]) || '%')",

@@ -17,6 +17,7 @@ import { systemAdminLinkEmail } from "../../server/email/system-admin-link.ts";
 import { sendSystemAdminSignInEmail } from "../../server/email/system-admin-sign-in.ts";
 import { auditLog } from "../../server/db/schema.ts";
 import { expect } from "../support/test";
+import { expectHydrated } from "./people-import-helpers";
 import { click } from "./shell-helpers";
 import { accountButton } from "./system-admin-names-helpers";
 import {
@@ -40,10 +41,11 @@ export async function openAccountFromMenu(page: Page, fullName: string) {
   const item = page.getByRole("menuitem", { name: "Your account" });
   // The menu can be pressed before the page is ready for it, and pressing it
   // again while it is open would close it, so press only while it isn't open.
+  await expectHydrated(accountButton(page, fullName));
   await expect(async () => {
     if (!(await item.isVisible())) await accountButton(page, fullName).click();
-    await expect(item).toBeVisible({ timeout: 3_000 });
-  }).toPass({ timeout: 20_000 });
+    await expect(item).toBeVisible({ timeout: 5_000 });
+  }).toPass({ timeout: 45_000 });
   await click(item);
   await expect(page).toHaveURL(/\/system\/account$/);
 }
