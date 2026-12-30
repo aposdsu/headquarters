@@ -3,6 +3,7 @@ import { eq, like } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   deleteAnnouncement,
+  pinAnnouncement,
   postAnnouncement,
   postScheduledAnnouncementNow,
   updateAnnouncement,
@@ -559,4 +560,33 @@ it("says nothing of who the executive board's announcement is for to an officer 
     everyone: false,
     audienceLine: "Executive board",
   });
+});
+
+it("pins up to 3, refuses a fourth, and counts only the ones the officer can manage", async () => {
+  const who = await officer();
+  const ids: string[] = [];
+  for (let i = 0; i < 4; i++) {
+    ids.push((await posted(who, {})).id);
+  }
+  for (const id of ids.slice(0, 3)) {
+    expect(
+      await pinAnnouncement(t.db, who, { id, pinned: true }),
+    ).toMatchObject({ ok: true });
+  }
+  expect(
+    await pinAnnouncement(t.db, who, { id: ids[3]!, pinned: true }),
+  ).toMatchObject({ ok: false, error: "invalid-input" });
+  expect(
+    (await listAnnouncements(t.db, who.memberId, {}))
+      .slice(0, 3)
+      .map((v) => v.id),
+  ).toEqual(expect.arrayContaining(ids.slice(0, 3)));
+
+  // Taking one off makes room.
+  expect(
+    await pinAnnouncement(t.db, who, { id: ids[0]!, pinned: false }),
+  ).toMatchObject({ ok: true });
+  expect(
+    await pinAnnouncement(t.db, who, { id: ids[3]!, pinned: true }),
+  ).toMatchObject({ ok: true });
 });

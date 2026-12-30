@@ -152,8 +152,8 @@ export function ManageView({
                   () => pin({ id: v.id, pinned: !v.pinned }),
                   v.pinned ? "Unpinned." : "Pinned.",
                   v.pinned
-                    ? "Couldn't unpin the announcement. Try again."
-                    : "Couldn't pin the announcement. Try again.",
+                    ? "Couldn't unpin the announcement."
+                    : "Couldn't pin the announcement.",
                 )
               }
             >
