@@ -27,7 +27,7 @@ import {
 } from "./queue.ts";
 import { callMessages, messagesService } from "./service.ts";
 import { GB, messagesSpace } from "./space.ts";
-import { loadChatState, loadMemberState } from "./state.ts";
+import { loadChatState, loadMemberState, raiseChatVersion } from "./state.ts";
 
 // The jobs that tell the messages service what changed in HQ. Any of them can
 // run late, twice or in the wrong order: each sends the newest state with a
@@ -49,6 +49,23 @@ async function nextVersion(db: Database): Promise<number> {
   return Number(rows[0]!.next);
 }
 
+/**
+ * Moves the numbers past one the service holds, as they are after HQ's
+ * database went back to an earlier day. They may already be past it, because
+ * one sequence counts for every member and the settings; the caller sends
+ * again either way, since its own state was ignored.
+ */
+async function passVersion(db: Database, held: number): Promise<void> {
+  const seq = messagesMemberVersion.seqName!;
+  await db.execute(
+    sql`select setval(${seq}::regclass, ${held}::bigint) as set
+      where ${held}::bigint > coalesce(pg_sequence_last_value(${seq}::regclass), 0)`,
+  );
+}
+
+/** A newer state of HQ's own can put the service ahead, but not again and again. */
+const TRIES = 3;
+
 /** Sends a chat's state as it is now. */
 export async function sendChat(
   db: Database,
@@ -57,13 +74,20 @@ export async function sendChat(
 ) {
   const { chatId, lines } = chatPayload.parse(payload);
   const service = serviceNow();
-  const state = await loadChatState(db, chatId);
-  if (!state) return;
-  await callMessages(service, "chat", {
-    about: chatId,
-    body: { state, lines },
-    timeoutMs,
-  });
+  for (let i = 0; i < TRIES; i += 1) {
+    const state = await loadChatState(db, chatId);
+    if (!state) return;
+    const { version } = await callMessages(service, "chat", {
+      about: chatId,
+      body: { state, lines },
+      timeoutMs,
+    });
+    if (
+      version <= state.version ||
+      !(await raiseChatVersion(db, chatId, version))
+    )
+      return;
+  }
 }
 
 export const chatJob: Handler = ({ payload, db }) => sendChat(db, payload);
@@ -97,11 +121,13 @@ export async function sendMember(
   { timeoutMs }: { timeoutMs?: number } = {},
 ) {
   const service = serviceNow();
-  // Taken before the read, so whoever reads later has the higher number.
-  const version = await nextVersion(db);
-  const body = await loadMemberState(db, memberId, version);
-  if (body) {
-    const { gone = [] } = await callMessages(service, "member", {
+  let body: Awaited<ReturnType<typeof loadMemberState>> = null;
+  for (let i = 0; i < TRIES; i += 1) {
+    // Taken before the read, so whoever reads later has the higher number.
+    const version = await nextVersion(db);
+    body = await loadMemberState(db, memberId, version);
+    if (!body) break;
+    const { gone = [], version: held } = await callMessages(service, "member", {
       about: memberId,
       body,
       timeoutMs,
@@ -118,6 +144,8 @@ export async function sendMember(
           ),
         );
     }
+    if (held <= version) break;
+    await passVersion(db, held);
   }
   return body;
 }
@@ -186,19 +214,23 @@ export async function sendSettings(
   { timeoutMs }: { timeoutMs?: number } = {},
 ) {
   const service = serviceNow();
-  const version = await nextVersion(db);
   const { spaceGb } = await messagesSpace(db);
   const posthog = posthogForService(process.env);
-  await callMessages(service, "settings", {
-    timeoutMs,
-    body: {
-      version,
-      ...(posthog && { posthog }),
-      appUrl: new URL(appUrl("/")).origin,
-      appName: appName(await getChapterSettings(db)),
-      spaceBytes: Math.round(spaceGb * GB),
-    },
-  });
+  for (let i = 0; i < TRIES; i += 1) {
+    const version = await nextVersion(db);
+    const { version: held } = await callMessages(service, "settings", {
+      timeoutMs,
+      body: {
+        version,
+        ...(posthog && { posthog }),
+        appUrl: new URL(appUrl("/")).origin,
+        appName: appName(await getChapterSettings(db)),
+        spaceBytes: Math.round(spaceGb * GB),
+      },
+    });
+    if (held <= version) return;
+    await passVersion(db, held);
+  }
 }
 
 export const settingsJob: Handler = ({ db }) => sendSettings(db);

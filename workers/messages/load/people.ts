@@ -101,11 +101,14 @@ export class Tab {
     });
   }
 
-  static async open({ address, secret }: Service, who: Person): Promise<Tab> {
+  static async open(
+    { address, secret, now }: Service,
+    who: Person,
+  ): Promise<Tab> {
     const token = await signToken(
       { current: secret },
       { ...who, origin: HQ },
-      Date.now(),
+      now(),
     );
     // Node takes headers here, which a browser doesn't.
     const options = {

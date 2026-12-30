@@ -5,6 +5,11 @@
     "types": ["node"],
     "erasableSyntaxOnly": true
   },
-  "include": ["load/run.ts", "playwright.config.ts", "tests/browsers"],
+  "include": [
+    "load/run.ts",
+    "load/week",
+    "playwright.config.ts",
+    "tests/browsers"
+  ],
   "exclude": []
 }
