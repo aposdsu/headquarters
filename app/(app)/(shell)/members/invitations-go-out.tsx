@@ -7,7 +7,7 @@ import type { EmailState } from "@/server/email/state";
 import type { HeldUntil } from "@/server/invitations";
 
 // When the invitations an import or an update makes go out, while they wait
-// for the day HQ opens. It's always midnight in the chapter's time zone, so a
+// for the day the app opens. It's always midnight in the chapter's time zone, so a
 // wrong zone only stands out next to the time on the officer's own device.
 
 type Held = NonNullable<HeldUntil>;
@@ -51,7 +51,9 @@ export function sentOrWaits(
   }
   if (email === "works") return sent;
   return `${name}'s invitation goes out by itself, once ${
-    email === "paused" ? "Gmail takes more email" : "HQ can send email again"
+    email === "paused"
+      ? "Gmail takes more email"
+      : "the app can send email again"
   }.`;
 }
 
@@ -69,24 +71,25 @@ export function invitationsWentOut(
     onDevice &&
       `${onDevice} If the time zone is wrong, change it before then, and the invitations move with it.`,
     email === "stopped" &&
-      "HQ can't send email yet, so an admin has to fix that first.",
+      "The app can't send email yet, so an admin has to fix that first.",
   ]
     .filter(Boolean)
     .join(" ");
 }
 
-const STOPPED = "HQ can't send email right now";
-const PAUSED = "Gmail isn't taking more email from HQ for now";
+const STOPPED = "Email isn't working";
+const PAUSED = "Gmail's sending limit is reached";
+const FIX = "An admin needs to fix it.";
 const USUAL = "Invitations go out over the next few minutes.";
 const SOON: Record<EmailState, Record<"one" | "many", string>> = {
   works: { one: USUAL, many: USUAL },
   paused: {
-    one: `${PAUSED}. HQ sends the invitation by itself, within a day or so. You don't need to resend it.`,
-    many: `${PAUSED}. HQ sends the invitations by itself, within a day or so. You don't need to resend any.`,
+    one: `${PAUSED}. The invitation is sent within a day or so. No action needed.`,
+    many: `${PAUSED}. The invitations are sent within a day or so. No action needed.`,
   },
   stopped: {
-    one: `${STOPPED}. The invitation goes out by itself once an admin fixes it. You don't need to resend it.`,
-    many: `${STOPPED}. The invitations go out by themselves once an admin fixes it. You don't need to resend any.`,
+    one: `${STOPPED}. ${FIX} The invitation is sent once it's fixed.`,
+    many: `${STOPPED}. ${FIX} The invitations are sent once it's fixed.`,
   },
 };
 
