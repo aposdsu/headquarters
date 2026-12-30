@@ -100,6 +100,43 @@ async function roleFor(to: { positionId: string }, permission: string) {
   return name;
 }
 
+test("Confirm the groups one person has opened aren't open for the next person who loads the list", async ({
+  context,
+  page,
+  browser,
+}, testInfo) => {
+  const g = await groupWith("Private", "Keeper");
+  await signIn(context, SEEDED.admin);
+  await page.goto(`/groups?position=${g.ids[0]}`);
+  await expect(details(page, g.names[0]!)).toBeVisible();
+
+  const other = await browser.newContext({ ...testInfo.project.use });
+  try {
+    await signIn(other, SEEDED.exec);
+    // What the server sends, before the browser has a say.
+    const sent = await (await other.request.get("/groups")).text();
+    const row = sent.match(
+      new RegExp(`<button[^>]*data-row="${g.id}"[^>]*>`),
+    )?.[0];
+    expect(row, "the server's list has the group").toBeTruthy();
+    expect(row).toContain('aria-expanded="false"');
+
+    const theirs = await other.newPage();
+    const errors: string[] = [];
+    theirs.on("pageerror", (e) => errors.push(e.message));
+    await theirs.goto("/groups");
+    await expect(groupRow(theirs, g.name)).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    await expect(positionRow(theirs, g.names[0]!)).toHaveCount(0);
+    await shot(theirs, testInfo, "another-persons-groups-stay-closed");
+    expect(errors).toEqual([]);
+  } finally {
+    await other.close();
+  }
+});
+
 test("Confirm a new group and its new positions show in the list, and no form offers to put a group inside another", async ({
   context,
   page,
