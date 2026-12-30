@@ -6,6 +6,7 @@ import type { Pace } from "@/lib/progress-status";
 import type { RequirementTotals } from "@/server/progress";
 import type { Kind } from "@/server/requirements";
 import { TotalsBox } from "../../money/totals";
+import { useTotalsChoice } from "./totals-choice";
 import { downloadProgress } from "../actions";
 import { amountFigure } from "../figures";
 
@@ -92,5 +93,24 @@ export function TotalsBoxLoading({ title }: { title: string }) {
       <div className="h-11 border-b border-border-default bg-canvas-subtle" />
       <SkeletonRows widths={[50, 40, 55, 35, 60]} />
     </section>
+  );
+}
+
+/** Download CSV in the table's own row, while the totals column is hidden. */
+export function HiddenTotalsDownload({
+  requirement: r,
+  termId,
+  canDownload,
+}: {
+  requirement: { id: string };
+  termId: string;
+  canDownload: boolean;
+}) {
+  const { hidden } = useTotalsChoice();
+  if (!hidden || !canDownload) return null;
+  return (
+    <DownloadCsvButton
+      download={() => downloadProgress({ requirementId: r.id, termId })}
+    />
   );
 }

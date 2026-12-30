@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { DownloadCsvButton } from "@/components/download-csv-button";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
@@ -21,9 +22,10 @@ import { cn } from "@/lib/utils";
 import type { ProgressMember } from "@/server/progress-table";
 import type { RequirementTotals } from "@/server/progress";
 import type { Kind } from "@/server/requirements";
-import { TotalsGrid } from "../../money/totals";
 import { TablePanel } from "../../members/manage/table-panel";
+import { downloadProgress } from "../actions";
 import { RequirementTotalsBox } from "./totals-box";
+import { ChosenTotalsGrid, useTotalsChoice } from "./totals-choice";
 import { amountFigure } from "../figures";
 import { neededWords, ProgressLabel } from "../progress-rows";
 
@@ -76,6 +78,7 @@ export function ProgressTable({
     up: true,
   });
   const [filtering, setFiltering] = useState(false);
+  const { hidden: totalsHidden } = useTotalsChoice();
   const fig = (n: number) => amountFigure(r.kind, n);
 
   if (members.length === 0) {
@@ -186,7 +189,7 @@ export function ProgressTable({
   );
 
   return (
-    <TotalsGrid hidden={false} boxes={box}>
+    <ChosenTotalsGrid boxes={box}>
       {(needle || pace || type) && (
         <p className={cn("mb-3 text-fg-muted", TYPE.small)}>
           {shown.length} of {members.length} members
@@ -200,6 +203,20 @@ export function ProgressTable({
           onChange={(e) => setSearch(e.target.value)}
         />
         <div className="flex flex-wrap gap-2 max-md:hidden">{selects}</div>
+        {totalsHidden && canDownload && (
+          <DownloadCsvButton
+            className="md:ml-auto"
+            download={() =>
+              downloadProgress({
+                requirementId: r.id,
+                termId,
+                search,
+                pace,
+                accountTypeId: type || undefined,
+              })
+            }
+          />
+        )}
         <div className="md:hidden">
           <TablePanel
             wide={false}
@@ -428,6 +445,6 @@ export function ProgressTable({
           </div>
         )}
       </section>
-    </TotalsGrid>
+    </ChosenTotalsGrid>
   );
 }

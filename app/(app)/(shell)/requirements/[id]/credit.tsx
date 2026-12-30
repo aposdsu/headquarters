@@ -2,7 +2,7 @@
 
 import { Ellipsis, Plus } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { DurationField } from "@/components/duration-field";
 import { PickOne, type PickableMember } from "@/components/member-picker";
@@ -485,6 +485,7 @@ export function CreditTab({
   blocked,
   canDelete,
   meId,
+  trailing,
 }: {
   requirement: CreditRequirement;
   credits: ShownCredit[];
@@ -492,6 +493,8 @@ export function CreditTab({
   /** Has "Add credit by hand", in the current term. */
   canDelete: boolean;
   meId: string;
+  /** At the end of the search row. */
+  trailing?: ReactNode;
 }) {
   const [search, setSearch] = useState("");
   const [deleting, setDeleting] = useState<ShownCredit | null>(null);
@@ -513,12 +516,15 @@ export function CreditTab({
           </p>
         ) : (
           <>
-            <SearchField
-              label="Search members"
-              className="mb-4 md:w-[320px]"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              <SearchField
+                label="Search members"
+                className="md:w-[320px]"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              {trailing}
+            </div>
             {shown.length === 0 ? (
               <div className="rounded-md border border-border-default px-4 py-6 text-center">
                 <p>No results.</p>
