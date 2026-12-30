@@ -150,30 +150,67 @@ export function Board({
     </>
   );
 
-  const header = (
-    <Popover>
-      <PopoverTrigger
-        className={buttonClass("default", "control", "max-md:hidden")}
-      >
-        {label}
-      </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        aria-label="Filter the leaderboard"
-        // The class list opens on focus, so opening the panel mustn't focus it.
-        onOpenAutoFocus={(e) => e.preventDefault()}
-        className={cn("w-[360px] max-w-[calc(100vw-32px)]", TYPE.body)}
-      >
-        {panel}
-        <button
-          type="button"
-          onClick={clear}
-          className="relative mt-4 text-link before:absolute before:-inset-x-2 before:-inset-y-3 before:content-['']"
+  const filter = (
+    <>
+      {/* Tablet and desktop: the popover under the button. */}
+      <Popover>
+        <PopoverTrigger
+          className={buttonClass("default", "small", "max-md:hidden")}
         >
-          Clear all
-        </button>
-      </PopoverContent>
-    </Popover>
+          {label}
+        </PopoverTrigger>
+        <PopoverContent
+          align="end"
+          aria-label="Filter the leaderboard"
+          // The class list opens on focus, so opening the panel mustn't focus it.
+          onOpenAutoFocus={(e) => e.preventDefault()}
+          className={cn("w-[360px] max-w-[calc(100vw-32px)]", TYPE.body)}
+        >
+          {panel}
+          <button
+            type="button"
+            onClick={clear}
+            className="relative mt-4 text-link before:absolute before:-inset-x-2 before:-inset-y-3 before:content-['']"
+          >
+            Clear all
+          </button>
+        </PopoverContent>
+      </Popover>
+      {/* Phones: a sheet. */}
+      <DialogPrimitive.Root>
+        <DialogPrimitive.Trigger
+          className={buttonClass("default", "small", "md:hidden")}
+        >
+          {label}
+        </DialogPrimitive.Trigger>
+        <DialogContent
+          title="Filter the leaderboard"
+          // Each choice applies at once, so there's nothing to discard.
+          changed={false}
+          footer={
+            <div className="flex items-center gap-2">
+              <Button variant="invisible" className="w-auto!" onClick={clear}>
+                Clear all
+              </Button>
+              <DialogPrimitive.Close
+                className={buttonClass("primary", "control", "flex-1")}
+              >
+                Show {count}{" "}
+                {grouped
+                  ? count === 1
+                    ? "class"
+                    : "classes"
+                  : count === 1
+                    ? "member"
+                    : "members"}
+              </DialogPrimitive.Close>
+            </div>
+          }
+        >
+          {panel}
+        </DialogContent>
+      </DialogPrimitive.Root>
+    </>
   );
 
   return (
@@ -181,7 +218,6 @@ export function Board({
       title="Leaderboards"
       width="list"
       period={period}
-      actions={header}
       tabs={
         <UnderlineTabs
           label="Requirements"
@@ -201,47 +237,6 @@ export function Board({
     >
       {/* What's focused by keyboard stops below the pinned tabs. */}
       <div className="max-lg:**:scroll-mt-12">
-        {/* Phones: the Filter button under the tabs, opening a sheet. */}
-        <div className="mt-4 md:hidden">
-          <DialogPrimitive.Root>
-            <DialogPrimitive.Trigger
-              className={buttonClass("default", "control", "w-full")}
-            >
-              {label}
-            </DialogPrimitive.Trigger>
-            <DialogContent
-              title="Filter the leaderboard"
-              // Each choice applies at once, so there's nothing to discard.
-              changed={false}
-              footer={
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="invisible"
-                    className="w-auto!"
-                    onClick={clear}
-                  >
-                    Clear all
-                  </Button>
-                  <DialogPrimitive.Close
-                    className={buttonClass("primary", "control", "flex-1")}
-                  >
-                    Show {count}{" "}
-                    {grouped
-                      ? count === 1
-                        ? "class"
-                        : "classes"
-                      : count === 1
-                        ? "member"
-                        : "members"}
-                  </DialogPrimitive.Close>
-                </div>
-              }
-            >
-              {panel}
-            </DialogContent>
-          </DialogPrimitive.Root>
-        </div>
-
         {filters > 0 && (
           <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-3">
             {pnmClass && (
@@ -270,11 +265,14 @@ export function Board({
         >
           <div className="flex min-h-12 flex-wrap items-center gap-x-2 border-b border-border-default bg-canvas-subtle px-4 py-2">
             <h2 className={TYPE.sectionTitle}>{requirement.name}</h2>
-            {!grouped && mine && (
-              <span className={cn("ml-auto text-fg-muted", TYPE.small)}>
-                You&apos;re {ordinal(mine.rank)} of {shown.length}
-              </span>
-            )}
+            <div className="ml-auto flex items-center gap-2">
+              {!grouped && mine && (
+                <span className={cn("text-fg-muted", TYPE.small)}>
+                  You&apos;re {ordinal(mine.rank)} of {shown.length}
+                </span>
+              )}
+              {filter}
+            </div>
           </div>
           {!anyCredit ? (
             <p className="px-4 py-3 text-fg-muted">
