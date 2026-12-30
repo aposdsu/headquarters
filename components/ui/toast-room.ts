@@ -62,8 +62,10 @@ export function useToastRoom() {
         given.current = { dialog, room };
         document.documentElement.style.setProperty(ROOM, `${room}px`);
       };
-      // Without how far it has still to slide in, which its offset leaves out.
+      // Its offset leaves out how far it has still to slide in, and also the
+      // `translate` that centres a dialog, which one at the bottom doesn't have.
       const isAtBottom =
+        getComputedStyle(dialog).translate === "none" &&
         dialog.offsetTop + dialog.offsetHeight >= window.innerHeight - 1;
       const alongTheBottom =
         (bars ? bars + GAP : AT_REST) + toast.offsetHeight + GAP;

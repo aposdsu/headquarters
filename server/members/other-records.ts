@@ -10,13 +10,15 @@ import { auditLog, invitations, members } from "../db/schema.ts";
 /** Where a member is named by their invitation, or by a mark the app made without anyone. */
 const GOES_WITH_IT = new Map<string, SQL | null>([
   ["invitations.member_id", null],
-  // Their status, and what an import read about them.
+  // Their status, and their profile as an import or an officer filled it in.
   ["member_account_types.member_id", null],
   ["member_account_type_changes.member_id", null],
   ["profile_answers.member_id", null],
   // Everyone an announcement is for has these, whether they've joined or not.
   ["announcement_reached.member_id", null],
   ["notifications.member_id", null],
+  // Left out of an email to a group, for having no address that works.
+  ["group_email_skipped.member_id", null],
   // A dues task ticks itself off for a status that pays none. Any other is theirs.
   [
     "task_completions.member_id",
@@ -52,9 +54,9 @@ export async function hasOtherRecords(
     ...(await linked(tx, memberId)),
     ...(await unlinked(tx, memberId)),
   ];
-  const { rows } = await tx.execute<{ found: boolean }>(
+  const { rows } = (await tx.execute(
     sql`select ${sql.join(checks, sql` or `)} as found`,
-  );
+  )) as { rows: { found: boolean }[] };
   return rows[0]!.found;
 }
 
@@ -77,12 +79,7 @@ async function madeWithInvitation(tx: Database, memberId: string) {
 /** Rows a foreign key ties to the member, or to a row that goes with them. */
 async function linked(tx: Database, memberId: string): Promise<SQL[]> {
   // Names come quoted from the database's own list of tables.
-  const { rows } = await tx.execute<{
-    child: string;
-    parent: string;
-    first: string;
-    matches: string;
-  }>(sql`
+  const { rows } = (await tx.execute(sql`
     select con.conrelid::regclass::text as child,
       con.confrelid::regclass::text as parent,
       min(ca.attname) as first,
@@ -96,7 +93,14 @@ async function linked(tx: Database, memberId: string): Promise<SQL[]> {
         ["members", ...TABLES].map((t) => sql`${t}::regclass`),
         sql`, `,
       )})
-    group by con.oid, con.conrelid, con.confrelid`);
+    group by con.oid, con.conrelid, con.confrelid`)) as {
+    rows: {
+      child: string;
+      parent: string;
+      first: string;
+      matches: string;
+    }[];
+  };
   return rows.flatMap(({ child, parent, first, matches }) => {
     const goes =
       parent === "members" ? GOES_WITH_IT.get(`${child}.${first}`) : undefined;
@@ -108,12 +112,7 @@ async function linked(tx: Database, memberId: string): Promise<SQL[]> {
 
 /** Rows that name the member with no foreign key: an id, or inside a list. */
 async function unlinked(tx: Database, memberId: string): Promise<SQL[]> {
-  const { rows } = await tx.execute<{
-    place: string;
-    child: string;
-    column: string;
-    type: string;
-  }>(sql`
+  const { rows } = (await tx.execute(sql`
     select c.relname || '.' || a.attname as place,
       c.oid::regclass::text as child,
       quote_ident(a.attname) as column,
@@ -131,7 +130,14 @@ async function unlinked(tx: Database, memberId: string): Promise<SQL[]> {
         select 1 from pg_constraint k
         where k.conrelid = c.oid and a.attnum = any (k.conkey)
           and (k.contype = 'f' or (k.contype = 'p' and cardinality(k.conkey) = 1))
-      )`);
+      )`)) as {
+    rows: {
+      place: string;
+      child: string;
+      column: string;
+      type: string;
+    }[];
+  };
   return rows.flatMap(({ place, child, column, type }) => {
     if (NOT_A_RECORD.includes(place) || TABLES.includes(place.split(".")[0]!))
       return [];

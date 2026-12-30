@@ -24,7 +24,11 @@ import { addressesToStopSharing } from "../members/addresses.ts";
 import { lockMembers } from "../members/lock.ts";
 import { hasOtherRecords } from "../members/other-records.ts";
 import { countOfficerWork, countResend } from "../officer-limits.ts";
-import { firstEmailRefused } from "../members/sign-in-guard.ts";
+import {
+  firstEmailRefused,
+  givesPermissions,
+} from "../members/sign-in-guard.ts";
+import { can, loadAccess } from "../permissions/check.ts";
 import {
   accessNow,
   defineAction,
@@ -286,7 +290,7 @@ export const cancelInvitation = defineAction({
   feature: "invitations",
   lastAdminCheck: true,
   permissionGiversCheck: true,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
     await holdInvited(tx, input.invitationId);
     const [row] = await tx
       .select({
@@ -304,6 +308,18 @@ export const cancelInvitation = defineAction({
     const name = memberName(row);
     if (row.acceptedAt) {
       throw new InvalidInput("", `${name} already accepted this invitation.`);
+    }
+    // Whom a system admin invited as an admin isn't one until they accept, so
+    // the check on who can change permissions doesn't see them.
+    if (
+      (await givesPermissions(tx, row.id)) &&
+      !can(await loadAccess(tx, actor.memberId), "change-permissions")
+    ) {
+      const first = shownFirstName(row);
+      throw new InvalidInput(
+        "",
+        `Only someone who can change permissions can cancel ${first}'s invitation, because ${first} will be able to change them. Ask an admin to do it.`,
+      );
     }
     if (row.accountId || (await hasOtherRecords(tx, row.id))) {
       throw new InvalidInput(
