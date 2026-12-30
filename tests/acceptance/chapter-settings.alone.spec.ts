@@ -804,16 +804,16 @@ test("Confirm the line under the behind email's days says when the current term'
       }
 
       // Typing another number of days changes the line before anything is saved.
+      await $client.query("update terms set ends_on = $2 where id = $1", [
+        kept.id,
+        addDays(today, 20),
+      ]);
+      await setSetting("behindEmailDays", "7");
       await page.goto(GENERAL);
-      const typed = 3;
-      await behindField(page).fill(String(typed));
+      await behindField(page).fill("14");
       await expect(
         page.getByText(
-          behindEmailLine(
-            { name: kept.name, endsOn: addDays(today, 3) },
-            typed,
-            today,
-          ),
+          `${kept.name} ends in 20 days, so this term's email goes out on ${day(6)}.`,
           { exact: true },
         ),
       ).toBeVisible();
