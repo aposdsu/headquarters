@@ -88,7 +88,7 @@ Some services need the same value in two places. The table below says where, and
 | [`VERCEL_BYPASS_SECRET`](#the-dev-site) | Lets GitHub's check open the dev site | GitHub `dev`, made in Vercel | Yes | No, but new versions stop going live |
 | [`DEPLOY_HOOK_URL`](#the-dev-site) | Has Vercel build the live site from `main`, when a push alone didn't | GitHub `dev`, made in Vercel | Yes | No, but new versions stop going live |
 | [`STAGING_HOOK_URL`](#the-dev-site) | Has Vercel build the dev site, when a push alone didn't, until the switch | Not made yet. GitHub `dev`, made in Vercel | Yes | No, but the dev site may lag |
-| [`DEV_SITE`](#the-dev-site) | `on` puts each version on the live site after the dev site's check, once changes land on `staging` | Not made yet. GitHub repository variable | No | No |
+| [`DEV_SITE`](#the-dev-site) | `on` puts each version on the live site after the dev site's check, once changes land on `staging` | GitHub repository variable | No | No |
 | [`VERCEL_TOKEN`](#building-previews) | Lets GitHub build previews on Vercel | GitHub repository secret | Yes | No |
 
 ## How to change one
@@ -440,7 +440,7 @@ GitHub needs two names because both values sit in one environment there. Vercel 
 **To put the service online, go back a version, or see which copy a site uses:** [the runbook](runbooks/messages-service.md). In short, a merge that changes the service deploys it, and this takes the live copy back to the version before:
 
 ```
-gh workflow run messages.yml -f do=go-back
+gh workflow run messages.yml --ref main -f do=go-back
 ```
 
 **The load test:** the workflow `messages-load-test`, started by hand, uses `CLOUDFLARE_DEPLOY_TOKEN` and `R2_ACCOUNT_ID` to put a throwaway copy online and remove it again. It makes a `MESSAGES_SECRET` of its own for each run and never uses the real one.

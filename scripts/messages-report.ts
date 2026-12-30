@@ -23,7 +23,7 @@ export async function report(env: Env): Promise<void> {
   await keepIssue(
     env,
     TITLE,
-    `The workflow \`messages\` failed at ${sha}. [The run](${run}) says why, and which version of each copy is online.\n\nIf it was a passing problem, start a new run: **Actions › messages › Run workflow**, with **deploy**. Otherwise land a fix. The next deploy of the live copy that works closes this.`,
+    `The workflow \`messages\` failed at ${sha}. [The run](${run}) says why, and which version of each copy is online.\n\nIf it was a passing problem, start a new run: **Actions › messages › Run workflow**, with **Use workflow from: main** and **deploy**. Otherwise land a fix. The next deploy of the live copy that works closes this.`,
   );
 }
 

@@ -52,7 +52,7 @@ Then one command, with nothing to install and no key on your computer:
 gh workflow run messages.yml --ref main -f do=go-back
 ```
 
-Or on the web or a phone: [**Actions › messages**](https://github.com/aposdsu/headquarters/actions/workflows/messages.yml) › **Run workflow** › **go-back** › the green **Run workflow**.
+Or on the web or a phone: [**Actions › messages**](https://github.com/aposdsu/headquarters/actions/workflows/messages.yml) › **Run workflow** › **Use workflow from: main** › **go-back** › the green **Run workflow**.
 
 1. Open the run and wait for the green check. The **Summary** says which version it left and which one is running.
 2. **Undo the change before anything else that changes the service is merged.** The next such merge deploys it again, with the fault still in it. If you can't undo it right away, tell everyone not to merge changes to Messages.
@@ -79,7 +79,7 @@ Three things you'll do several times:
 
 - **Save it in GitHub.** Open [**Settings › Environments**](https://github.com/aposdsu/headquarters/settings/environments) › **messages-live**. Under **Environment secrets**, click **Add environment secret**, or the pencil beside one that's there. Paste the value and save.
 - **Save it in Vercel.** Open the project's [**Environment Variables**](https://vercel.com/kingsley-ramos-projects/headquarters/settings/environment-variables). To add one, type the name, paste the value, choose the environment, keep the type **Secret**, and click **Save**. To change one, choose **Edit** from its three-dot menu. Check that it's the entry for the right environment.
-- **Put it to use.** In GitHub, run **Actions › messages** with **deploy** and wait for the green check. Then in Vercel, open **Deployments**, find the newest one marked **Production**, and choose **Redeploy** from its three-dot menu. Wait until it says **Ready**.
+- **Put it to use.** In GitHub, run **Actions › messages** with **Use workflow from: main** and **deploy**, and wait for the green check. Then in Vercel, open **Deployments**, find the newest one marked **Production**, and choose **Redeploy** from its three-dot menu. Wait until it says **Ready**.
 
 ### The live one, with members using messages
 
@@ -104,7 +104,7 @@ The day is there because connections last up to 12 hours and links to photos up 
 
 ### The previews' one, or before members use messages
 
-One step, with a few minutes in which previews can't connect: save a new value as `MESSAGES_SECRET_DEV` in GitHub and as `MESSAGES_SECRET` for **Preview** in Vercel, and in `messages-restore` if it exists. Run **messages** with **deploy**. Previews built from then on use it, and so does the dev site after the next merge.
+One step, with a few minutes in which previews can't connect: save a new value as `MESSAGES_SECRET_DEV` in GitHub and as `MESSAGES_SECRET` for **Preview** in Vercel, and in `messages-restore` if it exists. Run **messages** from `main` with **deploy**. Previews built from then on use it, and so does the dev site after the next merge.
 
 For the live one before launch, the same with `MESSAGES_SECRET` and **Production**, and a redeploy in Vercel.
 

@@ -282,6 +282,11 @@ export async function moveMain(env: Env): Promise<"moved" | "already"> {
   const main = await headOf(env, "main");
   if (!main) throw new Stop("There's no branch called main.");
   const { status, files } = await compare(env, main, sha);
+  // Run again with main already here, the try before may have stopped between
+  // the move and the deploy, and what it moved from is no longer known.
+  // Deploying a version again changes nothing.
+  if (status === "identical" && Number(env.GITHUB_RUN_ATTEMPT) > 1)
+    await deployMessages(env);
   if (status === "identical" || status === "behind") return "already";
   if (status !== "ahead")
     throw new Stop(
