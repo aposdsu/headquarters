@@ -562,7 +562,7 @@ it("says nothing of who the executive board's announcement is for to an officer 
   });
 });
 
-it("pins up to 3, refuses a fourth, and counts only the ones the officer can manage", async () => {
+it("pins up to 3 and refuses a fourth", async () => {
   const who = await officer();
   const ids: string[] = [];
   for (let i = 0; i < 4; i++) {
@@ -589,4 +589,23 @@ it("pins up to 3, refuses a fourth, and counts only the ones the officer can man
   expect(
     await pinAnnouncement(t.db, who, { id: ids[3]!, pinned: true }),
   ).toMatchObject({ ok: true });
+});
+
+it("doesn't count an executive-board announcement the officer can't manage toward their limit of 3", async () => {
+  const board = await officer();
+  const outsider = await officer();
+  const hidden = await posted(board, { audience: { kind: "executive-board" } });
+  expect(
+    await pinAnnouncement(t.db, board, { id: hidden.id, pinned: true }),
+  ).toMatchObject({ ok: true });
+  for (let i = 0; i < 3; i++) {
+    const { id } = await posted(outsider, {});
+    expect(
+      await pinAnnouncement(t.db, outsider, { id, pinned: true }),
+    ).toMatchObject({ ok: true });
+  }
+  const { id } = await posted(outsider, {});
+  expect(
+    await pinAnnouncement(t.db, outsider, { id, pinned: true }),
+  ).toMatchObject({ ok: false, error: "invalid-input" });
 });
