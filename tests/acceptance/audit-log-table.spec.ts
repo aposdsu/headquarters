@@ -175,6 +175,15 @@ test("Confirm the log opens as a table with Time, Person, Action, Record, Field,
       actorId: actor.id,
       record: `Old flyer ${t}`,
     },
+    {
+      at: `${HERE}-03-14T22:00:00Z`,
+      actorId: actor.id,
+      record: `Mid flyer ${t}`,
+      verb: "changed",
+      field: `Title ${t}`,
+      before: `Spring ${t}`,
+      after: `Autumn ${t}`,
+    },
     // 16:41 UTC is 9:41 AM in Pacific time (daylight saving).
     {
       at: `${HERE}-03-15T16:41:00Z`,
@@ -206,7 +215,7 @@ test("Confirm the log opens as a table with Time, Person, Action, Record, Field,
 
   await expect
     .poll(() => recordsShown(page, t))
-    .toEqual([`New flyer ${t}`, `Old flyer ${t}`]);
+    .toEqual([`New flyer ${t}`, `Mid flyer ${t}`, `Old flyer ${t}`]);
   const newest = rowsOf(page, `New flyer ${t}`);
   expect(await cellOf(page, newest, "Time")).toBe("Mar 15, 9:41 AM");
   expect(await cellOf(page, newest, "Person")).toBe(`Quinn Cols${t}`);
@@ -214,6 +223,11 @@ test("Confirm the log opens as a table with Time, Person, Action, Record, Field,
   for (const column of ["Field", "Before", "After"]) {
     expect(await cellOf(page, newest, column)).toBe("");
   }
+  // An entry that kept them shows each one in its own cell.
+  const mid = rowsOf(page, `Mid flyer ${t}`);
+  expect(await cellOf(page, mid, "Field")).toBe(`Title ${t}`);
+  expect(await cellOf(page, mid, "Before")).toBe(`Spring ${t}`);
+  expect(await cellOf(page, mid, "After")).toBe(`Autumn ${t}`);
 
   await openView(page);
   await viewChoice(page, "Role").check();
