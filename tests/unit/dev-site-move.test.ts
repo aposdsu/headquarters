@@ -16,7 +16,10 @@ function alreadyThere(status = "identical") {
       return new Response(null, { status: 204 });
     }
     return Response.json(
-      path.startsWith("git/ref/") ? { object: { sha: SHA } } : { status },
+      path.startsWith("git/ref/")
+        ? { object: { sha: SHA } }
+        : // The commit is on staging; only main's standing varies.
+          { status: path.endsWith("...staging") ? "identical" : status },
     );
   });
   return writes;
