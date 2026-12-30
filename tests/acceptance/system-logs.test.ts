@@ -64,7 +64,10 @@ describe("system logs storage", () => {
     const errors = await load("@root/server/logs/errors.ts");
     const max: number = errors.MAX_ERRORS;
     expect(Number.isInteger(max) && max > 0).toBe(true);
+    const clock = await load("@root/server/clock.ts");
     for (let i = 0; i < max + 25; i++) {
+      // Each error is seen a second after the last, so "newest" never ties.
+      clock.pinClock(new Date(NOW.getTime() + i * 1000));
       await errors.recordError(w.db, {
         message: `Flood ${i}`,
         location: "app/x.tsx:1",
