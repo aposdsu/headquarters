@@ -68,6 +68,8 @@ export function EmailDialog({
       } else if (result.error === "invalid-input") {
         setError(result.fieldErrors.email?.[0] ?? "Check the email address.");
         setOwner(result.owner);
+      } else if (result.error === "not-found") {
+        toast.error("This invitation was removed.");
       } else {
         throw new Error(result.error);
       }

@@ -105,7 +105,7 @@ export function NewMessage() {
       title={group ? "New group" : "New message"}
       changed={chosen.length > 0 || name.trim() !== ""}
       bodyClassName="flex flex-col"
-      className="md:max-h-[82dvh]"
+      className="md:max-h-[min(82dvh,calc(100dvh-var(--toast-room,0px)-8px))]"
       footer={
         group ? (
           <Button
