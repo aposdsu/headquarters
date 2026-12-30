@@ -97,7 +97,6 @@ const settingsLink = (scope: Page | Locator) =>
   scope.getByRole("link", { name: "Add it in Settings" });
 
 const NEEDS_DOMAIN = "Requires the chapter's Google Workspace domain.";
-const NEEDS_ADMIN = "An admin adds it in Settings.";
 const NO_ACCOUNT = "Not set";
 
 const openAccount = (page: Page, button: "Set" | "Change") =>
@@ -257,7 +256,7 @@ test("Confirm with no domain set, an admin's position page says to set it first,
   });
 });
 
-test("Confirm with no domain set, someone who manages positions but can't change chapter settings is told an admin adds the domain, with no link", async ({
+test("Confirm with no domain set, someone who manages positions but isn't an admin sees the position account as not set, with no way to set or change it", async ({
   context,
   page,
 }, testInfo) => {
@@ -284,12 +283,11 @@ test("Confirm with no domain set, someone who manages positions but can't change
       await signIn(context, manager.email);
       await page.goto(position.path);
       await expect(accountBox(page)).toContainText(NO_ACCOUNT);
-      await openAccount(page, "Set");
-      const form = page.getByRole("dialog");
-      await expect(form).toContainText(NEEDS_ADMIN);
-      await expect(form.getByRole("link")).toHaveCount(0);
-      await expect(form.getByRole("textbox")).toHaveCount(0);
-      await shot(page, testInfo, "position-account-needs-domain-no-link");
+      for (const name of ["Set", "Change"])
+        await expect(
+          accountBox(page).getByRole("button", { name, exact: true }),
+        ).toHaveCount(0);
+      await shot(page, testInfo, "position-account-not-admin");
     } finally {
       await position.remove();
     }
