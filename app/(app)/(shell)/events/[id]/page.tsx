@@ -318,7 +318,7 @@ export default async function EventPage({
           closing === "closed"
             ? `Closed ${time(event.closedAt, "EEE, MMM d")}${closedBy ? ` by ${closedBy.name}` : ""}`
             : signedUp && !closer
-              ? "Your hours and credit count once the close is approved."
+              ? "Hours and credit count once the close is approved."
               : null,
       }
     : !mayJoin && !signedUp
@@ -601,8 +601,7 @@ export default async function EventPage({
                 A spot opened for you.
               </strong>
               <span className="block">
-                Accept it by {waiting.heldUntil}, or it goes to the next person
-                on the waiting list.
+                Accept by {waiting.heldUntil}, or it goes to the next person.
               </span>
             </Flash>
           )}
@@ -824,7 +823,7 @@ async function waitingList(
       standing: heldUntil
         ? {
             kind: "held",
-            acceptBy: `Accept it by ${heldUntil}, or it goes to the next person on the waiting list.`,
+            acceptBy: `Accept by ${heldUntil}, or it goes to the next person.`,
           }
         : waiting?.kind === "waiting"
           ? {
@@ -834,10 +833,10 @@ async function waitingList(
               how: room
                 ? ROOM_NOW
                 : closesSoon(event, at)
-                  ? "Sign-ups lock soon, so the next spot is yours at once."
+                  ? "You get the next spot automatically."
                   : list[waiting.place - 1]?.askFirst && settings.askFirst
-                    ? "The app asks you first when a spot opens."
-                    : "You get the next spot at once.",
+                    ? "You're asked first when a spot opens."
+                    : "You get the next spot automatically.",
             }
           : { kind: "none", nextPlace: list.length + 1 },
       askFirstHint: askFirstHint(settings),
@@ -1128,7 +1127,7 @@ function SignUpList({
         {answers}
         {event.signUps.length === 0 && guests.length === 0 && (
           <li className="flex min-h-11 items-center gap-2 px-4 py-3 text-fg-muted">
-            No one has signed up yet.
+            No sign-ups.
             {links && <ShareEvent links={links} variant="link" />}
           </li>
         )}

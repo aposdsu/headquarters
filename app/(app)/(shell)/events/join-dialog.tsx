@@ -79,7 +79,7 @@ export function JoinDialog({
               options={[
                 {
                   value: "move",
-                  label: "Move me in at once",
+                  label: "Sign me up automatically",
                   hint: "You get the spot and a notification.",
                 },
                 { value: "ask", label: "Ask me first", hint: askFirstHint },
@@ -87,8 +87,8 @@ export function JoinDialog({
             />
           ) : (
             <p>
-              When a spot opens, you get it at once and the app tells you. If
-              you can&apos;t go anymore, leave the waiting list.
+              When a spot opens, it&apos;s yours and you&apos;re notified. If
+              you can&apos;t go, leave the waiting list.
             </p>
           )}
         </div>

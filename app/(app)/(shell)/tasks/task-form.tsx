@@ -48,7 +48,7 @@ type Errors = Partial<
 
 const HOW = {
   tick: "Each member marks it done.",
-  form: "Members fill in a form you build next, and someone approves it.",
+  form: "Members fill in a form, and an approver checks it.",
 };
 
 const PICKER = "Search account types, groups, positions and members";
@@ -332,7 +332,7 @@ function OpenTaskForm({
           </Field>
           <Field
             id="audience"
-            label="Who it's for"
+            label="Audience"
             hint="People who join a group or position later get the task too."
             error={errors.audience}
             below={
@@ -350,13 +350,13 @@ function OpenTaskForm({
                 chosen={values.chosen}
                 onChange={(ids) => set("chosen", ids)}
                 label={PICKER}
-                title="Who it's for"
+                title="Audience"
                 placeholder={PICKER}
                 chosenDetail
               />
             )}
           </Field>
-          <Field id="how" label="How it's done" below={HOW[values.how]}>
+          <Field id="how" label="Completion method" below={HOW[values.how]}>
             {(props) => (
               <select
                 {...props}
@@ -374,7 +374,7 @@ function OpenTaskForm({
           {values.how === "form" && (
             <Field
               id="approver"
-              label="Who approves"
+              label="Approver"
               hint="They're notified of each submission."
               error={errors.approver}
             >
@@ -384,8 +384,8 @@ function OpenTaskForm({
                   items={approvers}
                   value={values.approverId}
                   onChange={(id) => set("approverId", id)}
-                  label="Who approves"
-                  title="Who approves"
+                  label="Approver"
+                  title="Approver"
                   error={errors.approver}
                   describedBy={props["aria-describedby"]}
                 />
@@ -420,7 +420,7 @@ function OpenTaskForm({
       >
         {change && (
           <DialogContent
-            title="Save who it's for?"
+            title="Save the audience?"
             description={
               <>
                 {[
@@ -486,8 +486,8 @@ function OpenTaskForm({
             title="Make this task a form?"
             description={
               change.ticks === 1
-                ? "1 member has ticked it off. Their tick is removed, and they fill in the form instead. Changing it back later doesn't bring the tick back."
-                : `${change.ticks} members have ticked it off. Their ticks are removed, and they fill in the form instead. Changing it back later doesn't bring the ticks back.`
+                ? "1 member has completed it. Their completion is removed for good, and they fill in the form instead."
+                : `${change.ticks} members have completed it. Their completions are removed for good, and they fill in the form instead.`
             }
             footer={
               <>
@@ -568,8 +568,8 @@ function DeleteTask({
           }
         >
           <p className={TYPE.body}>
-            It leaves the task lists of {plural(covers, "member")}, and the
-            record of who did it goes too.
+            It&apos;s removed for {plural(covers, "member")}, with the record of
+            who completed it.
           </p>
         </DialogContent>
       </Dialog>

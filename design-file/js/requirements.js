@@ -654,17 +654,17 @@
     var dl = function (full) { return U.btn('Download CSV', { icon: 'download', size: 'lg', act: 'toast:Downloaded ' + file + '.', full: full }); };
     var edit = function (full) { return U.btn('Edit task', { icon: 'pencil', size: 'lg', go: 'task-edit', full: full }); };
     var tm = td('taskMembers', null), tc = tm ? tm.counts : null, f = function (n) { return Number(n).toLocaleString('en-US'); }; // a test data set's own (js/testdata.js)
-    var top = head(ctx, 'Sign the risk waiver', tm ? 'Was due Fri, Mar 12 · For Actives, PNMs · ' + f(tc.all) + ' members' : 'Was due Fri, Mar 12 · For Actives, PNMs · 84 members', !isP(ctx) ? '<div class="btn-row">' + dl() + edit() + '</div>' : '') + (!isP(ctx) ? '' : '<div class="rq-acts">' + dl() + edit() + '</div>') +
+    var top = head(ctx, 'Sign the risk waiver', 'Was due Fri, Mar 12 · For Actives, PNMs', !isP(ctx) ? '<div class="btn-row">' + dl() + edit() + '</div>' : '') + (!isP(ctx) ? '' : '<div class="rq-acts">' + dl() + edit() + '</div>') +
       '<div class="bleed">' + U.tabs((tc ? [['all', 'All', f(tc.all)], ['overdue', 'Overdue', f(tc.overdue)], ['waiting', 'Waiting for approval', f(tc.waiting)], ['done', 'Done', f(tc.done)]] : [['all', 'All', 84], ['overdue', 'Overdue', 3], ['waiting', 'Waiting for approval', st.none ? 0 : 2], ['done', 'Done', st.none ? 81 : 79]]).map(function (t) { return { t: t[1], n: t[2], cur: tab === t[0], act: 'rs:task-members:tab:' + t[0] }; })) + '</div>' +
       '<div class="searchrow">' + U.input({ icon: 'search', ph: 'Search members' }) + '</div>';
     var rows = st.none ? [] : (tm ? tm.rows : TM).filter(function (r) { return tab === 'all' || r[1] === tab || (tab === 'overdue' && r[1] === 'sentback'); });
     var head2 = '<th class="sticky-col">Member</th><th>Status</th><th>Done on</th><th>Member status</th>';
-    if (st.loading) return { nav: 'requirements', back: 'Manage requirements', width: d ? 'wide' : '', body: top + U.box({ body: tableBox({ head: head2, rows: '' }) + U.skelRows(5) }) };
+    if (st.loading) return { nav: 'requirements', back: 'Manage requirements', body: top + U.box({ body: tableBox({ head: head2, rows: '' }) + U.skelRows(5) }) };
     var empties = { overdue: 'None overdue.', done: 'None completed.', waiting: 'None waiting for approval.' };
     var box;
     if (!rows.length) box = U.box({ body: U.emptyRow(empties[tab] || 'None overdue.') });
     else box = U.box({ body: tableBox({ head: head2, rows: rows.map(function (r) { var m = D.member(r[0]), l = TM_LBL[r[1]]; return '<tr class="link" data-go="submission"><td class="sticky-col nw">' + who(m) + '</td><td>' + U.lbl(l[0], l[1]) + '</td><td class="nw tnum">' + (r[2] || dash()) + '</td><td class="nw">' + m.type + '</td></tr>'; }).join(''), fade: isP(ctx) }) });
-    return { nav: 'requirements', back: 'Manage requirements', width: d ? 'wide' : '', body: top + box, toast: st.toast }; // every member on one page (How a list loads more, rule A)
+    return { nav: 'requirements', back: 'Manage requirements', body: top + box, toast: st.toast }; // every member on one page (How a list loads more, rule A)
   };
   // The dues task's Completion (DESIGN.md › The dues task): reached from its row on Manage requirements › Tasks or its task
   // page. It follows the term's dues, so there's no Edit task; nothing is approved, so no Waiting for approval; rows open nothing.
@@ -674,13 +674,13 @@
     var tab = st.tab || 'all', d = isD(ctx);
     var file = 'pay-spring-2027-dues-' + { all: 'all', notdue: 'not-yet-due', done: 'done' }[tab] + '-2027-03-15.csv';
     var dl = function () { return U.btn('Download CSV', { icon: 'download', size: 'lg', act: 'toast:Downloaded ' + file + '.' }); };
-    var top = head(ctx, 'Pay Spring 2027 dues', 'Due Fri, Mar 19 · For Actives, PNMs · 84 members', !isP(ctx) ? '<div class="btn-row">' + dl() + '</div>' : '') + (isP(ctx) ? '<div class="rq-acts">' + dl() + '</div>' : '') +
+    var top = head(ctx, 'Pay Spring 2027 dues', 'Due Fri, Mar 19 · For Actives, PNMs', !isP(ctx) ? '<div class="btn-row">' + dl() + '</div>' : '') + (isP(ctx) ? '<div class="rq-acts">' + dl() + '</div>' : '') +
       '<div class="bleed">' + U.tabs([['all', 'All', 84], ['notdue', 'Not yet due', 7], ['done', 'Done', 77]].map(function (t) { return { t: t[1], n: t[2], cur: tab === t[0], act: 'rs:task-members-dues:tab:' + t[0] }; })) + '</div>' +
       '<div class="searchrow">' + U.input({ icon: 'search', ph: 'Search members' }) + '</div>';
     var rows = TMD.filter(function (r) { return tab === 'all' || r[1] === tab; });
     var head2 = '<th class="sticky-col">Member</th><th>Status</th><th>Done on</th><th>Member status</th>';
     var box = U.box({ body: tableBox({ head: head2, rows: rows.map(function (r) { var m = D.member(r[0]), l = TM_LBL[r[1]]; return '<tr><td class="sticky-col nw">' + who(m) + '</td><td>' + U.lbl(l[0], l[1]) + '</td><td class="nw tnum">' + (r[2] || dash()) + '</td><td class="nw">' + m.type + '</td></tr>'; }).join(''), fade: isP(ctx) }) });
-    return { nav: 'requirements', back: 'Manage requirements', width: d ? 'wide' : '', body: top + box, toast: st.toast };
+    return { nav: 'requirements', back: 'Manage requirements', body: top + box, toast: st.toast };
   };
 
   /* ================= Leaderboards ================= */
@@ -721,7 +721,7 @@
   // Group by PNM class (Kingsley, 2026-12-08: an option in the Filter panel, in place of the Who select's "Compare PNM classes"):
   // one row per PNM class, its members' combined credit and their average, ranked by the average so big and small classes compare
   // fairly. A row shows that class's own list. Tablet and desktop: a table with Rank, PNM class, Members, Average, Total.
-  function lbCompare(ctx, req, hours, st) {
+  function lbCompare(ctx, req, hours, st, box) {
     var by = {}, board = lbBoard(req), classes = lbClasses();
     board.forEach(function (r) { var c = by[r.m.cls] = by[r.m.cls] || { n: 0, sum: 0 }; c.n++; c.sum += r.v; });
     var list = classes.map(function (c, i) { var x = by[c]; return { cls: c, n: x.n, sum: x.sum, v: x.sum / x.n, idx: i + 1 }; });
@@ -735,11 +735,11 @@
     var sorted = ranked.slice().sort(function (a, b) { return so.s * (val(a) - val(b)) || a.rank - b.rank; });
     if (!isP(ctx)) {
       var tr = sorted.map(function (c) { return '<tr class="link" data-act="' + pick(c) + '"><td class="r rq-rank">' + c.rank + '</td><td><a href="#" class="strong" data-act="' + pick(c) + '">' + esc(c.cls) + ' PNM class</a></td><td class="r tnum">' + c.n + '</td><td class="r tnum">' + avg(c.v) + '</td><td class="r tnum strong">' + tot(c.sum) + '</td></tr>'; }).join('');
-      return U.box({ title: req, body: tableBox({ head: '<th class="r" style="width:64px">Rank</th>' + lbTh('PNM class', 'cls', st, DEF, 'desc') + lbTh('Members', 'n', st, DEF, 'desc', true) + lbTh('Average', 'avg', st, DEF, 'desc', true) + lbTh('Total', 'total', st, DEF, 'desc', true), rows: tr }) });
+      return box(list.length + (list.length === 1 ? ' PNM class' : ' PNM classes'), tableBox({ head: '<th class="r" style="width:64px">Rank</th>' + lbTh('PNM class', 'cls', st, DEF, 'desc') + lbTh('Members', 'n', st, DEF, 'desc', true) + lbTh('Average', 'avg', st, DEF, 'desc', true) + lbTh('Total', 'total', st, DEF, 'desc', true), rows: tr }));
     }
-    return U.box({ title: req, body: ranked.map(function (c) {
+    return box(list.length + (list.length === 1 ? ' PNM class' : ' PNM classes'), ranked.map(function (c) {
       return '<a href="#" class="row row-link rq-lb" data-act="' + pick(c) + '"><span class="rq-rank tnum">' + c.rank + '</span><div class="row-main"><div class="row-title">' + esc(c.cls) + ' PNM class</div><div class="row-meta">' + c.n + (c.n === 1 ? ' member' : ' members') + ' · ' + tot(c.sum) + ' in total</div></div><span class="tnum strong">' + avg(c.v) + '</span>' + I('chevron-right', 16, 'chev') + '</a>';
-    }).join('') });
+    }).join(''));
   }
   // The Filter panel (Components › Filter panel): "PNM class", a combobox with search (the list grows every term; Kingsley,
   // 2026-12-08: which control to use), and "Group by PNM class", a checkbox. Tablet and desktop: a 360px popover under the Filter
@@ -815,25 +815,29 @@
     var chips = nOn ? '<div class="chips">' + (task ? chip('Task', task[0], 'rsm:leaderboards:task=|sort=|dir=|page=1|more=') : '') + (who ? chip('PNM class', who, 'rsm:leaderboards:cls=|who=|page=1|more=') : '') + (compare ? chip('Grouped by', 'PNM class', 'rsm:leaderboards:group=|who=|sort=|dir=|page=1') : '') +
       '<a href="#" data-act="rsm:leaderboards:task=|cls=|who=|group=|sort=|dir=|page=1|more=">Clear filters</a></div>' : '';
     var top = '<div class="ph c">' + SCR.termTitle(ctx, 'Leaderboards', { next: false }) + '</div>' + // the term in the title, ‹ Spring 2027 › (Kingsley, 2026-12-07)
-      '<div class="bleed rq-lbtabs">' + U.tabs(td('lb.reqs', LB_REQS).map(function (r) { return { t: r, cur: !task && r === req, act: 'rsm:leaderboards:req=' + r + '|task=|sort=|dir=|page=1|more=' }; })) + '</div>' +
-      // No Who select (Kingsley, 2026-12-08): the Filter button, on desktop in the header row, then the filter chips.
-      '<div class="searchrow rq-lbbar"><span class="menu-anchor r">' + fBtn + fPop + '</span></div>' + chips;
+      '<div class="bleed rq-lbtabs">' + U.tabs(td('lb.reqs', LB_REQS).map(function (r) { return { t: r, cur: !task && r === req, act: 'rsm:leaderboards:req=' + r + '|task=|sort=|dir=|page=1|more=' }; })) + '</div>';
     var mine = rows.filter(function (r) { return r.m.id === D.me; })[0];
-    var aside = mine && !st.empty ? 'You’re ' + ord(mine.rank) + ' of ' + total : '';
+    // No Who select (Kingsley, 2026-12-08). The board's header says where the member stands and has the Filter at its right end
+    // (never a row with only a Filter in it, Kingsley 2026-12-09); the tab already names the board, so only screen readers hear it.
+    var place = mine && !st.empty ? 'You’re ' + ord(mine.rank) + ' of ' + total : total + (total === 1 ? ' member' : ' members');
+    var board = function (head, body) {
+      return '<section class="box ' + (fOpen ? 'ev-ovf' : '') + '" aria-label="' + esc(task ? task[0] : req) + '"><div class="box-h flt-h">' + (head ? '<h2 class="t-section">' + head + '</h2>' : '<span class="skel" style="display:block;width:120px"></span>') +
+        '<div class="aside"><span class="menu-anchor r">' + fBtn + fPop + '</span></div></div>' + (chips ? '<div class="box-chips">' + chips + '</div>' : '') + body + '</section>';
+    };
     var perRaw = String(st.per || 50), per = perRaw.charAt(0) === ':' ? LB_PER[+perRaw.slice(1)] : +perRaw;
     var page = +(st.page || 1), from = (page - 1) * per, shown = rows; // a board is as long as the actives: everyone on one page at every width (How a list loads more, rule A)
     var fig = function (r, cls) { return task ? '<span class="' + cls + ' tnum ' + (r.v != null ? 'strong' : 'muted') + '">' + (r.v != null ? lbDay(r.v) : 'Not yet') + '</span>' : '<span class="' + cls + ' tnum ' + (r.v ? 'strong' : 'muted') + '">' + lbFig(r.v, hours) + '</span>'; };
-    var boxT = task ? task[0] : req, figTh = task ? lbTh('Done on', 'credit', st, DEF, 'asc', true) : lbTh('Credit', 'credit', st, DEF, 'desc', true);
+    var figTh = task ? lbTh('Done on', 'credit', st, DEF, 'asc', true) : lbTh('Credit', 'credit', st, DEF, 'desc', true);
     var body;
-    if (st.loading) body = U.box({ title: req, body: U.skelRows(5) });
-    else if (st.empty) body = U.box({ title: req, body: U.emptyRow('No ' + req + ' credit yet this term.') });
-    else if (compare) body = lbCompare(ctx, req, hours, st);
+    if (st.loading) body = board('', U.skelRows(5));
+    else if (st.empty) body = board(place, U.emptyRow('No ' + req + ' credit yet this term.'));
+    else if (compare) body = lbCompare(ctx, req, hours, st, board);
     else if (!isP(ctx)) {
       // Tablet and desktop: the table, every member (rule A).
       var tr = shown.map(function (r) { var me = r.m.id === D.me; return '<tr' + (me ? ' class="rq-me"' : '') + '><td class="r rq-rank">' + r.rank + '</td><td><span class="who">' + U.av(r.m, 24) + '<span class="strong">' + esc(U.name(r.m)) + '</span>' + (me ? U.lbl('accent', 'You') : '') + '</span></td><td class="nw">' + esc(r.m.cls) + '</td><td class="r">' + fig(r, '') + '</td></tr>'; }).join('');
-      body = U.box({ title: boxT, aside: aside, body: tableBox({ head: '<th class="r" style="width:64px">Rank</th>' + lbTh('Member', 'name', st, DEF, 'asc') + lbTh('PNM class', 'cls', st, DEF, 'desc') + figTh, rows: tr }) });
+      body = board(place, tableBox({ head: '<th class="r" style="width:64px">Rank</th>' + lbTh('Member', 'name', st, DEF, 'asc') + lbTh('PNM class', 'cls', st, DEF, 'desc') + figTh, rows: tr }));
     } else {
-      body = U.box({ title: boxT, aside: aside, body: shown.map(function (r) { var me = r.m.id === D.me; return '<div class="row rq-lb"><span class="rq-rank tnum">' + r.rank + '</span>' + U.av(r.m, 32) + '<div class="row-main"><div class="row-title">' + esc(U.name(r.m)) + (me ? ' ' + U.lbl('accent', 'You') : '') + '</div><div class="row-meta">' + esc(r.m.cls) + '</div></div>' + fig(r, '') + '</div>'; }).join('') });
+      body = board(place, shown.map(function (r) { var me = r.m.id === D.me; return '<div class="row rq-lb"><span class="rq-rank tnum">' + r.rank + '</span>' + U.av(r.m, 32) + '<div class="row-main"><div class="row-title">' + esc(U.name(r.m)) + (me ? ' ' + U.lbl('accent', 'You') : '') + '</div><div class="row-meta">' + esc(r.m.cls) + '</div></div>' + fig(r, '') + '</div>'; }).join(''));
     }
     // Phones: the Filter panel is a sheet, its footer "Clear all" beside a green "Show 18 members" with the live count.
     var nShow = compare ? classes.length : total;

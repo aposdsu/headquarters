@@ -445,7 +445,7 @@ test("Confirm toasts and every page's last row clear the bar, and turning the ba
   const settings = page
     .getByRole("main")
     .getByRole("region", { name: "Messages", exact: true });
-  await click(settings.getByRole("switch", { name: /Show when I.m online/ }));
+  await click(settings.getByRole("switch", { name: "Online status" }));
   const toast = page.locator("[data-sonner-toast]").first();
   await expect(toast).toBeVisible();
   await settle(page, toast);

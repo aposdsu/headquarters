@@ -64,14 +64,14 @@ import {
 // - the event popover says "Clashes with <Google event title>." instead of
 //   "Clashes with your calendar.";
 // - in Fits your free time (List, and desktop's box) the why line reads
-//   "You're behind on <requirement>, so <requirement> events come first." in
+//   "<requirement> events first, because you're behind." in
 //   the place of the first row, above every event row; Your sign-ups, All
 //   events and a member who isn't connected never have it;
 // - the rows of List's Fits view and of the box are list items, in the order
 //   the suggestions come in (not grouped by day), the box's inside the region
 //   named "Fits your free time, <count>";
-// - not connected, Fits your free time (List, and the box) says "Connect
-//   Google Calendar to see events that fit your free time." with a link or
+// - not connected, Fits your free time (List, and the box) says "See events
+//   that fit your free time." with a link or
 //   button "Connect Google Calendar" that opens Google Calendar settings.
 //
 // Not covered here: tablet widths (the Playwright projects are phone and
@@ -81,8 +81,7 @@ needsDatabase();
 
 const onPhone = () => test.info().project.name.startsWith("phone");
 
-const WHY = (name: string) =>
-  `You're behind on ${name}, so ${name} events come first.`;
+const WHY = (name: string) => `${name} events first, because you're behind.`;
 
 /** A time on a March 2030 day, in the chapter's time zone, as Google gives it. */
 const at = (day: number, hour: number, minute = 0) =>
@@ -367,14 +366,18 @@ test("Confirm List's Fits your free time puts the events for what the member is 
   try {
     await open(s.page, "list");
     await expect(main(s.page).getByText(`Anything ${s.t}`)).toBeVisible();
-    await expect(main(s.page).getByText(/^You're behind on/)).toHaveCount(0);
+    await expect(
+      main(s.page).getByText(/events first, because you're behind/),
+    ).toHaveCount(0);
 
     await chooseShow(s.page, "Fits your free time");
     await expect(s.page).toHaveURL(/show=fits/);
     await expect(showChip(s.page, "Fits your free time")).toBeVisible();
     const why = main(s.page).getByText(WHY(s.most.name));
     await expect(why).toBeVisible();
-    await expect(main(s.page).getByText(/^You're behind on/)).toHaveCount(1);
+    await expect(
+      main(s.page).getByText(/events first, because you're behind/),
+    ).toHaveCount(1);
     const rows = main(s.page).getByRole("listitem");
     expect(await order(rows, s.t, s.expected)).toEqual(s.expected);
     // The line is the first row under the header: nothing is above it.
@@ -400,7 +403,9 @@ test("Confirm the Fits your free time box on a large screen lists the suggestion
     await expect(heading).toBeVisible();
     const why = column.getByText(WHY(s.most.name));
     await expect(why).toBeVisible();
-    await expect(column.getByText(/^You're behind on/)).toHaveCount(1);
+    await expect(
+      column.getByText(/events first, because you're behind/),
+    ).toHaveCount(1);
     const list = column.getByRole("region", { name: /^Fits your free time/ });
     expect(await order(list.getByRole("listitem"), s.t, s.expected)).toEqual(
       s.expected,
@@ -436,13 +441,17 @@ test("Confirm the why line is left out when no suggestion gives credit for what 
     await open(me.page, "list");
     await chooseShow(me.page, "Fits your free time");
     await expect(main(me.page).getByText(`Anything ${t}`)).toBeVisible();
-    await expect(main(me.page).getByText(/^You're behind on/)).toHaveCount(0);
+    await expect(
+      main(me.page).getByText(/events first, because you're behind/),
+    ).toHaveCount(0);
     if (!onPhone()) {
       const column = me.page.getByRole("complementary");
       await expect(
         column.getByRole("heading", { name: /^Fits your free time/ }),
       ).toBeVisible();
-      await expect(column.getByText(/^You're behind on/)).toHaveCount(0);
+      await expect(
+        column.getByText(/events first, because you're behind/),
+      ).toHaveCount(0);
     }
   } finally {
     await me.context.close();
@@ -455,8 +464,7 @@ test("Confirm a member who hasn't connected is invited to connect where the sugg
   const calendar = await makeCalendar();
   await makeCalendarEvent({ calendar });
   const { context, page } = await asNewMember(browser, "Unconnected");
-  const invitation =
-    "Connect Google Calendar to see events that fit your free time.";
+  const invitation = "See events that fit your free time.";
   const connectLink = (scope: Page | Locator) =>
     scope
       .getByRole("link", { name: "Connect Google Calendar" })
@@ -467,7 +475,9 @@ test("Confirm a member who hasn't connected is invited to connect where the sugg
     await chooseShow(page, "Fits your free time");
     await expect(main(page).getByText(invitation)).toBeVisible();
     await expect(connectLink(main(page))).toBeVisible();
-    await expect(page.getByText(/You're behind on/)).toHaveCount(0);
+    await expect(
+      page.getByText(/events first, because you're behind/),
+    ).toHaveCount(0);
     if (!onPhone()) {
       const column = page.getByRole("complementary");
       await expect(column.getByText(invitation)).toBeVisible();

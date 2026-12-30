@@ -69,7 +69,7 @@ function Links({ links }: { links: EventLinks }) {
       <Link
         label="Link for members"
         link={links.members}
-        hint={`Opens the event in HQ, for members who can see ${links.privateCalendar ?? "it"}.`}
+        hint={`For members who can see ${links.privateCalendar ?? "it"}.`}
       />
       {links.public && (
         <Link

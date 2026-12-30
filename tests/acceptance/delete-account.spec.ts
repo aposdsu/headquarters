@@ -482,7 +482,7 @@ test("Confirm deleting an account takes the member off upcoming events altogethe
       await expect(listed(page, staysName)).toBeVisible();
       await expectGone();
       await page.goto(`/events/${cancelled}`);
-      await expect(shows(page, "No one has signed up yet.")).toBeVisible();
+      await expect(shows(page, "No sign-ups.")).toBeVisible();
       await expectGone();
       await page.goto(`/events/${full}`);
       await expect(listed(page, staysName)).toBeVisible();

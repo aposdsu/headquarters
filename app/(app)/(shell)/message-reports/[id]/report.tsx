@@ -74,7 +74,7 @@ export function Report({ first }: { first: ShownReport }) {
           <Box title="About this report">
             <About report={report} />
           </Box>
-          <Box title="What you can do">
+          <Box title="Actions">
             <li className="flex flex-col gap-3 p-4">
               {about.map(
                 ({ id, firstName, off }) =>
@@ -143,7 +143,7 @@ export function Report({ first }: { first: ShownReport }) {
             </Flash>
           )}
           {report.group ? (
-            <Box title="What was reported">
+            <Box title="Reported content">
               {report.details.map((detail) => (
                 <li
                   key={detail.label}

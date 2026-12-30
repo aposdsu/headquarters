@@ -94,7 +94,7 @@ test("Confirm at 1024px and 200% the event form is one column with the right col
   const heading = (name: string) =>
     main(page).getByRole("heading", { name, exact: true });
   const right = [
-    "Who can see and sign up",
+    "Visibility and sign-up access",
     "Organiser and chairs",
     "Sign-up limit and lock",
     "Reminder",

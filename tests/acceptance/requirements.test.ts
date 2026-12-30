@@ -22,7 +22,7 @@
 //   server/features/list.ts    a "requirements" entry whose paths include "/requirements"
 //
 // Gap: credit and events don't exist yet, so "what will change" can only be
-// proven with zeros here ("Nobody has credit for it yet."). The counts for a
+// proven with zeros here ("No credit given."). The counts for a
 // requirement WITH credit can only be tested once credit exists.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 

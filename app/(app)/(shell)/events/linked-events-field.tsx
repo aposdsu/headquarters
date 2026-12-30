@@ -83,9 +83,8 @@ export function LinkedEventsField({
       <h2 className={TYPE.sectionTitle}>Linked events</h2>
       <div>
         <p className={cn("text-fg-muted", TYPE.small)}>
-          Each part gives its own credit. A member gets every part&apos;s credit
-          once they&apos;ve attended every part that still exists. An excused
-          part counts as attended.
+          Members get every part&apos;s credit once they&apos;ve attended all
+          parts. Excused parts count as attended.
         </p>
         {parts.length > 1 && (
           <ul className="mt-2 overflow-hidden rounded-md border border-border-default">

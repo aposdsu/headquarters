@@ -17,6 +17,8 @@ window.SCR = (function () {
   var YOU_GROUPS = [['account', 'Account', 'shield', 'set-account'], ['notifications', 'Notifications', 'bell', 'set-notifications'], ['gcal', 'Google Calendar', 'calendar', 'gcal'], ['privacy', 'Privacy', 'eye', 'set-privacy']];
   function canChapter(ctx) { return ctx.role !== 'member' && ctx.role !== 'officer-only' && ctx.role !== 'money-only' && ctx.role !== 'sysadmin'; }
   // The sub-navigation (tablet and desktop): cur is the current group's name or route; ch replaces the chapter groups (Requirements adds one).
+  // A settings group's heading, with its button at the right end (tablet and desktop; on phones the button is under the box).
+  function setHead(title, act) { return act ? '<div class="set-h2 set-hrow"><h2 class="t-section">' + esc(title) + '</h2>' + act + '</div>' : '<h2 class="t-section set-h2">' + esc(title) + '</h2>'; }
   function setSub(ctx, cur, ch, warn) {
     // warn: { group key: [danger | attention, its summary line] }, a group with a problem: a mark at the row's end.
     var item = function (g) { var on = g[1] === cur || g[3] === cur || g[0] === cur, w = warn && warn[g[0]]; return '<a href="#" class="nav-item' + (on ? ' cur' : '') + '" data-go="' + g[3] + '"' + (on ? ' aria-current="page"' : '') + '>' + I(g[2], 16) + '<span>' + esc(g[1]) + '</span>' + (w ? '<span class="set-mark ' + w[0] + '" title="' + esc(w[1]) + '">' + I('circle-alert', 16) + '<span class="sr-only">' + esc(w[1]) + '</span></span>' : '') + '</a>'; };
@@ -164,19 +166,21 @@ window.SCR = (function () {
       '<button type="button" class="acct-btn' + (open ? ' is-open' : '') + '" data-act="account" aria-haspopup="menu" aria-expanded="' + (open ? 'true' : 'false') + '" aria-label="Account menu, ' + esc(U.name(me)) + '">' + U.av(me, 24) + '<span class="acct-name">' + esc(U.name(me)) + '</span>' + I('chevrons-up-down', 16) + '</button></div></aside>';
     return h;
   }
-  // Page width (DESIGN.md › The shell › Page width, Kingsley 2026-12-29): every page uses the whole width right of the sidebar or
-  // rail. A form page (p.width 'form') stops its fields at 640px, never its title line.
+  // Page width (DESIGN.md › The shell › Page width, Kingsley 2026-12-07): tables, the calendar's grids and home use the whole
+  // width right of the sidebar or rail (p.width 'full'); the content of everything else stops at 1280px, on the same left edge; forms at 640px.
+  // The page header runs the whole width on every page, whatever the content's width (Kingsley, 2026-12-29).
   function contentWrap(ctx, p) {
     // The shell › Desktop › The way back: a page with a back button on phones and tablets gets the same link, at the start of its header row.
     // p.deskPath: two or more levels down, every page above is a link in the way back's place ([name, go, folder]).
     var back = isD(ctx) && p.deskPath ? p.deskPath.map(function (x, i) { return '<a class="desk-back" href="#" data-go="' + x[1] + '" data-fdrop="' + x[2] + '">' + (i ? '' : I('chevron-left', 16)) + '<span>' + esc(x[0]) + '</span></a>'; }).join('') : isD(ctx) && p.back && p.deskBack !== false ? '<a class="desk-back" href="#" data-act="back">' + I('chevron-left', 16) + '<span>' + esc(p.back) + '</span></a>' : '';
     var html = p.width === 'form' ? '<div class="form-w">' + p.body + '</div>' : p.body;
     // An urgent announcement (p.urgent, Components › Banner, 2026-12-08) sits at the very top of the content, above the page's header.
-    return '<div class="content">' + (p.urgent ? '<div class="bn-top bn-urgent">' + p.urgent + '</div>' : '') + headerRow(ctx, p, html, back) + '</div>';
+    return '<div class="content' + (p.width === 'full' ? ' full' : p.width === 'feed' ? ' feed' : '') + '">' + (p.urgent ? '<div class="bn-top bn-urgent">' + p.urgent + '</div>' : '') + headerRow(ctx, p, html, back) + '</div>';
   }
   // The page header (DESIGN.md › Page patterns › Page header, Kingsley 2026-12-07). Tablet and desktop: one 48px row, level with
-  // the sidebar's top row: the way back, the title, (desktop) the page's underline tabs right beside it and the search and
-  // filters, then the actions on the right. Tablets and phones keep the tabs on the next line (624px can't hold them all).
+  // the sidebar's top row: the way back, the title, (desktop) the page's underline tabs right beside it, then the actions
+  // on the right. Tablets and phones keep the tabs on the next line (624px can't hold them all). What narrows a list (search,
+  // filters, sort, Show) is never in the row: it goes above the list, at the list's left edge (Kingsley, 2026-12-29).
   // A banner (p.banner) is a full-width strip under the header, on every size.
   function headerRow(ctx, p, html, back) {
     if (typeof document === 'undefined') return back + html;
@@ -199,15 +203,8 @@ window.SCR = (function () {
       var gap = document.createElement('span'); gap.className = 'ph-gap'; (h1 || head.firstChild).after(gap);
       var nx = after.nextElementSibling, tabs = nx && nx.matches('nav.tabs') ? nx : nx && nx.classList.contains('bleed') && nx.children.length === 1 && nx.firstElementChild.matches('nav.tabs') ? nx.firstElementChild : null;
       if (tabs && isD(ctx)) { if (tabs !== nx) nx.remove(); tabs.classList.add('ph-tabs'); gap.before(tabs); head.classList.add('has-tabs'); nx = after.nextElementSibling; }
-      // The search and filters join the row only beside a single action; a page with more actions keeps them on their own line.
-      var nActs = head.querySelectorAll(':scope > .btn, :scope > .btn-row > .btn, :scope > .ph-acts > .btn, :scope > .ph-acts > .menu-anchor > .btn').length;
-      if (isD(ctx) && nx && nx.classList.contains('searchrow') && nActs <= 1) { nx.classList.add('in-ph'); gap.after(nx); }
-      // Never a lone button on an empty row (Kingsley, 2026-12-09): a search row with no search field (Leaderboards' Filter) sits
-      // on the title row on tablet and desktop, before the actions, and stays there when the tabs drop to their own line.
-      var lone = nx && nx.classList.contains('searchrow') ? nx : nx && (nx.matches('nav.tabs') || nx.classList.contains('bleed')) && nx.nextElementSibling && nx.nextElementSibling.classList.contains('searchrow') ? nx.nextElementSibling : null;
-      if (lone && !lone.querySelector(':scope > .inp')) { lone.classList.add('in-ph', 'ctl-only'); if (lone.parentElement !== head) gap.after(lone); }
     }
-    // The row sits in a wrapper the width of the page, so it can tell when its search and filters no longer fit beside the title.
+    // The row sits in a wrapper the width of the page, so it can tell when its tabs no longer fit beside the title.
     if (head.classList.contains('row1')) { var pw = document.createElement('div'); pw.className = 'ph-wrap'; head.before(pw); pw.appendChild(head); if (after === head) after = pw; }
     // The line under the header (Kingsley, 2026-12-09): every page header ends in one 1px line. Tabs in the row (desktop) or on
     // their own line under it (phones, tablets) carry it; otherwise it goes under the sub line, or under the header row itself.
@@ -220,9 +217,14 @@ window.SCR = (function () {
     if (p.banner) after.insertAdjacentHTML('afterend', p.banner);
     return t.innerHTML;
   }
-  // Pages that use the whole width (Page width): tables, the calendar's grids and the home dashboard.
-  function pageWidth(id, r) { if (r && r.width === 'wide') r.width = 'full'; if (r && !r.width && (FULL.indexOf(id) >= 0 || /class="cal-(week|day|tg-head)/.test(r.body || ''))) r.width = 'full'; return r; }
-  var FULL = ['home', 'roster', 'reqs', 'audit', 'close', 'report', 'members', 'store-orders', 'roster-check'];
+  // Pages whose content uses the whole width (Page width): tables of five columns or more and the tabs beside them, the calendar,
+  // free time's grid, the family tree, home, and a list with its details beside it. Everything else stops at 1280px.
+  // A feed people read (announcements) stops at 800px, where its text does.
+  // Settings groups that are a list or a table fill the space beside the settings menu (.set-main.wide), up to the same 1280px.
+  function pageWidth(id, r) { if (r && LISTS.indexOf(id) >= 0) r.body = r.body.replace('class="set-main"', 'class="set-main wide"'); if (r && FEED.indexOf(id) >= 0 && !r.width) r.width = 'feed'; if (r && r.width === 'wide') r.width = 'full'; if (r && !r.width && (FULL.indexOf(id) >= 0 || /class="cal-(week|day|tg-head)/.test(r.body || ''))) r.width = 'full'; return r; }
+  var FULL = ['home', 'roster', 'reqs', 'audit', 'close', 'report', 'members', 'store-orders', 'roster-check', 'rosterCheck', 'money', 'reports', 'free-time', 'freeTime', 'family-tree', 'familyTree', 'groups', 'group', 'position', 'groups-assign'];
+  var FEED = ['announcements', 'ann-manage'];
+  var LISTS = ['ch-terms', 'ch-types', 'profile-fields', 'ch-calendars'];
   function shell(ctx, p) {
     var cls = 'app-ui app t-' + ctx.theme + ' sz-' + ctx.size + (ctx.viewport ? ' viewport' : '') + (p.shellCls ? ' ' + p.shellCls : '');
     var style = ctx.viewport ? ' style="--vh:' + (ctx.vh || VH[ctx.size]) + 'px"' : ' style="min-height:' + VH[ctx.size] + 'px"';
@@ -871,6 +873,8 @@ window.SCR = (function () {
       '<div class="searchrow">' + U.input({ icon: 'search', ph: 'Search members', value: q, clear: !!q, live: !!ctx.demo, id: 'roster-q', aria: 'Search members', state: st.focus ? 'focus' : '' }) +
       '<span class="menu-anchor r ro-fanchor">' + filterBtn + (fOpen && ctx.size !== 'phone' ? filterPanel(ctx, fs) : '') + '</span>' + viewSw + '</div>' +
       (st.filtered ? '<div class="chips">' + roChip('PNM class', fCls, 'fCls') + roChip('Position', fPos, 'fPos') + roChip('Family', fFam, 'fFam') + '<a href="#" data-act="' + RO_CLEAR + '">Clear filters</a></div>' : '');
+    // The tab says how many it has; the list says it only while a search or filter finds some of them.
+    var found = st.filtered || q ? people.length + (people.length === 1 ? ' member' : ' members') : '';
     var body;
     if (!people.length && !q && !nFilters) {
       // A type with nobody this term keeps its tab (Kingsley, 2026-12-09): one muted row.
@@ -887,7 +891,7 @@ window.SCR = (function () {
           (x.pos ? '<span class="ro-cp">' + U.posLbl(x) + '</span>' : '') + '</a>';
       }).join('');
       // No Copy emails or Copy phones here (Kingsley, 2026-12-08: a directory); officers copy from the officer table.
-      body = '<div class="ro-cards-h"><h2 class="t-section">' + (st.filtered || q ? people.length : nOf(tab)) + ' members</h2></div>' +
+      body = (found ? '<div class="ro-cards-h"><h2 class="t-section">' + found + '</h2></div>' : '') +
         '<div class="ro-cards">' + cardsH + '</div>' + (st.filtered || !longTab ? '' : isD(ctx) ? U.pager({ total: nOf(tab) }) : roMore);
     } else if (isD(ctx)) {
       // An empty phone or email (Edge cases: missing required fields) is an empty cell, "—" in fg-muted, with nothing to copy.
@@ -896,12 +900,12 @@ window.SCR = (function () {
         return '<tr class="link" data-go="profile:' + x.id + '"><td><span class="who">' + U.av(x, 24) + '<span><span class="strong">' + esc(U.name(x)) + '</span> <span class="muted t-small">' + esc(x.pronouns) + '</span></span></span></td><td>' + (x.pos ? U.posLbl(x) : '<span class="muted">—</span>') + '</td><td class="nw">' + esc(x.cls) + '</td>' +
           copyCell(x.phone, ' class="nw"') + copyCell(x.email, '') + '</tr>';
       }).join('');
-      body = U.box({ head: '<h2 class="t-section">' + (st.filtered || q ? people.length + (people.length === 1 ? ' member' : ' members') : nOf(tab) + ' members') + '</h2>',
+      body = U.box({ title: found, label: 'Members',
         body: '<div style="position:relative"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>' + roSort('name', 'Name') + '</th><th>Position</th><th>' + roSort('cls', 'PNM class') + '</th><th>Phone</th><th>Email</th></tr></thead><tbody>' + rowsH + '</tbody></table></div>' + (st.panel ? '<span class="fade-edge"></span>' : '') + '</div>' }) +
         (longTab ? U.pager({ total: nOf(tab) }) : '');
     } else {
       // Phones and tablets: rows (no copy buttons: the directory doesn't copy contacts).
-      body = U.box({ body: shown.map(memberRow).join('') }) + (st.filtered ? '' : roMore);
+      body = U.box({ title: found, label: 'Members', body: shown.map(memberRow).join('') }) + (st.filtered ? '' : roMore);
     }
     if (others.length) {
       var oth = others.slice(0, 10), moreO = others.length > 10 ? U.row({ title: '<span class="linkish">Show more</span>', act: 'toast:Showing everyone who matches.', link: true }) : '';
@@ -1274,12 +1278,13 @@ window.SCR = (function () {
     if (per && !st.end) { var upTo = per * (+st.pages || 1) + (+st.arrived || 0); if (shown.length > upTo) { shown = shown.slice(0, upTo); st = Object.assign({}, st, { more: true }); } else st = Object.assign({}, st, { end: true }); }
     // Only the newest held spot's "Accept spot" is green: it's the page's one green button.
     var green = (list.filter(function (n) { return n.action === 'spot' && !n.done; })[0] || {}).id;
-    var fBtn = '<button type="button" class="btn lg' + (d ? '' : ' icon-txt') + '" aria-expanded="' + (st.fopen === 'true' || st.fopen === true) + '" data-act="rsm:notifications:fopen=' + (st.fopen ? '' : 'true') + '">' + I('sliders-horizontal', 16) + '<span class="lt">Filter</span>' + (nf ? U.counter(nf) : '') + '</button>';
+    var fBtn = '<button type="button" class="btn sm" aria-expanded="' + (st.fopen === 'true' || st.fopen === true) + '" data-act="rsm:notifications:fopen=' + (st.fopen ? '' : 'true') + '">' + I('sliders-horizontal', 16) + '<span class="lt">Filter</span>' + (nf ? U.counter(nf) : '') + '</button>';
     var fPanel = st.fopen ? ntFilter(ctx, st, list, fk, shown.length) : '';
     var head = '<div class="ph c"><div style="flex:1;min-width:0"><h1 class="t-page">Notifications</h1></div><div class="btn-row nt-head">' +
-      (d && fPanel ? '<span class="menu-anchor nt-fanchor">' + fBtn + fPanel + '</span>' : fBtn) +
       (d ? U.btn('Notification settings', { icon: 'settings', size: 'lg', go: 'set-notifications' })
         : U.btn('', { v: 'icon', icon: 'settings', aria: 'Notification settings', size: 'lg', go: 'set-notifications' })) + '</div></div>';
+    // The Filter sits at the right end of the first day's heading, whichever day that is (never a row with only a Filter in it, Kingsley 2026-12-09).
+    var top = function (t) { return '<div class="nt-day nt-top"><span>' + t + '</span><span class="menu-anchor nt-fanchor">' + fBtn + (d ? fPanel : '') + '</span></div>'; };
     var CLR = 'rsm:notifications:fk=|fneeds=|fimp=|ffrom=';
     var chip = function (label, val, act) { return '<button type="button" class="chip" aria-label="Remove filter: ' + label + ' ' + val + '" data-act="' + act + '">' + label + ' <b>' + val + '</b>' + I('x', 16) + '</button>'; };
     var chips = nf ? '<div class="chips nt-chips">' + fk.map(function (k) { return chip('Kind', NT_KINDS.filter(function (x) { return x[0] === k; })[0][1], 'rsm:notifications:fk=' + fk.filter(function (y) { return y !== k; }).join(',')); }).join('') +
@@ -1288,14 +1293,14 @@ window.SCR = (function () {
     var tabs = ''; // no chips row (Kingsley, 2026-12-08: "keep the notifications page clean"): the button's counter and the panel's Clear all
     var body;
     if (!shown.length && nf && list.length) {
-      body = U.box({ body: U.empty({ icon: 'search', title: 'No notifications match these filters.', btn: U.btn('Clear filters', { size: isD(ctx) ? 'md' : 'lg', act: CLR }) }) });
+      body = U.box({ cls: 'nt-box', body: top('No matching notifications') + '<div class="empty">' + U.btn('Clear filters', { size: isD(ctx) ? 'md' : 'lg', act: CLR }) + '</div>' });
     } else if (!shown.length) {
       body = U.box({ body: U.empty({ icon: 'bell', title: 'No notifications yet', text: 'HQ tells you here when an event, task or payment needs you.' }) });
     } else {
       var rows = '', last = null;
       shown.forEach(function (n, i) {
         var day = ntDay(n);
-        if (day !== last) { rows += '<div class="nt-day">' + day + '</div>'; last = day; }
+        if (day !== last) { rows += last ? '<div class="nt-day">' + day + '</div>' : top(day); last = day; }
         rows += ntRow(n, { green: n.id === green, menu: st.menu === n.id, menuUp: i >= shown.length - 2 && i > 1, touch: !isD(ctx) });
       });
       // One endless list (Kingsley, 2026-12-08): older ones load as the member nears the bottom (skeleton rows while they come),
@@ -1408,7 +1413,8 @@ window.SCR = (function () {
     var approveAll = wait || !left ? '' : U.btn('Approve everyone who checked in', { icon: 'check', size: isD(ctx) ? 'sm' : 'lg', full: !isD(ctx), act: 'approve-all' });
     var box;
     if (isD(ctx)) {
-      box = U.box({ head: '<h2 class="t-section">Attendance</h2>' + U.counter(rows.length) + (wait ? '' : '<span class="t-small muted">' + undecided + ' to decide</span>'), aside: approveAll,
+      // How many have no decision is beside Close event; phones and tablets don't have that line, so there the box says it.
+      box = U.box({ head: '<h2 class="t-section">Attendance</h2>' + U.counter(rows.length), aside: approveAll,
         body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Member</th><th>Sign-up and check-in</th><th>Credit</th><th>Decision</th><th style="width:48px"><span style="position:absolute;width:1px;height:1px;overflow:hidden">Actions</span></th></tr></thead><tbody>' + rows.map(function (r) { var i = r.i;
           return '<tr><td><span class="who">' + U.av(r.m, 24) + (XC[r.a.id] ? '<span class="xc-who"><span class="strong nw">' + esc(U.name(r.m)) + '</span>' + xc(r) + '</span>' : '<span class="strong nw">' + esc(U.name(r.m)) + you(r) + '</span>') + '</span></td><td class="t-small muted">' + (r.a.photo ? '<span class="cl-what">' + photoB(r) + esc(r.a.what) + '</span>' : what(r)) + '</td><td class="nw">' + (r.a.changed ? '<span style="color:var(--attention-fg)">' + esc(r.a.changed) + '</span>' : esc(e.credit.join(', '))) + '</td><td>' + dec(r, { act: 'decide' + i, aria: 'Decision for ' + U.name(r.m), style: 'width:300px' }) + '</td><td>' + more(r, { size: 'md' }) + '</td></tr>';
         }).join('') + '</tbody></table></div>' });
@@ -1684,7 +1690,7 @@ window.SCR = (function () {
     else if (st.kind === 'signedout') {
       // Signed out while working: the save didn't go through and what was typed is kept for after signing in.
       var rf = S.eventForm(ctx, { mode: 'edit' });
-      rf.overlay = modal(ctx, { title: 'You’re signed out', body: '<p>Your session ended, so this wasn’t saved. Sign in again and HQ brings you back here with what you typed.</p>', foot: isD(ctx) ? U.btn('Not now', { act: 'close-overlay' }) + U.btn('Sign in', { v: 'primary', go: 'signin' }) : U.btn('Sign in', { v: 'primary', size: 'lg', go: 'signin' }) + U.btn('Not now', { size: 'lg', act: 'close-overlay' }), stack: true });
+      rf.overlay = modal(ctx, { title: 'You’re signed out', body: '<p>Your session ended before this was saved. Sign in to continue. What you typed is kept.</p>', foot: isD(ctx) ? U.btn('Not now', { act: 'close-overlay' }) + U.btn('Sign in', { v: 'primary', go: 'signin' }) : U.btn('Sign in', { v: 'primary', size: 'lg', go: 'signin' }) + U.btn('Not now', { size: 'lg', act: 'close-overlay' }), stack: true });
       return rf;
     }
     else if (st.kind === 'google') {
@@ -1717,5 +1723,5 @@ window.SCR = (function () {
     var r = fn(ctx, st || {});
     return shell(ctx, pageWidth(id, r));
   }
-  return { render: render, shell: shell, S: S, VH: VH, moreSheet: moreSheet, accountMenu: accountMenu, searchOverlay: searchOverlay, searchCount: searchCount, setSub: setSub, termTitle: termTitle, summaryCols: summaryCols, hideSummaryBtn: hideSummaryBtn, myStatus: myStatus, signupPeople: signupPeople, signupList: signupList, detailsPanel: detailsPanel, pagePanel: pagePanel, panelRows: panelRows, pageWidth: pageWidth, urgentBanner: urgentBanner, annAll: annAll, pageHead: pageHead, toneOf: toneOf, srchGroups: srchGroups, srchTypeChips: srchTypeChips, srchInclude: srchInclude, SRCH_ON: SRCH_ON, SRCH_TYPES: SRCH_TYPES, canChapter: canChapter, YOU_GROUPS: YOU_GROUPS, ntRow: ntRow, ntList: ntList, sheet: sheet, dialog: dialog, modal: modal, progAside: progAside, sortProg: sortProg, MEMBER_NAV: MEMBER_NAV, CHAPTER_NAV: CHAPTER_NAV, OFFICER_NAV: OFFICER_NAV, ADMIN_NAV: ADMIN_NAV, SYS_NAV: SYS_NAV };
+  return { render: render, shell: shell, S: S, VH: VH, moreSheet: moreSheet, accountMenu: accountMenu, searchOverlay: searchOverlay, searchCount: searchCount, setHead: setHead, setSub: setSub, termTitle: termTitle, summaryCols: summaryCols, hideSummaryBtn: hideSummaryBtn, myStatus: myStatus, signupPeople: signupPeople, signupList: signupList, detailsPanel: detailsPanel, pagePanel: pagePanel, panelRows: panelRows, pageWidth: pageWidth, urgentBanner: urgentBanner, annAll: annAll, pageHead: pageHead, toneOf: toneOf, srchGroups: srchGroups, srchTypeChips: srchTypeChips, srchInclude: srchInclude, SRCH_ON: SRCH_ON, SRCH_TYPES: SRCH_TYPES, canChapter: canChapter, YOU_GROUPS: YOU_GROUPS, ntRow: ntRow, ntList: ntList, sheet: sheet, dialog: dialog, modal: modal, progAside: progAside, sortProg: sortProg, MEMBER_NAV: MEMBER_NAV, CHAPTER_NAV: CHAPTER_NAV, OFFICER_NAV: OFFICER_NAV, ADMIN_NAV: ADMIN_NAV, SYS_NAV: SYS_NAV };
 })();

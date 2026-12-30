@@ -117,19 +117,16 @@ export async function hasRosterPermission(page: Page) {
   }
 }
 
-/** Adds one next-term holder the way an admin does, from the position's page. */
+/** Adds one next-term holder the way an admin does, from the position's details. */
 export async function addNextTermHolder(
   page: Page,
   positionUrl: string,
   person: Person,
 ) {
   await page.goto(positionUrl);
-  await click(page.getByRole("button", { name: "Add holders" }).last());
-  const picker = page.getByRole("dialog").first();
-  await picker.getByRole("combobox").fill(person.lastName);
-  await click(
-    picker.getByRole("option", { name: new RegExp(person.lastName) }),
-  );
-  await click(picker.getByRole("button", { name: "Add 1 holder" }));
-  await expect(picker).toBeHidden();
+  await page
+    .getByRole("combobox", { name: "Add member, Spring 2027" })
+    .fill(person.lastName);
+  await click(page.getByRole("option", { name: new RegExp(person.lastName) }));
+  await expect(page.getByText(`Added ${memberName(person)}.`)).toBeVisible();
 }

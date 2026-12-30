@@ -558,7 +558,7 @@ async function changeWords(
       const [see, sign, calendar] = await audienceInWords(tx, event);
       return [
         "changed it",
-        `Who can see it: ${see}. Who can sign up: ${sign}. Calendar: ${calendar}.`,
+        `Visibility: ${see}. Sign-up access: ${sign}. Calendar: ${calendar}.`,
       ];
     }
     case "checkIn":

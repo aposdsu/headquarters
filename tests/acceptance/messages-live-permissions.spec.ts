@@ -1,8 +1,8 @@
-// Who can do what in a chapter chat, on screen and against the messages
+// Chat permissions in a chapter chat, on screen and against the messages
 // service: the president makes a chat announcements only, adds a group admin,
 // who takes a message down. Each member has a browser of their own.
 //
-// Assumed: "Who can do what" opens a sheet with a button for each setting, then
+// Assumed: "Chat permissions" opens a sheet with a button for each setting, then
 // radio buttons and "Save"; "Group admins" opens a sheet with "Add a group
 // admin", a button for each person, and "Stop <first name> being a group admin"
 // once there are two.
@@ -157,7 +157,7 @@ async function openWhoCanDo(page: Page) {
   // then reads as missing.
   await expect(about.getByRole("heading", { level: 2 })).toBeVisible();
   await click(about.getByRole("tab", { name: "Settings", exact: true }));
-  await click(about.getByRole("button", { name: /^Who can do what/ }));
+  await click(about.getByRole("button", { name: /^Chat permissions/ }));
   const sheet = lastDialog(page);
   await expect(
     sheet.getByRole("button", { name: /^Write messages/ }),
@@ -363,7 +363,9 @@ test("Confirm a chat left with no group admin gets one from someone with Manage 
     lastDialog(c.page).getByRole("button", { name: new RegExp(chat.name) }),
   );
   const sheet = lastDialog(c.page);
-  await expect(sheet).toContainText("Nobody right now.");
+  await expect(sheet).toContainText(
+    'Not assigned. People with "Manage chapter chats" can assign someone.',
+  );
   await click(sheet.getByRole("button", { name: /^Group admins/ }));
   await click(
     lastDialog(c.page).getByRole("button", { name: /^Add a group admin/ }),
@@ -375,4 +377,84 @@ test("Confirm a chat left with no group admin gets one from someone with Manage 
   await expect(c.page.getByText("Only for the crew")).toHaveCount(0);
   await expect(anyBox(c.page)).toHaveCount(0);
   await inBothSchemes(c.page, testInfo, "permissions-admin-from-outside");
+});
+
+test("Confirm Save pressed before the list of people has loaded shows it's working, then says to choose at least one, or that the list didn't load", async ({
+  browser,
+}, testInfo) => {
+  test.skip(
+    !testInfo.project.name.startsWith("phone"),
+    "the same at every width",
+  );
+  await tellWhereAppIs();
+  const boss = await president();
+  const board = await heldGroup("Board", boss);
+  // Without the service worker, which could let a request past the hold.
+  const { page } = await browserFor(browser, testInfo, boss, {
+    serviceWorkers: "block",
+  });
+  const chat = await makeChapterChat(page, board);
+  const permissions = async () => {
+    const [saved] = await getDb()
+      .select()
+      .from(chats)
+      .where(eq(chats.id, chat.id));
+    return saved!.permissions;
+  };
+  const before = await permissions();
+  const sheet = await openWhoCanDo(page);
+
+  // From here the next question about this chat is who it can be, which waits
+  // until it's told to arrive or to fail. Only that first one can arrive: Save
+  // has to use its answer, so any asking again fails.
+  let asked = 0;
+  let answer: (arrives: boolean) => void = () => {};
+  let held = new Promise<boolean>((resolve) => (answer = resolve));
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    const asks =
+      request.headers()["next-action"] && request.postData()?.includes(chat.id);
+    if (!asks) return route.fallback();
+    const first = ++asked === 1;
+    return first && (await held) ? route.fallback() : route.abort("failed");
+  });
+
+  /** Picks "some people" and saves, with the list of them not here yet. */
+  async function saveEarly() {
+    await click(sheet.getByRole("button", { name: /^Write messages/ }));
+    const choice = lastDialog(page);
+    await click(
+      choice.getByRole("radio", { name: /^Group admins and some people/ }),
+    );
+    await expect(
+      choice.getByRole("status", { name: "Loading…" }),
+    ).toBeVisible();
+    const save = choice.getByRole("button", { name: /^Sav/ });
+    await click(save);
+    await expect(save, "Save shows it's working").toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
+    return { choice, save };
+  }
+
+  const arriving = await saveEarly();
+  answer(true);
+  await expect(arriving.choice.getByText("Choose at least one.")).toBeVisible();
+  await expect(arriving.save).not.toHaveAttribute("aria-busy", "true");
+  await shot(page, testInfo, "permissions-saved-early");
+  await click(
+    arriving.choice.getByRole("button", { name: "Cancel", exact: true }),
+  );
+
+  held = new Promise<boolean>((resolve) => (answer = resolve));
+  asked = 0;
+  const failing = await saveEarly();
+  answer(false);
+  await expect(
+    failing.choice.getByText("Couldn't load who can be in it."),
+  ).toBeVisible();
+  await expect(failing.save).not.toHaveAttribute("aria-busy", "true");
+  await shot(page, testInfo, "permissions-list-did-not-load");
+  expect(await permissions()).toEqual(before);
 });

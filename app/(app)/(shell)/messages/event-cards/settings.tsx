@@ -55,8 +55,7 @@ export function EventChatSettings({ chat }: { chat: ChatView }) {
       </button>
       {event && (
         <p className={cn("px-4 py-2 text-fg-muted", TYPE.small)}>
-          A week after the event, this chat moves to Archived on its own, unless
-          you pinned it.
+          Archived a week after the event unless pinned.
         </p>
       )}
     </div>

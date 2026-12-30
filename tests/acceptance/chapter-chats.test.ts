@@ -13,7 +13,7 @@
 //     for everyone. The feature here is the "messages" switch.
 //   server/permissions/sources.ts: loadPermissionSources leaves a hidden
 //     permission out of what it lists; the permission check still counts it.
-//   RoleForm and PositionPermissions take `hidden: string[]` and don't offer
+//   RoleForm and Permissions (a position's) take `hidden: string[]` and don't offer
 //     those permissions.
 //   A migration gives it to every existing role named "Executive board".
 import { readFileSync, readdirSync } from "node:fs";
@@ -415,20 +415,18 @@ describe("while private messages are off for everyone", () => {
   });
 
   it("Confirm a position's Add an override doesn't offer it while it's hidden", async () => {
-    const { PositionPermissions } = await load(
-      "app/(app)/(shell)/groups/[id]/positions/[positionId]/position-permissions.tsx",
+    const { Permissions } = await load(
+      "app/(app)/(shell)/groups/permissions.tsx",
     );
+    // The dialog is drawn in place (mocked above), so its choices are here.
     const offered = (hidden: string[]) =>
       [
         ...renderToStaticMarkup(
-          createElement(PositionPermissions, {
+          createElement(Permissions, {
             hidden,
             positionId: "position-1",
-            positionName: "Historian",
-            holderCount: 1,
             roles: [],
             overrides: [],
-            givenBy: {},
             editable: true,
             linkRoles: true,
           }),

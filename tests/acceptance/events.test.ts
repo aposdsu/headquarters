@@ -3465,7 +3465,7 @@ describe("Saving an event from a form that's out of date", () => {
         theirs: { whoCanSignUp: w.types(actives) },
         mine: { whoCanSee: w.types(actives) },
         part: "audience",
-        said: /^Priya Raman changed it\. Who can see it: Everyone\. Who can sign up: Actives\. Calendar: [^.]+\.$/,
+        said: /^Priya Raman changed it\. Visibility: Everyone\. Sign-up access: Actives\. Calendar: [^.]+\.$/,
       },
       {
         theirs: { checkInOpens: "at-start" },
@@ -3547,7 +3547,7 @@ describe("Saving an event from a form that's out of date", () => {
     const r = await stale({ whoCanSee: w.types(actives) });
     expect(r.ok, JSON.stringify(r)).toBe(false);
     expect(r.fieldErrors["changed.audience"]?.[0]).toContain(
-      "Who can see it: nobody chosen, since the group was deleted.",
+      "Visibility: nobody chosen, since the group was deleted.",
     );
   });
 
@@ -3588,9 +3588,9 @@ describe("Saving an event from a form that's out of date", () => {
       whoCanSee: w.types(await w.accountType("Active", 1)),
     });
     expect(r.ok, JSON.stringify(r)).toBe(false);
-    // The two under "Who can see it" keep no order of their own.
+    // The two under "Visibility" keep no order of their own.
     expect(r.fieldErrors["changed.audience"]?.[0]).toMatch(
-      /Who can see it: (Warden \(East House\), Porter|Porter, Warden \(East House\))\. Who can sign up: Warden \(East House\)\./,
+      /Visibility: (Warden \(East House\), Porter|Porter, Warden \(East House\))\. Sign-up access: Warden \(East House\)\./,
     );
   });
 

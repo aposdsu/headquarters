@@ -181,7 +181,7 @@ test("Confirm with the setting on the form lists chair credit, says to add chair
   await expect(list(page)).toBeVisible();
   await expect(
     page.getByText(
-      "Chairs you choose get this on top of their attendance credit when the event closes. Nobody gets it on their own.",
+      "Added to the chosen chairs' attendance credit when the event closes.",
     ),
   ).toBeVisible();
   await expect(

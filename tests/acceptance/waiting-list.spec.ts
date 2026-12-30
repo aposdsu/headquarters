@@ -67,9 +67,9 @@ import { answerDiscard, expectNoDialog } from "./discard-helpers";
 //   "Search members" whose options are the members' names, and a confirming
 //   button named "Add 1 person" or "Add 2 people";
 // - on each member row of the sign-up list the "…" button is named
-//   "More for <first name> <last name>", its menu item "Take off the list…", and
-//   the confirmation is a dialog titled "Take <name> off the list?" with the
-//   buttons "Take off list" and "Cancel";
+//   "More for <first name> <last name>", its menu item "Remove from list…", and
+//   the confirmation is a dialog titled "Remove <name> from the list?" with
+//   the buttons "Remove from list" and "Cancel";
 // - toasts are found by their words.
 
 needsDatabase();
@@ -237,7 +237,7 @@ test("Confirm a member of a full event sees how many are waiting, joins the wait
     await expect(d.getByText("You'd be 2nd in line.")).toBeVisible();
     await expect(
       d.getByText(
-        "When a spot opens, you get it at once and the app tells you. If you can't go anymore, leave the waiting list.",
+        "When a spot opens, it's yours and you're notified. If you can't go, leave the waiting list.",
       ),
     ).toBeVisible();
     // The chapter hasn't let members choose, so there is nothing to choose.
@@ -253,7 +253,7 @@ test("Confirm a member of a full event sees how many are waiting, joins the wait
     ).toBeVisible();
     await expect(visible(control(page, "Leave waiting list"))).toBeVisible();
     await expect(
-      visible(page.getByText("You get the next spot at once.")),
+      visible(page.getByText("You get the next spot automatically.")),
     ).toBeVisible();
     expect(await waitingIds(ev.id)).toEqual([early!.id, me.member.id]);
     await shot(page, testInfo, "on-the-waiting-list");
@@ -333,7 +333,7 @@ test("Confirm a member waiting for an event with room can sign up from its page,
     await expect(
       visible(
         page.getByText(
-          /Sign-ups open \w{3}, \w{3} \d{1,2} at \d{1,2}:\d\d\s[AP]M\. You get the next spot at once\./,
+          /Sign-ups open \w{3}, \w{3} \d{1,2} at \d{1,2}:\d\d\s[AP]M\. You get the next spot automatically\./,
         ),
       ),
     ).toBeVisible();
@@ -459,7 +459,7 @@ test("Confirm a member with a spot held for them is told so with the date they m
       await expect(
         visible(
           page.getByText(
-            /Accept it by .*Mar 1.*, or it goes to the next person on the waiting list\./,
+            /Accept by .*Mar 1.*, or it goes to the next person\./,
           ),
         ),
       ).toBeVisible();
@@ -593,15 +593,17 @@ test("Confirm the organiser adds two members to a full event past its limit with
 
   const name = `Pat ${a!.lastName}`;
   await click(visible(page.getByRole("button", { name: `More for ${name}` })));
-  await click(page.getByRole("menuitem", { name: "Take off the list…" }));
+  await click(page.getByRole("menuitem", { name: "Remove from list…" }));
   const confirm = page.getByRole("alertdialog").or(page.getByRole("dialog"));
-  await expect(confirm.getByText(`Take ${name} off the list?`)).toBeVisible();
+  await expect(
+    confirm.getByText(`Remove ${name} from the list?`),
+  ).toBeVisible();
   await expect(
     confirm.getByText(
       "They're told. Their spot goes to the next person on the waiting list.",
     ),
   ).toBeVisible();
-  await click(confirm.getByRole("button", { name: "Take off list" }));
+  await click(confirm.getByRole("button", { name: "Remove from list" }));
   await expect(
     page.getByText(`${name} is off the list.`).first(),
   ).toBeVisible();
@@ -700,9 +702,9 @@ test("Confirm a waiting-list place and a held spot show once, labelled, in Home'
     const row = (ev: { t: string }) =>
       scope.getByRole("listitem").filter({ hasText: title(ev) });
     await expect(row(held), where).toContainText(
-      /Accept it by \d{1,2}:\d\d\s[AP]M \w{3}, \w{3} \d{1,2}/,
+      /Accept by \d{1,2}:\d\d\s[AP]M \w{3}, \w{3} \d{1,2}/,
     );
-    await expect(row(waiting), where).not.toContainText("Accept it by");
+    await expect(row(waiting), where).not.toContainText("Accept by");
   };
   const block = (name: string) =>
     MAIN(page)

@@ -34,7 +34,7 @@
 //   chat's name as the record's name. A refusal with words is `invalid-input`
 //   with those words among its field errors.
 //   server/messages/chapter-chats.ts
-//     chatSettings(db, access, chatId)  what "Who can do what" shows: at least
+//     chatSettings(db, access, chatId)  what "Chat permissions" shows: at least
 //       { name, size, waiting }. Null, or a refusal, for someone who is
 //       neither a group admin of it nor holds "Manage chapter chats".
 //     listChapterChats(db, access)  every one, each with at least
@@ -654,7 +654,7 @@ const refusedSaying = (result: unknown, words: string) => {
 const expectOk = (result: { ok: boolean }) =>
   expect(result.ok, JSON.stringify(result)).toBe(true);
 
-/** What "Who can do what" gives this person, or null when it gives nothing. */
+/** What "Chat permissions" gives this person, or null when it gives nothing. */
 async function settingsFor(w: World, who: Person, chatId: string) {
   try {
     return await chatSettings(w.db, await loadAccess(w.db, who.id), chatId);

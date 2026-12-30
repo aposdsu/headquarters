@@ -106,11 +106,11 @@ export default async function EventsPage({ searchParams }: Props) {
         <noscript>
           <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
             {asked === "list" ? (
-              "Changing the view or date, filtering and showing earlier days need JavaScript. Turn it on in your browser to use them."
+              "Changing the view or date, filtering and showing earlier days need JavaScript. Turn it on in your browser."
             ) : (
               <>
                 {asked
-                  ? "Changing the view or date and filtering need JavaScript. Turn it on in your browser to use them, or"
+                  ? "Changing the view or date and filtering need JavaScript. Turn it on in your browser, or"
                   : "The calendar needs JavaScript. Turn it on in your browser, or"}{" "}
                 <Link href="/events?view=list" className="text-link underline">
                   {asked === "credit"

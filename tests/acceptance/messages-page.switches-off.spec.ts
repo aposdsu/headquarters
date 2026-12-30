@@ -62,9 +62,9 @@ test("Confirm no menu entry, tab, profile button or privacy box leads to Message
   await expect(
     page.getByRole("region", { name: "Messages", exact: true }),
   ).toHaveCount(0);
-  await expect(
-    page.getByRole("switch", { name: /Show when I.m online/ }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("switch", { name: "Online status" })).toHaveCount(
+    0,
+  );
   await noMessages();
 });
 
