@@ -1600,6 +1600,8 @@ test("Confirm a closed event says only Attended when it gives no credit, or whil
   const organiser = await officer(`Org${tag()}`);
   const member = await makeMember({ lastName: `Came${tag()}`, signIn: true });
   const approved = [{ memberId: member.id, decision: "approved" as const }];
+  // Approved on the first part of the linked set, rejected on the second.
+  const mixed = await makeMember({ lastName: `Half${tag()}`, signIn: true });
   const part = async () => {
     const ev = await endedEvent(organiser.id);
     await db
@@ -1613,13 +1615,19 @@ test("Confirm a closed event says only Attended when it gives no credit, or whil
   await decideAndClose(none.id, organiser.id, approved);
   const first = await part();
   const second = await part();
+  await db.insert(eventSignUps).values(
+    [first, second].map((ev) => ({ eventId: ev.id, memberId: mixed.id })),
+  );
   const linked = await linkEvents(
     db,
     { memberId: await execId() },
     { eventIds: [first.id, second.id], name: `Set ${first.t}` },
   );
   expect(linked.ok, JSON.stringify(linked)).toBe(true);
-  await decideAndClose(first.id, organiser.id, approved);
+  await decideAndClose(first.id, organiser.id, [
+    ...approved,
+    { memberId: mixed.id, decision: "approved" },
+  ]);
 
   const page = await openClosed(browser, member, none);
   await expect(line(page, "Attended")).toBeVisible();
@@ -1631,11 +1639,28 @@ test("Confirm a closed event says only Attended when it gives no credit, or whil
   await expect(line(page, WHAT_IT_GAVE)).toHaveCount(0);
   await shot(page, testInfo, "closed-linked-credit-to-come");
 
+  const mixedPage = await openClosed(browser, mixed, first);
+  await expect(line(mixedPage, "Attended")).toBeVisible();
+  await expect(line(mixedPage, WHAT_IT_GAVE)).toHaveCount(0);
+
   // With the last part closed the credit comes, each part's page saying its own.
-  await decideAndClose(second.id, organiser.id, approved);
+  await decideAndClose(second.id, organiser.id, [
+    ...approved,
+    { memberId: mixed.id, decision: "rejected" },
+  ]);
   await page.reload();
   await expectReadable(
     page,
     `You got ${first.service.name} 1h and ${first.fellowship.name} 2h.`,
   );
+
+  // Missing a part means the set gives nothing, so there is now something to
+  // be wrong about on the part they did attend. makeMember's first name is Pat.
+  await mixedPage.reload();
+  await expect(line(mixedPage, "Attended")).toBeVisible();
+  await expectReadable(
+    mixedPage,
+    `No credit. If that's wrong, tell Pat ${organiser.lastName}.`,
+  );
+  await shot(mixedPage, testInfo, "closed-linked-part-missed");
 });
