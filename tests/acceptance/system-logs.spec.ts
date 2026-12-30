@@ -464,6 +464,8 @@ test("Confirm Download CSV holds only the open tab's matching entries", async ({
   await seedEmail({ kind: `Csv mail ${t}`, status: "failed" });
   await signInAsSystemAdmin(context);
   await openNarrowed(page, "errors", `Csv one ${t}`);
+  // The search applies after a short pause; download only once the list has narrowed.
+  await expect(rowsOf(page, `Csv two ${t}`)).toHaveCount(0);
   const download = page.waitForEvent("download");
   await click(main(page).getByRole("button", { name: "Download CSV" }));
   const file = await download;
