@@ -763,7 +763,6 @@ describe("Who may cancel", () => {
   });
 });
 
-type World = Awaited<ReturnType<typeof world>>;
 type Who = Awaited<ReturnType<World["invite"]>>;
 
 describeOnPostgres("Cancelling at the same moment as something else", () => {

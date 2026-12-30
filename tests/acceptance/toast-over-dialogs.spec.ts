@@ -11,9 +11,6 @@ import { click, needsDatabase, SEEDED, shot } from "./shell-helpers";
 // The sizes are set here, so these run once, not once per project.
 
 needsDatabase();
-test.beforeEach(({}, testInfo) => {
-  test.skip(testInfo.project.name !== "phone", "Sets its own screen sizes.");
-});
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 834, height: 1112 };
