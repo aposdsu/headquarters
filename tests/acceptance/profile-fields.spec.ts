@@ -21,6 +21,7 @@ import {
   profileBody,
   uncovered,
 } from "./profile-fields-helpers";
+import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 
 // Profile fields, screens: the settings list and form, how fields show on
 // profiles, and Edit profile. What the actions do (permissions, audit, edit
@@ -51,8 +52,7 @@ async function expectNoAccess(page: Page, path: string) {
   const res = await page.goto(path);
   const text = (await bodyText(page)).toLowerCase();
   const refused =
-    [403, 404].includes(res?.status() ?? 0) ||
-    /not found|don.t have permission|no permission/.test(text);
+    [403, 404].includes(res?.status() ?? 0) || REFUSED_OR_NOT_FOUND.test(text);
   expect(refused, `${path} refuses this member`).toBe(true);
   await expect(page.getByLabel("Name", { exact: true })).toHaveCount(0);
 }

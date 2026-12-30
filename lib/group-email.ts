@@ -61,7 +61,7 @@ export function emailHtml(body: string, firstName: string): string {
 }
 
 /** What the form and the send action say when no one chosen can get it. */
-export const NOBODY = "Nobody would get this email. Choose someone else.";
+export const NOBODY = "No recipients. Choose someone else.";
 
 /** The line every copy ends with. */
 export function groupEmailFooter(input: {

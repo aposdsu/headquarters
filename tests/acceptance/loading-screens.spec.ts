@@ -81,7 +81,7 @@ const SAMPLES: Sample[] = [
     name: "Privacy settings",
     path: async () => "/settings/privacy",
     content: (page) => page.getByRole("switch", { name: "Record my visits" }),
-    note: /^Settings need JavaScript\./,
+    note: /^This page needs JavaScript\./,
   },
   {
     name: "Import a spreadsheet",
@@ -95,7 +95,7 @@ const SAMPLES: Sample[] = [
     path: async () => "/group-email/new",
     content: (page) => page.getByRole("heading", { level: 1 }),
     noHeaderAbove: true,
-    note: /^Group email needs JavaScript\./,
+    note: /^This page needs JavaScript\./,
     noteOnly: true,
     onlyWithoutScripts: true,
   },
@@ -321,8 +321,7 @@ const LIST_NOTE =
   "Changing the view or date, filtering and showing earlier days need JavaScript. Turn it on in your browser to use them.";
 const VIEW_NOTE =
   "Changing the view or date and filtering need JavaScript. Turn it on in your browser to use them, or see events in a list.";
-const TWO_STEP_NOTE =
-  "Two-step sign-in needs JavaScript. Turn it on in your browser to enter your code.";
+const TWO_STEP_NOTE = "This page needs JavaScript. Turn it on in your browser.";
 
 /** An event in a month no other test uses, and the list that starts there. */
 async function listedEvent() {

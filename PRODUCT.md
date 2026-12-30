@@ -80,7 +80,7 @@ It's working when:
 
 ## Brand Commitments
 
-- **Voice:** plain, neutral and direct, and never wordy. HQ is a utility, like GitHub (decided 2026-12-03). For example: "You need 4 more service hours by May 9." Not cute, not corporate, no exclamation marks about money, credit or deadlines.
+- **Voice:** plain, neutral and direct, and never wordy. HQ is a utility, like GitHub (decided 2026-12-03). For example: "You need 4 more service hours by May 9." Professional, with the standard term for each thing ("Not assigned", not "Nobody yet"). Not chatty, not cute, not corporate, no exclamation marks about money, credit or deadlines.
 - **Taste, from the brief:**
   - Loves GitHub: dense and plain, with lots of information and no decoration, clear lists and tabs, and it's obvious where data is and how to get to it.
   - Dislikes APOonline: cluttered, every screen looks the same, things are hard to find, and it can't be shaped to how the chapter runs. HQ shouldn't look like generic student-organization tools either.

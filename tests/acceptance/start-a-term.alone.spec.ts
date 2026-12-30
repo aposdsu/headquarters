@@ -12,6 +12,7 @@ import { holdSetupState } from "./setup-checklist-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import { leave } from "./leaving-helpers";
 import { GONE_HEADING } from "./title-helpers";
+import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 
 // The page where officers review what carries over to a new term, the record it
 // becomes once the term starts, and the warnings, questions and lines about it
@@ -375,8 +376,7 @@ async function expectNoAccess(page: Page, path: string) {
   const res = await page.goto(path);
   const text = (await page.locator("body").innerText()).toLowerCase();
   expect(
-    [403, 404].includes(res?.status() ?? 0) ||
-      /not found|don.t have permission|no permission/.test(text),
+    [403, 404].includes(res?.status() ?? 0) || REFUSED_OR_NOT_FOUND.test(text),
     `${path} refuses this member`,
   ).toBe(true);
   await expect(save(page)).toHaveCount(0);

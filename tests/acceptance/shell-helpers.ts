@@ -127,3 +127,32 @@ export async function expectNotInMenu(
 export async function shot(page: Page, testInfo: TestInfo, name: string) {
   await page.screenshot({ path: testInfo.outputPath(`${name}.png`) });
 }
+
+/** The words drawn in an element, without what only a screen reader gets. */
+export const seenText = (element: Locator) =>
+  element.evaluate((root) => {
+    let words = "";
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) {
+      const box = walk.currentNode.parentElement!.getBoundingClientRect();
+      if (box.width > 1 && box.height > 1)
+        words += walk.currentNode.textContent;
+    }
+    return words.replace(/\s+/g, " ").trim();
+  });
+
+/**
+ * The button under a long list: it reads "Show more", and its name adds what
+ * and how many, as in "Show more members, 50 of 531 shown".
+ */
+export async function showMore(
+  scope: Page | Locator,
+  shown: number,
+  total = 120,
+) {
+  const button = scope.getByRole("button", {
+    name: new RegExp(`^Show more [a-z ]+, ${shown} of ${total} shown$`),
+  });
+  await expect.poll(() => seenText(button)).toBe("Show more");
+  return button;
+}

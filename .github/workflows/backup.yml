@@ -67,7 +67,11 @@ jobs:
             echo "::error::Missing repository secrets:$missing. Add each one under Settings > Secrets and variables > Actions > New repository secret."
             exit 1
           fi
+      # The nightly run reads and writes production's database, so it uses the
+      # scripts of the version members have, whatever the default branch holds.
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'main' || github.sha }}
       # pg_dump must be at least the server's version, and the runner's own
       # is older than production's Postgres 18.
       - name: Install the Postgres 18 client

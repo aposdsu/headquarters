@@ -5,7 +5,7 @@ import {
   type BannerTone,
 } from "../server/notifications/model.ts";
 
-/** Who an announcement is for, as the form's "Who it's for" chose it. */
+/** Who an announcement is for, as the form's "Audience" chose it. */
 export type AnnouncementAudience =
   | { kind: "everyone" }
   | { kind: "executive-board" }

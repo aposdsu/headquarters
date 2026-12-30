@@ -233,9 +233,7 @@ test("Confirm a member without View reports is refused attendance across events"
   const member = await officer(`Plain${tag()}`, "download-csvs");
   await signIn(context, member.email);
   await page.goto(YEAR);
-  await expect(
-    main(page).getByText("You don't have permission to see this."),
-  ).toBeVisible();
+  await expect(main(page).getByText("You don't have access.")).toBeVisible();
   await expect(page.getByText(w.avery.name)).toHaveCount(0);
   await expect(page.getByText(w.cleanup.title)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Download CSV" })).toHaveCount(

@@ -379,7 +379,7 @@ function SearchBox({ onDone }: { onDone: () => void }) {
     );
     body = (
       <>
-        <Note>Nothing matches &quot;{cut(q)}&quot;.</Note>
+        <Note>No results for &quot;{cut(q)}&quot;.</Note>
         {wouldMatch.map((g) => (
           <p
             key={g.type}
@@ -440,9 +440,7 @@ function SearchBox({ onDone }: { onDone: () => void }) {
           className="mt-1 text-link"
         >
           <Search aria-hidden className="size-4 shrink-0" />
-          <span className="truncate">
-            See all results for &quot;{cut(q)}&quot;
-          </span>
+          <span className="truncate">All results</span>
         </Option>
       </ul>
     );

@@ -21,6 +21,7 @@ import {
   whoCanChangePermissions,
 } from "../permissions/last-admin.ts";
 import { can, loadAccess, type Access } from "../permissions/check.ts";
+import { countReopened } from "../position-holdings.ts";
 import { rememberTerm } from "../term-source.ts";
 import {
   addressesToCheck,
@@ -563,9 +564,14 @@ export async function changingTerm<T>(
   const access = await accessNow(tx, actor, permission);
   // Before it changes which term today is in.
   await rememberTerm(tx);
-  if (can(access, "change-permissions")) return change();
+  const changed = async () => {
+    const result = await change();
+    await countReopened(tx);
+    return result;
+  };
+  if (can(access, "change-permissions")) return changed();
   const before = await termGivings(tx);
-  const result = await change();
+  const result = await changed();
   if (termGivingsDiffer(before, await termGivings(tx))) {
     throw new InvalidInput("", refusal);
   }

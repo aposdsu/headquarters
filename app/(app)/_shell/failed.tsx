@@ -44,7 +44,7 @@ export function FailedFlash({
     >
       {children ??
         (own
-          ? "Something went wrong on this page. Reload it to try again."
+          ? "Something went wrong. Reload the page."
           : "Couldn’t load this page. Check your connection and try again.")}
     </Flash>
   );

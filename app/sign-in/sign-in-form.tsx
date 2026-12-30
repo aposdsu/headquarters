@@ -142,7 +142,7 @@ export function SignInForm() {
         )
       )}
       <NeedsJavaScriptNote>
-        Signing in needs JavaScript. Turn it on in your browser to continue.
+        This page needs JavaScript. Turn it on in your browser.
       </NeedsJavaScriptNote>
       <EarlyForm onSubmit={signIn} noValidate className={panelClass}>
         <Field id="email" label="Email" error={emailError}>

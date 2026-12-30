@@ -4,7 +4,7 @@ import type { AnnouncementAudience } from "../lib/announcements.ts";
 import { type Reach, typeChain } from "../lib/audience.ts";
 import type { OfferedType } from "../lib/included-types.ts";
 import type { Database } from "./db/index.ts";
-import { groupsLed, groupsOf } from "./group-members.ts";
+import { groupsOf } from "./group-members.ts";
 import {
   accountTypes,
   admins,
@@ -244,7 +244,7 @@ export async function loadReach(
           memberId: positionHolders.memberId,
           positionId: positionHolders.positionId,
           // Read for a day, it's who leads now; else who did in that term.
-          led: groupsLed(day ? "now" : "term"),
+          groupIds: groupsOf(day ? "now" : "term"),
         })
         .from(positionHolders)
         .innerJoin(positions, eq(positions.id, positionHolders.positionId))
@@ -252,7 +252,12 @@ export async function loadReach(
         .innerJoin(terms, eq(terms.id, positionHolders.termId))
         .where(
           and(
-            day ? holdsOn(db, day) : eq(positionHolders.termId, termId),
+            day
+              ? holdsOn(db, day)
+              : and(
+                  eq(positionHolders.termId, termId),
+                  eq(positionHolders.recordOnly, false),
+                ),
             isNull(members.removedAt),
           ),
         )
@@ -275,10 +280,9 @@ export async function loadReach(
   }
   for (const h of held) {
     // A deleted position reaches nobody; its rows stay for past terms.
-    const group = reach.groupOf.get(h.positionId);
-    if (!group) continue;
+    if (!reach.groupOf.has(h.positionId)) continue;
     add(`position:${h.positionId}`, h.memberId);
-    for (const id of [group, ...h.led]) add(`group:${id}`, h.memberId);
+    for (const id of h.groupIds) add(`group:${id}`, h.memberId);
   }
   return reach;
 }
@@ -353,6 +357,7 @@ export async function rowsReaching(
       and(
         eq(positionHolders.memberId, memberId),
         eq(positionHolders.termId, termId),
+        eq(positionHolders.recordOnly, false),
         isNull(positions.deletedAt),
       ),
     );

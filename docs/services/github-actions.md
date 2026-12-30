@@ -15,7 +15,8 @@ What HQ depends on from GitHub to check changes, land them and back up the datab
 | `preview` | When someone asks for a copy of a pull request | No copy |
 | `backup` | Every night at 10:17 UTC, 2:17 AM in winter | **No backup that night** |
 | `launch-check` | By hand | |
-| `dev site` | Each landing, once the variable `DEV_SITE` is `on` | The live site and its database stay as they are |
+| `dev site` | Each landing on `staging`, and by hand. It moves `main` only after the switch, with `DEV_SITE` `on` | The live site and its database stay as they are |
+| `staging` | Each landing on `main`, until the switch | The dev site lags behind the live site |
 | `screenshots`, `pr-description` | Pull requests | A missing check |
 
 - **It's free,** because the repository is public and the machines are the standard ones [A2].

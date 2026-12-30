@@ -256,7 +256,13 @@ async function willCarryOver(
     .selectDistinct({ positionId: positionHolders.positionId })
     .from(positionHolders)
     .innerJoin(members, eq(members.id, positionHolders.memberId))
-    .where(and(eq(positionHolders.termId, from.id), inChapter));
+    .where(
+      and(
+        eq(positionHolders.termId, from.id),
+        eq(positionHolders.recordOnly, false),
+        inChapter,
+      ),
+    );
   const heldBefore = new Set(stillHeld.map((h) => h.positionId));
   const empty: string[] = [];
   const grouped = layout.groups.map((group) => ({

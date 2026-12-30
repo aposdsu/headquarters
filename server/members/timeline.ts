@@ -14,6 +14,7 @@ import {
   terms,
 } from "../db/schema.ts";
 import { endedHoldingsOf } from "../position-holdings.ts";
+import { positionsThen } from "../position-terms.ts";
 import { termForToday } from "../terms.ts";
 import { loadMemberNames } from "./name.ts";
 import { givenPnmClasses } from "./pnm-class.ts";
@@ -67,8 +68,7 @@ export async function loadTimeline(
         db
           .select({
             termId: positionHolders.termId,
-            name: positions.name,
-            group: groups.name,
+            positionId: positionHolders.positionId,
           })
           .from(positionHolders)
           .innerJoin(positions, eq(positions.id, positionHolders.positionId))
@@ -86,6 +86,7 @@ export async function loadTimeline(
           : [],
       async () => givenPnmClasses(db, [memberId]),
     ]);
+  const then = await positionsThen(db);
   const authors = await loadMemberNames(
     db,
     notes.flatMap((n) => (n.authorId ? [n.authorId] : [])),
@@ -96,7 +97,13 @@ export async function loadTimeline(
     terms: allTerms,
     currentTermId: current?.id ?? null,
     accountTypes: types,
-    positions: [...held, ...ended],
+    positions: [
+      ...held.map(({ termId, positionId }) => {
+        const { name, groupName } = then(positionId, termId);
+        return { termId, name, group: groupName };
+      }),
+      ...ended,
+    ],
     givenPnmClass: given.get(memberId),
     notes: notes.map((n) => ({
       id: n.id,

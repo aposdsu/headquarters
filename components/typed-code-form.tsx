@@ -14,7 +14,7 @@ const LENGTH = 6;
 const REFUSED = {
   expired: "That code has expired. Type the one on the organiser's screen now.",
   "none-open":
-    "No event has check-in open right now. Check the time on the event page, or ask the organiser.",
+    "No check-in is open. Check the event's time, or ask the organiser.",
 } as const;
 
 type Answer = Extract<Awaited<ReturnType<typeof typeCode>>, { ok: true }>;

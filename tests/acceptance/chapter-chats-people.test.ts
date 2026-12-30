@@ -77,10 +77,10 @@ import { saveSwitchAsSystemAdmin } from "@/server/actions/feature-switches.ts";
 import {
   addHolders,
   deleteGroup,
-  deletePosition,
   removeHolder,
   setPositionHolders,
 } from "@/server/actions/groups.ts";
+import { disablePosition } from "@/server/actions/position-changes.ts";
 import { importPeople } from "@/server/actions/import-people.ts";
 import { updateMembers } from "@/server/actions/member-update.ts";
 import {
@@ -1301,10 +1301,13 @@ describe("Keeping a chat in step, in the same save", () => {
     expect(await w.inIt(rookies)).toEqual(ids(dee));
   });
 
-  it("Confirm deleting a position takes out whoever the chat reached only through it, in the same save", async () => {
-    const { w, ana, chatId } = await committee();
+  it("Confirm disabling a position takes out whoever the chat reached only through it, in the same save", async () => {
+    const { w, ana, ben, chatId } = await committee();
     expectOk(
-      await deletePosition(w.db, w.officer.actor, { positionId: w.chair }),
+      await disablePosition(w.db, w.officer.actor, {
+        positionId: w.chair,
+        holderIds: [ben.id],
+      }),
     );
     expect(await w.inIt(chatId)).toEqual(ids(ana));
   });
@@ -2565,7 +2568,7 @@ describe("A deleted group", () => {
     expect(w.calls).toContain(`DELETE /v1/chats/${chatId}`);
   });
 
-  it("Confirm a chat left with nobody by deleting its position keeps its people, who can still read it", async () => {
+  it("Confirm a chat left with nobody by disabling its position keeps its people, who can still read it", async () => {
     const w = await world();
     const ana = await w.person("Ana", { holds: [w.chair] });
     const chatId = await w.make(
@@ -2575,7 +2578,10 @@ describe("A deleted group", () => {
     );
 
     expectOk(
-      await deletePosition(w.db, w.officer.actor, { positionId: w.chair }),
+      await disablePosition(w.db, w.officer.actor, {
+        positionId: w.chair,
+        holderIds: [ana.id],
+      }),
     );
 
     expect(await w.inIt(chatId)).toEqual(ids(ana));

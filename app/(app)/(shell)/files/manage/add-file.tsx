@@ -293,9 +293,7 @@ function AddFileDialog({
               <span className="block font-semibold">
                 You can&apos;t add files right now.
               </span>
-              <span className="block">
-                Ask an admin if you think you should.
-              </span>
+              <span className="block">Ask an admin for access.</span>
             </Flash>
           )}
           {!cant && (
@@ -362,7 +360,7 @@ function AddFileDialog({
                     icon={CircleAlert}
                     tone="attention"
                     title="This file isn't in the chapter's Drive."
-                    detail="If its owner deletes it or stops sharing it, it stops opening."
+                    detail="It stops working if its owner deletes or unshares it."
                   />
                 )}
               </div>

@@ -360,6 +360,11 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | onboarding.saveContact | Everyone signed in |
 | onboarding.saveDetails | Everyone signed in |
 | pnm-class.correctPnmClass | Manage the roster |
+| position-changes.correctPositionTerm | Manage groups and positions |
+| position-changes.disablePosition | Manage groups and positions |
+| position-changes.enablePosition | Manage groups and positions |
+| position-changes.movePosition | Manage groups and positions |
+| position-changes.undoPositionChange | Manage groups and positions |
 | preferences.savePreference | Everyone signed in |
 | privacy.setRecordMyVisits | Everyone signed in |
 | profile-fields.addProfileField | Change chapter settings |

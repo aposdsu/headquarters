@@ -5,14 +5,14 @@ import { expect, test } from "../support/test";
 import { TZ, daysAhead } from "./announcements-helpers";
 import { officerWith, query } from "./officer-table-helpers";
 import { tag } from "./roster-helpers";
-import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { click, isPhone, needsDatabase, shot, showMore } from "./shell-helpers";
 
 // How the Group email page's Sent list loads more. The list is the whole
 // chapter's, so these counts are only known with nothing else running: each test
 // empties it, plants its own, and takes them away again.
 //
 // The list shows 50 emails to start. Phones and tablets, where it's rows, add 50
-// more with "Show 50 more", kept in the address as ?show=100. Desktop pages the
+// more with "Show more", kept in the address as ?show=100. Desktop pages the
 // table: "Rows per page" (25, 50 or 100), "1–50 of 120", "Previous" and "Next",
 // kept as ?page=2 and ?size=25. A phone given ?page=3 still shows from the newest
 // email, and a page past the last shows the last.
@@ -69,7 +69,7 @@ const said = (page: Page, text: string) =>
 const param = (page: Page, name: string) =>
   new URL(page.url()).searchParams.get(name);
 
-test("Confirm a phone's and a tablet's Sent list shows 50 emails, then Show 50 more and Show the last add the rest, counting every email sent", async ({
+test("Confirm a phone's and a tablet's Sent list shows 50 emails, then Show more adds the rest, counting every email sent", async ({
   page,
 }, testInfo) => {
   if (!isPhone(page)) await page.setViewportSize({ width: 768, height: 900 });
@@ -82,7 +82,7 @@ test("Confirm a phone's and a tablet's Sent list shows 50 emails, then Show 50 m
   // The page holds only what it shows: the 51st newest isn't sent to it.
   expect(await page.content()).not.toContain(`Mail 069 ${t}`);
 
-  await click(page.getByRole("button", { name: "Show 50 more" }));
+  await click(await showMore(page, 50));
   await expect(links).toHaveCount(100);
   await expect(said(page, "100 of 120")).toBeVisible();
   await expect(
@@ -104,9 +104,11 @@ test("Confirm a phone's and a tablet's Sent list shows 50 emails, then Show 50 m
   await page.goBack();
   await expect(links).toHaveCount(100);
 
-  await click(page.getByRole("button", { name: "Show the last 20" }));
+  await click(await showMore(page, 100));
   await expect(links).toHaveCount(120);
-  await expect(said(page, "That's all 120.")).toBeVisible();
+  // With none left, the count goes too, with nothing in its place.
+  await expect(said(page, "120 of 120")).toHaveCount(0);
+  await expect(main(page).getByText(/That's all/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Show / })).toHaveCount(0);
 });
 
@@ -195,9 +197,10 @@ test("Confirm a Sent list address for a later page shows a phone everything from
   await expect(mail(119)).toBeVisible();
   await expect(links.first()).toContainText("Mail 119");
   const shown = await links.count();
-  const all = said(page, "That's all 120.");
+  const all = said(page, "120 of 120");
   if (shown === 120) {
-    await expect(all).toBeVisible();
+    await expect(all).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Show / })).toHaveCount(0);
   } else {
     await expect(said(page, `${shown} of 120`)).toBeVisible();
     await expect(all).toHaveCount(0);
@@ -277,9 +280,7 @@ test("Confirm an email held by Gmail's limit says how many are left and when the
 
     await signIn(page.context(), sender.email);
     await page.goto(`/group-email/${id}`);
-    await expect(main(page)).toContainText(
-      "Gmail isn't taking more email from the app for now.",
-    );
+    await expect(main(page)).toContainText("Gmail's sending limit is reached.");
     await expect(main(page)).toContainText(
       `The app tries again at ${day} at ${time}, and sends the other 2 once Gmail takes them. Nobody gets a second copy.`,
     );
@@ -289,7 +290,7 @@ test("Confirm an email held by Gmail's limit says how many are left and when the
     await expect(main(page)).not.toContainText(/tomorrow/i);
     // It wouldn't be true while the rest are held.
     await expect
-      .soft(main(page).getByText(/You can leave this page/))
+      .soft(main(page).getByText(/if you leave this page/))
       .toHaveCount(0);
     await shot(page, testInfo, "group-email-daily-limit");
 

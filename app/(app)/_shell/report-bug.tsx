@@ -174,8 +174,8 @@ export function ReportBugProvider({ children }: { children: ReactNode }) {
               className="flex flex-col gap-4"
             >
               <Flash variant="attention">
-                <strong>Reports are public.</strong> Anyone can read them on
-                GitHub. Leave out names, phone numbers and anything private.
+                <strong>Reports are public on GitHub.</strong> Leave out names,
+                phone numbers and anything private.
               </Flash>
               {failed && <Flash variant="danger">{failed}</Flash>}
               <Field
@@ -218,8 +218,8 @@ export function ReportBugProvider({ children }: { children: ReactNode }) {
               {status && (
                 <p className={cn("text-fg-muted", TYPE.small)}>
                   {status.recording
-                    ? `HQ adds this page's address, your device (${status.device}) and a link to a recording of this visit. It doesn't add your name or email.`
-                    : `HQ adds this page's address and your device (${status.device}). It doesn't add your name or email.`}
+                    ? `Includes this page's address, your device (${status.device}) and a link to a recording of this visit, but not your name or email.`
+                    : `Includes this page's address and your device (${status.device}), but not your name or email.`}
                 </p>
               )}
             </form>

@@ -51,7 +51,9 @@ export function NewPosition({ groupId }: { groupId: string }) {
     const couldnt = "Couldn't add the position.";
     const failed = `${couldnt} Try again.`;
     try {
-      const result = await within15s(newPosition({ id, groupId, name }));
+      const result = await within15s(
+        newPosition({ id, groupId, name, separate: true }),
+      );
       if (result.ok) {
         saidKeptFirst(result);
         toggle(false);

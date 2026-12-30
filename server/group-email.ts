@@ -46,7 +46,7 @@ export const groupEmailKey = (id: string) => GROUP_EMAIL_KEY + id;
 
 const ids = z.array(z.uuid()).max(200).default([]);
 
-/** Who it's for: any mix of account types, groups and positions, and one saved filter. */
+/** The audience: any mix of account types, groups and positions, and one saved filter. */
 export const groupAudience = z.object({
   accountTypeIds: ids,
   groupIds: ids,

@@ -96,8 +96,7 @@ const PRIORITY: { value: Priority; label: string; below: string }[] = [
   {
     value: "standard",
     label: "Standard",
-    below:
-      "Shows in Announcements and on home, and members are notified as they chose.",
+    below: "Members are notified according to their settings.",
   },
   {
     value: "important",
@@ -773,7 +772,7 @@ function Form({ data, draft }: Props) {
         <div>
           <Field
             id="announcement-who"
-            label="Who it's for"
+            label="Audience"
             below={whoBelow}
             error={
               kind === "everyone" || kind === "executive-board"

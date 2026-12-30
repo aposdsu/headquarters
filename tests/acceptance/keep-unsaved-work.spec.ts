@@ -760,9 +760,7 @@ test("Confirm someone whose permission was taken away keeps what was typed and i
   await expect(description(page)).toHaveValue("Warm and striped.");
 
   await page.goto(`${item.path}/edit`);
-  await expect(
-    page.getByText("You don't have permission to see this."),
-  ).toBeVisible();
+  await expect(page.getByText("You don't have access.")).toBeVisible();
   await expect(description(page)).toHaveCount(0);
 });
 

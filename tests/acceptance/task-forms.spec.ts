@@ -39,6 +39,7 @@ import {
   storedInBrowser,
 } from "./sign-out-helpers";
 import { expectUnderlined } from "./link-underline-helpers";
+import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 
 // Forms on tasks, screens: "A form" in the task form's "How it's done", the form
 // editor (/tasks/{id}/form), the member's form (/tasks/{id}/answer) and the task
@@ -573,7 +574,7 @@ test("Confirm a member without Create tasks can't open the form editor", async (
   const text = (await page.locator("body").innerText()).toLowerCase();
   const refused =
     [403, 404].includes(response?.status() ?? 0) ||
-    /not found|don.t have permission|no permission/.test(text);
+    REFUSED_OR_NOT_FOUND.test(text);
   expect(refused, "the form editor refuses this member").toBe(true);
   await expect(page.getByRole("button", { name: "Save form" })).toHaveCount(0);
 });
@@ -600,7 +601,7 @@ test("Confirm a member the task isn't for can't open its form to fill in", async
   const text = (await page.locator("body").innerText()).toLowerCase();
   const refused =
     [403, 404].includes(response?.status() ?? 0) ||
-    /not found|don.t have permission|no permission/.test(text);
+    REFUSED_OR_NOT_FOUND.test(text);
   expect(refused, "the form refuses a member it isn't for").toBe(true);
   await expect(page.getByRole("button", { name: "Send answers" })).toHaveCount(
     0,

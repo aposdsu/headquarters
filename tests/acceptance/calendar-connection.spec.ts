@@ -1,6 +1,7 @@
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { GOOGLE_PORT } from "../support/ports";
+import { switchOn } from "../support/switches";
 import { expect, test } from "../support/test";
 import {
   ADDING_SCOPE,
@@ -29,7 +30,7 @@ import {
 //
 // Assumed markup: an own Google event is a listitem in the Events list that
 // contains its title and its Google calendar's name, and is not a link; a
-// Google calendar's "Show in HQ" row is a switch named after the calendar; the
+// Google calendar's "Show in the app" row is a switch named after the calendar; the
 // Filter panel's rows are checkboxes (or menu checkbox items).
 
 const SETTINGS = "/settings/google-calendar";
@@ -77,6 +78,14 @@ test("Confirm HQ asks Google for the member's list of calendars and their events
 
   await page.goto(SETTINGS);
   await expect(page.getByText("Google Calendar isn't connected")).toBeVisible();
+  // It says the app adds events only while it can.
+  const adds = switchOn("calendar-adding");
+  await expect(
+    page.getByText(
+      `Connect it to see your own events next to the chapter's${adds ? " and add events you sign up for to your calendar" : ""}. Officers only ever see how many people are free, never who or why.`,
+      { exact: true },
+    ),
+  ).toBeVisible();
   await click(button(page, "Connect Google Calendar"));
 
   // Google's permission screen.
@@ -98,9 +107,11 @@ test("Confirm HQ asks Google for the member's list of calendars and their events
   const scopes = (new URLSearchParams(asked).get("scope") ?? "")
     .split(" ")
     .filter(Boolean);
-  // The server's switches are all on, so the one extra permission is the one
-  // for adding events to calendars they own; never calendars they don't own.
-  expect(scopes.sort()).toEqual([...SCOPES, ADDING_SCOPE].sort());
+  // While adding is on, the one extra permission is the one for adding events
+  // to calendars they own; never calendars they don't own.
+  expect(scopes.sort()).toEqual(
+    [...SCOPES, ...(adds ? [ADDING_SCOPE] : [])].sort(),
+  );
 });
 
 test("Confirm cancelling on Google's screen leaves Google Calendar not connected, with a flash saying so", async ({
@@ -194,7 +205,7 @@ test("Confirm a connected member's own events show in the Events list as muted G
     expect(kept, `the database keeps "${title}"`).not.toContain(title);
 });
 
-test("Confirm hiding a calendar with its Show in HQ switch stops its events showing", async ({
+test("Confirm hiding a calendar with its Show in the app switch stops its events showing", async ({
   page,
   context,
 }, info) => {
@@ -279,9 +290,12 @@ test("Confirm disconnecting deletes the connection HQ kept and stops HQ reading 
   const confirm = page.getByRole("dialog", {
     name: "Disconnect Google Calendar?",
   });
-  await expect(confirm).toContainText(
-    "HQ stops reading your calendars and deletes the busy times it kept. Events HQ added to your Google Calendar stay there.",
-  );
+  await expect(
+    confirm.getByText(
+      `The app stops reading your calendars and deletes the busy times it kept.${switchOn("calendar-adding") ? " Events it added to your Google Calendar stay there." : ""}`,
+      { exact: true },
+    ),
+  ).toBeVisible();
   await click(confirm.getByRole("button", { name: "Disconnect", exact: true }));
 
   await expect(page.getByText("Disconnected.")).toBeVisible();
