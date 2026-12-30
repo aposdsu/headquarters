@@ -16,6 +16,7 @@
     "shell-appearance",
     "shell-navigation",
     "toast-errors",
+    "toast-over-dialogs",
     "toast-position",
     "waiting-list"
   ],
@@ -141,6 +142,7 @@
     "shell-keyboard-focus",
     "sign-in-email-change",
     "signed-out-forms",
+    "toast-over-dialogs",
     "toast-position",
     "two-step-reset"
   ],
@@ -153,7 +155,10 @@
     "loading-screens",
     "people-import"
   ],
-  "app/(app)/(shell)/members/invitations": ["invitations"],
+  "app/(app)/(shell)/members/invitations": [
+    "cancel-invitation",
+    "invitations"
+  ],
   "app/(app)/(shell)/members/update": ["file-picker-focus", "member-update"],
   "app/(app)/(shell)/menu": ["shell-navigation"],
   "app/(app)/(shell)/message-reports": [

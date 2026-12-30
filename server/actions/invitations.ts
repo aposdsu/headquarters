@@ -19,6 +19,10 @@ import {
   memberNameColumns,
   shownFirstName,
 } from "../members/name.ts";
+import { stopSharingWith } from "../calendar-sharing.ts";
+import { addressesToStopSharing } from "../members/addresses.ts";
+import { lockMembers } from "../members/lock.ts";
+import { hasOtherRecords } from "../members/other-records.ts";
 import { countOfficerWork, countResend } from "../officer-limits.ts";
 import { firstEmailRefused } from "../members/sign-in-guard.ts";
 import {
@@ -60,6 +64,19 @@ async function refuseTakenEmail(
       ? "This email already has an invitation. Resend it from the invitation list."
       : `This email belongs to ${owner.name}.`,
   );
+}
+
+/**
+ * Holds the record an invitation belongs to, as accepting it does, so
+ * accepting, resending and cancelling one happen one after the other.
+ */
+async function holdInvited(tx: Database, invitationId: string) {
+  const [invited] = await tx
+    .select({ memberId: invitations.memberId })
+    .from(invitations)
+    .where(eq(invitations.id, invitationId));
+  if (!invited) throw new NotFound("That invitation");
+  await lockMembers(tx, [invited.memberId]);
 }
 
 /** Invites one person: makes their member record and sends the invitation. */
@@ -133,6 +150,7 @@ export const resendInvitation = defineAction({
   permission: "invite-and-import-members",
   feature: "invitations",
   run: async ({ tx, actor, input }) => {
+    await holdInvited(tx, input.invitationId);
     const [row] = await tx
       .select({
         ...memberNameColumns,
@@ -196,6 +214,7 @@ export const changeInvitationEmail = defineAction({
   run: async ({ tx, actor, input }) => {
     await lockLastAdminCheck(tx);
     const access = await accessNow(tx, actor, "invite-and-import-members");
+    await lockMembers(tx, [input.memberId]);
     const [row] = await tx
       .select({
         ...memberNameColumns,
@@ -248,6 +267,56 @@ export const changeInvitationEmail = defineAction({
   },
   audit: (_input, member) => ({
     summary: "Changed an invited member's email and sent a new invitation",
+    recordType: "member",
+    recordId: member.id,
+    recordName: member.name,
+  }),
+});
+
+/**
+ * Cancels an invitation sent by mistake: the record made for it is deleted, and
+ * with it the link and any email still to go. Refused once they've accepted, or
+ * when the record holds anything else: that member is removed instead, which
+ * keeps their history.
+ */
+export const cancelInvitation = defineAction({
+  name: "invitations.cancel",
+  input: z.object({ invitationId: z.uuid() }),
+  permission: "invite-and-import-members",
+  feature: "invitations",
+  lastAdminCheck: true,
+  permissionGiversCheck: true,
+  run: async ({ tx, input }) => {
+    await holdInvited(tx, input.invitationId);
+    const [row] = await tx
+      .select({
+        ...memberNameColumns,
+        id: members.id,
+        accountId: members.accountId,
+        removedAt: members.removedAt,
+        acceptedAt: invitations.acceptedAt,
+      })
+      .from(invitations)
+      .innerJoin(members, eq(members.id, invitations.memberId))
+      .where(eq(invitations.id, input.invitationId));
+    // Someone removed from the chapter is on the Removed tab instead.
+    if (!row || row.removedAt) throw new NotFound("That invitation");
+    const name = memberName(row);
+    if (row.acceptedAt) {
+      throw new InvalidInput("", `${name} already accepted this invitation.`);
+    }
+    if (row.accountId || (await hasOtherRecords(tx, row.id))) {
+      throw new InvalidInput(
+        "",
+        `${name} has other records in the app, so use Remove from chapter instead.`,
+      );
+    }
+    await stopSharingWith(tx, await addressesToStopSharing(tx, row));
+    await tx.delete(members).where(eq(members.id, row.id));
+    return { id: row.id, name };
+  },
+  audit: (_input, member) => ({
+    summary: "Cancelled an invitation",
     recordType: "member",
     recordId: member.id,
     recordName: member.name,

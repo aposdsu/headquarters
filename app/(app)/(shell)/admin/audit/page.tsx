@@ -123,9 +123,9 @@ export default async function AuditLogPage({
     summary: e.summary,
     recordKind: e.recordType.replace(/[-_]/g, " "),
     recordName: e.recordName,
-    // A deleted account has no profile to open.
+    // A deleted account has no profile to open, nor does a cancelled invitation.
     href:
-      e.recordType === "member" && !names.get(e.recordId)?.deletedAt
+      e.recordType === "member" && names.get(e.recordId)?.deletedAt === null
         ? `/members/${e.recordId}`
         : null,
   }));
