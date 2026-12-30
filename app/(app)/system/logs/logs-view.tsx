@@ -361,7 +361,7 @@ export function LogsView({
                 <LogTable
                   label="Logs"
                   columns={columns}
-                  rows={first ? rows.slice(0, FIRST_ROWS) : rows}
+                  rows={rows}
                   rowKey={(r) => r.key}
                   sort={{ by: "time", dir: query.dir }}
                   onSort={() =>
@@ -375,7 +375,7 @@ export function LogsView({
                 />
               ) : (
                 <PhoneRows
-                  rows={first ? rows.slice(0, FIRST_ROWS) : rows}
+                  rows={rows}
                   onOpen={openRow}
                 />
               )
