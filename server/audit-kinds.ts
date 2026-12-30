@@ -204,7 +204,6 @@ export const AUDIT_TYPES: readonly AuditType[] = [
     value: "graduation-order",
     label: "Graduation order",
     recordTypes: ["graduation-order"],
-    feature: "graduation-order",
   },
   {
     value: "family",
