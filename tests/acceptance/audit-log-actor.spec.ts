@@ -130,16 +130,23 @@ test("Confirm an older entry that starts with A developer keeps its sentence as 
   if (isPhone(page)) {
     // The phone row's second line is an older entry's sentence.
     await expect(entry).toContainText(/turned .* on for everyone/i);
+    expect(await timesSaid(entry), "A developer is said once").toBe(1);
   } else {
     expect(await timesSaid(entry)).toBe(1);
     await expect(entry).not.toContainText(/turned .* on for everyone/i);
   }
   await click(entry);
+  // The title is the sentence with the actor taken off and the first letter
+  // raised, never "A developer turned ...".
   await expect(
     page.getByRole("heading", {
-      name: new RegExp(`turned ${label} on for everyone`, "i"),
+      name: `Turned ${label} on for everyone`,
+      exact: true,
     }),
   ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /^A developer/i }),
+  ).toHaveCount(0);
   await shot(page, testInfo, "audit-log-developer-old-entry");
 });
 
