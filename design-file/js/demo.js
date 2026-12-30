@@ -266,7 +266,7 @@ window.DEMO = (function () {
   function go(target, opt) {
     opt = opt || {};
     if (window.SAM && !opt.force && SAM.guard(S, String(target))) { if (opt.fromHash) syncHash(true); render(true); return; }
-    // The officer table with unsaved cells asks first (Members and access › The officer table › Editing; Table › Editable cells).
+    // The officer table with unsaved cells asks first (Members and access › The officer table › Editing; Table › Editing in the grid).
     if (S.route === 'members' && S.rs.members && S.rs.members.chg && String(target).split(':')[0] !== 'members' && !opt.force) { S.pending = target; S.rs.members.overlay = 'leave'; if (opt.fromHash) syncHash(true); render(true); return; }
     var parts = String(target).split(':'), r = parts[0], id = parts[1];
     // Roster check's old address opens Reports › Profiles, where missing fields are reported (Kingsley, 2026-12-09).

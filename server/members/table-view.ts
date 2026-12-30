@@ -1,10 +1,25 @@
 // The officer table's columns, filters, sorting and edits. Plain functions
 // with no server imports: the table runs them in the browser.
 
-import { formatPhone, phoneMatches } from "../../lib/phone.ts";
+import { z } from "zod";
+import {
+  formatPhone,
+  PHONE_REFUSED,
+  phoneMatches,
+  readPhone,
+} from "../../lib/phone.ts";
 
 export type ColumnType =
-  "text" | "email" | "choice" | "positions" | "date" | "birthday" | "instant";
+  | "text"
+  | "paragraph"
+  | "email"
+  | "choice"
+  | "positions"
+  /** Members: someone's bigs or littles. */
+  | "names"
+  | "date"
+  | "birthday"
+  | "instant";
 
 export type Column = {
   id: string;
@@ -16,8 +31,14 @@ export type Column = {
     label: string;
     /** What a cell reads, where that isn't `label`: a position beside its holder is their title. */
     cell?: string;
+    /** A member who's a PNM, for the order names are suggested in. */
+    pnm?: boolean;
   }[];
   editable: boolean;
+  /** How wide it starts, in pixels, padding included. */
+  width?: number;
+  /** Why it can't be edited, where the officer is told. */
+  lock?: string;
   /** For positions: the term is running, so HQ keeps when each one was held. */
   keepsDates?: boolean;
   /** The profile field whose answer this column is. */
@@ -37,6 +58,12 @@ export type TableMember = {
   positionIds: string[];
   /** Whether the officer may change this member's email. */
   emailEditable: boolean;
+  /** Why this member's email can't be changed, in a column that otherwise can. */
+  emailLock?: string;
+  /** A new sign-in address waits for its link to be opened. */
+  emailWaiting?: boolean;
+  /** No address at all, for someone who can add one. */
+  noEmail?: boolean;
   bounced: boolean;
   /**
    * The day it first bounced ("Mar 13"), when the officer can mark the email
@@ -57,6 +84,7 @@ export type Filter = {
   position: string[];
   pnmClass: string[];
   signedIn: "" | "7" | "30" | "not-30" | "never";
+  noEmail: boolean;
   bounces: boolean;
   twoStepOff: boolean;
   rows: { column: string; condition: string; value: string }[];
@@ -79,6 +107,10 @@ export type OfficerTable = {
   members: TableMember[];
   /** The officer's columns after Name, in order. */
   chosen: string[];
+  /** The widths the officer gave columns, by id; null until they resize one. */
+  widths: Record<string, number> | null;
+  /** Whether the officer can give a member with no email one. */
+  canAddEmails: boolean;
   rowsPerPage: string;
   /** Whether the officer may save the filter they've built, and use saved ones. */
   canSaveFilters: boolean;
@@ -110,6 +142,7 @@ export const NAME_COLUMN: Column = {
   label: "Name",
   type: "text",
   editable: false,
+  width: 222,
 };
 
 export const NO_FILTER: Filter = {
@@ -117,6 +150,7 @@ export const NO_FILTER: Filter = {
   position: [],
   pnmClass: [],
   signedIn: "",
+  noEmail: false,
   bounces: false,
   twoStepOff: false,
   rows: [],
@@ -147,34 +181,107 @@ export function rawValue(m: TableMember, column: string): string {
 const optionLabel = (c: Column, value: string) =>
   c.options?.find((o) => o.value === value)?.label ?? value;
 
+/** A birthday's parts, either of them "" while it isn't chosen. */
+export function birthdayParts(value: string) {
+  const [month = "", day = ""] = value.split("-");
+  return { month, day };
+}
+
 /** What a value picked for a column reads, with a position as its choice says it. */
 export function pickedValue(c: Column, value: string): string {
   if (c.type === "choice" || c.type === "positions") {
     return optionLabel(c, value);
   }
   if (c.type === "birthday") {
-    const [month, day] = value.split("-").map(Number);
-    return `${MONTHS[month! - 1]} ${day}`;
+    const { month, day } = birthdayParts(value);
+    return `${MONTHS[Number(month) - 1] ?? ""} ${Number(day) || ""}`.trim();
   }
+  if (c.type === "names") return namesShown(c, value).join(", ");
   return value;
 }
 
 /** What a cell reads; "" when empty. */
 export function shownValue(m: TableMember, c: Column): string {
-  const raw = rawValue(m, c.id);
+  return shownAs(m, c, rawValue(m, c.id));
+}
+
+/** What a cell reads holding this value, which may not be saved yet. */
+export function shownAs(m: TableMember, c: Column, raw: string): string {
   if (!raw) return "";
-  if (c.type === "positions") {
-    return raw
-      .split(",")
-      .map((id) => {
-        const option = c.options?.find((o) => o.value === id);
-        return option?.cell ?? option?.label ?? id;
-      })
-      .sort()
-      .join(", ");
+  if (c.type === "positions" || c.type === "names") {
+    return valuesShown(c, raw).join(", ");
   }
   if (c.type === "instant") return m.lastSignedIn ?? "";
   return pickedValue(c, raw);
+}
+
+/** Each of a cell's several values as it reads, in the order shown. */
+export function valuesShown(c: Column, raw: string): string[] {
+  if (c.type === "names") return namesShown(c, raw);
+  return readPositions(raw)
+    .held.map((id) => {
+      const option = c.options?.find((o) => o.value === id);
+      return option?.cell ?? option?.label ?? id;
+    })
+    .sort();
+}
+
+function namesShown(c: Column, raw: string): string[] {
+  return readNames(raw)
+    .map(({ memberId, official }) => {
+      const name = optionLabel(c, memberId);
+      return official ? name : `${name} (unofficial)`;
+    })
+    .sort((a, b) => a.localeCompare(b));
+}
+
+// A names cell holds member ids, with this before an unofficial one.
+const UNOFFICIAL = "~";
+
+export type NamedLink = { memberId: string; official: boolean };
+
+export function readNames(cell: string): NamedLink[] {
+  return (cell ? cell.split(",") : []).map((part) =>
+    part.startsWith(UNOFFICIAL)
+      ? { memberId: part.slice(UNOFFICIAL.length), official: false }
+      : { memberId: part, official: true },
+  );
+}
+
+/** The cell for these, the same whatever order they're chosen in. */
+export const writeNames = (links: readonly NamedLink[]) =>
+  [...links]
+    .sort((a, b) => a.memberId.localeCompare(b.memberId))
+    .map((l) => (l.official ? "" : UNOFFICIAL) + l.memberId)
+    .join(",");
+
+/**
+ * What's wrong with a value an officer chose or typed, in the words saving it
+ * would refuse it with, or null. Only the server can tell the rest.
+ */
+export function problemWith(c: Column, value: string): string | null {
+  if (c.type === "email") {
+    return value.length <= 254 && z.email().safeParse(value.trim()).success
+      ? null
+      : "Enter an email address, like name@example.com.";
+  }
+  if (!value) return null;
+  if (c.id === "phone") {
+    if (value.length > 30) {
+      return "Keep the phone number to 30 characters or fewer.";
+    }
+    return readPhone(value) === null ? PHONE_REFUSED : null;
+  }
+  if (c.type === "birthday") {
+    const { month, day } = birthdayParts(value);
+    if (!month || !day) return "Choose both the month and the day.";
+    // 2000 was a leap year, so February 29 counts.
+    const date = new Date(Date.UTC(2000, Number(month) - 1, Number(day)));
+    return date.getUTCDate() === Number(day)
+      ? null
+      : "That month doesn't have that day. Choose another day.";
+  }
+  return null;
 }
 
 function sortKey(m: TableMember, c: Column): string | number | null {
@@ -186,7 +293,7 @@ function sortKey(m: TableMember, c: Column): string | number | null {
   }
   // Newest first on the first press.
   if (c.type === "instant") return -Date.parse(raw);
-  if (c.type === "positions") return shownValue(m, c);
+  if (c.type === "positions" || c.type === "names") return shownValue(m, c);
   return raw;
 }
 
@@ -255,9 +362,13 @@ function matchesRow(
     const has =
       c.type === "positions"
         ? m.positionIds.includes(value)
-        : c.id === "phone"
-          ? formatPhone(raw) === formatPhone(value)
-          : raw.toLowerCase() === value.toLowerCase();
+        : c.type === "names"
+          ? namesShown(c, raw).some(
+              (n) => n.toLowerCase() === value.toLowerCase(),
+            )
+          : c.id === "phone"
+            ? formatPhone(raw) === formatPhone(value)
+            : raw.toLowerCase() === value.toLowerCase();
     return has === (condition === "is");
   }
   if (condition === "contains") {
@@ -322,6 +433,7 @@ export function matches(
           : age <= Number(filter.signedIn) * DAY;
     if (!ok) return false;
   }
+  if (filter.noEmail && !m.noEmail) return false;
   if (filter.bounces && !m.bounced) return false;
   if (filter.twoStepOff && m.values["two-step"] !== "off") return false;
   return filter.rows.filter(rowIsOn).every((r) => {
@@ -418,6 +530,8 @@ export function toRow(
   cells: Record<string, string>,
   columns: readonly Column[],
   loadedPositionIds?: string[],
+  /** As saved, to tell which bigs and littles the officer added or took off. */
+  member?: TableMember,
 ) {
   const answers: Record<string, string | null> = {};
   const row: {
@@ -428,11 +542,29 @@ export function toRow(
     positionsAddedByMistake?: string[];
     email?: string;
     answers?: Record<string, string | null>;
+    bigs?: { add: NamedLink[]; remove: string[] };
+    littles?: { add: NamedLink[]; remove: string[] };
   } = { memberId };
   for (const [id, value] of Object.entries(cells)) {
     if (id === "status") row.status = value;
     else if (id === "email") row.email = value;
-    else if (id === "position") {
+    else if (id === "bigs" || id === "littles") {
+      // Only what the officer changed is sent, so a big someone else added
+      // meanwhile stays.
+      const before = readNames(member ? rawValue(member, id) : "");
+      const after = readNames(value);
+      row[id] = {
+        add: after.filter(
+          (a) =>
+            !before.some(
+              (b) => b.memberId === a.memberId && b.official === a.official,
+            ),
+        ),
+        remove: before
+          .filter((b) => !after.some((a) => a.memberId === b.memberId))
+          .map((b) => b.memberId),
+      };
+    } else if (id === "position") {
       const { held, byMistake } = readPositions(value);
       row.positionIds = held;
       row.loadedPositionIds = loadedPositionIds;

@@ -164,7 +164,7 @@ test("Confirm the officer table's Status, Position and PNM class filters are com
   await click(control(page, "Clear filters"));
   await expect(anyChip(page)).toHaveCount(0);
   await expect.poll(listed).toEqual([A, B, C, D, E].sort());
-  await expect(main(page).getByRole("table")).toBeVisible();
+  await expect(main(page).getByRole("grid")).toBeVisible();
 });
 
 test("Confirm an officer who can't see a profile field can't filter by it, while one who manages the roster can", async ({
