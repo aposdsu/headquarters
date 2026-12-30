@@ -9,7 +9,8 @@ const isSystemPage = (pathname: string) =>
   pathname !== "/system/sign-in" &&
   pathname !== "/system/forgot-password" &&
   pathname !== "/system/reset-password" &&
-  !pathname.startsWith("/system/set-up/");
+  !pathname.startsWith("/system/set-up/") &&
+  !pathname.startsWith("/system/new-email/");
 
 /**
  * Decides in the proxy, before a page renders, where a request for the
