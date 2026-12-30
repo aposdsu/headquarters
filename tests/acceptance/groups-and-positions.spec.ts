@@ -89,7 +89,10 @@ async function groupWith(name: string, ...positions: string[]) {
 const column = async (table: "positions" | "groups", id: string, col: string) =>
   (await query(`select ${col} as v from ${table} where id = $1`, [id]))[0]?.v;
 
-async function roleFor(to: { positionId: string }, permission: string) {
+async function roleFor(
+  to: { positionId: string } | { memberId: string },
+  permission: string,
+) {
   const db = getDb();
   const name = `Role ${t}`;
   const [role] = await db.insert(roles).values({ name }).returning();
@@ -106,13 +109,19 @@ test("Confirm the groups one person has opened aren't open for the next person w
   browser,
 }, testInfo) => {
   const g = await groupWith("Private", "Keeper");
+  // Someone else who can see the whole list.
+  const second = await person(`Pv${t}`);
+  const role = await roleFor(
+    { memberId: second.id },
+    "manage-groups-and-positions",
+  );
   await signIn(context, SEEDED.admin);
   await page.goto(`/groups?position=${g.ids[0]}`);
   await expect(details(page, g.names[0]!)).toBeVisible();
 
   const other = await browser.newContext({ ...testInfo.project.use });
   try {
-    await signIn(other, SEEDED.exec);
+    await signIn(other, second.email);
     // What the server sends, before the browser has a say.
     const sent = await (await other.request.get("/groups")).text();
     const row = sent.match(
@@ -134,6 +143,7 @@ test("Confirm the groups one person has opened aren't open for the next person w
     expect(errors).toEqual([]);
   } finally {
     await other.close();
+    await query("delete from roles where name = $1", [role]);
   }
 });
 
