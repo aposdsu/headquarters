@@ -670,6 +670,18 @@ test("Confirm the Sending is off tab lists who can't send, and turning it on the
     page.getByText(`Sending is already on for ${next.name}.`, { exact: true }),
   ).toBeVisible();
   await expect(offRow(page, next)).toHaveCount(0);
+
+  // The empty state shows only when no other test has someone's sending off.
+  const rows = main(page)
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("button", { name: "Turn on sending" }) });
+  if ((await rows.count()) === 0) {
+    for (const words of [
+      "No members to show.",
+      "Members whose sending is turned off.",
+    ])
+      await expect(main(page).getByText(words, { exact: true })).toBeVisible();
+  }
 });
 
 test("Confirm an officer whose own sending is off doesn't see themselves under Sending is off", async ({

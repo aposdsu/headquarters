@@ -331,7 +331,9 @@ test("Confirm a member who can't edit the event gets only its link for members",
   await signIn(context, SEEDED.plain);
   const sheet = await openEventSheet(page, event.id);
 
-  await expect(sheet.getByText("For members who can see it.")).toBeVisible();
+  await expect(
+    sheet.getByText("For members who can see it.", { exact: true }),
+  ).toBeVisible();
   await expect(sheet).toContainText(`/events/${event.id}`);
   await expect(sheet.getByText("Public link")).toHaveCount(0);
   await expect(sheet).not.toContainText("calendar.google.com");
@@ -351,7 +353,9 @@ test("Confirm an event on a private calendar has no public link, even for an adm
     const sheet = await openEventSheet(page, event.id);
 
     await expect(
-      sheet.getByText(`For members who can see ${calendar.name}.`),
+      sheet.getByText(`For members who can see ${calendar.name}.`, {
+        exact: true,
+      }),
     ).toBeVisible();
     await expect(sheet.getByText("Public link")).toHaveCount(0);
     await expect(sheet).not.toContainText("calendar.google.com");
