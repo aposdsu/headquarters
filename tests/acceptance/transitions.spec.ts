@@ -21,7 +21,7 @@ import {
 //
 // Assumed from the design: this term is Fall 2026 and next term Spring 2027
 // (seeded); the hand-over task is at /tasks/{id}; each account step is a
-// checkbox named by its title; "Tick off my part" is a button.
+// checkbox named by its title; "Complete my part" is a button.
 
 needsDatabase();
 
@@ -111,7 +111,7 @@ test("Confirm a position with its own account shows the incoming holder the four
     await expect(page.getByRole("checkbox", { name: step })).toBeVisible();
   }
   await expect(
-    page.getByRole("button", { name: "Tick off my part" }),
+    page.getByRole("button", { name: "Complete my part" }),
   ).toBeDisabled();
   await expect(page.getByText("Finish the account steps first.")).toBeVisible();
   await shot(page, testInfo, "hand-over-account-steps");
@@ -119,7 +119,7 @@ test("Confirm a position with its own account shows the incoming holder the four
   await signInAs(context, out.email);
   await page.goto(url);
   await expect(
-    page.getByRole("button", { name: "Tick off my part" }),
+    page.getByRole("button", { name: "Complete my part" }),
   ).toBeEnabled();
   for (const step of STEPS) {
     await expect(page.getByRole("checkbox", { name: step })).toBeDisabled();
@@ -135,7 +135,7 @@ test("Confirm a position with its own account shows the incoming holder the four
     page.getByText("First, take over the position account"),
   ).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Tick off my part" }),
+    page.getByRole("button", { name: "Complete my part" }),
   ).toBeEnabled();
 });
 
@@ -158,7 +158,7 @@ test("Confirm when one outgoing and one incoming holder have both ticked, the in
 
   await signInAs(context, out.email);
   await page.goto(url);
-  await click(page.getByRole("button", { name: "Tick off my part" }));
+  await click(page.getByRole("button", { name: "Complete my part" }));
   await expect(page.getByText(/You ticked it off\. Waiting for/)).toBeVisible();
   // One side alone moves nothing.
   expect(await hasRosterPermission(page)).toBe(true);
@@ -174,7 +174,7 @@ test("Confirm when one outgoing and one incoming holder have both ticked, the in
       .getByText(new RegExp(`Done by ${memberName(inc).split(" ")[0]}`))
       .first(),
   ).toBeVisible();
-  await click(page.getByRole("button", { name: "Tick off my part" }));
+  await click(page.getByRole("button", { name: "Complete my part" }));
   await expect(
     page.getByText(
       `Hand-over done. ${memberName(inc)} has ${position.name}'s permissions now. ${memberName(out)}'s have ended.`,
@@ -367,7 +367,7 @@ test("Confirm when someone joins and nobody leaves, the one account step is gett
     page.getByText("First, take over the position account"),
   ).toHaveCount(0);
   await expect(page.getByText("Do these signed in to")).toHaveCount(0);
-  const tick = page.getByRole("button", { name: "Tick off my part" });
+  const tick = page.getByRole("button", { name: "Complete my part" });
   await expect(tick).toBeDisabled();
   await expect(
     main(page).getByText("Get the position account first"),
@@ -424,7 +424,7 @@ test("Confirm a hand-over finishes by itself when the last person leaving goes a
 
   await signInAs(context, inc.email);
   await page.goto(url);
-  await click(page.getByRole("button", { name: "Tick off my part" }));
+  await click(page.getByRole("button", { name: "Complete my part" }));
   await expect(page.getByText(/You ticked it off\. Waiting for/)).toBeVisible();
   expect(await hasRosterPermission(page)).toBe(false);
 
@@ -492,7 +492,7 @@ test("Confirm when the one leaving is removed before the incoming holder ticks, 
     ),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Tick off my part" }),
+    page.getByRole("button", { name: "Complete my part" }),
   ).toBeDisabled();
   await expect(
     main(page).getByText("Finish the account steps first."),

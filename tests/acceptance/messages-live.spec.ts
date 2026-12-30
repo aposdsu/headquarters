@@ -1134,7 +1134,7 @@ test("Confirm a tablet with large text shows Messages one thing at a time, and a
     await page.setViewportSize({ width, height: 900 });
 
     await page.goto("/messages");
-    await expect(page.getByText("Pick a chat")).toBeVisible();
+    await expect(page.getByText("Choose a chat")).toBeVisible();
     await click(row(page, bob.name));
     await expect(box(page, bob.name)).toBeVisible();
     await expect(row(page, bob.name)).toBeVisible();
@@ -1151,7 +1151,7 @@ test("Confirm a tablet with large text shows Messages one thing at a time, and a
     await enlarge(page, "page");
     // The list alone.
     await expect(row(page, bob.name)).toBeVisible();
-    await expect(page.getByText("Pick a chat")).toBeHidden();
+    await expect(page.getByText("Choose a chat")).toBeHidden();
     await expect(anyBox(page)).toHaveCount(0);
     await expect.poll(() => barsInReach(page)).toContain("data-rail");
 
@@ -1684,7 +1684,7 @@ test("Confirm a gray line about what someone you blocked did says neither who no
 // there are many), radio buttons for the group admin, and "Create chat". "Who
 // can do what" is a button under the chat page's Settings, opening a dialog
 // whose rows are buttons named by what they say, and "New people see earlier
-// messages" is a switch. "Who's in this chat" opens with what's chosen, and
+// messages" is a switch. "Members" opens with what's chosen, and
 // "Save". "Chapter chats" is a button in Message settings, opening a dialog
 // with a button for each chat. A sheet opened from the chat's page closes back
 // to that page, so a test goes back to the chat before reading it.
@@ -1738,7 +1738,7 @@ async function inBothSchemes(page: Page, testInfo: TestInfo, name: string) {
   }
 }
 
-/** Ticks a group in "Who's in it", however the choices are laid out. */
+/** Ticks a group in "Members", however the choices are laid out. */
 async function chooseGroup(page: Page, name: string) {
   const dialog = lastDialog(page);
   const tick = dialog.getByRole("checkbox", {
@@ -1798,11 +1798,9 @@ async function openWhoCanDo(page: Page) {
   const about = await aboutChat(page);
   const settings = about.getByRole("tab", { name: "Settings", exact: true });
   if (await settings.count()) await click(settings);
-  await click(about.getByRole("button", { name: /^Who can do what/ }));
+  await click(about.getByRole("button", { name: /^Chat permissions/ }));
   const sheet = lastDialog(page);
-  await expect(
-    sheet.getByRole("button", { name: /^Who.s in this chat/ }),
-  ).toBeVisible();
+  await expect(sheet.getByRole("button", { name: /^Members/ })).toBeVisible();
   return sheet;
 }
 
@@ -1863,7 +1861,7 @@ test("Confirm someone with Manage chapter chats makes a chat from New message, s
   if (await settings.count()) await click(settings);
   await expect(about.getByRole("button", { name: /^Leave/ })).toHaveCount(0);
   await expect(
-    about.getByRole("button", { name: /^Who can do what/ }),
+    about.getByRole("button", { name: /^Chat permissions/ }),
   ).toHaveCount(0);
   await inBothSchemes(b.page, testInfo, "messages-live-chapter-chat-member");
 });
@@ -1920,7 +1918,7 @@ test("Confirm changing who a chat is for says how many people leave before savin
     /From [A-Z][a-z]{2} \d{1,2} on\. Older ones stay hidden\./,
   );
 
-  const whoRow = sheet.getByRole("button", { name: /^Who.s in this chat/ });
+  const whoRow = sheet.getByRole("button", { name: /^Members/ });
   await expect(whoRow).toContainText("2 people");
   await click(whoRow);
   await chooseGroup(a.page, second);
@@ -1977,7 +1975,7 @@ test("Confirm deleting a chat for everyone asks first, can be undone, and afterw
   await inBothSchemes(b.page, testInfo, "messages-live-chapter-chat-deleted");
 });
 
-test("Confirm Chapter chats in Message settings lists every chat and opens only who can do what, for people with Manage chapter chats and nobody else", async ({
+test("Confirm Chapter chats in Message settings lists every chat and opens only its permissions, for people with Manage chapter chats and nobody else", async ({
   browser,
 }, testInfo) => {
   const [maker, ben] = [await chatManager(), await liveMember()];
@@ -2019,9 +2017,7 @@ test("Confirm Chapter chats in Message settings lists every chat and opens only 
   await expect(sheet).toContainText(
     "You aren't in this chat, so you can't read it. You can change who can do what.",
   );
-  await expect(
-    sheet.getByRole("button", { name: /^Who.s in this chat/ }),
-  ).toBeVisible();
+  await expect(sheet.getByRole("button", { name: /^Members/ })).toBeVisible();
   await expect(c.page.getByText("Only for the crew")).toHaveCount(0);
   await expect(anyBox(c.page)).toHaveCount(0);
 

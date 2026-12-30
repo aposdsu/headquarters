@@ -77,7 +77,7 @@ export async function makeRequirement(
 ) {
   await page.goto("/requirements/new");
   await page.getByLabel("Name", { exact: true }).fill(name);
-  await choose(page, "How it's counted", "Hours and minutes");
+  await choose(page, "Counting method", "Hours and minutes");
   for (const [type, amount] of Object.entries(amounts)) {
     await page.getByLabel(type, { exact: true }).fill(amount);
   }

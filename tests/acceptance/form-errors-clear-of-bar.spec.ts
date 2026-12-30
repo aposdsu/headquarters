@@ -568,7 +568,7 @@ async function openNewTask(context: BrowserContext, page: Page) {
   return title;
 }
 
-test("Confirm a new task for nobody, saved from the bottom, puts focus on the search under Who it's for, with why clear of the bar", async ({
+test("Confirm a new task for nobody, saved from the bottom, puts focus on the search under Audience, with why clear of the bar", async ({
   context,
   page,
 }) => {

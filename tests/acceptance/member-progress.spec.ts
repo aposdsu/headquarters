@@ -45,7 +45,7 @@ import { expectInfoButton, expectNextTo } from "./tooltip-helpers";
 // figure "Done for this term" when met, "4 this term" for a counter with no
 // label, " · Adjusted" with an info button named "About Adjusted" for an
 // officer's change, a summary like "1 behind" beside the heading, and the one
-// muted row "You don't owe any requirements this term." for a member who owes
+// muted row "No requirements this term." for a member who owes
 // nothing. Rows are found by their text inside the page's main area.
 //
 // Two info buttons explain terms on these rows: "About Adjusted" after the
@@ -231,7 +231,7 @@ test("Confirm a member who owes nothing sees one muted row saying so on Home and
   for (const path of ["/", "/tasks"]) {
     await page.goto(path);
     await expect(
-      MAIN(page).getByText("You don't owe any requirements this term."),
+      MAIN(page).getByText("No requirements this term."),
     ).toBeVisible();
     await expect(MAIN(page).getByText(s.name, { exact: true })).toHaveCount(0);
   }
@@ -442,7 +442,7 @@ test("Confirm an officer looking at a member's progress sees an info button afte
   await expectNextTo(main.getByText(/needed by now/), button);
   await expectInfoButton(page, testInfo, {
     button,
-    text: "Where you'd be if you spread this term's required amount evenly from the day requirements start to the term's last day.",
+    text: "The amount due by today, if spread evenly across the term.",
     shotName: "about-needed-by-now",
     outside: page.getByRole("heading", { level: 1 }),
   });

@@ -241,7 +241,9 @@ test("Confirm a requirement with hand entry blocked offers no way to add credit 
   const meetings = await makeRequirement({ handCreditBlocked: true });
   await signIn(context, officer.email);
   await openCreditTab(page, meetings.id);
-  await expect(page.getByText(/Hand entry is off/i).first()).toBeVisible();
+  await expect(
+    page.getByText("Credit comes only from events.").first(),
+  ).toBeVisible();
   await expect(
     page
       .getByRole("button", { name: "Add credit" })

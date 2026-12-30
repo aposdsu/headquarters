@@ -260,7 +260,7 @@ test("Confirm a report shows the messages with the reported one marked, its earl
   await expect(thread).toBeVisible();
   await expect(facts).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "What you can do" }),
+    page.getByRole("heading", { name: "Actions", exact: true }),
   ).toBeVisible();
 
   const said = report.said.map((one) =>
@@ -545,7 +545,7 @@ test("Confirm a report about a group shows its name and description with who set
     title(page, `Report about the group ${report.group}`),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "What was reported" }),
+    page.getByRole("heading", { name: "Reported content" }),
   ).toBeVisible();
   await expect(
     main(page).getByText(report.group, { exact: true }).first(),

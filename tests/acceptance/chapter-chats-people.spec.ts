@@ -1,7 +1,7 @@
 // The chapter's chats on screen, where no messages service is needed: what
 // someone without "Manage chapter chats" is offered, on the test-only Messages
 // page, and the "Chat" box on a group's page in Groups and positions, signed
-// in. Making a chat from New message, "Who can do what", deleting one and
+// in. Making a chat from New message, "Chat permissions", deleting one and
 // "Chapter chats" in Message settings need members and chats the service knows,
 // so they're in messages-live.spec.ts.
 //
@@ -79,7 +79,7 @@ test("Confirm someone without the permission finds the chat for all current memb
   const settings = about.getByRole("tab", { name: "Settings", exact: true });
   if (await settings.count()) await click(settings);
   await expect(button(about, /^Leave/)).toHaveCount(0);
-  await expect(button(about, /^Who can do what/)).toHaveCount(0);
+  await expect(button(about, /^Chat permissions/)).toHaveCount(0);
 });
 
 /** A group whose one position three members hold this term. */

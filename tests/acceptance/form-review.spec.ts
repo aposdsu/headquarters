@@ -279,7 +279,7 @@ test("Confirm an approved submission is reopened, so it waits again and the task
     `They go back to waiting for approval, and the task is no longer done. ${s.memberName} is told.`,
   );
   // No file was deleted, so nothing is said about one.
-  await expect(dialog).not.toContainText("The file they sent was deleted");
+  await expect(dialog).not.toContainText("The file was deleted on approval");
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeVisible();
   const confirm = dialog.getByRole("button", { name: "Reopen", exact: true });
   expect(await color(confirm), "a green button").toBe(green);

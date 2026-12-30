@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto";
 import type {
   Browser,
   BrowserContext,
+  BrowserContextOptions,
   Page,
   TestInfo,
   WebSocket as PageSocket,
@@ -137,9 +138,11 @@ export async function browserFor(
   browser: Browser,
   testInfo: TestInfo,
   member: LiveMember,
+  options: BrowserContextOptions = {},
 ) {
   const context = await browser.newContext({
     ...testInfo.project.use,
+    ...options,
     baseURL,
   });
   contexts.push(context);

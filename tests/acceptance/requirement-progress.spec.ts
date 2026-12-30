@@ -265,7 +265,7 @@ test("Confirm filtering to members who are behind, by account type or by name up
 
   await filterBy(page, "Pace", "Met");
   await expect(
-    MAIN(page).getByText("Nothing matches these filters."),
+    MAIN(page).getByText("No results.", { exact: true }),
   ).toBeVisible();
   await click(MAIN(page).getByRole("button", { name: "Clear filters" }));
   for (const m of s.members) await expect(rowOf(page, m)).toBeVisible();
