@@ -17,6 +17,12 @@ const systemAdmin = (
   refused: ["admin", "plain", "signed-out"],
   ...rest,
 });
+/** A system page that isn't there for this person throws Next's 404. */
+const notFoundAnswer = (error: unknown) => {
+  if ((error as { digest?: string }).digest === "NEXT_HTTP_ERROR_FALLBACK;404")
+    return { error: "not-found" };
+  throw error;
+};
 const status = (answer: unknown) => (answer as Response).status;
 
 /** What HQ's schedule sends, signed with the key only it and HQ have. */
@@ -168,7 +174,7 @@ const askingSession = (w: World) => {
   });
 };
 
-/** Confirm it's you, done in the asking session a moment ago. */
+/** Confirm your identity, done in the asking session a moment ago. */
 const confirmed = (w: World) =>
   w.db.insert(w.tables.systemAdminVerifications).values({
     id: "who-may-confirmed",
@@ -186,7 +192,7 @@ const afterConfirmItsYou = (
   given: (w: World) => Promise<unknown> = systemAdmins,
 ) =>
   systemAdmin(input, {
-    who: "System admin, after Confirm it's you",
+    who: "System admin, after Confirm your identity",
     given,
     allowed: [{ as: "system-admin", given: confirmed }],
     refused: ["system-admin", "admin", "plain", "signed-out"],
@@ -229,6 +235,32 @@ const setUpLink: Line = {
   saysYes: okAnswer,
 };
 
+/** The link sent to a system admin's new address. */
+const NEW_EMAIL_TOKEN = "who-may-new-email-token-0123456789";
+const newEmailLink: Line = {
+  who: "whoever has the link sent to a new address; no sign-in",
+  given: (w) =>
+    w.db.insert(w.tables.systemAdmins).values({
+      id: "who-may-moving-system-admin",
+      name: "moving-system-admin@example.test",
+      email: "moving-system-admin@example.test",
+      pendingEmail: "moved-system-admin@example.test",
+      pendingEmailHash: createHash("sha256")
+        .update(NEW_EMAIL_TOKEN)
+        .digest("hex"),
+      pendingEmailExpiresAt: new Date(now().getTime() + 60 * 60 * 1000),
+    }),
+  input: () => NEW_EMAIL_TOKEN,
+  call: async (_w, _asker, token) => {
+    const { openNewEmailLink } =
+      await import("@/app/system/new-email/[token]/actions.ts");
+    return openNewEmailLink(token as string);
+  },
+  allowed: ["signed-out"],
+  refused: [{ as: "plain", input: () => `${NEW_EMAIL_TOKEN}x` }],
+  saysYes: okAnswer,
+};
+
 export default {
   "/system/admins/actions.makeAdmin": systemAdmin(about("plain")),
   "/system/system-admins/actions.add": afterConfirmItsYou(() => ({
@@ -263,20 +295,38 @@ export default {
         (answer as { error?: string } | null)?.error === "wrong",
     },
   ),
-  "/system/settings/account/actions.changePassword": ownSignIn(() => ({
+  "/system/account/actions.changePassword": ownSignIn(() => ({
     current: "not-the-password",
     password: "a-long-made-up-password",
   })),
-  "/system/settings/account/actions.startAgain": ownSignIn(() => ({
+  "/system/account/actions.startAgain": ownSignIn(() => ({
     password: "not-the-password",
   })),
-  "/system/settings/account/actions.finishAgain": ownSignIn(() => ({
+  "/system/account/actions.finishAgain": ownSignIn(() => ({
     code: "000000",
   })),
-  "/system/settings/account/actions.newCodes": ownSignIn(() => ({
+  "/system/account/actions.newCodes": ownSignIn(() => ({
     password: "not-the-password",
     code: "000000",
   })),
+  // Let in means getting as far as the Confirm your identity check, which a
+  // system admin who hasn't confirmed is stopped by with "not-confirmed". That
+  // is told apart from being signed out ("not-signed-in"), so a visit the
+  // guard wrongly lets through is still seen as let in for everyone refused.
+  "/system/account/actions.changeEmail": systemAdmin(
+    () => ({ email: "my-new-address@example.test" }),
+    {
+      who: "System admin, after Confirm your identity",
+      given: systemAdmins,
+      allowed: [{ as: "system-admin", given: confirmed }, "system-admin"],
+      refused: ["admin", "plain", "signed-out"],
+      saysYes: (answer) => {
+        const said = answer as { ok?: boolean; error?: string } | null;
+        return said?.ok === true || said?.error === "not-confirmed";
+      },
+    },
+  ),
+  "/system/new-email/[token]/actions.openNewEmailLink": newEmailLink,
   "/system/set-up/[token]/actions.setUp": setUpLink,
   "/system/your-name/actions.saveYourName": systemAdmin(
     () => ({ firstName: "Jamie", lastName: "Ross" }),
@@ -317,6 +367,45 @@ export default {
       );
     },
     saysYes: (answer) => answer === "threw",
+  }),
+  "/system/logs/actions.downloadLogs": systemAdmin(
+    () => ({
+      tab: "all",
+      search: "",
+      status: "",
+      person: "",
+      dates: "any",
+      from: "",
+      to: "",
+      dir: "desc",
+    }),
+    {
+      call: async (_w, _asker, input) => {
+        const { downloadLogs } =
+          await import("@/app/(app)/system/logs/actions.ts");
+        return downloadLogs(input).catch(notFoundAnswer);
+      },
+      saysYes: (answer) => (answer as { ok?: boolean }).ok === true,
+    },
+  ),
+  "/system/logs/actions.markErrorFixed": systemAdmin(
+    () => "00000000-0000-4000-8000-000000000001",
+    {
+      call: async (_w, _asker, input) => {
+        const { markErrorFixed } =
+          await import("@/app/(app)/system/logs/actions.ts");
+        return markErrorFixed(input as string).then(
+          () => "done",
+          notFoundAnswer,
+        );
+      },
+      saysYes: (answer) => answer === "done",
+    },
+  ),
+  "/system/files/actions.saveRowsPerPage": systemAdmin(() => 100, {
+    // The setting belongs to a system admin, so there has to be one.
+    given: systemAdmins,
+    saysYes: (answer) => answer === true,
   }),
   "/system/files/actions.deleteFiles": systemAdmin(
     () => ({

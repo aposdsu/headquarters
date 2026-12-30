@@ -112,7 +112,7 @@ export function AccountMenu({
         {systemAdmin ? (
           <>
             <DropdownMenuItem asChild>
-              <Link href="/system/settings/account">
+              <Link href="/system/account">
                 <User aria-hidden />
                 Your account
               </Link>

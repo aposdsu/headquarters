@@ -19,6 +19,7 @@ const AT_ONCE = [
   "two-step-code-email",
   "two-step-reset-email",
   "system-admin-sign-in-email",
+  "system-admin-link-email",
   "google-sign-in-email",
   "google-calendar-email",
   "email-change-confirm",

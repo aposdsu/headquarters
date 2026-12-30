@@ -29,15 +29,16 @@ async function asSystemAdmin(
     db: Database,
     input: unknown,
     options?: ActionOptions,
-  ) => Promise<ActionResult<void>>,
+  ) => Promise<ActionResult<unknown>>,
   input: unknown,
 ): Promise<ActionResult<void>> {
   const db = getDb();
   const visit = await systemAdminVisit(await headers(), db);
   if (visit.status !== "ready") return { ok: false, error: "not-signed-in" };
   const result = await action(db, input, { by: visit.name });
-  if (result.ok) refresh();
-  return result;
+  if (!result.ok) return result;
+  refresh();
+  return { ...result, data: undefined };
 }
 
 export const saveAlert = async (input: unknown) =>

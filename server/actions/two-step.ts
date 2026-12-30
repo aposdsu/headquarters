@@ -154,6 +154,7 @@ const resetAudit = (_input: unknown, member: Reset): AuditEntry | null =>
         recordType: "member",
         recordId: member.id,
         recordName: member.name,
+        change: { field: "Two-step sign-in", withheld: true },
       }
     : null;
 

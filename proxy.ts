@@ -23,6 +23,9 @@ const RULES: readonly RouteRule[] = [...routeRules].sort(
   (a, b) => a.order - b.order,
 );
 
+const isSystemPath = (pathname: string) =>
+  pathname === "/system" || pathname.startsWith("/system/");
+
 export async function proxy(request: NextRequest) {
   const response = await route(request);
   response.headers.set("Content-Security-Policy", contentSecurityPolicy());
@@ -85,7 +88,12 @@ async function route(request: NextRequest): Promise<Response> {
   // Signed-in pages send a visitor with no session cookie to sign in (`/`),
   // remembering the page. Only the cookie is checked here, never the
   // database; the page itself checks the session.
-  if (isSignedInPath(pathname) && !getSessionCookie(request)) {
+  // The system admin's pages have their own sign-in, below.
+  if (
+    isSignedInPath(pathname) &&
+    !isSystemPath(pathname) &&
+    !getSessionCookie(request)
+  ) {
     const signIn = new URL("/", request.url);
     // An event's calendar file only downloads, which would leave the member on
     // the sign-in screen, so signing in opens the event instead.

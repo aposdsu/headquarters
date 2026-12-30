@@ -28,11 +28,11 @@ import {
   type OtherSystemAdminResult,
   type ShownLink,
 } from "./actions";
-import { ConfirmItsYou, TOO_MANY_CODES } from "./confirm-its-you";
+import { ConfirmYourIdentity, TOO_MANY_CODES } from "../confirm-your-identity";
 import { SendSetupLink } from "./send-setup-link";
 
 // The System admins list: everyone's row, with resetting, removing and new
-// setup links for the others behind Confirm it's you.
+// setup links for the others behind Confirm your identity.
 
 /** A system admin's row, with its small lines already worded. */
 export type SystemAdminItem = {
@@ -59,14 +59,14 @@ function refusalText(result: Refusal): string {
   if (result.error === "not-signed-in") return SIGNED_OUT;
   if (result.error === "not-found") return "That system admin is already gone.";
   if (result.error === "forbidden")
-    return "Your own sign-in is in Settings, under Your account.";
+    return "Your own sign-in is in Your account, opened from your name.";
   return result.fieldErrors?.[""]?.[0] ?? OFFLINE;
 }
 
 type What = "reset" | "link" | "remove";
 type Asking = { admin: SystemAdminItem; what: What; step: "code" | "sure" };
 
-/** Each change's own confirmation, after Confirm it's you. */
+/** Each change's own confirmation, after Confirm your identity. */
 function sureWords(a: SystemAdminItem, what: What) {
   switch (what) {
     case "reset":
@@ -105,7 +105,7 @@ export function SystemAdmins({
 }: {
   admins: SystemAdminItem[];
   you: string;
-  /** Until when this session skips Confirm it's you, if it does now. */
+  /** Until when this session skips Confirm your identity, if it does now. */
   confirmedUntil: string | null;
 }) {
   const [sending, setSending] = useState<ShownLink | null>(null);
@@ -114,11 +114,11 @@ export function SystemAdmins({
   const [until, setUntil] = useState(confirmedUntil);
   const [busy, setBusy] = useState(false);
 
-  /** Confirm it's you first, unless this session did in the last 15 minutes. */
+  /** Confirm your identity first, unless this session did in the last 15 minutes. */
   function choose(admin: SystemAdminItem, what: What) {
     setAsking({
       admin,
-      what, // The server says whether Confirm it's you still holds: one that ran
+      what, // The server says whether Confirm your identity still holds: one that ran
       // out since is answered "not-confirmed", which asks for the code.
       step: until ? "sure" : "code",
     });
@@ -182,7 +182,7 @@ export function SystemAdmins({
               )
             }
             menu={
-              // Your own sign-in is in Settings, and you can't remove
+              // Your own sign-in is in Your account, and you can't remove
               // yourself, so there's always a system admin.
               a.id !== you && (
                 <DropdownMenu modal={false}>
@@ -212,7 +212,7 @@ export function SystemAdmins({
         ))}
       </Box>
       {asking?.step === "code" && (
-        <ConfirmItsYou
+        <ConfirmYourIdentity
           onConfirmed={(confirmed) => {
             setUntil(confirmed);
             setAsking({ ...asking, step: "sure" });

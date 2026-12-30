@@ -495,9 +495,19 @@ describe("No secrets in the entry", () => {
         // The acting system admin's email, kept only on a system admin's own
         // entry so the log says which admin made a change.
         "actor_name",
+        // The table's columns: what changed, from what, to what, and the
+        // role it was done in. None apply to this entry, so they are empty.
+        "verb",
+        "field",
+        "before",
+        "after",
+        "actor_role",
+        "withheld",
       ].sort(),
     );
     expect(rows[0].actor_name).toBeNull();
+    expect(rows[0].withheld).toBe(false);
+    expect(rows[0].field).toBeNull();
     expect(rows[0].request_hash).toMatch(/^[0-9a-f]{64}$/);
     const text = JSON.stringify(rows[0]);
     for (const secret of Object.values(SECRETS)) {

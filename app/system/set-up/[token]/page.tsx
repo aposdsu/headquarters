@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { AuthScreen } from "@/components/auth-screen";
+import { TYPE } from "@/components/ui/type";
+import { cn } from "@/lib/utils";
 import { staticAppName } from "@/lib/reading-page";
 import { getDb } from "@/server/db";
 import { setupLinkFor } from "@/server/system-admins";
-import { EXPIRED, SetUpForm } from "./set-up-form";
+import { SetUpForm } from "./set-up-form";
 
 // Where a new or reset system admin gives their name and sets their
 // password, from the link another system admin passed on. Two-step sign-in is
@@ -45,5 +47,15 @@ export default async function SetUpPage({
 }
 
 function LinkGone() {
-  return <AuthScreen heading="Set up your account" line={EXPIRED} />;
+  return (
+    <AuthScreen
+      heading="This link has expired"
+      line="Setup links work once, for 7 days."
+    >
+      <p className={cn("mt-2 text-center text-fg-muted", TYPE.small)}>
+        Ask the system admin who sent it to make a new one from your row on
+        System admins.
+      </p>
+    </AuthScreen>
+  );
 }

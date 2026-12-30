@@ -121,6 +121,12 @@ const managesBoards = (more: object, waiting = false): Line => {
 };
 
 export default {
+  "audit-download.downloadAuditLog": {
+    who: "See the audit log",
+    input: () => ({}),
+    allowed: ["admin", "only:see-the-audit-log"],
+    refused: ["plain"],
+  },
   "announcements.updateAnnouncement": managesBoards({
     audience: { kind: "executive-board" },
   }),

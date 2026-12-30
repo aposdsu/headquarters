@@ -4,32 +4,21 @@ import { getDb } from "../../server/db/index.ts";
 import { systemAdmins } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { expect } from "../support/test";
-import { accountButton } from "./system-admin-names-helpers";
-import {
-  SEEDED,
-  click,
-  isPhone,
-  needsDatabase,
-  openMenu,
-  shot,
-} from "./shell-helpers";
+import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import {
   NEW_PASSWORD,
   PASSWORD,
-  SETTINGS,
   SYSTEM_ADMINS,
+  addDialog,
+  addSystemAdmin,
   adminRow,
   auditEntry,
   codeAfter,
-  addDialog,
-  addSystemAdmin,
   confirmDialog,
-  setupLinkDialog,
   emailsFor,
+  expireConfirmation,
   fillConfirmCode,
   giveMemberPassword,
-  expireConfirmation,
-  markConfirmed,
   madeUpLastName,
   makeAdminMember,
   makeAdminWithPassword,
@@ -43,19 +32,22 @@ import {
   readKey,
   rowFor,
   sessionsOf,
+  setupLinkDialog,
   signInAndSetUp,
   signsIn,
   test,
   wrongCodeFor,
   enterCode,
 } from "./system-admin-passwords-helpers";
+import { mailTo } from "./system-admin-account-helpers";
 import { removeSystemAdminRow, signInSystemAdmin } from "./system-page-helpers";
 
-// A system admin's own password and sign-in (Settings > Your account), a
+// A system admin's own password and sign-in (Your account), a
 // forced password reset on Admins, the wording on System admins, and the
-// "Confirm it's you" step before changing another system admin's sign-in.
+// "Confirm your identity" step before changing another system admin's sign-in.
 // Every test makes its own system admins with fresh emails and removes them.
-// These are desktop screens, like the rest of the system admin's pages.
+// The ones about width run at phone and desktop; limits that count the same at
+// any width run on desktop only.
 
 needsDatabase();
 test.use({ everyTestNeedsEmail: true });
@@ -66,13 +58,11 @@ const BAD_CONFIRM_BACKUP =
   "That backup code didn't work. Check it, or use your authenticator app.";
 const TEN_WRONG =
   "After 10 wrong codes in a row, every code is refused for 15 minutes, as at sign-in.";
+const LINK = /https?:\/\/\S+\/system\/set-up\/[\w-]+/;
 const TOO_MANY_CODES = "Too many wrong codes. Wait 15 minutes and try again.";
 const TOO_MANY_AGAIN =
   "Too many wrong codes. Enter your password to start again.";
 const TOO_MANY_TRIES = "Too many tries. Try again in a few minutes.";
-const LINK = /https?:\/\/\S+\/system\/set-up\/[\w-]+/;
-const EXPIRED =
-  "This setup link has expired or was already used. Ask the system admin who added you for a new one.";
 
 const postDone = (page: import("@playwright/test").Page) =>
   page.waitForResponse((r) => r.request().method() === "POST");
@@ -100,136 +90,11 @@ async function openAudit(
 const signInHeading = (page: Page) =>
   page.getByRole("heading", { level: 1, name: /^Sign in to / });
 
-test("Confirm Settings > Your account, reached from the account menu, holds everything about the system admin's own login, and their own row on System admins has no menu", async ({
-  page,
-}, testInfo) => {
-  test.skip(isPhone(page), "A desktop screen");
-  test.setTimeout(180_000);
-  const me = await makeSignInAdmin();
-  const other = await makeSystemAdmin(undefined, {
-    firstName: "Sam",
-    lastName: madeUpLastName(),
-  });
-  try {
-    await signInAndSetUp(page, me);
-    await click(accountButton(page, me.full));
-    await click(page.getByRole("menuitem", { name: "Your account" }));
-    await expect(page).toHaveURL(/\/system\/settings/);
-
-    await expect(
-      page.getByText("Signing in", { exact: true }).first(),
-    ).toBeVisible();
-    const email = rowFor(page, me.email).filter({ hasText: "Email" });
-    await expect(email.first()).toBeVisible();
-    await expect(email.first().getByRole("button")).toHaveCount(0);
-    const password = rowFor(page, /Changed [A-Z][a-z]{2} \d{1,2}, \d{4}/);
-    await expect(
-      password.first().getByRole("button", { name: "Change password" }),
-    ).toBeVisible();
-    const twoStep = rowFor(page, "On, with an authenticator app");
-    await expect(
-      twoStep.first().getByRole("button", { name: "Set up again" }),
-    ).toBeVisible();
-    await expect(
-      twoStep.first().getByRole("button", { name: /Turn off/ }),
-    ).toHaveCount(0);
-    const codes = rowFor(page, "10 of 10 left");
-    await expect(
-      codes.first().getByRole("button", { name: "Get new codes" }),
-    ).toBeVisible();
-    await shot(page, testInfo, "your-account");
-
-    // Nowhere else: their own row on System admins offers nothing.
-    await page.goto(SYSTEM_ADMINS);
-    const mine = rowFor(page, me.email);
-    await expect(mine.first()).toContainText("You");
-    await expect(mine.first().getByRole("button")).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: `More for ${me.full}` }),
-    ).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: `More for ${other.fullName}` }),
-    ).toBeVisible();
-  } finally {
-    await removeSystemAdminRow(me.id);
-    await removeSystemAdminRow(other.id);
-  }
-});
-
-test("Confirm on a computer Settings opens Your account beside the settings sub-navigation, with Your account as the current page", async ({
-  page,
-  context,
-}, testInfo) => {
-  test.skip(isPhone(page), "A computer screen");
-  const me = await makeSystemAdmin();
-  try {
-    await signInSystemAdmin(context, me.email);
-    await page.goto(SETTINGS);
-    await expect(
-      page.getByText("Signing in", { exact: true }).first(),
-    ).toBeVisible();
-    const sub = page
-      .getByRole("navigation")
-      .filter({ has: page.getByRole("link", { name: "Your account" }) })
-      .filter({ has: page.getByRole("link", { name: /^Uploads/ }) })
-      .first();
-    await expect(sub).toBeVisible();
-    await expect(
-      sub.getByRole("link", { name: "Your account" }),
-    ).toHaveAttribute("aria-current", "page");
-    await expect(
-      sub.getByRole("link", { name: /^Uploads/ }),
-    ).not.toHaveAttribute("aria-current", "page");
-    await shot(page, testInfo, "settings-opens-your-account");
-  } finally {
-    await removeSystemAdminRow(me.id);
-  }
-});
-
-test("Confirm on a phone the menu drawer lists Your account after Help, and it opens Settings > Your account", async ({
-  page,
-  context,
-}, testInfo) => {
-  test.skip(!isPhone(page), "A phone screen");
-  const me = await makeSystemAdmin();
-  try {
-    await signInSystemAdmin(context, me.email);
-    await page.goto("/system");
-    const drawer = await openMenu(page);
-    const top = async (name: string) =>
-      (await drawer
-        .getByRole("link", { name, exact: true })
-        .or(drawer.getByRole("button", { name, exact: true }))
-        .first()
-        .boundingBox())!.y;
-    const help = await top("Help");
-    const account = await top("Your account");
-    const signOut = await top("Sign out");
-    expect(account).toBeGreaterThan(help);
-    expect(signOut).toBeGreaterThan(account);
-    await shot(page, testInfo, "drawer-your-account");
-
-    await click(
-      drawer
-        .getByRole("link", { name: "Your account", exact: true })
-        .or(drawer.getByRole("button", { name: "Your account", exact: true }))
-        .first(),
-    );
-    await expect(page).toHaveURL(/\/system\/settings/);
-    await expect(
-      page.getByText("Signing in", { exact: true }).first(),
-    ).toBeVisible();
-  } finally {
-    await removeSystemAdminRow(me.id);
-  }
-});
-
 test("Confirm changing the password needs the current one, refuses a wrong or too short or unmatched one under its field, then signs out every other device, keeps this one, ends the old password, and emails and logs it", async ({
   page,
   context,
   browser,
 }, testInfo) => {
-  test.skip(isPhone(page), "A desktop screen");
   test.setTimeout(120_000);
   const me = await makeAdminWithPassword();
   const otherDevice = await browser.newContext({
@@ -326,10 +191,22 @@ test("Confirm changing the password needs the current one, refuses a wrong or to
     ).toBe(true);
 
     await expect
-      .poll(async () => (await emailsFor(me.email)).length, {
-        message: "an email about the password change queued for them",
-      })
-      .toBeGreaterThan(0);
+      .poll(
+        async () =>
+          (await mailTo(me.email)).some((e) =>
+            e.includes("Your password was changed on"),
+          ),
+        { message: "a Password changed email queued for them" },
+      )
+      .toBe(true);
+    const changed = (await mailTo(me.email)).find((e) =>
+      e.includes("Your password was changed on"),
+    )!;
+    expect(changed).toContain(
+      "Forgot password on the system admin sign-in page",
+    );
+    expect(changed).not.toContain(PASSWORD);
+    expect(changed).not.toContain(NEW_PASSWORD);
 
     const { ctx, p } = await openAudit(
       browser,
@@ -337,7 +214,7 @@ test("Confirm changing the password needs the current one, refuses a wrong or to
       page.viewportSize(),
     );
     try {
-      const entry = auditEntry(p, me.full, "system admin");
+      const entry = auditEntry(p, me.full);
       await expect(entry).toBeVisible();
       await shot(p, testInfo, "audit-password-changed");
     } finally {
@@ -354,7 +231,10 @@ test("Confirm a wrong current password tried again and again hits the sign-in li
   context,
   browser,
 }, testInfo) => {
-  test.skip(isPhone(page), "A desktop screen");
+  test.skip(
+    isPhone(page),
+    "Counts the same at any width; the same flow runs at both widths in the tests above",
+  );
   test.setTimeout(150_000);
   const me = await makeAdminWithPassword();
   try {
@@ -404,7 +284,6 @@ test("Confirm setting up two-step sign-in again needs the password first, makes 
   page,
   browser,
 }, testInfo) => {
-  test.skip(isPhone(page), "A desktop screen");
   test.setTimeout(240_000);
   const baseURL = testInfo.project.use.baseURL;
   const me = await makeSignInAdmin();
@@ -469,13 +348,26 @@ test("Confirm setting up two-step sign-in again needs the password first, makes 
     ).toBe(true);
 
     await expect
-      .poll(async () => (await emailsFor(me.email)).length, {
-        message: "an email that two-step sign-in was set up again",
-      })
-      .toBeGreaterThan(0);
+      .poll(
+        async () =>
+          (await mailTo(me.email)).some((e) =>
+            e.includes(
+              "Two-step sign-in was set up again for your APO App system admin login",
+            ),
+          ),
+        { message: "a notice that two-step sign-in was set up again" },
+      )
+      .toBe(true);
+    const notice = (await mailTo(me.email)).find((e) =>
+      e.includes("set up again with a new authenticator app"),
+    );
+    expect(notice, "the notice says what happened").toBeTruthy();
+    expect(notice).toContain(
+      "ask another system admin to reset your sign-in now",
+    );
     const { ctx, p } = await openAudit(browser, baseURL, page.viewportSize());
     try {
-      await expect(auditEntry(p, me.full, "system admin")).toBeVisible();
+      await expect(auditEntry(p, me.full)).toBeVisible();
     } finally {
       await ctx.close();
     }
@@ -487,7 +379,10 @@ test("Confirm setting up two-step sign-in again needs the password first, makes 
 test("Confirm five wrong codes for the new key in Set up two-step sign-in again go back to the password step with the too-many-codes message", async ({
   page,
 }, testInfo) => {
-  test.skip(isPhone(page), "A desktop screen");
+  test.skip(
+    isPhone(page),
+    "Counts the same at any width; the same flow runs at both widths in the tests above",
+  );
   test.setTimeout(180_000);
   const me = await makeSignInAdmin();
   try {
@@ -521,7 +416,6 @@ test("Confirm new backup codes need the password and a code from the authenticat
   page,
   browser,
 }, testInfo) => {
-  test.skip(isPhone(page), "A desktop screen");
   test.setTimeout(240_000);
   const baseURL = testInfo.project.use.baseURL;
   const me = await makeSignInAdmin();
@@ -590,13 +484,22 @@ test("Confirm new backup codes need the password and a code from the authenticat
     ).toBe(true);
 
     await expect
-      .poll(async () => (await emailsFor(me.email)).length, {
-        message: "an email about new backup codes",
-      })
-      .toBeGreaterThan(0);
+      .poll(
+        async () =>
+          (await mailTo(me.email)).some((e) =>
+            e.includes("New backup codes for your APO App system admin login"),
+          ),
+        { message: "a notice that new backup codes were made" },
+      )
+      .toBe(true);
+    const codesNotice = (await mailTo(me.email)).find((e) =>
+      e.includes("New backup codes were made on"),
+    );
+    expect(codesNotice, "the notice says what happened").toBeTruthy();
+    for (const c of newCodes) expect(codesNotice).not.toContain(c);
     const { ctx, p } = await openAudit(browser, baseURL, page.viewportSize());
     try {
-      await expect(auditEntry(p, me.full, "system admin")).toBeVisible();
+      await expect(auditEntry(p, me.full)).toBeVisible();
     } finally {
       await ctx.close();
     }
@@ -612,7 +515,6 @@ test("Confirm an admin's menu on Admins has Force password reset, which asks fir
   context,
   browser,
 }, testInfo) => {
-  test.skip(isPhone(page), "A desktop screen");
   test.setTimeout(90_000);
   const baseURL = testInfo.project.use.baseURL;
   const me = await makeAdminWithPassword();
@@ -694,7 +596,6 @@ test("Confirm each other system admin's menu says what it does, with Reset passw
   page,
   context,
 }, testInfo) => {
-  test.skip(isPhone(page), "A desktop screen");
   const me = await makeAdminWithPassword();
   const setUp = await makeSystemAdmin(undefined, {
     firstName: "Sam",
@@ -758,9 +659,9 @@ test("Confirm each other system admin's menu says what it does, with Reset passw
   }
 });
 
-// --- Confirm it's you ---------------------------------------------------------------------
+// --- Confirm your identity ---------------------------------------------------------------------
 
-test("Confirm resetting another system admin asks Confirm it's you first for an authenticator code and never a password, a wrong code or Cancel changes nothing, and the right one leads to the reset with a setup link, an email to them and an audit entry", async ({
+test("Confirm resetting another system admin asks Confirm your identity first for an authenticator code and never a password, a wrong code or Cancel changes nothing, and the right one leads to the reset with a setup link, an email to them and an audit entry", async ({
   page,
   browser,
 }, testInfo) => {
@@ -803,7 +704,7 @@ test("Confirm resetting another system admin asks Confirm it's you first for an 
       dialog.getByText("You won't be asked again for 15 minutes."),
     ).toBeVisible();
     await expect(dialog.getByLabel(/password/i)).toHaveCount(0);
-    await shot(page, testInfo, "confirm-its-you");
+    await shot(page, testInfo, "confirm-your-identity");
 
     // Pressing Confirm with nothing typed, or too few digits, asks for more.
     await click(dialog.getByRole("button", { name: "Confirm" }));
@@ -818,7 +719,7 @@ test("Confirm resetting another system admin asks Confirm it's you first for an 
     await wrong;
     await expect(dialog.getByText(BAD_CONFIRM_CODE)).toBeVisible();
     await expect(dialog.getByText(TEN_WRONG)).toBeVisible();
-    await shot(page, testInfo, "confirm-its-you-wrong-code");
+    await shot(page, testInfo, "confirm-your-identity-wrong-code");
     expect(await sessionsOf(target.id)).toBe(1);
     expect((await adminRow(target.id))?.twoFactorEnabled).toBe(true);
 
@@ -882,7 +783,7 @@ test("Confirm resetting another system admin asks Confirm it's you first for an 
   }
 });
 
-test("Confirm a backup code works for Confirm it's you and a wrong one is refused, and once confirmed, removing another system admin emails them and making a new setup link asks nothing more and stops the old link", async ({
+test("Confirm a backup code works for Confirm your identity and a wrong one is refused, and once confirmed, removing another system admin emails them and making a new setup link asks nothing more and stops the old link", async ({
   page,
   browser,
 }, testInfo) => {
@@ -917,7 +818,7 @@ test("Confirm a backup code works for Confirm it's you and a wrong one is refuse
         name: "Use your authenticator app instead",
       }),
     ).toBeVisible();
-    await shot(page, testInfo, "confirm-its-you-backup-code");
+    await shot(page, testInfo, "confirm-your-identity-backup-code");
 
     const wrong = postDone(page);
     await dialog
@@ -991,7 +892,17 @@ test("Confirm a backup code works for Confirm it's you and a wrong one is refuse
     try {
       const p = await fresh.newPage();
       await p.goto(new URL(first!).pathname);
-      await expect(p.getByText(EXPIRED)).toBeVisible();
+      await expect(
+        p.getByRole("heading", { name: "This link has expired" }),
+      ).toBeVisible();
+      await expect(
+        p.getByText("Setup links work once, for 7 days."),
+      ).toBeVisible();
+      await expect(
+        p.getByText(
+          "Ask the system admin who sent it to make a new one from your row on System admins.",
+        ),
+      ).toBeVisible();
       await p.goto(new URL(second!).pathname);
       await expect(
         p.getByRole("heading", { name: "Set up your account" }),
@@ -1006,7 +917,7 @@ test("Confirm a backup code works for Confirm it's you and a wrong one is refuse
   }
 });
 
-test("Confirm adding a system admin asks Confirm it's you first when this session hasn't confirmed lately, a wrong code or Cancel adds nobody, the right code adds them at once and shows the setup link, and once confirmed Add asks nothing", async ({
+test("Confirm adding a system admin asks Confirm your identity first when this session hasn't confirmed lately, a wrong code or Cancel adds nobody, the right code opens the Add dialog, adding shows the setup link, and once confirmed Add asks nothing", async ({
   page,
 }, testInfo) => {
   test.skip(isPhone(page), "A desktop screen");
@@ -1025,13 +936,14 @@ test("Confirm adding a system admin asks Confirm it's you first when this sessio
     const auth = await signInAndSetUp(page, me);
     await page.goto(SYSTEM_ADMINS);
 
-    // Not confirmed yet: Add asks for a code first.
-    await addSystemAdmin(page, first);
+    // Not confirmed yet: Add asks for a code first, before its own dialog.
+    await click(page.getByRole("button", { name: "Add a system admin" }));
     const dialog = confirmDialog(page);
     await expect(dialog).toBeVisible();
+    await expect(addDialog(page)).toHaveCount(0);
     await expect(dialog.getByLabel("6-digit code")).toBeFocused();
     await expect(dialog.getByLabel(/password/i)).toHaveCount(0);
-    await shot(page, testInfo, "add-asks-confirm-its-you");
+    await shot(page, testInfo, "add-asks-confirm-your-identity");
     expect(await added(first)).toBe(0);
 
     // A wrong code adds nobody.
@@ -1039,22 +951,28 @@ test("Confirm adding a system admin asks Confirm it's you first when this sessio
     await fillConfirmCode(page, wrongCodeFor(auth.secret));
     await wrong;
     await expect(dialog.getByText(BAD_CONFIRM_CODE)).toBeVisible();
+    await expect(addDialog(page)).toHaveCount(0);
     expect(await added(first)).toBe(0);
 
     // Cancel adds nobody either.
     await click(dialog.getByRole("button", { name: "Cancel" }));
     await expect(dialog).toBeHidden();
+    await expect(addDialog(page)).toHaveCount(0);
     await expect(rowFor(page, first)).toHaveCount(0);
     expect(await added(first)).toBe(0);
 
-    // The right code adds them straight away: no "are you sure" step.
-    // The Add dialog is still open with the email typed.
-    await click(
-      addDialog(page).getByRole("button", { name: "Add system admin" }),
-    );
+    // The right code opens the Add dialog; adding then shows the setup link.
+    await click(page.getByRole("button", { name: "Add a system admin" }));
     await expect(dialog).toBeVisible();
     const right = await codeAfter(auth.secret, auth.counter);
     await fillConfirmCode(page, right.code);
+    await expect(dialog).toBeHidden();
+    await expect(addDialog(page)).toBeVisible();
+    await expect(added(first)).resolves.toBe(0);
+    await addDialog(page).getByLabel("Email").fill(first);
+    await click(
+      addDialog(page).getByRole("button", { name: "Add system admin" }),
+    );
     const shown = setupLinkDialog(page);
     await expect(shown).toBeVisible();
     await expect(shown).toContainText(first);
@@ -1119,7 +1037,12 @@ test("Confirm Add asks for the code again when the server no longer holds the co
 
       // The 15 minutes run out behind the page's back.
       await expireConfirmation(me.id);
-      await addSystemAdmin(page, email);
+      await click(page.getByRole("button", { name: "Add a system admin" }));
+      await expect(addDialog(page)).toBeVisible();
+      await addDialog(page).getByLabel("Email").fill(email);
+      await click(
+        addDialog(page).getByRole("button", { name: "Add system admin" }),
+      );
       await expect(confirmDialog(page)).toBeVisible();
       expect(await added()).toBe(0);
 
@@ -1136,7 +1059,7 @@ test("Confirm Add asks for the code again when the server no longer holds the co
   }
 });
 
-test("Confirm ten wrong codes in a row in Confirm it's you close the dialog with the too-many-codes message, count toward the sign-in limit so even the right code is then refused, and change nothing", async ({
+test("Confirm ten wrong codes in a row in Confirm your identity close the dialog with the too-many-codes message, count toward the sign-in limit so even the right code is then refused, and change nothing", async ({
   page,
   browser,
 }, testInfo) => {
