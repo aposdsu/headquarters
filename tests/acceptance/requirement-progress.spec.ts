@@ -8,6 +8,7 @@ import {
   events,
   eventSignUps,
   requirementOverrides,
+  requirementParts,
   requirements,
   requirementTargets,
   requirementTerms,
@@ -594,4 +595,86 @@ test("Confirm Hide totals gives the table the full width with Download CSV in th
   await expect(
     totalsBox(page).getByRole("button", { name: "Download CSV" }),
   ).toBeVisible();
+});
+
+const isDesktop = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1280;
+
+test("Confirm at desktop the Progress table has no Status column while the totals show, with the account type under the member's name, and a Status column once the totals are hidden", async ({
+  context,
+  page,
+}) => {
+  test.skip(!isDesktop(page), "Only desktop changes its columns");
+  const s = await setUp([{ minutes: 60 }]);
+  const [member] = s.members as [Person];
+  const viewer = await officerWith("set-requirements");
+  await signIn(context, viewer.email);
+  await openProgress(page, s.id);
+
+  await expect(totalsBox(page)).toBeVisible();
+  await expect(header(page, "Status")).toHaveCount(0);
+  await expect(header(page, "Pace")).toBeVisible();
+  await expect(rowOf(page, member).getByRole("cell").first()).toContainText(
+    s.typeA.name,
+  );
+
+  await Promise.all([
+    page.waitForResponse((r) => r.request().method() === "POST" && r.ok()),
+    click(page.getByRole("button", { name: "Hide totals", exact: true })),
+  ]);
+  await expect(totalsBox(page)).toBeHidden();
+  await expect(header(page, "Status")).toBeVisible();
+  await expect(header(page, "Pace")).toBeVisible();
+  await expect(rowOf(page, member)).toContainText(s.typeA.name);
+});
+
+test("Confirm at desktop a hand credit's part and note sit under From while the totals show, with no Part or Note columns, and the columns return once the totals are hidden", async ({
+  context,
+  page,
+}) => {
+  test.skip(!isDesktop(page), "Only desktop changes its columns");
+  const s = await setUp([]);
+  const student = await makeMember({ lastName: `Stu${s.t}` });
+  const officer = await officerWith("set-requirements", "add-credit-by-hand");
+  const part = `Campus ${s.t}`;
+  const note = `Tutoring at Hoover ${s.t}`;
+  const [partRow] = await getDb()
+    .insert(requirementParts)
+    .values({ requirementId: s.id, name: part, position: 0 })
+    .returning({ id: requirementParts.id });
+  await getDb().insert(credits).values({
+    requirementId: s.id,
+    termId: THIS_TERM,
+    memberId: student.id,
+    amount: 120,
+    addedByMemberId: officer.id,
+    partId: partRow!.id,
+    note,
+  });
+  await signIn(context, officer.email);
+  await page.goto(`/requirements/${s.id}?tab=credit`);
+  await expect(page.getByRole("tab", { name: /^Credit/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+
+  const credit = rowOf(page, student);
+  await expect(totalsBox(page)).toBeVisible();
+  await expect(header(page, "From")).toBeVisible();
+  await expect(header(page, "Part")).toHaveCount(0);
+  await expect(header(page, "Note")).toHaveCount(0);
+  const from = credit
+    .getByRole("cell")
+    .filter({ hasText: `Added by ${officer.lastName}` });
+  await expect(from).toContainText(part);
+  await expect(from).toContainText(note);
+
+  await Promise.all([
+    page.waitForResponse((r) => r.request().method() === "POST" && r.ok()),
+    click(page.getByRole("button", { name: "Hide totals", exact: true })),
+  ]);
+  await expect(totalsBox(page)).toBeHidden();
+  await expect(header(page, "Part")).toBeVisible();
+  await expect(header(page, "Note")).toBeVisible();
+  await expect(credit).toContainText(part);
+  await expect(credit).toContainText(note);
 });
