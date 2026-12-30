@@ -2,7 +2,7 @@
 
 import { ChevronDown } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
-import { TABLET_UP, useMedia } from "@/lib/use-media";
+import { TABLET_UP, useHydrated, useMedia } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
@@ -31,6 +31,31 @@ const tabClass =
 const inner =
   "flex h-8 items-center gap-2 rounded-md px-2 -mx-2 hover:bg-control-hover -outline-offset-2 outline-(--focus-ring) group-focus-visible:outline-2";
 
+// Before the scripts run nothing has been measured, so from tablet up the
+// styles do it. An unseen copy of the tabs wraps when they don't all fit,
+// which makes the box around the row two lines tall. Only then does the row
+// show "More", in a second column as wide as the button really is in this
+// font, and keep the tabs that fit on the first line of the column beside it.
+// The box lies over the page below, so only the row takes clicks.
+const EARLY_ROW =
+  "md:pointer-events-auto md:grid md:h-12 md:grid-cols-[minmax(0,1fr)_auto] md:gap-0 md:overflow-visible";
+
+// The tabs' own box before the scripts run; afterwards it has none, and the
+// tabs sit in the row itself. The 1px under it keeps the current tab's line.
+const EARLY_TABS =
+  "contents md:col-start-1 md:row-start-1 md:-mb-px md:box-content md:flex md:h-12 md:min-w-0 md:gap-2 md:pb-px md:[@container(min-height:4rem)]:flex-wrap md:[@container(min-height:4rem)]:gap-y-2 md:[@container(min-height:4rem)]:overflow-hidden";
+
+// The tabs wrapped out of sight are also hidden from screen readers: a tab is
+// seen only while it's in the row's box. A browser that can't say that leaves
+// them clipped.
+const EARLY_TAB =
+  "md:supports-[animation-timeline:view()]:[@container(min-height:4rem)]:invisible md:supports-[animation-timeline:view()]:[@container(min-height:4rem)]:[animation-name:on-first-line] md:supports-[animation-timeline:view()]:[@container(min-height:4rem)]:[animation-duration:auto] md:supports-[animation-timeline:view()]:[@container(min-height:4rem)]:[animation-timeline:view()]";
+
+// The room is measured with every label in semibold, as the current one is
+// written, so here too a label takes that width where not every tab fits.
+const EARLY_LABEL =
+  "md:[@container(min-height:4rem)]:flex md:[@container(min-height:4rem)]:flex-col md:[@container(min-height:4rem)]:after:invisible md:[@container(min-height:4rem)]:after:h-0 md:[@container(min-height:4rem)]:after:font-semibold md:[@container(min-height:4rem)]:after:content-[attr(data-label)]";
+
 export function UnderlineTabs<V extends string>({
   label,
   tabs,
@@ -48,11 +73,12 @@ export function UnderlineTabs<V extends string>({
   const row = useRef<HTMLDivElement>(null);
   const measure = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState(tabs.length);
+  const hydrated = useHydrated();
 
   // Works out how many tabs fit beside "More" whenever the row's width
   // changes, from an invisible copy of the row at full width.
   useLayoutEffect(() => {
-    if (!wide || !row.current || !measure.current) return;
+    if (!hydrated || !wide || !row.current || !measure.current) return;
     const el = row.current;
     const copy = measure.current;
     const work = () => {
@@ -72,7 +98,7 @@ export function UnderlineTabs<V extends string>({
     const observer = new ResizeObserver(work);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [wide, tabs]);
+  }, [hydrated, wide, tabs]);
 
   // On a phone, keeps the current tab in view by scrolling the row itself.
   // Not scrollIntoView: it also scrolls the page, and running it on every
@@ -119,86 +145,148 @@ export function UnderlineTabs<V extends string>({
 
   return (
     <div className={cn("relative", className)}>
+      {/* The same elements before and after the scripts run; only their
+          styles change. */}
       <div
-        ref={row}
-        role="tablist"
-        aria-label={label}
-        className="flex [scrollbar-width:none] gap-2 overflow-x-auto md:overflow-visible [&::-webkit-scrollbar]:hidden"
+        className={
+          hydrated
+            ? "contents"
+            : "md:grid md:h-12 md:auto-rows-max md:content-start"
+        }
       >
-        {shown.map((t, i) => {
-          const current = t.value === value;
-          return (
-            <button
-              key={t.value}
-              type="button"
-              role="tab"
-              data-tab={t.value}
-              aria-selected={current}
-              tabIndex={current ? 0 : -1}
-              onClick={() => onChange(t.value)}
-              onKeyDown={(e) => keys(e, i)}
-              className={cn(
-                tabClass,
-                current &&
-                  "font-semibold after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-tab-indicator",
-              )}
-            >
-              <span className={inner}>
-                {t.label}
-                {t.count !== undefined && <Counter>{t.count}</Counter>}
-              </span>
-            </button>
-          );
-        })}
-        {hidden.length > 0 && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
+        <div
+          className={
+            hydrated
+              ? "contents"
+              : "min-w-0 md:[container-type:size] md:pointer-events-none md:col-start-1 md:row-start-1"
+          }
+        >
+          <div
+            ref={row}
+            role="tablist"
+            aria-label={label}
+            className={cn(
+              "flex [scrollbar-width:none] gap-2 overflow-x-auto md:overflow-visible [&::-webkit-scrollbar]:hidden",
+              !hydrated && EARLY_ROW,
+            )}
+          >
+            <div className={hydrated ? "contents" : EARLY_TABS}>
+              {shown.map((t, i) => {
+                const current = t.value === value;
+                return (
+                  <button
+                    key={t.value}
+                    type="button"
+                    role="tab"
+                    data-tab={t.value}
+                    aria-selected={current}
+                    tabIndex={current ? 0 : -1}
+                    onClick={() => onChange(t.value)}
+                    onKeyDown={(e) => keys(e, i)}
+                    className={cn(
+                      tabClass,
+                      !hydrated && EARLY_TAB,
+                      current &&
+                        "font-semibold after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-tab-indicator",
+                    )}
+                  >
+                    <span className={inner}>
+                      {hydrated ? (
+                        t.label
+                      ) : (
+                        <span data-label={t.label} className={EARLY_LABEL}>
+                          {t.label}
+                        </span>
+                      )}
+                      {t.count !== undefined && <Counter>{t.count}</Counter>}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {!hydrated && (
               <button
                 type="button"
                 role="tab"
                 aria-selected={false}
-                className={tabClass}
+                tabIndex={-1}
+                className={cn(
+                  tabClass,
+                  // 8px for the gap after the last tab and 8px to spare, as the
+                  // measuring leaves.
+                  "hidden md:col-start-2 md:row-start-1 md:ml-4 md:[@container(min-height:4rem)]:flex",
+                )}
               >
                 <span className={inner}>
                   More
                   <ChevronDown aria-hidden className="size-4" />
                 </span>
               </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
-              {hidden.map((t) => (
-                <DropdownMenuItem
-                  key={t.value}
-                  onSelect={() => onChange(t.value)}
-                >
-                  <span className="flex-1">{t.label}</span>
-                  {t.count !== undefined && <Counter>{t.count}</Counter>}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-      </div>
-      {wide && (
-        // Clipped, so a copy wider than the page never makes the page scroll.
-        <div
-          aria-hidden
-          className="pointer-events-none invisible absolute inset-0 overflow-hidden"
-        >
-          <div ref={measure} className="flex w-max gap-2">
-            {tabs.map((t) => (
-              <span key={t.value} className={cn(tabClass, "font-semibold")}>
-                {t.label}
-                {t.count !== undefined && <Counter>{t.count}</Counter>}
-              </span>
-            ))}
-            <span className={tabClass}>
-              More
-              <ChevronDown className="size-4" />
-            </span>
+            )}
+            {hidden.length > 0 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={false}
+                    className={tabClass}
+                  >
+                    <span className={inner}>
+                      More
+                      <ChevronDown aria-hidden className="size-4" />
+                    </span>
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  {hidden.map((t) => (
+                    <DropdownMenuItem
+                      key={t.value}
+                      onSelect={() => onChange(t.value)}
+                    >
+                      <span className="flex-1">{t.label}</span>
+                      {t.count !== undefined && <Counter>{t.count}</Counter>}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </div>
         </div>
-      )}
+        {wide && (
+          // Clipped, so a copy wider than the page never makes the page scroll.
+          <div
+            aria-hidden
+            className={cn(
+              "pointer-events-none invisible",
+              hydrated
+                ? "absolute inset-0 overflow-hidden"
+                : "hidden min-w-0 md:col-start-1 md:row-start-1 md:block",
+            )}
+          >
+            <div
+              ref={measure}
+              className={cn("flex gap-2", hydrated ? "w-max" : "flex-wrap")}
+            >
+              {tabs.map((t) => (
+                <span key={t.value} className={cn(tabClass, "font-semibold")}>
+                  {t.label}
+                  {t.count !== undefined && <Counter>{t.count}</Counter>}
+                </span>
+              ))}
+              {hydrated ? (
+                <span className={tabClass}>
+                  More
+                  <ChevronDown className="size-4" />
+                </span>
+              ) : (
+                // Takes the last tab's gap, as the measuring does.
+                <span className="h-12 w-0" />
+              )}
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

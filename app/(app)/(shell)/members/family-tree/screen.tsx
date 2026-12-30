@@ -27,6 +27,7 @@ import {
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { Button, buttonClass } from "@/components/ui/button";
+import { ByWidth } from "@/components/ui/by-width";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
   DropdownMenu,
@@ -52,7 +53,7 @@ import {
   type TreeIndex,
 } from "@/lib/family-tree";
 import { showOption } from "@/lib/show-option";
-import { DESKTOP, TABLET_UP, useMedia } from "@/lib/use-media";
+import { DESKTOP, TABLET_UP, useHydrated, useMedia } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import { CARD_HEIGHT, Diagram, PANEL_WIDTH } from "./diagram";
 import { EditLinks } from "./edit-links";
@@ -101,6 +102,9 @@ export function FamilyTreeScreen({
   const params = useSearchParams();
   const desktop = useMedia(DESKTOP);
   const tablet = useMedia(TABLET_UP);
+  // Until the scripts run the width isn't known, so what differs by width is
+  // drawn for both, and the styles show what fits.
+  const hydrated = useHydrated();
 
   const asked = params.get("member");
   const askedMember = asked && index.people.has(asked) ? asked : null;
@@ -225,17 +229,18 @@ export function FamilyTreeScreen({
       {/* The family button grows only once it has a line to itself. */}
       <div className="flex grow-9999 basis-0 items-center gap-2">
         <div className="min-w-32 flex-1 lg:max-w-80">{search}</div>
-        {tablet && segmented}
+        {(!hydrated || tablet) && (
+          <div className="contents max-md:hidden">{segmented}</div>
+        )}
         {view === "tree" && !empty && (
           <Button
             ref={expandButton}
-            size={tablet ? "control" : "icon"}
             aria-label="Expand"
             onClick={() => setExpanded(true)}
-            className="ml-auto"
+            className="ml-auto max-md:size-9 max-md:p-0"
           >
             <Maximize aria-hidden />
-            {tablet && "Expand"}
+            <span className="max-md:hidden">Expand</span>
           </Button>
         )}
       </div>
@@ -305,20 +310,32 @@ export function FamilyTreeScreen({
 
   const diagram = (className: string, style?: CSSProperties) => (
     <div className={cn("relative", className)} style={style}>
-      <Diagram
-        index={index}
-        drawing={drawing}
-        cardHeight={cardHeight}
-        viewerId={viewerId}
-        chosen={node?.key ?? null}
-        onChoose={(n) => {
-          setPanelHidden(false);
-          setChosen({ key: n.key, id: n.id });
+      {/* Desktop's cards are shorter. */}
+      <ByWidth desktop={desktop}>
+        {(wide) => {
+          const height = wide ? CARD_HEIGHT.desktop : CARD_HEIGHT.touch;
+          return (
+            <Diagram
+              index={index}
+              drawing={
+                height === cardHeight
+                  ? drawing
+                  : drawTree(index, scope, height, focus)
+              }
+              cardHeight={height}
+              viewerId={viewerId}
+              chosen={node?.key ?? null}
+              onChoose={(n) => {
+                setPanelHidden(false);
+                setChosen({ key: n.key, id: n.id });
+              }}
+              focusId={focus}
+              inset={panel ? PANEL_WIDTH : 0}
+              className="h-full"
+            />
+          );
         }}
-        focusId={focus}
-        inset={panel ? PANEL_WIDTH : 0}
-        className="h-full"
-      />
+      </ByWidth>
       {tablet && node && panelHidden && (
         <Button
           className="absolute top-3 right-3"
@@ -353,12 +370,14 @@ export function FamilyTreeScreen({
   );
 
   function list() {
+    // Phones hide a long path's middle: by the styles until the width is known.
+    const shorten = hydrated ? !tablet : "phones";
     const member = askedMember ?? (askedFamily === null ? focus : null);
     if (!member) {
       const steps = [{ label: scopeName, to: { family: scope } }];
       return (
         <div className="flex max-w-[960px] flex-col gap-3">
-          {!linesOnly && <Path steps={steps} go={go} shorten={!tablet} />}
+          {!linesOnly && <Path steps={steps} go={go} shorten={shorten} />}
           {scope === "all" ? (
             <Families index={index} go={go} />
           ) : (
@@ -385,14 +404,19 @@ export function FamilyTreeScreen({
     return (
       <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_var(--side-column)] lg:gap-x-6 tablet-side:grid tablet-side:grid-cols-[minmax(0,1fr)_256px] tablet-side:gap-x-6">
         <div className="flex min-w-0 flex-col gap-3">
-          <Path steps={steps} go={go} shorten={!tablet} />
-          <MemberRows
-            index={index}
-            id={member}
-            viewerId={viewerId}
-            depth={desktop ? 2 : 1}
-            go={go}
-          />
+          <Path steps={steps} go={go} shorten={shorten} />
+          {/* Desktop shows the littles' littles too. */}
+          <ByWidth desktop={desktop}>
+            {(wide) => (
+              <MemberRows
+                index={index}
+                id={member}
+                viewerId={viewerId}
+                depth={wide ? 2 : 1}
+                go={go}
+              />
+            )}
+          </ByWidth>
         </div>
         <div className="flex flex-col gap-3">
           {person(member, false)}
@@ -410,7 +434,9 @@ export function FamilyTreeScreen({
       width={view === "tree" ? "full" : "list"}
       actions={
         <>
-          {!tablet && segmented}
+          {(!hydrated || !tablet) && (
+            <div className="contents md:hidden">{segmented}</div>
+          )}
           {manage}
         </>
       }

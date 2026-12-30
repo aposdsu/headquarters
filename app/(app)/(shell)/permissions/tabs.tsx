@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { RefusalFlash, refusalOf } from "@/components/refusal";
+import { ByWidth } from "@/components/ui/by-width";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { fieldClass } from "@/components/ui/field";
@@ -121,71 +122,81 @@ export function GrantsTab({
                 ? `No grants in ${termName} yet. What's ticked in What carries over starts with it.`
                 : `No grants in ${termName}.`}
           </p>
-        ) : desktop ? (
-          <table className="w-full text-left">
-            <thead className={cn("bg-canvas-subtle text-fg-muted", TYPE.small)}>
-              <tr>
-                <th className="px-4 py-2 font-semibold">Role</th>
-                <th className="px-4 py-2 font-semibold">Given to</th>
-                <th className="w-12 px-2 py-2">
-                  <span className="sr-only">Remove</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {grants.map((g) => (
-                <tr key={g.id} className="border-t border-border-muted">
-                  <td className={cn("px-4 py-2", TYPE.itemTitle)}>
-                    {g.roleName}
-                  </td>
-                  <td className="px-4 py-2">
-                    <span className="flex items-center gap-2">
-                      <HolderAvatar holder={g.holder} small />
-                      <span>{g.holder.name}</span>
-                      <span className={cn("text-fg-muted", TYPE.small)}>
-                        {kindName(g.holder.kind)}
-                      </span>
-                    </span>
-                  </td>
-                  <td className="px-2 py-1 text-right">
-                    <Button
-                      variant="invisible"
-                      size="icon"
-                      aria-label={`Remove ${g.roleName} from ${g.holder.name}`}
-                      onClick={() => setRemoving(g)}
-                    >
-                      <X aria-hidden className="text-fg-muted" />
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         ) : (
-          <ul>
-            {grants.map((g) => (
-              <li
-                key={g.id}
-                className="border-t border-border-muted first:border-0"
-              >
-                <button
-                  type="button"
-                  onClick={() => setOpened(g)}
-                  className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left focus-inside hover:bg-control-hover"
-                >
-                  <HolderAvatar holder={g.holder} />
-                  <span className="min-w-0 flex-1">
-                    <span className={cn("block", TYPE.itemTitle)}>
-                      {g.roleName}
-                    </span>
-                    <span className={cn("block text-fg-muted", TYPE.small)}>
-                      {grantLine(g.holder, g.termName)}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <ByWidth desktop={desktop}>
+            {(wide) =>
+              wide ? (
+                <table className="w-full text-left">
+                  <thead
+                    className={cn("bg-canvas-subtle text-fg-muted", TYPE.small)}
+                  >
+                    <tr>
+                      <th className="px-4 py-2 font-semibold">Role</th>
+                      <th className="px-4 py-2 font-semibold">Given to</th>
+                      <th className="w-12 px-2 py-2">
+                        <span className="sr-only">Remove</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {grants.map((g) => (
+                      <tr key={g.id} className="border-t border-border-muted">
+                        <td className={cn("px-4 py-2", TYPE.itemTitle)}>
+                          {g.roleName}
+                        </td>
+                        <td className="px-4 py-2">
+                          <span className="flex items-center gap-2">
+                            <HolderAvatar holder={g.holder} small />
+                            <span>{g.holder.name}</span>
+                            <span className={cn("text-fg-muted", TYPE.small)}>
+                              {kindName(g.holder.kind)}
+                            </span>
+                          </span>
+                        </td>
+                        <td className="px-2 py-1 text-right">
+                          <Button
+                            variant="invisible"
+                            size="icon"
+                            aria-label={`Remove ${g.roleName} from ${g.holder.name}`}
+                            onClick={() => setRemoving(g)}
+                          >
+                            <X aria-hidden className="text-fg-muted" />
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <ul>
+                  {grants.map((g) => (
+                    <li
+                      key={g.id}
+                      className="border-t border-border-muted first:border-0"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setOpened(g)}
+                        className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left focus-inside hover:bg-control-hover"
+                      >
+                        <HolderAvatar holder={g.holder} />
+                        <span className="min-w-0 flex-1">
+                          <span className={cn("block", TYPE.itemTitle)}>
+                            {g.roleName}
+                          </span>
+                          <span
+                            className={cn("block text-fg-muted", TYPE.small)}
+                          >
+                            {grantLine(g.holder, g.termName)}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )
+            }
+          </ByWidth>
         )}
       </div>
 

@@ -4,11 +4,12 @@ import { Mail } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { MemberAvatar } from "@/components/ui/avatar";
+import { ByWidth } from "@/components/ui/by-width";
 import { buttonClass } from "@/components/ui/button";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
-import { DESKTOP, TABLET_UP, useMedia } from "@/lib/use-media";
+import { DESKTOP, TABLET_UP, useHydrated, useMedia } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import { FailedFlash, type Failure } from "../../_shell/failed";
 import { Page } from "../../_shell/page-frame";
@@ -38,10 +39,12 @@ const href = (id: string) => `/group-email/${id}`;
  */
 function ListFrame({ children }: { children: ReactNode }) {
   const tablet = useMedia(TABLET_UP);
-  const newEmail = (
+  // Until the scripts run both are drawn, and the styles show the one that fits.
+  const hydrated = useHydrated();
+  const newEmail = (className: string) => (
     <Link
       href="/group-email/new"
-      className={cn(buttonClass("primary"), !tablet && actionBarButton)}
+      className={cn(buttonClass("primary"), className)}
     >
       New email
     </Link>
@@ -50,12 +53,12 @@ function ListFrame({ children }: { children: ReactNode }) {
     <Page
       title="Group email"
       width="full"
-      actions={tablet ? newEmail : undefined}
+      actions={(!hydrated || tablet) && newEmail("max-md:hidden")}
     >
       <div className="max-md:pb-24">{children}</div>
-      {!tablet && (
-        <div data-bottom-bar className={actionBar}>
-          {newEmail}
+      {(!hydrated || !tablet) && (
+        <div data-bottom-bar className={cn(actionBar, "md:hidden")}>
+          {newEmail(actionBarButton)}
         </div>
       )}
     </Page>
@@ -90,33 +93,37 @@ export function SentList({
           </h2>
         </div>
       ) : (
-        <>
-          <Box title="Sent" count={total}>
-            {desktop ? (
-              <li>
-                <SentTable emails={emails} />
-              </li>
-            ) : (
-              emails.map((e) => <SentItem key={e.id} e={e} />)
-            )}
-          </Box>
-          {desktop ? (
-            <TablePages
-              offset={offset}
-              shown={emails.length}
-              total={total}
-              size={size}
-            />
-          ) : (
-            <ShowMore
-              offset={offset}
-              shown={emails.length}
-              total={total}
-              rows="[data-sent-email]"
-              things="emails"
-            />
+        <ByWidth desktop={desktop}>
+          {(wide) => (
+            <>
+              <Box title="Sent" count={total}>
+                {wide ? (
+                  <li>
+                    <SentTable emails={emails} />
+                  </li>
+                ) : (
+                  emails.map((e) => <SentItem key={e.id} e={e} />)
+                )}
+              </Box>
+              {wide ? (
+                <TablePages
+                  offset={offset}
+                  shown={emails.length}
+                  total={total}
+                  size={size}
+                />
+              ) : (
+                <ShowMore
+                  offset={offset}
+                  shown={emails.length}
+                  total={total}
+                  rows="[data-sent-email]"
+                  things="emails"
+                />
+              )}
+            </>
           )}
-        </>
+        </ByWidth>
       )}
     </ListFrame>
   );
@@ -134,32 +141,36 @@ export function SentLoading() {
         aria-busy
         className="overflow-hidden rounded-md border border-border-default bg-canvas"
       >
-        {desktop ? (
-          <table aria-hidden className="w-full border-collapse text-left">
-            <thead>
-              <tr className={cn("text-fg-muted", TYPE.small)}>
-                <Th>Subject</Th>
-                <Th>To</Th>
-                <Th>Sent by</Th>
-                <Th>Sent</Th>
-                <Th right>Delivered</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {[0, 1, 2, 3, 4].map((row) => (
-                <tr key={row} className="border-t border-border-muted">
-                  {[60, 80, 80, 80, 60].map((w, cell) => (
-                    <td key={cell} className="px-4 py-4">
-                      <div className={BAR} style={{ width: `${w}%` }} />
-                    </td>
+        <ByWidth desktop={desktop}>
+          {(wide) =>
+            wide ? (
+              <table aria-hidden className="w-full border-collapse text-left">
+                <thead>
+                  <tr className={cn("text-fg-muted", TYPE.small)}>
+                    <Th>Subject</Th>
+                    <Th>To</Th>
+                    <Th>Sent by</Th>
+                    <Th>Sent</Th>
+                    <Th right>Delivered</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[0, 1, 2, 3, 4].map((row) => (
+                    <tr key={row} className="border-t border-border-muted">
+                      {[60, 80, 80, 80, 60].map((w, cell) => (
+                        <td key={cell} className="px-4 py-4">
+                          <div className={BAR} style={{ width: `${w}%` }} />
+                        </td>
+                      ))}
+                    </tr>
                   ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <SkeletonRows />
-        )}
+                </tbody>
+              </table>
+            ) : (
+              <SkeletonRows />
+            )
+          }
+        </ByWidth>
       </div>
     </ListFrame>
   );

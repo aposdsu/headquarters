@@ -1091,3 +1091,30 @@ test("Confirm with Not sent chosen, resending by keyboard moves focus to the row
     }
   }
 });
+
+test("Confirm without JavaScript on a phone someone who also has What PNMs see can still open Import from Invitations", async ({
+  browser,
+  baseURL,
+  viewport,
+  page,
+}) => {
+  test.skip(!isPhone(page), "Only phones trade Import for a menu button.");
+  const officer = await makeInviter(`Inviter${tag()}`);
+  await grantOnly(officer.id, "manage-families");
+  const context = await browser.newContext({
+    baseURL,
+    viewport,
+    javaScriptEnabled: false,
+  });
+  try {
+    await signIn(context, officer.email);
+    const phone = await context.newPage();
+    await phone.goto(INVITATIONS);
+    const importLink = phone.getByRole("link", { name: "Import", exact: true });
+    await expect(importLink).toBeVisible();
+    await importLink.click();
+    await expect(phone).toHaveURL(/\/members\/import$/);
+  } finally {
+    await context.close();
+  }
+});

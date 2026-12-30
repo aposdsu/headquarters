@@ -18,6 +18,12 @@ import {
 } from "./shell-helpers";
 import { THIS_TERM, main, makeMember, tag } from "./roster-helpers";
 import { REFUSED_OR_NOT_FOUND } from "./refused-page";
+import {
+  answers,
+  closeAgain,
+  heightOf,
+  openWithoutScripts,
+} from "./first-drawing-helpers";
 
 // Roles and grants, screens: the Permissions page's Roles and Grants tabs, a
 // role's page and Grant a role. Whether a grant really gives and removes
@@ -384,6 +390,54 @@ test("Confirm removing a grant asks first, says what the people it covers lose, 
     await expect(dialog(page)).toBeHidden();
     await expect(m.getByText(person.lastName)).toHaveCount(0);
     expect(await grantsOf(id)).toEqual([]);
+  } finally {
+    await dropRole(name);
+  }
+});
+
+test("Confirm the Grants tab is drawn for the screen's width before the page's scripts run, and running them changes neither what the grants say nor the page's height", async ({
+  context,
+}) => {
+  await signIn(context, SEEDED.admin);
+  const t = tag();
+  const name = `Drawn ${t}`;
+  const person = await makeMember({ lastName: `Dd${t}`, signIn: true });
+  const id = await makeRole(name, ["edit-all-calendars"]);
+  await getDb()
+    .insert(grants)
+    .values({ roleId: id, termId: THIS_TERM, memberId: person.id });
+  try {
+    const { tab, runScripts } = await openWithoutScripts(
+      context,
+      "/permissions?tab=grants",
+    );
+    const m = main(tab);
+    const row = m.getByRole("row").filter({ hasText: person.lastName });
+    const item = m.getByRole("listitem").filter({ hasText: person.lastName });
+    const expectLayout = async () => {
+      if (isPhone(tab)) {
+        await expect(item).toBeVisible();
+        await expect(m.getByRole("table")).toHaveCount(0);
+      } else {
+        await expect(m.getByRole("table")).toBeVisible();
+        await expect(row).toBeVisible();
+        await expect(item).toHaveCount(0);
+      }
+    };
+    const grant = isPhone(tab) ? item : row;
+
+    await expectLayout();
+    const drawn = { height: await heightOf(m), text: await grant.innerText() };
+
+    runScripts();
+    // A phone's row opens the grant; a computer's has the button that removes it.
+    const opened = dialog(tab);
+    await answers(grant.getByRole("button"), opened);
+    await closeAgain(tab, opened);
+
+    await expectLayout();
+    expect(await grant.innerText()).toBe(drawn.text);
+    expect(Math.abs((await heightOf(m)) - drawn.height)).toBeLessThanOrEqual(1);
   } finally {
     await dropRole(name);
   }
