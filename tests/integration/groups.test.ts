@@ -7,9 +7,11 @@ import {
   removeHolder,
   renamePosition,
 } from "@/server/actions/groups.ts";
+import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   admins,
   featureSwitches,
+  endedPositionHoldings,
   grants,
   members,
   positionHolders,
@@ -31,6 +33,7 @@ let actor: { memberId: string };
 let termId: string;
 beforeEach(async () => {
   delete process.env.APP_SWITCHES;
+  pinClock(new Date("2027-02-01T20:00:00Z"));
   t = await createTestDb();
   await t.db
     .insert(featureSwitches)
@@ -51,7 +54,10 @@ beforeEach(async () => {
     .returning();
   termId = term.id;
 });
-afterEach(() => t.close());
+afterEach(() => {
+  unpinClock();
+  return t.close();
+});
 
 async function groupWithPosition(isExecutiveBoard = false) {
   const g = await createGroup(t.db, actor, {
@@ -67,7 +73,7 @@ async function groupWithPosition(isExecutiveBoard = false) {
   return { groupId: g.data.id, positionId: p.data.id };
 }
 
-it("deletes a group and its positions and grants, keeping its holders' rows, and frees its name", async () => {
+it("deletes a group and its positions and grants, keeping who held them, and frees its name", async () => {
   const { groupId, positionId } = await groupWithPosition();
   await addHolders(t.db, actor, {
     positionId,
@@ -88,7 +94,10 @@ it("deletes a group and its positions and grants, keeping its holders' rows, and
     TESTERS_GROUP_ID,
   ]);
   expect(await t.db.select().from(grants)).toEqual([]);
-  expect(await t.db.select().from(positionHolders)).toHaveLength(1);
+  expect(await t.db.select().from(positionHolders)).toEqual([]);
+  expect(await t.db.select().from(endedPositionHoldings)).toMatchObject([
+    { positionId, memberId: actor.memberId, termId, positionDisabled: true },
+  ]);
   expect((await createGroup(t.db, actor, { name: "Service" })).ok).toBe(true);
 });
 

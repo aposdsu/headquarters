@@ -16,6 +16,8 @@ import { loadMemberNames, type MemberName } from "./members/name.ts";
 import { loadRoster } from "./members/roster.ts";
 import { isPermission, type Permission } from "./permissions/list.ts";
 import { loadPositionNames } from "./position-names.ts";
+import { heldEver } from "./position-removal.ts";
+import { openTerms, positionsThen } from "./position-terms.ts";
 import type { ProfileViewer } from "./profile-fields.ts";
 import { allIn } from "./in-turn.ts";
 
@@ -94,11 +96,32 @@ export async function listGroups(
   }));
 }
 
-/** Members holding a position in the executive board group in that term, whatever it's called. */
+/**
+ * Members holding a position in the executive board group in that term, whatever
+ * it's called. A term that's over goes by what it kept, disabled positions
+ * included.
+ */
 export async function officerIds(
   db: Database,
   termId: string,
 ): Promise<string[]> {
+  if (!(await openTerms(db)).some((t) => t.id === termId)) {
+    const held = await db
+      .select({
+        memberId: positionHolders.memberId,
+        positionId: positionHolders.positionId,
+      })
+      .from(positionHolders)
+      .where(eq(positionHolders.termId, termId));
+    const then = await positionsThen(db);
+    return [
+      ...new Set(
+        held
+          .filter((h) => then(h.positionId, termId).officers)
+          .map((h) => h.memberId),
+      ),
+    ];
+  }
   const rows = await db
     .selectDistinct({ memberId: positionHolders.memberId })
     .from(positionHolders)
@@ -169,13 +192,14 @@ export async function positionDeleteImpact(
 /**
  * What deleting these positions changes, by name: the people holding them in
  * that term or later, and the grants naming them (or the group, when given).
+ * `held` when anyone was ever on record in them.
  */
 export async function deleteDetail(
   db: Database,
   positionIds: string[],
   termId: string,
   groupId?: string,
-): Promise<{ holders: MemberName[]; grants: string[] }> {
+): Promise<{ holders: MemberName[]; grants: string[]; held: boolean }> {
   const [start] = await db
     .select({ startsOn: terms.startsOn })
     .from(terms)
@@ -216,6 +240,7 @@ export async function deleteDetail(
   return {
     holders: [...names.values()].sort((a, b) => a.name.localeCompare(b.name)),
     grants: granted.map((g) => g.name),
+    held: (await heldEver(db, positionIds)).size > 0,
   };
 }
 
