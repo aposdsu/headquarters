@@ -13,7 +13,8 @@ import {
   tag,
 } from "./invitations-helpers";
 import { test } from "./sending-account-helpers";
-import { click, needsDatabase, shot } from "./shell-helpers";
+import { expectHydrated } from "./people-import-helpers";
+import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 // An officer cancelling a waiting invitation, from the menu to the audit log.
 // It runs alone because it reads the Invitations tab's count, which every
@@ -72,9 +73,56 @@ test("Confirm an officer cancels a waiting invitation from its menu: Keep invita
 
   await page.goto(`/admin/audit?person=${officer.id}`);
   const main = page.getByRole("main");
-  await expect(main.getByText("Cancelled an invitation").first()).toBeVisible();
-  await expect(main.getByText(person.name).first()).toBeVisible();
-  await expect(main.getByRole("link", { name: person.name })).toHaveCount(0);
+  await expectHydrated(main.getByRole("searchbox", { name: "Search" }));
+  // A phone reads a row each; a wider screen reads the table's columns.
+  const title = `Deleted ${person.name}: Invitation`;
+  let entry;
+  if (isPhone(page)) {
+    entry = main
+      .getByRole("listitem")
+      .filter({ hasText: `${person.name}: Invitation` });
+    await expect(entry.getByText("Deleted", { exact: true })).toBeVisible();
+  } else {
+    const table = main.getByRole("table").first();
+    entry = table
+      .getByRole("row")
+      .filter({ hasText: person.name })
+      .filter({ hasText: "Deleted" });
+    await expect(entry).toHaveCount(1);
+    const heads = (await table.getByRole("columnheader").allInnerTexts()).map(
+      (h) => h.trim(),
+    );
+    for (const [column, words] of [
+      ["Action", "Deleted"],
+      ["Record", person.name],
+      ["Field", "Invitation"],
+      ["Before", ""],
+      ["After", ""],
+    ] as const) {
+      expect(heads, "the table's columns").toContain(column);
+      await expect(
+        entry.getByRole("cell").nth(heads.indexOf(column)),
+        `the ${column} column`,
+      ).toHaveText(words);
+    }
+  }
+  await click(
+    isPhone(page) ? entry.getByRole("button") : entry.getByRole("cell").first(),
+  );
+  const panel = page.getByRole(isPhone(page) ? "dialog" : "complementary", {
+    name: title,
+    exact: true,
+  });
+  await expect(
+    panel.getByRole("heading", { name: title, exact: true }),
+  ).toBeVisible();
+  await expect(
+    panel.getByText(`${person.name} (deleted)`, { exact: true }),
+  ).toBeVisible();
+  await expect(panel.getByRole("link", { name: person.name })).toHaveCount(0);
+  for (const label of ["Before", "After"]) {
+    await expect(panel.getByText(label, { exact: true })).toHaveCount(0);
+  }
   await shot(page, testInfo, "cancelled-in-audit-log");
 
   await context.clearCookies();

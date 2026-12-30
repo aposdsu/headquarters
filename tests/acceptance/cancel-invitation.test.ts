@@ -223,6 +223,11 @@ describe("Cancelling an invitation", () => {
       recordType: "member",
       recordId: memberId,
       recordName: NAME,
+      verb: "deleted",
+      field: "Invitation",
+      before: null,
+      after: null,
+      withheld: false,
     });
     expect(await w.cancel(invitationId)).toMatchObject({
       ok: false,
