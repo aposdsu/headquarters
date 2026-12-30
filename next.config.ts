@@ -16,7 +16,7 @@ const nextConfig: NextConfig = {
     APP_STAND_IN: isLiveBuild ? "" : "1",
   },
   experimental: {
-    agentFeedback: true,
+    agentFeedback: false,
   },
   cacheComponents: true,
   // PDF.js draws shared PDFs' first pages for their thumbnails. It loads its

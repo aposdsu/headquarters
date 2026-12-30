@@ -1709,6 +1709,8 @@ export const officerTableViews = pgTable("officer_table_views", {
     .references(() => members.id, { onDelete: "cascade" }),
   // Column ids in order; null follows the starting columns.
   columns: jsonb("columns").$type<string[]>(),
+  // Pixels by column id; null until the officer resizes one.
+  widths: jsonb("widths").$type<Record<string, number>>(),
   rowsPerPage: text("rows_per_page"),
 });
 

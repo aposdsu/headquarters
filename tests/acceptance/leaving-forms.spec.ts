@@ -29,6 +29,7 @@ import {
   row,
   signInAndOpen,
   startEditing,
+  typeIn,
 } from "./officer-table-helpers";
 import { makeMember, tag } from "./roster-helpers";
 import { openSearch, result } from "./search-helpers";
@@ -740,9 +741,8 @@ test("Confirm View profile in a row's menu asks first while the Membership table
   const name = `Pat Menu${t}`;
   await signInAndOpen(page, officer, t);
   await startEditing(page);
-  const phone = (await cell(page, name, "Phone")).getByRole("textbox");
-  await phone.fill("619-555-0199");
-  await page.keyboard.press("Tab");
+  await typeIn(page, name, "Phone", "619-555-0199");
+  const phone = await cell(page, name, "Phone");
   await expect(page.getByText("1 unsaved change").first()).toBeVisible();
 
   const more = row(page, name).getByRole("button", {
@@ -762,9 +762,11 @@ test("Confirm View profile in a row's menu asks first while the Membership table
   };
 
   await choose();
-  await click(question.getByRole("button", { name: "Stay", exact: true }));
+  await click(
+    question.getByRole("button", { name: "Keep editing", exact: true }),
+  );
   await expect(question).toHaveCount(0);
-  await expect(phone).toHaveValue("+1 (619) 555-0199");
+  await expect(phone).toHaveAccessibleName(/^\+1 \(619\) 555-0199,? changed$/);
   await expect(more).toBeFocused();
 
   await choose();

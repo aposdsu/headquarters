@@ -32,7 +32,7 @@ export const KEPT_COLUMNS = {
   "Home Address State": "Home address (state)",
   "Home Address Zip Code": "Home address (ZIP code)",
   "Home Address Country": "Home address (country)",
-  "Date Registered": "Registered on APOonline",
+  "Date Registered": "Registered",
   "Date Last Logged In": "Last signed in to APOonline",
   "Account Type": "Account type",
   Nickname: "Nickname",

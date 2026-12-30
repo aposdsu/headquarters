@@ -7,7 +7,7 @@ import type { BrowserContext, Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { seedTerms } from "../../server/db/seed.ts";
 import { signIn } from "../support/auth";
-import { expect } from "../support/test";
+import { expect, test } from "../support/test";
 import { THIS_TERM, makeMember, tag } from "./roster-helpers";
 import { click } from "./shell-helpers";
 
@@ -94,13 +94,27 @@ export async function signInAs(context: BrowserContext, email: string) {
 
 /** True when Membership opens for whoever is signed in. */
 export async function hasRosterPermission(page: Page) {
-  const res = await page.goto("/members/manage");
-  // Without the permission the page still answers 200 at the same path, with a notice.
-  return (
-    res?.status() === 200 &&
-    new URL(page.url()).pathname === "/members/manage" &&
-    (await page.getByText("You don't have access.").count()) === 0
-  );
+  // Every page the test's own page goes to is scanned for accessibility, which
+  // takes seconds on a members table this long, and a test asks this many
+  // times. Only whether the page opens matters here (other tests scan it), so
+  // it's looked at in a browser context of its own, which isn't scanned.
+  const context = await page
+    .context()
+    .browser()!
+    .newContext({ ...test.info().project.use });
+  try {
+    await context.addCookies(await page.context().cookies());
+    const other = await context.newPage();
+    const res = await other.goto("/members/manage");
+    // Without the permission the page still answers 200 at the same path, with a notice.
+    return (
+      res?.status() === 200 &&
+      new URL(other.url()).pathname === "/members/manage" &&
+      (await other.getByText("You don't have access.").count()) === 0
+    );
+  } finally {
+    await context.close();
+  }
 }
 
 /** Adds one next-term holder the way an admin does, from the position's page. */
