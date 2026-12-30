@@ -386,7 +386,7 @@ test("Confirm an error opens beside the list with its details and lists the thre
   const eh = page
     .getByRole("heading", { name: "Changes before it started" })
     .locator("..");
-  expect(await eh.getByText(new RegExp(`Before \\w+ ${t}`)).count()).toBe(3);
+  await expect(eh.getByText(new RegExp(`Before \\w+ ${t}`))).toHaveCount(3);
   await expect(page.getByText(/will be tried again/i)).toBeVisible();
   await expect(
     page.getByText(/(won['’]t|will not) be tried again/i),
@@ -398,7 +398,7 @@ test("Confirm an error opens beside the list with its details and lists the thre
   const jh = page
     .getByRole("heading", { name: "Changes before it started" })
     .locator("..");
-  expect(await jh.getByText(new RegExp(`Before \\w+ ${t}`)).count()).toBe(3);
+  await expect(jh.getByText(new RegExp(`Before \\w+ ${t}`))).toHaveCount(3);
   await expect(
     page.getByText(/(won['’]t|will not) be tried again/i),
   ).toBeVisible();
