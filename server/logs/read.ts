@@ -243,7 +243,9 @@ function narrow(
   words: SQL | undefined,
 ): SQL | null {
   const wanted: readonly ProblemStatus[] =
-    q.status === "problems" ? PROBLEMS : PROBLEMS.filter((p) => p === q.status);
+    q.status === "problems"
+      ? PROBLEMS.filter((p) => p !== "waiting")
+      : PROBLEMS.filter((p) => p === q.status);
   const status = q.status ? statuses(wanted) : undefined;
   if (status === null) return null;
   return (
