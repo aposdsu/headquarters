@@ -138,7 +138,11 @@ export const test = base.extend<{ opened: void }>({
   // that opens it. A context a test makes itself counts too.
   opened: [
     async ({ browser }, use, testInfo) => {
-      const stop = recordPages(browser, testInfo.file);
+      const stop = recordPages(
+        browser,
+        testInfo.file,
+        testInfo.project.name.replace("-alone", ""),
+      );
       await use();
       stop();
     },
