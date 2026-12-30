@@ -184,6 +184,7 @@ function holds(
 }
 
 const MAIN = "refs/heads/main";
+const STAGING = "refs/heads/staging";
 const COMMAND =
   /messages-live\.ts["']?\s+(check|deploy\s+(?:dev|live)|back\s+(?:dev|live))/g;
 
@@ -193,6 +194,8 @@ type Run = {
   ready?: string;
   devSite?: string;
   ref?: string;
+  /** The branch new pull requests are opened against. */
+  defaultBranch?: string;
   overtaken?: boolean;
   /** The job is stopped at its time limit. */
   cutOff?: boolean;
@@ -212,6 +215,7 @@ function simulate({
   ready = "true",
   devSite = "",
   ref = MAIN,
+  defaultBranch = "main",
   fails,
   overtaken = false,
   cutOff = false,
@@ -244,7 +248,7 @@ function simulate({
         ref,
         ref_name: ref.replace("refs/heads/", ""),
         event_name: event,
-        event: { inputs },
+        event: { inputs, repository: { default_branch: defaultBranch } },
         token: "made-up-github-token",
         repository: "made-up/repository",
       },
@@ -359,14 +363,14 @@ function shell(
 }
 
 describe("the workflow that puts the messages service online", () => {
-  it("starts by itself only for a merge to main that changes the service, and by hand", () => {
+  it("starts by itself only for a push to main or staging that changes the service, and by hand", () => {
     const { head } = workflow();
     const on = block(head, "on", 0)!.body.join("\n");
     const events = [...on.matchAll(/^ {2}([\w-]+):/gm)].map(([, name]) => name);
     expect(events.sort()).toEqual(["push", "workflow_dispatch"]);
 
     const push = block(on, "push", 2)!.body.join("\n");
-    expect(list(push, "branches", 4)).toEqual(["main"]);
+    expect(list(push, "branches", 4)?.sort()).toEqual(["main", "staging"]);
     const patterns = list(push, "paths", 4) ?? [];
     const starts = (file: string) =>
       patterns.reduce((matched, pattern) => {
@@ -417,7 +421,7 @@ describe("the workflow that puts the messages service online", () => {
     expect(concurrency.queue).toBe("max");
   });
 
-  it("gives its secrets only to jobs that run on main in the messages-live environment", () => {
+  it("gives its secrets only to jobs in the messages-live environment, on main or, after the switch, staging", () => {
     const { head, jobs } = workflow();
     const secret = /\bsecrets\b(?!\.GITHUB_TOKEN\b)\s*[.[:]/;
     expect(head).not.toMatch(secret);
@@ -430,19 +434,30 @@ describe("the workflow that puts the messages service online", () => {
       expect(environment, job.id).toBe("messages-live");
       const condition = scalar(job.text, "if", 4) ?? "";
       for (const event_name of ["push", "workflow_dispatch"])
-        for (const ref of ["refs/heads/feature", "refs/tags/v1"])
+        for (const [ref, default_branch] of [
+          ["refs/heads/feature", "main"],
+          ["refs/heads/feature", "staging"],
+          ["refs/tags/v1", "main"],
+          ["refs/tags/v1", "staging"],
+          [STAGING, "main"],
+        ])
           expect(
             holds(
               condition,
               {
-                github: { ref, event_name },
+                github: {
+                  ref,
+                  ref_name: ref.replace("refs/heads/", ""),
+                  event_name,
+                  event: { repository: { default_branch } },
+                },
                 inputs: { do: "" },
                 vars: {},
                 needs: new Proxy({}, { get: () => ({ outputs: {} }) }),
               },
               false,
             ),
-            `${job.id} on ${ref}`,
+            `${job.id} on ${ref}, default ${default_branch}`,
           ).toBe(false);
       for (const step of steps(job.text)) expect(step.run).not.toMatch(secret);
     }
@@ -496,6 +511,62 @@ describe("the workflow that puts the messages service online", () => {
       devSite: "hold",
     });
     expect(byHand.commands).toEqual(["check", "deploy dev", "deploy live"]);
+  });
+
+  it("Confirm nothing is deployed from staging until the default branch is staging, whatever DEV_SITE says", () => {
+    for (const devSite of ["", "off", "on", "hold"])
+      for (const start of [
+        { event: "push" },
+        { event: "workflow_dispatch", what: "deploy" },
+        { event: "workflow_dispatch", what: "go-back" },
+        { event: "workflow_dispatch", what: "go-back-previews" },
+      ] as const) {
+        const run = simulate({ ...start, devSite, ref: STAGING });
+        expect(run.commands, JSON.stringify({ ...start, devSite })).toEqual([]);
+        expect(run.reported).toBe(false);
+      }
+  });
+
+  it("Confirm after the switch a run on staging deploys only the previews' copy", () => {
+    for (const devSite of ["", "off", "on", "hold"])
+      for (const start of [
+        { event: "push" },
+        { event: "workflow_dispatch", what: "deploy" },
+      ] as const) {
+        const run = simulate({
+          ...start,
+          devSite,
+          ref: STAGING,
+          defaultBranch: "staging",
+        });
+        expect(run.commands, `${start.event} ${devSite}`).toEqual([
+          "check",
+          "deploy dev",
+        ]);
+        expect(run.red).toBe(false);
+      }
+  });
+
+  it("Confirm the live copy is deployed or taken back only from main", () => {
+    const after = {
+      event: "workflow_dispatch",
+      defaultBranch: "staging",
+    } as const;
+    expect(
+      simulate({ ...after, what: "go-back", ref: STAGING }).commands,
+    ).not.toContain("back live");
+    expect(
+      simulate({ ...after, what: "go-back-previews", ref: STAGING }).commands,
+    ).toEqual(["back dev"]);
+    // The release starts this on main, by hand, when the service changed.
+    expect(simulate({ ...after, what: "deploy" }).commands).toEqual([
+      "check",
+      "deploy dev",
+      "deploy live",
+    ]);
+    expect(simulate({ ...after, what: "go-back" }).commands).toEqual([
+      "back live",
+    ]);
   });
 
   it("deploys nothing, and stays green, when a newer commit has overtaken the run", () => {
@@ -595,13 +666,36 @@ describe("the workflow that puts the messages service online", () => {
       git(root, "clone", "--depth=1", pathToFileURL(origin).href, dir);
       return dir;
     };
-    const look = (dir: string) => {
+    const look = (
+      dir: string,
+      branch = { GITHUB_REF: MAIN, GITHUB_REF_NAME: "main" },
+    ) => {
+      const github: Record<string, string> = {
+        ref: branch.GITHUB_REF,
+        ref_name: branch.GITHUB_REF_NAME,
+      };
+      const fill = (text: string) =>
+        text.replace(
+          /\$\{\{\s*github\.(ref_name|ref)\s*\}\}/g,
+          (_, name: string) => github[name],
+        );
       const output = `${dir}-output`;
       const summary = `${dir}-summary`;
-      const result = spawnSync(bashPath(), ["-e", "-c", newest.run], {
+      const result = spawnSync(bashPath(), ["-e", "-c", fill(newest.run)], {
         cwd: dir,
         encoding: "utf8",
-        env: { ...env, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary },
+        env: {
+          ...env,
+          ...branch,
+          ...Object.fromEntries(
+            Object.entries(newest.env).map(([name, value]) => [
+              name,
+              fill(value),
+            ]),
+          ),
+          GITHUB_OUTPUT: output,
+          GITHUB_STEP_SUMMARY: summary,
+        },
       });
       const read = (file: string) =>
         existsSync(file) ? readFileSync(file, "utf8") : "";
@@ -633,6 +727,29 @@ describe("the workflow that puts the messages service online", () => {
       expect(run.said, file).toContain("::warning");
       expect(run.summary, file).toMatch(/nothing\b[^.\n]*\bdeployed/i);
     }
+
+    // A run on staging looks at staging, which is ahead of main until a
+    // version passes, and main having other code doesn't overtake it.
+    git(origin, "switch", "-c", "staging");
+    commit("workers/messages/only-on-staging.ts");
+    const onStaging = path.join(root, "staging");
+    git(
+      root,
+      "clone",
+      "--depth=1",
+      "--branch=staging",
+      pathToFileURL(origin).href,
+      onStaging,
+    );
+    const branch = { GITHUB_REF: STAGING, GITHUB_REF_NAME: "staging" };
+    const current = look(onStaging, branch);
+    expect(current.status, current.said).toBe(0);
+    expect(current.output).not.toContain("overtaken=true");
+    commit("workers/messages/newer-on-staging.ts");
+    const behind = look(onStaging, branch);
+    expect(behind.status, behind.said).toBe(0);
+    expect(behind.output).toMatch(/^overtaken=true$/m);
+    git(origin, "switch", "main");
 
     const cutOff = checkout("no-origin");
     rmSync(origin, { recursive: true, force: true });

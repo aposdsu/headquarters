@@ -77,7 +77,7 @@ export default async function RequirementsPage({ searchParams }: Props) {
   return (
     <Page
       title="Manage requirements"
-      width="list"
+      width="full"
       actions={
         editable &&
         (tab === "tasks"

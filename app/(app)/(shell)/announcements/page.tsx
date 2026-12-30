@@ -22,7 +22,7 @@ export default async function AnnouncementsPage() {
     listAnnouncements(db, access.memberId, {}),
   ]);
   return (
-    <Page title="Announcements" width="list">
+    <Page title="Announcements" width="feed">
       <AnnouncementsList
         views={views}
         nowIso={now().toISOString()}

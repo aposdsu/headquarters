@@ -96,7 +96,7 @@ export default async function StorePage({ searchParams }: Props) {
   }
 
   return (
-    <Page title="Store" width="list" actions={newItem}>
+    <Page title="Store" width={treasurer ? "full" : "list"} actions={newItem}>
       {treasurer && (
         <StoreTabs
           value={tab}

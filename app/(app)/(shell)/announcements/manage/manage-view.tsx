@@ -187,20 +187,22 @@ export function ManageView({
   return (
     <Page
       title="Manage announcements"
-      width="list"
+      width="feed"
       actions={newButton}
       phoneActionsRow
+      tabs={
+        <UnderlineTabs
+          label="Announcements"
+          tabs={[
+            { value: "posted", label: "Posted" },
+            { value: "scheduled", label: "Scheduled", count: scheduled.length },
+          ]}
+          value={tab}
+          onChange={setTab}
+          className="mb-4 border-b border-border-default"
+        />
+      }
     >
-      <UnderlineTabs
-        label="Announcements"
-        tabs={[
-          { value: "posted", label: "Posted" },
-          { value: "scheduled", label: "Scheduled", count: scheduled.length },
-        ]}
-        value={tab}
-        onChange={setTab}
-        className="mb-4 border-b border-border-default"
-      />
       {tab === "posted" ? (
         <AnnouncementsList
           key="posted"
