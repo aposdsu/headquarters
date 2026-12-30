@@ -4307,6 +4307,9 @@ test("Confirm Use theirs raises no toast, and the rows it leaves go with the sav
     }
     const back = s.b.getByRole("button", { name: /^Put mine back for / });
     await expect(back).toHaveCount(2);
+    await expect(
+      s.b.getByRole("status").filter({ hasText: NOTHING_SAVED }),
+    ).toBeVisible();
     await expect(toasts(s.b)).toHaveCount(0);
     await s.saved(s.b);
     await expect(back).toHaveCount(0);
