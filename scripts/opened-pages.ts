@@ -10,7 +10,7 @@ import { join, posix } from "node:path";
 import { opens, type Reach } from "./change-reach.ts";
 import { reaches } from "./e2e-specs.ts";
 
-export type Opened = { spec: string; path: string };
+export type Opened = { spec: string; path: string; size?: string };
 
 /** The page an address opens: the one that names most of it outright. */
 export function pageAt(path: string, pages: string[]): string | null {
@@ -56,8 +56,12 @@ function main(folder: string) {
     .flatMap((file) => readFileSync(file, "utf8").split("\n"))
     .filter(Boolean)
     .map((line): Opened => {
-      const [spec, path] = line.split("\t") as [string, string];
-      return { spec, path };
+      const [spec, path, size] = line.split("\t") as [
+        string,
+        string,
+        string | undefined,
+      ];
+      return { spec, path, size };
     });
   if (opened.length === 0)
     throw new Error(

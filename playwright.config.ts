@@ -10,6 +10,7 @@ import {
 } from "./tests/acceptance/fake-github-server";
 import { SERVER_GOOGLE_ENV } from "./tests/support/google-accounts";
 import { requireLocalDatabase } from "./tests/support/local-database";
+import { UNSORTED_SPECS } from "./tests/support/unsorted-specs";
 import {
   GITHUB_PORT,
   GOOGLE_PORT,
@@ -34,8 +35,11 @@ import {
 } from "./tests/support/messages-service";
 
 // The end-to-end suite: every acceptance test in tests/acceptance/, run against
-// the production build at phone width and at desktop width, so layout bugs show
-// up before review.
+// the production build, each at the size it's for (tests/README.md): phone width
+// unless the test is marked @desktop (desktop width only) or @both (both), so
+// layout bugs show up before review. A spec on the unsorted list
+// (tests/support/unsorted-specs.ts) hasn't been read for size yet, so all its
+// tests run at both.
 // Specs import `test` from tests/support/test.ts, which checks every page with axe.
 //
 // Servers (ports 3100 to 3107, or from E2E_PORT: tests/support/ports.ts):
@@ -43,7 +47,7 @@ import {
 // - a second app on OFF_PORT with every feature switch off, for the short set
 //   of tests that check a switched-off feature looks like it doesn't exist. Those
 //   specs (*.switches-off.spec.ts) point themselves at it with
-//   test.use({ baseURL }), so they still run at both widths like every other test;
+//   test.use({ baseURL }), so they are sized like every other test;
 // - the fake Google on GOOGLE_PORT that members' calendar connections talk to
 //   (tests/acceptance/fake-google-server.ts). The app swaps Google's
 //   addresses for it only when APP_TEST_PAGES=1 (server/google/urls.ts);
@@ -169,6 +173,17 @@ const NOT_BESIDE_OTHERS =
   ignored.length > 0 ? [besideOthers, ...ignored] : besideOthers;
 const NOT_ALONE = withMessages ? ignored : [LIVE, ...ignored];
 
+// Playwright matches a grep against a test's project, file, titles and tags, so
+// an unsorted file can be picked by its name.
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const unsorted = UNSORTED_SPECS.map(
+  (file) => new RegExp(`(^|[\\s\\\\/])${escaped(file)}(\\s|$)`),
+);
+// A mark ends at a space or the end of the title, not at "@desktop-other".
+const desktopOnly = /@desktop(?![\w-])/;
+const phoneTests = { grepInvert: desktopOnly };
+const desktopTests = { grep: [/@(desktop|both)(?![\w-])/, ...unsorted] };
+
 // Phones are designed at 390px wide.
 const phone = {
   ...devices["Pixel 7"],
@@ -207,12 +222,23 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [
-    { name: "phone", testIgnore: NOT_BESIDE_OTHERS, use: phone },
-    { name: "desktop", testIgnore: NOT_BESIDE_OTHERS, use: desktop },
+    {
+      name: "phone",
+      ...phoneTests,
+      testIgnore: NOT_BESIDE_OTHERS,
+      use: phone,
+    },
+    {
+      name: "desktop",
+      ...desktopTests,
+      testIgnore: NOT_BESIDE_OTHERS,
+      use: desktop,
+    },
     // The dependencies keep a full local run, which has one database, from
     // starting these beside the specs above or beside each other.
     {
       name: "phone-alone",
+      ...phoneTests,
       testMatch: ALONE,
       testIgnore: NOT_ALONE,
       workers: 1,
@@ -221,6 +247,7 @@ export default defineConfig({
     },
     {
       name: "desktop-alone",
+      ...desktopTests,
       testMatch: ALONE,
       testIgnore: NOT_ALONE,
       workers: 1,
