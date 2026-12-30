@@ -51,8 +51,7 @@ export function MessagesPage({
   return (
     <MessagesScreens {...props} nav={useView(addresses)}>
       <NeedsJavaScriptNote>
-        Messages need JavaScript. Turn it on in your browser to read and send
-        them.
+        This page needs JavaScript. Turn it on in your browser.
       </NeedsJavaScriptNote>
       <Panes />
       <StartWith />

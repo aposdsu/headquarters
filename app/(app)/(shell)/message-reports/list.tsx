@@ -204,7 +204,7 @@ function SendingOff({
       ) : (
         <EmptyBox
           icon={Ban}
-          title="None."
+          title="No members to show."
           text="Members whose sending is turned off."
         />
       )}
