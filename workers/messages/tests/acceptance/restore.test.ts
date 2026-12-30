@@ -3,7 +3,7 @@
 // carry it back, and what people can see is read the way a screen reads it.
 //
 // Files aren't in the service yet, so nothing here covers them.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   callPath,
   readAnswer,
@@ -20,6 +20,7 @@ import {
   inObject,
   person,
   putMember,
+  putSettings,
   request,
   savedWith,
   SECRETS,
@@ -55,6 +56,7 @@ import {
   reactionsOf,
   reactWith,
 } from "./changing.ts";
+import { cardIn, fakeWeb, readLink, sendLink } from "./linking.ts";
 import { ask, vote } from "./polling.ts";
 import { file, share } from "./uploading.ts";
 
@@ -64,7 +66,10 @@ beforeEach(async () => {
   await begin();
   startClock();
 });
-afterEach(end);
+afterEach(() => {
+  end();
+  vi.restoreAllMocks();
+});
 
 // ---- The restore calls ----
 
@@ -422,6 +427,30 @@ describe("Restoring one damaged chat", () => {
     expect(JSON.stringify((await keptOf(chatId)).votes)).not.toContain(
       lee.memberId,
     );
+  });
+
+  it("Confirm a lost link card comes back with its message", async () => {
+    const page = "https://news.example.org/food-drive";
+    const web = fakeWeb();
+    web.titled(page, "Spring Food Drive Wrap-up");
+    await putSettings({
+      version: 1,
+      appUrl: "https://app.made-up.org",
+      appName: "Made Up App",
+    });
+    const { sam, chatId, state, a, b } = await three();
+    await readLink(a, page);
+    const id = await sendLink(a, chatId, page);
+    const shown = await cardIn(b, chatId, id);
+    expect(shown).toMatchObject({ kind: "link", address: page });
+    const copy = await take(chatId);
+
+    await lose({ id, text: page } as Said);
+    expect(words(await seen(sam, chatId))).toEqual([]);
+    await restore(chatId, copy, state);
+
+    const [back] = await seen(sam, chatId);
+    expect(back).toMatchObject({ id, text: page, card: shown });
   });
 
   it("Confirm someone who changed their vote since the copy is counted once, with their newest choice", async () => {
