@@ -98,14 +98,17 @@ async function open(page: Page, query = "") {
 const searchBox = (page: Page) =>
   main(page).getByRole("searchbox", { name: "Search" });
 
-async function narrowTo(page: Page, word: string) {
-  await searchBox(page).fill(word);
-  await expect(main(page).getByText(/\d+ changes? match/)).toBeVisible();
-}
-
 const table = (page: Page) => main(page).getByRole("table").first();
 const rowsOf = (page: Page, word: string) =>
   table(page).getByRole("row").filter({ hasText: word });
+
+async function narrowTo(page: Page, word: string) {
+  await searchBox(page).fill(word);
+  await expect(main(page).getByText(/\d+ changes? match/)).toBeVisible();
+  // The count shows before the debounced search narrows the rows, so wait for
+  // the rows themselves.
+  await expect(rowsOf(page, word).first()).toBeVisible();
+}
 
 const headerOf = (page: Page, name: string) =>
   table(page).getByRole("columnheader", { name: new RegExp(`^${name}\\b`) });
@@ -201,10 +204,9 @@ test("Confirm the log opens as a table with Time, Person, Action, Record, Field,
     "descending",
   );
 
-  expect(await recordsShown(page, t)).toEqual([
-    `New flyer ${t}`,
-    `Old flyer ${t}`,
-  ]);
+  await expect
+    .poll(() => recordsShown(page, t))
+    .toEqual([`New flyer ${t}`, `Old flyer ${t}`]);
   const newest = rowsOf(page, `New flyer ${t}`);
   expect(await cellOf(page, newest, "Time")).toBe("Mar 15, 9:41 AM");
   expect(await cellOf(page, newest, "Person")).toBe(`Quinn Cols${t}`);
@@ -249,33 +251,43 @@ test("Confirm pressing Time, Person, Action, Record or Type sorts the list and p
     await click((await button.count()) ? button.first() : head);
   };
 
-  expect(await order()).toEqual([`Alpha ${t}`, `Charlie ${t}`, `Bravo ${t}`]);
+  await expect
+    .poll(order)
+    .toEqual([`Alpha ${t}`, `Charlie ${t}`, `Bravo ${t}`]);
 
   await press("Time");
   await expect(headerOf(page, "Time")).toHaveAttribute(
     "aria-sort",
     "ascending",
   );
-  expect(await order()).toEqual([`Bravo ${t}`, `Charlie ${t}`, `Alpha ${t}`]);
+  await expect
+    .poll(order)
+    .toEqual([`Bravo ${t}`, `Charlie ${t}`, `Alpha ${t}`]);
   await press("Time");
   await expect(headerOf(page, "Time")).toHaveAttribute(
     "aria-sort",
     "descending",
   );
-  expect(await order()).toEqual([`Alpha ${t}`, `Charlie ${t}`, `Bravo ${t}`]);
+  await expect
+    .poll(order)
+    .toEqual([`Alpha ${t}`, `Charlie ${t}`, `Bravo ${t}`]);
 
   await press("Record");
   await expect(headerOf(page, "Record")).toHaveAttribute(
     "aria-sort",
     "ascending",
   );
-  expect(await order()).toEqual([`Alpha ${t}`, `Bravo ${t}`, `Charlie ${t}`]);
+  await expect
+    .poll(order)
+    .toEqual([`Alpha ${t}`, `Bravo ${t}`, `Charlie ${t}`]);
   await press("Record");
   await expect(headerOf(page, "Record")).toHaveAttribute(
     "aria-sort",
     "descending",
   );
-  expect(await order()).toEqual([`Charlie ${t}`, `Bravo ${t}`, `Alpha ${t}`]);
+  await expect
+    .poll(order)
+    .toEqual([`Charlie ${t}`, `Bravo ${t}`, `Alpha ${t}`]);
 
   await press("Person");
   await expect(headerOf(page, "Person")).toHaveAttribute(
@@ -283,13 +295,17 @@ test("Confirm pressing Time, Person, Action, Record or Type sorts the list and p
     "ascending",
   );
   // Aaron's one entry comes before Zed's two; Zed's tie stays newest first.
-  expect(await order()).toEqual([`Charlie ${t}`, `Alpha ${t}`, `Bravo ${t}`]);
+  await expect
+    .poll(order)
+    .toEqual([`Charlie ${t}`, `Alpha ${t}`, `Bravo ${t}`]);
   await press("Person");
   await expect(headerOf(page, "Person")).toHaveAttribute(
     "aria-sort",
     "descending",
   );
-  expect(await order()).toEqual([`Alpha ${t}`, `Bravo ${t}`, `Charlie ${t}`]);
+  await expect
+    .poll(order)
+    .toEqual([`Alpha ${t}`, `Bravo ${t}`, `Charlie ${t}`]);
   await shot(page, testInfo, "audit-log-sorted-by-person");
 
   // Action sorts too, and so does Type once View shows it.
