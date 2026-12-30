@@ -244,7 +244,7 @@ Nothing above depends on these.
 7. **At Vercel: save it (1 minute).** Add `CLOUDFLARE_ANALYTICS_TOKEN`, for **Production** only, type **Secret**.
    - *Check:* the name is listed, marked **Production**. The day after the next version goes live, the **System** page shows numbers for messages.
 8. **At GitHub: the environment `messages-restore` (6 minutes).** For putting one damaged chat back. Make it as in step 4, with the same rule for `main` and the same three secrets. Then select **Required reviewers**, add yourself, leave **Prevent self-review** off, or you couldn't approve a run you started, and click **Save protection rules**. Easiest in the same sitting, while the key from step 3 is still on screen. Later, make a second key for it as in step 3, named `app-messages-restore`.
-   - *Check:* it lists `main`, you as reviewer, and the three names. Then, once the service is online, do "The first try" in `docs/runbooks/restore-a-chat.md`.
+   - *Check:* it lists `main`, you as reviewer, and the three names. Then, once the service is online, do "Try it on the previews' copy" in `docs/runbooks/restore-a-chat.md`.
 
 ## 13. The first system admin, on the live site
 

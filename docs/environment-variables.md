@@ -454,7 +454,7 @@ gh workflow run messages.yml -f do=go-back
 
 **`CLOUDFLARE_ANALYTICS_TOKEN`** is the Cloudflare token `aposdsu-app-usage`, which can only read how much of Cloudflare's free plan is used, with one permission, **Account Analytics: Read**, for account **APOSDSU**. It's in Vercel's Production. To replace it, make a new token with the same permission, save it in Vercel, redeploy, check that the System page shows Cloudflare's numbers, then delete the old token. The daily check uses it with `R2_ACCOUNT_ID`. Without it messages work the same, and the System page says it can't read Cloudflare's numbers yet.
 
-**Also still to come, the GitHub environment `messages-restore`:** it's for the workflow that puts one damaged chat back: see [the runbook](runbooks/restore-a-chat.md). It holds the same values as `messages-live` under the same names: `CLOUDFLARE_DEPLOY_TOKEN`, `MESSAGES_SECRET` and `MESSAGES_SECRET_DEV`. Only code on `main` can use it, and Kingsley approves each run. When you replace one of these in `messages-live`, replace it here too.
+**The GitHub environment `messages-restore`:** it's for the workflow that puts one damaged chat back: see [the runbook](runbooks/restore-a-chat.md). It holds the same values as `messages-live` under the same names: `CLOUDFLARE_DEPLOY_TOKEN`, `MESSAGES_SECRET` and `MESSAGES_SECRET_DEV`. Only code on `main` can use it, and Kingsley approves each run. When you replace one of these in `messages-live`, replace it here too.
 
 ### The nightly backup
 
