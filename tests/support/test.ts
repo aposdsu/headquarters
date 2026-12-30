@@ -138,6 +138,11 @@ export const test = base.extend<{ opened: void }>({
   // that opens it. A context a test makes itself counts too.
   opened: [
     async ({ browser }, use, testInfo) => {
+      // A mark on a describe adds to its tests' own, so both can meet here.
+      if (testInfo.tags.includes("@desktop") && testInfo.tags.includes("@both"))
+        throw new Error(
+          `"${testInfo.title}" is marked @desktop and @both. Keep the one that says where it runs.`,
+        );
       const stop = recordPages(
         browser,
         testInfo.file,

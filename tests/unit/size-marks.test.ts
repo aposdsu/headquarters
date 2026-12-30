@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
+import { DESKTOP_ONLY } from "../../scripts/live-on-changed.ts";
 import { UNSORTED_SPECS } from "../support/unsorted-specs.ts";
 
 const SPECS = "tests/acceptance";
@@ -17,7 +18,8 @@ it("has no test marked for desktop alone and for both", () => {
     readFileSync(`${SPECS}/${file}`, "utf8")
       .split("\n")
       .some(
-        (line) => /@desktop(?![\w-])/.test(line) && /@both(?![\w-])/.test(line),
+        (line) =>
+          new RegExp(DESKTOP_ONLY).test(line) && /@both(?![\w-])/.test(line),
       ),
   );
   expect(twice).toEqual([]);
