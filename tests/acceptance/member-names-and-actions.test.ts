@@ -515,7 +515,7 @@ describe("Update a profile", () => {
       profile(me.id, {
         preferredFirstName: "Lex",
         pronouns: "she/her",
-        phone: "555-0142",
+        phone: "619-555-0142",
         birthdayMonth: 3,
         birthdayDay: 18,
       }),
@@ -526,7 +526,7 @@ describe("Update a profile", () => {
       last_name: "Quill",
       preferred_first_name: "Lex",
       pronouns: "she/her",
-      phone: "555-0142",
+      phone: "+1 (619) 555-0142",
       birthday_month: 3,
       birthday_day: 18,
     });
@@ -605,7 +605,7 @@ describe("Update a profile", () => {
       profile(me.id, {
         preferredFirstName: "Lex",
         pronouns: "they/them",
-        phone: "555-0142",
+        phone: "619-555-0142",
         birthdayMonth: 2,
         birthdayDay: 29,
       }),
@@ -619,7 +619,7 @@ describe("Update a profile", () => {
         profile(me.id, {
           preferredFirstName: "Lex",
           pronouns: "they/them",
-          phone: "555-0142",
+          phone: "619-555-0142",
           birthdayMonth: 2,
           birthdayDay: 29,
         }),

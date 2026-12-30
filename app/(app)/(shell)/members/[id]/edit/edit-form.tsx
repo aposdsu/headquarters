@@ -5,6 +5,7 @@ import { Check, ChevronDown, Eye } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { PhoneInput } from "@/components/phone-input";
 import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { useKeptControl } from "@/components/signed-out/use-kept-control";
@@ -24,6 +25,7 @@ import { TYPE } from "@/components/ui/type";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useRefusedSave } from "@/components/refused-save";
 import { useRefusedField } from "@/components/use-refused-field";
+import { PHONE_HELP } from "@/lib/phone";
 import { cn, within15s, failedText } from "@/lib/utils";
 import { useOnLeave } from "@/lib/use-on-leave";
 import { saveProfile } from "../../actions";
@@ -501,18 +503,18 @@ function OpenEditProfileForm({
         {field(
           phone,
           (props, disabled) => (
-            <input
+            <PhoneInput
               {...props}
-              type="tel"
               value={values[phone!.id] ?? ""}
               disabled={disabled}
-              onChange={(e) => setValue(phone!.id, e.target.value)}
-              autoComplete="tel"
+              onChange={(value) => setValue(phone!.id, value)}
               className={fieldClass(errors[phone!.id])}
             />
           ),
           "Phone",
           true,
+          undefined,
+          phone?.editable ? PHONE_HELP : undefined,
         )}
         {email &&
           // Read only: it's also the sign-in email, changed on its own page

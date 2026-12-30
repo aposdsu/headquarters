@@ -1,3 +1,4 @@
+import { formatPhone } from "../lib/phone.ts";
 import {
   and,
   asc,
@@ -261,7 +262,12 @@ export async function copyContacts(
         .where(inArray(members.id, ids)),
   ]);
   if (!mayCopy) return [];
-  const valueOf = new Map(people.map((p) => [p.id, p[request.field]]));
+  const valueOf = new Map(
+    people.map((p) => [
+      p.id,
+      request.field === "phone" ? formatPhone(p.phone) : p.email,
+    ]),
+  );
   return ids.flatMap((id) => {
     const value = valueOf.get(id)?.trim();
     return value && mayCopy(id) ? [value] : [];

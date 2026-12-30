@@ -114,7 +114,6 @@ async function world() {
     "remove-members",
     "groups-and-positions",
     "roles-and-grants",
-    "graduation-order",
     "notifications",
     "start-a-term",
   ]) {

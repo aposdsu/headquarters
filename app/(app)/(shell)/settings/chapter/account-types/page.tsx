@@ -2,13 +2,11 @@ import { KeptPage } from "@/components/kept-page";
 import { givenToAccountTypes, listAccountTypes } from "@/server/account-types";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
-import { getGraduationOrder } from "@/server/graduation";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { NoPermission } from "../../frame";
 import { AccountTypesList } from "./account-types-list";
-import { GraduationOrderSection } from "./graduation-order";
 
 // Settings › Chapter › Account types.
 export const instant = false;
@@ -23,25 +21,15 @@ export default async function AccountTypesPage() {
     );
   }
   const db = getDb();
-  const [types, given, rosterOn, graduationOn, order] = await Promise.all([
+  const [types, given, rosterOn] = await Promise.all([
     listAccountTypes(db),
     givenToAccountTypes(db),
     isOn(db, "roster", access),
-    isOn(db, "graduation-order", access),
-    getGraduationOrder(db),
   ]);
-  const version = JSON.stringify([order, types.map((t) => t.id)]);
+  const version = JSON.stringify(types.map((t) => t.id));
   return (
     <KeptPage version={version}>
-      <AccountTypesList
-        types={types}
-        given={given}
-        rosterOn={rosterOn}
-        order={graduationOn ? order.accountTypeIds : null}
-      />
-      {graduationOn && types.length > 0 && (
-        <GraduationOrderSection types={types} saved={order} />
-      )}
+      <AccountTypesList types={types} given={given} rosterOn={rosterOn} />
     </KeptPage>
   );
 }

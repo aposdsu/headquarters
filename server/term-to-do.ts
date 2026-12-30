@@ -16,7 +16,6 @@ import {
 import { termSlug } from "./dues.ts";
 import { isOn } from "./features/check.ts";
 import type { Feature } from "./features/list.ts";
-import { getGraduationOrder } from "./graduation.ts";
 import { can, type Access } from "./permissions/check.ts";
 import type { Permission } from "./permissions/list.ts";
 
@@ -47,12 +46,6 @@ export async function loadToDo(
   const none = (n: number) => (n ? null : `None for ${term.name}`);
   const rows: (ToDo | null)[] = [];
 
-  if (
-    which === "started" &&
-    (await may("graduation-order", "change-a-members-status"))
-  ) {
-    rows.push(await toGraduate(db, term));
-  }
   if (await may("groups-and-positions", "manage-groups-and-positions")) {
     const { all, filled } = await positionsFilled(db, term);
     const href = `/groups/assign?term=${term.id}`;
@@ -125,34 +118,6 @@ export async function loadToDo(
     });
   }
   return rows.flatMap((row) => row ?? []);
-}
-
-/** Members still at the first step of the graduation order. */
-async function toGraduate(db: Database, term: Named): Promise<ToDo | null> {
-  const { accountTypeIds } = await getGraduationOrder(db);
-  if (accountTypeIds.length < 2) return null;
-  const first = (await listAccountTypes(db)).find(
-    (t) => t.id === accountTypeIds[0],
-  );
-  if (!first) return null;
-  const waiting = await db
-    .select({ id: members.id })
-    .from(memberAccountTypes)
-    .innerJoin(members, eq(members.id, memberAccountTypes.memberId))
-    .where(
-      and(
-        eq(memberAccountTypes.termId, term.id),
-        eq(memberAccountTypes.accountTypeId, first.id),
-        inChapter,
-      ),
-    );
-  return {
-    title: "Graduate members",
-    href: "/members/manage",
-    left: waiting.length
-      ? plural(waiting.length, first.name, first.pluralName)
-      : null,
-  };
 }
 
 async function positionsFilled(db: Database, term: Named) {

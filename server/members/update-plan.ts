@@ -1,4 +1,5 @@
 import { and, eq, gt, inArray, isNull, like, sql } from "drizzle-orm";
+import { formatPhone } from "../../lib/phone.ts";
 import { checkAnswer } from "../actions/members.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -326,6 +327,7 @@ export async function planMemberUpdate(
       // Only over-long text is left.
       return bad("Bad value", problem);
     }
+    if (field.key === "phone") value = formatPhone(value);
     return { value, shown: value };
   }
 

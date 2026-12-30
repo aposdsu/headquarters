@@ -11,7 +11,7 @@ import {
   profileAnswers,
   requirementTargets,
 } from "./db/schema.ts";
-import { getGraduationOrder } from "./graduation.ts";
+import { formerType } from "./former-status.ts";
 import {
   memberNameColumns,
   shownFirstNameSql,
@@ -67,42 +67,34 @@ const isAsked = (f: ProfileField) =>
   f.key === "phone" || f.key === "email" || filledInOnboarding(f);
 
 /**
- * The status the chapter has stopped asking for anything: the last one in the
- * graduation order, unless its members still have something to do for a
- * requirement this term (a required 0 asks for nothing). An order can end at a
- * status that's still active.
+ * The status the chapter has stopped asking for anything: Alumni, unless its
+ * members still have something to do for a requirement this term (a required 0
+ * asks for nothing).
  */
 async function finishedStatus(
   db: Database,
   termId: string,
 ): Promise<{ id: string; pluralName: string } | null> {
-  const { accountTypeIds } = await getGraduationOrder(db);
-  const last = accountTypeIds.at(-1);
-  if (!last || accountTypeIds.length < 2) return null;
-  const [types, targets, [type]] = await allIn(db, [
+  const alumni = await formerType(db);
+  if (!alumni) return null;
+  const [types, targets] = await allIn(db, [
     async () => chapterTypes(db),
     async () =>
       db
         .select()
         .from(requirementTargets)
         .where(eq(requirementTargets.termId, termId)),
-    async () =>
-      db
-        .select({
-          name: accountTypes.name,
-          pluralName: accountTypes.pluralName,
-        })
-        .from(accountTypes)
-        .where(eq(accountTypes.id, last)),
   ]);
   const owes = [...Map.groupBy(targets, (t) => t.requirementId).values()].some(
     (own) =>
       resolveTargets(
         types,
         new Map(own.map((t) => [t.accountTypeId, t.amount])),
-      ).some((t) => t.accountTypeId === last && (t.amount ?? 0) > 0),
+      ).some((t) => t.accountTypeId === alumni.id && (t.amount ?? 0) > 0),
   );
-  return owes ? null : { id: last, pluralName: type!.pluralName || type!.name };
+  return owes
+    ? null
+    : { id: alumni.id, pluralName: alumni.pluralName || alumni.name };
 }
 
 /**

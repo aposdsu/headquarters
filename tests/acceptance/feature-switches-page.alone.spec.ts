@@ -929,8 +929,6 @@ const COVERS: Record<string, string> = {
   "google-sign-in":
     "Signing in with Google, and connecting a Google account in Settings",
   "family-tree": "The family tree, families, and bigs and littles on profiles",
-  "graduation-order":
-    "The graduation order, and graduating members from Membership",
   "start-a-term":
     "Reviewing what carries over to a new term, starting it by itself, and the reminders",
   "groups-and-positions":

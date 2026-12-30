@@ -65,7 +65,7 @@ export const revoke = (memberId: string, permission: string) =>
     [memberId, permission],
   );
 
-/** An account type at a given place in the chapter's graduation order. */
+/** An account type at a given place in Account types' order. */
 export async function typeAt(name: string, place: number) {
   const type = await makeAccountType(name);
   await query("update account_types set sort_order = $2 where id = $1", [

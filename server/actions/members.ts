@@ -3,6 +3,7 @@ import { fieldEntries } from "../audit-changes.ts";
 import type { AuditChange } from "../audit-record.ts";
 import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
+import { formatPhone, PHONE_REFUSED, readPhone } from "../../lib/phone.ts";
 import { queueRebuild } from "../blog/rebuild.ts";
 import { forgetAuthor } from "../blog/remove.ts";
 import { now } from "../clock.ts";
@@ -301,9 +302,10 @@ export const updateProfile = defineAction({
         30,
         "Keep the phone number to 30 characters or fewer.",
       )
-        .refine((v) => v === null || /^[0-9+().\-\s]+$/.test(v), {
-          message: "Enter a phone number, like (619) 555-0134.",
+        .refine((v) => v === null || readPhone(v) !== null, {
+          message: PHONE_REFUSED,
         })
+        .transform((v) => v && readPhone(v))
         .optional(),
       birthdayMonth: z.int().min(1).max(12).nullable().optional(),
       birthdayDay: z.int().min(1).max(31).nullable().optional(),
@@ -1060,8 +1062,8 @@ export function checkAnswer(field: ProfileField, value: string): string | null {
     case "pronouns":
       return value.length > 40 ? PRONOUNS_TOO_LONG : null;
     case "phone":
-      return value.length > 30 || !/^[0-9+().\-\s]+$/.test(value)
-        ? "Enter a phone number, like (619) 555-0134."
+      return value.length > 30 || readPhone(value) === null
+        ? PHONE_REFUSED
         : null;
     case "birthday": {
       const [, m, d] = /^(\d{2})-(\d{2})$/.exec(value) ?? [];
@@ -1209,7 +1211,7 @@ export const saveProfileAnswers = defineAction({
       const problem = value === null ? null : checkAnswer(f, value);
       if (problem) throw new InvalidInput(id, problem);
       if (f.key === "pronouns") onMember.pronouns = value;
-      else if (f.key === "phone") onMember.phone = value;
+      else if (f.key === "phone") onMember.phone = formatPhone(value);
       else if (f.key === "birthday") {
         onMember.birthdayMonth = value ? Number(value.slice(0, 2)) : null;
         onMember.birthdayDay = value ? Number(value.slice(3)) : null;

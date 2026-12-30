@@ -24,17 +24,17 @@ _Avoid_: membership level
 A **Member**'s membership in APO: Potential New Member, Active, Associate or Alumni. Their **Account type** follows it. Use it wherever a screen talks about a member: profiles, the roster, Membership, members lists, money and progress tables, the audit log. Changing it is the permission "Change a member's status".
 _Avoid_: stage, membership stage
 
-**Graduation order**:
-The order of **Account types** a member moves along when officers use "Graduate members": Potential New Member, then Active, then Alumni. Changing one member's status is the permission "Change a member's status".
-_Avoid_: stage, membership stage
-
 **Group**:
-A named part of the chapter that holds **Positions**, such as the Executive Board or the Service Committee. Groups don't sit inside other groups.
+A named part of the chapter that holds **Positions**, such as the Executive Board or the Service Committee. The people in a group for a **Term** are whoever holds one of its positions, plus whoever **leads** it, each counted once. Groups don't sit inside other groups.
 _Avoid_: Committee or team (as the general word)
 
 **Position**:
 A job inside a **Group**, held by any number of **Members** for a **Term**.
 _Avoid_: Office, chair (as a category)
+
+**Leading a group**:
+A **Group** can be led by one **Position** on the executive board, its "Led by". Whoever holds that position is part of the group without holding a position in it: they get everything the group gets, and count as the committee's chair for its budget. One position can lead several groups. Leading a group makes nobody an **Officer**; holding the executive board position does.
+_Avoid_: Owner, parent group, head
 
 **Position account**:
 A chapter Google account that belongs to a **Position** rather than a person, such as `leadership@aposdsu.org`, shared by everyone holding that position in a **Term**. Its backup phone, backup email, two-step verification and password change at every **Transition**.

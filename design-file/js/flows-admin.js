@@ -90,7 +90,7 @@
       intro: 'A type that builds on another also gets every role given to that type. The order of the list is the order of the tabs in Members.',
       lanes: [
         { label: 'Adding a type', steps: [
-          st('ch-types', {}, 'Account types', 'A table: what each builds on, its place in the graduation order and its members this term. Graduation order sits under it.', 'Taps <b>New account type</b>', 'New account type', d('tyl')),
+          st('ch-types', {}, 'Account types', 'A table: what each builds on and its members this term.', 'Taps <b>New account type</b>', 'New account type', d('tyl')),
           st('ch-type', { mode: 'new' }, 'New account type', 'Name, name for more than one, and Builds on.', 'Names it Honorary, taps <b>Create account type</b>', 'Create account type', d('tyn')),
           st('ch-types', { added: true, toast: U.toast('Account type created.') }, 'Created', 'Honorary is last in the list.', null, null, d('tyh'))] },
         { label: 'The name is taken', from: 'tyn', act: 'Taps <b>Create account type</b>', steps: [st('ch-type', { mode: 'new', err: 'name' }, 'Name taken', '“There’s already an account type called Active.”', null, null, D)] },
@@ -171,9 +171,9 @@
       lanes: [
         { label: 'Adding a group', steps: [
           st('groups', {}, 'Groups and positions', 'Holders shown for Spring 2027.', 'Taps <b>New group</b>', 'New group', D),
-          st('groups', { overlay: 'group-form' }, 'New group', 'A name, and whether it’s the executive board.', 'Names it Alumni Relations Committee, taps <b>Create group</b>', 'Create group', D),
-          st('groups', { added: true, toast: U.toast('Created Alumni Relations Committee.') }, 'Created', 'The new group is last, with no positions yet.', null, null, D)] },
-        { label: 'A committee’s page', steps: [st('group', { id: 'service' }, 'A committee', '“Its positions don’t make anyone an officer.”', null, null, d('gs'))] },
+          st('groups', { overlay: 'group-form' }, 'New group', 'A name, whether it’s the executive board, and who leads it.', 'Names it Alumni Relations Committee, taps <b>Create group</b>', 'Create group', D),
+          st('groups', { added: true, toast: U.toast('Created Alumni Relations Committee.') }, 'Created', 'The new group is under Groups nobody leads, with no positions yet.', null, null, D)] },
+        { label: 'A committee’s page', steps: [st('group', { id: 'service' }, 'A committee', 'Who leads it, then “Its positions don’t make anyone an officer.”', null, null, d('gs'))] },
         { label: 'Adding a position', steps: [
           st('group', { id: 'exec' }, 'The executive board', 'No Delete group while it’s marked.', 'Taps <b>New position</b>', 'New position', D),
           st('group', { id: 'exec', overlay: 'new-position' }, 'New position', 'One field: Name.', 'Taps <b>Add position</b>', 'Add position', end(D, 'The new position’s page opens.'))] },

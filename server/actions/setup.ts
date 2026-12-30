@@ -90,15 +90,16 @@ export const chooseLeaders = defineAction({
     .strict(),
   permission: PERMISSION,
   feature: FEATURE,
+  lastAdminCheck: true,
   permissionGiversCheck: true,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
     const [group] = await tx
       .select({ id: groups.id, name: groups.name })
       .from(groups)
       .where(and(eq(groups.id, input.groupId), isNull(groups.deletedAt)))
       .for("update");
     if (!group) throw new NotFound("That group");
-    await markExecutiveBoard(tx, group.id);
+    await markExecutiveBoard(tx, actor, group.id);
     const chosen = await savePositions(
       tx,
       input.positionId,

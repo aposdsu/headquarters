@@ -59,7 +59,7 @@ test.afterEach(async () => {
 
 const REPORTS = "/reports";
 const REPORT = "/reports/member-details";
-const PHONE = "+1 555 010 0000";
+const PHONE = "+1 (555) 010-0000";
 
 const main = (page: Page) => page.getByRole("main");
 const downloadButton = (page: Page) =>

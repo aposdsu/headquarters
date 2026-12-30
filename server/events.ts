@@ -1,3 +1,4 @@
+import { formatPhone } from "../lib/phone.ts";
 import { TZDate } from "@date-fns/tz";
 import {
   and,
@@ -710,7 +711,7 @@ export async function signUpContacts(
       r.email && sees("email", r.id) ? r.email : [],
     ),
     phones: rows.flatMap((r) =>
-      r.phone?.trim() && sees("phone", r.id) ? r.phone.trim() : [],
+      r.phone?.trim() && sees("phone", r.id) ? formatPhone(r.phone.trim()) : [],
     ),
   };
 }

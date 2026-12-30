@@ -100,7 +100,7 @@ test("Confirm an officer downloads the member list, imports it changed, sees eve
 
   // Only this member's row, so tests running beside this one can't move it.
   const changed = [...mine];
-  changed[at("Phone")] = "(619) 555-0142";
+  changed[at("Phone")] = "+1 (619) 555-0142";
   const unknown = mine.map(() => "");
   unknown[at("HQ ID")] = "00000000-0000-4000-8000-000000000000";
   await page
@@ -116,7 +116,7 @@ test("Confirm an officer downloads the member list, imports it changed, sees eve
   ).toBeVisible();
   await expect(main(page).getByText(/1 members? changes?/)).toBeVisible();
   await expect(main(page)).toContainText(`Pat ${member.lastName}`);
-  await expect(main(page)).toContainText("(619) 555-0142");
+  await expect(main(page)).toContainText("+1 (619) 555-0142");
   await shot(page, testInfo, "update members changes");
   await click(page.getByRole("tab", { name: /^Skipped/ }));
   await expect(main(page).getByText("Unknown HQ ID")).toBeVisible();
@@ -131,7 +131,7 @@ test("Confirm an officer downloads the member list, imports it changed, sees eve
   await expect(main(page).getByText("1 member updated")).toBeVisible();
   await expect(control(main(page), "Back to Membership")).toBeVisible();
   await shot(page, testInfo, "update members done");
-  expect(await phoneOf(member.id)).toBe("(619) 555-0142");
+  expect(await phoneOf(member.id)).toBe("+1 (619) 555-0142");
 });
 
 test("Confirm Back pressed on the changes while HQ is fetching the page again returns to choosing a file with the chosen file still there", async ({
@@ -148,7 +148,7 @@ test("Confirm Back pressed on the changes while HQ is fetching the page again re
     csvFile(
       csv([
         ["HQ ID", "Phone"],
-        [member.id, "(619) 555-0143"],
+        [member.id, "+1 (619) 555-0143"],
       ]),
       fileName,
     ),
@@ -167,7 +167,7 @@ test("Confirm Back pressed on the changes while HQ is fetching the page again re
   // round to the server once more: a reloaded page has no file to send.
   await pressAndAwaitReply(page, UPDATE, "Check changes");
   await expectStep(page, 2, "Check changes");
-  await expect(main(page)).toContainText("(619) 555-0143");
+  await expect(main(page)).toContainText("+1 (619) 555-0143");
   await expectSameDocument(page);
   await next(page, "Back");
   await expectStep(page, 1, "Choose a file");
@@ -251,7 +251,7 @@ test("Confirm Forward to the changes of an update after a refresh shows the firs
     csvFile(
       csv([
         ["HQ ID", "Phone"],
-        [member.id, "(619) 555-0144"],
+        [member.id, "+1 (619) 555-0144"],
       ]),
       fileName,
     ),

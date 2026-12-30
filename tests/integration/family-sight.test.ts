@@ -54,11 +54,8 @@ async function addTerm(name: string, startsOn: string, endsOn: string) {
   return row!.id;
 }
 
-async function addType(name: string, graduationPlace: number | null = null) {
-  const [row] = await t.db
-    .insert(accountTypes)
-    .values({ name, graduationPlace })
-    .returning();
+async function addType(name: string) {
+  const [row] = await t.db.insert(accountTypes).values({ name }).returning();
   return row!.id;
 }
 
@@ -115,8 +112,8 @@ beforeEach(async () => {
   clearSwitchCache();
   term = await addTerm("Spring 2027", "2027-01-19", "2027-05-14");
   nextTerm = await addTerm("Fall 2027", "2027-08-24", "2027-12-17");
-  pnm = await addType("Potential New Member", 1);
-  active = await addType("Active", 2);
+  pnm = await addType("Potential New Member");
+  active = await addType("Active");
   [ben, alex] = [await person(active), await person(pnm)];
   await t.db.insert(familyLinks).values({ bigId: ben, littleId: alex });
   const [family] = await t.db
@@ -201,7 +198,7 @@ it("shows everything to a PNM who runs the family tree", async () => {
 });
 
 it("counts someone as a PNM by their status this term, by the current term in a break, and by their nearest status when this term has none", async () => {
-  // Graduated for next term only: still a PNM until it starts.
+  // Active for next term only: still a PNM until it starts.
   await t.db
     .insert(memberAccountTypes)
     .values({ memberId: alex, termId: nextTerm, accountTypeId: active });
@@ -221,14 +218,34 @@ it("counts someone as a PNM by their status this term, by the current term in a 
   expect(await familySight(t.db, left)).toEqual(NOTHING);
 });
 
-it("takes the first step of the graduation order for a chapter with its own word for PNMs", async () => {
-  await t.db
-    .update(accountTypes)
-    .set({ name: "Pledge" })
-    .where(eq(accountTypes.id, pnm));
-  expect(await familySight(t.db, alex)).toEqual(NOTHING);
-  expect(await familySight(t.db, ben)).toEqual(EVERYTHING);
-  expect((await sightForOfficer())!.statuses).toEqual(["Pledge"]);
+it("knows PNMs by the status's name or plural name, in any case, and by nothing else", async () => {
+  const rename = (name: string, pluralName = "") =>
+    t.db
+      .update(accountTypes)
+      .set({ name, pluralName })
+      .where(eq(accountTypes.id, pnm));
+  for (const [name, plural] of [
+    ["pnm"],
+    ["potential new members"],
+    ["New", "PNMs"],
+  ] as const) {
+    await rename(name, plural);
+    expect(await familySight(t.db, alex), name).toEqual(NOTHING);
+    expect((await sightForOfficer())!.statuses, name).toEqual([name]);
+  }
+  // A place an older version gave it in an order counts for nothing.
+  await rename("Pledge", "Pledges");
+  for (const [id, graduationPlace] of [
+    [pnm, 1],
+    [active, 2],
+  ] as const) {
+    await t.db
+      .update(accountTypes)
+      .set({ graduationPlace })
+      .where(eq(accountTypes.id, id));
+  }
+  expect(await familySight(t.db, alex)).toEqual(EVERYTHING);
+  expect((await sightForOfficer())!.statuses).toEqual([]);
 });
 
 it("names the status the choices apply to, or none when it can't tell, for someone who may change them", async () => {
@@ -236,7 +253,6 @@ it("names the status the choices apply to, or none when it can't tell, for someo
     ...NOTHING,
     statuses: ["Potential New Member"],
   });
-  await t.db.update(accountTypes).set({ graduationPlace: null });
   await t.db
     .update(accountTypes)
     .set({ name: "Pledge" })
