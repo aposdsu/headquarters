@@ -9,11 +9,17 @@ export function boardRows({ stop, start, lost }: BoardChange, group: string) {
   const one = lost.lines.length === 1;
   return [
     {
-      label: `${plural(stop.length, "person", "people")} stop being officers`,
+      label:
+        stop.length === 1
+          ? "1 person stops being an officer"
+          : `${stop.length} people stop being officers`,
       names: stop,
     },
     {
-      label: `${plural(start.length, "person", "people")} become officers`,
+      label:
+        start.length === 1
+          ? "1 person becomes an officer"
+          : `${start.length} people become officers`,
       names: start,
     },
     ...(lost.lines.length
