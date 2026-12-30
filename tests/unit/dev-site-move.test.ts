@@ -6,8 +6,8 @@ const SHA = "2".repeat(40);
 
 afterEach(() => vi.unstubAllGlobals());
 
-/** GitHub with main already at the commit; returns what was asked to change. */
-function alreadyThere() {
+/** GitHub with main already at or past the commit; returns what was asked to change. */
+function alreadyThere(status = "identical") {
   const writes: string[] = [];
   vi.stubGlobal("fetch", async (input: string, init: RequestInit = {}) => {
     const path = new URL(input).pathname.split("/repository/")[1];
@@ -16,9 +16,7 @@ function alreadyThere() {
       return new Response(null, { status: 204 });
     }
     return Response.json(
-      path.startsWith("git/ref/")
-        ? { object: { sha: SHA } }
-        : { status: "identical" },
+      path.startsWith("git/ref/") ? { object: { sha: SHA } } : { status },
     );
   });
   return writes;
@@ -33,6 +31,12 @@ const env = (attempt: string) => ({
 
 it("starts the messages deploy when a job run again finds main already moved", async () => {
   const writes = alreadyThere();
+  expect(await moveMain(env("2"))).toBe("already");
+  expect(writes).toEqual(["actions/workflows/messages.yml/dispatches"]);
+});
+
+it("starts it too when a later landing has moved main further", async () => {
+  const writes = alreadyThere("behind");
   expect(await moveMain(env("2"))).toBe("already");
   expect(writes).toEqual(["actions/workflows/messages.yml/dispatches"]);
 });

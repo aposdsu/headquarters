@@ -282,12 +282,13 @@ export async function moveMain(env: Env): Promise<"moved" | "already"> {
   const main = await headOf(env, "main");
   if (!main) throw new Stop("There's no branch called main.");
   const { status, files } = await compare(env, main, sha);
-  // Run again with main already here, the try before may have stopped between
-  // the move and the deploy, and what it moved from is no longer known.
-  // Deploying a version again changes nothing.
-  if (status === "identical" && Number(env.GITHUB_RUN_ATTEMPT) > 1)
-    await deployMessages(env);
-  if (status === "identical" || status === "behind") return "already";
+  if (status === "identical" || status === "behind") {
+    // Run again with main already here or further, the try before may have
+    // stopped between the move and the deploy, and what it moved from is no
+    // longer known. Deploying a version again changes nothing.
+    if (Number(env.GITHUB_RUN_ATTEMPT) > 1) await deployMessages(env);
+    return "already";
+  }
   if (status !== "ahead")
     throw new Stop(
       "main has commits that staging doesn't, so it can't move forward. Something was merged or pushed to main directly. Merge main into staging with a pull request, and the next version that passes moves it.",

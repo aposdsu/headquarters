@@ -61,7 +61,8 @@ To hold the live site where it is without undoing the switch, see below. To undo
 | 6 | GitHub › **Pull requests** | If `staging` holds a change members must not get, land its **Revert** into `staging` first. A pull request branched from `staging` carries what was there, so read its **Files changed** after the next step, and close it if the change is in it | `main...staging` shows only what members should get |
 | 7 | Each open pull request | Base back to `main` | `gh pr list --base staging --state open` prints nothing |
 | 8 | A terminal | If `staging` has something `main` doesn't and members should have it, save the text below as `staging.md`, run `gh pr create --base main --head staging --title "Bring staging to main" --body-file staging.md`, and land it. It skips the dev site's check | `main...staging` shows nothing different |
-| 9 | GitHub › **Branches** | Delete `staging`. To practise again, make it from `main` (A4) | **Actions › staging** goes green at the next landing |
+| 9 | GitHub › **Settings › Rules › Rulesets** | On the ruleset with the merge queue and `ci`, remove `staging` from **Target branches** if it's listed by name. It would stop `staging` from being deleted or moved | It lists `main`, and not `staging` |
+| 10 | GitHub › **Branches** | Delete `staging`. To practise again, make it from `main` (A4) | **Actions › staging** goes green at the next landing |
 
 The text for step 8:
 
