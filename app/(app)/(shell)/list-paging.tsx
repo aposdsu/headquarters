@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
 import { STEP } from "@/lib/paging";
+import { useHydrated } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import { Pagination, type PageSize } from "./members/pagination";
 
@@ -69,12 +70,15 @@ export function ShowMore({
     document.querySelectorAll<HTMLElement>(rows)[asked]?.focus();
   }, [asked, to, rows]);
   const missing = offset > 0;
+  // While the page hydrates, the rows may be drawn on a screen that shows a
+  // table instead, hidden by the styles: nothing is loaded for them yet.
+  const hydrated = useHydrated();
   const fill = useEffectEvent(() =>
     go({ show: Math.min(total, Math.max(to, STEP)) }),
   );
   useEffect(() => {
-    if (missing) fill();
-  }, [missing]);
+    if (hydrated && missing) fill();
+  }, [hydrated, missing]);
   if (missing || total <= STEP) return null;
   const left = total - to;
   return (

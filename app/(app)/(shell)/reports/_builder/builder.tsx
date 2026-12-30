@@ -24,6 +24,7 @@ import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { DownloadCsvButton } from "@/components/download-csv-button";
 import { KeptState } from "@/components/signed-out/kept-state";
+import { ByWidth } from "@/components/ui/by-width";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { fieldClass } from "@/components/ui/field";
@@ -53,7 +54,7 @@ import {
   type ChartChoice,
 } from "@/lib/report-chart";
 import { shortDate } from "@/lib/term-dates";
-import { TABLET_UP, useMedia } from "@/lib/use-media";
+import { TABLET_UP, useHydrated, useMedia } from "@/lib/use-media";
 import { cn, failedText, within15s } from "@/lib/utils";
 import { CONDITIONS, rowIsOn } from "@/server/members/table-view";
 import { TablePanel } from "../../members/manage/table-panel";
@@ -116,6 +117,11 @@ function OpenBuilder({
 }) {
   const router = useRouter();
   const wide = useMedia(TABLET_UP);
+  // Until the scripts run, what each width has of its own is drawn for both,
+  // and the styles show what fits.
+  const hydrated = useHydrated();
+  const onWide = !hydrated || wide;
+  const onPhone = !hydrated || !wide;
   // On phones the count sticks right under the view switch, which sticks under
   // the app bar and grows with the text size.
   const switchRow = useRef<HTMLDivElement>(null);
@@ -379,20 +385,20 @@ function OpenBuilder({
   /** The report this one started from, saved or ready-made. */
   const from = saved?.name ?? readyName;
 
-  const actions = (
+  const actions = (bar: boolean) => (
     <>
       {canDownload && columns.length > screenOnly && (
         <DownloadCsvButton
           label="Download CSV"
           download={() => download(definition, saved?.id)}
-          className={wide ? undefined : "max-lg:h-11 md:max-lg:h-11"}
+          className={bar ? "max-lg:h-11 md:max-lg:h-11" : "max-md:hidden"}
         />
       )}
       <Button
         variant="primary"
         busy={busy && !saving}
         disabled={loading || columns.length === 0}
-        className={wide ? undefined : actionBarButton}
+        className={bar ? actionBarButton : "max-md:hidden"}
         onClick={() => {
           if (saved?.canChange) write(saved.name, saved.shared, saved.id);
           else {
@@ -419,8 +425,8 @@ function OpenBuilder({
     on.filter((r) => r.condition === "is").map((r) => r.column),
   );
   const [first, ...rest] = chosen;
-  const tableColumns =
-    wide || !first
+  const columnsFor = (table: boolean) =>
+    table || !first
       ? chosen
       : [
           first,
@@ -429,7 +435,11 @@ function OpenBuilder({
         ];
 
   return (
-    <Page title={from ?? "New report"} width="full" actions={wide && actions}>
+    <Page
+      title={from ?? "New report"}
+      width="full"
+      actions={onWide && actions(false)}
+    >
       {leaving.question}
       <KeptState<SetUp>
         name="report"
@@ -543,10 +553,10 @@ function OpenBuilder({
           })}
         </div>
       )}
-      {!wide && (
+      {onPhone && (
         <div
           ref={switchRow}
-          className="sticky top-(--app-bar) z-10 mt-3 bg-canvas py-1"
+          className="sticky top-(--app-bar) z-10 mt-3 bg-canvas py-1 md:hidden"
         >
           {viewSwitch}
         </div>
@@ -604,14 +614,18 @@ function OpenBuilder({
               <ReportChart rows={rows} choice={choice} />
             </>
           ) : rows.length > 0 && chosen.length > 0 ? (
-            <ReportTable
-              caption={from ?? `${SUBJECT_LABELS[subject]} report`}
-              columns={tableColumns}
-              rows={rows}
-              sort={sort}
-              onSort={setSort}
-              wide={wide}
-            />
+            <ByWidth desktop={wide} at="md">
+              {(table) => (
+                <ReportTable
+                  caption={from ?? `${SUBJECT_LABELS[subject]} report`}
+                  columns={columnsFor(table)}
+                  rows={rows}
+                  sort={sort}
+                  onSort={setSort}
+                  wide={table}
+                />
+              )}
+            </ByWidth>
           ) : on.length > 0 ? (
             <div className="flex flex-wrap items-center gap-2 px-4 py-3 text-fg-muted">
               Nothing matches these filters.
@@ -628,9 +642,9 @@ function OpenBuilder({
           )}
         </section>
       )}
-      {!wide && (
-        <div data-bottom-bar className={cn(actionBar, "gap-2")}>
-          {actions}
+      {onPhone && (
+        <div data-bottom-bar className={cn(actionBar, "gap-2 md:hidden")}>
+          {actions(true)}
         </div>
       )}
 

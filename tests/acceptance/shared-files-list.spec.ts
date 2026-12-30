@@ -19,6 +19,7 @@ import {
   clearFilters,
   dayWord,
   entries,
+  expectListDrawnAtOnce,
   expectNoBrokenPicture,
   expectPicture,
   fileInAddress,
@@ -46,6 +47,11 @@ import {
   viewChoice,
   type View,
 } from "./shared-files-helpers";
+import {
+  answers,
+  closeAgain,
+  openWithoutScripts,
+} from "./first-drawing-helpers";
 import {
   holdNavigation,
   ready,
@@ -731,6 +737,38 @@ test("Confirm a PDF kept elsewhere shows the kind's icon until the work queued w
 
   await expect(kindIcon(tile("Corrupt"), "file")).toBeVisible();
   await expectNoBrokenPicture(tile("Corrupt"));
+});
+
+// ---- before the page's scripts run ---------------------------------------------------
+
+test("Confirm Shared files is drawn for the screen's width before the page's scripts run, and running them changes neither what the list says nor its height", async ({
+  context,
+}) => {
+  await expectListDrawnAtOnce(context, "/files");
+});
+
+test("Confirm Shared files on a tablet shows the word Sort on its button before the page's scripts run", async ({
+  context,
+  page,
+}) => {
+  test.skip(isPhone(page), "A phone's button is the icon alone.");
+  const t = tag();
+  const adder = await makeMember({ lastName: `Adder${t}` });
+  await seedFile({ name: `Alpha ${t}`, addedBy: adder.id });
+  await readerIn(context, t);
+
+  const { tab, runScripts } = await openWithoutScripts(context, "/files");
+  await tab.setViewportSize({ width: 820, height: 1180 });
+  const sort = MAIN(tab).getByRole("button", { name: "Sort", exact: true });
+
+  await expect(sort).toHaveText("Sort", { useInnerText: true });
+
+  runScripts();
+  const menu = tab.getByRole("menu");
+  await answers(sort, menu);
+  await closeAgain(tab, menu);
+
+  await expect(sort).toHaveText("Sort", { useInnerText: true });
 });
 
 // ---- long lists --------------------------------------------------------------------------
