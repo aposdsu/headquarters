@@ -373,26 +373,27 @@ export function ProgressTable({
                     )}
                     <td className="px-3 py-2 whitespace-nowrap lg:px-4">
                       <span className="flex items-center gap-2">
-                        {m.target !== null && !m.attendance && (
-                          <span
-                            className={cn(
-                              "h-2 overflow-hidden rounded-full bg-progress-track max-lg:hidden",
-                              totalsHidden ? "w-24" : "w-16",
-                            )}
-                          >
+                        {m.target !== null &&
+                          (totalsHidden || !m.attendance) && (
                             <span
                               className={cn(
-                                "block h-full rounded-full",
-                                isBehind(m.status)
-                                  ? "bg-progress-fill-danger"
-                                  : "bg-progress-fill",
+                                "h-2 overflow-hidden rounded-full bg-progress-track max-lg:hidden",
+                                totalsHidden ? "w-24" : "w-16",
                               )}
-                              style={{
-                                width: `${Math.min(100, Math.round(done(m) * 100))}%`,
-                              }}
-                            />
-                          </span>
-                        )}
+                            >
+                              <span
+                                className={cn(
+                                  "block h-full rounded-full",
+                                  isBehind(m.status)
+                                    ? "bg-progress-fill-danger"
+                                    : "bg-progress-fill",
+                                )}
+                                style={{
+                                  width: `${Math.min(100, Math.round(done(m) * 100))}%`,
+                                }}
+                              />
+                            </span>
+                          )}
                         {m.attendance ? (
                           <span className="tabular-nums">
                             {attendedWords(m).replace(/ attended$/, "")}
