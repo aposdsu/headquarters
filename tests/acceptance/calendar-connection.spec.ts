@@ -436,6 +436,6 @@ test("Confirm when Google access has ended, Fits your free time tells the member
   await expectCantTellWhatFits(
     page,
     info,
-    "Google Calendar stopped working. Reconnect it to see your own events.",
+    "Reconnect Google Calendar to see your own events.",
   );
 });

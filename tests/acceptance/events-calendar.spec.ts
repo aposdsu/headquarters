@@ -2055,9 +2055,7 @@ for (const { how, width, height } of [
         name: "Your sign-ups and free time",
       });
       // Nobody has signed this member up for anything, and the box says so.
-      const none = aside.getByText(
-        "You're not signed up for anything coming up.",
-      );
+      const none = aside.getByText("No upcoming sign-ups.");
       await none.scrollIntoViewIfNeeded();
       expect
         .soft(await cutShort(none), "the empty box's words are cut off")
@@ -3067,9 +3065,7 @@ test("Confirm a requirement with nothing to sign up for says so, mentions credit
     ] as const) {
       await page.goto(`/events?credit=${r.id}`);
       await expect(
-        inMain.getByText(
-          `No events to sign up for give ${r.name} credit right now.`,
-        ),
+        inMain.getByText(`No open events give ${r.name} credit.`),
       ).toBeVisible();
       const line = inMain.getByText(/An officer can also add credit for/);
       if (hand) {
@@ -3118,9 +3114,7 @@ test("Confirm a requirement the member doesn't owe, or an unknown one, shows pla
       await expect(
         main(page).getByRole("button", { name: "Show all events" }),
       ).toHaveCount(0);
-      await expect(page.getByText(/No events to sign up for give/)).toHaveCount(
-        0,
-      );
+      await expect(page.getByText(/No open events give/)).toHaveCount(0);
       await expect(page.getByText(/gives credit for/i)).toHaveCount(0);
       await expect(
         page.getByRole("link", { name: /^Remove filter: gives credit/ }),

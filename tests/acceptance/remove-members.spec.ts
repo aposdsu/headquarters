@@ -1115,9 +1115,7 @@ test("Confirm when a driver's account is deleted their rider is told a driver st
   await expect(
     main(page).getByRole("heading", { name: "Carpools", level: 1 }),
   ).toBeVisible();
-  await expect(
-    main(page).getByText("No one's driving yet").first(),
-  ).toBeVisible();
+  await expect(main(page).getByText("No drivers").first()).toBeVisible();
   await expect(main(page)).not.toContainText(`Driver${t}`);
   await shot(page, testInfo, "deleted-driver-carpools");
 });
