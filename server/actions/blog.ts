@@ -521,7 +521,6 @@ export const sendBackBlogPost = defineAction({
     note: z
       .string()
       .trim()
-      // The dialog's own message names the author.
       .min(1, "Enter a note.")
       .max(NOTE_MAX),
   }),

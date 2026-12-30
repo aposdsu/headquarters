@@ -24,13 +24,13 @@ it.each([
 });
 
 it("blames the connection only when nothing came back", () => {
-  const rest = "ry again. If it keeps failing, ask the organiser";
+  const rest = "ry again";
   const noAnswer = words({ kind: "no-answer" });
   expect(noAnswer).toContain("Couldn't check you in");
-  expect(noAnswer).toContain(`Check your connection and t${rest}`);
+  expect(noAnswer).toContain(`Check your connection and t${rest}, or ask the organiser to check you in.`);
   const refused = words({ kind: "refused" });
   expect(refused).toContain("Couldn't check you in");
-  expect(refused).toContain(`T${rest}`);
+  expect(refused).toContain(`T${rest}. If it keeps failing, ask the organiser`);
   expect(refused).not.toContain("connection");
   for (const html of [noAnswer, refused]) {
     expect(html).toMatch(/<button[^>]*>Try again<\/button>/);
