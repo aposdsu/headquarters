@@ -101,11 +101,7 @@ export function firstPosition(groups: GroupRow[], empty: boolean) {
 }
 
 /** The next position with nobody after this one, for assigning a term. */
-export function nextEmpty(
-  groups: GroupRow[],
-  after: string,
-  termId: string,
-) {
+export function nextEmpty(groups: GroupRow[], after: string, termId: string) {
   const all = groups.flatMap((g) => g.positions);
   const at = all.findIndex((p) => p.id === after);
   const found = [...all.slice(at + 1), ...all.slice(0, at)].find(
