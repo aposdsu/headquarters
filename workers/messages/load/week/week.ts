@@ -285,7 +285,9 @@ export async function liveThrough(
       });
     const theirs = [deviceOf(blocker), deviceOf(witness)] as const;
     const mine = pairs.map(({ who }) => deviceOf(who));
-    await Promise.all([...theirs, ...mine].map(isOpen));
+    // The friend who turns Messages off is as much on as the one who blocks.
+    const friend = deviceOf(off);
+    await Promise.all([...theirs, friend, ...mine].map(isOpen));
     for (const [i, device] of mine.entries()) {
       write(device, chats[i]!.direct, "Before");
       write(device, chats[i]!.group, "Before");
@@ -298,6 +300,8 @@ export async function liveThrough(
     await record.block(blocker.memberId, blocked.memberId);
     did("blocked while writing");
     await record.turnOff(off.memberId);
+    // The app signs out whoever can no longer use Messages.
+    friend.signOut();
     await wait(500);
     const inForce = () =>
       theirs[0].model.state.you?.blocked.includes(blocked.memberId) ?? false;
@@ -328,10 +332,15 @@ export async function liveThrough(
         },
       };
       pairs[i]!.out.push(
-        ...withoutNames(device, roles, {
-          [direct]: "one-to-one",
-          [group]: "group",
-        }),
+        ...withoutNames(
+          device,
+          roles,
+          { [direct]: "one-to-one", [group]: "group" },
+          // Whoever is hidden from someone goes offline for them with the same
+          // words as someone who closed HQ, which is what the one whose
+          // Messages is off does too, so neither says who is blocked.
+          i === 0 ? blocker.memberId : off.memberId,
+        ),
       );
     }
     made.blocked.forEach((one, i) => {
@@ -601,9 +610,15 @@ function withoutNames(
   { heard }: Device,
   roles: Record<string, Record<string, string>>,
   chats: Record<string, string>,
+  hidden: string,
 ): string[] {
   const ids = new Map<string, string>();
-  return heard.map((event) => {
+  const shown = heard.flatMap((event): object[] => {
+    if (event.type !== "online") return [event];
+    const people = event.people.filter(({ memberId }) => memberId !== hidden);
+    return people.length > 0 ? [{ ...event, people }] : [];
+  });
+  return shown.map((event) => {
     const text = JSON.stringify(event);
     const chatId = Object.keys(chats).find((id) => text.includes(id));
     const plain = text
