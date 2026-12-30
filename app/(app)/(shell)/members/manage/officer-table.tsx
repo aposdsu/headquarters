@@ -33,7 +33,7 @@ import { Field } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
-import { DESKTOP, TABLET_UP, useMedia } from "@/lib/use-media";
+import { DESKTOP, TABLET_UP, useHydrated, useMedia } from "@/lib/use-media";
 import { cn, within15s, failedText } from "@/lib/utils";
 import {
   changedCells,
@@ -130,6 +130,9 @@ export function OfficerTableView({
   const { markEmailWorking } = useMarkEmailWorking();
   const tablet = useMedia(TABLET_UP);
   const desktop = useMedia(DESKTOP);
+  // Until the scripts run the width isn't known: what only tablets and
+  // desktops have is drawn, and the styles leave it out on phones.
+  const hydrated = useHydrated();
 
   const [search, setSearch] = useState("");
   const searchField = useRef<HTMLInputElement>(null);
@@ -487,7 +490,8 @@ export function OfficerTableView({
 
   const narrowed = chips.length > 0 || !!search.trim();
   // Phones have no buttons there, so it's gone when there's nothing to count.
-  const hasBoxHeader = tablet || editing || selected.size > 0 || narrowed;
+  const headerOnPhones = editing || selected.size > 0 || narrowed;
+  const hasBoxHeader = tablet || headerOnPhones;
   const boxHeader = editing ? (
     <>
       <h2 className={TYPE.sectionTitle}>
@@ -546,8 +550,9 @@ export function OfficerTableView({
         </h2>
       )}
       <div className="ml-auto flex gap-2">
-        {canDownload && tablet && (
+        {canDownload && (!hydrated || tablet) && (
           <DownloadCsvButton
+            className="max-md:hidden"
             download={() =>
               downloadList({
                 memberIds: found.map((m) => m.id),
@@ -556,8 +561,9 @@ export function OfficerTableView({
             }
           />
         )}
-        {canEdit && tablet && (
+        {canEdit && (!hydrated || tablet) && (
           <Button
+            className="max-md:hidden"
             onClick={() => {
               setSelected(new Set());
               setEditing(true);
@@ -748,7 +754,12 @@ export function OfficerTableView({
         className="mt-4 overflow-hidden rounded-md border border-border-default bg-canvas"
       >
         {hasBoxHeader && (
-          <div className="flex min-h-12 flex-wrap items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-2">
+          <div
+            className={cn(
+              "flex min-h-12 flex-wrap items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-2",
+              !headerOnPhones && "max-md:hidden",
+            )}
+          >
             {boxHeader}
           </div>
         )}
@@ -777,6 +788,7 @@ export function OfficerTableView({
             editing={editing}
             phone={!tablet}
             desktop={desktop}
+            unsized={!hydrated}
             sort={sort}
             onSort={(id) => {
               setSort({
@@ -812,28 +824,31 @@ export function OfficerTableView({
       </section>
 
       {paged && (
-        <Pagination
-          size={size}
-          onSize={(next) => {
-            setSize(next);
-            setPage(0);
-            void saveView({ rowsPerPage: next });
-          }}
-          from={at * perPage + 1}
-          to={Math.min((at + 1) * perPage, found.length)}
-          total={found.length}
-          onPrevious={at > 0 ? () => setPage(at - 1) : undefined}
-          onNext={at < pages - 1 ? () => setPage(at + 1) : undefined}
-        />
+        <div className="max-md:hidden">
+          <Pagination
+            size={size}
+            onSize={(next) => {
+              setSize(next);
+              setPage(0);
+              void saveView({ rowsPerPage: next });
+            }}
+            from={at * perPage + 1}
+            to={Math.min((at + 1) * perPage, found.length)}
+            total={found.length}
+            onPrevious={at > 0 ? () => setPage(at - 1) : undefined}
+            onNext={at < pages - 1 ? () => setPage(at + 1) : undefined}
+          />
+        </div>
       )}
-      {!tablet && found.length > shown.length && (
-        <Button
-          className="mt-4 w-full"
-          onClick={() => setMore(more + SHOW_MORE)}
-        >
-          Show more
-        </Button>
-      )}
+      {(!hydrated || !tablet) &&
+        found.length > (hydrated ? shown.length : more) && (
+          <Button
+            className="mt-4 w-full md:hidden"
+            onClick={() => setMore(more + SHOW_MORE)}
+          >
+            Show more
+          </Button>
+        )}
 
       {editing && unsaved > 0 && !desktop && (
         <div

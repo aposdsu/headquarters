@@ -4,6 +4,7 @@ import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ServiceLogo } from "@/components/service-logo";
+import { ByWidth } from "@/components/ui/by-width";
 import { TYPE } from "@/components/ui/type";
 import { DESKTOP, useMedia } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
@@ -86,141 +87,145 @@ export function ServicesView({
       actions={<RefreshButton busy={busy} onClick={refresh} />}
     >
       <NeedsJavaScript />
-      {/* Tablets and phones: a box for each group, a row for each service.
-          Only one of the two is drawn, so each figure is on the page once. */}
-      {!desktop && (
-        <div className="flex flex-col gap-6">
-          {SERVICE_GROUPS.map((group) => (
-            <Box key={group} title={group}>
-              <ul>
-                {services
-                  .filter((s) => s.group === group)
-                  .map((s) => {
-                    const row = shown(s.slug);
-                    return (
-                      <li
-                        key={s.slug}
-                        className="border-t border-border-muted first:border-t-0"
-                      >
-                        <Link
-                          href={`/system/services/${s.slug}`}
-                          className="flex items-center gap-3 px-4 py-3 focus-inside hover:bg-control-hover"
-                        >
-                          <span className="min-w-0 flex-1">
-                            <span className={cn("block", TYPE.itemTitle)}>
-                              {s.name}
-                            </span>
-                            {row.loading && (
-                              <SkeletonBar className="mt-1 w-20" />
-                            )}
-                            {row.usage && (
-                              <span
-                                className={cn(
-                                  "block tabular-nums",
-                                  TYPE.small,
-                                  row.bad
-                                    ? "font-semibold text-danger-fg"
-                                    : "text-fg-muted",
-                                )}
-                              >
-                                {row.usage}
-                              </span>
-                            )}
-                            <span
-                              className={cn("block text-fg-muted", TYPE.small)}
-                            >
-                              {s.does}
-                            </span>
-                          </span>
-                          {row.status !== "Working" && (
-                            <StatusWord status={row.status} />
-                          )}
-                          <ChevronRight
-                            aria-hidden
-                            className="size-4 shrink-0 text-fg-muted"
-                          />
-                        </Link>
-                      </li>
-                    );
-                  })}
-              </ul>
-            </Box>
-          ))}
-        </div>
-      )}
-
-      {/* Desktop: one table, a line for each service. */}
-      {desktop && (
-        <Box>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm leading-5">
-              <thead className="bg-canvas-subtle text-xs leading-4.5 text-fg-muted">
-                <tr className="h-9 text-left">
-                  <th className="px-4 font-semibold">Service</th>
-                  <th className="px-4 font-semibold">Status</th>
-                  <th className="px-4 font-semibold">Usage</th>
-                  <th className="px-4 font-semibold">Latest activity</th>
-                  <th className="px-4 font-semibold">Time</th>
-                  <th className="px-4 font-semibold">Account</th>
-                </tr>
-              </thead>
-              <tbody>
-                {services.map((s) => {
-                  const row = shown(s.slug);
-                  const href = `/system/services/${s.slug}`;
-                  return (
-                    <tr
-                      key={s.slug}
-                      className="h-11 cursor-pointer border-t border-border-muted tabular-nums hover:bg-control-hover"
-                      onClick={() => router.push(href)}
-                    >
-                      <td className="px-4 py-2">
-                        <Link
-                          href={href}
-                          className="flex items-center gap-2 font-semibold focus-inside"
-                        >
-                          <ServiceLogo
-                            service={s.slug}
-                            className="text-fg-muted"
-                          />
-                          {s.name}
-                        </Link>
-                      </td>
-                      <td className="px-4 py-2 whitespace-nowrap">
-                        <StatusWord status={row.status} />
-                      </td>
-                      <td
-                        className={cn(
-                          "px-4 py-2",
-                          row.bad && "font-semibold text-danger-fg",
-                        )}
-                      >
-                        {row.loading ? <SkeletonBar /> : row.usage}
-                      </td>
-                      <td className="px-4 py-2">
-                        {row.loading ? <SkeletonBar /> : row.latest}
-                      </td>
-                      <td className="px-4 py-2 whitespace-nowrap">
-                        {row.loading ? (
-                          <SkeletonBar className="w-16" />
-                        ) : (
-                          row.at
-                        )}
-                      </td>
-                      <td
-                        className="max-w-56 px-4 py-2"
-                        title={accounts[s.slug]?.account}
-                      >
-                        <AccountName account={accounts[s.slug]?.account} />
-                      </td>
+      {/* Desktop: one table, a line for each service. Tablets and phones: a
+          box for each group, a row for each service. */}
+      <ByWidth desktop={desktop}>
+        {(wide) =>
+          wide ? (
+            <Box>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm leading-5">
+                  <thead className="bg-canvas-subtle text-xs leading-4.5 text-fg-muted">
+                    <tr className="h-9 text-left">
+                      <th className="px-4 font-semibold">Service</th>
+                      <th className="px-4 font-semibold">Status</th>
+                      <th className="px-4 font-semibold">Usage</th>
+                      <th className="px-4 font-semibold">Latest activity</th>
+                      <th className="px-4 font-semibold">Time</th>
+                      <th className="px-4 font-semibold">Account</th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </Box>
-      )}
+                  </thead>
+                  <tbody>
+                    {services.map((s) => {
+                      const row = shown(s.slug);
+                      const href = `/system/services/${s.slug}`;
+                      return (
+                        <tr
+                          key={s.slug}
+                          className="h-11 cursor-pointer border-t border-border-muted tabular-nums hover:bg-control-hover"
+                          onClick={() => router.push(href)}
+                        >
+                          <td className="px-4 py-2">
+                            <Link
+                              href={href}
+                              className="flex items-center gap-2 font-semibold focus-inside"
+                            >
+                              <ServiceLogo
+                                service={s.slug}
+                                className="text-fg-muted"
+                              />
+                              {s.name}
+                            </Link>
+                          </td>
+                          <td className="px-4 py-2 whitespace-nowrap">
+                            <StatusWord status={row.status} />
+                          </td>
+                          <td
+                            className={cn(
+                              "px-4 py-2",
+                              row.bad && "font-semibold text-danger-fg",
+                            )}
+                          >
+                            {row.loading ? <SkeletonBar /> : row.usage}
+                          </td>
+                          <td className="px-4 py-2">
+                            {row.loading ? <SkeletonBar /> : row.latest}
+                          </td>
+                          <td className="px-4 py-2 whitespace-nowrap">
+                            {row.loading ? (
+                              <SkeletonBar className="w-16" />
+                            ) : (
+                              row.at
+                            )}
+                          </td>
+                          <td
+                            className="max-w-56 px-4 py-2"
+                            title={accounts[s.slug]?.account}
+                          >
+                            <AccountName account={accounts[s.slug]?.account} />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </Box>
+          ) : (
+            <div className="flex flex-col gap-6">
+              {SERVICE_GROUPS.map((group) => (
+                <Box key={group} title={group}>
+                  <ul>
+                    {services
+                      .filter((s) => s.group === group)
+                      .map((s) => {
+                        const row = shown(s.slug);
+                        return (
+                          <li
+                            key={s.slug}
+                            className="border-t border-border-muted first:border-t-0"
+                          >
+                            <Link
+                              href={`/system/services/${s.slug}`}
+                              className="flex items-center gap-3 px-4 py-3 focus-inside hover:bg-control-hover"
+                            >
+                              <span className="min-w-0 flex-1">
+                                <span className={cn("block", TYPE.itemTitle)}>
+                                  {s.name}
+                                </span>
+                                {row.loading && (
+                                  <SkeletonBar className="mt-1 w-20" />
+                                )}
+                                {row.usage && (
+                                  <span
+                                    className={cn(
+                                      "block tabular-nums",
+                                      TYPE.small,
+                                      row.bad
+                                        ? "font-semibold text-danger-fg"
+                                        : "text-fg-muted",
+                                    )}
+                                  >
+                                    {row.usage}
+                                  </span>
+                                )}
+                                <span
+                                  className={cn(
+                                    "block text-fg-muted",
+                                    TYPE.small,
+                                  )}
+                                >
+                                  {s.does}
+                                </span>
+                              </span>
+                              {row.status !== "Working" && (
+                                <StatusWord status={row.status} />
+                              )}
+                              <ChevronRight
+                                aria-hidden
+                                className="size-4 shrink-0 text-fg-muted"
+                              />
+                            </Link>
+                          </li>
+                        );
+                      })}
+                  </ul>
+                </Box>
+              ))}
+            </div>
+          )
+        }
+      </ByWidth>
     </Page>
   );
 }

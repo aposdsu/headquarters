@@ -17,7 +17,7 @@ import { IconSegmentedControl } from "@/components/ui/segmented-control";
 import { TYPE } from "@/components/ui/type";
 import { SearchField } from "@/components/ui/search-field";
 import { useLeaving } from "@/lib/use-leaving";
-import { DESKTOP, TABLET_UP, useMedia } from "@/lib/use-media";
+import { DESKTOP, TABLET_UP, useHydrated, useMedia } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import {
   PAGE_SIZES,
@@ -138,6 +138,7 @@ export function FilesList({
   });
   const desktop = useMedia(DESKTOP, false);
   const tablet = useMedia(TABLET_UP, false);
+  const hydrated = useHydrated();
   const { folder, folders, places, total, rows, adders, anyFiles, opened } =
     screen;
   const path = pageOf(base, folder?.slug);
@@ -374,7 +375,7 @@ export function FilesList({
         <div className="-mt-3 mb-4">
           <BreadcrumbPath
             label="Where you are in Shared files"
-            shorten={!tablet}
+            shorten={hydrated ? !tablet : "phones"}
             steps={[
               { label: "Shared files", href: base, dropId: "" },
               ...folder.path.map((step) => ({
@@ -398,15 +399,11 @@ export function FilesList({
                     adders={adders}
                     onChange={reshape}
                   />
-                  <SortMenu address={asked} iconOnly={false} onSort={sortTo} />
+                  <SortMenu address={asked} onSort={sortTo} />
                 </>
               ) : (
                 <>
-                  <SortMenu
-                    address={asked}
-                    iconOnly={!tablet}
-                    onSort={sortTo}
-                  />
+                  <SortMenu address={asked} onSort={sortTo} />
                   {tablet ? (
                     <FilterPopover
                       address={asked}

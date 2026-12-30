@@ -3,6 +3,7 @@
 import { ArrowUpDown, SlidersHorizontal, X } from "lucide-react";
 import { useState } from "react";
 import { Button, buttonClass } from "@/components/ui/button";
+import { ByWidth } from "@/components/ui/by-width";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
@@ -186,63 +187,66 @@ export function FilterButton({ total, ...props }: Props & { total: number }) {
       {count > 0 && <Counter>{count}</Counter>}
     </>
   );
-  if (!tabletUp) {
-    return (
-      <Dialog open={open} onOpenChange={setOpen}>
-        <Button onClick={() => setOpen(true)} className="h-11">
-          {inside}
-        </Button>
-        <DialogContent
-          title="Filter posts"
-          // Each choice applies at once, so there's nothing to discard.
-          changed={false}
-          onEscapeKeyDown={closeListFirst}
-          footer={
-            <div className="flex items-center gap-2">
-              <Button
-                variant="invisible"
-                className="w-auto!"
-                onClick={() => onChange(CLEAR)}
-              >
-                Clear all
-              </Button>
-              <Button
-                variant="primary"
-                className="flex-1"
-                onClick={() => setOpen(false)}
-              >
-                Show {total} {total === 1 ? "post" : "posts"}
-              </Button>
-            </div>
-          }
-        >
-          <PanelFields {...props} />
-        </DialogContent>
-      </Dialog>
-    );
-  }
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button>{inside}</Button>
-      </PopoverTrigger>
-      <PopoverContent
-        aria-label="Filter posts"
-        onEscapeKeyDown={closeListFirst}
-        className="w-[360px] max-w-[calc(100vw-32px)]"
-      >
-        <PanelFields {...props} />
-        <div className="mt-4 text-right">
-          <button
-            type="button"
-            onClick={() => onChange(CLEAR)}
-            className="relative text-link before:absolute before:-inset-x-2 before:-inset-y-3"
-          >
-            Clear all
-          </button>
-        </div>
-      </PopoverContent>
-    </Popover>
+    <ByWidth desktop={tabletUp} at="md">
+      {(popover) =>
+        popover ? (
+          <Popover open={open} onOpenChange={setOpen}>
+            <PopoverTrigger asChild>
+              <Button>{inside}</Button>
+            </PopoverTrigger>
+            <PopoverContent
+              aria-label="Filter posts"
+              onEscapeKeyDown={closeListFirst}
+              className="w-[360px] max-w-[calc(100vw-32px)]"
+            >
+              <PanelFields {...props} />
+              <div className="mt-4 text-right">
+                <button
+                  type="button"
+                  onClick={() => onChange(CLEAR)}
+                  className="relative text-link before:absolute before:-inset-x-2 before:-inset-y-3"
+                >
+                  Clear all
+                </button>
+              </div>
+            </PopoverContent>
+          </Popover>
+        ) : (
+          <Dialog open={open} onOpenChange={setOpen}>
+            <Button onClick={() => setOpen(true)} className="h-11">
+              {inside}
+            </Button>
+            <DialogContent
+              title="Filter posts"
+              // Each choice applies at once, so there's nothing to discard.
+              changed={false}
+              onEscapeKeyDown={closeListFirst}
+              footer={
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="invisible"
+                    className="w-auto!"
+                    onClick={() => onChange(CLEAR)}
+                  >
+                    Clear all
+                  </Button>
+                  <Button
+                    variant="primary"
+                    className="flex-1"
+                    onClick={() => setOpen(false)}
+                  >
+                    Show {total} {total === 1 ? "post" : "posts"}
+                  </Button>
+                </div>
+              }
+            >
+              <PanelFields {...props} />
+            </DialogContent>
+          </Dialog>
+        )
+      }
+    </ByWidth>
   );
 }
 
@@ -262,62 +266,65 @@ export function SortButton({
 }) {
   const tabletUp = useMedia(TABLET_UP);
   const [open, setOpen] = useState(false);
-  if (!tabletUp) {
-    return (
-      <Dialog open={open} onOpenChange={setOpen}>
-        <Button
-          size="icon"
-          aria-label={`Sort, ${SORT_WORDS[sort]}`}
-          onClick={() => setOpen(true)}
-          className="size-11 md:size-11 lg:size-8"
-        >
-          <ArrowUpDown aria-hidden />
-        </Button>
-        <DialogContent
-          title="Sort posts"
-          // Each choice applies at once, so there's nothing to discard.
-          changed={false}
-          footer={null}
-        >
-          <RadioGroup
-            label="Sort posts"
-            hideLabel
-            value={sort}
-            onChange={(next) => {
-              onSort(next);
-              setOpen(false);
-            }}
-            options={SORTS.map((s) => ({ value: s, label: SORT_WORDS[s] }))}
-          />
-        </DialogContent>
-      </Dialog>
-    );
-  }
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button type="button" className={buttonClass()}>
-          <ArrowUpDown aria-hidden />
-          Sort: {SORT_WORDS[sort]}
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        aria-label="Sort posts"
-        className="min-w-52"
-      >
-        <DropdownMenuRadioGroup
-          value={sort}
-          onValueChange={(s) => onSort(s as Sort)}
-        >
-          {SORTS.map((s) => (
-            <DropdownMenuRadioItem key={s} value={s}>
-              {SORT_WORDS[s]}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <ByWidth desktop={tabletUp} at="md">
+      {(menu) =>
+        menu ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button" className={buttonClass()}>
+                <ArrowUpDown aria-hidden />
+                Sort: {SORT_WORDS[sort]}
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="end"
+              aria-label="Sort posts"
+              className="min-w-52"
+            >
+              <DropdownMenuRadioGroup
+                value={sort}
+                onValueChange={(s) => onSort(s as Sort)}
+              >
+                {SORTS.map((s) => (
+                  <DropdownMenuRadioItem key={s} value={s}>
+                    {SORT_WORDS[s]}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          <Dialog open={open} onOpenChange={setOpen}>
+            <Button
+              size="icon"
+              aria-label={`Sort, ${SORT_WORDS[sort]}`}
+              onClick={() => setOpen(true)}
+              className="size-11 md:size-11 lg:size-8"
+            >
+              <ArrowUpDown aria-hidden />
+            </Button>
+            <DialogContent
+              title="Sort posts"
+              // Each choice applies at once, so there's nothing to discard.
+              changed={false}
+              footer={null}
+            >
+              <RadioGroup
+                label="Sort posts"
+                hideLabel
+                value={sort}
+                onChange={(next) => {
+                  onSort(next);
+                  setOpen(false);
+                }}
+                options={SORTS.map((s) => ({ value: s, label: SORT_WORDS[s] }))}
+              />
+            </DialogContent>
+          </Dialog>
+        )
+      }
+    </ByWidth>
   );
 }
 

@@ -13,6 +13,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { MemberAvatar } from "@/components/ui/avatar";
+import { ByWidth } from "@/components/ui/by-width";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { DateFilter } from "@/components/ui/date-filter";
@@ -141,6 +142,7 @@ export function AuditView({
   const router = useRouter();
   const path = usePathname();
   const wide = useMedia(TABLET_UP);
+  const hydrated = useHydrated();
   const [pending, start] = useTransition();
   const [panel, setPanel] = useState(false);
   // Kept here as well as in the address, so two quick changes (a person, then a
@@ -195,8 +197,10 @@ export function AuditView({
         Every change in HQ, newest first. Times are {timeZoneLabel}.
       </p>
 
-      {wide ? (
-        <div className="mb-4 flex flex-wrap items-center gap-2">
+      {/* Until the scripts run both are drawn, and the styles show the one
+          that fits. A phone without scripts keeps the form. */}
+      {(!hydrated || wide) && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 max-md:hidden max-md:noscript:flex">
           {controls}
           {active > 0 && (
             <button type="button" onClick={clear} className="text-link">
@@ -204,8 +208,9 @@ export function AuditView({
             </button>
           )}
         </div>
-      ) : (
-        <div className="mb-4">
+      )}
+      {(!hydrated || !wide) && (
+        <div className="mb-4 md:hidden noscript:hidden">
           {/* Not modal: the list behind updates as the filters change, and the Filter button stays reachable. */}
           <Dialog modal={false} open={panel} onOpenChange={setPanel}>
             <button
@@ -261,146 +266,163 @@ export function AuditView({
               </button>
             )}
           </div>
-        ) : wide ? (
-          <div
-            role="region"
-            aria-label="Audit log"
-            tabIndex={0}
-            className={cn(box, "overflow-x-auto")}
-          >
-            <table className="w-full text-left">
-              <thead
-                className={cn("bg-canvas-subtle text-fg-muted", TYPE.label)}
-              >
-                <tr>
-                  <th className="px-4 py-2 font-medium">When</th>
-                  <th className="px-4 py-2 font-medium">Who</th>
-                  <th className="px-4 py-2 font-medium">What</th>
-                  <th className="px-4 py-2 font-medium">Record</th>
-                </tr>
-              </thead>
-              <tbody className={TYPE.body}>
-                {rows.map((r) => (
-                  <tr
-                    key={r.id}
-                    className="border-t border-border-default align-top"
-                  >
-                    <td className="px-4 py-3 whitespace-nowrap tabular-nums">
-                      {r.when}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="flex items-center gap-2">
-                        <Who who={r.who} size={24} />
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">{r.summary}</td>
-                    <td className="px-4 py-3">
-                      {r.href ? (
-                        <Link
-                          href={r.href}
-                          // A 44px tap area on touch screens, inside its row.
-                          className="relative inline-block text-link before:absolute before:top-1/2 before:left-0 before:min-h-11 before:w-full before:min-w-11 before:-translate-y-1/2 lg:before:hidden pointer-coarse:before:block"
-                        >
-                          {r.recordName}
-                        </Link>
-                      ) : (
-                        r.recordName
-                      )}
-                      <div className={cn("text-fg-muted", TYPE.small)}>
-                        {cap(r.recordKind)}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
         ) : (
-          <ul className={box}>
-            {rows.map((r) => {
-              const body = (
-                <>
-                  <span className="flex items-center gap-2 font-semibold">
-                    <Who who={r.who} size={32} />
-                  </span>
-                  <span className="mt-1 block">
-                    {continuesSentence(r.who) ? lower(r.summary) : r.summary}{" "}
-                    <span className="font-semibold">{r.recordName}</span>
-                  </span>
-                  <span className={cn("mt-1 block text-fg-muted", TYPE.small)}>
-                    {r.when} · {cap(r.recordKind)}
-                  </span>
-                </>
-              );
-              return (
-                <li
-                  key={r.id}
-                  className="border-t border-border-default first:border-t-0"
+          <ByWidth desktop={wide} at="md">
+            {(table) =>
+              table ? (
+                <div
+                  role="region"
+                  aria-label="Audit log"
+                  tabIndex={0}
+                  className={cn(box, "overflow-x-auto")}
                 >
-                  {r.href ? (
-                    <Link
-                      href={r.href}
-                      className="flex min-h-11 items-center justify-between gap-2 px-4 py-3 focus-inside"
+                  <table className="w-full text-left">
+                    <thead
+                      className={cn(
+                        "bg-canvas-subtle text-fg-muted",
+                        TYPE.label,
+                      )}
                     >
-                      <span className="min-w-0">{body}</span>
-                      <ChevronRight
-                        aria-hidden
-                        className="size-4 shrink-0 text-fg-muted"
-                      />
-                    </Link>
-                  ) : (
-                    <div className="px-4 py-3">{body}</div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+                      <tr>
+                        <th className="px-4 py-2 font-medium">When</th>
+                        <th className="px-4 py-2 font-medium">Who</th>
+                        <th className="px-4 py-2 font-medium">What</th>
+                        <th className="px-4 py-2 font-medium">Record</th>
+                      </tr>
+                    </thead>
+                    <tbody className={TYPE.body}>
+                      {rows.map((r) => (
+                        <tr
+                          key={r.id}
+                          className="border-t border-border-default align-top"
+                        >
+                          <td className="px-4 py-3 whitespace-nowrap tabular-nums">
+                            {r.when}
+                          </td>
+                          <td className="px-4 py-3">
+                            <span className="flex items-center gap-2">
+                              <Who who={r.who} size={24} />
+                            </span>
+                          </td>
+                          <td className="px-4 py-3">{r.summary}</td>
+                          <td className="px-4 py-3">
+                            {r.href ? (
+                              <Link
+                                href={r.href}
+                                // A 44px tap area on touch screens, inside its row.
+                                className="relative inline-block text-link before:absolute before:top-1/2 before:left-0 before:min-h-11 before:w-full before:min-w-11 before:-translate-y-1/2 lg:before:hidden pointer-coarse:before:block"
+                              >
+                                {r.recordName}
+                              </Link>
+                            ) : (
+                              r.recordName
+                            )}
+                            <div className={cn("text-fg-muted", TYPE.small)}>
+                              {cap(r.recordKind)}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <ul className={box}>
+                  {rows.map((r) => {
+                    const body = (
+                      <>
+                        <span className="flex items-center gap-2 font-semibold">
+                          <Who who={r.who} size={32} />
+                        </span>
+                        <span className="mt-1 block">
+                          {continuesSentence(r.who)
+                            ? lower(r.summary)
+                            : r.summary}{" "}
+                          <span className="font-semibold">{r.recordName}</span>
+                        </span>
+                        <span
+                          className={cn("mt-1 block text-fg-muted", TYPE.small)}
+                        >
+                          {r.when} · {cap(r.recordKind)}
+                        </span>
+                      </>
+                    );
+                    return (
+                      <li
+                        key={r.id}
+                        className="border-t border-border-default first:border-t-0"
+                      >
+                        {r.href ? (
+                          <Link
+                            href={r.href}
+                            className="flex min-h-11 items-center justify-between gap-2 px-4 py-3 focus-inside"
+                          >
+                            <span className="min-w-0">{body}</span>
+                            <ChevronRight
+                              aria-hidden
+                              className="size-4 shrink-0 text-fg-muted"
+                            />
+                          </Link>
+                        ) : (
+                          <div className="px-4 py-3">{body}</div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )
+            }
+          </ByWidth>
         )}
 
         {!empty && (
-          <div className="mt-4 flex items-center justify-between gap-4">
-            <span className={cn("text-fg-muted tabular-nums", TYPE.small)}>
-              {wide
-                ? `${fromRow}–${toRow} of ${total}`
-                : `${shownCount} of ${total}`}
-            </span>
-            {wide ? (
-              <div className="flex gap-2">
-                <PageLink
-                  href={
-                    page > 1
-                      ? href({ ...filters, page: String(page - 1) })
-                      : null
-                  }
-                >
-                  Previous
-                </PageLink>
-                <PageLink
-                  href={
-                    toRow < total
-                      ? href({ ...filters, page: String(page + 1) })
-                      : null
-                  }
-                >
-                  Next
-                </PageLink>
+          <ByWidth desktop={wide} at="md">
+            {(paged) => (
+              <div className="mt-4 flex items-center justify-between gap-4">
+                <span className={cn("text-fg-muted tabular-nums", TYPE.small)}>
+                  {paged
+                    ? `${fromRow}–${toRow} of ${total}`
+                    : `${shownCount} of ${total}`}
+                </span>
+                {paged ? (
+                  <div className="flex gap-2">
+                    <PageLink
+                      href={
+                        page > 1
+                          ? href({ ...filters, page: String(page - 1) })
+                          : null
+                      }
+                    >
+                      Previous
+                    </PageLink>
+                    <PageLink
+                      href={
+                        toRow < total
+                          ? href({ ...filters, page: String(page + 1) })
+                          : null
+                      }
+                    >
+                      Next
+                    </PageLink>
+                  </div>
+                ) : (
+                  shownCount < total &&
+                  shownCount < MOST_ON_A_PHONE && (
+                    <PageLink
+                      href={href({
+                        ...filters,
+                        show: String(
+                          Math.min(shownCount + pageSize, MOST_ON_A_PHONE),
+                        ),
+                      })}
+                    >
+                      Show {Math.min(pageSize, total - shownCount)} more
+                    </PageLink>
+                  )
+                )}
               </div>
-            ) : (
-              shownCount < total &&
-              shownCount < MOST_ON_A_PHONE && (
-                <PageLink
-                  href={href({
-                    ...filters,
-                    show: String(
-                      Math.min(shownCount + pageSize, MOST_ON_A_PHONE),
-                    ),
-                  })}
-                >
-                  Show {Math.min(pageSize, total - shownCount)} more
-                </PageLink>
-              )
             )}
-          </div>
+          </ByWidth>
         )}
       </div>
     </Page>

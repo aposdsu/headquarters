@@ -26,6 +26,7 @@ import {
   type MouseEvent,
   type PointerEvent,
   type ReactNode,
+  type CSSProperties,
 } from "react";
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
@@ -151,6 +152,7 @@ type RowProps = {
   editing: boolean;
   phone: boolean;
   desktop: boolean;
+  unsized: boolean;
   checked: boolean;
   canSelect: boolean;
   /** The selected column, when the selection is in this row. */
@@ -171,6 +173,10 @@ const ring =
   "outline-2 -outline-offset-2 outline-accent-emphasis outline-solid";
 const cellBase =
   "relative h-11 border-r border-b border-border-muted p-0 align-middle outline-none lg:h-9";
+
+/** Leaves the checkbox or "…" column out of a phone's grid without its cells. */
+const NOT_ON_PHONES =
+  "max-md:invisible max-md:overflow-hidden max-md:border-0!";
 
 const Row = memo(
   function Row(p: RowProps) {
@@ -193,6 +199,7 @@ const Row = memo(
               "sticky left-0 z-10 text-center",
               tone,
               p.selected === SELECT && ring,
+              p.unsized && NOT_ON_PHONES,
             )}
           >
             {p.canSelect && !p.editing ? (
@@ -227,11 +234,15 @@ const Row = memo(
             "sticky z-10 px-3 text-left font-normal",
             tone,
             p.selected === "name" && ring,
+            p.unsized && "max-md:left-0!",
           )}
         >
           <span className="flex min-w-0 items-center gap-2">
-            {p.phone && p.canSelect && (
-              <span data-control-box className="flex">
+            {(p.phone || p.unsized) && p.canSelect && (
+              <span
+                data-control-box
+                className={cn("flex", p.unsized && "md:hidden")}
+              >
                 <Checkbox
                   label={`Select ${m.name}`}
                   checked={p.checked}
@@ -257,13 +268,21 @@ const Row = memo(
             </Link>
             {p.desktop && m.pronouns && (
               <span
-                className={cn("whitespace-nowrap text-fg-muted", TYPE.small)}
+                className={cn(
+                  "whitespace-nowrap text-fg-muted",
+                  TYPE.small,
+                  p.unsized && "max-lg:hidden",
+                )}
               >
                 {m.pronouns}
               </span>
             )}
             {/* Narrow windows have no arrow-key way to it. */}
-            {p.phone && <span className="ml-auto">{p.menu(0)}</span>}
+            {(p.phone || p.unsized) && (
+              <span className={cn("ml-auto", p.unsized && "md:hidden")}>
+                {p.menu(0)}
+              </span>
+            )}
           </span>
         </th>
         {p.columns.map((c) => (
@@ -291,6 +310,7 @@ const Row = memo(
               "sticky right-0 z-10 border-b border-l border-border-default border-b-border-muted p-0 text-center",
               tone,
               p.selected === MENU_COLUMN && ring,
+              p.unsized && NOT_ON_PHONES,
             )}
           >
             {p.menu(stop(MENU_COLUMN))}
@@ -451,6 +471,7 @@ export function MembersGrid({
   editing,
   phone,
   desktop,
+  unsized = false,
   sort,
   onSort,
   canSelect,
@@ -478,6 +499,11 @@ export function MembersGrid({
   editing: boolean;
   phone: boolean;
   desktop: boolean;
+  /**
+   * The width isn't known yet: a tablet's or desktop's grid is drawn, and the
+   * styles give a phone its own.
+   */
+  unsized?: boolean;
   sort: { id: string; direction: 1 | -1 };
   onSort: (column: string) => void;
   canSelect: boolean;
@@ -534,6 +560,17 @@ export function MembersGrid({
   // left.
   if (!phone && room) widths.name = Math.min(widths.name!, room / 2);
   const tableWidth = starts.reduce((n, c) => n + widths[c.id]!, 0) + edges;
+
+  // While the width isn't known, a phone's widths go along for the styles.
+  const phoneWidth = (c: (typeof starts)[number]) =>
+    c.id === "name" ? PHONE_NAME_WIDTH : c.width;
+  const sized = (width: number, onPhones: number) => ({
+    style: {
+      width,
+      ...(unsized && { "--on-phones": `${onPhones}px` }),
+    } as CSSProperties,
+    className: unsized ? "max-md:w-(--on-phones)!" : undefined,
+  });
 
   const order = [
     ...(phone ? [] : [SELECT]),
@@ -1304,20 +1341,23 @@ export function MembersGrid({
           aria-readonly={!editing || undefined}
           aria-rowcount={total + 1}
           aria-colcount={order.length}
-          style={{ width: tableWidth }}
+          {...sized(
+            tableWidth,
+            starts.reduce((n, c) => n + phoneWidth(c), 0),
+          )}
           className={cn(
             "min-w-full table-fixed border-separate border-spacing-0 text-left",
             TYPE.body,
+            unsized && "max-md:w-(--on-phones)!",
           )}
         >
           <colgroup>
-            {!phone && <col style={{ width: selectWidth }} />}
-            <col style={{ width: widths.name }} />
-            {columns.map((c) => (
-              <col key={c.id} style={{ width: widths[c.id] }} />
+            {!phone && <col {...sized(selectWidth, 0)} />}
+            {starts.map((c) => (
+              <col key={c.id} {...sized(widths[c.id]!, phoneWidth(c))} />
             ))}
             <col />
-            {!phone && <col style={{ width: menuWidth }} />}
+            {!phone && <col {...sized(menuWidth, 0)} />}
           </colgroup>
           <thead>
             <tr
@@ -1331,6 +1371,7 @@ export function MembersGrid({
                     headClass,
                     "sticky left-0 z-20 text-center",
                     headRing(SELECT),
+                    unsized && NOT_ON_PHONES,
                   )}
                 >
                   {canSelect && !editing ? (
@@ -1349,11 +1390,19 @@ export function MembersGrid({
                 aria-label="Name"
                 aria-sort={ariaSort("name")}
                 style={{ left: phone ? 0 : selectWidth }}
-                className={cn(headClass, "sticky z-20", headRing("name"))}
+                className={cn(
+                  headClass,
+                  "sticky z-20",
+                  headRing("name"),
+                  unsized && "max-md:left-0!",
+                )}
               >
                 <span className="flex h-full items-center">
-                  {phone && canSelect && (
-                    <span data-control-box className="flex pl-3">
+                  {(phone || unsized) && canSelect && (
+                    <span
+                      data-control-box
+                      className={cn("flex pl-3", unsized && "md:hidden")}
+                    >
                       {tickAll(-1)}
                     </span>
                   )}
@@ -1381,6 +1430,7 @@ export function MembersGrid({
                   className={cn(
                     "sticky right-0 z-20 border-b border-l border-border-default bg-canvas-subtle p-0",
                     headRing(MENU_COLUMN),
+                    unsized && NOT_ON_PHONES,
                   )}
                 >
                   <span tabIndex={stopAt(MENU_COLUMN)} data-control>
@@ -1403,6 +1453,7 @@ export function MembersGrid({
                 editing={editing}
                 phone={phone}
                 desktop={desktop}
+                unsized={unsized}
                 checked={selected.has(m.id)}
                 canSelect={canSelect}
                 selected={here?.row === m.id ? here.col : undefined}

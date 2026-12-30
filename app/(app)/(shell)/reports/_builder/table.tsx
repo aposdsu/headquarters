@@ -14,6 +14,7 @@ import {
   type Sort,
 } from "@/lib/report-builder";
 import { written } from "@/lib/report-chart";
+import { useHydrated } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 
 const PAGE = 50;
@@ -41,6 +42,9 @@ export function ReportTable({
   wide: boolean;
 }) {
   const [page, setPage] = useState(0);
+  // Until the scripts run both widths' ways on are drawn, and the styles show
+  // the one that fits.
+  const hydrated = useHydrated();
   const pages = Math.max(1, Math.ceil(rows.length / PAGE));
   const at = Math.min(page, pages - 1);
   // Desktop turns pages; phones add to the list.
@@ -162,8 +166,8 @@ export function ReportTable({
           </tbody>
         </table>
       </TableScroll>
-      {wide && pages > 1 && (
-        <div className="flex items-center justify-end gap-2 border-t border-border-muted px-4 py-2">
+      {(!hydrated || wide) && pages > 1 && (
+        <div className="flex items-center justify-end gap-2 border-t border-border-muted px-4 py-2 max-md:hidden">
           <span className={cn("text-fg-muted tabular-nums", TYPE.small)}>
             {at * PAGE + 1}–{at * PAGE + shown.length} of{" "}
             {rows.length.toLocaleString("en-US")}
@@ -176,11 +180,11 @@ export function ReportTable({
           </Button>
         </div>
       )}
-      {!wide && shown.length < rows.length && (
+      {(!hydrated || !wide) && (page + 1) * PAGE < rows.length && (
         <button
           type="button"
           onClick={() => setPage(page + 1)}
-          className="min-h-11 w-full border-t border-border-muted text-link focus-inside"
+          className="min-h-11 w-full border-t border-border-muted text-link focus-inside md:hidden"
         >
           Show more
         </button>
