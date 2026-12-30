@@ -765,7 +765,6 @@ export function MembersGrid({
     d.next = resized(d.col, d.width + by);
     onWidths(d.next);
     const outer = box.current!.getBoundingClientRect();
-    if (e.clientX > outer.right - 24) box.current!.scrollLeft += 16;
     const cell = element({ row: "", col: d.col })!;
     setDragging({
       col: d.col,

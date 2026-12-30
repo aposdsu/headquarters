@@ -199,6 +199,7 @@ export function TextEditor({
   /** The value to keep, or null to go back to the one before. */
   onDone: (value: string | null, move: Move) => void;
 }) {
+  const helpId = useId();
   const long = column.type === "paragraph";
   const phone = column.id === "phone";
   const [text, setText] = useState(() => {
@@ -268,12 +269,14 @@ export function TextEditor({
         <>
           <PhoneInput
             {...shared}
+            aria-describedby={helpId}
             // Another member's number, never the officer's own.
             autoComplete="off"
             value={text}
             onChange={setText}
           />
           <p
+            id={helpId}
             className={cn(
               MENU,
               "mt-1 w-max px-3 py-2 text-fg-muted",
