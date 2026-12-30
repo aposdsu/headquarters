@@ -177,11 +177,10 @@ export async function SuggestedEvent({
           ) : (
             <Flash variant="info">
               <span className="block">
-                It isn&apos;t on the calendar yet, and nobody can sign up.
+                Not on the calendar yet. Sign-ups aren&apos;t open.
               </span>
               <span className="block">
-                You&apos;ll get a notification when an officer approves or
-                declines it.
+                You&apos;ll be notified of the decision.
               </span>
             </Flash>
           )}

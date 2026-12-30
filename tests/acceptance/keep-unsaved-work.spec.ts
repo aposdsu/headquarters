@@ -93,9 +93,9 @@ async function expectNotFound(page: Page, names: string[]) {
 
 const KIND_REFUSED = /how it's counted can't change/i;
 
-/** What "How it's counted" reads. */
+/** What "Counting method" reads. */
 async function expectKind(page: Page, label: string) {
-  const kind = field(page, "How it's counted");
+  const kind = field(page, "Counting method");
   const native = (await kind.evaluate((el) => el.tagName)) === "SELECT";
   await expect(native ? kind.locator("option:checked") : kind).toHaveText(
     label,
@@ -250,7 +250,7 @@ async function refuseKindFromTheEnd(page: Page) {
   await fillToTheEnd(page);
   await saveRefusedRequirement(page);
 
-  const kind = field(page, "How it's counted");
+  const kind = field(page, "Counting method");
   await expect(kind).toBeFocused();
   await expect(kind).toBeInViewport();
 }

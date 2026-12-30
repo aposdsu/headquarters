@@ -74,7 +74,7 @@ const SAMPLES: Sample[] = [
   {
     name: "Groups and positions",
     path: async () => "/groups",
-    content: (page) => page.getByRole("link", { name: /Executive Board/ }),
+    content: (page) => page.getByRole("button", { name: /^Executive Board/ }),
   },
   profileSample(),
   {
@@ -318,9 +318,9 @@ const drawnBelow = (note: Locator) =>
 const CALENDAR_NOTE =
   "The calendar needs JavaScript. Turn it on in your browser, or see events in a list.";
 const LIST_NOTE =
-  "Changing the view or date, filtering and showing earlier days need JavaScript. Turn it on in your browser to use them.";
+  "Changing the view or date, filtering and showing earlier days need JavaScript. Turn it on in your browser.";
 const VIEW_NOTE =
-  "Changing the view or date and filtering need JavaScript. Turn it on in your browser to use them, or see events in a list.";
+  "Changing the view or date and filtering need JavaScript. Turn it on in your browser, or see events in a list.";
 const TWO_STEP_NOTE = "This page needs JavaScript. Turn it on in your browser.";
 
 /** An event in a month no other test uses, and the list that starts there. */

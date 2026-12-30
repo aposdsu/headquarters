@@ -449,13 +449,6 @@ export function parentOf(
       ? back.to
       : (pages.find((p) => p.label === back.to.label) ?? back.to);
   }
-  // Someone without Groups and positions in their menu reaches a position's
-  // page from their own profile.
-  if (
-    /^\/groups\/[^/]+\/positions\//.test(pathname) &&
-    !pages.some((p) => p.href === "/groups")
-  )
-    return { label: "Your profile", href: "/profile" };
   // An event's check-in screen, carpools and closing go back to the event.
   const checkIn = /^(\/events\/[^/]+)\/(?:check-in|carpools|close)$/.exec(
     pathname,
@@ -463,7 +456,7 @@ export function parentOf(
   if (checkIn) return { label: "Event", href: checkIn[1]! };
   // One member's answers to a task's form go back to the task's table.
   const submission = /^(\/tasks\/[^/]+\/members)\/[^/]+$/.exec(pathname);
-  if (submission) return { label: "Who's done", href: submission[1]! };
+  if (submission) return { label: "Completion", href: submission[1]! };
   const parents = pages.filter(
     (p) => p.href !== "/" && pathname.startsWith(`${p.href}/`),
   );

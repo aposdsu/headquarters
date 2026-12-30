@@ -124,7 +124,7 @@ export function TickOff({
             disabled={first !== null}
             onClick={() => void tick()}
           >
-            Tick off my part
+            Complete my part
           </Button>
           {first && <p className={cn("text-fg-muted", TYPE.small)}>{first}</p>}
         </>

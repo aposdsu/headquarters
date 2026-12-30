@@ -196,13 +196,13 @@ export function RowMenu({
             onSelect={() => setConfirming(true)}
             className="text-danger-fg [&_svg]:text-danger-fg"
           >
-            Take off the list…
+            Remove from list…
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <Dialog open={confirming} onOpenChange={setConfirming}>
         <DialogContent
-          title={`Take ${name} off the list?`}
+          title={`Remove ${name} from the list?`}
           description="They're told. Their spot goes to the next person on the waiting list."
           footer={
             <>
@@ -210,7 +210,7 @@ export function RowMenu({
                 <Button>Cancel</Button>
               </DialogClose>
               <Button variant="danger" busy={busy} onClick={takeOff}>
-                Take off list
+                Remove from list
               </Button>
             </>
           }

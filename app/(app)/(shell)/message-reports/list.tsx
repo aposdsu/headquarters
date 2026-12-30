@@ -204,8 +204,8 @@ function SendingOff({
       ) : (
         <EmptyBox
           icon={Ban}
-          title="No one here."
-          text="When someone's sending is turned off from a report, they show here until it's turned back on."
+          title="No members to show."
+          text="Members whose sending is turned off."
         />
       )}
       <Dialog

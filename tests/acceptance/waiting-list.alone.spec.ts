@@ -23,7 +23,7 @@ import { REFUSED_PAGE } from "./refused-page";
 // - the setting is a checkbox named `Members can choose "Ask me first"` on
 //   /settings/chapter/events, with its hint under it, saved by "Save changes";
 // - the dialog's choice is a radio group named "When a spot opens" with the
-//   radios "Move me in at once" and "Ask me first", each with its sentence.
+//   radios "Sign me up automatically" and "Ask me first", each with its sentence.
 
 needsDatabase();
 
@@ -143,7 +143,7 @@ test("Confirm an admin turns on Members can choose Ask me first from Chapter set
   }
 });
 
-test("Confirm while the setting is on the joining dialog asks when a spot opens, starts on Move me in at once, and a member who picks Ask me first is saved as asking first and told how a spot comes", async ({
+test("Confirm while the setting is on the joining dialog asks when a spot opens, starts on Sign me up automatically, and a member who picks Ask me first is saved as asking first and told how a spot comes", async ({
   browser,
 }, testInfo) => {
   const kept = await readRows();
@@ -165,7 +165,7 @@ test("Confirm while the setting is on the joining dialog asks when a spot opens,
     await expect(d.getByText("You'd be 1st in line.")).toBeVisible();
     const group = d.getByRole("radiogroup", { name: "When a spot opens" });
     await expect(
-      group.getByRole("radio", { name: /Move me in at once/ }),
+      group.getByRole("radio", { name: /Sign me up automatically/ }),
     ).toBeChecked();
     await expect(
       group.getByText("You get the spot and a notification."),
@@ -181,7 +181,7 @@ test("Confirm while the setting is on the joining dialog asks when a spot opens,
     await click(d.getByRole("button", { name: "Join waiting list" }));
     await expect(page.getByText("You're 1st in line.").first()).toBeVisible();
     await expect(
-      visible(page.getByText("The app asks you first when a spot opens.")),
+      visible(page.getByText("You're asked first when a spot opens.")),
     ).toBeVisible();
     const [row] = await getDb()
       .select()

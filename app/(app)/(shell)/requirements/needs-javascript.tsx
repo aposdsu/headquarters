@@ -4,8 +4,7 @@ export function NeedsJavaScript() {
   return (
     <noscript>
       <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
-        Manage requirements needs JavaScript. Turn it on in your browser to
-        change terms or make changes.
+        This page needs JavaScript. Turn it on in your browser.
       </p>
     </noscript>
   );

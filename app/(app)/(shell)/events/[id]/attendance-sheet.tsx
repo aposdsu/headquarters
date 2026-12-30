@@ -139,7 +139,7 @@ export function AttendanceSheet({
         description={
           <span className={cn("text-fg-muted", TYPE.small)}>
             {
-              "The closer approves it when they close the event. It doesn't give credit by itself."
+              "Submitted for approval. Credit is given when the event is closed."
             }
           </span>
         }

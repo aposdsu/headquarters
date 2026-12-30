@@ -24,6 +24,8 @@ test("Confirm the groups and positions addresses answer not found while groups-a
   for (const path of [
     "/groups",
     "/groups/assign",
+    `/groups?group=${GROUP_ID}`,
+    `/groups?position=${POSITION_ID}`,
     `/groups/${GROUP_ID}`,
     `/groups/${GROUP_ID}/positions/${POSITION_ID}`,
   ]) {

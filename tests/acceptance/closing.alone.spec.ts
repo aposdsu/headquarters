@@ -108,7 +108,7 @@ test("Confirm with the second approval on, the closer's close waits and another 
   await click(closerPage.getByRole("button", { name: "Close event" }).first());
   const confirm = closerPage.getByRole("dialog");
   await expect(confirm).toContainText(
-    "Members get their hours and credit once someone else approves it",
+    "Members get their hours and credit once the organiser, or someone else who can close events, approves it.",
   );
   await click(confirm.getByRole("button", { name: "Close event" }));
   await expect(
@@ -404,7 +404,7 @@ googleTest(
       const note = page.locator("noscript p").filter({ visible: true });
       await expect(note, "one note").toHaveCount(1);
       await expect(note).toHaveText(
-        "Closing an event needs JavaScript. Turn it on in your browser to decide who attended.",
+        "This page needs JavaScript. Turn it on in your browser.",
       );
       await expect(busy(page), "no skeleton is left on screen").toHaveCount(0);
       // A loading screen left beside the page would repeat its title.

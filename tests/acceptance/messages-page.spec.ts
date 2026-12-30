@@ -173,15 +173,15 @@ test("Confirm each row of the Messages box in Privacy settings is saved when it'
   const settings = page.getByRole("region", { name: "Messages", exact: true });
   const changes = [
     {
-      name: /Show when I.ve seen a message or I.m typing/,
+      name: "Read receipts and typing",
       before: true,
       after: /Nobody sees when you.ve read a message or are typing/,
-      was: "Groups of more than 20 people never show who has seen a message. If you turn this off, you don't see it for other people either.",
+      was: "Not shown in groups of more than 20 people. If you turn this off, you don't see other people's either.",
       becomes:
         "Nobody sees when you've read a message or are typing, and you don't see it for them.",
     },
     {
-      name: /Show when I.m online/,
+      name: "Online status",
       before: true,
       after: /Nobody sees when you have HQ open/,
       was: "People you can message see a green dot while you have HQ open. If you turn this off, you don't see it for other people either.",
@@ -189,7 +189,7 @@ test("Confirm each row of the Messages box in Privacy settings is saved when it'
         "Nobody sees when you have HQ open, and you don't see it for them.",
     },
     {
-      name: /Join an event.s chat when I sign up/,
+      name: "Join event chats automatically",
       before: false,
       after: /You.re added when you sign up\. You can leave any time\./,
       was: "You choose Join chat on each event.",
@@ -332,7 +332,7 @@ test("Confirm a phone shows one thing at a time and a wider screen shows the lis
     await click(button(page, /^Back/));
     await expect(list(page)).toBeVisible();
   } else {
-    await expect(page.getByText("Pick a chat")).toBeVisible();
+    await expect(page.getByText("Choose a chat")).toBeVisible();
     await expect(page.getByText("Or start a new one.")).toBeVisible();
     for (const [width, listWidth] of [
       [1280, 320],
@@ -1067,7 +1067,7 @@ test("Confirm chats slide in and sent messages rise, and with reduced motion not
   }
 });
 
-test("Confirm the page without JavaScript says Messages need it", async ({
+test("Confirm the page without JavaScript says the page needs it", async ({
   browser,
   viewport,
 }) => {
@@ -1084,7 +1084,7 @@ test("Confirm the page without JavaScript says Messages need it", async ({
     const note = page.locator("noscript p").filter({ visible: true });
     await expect(note, "one note").toHaveCount(1);
     await expect(note).toHaveText(
-      "Messages need JavaScript. Turn it on in your browser to read and send them.",
+      "This page needs JavaScript. Turn it on in your browser.",
     );
     // Nothing in the list can load, so it isn't drawn.
     await expect(list(page)).toBeHidden();

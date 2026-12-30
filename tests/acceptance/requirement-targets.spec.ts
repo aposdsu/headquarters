@@ -95,11 +95,11 @@ test("Confirm someone with 'set requirements' sets a required amount for each ac
   const name = `Service ${w.t}`;
   await page.goto("/requirements/new");
   await page.getByLabel("Name", { exact: true }).fill(name);
-  await choose(page, "How it's counted", "Hours and minutes");
+  await choose(page, "Counting method", "Hours and minutes");
 
   await expect(
     page.getByText(
-      "Required amounts come only from account types and adjustments for one member. Groups and positions don't add requirements.",
+      "Set by account type, or adjusted for one member. Groups and positions don't change it.",
     ),
   ).toBeVisible();
   await expect(page.getByText(`Builds on ${w.base}`)).toBeVisible();
@@ -146,7 +146,7 @@ test("Confirm hours that can't be read are refused, with the type named, and not
   const w = await chapter();
   await page.goto("/requirements/new");
   await page.getByLabel("Name", { exact: true }).fill(`Service ${w.t}`);
-  await choose(page, "How it's counted", "Hours and minutes");
+  await choose(page, "Counting method", "Hours and minutes");
   await page.getByLabel(w.base, { exact: true }).fill("1:75");
   await click(page.getByRole("button", { name: "Create requirement" }));
   await expect(
@@ -166,7 +166,7 @@ test("Confirm a wrong amount for an account type shows its reason on one line wi
   await page.goto("/requirements/new");
   await page.getByLabel("Name", { exact: true }).fill(`Meetings ${w.t}`);
   // A count's reason is short enough for one line on a phone too.
-  await choose(page, "How it's counted", "A count");
+  await choose(page, "Counting method", "A count");
   const field = page.getByLabel(w.base, { exact: true });
   await field.fill("x");
   await click(page.getByRole("button", { name: "Create requirement" }));
@@ -280,9 +280,7 @@ test("Confirm one member can be adjusted with a reason, the Required amounts tab
 
   await requiredAmountsTab(page);
   await expect(
-    MAIN(page).getByText(
-      "Nobody is adjusted. Each member owes their account type's amount.",
-    ),
+    MAIN(page).getByText("No adjustments.", { exact: true }),
   ).toBeVisible();
   const dialog = page.getByRole("dialog", { name: "Adjust a member" });
   const openAdjust = async () => {
@@ -918,7 +916,7 @@ test("Confirm changing how a requirement is counted says which adjustments are r
   }
 
   await page.goto(`/requirements/${id}/edit`);
-  await choose(page, "How it's counted", "A count");
+  await choose(page, "Counting method", "A count");
   await page.getByLabel(w.base, { exact: true }).fill("6");
   await click(page.getByRole("button", { name: "Save changes" }));
   const dialog = page.getByRole("dialog", {

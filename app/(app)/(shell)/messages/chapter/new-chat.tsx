@@ -128,7 +128,7 @@ export function NewChapterChat({
           </Field>
           <section aria-labelledby="chapter-chat-who">
             <h3 id="chapter-chat-who" className="mb-1 font-semibold">
-              {"Who's in it"}
+              Members
             </h3>
             <ChooseWho
               choices={choices}

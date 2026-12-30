@@ -113,7 +113,7 @@ export function FindATime({
   const members = `${covers} ${covers === 1 ? "member" : "members"}`;
   const line = (
     <p className={cn("text-fg-muted", TYPE.small)}>
-      Who can sign up: <b className="font-semibold text-fg-default">{who}</b> ·{" "}
+      Sign-up access: <b className="font-semibold text-fg-default">{who}</b> ·{" "}
       {members}
     </p>
   );
@@ -154,8 +154,8 @@ export function FindATime({
         </p>
         <p className="text-fg-muted">
           {loaded.members === 1
-            ? "That member hasn’t connected Google Calendar. The map shows as soon as they do."
-            : `None of these ${loaded.members} members have connected Google Calendar. The map shows as soon as one does.`}
+            ? "This member hasn’t connected Google Calendar."
+            : `None of these ${loaded.members} members have connected Google Calendar.`}
         </p>
       </div>,
     );
@@ -187,9 +187,8 @@ export function FindATime({
       {body}
       {audience && loaded && loaded.data.connected > 0 && (
         <p className={cn("text-fg-muted", TYPE.small)}>
-          Click or drag across the map to pick the time. Drag the outlined time
-          to move it, or its top or bottom edge to change how long it is. The
-          date and time above change with it.
+          Click or drag to choose a time. Drag the outline to move it, or its
+          edges to resize it.
         </p>
       )}
     </div>

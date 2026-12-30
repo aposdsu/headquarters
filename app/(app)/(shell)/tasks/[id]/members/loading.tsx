@@ -6,7 +6,7 @@ import { SkeletonRows } from "@/components/ui/skeleton";
 // person can't open it.
 export default function WhosDoneLoading() {
   return (
-    <Page title="Who's done" width="list">
+    <Page title="Completion" width="list">
       <div
         aria-busy
         className="overflow-hidden rounded-md border border-border-default bg-canvas"

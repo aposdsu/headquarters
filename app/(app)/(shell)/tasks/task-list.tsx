@@ -47,8 +47,8 @@ export type TaskRowView = {
 type TabValue = "todo" | "done" | "closed";
 
 const EMPTY: Record<TabValue, string> = {
-  todo: "No tasks right now.",
-  done: "Nothing done yet this term.",
+  todo: "No tasks.",
+  done: "No completed tasks this term.",
   closed: "No closed tasks.",
 };
 

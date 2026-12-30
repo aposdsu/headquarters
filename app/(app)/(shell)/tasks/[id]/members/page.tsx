@@ -41,7 +41,7 @@ export default async function WhosDonePage({
   const manages = Boolean(access && can(access, "create-tasks"));
   const approves = Boolean(access && can(access, "approve-form-answers"));
   const refused = (
-    <Page title="Who's done" width="list">
+    <Page title="Completion" width="list">
       <NoPermission />
     </Page>
   );

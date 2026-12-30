@@ -171,7 +171,7 @@ export function EventRow({
                 TYPE.small,
               )}
             >
-              Accept it by{" "}
+              Accept by{" "}
               {formatChapterTime(
                 event.heldUntil,
                 timeZone,

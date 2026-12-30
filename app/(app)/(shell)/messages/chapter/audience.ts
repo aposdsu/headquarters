@@ -74,7 +74,7 @@ export function countSays(
   chosen: readonly string[],
   { memberIds, leaving, later }: Who,
 ): string {
-  if (chosen.length === 0) return "Nobody yet";
+  if (chosen.length === 0) return "No members";
   const all = people(memberIds.size);
   const says =
     later === 0

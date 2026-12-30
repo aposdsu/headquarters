@@ -169,7 +169,7 @@ export function standingLine(s: Standing, driverName: string | null): string {
       return "You don't have a seat";
     case "none":
       return s.cars === 0
-        ? "No one's driving yet"
+        ? "No drivers"
         : `${s.cars} ${s.cars === 1 ? "car" : "cars"} · ${seatWords(s.seatsLeft)} left`;
   }
 }

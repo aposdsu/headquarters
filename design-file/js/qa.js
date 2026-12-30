@@ -162,7 +162,7 @@ window.QA = (function () {
     ['busy', 'One requirement: Service', '476 members owe it, 50 a page, least done first; the summary column’s figures in the hundreds.', 'req', null, 'desktop'],
     ['busy', 'Service: Credit tab', '1,912 credits, 50 a page, event credit and hand credit with notes.', 'req', { rs: { req: { tab: 'credit' } } }],
     ['busy', 'Completion (officers)', '476 members, 41 overdue, 12 waiting, with pagination.', 'task-members'],
-    ['busy', 'What I owe', '6 things owed with a $295.00 total, a 6-row History and five due dates.', 'owe', null, 'desktop'],
+    ['busy', 'What I owe', '6 things owed with a $295.00 total, and a 6-row History.', 'owe', null, 'desktop'],
     ['busy', 'Money: Balances', '60 members owe $7,106.00, every one on the page; the summary column in the thousands, and Owed in all is the table’s total.', 'money', null, 'desktop'],
     ['busy', 'Leaderboards', 'About 540 members ranked, 50 a page with Rows per page; 12 board tabs.', 'leaderboards', null, 'desktop'],
     ['busy', 'Leaderboards on a phone', 'Every member on one page, the member’s own row included; the 12 board tabs scroll sideways.', 'leaderboards', null, 'phone'],

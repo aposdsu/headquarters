@@ -309,7 +309,7 @@ export function CheckInScreen({
           </span>
         </header>
         {rows.length === 0 ? (
-          <p className="p-4 text-fg-muted">No one has checked in yet.</p>
+          <p className="p-4 text-fg-muted">No check-ins.</p>
         ) : (
           <ul className="divide-y divide-border-default">
             {rows.map((r) => (

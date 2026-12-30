@@ -636,7 +636,7 @@
     var when = U.box({ title: 'Update timing', body: U.row({ lead: '<span class="set-ic">' + I('panel-left', 16) + '</span>', title: 'Menu, sign-in page and browser tab', meta: 'At once, the next time a page opens.' }) + U.row({ lead: '<span class="set-ic">' + I('mail', 16) + '</span>', title: 'Emails', meta: 'From the next email sent.' }) + U.row({ lead: '<span class="set-ic">' + I('smartphone', 16) + '</span>', title: 'Installed app’s icon', meta: 'When the phone next checks, usually within a day. Some phones only after the app is added again.' }) });
     var also = '<p class="t-small muted" style="margin-top:16px">Admins can change these too, in the chapter’s Settings › General. It’s the same name and logo.</p>';
     var s = saveBtns(ctx, 'Save changes', 'sa:savename', 'sam:settings');
-    var ov = r.overlay === 'leave' ? confirmIt(ctx, { title: 'Discard your changes?', text: 'Your changes to the name and logo will be lost.', go: 'Discard', act: 'sa:leave', cancel: 'Keep editing' }) : '';
+    var ov = r.overlay === 'leave' ? confirmIt(ctx, { title: 'Leave without saving?', text: 'Your changes won’t be saved.', go: 'Discard', act: 'sa:leave', cancel: 'Keep editing' }) : '';
     return wrap(ctx, frame(ctx, 'name', 'Name and logo', '<div class="form ad-form">' + nameF + logoF + colorF + preview + '</div>' + gap + when + also, { bar: s.bar, deskFoot: s.deskFoot, overlay: ov }), 'sam:settings');
   }
   // The current Alerts, Uploads, Two-step sign-in and Messages pages, in this Settings frame.

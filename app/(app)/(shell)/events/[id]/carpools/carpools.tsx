@@ -116,8 +116,7 @@ export function Carpools({
   ) : (
     droppedBy && (
       <Flash variant="attention">
-        {droppedBy} stopped driving, so you don&apos;t have a seat. Take another
-        one below.
+        {droppedBy} stopped driving. Choose another seat.
       </Flash>
     )
   );
@@ -129,13 +128,8 @@ export function Carpools({
         <div className="flex flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
           <Car aria-hidden className="size-6 text-fg-muted" />
           <h2 className="text-base leading-6 font-semibold">
-            {over ? "No one offered to drive" : "No one's driving yet"}
+            {over ? "No one offered to drive" : "No drivers"}
           </h2>
-          {!over && (
-            <p className="text-fg-muted">
-              Offer to drive and others can take a seat.
-            </p>
-          )}
           {canOffer && (
             <OfferButton eventId={eventId} variant="default" className="mt-2" />
           )}
@@ -492,7 +486,7 @@ function StopDriving({
   const [saving, setSaving] = useState(false);
   const told: ReactNode =
     riders === 0
-      ? "No one is riding with you."
+      ? "No riders."
       : riders === 1
         ? "Your 1 rider is told and loses their seat."
         : `Your ${riders} riders are told and lose their seat.`;
