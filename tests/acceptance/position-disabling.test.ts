@@ -433,7 +433,7 @@ describe("disabling against other changes", () => {
     await w.db.delete(admins);
     expect(await disable(w.vpService, [w.ann], { memberId: w.ann })).toEqual(
       refused(
-        "HQ can't do this. Ann Lee is the only person who can change permissions.\nMake someone else an admin first.",
+        "The app can't do this. Ann Lee is the only person who can change permissions.\nMake someone else an admin first.",
       ),
     );
     expect(await isDisabled(w.vpService)).toBe(false);
