@@ -128,7 +128,7 @@ test("Confirm an admin turns on Members can choose Ask me first from Chapter set
     ).toBeChecked();
     await expect(
       MAIN(page).getByText(
-        "Spots are offered, and the hold counts, only between these hours in the chapter's time zone.",
+        "Spots are offered, and the hold counts, only between these hours in the chapter’s time zone.",
       ),
     ).toBeVisible();
     await shot(page, testInfo, "events-settings-on");
