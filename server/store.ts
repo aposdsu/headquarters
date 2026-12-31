@@ -1,5 +1,8 @@
+import { TZDate } from "@date-fns/tz";
+import { format } from "date-fns";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Actor } from "./actions/define.ts";
+import { getChapterSettings } from "./chapter-settings.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
@@ -13,6 +16,8 @@ import {
 import { isOn } from "./features/check.ts";
 import { loadMemberNames } from "./members/name.ts";
 import { type Access, can, loadAccess } from "./permissions/check.ts";
+import { holdersOf } from "./permissions/last-admin.ts";
+import { allIn } from "./in-turn.ts";
 import { signDownload } from "./storage/client.ts";
 
 // What the store's pages read: the items, an item, and orders. Amounts are
@@ -314,11 +319,47 @@ export async function getOrder(
   db: Database,
   actor: Actor | null,
   orderId: string,
-): Promise<(StoreOrder & { venmoAccount: string | null }) | null> {
+): Promise<
+  | (StoreOrder & {
+      venmoAccount: string | null;
+      /** "Mon, Mar 15" in the chapter's time zone, once it's picked up. */
+      pickedUpOn: string | null;
+      /** Who to collect a paid order from: everyone who runs the store. */
+      runners: string[];
+    })
+  | null
+> {
   const access = await storeAccess(db, actor);
   if (!access) return null;
   const [order] = await loadOrders(db, and(eq(storeOrders.id, orderId)));
   if (!order) return null;
   if (order.memberId !== access.memberId && !runsStore(access)) return null;
-  return { ...order, venmoAccount: await getVenmoAccount(db) };
+  const [venmoAccount, pickedUpOn, runners] = await allIn(db, [
+    () => getVenmoAccount(db),
+    () => (order.status === "picked-up" ? pickedUpDay(db, order.id) : null),
+    () => (order.status === "paid" ? storeRunners(db) : []),
+  ]);
+  return { ...order, venmoAccount, pickedUpOn, runners };
+}
+
+async function pickedUpDay(db: Database, orderId: string) {
+  const [[row], { timeZone }] = await allIn(db, [
+    () =>
+      db
+        .select({ at: storeOrders.pickedUpAt })
+        .from(storeOrders)
+        .where(eq(storeOrders.id, orderId)),
+    () => getChapterSettings(db),
+  ]);
+  return row?.at ? format(new TZDate(row.at, timeZone), "EEE, MMM d") : null;
+}
+
+/** The names of everyone with Manage the store, A to Z. */
+async function storeRunners(db: Database): Promise<string[]> {
+  const ids = [...(await holdersOf(db, "manage-the-store"))];
+  const names = await loadMemberNames(db, ids);
+  return ids
+    .map((id) => names.get(id)?.name ?? "")
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b));
 }
