@@ -50,6 +50,11 @@ import {
   makeMember,
   tag,
 } from "./roster-helpers";
+import {
+  enlarge,
+  expectStackedBoxes,
+  expectWholeWords,
+} from "./large-text-helpers";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 needsDatabase();
@@ -1244,3 +1249,56 @@ test("Confirm moving to an earlier term shows that term's requirements, members 
     main(page).getByRole("columnheader", { name: earlier.name }),
   ).toHaveAttribute("aria-sort", "ascending");
 });
+
+test("Confirm with the page's text at 200% a tablet's Overview boxes take the whole width, one under another, with no word split and nothing scrolling sideways", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(overviewOff(), NO_OVERVIEW);
+  test.slow();
+  const officer = await officerWith("view-reports", "edit-member-details");
+  await signIn(context, officer.email);
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto("/reports");
+  const term = main(page).getByRole("region", {
+    name: seedTerms.fall2026.name,
+    exact: true,
+  });
+  const profiles = main(page).getByRole("region", { name: /^Profiles/ });
+  await expect(term).toBeVisible();
+  await expect(profiles).toBeVisible();
+
+  await enlarge(page, "page");
+  await shot(page, testInfo, "large-text-overview-boxes");
+  // The Profiles box is under Who's behind, so each box is measured against
+  // the column of its own.
+  await expectStackedBoxes(
+    page,
+    main(page).getByRole("complementary", { name: "Totals", exact: true }),
+    [[seedTerms.fall2026.name, term]],
+  );
+  await expectStackedBoxes(page, profiles.locator(".."), [
+    ["Profiles", profiles],
+  ]);
+});
+
+test(
+  "Confirm with the page's text at 200% Overview's Profiles box beside the list on a desktop keeps every word whole",
+  { tag: "@desktop" },
+  async ({ context, page }, testInfo) => {
+    test.skip(overviewOff(), NO_OVERVIEW);
+    test.slow();
+    const officer = await officerWith("view-reports", "edit-member-details");
+    await signIn(context, officer.email);
+    for (const width of [1024, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto("/reports");
+      const profiles = main(page).getByRole("region", { name: /^Profiles/ });
+      await expect(profiles).toContainText("Missing fields");
+
+      await enlarge(page, "page");
+      await shot(page, testInfo, `large-text-profiles-box-${width}`);
+      await expectWholeWords(page, [[`Profiles at ${width}px`, profiles]]);
+    }
+  },
+);

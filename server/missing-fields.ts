@@ -99,9 +99,10 @@ async function finishedStatus(
 
 /**
  * Everyone still in the chapter, by name, with the fields they're missing, and
- * the status whose missing fields Reports leaves out.
+ * the status whose missing fields Reports leaves out. With `only`, just that
+ * member is read.
  */
-async function readProfiles(db: Database) {
+async function readProfiles(db: Database, only?: string) {
   const [allFields, term] = await allIn(db, [
     async () => listProfileFields(db),
     async () => termForToday(db),
@@ -139,7 +140,12 @@ async function readProfiles(db: Database) {
           accountTypes,
           eq(accountTypes.id, memberAccountTypes.accountTypeId),
         )
-        .where(isNull(members.removedAt))
+        .where(
+          and(
+            isNull(members.removedAt),
+            only ? eq(members.id, only) : undefined,
+          ),
+        )
         .orderBy(
           asc(shownFirstNameSql),
           asc(members.lastName),
@@ -160,6 +166,7 @@ async function readProfiles(db: Database) {
               asked.map((f) => f.id),
             ),
             sql`btrim(${profileAnswers.value}) <> ''`,
+            only ? eq(profileAnswers.memberId, only) : undefined,
           ),
         ),
   ]);
@@ -265,6 +272,19 @@ export async function profilesToFixRows(
 async function emailVisibility(db: Database, access: Access) {
   const sees = await rosterVisibility(db, await profileViewer(db, access));
   return (memberId: string) => sees("email", memberId);
+}
+
+/**
+ * The names of what the chapter asks of this member that their profile still
+ * lacks, in profile order; none once the chapter has stopped asking them.
+ */
+export async function ownMissingFieldNames(
+  db: Database,
+  memberId: string,
+): Promise<string[]> {
+  const { people } = await readProfiles(db, memberId);
+  const own = people[0];
+  return own && !own.isFinished ? own.fields.map((f) => f.name) : [];
 }
 
 /**

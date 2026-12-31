@@ -14,6 +14,14 @@ export type BoardMember = {
   credit: number;
 };
 
+/** A member on a task's board: when they did it, in the chapter's time zone. */
+export type TaskBoardMember = Omit<BoardMember, "credit"> & {
+  /** "2026-03-04" for sorting and ties, null for a member who hasn't done it. */
+  doneDay: string | null;
+  /** "Mar 4", null for a member who hasn't done it. */
+  doneOn: string | null;
+};
+
 export type Ranked<T> = T & { rank: number };
 
 /**
@@ -29,6 +37,23 @@ export function rankByCredit<T extends { credit: number }>(
     ...r,
     // The first index holding this credit in the descending list.
     rank: sorted.indexOf(r.credit) + 1,
+  }));
+}
+
+/**
+ * One more than the number of members who did it on an earlier day, so the
+ * same day shares a rank, and everyone who hasn't done it shares the rank
+ * after those who have.
+ */
+export function rankByDone<T extends { doneDay?: string | null }>(
+  rows: readonly T[],
+): Ranked<T>[] {
+  const done = rows
+    .flatMap((r) => (r.doneDay ? [r.doneDay] : []))
+    .sort((a, b) => a.localeCompare(b));
+  return rows.map((r) => ({
+    ...r,
+    rank: (r.doneDay ? done.indexOf(r.doneDay) : done.length) + 1,
   }));
 }
 

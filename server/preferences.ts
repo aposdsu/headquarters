@@ -79,6 +79,8 @@ export const preferences = {
   // The boxes of totals beside each of Money's tabs that has them.
   "who-owes-totals": preference(z.enum(["shown", "hidden"]), "shown"),
   "dues-and-fees-totals": preference(z.enum(["shown", "hidden"]), "shown"),
+  // The box of totals beside one requirement's Progress and Credit tabs.
+  "requirement-totals": preference(z.enum(["shown", "hidden"]), "shown"),
   "home-blocks": preference(
     homeBlocks,
     { order: [...HOME_BLOCK_IDS], hidden: [] },

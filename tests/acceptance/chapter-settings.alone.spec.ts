@@ -2,6 +2,10 @@ import type { Locator, Page, TestInfo } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { checkAccessibility, test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
+import { getChapterSettings } from "../../server/chapter-settings.ts";
+import { chapterToday } from "../../server/chapter-time.ts";
+import { behindEmailLine } from "../../lib/behind-email.ts";
+import { addDays } from "../../lib/term-dates.ts";
 import { groups, positionHolders, positions } from "../../server/db/schema.ts";
 import { THIS_TERM, main, makeMember, tag } from "./roster-helpers";
 import {
@@ -593,4 +597,238 @@ test("Confirm choosing another time zone with upcoming events asks first, Cancel
     await page.reload();
     await expect(zone).toHaveValue("America/Denver");
   });
+});
+
+// "You're behind" email days, the second field in General's Requirements group.
+const BEHIND_LABEL = /^"You're behind" email/;
+const BEHIND_HINT =
+  "Members behind on a requirement get one email this many days before the term ends.";
+const behindField = (page: Page) =>
+  page.getByRole("textbox", { name: BEHIND_LABEL });
+
+test("Confirm General's Requirements group has a \"You're behind\" email field under the radio group, a number starting on 14 with a days suffix and its hint", async ({
+  context,
+  page,
+}, testInfo) => {
+  const letGo = await holdChapterSettings(testInfo, "exclusive");
+  try {
+    const putBack = await keepGeneralSettings();
+    try {
+      await setSetting("behindEmailDays", null);
+      await signIn(context, SEEDED.admin);
+      await page.goto(GENERAL);
+      const field = behindField(page);
+      await expect(field).toBeVisible();
+      await expect(field).toHaveValue("14");
+      await expect(page.getByText("days", { exact: true })).toBeVisible();
+      await expect(page.getByText(BEHIND_HINT)).toBeVisible();
+
+      const width = (await field.boundingBox())!.width;
+      expect(Math.round(width)).toBe(136);
+
+      // Same group as the radios, 24px under them.
+      const radios = page.getByRole("radiogroup");
+      const gap =
+        (await field.boundingBox())!.y -
+        ((await radios.boundingBox())!.y +
+          (await radios.boundingBox())!.height);
+      const label = page.getByText(BEHIND_LABEL).first();
+      const labelGap =
+        (await label.boundingBox())!.y -
+        ((await radios.boundingBox())!.y +
+          (await radios.boundingBox())!.height);
+      expect(labelGap).toBeGreaterThanOrEqual(22);
+      expect(labelGap).toBeLessThanOrEqual(26);
+      expect(gap).toBeGreaterThan(labelGap);
+      await shot(page, testInfo, "behind-email-days-field");
+    } finally {
+      await putBack();
+    }
+  } finally {
+    await letGo();
+  }
+});
+
+test("Confirm the behind email's days refuses 0, 61 and a decimal with the form's messages and saves nothing", async ({
+  context,
+  page,
+}, testInfo) => {
+  const letGo = await holdChapterSettings(testInfo, "exclusive");
+  try {
+    const putBack = await keepGeneralSettings();
+    try {
+      await setSetting("behindEmailDays", null);
+      await signIn(context, SEEDED.admin);
+      await page.goto(GENERAL);
+      const field = behindField(page);
+      for (const bad of ["0", "61"]) {
+        await field.fill(bad);
+        await saveGeneral(page);
+        await expect(
+          page.getByText("Enter a number of days from 1 to 60, like 7.", {
+            exact: true,
+          }),
+        ).toBeVisible();
+      }
+      await field.fill("7.5");
+      await saveGeneral(page);
+      await expect(
+        page.getByText("Enter a whole number of days, like 7.", {
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect(page.getByText("Saved.", { exact: true })).toHaveCount(0);
+      expect(await savedSetting("behindEmailDays")).toBeNull();
+      await shot(page, testInfo, "behind-email-days-error");
+    } finally {
+      await putBack();
+    }
+  } finally {
+    await letGo();
+  }
+});
+
+test("Confirm saving General stores the behind email's days and the field shows it again after a reload", async ({
+  context,
+  page,
+}, testInfo) => {
+  const letGo = await holdChapterSettings(testInfo, "exclusive");
+  try {
+    const putBack = await keepGeneralSettings();
+    try {
+      await setSetting("behindEmailDays", null);
+      await signIn(context, SEEDED.admin);
+      await page.goto(GENERAL);
+      await behindField(page).fill("7");
+      await saveGeneral(page);
+      await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+      expect(await savedSetting("behindEmailDays")).toBe("7");
+      await page.reload();
+      await expect(behindField(page)).toHaveValue("7");
+      await shot(page, testInfo, "behind-email-days-saved");
+    } finally {
+      await putBack();
+    }
+  } finally {
+    await letGo();
+  }
+});
+
+test("Confirm the line under the behind email's days says when the current term's email goes out by the sweep's own rule, for a day ahead, tomorrow and one already past, and follows the days as they're typed", async ({
+  context,
+  page,
+}, testInfo) => {
+  const letGo = await holdChapterSettings(testInfo, "exclusive");
+  const { $client } = getDb();
+  const current = async () =>
+    (
+      await $client.query(
+        `select id, name, starts_on::text as "startsOn", ends_on::text as "endsOn"
+           from terms where is_current`,
+      )
+    ).rows[0] as { id: string; name: string; startsOn: string; endsOn: string };
+  const kept = await current();
+  const terms = (
+    await $client.query(
+      `select id, starts_on::text as "startsOn", ends_on::text as "endsOn" from terms`,
+    )
+  ).rows as { id: string; startsOn: string; endsOn: string }[];
+  try {
+    const putBack = await keepGeneralSettings();
+    try {
+      // Terms may not overlap, so the others go far off while this one moves.
+      await $client.query(
+        `update terms set starts_on = starts_on + 3000, ends_on = ends_on + 3000 where id <> $1`,
+        [kept.id],
+      );
+      const today = chapterToday((await getChapterSettings(getDb())).timeZone);
+      await setSetting("behindEmailDays", "7");
+      await signIn(context, SEEDED.admin);
+
+      // Written out by hand, not through behindEmailLine: the term name, the
+      // day count and a weekday-and-date made with Intl.
+      const day = (n: number) =>
+        new Date(
+          Date.parse(`${addDays(today, n)}T00:00:00Z`),
+        ).toLocaleDateString("en-US", {
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+          timeZone: "UTC",
+        });
+      const cases = [
+        {
+          ends: addDays(today, 20),
+          days: 14,
+          text: `${kept.name} ends in 20 days, so this term's email goes out on ${day(6)}.`,
+        },
+        {
+          ends: addDays(today, 30),
+          days: 7,
+          text: `${kept.name} ends in 30 days, so this term's email goes out on ${day(23)}.`,
+        },
+        {
+          ends: addDays(today, 8),
+          days: 7,
+          text: `${kept.name} ends in 8 days, so this term's email goes out tomorrow.`,
+        },
+        {
+          ends: addDays(today, 14),
+          days: 14,
+          text: `${kept.name} ends in 14 days, so this term's email goes out today.`,
+        },
+        {
+          ends: addDays(today, 3),
+          days: 14,
+          text: `${kept.name} ends in 3 days, so this term won't get the email.`,
+        },
+        {
+          ends: addDays(today, 1),
+          days: 14,
+          text: `${kept.name} ends in 1 day, so this term won't get the email.`,
+        },
+      ];
+      for (const { ends, days, text } of cases) {
+        await $client.query("update terms set ends_on = $2 where id = $1", [
+          kept.id,
+          ends,
+        ]);
+        await setSetting("behindEmailDays", String(days));
+        await page.goto(GENERAL);
+        await expect(page.getByText(text, { exact: true })).toBeVisible();
+        // The shared helper agrees with the sentence written out above.
+        expect(
+          behindEmailLine({ name: kept.name, endsOn: ends }, days, today),
+        ).toBe(text);
+        await shot(page, testInfo, `behind-email-line-${days}-${ends}`);
+      }
+
+      // Typing another number of days changes the line before anything is saved.
+      await $client.query("update terms set ends_on = $2 where id = $1", [
+        kept.id,
+        addDays(today, 20),
+      ]);
+      await setSetting("behindEmailDays", "7");
+      await page.goto(GENERAL);
+      await behindField(page).fill("14");
+      await expect(
+        page.getByText(
+          `${kept.name} ends in 20 days, so this term's email goes out on ${day(6)}.`,
+          { exact: true },
+        ),
+      ).toBeVisible();
+    } finally {
+      await putBack();
+    }
+  } finally {
+    for (const t of terms
+      .filter((t) => t.id === kept.id)
+      .concat(terms.filter((t) => t.id !== kept.id))) {
+      await $client.query(
+        "update terms set starts_on = $2, ends_on = $3 where id = $1",
+        [t.id, t.startsOn, t.endsOn],
+      );
+    }
+    await letGo();
+  }
 });

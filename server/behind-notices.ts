@@ -1,6 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { daysBetween } from "../lib/repeat.ts";
 import { requirementsStarted } from "../lib/requirements-start.ts";
+import { behindEmailDay } from "../lib/behind-email.ts";
 import { addDays, dayDate } from "../lib/term-dates.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterDayStart, chapterToday } from "./chapter-time.ts";
@@ -95,7 +96,7 @@ export function createBehindNoticesTask(): DailyTask {
     const day = chapterToday(timeZone);
     if (!requirementsStarted(term, day)) return;
     const weekly = day >= addDays(term.requirementsStartOn, QUIET_DAYS);
-    const emailDay = day === addDays(term.endsOn, -behindEmailDays);
+    const emailDay = day === behindEmailDay(term.endsOn, behindEmailDays);
     if (!weekly && !emailDay) return;
     const settled = day >= addDays(term.endsOn, -SETTLED_DAYS);
 

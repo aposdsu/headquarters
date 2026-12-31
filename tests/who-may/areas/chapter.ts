@@ -130,6 +130,7 @@ export default {
   "announcements.updateAnnouncement": managesBoards({
     audience: { kind: "executive-board" },
   }),
+  "announcements.pinAnnouncement": managesBoards({ pinned: true }),
   "announcements.deleteAnnouncement": managesBoards({}),
   "announcements.postScheduledAnnouncementNow": managesBoards({}, true),
 

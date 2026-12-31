@@ -15,6 +15,7 @@ import { buttonClass } from "@/components/ui/button";
 import { StatusLabel } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
 import { telHref } from "@/lib/phone";
+import { midSentence } from "@/lib/mid-sentence";
 import { cn } from "@/lib/utils";
 import type { ProfileFamily } from "@/server/family-tree";
 import { FORMER_MEMBER } from "@/server/members/name";
@@ -56,6 +57,12 @@ const LEFT =
 const RIGHT =
   "tablet-side:mb-4 tablet-side:ml-[calc(256px+1.5rem)] lg:mb-4 lg:ml-[calc(var(--side-column)+24px)]";
 
+/** "major and hometown", "major, hometown and phone". */
+const namesInSentence = (names: string[]) =>
+  names.length < 2
+    ? names.join("")
+    : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
 export function MemberProfile({
   profile: p,
   viewer,
@@ -68,6 +75,7 @@ export function MemberProfile({
   deleteAccount,
   removed,
   progress,
+  missingFields,
   timeline,
   family,
 }: {
@@ -98,6 +106,8 @@ export function MemberProfile({
   } | null;
   /** Their progress this term, for themselves and officers allowed to see it; left out when they owe nothing. */
   progress?: ProgressRow[];
+  /** On their own profile: what the chapter asks for that's still empty. */
+  missingFields?: string[];
   /** The Timeline box, the last one; left out while its switch is off. */
   timeline?: ReactNode;
   /** Set while the family tree is on for the viewer and they may see some of it. */
@@ -321,6 +331,24 @@ export function MemberProfile({
           >
             Removed from the chapter {removed.on}
             {removed.by && ` by ${removed.by}`}.
+          </Flash>
+        )}
+        {missingFields && missingFields.length > 0 && (
+          <Flash
+            variant="attention"
+            className={RIGHT}
+            action={
+              <Link
+                href={`/members/${p.id}/edit`}
+                className={buttonClass("default", "control")}
+              >
+                Edit profile
+              </Link>
+            }
+          >
+            {missingFields.length === 1
+              ? `Add your ${midSentence(missingFields[0]!)}. Your chapter asks every member for it.`
+              : `Add ${missingFields.length} details your chapter asks for: ${namesInSentence(missingFields.map(midSentence))}.`}
           </Flash>
         )}
         {(message ||

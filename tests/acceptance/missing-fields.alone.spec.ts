@@ -527,3 +527,108 @@ test("Confirm with only members of the left-out status missing anything, Missing
   await expect(page.getByText(/^Every profile has/)).toHaveCount(0);
   await shot(page, testInfo, "nothing-to-fix-but-left-out");
 });
+
+// The member's own profile reminds them of the fields the chapter asks for
+// that they haven't filled in. The
+// fields are renamed to Major and Hometown so the words are the ones on screen;
+// afterEach deletes them.
+async function askedFieldsNamed(...names: string[]) {
+  const fields = [];
+  for (const name of names) {
+    const field = await makeField(name, { askDuringOnboarding: true });
+    await query("update profile_fields set name = $2 where id = $1", [
+      field.id,
+      name,
+    ]);
+    fields.push({ ...field, name });
+  }
+  return fields;
+}
+
+const reminder = (page: Page) =>
+  main(page)
+    .getByRole("alert")
+    .or(main(page).getByRole("status"))
+    .filter({ hasText: /Add (your|\d+ details)/ });
+
+test("Confirm a member missing one field the chapter asks for sees a flash on their own profile saying to add it, with an Edit profile link, and it goes once they fill it in", async ({
+  context,
+  page,
+}, testInfo) => {
+  const [major, hometown] = await askedFieldsNamed("Major", "Hometown");
+  const me = await makeMember({
+    lastName: `Reminded${tag()}`,
+    phone: PHONE,
+    birthday: [3, 18],
+    signIn: true,
+  });
+  await answer(me.id, { [hometown!.id]: "Austin" });
+  await signIn(context, me.email);
+
+  await page.goto(`/members/${me.id}`);
+  const flash = reminder(page);
+  await expect(flash).toHaveText(
+    /Add your major\. Your chapter asks every member for it\./,
+  );
+  await expect(flash.getByRole("link", { name: "Edit profile" })).toBeVisible();
+  await shot(page, testInfo, "own-profile-one-field-missing");
+
+  await answer(me.id, { [major!.id]: "Math" });
+  await page.goto(`/members/${me.id}`);
+  await expect(main(page).getByText(/Add your major/)).toHaveCount(0);
+  await expect(reminder(page)).toHaveCount(0);
+});
+
+test("Confirm a member missing two fields sees one flash counting them and naming both in profile order", async ({
+  context,
+  page,
+}, testInfo) => {
+  await askedFieldsNamed("Major", "Hometown");
+  const me = await makeMember({
+    lastName: `Reminded${tag()}`,
+    phone: PHONE,
+    birthday: [3, 18],
+    signIn: true,
+  });
+  await signIn(context, me.email);
+
+  await page.goto(`/members/${me.id}`);
+  const flash = reminder(page);
+  await expect(flash).toHaveCount(1);
+  await expect(flash).toHaveText(
+    /Add 2 details your chapter asks for: major and hometown\./,
+  );
+  await expect(flash.getByRole("link", { name: "Edit profile" })).toBeVisible();
+  await shot(page, testInfo, "own-profile-two-fields-missing");
+});
+
+test("Confirm another member's profile shows no such flash, even to someone who sees the same fields missing on their own", async ({
+  context,
+  page,
+}) => {
+  await askedFieldsNamed("Major", "Hometown");
+  const first = await makeMember({
+    lastName: `First${tag()}`,
+    phone: PHONE,
+    birthday: [3, 18],
+    signIn: true,
+  });
+  const second = await makeMember({
+    lastName: `Second${tag()}`,
+    phone: PHONE,
+    birthday: [3, 18],
+  });
+  await signIn(context, first.email);
+
+  await page.goto(`/members/${first.id}`);
+  await expect(reminder(page)).toHaveCount(1);
+
+  await page.goto(`/members/${second.id}`);
+  await expect(
+    main(page)
+      .getByRole("heading", { name: new RegExp(second.lastName) })
+      .first(),
+  ).toBeVisible();
+  await expect(main(page).getByText(/Add (your|\d+ details)/)).toHaveCount(0);
+  await expect(main(page).getByText(/Your chapter asks/)).toHaveCount(0);
+});
