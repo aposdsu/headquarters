@@ -98,6 +98,7 @@ import {
   type CreditKind,
   type EventDetail,
 } from "../events.ts";
+import { dropDraftOfEvent } from "./event-drafts.ts";
 import { attachEventFiles, newEventFiles } from "../event-files.ts";
 import { timeEventReminders } from "../event-reminders.ts";
 import { isOn, isOnForAnyone } from "../features/check.ts";
@@ -947,6 +948,8 @@ export const createEvent = withCheckedLinks(
         await scheduleAttendanceNotices(tx, ids);
       }
       await attachEventFiles(tx, actor, id, input.files, null);
+      // Made from a draft, it leaves the drafts.
+      await dropDraftOfEvent(tx, actor.memberId, id);
       if (input.chat) await makeEventChats(tx, actor.memberId, ids, input.chat);
       return {
         id,

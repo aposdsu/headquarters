@@ -2367,6 +2367,33 @@ export const events = pgTable(
 );
 
 /**
+ * A new event its maker saved to finish later. Only the maker sees it, and it
+ * is never a row of `events`, so nothing members see can show it. Its id is the
+ * id the event will have, which the pictures and files added to it belong to
+ * while it is a draft. Publishing makes the event and deletes the draft.
+ */
+export const eventDrafts = pgTable(
+  "event_drafts",
+  {
+    id: uuid("id").primaryKey(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    // What the event form held, as the form reads it back.
+    form: jsonb("form").$type<Record<string, unknown>>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [index("event_drafts_member_idx").on(t.memberId, t.updatedAt)],
+);
+
+/**
  * Which Google calendar holds an event's copy, once the outbox has sent it.
  * Kept apart from the event, so a copy can still be deleted once the event
  * is gone from HQ.
