@@ -1151,3 +1151,43 @@ test("Confirm the board's visible title is You're 5th of 84 style without the re
   );
   await shot(page, testInfo, "leaderboard-box-title-without-requirement-name");
 });
+
+test("Confirm the box's header holds the count beside the Filter: You're 5th of N when the viewer is on the board, N members when a PNM class filter hides them, and N PNM classes when grouped", async ({
+  context,
+  page,
+}, testInfo) => {
+  const c = await classes();
+  const s = await setUp([
+    { first: "Ann", last: "Hdra", minutes: 300, pnmClass: c.fall },
+    { first: "Ben", last: "Hdrb", minutes: 60, pnmClass: c.fall },
+    { first: "Cy", last: "Hdrc", pnmClass: c.fall },
+    { first: "Di", last: "Hdrd", minutes: 120, pnmClass: c.older },
+  ]);
+  await signIn(context, s.viewer.email);
+  await openBoard(page, s.name, s.last("Hdra"));
+
+  // The header is the Filter button's own row: the count sits in it.
+  const header = filterButton(page).locator("xpath=..");
+  await expect(header).toContainText(/You're \d+(st|nd|rd|th) of \d+/);
+  await shot(page, testInfo, "leaderboard-header-count-on-board");
+
+  // The viewer has no class, so a class filter leaves them off the board.
+  await openFilter(page);
+  await pickClass(page, c.fall);
+  await closeFilter(page);
+  await expect(chip(page, c.fall)).toBeVisible();
+  await expect(header).toContainText("3 members");
+  await expect(header).not.toContainText("You're");
+  await shot(page, testInfo, "leaderboard-header-count-filtered");
+
+  await click(chip(page, c.fall));
+  await expect(chip(page, c.fall)).toHaveCount(0);
+  await expect(header).toContainText(/You're \d+(st|nd|rd|th) of \d+/);
+
+  await openFilter(page);
+  await click(page.getByRole("checkbox", { name: "Group by PNM class" }));
+  await closeFilter(page);
+  await expect(header).toContainText(/\d+ PNM classes/);
+  await expect(header).not.toContainText("You're");
+  await shot(page, testInfo, "leaderboard-header-count-grouped");
+});
