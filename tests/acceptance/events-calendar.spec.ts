@@ -5190,3 +5190,421 @@ test.describe("Calendars only some members can see, in the Filter panel", () => 
     },
   );
 });
+
+// The filter column and the two resizable columns on a computer. The window is
+// made wide for the tests that need both columns, because at the default
+// desktop size the right column gives way (below).
+
+/** The column of filters on the left of the calendar. */
+const filtersColumn = (page: Page) =>
+  page.getByRole("complementary", { name: "Filters" });
+
+/** The right column holding the member's sign-ups and free time. */
+const rightColumn = (page: Page) =>
+  page.getByRole("complementary").filter({
+    has: page.getByRole("heading", { name: /^Your sign-ups/ }),
+  });
+
+const filtersEdge = (page: Page) =>
+  page.getByRole("separator", { name: "Resize filters" });
+const rightEdge = (page: Page) =>
+  page.getByRole("separator", { name: "Resize sign-ups and free time" });
+
+const widthOf = async (edge: Locator) =>
+  Number(await edge.getAttribute("aria-valuenow"));
+
+async function wide(page: Page, width = 1700) {
+  await page.setViewportSize({ width, height: 900 });
+}
+
+/** A member's page at a wide window, on Month, with both columns showing. */
+async function bothColumns(browser: Browser, name: string, width = 1700) {
+  const made = await asNewMember(browser, name);
+  await wide(made.page, width);
+  await open(made.page, "month");
+  await expect(filtersColumn(made.page)).toBeVisible();
+  if (reading()) await expect(rightColumn(made.page)).toBeVisible();
+  return made;
+}
+
+test("Confirm on a computer a Filters column left of the calendar holds Show, the app's calendars, Clear all and each calendar's color and share buttons, and there is no Filter button", async ({
+  browser,
+}, testInfo) => {
+  test.skip(onPhone(), "Computers only");
+  const calendar = await makeCalendar();
+  const { context, page } = await signedInPage(browser, SEEDED.exec);
+  try {
+    await wide(page);
+    await open(page, "month");
+    const aside = filtersColumn(page);
+    await expect(aside).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /^Filter\b/ }),
+      "no Filter button on a computer",
+    ).toHaveCount(0);
+    await expect(aside.getByRole("menuitemradio")).toContainText([
+      "All events",
+      "Your sign-ups",
+      "Fits your free time",
+    ]);
+    await expect(
+      aside.getByRole("checkbox", { name: calendar.name }),
+    ).toBeChecked();
+    await expect(
+      aside.getByRole("button", { name: `Color for ${calendar.name}` }),
+    ).toBeVisible();
+    await expect(
+      aside.getByRole("button", { name: `Share ${calendar.name} calendar` }),
+    ).toBeVisible();
+    await expect(
+      aside.getByRole("button", { name: "Clear all" }),
+    ).toBeVisible();
+    const left = (await aside.boundingBox())!;
+    const calendarBox = (await main(page).boundingBox())!;
+    expect(
+      left.x + left.width,
+      "the column is left of the calendar",
+    ).toBeLessThanOrEqual(calendarBox.x);
+    await shot(page, testInfo, "filters-column");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm ticking and unticking in the Filters column changes the calendar at once and leaves the column open", async ({
+  browser,
+}, testInfo) => {
+  test.skip(onPhone(), "Computers only");
+  const calendar = await makeCalendar();
+  const event = await makeCalendarEvent({ calendar });
+  const { context, page } = await asNewMember(browser, "Tick");
+  try {
+    await wide(page);
+    await open(page, "month");
+    const aside = filtersColumn(page);
+    await expect(main(page).getByText(event.title).first()).toBeVisible();
+    await untick(aside.getByRole("checkbox", { name: calendar.name }));
+    await expect(main(page).getByText(event.title)).toHaveCount(0);
+    await expect(
+      main(page).getByText(/^Showing \d+ of \d+ calendars\.$/),
+    ).toBeVisible();
+    await expect(aside, "the column stays open").toBeVisible();
+    await clickReady(aside.getByRole("checkbox", { name: calendar.name }));
+    await expect(main(page).getByText(event.title).first()).toBeVisible();
+    await expect(aside).toBeVisible();
+    await clickReady(
+      aside.getByRole("menuitemradio", { name: /^Your sign-ups/ }),
+    );
+    await expect(showChip(page, "Your sign-ups")).toBeVisible();
+    await expect(aside).toBeVisible();
+    await shot(page, testInfo, "filters-ticked");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm Hide filters gives the calendar the column's space, Show filters brings it back with a count of what is on, and the choice is remembered apart from the right column's", async ({
+  browser,
+}, testInfo) => {
+  test.skip(onPhone(), "Computers only");
+  test.skip(!reading(), NO_READING);
+  const calendar = await makeCalendar();
+  const { context, page } = await bothColumns(browser, "Hides");
+  try {
+    const aside = filtersColumn(page);
+    const before = (await main(page).boundingBox())!.width;
+    await clickUntil(page.getByRole("button", { name: "Hide filters" }), () =>
+      expect(aside).toHaveCount(0),
+    );
+    await expect
+      .poll(async () => (await main(page).boundingBox())!.width)
+      .toBeGreaterThan(before + 200);
+    await expect(
+      page.getByRole("button", { name: "Show filters" }),
+      "nothing is filtered, so no count",
+    ).toBeVisible();
+    await expect(
+      rightColumn(page),
+      "the right column is untouched",
+    ).toBeVisible();
+    await page.reload();
+    await expect(
+      page.getByRole("button", { name: "Show filters" }),
+    ).toBeVisible();
+    await expect(aside).toHaveCount(0);
+    await expect(rightColumn(page)).toBeVisible();
+    await clickUntil(page.getByRole("button", { name: "Show filters" }), () =>
+      expect(aside).toBeVisible(),
+    );
+
+    // Something filtered, then hidden: the button still says so.
+    await untick(aside.getByRole("checkbox", { name: calendar.name }));
+    await clickReady(
+      aside.getByRole("menuitemradio", { name: /^Your sign-ups/ }),
+    );
+    await clickUntil(page.getByRole("button", { name: "Hide filters" }), () =>
+      expect(aside).toHaveCount(0),
+    );
+    const sign = page.getByRole("button", { name: "Show filters, 2 on" });
+    await expect(sign).toBeVisible();
+    await expect(sign).toContainText("2");
+    await expect(showChip(page, "Your sign-ups")).toBeVisible();
+    await expect(
+      page.getByText(/^Showing \d+ of \d+ calendars\.$/),
+    ).toBeVisible();
+    await shot(page, testInfo, "filters-hidden-with-count");
+
+    // The right column's choice is its own.
+    await clickUntil(
+      page.getByRole("button", { name: "Show filters, 2 on" }),
+      () => expect(aside).toBeVisible(),
+    );
+    await clickUntil(
+      page.getByRole("button", { name: `Hide ${column()}` }),
+      () => expect(rightColumn(page)).toHaveCount(0),
+    );
+    await page.reload();
+    await expect(rightColumn(page)).toHaveCount(0);
+    await expect(
+      aside,
+      "hiding the right column leaves the filters",
+    ).toBeVisible();
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm both columns' edges are separators with their width, move 16px (48 with Shift) by arrow keys, go to the limits with Home and End, and return to 296px on double-click", async ({
+  browser,
+}, testInfo) => {
+  test.skip(onPhone(), "Computers only");
+  test.skip(!reading(), NO_READING);
+  const { context, page } = await bothColumns(browser, "Keys");
+  try {
+    for (const edge of [filtersEdge(page), rightEdge(page)]) {
+      await expect(edge).toHaveAttribute("aria-orientation", "vertical");
+      await expect(edge).toHaveAttribute("tabindex", "0");
+      await expect(edge).toHaveAttribute("aria-valuemin", "240");
+      await expect(edge).toHaveAttribute("aria-valuemax", "360");
+      await expect(edge).toHaveAttribute("aria-valuenow", "296");
+
+      await edge.focus();
+      await page.keyboard.press("ArrowRight");
+      const moved = await widthOf(edge);
+      expect(Math.abs(moved - 296), "one arrow is 16px").toBe(16);
+      await page.keyboard.press("ArrowLeft");
+      expect(await widthOf(edge), "the other arrow undoes it").toBe(296);
+      await page.keyboard.press("Shift+ArrowRight");
+      expect(Math.abs((await widthOf(edge)) - 296), "Shift is 48px").toBe(48);
+      await page.keyboard.press("Shift+ArrowLeft");
+      expect(await widthOf(edge)).toBe(296);
+
+      await page.keyboard.press("Home");
+      expect(await widthOf(edge)).toBe(240);
+      await page.keyboard.press("End");
+      expect(await widthOf(edge)).toBe(360);
+      await page.keyboard.press("Home");
+      await edge.dblclick();
+      expect(await widthOf(edge), "double-click puts 296px back").toBe(296);
+      await page.keyboard.press("End");
+      await page.keyboard.press("Home");
+      await page.keyboard.press("Enter");
+      expect(await widthOf(edge), "Enter puts 296px back").toBe(296);
+    }
+    await shot(page, testInfo, "column-edges");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm dragging a column's edge changes its width on screen, and each column's width is remembered on its own", async ({
+  browser,
+}, testInfo) => {
+  test.skip(onPhone(), "Computers only");
+  test.skip(!reading(), NO_READING);
+  const { context, page } = await bothColumns(browser, "Drags");
+  try {
+    const drag = async (edge: Locator, by: number) => {
+      const at = (await edge.boundingBox())!;
+      const x = at.x + at.width / 2;
+      const y = at.y + at.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + by / 2, y, { steps: 4 });
+      await page.mouse.move(x + by, y, { steps: 4 });
+      await page.mouse.up();
+    };
+    await drag(filtersEdge(page), 40);
+    await expect.poll(() => widthOf(filtersEdge(page))).toBe(336);
+    expect((await filtersColumn(page).boundingBox())!.width).toBeCloseTo(
+      336,
+      0,
+    );
+    await drag(rightEdge(page), -24);
+    await expect.poll(() => widthOf(rightEdge(page))).toBe(320);
+    expect((await rightColumn(page).boundingBox())!.width).toBeCloseTo(320, 0);
+    await drag(filtersEdge(page), 400);
+    await expect
+      .poll(() => widthOf(filtersEdge(page)), "stops at the maximum")
+      .toBe(360);
+    await drag(filtersEdge(page), -400);
+    await expect
+      .poll(() => widthOf(filtersEdge(page)), "stops at the minimum")
+      .toBe(240);
+    await filtersEdge(page).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => widthOf(filtersEdge(page))).toBe(256);
+
+    await page.reload();
+    await expect(filtersColumn(page)).toBeVisible();
+    expect(
+      await widthOf(filtersEdge(page)),
+      "the filters' width is remembered",
+    ).toBe(256);
+    expect(
+      await widthOf(rightEdge(page)),
+      "the right column's is its own",
+    ).toBe(320);
+    expect((await filtersColumn(page).boundingBox())!.width).toBeCloseTo(
+      256,
+      0,
+    );
+    await shot(page, testInfo, "dragged-widths");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm with both columns at their widest the calendar keeps 560px and the columns cut nothing off, and at the narrowest the column's contents still fit", async ({
+  browser,
+}, testInfo) => {
+  test.skip(onPhone(), "Computers only");
+  test.skip(!reading(), NO_READING);
+  await makeCalendar();
+  const { context, page } = await bothColumns(browser, "Limits", 1500);
+  try {
+    await filtersEdge(page).focus();
+    await page.keyboard.press("End");
+    await rightEdge(page).focus();
+    await page.keyboard.press("End");
+    await expect
+      .poll(async () => (await main(page).boundingBox())!.width, {
+        message: "the calendar is never narrower than 560px",
+      })
+      .toBeGreaterThanOrEqual(559);
+    const held = await widthOf(filtersEdge(page));
+    expect(held).toBeGreaterThanOrEqual(240);
+    expect(held).toBeLessThanOrEqual(360);
+
+    await filtersEdge(page).focus();
+    await page.keyboard.press("Home");
+    await rightEdge(page).focus();
+    await page.keyboard.press("Home");
+    for (const aside of [filtersColumn(page), rightColumn(page)]) {
+      expect(
+        await aside.evaluate((el) => el.scrollWidth - el.clientWidth),
+        "nothing is cut off sideways",
+      ).toBeLessThanOrEqual(1);
+    }
+    await shot(page, testInfo, "column-limits");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm in a smaller window the right column goes first, then the Filters column gives way to the Filter button, without changing what the member chose", async ({
+  browser,
+}, testInfo) => {
+  test.skip(onPhone(), "Computers only");
+  test.skip(!reading(), NO_READING);
+  const { context, page } = await bothColumns(browser, "Smaller");
+  try {
+    await wide(page, 1300);
+    await expect(filtersColumn(page)).toBeVisible();
+    await expect(rightColumn(page)).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: `Show ${column()}` }),
+      "the right column can still be opened",
+    ).toBeVisible();
+    expect((await main(page).boundingBox())!.width).toBeGreaterThanOrEqual(559);
+
+    await wide(page, 1050);
+    await expect(filtersColumn(page)).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Hide filters" }),
+    ).toHaveCount(0);
+    const panel = await openFilter(page);
+    await expect(panel.getByRole("menuitemradio")).toContainText([
+      "All events",
+      "Your sign-ups",
+      "Fits your free time",
+    ]);
+    await closeFilter(page);
+    await shot(page, testInfo, "filters-fallback");
+
+    await wide(page, 1700);
+    await expect(filtersColumn(page)).toBeVisible();
+    await expect(rightColumn(page)).toBeVisible();
+    expect(await widthOf(filtersEdge(page))).toBe(296);
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm a tablet and a phone keep the Filter button and its panel, with no Filters column", async ({
+  browser,
+}, testInfo) => {
+  const { context, page } = await asNewMember(browser, "Small");
+  try {
+    if (!onPhone()) await page.setViewportSize({ width: 768, height: 1024 });
+    await open(page, "month");
+    await expect(filterButton(page)).toBeVisible();
+    await expect(filtersColumn(page)).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: /^(Hide|Show) filters/ }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("separator", { name: "Resize filters" }),
+    ).toHaveCount(0);
+    const panel = await openFilter(page);
+    await expect(
+      panel.getByRole("menuitemradio", { name: "All events" }),
+    ).toBeVisible();
+    await shot(page, testInfo, "small-screen-filter-button");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm in Day, Week and Month on a computer the calendar and the Filters column reach the bottom of the window", async ({
+  browser,
+}, testInfo) => {
+  test.skip(onPhone(), "Computers only");
+  const { context, page } = await asNewMember(browser, "Bottom");
+  try {
+    for (const view of ["day", "week", "month"]) {
+      await open(page, view);
+      await expect(filtersColumn(page)).toBeVisible();
+      const height = page.viewportSize()!.height;
+      for (const part of [main(page), filtersColumn(page)]) {
+        await expect(async () => {
+          const box = (await part.boundingBox())!;
+          const gap = height - (box.y + box.height);
+          expect(gap, `${view} reaches the bottom`).toBeGreaterThanOrEqual(0);
+          expect(gap, `${view} reaches the bottom`).toBeLessThan(40);
+        }).toPass();
+      }
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () =>
+              document.scrollingElement!.scrollHeight <= window.innerHeight + 1,
+          ),
+        )
+        .toBe(true);
+    }
+    await shot(page, testInfo, "reaches-bottom");
+  } finally {
+    await closeContext(context);
+  }
+});
