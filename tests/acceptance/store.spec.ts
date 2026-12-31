@@ -70,6 +70,21 @@ async function show(
   await click(choiceOption(page, CHOICES[value]));
 }
 
+/** The numbers standing on the "Show" select's line, to its right. */
+async function countsBeside(box: import("@playwright/test").Locator) {
+  const select = box.getByRole("combobox", { name: "Show", exact: true });
+  const at = (await select.boundingBox())!;
+  const found: string[] = [];
+  for (const number of await box.getByText(/^\s*[\d,]+\s*$/).all()) {
+    const n = await number.boundingBox();
+    if (!n) continue;
+    const middle = n.y + n.height / 2;
+    if (middle > at.y && middle < at.y + at.height && n.x >= at.x + at.width)
+      found.push((await number.innerText()).trim());
+  }
+  return found;
+}
+
 async function seedItem(treasurerId: string, name: string) {
   const r = await createStoreItem(
     getDb(),
@@ -484,19 +499,7 @@ test("Confirm the orders box has no title and Show names its choice without a co
 
   const select = box.getByRole("combobox", { name: "Show", exact: true });
   await expect(select).toHaveText(/^\s*Not paid\s*$/);
-  /** Whether a number stands on the select's line, to its right. */
-  const countBeside = async () => {
-    const at = (await select.boundingBox())!;
-    const numbers = await box.getByText(/^\s*[\d,]+\s*$/).all();
-    for (const number of numbers) {
-      const n = await number.boundingBox();
-      if (!n) continue;
-      const middle = n.y + n.height / 2;
-      if (middle > at.y && middle < at.y + at.height && n.x >= at.x + at.width)
-        return true;
-    }
-    return false;
-  };
+  const countBeside = async () => (await countsBeside(box)).length > 0;
   await expect.poll(countBeside).toBe(false);
 
   await click(select);
@@ -512,4 +515,42 @@ test("Confirm the orders box has no title and Show names its choice without a co
   await show(page, "not-paid");
   await expect(select).toHaveText(/^\s*Not paid\s*$/);
   await expect.poll(countBeside).toBe(false);
+});
+
+test("Confirm opening a single order from its link counts only the order it lists", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const treasurer = await makeStoreManager(`Treasurer${t}`);
+  const itemId = await seedItem(treasurer.id, `Beanie ${t}`);
+  // Two orders, so a count of every order can't read the same as the one row.
+  const order = async (lastName: string) => {
+    const member = await makeMember({ lastName, signIn: true });
+    const r = await placeOrder(
+      getDb(),
+      { memberId: member.id },
+      { itemId, size: "M", quantity: 1 },
+    );
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    return r.data.id as string;
+  };
+  const linked = await order(`Linked${t}`);
+  await order(`Other${t}`);
+
+  await signIn(context, treasurer.email);
+  await page.goto(`/store?tab=orders&order=${linked}`);
+  const box = page
+    .getByRole("main")
+    .getByRole("region", { name: "Orders", exact: true });
+  const rows = box.getByRole("row").filter({ hasText: t });
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText(`Linked${t}`);
+  // Every row but the headings' is the linked order.
+  await expect(box.getByRole("row")).toHaveCount(2);
+  await expect(
+    box.getByRole("combobox", { name: "Show", exact: true }),
+  ).toHaveText(/^\s*All\s*$/);
+  await expect.poll(() => countsBeside(box)).toEqual(["1"]);
+  await shot(page, testInfo, "store-single-order-count");
 });
