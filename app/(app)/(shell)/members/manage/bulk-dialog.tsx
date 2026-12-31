@@ -127,6 +127,7 @@ export function BulkDialog({
           )}
           {picked && changing.length > 0 && (
             <PeopleBox
+              key={`${field}/${value}`}
               id="bulk-affected"
               heading="Affected members"
               counter={changing.length}
@@ -138,6 +139,7 @@ export function BulkDialog({
           )}
           {picked && staying.length > 0 && (
             <PeopleBox
+              key={`${field}/${value}`}
               id="bulk-staying"
               heading={
                 staying.length === 1
