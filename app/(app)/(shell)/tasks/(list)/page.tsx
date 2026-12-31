@@ -14,6 +14,7 @@ import {
 import { ProgressSortMenu } from "../../requirements/progress-sort";
 import { TryAgain } from "../../requirements/try-again";
 import { ownTaskRows } from "../own-rows";
+import { taskPage } from "../[id]/task-body";
 import { TaskTabs } from "../task-list";
 import { NeedsJavaScript } from "../needs-javascript";
 
@@ -22,13 +23,38 @@ import { NeedsJavaScript } from "../needs-javascript";
 // there while its feature is on; with neither, the page isn't found.
 export const instant = false;
 
-export default async function RequirementsPage() {
+export default async function RequirementsPage({
+  searchParams,
+}: PageProps<"/tasks">) {
   await connection();
-  const [progress, tasks] = await Promise.all([
+  const { task } = await searchParams;
+  const open = typeof task === "string" ? task : null;
+  const [progress, tasks, opened] = await Promise.all([
     ownProgress(),
     // Only Tasks failed: Progress still shows.
     ownTaskRows().catch(() => "failed" as const),
+    // The task open in the details panel; one that's gone opens nothing.
+    open
+      ? taskPage(open, { narrow: true }).catch(() => "failed" as const)
+      : null,
   ]);
+  const panel =
+    !open || !opened || !tasks || tasks === "failed"
+      ? null
+      : opened === "failed"
+        ? {
+            id: open,
+            title:
+              Object.values(tasks)
+                .flat()
+                .find((t) => t.id === open)?.title ?? "Task",
+            body: (
+              <Flash variant="danger" action={<TryAgain />}>
+                Couldn&rsquo;t load this task.
+              </Flash>
+            ),
+          }
+        : { id: open, ...opened };
   if (!progress && !tasks) notFound();
   return (
     <Page title="Requirements" width="list">
@@ -73,7 +99,7 @@ export default async function RequirementsPage() {
                 </Flash>
               </div>
             ) : (
-              <TaskTabs tasks={tasks} />
+              <TaskTabs tasks={tasks} panel={panel} />
             )}
           </section>
         )}
