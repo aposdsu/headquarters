@@ -21,7 +21,8 @@ import { click, isPhone, needsDatabase, openMenu, shot } from "./shell-helpers";
 // as radios or buttons), a "Quantity" field and an "Order" button. Placing an
 // order opens the order page with the heading "Order <number> placed" and the
 // labelled facts "Pay", "To" and "Note". The Treasurer's Orders tab has a "Show"
-// select ("Not paid", "Paid", "Picked up", "All", each with a count) and table
+// select ("Not paid", "Paid", "Picked up", "All", each with a count in its list
+// but not once chosen) in a box named "Orders", and table
 // rows holding the member's name, the item and size, the status and a "Mark
 // paid" or "Mark picked up" button. The item form has "Name", "Description",
 // "Size" and "Price" fields per size, "Add size", "One size only" and
@@ -50,12 +51,23 @@ async function makeStoreManager(lastName: string) {
   return manager;
 }
 
-/** Picks a "Show" option by its stable value, since the label's count changes when an order is marked. */
+const CHOICES = {
+  "not-paid": "Not paid",
+  paid: "Paid",
+  "picked-up": "Picked up",
+  all: "All",
+};
+
+/** A "Show" option, whatever count it carries: it changes when an order is marked. */
+const choiceOption = (page: import("@playwright/test").Page, name: string) =>
+  page.getByRole("option", { name: new RegExp(`^${name} \\([\\d,]+\\)$`) });
+
 async function show(
   page: import("@playwright/test").Page,
-  value: "not-paid" | "paid" | "picked-up" | "all",
+  value: keyof typeof CHOICES,
 ) {
-  await page.getByLabel("Show").selectOption(value);
+  await click(page.getByRole("combobox", { name: "Show", exact: true }));
+  await click(choiceOption(page, CHOICES[value]));
 }
 
 async function seedItem(treasurerId: string, name: string) {
@@ -432,4 +444,72 @@ test("Confirm an item with an order says it can't be deleted on its edit page, a
   await page.goto(`/store/${untouched}/edit`);
   await expect(remove).toBeVisible();
   await expect(note).toHaveCount(0);
+});
+
+test("Confirm the orders box has no title and Show names its choice without a count, giving a count beside it only for a choice the Orders tab doesn't count", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const treasurer = await makeStoreManager(`Treasurer${t}`);
+  const member = await makeMember({ lastName: `Counter${t}`, signIn: true });
+  const itemId = await seedItem(treasurer.id, `Scarf ${t}`);
+  const order = async () => {
+    const r = await placeOrder(
+      getDb(),
+      { memberId: member.id },
+      { itemId, size: "M", quantity: 1 },
+    );
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    return r.data.id as string;
+  };
+  await order();
+  await markOrderPaid(
+    getDb(),
+    { memberId: treasurer.id },
+    { orderId: await order() },
+  );
+
+  await signIn(context, treasurer.email);
+  await page.goto("/store");
+  await click(page.getByRole("tab", { name: /^Orders/ }));
+  const main = page.getByRole("main");
+  const box = main.getByRole("region", { name: "Orders", exact: true });
+  await expect(box.getByRole("row").filter({ hasText: t })).toBeVisible();
+  await expect(box.getByRole("heading")).toHaveCount(0);
+  await expect(main.getByText("Show", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: /^Orders/ })).toHaveText(
+    /^Orders\s*[\d,]+$/,
+  );
+
+  const select = box.getByRole("combobox", { name: "Show", exact: true });
+  await expect(select).toHaveText(/^\s*Not paid\s*$/);
+  /** Whether a number stands on the select's line, to its right. */
+  const countBeside = async () => {
+    const at = (await select.boundingBox())!;
+    const numbers = await box.getByText(/^\s*[\d,]+\s*$/).all();
+    for (const number of numbers) {
+      const n = await number.boundingBox();
+      if (!n) continue;
+      const middle = n.y + n.height / 2;
+      if (middle > at.y && middle < at.y + at.height && n.x >= at.x + at.width)
+        return true;
+    }
+    return false;
+  };
+  await expect.poll(countBeside).toBe(false);
+
+  await click(select);
+  for (const name of Object.values(CHOICES)) {
+    await expect(choiceOption(page, name)).toBeVisible();
+  }
+  await click(choiceOption(page, "Paid"));
+  await expect(select).toHaveText(/^\s*Paid\s*$/);
+  await expect(box.getByRole("row").filter({ hasText: t })).toBeVisible();
+  await expect.poll(countBeside).toBe(true);
+  await shot(page, testInfo, "store-orders-paid-count");
+
+  await show(page, "not-paid");
+  await expect(select).toHaveText(/^\s*Not paid\s*$/);
+  await expect.poll(countBeside).toBe(false);
 });
