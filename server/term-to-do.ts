@@ -63,7 +63,7 @@ export async function loadToDo(
     if (await may("roles-and-grants", "change-permissions")) {
       rows.push({
         title: "Give roles",
-        href: `/permissions?tab=grants&term=${term.id}`,
+        href: `/roles?term=${term.id}`,
         left: none(await db.$count(grants, eq(grants.termId, term.id))),
       });
     }

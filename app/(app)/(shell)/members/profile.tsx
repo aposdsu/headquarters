@@ -78,6 +78,7 @@ export function MemberProfile({
   missingFields,
   timeline,
   family,
+  roles,
 }: {
   profile: Profile;
   viewer: ProfileViewer;
@@ -108,6 +109,8 @@ export function MemberProfile({
   progress?: ProgressRow[];
   /** On their own profile: what the chapter asks for that's still empty. */
   missingFields?: string[];
+  /** The Roles box, for whoever can assign roles, on someone else's profile. */
+  roles?: ReactNode;
   /** The Timeline box, the last one; left out while its switch is off. */
   timeline?: ReactNode;
   /** Set while the family tree is on for the viewer and they may see some of it. */
@@ -414,6 +417,7 @@ export function MemberProfile({
           </Link>
         )}
         {positions}
+        {roles && <div className={RIGHT}>{roles}</div>}
         {progress && progress.length > 0 && (
           <Box title="Progress" className={RIGHT}>
             <ul>

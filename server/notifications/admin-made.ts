@@ -38,7 +38,7 @@ export async function tellAdminMade(
 ): Promise<void> {
   const byId = "memberId" in by ? by.memberId : null;
   const people = await tx
-    .select({ id: members.id, ...memberNameColumns })
+    .select(memberNameColumns)
     .from(members)
     .where(inArray(members.id, byId ? [newAdminId, byId] : [newAdminId]));
   const nameOf = (id: string) => {
@@ -67,7 +67,7 @@ export async function tellAdminMade(
     kind: "admin-made",
     icon: "shield",
     text,
-    href: "/permissions?tab=admins",
+    href: "/roles?tab=admins",
     email: { subject: `${name} was made an admin` },
   });
 }

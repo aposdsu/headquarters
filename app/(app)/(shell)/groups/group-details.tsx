@@ -4,8 +4,11 @@ import { getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
 import type { GroupRow } from "@/server/groups";
+import { rolesGivenTo } from "@/server/roles-held";
+import { termForToday } from "@/server/terms";
+import { can, type Access } from "@/server/permissions/check";
 import { endsAChat, listChapterChats } from "@/server/messages/chapter-chats";
-import type { Access } from "@/server/permissions/check";
+import { RolesBox } from "../roles/roles-box";
 import { GroupChat } from "./chat-box";
 import { DetailTitle } from "./title";
 import { DeleteGroup, GroupButtons } from "./group-buttons";
@@ -33,6 +36,12 @@ export async function GroupDetails({
   const db = getDb();
   const positionIds = group.positions.map((p) => p.id);
   const plain = !group.isExecutiveBoard && !group.isTesters;
+  const giving =
+    can(access, "assign-roles") && (await isOn(db, "roles-and-grants", access));
+  const term = giving ? await termForToday(db) : null;
+  const given = term
+    ? await rolesGivenTo(db, term.id, { kind: "group", id: group.id })
+    : null;
   const [chats, endsChat, { timeZone }] = await Promise.all([
     listChapterChats(db, access, { groupId: group.id }),
     isOn(db, "messages", access).then(
@@ -69,6 +78,13 @@ export async function GroupDetails({
         startOpen={startOpen}
         leader={plain ? leader : undefined}
       />
+      {given && (
+        <RolesBox
+          key={group.id}
+          recipient={{ kind: "group", id: group.id, name: group.name }}
+          roles={given}
+        />
+      )}
       {chats && (
         <GroupChat
           key={group.id}

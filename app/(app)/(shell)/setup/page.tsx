@@ -86,7 +86,7 @@ export default async function SetupPage() {
             <>
               Give them roles in{" "}
               <Link
-                href={`/permissions?tab=grants&term=${gap.id}`}
+                href={`/roles?term=${gap.id}`}
                 className="text-link underline"
               >
                 Permissions, under Grants
