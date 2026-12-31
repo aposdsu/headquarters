@@ -228,15 +228,19 @@ test("Confirm when 4 announcements a reader can see are pinned, only the 3 most 
   const poster = await makePoster();
   const { readers } = await makeAudience("Over");
   const board = await makeBoardMember();
-  const [a, b, c, d] = ["Aa", "Bb", "Cc", "Dd"].map((w) => `${w} ${tag()}`) as [
-    string,
-    string,
-    string,
-    string,
-  ];
+  const [a, b, c, d, e] = ["Aa", "Bb", "Cc", "Dd", "Ee"].map(
+    (w) => `${w} ${tag()}`,
+  ) as [string, string, string, string, string];
   const ids: string[] = [];
-  for (const text of [a, b, c, d]) {
+  for (const text of [a, b, c, d, e]) {
     ids.push(await seedAnnouncement(poster, { text }));
+  }
+  // e is unpinned and posted after b, so by date it comes before b.
+  for (const [i, hoursAgo] of [[1, 2], [4, 1]] as const) {
+    await getDb().$client.query(
+      "update announcements set posted_at = now() - make_interval(hours => $1) where id = $2",
+      [hoursAgo, ids[i]],
+    );
   }
 
   await clearPins();
@@ -254,8 +258,8 @@ test("Confirm when 4 announcements a reader can see are pinned, only the 3 most 
         [minutesAgo[text], ids[i]],
       );
     }
-    const all = [a, b, c, d];
-    const expected = [c, a, d, b];
+    const all = [a, b, c, d, e];
+    const expected = [c, a, d, e, b];
 
     // Home shows only the first 3, so the unlabelled one may not fit there.
     const check = async (p: Page, shown = expected) => {
