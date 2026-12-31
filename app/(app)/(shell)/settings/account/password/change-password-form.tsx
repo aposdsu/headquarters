@@ -174,7 +174,7 @@ function OpenChangePasswordForm({
     <EarlyForm onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
       <p className={cn("-mt-2 text-fg-muted", TYPE.small)}>
         {hasPassword
-          ? "Changing it signs you out of HQ on your other devices."
+          ? "Changing it signs you out on your other devices."
           : `Then you can sign in with your email and this password${hasGoogle ? ", as well as with Google" : ""}.`}
       </p>
       {(failed || problems.length > 1) && (

@@ -268,7 +268,7 @@ test.describe("inside another app", () => {
     await page.goto(ACCOUNT);
     const box = googleBox(page);
     const connectHint = box.getByText(
-      `${MAY_NOT_WORK} Open HQ in Safari or Chrome to connect it.`,
+      `${MAY_NOT_WORK} Open this page in Safari or Chrome to connect it.`,
     );
     const connectButton = button(box, "Continue with Google");
     await expect(connectHint).toBeVisible();
@@ -282,7 +282,7 @@ test.describe("inside another app", () => {
     await page.goto("/");
     await expectSignInScreen(page);
     const signInHint = page.getByText(
-      `${MAY_NOT_WORK} Open HQ in Safari or Chrome, or use your password.`,
+      `${MAY_NOT_WORK} Open this page in Safari or Chrome, or use your password.`,
     );
     const google = withGoogleButton(page);
     await expect(signInHint).toBeVisible();

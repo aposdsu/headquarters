@@ -85,7 +85,7 @@ const refusal = {
   error: "invalid-input",
   fieldErrors: {
     "": [
-      "HQ can't do this. Gina Rivera is the only person who can change permissions.\nMake someone else an admin first.",
+      "The app can't do this. Gina Rivera is the only person who can change permissions.\nMake someone else an admin first.",
     ],
   },
 };

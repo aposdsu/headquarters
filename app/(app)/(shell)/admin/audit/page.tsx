@@ -153,7 +153,9 @@ export default async function AuditLogPage({
     .select({ ...memberNameColumns, deletedAt: members.deletedAt })
     .from(members)
     .orderBy(asc(memberNameSql));
-  const gone = new Set(people.filter((m) => m.deletedAt).map((m) => m.id));
+  // Not here: a deleted account, or a record deleted with its cancelled
+  // invitation, which leaves no row at all.
+  const here = new Set(people.filter((m) => !m.deletedAt).map((m) => m.id));
   const today = now();
   const row = (e: AuditEntry, group = ""): AuditRow => ({
     ...auditWords(e),
@@ -173,12 +175,12 @@ export default async function AuditLogPage({
     personFilter:
       e.actorMemberId ?? (e.actorKind === "member" ? "" : e.actorKind),
     recordKey: `${e.recordType}:${e.recordId}`,
-    // Only a member's record opens from here; a deleted account has no page.
+    // Only a member's record opens from here; one that's gone has no page.
     href:
-      e.recordType === "member" && !gone.has(e.recordId)
+      e.recordType === "member" && here.has(e.recordId)
         ? `/members/${e.recordId}`
         : null,
-    recordGone: e.recordType === "member" && gone.has(e.recordId),
+    recordGone: e.recordType === "member" && !here.has(e.recordId),
     legacy: e.verb === null,
   });
   const rows = result.data.entries.map((e) => row(e, e.group));
@@ -209,7 +211,7 @@ export default async function AuditLogPage({
       timeZoneLabel={timeZoneSummary(timeZone)}
       people={[
         { value: SYSTEM_ADMIN, label: "System admin" },
-        { value: HQ, label: "HQ" },
+        { value: HQ, label: "The app" },
         { value: DEVELOPER, label: "A developer" },
         ...people.map((m) => ({ value: m.id, label: memberName(m) })),
       ]}

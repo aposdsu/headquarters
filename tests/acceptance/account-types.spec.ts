@@ -769,7 +769,7 @@ test("Confirm the confirmation says when a member has paid more dues than they'l
     name: `Change what ${type.name} builds on?`,
   });
   await expect(dialog).toContainText(
-    `Zed Zqover${t} has paid $120.00 toward ${seedTerms.fall2026.name} dues, $35.00 more than they'll owe. It still saves, and their dues show as paid in full. The Treasurer can give back the $35.00 outside HQ and change the payment to match.`,
+    `Zed Zqover${t} has paid $120.00 toward ${seedTerms.fall2026.name} dues, $35.00 more than they'll owe. It still saves, and their dues show as paid in full. The Treasurer can give back the $35.00 outside the app and change the payment to match.`,
     { timeout: 15_000 },
   );
   await shot(page, testInfo, "account-types-builds-on-overpaid");
@@ -797,7 +797,7 @@ test("Confirm the confirmation sums up several members who have paid more dues t
   // The type's name for more than one, in whatever case the sentence gives it.
   await expect(dialog).toContainText(
     new RegExp(
-      `2 ${type.plural} have paid more toward ${seedTerms.fall2026.name} dues than they.ll owe, up to \\$35\\.00 more\\. It still saves, and their dues show as paid in full\\. The Treasurer can give back the difference outside HQ and change those payments to match\\.`,
+      `2 ${type.plural} have paid more toward ${seedTerms.fall2026.name} dues than they.ll owe, up to \\$35\\.00 more\\. It still saves, and their dues show as paid in full\\. The Treasurer can give back the difference outside the app and change those payments to match\\.`,
       "i",
     ),
     { timeout: 15_000 },

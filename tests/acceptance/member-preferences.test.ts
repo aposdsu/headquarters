@@ -260,6 +260,12 @@ describe("Input that is refused", () => {
         error: "invalid-input",
       });
       expect(result.fieldErrors.name?.length, label).toBeGreaterThan(0);
+      // Only a name that is text reaches the app's own refusal.
+      if (typeof name === "string") {
+        expect(result.fieldErrors.name, label).toContain(
+          "That isn't a preference the app keeps.",
+        );
+      }
     }
 
     expect(await w.rows()).toEqual([]);

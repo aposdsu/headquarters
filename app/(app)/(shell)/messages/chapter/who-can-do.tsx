@@ -240,7 +240,7 @@ function WhoIsInIt({
     <DialogContent
       title="Members"
       changed={changed}
-      className="md:max-h-[82dvh]"
+      className="md:max-h-[min(82dvh,calc(100dvh-var(--toast-room,0px)-8px))]"
       footer={
         who && (
           <WhoFooter says={countSays(chosen, who)} problem={problem}>

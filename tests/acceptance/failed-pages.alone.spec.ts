@@ -140,7 +140,7 @@ test("Confirm the System page shows its other boxes when the backups can't be re
   });
 });
 
-test("Confirm when HQ's frame itself can't load, a plain page with a title and a language offers Reload HQ, which opens the page once HQ is back", async ({
+test("Confirm when HQ's frame itself can't load, a plain page with a title and a language offers Reload the page, which opens the page once the app is back", async ({
   page,
   context,
 }, testInfo) => {
@@ -152,13 +152,15 @@ test("Confirm when HQ's frame itself can't load, a plain page with a title and a
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expect(
       page.getByText(
-        "Reload HQ to try again. If it keeps happening, tell an officer.",
+        "Reload the page to try again. If it keeps happening, tell an officer.",
       ),
     ).toBeVisible();
     await expect(page.getByRole("navigation")).toHaveCount(0);
     await checkAccessibility(page);
     await shot(page, testInfo, "app-failed");
   });
-  await click(page.getByRole("button", { name: "Reload HQ", exact: true }));
+  await click(
+    page.getByRole("button", { name: "Reload the page", exact: true }),
+  );
   await expect(title(page, "Announcements")).toBeVisible();
 });

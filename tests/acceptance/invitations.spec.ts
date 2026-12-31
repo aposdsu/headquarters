@@ -342,7 +342,7 @@ test("Confirm Fix email on a bouncing row sends the invitation again to the corr
   const field = dialog.getByLabel("Email", { exact: true });
   await expect(field).toHaveValue(grace.email);
   await expect(
-    dialog.getByText("HQ sends a new invitation to this address."),
+    dialog.getByText("The app sends a new invitation to this address."),
   ).toBeVisible();
   await field.fill(fixed);
   await shot(page, testInfo, "fix-email");
@@ -454,7 +454,7 @@ for (const { when, days } of [
   { when: "before its day", days: 10 },
   { when: "from its day until it's sent", days: 0 },
 ]) {
-  test(`Confirm an invitation that's going out reads so ${when}, with no Resend and only Change email in its menu`, async ({
+  test(`Confirm an invitation that's going out reads so ${when}, with no Resend, only Change email and Cancel invitation in its menu`, async ({
     context,
     page,
   }, testInfo) => {
@@ -501,7 +501,11 @@ for (const { when, days } of [
       // Its "…" is the only button, and offers no Resend.
       await expect(row.getByRole("button")).toHaveCount(1);
       await click(row.getByRole("button", { name: `More for ${person.name}` }));
-      await expect(page.getByRole("menuitem")).toHaveText(["Change email"]);
+      await expect(page.getByRole("menuitem")).toHaveText([
+        "Change email",
+        "Cancel invitation…",
+      ]);
+      await expect(page.getByRole("separator")).toHaveCount(1);
       // Closed, so the check after the test reads the page and not behind a menu.
       await page.keyboard.press("Escape");
       await expect(page.getByRole("menu")).toHaveCount(0);
@@ -869,7 +873,7 @@ test("Confirm each Not sent invitation says on which day it wasn't sent and why"
     [nameless, `Not sent ${shortDate(due)}. They had no email that day.`],
     [
       tooLate,
-      `Not sent ${shortDate(longAgo)}. HQ stopped trying after 30 days.`,
+      `Not sent ${shortDate(longAgo)}. The app stopped trying after 30 days.`,
     ],
     [moved, "Their email was changed, so the old invitation stopped."],
     [unknown, `Not sent ${shortDate(due)}.`],

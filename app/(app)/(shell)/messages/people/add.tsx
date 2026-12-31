@@ -67,7 +67,7 @@ export function AddPeople({ chatId }: { chatId: string }) {
       title="Add people"
       changed={count > 0}
       bodyClassName="flex flex-col"
-      className="md:max-h-[82dvh]"
+      className="md:max-h-[min(82dvh,calc(100dvh-var(--toast-room,0px)-8px))]"
       footer={
         <Button
           variant="primary"

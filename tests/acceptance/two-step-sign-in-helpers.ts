@@ -290,6 +290,14 @@ export async function setUpFromAccount(page: Page) {
     );
   }
   await expect(page.getByLabel("Code", { exact: true })).toBeVisible();
+  // Phones and tablets open the authenticator app on the same device.
+  if (page.viewportSize()!.width < 1024) {
+    await expect(
+      page.getByText(
+        "Add your account to your authenticator app, such as Google Authenticator.",
+      ),
+    ).toBeVisible();
+  }
   const secret = await readKey(page);
   await enterCode(page, totp(secret));
   const backupCodes = await saveBackupCodes(page);

@@ -151,7 +151,7 @@ const actorMember = alias(members, "actor_member");
 const actorNameSql = sql<string>`btrim(coalesce(nullif(btrim(${actorMember.preferredFirstName}), ''), btrim(${actorMember.firstName})) || ' ' || btrim(${actorMember.lastName}))`;
 
 /** Who made it, in words, as the Person column shows and sorts it. */
-const personSql = sql<string>`coalesce(${actorNameSql}, ${auditLog.actorName}, case ${auditLog.actorKind} when 'hq' then 'HQ' when 'developer' then 'A developer' else 'System admin' end)`;
+const personSql = sql<string>`coalesce(${actorNameSql}, ${auditLog.actorName}, case ${auditLog.actorKind} when 'hq' then 'The app' when 'developer' then 'A developer' else 'System admin' end)`;
 
 // A member by the name they have now, so entries from before a correction
 // don't keep the old one.

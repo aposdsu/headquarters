@@ -28,8 +28,8 @@
 //       consumption_period_start starts them again.
 //       The first line is "Database hours: 80 of 100 hours used this month
 //       (80%).". The line after it, when on pace to run out:
-//         "At this pace it runs out on February 18, and HQ stops working for
-//         everyone until February 28. Moving HQ to Neon's paid plan before then
+//         "At this pace it runs out on February 18, and Chapter App stops working for
+//         everyone until February 28. Moving Chapter App to Neon's paid plan before then
 //         avoids it. That plan bills every hour the database is awake: about
 //         $8.48 for the rest of February, and about $16.96 for a full month."
 //       Both days are in the chapter's time zone (UTC until one is saved),
@@ -39,7 +39,7 @@
 //       When the run-out moment and the period's end fall on the same day in the
 //       chapter's time zone, the line is only:
 //         "At this pace it runs out on February 28, the same day Neon's month
-//         starts again. HQ stops working for everyone until 4:00 PM that day."
+//         starts again. Chapter App stops working for everyone until 4:00 PM that day."
 //       with the period's end as the time, in that zone. Otherwise
 //       the line is "At this pace it ends the month at 79 of 100 hours.". In the
 //       period's first 3 days there is neither.
@@ -62,7 +62,7 @@
 //       always worked out from the hours, and the same-day wording; or "At this
 //       pace it ends the month at 3.9 of 5 GB.".
 //       Its levels are remembered apart from the hours' ones. At 80% used the
-//       subject is "HQ alert: data transfer at 80%" and the first line "Data
+//       subject is "Chapter App alert: data transfer at 80%" and the first line "Data
 //       transfer: 4 of 5 GB used this month (80%).".
 //   server/jobs/handlers.ts wires both in: `handlers` includes
 //   databaseHoursHandlers(...) and `dailyTasks` calls checkDatabaseHours(...).
@@ -261,7 +261,7 @@ describe("Database-hours alert", () => {
     expect(w.sent()).toHaveLength(2);
     for (const m of w.sent()) {
       expectAlertLayout(m, {
-        subject: "HQ alert: database hours at 80%",
+        subject: "Chapter App alert: database hours at 80%",
         firstLine: "Database hours: 80 of 100 hours used this month (80%).",
         systemPage: "https://hq.example.test/system",
       });
@@ -509,7 +509,7 @@ describe("Data transfer alert", () => {
     expect(w.sent()).toHaveLength(2);
     for (const m of w.sent()) {
       expectAlertLayout(m, {
-        subject: "HQ alert: data transfer at 80%",
+        subject: "Chapter App alert: data transfer at 80%",
         firstLine: "Data transfer: 4 of 5 GB used this month (80%).",
         systemPage: "https://hq.example.test/system",
       });
@@ -614,13 +614,13 @@ describe("What the database alert emails say happens next", () => {
   }
 
   const runsOut = (on: string, until: string) =>
-    `At this pace it runs out on ${on}, and HQ stops working for everyone ` +
-    `until ${until}. Moving HQ to Neon's paid plan before then avoids it.`;
+    `At this pace it runs out on ${on}, and Chapter App stops working for everyone ` +
+    `until ${until}. Moving Chapter App to Neon's paid plan before then avoids it.`;
   const price = (rest: string, full: string) =>
     ` That plan bills every hour the database is awake: about ${rest} for ` +
     `the rest of February, and about ${full} for a full month.`;
 
-  it("Confirm the line under the figures says when it runs out, how long HQ stops, what avoids it and what the paid plan would cost", async () => {
+  it("Confirm the line under the figures says when it runs out, how long the app stops, what avoids it and what the paid plan would cost", async () => {
     const w = await world({ timeZone: "America/Los_Angeles" });
     // Feb 15 00:00: 14 of 28 days gone. 80 hours and 4 GB both run out on
     // Feb 18. The month is heading for 160 hours: $8.48 for the 80 still to
@@ -715,7 +715,7 @@ describe("What the database alert emails say happens next", () => {
       const { hours, data } = pairs(w.sent());
       const next =
         "At this pace it runs out on February 28, the same day Neon's month " +
-        `starts again. HQ stops working for everyone until ${until} that day.`;
+        `starts again. Chapter App stops working for everyone until ${until} that day.`;
       for (const m of [...hours, ...data]) {
         expect(paceLines(m)).toEqual([next]);
         expect(apostrophes(m.html)).toContain(next);

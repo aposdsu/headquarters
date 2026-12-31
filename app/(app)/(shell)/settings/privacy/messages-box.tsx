@@ -34,8 +34,8 @@ const ROWS: {
     name: "showOnline",
     label: "Online status",
     says: {
-      on: "People you can message see a green dot while you have HQ open. If you turn this off, you don't see it for other people either.",
-      off: "Nobody sees when you have HQ open, and you don't see it for them.",
+      on: "People you can message see a green dot while you have the app open. If you turn this off, you don't see it for other people either.",
+      off: "Nobody sees when you have the app open, and you don't see it for them.",
     },
   },
   {

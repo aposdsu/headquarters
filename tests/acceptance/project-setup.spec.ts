@@ -10,6 +10,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, expect } from "../support/test";
+import { UNSORTED_SPECS } from "../support/unsorted-specs";
 
 // Project setup: test tools, commands and CI.
 // The chapter's domain word is built at runtime so this file never contains it
@@ -64,7 +65,14 @@ function expectCiRuns(ci: string, key: string) {
 }
 
 type Suite = {
-  specs?: { file: string; title: string; tests?: { projectName: string }[] }[];
+  title: string;
+  specs?: {
+    file: string;
+    title: string;
+    // Without the leading "@".
+    tags: string[];
+    tests?: { projectName: string }[];
+  }[];
   suites?: Suite[];
 };
 
@@ -192,7 +200,7 @@ test.describe("Project setup: test tools, commands and CI", () => {
     await page.goto("/");
   });
 
-  test("Confirm every test runs at phone width and at desktop width", async ({
+  test("Confirm every test runs at exactly the screen sizes it is marked for", async ({
     page,
   }, testInfo) => {
     await page.goto("/");
@@ -217,27 +225,46 @@ test.describe("Project setup: test tools, commands and CI", () => {
     const json = JSON.parse(r.out.slice(r.out.indexOf("{"))) as {
       suites: Suite[];
     };
-    const seen = new Map<string, Set<string>>();
-    const walk = (s: Suite) => {
-      for (const spec of s.specs ?? [])
-        for (const t of spec.tests ?? [])
-          (
-            seen.get(`${spec.file}: ${spec.title}`) ??
-            seen
-              .set(`${spec.file}: ${spec.title}`, new Set())
-              .get(`${spec.file}: ${spec.title}`)!
-          ).add(t.projectName);
-      for (const child of s.suites ?? []) walk(child);
+    const seen = new Map<
+      string,
+      { file: string; tags: string[]; projects: string[] }
+    >();
+    // A file's own suite is titled by its path, and the ones inside it by
+    // their describe, so tests with one title in two describes stay apart.
+    const walk = (s: Suite, titles: string[]) => {
+      for (const spec of s.specs ?? []) {
+        const name = [...titles, spec.title].join(" > ");
+        const found = seen.get(name) ?? {
+          file: spec.file,
+          tags: spec.tags,
+          projects: [],
+        };
+        for (const t of spec.tests ?? []) found.projects.push(t.projectName);
+        seen.set(name, found);
+      }
+      for (const child of s.suites ?? []) walk(child, [...titles, child.title]);
     };
-    json.suites.forEach(walk);
+    for (const file of json.suites) walk(file, [file.title]);
     expect(seen.size).toBeGreaterThan(0);
-    // Specs that run apart have their own project at each width.
-    for (const [title, projects] of seen) {
-      const alone = /\.alone(\.switches-off)?\.spec\.ts: /.test(title);
-      expect([...projects].sort(), title).toEqual(
-        alone ? ["desktop-alone", "phone-alone"] : ["desktop", "phone"],
-      );
+
+    const wrong: string[] = [];
+    for (const [name, { file, tags, projects }] of seen) {
+      const both = UNSORTED_SPECS.includes(file) || tags.includes("both");
+      const sizes = both
+        ? ["desktop", "phone"]
+        : tags.includes("desktop")
+          ? ["desktop"]
+          : ["phone"];
+      // Specs that run apart have their own project at each width.
+      const alone = /\.alone(\.switches-off)?\.spec\.ts$/.test(file);
+      const expected = sizes.map((size) => (alone ? `${size}-alone` : size));
+      const actual = projects.sort();
+      if (actual.join() !== expected.join())
+        wrong.push(
+          `${name}: expected ${expected.join(" and ")}, runs at ${actual.join(" and ") || "no size"}`,
+        );
     }
+    expect(wrong, "tests that run at the wrong screen sizes").toEqual([]);
   });
 
   test("Confirm TypeScript strict mode is on for app, scripts and tests", async () => {

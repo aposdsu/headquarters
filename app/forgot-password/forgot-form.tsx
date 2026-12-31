@@ -105,7 +105,9 @@ export function ForgotForm({ app }: { app: React.ReactNode }) {
     );
     return (
       <AuthScreen
-        heading={stopped ? "HQ can't send email right now" : "Check your email"}
+        heading={
+          stopped ? "The app can't send email right now" : "Check your email"
+        }
         line={
           stopped ? (
             <>

@@ -353,7 +353,9 @@ async function expectNoteUnderTitle(page: Page, title: string, text: string) {
 
 const noNote = (page: Page) =>
   expect(
-    page.getByText(/needs? JavaScript/).filter({ visible: true }),
+    page
+      .getByText(/needs? JavaScript|without JavaScript/)
+      .filter({ visible: true }),
   ).toHaveCount(0);
 
 test("Confirm without JavaScript Events shows only a note under the header, which links to the list", async ({
@@ -497,10 +499,10 @@ for (const view of ["day", "week", "month"]) {
 const LATE = "/test/components/late";
 
 const PAGE_NOTE =
-  "HQ can't show this page without JavaScript. Turn it on in your browser and open the page again, or go to Home.";
+  "The app can't show this page without JavaScript. Turn it on in your browser and open the page again, or go to Home.";
 
 const pageNote = (page: Page) =>
-  notes(page).filter({ hasText: "HQ can't show this page" });
+  notes(page).filter({ hasText: "open the page again" });
 
 // The note is held back while a page may only be slow.
 const NOTE_WAIT = { timeout: 15_000 };

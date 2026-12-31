@@ -4,7 +4,7 @@ import { PageMark } from "@/components/logo-mark";
 import { buttonClass } from "@/components/ui/button";
 import { useReportCaughtError } from "@/lib/report-caught-error";
 
-// What shows when HQ itself failed: the frame around every page, or a page
+// What shows when the app itself failed: the frame around every page, or a page
 // outside it. It stands on nothing the rest of HQ loads, not even the menu.
 export function AppFailed({ error }: { error: unknown }) {
   useReportCaughtError(error);
@@ -22,14 +22,14 @@ export function AppFailed({ error }: { error: unknown }) {
           Something went wrong
         </h1>
         <p className="mt-1 text-center text-fg-muted">
-          Reload HQ to try again. If it keeps happening, tell an officer.
+          Reload the page to try again. If it keeps happening, tell an officer.
         </p>
         <button
           type="button"
           onClick={() => window.location.reload()}
           className={buttonClass("default", "page", "mt-4")}
         >
-          Reload HQ
+          Reload the page
         </button>
       </div>
     </main>

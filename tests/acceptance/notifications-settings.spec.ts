@@ -145,7 +145,7 @@ async function grant(member: Member, permissions: Permission[]) {
     .values({ roleId: role!.id, termId: THIS_TERM, memberId: member.memberId });
 }
 
-test("Confirm notification settings list every kind with Push and Email starting at their defaults, none locked, and say everything shows in HQ", async ({
+test("Confirm notification settings list every kind with Push and Email starting at their defaults, none locked, and say all notifications appear in the app", async ({
   context,
   page,
 }, info) => {
@@ -163,7 +163,11 @@ test("Confirm notification settings list every kind with Push and Email starting
   await expect(
     page.getByRole("heading", { name: "Notifications", exact: true }),
   ).toBeVisible();
-  await expect(page.getByText(/Everything shows in HQ\./)).toBeVisible();
+  await expect(
+    page.getByText(
+      /All notifications appear in the app\. Choose where else to get them\./,
+    ),
+  ).toBeVisible();
   await expect(page.getByRole("table")).toHaveCount(1);
   for (const name of ["Push", "Email"])
     await expect(
@@ -311,7 +315,7 @@ test("Confirm turning This week's events off is saved and stays off after a relo
     .toEqual({ push: false, email: true });
 });
 
-test("Confirm push and email can be turned off for cancellations and money and on for others, it is saved, and the notification still shows in HQ with no email", async ({
+test("Confirm push and email can be turned off for cancellations and money and on for others, it is saved, and the notification still shows in the app with no email", async ({
   context,
   page,
 }, info) => {

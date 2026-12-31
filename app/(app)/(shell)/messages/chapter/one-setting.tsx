@@ -135,7 +135,7 @@ export function WhoCan({
     <DialogContent
       title={ROWS[thing].label}
       changed={changed}
-      className="md:max-h-[82dvh]"
+      className="md:max-h-[min(82dvh,calc(100dvh-var(--toast-room,0px)-8px))]"
       footer={
         <WhoFooter problem={problem}>
           <Button disabled={saving} onClick={onBack}>

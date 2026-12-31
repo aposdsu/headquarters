@@ -100,6 +100,9 @@ test("Confirm each tab of Logs has its own columns and entries, and All shows th
         page.getByRole("tab", { name: TAB_NAMES[tab] }),
       ).toHaveAttribute("aria-selected", "true");
       expect(await columnsOf(page), `${tab} columns`).toEqual(COLUMNS[tab]);
+      // The line under the heading names the time zone once.
+      await expect(page.getByText(/\. Pacific time\.$/)).toBeVisible();
+      await expect(page.getByText(/time time/)).toHaveCount(0);
     }
 
     await openLogs(page, "changes");

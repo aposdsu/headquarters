@@ -2,7 +2,7 @@ import { TZDate } from "@date-fns/tz";
 import { and, asc, eq, isNotNull, like, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { sanitizeRichText } from "../lib/rich-text.ts";
-import { getChapterSettings } from "./chapter-settings.ts";
+import { appName, getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday, formatChapterTime } from "./chapter-time.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
@@ -344,7 +344,9 @@ async function markUnreadable(
   calendarId: string,
   open: boolean | null,
 ) {
-  const { timeZone } = await getChapterSettings(db);
+  const settings = await getChapterSettings(db);
+  const app = appName(settings);
+  const { timeZone } = settings;
   const queued = await db.transaction(async (tx) => {
     const [calendar] = await tx
       .select()
@@ -374,17 +376,17 @@ async function markUnreadable(
         kind: "calendar-unreadable",
         icon: "calendar-x",
         text: [
-          { text: "HQ can't read " },
+          { text: `${app} can't read ` },
           { text: calendar.name, bold: true },
           {
             text: read
               ? ` anymore. Members see its events as of ${read}.`
-              : ". Its events show on Events once HQ can read it.",
+              : `. Its events show on Events once ${app} can read it.`,
           },
         ],
         href: `/settings/chapter/calendars/subscribed/${calendarId}`,
         email: {
-          subject: `HQ can't read ${calendar.name}${read ? " anymore" : ""}`,
+          subject: `${app} can't read ${calendar.name}${read ? " anymore" : ""}`,
         },
       },
     );

@@ -1,7 +1,7 @@
 import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
 import { z } from "zod";
-import { getChapterSettings } from "./chapter-settings.ts";
+import { appName, getChapterSettings } from "./chapter-settings.ts";
 import { now } from "./clock.ts";
 import type { ErrorClient } from "./errors.ts";
 import type { GoogleDeps } from "./google/client.ts";
@@ -172,6 +172,7 @@ type Limit = {
  * starts again that same day, the plan isn't worth it for the hours between.
  */
 function runOutWords(
+  app: string,
   runsOutAt: Date,
   usage: Usage,
   at: Date,
@@ -181,20 +182,26 @@ function runOutWords(
   const on = inZone(runsOutAt, "MMMM d");
   const back = inZone(backAt, "MMMM d");
   if (on === back) {
-    return `At this pace it runs out on ${on}, the same day Neon's month starts again. HQ stops working for everyone until ${inZone(backAt, "h:mm a")} that day.`;
+    return `At this pace it runs out on ${on}, the same day Neon's month starts again. ${app} stops working for everyone until ${inZone(backAt, "h:mm a")} that day.`;
   }
   const hours =
     projectMonth(usage.hours, FREE_CU_HOURS, usage.periodStart, at)?.monthEnd ??
     usage.hours;
   const dollars = (from: number) => `$${paidCost(from, hours).toFixed(2)}`;
   return [
-    `At this pace it runs out on ${on}, and HQ stops working for everyone until ${back}.`,
-    "Moving HQ to Neon's paid plan before then avoids it.",
+    `At this pace it runs out on ${on}, and ${app} stops working for everyone until ${back}.`,
+    `Moving ${app} to Neon's paid plan before then avoids it.`,
     `That plan bills every hour the database is awake: about ${dollars(usage.hours)} for the rest of ${inZone(runsOutAt, "MMMM")}, and about ${dollars(0)} for a full month.`,
   ].join(" ");
 }
 
-function limitMessage(limit: Limit, usage: Usage, at: Date, timeZone: string) {
+function limitMessage(
+  app: string,
+  limit: Limit,
+  usage: Usage,
+  at: Date,
+  timeZone: string,
+) {
   const { name, used, free, figures } = limit;
   const inZone = (d: Date, pattern: string) =>
     format(new TZDate(d, timeZone), pattern);
@@ -202,11 +209,11 @@ function limitMessage(limit: Limit, usage: Usage, at: Date, timeZone: string) {
   const lines = [`${name}: ${figures(used)} used this month (${percent}%).`];
   const pace = projectMonth(used, free, usage.periodStart, at);
   if (pace?.runsOutAt) {
-    lines.push(runOutWords(pace.runsOutAt, usage, at, inZone));
+    lines.push(runOutWords(app, pace.runsOutAt, usage, at, inZone));
   } else if (pace) {
     lines.push(`At this pace it ends the month at ${figures(pace.monthEnd)}.`);
   }
-  return alertMessage(`HQ alert: ${name.toLowerCase()} at ${percent}%`, lines);
+  return alertMessage(app, `${name.toLowerCase()} at ${percent}%`, lines);
 }
 
 const oneDecimal = (n: number) => (Math.round(n * 10) / 10).toString();
@@ -238,7 +245,8 @@ export function checkDatabaseHours(deps: {
       return;
     }
     const at = now();
-    const { timeZone } = await getChapterSettings(db);
+    const settings = await getChapterSettings(db);
+    const { timeZone } = settings;
     const period = `${KIND}:${usage.periodStart.toISOString()}:`;
     // Either one stops the database, so each has its own levels and email.
     const limits: (Limit & { prefix: string })[] = [
@@ -268,7 +276,8 @@ export function checkDatabaseHours(deps: {
         kind: KIND,
         keys: reached.map((level) => prefix + level),
         alert,
-        message: () => limitMessage(limit, usage, at, timeZone),
+        message: () =>
+          limitMessage(appName(settings), limit, usage, at, timeZone),
       });
       queued ||= sending;
     }

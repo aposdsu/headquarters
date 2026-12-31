@@ -99,7 +99,7 @@ export function GroupAdmins({
         title="Add a group admin"
         footer={null}
         changed={false}
-        className="md:max-h-[82dvh]"
+        className="md:max-h-[min(82dvh,calc(100dvh-var(--toast-room,0px)-8px))]"
       >
         {others.length > LIMITS.smallGroup && (
           <SearchField

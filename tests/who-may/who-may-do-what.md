@@ -295,6 +295,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | import-people.importPeople | Invite and import members |
 | import-people.previewPeopleImport | Invite and import members |
 | import-people.readInvitationsFrom | Everyone signed in |
+| invitations.cancelInvitation | Invite and import members |
 | invitations.changeInvitationEmail | Invite and import members |
 | invitations.inviteMember | Invite and import members |
 | invitations.resendInvitation | Invite and import members |

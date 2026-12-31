@@ -370,7 +370,7 @@ describe("moving a position", () => {
     await w.db.delete(admins);
     const ann = { memberId: w.ann };
     const LAST = refused(
-      "HQ can't do this. Ann Lee is the only person who can change permissions.\nMake someone else an admin first.",
+      "The app can't do this. Ann Lee is the only person who can change permissions.\nMake someone else an admin first.",
     );
     expect(await move(w.vpService, w.fellowship, ann)).toEqual(LAST);
     expect(
