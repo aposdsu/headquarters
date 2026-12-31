@@ -12,7 +12,14 @@ import {
 import { createEvent } from "../../server/actions/events.ts";
 import { signIn } from "../support/auth";
 import { expect } from "../support/test";
-import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import {
+  SEEDED,
+  click,
+  isPhone,
+  needsDatabase,
+  shot,
+  showMore,
+} from "./shell-helpers";
 import { THIS_TERM, makeMember } from "./roster-helpers";
 import { asSystemAdmin, setBackups, test } from "./system-page-helpers";
 import {
@@ -402,7 +409,7 @@ test("Confirm on a phone the list shows 50 rows, then Show more adds the rest wi
       await expect(page.getByText("Rows per page")).toBeHidden();
       await shot(page, testInfo, "stored-files-show-more");
 
-      await click(page.getByRole("button", { name: "Show more" }));
+      await click(await showMore(page, 50));
       await expect(entries(page, t)).toHaveCount(100);
       await expect(
         page.getByText(`Showing 100 of ${total}.`, { exact: true }),
@@ -422,7 +429,7 @@ test("Confirm on a phone the list shows 50 rows, then Show more adds the rest wi
         )
         .toContain("More050");
 
-      await click(page.getByRole("button", { name: "Show more" }));
+      await click(await showMore(page, 100));
       await expect(entries(page, t)).toHaveCount(total);
       await expect(
         page.getByText(`${total} of ${total}`, { exact: true }),

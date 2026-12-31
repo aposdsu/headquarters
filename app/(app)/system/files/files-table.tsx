@@ -510,6 +510,7 @@ export function FilesTable({
             </p>
             {more < shown.length && (
               <Button
+                aria-label={`Show more files, ${more} of ${shown.length} shown`}
                 onClick={() => {
                   const first = more;
                   const next = Math.min(shown.length, more + STEP);
