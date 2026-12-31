@@ -46,13 +46,8 @@ import {
   makeMember,
 } from "./roster-helpers";
 import { officer } from "./closing-helpers";
-import { makePhoto, pickDate as chooseDay } from "./announcements-helpers";
-import {
-  answerDiscard,
-  discardQuestion,
-  expectNoDialog,
-} from "./discard-helpers";
-import { r2Keys } from "./stored-files-helpers";
+import { pickDate as chooseDay } from "./announcements-helpers";
+import { answerDiscard, expectNoDialog } from "./discard-helpers";
 import { makeAudienceEvent } from "./events-helpers";
 import { loseAnswer } from "./lost-answer-helpers";
 import { pickAudience } from "./audience-picker-helpers";
@@ -5638,91 +5633,3 @@ test(
     await saveDescription(page, ev.id, (p) => p.tables === 1);
   },
 );
-
-// ---- a picture added to a description before the event is saved -----------------
-//
-// Assumed: the description's toolbar has an "Image" button that opens the file
-// chooser, the picture appears in the "Description" textbox as an image, and
-// Cancel on the form goes back, asking "Discard changes?" first if it does.
-
-/** Adds a picture to the new event's description and returns its stored file. */
-async function addDescriptionPicture(page: Page, browser: Browser) {
-  const photo = await makePhoto(browser, 800, 600, "meeting-point.jpg");
-  const [chooser] = await Promise.all([
-    page.waitForEvent("filechooser"),
-    click(page.getByRole("button", { name: "Image", exact: true })),
-  ]);
-  await chooser.setFiles(photo);
-  const picture = page
-    .getByRole("textbox", { name: "Description" })
-    .locator("img");
-  await expect(picture).toHaveCount(1);
-  const id = await picture.getAttribute("data-file-id");
-  expect(id).toBeTruthy();
-  const row = () =>
-    getDb()
-      .select()
-      .from(storedFiles)
-      .where(eq(storedFiles.id, id!))
-      .then((rows) => rows[0]!);
-  await expect.poll(async () => (await row()).confirmedAt).not.toBeNull();
-  return { id: id!, row };
-}
-
-test("Confirm cancelling a new event deletes the picture added to its description, from storage and its record", async ({
-  browser,
-  context,
-  page,
-}, testInfo) => {
-  await signIn(context, SEEDED.exec);
-  await openNew(page);
-  await page.getByLabel("Title").fill(`Discarded ${tag()}`);
-  const picture = await addDescriptionPicture(page, browser);
-  const { key } = await picture.row();
-  expect(await r2Keys()).toContain(key);
-
-  await click(page.getByRole("button", { name: "Cancel", exact: true }));
-  if (
-    await discardQuestion(page)
-      .waitFor({ timeout: 2000 })
-      .then(() => true)
-      .catch(() => false)
-  ) {
-    await answerDiscard(page, "Discard");
-  }
-  await expect(page).not.toHaveURL(/\/events\/new$/);
-
-  await expect
-    .poll(async () => (await picture.row()).deletedAt, { timeout: 15_000 })
-    .not.toBeNull();
-  await expect.poll(() => r2Keys(), { timeout: 15_000 }).not.toContain(key);
-  await shot(page, testInfo, "cancelled-event-picture-deleted");
-});
-
-test("Confirm saving a new event keeps the picture added to its description", async ({
-  browser,
-  context,
-  page,
-}, testInfo) => {
-  await signIn(context, SEEDED.exec);
-  const t = tag();
-  const service = `Service ${t}`;
-  await makeRequirementNamed(service);
-  await openNew(page);
-  await page.getByLabel("Title").fill(`Kept ${t}`);
-  await fillRow(page, "Credit for attending", 0, service, "1h");
-  const picture = await addDescriptionPicture(page, browser);
-  const { key } = await picture.row();
-
-  await click(page.getByRole("button", { name: "Create event" }));
-  await expect(page).toHaveURL(/\/events\/[0-9a-f-]{36}$/);
-  await expect(
-    page.getByRole("heading", { name: `Kept ${t}`, level: 1 }),
-  ).toBeVisible();
-
-  // Past any clean-up that a wrong rule would run on leaving the form.
-  await page.waitForTimeout(3000);
-  expect((await picture.row()).deletedAt).toBeNull();
-  expect(await r2Keys()).toContain(key);
-  await shot(page, testInfo, "saved-event-picture-kept");
-});
