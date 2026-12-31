@@ -79,7 +79,7 @@ export function FinishSetup({
       <Dialog open={open} onOpenChange={(o) => !saving && toggle(o)}>
         <DialogContent
           title="Finish setup?"
-          description="HQ gives these starting permissions. You can change any of them later in Permissions."
+          description="The app gives these starting permissions. You can change any of them later in Permissions."
           footer={
             <>
               <DialogClose asChild>

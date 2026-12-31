@@ -24,7 +24,7 @@ export type QStashClient = {
 export class QStashRefusedToken extends Error {
   constructor() {
     super(
-      "QStash refused HQ's token (401). QSTASH_TOKEN is missing or wrong: copy it again from Upstash.",
+      "QStash refused the app's token (401). QSTASH_TOKEN is missing or wrong: copy it again from Upstash.",
     );
     this.name = "QStashRefusedToken";
   }

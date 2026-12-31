@@ -52,6 +52,13 @@ export type AccountStatus = {
   waiting: number;
 };
 
+/**
+ * A waiting row keeps the sentence it was refused with until it's tried
+ * again, so one saved while the app called itself something else still counts.
+ */
+const asWordedBefore = (message: string) =>
+  message.replace(/\bthe app\b/i, "HQ");
+
 /** What processOutbox records for work held back until this account can be used again. */
 const heldBackBy = (accounts: GoogleAccount[]) =>
   and(
@@ -63,7 +70,9 @@ const heldBackBy = (accounts: GoogleAccount[]) =>
           new GoogleConnectionBroken(a),
           new GoogleNeedsPermission(a),
           new GoogleStopped(a, "not-allowed"),
-        ].map(({ message }) => like(outbox.lastError, `${message}%`)),
+        ]
+          .flatMap(({ message }) => [message, asWordedBefore(message)])
+          .map((message) => like(outbox.lastError, `${message}%`)),
       ),
       accounts.includes("sending")
         ? like(outbox.lastError, `${EMAILS_PAUSED}%`)

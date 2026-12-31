@@ -381,15 +381,15 @@ function OpenGeneralForm({
           id="contactEmail"
           label="Address for replies"
           optional
-          hint="When someone replies to an email from HQ, it goes here. Use one that several officers read, like a Google Group, so it doesn't change with each term."
+          hint="Replies to the app's emails go here. Use an address several officers read, like a Google Group."
           error={errors.contactEmail}
           below={
             !fields.contactEmail.trim() && (
               <span className="flex gap-2 text-attention-fg">
                 <CircleAlert aria-hidden className="mt-px size-4 shrink-0" />
                 <span className="min-w-0 break-words">
-                  Replies go to the account HQ sends from, where nobody may read
-                  them.
+                  Replies go to the account the app sends from, where nobody may
+                  read them.
                 </span>
               </span>
             )
@@ -557,7 +557,7 @@ function OpenGeneralForm({
           onCheckedChange={(on) =>
             setFields({ ...fields, showEndedPositions: on })
           }
-          detail="Their profile and the position's page show that they held it, with the dates. Off: neither does. HQ keeps the dates either way, so turning this on shows earlier ones too."
+          detail="On profiles and the position's page, with dates. Includes earlier ones."
         >
           Show positions members were taken off during a term
         </CheckboxRow>

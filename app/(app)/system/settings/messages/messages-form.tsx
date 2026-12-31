@@ -98,7 +98,7 @@ function OpenMessagesForm({
           id="spaceGb"
           label="Space for photos and files"
           suffix="GB"
-          hint="They share HQ's file storage: 10 GB is free, and more costs about 2 cents per GB a month. When the space runs out, members can still send text."
+          hint="They share the app's file storage: 10 GB is free, and more costs about 2 cents per GB a month. When the space runs out, members can still send text."
           value={space}
           onChange={setSpace}
           error={errors.spaceGb}

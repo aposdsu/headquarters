@@ -19,7 +19,10 @@ export function reportGoogleAccounts(env: Env, errors: ErrorClient): void {
   for (const account of GOOGLE_ACCOUNT_IDS) {
     const problem = accountProblem(account, env);
     if (!problem) continue;
-    logError("One of HQ's Google accounts can't be used", new Error(problem));
+    logError(
+      "One of the app's Google accounts can't be used",
+      new Error(problem),
+    );
     if (env[GOOGLE_ACCOUNTS[account].setting]) {
       errors.captureException(new Error(problem));
     }

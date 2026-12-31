@@ -35,7 +35,7 @@ export type Chosen =
   | { kind: "file"; file: File; type: DocumentType };
 
 const cantSend = (name: string) =>
-  `HQ can't send ${name}. You can send photos, PDFs, and Word, Excel and PowerPoint files.`;
+  `The app can't send ${name}. You can send photos, PDFs, and Word, Excel and PowerPoint files.`;
 
 /** Those that can go with a message that has room for this many more, and what to say of the rest. */
 export function sorted(

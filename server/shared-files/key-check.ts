@@ -96,6 +96,6 @@ export async function checkDriveKey(
       : file === "unavailable"
         ? "Google didn't say"
         : "open";
-  lines.push(`HQ would read this as: ${reading}`);
+  lines.push(`The app would read this as: ${reading}`);
   return { ok: file !== "unavailable", lines };
 }

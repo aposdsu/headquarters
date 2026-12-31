@@ -36,6 +36,6 @@ export function sayUnchecked() {
     // Storage is turned off, so it says so each time.
   }
   toast.info(
-    "Downloading. HQ doesn't check files for viruses. Only open ones from people you trust.",
+    "Downloading. The app doesn't check files for viruses. Only open ones from people you trust.",
   );
 }

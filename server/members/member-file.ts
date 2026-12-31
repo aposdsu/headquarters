@@ -14,9 +14,11 @@ import {
 // importing an untouched download would change something.
 
 /** The heading of the column that finds each member again. */
-export const ID_HEADING = "HQ ID";
+export const ID_HEADING = "App ID";
+/** What lists downloaded before the column was renamed call it. */
+export const OLD_ID_HEADING = "HQ ID";
 
-/** The headings and rows of a member list, HQ ID and Name first. */
+/** The headings and rows of a member list, App ID and Name first. */
 export function memberFileRows(
   columns: readonly Column[],
   members: readonly TableMember[],

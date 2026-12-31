@@ -239,7 +239,7 @@ export async function addFirstMember(
     const [anyone] = await tx.select({ id: members.id }).from(members).limit(1);
     if (anyone) {
       throw new RecoveryError(
-        "HQ already has a member, so this isn't its first. An admin adds the others in HQ.",
+        "The app already has a member, so this isn't its first. An admin adds the others in the app.",
       );
     }
     const [taken] = await tx
@@ -294,7 +294,7 @@ export async function renewFirstMemberLink(db: Database): Promise<FirstMember> {
       .limit(2);
     if (!member) {
       throw new RecoveryError(
-        "HQ has no members yet. Run it without --new-link to add the first.",
+        "The app has no members yet. Run it without --new-link to add the first.",
       );
     }
     const { token, columns } = newLink(null);

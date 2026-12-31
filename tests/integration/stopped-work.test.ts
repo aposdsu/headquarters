@@ -570,6 +570,22 @@ it("counts work that was refused itself, whatever it waits for now", async () =>
   expect(await countWaiting(t.db, "calendar")).toBe(0);
 });
 
+it("counts work saved with the app's earlier name", async () => {
+  await t.db.insert(outbox).values(
+    [
+      "HQ's sending Google account needs connecting.",
+      "HQ's sending Google account needs a permission.",
+      "Google doesn't let HQ use its sending account for now.",
+    ].map((lastError, i) => ({
+      key: `${i}`,
+      kind: "group-email",
+      payload: {},
+      lastError,
+    })),
+  );
+  expect(await countWaiting(t.db, "sending")).toBe(3);
+});
+
 it("a read whose account is due, but not HQ's own sign-in details, books another time", async () => {
   api = refuses(403, "domainPolicy");
   await expect(ask("calendar")).rejects.toThrow();

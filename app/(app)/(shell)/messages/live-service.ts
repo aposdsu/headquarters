@@ -73,7 +73,7 @@ export function liveService(
       const answer = await fetch("/api/messages/people", {
         signal: AbortSignal.timeout(15_000),
       });
-      if (!answer.ok) throw new Error("HQ didn't list the members.");
+      if (!answer.ok) throw new Error("The app didn't list the members.");
       return everyone.parse(await answer.json()).people;
     },
     async startChat(memberIds, name) {
@@ -116,7 +116,7 @@ export function liveService(
       changed(removeFromGroup({ chatId, memberId })),
     async nextAdmin(chatId) {
       const result = await answered(whoRunsItNext({ chatId }));
-      if (!result?.ok) throw new Error("HQ didn't say who runs it next.");
+      if (!result?.ok) throw new Error("The app didn't say who runs it next.");
       return result.data;
     },
     leaveGroup: (chatId) => changed(leaveTheGroup({ chatId })),

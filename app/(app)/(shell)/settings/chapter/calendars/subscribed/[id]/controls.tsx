@@ -67,7 +67,7 @@ export function CantRead({
     name,
     shareWith
       ? `Still can't read it. Ask its owner to share it with ${shareWith}.`
-      : "Still can't read it. Sharing it with HQ isn't available yet. Ask its owner to make it public.",
+      : "Still can't read it. Sharing it with the app isn't available yet. Ask its owner to make it public.",
   );
   return (
     <Flash
@@ -79,11 +79,11 @@ export function CantRead({
         </Button>
       }
     >
-      HQ can&apos;t read this calendar{lastRead && " anymore"}. Its owner may
-      have stopped sharing it with HQ or made it private.{" "}
+      The app can&apos;t read this calendar{lastRead && " anymore"}. Its owner
+      may have stopped sharing it with the app or made it private.{" "}
       {lastRead
-        ? `Members still see the events HQ read on ${lastRead}.`
-        : "Its events show on Events once HQ can read it."}
+        ? `Members still see the events the app read on ${lastRead}.`
+        : "Its events show on Events once the app can read it."}
     </Flash>
   );
 }
@@ -122,8 +122,8 @@ export function RemoveCalendar({
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
-          title={`Remove ${name} from HQ?`}
-          description="Its events leave everyone's calendar in HQ. Nothing changes in Google."
+          title={`Remove ${name} from the app?`}
+          description="Its events leave everyone's calendar in the app. Nothing changes in Google."
           footer={
             <>
               <DialogClose asChild>

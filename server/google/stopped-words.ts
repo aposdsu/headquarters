@@ -36,8 +36,8 @@ export function nextTryAt(nextTry: Date, timeZone: string): string | null {
 /** Why Gmail takes no more email, which is one of two limits. */
 export const whyEmailsPause = ({ kind }: EmailLimit) =>
   kind === "project"
-    ? "The daily limit set for HQ in Google Cloud is reached."
-    : "Gmail isn't taking more email from HQ for now. That can last several hours.";
+    ? "The daily limit set for the app in Google Cloud is reached."
+    : "Gmail's sending limit is reached. That can last several hours.";
 
 /** The daily sweep, which tries everything again. */
 function nextSweep(timeZone: string): Date {
@@ -52,7 +52,7 @@ export function stoppedWords(
   { reason, since, emails }: NonNullable<AccountStatus["stopped"]>,
   { timeZone, systemAdmin }: { timeZone: string; systemAdmin: boolean },
 ): StoppedWords | null {
-  const refused = `HQ has been refused since ${sinceWhen(since, timeZone)}.`;
+  const refused = `The app has been refused since ${sinceWhen(since, timeZone)}.`;
   const notWorking = (why: string, can: string, canTry = true) => ({
     label: "Not working" as const,
     line: `${why} ${refused}`,
@@ -63,14 +63,14 @@ export function stoppedWords(
     if (!emails) {
       return {
         label: "Paused",
-        line: `Google's limit for calendar changes was reached on ${sinceWhen(since, timeZone)}. It clears by itself, but Google doesn't say when. HQ tries again by ${formatChapterTime(nextSweep(timeZone), timeZone, "EEE, MMM d 'at' h:mm a")}.`,
+        line: `Google's limit for calendar changes was reached on ${sinceWhen(since, timeZone)}. It clears by itself, but Google doesn't say when. The app tries again by ${formatChapterTime(nextSweep(timeZone), timeZone, "EEE, MMM d 'at' h:mm a")}.`,
         canTry: false,
       };
     }
     const at = nextTryAt(emails.nextTry, timeZone);
     return {
       label: "Paused",
-      line: `${whyEmailsPause(emails)} ${at ? `HQ tries again at ${at}, and sends the rest once one goes through.` : "HQ is trying again now."}`,
+      line: `${whyEmailsPause(emails)} ${at ? `The app tries again at ${at}, and sends the rest once one goes through.` : "The app is trying again now."}`,
       ...(emails.kind === "project" && {
         help: systemAdmin
           ? "You can raise it in Google Cloud."
@@ -87,7 +87,7 @@ export function stoppedWords(
       );
     case "not-allowed":
       return notWorking(
-        "Google Workspace doesn't let HQ use this account.",
+        "Google Workspace doesn't let the app use this account.",
         "allow it.",
       );
     // The next upload is the try.
@@ -99,7 +99,7 @@ export function stoppedWords(
       );
     case "drive-full":
       return notWorking(
-        "The shared drive HQ uploads to has as many files as Google allows.",
+        "The shared drive the app uploads to has as many files as Google allows.",
         "clear some out, and empty its trash.",
         false,
       );

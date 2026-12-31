@@ -105,7 +105,7 @@ export function WhoCanDoWhat({
               {chat.everyone ? ALL_CURRENT : some(chat.audienceNames)}
               {` · ${people(chat.size)}`}
               {chat.waiting > 0 && (
-                <span className="block">{`${people(chat.waiting)} ${chat.waiting === 1 ? "is" : "are"} waiting for room. HQ adds them as others leave.`}</span>
+                <span className="block">{`${people(chat.waiting)} ${chat.waiting === 1 ? "is" : "are"} waiting for room. The app adds them as others leave.`}</span>
               )}
             </>
           }

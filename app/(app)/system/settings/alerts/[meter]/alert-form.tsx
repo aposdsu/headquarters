@@ -84,7 +84,7 @@ function OpenAlertForm({
         onCheckedChange={(on) => set({ on })}
         detail={
           meter === "database-hours" &&
-          "Also warns about the 5 GB of data the database can send out a month. HQ stops for everyone when either runs out."
+          "Also warns about the 5 GB of data the database can send out a month. The app stops for everyone when either runs out."
         }
       >
         Send this alert
@@ -101,8 +101,8 @@ function OpenAlertForm({
               label="First alert at"
               info={
                 <InfoButton term="alert levels">
-                  HQ checks once a day and emails the people chosen when a meter
-                  passes a level.
+                  The app checks once a day and emails the people chosen when a
+                  meter passes a level.
                 </InfoButton>
               }
               suffix="%"

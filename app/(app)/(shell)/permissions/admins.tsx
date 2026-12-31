@@ -51,7 +51,7 @@ type Variant = "chapter" | "system";
 
 const COPY = {
   chapter: {
-    pickLabel: "Search everyone with an HQ account",
+    pickLabel: "Search everyone with an account",
     addHint: "Officers, members and alumni can all be admins.",
     addLine: null,
     add: "Make admin",

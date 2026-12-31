@@ -46,7 +46,7 @@ const MAX_ROWS = 3000;
 const TITLE = ["Choose a file", "Check changes", "Done"] as const;
 
 const NO_ID =
-  "This file has no HQ ID column. Download the member list and change that file.";
+  "This file has no App ID column. Download the member list and change that file.";
 
 type Sent = { columns: string[]; rows: string[][] };
 type Checked = Omit<Plan, "writes"> & {
@@ -309,7 +309,7 @@ export function UpdateFlow({
               <FileUploadField
                 id="update-file"
                 label="Choose a file"
-                hint="The app finds each member by the file's HQ ID column, so leave that column as it is."
+                hint="Don't change the App ID column. It matches each row to a member."
                 accept=".csv,text/csv"
                 file={file}
                 error={fileError}

@@ -286,7 +286,7 @@ function decoded(response: Answer): Readable {
           : null;
   if (!decoder) {
     if (encoding === "identity" || encoding === "") return response;
-    throw new Error("The page is sent in an encoding HQ doesn't read.");
+    throw new Error("The page is sent in an encoding the app doesn't read.");
   }
   response.on("error", (error) => decoder.destroy(error));
   return response.pipe(decoder);

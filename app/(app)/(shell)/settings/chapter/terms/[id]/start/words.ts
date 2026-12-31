@@ -16,8 +16,8 @@ export function leftAloneLine(
   const setUp = "Set up what's missing here";
   if (because === "chosen") {
     return begun
-      ? `Nothing carried over to ${term.name}. That was chosen when HQ began doing this. ${setUp}.`
-      : `Nothing carries over to ${term.name}. That was chosen when HQ began doing this. ${setUp}, before it starts on ${dayDate(term.startsOn)}.`;
+      ? `Nothing carried over to ${term.name}. That was chosen when the app began doing this. ${setUp}.`
+      : `Nothing carries over to ${term.name}. That was chosen when the app began doing this. ${setUp}, before it starts on ${dayDate(term.startsOn)}.`;
   }
   if (because === "source-deleted" || because === "first") {
     const deleted = "the term before it was deleted";
@@ -27,8 +27,8 @@ export function leftAloneLine(
   }
   const why =
     because === "began-while-off"
-      ? "HQ wasn't starting terms by itself when it began"
-      : "it was already under way when HQ began doing this";
+      ? "The app wasn't starting terms by itself when it began"
+      : "it was already under way when the app began doing this";
   return `Nothing carried over to ${term.name}, because ${why}. ${setUp}.`;
 }
 
