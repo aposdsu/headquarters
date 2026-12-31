@@ -40,7 +40,11 @@ import type { Requirement } from "@/server/requirements";
 import { Page } from "../../_shell/page-frame";
 import { capFigure } from "../requirements/figures";
 import { EventsCalendar } from "./events-calendar";
-import { ColumnsProvider, FiltersToggle, SummaryToggle } from "./columns";
+import {
+  FiltersToggle,
+  SummaryProvider,
+  SummaryToggle,
+} from "./summary-toggle";
 
 // The Events page: every chapter event the member can see, as a list or, with
 // `month-calendar` on, on a calendar (Day, Week and Month), with their own
@@ -84,11 +88,9 @@ export default async function EventsPage({ searchParams }: Props) {
       ? "credit"
       : VIEWS.find((v) => v === params.view);
   return (
-    <ColumnsProvider
-      hidden={{
-        summary: jar.get(SUMMARY_COOKIE)?.value === "hidden",
-        filters: jar.get(FILTERS_COOKIE)?.value === "hidden",
-      }}
+    <SummaryProvider
+      hidden={jar.get(SUMMARY_COOKIE)?.value === "hidden"}
+      filtersHidden={jar.get(FILTERS_COOKIE)?.value === "hidden"}
       widths={{
         summary: widthFrom(jar.get(SUMMARY_WIDTH_COOKIE)?.value, COLUMN_NORMAL),
         filters: widthFrom(jar.get(FILTERS_WIDTH_COOKIE)?.value, COLUMN_NORMAL),
@@ -144,7 +146,7 @@ export default async function EventsPage({ searchParams }: Props) {
           <EventsBody searchParams={searchParams} />
         </Suspense>
       </Page>
-    </ColumnsProvider>
+    </SummaryProvider>
   );
 }
 

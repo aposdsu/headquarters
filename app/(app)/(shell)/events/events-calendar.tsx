@@ -73,7 +73,7 @@ import { foldBanner } from "../../_shell/banner-fold";
 import { JoinDialog } from "./join-dialog";
 import { Rail, useSwipe, type Step, type Swiped } from "./calendar-swipe";
 import { ShareCalendar } from "./share-calendar";
-import { ResizeEdge, useColumns } from "./columns";
+import { ResizeEdge, useColumns } from "./summary-toggle";
 
 // The Events page's calendar: the toolbar (one header row on phones), the
 // Filter panel (a popover, or the View and filter sheet on phones), and the
@@ -993,7 +993,7 @@ function FilterPopover({
   return (
     <Popover.Root>
       <Popover.Trigger
-        className={buttonClass("default", "control", "lg:h-8", className)}
+        className={buttonClass("default", "control", cn("lg:h-8", className))}
       >
         <SlidersHorizontal aria-hidden />
         Filter

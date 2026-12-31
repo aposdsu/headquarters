@@ -12,7 +12,7 @@ export const CALENDAR_MIN = 560;
 /** The least row that holds one column and the calendar. */
 const ONE_COLUMN_ROOM = COLUMN_MIN + COLUMN_GAP + CALENDAR_MIN + COLUMN_GAP;
 /** The least row that holds both columns and the calendar. */
-const BOTH_COLUMNS_ROOM = ONE_COLUMN_ROOM + COLUMN_MIN + COLUMN_GAP;
+const BOTH_COLUMNS_ROOM = 2 * (COLUMN_MIN + COLUMN_GAP) + CALENDAR_MIN;
 
 export type ColumnsFit = {
   /** Width in px of the filters' column; null where it isn't drawn. */

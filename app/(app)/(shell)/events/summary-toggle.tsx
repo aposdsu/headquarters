@@ -65,16 +65,22 @@ const COOKIES = {
   summary: [SUMMARY_COOKIE, SUMMARY_WIDTH_COOKIE],
 } as const;
 
-export function ColumnsProvider({
-  hidden: initiallyHidden,
-  widths: initialWidths,
+export function SummaryProvider({
+  hidden: summaryHidden,
+  filtersHidden = false,
+  widths: initialWidths = { filters: COLUMN_NORMAL, summary: COLUMN_NORMAL },
   children,
 }: {
-  hidden: Record<Side, boolean>;
-  widths: Record<Side, number>;
+  /** The right column of sign-ups and free time. */
+  hidden: boolean;
+  filtersHidden?: boolean;
+  widths?: Record<Side, number>;
   children: ReactNode;
 }) {
-  const [hidden, setHidden] = useState(initiallyHidden);
+  const [hidden, setHidden] = useState({
+    summary: summaryHidden,
+    filters: filtersHidden,
+  });
   const [widths, setWidths] = useState(initialWidths);
   const [room, setRoom] = useState<number | null>(null);
   const [filtersOn, setFiltersOn] = useState(0);
@@ -127,7 +133,7 @@ export function ColumnsProvider({
 
 export function useColumns() {
   const columns = useContext(ColumnsContext);
-  if (!columns) throw new Error("Put this inside ColumnsProvider.");
+  if (!columns) throw new Error("Put this inside SummaryProvider.");
   return columns;
 }
 
