@@ -3409,7 +3409,9 @@ test(
       // DOM, so find the box by its heading alone.
       const history = page
         .locator("section")
-        .filter({ has: page.getByRole("heading", { name: "History", exact: true }) })
+        .filter({
+          has: page.getByRole("heading", { name: "History", exact: true }),
+        })
         .last();
       await expect(history.getByText(feeName).first()).toBeVisible();
       await expect(
