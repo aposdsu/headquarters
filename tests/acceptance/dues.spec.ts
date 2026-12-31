@@ -3127,7 +3127,9 @@ async function arrangeFeeFromLongAgo(
   feeName: string,
 ) {
   const [{ id: termId }] = await query<{ id: string }>(
-    "insert into terms (name, starts_on, ends_on) values ($1, '2003-01-10', '2003-05-10') returning id",
+    // A day of its own far in the past: terms can't overlap, and the desktop
+    // and phone runs of a test arrange theirs at the same time.
+    "insert into terms (name, starts_on, ends_on) select $1, d, d + 1 from (select date '1950-01-01' + floor(random() * 20000)::int as d) x returning id",
     [`Winter 2003 ${feeName}`],
   );
   const feeId = await arrangeFee(by, {
@@ -3181,7 +3183,8 @@ test("Confirm History's last row is a Show earlier button that adds the terms be
     });
     await expect(showEarlier).toBeVisible();
     // Not yet: the fee belongs to a term before last term.
-    await expect(history.getByText(feeName)).toHaveCount(0);
+    // (Its rows are in the page for visitors without scripts, but hidden.)
+    await expect(history.getByText(feeName).first()).toBeHidden();
     // The box's last row, spanning the box, with no icon on it.
     const buttonBox = (await showEarlier.boundingBox())!;
     const boxBox = (await history.boundingBox())!;
@@ -3199,7 +3202,7 @@ test("Confirm History's last row is a Show earlier button that adds the terms be
     // and the older entry isn't.
     while (
       (await showEarlier.count()) > 0 &&
-      (await history.getByText(feeName).count()) === 0
+      !(await history.getByText(feeName).first().isVisible())
     ) {
       await click(showEarlier);
       await expect(history).toBeVisible();
@@ -3402,7 +3405,12 @@ test(
       await signIn(context, member.email);
       const page = await context.newPage();
       await page.goto("/owe");
-      const history = boxHeaded(page, "History");
+      // Without scripts the streamed content sits outside <main> in the
+      // DOM, so find the box by its heading alone.
+      const history = page
+        .locator("section")
+        .filter({ has: page.getByRole("heading", { name: "History", exact: true }) })
+        .last();
       await expect(history.getByText(feeName).first()).toBeVisible();
       await expect(
         history.getByRole("button", { name: "Show earlier" }),
