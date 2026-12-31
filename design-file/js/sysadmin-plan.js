@@ -27,17 +27,40 @@
   }
 
   // Error check, as DESIGN.md has it: under System, with "System" as the way back. Drawn on Stored files' frame, which has that way back.
-  function errorCheck(h, size) {
-    var phone = size === 'phone';
-    var btns = ['Cause a browser error', 'Cause a page error', 'Cause a form action error', 'Cause a route handler error', 'Cause a background error']
-      .map(function (b) { return '<div>' + U.btn(b, { size: phone ? 'lg' : 'md' }) + '</div>'; }).join('<div style="height:16px"></div>');
-    var sub = 'Each button sends a test error to PostHog. Errors arrive within a few minutes, only from the live site.';
-    var top = phone ? '<div class="ph ph-line"><div style="flex:1;min-width:0"><h1 class="t-page">Error check</h1><div class="ph-sub">' + sub + '</div></div></div>'
-      : '<div class="ph-wrap"><div class="ph row1"><a class="desk-back" href="#" data-act="back">' + I('chevron-left', 16) + '<span>System</span></a><h1 class="t-page">Error check</h1><span class="ph-gap"></span></div></div><div class="ph-sub ph-line">' + sub + '</div>';
-    var body = '<div class="content"><div class="form-w">' + top + U.flash('info', 'Error caused. In PostHog, look for “Error check: browser”.') + '<div style="height:16px"></div>' + btns + '</div></div>';
-    var a = h.indexOf('<div class="content'), b = h.indexOf('</main>');
-    return a < 0 || b < 0 ? h : h.slice(0, a) + body + h.slice(b);
+  // st: done (a test error sent), causing (one waits for the server), failed, nojs (JavaScript off), page (the page that fails on purpose).
+  function errorCheck(st) {
+    return function (h, size) {
+      var phone = size === 'phone', sz = phone ? 'lg' : 'md';
+      var btns = ['Cause a browser error', 'Cause a page error', 'Cause a form action error', 'Cause a route handler error', 'Cause a background error']
+        .map(function (b, i) { return '<div>' + U.btn(b, { size: sz, loading: st === 'causing' && i === 0, loadingText: 'Causing…', disabled: st === 'causing' && i > 0 }) + '</div>'; }).join('<div style="height:16px"></div>');
+      var sub = st === 'page' ? '' : 'Each button sends a test error to PostHog. Errors arrive within a few minutes, only from the live site.';
+      var top = phone ? '<div class="ph ph-line"><div style="flex:1;min-width:0"><h1 class="t-page">Error check</h1>' + (sub ? '<div class="ph-sub">' + sub + '</div>' : '') + '</div></div>'
+        : '<div class="ph-wrap"><div class="ph row1"><a class="desk-back" href="#" data-act="back">' + I('chevron-left', 16) + '<span>System</span></a><h1 class="t-page">Error check</h1><span class="ph-gap"></span></div></div>' + (sub ? '<div class="ph-sub ph-line">' + sub + '</div>' : '<div class="ph-line"></div>');
+      var gap16 = '<div style="height:16px"></div>', mid;
+      if (st === 'page') mid = U.flash('danger', 'This page failed on purpose. In PostHog, look for “Error check: page”.') + gap16 + U.btn('Back to Error check', { size: sz });
+      else mid = (st === 'done' ? U.flash('info', 'Error caused. In PostHog, look for “Error check: browser”.') + gap16 : '') +
+        (st === 'failed' ? U.flash('danger', 'Couldn’t cause the error. Check your connection and that you’re still signed in, then try again.') + gap16 : '') +
+        (st === 'nojs' ? '<div style="background:var(--canvas-subtle);border:1px solid var(--border-default);border-radius:6px;padding:8px 12px">This page needs JavaScript. Turn it on in your browser.</div>' + gap16 : '') + btns;
+      var body = '<div class="content"><div class="form-w">' + top + mid + '</div></div>';
+      var a = h.indexOf('<div class="content'), b = h.indexOf('</main>');
+      return a < 0 || b < 0 ? h : h.slice(0, a) + body + h.slice(b);
+    };
   }
+
+  // The system admin's own signed-out pages that sysadmin.js doesn't draw: Set a new password, and the page a new email's link opens.
+  // Drawn in the sign-in layout of "Your name", keeping its mark and footer.
+  function authPage(inner) {
+    return function (h) {
+      var a = h.indexOf('<h1>'), b = h.indexOf('<div class="auth-foot muted-links">');
+      return a < 0 || b < 0 ? h : h.slice(0, a) + inner + h.slice(b);
+    };
+  }
+  function pw(label, hint) { return U.field({ label: label, hint: hint, inp: { live: true, type: 'password', aria: label, autocomplete: 'new-password' } }); }
+  var RESET = authPage('<h1>Set a new password</h1><div class="panel">' + pw('New password', 'At least 8 characters.') + pw('Confirm new password') + U.btn('Set password', { v: 'primary', full: true, size: 'lg' }) + '</div>');
+  var RESET_GONE = authPage('<h1>This link has expired</h1><div class="sub">Links to set a new password work for 1 hour, and only once.</div><div class="panel">' + U.btn('Send a new link', { v: 'primary', full: true, size: 'lg' }) + '</div>');
+  var SIGNED_AGAIN = function (h) { return h.replace('<div class="panel">', U.flash('success', 'Your password is set. Sign in with it now.') + '<div class="panel">'); };
+  var EMAIL_DONE = authPage('<h1>Email changed</h1><div class="sub">You now sign in with morgan.ellis@example.com.</div><div class="panel">' + U.btn('Continue to Your account', { v: 'primary', full: true, size: 'lg' }) + '</div>');
+  var EMAIL_GONE = authPage('<h1>This link has expired</h1><div class="sub">Your email hasn’t changed. Links to a new email work once, for 24 hours. To try again, use Change email in Your account.</div><div class="panel"><a href="#">Back to sign in</a></div>');
 
   // A frame for each size; post changes the drawn page (a proposal, or a page drawn here).
   function frames(st, o) {
@@ -139,19 +162,37 @@
       row('Errors', { page: 'log', rs: { audit: { tab: 'errors' } } })]),
     grp('7. Settings', 'How the app is named, warns, takes uploads, signs people in and limits messages', [
       row('Settings: the list on a phone, Name and logo on a computer', { page: 'settings' }),
+      row('Name and logo', { page: 'set.name' }, { only: ['phone'] }),
       row('Alerts: always on; the only choice is who gets them', { page: 'set.alerts' }),
       row('Uploads: the document size and the shared files folder; no photo setting', { page: 'set.uploads' }),
       row('Two-step sign-in', { page: 'set.tsrules' }),
       row('Messages (while it’s on)', { page: 'set.messages' })]),
     grp('Help', 'How do I do each job?', [row('Common jobs, then the documentation', { page: 'help' })]),
-    grp('Your account', 'Your own name and sign-in, from your name in the menu', [row('Your name, email, password, two-step sign-in and backup codes', { page: 'set.account' })]),
+    grp('Your account', 'Your own name and sign-in, from your name in the menu', [
+      row('Your name, email, password, two-step sign-in and backup codes', { page: 'set.account' }),
+      row('Change email (after Confirm your identity)', { page: 'set.account', overlay: 'myemail', sudoOk: true }, { viewport: true }),
+      row('Change password', { page: 'set.password' }),
+      row('Set up two-step sign-in again: your password first', { page: 'set.tf' }),
+      row('New backup codes: your password and a code first', { page: 'set.codes' }),
+      row('Save your new backup codes', { page: 'set.codes', tfPw: true })]),
     grp('Stored files', 'Free up space (from System’s Files stored)', [row('Every stored file, largest first', { page: 'files' })]),
-    grp('Error check', 'Send a test error to PostHog (proposed: from PostHog’s page)', [row('After a test error was sent', { page: 'files' }, { post: errorCheck })]),
+    grp('Error check', 'Send a test error to PostHog (proposed: from PostHog’s page)', [
+      row('A test error sent', { page: 'files' }, { post: errorCheck('done') }),
+      row('Causing… while one waits', { page: 'files' }, { post: errorCheck('causing') }),
+      row('Couldn’t cause the error', { page: 'files' }, { post: errorCheck('failed') }),
+      row('JavaScript off', { page: 'files' }, { post: errorCheck('nojs') }),
+      row('The page that fails on purpose', { page: 'files' }, { post: errorCheck('page') })]),
     grp('Signed out', 'Signing in, and setting up from a link', [
       row('Sign in', { page: 'signin' }),
+      row('Forgot password', { page: 'signin', forgot: 'ask' }),
       row('Forgot password: the link is on its way', { page: 'signin', forgot: 'sent' }),
+      row('Set a new password, from the emailed link', { page: 'askname' }, { post: RESET }),
+      row('Set a new password: the link has expired', { page: 'askname' }, { post: RESET_GONE }),
+      row('Back at sign in, the password set', { page: 'signin' }, { post: SIGNED_AGAIN }),
       row('Set up your account from a setup link', { page: 'setup' }),
-      row('Asked for their name once', { page: 'askname' })])
+      row('Asked for their name once', { page: 'askname' }),
+      row('A new email confirmed, from its link', { page: 'askname' }, { post: EMAIL_DONE }),
+      row('A new email’s link has expired', { page: 'askname' }, { post: EMAIL_GONE })])
   ] };
 
   // Right after Start here, so it's the first thing seen.
