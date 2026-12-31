@@ -5,8 +5,7 @@ import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
-// Settings (/settings): Edit profile is a row under You, as DESIGN.md's Member
-// settings > One Settings page > Groups table shows it. It always shows, its
+// Settings (/settings): Edit profile is a row under You. It always shows, its
 // summary (phone and tablet list) is the member's name plus " · pronouns" when
 // they have some, and at every size it opens /members/{own id}/edit, so it is
 // never the current item of the sub-navigation. Each test makes its own member.
