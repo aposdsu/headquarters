@@ -103,9 +103,7 @@ describe("task leaderboards", () => {
 
   it("Confirm no Task filter is offered when the tasks switch is off for the reader", async () => {
     const w = await world();
-    await t.db
-      .insert(featureSwitches)
-      .values({ name: "tasks", state: "off" });
+    await t.db.insert(featureSwitches).values({ name: "tasks", state: "off" });
 
     expect(await leaderboardTasks(t.db, w.termId, null)).toEqual([]);
   });
