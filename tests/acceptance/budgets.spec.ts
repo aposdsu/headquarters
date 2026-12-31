@@ -24,7 +24,7 @@ import { expectUnderlined } from "./link-underline-helpers";
 // Names the screens must carry: the list is at /money/budgets (the Money
 // page's "Budgets" tab), a budget at /money/budgets/<id>. "New budget" opens a
 // dialog with "For" (a picker, "Search groups and positions"), "Amount",
-// "Who can see this" ("The committee's chair", "The executive board", "People
+// "Visibility" ("The committee's chair", "The executive board", "People
 // and groups") and "Create budget". Each row is a link named like "Service
 // Committee, $240.00 of $500.00 spent, within budget". A budget's page has
 // "Record spending" and a "Change" control that opens "Who can see this

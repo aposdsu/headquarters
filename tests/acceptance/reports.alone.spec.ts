@@ -196,7 +196,7 @@ async function inOwnTerm(
   }
 }
 
-test("Confirm Who's behind says No one is behind when nobody is", async ({
+test("Confirm Members behind says No members behind when nobody is", async ({
   context,
   page,
 }, testInfo) => {
@@ -211,12 +211,12 @@ test("Confirm Who's behind says No one is behind when nobody is", async ({
     await page.goto(`/reports?term=${slug}`);
     const box = page
       .getByRole("main")
-      .getByRole("region", { name: /^Who.s behind/ });
+      .getByRole("region", { name: /^Members behind/ });
     await expect(
-      box.getByText("No one is behind.", { exact: true }),
+      box.getByText("No members behind.", { exact: true }),
     ).toBeVisible();
     await expect(box.getByRole("link")).toHaveCount(0);
-    await shot(page, testInfo, "no-one-behind");
+    await shot(page, testInfo, "no-members-behind");
   });
 });
 
@@ -245,10 +245,9 @@ test("Confirm Overview for a term with no requirements says so, with Set require
         box.getByText("No requirements yet", { exact: true }),
       ).toBeVisible();
       await expect(
-        box.getByText(
-          "Each requirement shows here with how the chapter is doing.",
-          { exact: true },
-        ),
+        box.getByText("The chapter's progress on each requirement.", {
+          exact: true,
+        }),
       ).toBeVisible();
       await expect(main.getByRole("heading", { name: /behind/i })).toHaveCount(
         0,
@@ -259,7 +258,7 @@ test("Confirm Overview for a term with no requirements says so, with Set require
         name: term.name,
         exact: true,
       });
-      for (const label of ["Members", "On pace", "Met everything"]) {
+      for (const label of ["Members", "On pace", "All met"]) {
         await expect(summary).toContainText(new RegExp(`${label}\\s*0(?!\\d)`));
       }
     }
@@ -293,7 +292,7 @@ test("Confirm Member progress with nobody owing anything says so, with Set requi
   });
 });
 
-test("Confirm Overview's percentage requirement nobody owes says Nobody owes it yet, and offers Set required amounts, opening that tab of the requirement, only to someone who can set requirements", async ({
+test("Confirm Overview's percentage requirement nobody owes says No required amount, and offers Set required amounts, opening that tab of the requirement, only to someone who can set requirements", async ({
   context,
   page,
 }, testInfo) => {
@@ -322,7 +321,7 @@ test("Confirm Overview's percentage requirement nobody owes says Nobody owes it 
       await context.clearCookies();
       await signIn(context, officer.email);
       await page.goto(`/reports?term=${slug}`);
-      await expect(row.getByText("Nobody owes it yet")).toBeVisible();
+      await expect(row.getByText("No required amount")).toBeVisible();
       await expect(row).not.toContainText("Nobody owes this yet");
       await expect(row.getByText("Set required amounts")).toHaveCount(
         canSet ? 1 : 0,
@@ -474,17 +473,17 @@ test("Confirm Overview for a term that has ended sums it up: the requirements co
       for (const [label, count] of [
         ["Members", 4],
         ["On pace", 0],
-        ["Met everything", 2],
+        ["All met", 2],
       ] as const) {
         await expect(summary).toContainText(
           new RegExp(`${label}\\s*${count}(?!\\d)`),
         );
       }
-      // How many are behind is said on Who's behind, not in the term's box.
+      // How many are behind is said on Members behind, not in the term's box.
       await expect(summary).not.toContainText(/behind/i);
       await expect(
-        main.getByRole("region", { name: /^Who.s behind/ }),
-      ).toContainText(/Who.s behind\s*2(?!\d)/);
+        main.getByRole("region", { name: /^Members behind/ }),
+      ).toContainText(/Members behind\s*2(?!\d)/);
       await shot(page, testInfo, "overview-ended-term");
     } finally {
       for (const id of made) await db.delete(events).where(eq(events.id, id));

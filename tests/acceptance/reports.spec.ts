@@ -57,7 +57,7 @@ import {
   splitWords,
 } from "./large-text-helpers";
 import { expectFigureBeside } from "./layout-helpers";
-import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { click, isPhone, needsDatabase, seenText, shot } from "./shell-helpers";
 
 needsDatabase();
 test.afterEach(async () => {
@@ -96,7 +96,7 @@ test("Confirm an officer opens Member details from Reports and downloads a CSV o
     main(page).getByText("Ready-made", { exact: true }),
   ).toBeVisible();
   await expect(
-    main(page).getByText("Who came to each event this term", { exact: true }),
+    main(page).getByText("Attendance at each event this term", { exact: true }),
   ).toBeVisible();
   await click(main(page).getByRole("link", { name: /^Member details/ }));
   // With the report builder on, the row opens in the report view.
@@ -331,7 +331,7 @@ test("Confirm Owes is a column of Member progress only for an officer who handle
   ).toHaveCount(0);
 });
 
-test("Confirm the Show and Account type filters narrow Member progress and its count, and Behind on something keeps every member behind on any requirement", async ({
+test("Confirm the Show and Account type filters narrow Member progress and its count, and Behind keeps every member behind on any requirement", async ({
   context,
   page,
 }, testInfo) => {
@@ -347,7 +347,7 @@ test("Confirm the Show and Account type filters narrow Member progress and its c
   };
   await only(s.behind, s.pace, s.met, s.twice, s.mentee);
 
-  await chooseFilter(page, "Show", /^Behind on something/);
+  await chooseFilter(page, "Show", /^Behind(?: \([\d,]+\))?$/);
   await only(s.behind, s.twice);
   await expect(
     main(page)
@@ -358,7 +358,7 @@ test("Confirm the Show and Account type filters narrow Member progress and its c
 
   await chooseFilter(page, "Show", /^On pace/);
   await only(s.pace);
-  await chooseFilter(page, "Show", /^Met everything/);
+  await chooseFilter(page, "Show", /^All met/);
   await only(s.met, s.mentee);
   await chooseFilter(page, "Show", /^Everyone/);
   await only(s.behind, s.pace, s.met, s.twice, s.mentee);
@@ -376,7 +376,7 @@ test("Confirm Download CSV on Member progress downloads what the table shows wit
   const s = await progressScene();
   await signIn(context, officer.email);
   await openProgress(page, s.t);
-  await chooseFilter(page, "Show", /^Behind on something/);
+  await chooseFilter(page, "Show", /^Behind(?: \([\d,]+\))?$/);
   await expect(rowOf(page, s.pace)).toHaveCount(0);
 
   const button = downloadButton(page);
@@ -523,7 +523,7 @@ test("Confirm Copy emails and Copy phones on Member progress copy every member t
   await shot(page, testInfo, "member-progress-copied");
 
   // Only the members the filter leaves, and the toast counts them.
-  await chooseFilter(page, "Show", /^Behind on something/);
+  await chooseFilter(page, "Show", /^Behind(?: \([\d,]+\))?$/);
   await expect(rowOf(page, s.pace)).toHaveCount(0);
   const behind = await copyWith(page, copyEmails);
   expect([...behind].sort()).toEqual([s.behind.email, s.twice.email].sort());
@@ -588,20 +588,26 @@ test("Confirm Copy emails on Member progress copies every member past a page of 
 });
 
 // ---------------------------------------------------------------------------
-// Who's behind, on the Overview tab
+// Members behind, on the Overview tab
 // ---------------------------------------------------------------------------
 //
-// Overview is /reports while the report builder is on. "Who's behind" is a
+// Overview is /reports while the report builder is on. "Members behind" is a
 // region named by its heading; each member is a list item holding a link to
 // their profile. It lists the whole chapter, and other specs' members are
 // behind too, so a test finds only its own rows and never asserts a total.
 
 const whosBehind = (page: Page) =>
-  main(page).getByRole("region", { name: /^Who.s behind/ });
+  main(page).getByRole("region", { name: /^Members behind/ });
+/** The number beside the box's heading: everyone behind. */
+async function behindCount(page: Page): Promise<string> {
+  const box = whosBehind(page);
+  await expect(box).toContainText(/Members behind\s*\d/);
+  return (await box.innerText()).match(/Members behind\s*([\d,]+)/)![1]!;
+}
 const overviewOff = () => !switchOn("report-builder");
 const NO_OVERVIEW = "Overview shows only while the report builder is on";
 
-test("Confirm Who's behind lists members most requirements behind first, each with a link to their profile, three requirement labels then how many more, and hours waiting to be counted", async ({
+test("Confirm Members behind lists members most requirements behind first, each with a link to their profile, three requirement labels then how many more, and hours waiting to be counted", async ({
   context,
   page,
 }, testInfo) => {
@@ -689,7 +695,7 @@ test("Confirm Who's behind lists members most requirements behind first, each wi
   }
 });
 
-test("Confirm Who's behind shows 8 members, 5 on phones, links to all of them in Member progress, and its Copy buttons copy everyone behind", async ({
+test("Confirm Members behind shows 8 members, 5 on phones, links to all of them in Member progress, and its Copy buttons copy everyone behind", async ({
   context,
   page,
 }, testInfo) => {
@@ -719,12 +725,14 @@ test("Confirm Who's behind shows 8 members, 5 on phones, links to all of them in
   const box = whosBehind(page);
 
   const all = box.getByRole("link", {
-    name: /^See all [\d,]+ in Member progress$/,
+    name: "See all in Member progress",
+    exact: true,
   });
   await expect(all).toBeVisible();
-  const count = (await all.innerText()).match(/[\d,]+/)![0]!;
+  await expect.poll(() => seenText(all)).toBe("See all");
+  const count = await behindCount(page);
   expect(Number(count.replace(/,/g, ""))).toBeGreaterThanOrEqual(9);
-  // The box's counter is everyone behind, the same number the link says.
+  // The box's counter is everyone behind, not only the rows shown.
   await expect(box.getByText(count, { exact: true }).first()).toBeVisible();
   await expect(
     box.getByRole("link").filter({ hasNotText: /^See all/ }),
@@ -750,7 +758,7 @@ test("Confirm Who's behind shows 8 members, 5 on phones, links to all of them in
   if (!isPhone(page)) {
     await expect(
       page.getByRole("combobox", { name: "Show", exact: true }),
-    ).toContainText("Behind on something");
+    ).toContainText(/Behind(?! on)/);
   }
   await searchField(page).fill(t);
   await expect(rowOf(page, behind[0]!)).toHaveCount(1);
@@ -808,7 +816,7 @@ test("Confirm a term in the address goes with every tab, and with none the tabs'
   }
 });
 
-test("Confirm moving between terms after See all keeps Behind on something, the search and the account type", async ({
+test("Confirm moving between terms after See all keeps Behind, the search and the account type", async ({
   context,
   page,
 }, testInfo) => {
@@ -859,7 +867,8 @@ test("Confirm moving between terms after See all keeps Behind on something, the 
   await page.goto(`${REPORTS}?term=${THIS_SLUG}`);
   await click(
     whosBehind(page).getByRole("link", {
-      name: /^See all [\d,]+ in Member progress$/,
+      name: "See all in Member progress",
+      exact: true,
     }),
   );
   await expect(main(page).getByRole("table")).toBeVisible();
@@ -895,7 +904,7 @@ test("Confirm moving between terms after See all keeps Behind on something, the 
 // The chapter's progress on each requirement, on the Overview tab
 // ---------------------------------------------------------------------------
 //
-// "Requirements" is a region named by its heading, above Who's behind; each
+// "Requirements" is a region named by its heading, above Members behind; each
 // requirement is a list item holding one link to Member progress. A second
 // region, named by the term, sums up its members. Other specs' requirements
 // and members are in the current term too, so these find only their own rows
@@ -948,7 +957,7 @@ async function endedOn(termId: string) {
   return `Ended ${day}`;
 }
 
-test("Confirm Overview's Requirements box, above Who's behind, gives each requirement in the chapter's order with what the chapter has done, who has met it, is on pace or is behind, and the week of the term", async ({
+test("Confirm Overview's Requirements box, above Members behind, gives each requirement in the chapter's order with what the chapter has done, who has met it, is on pace or is behind, and the week of the term", async ({
   context,
   page,
 }, testInfo) => {
@@ -1075,7 +1084,7 @@ test("Confirm Overview's Requirements box, above Who's behind, gives each requir
     for (const [r, words] of [
       [tallies, "46 this term"],
       [extra, "12h this term"],
-      [turnout, "Nobody owes it yet"],
+      [turnout, "No required amount"],
     ] as const) {
       const row = requirementRow(page, r);
       await says(row, [r.name, words]);
@@ -1105,13 +1114,13 @@ test("Confirm Overview's Requirements box, above Who's behind, gives each requir
     expect(above.y).toBeLessThan(below.y);
     await shot(page, testInfo, "overview-requirements");
   } finally {
-    // So they don't fill Who's behind for other runs.
+    // So they don't fill Members behind for other runs.
     for (const m of people) await removeMember(m.id);
     await db.delete(events).where(eq(events.id, meeting!.id));
   }
 });
 
-test("Confirm the term's box on Overview gives Members, On pace and Met everything with no row for who is behind, which Who's behind counts, and the three add up to Members", async ({
+test("Confirm the term's box on Overview gives Members, On pace and All met with no row for who is behind, which Members behind counts, and the three add up to Members", async ({
   context,
   page,
 }, testInfo) => {
@@ -1129,7 +1138,7 @@ test("Confirm the term's box on Overview gives Members, On pace and Met everythi
     await expect(
       box.getByRole("heading", { name: seedTerms.fall2026.name, exact: true }),
     ).toBeVisible();
-    await expect(box).toContainText(/Met everything\s*[\d,]+/);
+    await expect(box).toContainText(/All met\s*[\d,]+/);
     const text = await box.innerText();
     const count = (label: string) => {
       const found = text.match(new RegExp(`${label}\\s*([\\d,]+)`));
@@ -1138,13 +1147,10 @@ test("Confirm the term's box on Overview gives Members, On pace and Met everythi
     };
     await expect(box).not.toContainText(/behind/i);
     const all = count("Members");
-    const see = await whosBehind(page)
-      .getByRole("link", { name: /^See all [\d,]+ in Member progress$/ })
-      .innerText();
-    const behind = Number(see.match(/[\d,]+/)![0]!.replace(/,/g, ""));
+    const behind = Number((await behindCount(page)).replace(/,/g, ""));
     expect(all).toBeGreaterThanOrEqual(1);
     expect(behind).toBeGreaterThanOrEqual(1);
-    expect(behind + count("On pace") + count("Met everything")).toBe(all);
+    expect(behind + count("On pace") + count("All met")).toBe(all);
     await shot(page, testInfo, "overview-term-box");
   } finally {
     await removeMember(member.id);
@@ -1240,7 +1246,7 @@ test("Confirm moving to an earlier term shows that term's requirements, members 
   await expect(termBox(page, seedTerms.spring2026.name)).toContainText(
     /Members\s*[1-9]/,
   );
-  await expect(whosBehind(page)).toContainText(/Who.s behind\s*[1-9]/);
+  await expect(whosBehind(page)).toContainText(/Members behind\s*[1-9]/);
   await expect(termBox(page, seedTerms.fall2026.name)).toHaveCount(0);
   await shot(page, testInfo, "overview-earlier-term");
 
@@ -1272,7 +1278,7 @@ test("Confirm with the page's text at 200% a tablet's Overview boxes take the wh
 
   await enlarge(page, "page");
   await shot(page, testInfo, "large-text-overview-boxes");
-  // The Profiles box is under Who's behind, so each box is measured against
+  // The Profiles box is under Members behind, so each box is measured against
   // the column of its own.
   await expectStackedBoxes(
     page,

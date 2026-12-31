@@ -21,8 +21,8 @@ import { click, needsDatabase, shot } from "./shell-helpers";
 // changed dues are a row "Dues changed" whose meta ends "$85.00 to
 // $45.00", with the note under it next to an icon whose accessible text is
 // "Note, seen only by money officers", and a "…" button in the row holding
-// "Change dues again…" and "Put back to $85.00…". Putting back confirms with a
-// red "Put back". What I owe (/owe) shows the same row with "−$40.00" and no note.
+// "Change dues again…" and "Reset to $85.00…". Resetting confirms with a
+// red "Reset dues". What I owe (/owe) shows the same row with "−$40.00" and no note.
 
 needsDatabase();
 
@@ -159,17 +159,17 @@ test("Confirm putting changed dues back asks first, and after confirming the mem
   await expect(
     page.getByRole("menuitem", { name: "Change dues again…" }),
   ).toBeVisible();
-  await click(page.getByRole("menuitem", { name: "Put back to $85.00…" }));
+  await click(page.getByRole("menuitem", { name: "Reset to $85.00…" }));
 
   const dialog = page.getByRole("dialog");
   await expect(
-    dialog.getByText(`Put Jordan Lee${t}'s dues back to $85.00?`),
+    dialog.getByText(`Reset Jordan Lee${t}'s dues to $85.00?`),
   ).toBeVisible();
   await expect(
     dialog.getByText(`Jordan Lee${t} will owe $40.00 more for Fall 2026 dues.`),
   ).toBeVisible();
   await shot(page, testInfo, "put back confirmation");
-  await click(dialog.getByRole("button", { name: "Put back" }));
+  await click(dialog.getByRole("button", { name: "Reset dues" }));
   await expect(dialog).toBeHidden();
 
   await context.clearCookies();
@@ -224,7 +224,7 @@ test("Confirm typing what a member has already paid as their new dues says it al
   await shot(page, testInfo, "change dues says it ticks off the dues task");
 });
 
-test("Confirm that with the dues task done, Change dues again to more than what's paid says it opens the task again, and Put back says so too", async ({
+test("Confirm that with the dues task done, Change dues again to more than what's paid says it opens the task again, and Reset says so too", async ({
   context,
   page,
 }, testInfo) => {
@@ -283,7 +283,7 @@ test("Confirm that with the dues task done, Change dues again to more than what'
   await expect(change).toBeHidden();
 
   await openMenu();
-  await click(page.getByRole("menuitem", { name: "Put back to $85.00…" }));
+  await click(page.getByRole("menuitem", { name: "Reset to $85.00…" }));
   await expect(
     page
       .getByRole("dialog")
@@ -292,5 +292,5 @@ test("Confirm that with the dues task done, Change dues again to more than what'
         { exact: true },
       ),
   ).toBeVisible();
-  await shot(page, testInfo, "put back says the dues task opens again");
+  await shot(page, testInfo, "reset says the dues task opens again");
 });

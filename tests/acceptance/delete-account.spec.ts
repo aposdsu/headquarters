@@ -1082,7 +1082,7 @@ test("Confirm a calendar that a group and a deleted account could see is listed 
   }
 });
 
-test("Confirm a deleted account's money page can still record a payment and lower dues, with no Add fee and no Put back", async ({
+test("Confirm a deleted account's money page can still record a payment and lower dues, with no Add fee and no Reset", async ({
   context,
   page,
 }, testInfo) => {
@@ -1127,7 +1127,7 @@ test("Confirm a deleted account's money page can still record a payment and lowe
   await expect(
     page.getByRole("menuitem", { name: "Change dues again…" }),
   ).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: /Put back/ })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: /Reset to/ })).toHaveCount(0);
   await shot(page, testInfo, "deleted account money page");
   // The page behind an open menu is hidden, so it closes before the test ends.
   await page.keyboard.press("Escape");

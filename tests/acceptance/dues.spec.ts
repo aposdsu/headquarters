@@ -68,8 +68,8 @@ import {
 // the member filled in) and the dues form, reached from the Dues and fees tab
 // by "Set dues" (or "Edit" once dues are set). Fields are found by their labels:
 // "Due date" and one money field per account type, named by the type;
-// "What it's for" (a select, shown when two or more charges have something left), "Amount" and
-// "Date paid" in Record payment; "What it's for" and "Amount" in Add fee.
+// "Purpose" (a select, shown when two or more charges have something left), "Amount" and
+// "Date paid" in Record payment; "Description" and "Amount" in Add fee.
 // A type that builds on another inherits its dues amount: the form shows it as
 // the empty field's placeholder, with the reading under the field.
 
@@ -189,7 +189,7 @@ test("Confirm adding a one-off fee to a member's account adds it to what they ow
   await page.goto(`/money/members/${member.id}`);
   await click(page.getByRole("button", { name: "Add fee" }).first());
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("What it's for").fill(feeName);
+  await dialog.getByLabel("Description").fill(feeName);
   await dialog.getByRole("textbox", { name: "Amount" }).fill("40");
   await click(dialog.getByRole("button", { name: "Add fee" }));
   await expect(dialog).toBeHidden();
@@ -219,7 +219,7 @@ test("Confirm Add fee's Members results keep focus in the field when pressed any
   await page.goto("/money?tab=dues-and-fees");
   await click(page.getByRole("button", { name: "Add fee" }).first());
   const dialog = page.getByRole("dialog", { name: "Add fee" });
-  const name = dialog.getByLabel("What it's for");
+  const name = dialog.getByLabel("Description");
   await name.fill(feeName);
   const field = dialog.getByRole("combobox", { name: "Members" });
   const options = dialog.getByRole("option", { name: new RegExp(`Many${t}`) });
@@ -350,7 +350,7 @@ test("Confirm the browser's Back asks like Escape before discarding what's typed
 
   const add = page.getByRole("button", { name: "Add fee" }).first();
   const dialog = page.getByRole("dialog", { name: "Add fee" });
-  const name = dialog.getByLabel("What it's for");
+  const name = dialog.getByLabel("Description");
   const members = dialog.getByRole("combobox", { name: "Members" });
   const keep = discardQuestion(page).getByRole("button", {
     name: "Keep editing",
@@ -592,7 +592,7 @@ test("Confirm What I owe shows what is owed in dues and fees and how to pay it i
   const details = main(page).getByRole("complementary", {
     name: "Payment details",
   });
-  const box = details.getByRole("region", { name: "How to pay" });
+  const box = details.getByRole("region", { name: "Payment details" });
   const dates = details.getByRole("region", { name: "Due dates" });
   const toPay = main(page)
     .locator("section")
@@ -604,7 +604,7 @@ test("Confirm What I owe shows what is owed in dues and fees and how to pay it i
   const recorded = "Payments show here once they're recorded.";
   const expectBox = async (amount: string, smallText: string) => {
     await expect(
-      box.getByRole("heading", { name: "How to pay" }),
+      box.getByRole("heading", { name: "Payment details" }),
     ).toBeVisible();
     await expect(box.getByText("Dues and fees", { exact: true })).toBeVisible();
     await expect(box.getByText(amount, { exact: true })).toBeVisible();
@@ -620,7 +620,7 @@ test("Confirm What I owe shows what is owed in dues and fees and how to pay it i
   };
   const place = async (part: typeof box) => (await part.boundingBox())!;
   /**
-   * How to pay is the only box: in the right column on desktop, and across
+   * Payment details is the only box: in the right column on desktop, and across
    * the whole width above To pay on narrower screens.
    */
   const expectPlace = async () => {
@@ -736,7 +736,7 @@ test("Confirm What I owe shows what is owed in dues and fees and how to pay it i
     main(page).getByRole("heading", { name: "To pay", exact: true }),
   ).toBeVisible();
   await expect(
-    main(page).getByRole("region", { name: "How to pay" }),
+    main(page).getByRole("region", { name: "Payment details" }),
   ).toHaveCount(0);
   await expect(
     main(page).getByRole("region", { name: "Due dates" }),
@@ -965,9 +965,9 @@ test("Confirm Record payment with one charge left names it, with no choice to ma
   await expect(
     dialog.getByText(/Fall 2026 dues · \$85\.00 left/),
   ).toBeVisible();
-  await expect(
-    dialog.getByRole("combobox", { name: "What it's for" }),
-  ).toHaveCount(0);
+  await expect(dialog.getByRole("combobox", { name: "Purpose" })).toHaveCount(
+    0,
+  );
   await shot(page, testInfo, "record payment with one charge");
 });
 
@@ -996,7 +996,7 @@ test("Confirm a member with dues and a fee chooses which charge a payment is for
   await page.goto(`/money/members/${member.id}`);
   await click(page.getByRole("button", { name: "Record payment" }).first());
   const dialog = page.getByRole("dialog");
-  const what = dialog.getByRole("combobox", { name: "What it's for" });
+  const what = dialog.getByRole("combobox", { name: "Purpose" });
   await expect(what).toContainText("Choose what it's for");
 
   // Nothing is chosen to start, so a payment never lands on a charge by default.
@@ -1069,11 +1069,11 @@ test("Confirm Record payment from Who owes what asks for a member first, then wh
   await click(page.getByRole("button", { name: "Record payment" }).first());
   const dialog = page.getByRole("dialog");
   await expect(
-    dialog.getByRole("combobox", { name: "What it's for" }),
+    dialog.getByRole("combobox", { name: "Purpose" }),
   ).toBeDisabled();
-  await expect(
-    dialog.getByRole("combobox", { name: "What it's for" }),
-  ).toContainText("Choose a member first");
+  await expect(dialog.getByRole("combobox", { name: "Purpose" })).toContainText(
+    "Choose a member first",
+  );
   await shot(page, testInfo, "record payment before choosing a member");
 });
 
@@ -1105,7 +1105,7 @@ test("Confirm the dues form shows an empty field's inherited amount as its place
   await click(page.getByRole("link", { name: "Edit", exact: true }));
   await expect(
     main(page).getByText(
-      "Leave one empty to use the account type it builds on. A type that builds on nothing and has no amount doesn't pay dues. Enter 0.00 for dues of $0.",
+      "Leave empty to use the amount of the type it builds on. Enter 0.00 for no dues.",
     ),
   ).toBeVisible();
   const field = (name: string) =>
@@ -1704,7 +1704,7 @@ async function recordInDialog(page: Page, amount: string, chargeName?: string) {
   await click(page.getByRole("button", { name: "Record payment" }).first());
   const dialog = page.getByRole("dialog");
   if (chargeName) {
-    await click(dialog.getByRole("combobox", { name: "What it's for" }));
+    await click(dialog.getByRole("combobox", { name: "Purpose" }));
     await click(
       page.getByRole("option", { name: new RegExp(chargeName) }).first(),
     );
@@ -2274,7 +2274,7 @@ test("Confirm Who owes what for an earlier term lists only what is still owed fr
     .getByRole("combobox", { name: "Member", exact: true })
     .fill(one.lastName);
   await click(page.getByRole("option", { name: new RegExp(one.lastName) }));
-  await click(dialog.getByRole("combobox", { name: "What it's for" }));
+  await click(dialog.getByRole("combobox", { name: "Purpose" }));
   for (const name of [`Old formal ${t}`, `Now formal ${t}`]) {
     await expect(
       page.getByRole("option", { name: new RegExp(name) }),
@@ -2734,8 +2734,7 @@ test("Confirm editing for everyone a fee added before today says an empty due da
     "update fees set created_at = '2026-11-09T20:00:00Z' where id = $1",
     [id],
   );
-  const addHint =
-    "Without one, it's due now, and shows as overdue from tomorrow.";
+  const addHint = "Without one, it's due today.";
 
   await signIn(context, treasurer.email);
   await openMoneyByLinks(page, "Dues and fees");
@@ -2749,9 +2748,7 @@ test("Confirm editing for everyone a fee added before today says an empty due da
   await click(page.getByRole("button", { name: `More for ${name}` }));
   await click(page.getByRole("menuitem", { name: "Edit fee" }));
   await expect(
-    dialog.getByText(
-      "Without one, it was due the day it was added, so it shows as overdue at once.",
-    ),
+    dialog.getByText("Without one, it's overdue now."),
   ).toBeVisible();
   await expect(dialog.getByText(addHint)).toHaveCount(0);
   await shot(page, testInfo, "edit fee due date hint");
@@ -3036,7 +3033,7 @@ test("Confirm Dues and fees for a later term whose dues are set before anyone ha
   await shot(page, testInfo, "later term with nobody in it yet");
 });
 
-test("Confirm Who owes what says no one still owes anything from the term when nobody owes from an earlier term, and not that no one owes anything", async ({
+test("Confirm Who owes what says No balances due from the term when nobody owes from an earlier term, and not No balances due at all", async ({
   context,
   page,
 }, testInfo) => {
@@ -3061,14 +3058,14 @@ test("Confirm Who owes what says no one still owes anything from the term when n
     await expect(searchBox(page)).toHaveValue("");
 
     await expect(
-      main(page).getByText(`No one still owes anything from ${name}.`, {
+      main(page).getByText(`No balances due from ${name}.`, {
         exact: true,
       }),
     ).toBeVisible();
     await expect(
-      main(page).getByText("No one owes anything.", { exact: true }),
+      main(page).getByText("No balances due.", { exact: true }),
     ).toHaveCount(0);
-    await shot(page, testInfo, "no one still owes from an earlier term");
+    await shot(page, testInfo, "no balances due from an earlier term");
   } finally {
     await query("delete from terms where id = $1", [termId]);
   }
