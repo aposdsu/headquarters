@@ -160,7 +160,11 @@ function OpenGrantForm({
           id="roleId"
           label="Role"
           error={errors.roleId}
-          below={chosenRole && <RoleAllows role={chosenRole} />}
+          below={
+            chosenRole?.allows.length ? (
+              <RoleAllows role={chosenRole} />
+            ) : undefined
+          }
         >
           {(props) => (
             <select

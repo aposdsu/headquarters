@@ -1146,6 +1146,11 @@ function FilterBody({
                     <input
                       type="checkbox"
                       checked={!c.hidden}
+                      aria-label={
+                        c.forSome
+                          ? `${c.name}, only some members can see it`
+                          : undefined
+                      }
                       onChange={(e) => onHide(c.id, !e.target.checked)}
                       className="size-4 accent-accent-emphasis"
                     />
@@ -1243,7 +1248,6 @@ function ForSomeLock({ name }: { name: string }) {
     <Tooltip label={`Only some members can see ${name}`}>
       <span className="ml-1 inline-flex align-middle text-fg-muted">
         <Lock aria-hidden className="size-4" />
-        <span className="sr-only">, only some members can see it</span>
       </span>
     </Tooltip>
   );

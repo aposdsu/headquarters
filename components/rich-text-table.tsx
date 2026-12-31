@@ -115,8 +115,11 @@ export function deleteTable(cell: HTMLTableCellElement) {
 export function useInTable(area: RefObject<HTMLDivElement | null>) {
   const [inTable, setInTable] = useState(false);
   useEffect(() => {
-    const check = () =>
+    const check = () => {
+      // Moving into the menu isn't leaving the table, and the menu stays.
+      if (document.querySelector('[role="menu"]')) return;
       setInTable(!!area.current && !!cellAtSelection(area.current));
+    };
     document.addEventListener("selectionchange", check);
     return () => document.removeEventListener("selectionchange", check);
   }, [area]);

@@ -71,7 +71,7 @@ export default async function WhatIOwePage() {
             <HistoryBox
               account={account}
               from={from}
-              termStarts={starts}
+              terms={starts}
               today={today}
             />
           </div>

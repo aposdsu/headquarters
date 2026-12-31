@@ -251,7 +251,13 @@ export function ToPayBox({
   );
 }
 
-type Entry = { at: string; order: number; row: ReactNode };
+type Entry = {
+  at: string;
+  order: number;
+  row: ReactNode;
+  /** The first day of the term a charge belongs to. */
+  term?: string;
+};
 
 const newestFirst = (a: Entry, b: Entry) =>
   b.at.localeCompare(a.at) || b.order - a.order;
@@ -262,14 +268,14 @@ const oldestFirst = (a: Entry, b: Entry) =>
  * This term's and last term's charges (from `from` on), newest first, each
  * with the changes and payments toward it under it, oldest first. A payment
  * from before payments had a charge is a row of its own, by its date. With
- * `termStarts`, the terms before `from` follow behind "Show earlier".
+ * `terms`, the terms before `from` follow behind "Show earlier".
  * Officers (`officer`) also see who changed dues and the private note; the
  * `…Menu`s give them each row's "…".
  */
 export function HistoryBox({
   account,
   from,
-  termStarts,
+  terms,
   today,
   officer = false,
   feeMenu,
@@ -279,8 +285,8 @@ export function HistoryBox({
   account: Account;
   /** The first day shown: the start of last term. */
   from: string;
-  /** Every term's first day, oldest first; with it, older entries are offered. */
-  termStarts?: string[];
+  /** Every term, oldest first; with it, charges of earlier terms are offered. */
+  terms?: { id: string; startsOn: string }[];
   /** Today, so a date in another year carries its year. */
   today?: string;
   officer?: boolean;
@@ -369,9 +375,11 @@ export function HistoryBox({
     const rows = (under.get(key) ?? []).sort(oldestFirst);
     // A charge from before `from` still shows while something under it is
     // recent, so a payment toward it is never hidden.
-    const early = c.addedOn < from && !rows.some((r) => r.at >= from);
+    const term = terms?.find((t) => t.id === c.termId)?.startsOn ?? c.addedOn;
+    const early = term < from && !rows.some((r) => r.at >= from);
     (early ? older : top).push({
       at: c.addedOn,
+      term,
       order: 0,
       row: (
         <MoneyRow
@@ -398,13 +406,14 @@ export function HistoryBox({
   }
   top.sort(newestFirst);
   // The older entries by term, the nearest term first.
-  const earlier = (termStarts ?? [])
+  const earlier = (terms ?? [])
+    .map((t) => t.startsOn)
     .filter((start) => start < from)
     .reverse()
     .map((start, i, before) =>
       older
         .filter((e) => {
-          const at = e.at.slice(0, 10);
+          const at = e.term ?? e.at.slice(0, 10);
           return (
             (i === before.length - 1 || at >= start) &&
             (i === 0 || at < before[i - 1])
