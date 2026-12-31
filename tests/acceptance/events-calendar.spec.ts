@@ -5069,7 +5069,7 @@ test.describe("Calendars only some members can see, in the Filter panel", () => 
   const iconAfter = (panel: Locator, name: string) =>
     panel
       .getByText(name, { exact: true })
-      .locator("xpath=ancestor::*[.//svg][1]")
+      .locator("xpath=ancestor::label[1]")
       .locator("svg")
       .last();
 
@@ -5109,23 +5109,14 @@ test.describe("Calendars only some members can see, in the Filter panel", () => 
           .getByText(some.name, { exact: true })
           .boundingBox())!;
         expect(box.x).toBeGreaterThanOrEqual(name.x + name.width - 1);
-        // Nothing sits after a calendar for everyone's name on its row.
-        const other = (await panel
-          .getByText(everyone.name, { exact: true })
-          .boundingBox())!;
-        const after = await panel.locator("svg").evaluateAll(
-          (all, at) =>
-            all.filter((el) => {
-              const r = el.getBoundingClientRect();
-              return (
-                r.width > 0 &&
-                Math.abs(r.y + r.height / 2 - at.y) < 8 &&
-                r.x >= at.right
-              );
-            }).length,
-          { y: other.y + other.height / 2, right: other.x + other.width },
-        );
-        expect(after).toBe(0);
+        // Nothing sits after a calendar for everyone's name in its label (the
+        // row's own menu button sits outside the label).
+        await expect(
+          panel
+            .getByText(everyone.name, { exact: true })
+            .locator("xpath=ancestor::label[1]")
+            .locator("svg"),
+        ).toHaveCount(0);
         await shot(page, testInfo, "filter-calendar-for-some-people");
       } finally {
         await closeContext(context);
@@ -5145,14 +5136,17 @@ test.describe("Calendars only some members can see, in the Filter panel", () => 
       try {
         await open(page, "list");
         const panel = await openFilter(page);
-        await iconAfter(panel, some.name).hover();
-        await expectShown(page, `Only some members can see ${some.name}`);
+        // The everyone row first: the lock's tooltip would cover the row below.
         await panel.getByText(everyone.name, { exact: true }).hover();
+        // Past the tooltip's 400ms delay, so a missing tooltip is not just early.
+        await page.waitForTimeout(800);
         await expectShown(
           page,
           `Only some members can see ${everyone.name}`,
           false,
         );
+        await iconAfter(panel, some.name).hover();
+        await expectShown(page, `Only some members can see ${some.name}`);
       } finally {
         await closeContext(context);
         await removeCalendar(some.id);
