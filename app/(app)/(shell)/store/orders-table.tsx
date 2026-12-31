@@ -392,13 +392,13 @@ export function OrdersTable({
                 aria-label="Show"
                 value={show}
                 onChange={(next) => choose(next as Show)}
-                options={(["not-paid", "paid", "picked-up", "all"] as const).map(
-                  (s) => ({
-                    value: s,
-                    label: `${SHOW_LABEL[s]} (${s === "all" ? all : counts[s]})`,
-                    closed: SHOW_LABEL[s],
-                  }),
-                )}
+                options={(
+                  ["not-paid", "paid", "picked-up", "all"] as const
+                ).map((s) => ({
+                  value: s,
+                  label: `${SHOW_LABEL[s]} (${s === "all" ? all : counts[s]})`,
+                  closed: SHOW_LABEL[s],
+                }))}
                 className="w-40"
               />
               {/* The Orders tab already counts the ones not paid. */}

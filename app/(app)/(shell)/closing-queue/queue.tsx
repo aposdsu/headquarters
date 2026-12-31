@@ -138,11 +138,7 @@ function WaitingToClose({
     );
   }
   return (
-    <Box
-      title="Waiting to be closed"
-      count={rows.length}
-      untitled={untitled}
-    >
+    <Box title="Waiting to be closed" count={rows.length} untitled={untitled}>
       {/* Phones and tablets: link rows. */}
       <ul className="divide-y divide-border-muted lg:hidden">
         {rows.map((e) => (

@@ -12,13 +12,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type MouseEvent,
-} from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { toast } from "sonner";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { MemberAvatar } from "@/components/ui/avatar";
@@ -537,11 +531,11 @@ function ListBox({
 }
 
 export function Rows({
-  total,
+  total = null,
   members,
   empty,
 }: {
-  total: Found;
+  total?: Found;
   members: RosterMember[];
   empty: React.ReactNode;
 }) {
