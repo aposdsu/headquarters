@@ -58,7 +58,8 @@ const COPY = {
     adding: "Make admin",
     added: (name: string) => `${name} is now an admin.`,
     removeTitle: (name: string) => `Remove ${name} as an admin?`,
-    removeBody: "They lose admin permissions now. Other grants stay.",
+    removeBody:
+      "They lose every admin permission now. Anything else they've been granted stays. This is recorded in the audit log.",
     remove: "Remove admin",
   },
   system: {
@@ -71,7 +72,7 @@ const COPY = {
     added: (name: string) => `${name} is an admin.`,
     removeTitle: (name: string) => `Remove ${name}'s admin role?`,
     removeBody:
-      "They can no longer change permissions as an admin. They stay a member and keep their positions' permissions.",
+      "They stay a member and keep what their positions let them do, but can no longer change permissions as an admin.",
     remove: "Remove admin role",
   },
 } satisfies Record<Variant, unknown>;
@@ -382,7 +383,7 @@ function NoAdmins({
       <h3 className="text-base leading-6 font-semibold">No admins yet</h3>
       <p className="text-fg-muted">
         {variant === "system"
-          ? "Invite the first admin by email to set up the chapter."
+          ? "The first admin sets up the chapter: its terms, members and permissions. Invite them by email; they join as a member and are an admin from the start."
           : "Add the first admin. They set up the chapter from there."}
       </p>
       {/* 16px above the button, with the gap. */}

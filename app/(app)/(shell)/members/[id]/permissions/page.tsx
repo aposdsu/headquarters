@@ -45,7 +45,7 @@ export default async function MemberPermissionsPage({
   const member = names.get(id.data);
   // A deleted account can do nothing, and its name isn't kept here.
   if (!member || member.name === FORMER_MEMBER) notFound();
-  const { name, firstName } = member;
+  const { name } = member;
   const [found, { timeZone }] = await Promise.all([
     loadPermissionSources(db, id.data),
     getChapterSettings(db),

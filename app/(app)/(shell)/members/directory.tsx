@@ -396,7 +396,7 @@ export function MembersDirectory({
   );
 }
 
-/** How many people on other tabs show before "Show 24 more". */
+/** How many people on other tabs show before "Show more". */
 const OTHERS_SHOWN = 10;
 
 /** A search's matches on the tabs that aren't open, each with their status. */

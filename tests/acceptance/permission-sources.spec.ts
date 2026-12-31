@@ -30,8 +30,8 @@ import {
 //
 // Assumed from the design: each box is headed by HQ's permission heading (or
 // "Taken away"), each permission is a list item holding its name and one line
-// per source, the search field is named "Search permissions", and the
-// picker on /permissions is a combobox whose results are options named by the
+// per source, the search field is named "Search permissions", and Look up a
+// person on /permissions is a combobox whose results are options named by the
 // member's name.
 
 needsDatabase();
@@ -422,7 +422,7 @@ test("Confirm a member with no officer permissions opens Your permissions from t
   }
 });
 
-test("Confirm an admin reaches a person's permissions from Find a member on Permissions and from their profile", async ({
+test("Confirm an admin reaches a person's permissions from Look up a person on Permissions and from their profile", async ({
   context,
   page,
 }, testInfo) => {
@@ -431,7 +431,7 @@ test("Confirm an admin reaches a person's permissions from Find a member on Perm
   await page.goto("/permissions");
   await click(
     page.getByRole("combobox", {
-      name: /Find a member.s permissions/,
+      name: /See where someone.s permissions come from/,
     }),
   );
   await page.keyboard.type(person.lastName);

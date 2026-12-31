@@ -104,7 +104,7 @@ export default async function PermissionsPage({
         {primary("default", "mt-4 w-full md:hidden")}
         <NeedsJavaScript>
           Changing tabs and terms, making roles and granting them need
-          JavaScript. Turn it on in your browser.
+          JavaScript. Turn it on in your browser to use them.
         </NeedsJavaScript>
         {people && (
           <LookUpPerson
@@ -132,7 +132,7 @@ export default async function PermissionsPage({
             admins={adminsTab.admins}
             last={adminsTab.last}
             remove={dropAdmin}
-            hint="Admins can change everyone's permissions. The role doesn't end with the term."
+            hint="Admins can change everyone's permissions. The role has no term, and hand-overs never change it."
           />
         ) : tab === "roles" ? (
           <ul className="overflow-hidden rounded-md border border-border-default bg-canvas">
