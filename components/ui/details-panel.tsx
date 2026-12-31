@@ -35,6 +35,23 @@ let openedHere = false;
 /** The panel's footer: undefined outside a panel, null until it's there. */
 const FooterContext = createContext<HTMLElement | null | undefined>(undefined);
 
+/** Inside the details panel, where a page is arranged as on phones. */
+export function useInPanel(): boolean {
+  return useContext(FooterContext) !== undefined;
+}
+
+/**
+ * Opens a row in the panel: adds it to the list's address, so Back closes
+ * the panel again.
+ */
+export function useOpenPanel() {
+  const router = useRouter();
+  return (panelHref: string) => {
+    openedHere = true;
+    router.push(panelHref, { scroll: false });
+  };
+}
+
 /**
  * Where a page's primary action goes: the sticky action bar on its own page,
  * or the panel's footer, pinned to its bottom.
@@ -67,12 +84,15 @@ export function ActionBar({
  * JavaScript it's the page.
  */
 export function PanelLink({
+  row,
   href,
   panelHref,
   className,
   children,
   open,
 }: {
+  /** The row's id, so focus can go back to it when the panel closes. */
+  row: string;
   /** The row's own page. */
   href: string;
   /** The list's address with this row open. */
@@ -82,15 +102,14 @@ export function PanelLink({
   /** This row's panel is open. */
   open?: boolean;
 }) {
-  const router = useRouter();
+  const openPanel = useOpenPanel();
   const go = (e: MouseEvent<HTMLAnchorElement>) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
       return;
     }
     if (!window.matchMedia(PANEL_WIDTH).matches) return;
     e.preventDefault();
-    openedHere = true;
-    router.push(panelHref, { scroll: false });
+    openPanel(panelHref);
   };
   return (
     <Link
@@ -98,6 +117,7 @@ export function PanelLink({
       prefetch={false}
       onClick={go}
       aria-current={open ? "true" : undefined}
+      data-panel-row={row}
       className={cn(className, open && "bg-control-hover")}
     >
       {children}
@@ -106,6 +126,7 @@ export function PanelLink({
 }
 
 export function DetailsPanel({
+  row,
   title,
   fullPage,
   position,
@@ -114,6 +135,8 @@ export function DetailsPanel({
   close,
   children,
 }: {
+  /** The open row's id: focus goes back to its `data-panel-row` on close. */
+  row: string;
   /** The row's page title, the panel's heading. */
   title: string;
   /** The row's own page; null when it has none, which offers its link. */
@@ -165,6 +188,20 @@ export function DetailsPanel({
         onOpenAutoFocus={(e) => {
           e.preventDefault();
           panel.current?.focus();
+        }}
+        // Focus goes back to the row open last, the one Up and Down reached,
+        // even when it was opened by clicking a cell rather than a control.
+        onCloseAutoFocus={(e) => {
+          // A list can draw a row twice, once for each width; the one on
+          // screen is the one to go back to.
+          const opener = [
+            ...document.querySelectorAll<HTMLElement>(
+              `[data-panel-row="${row}"]`,
+            ),
+          ].find((el) => el.getClientRects().length > 0);
+          if (!opener) return;
+          e.preventDefault();
+          opener.focus();
         }}
       >
         <div className="flex h-14 shrink-0 items-center gap-1 border-b border-border-default px-2">
