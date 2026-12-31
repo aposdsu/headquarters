@@ -63,21 +63,25 @@ export function ButtonRow({
  * sits in the row (inside a close control, say).
  */
 export function plainCancel(children: ReactNode): ReactNode {
-  return Children.map(children, (child) => {
-    if (!isValidElement(child)) return child;
-    const el = child as ReactElement<{
-      children?: ReactNode;
-      variant?: string;
-      asChild?: boolean;
-    }>;
-    if (el.type === Fragment || el.props.asChild)
-      return cloneElement(el, undefined, plainCancel(el.props.children));
-    if (
-      el.type === Button &&
-      el.props.children === "Cancel" &&
-      (el.props.variant ?? "default") === "default"
-    )
-      return cloneElement(el, { variant: "invisible" });
-    return child;
-  });
+  return Children.map(children, plainCancelOf);
+}
+
+function plainCancelOf(child: ReactNode): ReactNode {
+  if (!isValidElement(child)) return child;
+  const el = child as ReactElement<{
+    children?: ReactNode;
+    variant?: string;
+    asChild?: boolean;
+  }>;
+  if (el.type === Fragment) return plainCancel(el.props.children);
+  // A close control that hands its job to its one child wants it as is.
+  if (el.props.asChild && isValidElement(el.props.children))
+    return cloneElement(el, undefined, plainCancelOf(el.props.children));
+  if (
+    el.type === Button &&
+    el.props.children === "Cancel" &&
+    (el.props.variant ?? "default") === "default"
+  )
+    return cloneElement(el, { variant: "invisible" });
+  return child;
 }
