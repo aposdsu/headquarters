@@ -29,7 +29,7 @@ import {
 import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { formatChapterTime } from "../../server/chapter-time.ts";
 import { signIn } from "../support/auth";
-import { click, control, needsDatabase, shot } from "./shell-helpers";
+import { SEEDED, click, control, needsDatabase, shot } from "./shell-helpers";
 import {
   endedEvent,
   eventCredit,
@@ -1674,6 +1674,7 @@ test("Confirm a closed event says only Attended when it gives no credit, or whil
 async function closedEventApproving(
   organiser: { id: string },
   who: (ev: Awaited<ReturnType<typeof endedEvent>>) => { id: string }[],
+  decision: "approved" | "rejected" = "approved",
 ) {
   const ev = await endedEvent(organiser.id);
   const actor = { memberId: organiser.id };
@@ -1681,7 +1682,7 @@ async function closedEventApproving(
     eventId: ev.id,
     decisions: who(ev).map((p) => ({
       memberId: p.id,
-      decision: "approved" as const,
+      decision,
       drove: false,
     })),
   });
@@ -1701,7 +1702,8 @@ async function openDeleteDialog(page: Page, eventId: string) {
   );
   await click(page.getByRole("menuitem", { name: "Delete event…" }));
   const dialog = page.getByRole("dialog", { name: "Delete this event?" });
-  await expect(dialog).toBeVisible();
+  // Opening it asks the server what deleting would change first.
+  await expect(dialog).toBeVisible({ timeout: 30_000 });
   return dialog;
 }
 
@@ -1716,7 +1718,7 @@ test(
       e.reject,
       e.excuse,
     ]);
-    await signIn(context, organiser.email);
+    await signIn(context, SEEDED.exec);
     const dialog = await openDeleteDialog(page, ev.id);
     const row = dialog.getByText("3 members lose the credit closing gave", {
       exact: true,
@@ -1740,7 +1742,7 @@ test("Confirm deleting a closed event whose credit went to one member says 1 mem
 }) => {
   const organiser = await officer(`Org${tag()}`);
   const ev = await closedEventApproving(organiser, (e) => [e.approve]);
-  await signIn(context, organiser.email);
+  await signIn(context, SEEDED.exec);
   const dialog = await openDeleteDialog(page, ev.id);
   await expect(
     dialog.getByText("1 member loses the credit closing gave", { exact: true }),
@@ -1758,8 +1760,12 @@ test("Confirm deleting an event that isn't closed, or was closed giving no credi
 }) => {
   const organiser = await officer(`Org${tag()}`);
   const notClosed = await endedEvent(organiser.id);
-  const noCredit = await closedEventApproving(organiser, () => []);
-  await signIn(context, organiser.email);
+  const noCredit = await closedEventApproving(
+    organiser,
+    (e) => [e.approve, e.reject, e.excuse],
+    "rejected",
+  );
+  await signIn(context, SEEDED.exec);
 
   for (const ev of [notClosed, noCredit]) {
     const dialog = await openDeleteDialog(page, ev.id);
