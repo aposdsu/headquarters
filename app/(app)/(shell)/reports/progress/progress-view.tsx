@@ -46,9 +46,9 @@ type SortId = "member" | "behind" | "owes" | "type" | `requirement:${string}`;
 
 const SHOWS: { value: ProgressShow; label: string }[] = [
   { value: "everyone", label: "Everyone" },
-  { value: "behind", label: "Behind on something" },
+  { value: "behind", label: "Behind" },
   { value: "on-pace", label: "On pace" },
-  { value: "met", label: "Met everything" },
+  { value: "met", label: "All met" },
 ];
 
 /** How much of a requirement is done, for sorting; a requirement they don't owe goes last. */
@@ -88,7 +88,7 @@ export function ProgressView({
   sortBy?: string;
   /** Whether the viewer can set requirements, for the link in the empty line. */
   maySet: boolean;
-  /** Opened from Who's behind, so Show starts on "Behind on something". */
+  /** Opened from Members behind, so Show starts on "Behind". */
   onBehind: boolean;
   /** Reports' tabs, under the header. */
   tabs: ReactNode;
@@ -391,9 +391,9 @@ export function ProgressView({
       <p className={cn("mt-3 text-fg-muted", TYPE.small)}>
         {members.length.toLocaleString("en-US")} {noun(members.length)} ·{" "}
         <span className={cn(behind > 0 && "font-semibold text-danger-fg")}>
-          {behind.toLocaleString("en-US")} behind on something
+          {behind.toLocaleString("en-US")} behind
         </span>{" "}
-        · {metEverything.toLocaleString("en-US")} met everything
+        · {metEverything.toLocaleString("en-US")} all met
       </p>
 
       <section

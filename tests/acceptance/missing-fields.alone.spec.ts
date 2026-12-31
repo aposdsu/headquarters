@@ -503,8 +503,10 @@ test("Confirm Overview's Missing fields row says how many members and who isn't 
 
   await noAlumniStatus();
   await page.goto("/reports");
-  await expect(box).toContainText(/Missing fields\s*3(?!\d)/);
-  await expect(box).not.toContainText(/member|not counting/);
+  // The number alone: no "members" after it and nobody said to be left out. The
+  // box's own link also says "members", so only this row is read.
+  await expect(box).toContainText(/Missing fields\s*3(?!\d|\s*member|,)/);
+  await expect(box).not.toContainText(/not counting/);
 });
 
 test("Confirm with only members of the left-out status missing anything, Missing fields says everyone else has the fields", async ({

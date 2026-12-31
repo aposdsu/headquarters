@@ -121,8 +121,8 @@ async function FreeTimeBody({ searchParams }: Props) {
                 </p>
                 <p className="text-fg-muted">
                   {data.total === 1
-                    ? "That member hasn’t connected Google Calendar. The map shows as soon as they do."
-                    : `None of these ${data.total} members have connected Google Calendar. The map shows as soon as one does.`}
+                    ? "This member hasn’t connected Google Calendar."
+                    : `None of these ${data.total} members have connected Google Calendar.`}
                 </p>
               </div>
             </HeatMapEmpty>

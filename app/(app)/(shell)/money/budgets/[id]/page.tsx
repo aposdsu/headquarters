@@ -100,7 +100,7 @@ export default async function BudgetPage({ params }: Props) {
             </p>
             {choices && <SeenByLine budget={edited} choices={choices} />}
             {!choices && (
-              <p className="text-fg-muted md:hidden">Seen by {seen}</p>
+              <p className="text-fg-muted md:hidden">Visible to {seen}</p>
             )}
             <div>
               <BudgetLabel budget={budget} />

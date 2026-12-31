@@ -145,7 +145,7 @@ function OpenLateFeesForm({
       <CheckboxRow
         checked={enabled}
         onCheckedChange={setEnabled}
-        detail="Off to start. Each member gets at most one late fee for each term's dues."
+        detail="At most one per member for each term's dues."
       >
         Add a late fee automatically
       </CheckboxRow>

@@ -17,14 +17,14 @@ export function ReadyMade({
     {
       href: "/reports/attendance",
       name: "Attendance across events",
-      about: "Who came to each event this term",
+      about: "Attendance at each event this term",
     },
     ...(money
       ? [
           {
             href: builder ? "/reports/new?ready=who-owes-what" : "/money",
             name: "Balances",
-            about: "Dues, fees and store orders not paid",
+            about: "Unpaid dues, fees and store orders",
           },
         ]
       : []),

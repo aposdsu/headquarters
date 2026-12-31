@@ -264,12 +264,13 @@ function FixBox<T extends ProfileToFix>({
             <button
               type="button"
               onClick={() => setAllOf(list)}
+              aria-label={`Show all ${count(rows.length)} in ${title}`}
               className={cn(
                 "flex w-full items-center border-t border-border-muted px-4 py-2.5 text-link hover:bg-control-hover max-lg:min-h-11",
                 TYPE.body,
               )}
             >
-              Show all {count(rows.length)}
+              Show all
             </button>
           )}
         </>
