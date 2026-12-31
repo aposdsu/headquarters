@@ -17,6 +17,8 @@ export type Option = {
   value: string;
   label: string;
   description?: string;
+  /** What the closed select says, where that's less than its row in the list. */
+  closed?: string;
   /** Listed but can't be chosen yet. */
   disabled?: boolean;
   /** A calendar's color, as its 10px dot before the name. */
@@ -71,7 +73,9 @@ export function Select({
         )}
       >
         <span className="min-w-0 wrap-anywhere">
-          <SelectPrimitive.Value placeholder={placeholder} />
+          <SelectPrimitive.Value placeholder={placeholder}>
+            {options.find((o) => o.value === value)?.closed}
+          </SelectPrimitive.Value>
         </span>
         <SelectPrimitive.Icon asChild>
           <ChevronDown aria-hidden className="size-4 shrink-0 text-fg-muted" />

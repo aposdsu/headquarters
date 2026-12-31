@@ -198,7 +198,13 @@ export function SettingsFrame({
             ))}
           </nav>
         )}
-        <div className={cn("min-w-0 flex-1", !fills && "md:max-w-[640px]")}>
+        <div
+          className={cn(
+            "min-w-0 flex-1",
+            // A list's add button sits on the heading's line (HeadingAction).
+            fills ? "relative" : "md:max-w-[640px]",
+          )}
+        >
           {title && (
             <h2 className="mb-4 hidden border-b border-border-muted pb-2 text-base leading-6 font-semibold settings-menu:block">
               {title}
@@ -214,6 +220,18 @@ export function SettingsFrame({
           {children}
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * A list group's button that adds one, at the right end of the group's heading
+ * line. Where that line isn't shown, the list has its own under the box.
+ */
+export function HeadingAction({ children }: { children: ReactNode }) {
+  return (
+    <div className="absolute -top-0.5 right-0 hidden settings-menu:block">
+      {children}
     </div>
   );
 }

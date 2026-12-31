@@ -1,12 +1,17 @@
 import type { Locator, Page } from "@playwright/test";
+import { getDb } from "../../server/db";
+import { seedTerms } from "../../server/db/seed";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { test, expect } from "../support/test";
 import {
   arrangeBudget,
   arrangeViewers,
   makeBudgetGroup,
+  THIS_TERM,
   tag,
 } from "./budgets-helpers";
+import { grantOnly } from "./invitations-helpers";
 import { makeLedgerKeeper, makeMember } from "./ledger-helpers";
 import { choose } from "./roster-helpers";
 import { click, isPhone, needsDatabase, openMenu, shot } from "./shell-helpers";
@@ -397,4 +402,81 @@ test("Confirm someone with Manage the ledger changes who can see a budget and it
     dialog.getByRole("checkbox", { name: "The executive board" }),
   ).toBeChecked();
   await shot(page, testInfo, "who can see this budget");
+});
+
+test("Confirm a budget has no For fact, and Group or Position under its title links to it for whoever may open it", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(
+    !switchOn("groups-and-positions"),
+    "Without Groups and positions there is nothing to link to.",
+  );
+  const linker = await makeLedgerKeeper(`Linker${tag()}`);
+  await grantOnly(linker.id, "manage-groups-and-positions");
+  const keeper = await makeLedgerKeeper(`Keeper${tag()}`);
+  const group = await makeBudgetGroup();
+  const groupBudget = await arrangeBudget(linker, group);
+  const { createBudget } = await import("../../server/actions/budgets.ts");
+  const made = await createBudget(
+    getDb(),
+    { memberId: linker.id },
+    {
+      termId: THIS_TERM,
+      positionId: group.positionId,
+      name: "Helper",
+      cents: 10000,
+    },
+  );
+  expect(made.ok, JSON.stringify(made)).toBe(true);
+  const positionBudget = made.ok ? made.data.id : "";
+  const term = seedTerms.fall2026.name;
+  const fact = (label: string) =>
+    main(page)
+      .getByRole("term")
+      .filter({ hasText: new RegExp(`^${label}$`) });
+  const open = async (id: string, kind: "Group" | "Position") => {
+    await page.goto(`${BUDGETS}/${id}`);
+    await expect(
+      main(page).getByText(`${kind} · ${term} budget`, { exact: true }),
+    ).toBeVisible();
+    await expect(fact("Budget")).toBeVisible();
+    await expect(fact("For")).toHaveCount(0);
+    return (await page
+      .getByRole("heading", { level: 1 })
+      .first()
+      .textContent())!.trim();
+  };
+
+  await signIn(context, linker.email);
+  for (const [id, kind, address] of [
+    [groupBudget, "Group", `/groups/${group.id}`],
+    [positionBudget, "Position", `/groups?position=${group.positionId}`],
+  ] as const) {
+    const name = await open(id, kind);
+    const link = main(page).getByRole("link", {
+      name: `${kind}, ${name}`,
+      exact: true,
+    });
+    await expect(link).toHaveText(kind);
+    await expect(link).toHaveAttribute("href", address);
+    await shot(page, testInfo, `${kind.toLowerCase()} under a budget's title`);
+  }
+  await click(main(page).getByRole("link", { name: /^Position, / }));
+  await expect(page).toHaveURL(
+    new RegExp(`/groups\\?position=${group.positionId}`),
+  );
+
+  // Someone who keeps the ledger but can't manage groups had no link before.
+  await context.clearCookies();
+  await signIn(context, keeper.email);
+  for (const [id, kind] of [
+    [groupBudget, "Group"],
+    [positionBudget, "Position"],
+  ] as const) {
+    await open(id, kind);
+    await expect(
+      main(page).getByRole("link", { name: /^(Group|Position)\b/ }),
+    ).toHaveCount(0);
+  }
 });

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday } from "@/server/chapter-time";
@@ -74,6 +75,7 @@ export default async function BudgetPage({ params }: Props) {
     memberIds: budget.memberIds,
   };
   const seen = seenBy(edited);
+  const holder = budget.kind === "group" ? "Group" : "Position";
 
   return (
     <Page title={budget.name} width="list">
@@ -82,8 +84,19 @@ export default async function BudgetPage({ params }: Props) {
         head={
           <>
             <p className="text-fg-muted">
-              {budget.kind === "group" ? "Group" : "Position"} ·{" "}
-              {budget.term.name} budget
+              {holderLink ? (
+                // The title above has the budget's name.
+                <Link
+                  href={holderLink}
+                  aria-label={`${holder}, ${budget.name}`}
+                  className="text-link underline"
+                >
+                  {holder}
+                </Link>
+              ) : (
+                holder
+              )}{" "}
+              · {budget.term.name} budget
             </p>
             {choices && <SeenByLine budget={edited} choices={choices} />}
             {!choices && (
@@ -98,7 +111,6 @@ export default async function BudgetPage({ params }: Props) {
           <BudgetSide
             budget={edited}
             spentCents={budget.spentCents}
-            holderLink={holderLink}
             choices={choices}
             keeps={
               keeps

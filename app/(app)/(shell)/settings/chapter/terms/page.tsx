@@ -12,7 +12,7 @@ import { getRequestAccess } from "@/server/request";
 import { loadReviewRows } from "@/server/term-review";
 import { termsComingUp } from "@/server/term-notices";
 import { listTerms } from "@/server/terms";
-import { NoPermission } from "../../frame";
+import { HeadingAction, NoPermission } from "../../frame";
 import { ComingUpFlashes } from "./coming-up";
 import { listLine } from "./review-line";
 
@@ -38,17 +38,20 @@ export default async function TermsPage() {
     reviewing ? loadReviewRows(db) : null,
     reviewing ? termsComingUp(db) : null,
   ]);
-  const newTerm = (
+  const newTerm = (size: "small" | "control", className?: string) => (
     <Link
       href="/settings/chapter/terms/new"
-      className={buttonClass("default", "control")}
+      className={buttonClass("default", size, className)}
     >
       <Plus aria-hidden />
       New term
     </Link>
   );
+  const adds = canCreate && rows.length > 0;
   return (
     <div className="flex flex-col gap-4">
+      {/* First, so focus reaches it before the notices it sits above. */}
+      {adds && <HeadingAction>{newTerm("small")}</HeadingAction>}
       {rows.length > 0 && !rows.some((t) => t.isCurrent) && (
         <Flash variant="attention">
           No term is current, so requirements are empty. Open the term
@@ -57,20 +60,9 @@ export default async function TermsPage() {
       )}
       {coming && <ComingUpFlashes coming={coming} />}
       <section
-        aria-labelledby="terms-heading"
+        aria-label="Terms"
         className="overflow-hidden rounded-md border border-border-default"
       >
-        <header className="flex min-h-12 flex-wrap items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-3">
-          <h3 id="terms-heading" className="text-base leading-6 font-semibold">
-            Terms
-          </h3>
-          <span className="min-w-5.5 rounded-full bg-counter-bg px-[7px] text-center text-xs leading-5 font-medium tabular-nums">
-            {rows.length}
-          </span>
-          {canCreate && rows.length > 0 && (
-            <span className="ml-auto">{newTerm}</span>
-          )}
-        </header>
         {rows.length === 0 ? (
           <div className="flex flex-col items-center gap-2 p-8 text-center">
             <CalendarRange aria-hidden className="size-6 text-fg-muted" />
@@ -78,7 +70,7 @@ export default async function TermsPage() {
             <p className="text-fg-muted">
               Add the term you&apos;re in now, then make it current.
             </p>
-            {canCreate && newTerm}
+            {canCreate && newTerm("control")}
           </div>
         ) : (
           <ul>
@@ -110,6 +102,7 @@ export default async function TermsPage() {
           </ul>
         )}
       </section>
+      {adds && newTerm("control", "w-full settings-menu:hidden")}
     </div>
   );
 }

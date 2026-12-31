@@ -202,6 +202,25 @@ test("Confirm the alert settings open with database hours on at 50% and 80% to t
   });
 });
 
+test("Confirm Alerts is titled once, by the group's name, and its list keeps the name Alerts", async ({
+  page,
+}, testInfo) => {
+  await asSystemAdmin(page, async () => {
+    await page.goto(ALERTS);
+    const main = page.getByRole("main");
+    const list = main.getByRole("region", { name: "Alerts", exact: true });
+    await expect(
+      list.getByRole("link", { name: /^Database hours/ }),
+    ).toBeVisible();
+    await expect(
+      main.getByRole("heading", { name: "Alerts", exact: true }),
+    ).toHaveCount(1);
+    await expect(list.getByRole("heading")).toHaveCount(0);
+    await expect(list).not.toHaveText(/^\s*Alerts/, { useInnerText: true });
+    await proven(page, testInfo, "alerts-titled-once");
+  });
+});
+
 test("Confirm the system admin turns on the jobs alert at 80% and chooses who gets it", async ({
   page,
 }, testInfo) => {

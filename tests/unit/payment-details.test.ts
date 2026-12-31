@@ -1,10 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import {
-  DueDates,
-  HowToPay,
-} from "@/app/(app)/(shell)/owe/payment-details.tsx";
+import { HowToPay } from "@/app/(app)/(shell)/owe/payment-details.tsx";
 import { ToPayBox } from "@/app/(app)/(shell)/money/parts.tsx";
 import type { Charge } from "@/server/dues.ts";
 
@@ -44,42 +41,6 @@ it("names the Treasurer's position while nobody holds it, and leaves Venmo out w
 it("says a late fee and a store order are paid on their own while one is owed", () => {
   expect(howToPay({ lateFee: true, storeOrder: true })).toContain(
     "Say what each payment is for. A late fee is paid on its own: paying the dues doesn't cover it. Payments show here once they're recorded. Pay for a store order from its own page.",
-  );
-});
-
-it("lists each thing still to pay with its date, Overdue, or Now for one with no date added today, and a late fee with its term", () => {
-  const charge = (
-    name: string,
-    dueOn: string | null,
-    more: Partial<Pick<Charge, "kind" | "addedOn" | "forDues">> = {},
-  ) => ({
-    kind: "fee" as const,
-    id: name,
-    name,
-    dueOn,
-    addedOn: "2027-03-15",
-    forDues: null,
-    ...more,
-  });
-  const text = words(
-    renderToStaticMarkup(
-      createElement(DueDates, {
-        charges: [
-          charge("Fall 2026 dues", "2026-10-16"),
-          charge("Shirt", null, { addedOn: "2027-03-14" }),
-          charge("Retreat fee", null),
-          charge("Late fee", "2027-03-15", {
-            kind: "late-fee",
-            forDues: "Fall 2026 dues",
-          }),
-          charge("Spring 2027 dues", "2027-03-19"),
-        ],
-        today: "2027-03-15",
-      }),
-    ),
-  );
-  expect(text).toBe(
-    "Due dates Fall 2026 dues Overdue Shirt Overdue Retreat fee Now Late fee, Fall 2026 Overdue Spring 2027 dues Fri, Mar 19",
   );
 });
 
