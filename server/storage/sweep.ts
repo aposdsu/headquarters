@@ -1,9 +1,10 @@
-import { and, isNull, lt } from "drizzle-orm";
+import { and, isNotNull, isNull, lt } from "drizzle-orm";
 import { recordAudit } from "../audit-record.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { storedFiles } from "../db/schema.ts";
 import { removeStoredFile } from "./files.ts";
+import { canBeUnused, isInUse } from "./in-use.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -39,4 +40,45 @@ export async function sweepUnconfirmedUploads(
     });
   }
   return { deleted: stale.length };
+}
+
+/**
+ * Part of the daily sweep: a finished upload that no saved record, saved draft
+ * or setting uses a day after it was made was left by a form that was never
+ * saved, or by a picture taken out of a saved page. Each is deleted through its
+ * record with an audit entry saying HQ did it.
+ */
+export async function sweepUnusedUploads(
+  db: Database,
+): Promise<{ deleted: number }> {
+  const old = await db
+    .select()
+    .from(storedFiles)
+    .where(
+      and(
+        isNotNull(storedFiles.confirmedAt),
+        isNull(storedFiles.deletedAt),
+        lt(storedFiles.createdAt, new Date(now().getTime() - DAY)),
+      ),
+    );
+  let deleted = 0;
+  for (const file of old) {
+    if (!canBeUnused(file.kind)) continue;
+    // The check and the deletion share a transaction; a failure leaves the
+    // file for the next day's sweep.
+    const gone = await db.transaction(async (tx) => {
+      if (await isInUse(tx, file)) return false;
+      await removeStoredFile(tx, file, null, "Upload never used");
+      await recordAudit(tx, "hq", {
+        action: "files.delete",
+        summary: "Deleted an upload that no saved page used",
+        recordType: "stored_file",
+        recordId: file.id,
+        recordName: file.kind,
+      });
+      return true;
+    });
+    if (gone) deleted++;
+  }
+  return { deleted };
 }

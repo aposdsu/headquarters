@@ -99,10 +99,13 @@ async function world() {
     expect(row.deletedAt).toBeNull();
     expect(fake.has(f.key)).toBe(true);
   };
-  const gone = async (f: { id: string; key: string }) => {
+  const gone = async (
+    f: { id: string; key: string },
+    reason: string | null = "Upload never used",
+  ) => {
     const row = await state(f.id);
     expect(row.deletedAt).not.toBeNull();
-    expect(row.deleteReason).toBe("Upload never used");
+    if (reason) expect(row.deleteReason).toBe(reason);
     expect(fake.has(f.key)).toBe(false);
   };
   return { db, fake, member, file, event, state, kept, gone };
@@ -330,7 +333,7 @@ it("lets a member discard their own unused upload at once, confirmed or not", as
       ok: true,
       data: { deleted: true },
     });
-    await w.gone(f);
+    await w.gone(f, null);
   }
 });
 

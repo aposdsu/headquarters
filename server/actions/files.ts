@@ -7,9 +7,11 @@ import type { Database } from "../db/index.ts";
 import { storedFiles } from "../db/schema.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import { objectSize, signDownload, signUpload } from "../storage/client.ts";
+import { canBeUnused, isInUse } from "../storage/in-use.ts";
 import {
   getUploadSettings,
   isImageOnly,
+  removeStoredFileAfterCommit,
   STORED_FILE_KINDS,
 } from "../storage/files.ts";
 import {
@@ -200,3 +202,47 @@ export async function getTaskFileLink(
   if (!mayOpen) return { ok: false, error: "not-found" };
   return { ok: true, data: { url: await signDownload(file.bucket, file.key) } };
 }
+
+/**
+ * A member's own upload from a form they've left without saving, deleted at
+ * once. A file a saved page, draft or setting uses is left alone, so leaving
+ * after a save is safe.
+ */
+export const discardUpload = defineAction({
+  name: "files.discard-upload",
+  input: fileId,
+  permission: "any-member",
+  run: async ({ tx, actor, input }) => {
+    const [file] = await tx
+      .select()
+      .from(storedFiles)
+      .where(
+        and(
+          eq(storedFiles.id, input.fileId),
+          eq(storedFiles.uploadedBy, actor.memberId),
+          isNull(storedFiles.deletedAt),
+        ),
+      )
+      .for("update");
+    if (!file) throw new NotFound("That upload");
+    if (!canBeUnused(file.kind) || (await isInUse(tx, file))) {
+      return { fileId: file.id, kind: file.kind, deleted: false };
+    }
+    await removeStoredFileAfterCommit(
+      tx,
+      file,
+      actor.memberId,
+      "Upload left without saving",
+    );
+    return { fileId: file.id, kind: file.kind, deleted: true };
+  },
+  audit: (_input, file) =>
+    file.deleted
+      ? {
+          summary: "Deleted an upload left without saving",
+          recordType: "stored_file",
+          recordId: file.fileId,
+          recordName: file.kind,
+        }
+      : null,
+});
