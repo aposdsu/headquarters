@@ -289,6 +289,7 @@ async function EventsBody({ searchParams }: Props) {
             ? { canShare }
             : null,
         subscribed: c.subscribed,
+        forSome: !c.forEveryone,
       }))}
       google={data.google}
       googleCalendars={data.googleCalendars}
