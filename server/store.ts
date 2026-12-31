@@ -1,12 +1,13 @@
 import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Actor } from "./actions/define.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
   chapterSettings,
+  members,
   storedFiles,
   storeItems,
   storeItemSizes,
@@ -56,6 +57,7 @@ export type StoreOrder = {
   totalCents: number;
   status: StoreOrderStatus;
   orderedAt: Date;
+  pickedUpAt: Date | null;
 };
 
 /** The chapter's chapter_settings row for its Venmo account. */
@@ -198,6 +200,7 @@ async function loadOrders(
       totalCents: storeOrders.totalCents,
       status: storeOrders.status,
       orderedAt: storeOrders.orderedAt,
+      pickedUpAt: storeOrders.pickedUpAt,
     })
     .from(storeOrders)
     .where(where)
@@ -336,30 +339,41 @@ export async function getOrder(
   if (order.memberId !== access.memberId && !runsStore(access)) return null;
   const [venmoAccount, pickedUpOn, runners] = await allIn(db, [
     () => getVenmoAccount(db),
-    () => (order.status === "picked-up" ? pickedUpDay(db, order.id) : null),
+    () =>
+      order.status === "picked-up" ? pickedUpDay(db, order.pickedUpAt) : null,
     () => (order.status === "paid" ? storeRunners(db) : []),
   ]);
   return { ...order, venmoAccount, pickedUpOn, runners };
 }
 
-async function pickedUpDay(db: Database, orderId: string) {
-  const [[row], { timeZone }] = await allIn(db, [
-    () =>
-      db
-        .select({ at: storeOrders.pickedUpAt })
-        .from(storeOrders)
-        .where(eq(storeOrders.id, orderId)),
-    () => getChapterSettings(db),
-  ]);
-  return row?.at ? format(new TZDate(row.at, timeZone), "EEE, MMM d") : null;
+async function pickedUpDay(db: Database, at: Date | null) {
+  if (!at) return null;
+  const { timeZone } = await getChapterSettings(db);
+  return format(new TZDate(at, timeZone), "EEE, MMM d");
 }
 
-/** The names of everyone with Manage the store, A to Z. */
+/**
+ * The names of everyone with Manage the store, A to Z. Removing someone from
+ * the chapter leaves their admin row and grants in place, so they're left out
+ * here, or a member would be sent to someone who's gone.
+ */
 async function storeRunners(db: Database): Promise<string[]> {
-  const ids = [...(await holdersOf(db, "manage-the-store"))];
+  const holders = [...(await holdersOf(db, "manage-the-store"))];
+  if (holders.length === 0) return [];
+  const current = await db
+    .select({ id: members.id })
+    .from(members)
+    .where(
+      and(
+        inArray(members.id, holders),
+        isNull(members.removedAt),
+        isNull(members.deletedAt),
+      ),
+    );
+  const ids = current.map((m) => m.id);
   const names = await loadMemberNames(db, ids);
   return ids
     .map((id) => names.get(id)?.name ?? "")
     .filter(Boolean)
-    .sort((a, b) => a.localeCompare(b));
+    .sort((x, y) => x.localeCompare(y));
 }
