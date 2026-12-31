@@ -23,16 +23,19 @@
   var HOLDS = {
     Vercel: [['New versions, in Logs', 'sam:log']],
     Neon: [['Database hours and data transfer, on System', 'sam:system']],
-    'Upstash QStash': [['Jobs run today, on System', 'sam:system']],
-    Cloudflare: [['Stored files', 'sam:files'], ['Files stored, on System', 'sam:system']],
-    'Google Workspace': [['Alerts, sent from its email account', 'sam:set.alerts'], ['The shared files folder, in Uploads', 'sam:set.uploads']],
+    'Upstash QStash': [['Jobs run today, on System', 'sam:system'], ['Backups and alerts, in Logs', 'sam:log']],
+    'aposdsu.org': [['Its email addresses, on Google Workspace', 'sam:svc.workspace']],
+    Cloudflare: [['Stored files', 'sam:files'], ['Files stored, on System', 'sam:system'], ['Backups, in Logs', 'sam:log'], ['Private messages', 'sam:sw.messages'], ['Messages, in Settings', 'sam:set.messages']],
+    'Google Workspace': [['Emails sent today, on System', 'sam:system'], ['Alerts, sent from its email account', 'sam:set.alerts'], ['The shared files folder, in Uploads', 'sam:set.uploads']],
+    'Google Cloud': [['Google sign-in', 'sam:sw.google-sign-in'], ['Adding events to Google Calendar', 'sam:sw.calendar-adding'], ['Shared files', 'sam:sw.shared-files'], ['Emails sent today, on System', 'sam:system']],
+    'Google Search Console': [],
     GitHub: [['Backups, in Logs', 'sam:log']],
     PostHog: [['Errors, in Logs', 'sam:log']]
   };
   function holds(name) {
     return function (h) {
-      var l = HOLDS[name]; if (!l) return h;
-      var r = '<div class="row" style="display:block"><div class="row-meta">In the system area</div><div class="sam-svcl t-small" style="margin-top:4px">' + l.map(function (x) { return '<a href="#" data-go="' + x[1] + '">' + x[0] + '</a>'; }).join('') + '</div></div>';
+      var l = HOLDS[name];
+      var r = '<div class="row" style="display:block"><div class="row-meta">In the system area</div>' + (l.length ? '<div class="sam-svcl t-small" style="margin-top:4px">' + l.map(function (x) { return '<a href="#" data-go="' + x[1] + '">' + x[0] + '</a>'; }).join('') + '</div>' : '<div style="margin-top:4px">Nothing here: it only proves the web address is the chapter’s.</div>') + '</div>';
       return h.replace('<div class="row"><div class="sam-svcl t-small" style="margin-top:0">', r + '<div class="row"><div class="sam-svcl t-small" style="margin-top:0">');
     };
   }
@@ -59,7 +62,7 @@
     ['app', '', 'Backup', '', 'Mar 15, 3:04 AM', 0, 0, '', { k: 'jobs', s: 'Done', p: ['Ran', '182 MB saved'], n: 1, id: 'jb_7731', facts: [['Took', '4 minutes']] }],
     ['sys:Morgan Ellis', '', '', '', 'Mar 15, 9:05 AM', 0, 0, '', { k: 'signins', s: 'Succeeded', p: ['Signed in', 'Chrome on a Mac'], id: 'si_0146' }],
     ['', '', 'Event page', '', 'Mar 15, 8:51 AM', 0, 0, '', { k: 'errors', s: 'Open', p: ['', 'The sign-up list didn’t load'], n: 12, first: 'Mar 14, 5:02 PM', id: 'er_0231', facts: [['App version', 'Mar 14, 4:58 PM'], ['Page', '/events/[id]']] }],
-    ['dev', 'updated {r} to a new version.', 'the app', 'App version', 'Mar 14, 4:58 PM', 0, 0, ''],
+    ['dev', 'updated the app to a new version.', 'The app', 'App version', 'Mar 14, 4:58 PM', 0, 0, ''],
     ['sys:Sam Okafor', 'turned on {r} for Testers and Diego Flores.', 'Blog', 'Feature switch', 'Mar 14, 4:10 PM', 0, 0, 'sam:sw.blog'],
     ['sys:Sam Okafor', '', '', '', 'Mar 14, 4:07 PM', 0, 0, '', { k: 'signins', s: 'Succeeded', p: ['Signed in', 'Safari on an iPhone'], id: 'si_0145' }],
     ['sys:Sam Okafor', '', '', '', 'Mar 14, 4:06 PM', 0, 0, '', { k: 'signins', s: 'Failed', p: ['Wrong code', 'Safari on an iPhone'], id: 'si_0144' }],
@@ -171,8 +174,12 @@
       row('All ten services: a table on a computer, boxes on a phone', { page: 'services' }),
       row('Vercel: new versions in Logs', { page: 'svc.vercel' }, { post: holds('Vercel') }),
       row('Neon, near its limit: the database’s numbers on System', { page: 'svc.neon' }, { post: holds('Neon') }),
-      row('Cloudflare: Stored files', { page: 'svc.cloudflare' }, { post: holds('Cloudflare') }),
-      row('Google Workspace: Alerts and the shared files folder', { page: 'svc.workspace' }, { post: holds('Google Workspace') }),
+      row('Upstash QStash: jobs on System, backups and alerts in Logs', { page: 'svc.qstash' }, { post: holds('Upstash QStash') }),
+      row('aposdsu.org: its email addresses on Google Workspace', { page: 'svc.domain' }, { post: holds('aposdsu.org') }),
+      row('Cloudflare: Stored files, backups and messages', { page: 'svc.cloudflare' }, { post: holds('Cloudflare') }),
+      row('Google Workspace: emails, Alerts and the shared files folder', { page: 'svc.workspace' }, { post: holds('Google Workspace') }),
+      row('Google Cloud: the Google features it lets the app use', { page: 'svc.gcloud' }, { post: holds('Google Cloud') }),
+      row('Google Search Console: nothing here', { page: 'svc.console' }, { post: holds('Google Search Console') }),
       row('GitHub: backups in Logs', { page: 'svc.github' }, { post: holds('GitHub') }),
       row('PostHog: errors in Logs', { page: 'svc.posthog' }, { post: holds('PostHog') })]),
     grp('3. Feature switches', 'Who has each feature?', [
