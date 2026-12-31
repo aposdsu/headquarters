@@ -1,13 +1,20 @@
 // Pinning announcements on Manage announcements.
-// Up to 3 are pinned for the whole chapter, so these run apart from the rest:
-// each takes every pin off first, through the screen, and again when it ends.
-// Each test posts only to an account type of its own.
+// An officer can pin up to 3 of the announcements they can manage. A reader
+// never sees more than 3 as pinned: when more are visible to them (say an
+// executive-board pin the officer couldn't see), only the 3 most recently
+// pinned show the Pinned label and come first; the rest sit in their place by
+// posting date with no label, and nobody learns a hidden one exists.
+// Pins are shared by the whole chapter, so these run apart from the rest:
+// each takes every pin off first and again when it ends.
+// Most tests post only to an account type of their own.
 import type { Page } from "@playwright/test";
+import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
 import {
   MAIN,
   makeAudience,
+  makeBoardMember,
   makePoster,
   openAs,
   rowOf,
@@ -208,4 +215,69 @@ test("Confirm a posted row's menu holds Edit…, Pin to top and Delete…, and a
   // The page is checked for accessibility after the test, with no menu open.
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menuitem")).toHaveCount(0);
+});
+
+const clearPins = () =>
+  getDb().$client.query("update announcements set pinned_at = null");
+
+test("Confirm when 4 announcements a reader can see are pinned, only the 3 most recently pinned show Pinned and come first on Announcements, home and Manage announcements, and the oldest pinned sits by date with no label", async ({
+  context,
+  page,
+  browser,
+}) => {
+  const poster = await makePoster();
+  const { readers } = await makeAudience("Over");
+  const board = await makeBoardMember();
+  const [a, b, c, d] = ["Aa", "Bb", "Cc", "Dd"].map((w) => `${w} ${tag()}`) as [
+    string,
+    string,
+    string,
+    string,
+  ];
+  const ids: string[] = [];
+  for (const text of [a, b, c, d]) {
+    ids.push(await seedAnnouncement(poster, { text }));
+  }
+
+  await clearPins();
+  try {
+    // Pinned most recently first: c, a, d; b is the oldest pin.
+    const minutesAgo: Record<string, number> = { [c]: 1, [a]: 2, [d]: 3, [b]: 4 };
+    for (const [i, text] of [a, b, c, d].entries()) {
+      await getDb().$client.query(
+        "update announcements set pinned_at = now() - make_interval(mins => $1) where id = $2",
+        [minutesAgo[text], ids[i]],
+      );
+    }
+    const all = [a, b, c, d];
+    const expected = [c, a, d, b];
+
+    // Home shows only the first 3, so the unlabelled one may not fit there.
+    const check = async (p: Page, shown = expected) => {
+      await expect.poll(() => order(p, all)).toEqual(shown);
+      for (const text of [c, a, d]) {
+        await expect(
+          rowOf(p, text).getByText("Pinned", { exact: true }),
+        ).toBeVisible();
+      }
+      await expect(
+        rowOf(p, b).getByText("Pinned", { exact: true }),
+      ).toHaveCount(0);
+    };
+
+    const reader = await openAs(browser, readers[0]!.email, "/announcements");
+    try {
+      await check(reader.page);
+      await reader.page.goto("/");
+      await check(reader.page, [c, a, d]);
+    } finally {
+      await reader.context.close();
+    }
+
+    await signIn(context, board.email);
+    await page.goto(MANAGE);
+    await check(page);
+  } finally {
+    await clearPins();
+  }
 });

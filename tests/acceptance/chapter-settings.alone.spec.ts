@@ -780,12 +780,12 @@ test("Confirm the line under the behind email's days says when the current term'
         {
           ends: addDays(today, 3),
           days: 14,
-          text: `${kept.name} ends in 3 days, so this term's email won't go out.`,
+          text: `${kept.name} ends in 3 days, so this term won't get the email.`,
         },
         {
           ends: addDays(today, 1),
           days: 14,
-          text: `${kept.name} ends in 1 day, so this term's email won't go out.`,
+          text: `${kept.name} ends in 1 day, so this term won't get the email.`,
         },
       ];
       for (const { ends, days, text } of cases) {
