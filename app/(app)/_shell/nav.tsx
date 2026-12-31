@@ -324,9 +324,11 @@ function NavLink({
   const content = (
     <>
       <Icon aria-hidden className="size-4 shrink-0 text-fg-muted" />
-      {!iconsOnly && <span className="min-w-0 grow basis-[min-content] break-words">
+      {!iconsOnly && (
+        <span className="min-w-0 grow basis-[min-content] break-words">
           {item.label}
-        </span>}
+        </span>
+      )}
       {unread !== null &&
         (iconsOnly ? (
           <BellBadge count={unread} ring="canvas" dot />
