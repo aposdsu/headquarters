@@ -130,7 +130,7 @@ const heldWhere = and(
  * emails at a time. One that was sent meanwhile isn't held any more, so a
  * second call sends nothing.
  */
-export async function sendHeldInvitations(tx: Database, actorId: string) {
+export async function sendHeld(tx: Database, actorId: string) {
   const held = await tx
     .select({ id: invitations.id })
     .from(invitations)
@@ -159,7 +159,12 @@ export async function sendHeldInvitations(tx: Database, actorId: string) {
       },
     });
   }
-  return toEmail.length;
+  const [left] = await tx
+    .select({ n: count() })
+    .from(invitations)
+    .innerJoin(members, eq(members.id, invitations.memberId))
+    .where(heldWhere);
+  return { sent: toEmail.length, withoutEmail: left?.n ?? 0 };
 }
 
 export const notSent = (row: { sentAt: Date; expiresAt: Date }) =>

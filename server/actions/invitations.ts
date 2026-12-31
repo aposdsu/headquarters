@@ -13,7 +13,7 @@ import {
   newLink,
   queueInvitationEmail,
   sendAgain,
-  sendHeldInvitations,
+  sendHeld,
 } from "../invitations.ts";
 import {
   memberName,
@@ -358,14 +358,13 @@ export const cancelInvitation = defineAction({
  * Sends every invitation an import or an update held, to each person with a
  * good email. The ones without an email stay held until one is added.
  */
-export const sendAllHeldInvitations = defineAction({
+export const sendHeldInvitations = defineAction({
   name: "invitations.send-held",
   input: z.object({}),
   permission: "invite-and-import-members",
   feature: "invitations",
   run: async ({ tx, actor }) => {
-    const sent = await sendHeldInvitations(tx, actor.memberId);
-    return { id: randomUUID(), sent };
+    return { id: randomUUID(), ...(await sendHeld(tx, actor.memberId)) };
   },
   audit: (_input, result) =>
     result.sent === 0
